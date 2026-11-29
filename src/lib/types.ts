@@ -57,6 +57,11 @@ export type AuctionSale = {
    * only. Absent when there is none.
    */
   document_fact_sources?: DocumentFactSource[];
+  /**
+   * Pièces transmises par l'avocat poursuivant, mentionnées sans fichier (`get_sale_lawyer_pieces`), pour un
+   * compte qui reçoit les pièces de la vente seulement. Absent sinon.
+   */
+  lawyer_pieces?: LawyerPiece[];
   source_checks?: Record<string, { checked_at?: string }> | null;
   source_conflicts?: Array<{
     field?: string;
@@ -465,4 +470,23 @@ export type DocumentFactSource = {
   documentLabel: string | null;
   page: number;
   documentKey: string | null;
+  /**
+   * Valeur transmise par l'avocat poursuivant dans cette pièce (`get_sale_lawyer_fact_pages`) : la pièce telle
+   * que la mention la nomme (« le cahier des conditions de vente transmis par l’avocat »), posée à la lecture.
+   * Absent pour une valeur relevée automatiquement par la lecture des pièces.
+   */
+  transmittedPiece?: string;
+};
+
+/**
+ * Pièce transmise par l'avocat poursuivant, mentionnée sans fichier (`get_sale_lawyer_pieces`) : son type (code
+ * de la liste fermée, ou `null`), le jour de réception (`AAAA-MM-JJ`, heure de Paris), son nombre de pages, et la
+ * phrase de la mention, posée à la lecture. Jamais le nom du fichier, son contenu ni son adresse.
+ */
+export type LawyerPiece = {
+  documentType: string | null;
+  receivedOn: string;
+  pageCount: number | null;
+  /** « Cahier des conditions de vente transmis par l’avocat poursuivant le 13/11/2026 (48 pages) ». */
+  mention: string;
 };

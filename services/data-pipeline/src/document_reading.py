@@ -83,7 +83,10 @@ MAX_EXPLANATION_CHARS = 320
 # « À vérifier » of a point (versions that ask for it): one short sentence.
 MAX_CHECK_CHARS = 160
 READING_MAX_OUTPUT_TOKENS = 4_000
-READING_TIMEOUT_SECONDS = 90
+# Claude Haiku en « xhigh » (anthropic_reader.effort_for) : 4 minutes par appel. Le budget de la passe est la fenêtre
+# où une vente peut commencer ; la dernière vente commencée finit dans ce délai de plus (passe de 4 + 4 minutes dans
+# l'exécution autonome, autonomous_runner.DOCUMENT_READING_BUDGET_SECONDS).
+READING_TIMEOUT_SECONDS = 240
 
 THEMES: dict[str, str] = {
     "occupation": "Occupation et libération du bien",

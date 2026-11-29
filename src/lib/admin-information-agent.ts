@@ -699,7 +699,7 @@ async function stageApprovedEvidencePublication(
         ? `${fact.sale_id}/${asset.id}/piece-jointe-${attemptId}.webp`
         : `${fact.sale_id}/${asset.id}/piece-jointe-${attemptId}.pdf`;
   // The bucket is private: this URL only identifies the object (older guards validate its shape).
-  // Readers obtain a 10-minute signed URL from /api/information-agent/evidence.
+  // Administrators only obtain a 10-minute signed URL from /api/information-agent/evidence.
   const publicUrl = supabaseAdmin.storage
     .from("information-agent-approved")
     .getPublicUrl(publicPath).data.publicUrl;

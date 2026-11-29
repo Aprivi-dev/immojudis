@@ -287,7 +287,7 @@ def test_main_runs_the_pass_with_its_bounds_and_keeps_the_urls_of_the_pieces_out
         assert vision.main([]) == 0
     finally:
         logger.setLevel(previous)
-    assert seen == [(vision.VisionSettings("dry_run", (ROOMS,)), {"max_sales": 10, "budget_seconds": 600.0}, logging.ERROR)]
+    assert seen == [(vision.VisionSettings("dry_run", (ROOMS,)), {"max_sales": 10, "budget_seconds": 720.0}, logging.ERROR)]
 
 
 # --- À blanc ----------------------------------------------------------------------------------------------------------
@@ -711,8 +711,9 @@ def test_the_shared_budget_stops_the_pass_without_touching_the_state(monkeypatch
 
 
 def test_a_pass_reads_ten_sales_and_starts_none_it_could_not_finish(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Dix minutes de passe ; une vente ne commence que s'il reste ses deux délais d'appel et 90 s (450 s).
-    assert vision.SALE_RESERVE_SECONDS == 120 + 240 + 90 and vision.BUDGET_SECONDS == 10 * 60
+    # Douze minutes de passe ; une vente ne commence que s'il reste ses deux délais d'appel et 90 s (570 s, Haiku en
+    # « xhigh ») : la fenêtre d'avant (150 s) pour commencer une vente.
+    assert vision.SALE_RESERVE_SECONDS == 240 + 240 + 90 and vision.BUDGET_SECONDS == 12 * 60
     ticks = iter([0.0, 0.0, 150.0, 150.5])
     primary = FakeModel(VALUES)
     report, store = _run(
@@ -721,17 +722,17 @@ def test_a_pass_reads_ten_sales_and_starts_none_it_could_not_finish(monkeypatch:
     assert store.limits == [10]
     assert primary.calls == 2 and report.stop_reason == "budget"
     assert vision.MAX_SALES == 10
-    for argv in (["--max-sales", "11"], ["--budget-minutes", "11"], ["--max-sales", "0"]):
+    for argv in (["--max-sales", "11"], ["--budget-minutes", "13"], ["--max-sales", "0"]):
         with pytest.raises(SystemExit):
             vision.parse_args(argv)
 
 
 def test_the_runner_gives_the_pass_its_budget_and_the_time_of_a_last_sale() -> None:
-    # Dix minutes de passe et une de démarrage : l'attente du verrou est dans la réserve de chaque vente.
-    assert autonomous_runner.DOCUMENT_VISION_BUDGET_SECONDS == vision.PASS_TIMEOUT_SECONDS == 11 * 60
+    # Douze minutes de passe et une de démarrage : l'attente du verrou est dans la réserve de chaque vente.
+    assert autonomous_runner.DOCUMENT_VISION_BUDGET_SECONDS == vision.PASS_TIMEOUT_SECONDS == 13 * 60
     assert vision.SALE_RESERVE_SECONDS >= vision.PRIMARY_TIMEOUT_SECONDS + vision.SECOND_TIMEOUT_SECONDS + vision.LOCK_WAIT_SECONDS
-    # Délais d'appel de la passe : 2 et 4 minutes ; le banc garde les siens (5 et 10 minutes).
-    assert (vision.PRIMARY_TIMEOUT_SECONDS, vision.SECOND_TIMEOUT_SECONDS) == (120.0, 240.0)
+    # Délais d'appel de la passe : 4 et 4 minutes (Haiku en « xhigh ») ; le banc garde les siens (5 et 10 minutes).
+    assert (vision.PRIMARY_TIMEOUT_SECONDS, vision.SECOND_TIMEOUT_SECONDS) == (240.0, 240.0)
     assert (reading.PRIMARY_TIMEOUT_SECONDS, reading.SECOND_TIMEOUT_SECONDS) == (300.0, 600.0)
     assert "document_vision_exit_code" in autonomous_runner.EXTERNAL_PASS_KEYS
 

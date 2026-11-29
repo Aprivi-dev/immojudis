@@ -52,7 +52,8 @@ TOKEN_PRICE_INPUT_LIMITS = {
 # Global daily LLM budget shared by the pipeline, backfills and the information
 # agent: every Replicate request is written to llm_usage_events whatever the
 # execution mode, so that ledger is the single source of spend.
-DEFAULT_LLM_DAILY_BUDGET_EUR = Decimal('5')
+# Décision du propriétaire du 29/11/2026 (effort « xhigh ») : 15 euros par jour.
+DEFAULT_LLM_DAILY_BUDGET_EUR = Decimal('15')
 # Provider prices are in USD; counting one USD as one EUR is deliberately pessimistic.
 EUR_PER_USD = Decimal('1')
 # Charged for a request that reserved a slot but never reported token counts
@@ -171,7 +172,7 @@ def defer_budget_jobs(jobs: list, error: PipelineBudgetExhausted | QueueJobDefer
 
 
 def llm_daily_budget_eur() -> Decimal:
-    """Daily LLM budget in euros from LLM_DAILY_BUDGET_EUR (5 by default)."""
+    """Daily LLM budget in euros from LLM_DAILY_BUDGET_EUR (15 by default)."""
     raw = (os.getenv('LLM_DAILY_BUDGET_EUR') or '').strip()
     if not raw:
         return DEFAULT_LLM_DAILY_BUDGET_EUR

@@ -10,7 +10,8 @@ import type { AuctionSale } from "@/lib/types";
 
 /**
  * Section 03 de la fiche, « Pièces du dossier » : où consulter le cahier (cible du lien « Où consulter le cahier »
- * des mentions de l'avocat poursuivant, même ligne que la fiche publique), la liste des pièces et leur lecture.
+ * des mentions de l'avocat poursuivant, même ligne que la fiche publique), les pièces transmises par l'avocat
+ * poursuivant (mentionnées sans fichier, `sale.lawyer_pieces`), la liste des pièces et leur lecture.
  */
 export function SaleDetailPiecesSection({
   saleId,
@@ -41,6 +42,24 @@ export function SaleDetailPiecesSection({
         <p className="text-sm leading-relaxed text-brand-navy/75">
           <b className="font-semibold text-brand-navy">Cahier des conditions de vente</b> : {cahier}
         </p>
+      ) : null}
+      {/* Pièces transmises par l'avocat poursuivant : mentionnées, jamais servies (compte qui reçoit les pièces). */}
+      {sale.lawyer_pieces?.length ? (
+        <div
+          data-testid="lawyer-pieces"
+          className="mt-2 text-sm leading-relaxed text-brand-navy/75"
+        >
+          <ul className="grid gap-1">
+            {sale.lawyer_pieces.map((piece, index) => (
+              <li key={`${index}|${piece.mention}`}>{piece.mention}.</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-ink-soft">
+            {sale.lawyer_pieces.length > 1
+              ? "Les fichiers ne sont pas diffusés : ils peuvent nommer les parties à la procédure."
+              : "Le fichier n’est pas diffusé : il peut nommer les parties à la procédure."}
+          </p>
+        </div>
       ) : null}
       <SaleDocumentsSection
         sale={sale}

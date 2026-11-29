@@ -610,7 +610,9 @@ def count_absent_inventories(db, run_id: str, source: str) -> None:
         )""", (run_id, source, source, run_id, run_id, ABSENCE_MIN_INVENTORY_SPACING.total_seconds()))
 
 
-DOCUMENT_READING_BUDGET_SECONDS = 5 * 60
+# Lecture des pièces : 4 minutes pour commencer une vente (« --budget-minutes 4 »), 4 de plus pour finir la dernière
+# (Claude Haiku en « xhigh », document_reading.READING_TIMEOUT_SECONDS) et 1 de démarrage.
+DOCUMENT_READING_BUDGET_SECONDS = 9 * 60
 DOCUMENT_BACKLOG_BUDGET_SECONDS = 10 * 60
 
 
@@ -674,7 +676,7 @@ def _run_document_reading(env: dict[str, str]) -> int:
 
 # Ten minutes of pass (a sale starts only if its two calls, the lock wait and the write still fit), plus one minute
 # to start the process: src.document_vision_pass.PASS_TIMEOUT_SECONDS, tied by tests/test_document_vision_pass.py.
-DOCUMENT_VISION_BUDGET_SECONDS = 11 * 60
+DOCUMENT_VISION_BUDGET_SECONDS = 13 * 60
 
 
 def _run_document_vision(env: dict[str, str]) -> int:
@@ -686,7 +688,7 @@ def _run_document_vision(env: dict[str, str]) -> int:
     (the other processes: ``llm_key_env``). Optional like the reading: its exit code is reported in the run summary
     and never changes the run status.
     """
-    command = [sys.executable, '-m', 'src.document_vision_pass', '--max-sales', '10', '--budget-minutes', '10']
+    command = [sys.executable, '-m', 'src.document_vision_pass', '--max-sales', '10', '--budget-minutes', '12']
     return _run_optional_pass(
         'Document vision', command, env=_with_anthropic_key(env), timeout=DOCUMENT_VISION_BUDGET_SECONDS
     )
