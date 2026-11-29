@@ -425,8 +425,10 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
  * automatiquement » ; depuis la décision du propriétaire du 27/11/2026, certaines informations d'une réponse
  * authentifiée de l'avocat contacté sont publiées sur décision d'une IA, sans relecture préalable (politique de
  * confidentialité 2026-11-27.1). Depuis celle du 29/11/2026, pièces jointes comprises, lues en entier ; la pièce
- * n'est jamais diffusée (politique de confidentialité 2026-11-29.1). La phrase ne dit rien qui invite à joindre
- * des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ». Le pilote n'écrit qu'à l'avocat poursuivant dont l'adresse figure dans
+ * n'est jamais diffusée (politique de confidentialité 2026-11-29.1) ; la phrase donne la liste fermée complète
+ * (celle de `INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`) et dit les pièces lues en entier (correction
+ * validée par le propriétaire le 29/11/2026, hors empreinte du modèle : seuls l'objet et les blocs y entrent). La
+ * phrase ne dit rien qui invite à joindre des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ». Le pilote n'écrit qu'à l'avocat poursuivant dont l'adresse figure dans
  * l'annonce (`autopilot-rules.ts`), avec le gabarit publié ; « mauvais destinataire » d'un expéditeur authentifié
  * exclut l'identité 24 mois et arrête le pilote (`reply-intent.ts`, `wrong-recipient.ts`).
  */
@@ -435,7 +437,7 @@ const INFORMATION_AGENT_AUTOMATIC_SEND_STATEMENT = [
   "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
-  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA. Certaines informations d’une réponse par email, pièces jointes comprises (par exemple une surface ou une mise à prix), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
+  "Vos réponses et l’intégralité de leurs pièces jointes sont lues avec l’aide d’un outil d’IA. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
 ].join(" ");
 
@@ -567,8 +569,17 @@ export const INFORMATION_AGENT_OBJECTION_STATEMENT =
  */
 export const INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT = `Les informations que vous nous transmettez peuvent être affichées sur la fiche publique de cette vente, sans votre nom ; certaines y portent la mention « ${lawyerFactMentionText("[date]")} » La fiche reprenant le nom de l’avocat poursuivant donné par l’annonce, cette mention vous rend identifiable. Pour les faire retirer, au plus tard un mois après votre demande : répondez à cet email ou utilisez le lien « Ne plus être contacté ».`;
 
+/**
+ * Publication automatique annoncée à l'avocat poursuivant, que le message parte du pilote ou d'un membre de l'équipe
+ * (correction validée par le propriétaire le 29/11/2026, risque R13 de l'avenant AIPD v1.3) : la réponse à un envoi
+ * manuel peut aussi être publiée sans relecture. Liste fermée de la décision du 29/11/2026, celle que
+ * `auto-publication-policy.ts` applique avec le lot de code associé : les deux changent ensemble.
+ */
+export const INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT =
+  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
+
 const INFORMATION_AGENT_REPLY_DISPLAY_STATEMENTS: Record<InformationAgentReplyDisplay, string> = {
-  source_lawyer: INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT,
+  source_lawyer: `${INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT} ${INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT}`,
   professional:
     "Les informations que vous nous transmettez peuvent compléter ou corriger la fiche publique de cette vente, sans votre nom ni votre qualité. Pour les faire retirer : répondez à cet email.",
   court_registry:

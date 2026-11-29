@@ -33,10 +33,14 @@ const AUTOMATIC_SENTENCES = [
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
   // Décision du propriétaire du 27/11/2026 : publication automatique de certaines informations, sans relecture
   // préalable (la phrase disait « rien n’est publié automatiquement »). Décision du 29/11/2026 : pièces jointes
-  // comprises, la pièce n'est jamais diffusée.
-  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA. Certaines informations d’une réponse par email, pièces jointes comprises (par exemple une surface ou une mise à prix), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
+  // comprises, la pièce n'est jamais diffusée. Correction du 29/11/2026, validée par le propriétaire : liste fermée
+  // complète et pièces lues en entier.
+  "Vos réponses et l’intégralité de leurs pièces jointes sont lues avec l’aide d’un outil d’IA. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
 ];
+/** Publication automatique annoncée à l'avocat poursuivant, envoi manuel ou automatique (correction du 29/11/2026). */
+const LAWYER_AUTO_PUBLICATION =
+  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
 const RETENTION_COMPLEMENT =
   "Si vous signalez une erreur de destinataire, votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
 const OBJECTION_COMPLEMENT =
@@ -90,6 +94,27 @@ describe("pied d'un envoi automatique du pilote", () => {
       "Vos droits :",
     ]) {
       expect(section(automatic, label), label).toBe(section(manual, label));
+    }
+  });
+
+  it("annonce la publication automatique à l'avocat poursuivant, que l'envoi soit manuel ou automatique, et à lui seul", () => {
+    for (const automaticSend of [false, true]) {
+      const display = section(
+        informationAgentLegalFooterSections(footer({ automaticSend })),
+        "Affichage sur la fiche :",
+      );
+      expect(display, `automaticSend=${automaticSend}`).toContain(
+        "cette mention vous rend identifiable.",
+      );
+      expect(
+        display.endsWith(` ${LAWYER_AUTO_PUBLICATION}`),
+        `automaticSend=${automaticSend}`,
+      ).toBe(true);
+    }
+    // Les autres destinataires ne sont jamais publiés automatiquement : la phrase ne leur est pas adressée.
+    for (const replyDisplay of ["professional", "court_registry"] as const) {
+      const lines = informationAgentLegalFooterLines(footer({ replyDisplay })).join("\n");
+      expect(lines, replyDisplay).not.toContain(LAWYER_AUTO_PUBLICATION);
     }
   });
 

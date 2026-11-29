@@ -182,11 +182,11 @@ const processingRows = [
   {
     purpose:
       "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
-    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises conservées en interne et jamais diffusées (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
+    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises jamais diffusées, conservées avec l’échange auquel elles appartiennent (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
     basis:
       "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
-      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues et texte qui en est tiré : conservés avec l’échange auquel elles appartiennent (12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond) ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : tant que l’information est affichée, puis 5 ans ; information en attente de relecture : supprimée avec l’échange ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Formulaire de contact",
@@ -392,9 +392,10 @@ export function PrivacyPage({
               réception et de la qualité de l’expéditeur (avocat poursuivant ou autre contact), sans
               votre nom ni votre adresse, pour pouvoir répondre de son origine. Le journal des
               publications est supprimé avec la fiche ; l’historique des modifications de la fiche
-              est conservé 12 mois après chaque modification ; le journal des décisions et la file
-              de relecture n’ont pas encore de durée fixée : nous l’indiquerons ici dès qu’elle le
-              sera.
+              est conservé 12 mois après chaque modification. Les pièces jointes, le journal des
+              décisions de publication automatique et les informations en attente de relecture sont
+              conservés selon les durées indiquées plus bas (« Publication automatique de certaines
+              informations »).
             </p>
             <p className="mt-3">
               Vous pouvez vous opposer à tout moment, sans motif, par le lien « Ne plus être
@@ -440,14 +441,14 @@ export function PrivacyPage({
               plafonds quotidiens, n’écrit qu’en semaine aux heures de bureau, et s’arrête de
               lui-même en cas de plainte, de rebonds ou d’oppositions en nombre anormal. Cet envoi
               ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière
-              importante : il ne s’agit pas d’une décision automatisée au sens de l’article 22 du
-              RGPD. Répondre reste facultatif. Si vous nous signalez que vous n’êtes pas l’avocat de
-              la vente, l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique est
-              suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs pièces jointes sont
-              lues avec l’aide d’un outil d’IA ; certaines informations, y compris celles d’une
-              pièce jointe, peuvent être publiées sans vérification préalable par un membre de
-              l’équipe (voir ci-dessous). L’opposition, les durées de conservation et les droits
-              décrits ci-dessus s’appliquent de la même façon.
+              importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens
+              de l’article 22 du RGPD. Répondre reste facultatif. Si vous nous signalez que vous
+              n’êtes pas l’avocat de la vente, l’outil ne vous écrit plus pendant 24 mois et l’envoi
+              automatique est suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs
+              pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines informations, y
+              compris celles d’une pièce jointe, peuvent être publiées sans vérification préalable
+              par un membre de l’équipe (voir ci-dessous). L’opposition, les durées de conservation
+              et les droits décrits ci-dessus s’appliquent de la même façon.
             </p>
             <p className="mt-3">
               Publication automatique de certaines informations. Certaines informations d’une
@@ -468,8 +469,14 @@ export function PrivacyPage({
               jamais diffusée, et les données personnelles qu’elle contient ne sont ni publiées ni
               affichées (voir plus haut). Les photos, les dépôts dans l’espace privé du dossier et
               les réponses des autres professionnels ne sont jamais publiés automatiquement : ils
-              restent relus par l’équipe. Chaque décision est enregistrée dans un journal. Un membre
-              de l’équipe peut retirer à tout moment une information publiée, et la publication
+              restent relus par l’équipe. Chaque décision est enregistrée dans un journal. Les
+              pièces jointes reçues et le texte qui en est tiré sont conservés avec l’échange auquel
+              elles appartiennent : 12 mois si le professionnel ne répond pas, 24 mois après le
+              dernier échange s’il répond. Le journal des décisions de publication automatique
+              (information concernée, décision, motif, version de la règle, date, sans le texte du
+              message ni de la pièce) est conservé tant que l’information est affichée, puis 5 ans.
+              Une information en attente de relecture est supprimée avec l’échange. Un membre de
+              l’équipe peut retirer à tout moment une information publiée, et la publication
               automatique peut être arrêtée immédiatement. Cela vaut aussi pour les réponses aux
               messages envoyés avant la version 2026-11-27.1 de cette page, qui annonçaient une
               relecture par l’équipe avant toute mise à jour de la fiche. L’information publiée
@@ -535,6 +542,14 @@ export function PrivacyPage({
               {legalValue(publisher.contactEmail)} en indiquant le lien de la vente : la photo est
               retirée au plus tard un mois après votre demande, sans que vous ayez à créer de
               compte.
+            </p>
+            <p className="mt-3">
+              Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut
+              indiquer s’il est libre, occupé ou loué, comme l’avis de vente prévu par la loi. Elle
+              ne dit jamais qui l’occupe ni à quel titre. Cette information peut être reprise
+              automatiquement de la réponse de l’avocat poursuivant ou d’une pièce qu’il nous a
+              transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à{" "}
+              {legalValue(publisher.contactEmail)} ; un membre de l’équipe réexamine la demande.
             </p>
           </PrivacySection>
 
@@ -630,10 +645,10 @@ export function PrivacyPage({
               dans les conditions prévues par l’accord de traitement des données d’Anthropic : un
               contrat avec chacun de ces sous-traitants leur impose des obligations de protection
               des données en substance aussi protectrices que celles d’Anthropic, et Anthropic reste
-              responsable envers nous de leurs actes. Cet accord ne précise pas sur quelle garantie
-              prévue par le RGPD repose le passage des données hors de l’Espace économique européen
-              (voir « Transferts hors de l’Espace économique européen »). Les conditions
-              commerciales interdisent à Anthropic d’entraîner ses modèles sur ces données.
+              responsable envers nous de leurs actes. Cet accord prévoit les clauses contractuelles
+              types de la Commission européenne (voir « Transferts hors de l’Espace économique
+              européen »). Les conditions commerciales interdisent à Anthropic d’entraîner ses
+              modèles sur ces données.
             </p>
             <p className="mt-3">
               Aucun fichier n’est déposé dans le service de stockage de fichiers d’Anthropic :
@@ -694,10 +709,9 @@ export function PrivacyPage({
               {legalValue(publisher.contactEmail)} ; aucun compte n’est nécessaire. Pour Replicate,
               aucune garantie n’est établie à ce jour (voir ci-dessus). Pour Anthropic, notre
               cocontractant est établi en Irlande, mais les données sont stockées aux États-Unis et
-              peuvent être traitées dans d’autres pays. À la date de cette version, nous n’avons pas
-              pu vérifier sur quelle garantie prévue par le RGPD repose ce passage hors de l’Espace
-              économique européen : l’accord de traitement des données d’Anthropic ne la précise
-              pas. Nous la demandons à Anthropic et indiquerons ici sa réponse.
+              peuvent être traitées dans d’autres pays. Anthropic : clauses contractuelles types de
+              la Commission européenne (décision d’exécution (UE) 2021/914), prévues par son avenant
+              relatif au traitement des données.
             </p>
           </PrivacySection>
 

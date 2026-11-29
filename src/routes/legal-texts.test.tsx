@@ -1053,8 +1053,21 @@ describe("politique de confidentialité", () => {
   it("donne les durées codées des journaux de provenance, sans en promettre d'autres", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Le journal des publications est supprimé avec la fiche ; l’historique des modifications de la fiche est conservé 12 mois après chaque modification ; le journal des décisions et la file de relecture n’ont pas encore de durée fixée : nous l’indiquerons ici dès qu’elle le sera.",
+      "Le journal des publications est supprimé avec la fiche ; l’historique des modifications de la fiche est conservé 12 mois après chaque modification. Les pièces jointes, le journal des décisions de publication automatique et les informations en attente de relecture sont conservés selon les durées indiquées plus bas (« Publication automatique de certaines informations »).",
     );
+    // Durées choisies par le propriétaire le 29/11/2026 : plus aucune durée laissée à fixer.
+    expect(text).toContain(
+      "Chaque décision est enregistrée dans un journal. Les pièces jointes reçues et le texte qui en est tiré sont conservés avec l’échange auquel elles appartiennent : 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond. Le journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) est conservé tant que l’information est affichée, puis 5 ans. Une information en attente de relecture est supprimée avec l’échange.",
+    );
+    // Le tableau dit la même chose.
+    expect(text).toContain(
+      "pièces transmises jamais diffusées, conservées avec l’échange auquel elles appartiennent (la fiche indique seulement",
+    );
+    expect(text).toContain(
+      "pièces jointes reçues et texte qui en est tiré : conservés avec l’échange auquel elles appartiennent (12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond) ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : tant que l’information est affichée, puis 5 ans ; information en attente de relecture : supprimée avec l’échange ;",
+    );
+    expect(text).not.toContain("pas encore de durée fixée");
+    expect(text).not.toContain("conservées en interne et jamais diffusées");
     expect(text).not.toContain("en cours de validation");
   });
 
@@ -1075,11 +1088,13 @@ describe("politique de confidentialité", () => {
     expect(text).toContain(
       "Nos sous-traitants agissent sur nos instructions, dans le cadre d’un contrat, sauf les exceptions indiquées ci-dessous (Resend pour ses propres données d’usage, et Replicate, prestataire d’IA de secours).",
     );
-    // Seul le paragraphe sur Resend cite les clauses contractuelles types, vérifiées dans son accord de
-    // sous-traitance. Celles du DPA d'Anthropic ont pour importateur Anthropic Ireland (EEE) : elles
-    // n'encadrent pas le passage vers les États-Unis et ne sont pas citées. Aucune certification au cadre
-    // UE–États-Unis, non vérifiée sur la liste officielle, n'est affirmée.
-    expect(text.split("clauses contractuelles types")).toHaveLength(2);
+    // Les clauses contractuelles types sont citées pour Resend (son accord de sous-traitance) et, depuis la
+    // correction du 29/11/2026 validée par le propriétaire (compte API soumis aux conditions commerciales), pour
+    // Anthropic, deux fois : « Destinataires et sous-traitants » et « Transferts ». Pour Anthropic, le texte dit
+    // seulement que son DPA les prévoit (importateur : Anthropic Ireland, voir la note de la 2026-11-29.1 dans
+    // `legal-documents.ts`). Aucune certification au cadre UE–États-Unis, non vérifiée sur la liste officielle,
+    // n'est affirmée.
+    expect(text.split("clauses contractuelles types")).toHaveLength(4);
     expect(text).toContain(
       "journaux de remise 30 jours, aux États-Unis. Ce transfert est encadré par les clauses contractuelles types adoptées par la Commission européenne (décision (UE) 2021/914 du 4 juin 2021), intégrées à son accord de sous-traitance.",
     );
@@ -1176,13 +1191,17 @@ describe("politique de confidentialité", () => {
     expect(text).toContain(
       "Anthropic Ireland fait traiter ces données par ses sous-traitants, dans les conditions prévues par l’accord de traitement des données d’Anthropic : un contrat avec chacun de ces sous-traitants leur impose des obligations de protection des données en substance aussi protectrices que celles d’Anthropic, et Anthropic reste responsable envers nous de leurs actes.",
     );
+    // Correction du 29/11/2026, validée par le propriétaire : les clauses contractuelles types prévues par le DPA,
+    // texte repris mot pour mot. La garantie n'est plus dite « non vérifiée ».
     expect(text).toContain(
-      "Cet accord ne précise pas sur quelle garantie prévue par le RGPD repose le passage des données hors de l’Espace économique européen (voir « Transferts hors de l’Espace économique européen »).",
+      "et Anthropic reste responsable envers nous de leurs actes. Cet accord prévoit les clauses contractuelles types de la Commission européenne (voir « Transferts hors de l’Espace économique européen »).",
     );
-    // Relecture juridique de la PR #551 : aucune garantie de transfert n'est laissée entendre.
     expect(text).toContain(
-      "Pour Anthropic, notre cocontractant est établi en Irlande, mais les données sont stockées aux États-Unis et peuvent être traitées dans d’autres pays. À la date de cette version, nous n’avons pas pu vérifier sur quelle garantie prévue par le RGPD repose ce passage hors de l’Espace économique européen : l’accord de traitement des données d’Anthropic ne la précise pas. Nous la demandons à Anthropic et indiquerons ici sa réponse.",
+      "Pour Anthropic, notre cocontractant est établi en Irlande, mais les données sont stockées aux États-Unis et peuvent être traitées dans d’autres pays. Anthropic : clauses contractuelles types de la Commission européenne (décision d’exécution (UE) 2021/914), prévues par son avenant relatif au traitement des données.",
     );
+    expect(text).not.toContain("Cet accord ne précise pas sur quelle garantie");
+    expect(text).not.toContain("nous n’avons pas pu vérifier sur quelle garantie");
+    expect(text).not.toContain("Nous la demandons à Anthropic");
     expect(text).not.toContain(
       "Pour Anthropic, les données sont traitées par ses sous-traitants dans les conditions de son accord de traitement des données",
     );
@@ -1234,6 +1253,18 @@ describe("politique de confidentialité", () => {
     );
   });
 
+  it("informe l'occupant et le propriétaire du bien de l'occupation affichée, reprise automatiquement, et de leurs droits (2026-11-29.1)", () => {
+    const { container } = render(<PrivacyPage />);
+    const section = Array.from(container.querySelectorAll("section")).find((item) =>
+      item.textContent?.includes("Personnes citées dans une annonce ou visibles sur une photo"),
+    );
+    const sectionText = (section?.textContent ?? "").replace(/\s+/g, " ");
+    // Texte validé par le propriétaire le 29/11/2026, repris mot pour mot, avec l'adresse de contact de la politique.
+    expect(sectionText).toContain(
+      "Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut indiquer s’il est libre, occupé ou loué, comme l’avis de vente prévu par la loi. Elle ne dit jamais qui l’occupe ni à quel titre. Cette information peut être reprise automatiquement de la réponse de l’avocat poursuivant ou d’une pièce qu’il nous a transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à contact@immojudis.example ; un membre de l’équipe réexamine la demande.",
+    );
+  });
+
   it("décrit l'envoi automatique aux seuls avocats poursuivants, adresses masquées sur Licitor comprises (2026-11-23.2)", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
@@ -1244,8 +1275,10 @@ describe("politique de confidentialité", () => {
       "L’outil n’écrit que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une fois par période de 30 jours, sans relance. Il n’écrit plus pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans réponse.",
     );
     expect(text).toContain(
-      "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière importante : il ne s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif.",
+      "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif.",
     );
+    // Article 22 : une analyse, comme pour la publication automatique (correction du 29/11/2026).
+    expect(text).not.toContain("importante : il ne s’agit pas d’une décision automatisée");
     expect(text).toContain(
       "Si vous nous signalez que vous n’êtes pas l’avocat de la vente, l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique est suspendu jusqu’à vérification par l’équipe.",
     );
