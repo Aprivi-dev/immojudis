@@ -1311,6 +1311,60 @@ describe("invariants de sécurité : pièces transmises par l'avocat poursuivant
       "get_sale_lawyer_pieces does not require DMARC",
     ],
     [
+      "une autre adresse que celle contactée",
+      "and (message.metadata ->> 'sender_matches_recipient') = 'true'",
+      "",
+      "get_sale_lawyer_pieces does not require the contacted address",
+    ],
+    [
+      "un expéditeur sans DKIM",
+      "and (message.metadata #>> '{sender_authentication,dkim}') = 'pass'",
+      "",
+      "get_sale_lawyer_pieces does not require DKIM",
+    ],
+    [
+      "un dossier qui ne vise pas l'avocat poursuivant",
+      "and case_row.recipient_kind = 'source_lawyer'",
+      "",
+      "get_sale_lawyer_pieces does not require the prosecuting lawyer",
+    ],
+    [
+      "une analyse inachevée",
+      "and extraction.status = 'completed'",
+      "",
+      "get_sale_lawyer_pieces does not require a completed analysis",
+    ],
+    [
+      "une photo mentionnée",
+      "and exists (\n        select 1 from public.information_agent_fact_candidates fact\n        where fact.evidence_asset_id = asset.id and fact.fact_key = 'document'\n      )",
+      "",
+      "get_sale_lawyer_pieces does not require a document fact (never a photo)",
+    ],
+    [
+      "une pièce rejetée mentionnée",
+      "and asset.review_status <> 'rejected'",
+      "",
+      "get_sale_lawyer_pieces does not require a piece no administrator rejected",
+    ],
+    [
+      "une opposition au dossier ignorée",
+      "and coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'",
+      "",
+      "get_sale_lawyer_pieces does not require no opposition on the case",
+    ],
+    [
+      "un contact opposé ignoré",
+      "and not exists (\n        select 1 from public.information_agent_contacts contact\n        where contact.normalized_email = case_row.normalized_recipient_email\n          and contact.opposition_status = 'opposed'\n      )",
+      "",
+      "get_sale_lawyer_pieces does not require no opposed contact",
+    ],
+    [
+      "un message traité comme une opposition ignoré",
+      "'record_opposition', 'wrong_recipient'",
+      "'wrong_recipient'",
+      "get_sale_lawyer_pieces does not require no message of the case handled as an opposition or a wrong recipient",
+    ],
+    [
       "un procès-verbal descriptif mentionné",
       "and coalesce(extraction.document_kind, '') not in ('pv_huissier', 'bail')",
       "and coalesce(extraction.document_kind, '') not in ('bail')",
@@ -1356,6 +1410,44 @@ describe("invariants de sécurité : pièces transmises par l'avocat poursuivant
     const result = mutated(from, to);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(failure);
+  });
+});
+
+describe("invariants de sécurité : la copie préparée d'une pièce, réservée aux administrateurs", () => {
+  const routePath = "src/app/api/information-agent/evidence/route.ts";
+  const route = readFileSync(join(repo, routePath), "utf8");
+  const mutate = (apply) => {
+    const mutated = apply(route);
+    // Une mutation qui ne change rien ne prouverait rien.
+    expect(mutated).not.toBe(route);
+    return runInvariants({}, [], { [routePath]: mutated });
+  };
+
+  it("refuse le retour à apiRoute, sans garde administrateur", () => {
+    const run = mutate((text) =>
+      text
+        .replace(
+          'import { adminRoute } from "@/lib/admin-route-deadline";',
+          'import { apiRoute } from "@/lib/api-route";',
+        )
+        .replace("export const GET = adminRoute(", "export const GET = apiRoute(")
+        .replace('    guard: "admin",\n', ""),
+    );
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      `${routePath}: GET must be export const GET = adminRoute({ …, guard: \\"admin\\" }, …)`,
+    );
+    expect(run.stderr).toContain(
+      `${routePath}: import adminRoute from \\"@/lib/admin-route-deadline\\"`,
+    );
+  });
+
+  it("refuse une garde retirée des options", () => {
+    const run = mutate((text) => text.replace('    guard: "admin",\n', ""));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      `${routePath}: GET must declare guard: \\"admin\\" in its adminRoute options, after any spread`,
+    );
   });
 });
 

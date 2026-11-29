@@ -26,14 +26,49 @@ set local statement_timeout = '60s';
 -- ventes, 20260929210000), et l'ouverture par un administrateur passe par /api/admin/information-agent/evidence/[id]
 -- (pièce d'origine) ou /api/information-agent/evidence (copie préparée, administrateurs seulement).
 --
--- Aucune donnée n'est réécrite : 0 ligne de auction_documents avec raw_payload->>'source' = 'information_agent' en
--- production au 29/11/2026 (mesure de l'architecte). Une ligne écrite avant cette migration resterait servie ;
--- mesure avant déploiement :
---   select count(*) from public.auction_documents where raw_payload ->> 'source' = 'information_agent';
+-- Aucune donnée n'est réécrite. Précondition vérifiée par la migration elle-même : aucune ligne de auction_documents
+-- écrite par l'agent d'information (raw_payload->>'source' = 'information_agent') ; une telle ligne resterait
+-- servie. app_private.assert_no_information_agent_auction_documents() lève une erreur (55000) sinon, et la migration
+-- échoue entière, sans rien changer. 0 ligne en production au 29/11/2026 (mesure de l'architecte).
 --
--- Verrous : remplacement d'une fonction seulement. Aucun verrou de table. Possible pendant un import.
+-- Verrous : création et remplacement de fonctions, lecture de auction_documents. Aucun verrou de table.
+-- Possible pendant un import.
 --
--- Retour arrière : recréer app_private.apply_information_agent_fact dans sa définition de 20261119100900.
+-- Retour arrière : recréer app_private.apply_information_agent_fact dans sa définition de 20261119100900, puis
+--   drop function if exists app_private.assert_no_information_agent_auction_documents();
+
+-- Précondition ------------------------------------------------------------------------------------------------------
+create or replace function app_private.assert_no_information_agent_auction_documents()
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $function$
+declare
+  v_count integer;
+begin
+  select count(*)::integer into v_count
+  from public.auction_documents document
+  where document.raw_payload ->> 'source' = 'information_agent';
+  if v_count > 0 then
+    raise exception using errcode = '55000',
+      message = pg_catalog.format(
+        '%s auction_documents row(s) written by the information agent would stay served: remove them before this migration.',
+        v_count
+      );
+  end if;
+end;
+$function$;
+
+revoke all on function app_private.assert_no_information_agent_auction_documents()
+  from public, anon, authenticated, service_role;
+
+comment on function app_private.assert_no_information_agent_auction_documents() is
+  'Précondition de 20261212100100 : aucune ligne de auction_documents écrite par l''agent d''information (elle resterait servie aux abonnés). Lève 55000 sinon.';
+
+select app_private.assert_no_information_agent_auction_documents();
+
+-- Noyau de publication ----------------------------------------------------------------------------------------------
 
 create or replace function app_private.apply_information_agent_fact(
   p_fact_id uuid,

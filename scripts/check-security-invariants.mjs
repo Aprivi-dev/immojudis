@@ -1272,6 +1272,23 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
           /coalesce\(extraction\.document_kind,\s*''\)\s+not\s+in\s+\(\s*'pv_huissier',\s*'bail'\s*\)/i,
           "neither a descriptive report nor a lease",
         ],
+        [
+          /and\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_fact_candidates\s+fact\s+where\s+fact\.evidence_asset_id\s*=\s*asset\.id\s+and\s+fact\.fact_key\s*=\s*'document'\s*\)/i,
+          "a document fact (never a photo)",
+        ],
+        [/and\s+asset\.review_status\s*<>\s*'rejected'/i, "a piece no administrator rejected"],
+        [
+          /and\s+coalesce\(case_row\.metadata\s*->>\s*'last_inbound_contact_opposed',\s*'false'\)\s*=\s*'false'/i,
+          "no opposition on the case",
+        ],
+        [
+          /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_contacts\s+contact\s+where\s+contact\.normalized_email\s*=\s*case_row\.normalized_recipient_email\s+and\s+contact\.opposition_status\s*=\s*'opposed'\s*\)/i,
+          "no opposed contact",
+        ],
+        [
+          /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_messages\s+other\s+where\s+other\.case_id\s*=\s*case_row\.id\s+and\s+coalesce\(other\.metadata\s*->>\s*'admin_handled_action',\s*''\)\s+in\s+\(\s*'record_opposition',\s*'wrong_recipient'\s*\)\s*\)/i,
+          "no message of the case handled as an opposition or a wrong recipient",
+        ],
       ],
     },
     {
@@ -2412,8 +2429,9 @@ function functionSignature(schema, name, argumentText) {
 //    aucun droit pour anon, authenticated ni public (accès par le rôle de service seulement) ;
 // 2. toute route `src/app/api/cron/*/route.ts` s'authentifie (`runMonitoredCron(` ou
 //    `cronRequestAuthorized(`) ;
-// 2 bis. toute méthode d'une route `src/app/api/admin/**/route.ts` est un `adminRoute` qui déclare
-//    `guard: "admin"` : jeton et rôle vérifiés avant toute lecture ;
+// 2 bis. toute méthode d'une route `src/app/api/admin/**/route.ts`, et de
+//    `src/app/api/information-agent/evidence/route.ts`, est un `adminRoute` qui déclare `guard: "admin"` :
+//    jeton et rôle vérifiés avant toute lecture ;
 // 3. `admin-signups.ts` appelle `assertAdminAuth` avant toute lecture ;
 // 4. `app_private.signup_trial_ends_at` ne lit jamais `user_metadata` (modifiable par la personne).
 {
@@ -2578,10 +2596,13 @@ function functionSignature(schema, name, argumentText) {
     };
     await walkAdmin(new URL("../src/app/api/admin/", import.meta.url));
     if (adminRoutes.length === 0) failures.push("src/app/api/admin has no route to check");
+    // Routes réservées aux administrateurs hors de src/app/api/admin (elles n'y sont pas déplacées) : même règle.
+    // Copie préparée d'une pièce de l'agent d'information, jamais servie aux abonnés (politique 2026-11-29.1).
+    adminRoutes.push(
+      new URL("../src/app/api/information-agent/evidence/route.ts", import.meta.url),
+    );
     for (const routeUrl of adminRoutes) {
-      const routePath = routeUrl.pathname.slice(
-        routeUrl.pathname.indexOf("/src/app/api/admin/") + 1,
-      );
+      const routePath = routeUrl.pathname.slice(routeUrl.pathname.indexOf("/src/app/api/") + 1);
       const source = stripComments(await readFile(routeUrl, "utf8"));
       const fail = (reason) => failures.push(`${routePath}: ${reason}`);
       if (

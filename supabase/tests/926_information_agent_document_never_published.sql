@@ -2,7 +2,8 @@
 --   * l'acceptation d'une pièce par un administrateur réussit, sans écrire de ligne dans auction_documents ;
 --   * la pièce n'apparaît ni dans v_auction_sales_app (offre Analyse) ni dans v_auction_sales_unlocked (vente
 --     débloquée), ni dans leur nombre de pièces, alors qu'une pièce de l'annonce y apparaît ;
---   * la mention sans fichier (get_sale_lawyer_pieces, 20261212100000) reste la seule trace visible.
+--   * la mention sans fichier (get_sale_lawyer_pieces, 20261212100000) reste la seule trace visible ;
+--   * la migration refuse de s'appliquer si une ligne écrite par l'agent existe déjà (elle resterait servie).
 begin;
 
 set local timezone = 'UTC';
@@ -11,7 +12,7 @@ set local timezone = 'UTC';
 -- vérifie aussi un compte gratuit, il la coupe (annulé par le rollback).
 update app_private.launch_offer set active = false where singleton;
 
-select plan(8);
+select plan(11);
 
 -- Jeu d'essai ----------------------------------------------------------------------------------------------------
 -- Comptes : l'administrateur qui accepte la pièce, un compte gratuit qui débloquera la vente, un compte Analyse.
@@ -175,6 +176,34 @@ select ok(
   'the whole unlocked row carries neither the address nor the file name of the transmitted piece'
 );
 reset role;
+
+-- Précondition de la migration : une ligne écrite par l'agent avant elle resterait servie ; la migration la refuse.
+select lives_ok(
+  $$select app_private.assert_no_information_agent_auction_documents()$$,
+  'without a document written by the information agent, the precondition of the migration holds'
+);
+insert into public.auction_documents (source_url, document_url, label, document_type, raw_payload)
+values (
+  'https://example.test/926/sale',
+  'https://abcdef.supabase.co/storage/v1/object/public/information-agent-approved/926/ancienne.pdf',
+  'Pièce transmise par l''avocat poursuivant le 01/11/2026', 'cahier_conditions_vente',
+  '{"source": "information_agent"}'::jsonb
+);
+select throws_ok(
+  $$select app_private.assert_no_information_agent_auction_documents()$$,
+  '55000',
+  '1 auction_documents row(s) written by the information agent would stay served: remove them before this migration.',
+  'a legacy document written by the information agent makes the migration fail'
+);
+select ok(
+  not exists (
+    select 1
+    from unnest(array['public', 'anon', 'authenticated', 'service_role']) api_role(name)
+    where has_function_privilege(
+      api_role.name, 'app_private.assert_no_information_agent_auction_documents()', 'EXECUTE')
+  ),
+  'no API role executes the precondition'
+);
 
 select * from finish();
 rollback;
