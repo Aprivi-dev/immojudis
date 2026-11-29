@@ -444,10 +444,12 @@ export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
  *   ajoutée à la fiche ; ce qui en est montré ; données personnelles qu'elle contient ni publiées ni affichées),
  *   paragraphe de l'envoi automatique. « Décisions automatisées et enrichissements » : pièces jointes comprises.
  * - Corrections validées par le propriétaire le 29/11/2026, version inchangée (pas encore publiée) :
- *   - durées : pièces jointes et texte qui en est tiré conservés avec l'échange (12 ou 24 mois) ; journal des
- *     décisions de publication automatique (sans texte du message ni de la pièce) tant que l'information est
- *     affichée, puis 5 ans ; information en attente de relecture supprimée avec l'échange (paragraphe « Publication
- *     automatique » et ligne « Professionnels contactés » du tableau ; « pas encore de durée fixée » est retiré) ;
+ *   - durées, choix « dire ce que fait le code » (`docs/data-retention-matrix.md`) : pièces jointes, texte qui en
+ *     est tiré et informations en attente de relecture supprimés avec la fiche de la vente (cascade sur `sale_id`)
+ *     et au plus tard avec le dossier (12 mois sans réponse, 24 mois après le dernier échange,
+ *     `purge_information_agent_data`) ; journal des décisions de publication automatique supprimé avec la fiche
+ *     seulement (il survit à la purge du dossier) ; paragraphe « Publication automatique » et ligne « Professionnels
+ *     contactés » du tableau ; « pas encore de durée fixée » est retiré ;
  *   - garantie du transfert vers Anthropic : clauses contractuelles types (décision d'exécution (UE) 2021/914)
  *     prévues par son avenant relatif au traitement des données, compte API soumis aux conditions commerciales
  *     confirmé par le propriétaire (« Destinataires et sous-traitants » et « Transferts hors de l'EEE »). Le texte
@@ -457,10 +459,13 @@ export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
  *     traiter dans l'évaluation du transfert (avenant AIPD v1.3) ;
  *   - « Personnes citées » : information de l'occupant et du propriétaire du bien sur l'occupation affichée
  *     (libre, occupé ou loué, jamais qui ni à quel titre), correction et opposition par écrit, réexamen humain ;
- *   - envoi automatique : article 22 formulé comme une analyse (« selon notre analyse »), comme la publication.
+ *   - envoi automatique : article 22 formulé comme une analyse (« selon notre analyse »), comme la publication, dans
+ *     « Professionnels contactés » et dans « Décisions automatisées et enrichissements ».
  * - Livrés dans le même lot : la mention sous la signature (rendu `information_request_v16`) et la rubrique « Envoi
  *   automatique » du pied des messages du pilote ; dans le pied de l'avocat poursuivant, manuel ou automatique, la
- *   publication automatique annoncée avec la liste fermée (`INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`). Le modèle de message (objet et blocs) ne change pas : son
+ *   publication automatique annoncée avec la liste fermée (`INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`) ;
+ *   rubrique « Envoi automatique » : liste fermée, lecture dans la limite de 300 pages par pièce, article 22 formulé
+ *   comme une analyse. Le modèle de message (objet et blocs) ne change pas : son
  *   empreinte approuvée reste valable.
  * - `AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION` ne change pas : elle conditionne l'envoi automatique, que cette version
  *   ne modifie pas.
@@ -492,7 +497,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2026-11-29.1",
-    sha256: "903a2eff078a7c5025ca663eff218a8b68d85df7892827ca4626ddb4d42960ec",
+    sha256: "6666c52b952952e8073ad196d0ab4747ac15aba7f77d2728731b3dc6da7a4b21",
     effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },

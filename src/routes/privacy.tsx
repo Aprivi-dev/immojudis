@@ -182,11 +182,11 @@ const processingRows = [
   {
     purpose:
       "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
-    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises jamais diffusées, conservées avec l’échange auquel elles appartiennent (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
+    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises jamais diffusées (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
     basis:
       "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
-      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues et texte qui en est tiré : conservés avec l’échange auquel elles appartiennent (12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond) ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : tant que l’information est affichée, puis 5 ans ; information en attente de relecture : supprimée avec l’échange ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Formulaire de contact",
@@ -392,9 +392,9 @@ export function PrivacyPage({
               réception et de la qualité de l’expéditeur (avocat poursuivant ou autre contact), sans
               votre nom ni votre adresse, pour pouvoir répondre de son origine. Le journal des
               publications est supprimé avec la fiche ; l’historique des modifications de la fiche
-              est conservé 12 mois après chaque modification. Les pièces jointes, le journal des
-              décisions de publication automatique et les informations en attente de relecture sont
-              conservés selon les durées indiquées plus bas (« Publication automatique de certaines
+              est conservé 12 mois après chaque modification. Les durées des pièces jointes, des
+              informations en attente de relecture et du journal des décisions de publication
+              automatique sont indiquées plus bas (« Publication automatique de certaines
               informations »).
             </p>
             <p className="mt-3">
@@ -470,27 +470,28 @@ export function PrivacyPage({
               affichées (voir plus haut). Les photos, les dépôts dans l’espace privé du dossier et
               les réponses des autres professionnels ne sont jamais publiés automatiquement : ils
               restent relus par l’équipe. Chaque décision est enregistrée dans un journal. Les
-              pièces jointes reçues et le texte qui en est tiré sont conservés avec l’échange auquel
-              elles appartiennent : 12 mois si le professionnel ne répond pas, 24 mois après le
-              dernier échange s’il répond. Le journal des décisions de publication automatique
-              (information concernée, décision, motif, version de la règle, date, sans le texte du
-              message ni de la pièce) est conservé tant que l’information est affichée, puis 5 ans.
-              Une information en attente de relecture est supprimée avec l’échange. Un membre de
-              l’équipe peut retirer à tout moment une information publiée, et la publication
-              automatique peut être arrêtée immédiatement. Cela vaut aussi pour les réponses aux
-              messages envoyés avant la version 2026-11-27.1 de cette page, qui annonçaient une
-              relecture par l’équipe avant toute mise à jour de la fiche. L’information publiée
-              s’affiche comme les autres informations transmises : sans votre nom, avec la qualité
-              d’avocat poursuivant et la date de votre message et, pour une information tirée d’une
-              pièce jointe, le type de pièce et la page d’où elle vient (voir plus haut). Vous
-              pouvez à tout moment, sans motif, en demander le retrait ou la correction, en
-              répondant à notre message ou en écrivant à {legalValue(publisher.contactEmail)} : nous
-              la retirons au plus tard un mois après réception de votre demande. Votre opposition,
-              décrite plus haut, vaut aussi demande de retrait. Cette décision porte sur une
-              information relative au bien vendu, et non sur vous : selon notre analyse, elle ne
-              produit pas d’effet juridique à votre égard et ne vous affecte pas de manière
-              importante au sens de l’article 22 du RGPD. Si vous estimez le contraire, écrivez-nous
-              : un membre de l’équipe réexaminera la publication.
+              pièces jointes reçues, le texte qui en est tiré et les informations en attente de
+              relecture sont supprimés avec la fiche de la vente, en principe 24 heures après la
+              vente (une vente reportée est conservée), et au plus tard 12 mois après notre demande
+              si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il répond. Le
+              journal des décisions de publication automatique (information concernée, décision,
+              motif, version de la règle, date, sans le texte du message ni de la pièce) est
+              supprimé avec la fiche de la vente, dans le même délai de 24 heures en principe. Un
+              membre de l’équipe peut retirer à tout moment une information publiée, et la
+              publication automatique peut être arrêtée immédiatement. Cela vaut aussi pour les
+              réponses aux messages envoyés avant la version 2026-11-27.1 de cette page, qui
+              annonçaient une relecture par l’équipe avant toute mise à jour de la fiche.
+              L’information publiée s’affiche comme les autres informations transmises : sans votre
+              nom, avec la qualité d’avocat poursuivant et la date de votre message et, pour une
+              information tirée d’une pièce jointe, le type de pièce et la page d’où elle vient
+              (voir plus haut). Vous pouvez à tout moment, sans motif, en demander le retrait ou la
+              correction, en répondant à notre message ou en écrivant à{" "}
+              {legalValue(publisher.contactEmail)} : nous la retirons au plus tard un mois après
+              réception de votre demande. Votre opposition, décrite plus haut, vaut aussi demande de
+              retrait. Cette décision porte sur une information relative au bien vendu, et non sur
+              vous : selon notre analyse, elle ne produit pas d’effet juridique à votre égard et ne
+              vous affecte pas de manière importante au sens de l’article 22 du RGPD. Si vous
+              estimez le contraire, écrivez-nous : un membre de l’équipe réexaminera la publication.
             </p>
             <p className="mt-3">
               Lorsqu’une vente judiciaire n’indique aucune adresse d’avocat, Immojudis peut, après
@@ -766,13 +767,13 @@ export function PrivacyPage({
               demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux
               professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à
               l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis
-              » ; ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne
-              l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est
-              lancée directement par un utilisateur Analyse. Une information transmise par un
-              professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche,
-              sauf certaines informations d’une réponse par email de l’avocat poursuivant, pièces
-              jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable
-              (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées
+              » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du
+              destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune
+              demande n’est lancée directement par un utilisateur Analyse. Une information transmise
+              par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la
+              fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant,
+              pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture
+              préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées
               automatiquement dans les pièces publiques des ventes sont affichées sans relecture
               préalable, avec leur source, et peuvent être signalées. Le message précise qu’une IA
               aide à lire et classer les réponses, et si des informations peuvent être reprises sur

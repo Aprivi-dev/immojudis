@@ -1053,19 +1053,22 @@ describe("politique de confidentialité", () => {
   it("donne les durées codées des journaux de provenance, sans en promettre d'autres", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Le journal des publications est supprimé avec la fiche ; l’historique des modifications de la fiche est conservé 12 mois après chaque modification. Les pièces jointes, le journal des décisions de publication automatique et les informations en attente de relecture sont conservés selon les durées indiquées plus bas (« Publication automatique de certaines informations »).",
+      "Le journal des publications est supprimé avec la fiche ; l’historique des modifications de la fiche est conservé 12 mois après chaque modification. Les durées des pièces jointes, des informations en attente de relecture et du journal des décisions de publication automatique sont indiquées plus bas (« Publication automatique de certaines informations »).",
     );
-    // Durées choisies par le propriétaire le 29/11/2026 : plus aucune durée laissée à fixer.
+    // Choix du propriétaire du 29/11/2026 : dire ce que fait le code (matrice de conservation). Pièces, texte tiré et
+    // informations en attente : cascade avec la vente et avec le dossier purgé à 12 ou 24 mois. Journal des décisions :
+    // suit la vente seulement, il survit à la purge du dossier ; aucune règle des 12/24 mois ne lui est promise.
     expect(text).toContain(
-      "Chaque décision est enregistrée dans un journal. Les pièces jointes reçues et le texte qui en est tiré sont conservés avec l’échange auquel elles appartiennent : 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond. Le journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) est conservé tant que l’information est affichée, puis 5 ans. Une information en attente de relecture est supprimée avec l’échange.",
+      "Chaque décision est enregistrée dans un journal. Les pièces jointes reçues, le texte qui en est tiré et les informations en attente de relecture sont supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après notre demande si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il répond. Le journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) est supprimé avec la fiche de la vente, dans le même délai de 24 heures en principe.",
     );
     // Le tableau dit la même chose.
+    expect(text).toContain("pièces transmises jamais diffusées (la fiche indique seulement");
     expect(text).toContain(
-      "pièces transmises jamais diffusées, conservées avec l’échange auquel elles appartiennent (la fiche indique seulement",
+      "pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ;",
     );
-    expect(text).toContain(
-      "pièces jointes reçues et texte qui en est tiré : conservés avec l’échange auquel elles appartiennent (12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond) ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : tant que l’information est affichée, puis 5 ans ; information en attente de relecture : supprimée avec l’échange ;",
-    );
+    // Aucune durée que le code ne tient pas.
+    expect(text).not.toContain("puis 5 ans.");
+    expect(text).not.toContain("tant que l’information est affichée, puis 5 ans");
     expect(text).not.toContain("pas encore de durée fixée");
     expect(text).not.toContain("conservées en interne et jamais diffusées");
     expect(text).not.toContain("en cours de validation");
@@ -1337,7 +1340,7 @@ describe("politique de confidentialité", () => {
       "Tout envoi à un professionnel est validé par un membre de l’équipe",
     );
     expect(text).toContain(
-      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis » ; ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
+      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
     );
   });
 

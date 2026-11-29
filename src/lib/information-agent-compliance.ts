@@ -424,10 +424,12 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
  * (section 2.2), repris mot pour mot, sauf la cinquième phrase. Celle-ci disait « rien n’est publié
  * automatiquement » ; depuis la décision du propriétaire du 27/11/2026, certaines informations d'une réponse
  * authentifiée de l'avocat contacté sont publiées sur décision d'une IA, sans relecture préalable (politique de
- * confidentialité 2026-11-27.1). Depuis celle du 29/11/2026, pièces jointes comprises, lues en entier ; la pièce
+ * confidentialité 2026-11-27.1). Depuis celle du 29/11/2026, pièces jointes comprises, lues dans la limite de 300
+ * pages par pièce ; la pièce
  * n'est jamais diffusée (politique de confidentialité 2026-11-29.1) ; la phrase donne la liste fermée complète
- * (celle de `INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`) et dit les pièces lues en entier (correction
- * validée par le propriétaire le 29/11/2026, hors empreinte du modèle : seuls l'objet et les blocs y entrent). La
+ * (celle de `INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`), la limite de lecture de 300 pages par pièce de la
+ * politique, et l'article 22 formulé comme une analyse (corrections validées par le propriétaire le 29/11/2026, hors
+ * empreinte du modèle : seuls l'objet et les blocs y entrent). La
  * phrase ne dit rien qui invite à joindre des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ». Le pilote n'écrit qu'à l'avocat poursuivant dont l'adresse figure dans
  * l'annonce (`autopilot-rules.ts`), avec le gabarit publié ; « mauvais destinataire » d'un expéditeur authentifié
  * exclut l'identité 24 mois et arrête le pilote (`reply-intent.ts`, `wrong-recipient.ts`).
@@ -436,8 +438,8 @@ const INFORMATION_AGENT_AUTOMATIC_SEND_STATEMENT = [
   "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
   "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
-  "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
-  "Vos réponses et l’intégralité de leurs pièces jointes sont lues avec l’aide d’un outil d’IA. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
+  "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
+  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
 ].join(" ");
 
