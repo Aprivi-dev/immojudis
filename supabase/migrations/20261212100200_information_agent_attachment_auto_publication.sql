@@ -135,7 +135,8 @@ revoke all on function app_private.information_agent_auto_publication_closed_lis
 -- 1 bis. Page source hors des annexes procès-verbal ou bail ----------------------------------------------------------
 -- Vrai seulement si la page source est connue, avant le premier titre d'annexes (first_annex_page, présent, nul ou
 -- plus grand), si aucune page de pv_or_lease_pages n'est à ou avant elle, si elle n'est pas dans named_occupant_pages
--- et si la citation ne porte pas le vocabulaire d'un bail. Toute lecture absente ou illisible : faux. Même règle que
+-- et si la citation ne porte pas le vocabulaire d'un bail. Toute lecture absente ou illisible (numéro de page qui n'est
+-- pas un entier compris) : faux. Même règle que
 -- source_page_in_pv_or_lease (worker Python, information_agent_evidence_annexes.py) et sourcePageInPvOrLease (moteur
 -- TypeScript), mêmes cas de test.
 create or replace function app_private.information_agent_auto_publication_outside_annexes(
@@ -155,6 +156,7 @@ as $$
     and case pg_catalog.jsonb_typeof(p_reading -> 'first_annex_page')
       when 'null' then true
       when 'number' then (p_reading -> 'first_annex_page')::numeric > p_source_page
+        and (p_reading -> 'first_annex_page')::numeric = pg_catalog.trunc((p_reading -> 'first_annex_page')::numeric)
       else false
     end
     and pg_catalog.jsonb_typeof(p_reading -> 'pv_or_lease_pages') = 'array'
@@ -165,7 +167,10 @@ as $$
         case when pg_catalog.jsonb_typeof(p_reading -> 'pv_or_lease_pages') = 'array'
           then p_reading -> 'pv_or_lease_pages' else '[]'::jsonb end
       ) annex
-      where case when pg_catalog.jsonb_typeof(annex) = 'number' then (annex)::numeric <= p_source_page else true end
+      where case
+        when pg_catalog.jsonb_typeof(annex) = 'number' and (annex)::numeric = pg_catalog.trunc((annex)::numeric)
+          then (annex)::numeric <= p_source_page else true
+      end
     )
     and not exists (
       select 1
@@ -173,7 +178,10 @@ as $$
         case when pg_catalog.jsonb_typeof(p_reading -> 'named_occupant_pages') = 'array'
           then p_reading -> 'named_occupant_pages' else '[]'::jsonb end
       ) named
-      where case when pg_catalog.jsonb_typeof(named) = 'number' then (named)::numeric = p_source_page else true end
+      where case
+        when pg_catalog.jsonb_typeof(named) = 'number' and (named)::numeric = pg_catalog.trunc((named)::numeric)
+          then (named)::numeric = p_source_page else true
+      end
     )
     and coalesce(p_quote, '') !~* '\m(preneur|bailleur)s?\M'
     and coalesce(p_quote, '')

@@ -985,6 +985,11 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
       "source_page_in_pv_or_lease",
     ],
     [
+      "numéro de page des annexes qui n'est pas un entier",
+      attached({}, { reading: { ...READING, pv_or_lease_pages: [22.5] } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
       "premier titre d'annexes illisible",
       attached({}, { reading: { ...READING, first_annex_page: "3" } }),
       "source_page_in_pv_or_lease",

@@ -2671,9 +2671,17 @@ CAHIER_HEADER = (
         # Le corps d'un procès-verbal, sans titre.
         ("Nous nous sommes transportés ce jour au 3 rue des Lilas, où étant, les lieux sont occupés par la famille.", True),
         ("Je me suis transporté sur place, assisté de deux témoins.", True),
+        ("Je me suis rendu ce jour à l'adresse indiquée.", True),
+        ("Où étant, j'ai constaté que la porte était fermée.", True),
+        ("Les lieux sont actuellement occupés par une famille.", True),
+        # Titre sur deux lignes courtes, ou après l'étiquette d'une annexe, en minuscules et majuscules.
+        ("PROCÈS-VERBAL\nDE DESCRIPTION\ndes lieux situés à Paris.", True),
+        ("Annexe : Procès-verbal de description du 3 mars 2026", True),
+        ("Pièce n° 4 : Bail à usage d'habitation", True),
         # Le texte courant qui cite le procès-verbal annexé n'ouvre pas d'annexe ; la clause d'occupation non plus.
         ("Le bien est loué suivant bail du 1er mars 2020 ; le procès-verbal de description annexé au présent cahier.", False),
         ("Clause d'occupation : le bien est loué suivant bail.", False),
+        ("Conformément au Procès-verbal de description annexé, le bien est occupé.", False),
     ],
 )
 def test_a_pv_or_a_lease_is_detected_on_the_raw_page_text(text: str, pv_or_lease: bool) -> None:
@@ -2684,6 +2692,8 @@ def test_the_pages_after_the_first_annex_heading_are_never_published() -> None:
     assert page_indicators("ANNEXE 1 : pièces jointes au cahier.")["annex_heading"] is True
     assert page_indicators("Annexe n° 3\nPlan des lieux")["annex_heading"] is True
     assert page_indicators("PIÈCES ANNEXÉES\n1. Plan")["annex_heading"] is True
+    for heading in ("Annexe I\nPlan", "Annexe II", "Annexe : plan des lieux", "A N N E X E S"):
+        assert page_indicators(heading)["annex_heading"] is True, heading
     assert page_indicators("Le plan annexé au présent cahier.")["annex_heading"] is False
     pages = [{"page": number, "chars": 10, **page_indicators(text)} for number, text in (
         (8, "Clause d'occupation : le bien est loué suivant bail."),

@@ -340,9 +340,16 @@ select is(
       '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [8]}', 8, 'Le bien est loué'),
     app_private.information_agent_auto_publication_outside_annexes(
       '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": []}', null, 'Le bien est loué'),
-    app_private.information_agent_auto_publication_outside_annexes(null, 8, 'Le bien est loué')
+    app_private.information_agent_auto_publication_outside_annexes(null, 8, 'Le bien est loué'),
+    -- Numéro de page qui n'est pas un entier : illisible, refus.
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": 20.5, "pv_or_lease_pages": [], "named_occupant_pages": []}', 8, 'Le bien est loué'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": null, "pv_or_lease_pages": [22.5], "named_occupant_pages": []}', 8, 'Le bien est loué'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": null, "pv_or_lease_pages": [], "named_occupant_pages": [3.5]}', 8, 'Le bien est loué')
   ],
-  array[true, false, false, false, false, false, false],
+  array[true, false, false, false, false, false, false, false, false, false],
   'only the page before the annexes heading and any report or lease page, without a named occupant, is publishable'
 );
 select ok(

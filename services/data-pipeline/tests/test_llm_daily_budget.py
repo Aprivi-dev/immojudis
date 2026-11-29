@@ -37,8 +37,8 @@ def _no_autonomous_run(monkeypatch):
     monkeypatch.delenv("LLM_DAILY_BUDGET_EUR", raising=False)
 
 
-def test_default_budget_is_five_euros_and_env_overrides_it(monkeypatch) -> None:
-    assert pipeline_usage.llm_daily_budget_eur() == Decimal("5")
+def test_default_budget_is_fifteen_euros_and_env_overrides_it(monkeypatch) -> None:
+    assert pipeline_usage.llm_daily_budget_eur() == Decimal("15")
     monkeypatch.setenv("LLM_DAILY_BUDGET_EUR", "1.5")
     assert pipeline_usage.llm_daily_budget_eur() == Decimal("1.5")
     monkeypatch.setenv("LLM_DAILY_BUDGET_EUR", "0")

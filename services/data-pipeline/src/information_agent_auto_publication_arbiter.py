@@ -104,11 +104,14 @@ ARBITER_TIMEOUT_SECONDS = 120
 # aucun appel, verdict « non appelé » (ARBITER_TEXT_TOO_LONG), le fait reste en relecture humaine.
 MAX_ARBITER_TEXT_CHARS = 12_000
 # Faits examinés par passe et temps total de la passe, après le lot des pièces (le workflow dure au plus 25 minutes,
-# le lot 12 plus 4 minutes de lecture par l'IA). Un fait n'est pris que si un appel entier (120 s) tient avant la fin :
-# deux verdicts au pire, plus quand les appels sont rapides. La passe s'arrête après ce nombre d'erreurs consécutives du fournisseur (plafond horaire, délai, 429,
+# le lot 12 plus 4 minutes de lecture par l'IA). Un fait n'est pris que si son temps réservé (ARBITER_FACT_SECONDS)
+# tient avant la fin. La passe s'arrête après ce nombre d'erreurs consécutives du fournisseur (plafond horaire, délai, 429,
 # 5xx) : les faits suivants attendent la passe suivante au lieu d'user leurs essais.
 MAX_ARBITRATIONS_PER_PASS = 20
 ARBITER_PASS_SECONDS = 4 * 60
+# Temps réservé à un fait avant de le prendre : l'appel (120 s) et 45 s pour le préparer (lectures, page relue dans la
+# pièce, 30 s au plus) ; un verdict au pire par passe de 4 minutes, plus quand les appels sont rapides.
+ARBITER_FACT_SECONDS = ARBITER_TIMEOUT_SECONDS + 45
 MAX_CONSECUTIVE_PROVIDER_ERRORS = 3
 
 FIELD_LABELS = {
@@ -629,9 +632,9 @@ def run_arbitration_pass(
     recorded = 0
     provider_errors = 0
     for fact in facts:
-        # Un fait n'est pris que si un appel entier (120 s) tient encore avant la fin de la passe.
+        # Un fait n'est pris que si un appel entier et sa préparation (relecture d'une page) tiennent encore.
         if (
-            time.monotonic() + ARBITER_TIMEOUT_SECONDS > stop_at
+            time.monotonic() + ARBITER_FACT_SECONDS > stop_at
             or provider_errors >= MAX_CONSECUTIVE_PROVIDER_ERRORS
         ):
             break

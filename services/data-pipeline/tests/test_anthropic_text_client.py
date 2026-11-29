@@ -119,8 +119,8 @@ def test_text_call_uses_adaptive_thinking_explicit_effort_and_no_sampling_parame
     sent = messages.created[0]
     assert sent["model"] == "claude-haiku-5-5" and sent["system"] == "système"
     assert sent["thinking"] == {"type": "adaptive"}
-    assert sent["output_config"] == {"effort": "medium"}
-    assert sent["max_tokens"] == 16_000
+    assert sent["output_config"] == {"effort": "xhigh"}
+    assert sent["max_tokens"] == 32_000
     for forbidden in ("temperature", "top_p", "top_k", "budget_tokens"):
         assert forbidden not in sent and forbidden not in sent["thinking"]
     # One user turn, no prefilled assistant turn; the JSON reminder of the Replicate prompts ends it.
@@ -140,7 +140,7 @@ def test_each_call_is_reserved_in_the_shared_budget_under_the_anthropic_provider
     assert reservation["request_kind"] == "fact_extraction" and reservation["max_calls_per_hour"] == 120
     assert len(reservation["request_key"]) == 64
     expected_input = reader_module.input_token_ceiling(0, "s", f"u{JSON_FINAL_REMINDER}")
-    assert ledger["ceiling"] == [("res-1", {"input_tokens": expected_input, "output_tokens": 16_000})]
+    assert ledger["ceiling"] == [("res-1", {"input_tokens": expected_input, "output_tokens": 32_000})]
     assert ledger["budget"][0]["ceiling_in_ledger"] is True
     # Billed tokens replace the ceilings once the answer is read.
     args, kwargs = ledger["record"][-1]

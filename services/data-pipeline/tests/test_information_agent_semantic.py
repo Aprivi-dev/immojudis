@@ -640,3 +640,27 @@ def test_the_system_role_detector_stays_on_one_line_and_runs_in_linear_time() ->
         started = time.perf_counter()
         assert not pages_contain_prompt_injection([{"page": 1, "text": text}])
         assert time.perf_counter() - started < 1.0
+
+
+def test_the_photo_call_is_bounded_by_the_deadline_of_the_pass() -> None:
+    # La passe photo ne part que si son délai entier (120 s) tient avant la fin du passage du worker.
+    import time
+
+    called: list[str] = []
+
+    def generate(_system: str, _user: str, _images) -> dict:
+        called.append("call")
+        return {"description": "Une façade.", "observations": []}
+
+    late = analyze_photo_evidence(
+        image_data_urls=["data:image/png;base64,AAAA"],
+        generate_json_with_images=generate,
+        deadline=time.monotonic() + 60,
+    )
+    assert (late.status, late.error_code, called) == ("unavailable", "SEMANTIC_PASS_DEADLINE", [])
+    in_time = analyze_photo_evidence(
+        image_data_urls=["data:image/png;base64,AAAA"],
+        generate_json_with_images=generate,
+        deadline=time.monotonic() + 600,
+    )
+    assert in_time.status == "completed" and called == ["call"]

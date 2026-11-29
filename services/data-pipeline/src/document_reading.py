@@ -83,7 +83,9 @@ MAX_EXPLANATION_CHARS = 320
 # « À vérifier » of a point (versions that ask for it): one short sentence.
 MAX_CHECK_CHARS = 160
 READING_MAX_OUTPUT_TOKENS = 4_000
-READING_TIMEOUT_SECONDS = 90
+# Claude Haiku en « xhigh » (anthropic_reader.effort_for) : 4 minutes par appel. Une vente ne commence que si son
+# appel tient encore dans le budget de la passe (la première vente part toujours) : une vente par passage au pire.
+READING_TIMEOUT_SECONDS = 240
 
 THEMES: dict[str, str] = {
     "occupation": "Occupation et libération du bien",
@@ -1278,7 +1280,9 @@ def run_document_readings(
         (sale_id, source_url, manifest, previous_fingerprint, previous_status, previous_attempts, retry_due,
          property_type, city, lot_selection, _previous_version, failed_fingerprint, previous_failures, text_at,
          failed_retry_due) = row
-        if time.monotonic() - started >= budget_seconds:
+        elapsed = time.monotonic() - started
+        started_one = counts["completed"] + counts["failed"] + counts["abandoned"] > 0
+        if elapsed >= budget_seconds or (started_one and elapsed + READING_TIMEOUT_SECONDS > budget_seconds):
             break
         sold_lot = sold_lot_from_sale(property_type, city, lot_selection)
         fingerprint = input_fingerprint(manifest, sold_lot=sold_lot)

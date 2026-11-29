@@ -1305,6 +1305,7 @@ def _process_job(
                         vision_mime_type,
                         settings,
                         ocr_text=analysis.extracted_text,
+                        deadline=read_deadline + MODEL_READING_PASS_SECONDS,
                     )
             else:
                 photo_analysis = PhotoSemanticAnalysis("disabled")

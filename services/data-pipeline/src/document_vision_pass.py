@@ -136,13 +136,15 @@ FACT_COLUMNS = (
 
 STATE_KEY = "document_vision"
 MAX_SALES = 10
-# Délais d'appel de la passe, plus courts que ceux du banc (5 et 10 minutes).
-PRIMARY_TIMEOUT_SECONDS = 120.0
+# Délais d'appel de la passe, plus courts que ceux du banc (5 et 10 minutes). Haiku en « xhigh » : 4 minutes.
+PRIMARY_TIMEOUT_SECONDS = 240.0
 SECOND_TIMEOUT_SECONDS = 240.0
 LOCK_WAIT_SECONDS = 60.0
 # Une vente ne commence que s'il reste ses deux délais d'appel, plus 90 s pour l'attente du verrou et l'écriture.
 SALE_RESERVE_SECONDS = PRIMARY_TIMEOUT_SECONDS + SECOND_TIMEOUT_SECONDS + 90.0
-# Temps de la passe, à partir de son démarrage : la dernière vente y finit.
+# Temps de la passe, à partir de son démarrage : la dernière vente y finit. Avec Haiku en « xhigh » (réserve de 570 s),
+# une vente ne commence plus que dans les 30 premières secondes : une vente par passage au pire, au lieu de deux ou
+# plus ; la passe garde ses 10 minutes (et l'exécution autonome ses 11).
 BUDGET_SECONDS = 10 * 60
 # Démarrage du processus (imports, lecture des réglages, connexion) avant le premier tic de son budget.
 STARTUP_SECONDS = 60

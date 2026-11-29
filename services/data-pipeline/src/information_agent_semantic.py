@@ -66,12 +66,9 @@ MAX_PHOTO_DESCRIPTION_CHARS = 800
 MAX_PHOTO_OBSERVATIONS = 8
 MAX_PHOTO_OBSERVATION_CHARS = 300
 PHOTO_SEMANTIC_MAX_OUTPUT_TOKENS = 768
-# Effort de Claude Haiku pour tous les appels de l'agent d'information (lecture des réponses et des fenêtres des
-# pièces, photos, arbitre ; demande du propriétaire du 29/11/2026) : « xhigh », réflexion adaptative, dans
-# ``output_config.effort``. La réflexion compte dans ``max_tokens`` : 32 000 jetons (appel sans flux, accepté par le
-# SDK installé puisque le délai est donné), 120 s par appel. Une réponse coupée (``max_tokens``) n'est jamais lue :
-# la lecture s'arrête, partielle, et le fait reste en relecture humaine.
-INFORMATION_AGENT_EFFORT = "xhigh"
+# Claude pour tous les appels de l'agent (réponses, fenêtres des pièces, photos, arbitre) : l'effort du modèle
+# (``anthropic_reader.effort_for`` : « xhigh » pour Haiku, 29/11/2026), réflexion adaptative. La réflexion compte dans
+# ``max_tokens`` : 32 000 jetons, 120 s par appel ; une réponse coupée n'est jamais lue (lecture partielle).
 CLAUDE_AGENT_MAX_TOKENS = 32_000
 PHOTO_SEMANTIC_TIMEOUT_SECONDS = 120
 PHOTO_SEMANTIC_PROCESSOR_VERSION = "photo_semantic_v1"
@@ -1311,9 +1308,8 @@ def run_configured_semantic_analysis(
 
 
 def _bound_claude_for_agent(client: AnthropicTextClient) -> None:
-    """Claude pour l'agent : effort ``INFORMATION_AGENT_EFFORT``, ``CLAUDE_AGENT_MAX_TOKENS`` réflexion comprise ; le
+    """Claude pour l'agent : l'effort du modèle (``effort_for``), ``CLAUDE_AGENT_MAX_TOKENS`` réflexion comprise ; le
     délai de chaque appel est celui de la passe (120 s)."""
-    client.effort = INFORMATION_AGENT_EFFORT
     client.max_tokens = CLAUDE_AGENT_MAX_TOKENS
 
 
@@ -1356,8 +1352,9 @@ def analyze_photo_evidence(
     model: str | None = None,
     ocr_text: str | None = None,
     timeout_seconds: float = PHOTO_SEMANTIC_TIMEOUT_SECONDS,
+    deadline: float | None = None,
 ) -> PhotoSemanticAnalysis:
-    """Run one bounded vision request and keep only observable descriptions."""
+    """Run one bounded vision request and keep only observable descriptions (``deadline`` : fin du passage du worker)."""
     if not enabled:
         return PhotoSemanticAnalysis("disabled", model=model)
     if not image_data_urls:
@@ -1371,8 +1368,11 @@ def analyze_photo_evidence(
     try:
         from src.llm_task_deadline import llm_task_deadline_scope
 
-        deadline = time.monotonic() + max(1.0, min(60.0, float(timeout_seconds)))
-        with llm_task_deadline_scope(deadline):
+        call_seconds = max(1.0, min(PHOTO_SEMANTIC_TIMEOUT_SECONDS, float(timeout_seconds)))
+        # Borné par l'échéance du passage du worker : l'appel ne part que si son délai entier y tient.
+        if deadline is not None and time.monotonic() + call_seconds > deadline:
+            return PhotoSemanticAnalysis("unavailable", error_code="SEMANTIC_PASS_DEADLINE", model=model)
+        with llm_task_deadline_scope(time.monotonic() + call_seconds):
             payload = generate_json_with_images(
                 PHOTO_SYSTEM_PROMPT,
                 build_photo_user_prompt(ocr_text),
@@ -1400,6 +1400,7 @@ def run_configured_photo_analysis(
     settings: Mapping[str, object],
     *,
     ocr_text: str | None = None,
+    deadline: float | None = None,
 ) -> PhotoSemanticAnalysis:
     """Use the configured provider client (``LLM_PROVIDER``) for one explicitly enabled photo pass."""
     if not is_true_value(settings.get("information_agent_evidence_vision_enabled")):
@@ -1427,6 +1428,7 @@ def run_configured_photo_analysis(
             generate_json_with_images=client.generate_json_with_images,
             model=str(client.model or "") or None,
             ocr_text=ocr_text,
+            deadline=deadline,
         )
     except Exception:
         return PhotoSemanticAnalysis("unavailable", error_code="VISION_PROVIDER_NOT_CONFIGURED")

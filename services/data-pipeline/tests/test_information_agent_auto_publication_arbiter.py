@@ -860,3 +860,22 @@ def test_a_page_read_again_from_the_piece_keeps_the_guards(
     assert (rest.recorded[0]["p_status"], rest.recorded[0]["p_error_code"]) == ("skipped", code)
     if "storage_bucket" in options or "size_bytes" in options:
         assert downloads == []
+
+
+def test_a_fact_is_taken_only_if_its_call_and_its_preparation_fit_in_the_pass() -> None:
+    # 120 s d'appel et 45 s de préparation (page relue dans la pièce comprise) avant de prendre un fait.
+    assert (arbiter.ARBITER_TIMEOUT_SECONDS, arbiter.ARBITER_FACT_SECONDS) == (120, 165)
+    assert arbiter.ARBITER_PAGE_REREAD_SECONDS <= arbiter.ARBITER_FACT_SECONDS - arbiter.ARBITER_TIMEOUT_SECONDS
+    rest = FakeRest()
+    rest.add_fact("fact-1")
+    calls: list[str] = []
+    with httpx.Client(transport=httpx.MockTransport(rest.handler)) as client:
+        recorded = arbiter.run_arbitration_pass(
+            client,
+            "https://example.supabase.co",
+            "service-key",
+            SETTINGS,
+            client_factory=lambda: (lambda *_args: calls.append("call") or {}, "claude-haiku-5-5"),
+            deadline=__import__("time").monotonic() + 160,
+        )
+    assert recorded == 0 and calls == []

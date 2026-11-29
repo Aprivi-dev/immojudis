@@ -530,10 +530,11 @@ class _CutMessages(FakeMessages):
 def test_every_call_of_the_information_agent_sends_xhigh_adaptive_thinking_and_32000_tokens(
     monkeypatch: pytest.MonkeyPatch, no_ledger: None
 ) -> None:
+    from src.enrichment.anthropic_reader import HAIKU_EFFORT
     from src.information_agent_auto_publication_arbiter import configured_generate_json
-    from src.information_agent_semantic import CLAUDE_AGENT_MAX_TOKENS, INFORMATION_AGENT_EFFORT
+    from src.information_agent_semantic import CLAUDE_AGENT_MAX_TOKENS
 
-    assert (INFORMATION_AGENT_EFFORT, CLAUDE_AGENT_MAX_TOKENS) == ("xhigh", 32_000)
+    assert (HAIKU_EFFORT, CLAUDE_AGENT_MAX_TOKENS) == ("xhigh", 32_000)
     messages = FakeMessages('{"facts": []}')
     _claude_sdk(monkeypatch, messages)
     run_configured_semantic_analysis(

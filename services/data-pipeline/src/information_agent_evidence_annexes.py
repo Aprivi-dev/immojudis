@@ -30,10 +30,18 @@ from src.text_folding import strip_accents
 
 PAGE_INDICATOR_KEYS = ("annex_heading", "pv_or_lease", "named_occupant")
 
+# Titre d'annexes en début de ligne, lettres espacées recollées (« A N N E X E S ») : capitales, ou « Annexe » suivi
+# d'un numéro (« n° 3 », « 3 », « I », « II »…) ou de deux-points.
 _ANNEX_HEADING_RE = re.compile(
-    r"^[\s\W\d]{0,6}(?:ANNEXES?\b|PI[ÈE]CES\s+ANNEX[ÉE]ES\b|Annexes?\s+n\s*[°ºo]|Annexes?\s+\d+\b)",
+    r"^[\s\W\d]{0,6}(?:ANNEXES?\b|PI[ÈE]CES\s+ANNEX[ÉE]ES\b|Annexes?\s+n\s*[°ºo]|Annexes?\s+\d+\b"
+    r"|Annexes?\s+[IVXLC]+\b|Annexes?\s*:)",
     re.MULTILINE,
 )
+# Ce qui peut précéder un titre de procès-verbal ou de bail sur sa ligne : rien, ou l'étiquette d'une annexe ou d'une
+# pièce (« Annexe : », « Annexe 3 – », « Pièce n° 4 : »).
+_TITLE_PREFIX_RE = re.compile(r"^[\W\d]*(?:(?:annexe|pi[eè]ce)s?\b[^:–—-]{0,20}[:–—-])?[\W\d]*$", re.IGNORECASE)
+# Une ligne courte (titre sur deux lignes : « PROCÈS-VERBAL » puis « DE DESCRIPTION »).
+_SHORT_LINE_CHARS = 60
 # Titres d'un procès-verbal ou d'un bail, sur le texte normalisé (minuscules, sans accents, mots).
 _PV_OR_LEASE_TITLE_RE = re.compile(
     r"\b(?:proces verbal|pv) (?:de |d )?(?:description|descriptif|constat)\b"
@@ -46,8 +54,9 @@ _PV_OR_LEASE_TITLE_RE = re.compile(
 )
 # Vocabulaire du corps d'un procès-verbal, sur le texte normalisé de toute la page.
 _PV_BODY_RE = re.compile(
-    r"\b(?:nous nous sommes|nous sommes|je me suis) transporte(?:e|s|es)?\b|\brequerante?s?\b|\bassiste(?:e)? de\b"
-    r"|\bles lieux sont occupes par\b|\bdeclarant occuper\b"
+    r"\b(?:nous nous sommes|nous sommes|je me suis) transporte(?:e|s|es)?\b|\bje me suis rendue?\b|\bou etant\b"
+    r"|\brequerante?s?\b|\bassiste(?:e)? de\b"
+    r"|\bles lieux sont (?:[a-z0-9]+ ){0,2}occupes par\b|\bdeclarant occuper\b"
 )
 _LEASE_PARTY_RE = re.compile(r"\b(?:preneur|bailleur)s?\b", re.IGNORECASE)
 _NAMED_OCCUPANT_RE = re.compile(
@@ -60,32 +69,53 @@ _NAMED_OCCUPANT_RE = re.compile(
 _COMPACT_PV_TITLE_RE = re.compile(r"(?:procesverbal|pv)(?:de|d)?(?:description|descriptif|constat)")
 
 
-def _normalized_line(line: str) -> str:
-    """Ligne en mots minuscules sans accents, défauts d'OCR corrigés : 0 pris pour O, lettres espacées
-    (« P R O C È S », « P.V. ») recollées."""
+def _ocr_fixed(line: str) -> str:
+    """Défauts d'OCR corrigés, casse gardée : 0 pris pour O, lettres espacées (« P R O C È S ») et « P.V. » recollés."""
     text = re.sub(r"(?<=[A-Za-zÀ-ÿ])0|0(?=[A-Za-zÀ-ÿ])", "o", line)
     text = re.sub(r"(?<=\b\w) (?=\w\b)", "", text)
-    words = " ".join(re.findall(r"[a-z0-9]+", strip_accents(text).lower()))
+    return re.sub(r"\b([Pp])\s*\.\s*([Vv])\b\.?", r"\1\2", text)
+
+
+def _normalized_line(line: str) -> str:
+    """Ligne en mots minuscules sans accents, défauts d'OCR corrigés."""
+    words = " ".join(re.findall(r"[a-z0-9]+", strip_accents(_ocr_fixed(line)).lower()))
     return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", words)
 
 
+def _is_capitalised(line: str) -> bool:
+    letters = [char for char in line if char.isalpha()]
+    return len(letters) >= 6 and sum(char.isupper() for char in letters) >= 0.8 * len(letters)
+
+
 def _is_title_line(line: str) -> bool:
-    """Un titre de procès-verbal ou de bail par sa forme : en début de ligne avec une majuscule, ou ligne en
-    capitales. Le texte courant en minuscules qui en cite un n'est pas un titre."""
-    stripped = line.strip().lstrip("-–•*#0123456789.) ")
-    normalized = _normalized_line(stripped)
+    """Un titre de procès-verbal ou de bail par sa forme : ligne en capitales, ou titre dont le premier mot porte une
+    majuscule, seul en début de ligne ou après l'étiquette d'une annexe (« Annexe : Procès-verbal de description »).
+    Le texte courant en minuscules qui en cite un n'est pas un titre."""
+    fixed = _ocr_fixed(line.strip())
+    words = list(re.finditer(r"[^\W_]+", fixed))
+    normalized = " ".join(strip_accents(word.group()).lower() for word in words)
     match = _PV_OR_LEASE_TITLE_RE.search(normalized)
     if match is None:
-        compact = _COMPACT_PV_TITLE_RE.search(normalized.replace(" ", ""))
-        if compact is None:
+        if _COMPACT_PV_TITLE_RE.search(normalized.replace(" ", "")) is None:
             return False
-        match_start = compact.start()
-    else:
-        match_start = match.start()
-    if match_start == 0 and stripped[:1].isupper():
+        return _is_capitalised(fixed)
+    if _is_capitalised(fixed):
         return True
-    letters = [char for char in stripped if char.isalpha()]
-    return len(letters) >= 6 and sum(char.isupper() for char in letters) >= 0.8 * len(letters)
+    first = words[normalized[: match.start()].count(" ")]
+    return first.group()[:1].isupper() and _TITLE_PREFIX_RE.match(fixed[: first.start()]) is not None
+
+
+def _candidate_lines(lines: Sequence[str]) -> list[str]:
+    """Lignes de la page, plus chaque paire de lignes courtes consécutives commençant par une majuscule (titre sur deux
+    lignes)."""
+    stripped = [line.strip() for line in lines]
+    pairs = [
+        f"{first} {second}"
+        for first, second in zip(stripped, stripped[1:], strict=False)
+        if first[:1].isupper() and second[:1].isupper()
+        and 0 < len(first) <= _SHORT_LINE_CHARS and 0 < len(second) <= _SHORT_LINE_CHARS
+    ]
+    return [*stripped, *pairs]
 
 
 def page_indicators(raw_text: object) -> dict[str, bool]:
@@ -93,8 +123,8 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
     text = raw_text if isinstance(raw_text, str) else ""
     lines = text.splitlines()
     return {
-        "annex_heading": _ANNEX_HEADING_RE.search(text) is not None,
-        "pv_or_lease": any(_is_title_line(line) for line in lines)
+        "annex_heading": _ANNEX_HEADING_RE.search("\n".join(_ocr_fixed(line) for line in lines)) is not None,
+        "pv_or_lease": any(_is_title_line(line) for line in _candidate_lines(lines))
         or _PV_BODY_RE.search(_normalized_line(text)) is not None,
         "named_occupant": _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None,
     }

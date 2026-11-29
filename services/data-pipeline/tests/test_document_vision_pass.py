@@ -711,9 +711,10 @@ def test_the_shared_budget_stops_the_pass_without_touching_the_state(monkeypatch
 
 
 def test_a_pass_reads_ten_sales_and_starts_none_it_could_not_finish(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Dix minutes de passe ; une vente ne commence que s'il reste ses deux délais d'appel et 90 s (450 s).
-    assert vision.SALE_RESERVE_SECONDS == 120 + 240 + 90 and vision.BUDGET_SECONDS == 10 * 60
-    ticks = iter([0.0, 0.0, 150.0, 150.5])
+    # Dix minutes de passe ; une vente ne commence que s'il reste ses deux délais d'appel et 90 s (570 s, Haiku en
+    # « xhigh ») : une seconde vente ne part que dans les 30 premières secondes.
+    assert vision.SALE_RESERVE_SECONDS == 240 + 240 + 90 and vision.BUDGET_SECONDS == 10 * 60
+    ticks = iter([0.0, 0.0, 30.0, 30.5])
     primary = FakeModel(VALUES)
     report, store = _run(
         monkeypatch, "dry_run", primary=primary, candidates=[_candidate()] * 12, clock=lambda: next(ticks)
@@ -730,8 +731,8 @@ def test_the_runner_gives_the_pass_its_budget_and_the_time_of_a_last_sale() -> N
     # Dix minutes de passe et une de démarrage : l'attente du verrou est dans la réserve de chaque vente.
     assert autonomous_runner.DOCUMENT_VISION_BUDGET_SECONDS == vision.PASS_TIMEOUT_SECONDS == 11 * 60
     assert vision.SALE_RESERVE_SECONDS >= vision.PRIMARY_TIMEOUT_SECONDS + vision.SECOND_TIMEOUT_SECONDS + vision.LOCK_WAIT_SECONDS
-    # Délais d'appel de la passe : 2 et 4 minutes ; le banc garde les siens (5 et 10 minutes).
-    assert (vision.PRIMARY_TIMEOUT_SECONDS, vision.SECOND_TIMEOUT_SECONDS) == (120.0, 240.0)
+    # Délais d'appel de la passe : 4 et 4 minutes (Haiku en « xhigh ») ; le banc garde les siens (5 et 10 minutes).
+    assert (vision.PRIMARY_TIMEOUT_SECONDS, vision.SECOND_TIMEOUT_SECONDS) == (240.0, 240.0)
     assert (reading.PRIMARY_TIMEOUT_SECONDS, reading.SECOND_TIMEOUT_SECONDS) == (300.0, 600.0)
     assert "document_vision_exit_code" in autonomous_runner.EXTERNAL_PASS_KEYS
 

@@ -502,15 +502,21 @@ propriétaire « 300 vraies pages ») et **4 fenêtres par passage** (`MAX_SEMAN
 fenêtres sont fusionnés (`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
 délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
 (`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
-message est contrôlé au début de chaque passage. **Effort « xhigh »** pour tous les appels de Claude Haiku de l’agent
-(lecture des réponses et des fenêtres, photos, arbitre ; demande du propriétaire du 29/11/2026 ;
-`INFORMATION_AGENT_EFFORT`, réflexion adaptative, `output_config.effort`), 32 000 jetons réflexion comprise
+message est contrôlé au début de chaque passage. **Effort « xhigh »** pour tous les appels de Claude Haiku, de l’agent
+(lecture des réponses et des fenêtres, photos, arbitre) comme du reste du pipeline (lecture des pièces des ventes,
+faits) ; Claude Sonnet, second lecteur de `document_vision_pass`, reste en « medium » (décision du propriétaire du
+29/11/2026 ; `HAIKU_EFFORT`, `SONNET_EFFORT`, `effort_for` de `anthropic_reader.py`, réflexion adaptative,
+`output_config.effort`). Lecture générale des pièces : 32 000 jetons pour Haiku (`HAIKU_MAX_TOKENS`), 240 s par
+appel (`document_reading.READING_TIMEOUT_SECONDS`, `document_vision_pass.PRIMARY_TIMEOUT_SECONDS`) ; une vente ne
+commence que si son appel tient dans le budget de la passe : une vente par passage au pire. Budget quotidien
+15 € (`LLM_DAILY_BUDGET_EUR`). Agent, 32 000 jetons réflexion comprise
 (`CLAUDE_AGENT_MAX_TOKENS`), 120 s par appel (`SEMANTIC_TIMEOUT_SECONDS`, `PHOTO_SEMANTIC_TIMEOUT_SECONDS`,
 `ARBITER_TIMEOUT_SECONDS`) ; plafond réservé par appel : environ 0,017 € (Haiku 5.5, 32 000 jetons de sortie). Une
 réponse coupée (`max_tokens`) n’est jamais lue : la lecture s’arrête, partielle. Une fenêtre ne part que si son délai
 entier (120 s) tient avant la fin de la lecture du passage plus 4 minutes (`MODEL_READING_PASS_SECONDS`) ; le lot
 prend des pièces pendant 12 minutes (`EVIDENCE_BATCH_SECONDS`), puis l’arbitre 4 minutes : 20 minutes au plus sur les
-25 du workflow.
+25 du workflow, installation comprise environ 24 minutes au pire. La passe photo est bornée par la même échéance du
+passage (son appel ne part que s’il tient).
 
 - **Plafond horaire, budget, échéance ou borne des 4 fenêtres du passage** : la lecture par l’IA reprend au passage
   suivant à la page **et à la partie de page** `metadata.reading.model_next_page` / `model_next_part` (une page de
@@ -541,14 +547,17 @@ prend des pièces pendant 12 minutes (`EVIDENCE_BATCH_SECONDS`), puis l’arbitr
   cahier ; module `information_agent_evidence_annexes.py`). Indicateurs de chaque page, lus sur son **texte brut**
   (lignes gardées, jamais expurgé), gardés avec la page, jamais le nom :
   - **position** : premier titre d’annexes du document (« ANNEXE », « ANNEXES », « PIÈCES ANNEXÉES », « Annexe n° »,
-    en début de ligne) : `reading.first_annex_page` (nul sans titre) ; seules les pages avant lui sont publiables ;
-  - **titre d’un procès-verbal ou d’un bail** n’importe où sur la page, reconnu par sa forme (début de ligne avec une
-    majuscule, ou ligne en capitales), défauts d’OCR corrigés (lettres espacées, 0 pour O, « P.V. ») : procès-verbal
+    « Annexe 3 », « Annexe I », « Annexe : », lettres espacées comprises, en début de ligne) :
+    `reading.first_annex_page` (nul sans titre) ; seules les pages avant lui sont publiables ;
+  - **titre d’un procès-verbal ou d’un bail** n’importe où sur la page, reconnu par sa forme (ligne en capitales, ou
+    premier mot du titre avec une majuscule, en début de ligne ou après l’étiquette d’une annexe ou d’une pièce :
+    « Annexe : Procès-verbal de description du … »), titre sur deux lignes courtes compris, défauts d’OCR corrigés
+    (lettres espacées, 0 pour O, « P.V. ») : procès-verbal
     de description, descriptif ou de constat, constat descriptif, état descriptif et d’occupation, contrat ou acte de
     bail, bail d’habitation, à usage d’habitation, mixte, professionnel ou commercial, attestation de bail, de loyer
     ou d’occupation ; le texte courant qui cite « le procès-verbal de description annexé » n’en est pas un ;
-  - **corps d’un procès-verbal** : « nous sommes transportés », « je me suis transporté », « requérant », « assisté
-    de », « les lieux sont occupés par », « déclarant occuper » ;
+  - **corps d’un procès-verbal** : « nous sommes transportés », « je me suis transporté », « je me suis rendu », « où
+    étant », « requérant », « assisté de », « les lieux sont (deux mots au plus) occupés par », « déclarant occuper » ;
   - une page qui porte un titre ou le corps d’un procès-verbal est exclue avec toutes les suivantes
     (`reading.pv_or_lease_pages`) ; un **occupant nommé** sur la page exclut cette page
     (`reading.named_occupant_pages`).
@@ -635,8 +644,9 @@ texte (`value_text`, `p_value_text`), jamais pour un nombre. Un verdict « non a
 garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 120 s, effort
 « xhigh », un seul essai, prestataire identique à celui nommé dans le pied du message envoyé, texte expurgé et délimité
 (`<untrusted-reply>`), aucun appel sur une réponse qui contient une consigne adressée à un modèle. Au plus 20 faits
-par passe, 4 minutes au plus ; un fait n’est pris que si un appel entier (120 s) tient avant la fin (deux verdicts au
-pire). Il ne tourne qu’en mode « Simulation » ou « Automatique » et si la lecture par l’IA est
+par passe, 4 minutes au plus ; un fait n’est pris que si son appel (120 s) et sa préparation (45 s : lectures, page
+relue dans la pièce) tiennent avant la fin (`ARBITER_FACT_SECONDS`, 165 s : un verdict au pire, plus quand les appels
+sont rapides). Il ne tourne qu’en mode « Simulation » ou « Automatique » et si la lecture par l’IA est
 ouverte (`INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED`). Sortie validée strictement (pydantic : `publish` booléen,
 `reason_code` de la liste fermée, `confidence` facultative entre 0 et 1, aucune autre clé ; « publier » seulement avec
 `clear_statement`), puis inscrite par la RPC de service `record_information_agent_auto_publication_arbitration` dans
