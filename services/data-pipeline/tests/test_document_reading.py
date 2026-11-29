@@ -199,9 +199,13 @@ def test_run_stores_readings_and_skips_unchanged_texts(monkeypatch) -> None:
     assert any("set updated_at = now()" in statement for statement, _ in executed)
 
 
-def test_a_second_sale_starts_only_if_its_whole_call_fits_in_the_budget(monkeypatch) -> None:
-    # Haiku en « xhigh » : 240 s par appel. Après une première lecture, une vente ne part que si son appel tient.
+def test_sales_start_while_the_window_is_open_and_the_last_one_has_one_call_to_finish(monkeypatch) -> None:
+    # Haiku en « xhigh » : 240 s par appel. Le budget est la fenêtre où une vente commence (4 minutes dans l'exécution
+    # autonome) ; la dernière finit dans un appel de plus (4 + 4 minutes, plus le démarrage).
+    from src import autonomous_runner
+
     assert reading.READING_TIMEOUT_SECONDS == 240
+    assert autonomous_runner.DOCUMENT_READING_BUDGET_SECONDS >= 4 * 60 + reading.READING_TIMEOUT_SECONDS + 60
 
     class FakeConnection:
         def execute(self, statement, params=()):
@@ -223,7 +227,7 @@ def test_a_second_sale_starts_only_if_its_whole_call_fits_in_the_budget(monkeypa
         budget_seconds=200,
         generator=(lambda _s, _u: calls.append("call") or {"points": []}, "test-model"),
     )
-    assert counts["completed"] == 1 and len(calls) == 1
+    assert counts["completed"] == 3 and len(calls) == 3
 
 
 def _run_with_candidate(monkeypatch, row, generate_json):

@@ -507,8 +507,11 @@ message est contrôlé au début de chaque passage. **Effort « xhigh »** pour 
 faits) ; Claude Sonnet, second lecteur de `document_vision_pass`, reste en « medium » (décision du propriétaire du
 29/11/2026 ; `HAIKU_EFFORT`, `SONNET_EFFORT`, `effort_for` de `anthropic_reader.py`, réflexion adaptative,
 `output_config.effort`). Lecture générale des pièces : 32 000 jetons pour Haiku (`HAIKU_MAX_TOKENS`), 240 s par
-appel (`document_reading.READING_TIMEOUT_SECONDS`, `document_vision_pass.PRIMARY_TIMEOUT_SECONDS`) ; une vente ne
-commence que si son appel tient dans le budget de la passe : une vente par passage au pire. Budget quotidien
+appel (`document_reading.READING_TIMEOUT_SECONDS`, `document_vision_pass.PRIMARY_TIMEOUT_SECONDS`). Passes allongées (décision du
+propriétaire du 29/11/2026) : lecture des pièces, 4 minutes pour commencer une vente et 4 de plus pour finir la
+dernière (9 minutes dans l’exécution autonome, environ 15 ventes) ; lecture par Claude des pièces, 12 minutes (13
+dans l’exécution autonome), la fenêtre d’avant pour commencer une vente. L’exécution autonome saute une passe qui
+ne tient plus dans son temps restant. Budget quotidien
 15 € (`LLM_DAILY_BUDGET_EUR`). Agent, 32 000 jetons réflexion comprise
 (`CLAUDE_AGENT_MAX_TOKENS`), 120 s par appel (`SEMANTIC_TIMEOUT_SECONDS`, `PHOTO_SEMANTIC_TIMEOUT_SECONDS`,
 `ARBITER_TIMEOUT_SECONDS`) ; plafond réservé par appel : environ 0,017 € (Haiku 5.5, 32 000 jetons de sortie). Une
