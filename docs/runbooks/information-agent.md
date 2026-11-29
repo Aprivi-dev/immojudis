@@ -449,7 +449,7 @@ n’est exigée par ce code**.
 **État à la livraison : mode inchangé (« Arrêt » en production).** La migration `20261211100000` n’écrit pas le
 réglage ; le propriétaire (ou un administrateur) passe en « Automatique » lui-même, voir « Activer » ci-dessous.
 
-**Décision du propriétaire du 29/11/2026 (pièces jointes, mise à prix, occupation ; migration `20261212100000`)** :
+**Décision du propriétaire du 29/11/2026 (pièces jointes, mise à prix, occupation ; migration `20261212100200`)** :
 le contenu des pièces jointes des avocats est lu **en entier** par l’IA, et Claude Haiku peut publier seul ce qui en
 est tiré, aux conditions de la section « Faits d’une pièce jointe » ci-dessous ; la **mise à prix**
 (`starting_price_eur`) et l’**occupation** (`occupancy_status`) rejoignent la liste fermée, pour le corps comme pour
@@ -496,15 +496,17 @@ vide sur la fiche, plausibilité, délai de 30 jours, vente à un seul lot, plaf
 
 La lecture sémantique d’une pièce (worker `information_agent_evidence.py`, module `information_agent_semantic.py`)
 ne s’arrête plus aux 12 premières pages : le texte lu est envoyé au modèle en **fenêtres successives** de 12 pages et
-12 000 caractères au plus (une page plus longue est coupée en parties, chacune dans sa fenêtre), au plus **8 fenêtres
-par pièce** (`MAX_SEMANTIC_WINDOWS`, tous passages confondus), et les faits des fenêtres sont fusionnés
+12 000 caractères au plus (une page plus longue est coupée en parties, chacune dans sa fenêtre), au plus **25 fenêtres
+par pièce** (`MAX_SEMANTIC_WINDOWS`, tous passages confondus : 300 pages, décision du propriétaire « jusqu’à 300
+pages ») et **8 fenêtres par passage** (`MAX_SEMANTIC_WINDOWS_PER_PASS`), et les faits des fenêtres sont fusionnés
 (`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
 délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
 (`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
 message est contrôlé au début de chaque passage. Une fenêtre ne part que si son délai entier (25 s) tient avant la fin
 de la lecture du passage plus 2 minutes (`MODEL_READING_PASS_SECONDS`).
 
-- **Plafond horaire, budget ou échéance du passage** : la lecture par l’IA reprend au passage suivant à la page
+- **Plafond horaire, budget, échéance ou borne des 8 fenêtres du passage** : la lecture par l’IA reprend au passage
+  suivant à la page
   `metadata.reading.model_next_page` (pages déjà lues par l’IA dans `model_pages`, fenêtres dans `model_windows`,
   faits déjà trouvés dans `extracted_facts`) ; la ligne revient en file sans perdre d’essai, rien n’est proposé et le
   dossier n’est pas remis en relecture tant que l’IA n’a pas fini. Au dernier passage permis (`MAX_READING_PASSES`),
@@ -514,8 +516,10 @@ de la lecture du passage plus 2 minutes (`MODEL_READING_PASS_SECONDS`).
 - **`reading.complete` n’est vrai que si l’IA a lu tout le texte lu** (toutes les pages dont le texte n’est pas vide),
   en plus de la lecture des pages par les règles ; IA fermée, non appelée (consigne, prestataire différent) ou partie
   en échec : `complete` faux, donc aucun fait du message n’est publié automatiquement (motif `attachment_unreadable`).
-  `model_pages` liste toutes les pages lues par l’IA. Au-delà de 8 fenêtres (96 pages de 12 000 caractères au plus),
-  la lecture est déclarée partielle dans le résumé (« Lecture par l’IA partielle : … »).
+  `model_pages` liste toutes les pages lues par l’IA. Au-delà de 25 fenêtres, la lecture est déclarée partielle dans
+  le résumé (« Lecture par l’IA partielle : … »). Exemple : un cahier de 169 pages courtes (15 fenêtres) est lu en deux
+  passages, puis déclaré complet. Un document de plus de 300 pages reste partiel (les pages au-delà de la 300ᵉ ne sont
+  pas lues), comme un texte de plus de 240 000 caractères, dont la suite n’est pas conservée d’un passage à l’autre.
 - **Cahier des conditions de vente** (`cahier_conditions_vente`, `conditions_vente`) : plus de type de bien ni
   d’occupation tirés des règles par motifs (les clauses types les rendaient contradictoires) ; seule la valeur lue par
   l’IA, citation retrouvée sur la page, est proposée.
@@ -694,7 +698,7 @@ autant dans l’état réel (0 avant : le motif générique de la réception blo
 90). Les publications fausses sont dans `known_defects.json` ; le groupe « règles de prudence confiées à l’arbitre »
 (98 entrées) liste les pièges que **seul le verdict de Haiku** doit écarter. Aucun vrai verdict n’a été mesuré.
 
-### Migration `20261212100000` (pièces jointes, mise à prix, occupation, 29/11/2026)
+### Migration `20261212100200` (pièces jointes, mise à prix, occupation, 29/11/2026)
 
 Conditions de la source d’un fait (`app_private.information_agent_auto_publication_source_blocks`), valeur jugée
 (`…_judged_value`), mise à prix et occupation dans les motifs de la vente, verdicts à cinq champs (colonne
@@ -706,7 +710,7 @@ registre (origine `email_attachment`, valeur texte, champ hors registre) et RPC 
 (nouvelle empreinte `AUTO_DECIDE_BODY_SHA256`, accord du propriétaire du 29/11/2026) ;
 `information-agent-single-automatic-publication-path` vérifie en plus (point 10) que la RPC de publication lit les
 conditions de la source avant le noyau, que la liste des faits à juger les exige vides, et que leur définition garde
-chaque condition d’une pièce jointe. pgTAP : `925` (nouveau) ; `878`, `880`, `924` adaptés. **À appliquer avant le
+chaque condition d’une pièce jointe. pgTAP : `927` (nouveau) ; `878`, `880`, `924` adaptés. **À appliquer avant le
 code** (le moteur lit `value_text`, le worker écrit `p_value_text`) ; le code d’avant fonctionne encore sur cette base.
 Retour arrière : en tête de la migration.
 

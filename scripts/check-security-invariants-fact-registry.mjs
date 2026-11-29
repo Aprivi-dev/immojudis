@@ -83,7 +83,7 @@ import { createHash } from "node:crypto";
 //    Étape 6 de l'agent d'information (décision du propriétaire du 27/11/2026, accord explicite pour modifier cet
 //    invariant) : UNE seconde fonction écrit une décision, la décision automatique
 //    app_private.accept_information_agent_claim_automatically, et elle seule. Elle est définie dans les seules
-//    migrations 20261211100000 et 20261212100000 (pièces jointes, mise à prix et occupation, accord du propriétaire
+//    migrations 20261211100000 et 20261212100200 (pièces jointes, mise à prix et occupation, accord du propriétaire
 //    du 29/11/2026), son corps est épinglé par une empreinte, elle n'a aucun paramètre d'auteur, ne lit ni
 //    le jeton ni is_admin, contrôle les déclencheurs du registre avant toute écriture, n'écrit qu'une acceptation
 //    du système (auteur « system », sans identifiant), n'est exécutable par aucun rôle de l'API et n'est appelée que
@@ -247,7 +247,7 @@ const AUTO_DECIDE_FUNCTION = "app_private.accept_information_agent_claim_automat
 const AUTO_PUBLISH_RPC = "public.publish_information_agent_fact_auto";
 const AUTO_DECISION_MIGRATIONS = new Set([
   "20261211100000_information_agent_auto_publication_live.sql",
-  "20261212100000_information_agent_attachment_auto_publication.sql",
+  "20261212100200_information_agent_attachment_auto_publication.sql",
 ]);
 const AUTO_DECISION_MIGRATION_LIST = [...AUTO_DECISION_MIGRATIONS].join(", ");
 const AUTO_DECIDE_BODY_SHA256 = "c49f35e9efc03c7eab7e3395b99a0d5a63da07e4fbfba954f17685b6245f747b";

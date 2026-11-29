@@ -17,6 +17,7 @@ import pytest
 import src.information_agent_evidence as evidence
 import src.information_agent_evidence_child as evidence_child
 import src.information_agent_evidence_rows as evidence_rows
+import src.information_agent_semantic as semantic
 from src.config import load_settings
 from src.information_agent_evidence import (
     EvidenceFact,
@@ -2127,24 +2128,81 @@ def _prompt_pages(prompt: str) -> list[int]:
     return [int(page) for page in re.findall(r'<page number="(\d+)">', prompt)]
 
 
-def test_the_model_reading_of_a_long_document_is_declared_limited_to_its_first_pages(monkeypatch) -> None:
-    # Plus de texte que les 8 fenêtres de 12 pages : l'IA lit les 96 premières pages, la lecture est partielle.
-    model = _WindowClient()
-    queue = _semantic_queue(monkeypatch, [_long_pdf(110)], model)
+def _passes_until_finished(queue: _ExtractionQueue, monkeypatch, *, limit: int = 10) -> list[str]:
+    """Passages successifs du worker sur la pièce, jusqu'à la fin de sa lecture ; rend le statut après chacun."""
+    statuses: list[str] = []
+    while not statuses or statuses[-1] == "queued":
+        assert len(statuses) < limit, "la lecture ne finit pas"
+        queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+        statuses.append(queue.row()["status"])
+    return statuses
 
-    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+
+def test_the_model_reading_of_a_long_document_is_declared_limited_to_its_first_pages(monkeypatch) -> None:
+    # Plus de fenêtres que la borne d'une pièce, tous passages confondus : l'IA lit les premières pages, 8 fenêtres par
+    # passage, puis la lecture est déclarée partielle. La borne réelle (25 fenêtres de 12 pages : 300 pages, la limite
+    # de lecture des pages) est baissée à 10 ici, pour un document de 150 pages courtes (13 fenêtres).
+    assert semantic.MAX_SEMANTIC_WINDOWS == evidence.MAX_SEMANTIC_WINDOWS == 25
+    assert semantic.MAX_SEMANTIC_WINDOWS * semantic.MAX_SEMANTIC_PAGES == evidence.MAX_PAGES
+    monkeypatch.setattr(evidence, "MAX_SEMANTIC_WINDOWS", 10)
+    model = _WindowClient()
+    queue = _semantic_queue(monkeypatch, [_long_pdf(150)], model)
+
+    assert _passes_until_finished(queue, monkeypatch) == ["queued", "completed"]
 
     row = queue.row()
     reading = row["metadata"]["reading"]
-    assert row["status"] == "completed" and row["metadata"]["semantic"]["input_truncated"] is True
-    assert len(model.prompts) == evidence.MAX_SEMANTIC_WINDOWS == 8
-    assert reading["model_pages"] == list(range(1, 97)) and reading["model_windows"] == 8
-    assert reading["pages_read"] == 110 and reading["complete"] is False
+    assert row["metadata"]["semantic"]["input_truncated"] is True
+    assert len(model.prompts) == 10
+    assert reading["model_pages"] == list(range(1, 121)) and reading["model_windows"] == 10
+    assert reading["pages_read"] == 150 and reading["complete"] is False
     assert (
-        "Lecture par l’IA partielle : 96 page(s) lue(s) par l’IA sur 110 (8 fenêtres de 12 000 caractères au plus), "
-        "à partir de la page 97 la suite n’a été lue que par les règles."
+        "Lecture par l’IA partielle : 120 page(s) lue(s) par l’IA sur 150 (10 fenêtres de 12 000 caractères au plus), "
+        "à partir de la page 121 la suite n’a été lue que par les règles."
     ) in row["summary"]
-    assert max(page for prompt in model.prompts for page in _prompt_pages(prompt)) == 96
+    assert max(page for prompt in model.prompts for page in _prompt_pages(prompt)) == 120
+
+
+def test_a_cahier_of_169_short_pages_is_read_by_the_model_in_two_passes_then_complete(monkeypatch) -> None:
+    # Le cas réel : 169 pages courtes, 15 fenêtres de 12 pages. Au plus 8 fenêtres par passage : la suite au passage
+    # suivant (sans relire le PDF), jamais déclarée lue avant ; puis la lecture est complète.
+    model = _WindowClient()
+    queue = _semantic_queue(monkeypatch, [_long_pdf(169)], model)
+
+    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+    row = queue.row()
+    reading = row["metadata"]["reading"]
+    assert (row["status"], row["attempts"]) == ("queued", 0)
+    assert reading["model_pages"] == list(range(1, 97)) and reading["model_next_page"] == 97
+    assert reading["model_windows"] == semantic.MAX_SEMANTIC_WINDOWS_PER_PASS == 8
+    assert queue.candidate_posts == [] and queue.case_reviews == 0
+
+    monkeypatch.setattr(evidence, "analyze_evidence_bytes", lambda *args, **kwargs: pytest.fail("PDF read again"))
+    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+    reading = row["metadata"]["reading"]
+    assert row["status"] == "completed" and reading["passes"] == 2
+    assert len(model.prompts) == 15
+    assert reading["model_pages"] == list(range(1, 170)) and reading["model_windows"] == 15
+    assert reading["complete"] is True and reading["model_next_page"] is None
+    assert "Lecture par l’IA" not in row["summary"]
+    assert queue.case_reviews == 1
+
+
+def test_a_document_beyond_300_pages_stays_partial(monkeypatch) -> None:
+    # 320 pages : les 300 premières sont lues (règles, puis l'IA en 25 fenêtres sur quatre passages) ; les 20 dernières
+    # ne le sont pas, la pièce n'est jamais déclarée lue en entier.
+    model = _WindowClient()
+    queue = _semantic_queue(monkeypatch, [_long_pdf(320)], model)
+
+    assert _passes_until_finished(queue, monkeypatch) == ["queued", "queued", "queued", "completed"]
+
+    row = queue.row()
+    reading = row["metadata"]["reading"]
+    assert len(model.prompts) == 25
+    assert reading["model_pages"] == list(range(1, 301)) and reading["model_windows"] == 25
+    assert (reading["pages_read"], reading["pages_total"], reading["pages_beyond_limit"]) == (300, 320, 20)
+    assert reading["complete"] is False
+    assert row["summary"].startswith("Lecture partielle : 300 page(s) lue(s) sur 320")
 
 
 def test_a_long_document_is_read_by_the_model_in_successive_windows_and_declared_complete(monkeypatch) -> None:

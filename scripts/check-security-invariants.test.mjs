@@ -1083,7 +1083,7 @@ $$;`;
 
   it("garde les conditions d'un fait d'une pièce jointe, lues avant le noyau et avant l'appel de Haiku", () => {
     const attachments = migration(
-      "20261212100000_information_agent_attachment_auto_publication.sql",
+      "20261212100200_information_agent_attachment_auto_publication.sql",
     );
     const definitionOf = (sql, name) => {
       const start = sql.indexOf(`create or replace function ${name}(`);
@@ -1332,7 +1332,7 @@ describe("invariants de sécurité : origine « lecture automatique des pièces 
 });
 
 describe("invariants de sécurité : pièces transmises par l'avocat poursuivant, mentionnées sans fichier", () => {
-  const name = "20261212100000_sale_lawyer_pieces_mention.sql";
+  const name = "20261212100200_sale_lawyer_pieces_mention.sql";
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
   // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ».
   const mutated = (from, to) => {

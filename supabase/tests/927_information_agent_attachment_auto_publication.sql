@@ -1,4 +1,4 @@
--- 20261212100000 : publication automatique des informations tirées des pièces jointes des avocats, mise à prix et
+-- 20261212100200 : publication automatique des informations tirées des pièces jointes des avocats, mise à prix et
 -- occupation (décision du propriétaire du 29/11/2026).
 --   * verdicts : cinq champs, valeur texte de l'occupation, jamais une autre valeur que celle du fait ;
 --   * conditions de la source d'un fait redites en base (pièce lue en entier par l'IA, page source lue par l'IA, fait

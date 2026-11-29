@@ -319,7 +319,7 @@ def test_an_opposition_is_never_bypassed_and_the_model_is_not_called(change: Any
 
 def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
     # Lien rendu visible : les conditions redites ici sont celles de list_information_agent_facts_to_arbitrate.
-    sql = (ROOT / "supabase/migrations/20261212100000_information_agent_attachment_auto_publication.sql").read_text(
+    sql = (ROOT / "supabase/migrations/20261212100200_information_agent_attachment_auto_publication.sql").read_text(
         encoding="utf-8"
     )
     rpc = sql.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]

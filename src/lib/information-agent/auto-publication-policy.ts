@@ -75,7 +75,7 @@ const ARBITER_REASON_CODES = Object.keys(AUTO_PUBLICATION_ARBITER_REASON_LABELS)
 /**
  * Liste fermée des champs éligibles (mise à prix et occupation : décision du propriétaire du 29/11/2026). SEUL
  * endroit qui la définit côté application : la contrainte du journal
- * (`information_agent_auto_publication_decisions_eligible_check`, migration 20261212100000) est comparée à
+ * (`information_agent_auto_publication_decisions_eligible_check`, migration 20261212100200) est comparée à
  * cette liste par un test de concordance. Tout autre champ : toujours relecture.
  */
 export const AUTO_PUBLICATION_ELIGIBLE_FIELDS = [
@@ -352,7 +352,7 @@ export type AttachmentAnalysis =
 /**
  * Pièces jamais publiées automatiquement : un procès-verbal descriptif ou un bail nomme les occupants ou le
  * débiteur. Même liste que le noyau de publication (migration 20261119100900) et la source d'un fait en base
- * (`app_private.information_agent_auto_publication_source_blocks`, migration 20261212100000).
+ * (`app_private.information_agent_auto_publication_source_blocks`, migration 20261212100200).
  */
 const UNPUBLISHABLE_ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["pv_huissier", "bail"]);
 
@@ -424,7 +424,7 @@ export function isAutoPublicationEligibleField(key: string): key is AutoPublicat
 /**
  * Valeur jugée d'un fait : un nombre pour les quatre champs numériques (`proposedNumber`), l'occupation de la
  * liste fermée que le registre tient (libre, occupé, loué) sinon ; null si illisible. Même lecture que
- * `app_private.information_agent_auto_publication_judged_value` (migration 20261212100000).
+ * `app_private.information_agent_auto_publication_judged_value` (migration 20261212100200).
  */
 export function judgedValue(
   field: AutoPublicationEligibleField,

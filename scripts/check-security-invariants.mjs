@@ -2826,7 +2826,7 @@ function functionSignature(schema, name, argumentText) {
 // 9. Une ligne de ce journal ne change que de vente et ne part qu'avec elle (déclencheur
 //    `information_agent_fact_publications_guard`, gardé, jamais retiré ni désactivé) ; aucune migration n'y
 //    réécrit une autre colonne que sale_id.
-// 10. Source d'un fait (pièces jointes, décision du propriétaire du 29/11/2026, 20261212100000) : la dernière
+// 10. Source d'un fait (pièces jointes, décision du propriétaire du 29/11/2026, 20261212100200) : la dernière
 //    définition de la RPC de publication lit les conditions de la source
 //    (`app_private.information_agent_auto_publication_source_blocks`) avant le noyau, la liste des faits à juger les
 //    exige vides, et leur dernière définition garde, pour une pièce jointe, la lecture complète par l'IA

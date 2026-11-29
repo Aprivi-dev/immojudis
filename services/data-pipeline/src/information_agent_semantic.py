@@ -38,13 +38,16 @@ if TYPE_CHECKING:
     from src.enrichment.anthropic_reader import AnthropicTextClient
 
 # Une fenêtre de lecture par l'IA : 12 pages et 12 000 caractères au plus. Le texte d'une pièce est lu en fenêtres
-# successives (décision du propriétaire du 29/11/2026 : les pièces jointes sont lues EN ENTIER par l'IA), au plus
-# MAX_SEMANTIC_WINDOWS fenêtres par pièce, tous passages du worker confondus ; au-delà, la lecture par l'IA est
-# déclarée partielle. Une page plus longue qu'une fenêtre est coupée en parties, chacune dans sa fenêtre : elle n'est
-# lue par l'IA que lorsque toutes ses parties l'ont été.
+# successives (décision du propriétaire du 29/11/2026 : les pièces jointes sont lues EN ENTIER par l'IA, « jusqu'à
+# 300 pages »), au plus MAX_SEMANTIC_WINDOWS fenêtres par pièce, tous passages du worker confondus (25 fenêtres de
+# 12 pages : 300 pages) ; au-delà, la lecture par l'IA est déclarée partielle. Au plus MAX_SEMANTIC_WINDOWS_PER_PASS
+# fenêtres par passage : la suite est lue au passage suivant, comme après le plafond horaire. Une page plus longue
+# qu'une fenêtre est coupée en parties, chacune dans sa fenêtre : elle n'est lue par l'IA que lorsque toutes ses
+# parties l'ont été.
 MAX_SEMANTIC_INPUT_CHARS = 12_000
 MAX_SEMANTIC_PAGES = 12
-MAX_SEMANTIC_WINDOWS = 8
+MAX_SEMANTIC_WINDOWS = 25
+MAX_SEMANTIC_WINDOWS_PER_PASS = 8
 MAX_SEMANTIC_FACTS = 12
 MAX_SEMANTIC_EXCERPT_CHARS = 500
 MAX_SEMANTIC_DISPLAY_CHARS = 500
@@ -225,8 +228,9 @@ class SemanticAnalysis:
     # Pages dont tout le texte a été lu par le modèle (toutes leurs parties, fenêtres auxquelles il a répondu).
     # ``input_truncated`` : il restait du texte au-delà des MAX_SEMANTIC_WINDOWS fenêtres de la pièce.
     input_pages: tuple[int, ...] = ()
-    # Page où la lecture par l'IA reprendra (plafond horaire ou budget des appels, échéance du passage) : nulle quand
-    # il n'y a plus rien à lire, que la borne des fenêtres est atteinte ou que le fournisseur a échoué.
+    # Page où la lecture par l'IA reprendra (plafond horaire ou budget des appels, échéance ou borne des fenêtres du
+    # passage) : nulle quand il n'y a plus rien à lire, que la borne des fenêtres de la pièce est atteinte ou que le
+    # fournisseur a échoué.
     next_page: int | None = None
     # Fenêtres auxquelles le modèle a répondu pendant cet appel.
     windows_read: int = 0
@@ -592,7 +596,9 @@ def analyze_semantic_evidence(
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> SemanticAnalysis:
-    """Lecture par l'IA, fenêtre après fenêtre, depuis ``start_page`` et au plus ``max_windows`` fenêtres.
+    """Lecture par l'IA, fenêtre après fenêtre, depuis ``start_page`` : au plus ``max_windows`` fenêtres (ce qui reste
+    des ``MAX_SEMANTIC_WINDOWS`` de la pièce), dont ``MAX_SEMANTIC_WINDOWS_PER_PASS`` à ce passage ; la suite, s'il en
+    reste, est rendue dans ``next_page`` pour le passage suivant.
 
     ``generate_json`` est injecté (les tests n'appellent aucun fournisseur). Sur CHAQUE fenêtre : détecteur de
     consignes, texte expurgé (``redact_text_for_model``) et délimité, et un appel qui passe par le client du
@@ -613,6 +619,9 @@ def analyze_semantic_evidence(
         return SemanticAnalysis("skipped", [], model=model)
     beyond_limit = len(windows) > max(0, max_windows)
     windows = windows[: max(0, max_windows)]
+    # Fenêtres de ce passage ; la première des suivantes dit où reprendre.
+    after_pass = windows[MAX_SEMANTIC_WINDOWS_PER_PASS:]
+    windows = windows[:MAX_SEMANTIC_WINDOWS_PER_PASS]
     if generate_json is None:
         return SemanticAnalysis(
             "unavailable",
@@ -669,6 +678,8 @@ def analyze_semantic_evidence(
         input_truncated=beyond_limit,
         model=model,
         input_pages=tuple(dict.fromkeys(seen_pages)),
+        # Borne du passage atteinte : jamais déclaré lu, la suite au passage suivant.
+        next_page=after_pass[0][0].page if after_pass else None,
         windows_read=windows_read,
     )
 
