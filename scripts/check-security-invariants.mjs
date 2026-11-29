@@ -2831,9 +2831,14 @@ function functionSignature(schema, name, argumentText) {
 //    (`app_private.information_agent_auto_publication_source_blocks`) avant le noyau, la liste des faits à juger les
 //    exige vides, et leur dernière définition garde, pour une pièce jointe, la lecture complète par l'IA
 //    (`reading.complete`, page source dans `reading.model_pages`), un fait de l'IA (`semantic…`) avec citation,
-//    l'exclusion du procès-verbal descriptif et du bail, l'absence de consigne adressée à un modèle, le refus de la
-//    lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la pièce ; elle
-//    n'est donnée à aucun rôle de l'API.
+//    un type de pièce de la liste fermée (cahier, conditions de vente : nul ou autre refusé, motif
+//    attachment_kind_excluded) sans procès-verbal descriptif ni bail repéré (`reading.pv_or_lease_seen` faux),
+//    l'absence de consigne adressée à un modèle, l'absence de motif de relecture du fait (`metadata.review_reasons`),
+//    le refus de la lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la
+//    pièce (valeurs des règles gardées hors des faits comprises) ; elle n'est donnée à aucun rôle de l'API, pas plus
+//    que la valeur jugée d'un fait (`app_private.information_agent_auto_publication_judged_value`) ni les listes
+//    fermées (`app_private.information_agent_auto_publication_closed_lists`, dont les types de pièce publiables sont
+//    exactement cahier_conditions_vente et conditions_vente).
 {
   const PUBLISH_RPC = "public.publish_information_agent_fact_auto";
   const AUTO_ACCEPT = "app_private.accept_information_agent_claim_automatically";
@@ -3426,10 +3431,43 @@ function functionSignature(schema, name, argumentText) {
       /'\{reading,complete\}'/i,
       /'\{reading,model_pages\}'[\s\S]*@>\s*pg_catalog\.jsonb_build_array\s*\(\s*v_fact\.source_page\s*\)/i,
       /not\s+like\s+'semantic%'/i,
-      /v_extraction\.document_kind\s+in\s*\(\s*'pv_huissier'\s*,\s*'bail'\s*\)/i,
+      /v_extraction\.document_kind\s+is\s+null\s+or\s+not\s+\(\s*app_private\.information_agent_auto_publication_closed_lists\s*\(\s*\)\s*->\s*'document_kinds'\s*\)\s*\?\s*v_extraction\.document_kind\s+or\s+\(\s*v_extraction\.metadata\s*#>\s*'\{reading,pv_or_lease_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'attachment_kind_excluded'/i,
       /'\{reading,prompt_injection_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb/i,
-      /jsonb_array_elements\s*\(\s*v_extraction\.extracted_facts\s*\)/i,
+      /coalesce\s*\(\s*v_fact\.metadata\s*->\s*'review_reasons'\s*,\s*'\[\]'::jsonb\s*\)\s*<>\s*'\[\]'::jsonb\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'statement_review_reason'/i,
+      /jsonb_array_elements\s*\(\s*v_extraction\.extracted_facts\s*\|\|\s*coalesce\s*\(\s*v_extraction\.metadata\s*->\s*'rule_signals'/i,
     ];
+    const closedLists = lastDefinition(
+      "app_private.information_agent_auto_publication_closed_lists",
+    );
+    const judged = lastDefinition("app_private.information_agent_auto_publication_judged_value");
+    const revokedFromApi = (signature) =>
+      new RegExp(
+        `revoke\\s+all\\s+on\\s+function\\s+${signature}\\s+from\\s+public\\s*,\\s*anon\\s*,\\s*authenticated\\s*,\\s*service_role\\s*;`,
+        "i",
+      ).test(allSql);
+    const grantedTo = (name) =>
+      new RegExp(`grant\\s+[^;]*\\bon\\s+function\\s+${name}\\b`, "i").test(allSql);
+    if (
+      !closedLists ||
+      /security\s+definer/i.test(closedLists.head) ||
+      !/'document_kinds'\s*,\s*pg_catalog\.jsonb_build_array\s*\(\s*'cahier_conditions_vente'\s*,\s*'conditions_vente'\s*\)/i.test(
+        closedLists.body,
+      ) ||
+      !revokedFromApi(
+        "app_private\\.information_agent_auto_publication_closed_lists\\s*\\(\\s*\\)",
+      ) ||
+      grantedTo("app_private\\.information_agent_auto_publication_closed_lists") ||
+      !judged ||
+      /security\s+definer/i.test(judged.head) ||
+      !revokedFromApi(
+        "app_private\\.information_agent_auto_publication_judged_value\\s*\\(\\s*text\\s*,\\s*jsonb\\s*\\)",
+      ) ||
+      grantedTo("app_private\\.information_agent_auto_publication_judged_value")
+    ) {
+      failures.push(
+        `${closedLists?.migration ?? judged?.migration ?? "migrations"}: the closed lists (publishable kinds of document: cahier_conditions_vente and conditions_vente only) and the judged value of a fact must be revoked from every API role`,
+      );
+    }
     if (
       !source ||
       /security\s+definer/i.test(source.head) ||
@@ -3442,7 +3480,7 @@ function functionSignature(schema, name, argumentText) {
       )
     ) {
       failures.push(
-        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, neither a descriptive report nor a lease, no instruction to a model, no other value) and be granted to no API role`,
+        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, a kind of the closed list without a descriptive report nor a lease seen, no instruction to a model, no review reason, no other value, rule values included) and be granted to no API role`,
       );
     }
     if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {

@@ -5,6 +5,7 @@ import {
   AUTO_PUBLICATION_ARBITER_REASON_LABELS,
   AUTO_PUBLICATION_ARBITER_VERSION,
   AUTO_PUBLICATION_CASE_CAP,
+  AUTO_PUBLICATION_CLOSED_LISTS,
   AUTO_PUBLICATION_DAILY_CAP,
   AUTO_PUBLICATION_ELIGIBLE_FIELDS,
   AUTO_PUBLICATION_MODES,
@@ -776,6 +777,19 @@ describe("mise à prix et occupation (décision du 29/11/2026), corps ou pièce 
       { ...price(), sale: { ...cleanInput().sale!, propertyType: null } },
       "implausible_value",
     ],
+    [
+      "type de bien « unknown » pour une occupation",
+      { ...occupancy(), sale: { ...cleanInput().sale!, propertyType: "unknown" } },
+      "implausible_value",
+    ],
+    [
+      "mise à prix au-delà de 100 000 000 €",
+      {
+        ...price(),
+        candidate: { ...price().candidate, proposedValue: { value: 100_000_001 } },
+      },
+      "implausible_value",
+    ],
   ])("%s", (_label, input, reason) => {
     expect(decideAutoPublication(input).reasons).toContain(reason);
   });
@@ -783,7 +797,12 @@ describe("mise à prix et occupation (décision du 29/11/2026), corps ou pièce 
 
 describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les conditions", () => {
   const CITATION = "La surface habitable du lot vendu est de 54 m²";
-  const READING = { complete: true, model_pages: [1, 2, 3, 4], prompt_injection_seen: false };
+  const READING = {
+    complete: true,
+    model_pages: [1, 2, 3, 4],
+    prompt_injection_seen: false,
+    pv_or_lease_seen: false,
+  };
   const FACTS: unknown[] = [
     { fact_key: "surface_m2", proposed_value: { value: 54, unit: "m2" } },
     { fact_key: "starting_price_eur", proposed_value: { value: 95_000 } },
@@ -792,8 +811,10 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     found: true,
     status: "completed",
     documentKind: "cahier_conditions_vente",
+    messageId: "message-attached",
     reading: READING,
     extractedFacts: FACTS,
+    ruleSignals: undefined,
     portalUpload: false,
   };
   const attached = (
@@ -803,6 +824,7 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     cleanInput({
       candidate: {
         ...cleanInput().candidate,
+        messageId: "message-attached",
         evidenceAssetId: "asset-cahier",
         evidenceKind: "attachment",
         extractionMethod: "semantic_evidence_v3",
@@ -815,6 +837,18 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
 
   it("un fait lu par l'IA dans une pièce lue en entier, citation retrouvée, est publiable", () => {
     expect(decideAutoPublication(attached())).toEqual({ outcome: "would_publish", reasons: [] });
+    // Conditions de vente : l'autre type de la liste fermée ; même valeur lue par les règles hors des faits.
+    expect(
+      decideAutoPublication(
+        attached(
+          {},
+          {
+            documentKind: "conditions_vente",
+            ruleSignals: [{ fact_key: "surface_m2", proposed_value: { value: 54 } }],
+          },
+        ),
+      ),
+    ).toEqual({ outcome: "would_publish", reasons: [] });
   });
 
   it("le détecteur de particulier ne lit que la citation, jamais tout le texte de la pièce ni du corps", () => {
@@ -855,6 +889,47 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
       "attachment_kind_excluded",
     ],
     ["bail", attached({}, { documentKind: "bail" }), "attachment_kind_excluded"],
+    ["type de pièce inconnu", attached({}, { documentKind: null }), "attachment_kind_excluded"],
+    [
+      "diagnostic qui cite un procès-verbal",
+      attached(
+        {},
+        {
+          documentKind: "diagnostics_techniques",
+          reading: { ...READING, pv_or_lease_seen: true },
+        },
+      ),
+      "attachment_kind_excluded",
+    ],
+    [
+      "procès-verbal ou bail repéré dans un cahier",
+      attached({}, { reading: { ...READING, pv_or_lease_seen: true } }),
+      "attachment_kind_excluded",
+    ],
+    [
+      "repère du procès-verbal ou du bail absent",
+      attached(
+        {},
+        { reading: { complete: true, model_pages: [1, 2, 3, 4], prompt_injection_seen: false } },
+      ),
+      "attachment_kind_excluded",
+    ],
+    ["pièce d'un autre message", attached({}, { messageId: "message-other" }), "input_unreadable"],
+    [
+      "motif de relecture de la lecture",
+      attached({ metadata: { review_reasons: ["semantic_disagreement"] } }),
+      "statement_review_reason",
+    ],
+    [
+      "valeur contraire lue par les règles, gardée hors des faits",
+      attached({}, { ruleSignals: [{ fact_key: "surface_m2", proposed_value: { value: 62 } }] }),
+      "other_value_in_reply",
+    ],
+    [
+      "valeurs des règles illisibles",
+      attached({}, { ruleSignals: { surface_m2: 62 } }),
+      "other_value_in_reply",
+    ],
     [
       "consigne repérée dans la pièce",
       attached({}, { reading: { ...READING, prompt_injection_seen: true } }),
@@ -1163,6 +1238,56 @@ describe("verrous figés", () => {
     ]);
   });
 
+  it("listes fermées : mêmes listes dans le moteur, la base et le worker Python (concordance des trois textes)", () => {
+    const strings = (text: string) => [...text.matchAll(/['"]([a-z0-9_]+)['"]/g)].map((m) => m[1]);
+    const numbers = (text: string) =>
+      [...text.matchAll(/\b(\d[\d_]*)\b/g)].map((m) => Number(m[1]!.replaceAll("_", "")));
+    const expected = {
+      fields: [...AUTO_PUBLICATION_CLOSED_LISTS.fields],
+      occupancy_values: [...AUTO_PUBLICATION_CLOSED_LISTS.occupancyValues],
+      document_kinds: [...AUTO_PUBLICATION_CLOSED_LISTS.documentKinds],
+      property_types: [...AUTO_PUBLICATION_CLOSED_LISTS.propertyTypes],
+      starting_price_eur: [...AUTO_PUBLICATION_CLOSED_LISTS.startingPriceEur],
+    };
+    expect(expected.document_kinds).toEqual(["cahier_conditions_vente", "conditions_vente"]);
+    expect(expected.starting_price_eur).toEqual([1, 100_000_000]);
+
+    // Base : dernière définition de app_private.information_agent_auto_publication_closed_lists().
+    const migrations = join(process.cwd(), "supabase", "migrations");
+    const body = readdirSync(migrations)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .flatMap((name) => [
+        ...readFileSync(join(migrations, name), "utf8").matchAll(
+          /create or replace function app_private\.information_agent_auto_publication_closed_lists\(\)[\s\S]*?\$\$([\s\S]*?)\$\$;/g,
+        ),
+      ])
+      .at(-1)?.[1];
+    expect(body).toBeDefined();
+    // Worker Python : AUTO_PUBLICATION_CLOSED_LISTS de information_agent_auto_publication_lists.py.
+    const python = readFileSync(
+      join(
+        process.cwd(),
+        "services",
+        "data-pipeline",
+        "src",
+        "information_agent_auto_publication_lists.py",
+      ),
+      "utf8",
+    ).split("AUTO_PUBLICATION_CLOSED_LISTS = ClosedLists(")[1]!;
+    for (const [key, values] of Object.entries(expected)) {
+      const sql = new RegExp(`'${key}', pg_catalog\\.jsonb_build_array\\(([^)]*)\\)`).exec(
+        body!,
+      )?.[1];
+      const py = new RegExp(`\\b${key}=\\(([^)]*)\\)`).exec(python)?.[1];
+      expect(sql, key).toBeDefined();
+      expect(py, key).toBeDefined();
+      const read = key === "starting_price_eur" ? numbers : strings;
+      expect(read(sql!), `base : ${key}`).toEqual(values);
+      expect(read(py!), `Python : ${key}`).toEqual(values);
+    }
+  });
+
   it("trois modes ; l'étape 6 retire le verrou du mode automatique sans jamais écrire le mode", () => {
     expect([...AUTO_PUBLICATION_MODES]).toEqual(["off", "simulation", "auto"]);
     const read = (name: string) =>
@@ -1184,16 +1309,20 @@ describe("verrous figés", () => {
   });
 
   it("verdicts de Haiku : la contrainte de la table porte exactement la liste des motifs, « publier » ne va qu'avec la déclaration nette", () => {
-    const sql = readFileSync(
-      join(
-        process.cwd(),
-        "supabase",
-        "migrations",
-        "20261211100000_information_agent_auto_publication_live.sql",
+    // Dernière définition de la contrainte (20261211100000, puis 20261212100200 : private_person_involved).
+    const migrations = join(process.cwd(), "supabase", "migrations");
+    const sources = readdirSync(migrations)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .map((name) => readFileSync(join(migrations, name), "utf8"));
+    const sql = sources.find((text) =>
+      text.includes(
+        "create table if not exists public.information_agent_auto_publication_arbitrations",
       ),
-      "utf8",
-    );
-    const list = /reason_code is null or reason_code in \(([^)]*)\)/.exec(sql)?.[1];
+    )!;
+    const list = sources
+      .flatMap((text) => [...text.matchAll(/reason_code is null or reason_code in \(([^)]*)\)/g)])
+      .at(-1)?.[1];
     expect(list).toBeDefined();
     expect([...list!.matchAll(/'([a-z_]+)'/g)].map((match) => match[1])).toEqual(
       Object.keys(AUTO_PUBLICATION_ARBITER_REASON_LABELS),

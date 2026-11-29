@@ -412,7 +412,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
         ? readInChunks("assets", assetIds, (ids) =>
             supabaseAdmin
               .from("information_agent_evidence_assets")
-              .select("id,metadata,provider_attachment_id", { count: "exact" })
+              .select("id,message_id,metadata,provider_attachment_id", { count: "exact" })
               .in("id", ids)
               .order("id", { ascending: true })
               .limit(AUTO_PUBLICATION_REQUEST_ROWS),
@@ -451,7 +451,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
             supabaseAdmin
               .from("information_agent_evidence_extractions")
               .select(
-                "id,asset_id,status,document_kind,reading:metadata->reading,extracted_facts",
+                "id,asset_id,status,document_kind,reading:metadata->reading,rule_signals:metadata->rule_signals,extracted_facts",
                 {
                   count: "exact",
                 },
@@ -519,8 +519,10 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
               found: true,
               status: analysis.status,
               documentKind: analysis.document_kind,
+              messageId: asset.message_id,
               reading: analysis.reading,
               extractedFacts: analysis.extracted_facts,
+              ruleSignals: analysis.rule_signals,
               portalUpload: (asset.provider_attachment_id ?? "").startsWith("portal:"),
             }
           : { found: false }
@@ -545,6 +547,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
         candidate: {
           factKey: row.fact_key,
           status: row.status,
+          messageId: row.message_id,
           evidenceAssetId: row.evidence_asset_id,
           evidenceKind: row.evidence_asset_id
             ? assetMetadata

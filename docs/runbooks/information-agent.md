@@ -496,33 +496,48 @@ vide sur la fiche, plausibilité, délai de 30 jours, vente à un seul lot, plaf
 
 La lecture sémantique d’une pièce (worker `information_agent_evidence.py`, module `information_agent_semantic.py`)
 ne s’arrête plus aux 12 premières pages : le texte lu est envoyé au modèle en **fenêtres successives** de 12 pages et
-12 000 caractères au plus (une page plus longue est coupée en parties, chacune dans sa fenêtre), au plus **25 fenêtres
-par pièce** (`MAX_SEMANTIC_WINDOWS`, tous passages confondus : 300 pages, décision du propriétaire « jusqu’à 300
-pages ») et **8 fenêtres par passage** (`MAX_SEMANTIC_WINDOWS_PER_PASS`), et les faits des fenêtres sont fusionnés
-(`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
+12 000 caractères au plus (une page plus longue est coupée en parties, chacune dans sa fenêtre), au plus **80 fenêtres
+par pièce** (`MAX_SEMANTIC_WINDOWS`, tous passages confondus : 300 vraies pages d’environ 3 000 caractères, décision du
+propriétaire « 300 vraies pages ») et **8 fenêtres par passage** (`MAX_SEMANTIC_WINDOWS_PER_PASS`), et les faits des
+fenêtres sont fusionnés (`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
 délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
 (`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
 message est contrôlé au début de chaque passage. Une fenêtre ne part que si son délai entier (25 s) tient avant la fin
 de la lecture du passage plus 2 minutes (`MODEL_READING_PASS_SECONDS`).
 
 - **Plafond horaire, budget, échéance ou borne des 8 fenêtres du passage** : la lecture par l’IA reprend au passage
-  suivant à la page
-  `metadata.reading.model_next_page` (pages déjà lues par l’IA dans `model_pages`, fenêtres dans `model_windows`,
-  faits déjà trouvés dans `extracted_facts`) ; la ligne revient en file sans perdre d’essai, rien n’est proposé et le
-  dossier n’est pas remis en relecture tant que l’IA n’a pas fini. Au dernier passage permis (`MAX_READING_PASSES`),
-  la lecture se termine, **partielle**.
+  suivant à la page **et à la partie de page** `metadata.reading.model_next_page` / `model_next_part` (une page de
+  plus de 8 parties avance donc d’un passage à l’autre, sans relire ses parties ; pages déjà lues par l’IA dans
+  `model_pages`, fenêtres dans `model_windows`, passages dans `model_passes`, faits déjà trouvés dans
+  `extracted_facts`) ; la ligne revient en file sans perdre d’essai, rien n’est proposé et le dossier n’est pas remis
+  en relecture tant que l’IA n’a pas fini. Au dernier passage permis (`MAX_MODEL_READING_PASSES`, 12 : de quoi lire
+  les 80 fenêtres, plus deux passages pour un plafond ou une échéance), la lecture se termine, **partielle**.
+- **Texte au-delà des 240 000 caractères conservés** (`MAX_EXTRACTED_TEXT_CHARS`, inchangé : minimisation) : à la
+  reprise, le worker **relit le texte de ces pages dans la pièce** (PDF du bucket privé : texte natif, ou OCR pour une
+  page lue par OCR si son délai tient), sans jamais l’ajouter au texte conservé. Une page qui ne peut pas être relue
+  arrête le passage ; la lecture reprend à cette page au passage suivant, ou se termine partielle.
 - **Erreur du fournisseur ou sortie invalide sur une fenêtre** : la lecture s’arrête là, partielle (relecture
   humaine ; les faits des fenêtres lues sont gardés).
-- **`reading.complete` n’est vrai que si l’IA a lu tout le texte lu** (toutes les pages dont le texte n’est pas vide),
-  en plus de la lecture des pages par les règles ; IA fermée, non appelée (consigne, prestataire différent) ou partie
-  en échec : `complete` faux, donc aucun fait du message n’est publié automatiquement (motif `attachment_unreadable`).
-  `model_pages` liste toutes les pages lues par l’IA. Au-delà de 25 fenêtres, la lecture est déclarée partielle dans
-  le résumé (« Lecture par l’IA partielle : … »). Exemple : un cahier de 169 pages courtes (15 fenêtres) est lu en deux
-  passages, puis déclaré complet. Un document de plus de 300 pages reste partiel (les pages au-delà de la 300ᵉ ne sont
-  pas lues), comme un texte de plus de 240 000 caractères, dont la suite n’est pas conservée d’un passage à l’autre.
+- **`reading.complete` n’est vrai que si l’IA a lu chaque page attendue** (`analysis.pages` dont `chars` > 0, texte
+  conservé ou non), en plus de la lecture des pages par les règles ; IA fermée, non appelée (consigne, prestataire
+  différent) ou partie en échec : `complete` faux, donc aucun fait du message n’est publié automatiquement (motif
+  `attachment_unreadable`). `model_pages` liste toutes les pages lues par l’IA. Une lecture partielle est dite dans le
+  résumé (« Lecture par l’IA partielle : … », ou « Lecture par l’IA non faite : … » quand l’IA n’a lu aucune page).
+  Exemples : un cahier de 169 vraies pages (environ 3 000 caractères chacune, 43 fenêtres) est lu en six passages,
+  puis déclaré complet ; un document de 320 pages reste partiel (les pages au-delà de la 300ᵉ ne sont pas lues).
+- **Corps du message** (`email_body`, décision du 29/11/2026) : il garde la règle d’avant ; lu par les règles, il est
+  complet sans la lecture par l’IA. Une consigne adressée à un modèle repérée le rend toujours incomplet.
+- **Consigne repérée à un passage suivant** (dans une partie de page ou un texte relu) : `prompt_injection_seen`
+  passe à vrai et plus aucun fait de la pièce n’est proposé, pas même ceux des fenêtres déjà lues.
+- **Procès-verbal descriptif ou bail repéré** dans tout le texte lu (« procès-verbal de description », « commissaire de
+  justice », « bailleur », « preneur », « bail ») : `reading.pv_or_lease_seen` vrai ; la pièce n’est jamais publiée
+  automatiquement, quel que soit son type (`attachment_kind_excluded`). Le classement des pièces teste aussi le titre
+  d’un procès-verbal ou d’un bail avant les mots des diagnostics (« DPE », « amiante »), sauf dans un cahier.
 - **Cahier des conditions de vente** (`cahier_conditions_vente`, `conditions_vente`) : plus de type de bien ni
   d’occupation tirés des règles par motifs (les clauses types les rendaient contradictoires) ; seule la valeur lue par
-  l’IA, citation retrouvée sur la page, est proposée.
+  l’IA, citation retrouvée sur la page, est proposée. Les valeurs des règles restent rangées à part
+  (`metadata.rule_signals`, clé et valeur seulement) : une valeur contraire bloque la publication
+  (`other_value_in_reply`).
 - La borne des 30 faits gardés d’une pièce garde d’abord deux valeurs de chaque champ : une valeur contraire ne
   disparaît jamais derrière la borne (le champ reste alors écarté des candidats).
 
@@ -540,11 +555,16 @@ des faits à juger et par la RPC de publication ; la base fait foi) :
   `reading.model_pages` (sinon `attachment_unreadable`) ;
 - fait **lu par l’IA**, citation retrouvée sur la page (`extraction_method` `semantic…`, citation non vide), jamais
   un fait des seules règles (`semantic_not_confirmed`) ;
-- aucune autre valeur pour ce champ dans la pièce (`extracted_facts`), aucun autre fait pour ce champ dans la réponse,
-  aucune autre valeur en attente pour la vente (`other_value_in_reply`, `other_value_for_sale`) ; fait en attente (ni
-  conflit ni traité) ; case vide sur la fiche ;
-- pièce ni procès-verbal descriptif (`pv_huissier`) ni bail (`attachment_kind_excluded`) ; aucune consigne adressée à
-  un modèle repérée dans la pièce ou dans la citation (`possible_manipulation`) ;
+- pièce du message du fait (sinon `input_unreadable`) ;
+- fait sans motif de relecture de la lecture (`metadata.review_reasons` vide, sinon `statement_review_reason`) ;
+- aucune autre valeur pour ce champ dans la pièce (`extracted_facts` et `metadata.rule_signals`), aucun autre fait
+  pour ce champ dans la réponse, aucune autre valeur en attente pour la vente (`other_value_in_reply`,
+  `other_value_for_sale`) ; fait en attente (ni conflit ni traité) ; case vide sur la fiche ; mise à prix de 1 à
+  100 000 000 € et type de bien connu de la fiche (`implausible_value`) ;
+- pièce d’un type de la **liste fermée** (`cahier_conditions_vente`, `conditions_vente` ; un type nul ou autre, dont
+  procès-verbal descriptif, bail ou diagnostic, est refusé) sans procès-verbal descriptif ni bail repéré dans son
+  texte (`reading.pv_or_lease_seen` faux ; sinon `attachment_kind_excluded`) ; aucune consigne adressée à un modèle
+  repérée dans la pièce ou dans la citation (`possible_manipulation`) ;
 - aucun particulier nommé dans la **citation** (`private_person_named`, moteur TypeScript) : le détecteur ne lit que
   la citation, jamais tout le texte d’un cahier.
 
@@ -576,7 +596,9 @@ introuvable n’est pas jugée (`ARBITER_SOURCE_PAGE_MISSING`), et une consigne 
 citation empêche l’appel (`PROMPT_INJECTION_SUSPECTED`). Le prompt `auto_publication_arbiter_v2` juge aussi la mise à
 prix (celle de CETTE vente, jamais une mise à prix de surenchère, de baisse ou de folle enchère, d’un autre lot, une
 consignation ou des frais) et l’occupation (l’état actuel constaté ou déclaré ; une clause type d’un cahier, « libre
-de toute occupation » sans constatation, n’en est pas une). Le verdict d’une occupation est inscrit pour sa valeur
+de toute occupation » sans constatation, n’en est pas une). Il refuse aussi de publier une valeur dont la citation ou
+le passage concerne un particulier nommé (débiteur, occupant, locataire) ou en dépend, motif `private_person_involved`
+(revue juridique du 29/11/2026). Le verdict d’une occupation est inscrit pour sa valeur
 texte (`value_text`, `p_value_text`), jamais pour un nombre. Un verdict « non appelé » (texte trop long, consigne adressée à un modèle) s’affiche « l’IA n’a pas
 été appelée » (`arbiter_skipped`), distinct de « verdict de l’IA indisponible ». Même client (`create_llm_client`), même modèle (Claude Haiku 5.5), mêmes
 garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 25 s, effort
@@ -700,8 +722,11 @@ autant dans l’état réel (0 avant : le motif générique de la réception blo
 
 ### Migration `20261212100200` (pièces jointes, mise à prix, occupation, 29/11/2026)
 
-Conditions de la source d’un fait (`app_private.information_agent_auto_publication_source_blocks`), valeur jugée
-(`…_judged_value`), mise à prix et occupation dans les motifs de la vente, verdicts à cinq champs (colonne
+Listes fermées (`app_private.information_agent_auto_publication_closed_lists()` : champs, occupations, types de pièce,
+types de bien, bornes de la mise à prix ; mêmes listes que `AUTO_PUBLICATION_CLOSED_LISTS` du moteur et du worker
+Python, test de concordance), conditions de la source d’un fait
+(`app_private.information_agent_auto_publication_source_blocks`), valeur jugée (`…_judged_value`), mise à prix,
+occupation et type de bien inconnu dans les motifs de la vente, motif `private_person_involved` des verdicts, verdicts à cinq champs (colonne
 `value_text`, contrainte `…_arbitrations_value_shape`, RPC d’inscription à dix paramètres, `p_value_text` nul par
 défaut), liste des faits à juger (rend aussi `value_text`, la pièce et la page), journal du moteur (cinq champs, motif
 `attachment_kind_excluded`), pont (publication automatique d’un fait d’une pièce jointe), décision automatique du
@@ -709,9 +734,14 @@ registre (origine `email_attachment`, valeur texte, champ hors registre) et RPC 
 `registry-rpc-actor-from-jwt` admet la redéfinition de la décision automatique par cette seconde migration de l’étape
 (nouvelle empreinte `AUTO_DECIDE_BODY_SHA256`, accord du propriétaire du 29/11/2026) ;
 `information-agent-single-automatic-publication-path` vérifie en plus (point 10) que la RPC de publication lit les
-conditions de la source avant le noyau, que la liste des faits à juger les exige vides, et que leur définition garde
-chaque condition d’une pièce jointe. pgTAP : `927` (nouveau) ; `878`, `880`, `924` adaptés. **À appliquer avant le
-code** (le moteur lit `value_text`, le worker écrit `p_value_text`) ; le code d’avant fonctionne encore sur cette base.
+conditions de la source avant le noyau, que la liste des faits à juger les exige vides, que leur définition garde
+chaque condition d’une pièce jointe (liste fermée des types, repère du procès-verbal ou du bail, motifs de relecture,
+valeurs des règles), et que les listes fermées et la valeur jugée ne sont données à aucun rôle de l’API. pgTAP : `927`
+(nouveau) ; `878`, `880`, `924` adaptés. **À appliquer avant le code** (le moteur lit `value_text`, le worker écrit
+`p_value_text`) ; le code d’avant fonctionne encore sur cette base : pour son prompt v1, la liste des faits à juger ne
+rend que les trois champs du corps (surface, terrain, pièces, sans pièce jointe). Conservation : les verdicts (valeur texte
+comprise), le journal du moteur et le journal des publications sont supprimés en cascade avec la vente, comme
+les pièces (pgTAP `927`) ; aucune autre durée n’est ajoutée.
 Retour arrière : en tête de la migration.
 
 ### Ordre de déploiement et retour arrière

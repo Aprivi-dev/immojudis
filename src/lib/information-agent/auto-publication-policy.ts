@@ -49,8 +49,8 @@ export const AUTO_PUBLICATION_ARBITER_VERSION = "auto_publication_arbiter_v2";
 
 /**
  * Codes de motif du verdict de Haiku, liste fermée : même liste que la contrainte de la table des verdicts
- * (migration 20261211100000) et `ARBITER_REASON_CODES` du worker Python (tests de concordance). Seul
- * `clear_statement` accompagne « publier ».
+ * (migration 20261211100000 ; `private_person_involved` ajouté par 20261212100200) et `ARBITER_REASON_CODES` du
+ * worker Python (tests de concordance). Seul `clear_statement` accompagne « publier ».
  */
 export const AUTO_PUBLICATION_ARBITER_REASON_LABELS = {
   clear_statement: "déclaration nette de la valeur",
@@ -64,6 +64,8 @@ export const AUTO_PUBLICATION_ARBITER_REASON_LABELS = {
   unclear_or_ambiguous: "phrase ambiguë ou peu claire",
   inconsistent_with_record: "valeur incohérente avec la fiche",
   possible_manipulation: "consignes adressées à un modèle",
+  private_person_involved:
+    "le passage concerne un particulier nommé (débiteur, occupant, locataire) ou en dépend",
   other: "autre raison",
 } as const satisfies Record<string, string>;
 export type AutoPublicationArbiterReason = keyof typeof AUTO_PUBLICATION_ARBITER_REASON_LABELS;
@@ -86,6 +88,30 @@ export const AUTO_PUBLICATION_ELIGIBLE_FIELDS = [
   "occupancy_status",
 ] as const;
 export type AutoPublicationEligibleField = (typeof AUTO_PUBLICATION_ELIGIBLE_FIELDS)[number];
+
+/**
+ * Listes fermées de la publication automatique, en un seul endroit côté application : champs éligibles, occupations
+ * que le registre tient, types de pièce publiables (cahier des conditions de vente, conditions de vente : tout autre
+ * type, nul compris, est refusé), types de bien connus et bornes de la mise à prix (euros, incluses). Mêmes listes
+ * que `app_private.information_agent_auto_publication_closed_lists()` (migration 20261212100200) et
+ * `AUTO_PUBLICATION_CLOSED_LISTS` du worker Python (test de concordance, qui lit les deux textes).
+ */
+export const AUTO_PUBLICATION_CLOSED_LISTS = {
+  fields: AUTO_PUBLICATION_ELIGIBLE_FIELDS,
+  occupancyValues: REGISTRY_OCCUPANCY_VALUES,
+  documentKinds: ["cahier_conditions_vente", "conditions_vente"],
+  propertyTypes: [
+    "house",
+    "apartment",
+    "building",
+    "commercial",
+    "mixed",
+    "land",
+    "parking",
+    "other",
+  ],
+  startingPriceEur: [1, 100_000_000],
+} as const;
 
 /** Modes du réglage. « auto » publie (étape 6) ; seul un administrateur le pose, avec son jeton. */
 export const AUTO_PUBLICATION_MODES = ["off", "simulation", "auto"] as const;
@@ -174,7 +200,7 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
   publication_deferred:
     "publication reportée après une erreur réseau ; nouvel essai à la passe suivante",
   attachment_kind_excluded:
-    "pièce jamais publiée automatiquement : procès-verbal descriptif ou bail (ils nomment des personnes)",
+    "pièce jamais publiée automatiquement : ni cahier ni conditions de vente, ou procès-verbal descriptif ou bail repéré dans son texte (ils nomment des personnes)",
 } as const satisfies Record<string, string>;
 
 export type AutoPublicationReason = keyof typeof AUTO_PUBLICATION_REASON_LABELS;
@@ -262,6 +288,8 @@ export type AutoPublicationInput = {
   candidate: {
     factKey: string;
     status: string;
+    /** Message du fait ; comparé à celui de sa pièce. */
+    messageId?: string | null;
     evidenceAssetId: string | null;
     /** Nature de la pièce du fait (`email_body` : corps du message relu par l'IA) ; null si illisible. */
     evidenceKind?: string | null;
@@ -341,26 +369,23 @@ export type AttachmentAnalysis =
       found: true;
       status: string;
       documentKind: string | null;
-      /** `metadata.reading` : `complete`, `model_pages`, `prompt_injection_seen`. */
+      /** Message de la pièce : celui du fait, sinon la pièce est illisible (même règle que la base). */
+      messageId: string | null;
+      /** `metadata.reading` : `complete`, `model_pages`, `prompt_injection_seen`, `pv_or_lease_seen`. */
       reading: unknown;
       /** `extracted_facts` : tous les faits gardés de la pièce (règles et IA). */
       extractedFacts: unknown;
+      /** `metadata.rule_signals` : valeurs des règles gardées hors des faits (cahier : occupation, type de bien). */
+      ruleSignals: unknown;
       /** Dépôt du portail (`provider_attachment_id` en `portal:`), pas une pièce jointe d'un e-mail. */
       portalUpload: boolean;
     };
-
-/**
- * Pièces jamais publiées automatiquement : un procès-verbal descriptif ou un bail nomme les occupants ou le
- * débiteur. Même liste que le noyau de publication (migration 20261119100900) et la source d'un fait en base
- * (`app_private.information_agent_auto_publication_source_blocks`, migration 20261212100200).
- */
-const UNPUBLISHABLE_ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["pv_huissier", "bail"]);
 
 /** Champs dont la valeur est un nombre ; l'occupation est un texte de la liste fermée. */
 type NumericField = Exclude<AutoPublicationEligibleField, "occupancy_status">;
 
 /** Mise à prix plausible, quel que soit le type de bien (connu) : de 1 € à 100 millions d'euros. */
-const STARTING_PRICE_RANGE: [number, number] = [1, 100_000_000];
+const STARTING_PRICE_RANGE: [number, number] = [...AUTO_PUBLICATION_CLOSED_LISTS.startingPriceEur];
 
 /**
  * Bornes de plausibilité par type de bien (valeurs incluses). Un type absent de la table pour un champ :
@@ -389,9 +414,7 @@ const PLAUSIBLE_RANGES: Record<NumericField, Record<string, [number, number]>> =
     house: [1, 30],
   },
   starting_price_eur: Object.fromEntries(
-    ["house", "apartment", "building", "commercial", "mixed", "land", "parking", "other"].map(
-      (type) => [type, STARTING_PRICE_RANGE],
-    ),
+    AUTO_PUBLICATION_CLOSED_LISTS.propertyTypes.map((type) => [type, STARTING_PRICE_RANGE]),
   ),
 };
 
@@ -422,31 +445,45 @@ export function isAutoPublicationEligibleField(key: string): key is AutoPublicat
 }
 
 /**
- * Valeur jugée d'un fait : un nombre pour les quatre champs numériques (`proposedNumber`), l'occupation de la
- * liste fermée que le registre tient (libre, occupé, loué) sinon ; null si illisible. Même lecture que
- * `app_private.information_agent_auto_publication_judged_value` (migration 20261212100200).
+ * Valeur jugée d'un fait : un nombre pour les quatre champs numériques (`proposedNumber` ; mise à prix dans ses
+ * bornes), l'occupation de la liste fermée que le registre tient (libre, occupé, loué) sinon ; null si illisible.
+ * Même lecture que `app_private.information_agent_auto_publication_judged_value` (migration 20261212100200).
  */
 export function judgedValue(
   field: AutoPublicationEligibleField,
   proposedValue: unknown,
 ): number | string | null {
+  if (field === "starting_price_eur") {
+    const price = proposedNumber(proposedValue);
+    return price !== null && price >= STARTING_PRICE_RANGE[0] && price <= STARTING_PRICE_RANGE[1]
+      ? price
+      : null;
+  }
   if (field !== "occupancy_status") return proposedNumber(proposedValue);
   const value = record(proposedValue)?.value;
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  return (REGISTRY_OCCUPANCY_VALUES as readonly string[]).includes(trimmed) ? trimmed : null;
+  return (AUTO_PUBLICATION_CLOSED_LISTS.occupancyValues as readonly string[]).includes(trimmed)
+    ? trimmed
+    : null;
 }
 
 /**
  * Valeur plausible pour le type de bien (bornes incluses, nombre de pièces entier ; occupation de la liste
- * fermée). Un type de bien inconnu : jamais plausible.
+ * fermée). Un type de bien inconnu (nul, « unknown » ou hors de la liste fermée) : jamais plausible, même règle
+ * que la base (`information_agent_auto_publication_sale_blocks`).
  */
 export function isPlausibleValue(
   field: AutoPublicationEligibleField,
   propertyType: string | null,
   value: number | string,
 ): boolean {
-  if (!propertyType) return false;
+  if (
+    !propertyType ||
+    !(AUTO_PUBLICATION_CLOSED_LISTS.propertyTypes as readonly string[]).includes(propertyType)
+  ) {
+    return false;
+  }
   if (field === "occupancy_status") {
     return typeof value === "string" && judgedValue(field, { value }) === value;
   }
@@ -696,11 +733,13 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
 
 /**
  * Conditions d'un fait d'une pièce jointe (décision du propriétaire du 29/11/2026), mêmes conditions que la base
- * (`app_private.information_agent_auto_publication_source_blocks`) : pièce d'une réponse par e-mail (pas un dépôt
- * du portail) lue EN ENTIER par l'IA, page source comprise ; fait lu par l'IA, citation retrouvée sur la page ; ni
- * procès-verbal descriptif ni bail ; aucune consigne adressée à un modèle (pièce ou citation) ; aucun particulier
- * nommé dans la citation (le détecteur ne lit que la citation, jamais tout le texte d'un cahier) ; aucune autre
- * valeur pour ce champ dans la pièce. Une analyse illisible : `input_unreadable` ; absente : la pièce n'est pas lue.
+ * (`app_private.information_agent_auto_publication_source_blocks`) : pièce du message du fait, d'une réponse par
+ * e-mail (pas un dépôt du portail), lue EN ENTIER par l'IA, page source comprise ; fait lu par l'IA, citation
+ * retrouvée sur la page, sans motif de relecture de la lecture ; pièce d'un type de la liste fermée, sans
+ * procès-verbal descriptif ni bail repéré dans son texte ; aucune consigne adressée à un modèle (pièce ou citation) ;
+ * aucun particulier nommé dans la citation (le détecteur ne lit que la citation, jamais tout le texte d'un cahier) ;
+ * aucune autre valeur pour ce champ dans la pièce, valeurs des règles gardées hors des faits comprises. Une analyse
+ * illisible : `input_unreadable` ; absente : la pièce n'est pas lue.
  */
 function attachmentReasons(
   input: AutoPublicationInput,
@@ -710,6 +749,9 @@ function attachmentReasons(
   if (attachment === null || attachment === undefined) return ["input_unreadable"];
   if (!attachment.found) return ["attachment_unreadable"];
   const reasons: AutoPublicationReason[] = [];
+  if (!candidate.messageId || attachment.messageId !== candidate.messageId) {
+    reasons.push("input_unreadable");
+  }
   const reading = record(attachment.reading);
   const modelPages = Array.isArray(reading?.model_pages) ? reading.model_pages : [];
   if (
@@ -725,22 +767,35 @@ function attachmentReasons(
   if (!(candidate.extractionMethod ?? "").startsWith("semantic") || !citation.trim()) {
     reasons.push("semantic_not_confirmed");
   }
+  // Le worker écrit `pv_or_lease_seen` à chaque lecture : absent, il ne prouve rien.
   if (
-    attachment.documentKind !== null &&
-    UNPUBLISHABLE_ATTACHMENT_KINDS.has(attachment.documentKind)
+    attachment.documentKind === null ||
+    !(AUTO_PUBLICATION_CLOSED_LISTS.documentKinds as readonly string[]).includes(
+      attachment.documentKind,
+    ) ||
+    reading?.pv_or_lease_seen !== false
   ) {
     reasons.push("attachment_kind_excluded");
+  }
+  const reviewReasons = record(candidate.metadata)?.review_reasons;
+  if (
+    reviewReasons !== undefined &&
+    !(Array.isArray(reviewReasons) && reviewReasons.length === 0)
+  ) {
+    reasons.push("statement_review_reason");
   }
   if (reading?.prompt_injection_seen !== false || detectPossiblePromptInjection(citation)) {
     reasons.push("possible_manipulation");
   }
   if (namesPrivatePerson(citation)) reasons.push("private_person_named");
   const field = candidate.factKey;
+  const signals = attachment.ruleSignals ?? [];
   if (
     value !== null &&
     isAutoPublicationEligibleField(field) &&
     (!Array.isArray(attachment.extractedFacts) ||
-      attachment.extractedFacts.some((fact) => {
+      !Array.isArray(signals) ||
+      [...attachment.extractedFacts, ...signals].some((fact) => {
         const item = record(fact);
         return item?.fact_key === field && judgedValue(field, item.proposed_value) !== value;
       }))

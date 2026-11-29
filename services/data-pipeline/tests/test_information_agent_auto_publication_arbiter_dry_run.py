@@ -329,7 +329,7 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "fact.status = 'pending'",
         "fact.reviewed_by is null",
         "cardinality(app_private.information_agent_auto_publication_source_blocks(fact.id)) = 0",
-        "fact.fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status')",
+        "(app_private.information_agent_auto_publication_closed_lists() -> 'fields') ? fact.fact_key",
         "interval '45 days'",
         "message.direction = 'inbound'",
         "(message.metadata ->> 'imported_manually') = 'false'",
@@ -355,9 +355,12 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "'{reading,complete}'",
         "'{reading,model_pages}'",
         "not like 'semantic%'",
-        "v_extraction.document_kind in ('pv_huissier', 'bail')",
+        "closed_lists() -> 'document_kinds')",
+        "'{reading,pv_or_lease_seen}'",
         "'{reading,prompt_injection_seen}'",
+        "v_fact.metadata -> 'review_reasons'",
         "v_extraction.extracted_facts",
+        "v_extraction.metadata -> 'rule_signals'",
         "other.message_id = v_fact.message_id",
         "other.status = 'pending'",
     ):
@@ -556,7 +559,7 @@ def _attachment_fact(rest: DryRunRest, **piece: Any) -> None:
     rest.piece = {
         "status": "completed",
         "document_kind": "cahier_conditions_vente",
-        "reading": {"complete": True, "model_pages": [1, 2], "prompt_injection_seen": False},
+        "reading": {"complete": True, "model_pages": [1, 2], "prompt_injection_seen": False, "pv_or_lease_seen": False},
         "extracted_facts": [{"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}}],
         "extracted_text": CAHIER_TEXT,
         **piece,
@@ -578,13 +581,13 @@ def test_a_fact_of_an_attachment_read_in_full_is_judged_on_its_page() -> None:
 @pytest.mark.parametrize(
     ("piece", "fact", "code"),
     [
-        ({"reading": {"complete": False, "model_pages": [1, 2], "prompt_injection_seen": False}}, {}, "attachment_not_read_by_ai"),
-        ({"reading": {"complete": True, "model_pages": [1], "prompt_injection_seen": False}}, {}, "attachment_not_read_by_ai"),
+        ({"reading": {"complete": False, "model_pages": [1, 2], "prompt_injection_seen": False, "pv_or_lease_seen": False}}, {}, "attachment_not_read_by_ai"),
+        ({"reading": {"complete": True, "model_pages": [1], "prompt_injection_seen": False, "pv_or_lease_seen": False}}, {}, "attachment_not_read_by_ai"),
         ({"status": "failed"}, {}, "attachment_not_read_by_ai"),
         ({}, {"extraction_method": "document_ocr_v1"}, "semantic_not_confirmed"),
         ({"document_kind": "pv_huissier"}, {}, "attachment_kind_excluded"),
         ({"document_kind": "bail"}, {}, "attachment_kind_excluded"),
-        ({"reading": {"complete": True, "model_pages": [2], "prompt_injection_seen": True}}, {}, "possible_manipulation"),
+        ({"reading": {"complete": True, "model_pages": [2], "prompt_injection_seen": True, "pv_or_lease_seen": False}}, {}, "possible_manipulation"),
         (
             {
                 "extracted_facts": [
@@ -592,6 +595,27 @@ def test_a_fact_of_an_attachment_read_in_full_is_judged_on_its_page() -> None:
                     {"fact_key": "occupancy_status", "proposed_value": {"value": "rented"}},
                 ]
             },
+            {},
+            "other_value_in_reply",
+        ),
+        ({"document_kind": None}, {}, "attachment_kind_excluded"),
+        (
+            {
+                "document_kind": "diagnostics_techniques",
+                "reading": {"complete": True, "model_pages": [2], "prompt_injection_seen": False, "pv_or_lease_seen": True},
+            },
+            {},
+            "attachment_kind_excluded",
+        ),
+        (
+            {"reading": {"complete": True, "model_pages": [2], "prompt_injection_seen": False}},
+            {},
+            "attachment_kind_excluded",
+        ),
+        ({}, {"metadata": {"review_reasons": ["semantic_disagreement"]}}, "statement_review_reason"),
+        # Les règles lisent « loué » dans le cahier (valeur gardée hors des faits), l'IA « libre ».
+        (
+            {"rule_signals": [{"fact_key": "occupancy_status", "proposed_value": {"value": "rented"}}]},
             {},
             "other_value_in_reply",
         ),

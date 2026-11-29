@@ -10,7 +10,12 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
 from src.normalize import clean_text
+
+# Mise à prix plausible, de 1 € à 100 millions d'euros : la seule borne du pipeline (règles, lecture par l'IA, arbitre),
+# celle des listes fermées, la même que le moteur TypeScript et la base (test de concordance).
+STARTING_PRICE_EUR_RANGE = AUTO_PUBLICATION_CLOSED_LISTS.starting_price_eur
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,21 @@ class EvidenceFact:
             extraction_method=payload["extraction_method"],
             review_reasons=tuple(reasons),
         )
+
+
+# Procès-verbal descriptif ou bail (ou un texte qui en reprend un) : ils nomment les occupants, le débiteur ou le
+# preneur. Lu sur tout le texte d'une pièce (``reading.pv_or_lease_seen``) : une pièce qui en parle n'est jamais publiée
+# automatiquement, quel que soit son type (décision du propriétaire du 29/11/2026).
+_PV_OR_LEASE_RE = re.compile(
+    r"proc[eèé]s[\s-]*verbal\s+de\s+description|commissaire\s+de\s+justice|\bbailleur|\bpreneur|\bbail\b",
+    re.IGNORECASE,
+)
+
+
+def mentions_pv_or_lease(text: object) -> bool:
+    """Le texte parle-t-il d'un procès-verbal de description, d'un commissaire de justice, d'un bail, d'un bailleur
+    ou d'un preneur ?"""
+    return isinstance(text, str) and _PV_OR_LEASE_RE.search(text) is not None
 
 
 def extract_evidence_facts(pages: list[dict[str, object]]) -> list[EvidenceFact]:
@@ -243,7 +263,7 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
     for match in re.finditer(pattern, text, re.IGNORECASE):
         raw = re.sub(r"[ .\u202f]", "", match.group(1)).replace(",", ".")
         value = float(raw)
-        if value <= 0 or value > 1_000_000_000:
+        if not STARTING_PRICE_EUR_RANGE[0] <= value <= STARTING_PRICE_EUR_RANGE[1]:
             continue
         facts.append(
             EvidenceFact(

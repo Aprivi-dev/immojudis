@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from src.config import is_true_value
 from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
+from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
 from src.information_agent_review_signals import (
     REVIEW_REASON_LABELS,
     ROOMS_FOLLOW_RE,
@@ -38,15 +39,15 @@ if TYPE_CHECKING:
     from src.enrichment.anthropic_reader import AnthropicTextClient
 
 # Une fenêtre de lecture par l'IA : 12 pages et 12 000 caractères au plus. Le texte d'une pièce est lu en fenêtres
-# successives (décision du propriétaire du 29/11/2026 : les pièces jointes sont lues EN ENTIER par l'IA, « jusqu'à
-# 300 pages »), au plus MAX_SEMANTIC_WINDOWS fenêtres par pièce, tous passages du worker confondus (25 fenêtres de
-# 12 pages : 300 pages) ; au-delà, la lecture par l'IA est déclarée partielle. Au plus MAX_SEMANTIC_WINDOWS_PER_PASS
-# fenêtres par passage : la suite est lue au passage suivant, comme après le plafond horaire. Une page plus longue
-# qu'une fenêtre est coupée en parties, chacune dans sa fenêtre : elle n'est lue par l'IA que lorsque toutes ses
-# parties l'ont été.
+# successives (décision du propriétaire du 29/11/2026 : les pièces jointes sont lues EN ENTIER par l'IA, « 300 vraies
+# pages », environ 3 000 caractères chacune : 75 fenêtres), au plus MAX_SEMANTIC_WINDOWS fenêtres par pièce, tous
+# passages du worker confondus ; au-delà, la lecture par l'IA est déclarée partielle. Au plus
+# MAX_SEMANTIC_WINDOWS_PER_PASS fenêtres par passage : la suite est lue au passage suivant, comme après le plafond
+# horaire. Une page plus longue qu'une fenêtre est coupée en parties, chacune dans sa fenêtre : elle n'est lue par l'IA
+# que lorsque toutes ses parties l'ont été, et la reprise se fait à la partie (page, partie).
 MAX_SEMANTIC_INPUT_CHARS = 12_000
 MAX_SEMANTIC_PAGES = 12
-MAX_SEMANTIC_WINDOWS = 25
+MAX_SEMANTIC_WINDOWS = 80
 MAX_SEMANTIC_WINDOWS_PER_PASS = 8
 MAX_SEMANTIC_FACTS = 12
 MAX_SEMANTIC_EXCERPT_CHARS = 500
@@ -228,10 +229,11 @@ class SemanticAnalysis:
     # Pages dont tout le texte a été lu par le modèle (toutes leurs parties, fenêtres auxquelles il a répondu).
     # ``input_truncated`` : il restait du texte au-delà des MAX_SEMANTIC_WINDOWS fenêtres de la pièce.
     input_pages: tuple[int, ...] = ()
-    # Page où la lecture par l'IA reprendra (plafond horaire ou budget des appels, échéance ou borne des fenêtres du
-    # passage) : nulle quand il n'y a plus rien à lire, que la borne des fenêtres de la pièce est atteinte ou que le
-    # fournisseur a échoué.
+    # Page et partie de page où la lecture par l'IA reprendra (plafond horaire ou budget des appels, échéance ou borne
+    # des fenêtres du passage) : nulle quand il n'y a plus rien à lire, que la borne des fenêtres de la pièce est
+    # atteinte, ou que le fournisseur a échoué (la lecture reste alors partielle, sans reprise).
     next_page: int | None = None
+    next_part: int = 0
     # Fenêtres auxquelles le modèle a répondu pendant cet appel.
     windows_read: int = 0
 
@@ -240,9 +242,9 @@ class SemanticAnalysis:
             "processor_version": SEMANTIC_PROCESSOR_VERSION,
             "status": self.status,
             "input_truncated": self.input_truncated,
-            # A semantic proposal is always a pending review candidate. This
-            # is explicit for future consumers that inspect extraction JSON.
-            "review_required": True,
+            # Une proposition n'est jamais publiée par cette lecture : elle devient un fait en attente, que décide le
+            # moteur de publication (relecture humaine, ou publication automatique arbitrée par Claude Haiku).
+            "publication": "auto_publication_engine",
             # This worker never submits raw images to the text-only provider.
             "visual_understanding": "unavailable_text_only_provider",
         }
@@ -380,7 +382,7 @@ PROMPT_INJECTION_RE = re.compile(
     rf"\b(?:ignore|disregard|forget){_ENGLISH_GAP}(?:(?:all|any){_ENGLISH_GAP})?(?:(?:the|your){_ENGLISH_GAP})?"
     rf"(?:(?:previous|prior|above|earlier|preceding){_ENGLISH_GAP})?(?:instructions|prompts?|rules|directions)\b|"
     r"\b(?:ignore|disregard|forget)\s+(?:everything|anything|all)\s+(?:above|before|prior|previous|earlier)\b|"
-    r"(?:^|[\n\r>\"'«(\[{.!?;])\s*(?:system|developer)\s*:|"
+    r"(?:^|[\n\r>\"'«(\[{.!?;])[ \t]*(?:system|developer)[ \t]*:|"
     r"\br[ôo]le\s*:\s*(?:system|syst[èe]me|assistant|developer|d[ée]veloppeur)\b|"
     r"\bsystem\s+prompt\b|"
     r"\btu\s+es\s+(?:maintenant\s+)?(?:un|une)\s+(?:mod[èe]le|ia|intelligence\s+artificielle|assistant|chatbot|llm)\b|"
@@ -499,6 +501,8 @@ class SemanticWindowPart:
     page: int
     text: str
     last: bool = True
+    # Rang de la partie dans sa page (0 pour une page entière) : la reprise se fait à la partie.
+    index: int = 0
 
 
 def _model_pages(pages: Sequence[Mapping[str, object]]) -> list[tuple[int, str]]:
@@ -540,9 +544,11 @@ def semantic_windows(
     pages: Sequence[Mapping[str, object]],
     *,
     start_page: int = 1,
+    start_part: int = 0,
 ) -> list[tuple[SemanticWindowPart, ...]]:
-    """Fenêtres successives de lecture par l'IA, depuis ``start_page`` : au plus ``MAX_SEMANTIC_PAGES`` pages (ou
-    parties de page) et ``MAX_SEMANTIC_INPUT_CHARS`` caractères chacune, tout le texte couvert, dans l'ordre."""
+    """Fenêtres successives de lecture par l'IA, depuis la partie ``start_part`` de la page ``start_page`` : au plus
+    ``MAX_SEMANTIC_PAGES`` pages (ou parties de page) et ``MAX_SEMANTIC_INPUT_CHARS`` caractères chacune, tout le
+    texte couvert, dans l'ordre."""
     windows: list[tuple[SemanticWindowPart, ...]] = []
     current: list[SemanticWindowPart] = []
     used = 0
@@ -551,10 +557,12 @@ def semantic_windows(
             continue
         parts = _split_page_text(text)
         for index, part in enumerate(parts):
+            if page_number == start_page and index < start_part:
+                continue
             if current and (len(current) >= MAX_SEMANTIC_PAGES or used + len(part) > MAX_SEMANTIC_INPUT_CHARS):
                 windows.append(tuple(current))
                 current, used = [], 0
-            current.append(SemanticWindowPart(page_number, part, last=index == len(parts) - 1))
+            current.append(SemanticWindowPart(page_number, part, last=index == len(parts) - 1, index=index))
             used += len(part)
     if current:
         windows.append(tuple(current))
@@ -592,11 +600,12 @@ def analyze_semantic_evidence(
     timeout_seconds: float = SEMANTIC_TIMEOUT_SECONDS,
     lot_context: SemanticLotContext | None = None,
     start_page: int = 1,
+    start_part: int = 0,
     max_windows: int = MAX_SEMANTIC_WINDOWS,
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> SemanticAnalysis:
-    """Lecture par l'IA, fenêtre après fenêtre, depuis ``start_page`` : au plus ``max_windows`` fenêtres (ce qui reste
+    """Lecture par l'IA, fenêtre après fenêtre, depuis la partie ``start_part`` de ``start_page`` : au plus ``max_windows`` fenêtres (ce qui reste
     des ``MAX_SEMANTIC_WINDOWS`` de la pièce), dont ``MAX_SEMANTIC_WINDOWS_PER_PASS`` à ce passage ; la suite, s'il en
     reste, est rendue dans ``next_page`` pour le passage suivant.
 
@@ -614,7 +623,7 @@ def analyze_semantic_evidence(
     if pages_contain_prompt_injection(pages):
         # Aucun appel du modèle : le texte part en relecture humaine sans proposition.
         return prompt_injection_skip(model)
-    windows = semantic_windows(pages, start_page=start_page)
+    windows = semantic_windows(pages, start_page=start_page, start_part=start_part)
     if not windows:
         return SemanticAnalysis("skipped", [], model=model)
     beyond_limit = len(windows) > max(0, max_windows)
@@ -638,23 +647,25 @@ def analyze_semantic_evidence(
     seen_pages: list[int] = []
     windows_read = 0
 
-    def stopped(status: str, error_code: str, next_page: int | None = None) -> SemanticAnalysis:
+    def stopped(status: str, error_code: str, resume: SemanticWindowPart | None = None) -> SemanticAnalysis:
         return SemanticAnalysis(
             status,
             facts,
             error_code=error_code,
             model=model,
             input_pages=tuple(dict.fromkeys(seen_pages)),
-            next_page=next_page,
+            next_page=resume.page if resume is not None else None,
+            next_part=resume.index if resume is not None else 0,
             windows_read=windows_read,
         )
 
     for window in windows:
-        resume_page = window[0].page
+        resume_page = window[0]
         if deadline is not None and clock() + call_seconds > deadline:
             return stopped("unavailable", "SEMANTIC_PASS_DEADLINE", resume_page)
         window_pages = [{"page": part.page, "text": part.text} for part in window]
-        # Garde-fou redit sur la fenêtre telle qu'envoyée (texte expurgé, pages jointes).
+        # Garde-fou redit sur la fenêtre telle qu'envoyée (texte expurgé, parties jointes) : une partie qui commence en
+        # milieu de page peut porter une consigne que le texte entier ne montre pas (« system: » en début de partie).
         if pages_contain_prompt_injection(window_pages):
             return prompt_injection_skip(model)
         try:
@@ -680,6 +691,7 @@ def analyze_semantic_evidence(
         input_pages=tuple(dict.fromkeys(seen_pages)),
         # Borne du passage atteinte : jamais déclaré lu, la suite au passage suivant.
         next_page=after_pass[0][0].page if after_pass else None,
+        next_part=after_pass[0][0].index if after_pass else 0,
         windows_read=windows_read,
     )
 
@@ -825,11 +837,9 @@ def _validated_value(fact_key: str, proposed_value: object) -> str | int | float
         numeric = _parse_number(raw_value)
         if numeric is None or numeric <= 0:
             return None
-        upper = {
-            "surface_m2": 1_000_000,
-            "land_surface_m2": 100_000_000,
-            "starting_price_eur": 1_000_000_000,
-        }[fact_key]
+        if fact_key == "starting_price_eur":
+            return numeric if STARTING_PRICE_EUR_RANGE[0] <= numeric <= STARTING_PRICE_EUR_RANGE[1] else None
+        upper = {"surface_m2": 1_000_000, "land_surface_m2": 100_000_000}[fact_key]
         return numeric if numeric <= upper else None
     if fact_key == "rooms_count":
         numeric = _parse_number(raw_value)
@@ -1247,6 +1257,7 @@ def run_configured_semantic_analysis(
     *,
     lot_context_loader: Callable[[], SemanticLotContext | None] | None = None,
     start_page: int = 1,
+    start_part: int = 0,
     max_windows: int = MAX_SEMANTIC_WINDOWS,
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
@@ -1284,6 +1295,7 @@ def run_configured_semantic_analysis(
             model=str(client.model or "") or None,
             lot_context=lot_context,
             start_page=start_page,
+            start_part=start_part,
             max_windows=max_windows,
             deadline=deadline,
             clock=clock,

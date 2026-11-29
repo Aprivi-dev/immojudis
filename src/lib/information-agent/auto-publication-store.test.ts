@@ -1065,12 +1065,15 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
     messageId: string,
     extraction: Row = {},
     fact: Row = {},
+    asset: Row = {},
   ): string {
     const assetId = uuid("asset");
     db.information_agent_evidence_assets!.push({
       id: assetId,
+      message_id: messageId,
       metadata: { content_trust: "untrusted_external_evidence" },
       provider_attachment_id: "att-1",
+      ...asset,
     });
     db.information_agent_evidence_extractions!.push({
       id: uuid("extraction"),
@@ -1081,7 +1084,12 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
       locked_at: null,
       complete: true,
       document_kind: "cahier_conditions_vente",
-      reading: { complete: true, model_pages: [1, 2, 3], prompt_injection_seen: false },
+      reading: {
+        complete: true,
+        model_pages: [1, 2, 3],
+        prompt_injection_seen: false,
+        pv_or_lease_seen: false,
+      },
       extracted_facts: [{ fact_key: "surface_m2", proposed_value: { value: 54 } }],
       ...extraction,
     });
@@ -1127,6 +1135,12 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
     ],
     ["bail", { document_kind: "bail" }, {}, "attachment_kind_excluded"],
     [
+      "valeur contraire des règles, gardée hors des faits",
+      { rule_signals: [{ fact_key: "surface_m2", proposed_value: { value: 61 } }] },
+      {},
+      "other_value_in_reply",
+    ],
+    [
       "autre valeur dans la pièce",
       {
         extracted_facts: [
@@ -1144,6 +1158,15 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
     const [args] = recorded();
     expect(args).toMatchObject({ p_fact_id: factId, p_outcome: "review" });
     expect(args!.p_reasons).toContain(reason);
+  });
+
+  it("une pièce d'un autre message que le fait : relecture, données illisibles (même règle que la base)", async () => {
+    const { factId, messageId } = seedCleanFact();
+    attachToPiece(factId, messageId, {}, {}, { message_id: uuid("message") });
+    await runAutoPublicationPass({ now: NOW });
+    const [args] = recorded();
+    expect(args).toMatchObject({ p_fact_id: factId, p_outcome: "review" });
+    expect(args!.p_reasons).toContain("input_unreadable");
   });
 
   it("une analyse de la pièce absente : la pièce n'est pas lue, jamais une lecture illisible", async () => {

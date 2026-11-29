@@ -1095,8 +1095,8 @@ $$;`;
     );
     const cases = [
       [
-        "sans exclusion du procès-verbal et du bail",
-        source.replace("v_extraction.document_kind in ('pv_huissier', 'bail')", "false"),
+        "sans liste fermée des types de pièce",
+        source.replace("v_extraction.document_kind is null\n          or not", "false and not"),
         "must keep the conditions of a fact of an attachment",
       ],
       [
@@ -1127,7 +1127,68 @@ $$;`;
       ],
     ];
     for (const [label, sql, message] of cases) {
-      expect(sql.length, label).toBeGreaterThan(100);
+      expect(sql.length, label).toBeGreaterThan(90);
+      expect(attachments.includes(sql), label).toBe(false);
+      const result = runInvariants({ "99990101000000_attachment_conditions.sql": sql });
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(message);
+    }
+  });
+
+  it("garde le repère du procès-verbal ou du bail, les motifs de relecture, les valeurs des règles et les listes fermées", () => {
+    const attachments = migration(
+      "20261212100200_information_agent_attachment_auto_publication.sql",
+    );
+    const definitionOf = (sql, name) => {
+      const start = sql.indexOf(`create or replace function ${name}(`);
+      return sql.slice(start, sql.indexOf("\n$$;\n", start) + 5);
+    };
+    const source = definitionOf(
+      attachments,
+      "app_private.information_agent_auto_publication_source_blocks",
+    );
+    const cases = [
+      [
+        "sans repère du procès-verbal ou du bail",
+        source.replace(
+          "'{reading,pv_or_lease_seen}') is distinct from",
+          "'{reading,pv_or_lease_seen}') =",
+        ),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "sans motif de relecture du fait",
+        source.replace("'statement_review_reason'::text", "'other'::text"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "sans les valeurs des règles gardées hors des faits",
+        source.replace(
+          "v_extraction.extracted_facts || coalesce(v_extraction.metadata -> 'rule_signals', '[]'::jsonb)",
+          "v_extraction.extracted_facts",
+        ),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "un procès-verbal ajouté aux types de pièce publiables",
+        definitionOf(
+          attachments,
+          "app_private.information_agent_auto_publication_closed_lists",
+        ).replace(
+          "'cahier_conditions_vente', 'conditions_vente'",
+          "'cahier_conditions_vente', 'conditions_vente', 'pv_huissier'",
+        ),
+        "the closed lists (publishable kinds of document",
+      ],
+      [
+        "la valeur jugée donnée au serveur",
+        "grant execute on function app_private.information_agent_auto_publication_judged_value(text, jsonb) to service_role;",
+        "the closed lists (publishable kinds of document",
+      ],
+    ];
+    for (const [label, sql, message] of cases) {
+      expect(sql.length, label).toBeGreaterThan(90);
+      expect(attachments.includes(sql), label).toBe(false);
       const result = runInvariants({ "99990101000000_attachment_conditions.sql": sql });
       expect(result.status, label).toBe(1);
       expect(result.stderr, label).toContain(message);

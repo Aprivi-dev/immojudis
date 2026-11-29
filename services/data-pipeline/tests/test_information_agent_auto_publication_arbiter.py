@@ -15,6 +15,7 @@ import src.information_agent_auto_publication_arbiter as arbiter
 from src.information_agent_auto_publication_arbiter import (
     ARBITER_PROMPT_VERSION,
     ARBITER_REASON_CODES,
+    ARBITER_SYSTEM_PROMPT,
     MAX_ARBITER_TEXT_CHARS,
     ArbiterProviderUnavailable,
     ArbiterVerdict,
@@ -141,12 +142,14 @@ def test_a_reply_longer_than_what_the_arbiter_reads_is_never_sent_nor_truncated(
 
 
 def test_the_reason_codes_and_the_prompt_version_match_the_migration() -> None:
-    sql = (ROOT / "supabase/migrations/20261211100000_information_agent_auto_publication_live.sql").read_text(
-        encoding="utf-8"
-    )
-    listed = re.search(r"reason_code is null or reason_code in \(([^)]*)\)", sql)
-    assert listed is not None
-    assert tuple(re.findall(r"'([a-z_]+)'", listed.group(1))) == ARBITER_REASON_CODES
+    # Dernière définition de la contrainte (20261211100000, puis 20261212100200 : private_person_involved).
+    definitions = [
+        match
+        for path in sorted((ROOT / "supabase/migrations").glob("*.sql"))
+        for match in re.findall(r"reason_code is null or reason_code in \(([^)]*)\)", path.read_text(encoding="utf-8"))
+    ]
+    assert definitions
+    assert tuple(re.findall(r"'([a-z_]+)'", definitions[-1])) == ARBITER_REASON_CODES
     assert re.fullmatch(r"auto_publication_arbiter_v[0-9]{1,4}", ARBITER_PROMPT_VERSION)
 
 
@@ -719,3 +722,26 @@ def test_a_fact_of_an_attachment_without_a_readable_page_is_never_sent(
     assert run(rest, generate_json) == 1
     assert calls == []
     assert (rest.recorded[0]["p_status"], rest.recorded[0]["p_error_code"]) == ("skipped", code)
+
+
+def test_a_passage_about_a_named_private_person_is_refused_with_its_own_reason() -> None:
+    # Revue juridique du 29/11/2026 (AIPD) : Haiku refuse de publier une valeur dont la citation ou le passage concerne
+    # un particulier nommé (débiteur, occupant, locataire), ou en dépend, avec un motif à lui.
+    assert "private_person_involved" in ARBITER_REASON_CODES
+    prompt = " ".join(ARBITER_SYSTEM_PROMPT.split())
+    assert "personne privée nommée (débiteur saisi, occupant, locataire" in prompt
+    assert 'reason_code "private_person_involved", même si la valeur est nette' in prompt
+    verdict = validate_arbiter_output({"publish": False, "reason_code": "private_person_involved", "confidence": 0.8})
+    assert (verdict.status, verdict.publish, verdict.reason_code) == ("completed", False, "private_person_involved")
+    # Jamais « publier » avec ce motif.
+    refused = validate_arbiter_output({"publish": True, "reason_code": "private_person_involved"})
+    assert (refused.status, refused.publish, refused.error_code) == ("invalid_output", False, "ARBITER_OUTPUT_INCOHERENT")
+    calls: list[str] = []
+
+    def generate_json(_system: str, user: str):
+        calls.append(user)
+        return {"publish": False, "reason_code": "private_person_involved"}
+
+    judged = arbitrate("prompt", "Le bien est occupé par M. Martin.", generate_json=generate_json)
+    assert (judged.status, judged.publish, judged.reason_code) == ("completed", False, "private_person_involved")
+    assert len(calls) == 1

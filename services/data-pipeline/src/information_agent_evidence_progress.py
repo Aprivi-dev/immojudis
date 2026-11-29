@@ -8,7 +8,7 @@ du worker (runner éphémère) : lecture des pages d'un PDF (``ReadingProgress``
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -42,6 +42,10 @@ class ReadingProgress:
     stored_text_truncated: bool
     facts: list[EvidenceFact]
     prompt_injection: bool
+    # Valeurs des règles par motifs gardées hors des faits (cahier : type de bien, occupation) et procès-verbal
+    # descriptif ou bail repéré dans le texte lu.
+    rule_signals: list[EvidenceFact] = field(default_factory=list)
+    pv_or_lease: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,9 @@ class EvidenceAnalysis:
     # Pages lues sur pages du document, coupures, progression de la lecture et consigne adressée à une IA vue dans
     # tout le texte lu, passages précédents compris (``metadata.reading``) ; nul quand rien n'a été lu.
     reading: dict[str, object] | None = None
+    # Valeurs lues par les règles par motifs mais jamais proposées (cahier des conditions de vente : type de bien,
+    # occupation) ; gardées pour que la publication voie une valeur contraire (``metadata.rule_signals``).
+    rule_signals: list[EvidenceFact] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -74,19 +81,33 @@ class ModelReading:
     pages: tuple[int, ...]
     # Fenêtres lues (au plus ``MAX_SEMANTIC_WINDOWS`` par pièce).
     windows: int
-    # Page où reprendre au passage suivant ; nulle quand il n'y a plus rien à lire ou que la borne est atteinte.
+    # Page et partie de page où reprendre au passage suivant ; nulles quand il n'y a plus rien à lire ou que la borne
+    # est atteinte.
     next_page: int | None = None
+    next_part: int = 0
     # Texte resté au-delà de la borne des fenêtres.
     truncated: bool = False
+    # Passages de la lecture par l'IA, celui-ci compris (borne ``MAX_MODEL_READING_PASSES`` du worker).
+    passes: int = 0
 
 
-def model_reading_after(previous: ModelReading | None, semantic_analysis: SemanticAnalysis) -> ModelReading:
-    """Lecture par l'IA après ce passage : celle des passages précédents, plus les fenêtres lues à celui-ci."""
+def model_reading_after(
+    previous: ModelReading | None,
+    semantic_analysis: SemanticAnalysis,
+    *,
+    next_page: int | None,
+    next_part: int,
+    truncated: bool,
+) -> ModelReading:
+    """Lecture par l'IA après ce passage : celle des passages précédents, plus les fenêtres lues à celui-ci, et la
+    position de reprise décidée par le worker."""
     return ModelReading(
         pages=tuple(sorted({*(previous.pages if previous else ()), *semantic_analysis.input_pages})),
         windows=(previous.windows if previous else 0) + semantic_analysis.windows_read,
-        next_page=semantic_analysis.next_page,
-        truncated=semantic_analysis.input_truncated,
+        next_page=next_page,
+        next_part=next_part if next_page is not None else 0,
+        truncated=truncated,
+        passes=(previous.passes if previous else 0) + 1,
     )
 
 
@@ -114,8 +135,42 @@ def analysis_columns(analysis: EvidenceAnalysis, **metadata: object) -> dict[str
             "prompt_instructions_ignored": True,
             **metadata,
             **({"reading": analysis.reading} if analysis.reading is not None else {}),
+            **(
+                {"rule_signals": [_signal_json(signal) for signal in analysis.rule_signals]}
+                if analysis.rule_signals
+                else {}
+            ),
         },
     }
+
+
+def _signal_json(signal: EvidenceFact) -> dict[str, object]:
+    """Une valeur des règles gardée hors des faits : la clé et la valeur seulement, sans extrait."""
+    return {"fact_key": signal.fact_key, "proposed_value": {"value": signal.value}}
+
+
+def _stored_signals(metadata: object) -> list[EvidenceFact]:
+    signals = metadata.get("rule_signals") if isinstance(metadata, dict) else None
+    if signals is None:
+        return []
+    if not isinstance(signals, list):
+        raise RuntimeError("Invalid stored rule signals")
+    return [
+        EvidenceFact.from_json(
+            {
+                "fact_key": item.get("fact_key"),
+                "proposed_value": item.get("proposed_value"),
+                "display_value": "",
+                "evidence_excerpt": "",
+                "confidence": 0.0,
+                "source_page": 1,
+                "extraction_method": "rule_signal",
+            }
+            if isinstance(item, dict)
+            else None
+        )
+        for item in signals
+    ]
 
 
 def reading_progress(job: dict[str, Any]) -> ReadingProgress | None:
@@ -153,6 +208,9 @@ def reading_progress(job: dict[str, Any]) -> ReadingProgress | None:
         stored_text_truncated=reading["stored_text_truncated"],
         facts=[EvidenceFact.from_json(fact) for fact in facts],
         prompt_injection=reading["prompt_injection_seen"],
+        rule_signals=_stored_signals(metadata),
+        # Absent d'une lecture commencée avant ce contrôle : rien ne prouve que le texte déjà lu n'en était pas un.
+        pv_or_lease=reading.get("pv_or_lease_seen", True) is not False,
     )
 
 
@@ -164,10 +222,14 @@ def model_reading_progress(job: dict[str, Any]) -> ModelReading | None:
     if not isinstance(reading, dict) or reading.get("model_next_page") is None:
         return None
     next_page = reading.get("model_next_page")
+    next_part = reading.get("model_next_part", 0)
+    passes = reading.get("model_passes", 1)
     pages = reading.get("model_pages")
     windows = reading.get("model_windows")
     if (
-        not all(isinstance(value, int) and not isinstance(value, bool) for value in (next_page, windows))
+        not all(
+            isinstance(value, int) and not isinstance(value, bool) for value in (next_page, next_part, passes, windows)
+        )
         or not isinstance(pages, list)
         or not all(isinstance(page, int) and not isinstance(page, bool) for page in pages)
         or reading.get("next_page") is not None
@@ -177,13 +239,15 @@ def model_reading_progress(job: dict[str, Any]) -> ModelReading | None:
         or not (job.get("extracted_text") is None or isinstance(job.get("extracted_text"), str))
     ):
         raise RuntimeError("Invalid model reading progress")
-    return ModelReading(pages=tuple(pages), windows=int(windows), next_page=int(next_page))
+    return ModelReading(
+        pages=tuple(pages), windows=int(windows), next_page=int(next_page), next_part=int(next_part), passes=int(passes)
+    )
 
 
 def stored_analysis(job: dict[str, Any]) -> EvidenceAnalysis:
-    """L'analyse rangée dans la ligne entre deux passages de la lecture par l'IA (texte conservé, faits, lecture) ;
-    ce passage compte dans ``reading.passes``."""
-    reading = {**job["metadata"]["reading"], "passes": int(job["metadata"]["reading"]["passes"]) + 1}
+    """L'analyse rangée dans la ligne entre deux passages de la lecture par l'IA (texte conservé, faits, lecture). Le
+    texte au-delà du texte conservé est relu dans la pièce par le worker."""
+    reading = dict(job["metadata"]["reading"])
     summary = str(job.get("summary") or "")
     marker = summary.find(MODEL_READING_IN_PROGRESS)
     stored_text = job.get("extracted_text") or None
@@ -199,6 +263,7 @@ def stored_analysis(job: dict[str, Any]) -> EvidenceAnalysis:
         facts=[EvidenceFact.from_json(fact) for fact in job["extracted_facts"]],
         read_text=stored_text,
         reading=reading,
+        rule_signals=_stored_signals(job["metadata"]),
     )
 
 
@@ -216,13 +281,15 @@ def continue_model_reading_later(
     not_before: datetime | None,
 ) -> None:
     """Range une lecture par l'IA à poursuivre : la ligne revient en file sans perdre d'essai, avec les faits déjà
-    trouvés et la page où reprendre. ``MAX_READING_PASSES`` borne les passages : au dernier, la lecture se termine,
-    partielle si l'IA n'a pas tout lu (jamais déclarée complète)."""
+    trouvés et la page et la partie où reprendre. ``MAX_MODEL_READING_PASSES`` (worker) borne les passages : au
+    dernier, la lecture se termine, partielle si l'IA n'a pas tout lu (jamais déclarée complète)."""
     reading = {
         **(analysis.reading or {}),
         "model_pages": list(model_reading.pages),
         "model_windows": model_reading.windows,
         "model_next_page": model_reading.next_page,
+        "model_next_part": model_reading.next_part,
+        "model_passes": model_reading.passes,
     }
     summary = (
         f"{analysis.summary or ''}{MODEL_READING_IN_PROGRESS} : {len(model_reading.pages)} page(s) lue(s) par l’IA, "

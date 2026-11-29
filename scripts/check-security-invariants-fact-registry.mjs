@@ -250,7 +250,7 @@ const AUTO_DECISION_MIGRATIONS = new Set([
   "20261212100200_information_agent_attachment_auto_publication.sql",
 ]);
 const AUTO_DECISION_MIGRATION_LIST = [...AUTO_DECISION_MIGRATIONS].join(", ");
-const AUTO_DECIDE_BODY_SHA256 = "c49f35e9efc03c7eab7e3395b99a0d5a63da07e4fbfba954f17685b6245f747b";
+const AUTO_DECIDE_BODY_SHA256 = "f494fd7787e1cc86f120a82cd2fb3092a4679a75fd5e66a4fec93d1338a40155";
 // Première migration du lot R2b. Depuis elle, un EXECUTE ne prend qu'un littéral.
 const R2B_MIGRATION = "20261118100000";
 // Seules migrations qui nomment la fonction de décision et ses quatre fonctions publiques, et qui écrivent le

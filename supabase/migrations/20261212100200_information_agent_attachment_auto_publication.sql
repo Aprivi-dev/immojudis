@@ -20,32 +20,47 @@ set local statement_timeout = '60s';
 --     * aucune autre valeur pour ce champ dans la pièce (extracted_facts, règles et IA), aucun autre fait pour ce
 --       champ dans la réponse (corps et pièces, quelle que soit sa valeur : règle prudente du moteur, gardée), aucune
 --       autre valeur en attente pour la vente ; fait en attente (ni conflit ni traité) ; case vide sur la fiche ;
---     * pièce ni procès-verbal descriptif (pv_huissier) ni bail (motif attachment_kind_excluded) ; aucune consigne
---       adressée à un modèle repérée dans la pièce (reading.prompt_injection_seen).
---   Le détecteur de « particulier nommé » s'applique à la seule citation : il est dans le moteur TypeScript.
+--     * pièce d'un type de la liste fermée (cahier des conditions de vente, conditions de vente : un type nul ou
+--       autre est refusé), sans procès-verbal descriptif ni bail repéré dans le texte lu
+--       (reading.pv_or_lease_seen faux ; motif attachment_kind_excluded) ; aucune consigne adressée à un modèle
+--       repérée dans la pièce (reading.prompt_injection_seen faux) ;
+--     * fait sans motif de relecture de la lecture (metadata.review_reasons vide ; motif statement_review_reason) ;
+--     * aucune valeur contraire lue par les règles et gardée hors des faits (metadata.rule_signals : occupation et type
+--       de bien d'un cahier).
+--   Le détecteur de « particulier nommé » s'applique à la seule citation : il est dans le moteur TypeScript ; Haiku
+--   refuse aussi un passage qui concerne un particulier nommé (motif private_person_involved du verdict).
 --   Champs publiables (corps et pièces) : surface, terrain, nombre de pièces, mise à prix (starting_price_eur) et
 --   occupation (occupancy_status : vacant, occupied ou rented, les valeurs que le registre tient ; jamais qui occupe
 --   ni une occupation inconnue). Toujours case vide seulement : mise à prix nulle, occupation nulle ou « unknown ».
+--   Mise à prix de 1 à 100 000 000 € ; type de bien connu de la fiche (sinon implausible_value).
+--
+--   0. app_private.information_agent_auto_publication_closed_lists() : les listes fermées (champs, occupations, types
+--      de pièce, types de bien, bornes de la mise à prix), une seule définition en base, lue par les fonctions
+--      ci-dessous. Mêmes listes que AUTO_PUBLICATION_CLOSED_LISTS (TypeScript et Python, test de concordance).
 --
 --   1. app_private.information_agent_auto_publication_judged_value(clé, valeur proposée) : la valeur jugée d'un fait
---      (nombre des quatre champs numériques, texte de l'occupation de la liste fermée ; nulle sinon). Même lecture
---      que judgedValue (auto-publication-policy.ts) et le worker Python.
+--      (nombre des quatre champs numériques, mise à prix dans ses bornes, texte de l'occupation de la liste fermée ;
+--      nulle sinon). Même lecture que judgedValue (auto-publication-policy.ts) et le worker Python.
 --   2. app_private.information_agent_auto_publication_source_blocks(fait) : champ de la liste fermée, valeur
 --      lisible, source du fait (corps, ou pièce jointe aux conditions ci-dessus) et autres valeurs. Lue par la liste
 --      des faits à juger et par la RPC de publication : une seule définition des conditions de la source.
 --      app_private.information_agent_auto_publication_distinct_reasons(motifs) : chaque motif une fois, dans l'ordre.
---   3. app_private.information_agent_auto_publication_sale_blocks : mise à prix et occupation (case vide).
+--   3. app_private.information_agent_auto_publication_sale_blocks : mise à prix et occupation (case vide), type de
+--      bien inconnu (implausible_value, comme le moteur).
 --   4. Verdicts de Haiku : cinq champs ; « value » (nombre) devient nulle pour l'occupation, jugée par « value_text »
---      (contrainte information_agent_auto_publication_arbitrations_value_shape). La RPC d'inscription reçoit
---      p_value_text (dernier paramètre, nul par défaut) et admet un fait d'une pièce jointe ; la liste des faits à
---      juger rend aussi value_text, la pièce et la page source.
+--      (contrainte information_agent_auto_publication_arbitrations_value_shape) ; motif private_person_involved
+--      ajouté à la liste fermée. La RPC d'inscription reçoit p_value_text (dernier paramètre, nul par défaut) et admet
+--      un fait d'une pièce jointe ; la liste des faits à juger rend aussi value_text, la pièce et la page source. Pour
+--      une version de prompt v1 (code d'avant), elle ne rend que les trois champs du corps d'avant (surface, terrain,
+--      pièces, faits sans pièce) : ce code ne connaît ni les nouveaux champs ni les pièces.
 --   5. Journal des décisions du moteur : cinq champs éligibles, motif attachment_kind_excluded.
 --   6. Pont : une publication automatique d'un fait d'une pièce jointe de la réponse est admise (origine
 --      email_attachment).
 --   7. app_private.accept_information_agent_claim_automatically : admet l'origine email_attachment (pièce jointe,
 --      seulement pour un fait qui en a une), une valeur texte (occupation), et un champ que le registre ne tient pas
---      (mise à prix : décision enregistrée, rien n'est tenu, comme la décision d'un administrateur). Accord du
---      propriétaire du 29/11/2026 pour retoucher son corps (empreinte AUTO_DECIDE_BODY_SHA256 mise à jour).
+--      (seulement la mise à prix, sale.starting_price_eur : décision enregistrée, rien n'est tenu, comme la décision
+--      d'un administrateur). Accord du propriétaire du 29/11/2026 pour retoucher son corps (empreinte
+--      AUTO_DECIDE_BODY_SHA256 mise à jour).
 --   8. public.publish_information_agent_fact_auto : mêmes contrôles qu'avant, avec la source du fait (2) au lieu du
 --      refus de toute pièce jointe, et un verdict comparé à la valeur jugée. Mise à prix : le noyau
 --      app_private.apply_information_agent_fact l'écrit sur la fiche (champ hors registre, journal des publications
@@ -60,22 +75,54 @@ set local statement_timeout = '60s';
 --
 -- Ordre de déploiement : appliquer la migration AVANT le code (le moteur lit value_text, le worker appelle la RPC
 -- d'inscription avec p_value_text et lit les nouvelles colonnes de la liste). Le code d'avant fonctionne encore sur
--- cette base (mêmes noms, paramètre ajouté nul par défaut) ; il ne voit simplement pas les nouveaux champs.
+-- cette base (mêmes noms, paramètre ajouté nul par défaut) : sa version de prompt (v1) ne reçoit de la liste que les
+-- trois champs du corps qu'il connaît ; il ne voit ni les nouveaux champs ni les faits d'une pièce.
 --
 -- Retour arrière : arrêt d'urgence d'abord, puis le code d'avant, puis, dans une transaction : recréer
 -- app_private.bridge_accepted_information_agent_fact_claim, app_private.accept_information_agent_claim_automatically,
 -- public.publish_information_agent_fact_auto, app_private.information_agent_auto_publication_sale_blocks,
 -- public.record_information_agent_auto_publication_arbitration (9 paramètres) et
 -- public.list_information_agent_facts_to_arbitrate (sans value_text, evidence_asset_id ni source_page) dans leur
--- définition de 20261211100000 ; remettre les contraintes du journal des décisions de 20261211100000 seulement
+-- définition de 20261211100000 ; remettre la contrainte des motifs des verdicts de 20261211100000 seulement après le
+-- retrait des verdicts private_person_involved, et les contraintes du journal des décisions de 20261211100000 seulement
 -- après le retrait des décisions qui ne les respectent pas (journal en ajout seul : en pratique, garder les
 -- nouvelles) ; garder la colonne value_text et les verdicts (en ajout seul) ; supprimer
 -- app_private.information_agent_auto_publication_source_blocks(uuid),
--- app_private.information_agent_auto_publication_distinct_reasons(text[]) et
--- app_private.information_agent_auto_publication_judged_value(text, jsonb). Les publications déjà faites se retirent
+-- app_private.information_agent_auto_publication_distinct_reasons(text[]),
+-- app_private.information_agent_auto_publication_judged_value(text, jsonb) et
+-- app_private.information_agent_auto_publication_closed_lists(). Les publications déjà faites se retirent
 -- une à une (« Retirer »).
 
+-- 0. Listes fermées --------------------------------------------------------------------------------------------------
+-- Seule définition en base des listes fermées de la publication automatique : champs éligibles, occupations que le
+-- registre tient, types de pièce publiables, types de bien connus et bornes de la mise à prix (euros, incluses).
+-- Mêmes listes que AUTO_PUBLICATION_CLOSED_LISTS (auto-publication-policy.ts) et le worker Python
+-- (information_agent_auto_publication_lists.py) : test de concordance, qui lit ce texte. Les contraintes des tables
+-- (journal des décisions, verdicts) gardent leur liste écrite, comparée par les tests existants.
+create or replace function app_private.information_agent_auto_publication_closed_lists()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select pg_catalog.jsonb_build_object(
+    'fields', pg_catalog.jsonb_build_array(
+      'surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status'
+    ),
+    'occupancy_values', pg_catalog.jsonb_build_array('vacant', 'occupied', 'rented'),
+    'document_kinds', pg_catalog.jsonb_build_array('cahier_conditions_vente', 'conditions_vente'),
+    'property_types', pg_catalog.jsonb_build_array(
+      'house', 'apartment', 'building', 'commercial', 'mixed', 'land', 'parking', 'other'
+    ),
+    'starting_price_eur', pg_catalog.jsonb_build_array(1, 100000000)
+  );
+$$;
+
+revoke all on function app_private.information_agent_auto_publication_closed_lists()
+  from public, anon, authenticated, service_role;
+
 -- 1. Valeur jugée d'un fait -------------------------------------------------------------------------------------------
+-- Mise à prix hors de ses bornes : illisible (nulle), donc jamais jugée ni publiée (motif implausible_value).
 create or replace function app_private.information_agent_auto_publication_judged_value(
   p_fact_key text,
   p_proposed jsonb
@@ -86,11 +133,20 @@ immutable
 set search_path = ''
 as $$
   select case
-    when p_fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur') then
+    when p_fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count') then
       pg_catalog.to_jsonb(app_private.information_agent_auto_publication_value(p_proposed))
+    when p_fact_key = 'starting_price_eur' then (
+      select pg_catalog.to_jsonb(price.value)
+      from (
+        select app_private.information_agent_auto_publication_value(p_proposed) as value,
+          app_private.information_agent_auto_publication_closed_lists() -> 'starting_price_eur' as bounds
+      ) price
+      where price.value >= (price.bounds ->> 0)::numeric and price.value <= (price.bounds ->> 1)::numeric
+    )
     when p_fact_key = 'occupancy_status'
       and pg_catalog.jsonb_typeof(p_proposed -> 'value') = 'string'
-      and pg_catalog.btrim(p_proposed ->> 'value') in ('vacant', 'occupied', 'rented')
+      and (app_private.information_agent_auto_publication_closed_lists() -> 'occupancy_values')
+        ? pg_catalog.btrim(p_proposed ->> 'value')
       then pg_catalog.to_jsonb(pg_catalog.btrim(p_proposed ->> 'value'))
   end;
 $$;
@@ -120,10 +176,12 @@ revoke all on function app_private.information_agent_auto_publication_distinct_r
 -- Motifs du moteur : field_not_eligible (hors des cinq champs), implausible_value (valeur illisible), input_unreadable
 -- (pièce introuvable ou d'un autre message), semantic_only_body (lecture du corps par l'IA seule), not_email_reply
 -- (dépôt du portail), attachment_unreadable (pièce pas lue en entier par l'IA, ou page source non lue par l'IA),
--- semantic_not_confirmed (fait des seules règles, ou sans citation), attachment_kind_excluded (procès-verbal
--- descriptif, bail), possible_manipulation (consigne adressée à un modèle repérée dans la pièce),
--- other_value_in_reply (autre valeur dans la pièce, ou autre fait du message pour ce champ), other_value_for_sale
--- (autre valeur dans un fait en attente d'un autre message de la vente).
+-- semantic_not_confirmed (fait des seules règles, ou sans citation), attachment_kind_excluded (type de pièce hors de
+-- la liste fermée, nul compris, ou procès-verbal descriptif ou bail repéré dans le texte lu), possible_manipulation
+-- (consigne adressée à un modèle repérée dans la pièce), statement_review_reason (motif de relecture de la lecture
+-- sur le fait), other_value_in_reply (autre valeur dans la pièce, faits ou valeurs des règles gardées hors des faits,
+-- ou autre fait du message pour ce champ), other_value_for_sale (autre valeur dans un fait en attente d'un autre
+-- message de la vente).
 create or replace function app_private.information_agent_auto_publication_source_blocks(p_fact_id uuid)
 returns text[]
 language plpgsql
@@ -144,9 +202,9 @@ begin
     return array['input_unreadable']::text[];
   end if;
 
-  if v_fact.fact_key is null or v_fact.fact_key not in (
-    'surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status'
-  ) then
+  if v_fact.fact_key is null
+    or not (app_private.information_agent_auto_publication_closed_lists() -> 'fields') ? v_fact.fact_key
+  then
     v_reasons := v_reasons || 'field_not_eligible'::text;
   else
     v_value := app_private.information_agent_auto_publication_judged_value(v_fact.fact_key, v_fact.proposed_value);
@@ -192,19 +250,34 @@ begin
         then
           v_reasons := v_reasons || 'semantic_not_confirmed'::text;
         end if;
-        if v_extraction.document_kind in ('pv_huissier', 'bail') then
+        -- Type de pièce de la liste fermée (un type nul ou autre, dont procès-verbal descriptif, bail ou diagnostic,
+        -- est refusé), sans procès-verbal descriptif ni bail repéré dans le texte lu : le worker l'écrit à chaque
+        -- lecture, absent il ne prouve rien.
+        if v_extraction.document_kind is null
+          or not (app_private.information_agent_auto_publication_closed_lists() -> 'document_kinds')
+            ? v_extraction.document_kind
+          or (v_extraction.metadata #> '{reading,pv_or_lease_seen}') is distinct from 'false'::jsonb
+        then
           v_reasons := v_reasons || 'attachment_kind_excluded'::text;
         end if;
         -- Le worker l'écrit à chaque lecture : absent, il ne prouve rien.
         if (v_extraction.metadata #> '{reading,prompt_injection_seen}') is distinct from 'false'::jsonb then
           v_reasons := v_reasons || 'possible_manipulation'::text;
         end if;
-        -- Aucune autre valeur pour ce champ dans la pièce (faits des règles et de l'IA gardés par l'analyse).
+        -- Motif de relecture posé par la lecture sur le fait (citation douteuse, désaccord…) : jamais publié seul.
+        if coalesce(v_fact.metadata -> 'review_reasons', '[]'::jsonb) <> '[]'::jsonb then
+          v_reasons := v_reasons || 'statement_review_reason'::text;
+        end if;
+        -- Aucune autre valeur pour ce champ dans la pièce : faits des règles et de l'IA gardés par l'analyse, et
+        -- valeurs des règles gardées hors des faits (metadata.rule_signals : occupation, type de bien d'un cahier).
         if v_value is not null and (
           pg_catalog.jsonb_typeof(v_extraction.extracted_facts) is distinct from 'array'
+          or coalesce(pg_catalog.jsonb_typeof(v_extraction.metadata -> 'rule_signals'), 'array') <> 'array'
           or exists (
             select 1
-            from pg_catalog.jsonb_array_elements(v_extraction.extracted_facts) item
+            from pg_catalog.jsonb_array_elements(
+              v_extraction.extracted_facts || coalesce(v_extraction.metadata -> 'rule_signals', '[]'::jsonb)
+            ) item
             where item ->> 'fact_key' = v_fact.fact_key
               and app_private.information_agent_auto_publication_judged_value(
                 v_fact.fact_key, item -> 'proposed_value'
@@ -252,7 +325,8 @@ revoke all on function app_private.information_agent_auto_publication_source_blo
 
 -- 3. Motifs de la vente : mise à prix et occupation ------------------------------------------------------------------
 -- Définition de 20261211100000, avec les deux nouveaux champs : case vide seulement (mise à prix nulle ; occupation
--- nulle ou « unknown », que la fiche n'affiche pas).
+-- nulle ou « unknown », que la fiche n'affiche pas) ; et un type de bien inconnu (nul, « unknown » ou hors de la
+-- liste fermée) refusé, comme le moteur (implausible_value).
 create or replace function app_private.information_agent_auto_publication_sale_blocks(
   p_sale_id uuid,
   p_fact_key text
@@ -267,7 +341,7 @@ declare
   v_reasons text[] := '{}'::text[];
 begin
   select sale.surface_m2, sale.app_surface_m2, sale.habitable_surface_m2, sale.carrez_surface_m2,
-    sale.land_surface_m2, sale.rooms_count, sale.starting_price_eur, sale.occupancy_status,
+    sale.land_surface_m2, sale.rooms_count, sale.starting_price_eur, sale.occupancy_status, sale.property_type,
     coalesce(sale.quality_flags ? 'multi_lot_sale', false)
       or coalesce(pg_catalog.jsonb_typeof(sale.raw_payload -> 'source_lot_selection'), 'null') <> 'null'
       as multi_lot
@@ -290,6 +364,11 @@ begin
   if v_sale.multi_lot then
     v_reasons := v_reasons || 'multi_lot_sale'::text;
   end if;
+  if v_sale.property_type is null
+    or not (app_private.information_agent_auto_publication_closed_lists() -> 'property_types') ? v_sale.property_type
+  then
+    v_reasons := v_reasons || 'implausible_value'::text;
+  end if;
   return v_reasons;
 end;
 $$;
@@ -303,6 +382,22 @@ alter table public.information_agent_auto_publication_arbitrations
 alter table public.information_agent_auto_publication_arbitrations
   add constraint information_agent_auto_publication_arbitrations_fact_key_check check (
     fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status')
+  );
+-- Motifs du verdict : liste de 20261211100000, avec private_person_involved (le passage concerne un particulier
+-- nommé, ou en dépend). Même liste que AUTO_PUBLICATION_ARBITER_REASON_LABELS et ARBITER_REASON_CODES (tests).
+-- La contrainte de 20261211100000 est celle de la colonne : PostgreSQL l'a nommée d'office, nom raccourci à 63
+-- caractères. La nouvelle porte un nom explicite.
+alter table public.information_agent_auto_publication_arbitrations
+  drop constraint if exists information_agent_auto_publication_arbitratio_reason_code_check;
+alter table public.information_agent_auto_publication_arbitrations
+  drop constraint if exists information_agent_auto_publication_arbitrations_reason_check;
+alter table public.information_agent_auto_publication_arbitrations
+  add constraint information_agent_auto_publication_arbitrations_reason_check check (
+    reason_code is null or reason_code in (
+      'clear_statement', 'conditional_or_approximate', 'other_lot_or_property', 'reported_or_compared_value',
+      'correction_or_range', 'different_quantity', 'not_current', 'do_not_publish_requested',
+      'unclear_or_ambiguous', 'inconsistent_with_record', 'possible_manipulation', 'private_person_involved', 'other'
+    )
   );
 alter table public.information_agent_auto_publication_arbitrations alter column value drop not null;
 alter table public.information_agent_auto_publication_arbitrations add column if not exists value_text text;
@@ -363,7 +458,7 @@ begin
   if v_fact.id is null or v_fact.status <> 'pending' or v_fact.reviewed_by is not null then
     return false;
   end if;
-  if v_fact.fact_key not in ('surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status')
+  if not (app_private.information_agent_auto_publication_closed_lists() -> 'fields') ? v_fact.fact_key
     or (
       v_fact.evidence_asset_id is not null and not exists (
         select 1
@@ -413,7 +508,8 @@ grant execute on function public.record_information_agent_auto_publication_arbit
 
 -- Faits à juger par Haiku. Définition de 20261211100000, avec les cinq champs et les faits d'une pièce jointe : les
 -- conditions de la source (2) remplacent le refus de toute pièce, et la liste rend aussi la valeur texte de
--- l'occupation, la pièce et la page source (que le worker lit pour remettre la page au modèle).
+-- l'occupation, la pièce et la page source (que le worker lit pour remettre la page au modèle). Le code d'avant
+-- (prompt v1) ne connaît que les trois champs du corps : pour cette version, la liste ne rend qu'eux, sans pièce.
 drop function if exists public.list_information_agent_facts_to_arbitrate(text, integer);
 create or replace function public.list_information_agent_facts_to_arbitrate(
   p_prompt_version text,
@@ -468,7 +564,11 @@ begin
   join public.information_agent_cases case_row on case_row.id = fact.case_id
   where fact.status = 'pending'
     and fact.reviewed_by is null
-    and fact.fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status')
+    and (app_private.information_agent_auto_publication_closed_lists() -> 'fields') ? fact.fact_key
+    and (
+      p_prompt_version <> 'auto_publication_arbiter_v1'
+      or (fact.fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count') and fact.evidence_asset_id is null)
+    )
     and fact.created_at >= pg_catalog.statement_timestamp() - interval '45 days'
     and judged.value is not null
     -- Minimisation : rien n'est envoyé à Haiku pour une réponse qui ne peut pas être publiée.
@@ -939,8 +1039,9 @@ begin
   end if;
 
   -- Champ du registre : il le tient pour une réponse d'avocat, et la valeur est une valeur qu'il peut tenir. Champ hors
-  -- du registre (mise à prix) : l'origine « email d'avocat » doit pouvoir tenir au moins un champ (même règle que
-  -- la décision d'un administrateur) ; la décision est enregistrée, rien n'est tenu.
+  -- du registre : seulement la mise à prix (sale.starting_price_eur), et l'origine « email d'avocat » doit pouvoir
+  -- tenir au moins un champ (même règle que la décision d'un administrateur) ; la décision est enregistrée, rien
+  -- n'est tenu.
   v_tracked := exists (
     select 1 from public.auction_fact_fields field where field.field_key = v_claim.field_key
   );
@@ -959,6 +1060,8 @@ begin
     if app_private.sale_field_claim_value(v_claim.field_key, v_claim.value_jsonb) is null then
       raise exception using errcode = '22023', message = 'invalid_argument';
     end if;
+  elsif v_claim.field_key is distinct from 'sale.starting_price_eur' then
+    raise exception using errcode = '55000', message = 'field_not_applicable';
   elsif not exists (
     select 1
     from public.auction_fact_source_precedence precedence
