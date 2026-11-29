@@ -431,15 +431,16 @@ export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
  * automatique, et pièce jamais diffusée (décisions du propriétaire du 29/11/2026).
  *
  * - « Professionnels contactés par Immojudis », paragraphe « Publication automatique de certaines informations » :
- *   les pièces jointes d'une réponse de l'avocat poursuivant sont lues en entier par l'IA et peuvent fournir une
- *   information publiée sans relecture préalable (la phrase qui les disait « jamais publiées automatiquement » et
- *   « relues par l'équipe » est retirée) ; liste fermée donnée en entier : surface, surface du terrain, nombre de
+ *   les pièces jointes d'une réponse de l'avocat poursuivant sont lues par l'IA, par morceaux, dans la limite de 300
+ *   pages et d'un plafond de lecture par pièce, et peuvent fournir une information publiée sans relecture préalable
+ *   (jamais une pièce qui n'a pas pu être lue en entier : ses informations restent relues) ; la phrase qui les
+ *   disait « jamais publiées automatiquement » et « relues par l'équipe » est retirée ; liste fermée donnée en entier : surface, surface du terrain, nombre de
  *   pièces, mise à prix et occupation (les deux dernières sont nouvelles, corps du message compris) ; publication
  *   seulement si la fiche ne donne pas encore l'information et si rien ne la contredit ; la pièce n'est jamais
  *   diffusée ; ce que la fiche affiche (type de pièce et page d'où vient la valeur).
  * - Mis en cohérence dans la même section : données du tableau (pièces conservées en interne, plus de « pièces
  *   transmises publiées sous un libellé neutre […] avec leur contenu tel qu'il a été transmis »), base du tableau
- *   (pièces jointes comprises), lecture des réponses (en entier), affichage sur la fiche (la pièce n'est pas
+ *   (pièces jointes comprises), lecture des réponses (par morceaux, limites de lecture), affichage sur la fiche (la pièce n'est pas
  *   ajoutée à la fiche ; ce qui en est montré ; données personnelles qu'elle contient ni publiées ni affichées),
  *   paragraphe de l'envoi automatique. « Décisions automatisées et enrichissements » : pièces jointes comprises.
  * - Livrés dans le même lot : la mention sous la signature (rendu `information_request_v16`) et la rubrique « Envoi
@@ -475,7 +476,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2026-11-29.1",
-    sha256: "d86be1f668fdfb69033d0a0cd6a185e7c33153c2d8a220c9f27ddc48f31ce4b7",
+    sha256: "8588660276c58b4c52a661337129b11611e54987a3d83d119fd880cd652eb299",
     effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },

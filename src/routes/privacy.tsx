@@ -182,7 +182,7 @@ const processingRows = [
   {
     purpose:
       "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
-    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises conservées en interne et jamais diffusées (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues en entier par un modèle d’IA d’Anthropic, après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
+    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises conservées en interne et jamais diffusées (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
     basis:
       "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
@@ -354,17 +354,19 @@ export function PrivacyPage({
               vous ne répondez pas, 24 mois après le dernier échange si vous répondez.
             </p>
             <p className="mt-3">
-              Vos réponses et leurs pièces jointes sont lues en entier par un modèle d’IA
-              d’Anthropic, qui aide à les classer et à y repérer les informations sur la vente ;
-              pour certaines de ces informations, il décide aussi de leur publication automatique
-              (voir plus bas). Avant l’envoi, les noms, les signatures, les numéros de téléphone et
-              les adresses e-mail sont retirés automatiquement des textes ; ce filtre peut laisser
-              passer un nom. Les photos jointes sont réduites à 1 600 pixels au plus, réenregistrées
-              en JPEG et privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu
-              n’est pas filtré. Les réponses aux messages qui nommaient un autre prestataire d’IA
-              sont lues par une personne, sans IA. Le lieu de stockage des données, les conditions
-              dans lesquelles Anthropic fait appel à des sous-traitants et la durée de conservation
-              sont indiqués dans « Destinataires et sous-traitants ».
+              Vos réponses et leurs pièces jointes sont lues par un modèle d’IA d’Anthropic, qui
+              aide à les classer et à y repérer les informations sur la vente ; pour certaines de
+              ces informations, il décide aussi de leur publication automatique (voir plus bas). Une
+              pièce jointe est lue par morceaux, dans la limite de 300 pages et d’un plafond de
+              lecture par pièce : une pièce longue peut donc n’être lue qu’en partie. Avant l’envoi,
+              les noms, les signatures, les numéros de téléphone et les adresses e-mail sont retirés
+              automatiquement des textes ; ce filtre peut laisser passer un nom. Les photos jointes
+              sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs
+              métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré. Les réponses
+              aux messages qui nommaient un autre prestataire d’IA sont lues par une personne, sans
+              IA. Le lieu de stockage des données, les conditions dans lesquelles Anthropic fait
+              appel à des sous-traitants et la durée de conservation sont indiqués dans «
+              Destinataires et sous-traitants ».
             </p>
             <p className="mt-3">
               Les informations qu’un professionnel nous transmet (par exemple la surface, le nombre
@@ -451,36 +453,37 @@ export function PrivacyPage({
               Publication automatique de certaines informations. Certaines informations d’une
               réponse, écrites dans le corps du message ou dans une pièce jointe, peuvent être
               publiées sur la fiche de la vente sans relecture préalable par un membre de l’équipe.
-              Les pièces jointes sont lues en entier. La décision de les publier est prise par un
-              modèle d’IA d’Anthropic (Claude Haiku 5.5 à la date de cette version), le prestataire
-              qui lit déjà les réponses (voir « Destinataires et sous-traitants »), après des
-              contrôles automatiques. Seule est prise en compte une réponse par email de l’avocat
-              poursuivant à qui nous avons écrit, envoyée depuis l’adresse contactée et dont
-              l’authenticité est vérifiée automatiquement (contrôles DKIM et DMARC). Seules les
-              informations d’une liste fermée peuvent être publiées ainsi : la surface, la surface
-              du terrain, le nombre de pièces, la mise à prix et l’occupation du bien. Une
-              information n’est publiée ainsi que si la fiche ne la donne pas encore et si rien ne
-              la contredit. La valeur publiée est celle qui est écrite dans votre message ou dans la
-              pièce, sans modification par l’IA. La pièce elle-même n’est jamais diffusée, et les
-              données personnelles qu’elle contient ne sont ni publiées ni affichées (voir plus
-              haut). Les photos, les dépôts dans l’espace privé du dossier et les réponses des
-              autres professionnels ne sont jamais publiés automatiquement : ils restent relus par
-              l’équipe. Chaque décision est enregistrée dans un journal. Un membre de l’équipe peut
-              retirer à tout moment une information publiée, et la publication automatique peut être
-              arrêtée immédiatement. Cela vaut aussi pour les réponses aux messages envoyés avant la
-              version 2026-11-27.1 de cette page, qui annonçaient une relecture par l’équipe avant
-              toute mise à jour de la fiche. L’information publiée s’affiche comme les autres
-              informations transmises : sans votre nom, avec la qualité d’avocat poursuivant et la
-              date de votre message et, pour une information tirée d’une pièce jointe, le type de
-              pièce et la page d’où elle vient (voir plus haut). Vous pouvez à tout moment, sans
-              motif, en demander le retrait ou la correction, en répondant à notre message ou en
-              écrivant à {legalValue(publisher.contactEmail)} : nous la retirons au plus tard un
-              mois après réception de votre demande. Votre opposition, décrite plus haut, vaut aussi
-              demande de retrait. Cette décision porte sur une information relative au bien vendu,
-              et non sur vous : selon notre analyse, elle ne produit pas d’effet juridique à votre
-              égard et ne vous affecte pas de manière importante au sens de l’article 22 du RGPD. Si
-              vous estimez le contraire, écrivez-nous : un membre de l’équipe réexaminera la
-              publication.
+              Une pièce jointe qui n’a pas pu être lue en entier n’est jamais utilisée pour une
+              publication automatique : ses informations restent relues par l’équipe. La décision de
+              les publier est prise par un modèle d’IA d’Anthropic (Claude Haiku 5.5 à la date de
+              cette version), le prestataire qui lit déjà les réponses (voir « Destinataires et
+              sous-traitants »), après des contrôles automatiques. Seule est prise en compte une
+              réponse par email de l’avocat poursuivant à qui nous avons écrit, envoyée depuis
+              l’adresse contactée et dont l’authenticité est vérifiée automatiquement (contrôles
+              DKIM et DMARC). Seules les informations d’une liste fermée peuvent être publiées ainsi
+              : la surface, la surface du terrain, le nombre de pièces, la mise à prix et
+              l’occupation du bien. Une information n’est publiée ainsi que si la fiche ne la donne
+              pas encore et si rien ne la contredit. La valeur publiée est celle qui est écrite dans
+              votre message ou dans la pièce, sans modification par l’IA. La pièce elle-même n’est
+              jamais diffusée, et les données personnelles qu’elle contient ne sont ni publiées ni
+              affichées (voir plus haut). Les photos, les dépôts dans l’espace privé du dossier et
+              les réponses des autres professionnels ne sont jamais publiés automatiquement : ils
+              restent relus par l’équipe. Chaque décision est enregistrée dans un journal. Un membre
+              de l’équipe peut retirer à tout moment une information publiée, et la publication
+              automatique peut être arrêtée immédiatement. Cela vaut aussi pour les réponses aux
+              messages envoyés avant la version 2026-11-27.1 de cette page, qui annonçaient une
+              relecture par l’équipe avant toute mise à jour de la fiche. L’information publiée
+              s’affiche comme les autres informations transmises : sans votre nom, avec la qualité
+              d’avocat poursuivant et la date de votre message et, pour une information tirée d’une
+              pièce jointe, le type de pièce et la page d’où elle vient (voir plus haut). Vous
+              pouvez à tout moment, sans motif, en demander le retrait ou la correction, en
+              répondant à notre message ou en écrivant à {legalValue(publisher.contactEmail)} : nous
+              la retirons au plus tard un mois après réception de votre demande. Votre opposition,
+              décrite plus haut, vaut aussi demande de retrait. Cette décision porte sur une
+              information relative au bien vendu, et non sur vous : selon notre analyse, elle ne
+              produit pas d’effet juridique à votre égard et ne vous affecte pas de manière
+              importante au sens de l’article 22 du RGPD. Si vous estimez le contraire, écrivez-nous
+              : un membre de l’équipe réexaminera la publication.
             </p>
             <p className="mt-3">
               Lorsqu’une vente judiciaire n’indique aucune adresse d’avocat, Immojudis peut, après
