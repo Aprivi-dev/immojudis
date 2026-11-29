@@ -315,7 +315,7 @@ export function DepartmentView({
                   <li key={article.slug} className="py-2.5">
                     <Link href={article.href} className="font-semibold text-gold-text underline">
                       {article.slug === EXISTING_GUIDE.slug
-                        ? "Le guide des ventes immobilières judiciaires"
+                        ? "Le guide des ventes aux enchères judiciaires immobilières"
                         : article.title}
                     </Link>
                     <span className="block text-caption text-ink-soft">

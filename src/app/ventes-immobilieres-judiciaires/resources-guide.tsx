@@ -41,6 +41,10 @@ export function lexiqueAnchor(term: string): string {
 
 const FAQ: Array<{ q: string; a: string }> = [
   {
+    q: "Où trouver les ventes aux enchères judiciaires immobilières ?",
+    a: "En saisie immobilière, chaque vente est annoncée entre un et deux mois avant l’audience par un avis affiché au tribunal et publié dans un journal d’annonces légales (art. R. 322-31 du Code des procédures civiles d’exécution). Les annonces sont aussi reprises par des avocats et par des sites spécialisés. Immojudis rassemble les annonces référencées dans un même catalogue, par département, par tribunal et par date d’audience ; ce catalogue n’est pas exhaustif. Voir l’article « Où trouver les annonces de ventes aux enchères judiciaires immobilières ».",
+  },
+  {
     q: "Immojudis référence-t-il uniquement des ventes au tribunal ?",
     a: "Non. Immojudis réunit les ventes au tribunal et les enchères notariales référencées, ainsi que les ventes domaniales selon les sources disponibles. Le catalogue n’est pas exhaustif. Le type, le cadre juridique et le mode de participation sont distingués sur chaque dossier.",
   },
@@ -95,7 +99,7 @@ const TOC: Array<{ href: string; label: string }> = [
   { href: "#definition", label: "Qu'est-ce qu'une vente immobilière judiciaire ?" },
   { href: "#origine", label: "Pourquoi un bien est-il vendu aux enchères ?" },
   { href: "#immojudis", label: "Immojudis : décider avant d'enchérir" },
-  { href: "#recherche", label: "Comment trouver une vente judiciaire ?" },
+  { href: "#recherche", label: "Où trouver les ventes aux enchères judiciaires ?" },
   { href: "#deroulement", label: "Comment se déroule une vente judiciaire ?" },
   { href: "#frais", label: "Quels frais prévoir ?" },
   { href: "#avantages", label: "Quels sont les avantages ?" },
@@ -306,6 +310,7 @@ const INSTITUTIONAL_LINKS: Array<{ href: string; label: string }> = [
 ];
 
 const RELATED_SLUGS = [
+  "ou-trouver-ventes-encheres-judiciaires-immobilieres",
   "ventes-notariales-domaniales-differences-tribunal",
   "saisie-immobiliere-etapes-vente-forcee-acheteur",
   "licitation-vente-bien-indivis-encheres-acheteur",
@@ -430,13 +435,15 @@ export function ResourcesPage() {
             Immojudis · Ressources ventes judiciaires
           </p>
           <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.08] text-foreground sm:text-5xl md:text-6xl">
-            Ventes immobilières judiciaires : trouvez, analysez et décidez avant d'enchérir
+            Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant
+            d'enchérir
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Acheter un bien lors d'une vente immobilière judiciaire peut être une opportunité. Mais
-            ce n'est jamais un achat immobilier classique. Avant d'enchérir, il faut comprendre la
-            procédure, lire les pièces, évaluer les risques, intégrer les frais et fixer une limite
-            à ne pas dépasser.
+            Les ventes aux enchères judiciaires immobilières se tiennent au tribunal, sous le
+            contrôle d'un juge. Acheter un bien lors d'une vente immobilière judiciaire peut être
+            une opportunité. Mais ce n'est jamais un achat immobilier classique. Avant d'enchérir,
+            il faut comprendre la procédure, lire les pièces, évaluer les risques, intégrer les
+            frais et fixer une limite à ne pas dépasser.
           </p>
           <p className="mt-4 text-xs text-muted-foreground">
             Mis à jour le{" "}
@@ -626,6 +633,11 @@ export function ResourcesPage() {
               un notaire.
             </P>
             <P>
+              Selon les annonces, on parle aussi de ventes aux enchères judiciaires immobilières,
+              d'enchères judiciaires, de ventes à la barre du tribunal ou de ventes par adjudication
+              : ces expressions désignent la même vente.
+            </P>
+            <P>
               Le bien est attribué au plus offrant. Cette attribution s'appelle l'adjudication.
               L'acheteur qui remporte l'enchère devient l'adjudicataire, sous réserve notamment de
               l'absence de surenchère dans le délai légal.
@@ -698,7 +710,10 @@ export function ResourcesPage() {
             <GuideActions id="actions-immojudis" />
           </Section>
 
-          <Section id="recherche" title="Comment trouver une vente immobilière judiciaire ?">
+          <Section
+            id="recherche"
+            title="Où trouver les ventes aux enchères judiciaires immobilières ?"
+          >
             <P>
               Les ventes immobilières judiciaires font l'objet de publicités obligatoires. Elles
               peuvent être publiées dans des journaux d'annonces légales, affichées au tribunal,
@@ -718,6 +733,14 @@ export function ResourcesPage() {
             <P>
               L'objectif est de permettre une veille efficace sur les ventes judiciaires à venir,
               sans perdre de temps à consulter manuellement des sources dispersées.
+            </P>
+            <P>
+              Notre article{" "}
+              <ArticleLink slug="ou-trouver-ventes-encheres-judiciaires-immobilieres">
+                Où trouver les annonces de ventes aux enchères judiciaires immobilières
+              </ArticleLink>{" "}
+              détaille chaque source d'annonces, ce qu'un avis de vente contient et le calendrier de
+              sa parution.
             </P>
             <TerritoryLinks lead="Pour parcourir les ventes à venir par territoire :" />
           </Section>

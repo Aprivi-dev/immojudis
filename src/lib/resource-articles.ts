@@ -28,6 +28,7 @@ import adjudicationArticle from "@/content/resources/adjudication-immobiliere-ve
 import notaryListingsArticle from "@/content/resources/immobilier-notaires-annonces-vente-interactive-encheres.json";
 import stateSalesArticle from "@/content/resources/ventes-domaniales-etat-biens-immobiliers-mobiliers.json";
 import onlineArticle from "@/content/resources/encheres-immobilieres-en-ligne-distance.json";
+import findingSalesArticle from "@/content/resources/ou-trouver-ventes-encheres-judiciaires-immobilieres.json";
 import { GUIDE_READING_MINUTES } from "@/lib/guide-dates";
 
 /** Un terme défini dans un glossaire : une phrase, un renvoi vers l'article détaillé et la source. */
@@ -160,11 +161,13 @@ export const RESOURCE_ARTICLES: ResourceArticle[] = [
   defineArticle(notaryListingsArticle, "/media/landing/dossier-apartment.webp"),
   defineArticle(stateSalesArticle, "/media/landing/gallery-land.webp"),
   defineArticle(onlineArticle, "/media/landing/home-favorites.webp"),
+  defineArticle(findingSalesArticle, "/media/landing/auction-nantes.webp"),
 ];
 
 export const EXISTING_GUIDE: ResourceSummary = {
   slug: "ventes-immobilieres-judiciaires",
-  title: "Ventes immobilières judiciaires : trouvez, analysez et décidez avant d’enchérir",
+  title:
+    "Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant d’enchérir",
   category: "Les fondamentaux",
   description:
     "De la première annonce à l’audience : les procédures, les documents à lire, les frais et les risques à comprendre pour préparer votre achat.",

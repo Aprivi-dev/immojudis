@@ -36,7 +36,7 @@ export function UnderstandBlock({
       <ul className="mt-3 list-disc space-y-1 pl-5">
         <li>
           <Link href={EXISTING_GUIDE.href} className="font-semibold text-gold-text underline">
-            Le guide des ventes immobilières judiciaires
+            Le guide des ventes aux enchères judiciaires immobilières
           </Link>{" "}
           <span className="text-ink-soft">({EXISTING_GUIDE.readingMinutes} min de lecture)</span>
         </li>

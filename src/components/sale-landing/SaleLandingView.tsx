@@ -206,7 +206,7 @@ export function SaleLandingView({
               <ul className="mt-3 divide-y divide-line-soft">
                 <li className="py-2.5">
                   <Link href={EXISTING_GUIDE.href} className={TEXT_LINK}>
-                    Le guide des ventes immobilières judiciaires
+                    Le guide des ventes aux enchères judiciaires immobilières
                   </Link>
                 </li>
                 {articles.map((article) => (

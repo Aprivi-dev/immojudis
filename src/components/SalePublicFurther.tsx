@@ -15,7 +15,7 @@ export interface SaleGuideLink {
 const FURTHER_READING_LINKS = [
   {
     href: "/ventes-immobilieres-judiciaires",
-    label: "Le guide des ventes immobilières judiciaires",
+    label: "Le guide des ventes aux enchères judiciaires immobilières",
     hint: "Comprendre le déroulement d’une vente",
   },
   {

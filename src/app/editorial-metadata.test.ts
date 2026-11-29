@@ -85,15 +85,17 @@ describe("pillar page /ventes-immobilieres-judiciaires", () => {
   it("has its own title, a 140-155 character description and Open Graph data", async () => {
     const { metadata } = await import("./ventes-immobilieres-judiciaires/page");
     expect(titleText(metadata)).toEqual({
-      text: "Vente judiciaire immobilière : guide de l’adjudication",
+      text: "Ventes aux enchères judiciaires immobilières : le guide",
       absolute: true,
     });
     expect(titleText(metadata).text.length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
     const description = String(metadata.description);
     expect(description.length).toBeGreaterThanOrEqual(140);
     expect(description.length).toBeLessThanOrEqual(155);
-    // « vente judiciaire immobilière » dans le titre, « enchères judiciaires » dans la description.
+    // « ventes aux enchères judiciaires immobilières » dans le titre ; la description porte les
+    // variantes « enchères judiciaires » et « vente judiciaire immobilière ».
     expect(description).toContain("enchères judiciaires");
+    expect(description).toContain("vente judiciaire immobilière");
     expect(metadata.alternates?.canonical).toBe("/ventes-immobilieres-judiciaires");
     expect(metadata.openGraph).toMatchObject({
       url: "/ventes-immobilieres-judiciaires",
