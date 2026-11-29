@@ -184,7 +184,7 @@ async function seed() {
               pages_total: 4,
               model_pages: [1, 2, 3, 4],
               prompt_injection_seen: false,
-              pv_or_lease_seen: false,
+              pv_or_lease_pages: [],
             },
           })}
       where asset_id = ${assetId}

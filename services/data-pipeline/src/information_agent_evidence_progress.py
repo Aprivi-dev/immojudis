@@ -42,10 +42,10 @@ class ReadingProgress:
     stored_text_truncated: bool
     facts: list[EvidenceFact]
     prompt_injection: bool
-    # Valeurs des règles par motifs gardées hors des faits (cahier : type de bien, occupation) et procès-verbal
-    # descriptif ou bail repéré dans le texte lu.
+    # Valeurs des règles par motifs gardées hors des faits (cahier : type de bien, occupation) et pages qui ouvrent une
+    # annexe procès-verbal ou bail ; nulles quand la détection n'a pas couvert les pages déjà lues.
     rule_signals: list[EvidenceFact] = field(default_factory=list)
-    pv_or_lease: bool = False
+    pv_or_lease_pages: tuple[int, ...] | None = ()
 
 
 @dataclass(frozen=True)
@@ -149,6 +149,12 @@ def _signal_json(signal: EvidenceFact) -> dict[str, object]:
     return {"fact_key": signal.fact_key, "proposed_value": {"value": signal.value}}
 
 
+def _stored_annex_pages(value: object) -> tuple[int, ...] | None:
+    if not isinstance(value, list) or any(isinstance(page, bool) or not isinstance(page, int) for page in value):
+        return None
+    return tuple(value)
+
+
 def _stored_signals(metadata: object) -> list[EvidenceFact]:
     signals = metadata.get("rule_signals") if isinstance(metadata, dict) else None
     if signals is None:
@@ -209,8 +215,8 @@ def reading_progress(job: dict[str, Any]) -> ReadingProgress | None:
         facts=[EvidenceFact.from_json(fact) for fact in facts],
         prompt_injection=reading["prompt_injection_seen"],
         rule_signals=_stored_signals(metadata),
-        # Absent d'une lecture commencée avant ce contrôle : rien ne prouve que le texte déjà lu n'en était pas un.
-        pv_or_lease=reading.get("pv_or_lease_seen", True) is not False,
+        # Absent d'une lecture commencée avant ce contrôle : les pages déjà lues n'ont pas été examinées.
+        pv_or_lease_pages=_stored_annex_pages(reading.get("pv_or_lease_pages")),
     )
 
 

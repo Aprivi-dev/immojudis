@@ -529,10 +529,13 @@ de la lecture du passage plus 2 minutes (`MODEL_READING_PASS_SECONDS`).
   complet sans la lecture par l’IA. Une consigne adressée à un modèle repérée le rend toujours incomplet.
 - **Consigne repérée à un passage suivant** (dans une partie de page ou un texte relu) : `prompt_injection_seen`
   passe à vrai et plus aucun fait de la pièce n’est proposé, pas même ceux des fenêtres déjà lues.
-- **Procès-verbal descriptif ou bail repéré** dans tout le texte lu (« procès-verbal de description », « commissaire de
-  justice », « bailleur », « preneur », « bail ») : `reading.pv_or_lease_seen` vrai ; la pièce n’est jamais publiée
-  automatiquement, quel que soit son type (`attachment_kind_excluded`). Le classement des pièces teste aussi le titre
-  d’un procès-verbal ou d’un bail avant les mots des diagnostics (« DPE », « amiante »), sauf dans un cahier.
+- **Annexe procès-verbal ou bail** (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de description est annexé au
+  cahier) : le worker note les pages qui **ouvrent** une telle annexe (`reading.pv_or_lease_pages`) : titre dans les
+  200 premiers caractères de la page (procès-verbal de description, descriptif ou de constat, constat d’un commissaire
+  de justice, contrat ou acte de bail, attestation de bail, de loyer ou d’occupation). Une annexe court jusqu’à la fin
+  du document. Une clause du cahier qui cite le procès-verbal annexé n’ouvre pas d’annexe. Le classement des pièces
+  teste aussi le titre d’un procès-verbal ou d’un bail avant les mots des diagnostics (« DPE », « amiante »), sauf
+  dans un cahier.
 - **Cahier des conditions de vente** (`cahier_conditions_vente`, `conditions_vente`) : plus de type de bien ni
   d’occupation tirés des règles par motifs (les clauses types les rendaient contradictoires) ; seule la valeur lue par
   l’IA, citation retrouvée sur la page, est proposée. Les valeurs des règles restent rangées à part
@@ -562,9 +565,14 @@ des faits à juger et par la RPC de publication ; la base fait foi) :
   `other_value_for_sale`) ; fait en attente (ni conflit ni traité) ; case vide sur la fiche ; mise à prix de 1 à
   100 000 000 € et type de bien connu de la fiche (`implausible_value`) ;
 - pièce d’un type de la **liste fermée** (`cahier_conditions_vente`, `conditions_vente` ; un type nul ou autre, dont
-  procès-verbal descriptif, bail ou diagnostic, est refusé) sans procès-verbal descriptif ni bail repéré dans son
-  texte (`reading.pv_or_lease_seen` faux ; sinon `attachment_kind_excluded`) ; aucune consigne adressée à un modèle
-  repérée dans la pièce ou dans la citation (`possible_manipulation`) ;
+  procès-verbal descriptif, bail ou diagnostic, est refusé : `attachment_kind_excluded`) ; aucune consigne adressée à
+  un modèle repérée dans la pièce ou dans la citation (`possible_manipulation`) ;
+- page source **hors d’une annexe procès-verbal ou bail** (revue juridique du 29/11/2026, motif
+  `source_page_in_pv_or_lease`) : bloqué si la page source est à ou après une page d’ouverture
+  (`reading.pv_or_lease_pages`), si la citation porte le vocabulaire d’un bail ou d’un procès-verbal (preneur,
+  bailleur, locataire ou occupant nommé), si la page source est inconnue ou si la détection manque (lecture
+  commencée avant elle) : refus dans le doute. « Bail » et « loué » seuls ne bloquent pas : la clause d’occupation du
+  cahier (« loué suivant bail », avant toute annexe) reste publiable ;
 - aucun particulier nommé dans la **citation** (`private_person_named`, moteur TypeScript) : le détecteur ne lit que
   la citation, jamais tout le texte d’un cahier.
 
@@ -590,7 +598,8 @@ suivants attendent). Fournisseur non configuré (clé absente) : aucun verdict n
 (annotation d’erreur « Arbitre de la publication automatique » du workflow) ; toute autre panne de la passe aussi.
 Une réponse de plus de 12 000 caractères n’est jamais tronquée : verdict « non appelé » (`ARBITER_TEXT_TOO_LONG`),
 relecture humaine. Pour un fait d’une pièce jointe, Haiku reçoit aussi la page source de la pièce (texte conservé de
-son analyse) et la citation retenue par la lecture de l’IA, expurgées et délimitées (`<untrusted-attachment>`) : une
+son analyse ; au-delà des 240 000 caractères conservés, page relue dans le PDF du bucket privé, taille et empreinte
+vérifiées, comme le fait le worker à la reprise, jamais écrite) et la citation retenue par la lecture de l’IA, expurgées et délimitées (`<untrusted-attachment>`) : une
 page de plus de 12 000 caractères n’est jamais tronquée (`ARBITER_TEXT_TOO_LONG`), une page ou une citation
 introuvable n’est pas jugée (`ARBITER_SOURCE_PAGE_MISSING`), et une consigne adressée à un modèle dans la page ou la
 citation empêche l’appel (`PROMPT_INJECTION_SUSPECTED`). Le prompt `auto_publication_arbiter_v2` juge aussi la mise à
@@ -735,7 +744,8 @@ registre (origine `email_attachment`, valeur texte, champ hors registre) et RPC 
 (nouvelle empreinte `AUTO_DECIDE_BODY_SHA256`, accord du propriétaire du 29/11/2026) ;
 `information-agent-single-automatic-publication-path` vérifie en plus (point 10) que la RPC de publication lit les
 conditions de la source avant le noyau, que la liste des faits à juger les exige vides, que leur définition garde
-chaque condition d’une pièce jointe (liste fermée des types, repère du procès-verbal ou du bail, motifs de relecture,
+chaque condition d’une pièce jointe (liste fermée des types, page source hors d’une annexe procès-verbal ou bail
+(`reading.pv_or_lease_pages`, refus dans le doute), motifs de relecture,
 valeurs des règles), et que les listes fermées et la valeur jugée ne sont données à aucun rôle de l’API. pgTAP : `927`
 (nouveau) ; `878`, `880`, `924` adaptés. **À appliquer avant le code** (le moteur lit `value_text`, le worker écrit
 `p_value_text`) ; le code d’avant fonctionne encore sur cette base : pour son prompt v1, la liste des faits à juger ne

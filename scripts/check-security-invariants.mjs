@@ -2832,7 +2832,8 @@ function functionSignature(schema, name, argumentText) {
 //    exige vides, et leur dernière définition garde, pour une pièce jointe, la lecture complète par l'IA
 //    (`reading.complete`, page source dans `reading.model_pages`), un fait de l'IA (`semantic…`) avec citation,
 //    un type de pièce de la liste fermée (cahier, conditions de vente : nul ou autre refusé, motif
-//    attachment_kind_excluded) sans procès-verbal descriptif ni bail repéré (`reading.pv_or_lease_seen` faux),
+//    attachment_kind_excluded), une page source hors d'une annexe procès-verbal ou bail (`reading.pv_or_lease_pages`,
+//    refus si la détection manque ou si la page source est inconnue, motif source_page_in_pv_or_lease),
 //    l'absence de consigne adressée à un modèle, l'absence de motif de relecture du fait (`metadata.review_reasons`),
 //    le refus de la lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la
 //    pièce (valeurs des règles gardées hors des faits comprises) ; elle n'est donnée à aucun rôle de l'API, pas plus
@@ -3431,7 +3432,8 @@ function functionSignature(schema, name, argumentText) {
       /'\{reading,complete\}'/i,
       /'\{reading,model_pages\}'[\s\S]*@>\s*pg_catalog\.jsonb_build_array\s*\(\s*v_fact\.source_page\s*\)/i,
       /not\s+like\s+'semantic%'/i,
-      /v_extraction\.document_kind\s+is\s+null\s+or\s+not\s+\(\s*app_private\.information_agent_auto_publication_closed_lists\s*\(\s*\)\s*->\s*'document_kinds'\s*\)\s*\?\s*v_extraction\.document_kind\s+or\s+\(\s*v_extraction\.metadata\s*#>\s*'\{reading,pv_or_lease_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'attachment_kind_excluded'/i,
+      /v_extraction\.document_kind\s+is\s+null\s+or\s+not\s+\(\s*app_private\.information_agent_auto_publication_closed_lists\s*\(\s*\)\s*->\s*'document_kinds'\s*\)\s*\?\s*v_extraction\.document_kind\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'attachment_kind_excluded'/i,
+      /if\s+v_fact\.source_page\s+is\s+null\s+or\s+pg_catalog\.jsonb_typeof\s*\(\s*v_extraction\.metadata\s*#>\s*'\{reading,pv_or_lease_pages\}'\s*\)\s+is\s+distinct\s+from\s+'array'\s+or\s+exists\s*\([\s\S]*?\(\s*annex\s*\)::numeric\s*<=\s*v_fact\.source_page\s+else\s+true\s+end\s*\)[\s\S]*?(?:preneur\|bailleur)[\s\S]*?then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'source_page_in_pv_or_lease'/i,
       /'\{reading,prompt_injection_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb/i,
       /coalesce\s*\(\s*v_fact\.metadata\s*->\s*'review_reasons'\s*,\s*'\[\]'::jsonb\s*\)\s*<>\s*'\[\]'::jsonb\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'statement_review_reason'/i,
       /jsonb_array_elements\s*\(\s*v_extraction\.extracted_facts\s*\|\|\s*coalesce\s*\(\s*v_extraction\.metadata\s*->\s*'rule_signals'/i,
@@ -3480,7 +3482,7 @@ function functionSignature(schema, name, argumentText) {
       )
     ) {
       failures.push(
-        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, a kind of the closed list without a descriptive report nor a lease seen, no instruction to a model, no review reason, no other value, rule values included) and be granted to no API role`,
+        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, a kind of the closed list, a source page outside a report or lease annex, no instruction to a model, no review reason, no other value, rule values included) and be granted to no API role`,
       );
     }
     if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {

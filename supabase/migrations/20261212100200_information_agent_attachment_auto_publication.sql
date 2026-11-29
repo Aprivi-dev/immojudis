@@ -21,9 +21,15 @@ set local statement_timeout = '60s';
 --       champ dans la réponse (corps et pièces, quelle que soit sa valeur : règle prudente du moteur, gardée), aucune
 --       autre valeur en attente pour la vente ; fait en attente (ni conflit ni traité) ; case vide sur la fiche ;
 --     * pièce d'un type de la liste fermée (cahier des conditions de vente, conditions de vente : un type nul ou
---       autre est refusé), sans procès-verbal descriptif ni bail repéré dans le texte lu
---       (reading.pv_or_lease_seen faux ; motif attachment_kind_excluded) ; aucune consigne adressée à un modèle
---       repérée dans la pièce (reading.prompt_injection_seen faux) ;
+--       autre est refusé ; motif attachment_kind_excluded) ; aucune consigne adressée à un modèle repérée dans la pièce
+--       (reading.prompt_injection_seen faux) ;
+--     * page source hors d'une annexe procès-verbal ou bail (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de
+--       description est annexé au cahier ; revue juridique du 29/11/2026). Le worker note les pages qui ouvrent une
+--       telle annexe (reading.pv_or_lease_pages, titre en haut de page) ; une annexe court jusqu'à la fin du
+--       document. Une page source à partir d'une page d'ouverture, une citation qui porte le vocabulaire d'un bail
+--       ou d'un procès-verbal (preneur, bailleur, locataire ou occupant nommé), une page source inconnue ou une
+--       détection absente : motif source_page_in_pv_or_lease. « Bail » et « loué » seuls ne bloquent pas (clause
+--       d'occupation du cahier) ;
 --     * fait sans motif de relecture de la lecture (metadata.review_reasons vide ; motif statement_review_reason) ;
 --     * aucune valeur contraire lue par les règles et gardée hors des faits (metadata.rule_signals : occupation et type
 --       de bien d'un cahier).
@@ -53,7 +59,8 @@ set local statement_timeout = '60s';
 --      un fait d'une pièce jointe ; la liste des faits à juger rend aussi value_text, la pièce et la page source. Pour
 --      une version de prompt v1 (code d'avant), elle ne rend que les trois champs du corps d'avant (surface, terrain,
 --      pièces, faits sans pièce) : ce code ne connaît ni les nouveaux champs ni les pièces.
---   5. Journal des décisions du moteur : cinq champs éligibles, motif attachment_kind_excluded.
+--   5. Journal des décisions du moteur : cinq champs éligibles, motifs attachment_kind_excluded et
+--      source_page_in_pv_or_lease.
 --   6. Pont : une publication automatique d'un fait d'une pièce jointe de la réponse est admise (origine
 --      email_attachment).
 --   7. app_private.accept_information_agent_claim_automatically : admet l'origine email_attachment (pièce jointe,
@@ -177,7 +184,8 @@ revoke all on function app_private.information_agent_auto_publication_distinct_r
 -- (pièce introuvable ou d'un autre message), semantic_only_body (lecture du corps par l'IA seule), not_email_reply
 -- (dépôt du portail), attachment_unreadable (pièce pas lue en entier par l'IA, ou page source non lue par l'IA),
 -- semantic_not_confirmed (fait des seules règles, ou sans citation), attachment_kind_excluded (type de pièce hors de
--- la liste fermée, nul compris, ou procès-verbal descriptif ou bail repéré dans le texte lu), possible_manipulation
+-- la liste fermée, nul compris), source_page_in_pv_or_lease (page source dans une annexe procès-verbal ou bail, ou
+-- vocabulaire d'un bail dans la citation, ou dans le doute), possible_manipulation
 -- (consigne adressée à un modèle repérée dans la pièce), statement_review_reason (motif de relecture de la lecture
 -- sur le fait), other_value_in_reply (autre valeur dans la pièce, faits ou valeurs des règles gardées hors des faits,
 -- ou autre fait du message pour ce champ), other_value_for_sale (autre valeur dans un fait en attente d'un autre
@@ -251,14 +259,32 @@ begin
           v_reasons := v_reasons || 'semantic_not_confirmed'::text;
         end if;
         -- Type de pièce de la liste fermée (un type nul ou autre, dont procès-verbal descriptif, bail ou diagnostic,
-        -- est refusé), sans procès-verbal descriptif ni bail repéré dans le texte lu : le worker l'écrit à chaque
-        -- lecture, absent il ne prouve rien.
+        -- est refusé).
         if v_extraction.document_kind is null
           or not (app_private.information_agent_auto_publication_closed_lists() -> 'document_kinds')
             ? v_extraction.document_kind
-          or (v_extraction.metadata #> '{reading,pv_or_lease_seen}') is distinct from 'false'::jsonb
         then
           v_reasons := v_reasons || 'attachment_kind_excluded'::text;
+        end if;
+        -- Page source hors d'une annexe procès-verbal ou bail : aucune page d'ouverture à ou avant elle (une annexe
+        -- court jusqu'à la fin du document), et une citation sans vocabulaire d'un bail ni occupant nommé. Page source
+        -- inconnue, détection absente ou illisible : refus. Même règle que source_page_in_pv_or_lease (worker) et le
+        -- moteur TypeScript (mêmes cas de test).
+        if v_fact.source_page is null
+          or pg_catalog.jsonb_typeof(v_extraction.metadata #> '{reading,pv_or_lease_pages}') is distinct from 'array'
+          or exists (
+            select 1
+            from pg_catalog.jsonb_array_elements(v_extraction.metadata #> '{reading,pv_or_lease_pages}') annex
+            where case
+              when pg_catalog.jsonb_typeof(annex) = 'number' then (annex)::numeric <= v_fact.source_page
+              else true
+            end
+          )
+          or coalesce(v_fact.evidence_excerpt, '') ~* '\m(preneur|bailleur)s?\M'
+          or coalesce(v_fact.evidence_excerpt, '')
+            ~ '([Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?(M\.|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+[A-ZÀ-ÖØ-Ý]'
+        then
+          v_reasons := v_reasons || 'source_page_in_pv_or_lease'::text;
         end if;
         -- Le worker l'écrit à chaque lecture : absent, il ne prouve rien.
         if (v_extraction.metadata #> '{reading,prompt_injection_seen}') is distinct from 'false'::jsonb then
@@ -616,7 +642,7 @@ revoke all on function public.list_information_agent_facts_to_arbitrate(text, in
 grant execute on function public.list_information_agent_facts_to_arbitrate(text, integer)
   to service_role;
 
--- 5. Journal des décisions du moteur : cinq champs, motif attachment_kind_excluded ---------------------------------------
+-- 5. Journal des décisions du moteur : cinq champs, motifs attachment_kind_excluded et source_page_in_pv_or_lease -------
 alter table public.information_agent_auto_publication_decisions
   drop constraint if exists information_agent_auto_publication_decisions_eligible_check;
 alter table public.information_agent_auto_publication_decisions
@@ -643,7 +669,7 @@ alter table public.information_agent_auto_publication_decisions
       'case_cap_reached', 'other_message_in_case', 'contact_opposed', 'multi_lot_sale', 'arbiter_pending',
       'arbiter_unavailable', 'arbiter_declined', 'arbiter_value_mismatch', 'publication_failed',
       'evidence_pending', 'attachment_unreadable', 'arbiter_skipped', 'publication_deferred',
-      'attachment_kind_excluded'
+      'attachment_kind_excluded', 'source_page_in_pv_or_lease'
     ]::text[]
   );
 

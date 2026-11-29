@@ -56,8 +56,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from src.config import is_true_value, llm_provider, load_settings
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
+from src.information_agent_evidence_facts import source_page_in_pv_or_lease
 from src.information_agent_evidence_model import stored_page_text
-from src.information_agent_evidence_rows import fetch_footer_ai_provider
+from src.information_agent_evidence_rows import download_asset, fetch_asset, fetch_footer_ai_provider
 from src.information_agent_semantic import (
     _bound_claude_for_agent,
     contains_prompt_injection,
@@ -454,8 +455,9 @@ def message_fully_read(client: httpx.Client, base_url: str, key: str, message_id
 def attachment_source(
     client: httpx.Client, base_url: str, key: str, fact: Mapping[str, Any]
 ) -> AttachmentSource | None:
-    """Page source d'un fait d'une pièce jointe (texte conservé de son analyse) et citation du fait ; ``None`` si l'une
-    manque (le fait n'est alors pas jugé)."""
+    """Page source d'un fait d'une pièce jointe et citation du fait ; ``None`` si l'une manque (le fait n'est alors pas
+    jugé). La page vient du texte conservé de l'analyse, ou, au-delà (240 000 caractères), du PDF du bucket privé, relu
+    comme à la reprise de la lecture (``_reread_source_page``), sans jamais toucher au texte conservé."""
     page = fact.get("source_page")
     asset_id = fact.get("evidence_asset_id")
     if isinstance(page, bool) or not isinstance(page, int) or not asset_id:
@@ -465,7 +467,11 @@ def attachment_source(
         base_url,
         key,
         "information_agent_evidence_extractions",
-        {"select": "extracted_text,document_kind", "asset_id": f"eq.{asset_id}", "limit": "1"},
+        {
+            "select": "extracted_text,document_kind,detected_mime_type,pages",
+            "asset_id": f"eq.{asset_id}",
+            "limit": "1",
+        },
     )
     candidate = _get(
         client,
@@ -476,12 +482,54 @@ def attachment_source(
     )
     if not extraction or not candidate:
         return None
-    text = stored_page_text(extraction[0].get("extracted_text"), page)
+    text = stored_page_text(extraction[0].get("extracted_text"), page) or _reread_source_page(
+        client, base_url, key, str(asset_id), extraction[0], page
+    )
     citation = candidate[0].get("evidence_excerpt")
     if not text or not isinstance(citation, str) or not citation.strip():
         return None
     kind = extraction[0].get("document_kind")
     return AttachmentSource(page, text, citation, kind if isinstance(kind, str) else None)
+
+
+# Une page relue par OCR doit tenir dans ce délai ; au-delà, elle manque (ARBITER_SOURCE_PAGE_MISSING).
+ARBITER_PAGE_REREAD_SECONDS = 30
+
+
+def _reread_source_page(
+    client: httpx.Client,
+    base_url: str,
+    key: str,
+    asset_id: str,
+    extraction: Mapping[str, Any],
+    page: int,
+) -> str | None:
+    """Texte d'une page d'un PDF au-delà du texte conservé, relu dans la pièce (bucket privé, taille et empreinte
+    vérifiées) comme le fait le worker à la reprise ; nul si la page ne peut pas être relue. Le texte n'est jamais
+    écrit : il ne sert qu'à cet appel, avec la même expurgation et les mêmes détecteurs que toute page."""
+    pages = extraction.get("pages")
+    if extraction.get("detected_mime_type") != "application/pdf" or not isinstance(pages, list):
+        return None
+    if not any(
+        isinstance(item, Mapping) and item.get("page") == page and int(item.get("chars") or 0) > 0 for item in pages
+    ):
+        return None
+    # Import tardif : le worker de l'analyse importe ce module.
+    from src.information_agent_evidence import reread_pdf_pages
+
+    try:
+        content = download_asset(client, base_url, key, fetch_asset(client, base_url, key, asset_id))
+        texts = reread_pdf_pages(
+            content,
+            [item for item in pages if isinstance(item, dict)],
+            [page],
+            ocr_enabled=True,
+            read_deadline=time.monotonic() + ARBITER_PAGE_REREAD_SECONDS,
+        )
+    except (httpx.HTTPError, RuntimeError, OSError, ValueError):
+        LOGGER.warning("information_agent.auto_publication_arbiter: source page not re-read")
+        return None
+    return texts.get(page) or None
 
 
 def auto_publication_mode(client: httpx.Client, base_url: str, key: str) -> str:
@@ -636,8 +684,8 @@ MAX_FACT_AGE = timedelta(days=45)
 # la RPC reste la référence. Un code déjà employé par le moteur TypeScript garde son nom.
 # Source du fait (app_private.information_agent_auto_publication_source_blocks, redite ici) : lecture du corps par l'IA
 # seule, pièce introuvable, dépôt du portail, pièce pas lue en entier par l'IA (ou page source non lue), fait des
-# seules règles ou sans citation, type de pièce hors de la liste fermée ou procès-verbal descriptif ou bail repéré,
-# consigne repérée dans la pièce, motif de relecture de la lecture, autre valeur dans la pièce (valeurs des règles
+# seules règles ou sans citation, type de pièce hors de la liste fermée, page source dans une annexe procès-verbal ou
+# bail (ou vocabulaire d'un bail dans la citation, ou dans le doute), consigne repérée dans la pièce, motif de relecture de la lecture, autre valeur dans la pièce (valeurs des règles
 # gardées hors des faits comprises) ou le message, autre valeur en attente pour la vente.
 _SOURCE_BLOCK_CODES = (
     "semantic_only_body",
@@ -646,6 +694,7 @@ _SOURCE_BLOCK_CODES = (
     "attachment_not_read_by_ai",
     "semantic_not_confirmed",
     "attachment_kind_excluded",
+    "source_page_in_pv_or_lease",
     "possible_manipulation",
     "statement_review_reason",
     "other_value_in_reply",
@@ -844,9 +893,12 @@ def _source_blocks(
                 blocks.add("semantic_not_confirmed")
             if extraction is not None and (
                 extraction.get("document_kind") not in AUTO_PUBLICATION_CLOSED_LISTS.document_kinds
-                or reading.get("pv_or_lease_seen") is not False
             ):
                 blocks.add("attachment_kind_excluded")
+            if extraction is not None and source_page_in_pv_or_lease(
+                reading, fact.get("source_page"), fact.get("evidence_excerpt")
+            ):
+                blocks.add("source_page_in_pv_or_lease")
             if extraction is not None and reading.get("prompt_injection_seen") is not False:
                 blocks.add("possible_manipulation")
             fact_metadata = fact.get("metadata") if isinstance(fact.get("metadata"), Mapping) else {}

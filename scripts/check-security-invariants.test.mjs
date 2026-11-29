@@ -1149,10 +1149,15 @@ $$;`;
     );
     const cases = [
       [
-        "sans repère du procès-verbal ou du bail",
+        "une page source dans l'annexe procès-verbal ou bail admise",
+        source.replace("then (annex)::numeric <= v_fact.source_page", "then false"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "une détection des annexes absente admise",
         source.replace(
-          "'{reading,pv_or_lease_seen}') is distinct from",
-          "'{reading,pv_or_lease_seen}') =",
+          "or pg_catalog.jsonb_typeof(v_extraction.metadata #> '{reading,pv_or_lease_pages}') is distinct from 'array'",
+          "",
         ),
         "must keep the conditions of a fact of an attachment",
       ],

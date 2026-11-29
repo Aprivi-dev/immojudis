@@ -26,7 +26,7 @@ from src.information_agent_evidence import (
     detect_mime_type,
     extract_evidence_facts,
 )
-from src.information_agent_evidence_facts import deduplicate_facts
+from src.information_agent_evidence_facts import deduplicate_facts, source_page_in_pv_or_lease
 from src.information_agent_fact_candidates import (
     candidate_facts_for_insertion,
     conflicts_with_sale,
@@ -1456,7 +1456,7 @@ def test_a_text_pdf_of_150_pages_is_read_entirely() -> None:
         "passes": 1,
         "next_page": None,
         "prompt_injection_seen": False,
-        "pv_or_lease_seen": False,
+        "pv_or_lease_pages": [],
     }
     surface = next(fact for fact in analysis.facts if fact.fact_key == "surface_m2")
     assert (surface.value, surface.source_page) == (87, 150)  # la dernière page est lue
@@ -2526,17 +2526,14 @@ def test_a_conditions_of_sale_gets_no_property_type_nor_occupancy_from_the_patte
     # Jamais proposées, ces valeurs des règles restent connues de la publication : une valeur contraire bloque.
     signals = {(fact.fact_key, fact.value) for fact in analysis.rule_signals}
     assert {("occupancy_status", "vacant"), ("occupancy_status", "occupied")} <= signals
-    assert analysis.reading is not None and analysis.reading["pv_or_lease_seen"] is False
-
-    # Un cahier qui annexe le procès-verbal de description (il nomme les occupants) : repéré dans le texte lu, la
-    # pièce n'est jamais publiée automatiquement, quel que soit son type.
-    annexed = analyze_evidence_bytes(
+    # Une clause qui cite le procès-verbal annexé n'ouvre pas d'annexe : seul un titre en haut de page en ouvre une.
+    assert analysis.reading is not None and analysis.reading["pv_or_lease_pages"] == []
+    cited = analyze_evidence_bytes(
         content + " Le procès-verbal de description dressé par le commissaire de justice est annexé.".encode(),
         filename="cahier-des-conditions-de-vente.txt",
         declared_mime_type="text/plain",
     )
-    assert annexed.document_kind == "cahier_conditions_vente"
-    assert annexed.reading is not None and annexed.reading["pv_or_lease_seen"] is True
+    assert cited.reading is not None and cited.reading["pv_or_lease_pages"] == []
 
     other = analyze_evidence_bytes(
         b"Diagnostic : la maison est libre. Surface habitable : 82 m2.",
@@ -2581,6 +2578,63 @@ def test_a_conditions_of_sale_keeps_the_occupancy_read_by_the_model_with_its_cit
     signals = queue.row()["metadata"]["rule_signals"]
     assert {"fact_key": "occupancy_status", "proposed_value": {"value": "occupied"}} in signals
     assert all(set(signal) == {"fact_key", "proposed_value"} for signal in signals)
+
+
+def test_a_value_of_the_pv_annex_of_a_cahier_is_blocked_and_the_occupancy_clause_is_not(monkeypatch) -> None:
+    # CPCE, art. R. 322-10 : le procès-verbal de description est annexé au cahier. Un cahier de 30 pages, la clause
+    # d'occupation page 8 (« loué suivant bail »), le procès-verbal annexé à partir de la page 22 : le fait de la page 8
+    # reste publiable, celui de la page 24 (dans l'annexe) jamais.
+    occupancy_quote = "Le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel"
+    rooms_quote = "L'appartement comprend 3 pièces principales"
+    texts = {
+        1: "CAHIER DES CONDITIONS DE VENTE. Tribunal judiciaire, audience d'adjudication. " + FILLER,
+        8: "Clause d'occupation. " + occupancy_quote + " de 650 euros. " + FILLER,
+        22: "PROCÈS-VERBAL DE DESCRIPTION dressé par le commissaire de justice, annexé au cahier. " + FILLER,
+        24: "Description des lieux. " + rooms_quote + ", une cuisine et une salle d'eau. " + FILLER,
+    }
+
+    def fact(key: str, value: object, quote: str, page: int) -> dict:
+        return {
+            "fact_key": key,
+            "proposed_value": {"value": value},
+            "display_value": str(value),
+            "evidence_excerpt": quote,
+            "source_page": page,
+            "confidence": 0.9,
+        }
+
+    # 12 pages par fenêtre : la page 8 dans le premier appel, la page 24 dans le deuxième.
+    model = _WindowClient(
+        facts={1: [fact("occupancy_status", "rented", occupancy_quote, 8)], 2: [fact("rooms_count", 3, rooms_quote, 24)]}
+    )
+    queue = _semantic_queue(monkeypatch, [_long_pdf(30, texts=texts)], model)
+    queue.assets["asset-0"][0]["original_filename"] = "cahier-des-conditions-de-vente.pdf"
+
+    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+
+    row = queue.row()
+    reading = row["metadata"]["reading"]
+    assert row["document_kind"] == "cahier_conditions_vente" and reading["complete"] is True
+    assert reading["pv_or_lease_pages"] == [22]
+    pages = {item["fact_key"]: item["source_page"] for post in queue.candidate_posts for item in post}
+    assert pages["occupancy_status"] == 8 and pages["rooms_count"] == 24
+    assert source_page_in_pv_or_lease(reading, 8, occupancy_quote) is False
+    assert source_page_in_pv_or_lease(reading, 24, rooms_quote) is True
+    # Sur la page source, le vocabulaire d'un bail ou un occupant nommé dans la citation bloque aussi.
+    assert source_page_in_pv_or_lease(reading, 8, "Le preneur verse un loyer de 650 euros") is True
+    assert source_page_in_pv_or_lease(reading, 8, "Le bien est loué à M. Durand suivant bail") is True
+
+
+def test_an_unknown_source_page_or_annex_detection_is_blocked_by_default() -> None:
+    reading = {"pv_or_lease_pages": [22]}
+    assert source_page_in_pv_or_lease(reading, None, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease(reading, "8", "Le bien est libre") is True
+    # Détection absente (lecture commencée avant elle) ou illisible.
+    assert source_page_in_pv_or_lease({}, 8, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease({"pv_or_lease_pages": ["22"]}, 8, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease(None, 8, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease(reading, 8, "Le bien est libre") is False
+    assert source_page_in_pv_or_lease({"pv_or_lease_pages": []}, 300, "Le bien est libre") is False
 
 
 def test_a_contrary_value_is_never_dropped_by_the_bound_on_kept_facts() -> None:

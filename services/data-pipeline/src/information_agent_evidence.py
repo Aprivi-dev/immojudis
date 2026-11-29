@@ -28,7 +28,6 @@ from src.information_agent_evidence_facts import (
     EvidenceFact,
     deduplicate_facts,
     extract_evidence_facts,
-    mentions_pv_or_lease,
 )
 from src.information_agent_evidence_model import (
     MAX_MODEL_READING_PASSES,
@@ -76,7 +75,7 @@ from src.information_agent_semantic import (
     run_configured_semantic_analysis,
 )
 from src.normalize import clean_text
-from src.pdf_document_types import classify_document_type
+from src.pdf_document_types import classify_document_type, opens_pv_or_lease_annex
 from src.pdf_ocr_child_output import parse_ocr_child_output
 from src.storage.postgrest_helpers import rest_headers
 
@@ -819,9 +818,12 @@ def _completed_analysis(
     prompt_injection = (previous is not None and previous.prompt_injection) or pages_contain_prompt_injection(
         text_pages(read_text)
     )
-    # Procès-verbal descriptif ou bail (ou passage qui en cite un) repéré dans tout le texte lu : la pièce n'est jamais
-    # publiée automatiquement, quel que soit son type (décision du 29/11/2026).
-    pv_or_lease = (previous is not None and previous.pv_or_lease) or mentions_pv_or_lease(pass_text)
+    # Pages qui ouvrent une annexe procès-verbal ou bail (``source_page_in_pv_or_lease``) ; nulles si les pages des
+    # passages précédents n'ont pas été examinées (lecture commencée avant ce contrôle).
+    annexes = previous.pv_or_lease_pages if previous is not None else ()
+    if annexes is not None:
+        opened = (int(str(page["page"])) for page in pages if opens_pv_or_lease_annex(page.get("text")))
+        annexes = tuple(sorted({*annexes, *opened}))
     if prompt_injection:
         next_page = None  # aucun fait ne sera proposé : la suite du document ne sera pas lue
     label = "Corps du message" if email_body else _document_kind_label(kind)
@@ -847,7 +849,7 @@ def _completed_analysis(
         "passes": passes,
         "next_page": next_page,
         "prompt_injection_seen": prompt_injection,
-        "pv_or_lease_seen": pv_or_lease,
+        **({"pv_or_lease_pages": list(annexes)} if annexes is not None else {}),
     }
     if next_page is not None:
         status = READING_IN_PROGRESS
@@ -902,14 +904,15 @@ def _pages_label(pages: list[object]) -> str:
     return f"page {shown}" if len(pages) == 1 else f"pages {shown}{more}"
 
 
-def _reread_pages(
-    content: bytes, analysis: EvidenceAnalysis, numbers: list[int], *, ocr_enabled: bool, read_deadline: float
+def reread_pdf_pages(
+    content: bytes, pages: list[dict[str, object]], numbers: list[int], *, ocr_enabled: bool, read_deadline: float
 ) -> dict[int, str]:
-    """Texte de pages d'un PDF relu dans la pièce (bucket privé), comme à la première lecture : texte natif, ou OCR pour
-    une page lue par OCR, si son délai tient avant ``read_deadline``. Une page qui ne peut pas être relue manque."""
-    if analysis.detected_mime_type != "application/pdf" or not numbers:
+    """Texte de pages d'un PDF relu dans la pièce (bucket privé), comme à la première lecture (``pages`` : les pages
+    examinées de l'analyse, pour la méthode de chacune) : texte natif, ou OCR pour une page lue par OCR, si son délai
+    tient avant ``read_deadline``. Une page qui ne peut pas être relue manque. Lu par le worker et par l'arbitre."""
+    if not numbers:
         return {}
-    methods = {int(page["page"]): str(page.get("method") or "") for page in analysis.pages if "page" in page}
+    methods = {int(str(page["page"])): str(page.get("method") or "") for page in pages if "page" in page}
     texts: dict[int, str] = {}
     with tempfile.TemporaryDirectory(prefix="immojudis-evidence-pdf-") as temp_dir:
         source_path = Path(temp_dir) / "evidence.pdf"
@@ -1230,9 +1233,11 @@ def _process_job(
                 model_pages, pending = select_model_pages(
                     analysis,
                     start_page=start_page,
-                    reread=lambda numbers: _reread_pages(
-                        content, analysis, numbers, ocr_enabled=ocr_enabled, read_deadline=read_deadline
-                    ),
+                    reread=lambda numbers: reread_pdf_pages(
+                        content, analysis.pages, numbers, ocr_enabled=ocr_enabled, read_deadline=read_deadline
+                    )
+                    if analysis.detected_mime_type == "application/pdf"
+                    else {},
                 )
             sale_id = str(job.get("sale_id") or "")
             semantic_analysis = run_configured_semantic_analysis(

@@ -2,7 +2,8 @@
 -- occupation (décision du propriétaire du 29/11/2026).
 --   * verdicts : cinq champs, valeur texte de l'occupation, jamais une autre valeur que celle du fait ;
 --   * conditions de la source d'un fait redites en base (pièce lue en entier par l'IA, page source lue par l'IA, fait
---     de l'IA avec citation, type de pièce de la liste fermée sans procès-verbal ni bail repéré, aucune consigne, aucun
+--     de l'IA avec citation, type de pièce de la liste fermée, page source hors d'une annexe procès-verbal ou bail
+--     (citation sans vocabulaire d'un bail, refus dans le doute), aucune consigne, aucun
 --     motif de relecture, aucune autre valeur, valeurs des règles comprises) : dans la liste des faits à juger (aucun
 --     appel de Haiku sinon) et dans la RPC de publication ; la liste ne rend au code d'avant (v1) que ses trois
 --     champs du corps ;
@@ -14,7 +15,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(45);
+select plan(47);
 
 -- Structure et droits -------------------------------------------------------------------------------------------
 select has_column(
@@ -123,7 +124,7 @@ insert into public.information_agent_evidence_assets (
 update public.information_agent_evidence_extractions
 set status = 'completed', attempts = 1, completed_at = now(), document_kind = 'cahier_conditions_vente',
     extracted_facts = '[{"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}}, {"fact_key": "starting_price_eur", "proposed_value": {"value": 95000}}]'::jsonb,
-    metadata = metadata || '{"reading": {"complete": true, "pages_read": 4, "pages_total": 4, "model_pages": [1, 2, 3, 4], "prompt_injection_seen": false, "pv_or_lease_seen": false}}'::jsonb
+    metadata = metadata || '{"reading": {"complete": true, "pages_read": 4, "pages_total": 4, "model_pages": [1, 2, 3, 4], "prompt_injection_seen": false, "pv_or_lease_pages": []}}'::jsonb
 where asset_id = '92700000-6000-4000-8000-000000000001';
 
 insert into public.information_agent_fact_candidates (
@@ -250,18 +251,54 @@ insert into source_927 select 'descriptive report', pg_temp.blocks_927();
 update public.information_agent_evidence_extractions set document_kind = null
 where asset_id = '92700000-6000-4000-8000-000000000001';
 insert into source_927 select 'no document kind', pg_temp.blocks_927();
-update public.information_agent_evidence_extractions
-set document_kind = 'diagnostics_techniques', metadata = jsonb_set(metadata, '{reading,pv_or_lease_seen}', 'true')
+update public.information_agent_evidence_extractions set document_kind = 'diagnostics_techniques'
 where asset_id = '92700000-6000-4000-8000-000000000001';
-insert into source_927 select 'diagnostic report citing a report', pg_temp.blocks_927();
+insert into source_927 select 'diagnostic report', pg_temp.blocks_927();
 update public.information_agent_evidence_extractions set document_kind = 'cahier_conditions_vente'
 where asset_id = '92700000-6000-4000-8000-000000000001';
-insert into source_927 select 'report or lease seen in a cahier', pg_temp.blocks_927();
-update public.information_agent_evidence_extractions set metadata = metadata #- '{reading,pv_or_lease_seen}'
-where asset_id = '92700000-6000-4000-8000-000000000001';
-insert into source_927 select 'report or lease marker missing', pg_temp.blocks_927();
+
+-- Annexe procès-verbal ou bail (CPCE, art. R. 322-10) : le fait est page 2. Une annexe ouverte page 2 (ou avant) le
+-- bloque ; ouverte page 3, après la clause d'occupation, non.
 update public.information_agent_evidence_extractions
-set metadata = jsonb_set(metadata, '{reading,pv_or_lease_seen}', 'false')
+set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '[2]')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'source page in a report annex', pg_temp.blocks_927();
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '["1"]')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'annex pages unreadable', pg_temp.blocks_927();
+update public.information_agent_evidence_extractions set metadata = metadata #- '{reading,pv_or_lease_pages}'
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'annex detection missing', pg_temp.blocks_927();
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '[3]')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+select is(
+  pg_temp.blocks_927(),
+  '{}'::text[],
+  'an annex opened after the source page (the occupancy clause of the cahier) does not block'
+);
+update public.information_agent_fact_candidates set evidence_excerpt = 'Le bien est loué à M. Durand suivant bail'
+where id = '92700000-5000-4000-8000-000000000001';
+insert into source_927 select 'quote naming a tenant', pg_temp.blocks_927();
+update public.information_agent_fact_candidates set evidence_excerpt = 'Le preneur verse un loyer mensuel'
+where id = '92700000-5000-4000-8000-000000000001';
+insert into source_927 select 'quote of a lease party', pg_temp.blocks_927();
+update public.information_agent_fact_candidates set evidence_excerpt = 'Le bien est loué suivant bail du 1er mars 2020'
+where id = '92700000-5000-4000-8000-000000000001';
+select is(
+  pg_temp.blocks_927(),
+  '{}'::text[],
+  '« loué suivant bail » in the occupancy clause, before any annex, does not block on its own'
+);
+update public.information_agent_fact_candidates set source_page = null
+where id = '92700000-5000-4000-8000-000000000001';
+insert into source_927 select 'unknown source page', pg_temp.blocks_927();
+update public.information_agent_fact_candidates
+set source_page = 2, evidence_excerpt = 'Le bien vendu est actuellement libre de toute occupation'
+where id = '92700000-5000-4000-8000-000000000001';
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '[]')
 where asset_id = '92700000-6000-4000-8000-000000000001';
 
 update public.information_agent_fact_candidates set evidence_excerpt = '  '
@@ -316,8 +353,10 @@ where id = '92700000-6000-4000-8000-000000000001';
 select is(
   (select array_agg(label || ':' || array_to_string(reasons, ',') order by label) from source_927),
   array[
+    'annex detection missing:source_page_in_pv_or_lease',
+    'annex pages unreadable:source_page_in_pv_or_lease',
     'descriptive report:attachment_kind_excluded',
-    'diagnostic report citing a report:attachment_kind_excluded',
+    'diagnostic report:attachment_kind_excluded',
     'empty quote:semantic_not_confirmed',
     'instructions marker missing:possible_manipulation',
     'instructions to a model:possible_manipulation',
@@ -328,10 +367,12 @@ select is(
     'other value read by the rules:other_value_in_reply',
     'page not read by the model:attachment_unreadable',
     'portal upload:not_email_reply',
-    'report or lease marker missing:attachment_kind_excluded',
-    'report or lease seen in a cahier:attachment_kind_excluded',
+    'quote naming a tenant:source_page_in_pv_or_lease',
+    'quote of a lease party:source_page_in_pv_or_lease',
     'review reason:statement_review_reason',
-    'rules only:semantic_not_confirmed'
+    'rules only:semantic_not_confirmed',
+    'source page in a report annex:source_page_in_pv_or_lease',
+    'unknown source page:attachment_unreadable,source_page_in_pv_or_lease'
   ],
   'each condition of a fact of an attachment has its reason in the database'
 );

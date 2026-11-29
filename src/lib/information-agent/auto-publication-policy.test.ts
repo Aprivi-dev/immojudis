@@ -801,7 +801,7 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     complete: true,
     model_pages: [1, 2, 3, 4],
     prompt_injection_seen: false,
-    pv_or_lease_seen: false,
+    pv_or_lease_pages: [],
   };
   const FACTS: unknown[] = [
     { fact_key: "surface_m2", proposed_value: { value: 54, unit: "m2" } },
@@ -851,6 +851,43 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     ).toEqual({ outcome: "would_publish", reasons: [] });
   });
 
+  it("cahier de 30 pages : la clause d'occupation (page 8) est publiable, l'annexe procès-verbal (page 22) non", () => {
+    const reading = {
+      ...READING,
+      model_pages: Array.from({ length: 30 }, (_, i) => i + 1),
+      pv_or_lease_pages: [22],
+    };
+    const occupancy = (sourcePage: number, evidenceExcerpt: string) =>
+      attached(
+        {
+          factKey: "occupancy_status",
+          proposedValue: { value: "rented" },
+          sourcePage,
+          evidenceExcerpt,
+        },
+        {
+          reading,
+          extractedFacts: [{ fact_key: "occupancy_status", proposed_value: { value: "rented" } }],
+        },
+      );
+    const verdict = {
+      found: true as const,
+      row: { ...PUBLISH_VERDICT, value: null, value_text: "rented" },
+    };
+    expect(
+      decideAutoPublication({
+        ...occupancy(8, "Le bien est loué suivant bail du 1er mars 2020"),
+        arbitration: verdict,
+      }),
+    ).toEqual({ outcome: "would_publish", reasons: [] });
+    expect(
+      decideAutoPublication({
+        ...occupancy(24, "Les lieux sont loués, le bail est produit"),
+        arbitration: verdict,
+      }).reasons,
+    ).toEqual(["source_page_in_pv_or_lease"]);
+  });
+
   it("le détecteur de particulier ne lit que la citation, jamais tout le texte de la pièce ni du corps", () => {
     // Le corps nomme l'avocat signataire ; la citation, rien : publiable.
     expect(decideAutoPublication(attached()).outcome).toBe("would_publish");
@@ -891,28 +928,48 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     ["bail", attached({}, { documentKind: "bail" }), "attachment_kind_excluded"],
     ["type de pièce inconnu", attached({}, { documentKind: null }), "attachment_kind_excluded"],
     [
-      "diagnostic qui cite un procès-verbal",
-      attached(
-        {},
-        {
-          documentKind: "diagnostics_techniques",
-          reading: { ...READING, pv_or_lease_seen: true },
-        },
-      ),
+      "diagnostic technique",
+      attached({}, { documentKind: "diagnostics_techniques" }),
       "attachment_kind_excluded",
     ],
+    // Annexe procès-verbal ou bail du cahier (le fait est page 3) : ouverte page 3 ou avant, elle bloque.
     [
-      "procès-verbal ou bail repéré dans un cahier",
-      attached({}, { reading: { ...READING, pv_or_lease_seen: true } }),
-      "attachment_kind_excluded",
+      "page source dans l'annexe procès-verbal",
+      attached({}, { reading: { ...READING, pv_or_lease_pages: [2] } }),
+      "source_page_in_pv_or_lease",
     ],
     [
-      "repère du procès-verbal ou du bail absent",
+      "page source qui ouvre l'annexe",
+      attached({}, { reading: { ...READING, pv_or_lease_pages: [3] } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "pages des annexes illisibles",
+      attached({}, { reading: { ...READING, pv_or_lease_pages: ["2"] } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "détection des annexes absente",
       attached(
         {},
         { reading: { complete: true, model_pages: [1, 2, 3, 4], prompt_injection_seen: false } },
       ),
-      "attachment_kind_excluded",
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "page source inconnue (annexes)",
+      attached({ sourcePage: null }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "citation qui nomme le preneur",
+      attached({ evidenceExcerpt: "Le preneur occupe les 54 m² du lot vendu" }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "citation qui nomme le locataire",
+      attached({ evidenceExcerpt: "Le bien de 54 m² est loué à M. Durand" }),
+      "source_page_in_pv_or_lease",
     ],
     ["pièce d'un autre message", attached({}, { messageId: "message-other" }), "input_unreadable"],
     [

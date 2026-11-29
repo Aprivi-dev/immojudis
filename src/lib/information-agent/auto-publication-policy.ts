@@ -200,7 +200,9 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
   publication_deferred:
     "publication reportée après une erreur réseau ; nouvel essai à la passe suivante",
   attachment_kind_excluded:
-    "pièce jamais publiée automatiquement : ni cahier ni conditions de vente, ou procès-verbal descriptif ou bail repéré dans son texte (ils nomment des personnes)",
+    "pièce jamais publiée automatiquement : ni cahier ni conditions de vente",
+  source_page_in_pv_or_lease:
+    "valeur lue dans une annexe procès-verbal ou bail du cahier (ou citation qui nomme le preneur, le bailleur, un locataire ou un occupant), ou page source inconnue",
 } as const satisfies Record<string, string>;
 
 export type AutoPublicationReason = keyof typeof AUTO_PUBLICATION_REASON_LABELS;
@@ -371,7 +373,7 @@ export type AttachmentAnalysis =
       documentKind: string | null;
       /** Message de la pièce : celui du fait, sinon la pièce est illisible (même règle que la base). */
       messageId: string | null;
-      /** `metadata.reading` : `complete`, `model_pages`, `prompt_injection_seen`, `pv_or_lease_seen`. */
+      /** `metadata.reading` : `complete`, `model_pages`, `prompt_injection_seen`, `pv_or_lease_pages`. */
       reading: unknown;
       /** `extracted_facts` : tous les faits gardés de la pièce (règles et IA). */
       extractedFacts: unknown;
@@ -735,8 +737,8 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
  * Conditions d'un fait d'une pièce jointe (décision du propriétaire du 29/11/2026), mêmes conditions que la base
  * (`app_private.information_agent_auto_publication_source_blocks`) : pièce du message du fait, d'une réponse par
  * e-mail (pas un dépôt du portail), lue EN ENTIER par l'IA, page source comprise ; fait lu par l'IA, citation
- * retrouvée sur la page, sans motif de relecture de la lecture ; pièce d'un type de la liste fermée, sans
- * procès-verbal descriptif ni bail repéré dans son texte ; aucune consigne adressée à un modèle (pièce ou citation) ;
+ * retrouvée sur la page, sans motif de relecture de la lecture ; pièce d'un type de la liste fermée ; page source hors
+ * d'une annexe procès-verbal ou bail (`sourcePageInPvOrLease`) ; aucune consigne adressée à un modèle (pièce ou citation) ;
  * aucun particulier nommé dans la citation (le détecteur ne lit que la citation, jamais tout le texte d'un cahier) ;
  * aucune autre valeur pour ce champ dans la pièce, valeurs des règles gardées hors des faits comprises. Une analyse
  * illisible : `input_unreadable` ; absente : la pièce n'est pas lue.
@@ -767,15 +769,16 @@ function attachmentReasons(
   if (!(candidate.extractionMethod ?? "").startsWith("semantic") || !citation.trim()) {
     reasons.push("semantic_not_confirmed");
   }
-  // Le worker écrit `pv_or_lease_seen` à chaque lecture : absent, il ne prouve rien.
   if (
     attachment.documentKind === null ||
     !(AUTO_PUBLICATION_CLOSED_LISTS.documentKinds as readonly string[]).includes(
       attachment.documentKind,
-    ) ||
-    reading?.pv_or_lease_seen !== false
+    )
   ) {
     reasons.push("attachment_kind_excluded");
+  }
+  if (sourcePageInPvOrLease(reading, candidate.sourcePage, citation)) {
+    reasons.push("source_page_in_pv_or_lease");
   }
   const reviewReasons = record(candidate.metadata)?.review_reasons;
   if (
@@ -803,6 +806,32 @@ function attachmentReasons(
     reasons.push("other_value_in_reply");
   }
   return reasons;
+}
+
+const LEASE_PARTY = /\b(?:preneur|bailleur)s?\b/i;
+const NAMED_OCCUPANT =
+  /(?:[Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?(?:M\.|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+[A-ZÀ-ÖØ-Ý]/u;
+
+/**
+ * Valeur d'une annexe procès-verbal ou bail, ou dans le doute (revue juridique du 29/11/2026 ; CPCE, art. R. 322-10 :
+ * le procès-verbal de description est annexé au cahier). Le worker note les pages qui ouvrent une telle annexe
+ * (`reading.pv_or_lease_pages`, titre en haut de page) ; une annexe court jusqu'à la fin du document. Bloque : une
+ * page source à partir d'une page d'ouverture, une citation qui porte le vocabulaire d'un bail (preneur, bailleur,
+ * locataire ou occupant nommé), une page source inconnue, une détection absente ou illisible. « Bail » et « loué »
+ * seuls ne bloquent pas : c'est la clause d'occupation du cahier. Même règle que la base
+ * (`information_agent_auto_publication_source_blocks`) et le worker Python (`source_page_in_pv_or_lease`).
+ */
+export function sourcePageInPvOrLease(
+  reading: Record<string, unknown> | null,
+  sourcePage: number | null | undefined,
+  citation: string,
+): boolean {
+  const annexes = reading?.pv_or_lease_pages;
+  if (typeof sourcePage !== "number" || !Number.isInteger(sourcePage) || !Array.isArray(annexes)) {
+    return true;
+  }
+  if (annexes.some((page) => typeof page !== "number" || page <= sourcePage)) return true;
+  return LEASE_PARTY.test(citation) || NAMED_OCCUPANT.test(citation);
 }
 
 /** Verdict lu : absent (null), illisible (lecture en échec), invalide (forme refusée par zod) ou validé. */
