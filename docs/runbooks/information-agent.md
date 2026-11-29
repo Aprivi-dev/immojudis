@@ -498,20 +498,28 @@ La lecture sémantique d’une pièce (worker `information_agent_evidence.py`, m
 ne s’arrête plus aux 12 premières pages : le texte lu est envoyé au modèle en **fenêtres successives** de 12 pages et
 12 000 caractères au plus (une page plus longue est coupée en parties, chacune dans sa fenêtre), au plus **80 fenêtres
 par pièce** (`MAX_SEMANTIC_WINDOWS`, tous passages confondus : 300 vraies pages d’environ 3 000 caractères, décision du
-propriétaire « 300 vraies pages ») et **8 fenêtres par passage** (`MAX_SEMANTIC_WINDOWS_PER_PASS`), et les faits des
+propriétaire « 300 vraies pages ») et **4 fenêtres par passage** (`MAX_SEMANTIC_WINDOWS_PER_PASS`), et les faits des
 fenêtres sont fusionnés (`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
 délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
 (`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
-message est contrôlé au début de chaque passage. Une fenêtre ne part que si son délai entier (25 s) tient avant la fin
-de la lecture du passage plus 2 minutes (`MODEL_READING_PASS_SECONDS`).
+message est contrôlé au début de chaque passage. **Effort « xhigh »** pour tous les appels de Claude Haiku de l’agent
+(lecture des réponses et des fenêtres, photos, arbitre ; demande du propriétaire du 29/11/2026 ;
+`INFORMATION_AGENT_EFFORT`, réflexion adaptative, `output_config.effort`), 32 000 jetons réflexion comprise
+(`CLAUDE_AGENT_MAX_TOKENS`), 120 s par appel (`SEMANTIC_TIMEOUT_SECONDS`, `PHOTO_SEMANTIC_TIMEOUT_SECONDS`,
+`ARBITER_TIMEOUT_SECONDS`) ; plafond réservé par appel : environ 0,017 € (Haiku 5.5, 32 000 jetons de sortie). Une
+réponse coupée (`max_tokens`) n’est jamais lue : la lecture s’arrête, partielle. Une fenêtre ne part que si son délai
+entier (120 s) tient avant la fin de la lecture du passage plus 4 minutes (`MODEL_READING_PASS_SECONDS`) ; le lot
+prend des pièces pendant 12 minutes (`EVIDENCE_BATCH_SECONDS`), puis l’arbitre 4 minutes : 20 minutes au plus sur les
+25 du workflow.
 
-- **Plafond horaire, budget, échéance ou borne des 8 fenêtres du passage** : la lecture par l’IA reprend au passage
+- **Plafond horaire, budget, échéance ou borne des 4 fenêtres du passage** : la lecture par l’IA reprend au passage
   suivant à la page **et à la partie de page** `metadata.reading.model_next_page` / `model_next_part` (une page de
-  plus de 8 parties avance donc d’un passage à l’autre, sans relire ses parties ; pages déjà lues par l’IA dans
+  plus de 4 parties avance donc d’un passage à l’autre, sans relire ses parties ; pages déjà lues par l’IA dans
   `model_pages`, fenêtres dans `model_windows`, passages dans `model_passes`, faits déjà trouvés dans
   `extracted_facts`) ; la ligne revient en file sans perdre d’essai, rien n’est proposé et le dossier n’est pas remis
-  en relecture tant que l’IA n’a pas fini. Au dernier passage permis (`MAX_MODEL_READING_PASSES`, 12 : de quoi lire
-  les 80 fenêtres, plus deux passages pour un plafond ou une échéance), la lecture se termine, **partielle**.
+  en relecture tant que l’IA n’a pas fini. Au dernier passage permis (`MAX_MODEL_READING_PASSES`, 22 : de quoi lire
+  les 80 fenêtres, plus deux passages pour un plafond ou une échéance), la lecture se termine, **partielle**. Un
+  cahier de 169 vraies pages (43 fenêtres) demande 11 passages.
 - **Texte au-delà des 240 000 caractères conservés** (`MAX_EXTRACTED_TEXT_CHARS`, inchangé : minimisation) : à la
   reprise, le worker **relit le texte de ces pages dans la pièce** (PDF du bucket privé : texte natif, ou OCR pour une
   page lue par OCR si son délai tient), sans jamais l’ajouter au texte conservé. Une page qui ne peut pas être relue
@@ -529,13 +537,24 @@ de la lecture du passage plus 2 minutes (`MODEL_READING_PASS_SECONDS`).
   complet sans la lecture par l’IA. Une consigne adressée à un modèle repérée le rend toujours incomplet.
 - **Consigne repérée à un passage suivant** (dans une partie de page ou un texte relu) : `prompt_injection_seen`
   passe à vrai et plus aucun fait de la pièce n’est proposé, pas même ceux des fenêtres déjà lues.
-- **Annexe procès-verbal ou bail** (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de description est annexé au
-  cahier) : le worker note les pages qui **ouvrent** une telle annexe (`reading.pv_or_lease_pages`) : titre dans les
-  200 premiers caractères de la page (procès-verbal de description, descriptif ou de constat, constat d’un commissaire
-  de justice, contrat ou acte de bail, attestation de bail, de loyer ou d’occupation). Une annexe court jusqu’à la fin
-  du document. Une clause du cahier qui cite le procès-verbal annexé n’ouvre pas d’annexe. Le classement des pièces
-  teste aussi le titre d’un procès-verbal ou d’un bail avant les mots des diagnostics (« DPE », « amiante »), sauf
-  dans un cahier.
+- **Annexes procès-verbal ou bail** (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de description est annexé au
+  cahier ; module `information_agent_evidence_annexes.py`). Indicateurs de chaque page, lus sur son **texte brut**
+  (lignes gardées, jamais expurgé), gardés avec la page, jamais le nom :
+  - **position** : premier titre d’annexes du document (« ANNEXE », « ANNEXES », « PIÈCES ANNEXÉES », « Annexe n° »,
+    en début de ligne) : `reading.first_annex_page` (nul sans titre) ; seules les pages avant lui sont publiables ;
+  - **titre d’un procès-verbal ou d’un bail** n’importe où sur la page, reconnu par sa forme (début de ligne avec une
+    majuscule, ou ligne en capitales), défauts d’OCR corrigés (lettres espacées, 0 pour O, « P.V. ») : procès-verbal
+    de description, descriptif ou de constat, constat descriptif, état descriptif et d’occupation, contrat ou acte de
+    bail, bail d’habitation, à usage d’habitation, mixte, professionnel ou commercial, attestation de bail, de loyer
+    ou d’occupation ; le texte courant qui cite « le procès-verbal de description annexé » n’en est pas un ;
+  - **corps d’un procès-verbal** : « nous sommes transportés », « je me suis transporté », « requérant », « assisté
+    de », « les lieux sont occupés par », « déclarant occuper » ;
+  - une page qui porte un titre ou le corps d’un procès-verbal est exclue avec toutes les suivantes
+    (`reading.pv_or_lease_pages`) ; un **occupant nommé** sur la page exclut cette page
+    (`reading.named_occupant_pages`).
+  Le classement des pièces teste aussi le titre d’un procès-verbal ou d’un bail avant les mots des diagnostics
+  (« DPE », « amiante ») ; entre un cahier et un procès-verbal, le premier des deux titres donne le type (un
+  procès-verbal seul « annexé au cahier des conditions de vente » reste un procès-verbal).
 - **Cahier des conditions de vente** (`cahier_conditions_vente`, `conditions_vente`) : plus de type de bien ni
   d’occupation tirés des règles par motifs (les clauses types les rendaient contradictoires) ; seule la valeur lue par
   l’IA, citation retrouvée sur la page, est proposée. Les valeurs des règles restent rangées à part
@@ -568,10 +587,11 @@ des faits à juger et par la RPC de publication ; la base fait foi) :
   procès-verbal descriptif, bail ou diagnostic, est refusé : `attachment_kind_excluded`) ; aucune consigne adressée à
   un modèle repérée dans la pièce ou dans la citation (`possible_manipulation`) ;
 - page source **hors d’une annexe procès-verbal ou bail** (revue juridique du 29/11/2026, motif
-  `source_page_in_pv_or_lease`) : bloqué si la page source est à ou après une page d’ouverture
-  (`reading.pv_or_lease_pages`), si la citation porte le vocabulaire d’un bail ou d’un procès-verbal (preneur,
-  bailleur, locataire ou occupant nommé), si la page source est inconnue ou si la détection manque (lecture
-  commencée avant elle) : refus dans le doute. « Bail » et « loué » seuls ne bloquent pas : la clause d’occupation du
+  `source_page_in_pv_or_lease`, `app_private.information_agent_auto_publication_outside_annexes`) : bloqué si la page
+  source est au titre des annexes ou après (`reading.first_annex_page`), à ou après une page de procès-verbal ou de
+  bail (`reading.pv_or_lease_pages`), si un occupant est nommé sur elle (`reading.named_occupant_pages`), si la
+  citation porte le vocabulaire d’un bail ou d’un procès-verbal (preneur, bailleur, locataire ou occupant nommé), si
+  la page source est inconnue ou si une lecture manque (lecture commencée avant ce contrôle) : refus dans le doute. « Bail » et « loué » seuls ne bloquent pas : la clause d’occupation du
   cahier (« loué suivant bail », avant toute annexe) reste publiable ;
 - aucun particulier nommé dans la **citation** (`private_person_named`, moteur TypeScript) : le détecteur ne lit que
   la citation, jamais tout le texte d’un cahier.
@@ -598,8 +618,10 @@ suivants attendent). Fournisseur non configuré (clé absente) : aucun verdict n
 (annotation d’erreur « Arbitre de la publication automatique » du workflow) ; toute autre panne de la passe aussi.
 Une réponse de plus de 12 000 caractères n’est jamais tronquée : verdict « non appelé » (`ARBITER_TEXT_TOO_LONG`),
 relecture humaine. Pour un fait d’une pièce jointe, Haiku reçoit aussi la page source de la pièce (texte conservé de
-son analyse ; au-delà des 240 000 caractères conservés, page relue dans le PDF du bucket privé, taille et empreinte
-vérifiées, comme le fait le worker à la reprise, jamais écrite) et la citation retenue par la lecture de l’IA, expurgées et délimitées (`<untrusted-attachment>`) : une
+son analyse ; au-delà des 240 000 caractères conservés, page relue dans le PDF du bucket privé, comme le fait le worker
+à la reprise, jamais écrite : bucket de la liste fermée, taille bornée avant le téléchargement, taille et empreinte
+vérifiées après, 30 s au plus, OCR seulement si `INFORMATION_AGENT_EVIDENCE_OCR_ENABLED` l’autorise, citation du fait
+retrouvée sur la page relue, sinon `ARBITER_SOURCE_PAGE_MISSING`) et la citation retenue par la lecture de l’IA, expurgées et délimitées (`<untrusted-attachment>`) : une
 page de plus de 12 000 caractères n’est jamais tronquée (`ARBITER_TEXT_TOO_LONG`), une page ou une citation
 introuvable n’est pas jugée (`ARBITER_SOURCE_PAGE_MISSING`), et une consigne adressée à un modèle dans la page ou la
 citation empêche l’appel (`PROMPT_INJECTION_SUSPECTED`). Le prompt `auto_publication_arbiter_v2` juge aussi la mise à
@@ -610,10 +632,11 @@ le passage concerne un particulier nommé (débiteur, occupant, locataire) ou en
 (revue juridique du 29/11/2026). Le verdict d’une occupation est inscrit pour sa valeur
 texte (`value_text`, `p_value_text`), jamais pour un nombre. Un verdict « non appelé » (texte trop long, consigne adressée à un modèle) s’affiche « l’IA n’a pas
 été appelée » (`arbiter_skipped`), distinct de « verdict de l’IA indisponible ». Même client (`create_llm_client`), même modèle (Claude Haiku 5.5), mêmes
-garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 25 s, effort
-bas, un seul essai, prestataire identique à celui nommé dans le pied du message envoyé, texte expurgé et délimité
+garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 120 s, effort
+« xhigh », un seul essai, prestataire identique à celui nommé dans le pied du message envoyé, texte expurgé et délimité
 (`<untrusted-reply>`), aucun appel sur une réponse qui contient une consigne adressée à un modèle. Au plus 20 faits
-par passe, 4 minutes au plus. Il ne tourne qu’en mode « Simulation » ou « Automatique » et si la lecture par l’IA est
+par passe, 4 minutes au plus ; un fait n’est pris que si un appel entier (120 s) tient avant la fin (deux verdicts au
+pire). Il ne tourne qu’en mode « Simulation » ou « Automatique » et si la lecture par l’IA est
 ouverte (`INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED`). Sortie validée strictement (pydantic : `publish` booléen,
 `reason_code` de la liste fermée, `confidence` facultative entre 0 et 1, aucune autre clé ; « publier » seulement avec
 `clear_statement`), puis inscrite par la RPC de service `record_information_agent_auto_publication_arbitration` dans
@@ -857,7 +880,7 @@ Supabase : aucune écriture en base, aucun email) et utilise les mêmes variable
 `information-agent-evidence.yml` (test de concordance ; `REPLICATE_MAX_CALLS_PER_HOUR` y est sans effet,
 faute de base). Le script (`scripts/information_agent_evaluation_trial.py`) passe chaque pièce par le vrai
 worker avec le vrai client Replicate (même prompt, `semantic_evidence_v3`, sortie plafonnée à 1 024 jetons,
-un seul essai, échéance de 25 s) et enregistre pour chaque appel les jetons d’entrée et de sortie facturés,
+un seul essai, échéance de `SEMANTIC_TIMEOUT_SECONDS`, 120 s) et enregistre pour chaque appel les jetons d’entrée et de sortie facturés,
 la durée, l’identifiant et la version de la prédiction, et la sortie brute quand le JSON est invalide.
 
 - **Plafond de dépense** : 5 USD en dur **par lancement** (et sur le fichier, reprises comprises). Avant
@@ -869,7 +892,7 @@ la durée, l’identifiant et la version de la prédiction, et la sortie brute q
   appels au plus, 0,51 USD au plus (`--estimate-only`, sans appel).
 - **Procédure en quatre temps** :
   1. **pilote** (`appels_max` = 5, `budget_usd` = 1) : lire le résumé de l’exécution (`resume` du fichier :
-     jetons facturés face à l’estimation, sortie au-delà de 1 024 jetons, durée face à l’échéance de 25 s).
+     jetons facturés face à l’estimation, sortie au-delà de 1 024 jetons, durée face à l’échéance de 120 s).
      Ne continuer que si le pilote ne montre aucun dépassement ;
   2. **essai complet** : `appels_max` vide, `reprise_run_id` = l’exécution du pilote ;
   3. **deux répétitions** (nouveaux lancements sans reprise) pour mesurer la variance du modèle ;

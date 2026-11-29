@@ -801,7 +801,9 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     complete: true,
     model_pages: [1, 2, 3, 4],
     prompt_injection_seen: false,
+    first_annex_page: null,
     pv_or_lease_pages: [],
+    named_occupant_pages: [],
   };
   const FACTS: unknown[] = [
     { fact_key: "surface_m2", proposed_value: { value: 54, unit: "m2" } },
@@ -837,6 +839,22 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
 
   it("un fait lu par l'IA dans une pièce lue en entier, citation retrouvée, est publiable", () => {
     expect(decideAutoPublication(attached())).toEqual({ outcome: "would_publish", reasons: [] });
+    // Annexes après la page source, occupant nommé sur une autre page : publiable.
+    expect(
+      decideAutoPublication(
+        attached(
+          {},
+          {
+            reading: {
+              ...READING,
+              first_annex_page: 4,
+              pv_or_lease_pages: [4],
+              named_occupant_pages: [2],
+            },
+          },
+        ),
+      ),
+    ).toEqual({ outcome: "would_publish", reasons: [] });
     // Conditions de vente : l'autre type de la liste fermée ; même valeur lue par les règles hors des faits.
     expect(
       decideAutoPublication(
@@ -851,10 +869,11 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     ).toEqual({ outcome: "would_publish", reasons: [] });
   });
 
-  it("cahier de 30 pages : la clause d'occupation (page 8) est publiable, l'annexe procès-verbal (page 22) non", () => {
+  it("cahier de 30 pages : la clause d'occupation (page 8) est publiable, les annexes (page 20) et le procès-verbal (page 22) non", () => {
     const reading = {
       ...READING,
       model_pages: Array.from({ length: 30 }, (_, i) => i + 1),
+      first_annex_page: 20,
       pv_or_lease_pages: [22],
     };
     const occupancy = (sourcePage: number, evidenceExcerpt: string) =>
@@ -883,6 +902,13 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     expect(
       decideAutoPublication({
         ...occupancy(24, "Les lieux sont loués, le bail est produit"),
+        arbitration: verdict,
+      }).reasons,
+    ).toEqual(["source_page_in_pv_or_lease"]);
+    // Après le titre « ANNEXES » (page 20), avant le procès-verbal : bloqué aussi.
+    expect(
+      decideAutoPublication({
+        ...occupancy(21, "Les lieux sont loués"),
         arbitration: verdict,
       }).reasons,
     ).toEqual(["source_page_in_pv_or_lease"]);
@@ -949,10 +975,54 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
       "source_page_in_pv_or_lease",
     ],
     [
+      "page source après le titre « ANNEXE 1 »",
+      attached({}, { reading: { ...READING, first_annex_page: 2 } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "page source qui porte le titre des annexes",
+      attached({}, { reading: { ...READING, first_annex_page: 3 } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "premier titre d'annexes illisible",
+      attached({}, { reading: { ...READING, first_annex_page: "3" } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "occupant nommé sur la page source (texte brut)",
+      attached({}, { reading: { ...READING, named_occupant_pages: [3] } }),
+      "source_page_in_pv_or_lease",
+    ],
+    [
+      "pages des occupants nommés absentes",
+      attached(
+        {},
+        {
+          reading: {
+            complete: true,
+            model_pages: [1, 2, 3, 4],
+            prompt_injection_seen: false,
+            first_annex_page: null,
+            pv_or_lease_pages: [],
+          },
+        },
+      ),
+      "source_page_in_pv_or_lease",
+    ],
+    [
       "détection des annexes absente",
       attached(
         {},
-        { reading: { complete: true, model_pages: [1, 2, 3, 4], prompt_injection_seen: false } },
+        {
+          reading: {
+            complete: true,
+            model_pages: [1, 2, 3, 4],
+            prompt_injection_seen: false,
+            pv_or_lease_pages: [],
+            named_occupant_pages: [],
+          },
+        },
       ),
       "source_page_in_pv_or_lease",
     ],

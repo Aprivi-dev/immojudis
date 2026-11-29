@@ -24,11 +24,13 @@ set local statement_timeout = '60s';
 --       autre est refusé ; motif attachment_kind_excluded) ; aucune consigne adressée à un modèle repérée dans la pièce
 --       (reading.prompt_injection_seen faux) ;
 --     * page source hors d'une annexe procès-verbal ou bail (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de
---       description est annexé au cahier ; revue juridique du 29/11/2026). Le worker note les pages qui ouvrent une
---       telle annexe (reading.pv_or_lease_pages, titre en haut de page) ; une annexe court jusqu'à la fin du
---       document. Une page source à partir d'une page d'ouverture, une citation qui porte le vocabulaire d'un bail
---       ou d'un procès-verbal (preneur, bailleur, locataire ou occupant nommé), une page source inconnue ou une
---       détection absente : motif source_page_in_pv_or_lease. « Bail » et « loué » seuls ne bloquent pas (clause
+--       description est annexé au cahier ; revue juridique du 29/11/2026), trois garde-fous lus par le worker sur le
+--       texte brut de chaque page : page avant le premier titre d'annexes (reading.first_annex_page, nul sans
+--       titre) ; aucune page à ou avant elle qui porte un titre de procès-verbal ou de bail ou le vocabulaire du corps
+--       d'un procès-verbal (reading.pv_or_lease_pages : une telle page est exclue avec toutes les suivantes) ; aucun
+--       occupant nommé sur la page (reading.named_occupant_pages). Une citation qui porte le vocabulaire d'un bail
+--       (preneur, bailleur, locataire ou occupant nommé), une page source inconnue ou une lecture des annexes absente
+--       bloquent aussi : motif source_page_in_pv_or_lease. « Bail » et « loué » seuls ne bloquent pas (clause
 --       d'occupation du cahier) ;
 --     * fait sans motif de relecture de la lecture (metadata.review_reasons vide ; motif statement_review_reason) ;
 --     * aucune valeur contraire lue par les règles et gardée hors des faits (metadata.rule_signals : occupation et type
@@ -97,7 +99,9 @@ set local statement_timeout = '60s';
 -- app_private.information_agent_auto_publication_source_blocks(uuid),
 -- app_private.information_agent_auto_publication_distinct_reasons(text[]),
 -- app_private.information_agent_auto_publication_judged_value(text, jsonb) et
--- app_private.information_agent_auto_publication_closed_lists(). Les publications déjà faites se retirent
+-- app_private.information_agent_auto_publication_closed_lists() et
+-- app_private.information_agent_auto_publication_outside_annexes(jsonb, integer, text). Les publications déjà faites
+-- se retirent
 -- une à une (« Retirer »).
 
 -- 0. Listes fermées --------------------------------------------------------------------------------------------------
@@ -126,6 +130,59 @@ as $$
 $$;
 
 revoke all on function app_private.information_agent_auto_publication_closed_lists()
+  from public, anon, authenticated, service_role;
+
+-- 1 bis. Page source hors des annexes procès-verbal ou bail ----------------------------------------------------------
+-- Vrai seulement si la page source est connue, avant le premier titre d'annexes (first_annex_page, présent, nul ou
+-- plus grand), si aucune page de pv_or_lease_pages n'est à ou avant elle, si elle n'est pas dans named_occupant_pages
+-- et si la citation ne porte pas le vocabulaire d'un bail. Toute lecture absente ou illisible : faux. Même règle que
+-- source_page_in_pv_or_lease (worker Python, information_agent_evidence_annexes.py) et sourcePageInPvOrLease (moteur
+-- TypeScript), mêmes cas de test.
+create or replace function app_private.information_agent_auto_publication_outside_annexes(
+  p_reading jsonb,
+  p_source_page integer,
+  p_quote text
+)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(
+    p_source_page is not null
+    and pg_catalog.jsonb_typeof(p_reading) = 'object'
+    and p_reading ? 'first_annex_page'
+    and case pg_catalog.jsonb_typeof(p_reading -> 'first_annex_page')
+      when 'null' then true
+      when 'number' then (p_reading -> 'first_annex_page')::numeric > p_source_page
+      else false
+    end
+    and pg_catalog.jsonb_typeof(p_reading -> 'pv_or_lease_pages') = 'array'
+    and pg_catalog.jsonb_typeof(p_reading -> 'named_occupant_pages') = 'array'
+    and not exists (
+      select 1
+      from pg_catalog.jsonb_array_elements(
+        case when pg_catalog.jsonb_typeof(p_reading -> 'pv_or_lease_pages') = 'array'
+          then p_reading -> 'pv_or_lease_pages' else '[]'::jsonb end
+      ) annex
+      where case when pg_catalog.jsonb_typeof(annex) = 'number' then (annex)::numeric <= p_source_page else true end
+    )
+    and not exists (
+      select 1
+      from pg_catalog.jsonb_array_elements(
+        case when pg_catalog.jsonb_typeof(p_reading -> 'named_occupant_pages') = 'array'
+          then p_reading -> 'named_occupant_pages' else '[]'::jsonb end
+      ) named
+      where case when pg_catalog.jsonb_typeof(named) = 'number' then (named)::numeric = p_source_page else true end
+    )
+    and coalesce(p_quote, '') !~* '\m(preneur|bailleur)s?\M'
+    and coalesce(p_quote, '')
+      !~ '([Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?(M\.|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+[A-ZÀ-ÖØ-Ý]',
+    false
+  );
+$$;
+
+revoke all on function app_private.information_agent_auto_publication_outside_annexes(jsonb, integer, text)
   from public, anon, authenticated, service_role;
 
 -- 1. Valeur jugée d'un fait -------------------------------------------------------------------------------------------
@@ -266,24 +323,10 @@ begin
         then
           v_reasons := v_reasons || 'attachment_kind_excluded'::text;
         end if;
-        -- Page source hors d'une annexe procès-verbal ou bail : aucune page d'ouverture à ou avant elle (une annexe
-        -- court jusqu'à la fin du document), et une citation sans vocabulaire d'un bail ni occupant nommé. Page source
-        -- inconnue, détection absente ou illisible : refus. Même règle que source_page_in_pv_or_lease (worker) et le
-        -- moteur TypeScript (mêmes cas de test).
-        if v_fact.source_page is null
-          or pg_catalog.jsonb_typeof(v_extraction.metadata #> '{reading,pv_or_lease_pages}') is distinct from 'array'
-          or exists (
-            select 1
-            from pg_catalog.jsonb_array_elements(v_extraction.metadata #> '{reading,pv_or_lease_pages}') annex
-            where case
-              when pg_catalog.jsonb_typeof(annex) = 'number' then (annex)::numeric <= v_fact.source_page
-              else true
-            end
-          )
-          or coalesce(v_fact.evidence_excerpt, '') ~* '\m(preneur|bailleur)s?\M'
-          or coalesce(v_fact.evidence_excerpt, '')
-            ~ '([Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?(M\.|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+[A-ZÀ-ÖØ-Ý]'
-        then
+        -- Page source hors d'une annexe procès-verbal ou bail (fonction 1 bis) ; refus dans le doute.
+        if not app_private.information_agent_auto_publication_outside_annexes(
+          v_extraction.metadata -> 'reading', v_fact.source_page, v_fact.evidence_excerpt
+        ) then
           v_reasons := v_reasons || 'source_page_in_pv_or_lease'::text;
         end if;
         -- Le worker l'écrit à chaque lecture : absent, il ne prouve rien.

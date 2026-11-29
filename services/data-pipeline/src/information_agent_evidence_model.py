@@ -14,12 +14,14 @@ import re
 from collections.abc import Callable
 from dataclasses import replace
 
+from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts
 from src.information_agent_evidence_progress import EvidenceAnalysis, ModelReading
 from src.information_agent_semantic import (
     MAX_SEMANTIC_INPUT_CHARS,
     MAX_SEMANTIC_PAGES,
     MAX_SEMANTIC_WINDOWS,
     MAX_SEMANTIC_WINDOWS_PER_PASS,
+    SemanticFact,
 )
 
 # Passages de la lecture par l'IA d'une pièce : de quoi lire ses MAX_SEMANTIC_WINDOWS fenêtres, MAX_SEMANTIC_WINDOWS_PER_PASS
@@ -148,3 +150,26 @@ def declare_model_reading(
 
 def _number(value: int) -> str:
     return f"{value:,}".replace(",", " ")
+
+
+def merge_semantic_facts(
+    analysis: EvidenceAnalysis,
+    semantic_facts: list[SemanticFact],
+) -> EvidenceAnalysis:
+    """Faits de la lecture par l'IA ajoutés à ceux de l'analyse (dédoublonnés)."""
+    if not semantic_facts:
+        return analysis
+    facts = [
+        EvidenceFact(
+            fact_key=fact.fact_key,
+            value=fact.value,
+            display_value=fact.display_value,
+            evidence_excerpt=fact.evidence_excerpt,
+            confidence=fact.confidence,
+            source_page=fact.source_page,
+            extraction_method=fact.extraction_method,
+            review_reasons=fact.review_reasons,
+        )
+        for fact in semantic_facts
+    ]
+    return replace(analysis, facts=deduplicate_facts([*analysis.facts, *facts]))

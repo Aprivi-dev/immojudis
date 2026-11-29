@@ -7,7 +7,6 @@ enregistrée dans ``extracted_facts`` et sa relecture), les règles par page et 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -85,32 +84,6 @@ class EvidenceFact:
             extraction_method=payload["extraction_method"],
             review_reasons=tuple(reasons),
         )
-
-
-# Annexe procès-verbal ou bail (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de description est annexé au
-# cahier) : elle nomme les occupants, le débiteur ou le preneur. Revue juridique du 29/11/2026 : une valeur dont la page
-# source est dans une telle annexe n'est jamais publiée automatiquement. Une annexe court de sa page d'ouverture
-# (``reading.pv_or_lease_pages``) jusqu'à la fin du document. Sur la page source, la citation ne doit pas porter le
-# vocabulaire d'un bail ou d'un procès-verbal (preneur, bailleur, locataire ou occupant nommé) ; « bail » et « loué »
-# seuls ne bloquent pas : c'est la clause d'occupation du cahier. Mêmes règles que
-# ``app_private.information_agent_auto_publication_source_blocks`` et le moteur TypeScript (mêmes cas de test).
-_LEASE_PARTY_RE = re.compile(r"\b(?:preneur|bailleur)s?\b", re.IGNORECASE)
-_NAMED_OCCUPANT_RE = re.compile(
-    r"(?:[Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?"
-    r"(?:M\.|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+[A-ZÀ-ÖØ-Ý]"
-)
-
-
-def source_page_in_pv_or_lease(reading: object, source_page: object, quote: object) -> bool:
-    """La valeur vient-elle d'une annexe procès-verbal ou bail, ou dans le doute ? Page source inconnue, détection
-    des annexes absente ou illisible : oui (refus par défaut)."""
-    annexes = reading.get("pv_or_lease_pages") if isinstance(reading, Mapping) else None
-    if isinstance(source_page, bool) or not isinstance(source_page, int) or not isinstance(annexes, list):
-        return True
-    if any(isinstance(page, bool) or not isinstance(page, int) or page <= source_page for page in annexes):
-        return True
-    text = quote if isinstance(quote, str) else ""
-    return _LEASE_PARTY_RE.search(text) is not None or _NAMED_OCCUPANT_RE.search(text) is not None
 
 
 def extract_evidence_facts(pages: list[dict[str, object]]) -> list[EvidenceFact]:

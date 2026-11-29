@@ -48,11 +48,13 @@ if TYPE_CHECKING:
 MAX_SEMANTIC_INPUT_CHARS = 12_000
 MAX_SEMANTIC_PAGES = 12
 MAX_SEMANTIC_WINDOWS = 80
-MAX_SEMANTIC_WINDOWS_PER_PASS = 8
+# Fenêtres d'un passage : avec l'effort « xhigh » (120 s par appel au plus), quatre appels tiennent dans le temps de
+# lecture d'un passage (``MODEL_READING_PASS_SECONDS`` du worker, plus la lecture des pages non utilisée).
+MAX_SEMANTIC_WINDOWS_PER_PASS = 4
 MAX_SEMANTIC_FACTS = 12
 MAX_SEMANTIC_EXCERPT_CHARS = 500
 MAX_SEMANTIC_DISPLAY_CHARS = 500
-SEMANTIC_TIMEOUT_SECONDS = 25
+SEMANTIC_TIMEOUT_SECONDS = 120
 SEMANTIC_MAX_OUTPUT_TOKENS = 1_024
 # v3 (10/11/2026) : contrôle de la phrase entière qui contient la citation (conditionnel, approximation,
 # source tierce, fourchette, valeur corrigée, renvoi), citation d'au moins 25 caractères, contrôle du lot,
@@ -64,10 +66,14 @@ MAX_PHOTO_DESCRIPTION_CHARS = 800
 MAX_PHOTO_OBSERVATIONS = 8
 MAX_PHOTO_OBSERVATION_CHARS = 300
 PHOTO_SEMANTIC_MAX_OUTPUT_TOKENS = 768
-# Sous Claude, les deux passes (texte et photo) tiennent dans l'échéance de 25 s : réflexion courte (effort « low »)
-# et 4 000 jetons de sortie, réflexion comprise. Un dépassement finit en relecture humaine, comme avant.
-CLAUDE_AGENT_MAX_TOKENS = 4_000
-PHOTO_SEMANTIC_TIMEOUT_SECONDS = 25
+# Effort de Claude Haiku pour tous les appels de l'agent d'information (lecture des réponses et des fenêtres des
+# pièces, photos, arbitre ; demande du propriétaire du 29/11/2026) : « xhigh », réflexion adaptative, dans
+# ``output_config.effort``. La réflexion compte dans ``max_tokens`` : 32 000 jetons (appel sans flux, accepté par le
+# SDK installé puisque le délai est donné), 120 s par appel. Une réponse coupée (``max_tokens``) n'est jamais lue :
+# la lecture s'arrête, partielle, et le fait reste en relecture humaine.
+INFORMATION_AGENT_EFFORT = "xhigh"
+CLAUDE_AGENT_MAX_TOKENS = 32_000
+PHOTO_SEMANTIC_TIMEOUT_SECONDS = 120
 PHOTO_SEMANTIC_PROCESSOR_VERSION = "photo_semantic_v1"
 UNCERTAIN_EVIDENCE_RE = re.compile(
     r"\b(?:non\s+(?:communiqu(?:e|ée)|pr[eé]cis(?:e|ée)|renseign(?:e|ée)|disponible|"
@@ -1305,10 +1311,9 @@ def run_configured_semantic_analysis(
 
 
 def _bound_claude_for_agent(client: AnthropicTextClient) -> None:
-    """Claude dans l'échéance de 25 s des passes de l'agent : effort « low », 4 000 jetons réflexion comprise."""
-    from src.enrichment.anthropic_reader import LOW_EFFORT
-
-    client.effort = LOW_EFFORT
+    """Claude pour l'agent : effort ``INFORMATION_AGENT_EFFORT``, ``CLAUDE_AGENT_MAX_TOKENS`` réflexion comprise ; le
+    délai de chaque appel est celui de la passe (120 s)."""
+    client.effort = INFORMATION_AGENT_EFFORT
     client.max_tokens = CLAUDE_AGENT_MAX_TOKENS
 
 

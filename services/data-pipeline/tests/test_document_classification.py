@@ -131,3 +131,7 @@ def test_a_pv_or_a_lease_citing_a_diagnostic_keeps_its_type() -> None:
     assert classify_document_type("Rapport DPE.pdf") == "diagnostics_techniques"
     cahier = "Cahier des conditions de vente. Le procès-verbal de description est annexé."
     assert classify_document_type("piece.pdf", cahier) == "cahier_conditions_vente"
+    # Un procès-verbal seul qui se dit « annexé au cahier des conditions de vente » reste un procès-verbal.
+    annexed = "PROCÈS-VERBAL DE DESCRIPTION annexé au cahier des conditions de vente. Les lieux sont occupés."
+    assert classify_document_type("piece.pdf", annexed) == "pv_huissier"
+    assert classify_document_type("cahier-des-conditions-de-vente.pdf", annexed) == "cahier_conditions_vente"

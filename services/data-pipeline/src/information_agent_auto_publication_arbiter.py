@@ -16,7 +16,7 @@ nommé dans le pied du message, consigne adressée à un modèle : un verdict «
 inscrit, jamais « publier », et l'information reste en relecture humaine. Aucun repli inventé.
 
 Même client, même modèle et mêmes garde-fous que la lecture des réponses (``create_llm_client`` : Claude Haiku 5.5
-par défaut, plafond horaire des appels, échéance de 25 s, effort bas). La passe ne tourne qu'en mode « simulation »
+par défaut, plafond horaire des appels, échéance de 120 s, effort « xhigh »). La passe ne tourne qu'en mode « simulation »
 ou « automatique », et seulement si la lecture par l'IA est ouverte (``information_agent_evidence_semantic_enabled``).
 
 Les faits à juger sont choisis EN BASE (RPC ``list_information_agent_facts_to_arbitrate``, aussi lue par le contrôle
@@ -56,11 +56,13 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from src.config import is_true_value, llm_provider, load_settings
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
-from src.information_agent_evidence_facts import source_page_in_pv_or_lease
+from src.information_agent_evidence_annexes import source_page_in_pv_or_lease
 from src.information_agent_evidence_model import stored_page_text
 from src.information_agent_evidence_rows import download_asset, fetch_asset, fetch_footer_ai_provider
 from src.information_agent_semantic import (
     _bound_claude_for_agent,
+    _grounded_span,
+    _model_text_lines,
     contains_prompt_injection,
     redact_text_for_model,
 )
@@ -97,12 +99,13 @@ ARBITER_REASON_CODES = (
 # champs, des nombres.
 ARBITER_FIELDS = AUTO_PUBLICATION_CLOSED_LISTS.fields
 OCCUPANCY_VALUES = AUTO_PUBLICATION_CLOSED_LISTS.occupancy_values
-ARBITER_TIMEOUT_SECONDS = 25
+ARBITER_TIMEOUT_SECONDS = 120
 # Texte de la réponse (objet et corps, après expurgation) que l'arbitre lit EN ENTIER. Au-delà, rien n'est tronqué :
 # aucun appel, verdict « non appelé » (ARBITER_TEXT_TOO_LONG), le fait reste en relecture humaine.
 MAX_ARBITER_TEXT_CHARS = 12_000
 # Faits examinés par passe et temps total de la passe, après le lot des pièces (le workflow dure au plus 25 minutes,
-# le lot 14). La passe s'arrête après ce nombre d'erreurs consécutives du fournisseur (plafond horaire, délai, 429,
+# le lot 12 plus 4 minutes de lecture par l'IA). Un fait n'est pris que si un appel entier (120 s) tient avant la fin :
+# deux verdicts au pire, plus quand les appels sont rapides. La passe s'arrête après ce nombre d'erreurs consécutives du fournisseur (plafond horaire, délai, 429,
 # 5xx) : les faits suivants attendent la passe suivante au lieu d'user leurs essais.
 MAX_ARBITRATIONS_PER_PASS = 20
 ARBITER_PASS_SECONDS = 4 * 60
@@ -349,7 +352,7 @@ def arbitrate(
 
 
 def configured_generate_json() -> tuple[Callable[[str, str], Mapping[str, object]] | None, str]:
-    """Le client du fournisseur configuré, réglé comme la lecture des réponses (un seul essai, effort bas) ; ``None``
+    """Le client du fournisseur configuré, réglé comme la lecture des réponses (un seul essai, effort « xhigh ») ; ``None``
     si le fournisseur n'est pas configuré (clé absente)."""
     from src.enrichment.anthropic_reader import AnthropicTextClient
     from src.enrichment.llm_client import create_llm_client
@@ -453,7 +456,7 @@ def message_fully_read(client: httpx.Client, base_url: str, key: str, message_id
 
 
 def attachment_source(
-    client: httpx.Client, base_url: str, key: str, fact: Mapping[str, Any]
+    client: httpx.Client, base_url: str, key: str, fact: Mapping[str, Any], *, ocr_enabled: bool
 ) -> AttachmentSource | None:
     """Page source d'un fait d'une pièce jointe et citation du fait ; ``None`` si l'une manque (le fait n'est alors pas
     jugé). La page vient du texte conservé de l'analyse, ou, au-delà (240 000 caractères), du PDF du bucket privé, relu
@@ -482,18 +485,21 @@ def attachment_source(
     )
     if not extraction or not candidate:
         return None
-    text = stored_page_text(extraction[0].get("extracted_text"), page) or _reread_source_page(
-        client, base_url, key, str(asset_id), extraction[0], page
-    )
     citation = candidate[0].get("evidence_excerpt")
+    text = stored_page_text(extraction[0].get("extracted_text"), page) or _reread_source_page(
+        client, base_url, key, str(asset_id), extraction[0], page, citation=citation, ocr_enabled=ocr_enabled
+    )
     if not text or not isinstance(citation, str) or not citation.strip():
         return None
     kind = extraction[0].get("document_kind")
     return AttachmentSource(page, text, citation, kind if isinstance(kind, str) else None)
 
 
-# Une page relue par OCR doit tenir dans ce délai ; au-delà, elle manque (ARBITER_SOURCE_PAGE_MISSING).
+# Une page relue (texte natif, ou OCR si la lecture des pièces l'autorise) doit tenir dans ce délai ; au-delà, elle
+# manque (ARBITER_SOURCE_PAGE_MISSING).
 ARBITER_PAGE_REREAD_SECONDS = 30
+# Seul bucket des pièces de l'agent : une pièce rangée ailleurs n'est jamais relue.
+ARBITER_REREAD_BUCKETS = frozenset({"information-agent-evidence"})
 
 
 def _reread_source_page(
@@ -503,10 +509,15 @@ def _reread_source_page(
     asset_id: str,
     extraction: Mapping[str, Any],
     page: int,
+    *,
+    citation: object,
+    ocr_enabled: bool,
 ) -> str | None:
-    """Texte d'une page d'un PDF au-delà du texte conservé, relu dans la pièce (bucket privé, taille et empreinte
-    vérifiées) comme le fait le worker à la reprise ; nul si la page ne peut pas être relue. Le texte n'est jamais
-    écrit : il ne sert qu'à cet appel, avec la même expurgation et les mêmes détecteurs que toute page."""
+    """Texte d'une page d'un PDF au-delà du texte conservé, relu dans la pièce comme le fait le worker à la reprise ;
+    nul si la page ne peut pas être relue ou si la citation du fait n'y est pas. Bucket de la liste fermée, taille
+    bornée avant le téléchargement, taille et empreinte vérifiées après, lecture bornée à
+    ``ARBITER_PAGE_REREAD_SECONDS``, OCR seulement si la lecture des pièces l'autorise. Le texte n'est jamais écrit :
+    il ne sert qu'à cet appel, avec la même expurgation et les mêmes détecteurs que toute page."""
     pages = extraction.get("pages")
     if extraction.get("detected_mime_type") != "application/pdf" or not isinstance(pages, list):
         return None
@@ -514,22 +525,33 @@ def _reread_source_page(
         isinstance(item, Mapping) and item.get("page") == page and int(item.get("chars") or 0) > 0 for item in pages
     ):
         return None
+    if not isinstance(citation, str) or not citation.strip():
+        return None
     # Import tardif : le worker de l'analyse importe ce module.
-    from src.information_agent_evidence import reread_pdf_pages
+    from src.information_agent_evidence import MAX_ATTACHMENT_BYTES, reread_pdf_pages
 
     try:
-        content = download_asset(client, base_url, key, fetch_asset(client, base_url, key, asset_id))
+        asset = fetch_asset(client, base_url, key, asset_id)
+        if asset.get("storage_bucket") not in ARBITER_REREAD_BUCKETS or not (
+            0 < int(asset.get("size_bytes") or 0) <= MAX_ATTACHMENT_BYTES
+        ):
+            return None
         texts = reread_pdf_pages(
-            content,
+            download_asset(client, base_url, key, asset),
             [item for item in pages if isinstance(item, dict)],
             [page],
-            ocr_enabled=True,
+            ocr_enabled=ocr_enabled,
             read_deadline=time.monotonic() + ARBITER_PAGE_REREAD_SECONDS,
+            text_timeout_seconds=ARBITER_PAGE_REREAD_SECONDS,
         )
     except (httpx.HTTPError, RuntimeError, OSError, ValueError):
         LOGGER.warning("information_agent.auto_publication_arbiter: source page not re-read")
         return None
-    return texts.get(page) or None
+    text = texts.get(page)
+    # La page relue doit être celle de la citation (texte tel que le modèle l'a reçu, sans noms).
+    if not text or _grounded_span(_model_text_lines(text), citation) is None:
+        return None
+    return text
 
 
 def auto_publication_mode(client: httpx.Client, base_url: str, key: str) -> str:
@@ -590,6 +612,8 @@ def run_arbitration_pass(
     non configuré : ``ArbiterProviderUnavailable``, sans verdict."""
     if not is_true_value(settings.get("information_agent_evidence_semantic_enabled")):
         return 0
+    # Une page relue dans une pièce ne passe par l'OCR que si la lecture des pièces l'autorise.
+    ocr_enabled = is_true_value(settings.get("information_agent_evidence_ocr_enabled", True))
     if auto_publication_mode(client, base_url, key) not in {"simulation", "auto"}:
         return 0
     facts = facts_to_arbitrate(client, base_url, key, limit=limit)
@@ -605,7 +629,11 @@ def run_arbitration_pass(
     recorded = 0
     provider_errors = 0
     for fact in facts:
-        if time.monotonic() >= stop_at or provider_errors >= MAX_CONSECUTIVE_PROVIDER_ERRORS:
+        # Un fait n'est pris que si un appel entier (120 s) tient encore avant la fin de la passe.
+        if (
+            time.monotonic() + ARBITER_TIMEOUT_SECONDS > stop_at
+            or provider_errors >= MAX_CONSECUTIVE_PROVIDER_ERRORS
+        ):
             break
         fact_id = str(fact["fact_id"])
         # Tout le message doit être lu en entier (un PDF joint peut contredire le corps) : sans appel ni verdict ; le
@@ -632,7 +660,9 @@ def run_arbitration_pass(
         body = message[0].get("body_text")
         reply_text = reply_text_of(subject, body)
         from_attachment = bool(fact.get("evidence_asset_id"))
-        attachment = attachment_source(client, base_url, key, fact) if from_attachment else None
+        attachment = (
+            attachment_source(client, base_url, key, fact, ocr_enabled=ocr_enabled) if from_attachment else None
+        )
         # La réponse n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé.
         if fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"])) != llm_provider():
             verdict = ArbiterVerdict("unavailable", error_code="AI_PROVIDER_MISMATCH")
@@ -901,8 +931,9 @@ def _source_blocks(
                 blocks.add("source_page_in_pv_or_lease")
             if extraction is not None and reading.get("prompt_injection_seen") is not False:
                 blocks.add("possible_manipulation")
+            # Clé présente et non vide (null compris) : même règle que la base et le moteur.
             fact_metadata = fact.get("metadata") if isinstance(fact.get("metadata"), Mapping) else {}
-            if fact_metadata.get("review_reasons") not in (None, []):
+            if "review_reasons" in fact_metadata and fact_metadata["review_reasons"] != []:
                 blocks.add("statement_review_reason")
             facts = extraction.get("extracted_facts") if extraction is not None else None
             signals = extraction.get("rule_signals") if extraction is not None else None
@@ -1051,7 +1082,12 @@ def dry_run_fact(
         return report(ArbiterVerdict("skipped", error_code="VALUE_UNREADABLE"), fact_key, blocks)
     subject = message.get("subject")
     body = message.get("body_text")
-    attachment = attachment_source(client, base_url, key, fact) if fact.get("evidence_asset_id") else None
+    ocr_enabled = is_true_value(load_settings().get("information_agent_evidence_ocr_enabled", True))
+    attachment = (
+        attachment_source(client, base_url, key, fact, ocr_enabled=ocr_enabled)
+        if fact.get("evidence_asset_id")
+        else None
+    )
     if fact.get("evidence_asset_id") and attachment is None:
         return report(ArbiterVerdict("skipped", error_code="ARBITER_SOURCE_PAGE_MISSING"), fact_key, blocks)
     if reply_for_model(subject, body) is None or (attachment is not None and attachment_for_model(attachment) is None):

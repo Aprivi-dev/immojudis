@@ -15,7 +15,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(47);
+select plan(49);
 
 -- Structure et droits -------------------------------------------------------------------------------------------
 select has_column(
@@ -124,7 +124,7 @@ insert into public.information_agent_evidence_assets (
 update public.information_agent_evidence_extractions
 set status = 'completed', attempts = 1, completed_at = now(), document_kind = 'cahier_conditions_vente',
     extracted_facts = '[{"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}}, {"fact_key": "starting_price_eur", "proposed_value": {"value": 95000}}]'::jsonb,
-    metadata = metadata || '{"reading": {"complete": true, "pages_read": 4, "pages_total": 4, "model_pages": [1, 2, 3, 4], "prompt_injection_seen": false, "pv_or_lease_pages": []}}'::jsonb
+    metadata = metadata || '{"reading": {"complete": true, "pages_read": 4, "pages_total": 4, "model_pages": [1, 2, 3, 4], "prompt_injection_seen": false, "first_annex_page": null, "pv_or_lease_pages": [], "named_occupant_pages": []}}'::jsonb
 where asset_id = '92700000-6000-4000-8000-000000000001';
 
 insert into public.information_agent_fact_candidates (
@@ -271,7 +271,28 @@ update public.information_agent_evidence_extractions set metadata = metadata #- 
 where asset_id = '92700000-6000-4000-8000-000000000001';
 insert into source_927 select 'annex detection missing', pg_temp.blocks_927();
 update public.information_agent_evidence_extractions
-set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '[3]')
+set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '[]')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+-- Premier titre d'annexes (« ANNEXE 1 ») à ou avant la page source, absent ou illisible ; occupant nommé sur la page.
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(metadata, '{reading,first_annex_page}', '2')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'source page after the annexes heading', pg_temp.blocks_927();
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(metadata, '{reading,first_annex_page}', '"3"')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'annexes heading unreadable', pg_temp.blocks_927();
+update public.information_agent_evidence_extractions set metadata = metadata #- '{reading,first_annex_page}'
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'annexes heading reading missing', pg_temp.blocks_927();
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(metadata, '{reading,named_occupant_pages}', '[2]')
+where asset_id = '92700000-6000-4000-8000-000000000001';
+insert into source_927 select 'named occupant on the source page', pg_temp.blocks_927();
+-- Annexes après la page source (titre et procès-verbal page 3), occupant nommé sur une autre page : publiable.
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(jsonb_set(jsonb_set(metadata, '{reading,first_annex_page}', '3'),
+  '{reading,pv_or_lease_pages}', '[3]'), '{reading,named_occupant_pages}', '[1]')
 where asset_id = '92700000-6000-4000-8000-000000000001';
 select is(
   pg_temp.blocks_927(),
@@ -298,8 +319,37 @@ update public.information_agent_fact_candidates
 set source_page = 2, evidence_excerpt = 'Le bien vendu est actuellement libre de toute occupation'
 where id = '92700000-5000-4000-8000-000000000001';
 update public.information_agent_evidence_extractions
-set metadata = jsonb_set(metadata, '{reading,pv_or_lease_pages}', '[]')
+set metadata = metadata || '{"reading": {"complete": true, "pages_read": 4, "pages_total": 4, "model_pages": [1, 2, 3, 4], "prompt_injection_seen": false, "first_annex_page": null, "pv_or_lease_pages": [], "named_occupant_pages": []}}'::jsonb
 where asset_id = '92700000-6000-4000-8000-000000000001';
+
+-- Le cahier de 30 pages : clause d'occupation page 8, titre « ANNEXES » page 20, procès-verbal page 22 (un en-tête
+-- long, « P.V. de description », « PR0CES-VERBAL », un bail à usage d'habitation, ou le corps d'un procès-verbal sans
+-- titre donnent la même lecture, worker Python) : seule la page 8 est publiable.
+select is(
+  array[
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": []}', 8,
+      'Le bien est loué suivant bail du 1er mars 2020'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": []}', 21, 'Les lieux sont loués'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": []}', 24, 'Les lieux sont loués'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": null, "pv_or_lease_pages": [5], "named_occupant_pages": []}', 6, 'Les lieux sont loués'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [8]}', 8, 'Le bien est loué'),
+    app_private.information_agent_auto_publication_outside_annexes(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": []}', null, 'Le bien est loué'),
+    app_private.information_agent_auto_publication_outside_annexes(null, 8, 'Le bien est loué')
+  ],
+  array[true, false, false, false, false, false, false],
+  'only the page before the annexes heading and any report or lease page, without a named occupant, is publishable'
+);
+select ok(
+  not has_function_privilege('service_role', 'app_private.information_agent_auto_publication_outside_annexes(jsonb, integer, text)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.information_agent_auto_publication_outside_annexes(jsonb, integer, text)', 'execute'),
+  'the annex check is callable by no API role'
+);
 
 update public.information_agent_fact_candidates set evidence_excerpt = '  '
 where id = '92700000-5000-4000-8000-000000000001';
@@ -355,12 +405,15 @@ select is(
   array[
     'annex detection missing:source_page_in_pv_or_lease',
     'annex pages unreadable:source_page_in_pv_or_lease',
+    'annexes heading reading missing:source_page_in_pv_or_lease',
+    'annexes heading unreadable:source_page_in_pv_or_lease',
     'descriptive report:attachment_kind_excluded',
     'diagnostic report:attachment_kind_excluded',
     'empty quote:semantic_not_confirmed',
     'instructions marker missing:possible_manipulation',
     'instructions to a model:possible_manipulation',
     'lease:attachment_kind_excluded',
+    'named occupant on the source page:source_page_in_pv_or_lease',
     'no document kind:attachment_kind_excluded',
     'not read in full:attachment_unreadable',
     'other value in the attachment:other_value_in_reply',
@@ -371,6 +424,7 @@ select is(
     'quote of a lease party:source_page_in_pv_or_lease',
     'review reason:statement_review_reason',
     'rules only:semantic_not_confirmed',
+    'source page after the annexes heading:source_page_in_pv_or_lease',
     'source page in a report annex:source_page_in_pv_or_lease',
     'unknown source page:attachment_unreadable,source_page_in_pv_or_lease'
   ],

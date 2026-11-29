@@ -28,21 +28,6 @@ _PV_TITLE_PATTERN = (
     r"\bproces verbal (?:de )?(?:description|descriptif|constat)\b|\bpv (?:de )?(?:description|descriptif)\b"
 )
 _LEASE_TITLE_PATTERN = r"\bcontrat de (?:bail|location)\b|\bbail (?:d habitation|commercial|professionnel|rural)\b"
-# Titre qui ouvre une annexe procès-verbal ou bail (procès-verbal de description, descriptif ou de constat, constat
-# d'un commissaire de justice, contrat ou acte de bail, attestation de bail, de loyer ou d'occupation), cherché dans
-# le haut de la page seulement : une clause du cahier qui cite le procès-verbal annexé n'ouvre pas d'annexe.
-_ANNEX_TITLE_RE = re.compile(
-    rf"{_PV_TITLE_PATTERN}|{_LEASE_TITLE_PATTERN}"
-    r"|\bconstat (?:d huissier|de commissaire de justice|d etat des lieux)\b|\bacte de (?:bail|location)\b"
-    r"|\battestation (?:de |d )?(?:bail|loyer|location|occupation|hebergement)\b"
-)
-_ANNEX_TITLE_WINDOW_CHARS = 200
-
-
-def opens_pv_or_lease_annex(page_text: object) -> bool:
-    """La page ouvre-t-elle une annexe procès-verbal ou bail (titre dans ses 200 premiers caractères) ?"""
-    window = _words(normalize_document_classifier_text(page_text))[:_ANNEX_TITLE_WINDOW_CHARS]
-    return _ANNEX_TITLE_RE.search(window) is not None
 
 
 def classify_document_type(label: str | None, url: str | None = None) -> str:
@@ -55,12 +40,13 @@ def classify_document_type(label: str | None, url: str | None = None) -> str:
     label_text = _words(normalize_document_classifier_text(label))
     # Un procès-verbal descriptif ou un bail qui cite un diagnostic (« DPE », « amiante ») reste un procès-verbal ou un
     # bail : leurs titres passent avant les mots des diagnostics. Un cahier des conditions de vente cite souvent le
-    # procès-verbal qui lui est annexé : il garde l'ordre ci-dessous.
-    if not re.search(r"\bcahier\b|\bconditions de (?:la )?vente\b", text):
-        if re.search(_PV_TITLE_PATTERN, text):
-            return "pv_huissier"
-        if re.search(_LEASE_TITLE_PATTERN, text):
-            return "bail"
+    # procès-verbal qui lui est annexé, et un procès-verbal se dit « annexé au cahier des conditions de vente » : le
+    # premier des deux titres (nom du fichier compris) donne le type.
+    cahier = re.search(r"\bcahier\b|\bconditions de (?:la )?vente\b", text)
+    for pattern, kind in ((_PV_TITLE_PATTERN, "pv_huissier"), (_LEASE_TITLE_PATTERN, "bail")):
+        title = re.search(pattern, text)
+        if title and (cahier is None or title.start() < cahier.start()):
+            return kind
     if any(pattern in text for pattern in ("diagnostic", "dpe", "erp", "amiante", "plomb", "termites", "crep")):
         return "diagnostics_techniques"
     if re.search(r"\bdiags?\b", text):

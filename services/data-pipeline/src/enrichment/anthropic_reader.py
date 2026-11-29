@@ -100,8 +100,6 @@ ANSWER_TIME_SECONDS = 90.0
 TOKENS_PER_PAGE = 4_600
 # Ce que l'API ajoute au prompt (consigne du schéma de sortie, gabarit de message).
 REQUEST_OVERHEAD_TOKENS = 2_048
-# Effort des passes facultatives de l'agent d'information (échéance de 25 s) : réflexion courte.
-LOW_EFFORT = "low"
 _DATA_IMAGE_URL = re.compile(r"data:(image/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=\s]+)", re.S)
 
 
@@ -399,7 +397,7 @@ class AnthropicTextClient(_AnthropicCaller):
     (noms des personnes physiques), sans rien de plus : la même entrée que pour Replicate.
     """
 
-    # « medium » ; les passes facultatives de l'agent passent à LOW_EFFORT (src.information_agent_semantic).
+    # « medium » ; les appels de l'agent d'information passent à INFORMATION_AGENT_EFFORT (src.information_agent_semantic).
     effort: str = EFFORT
 
     # Fournisseur noté dans la provenance des faits (``_cache.reader`` des extractions).

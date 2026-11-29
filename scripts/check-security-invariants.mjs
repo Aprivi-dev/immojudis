@@ -2832,8 +2832,10 @@ function functionSignature(schema, name, argumentText) {
 //    exige vides, et leur dernière définition garde, pour une pièce jointe, la lecture complète par l'IA
 //    (`reading.complete`, page source dans `reading.model_pages`), un fait de l'IA (`semantic…`) avec citation,
 //    un type de pièce de la liste fermée (cahier, conditions de vente : nul ou autre refusé, motif
-//    attachment_kind_excluded), une page source hors d'une annexe procès-verbal ou bail (`reading.pv_or_lease_pages`,
-//    refus si la détection manque ou si la page source est inconnue, motif source_page_in_pv_or_lease),
+//    attachment_kind_excluded), une page source hors d'une annexe procès-verbal ou bail
+//    (`app_private.information_agent_auto_publication_outside_annexes` : avant le premier titre d'annexes, aucune page
+//    de procès-verbal ou de bail à ou avant elle, aucun occupant nommé sur elle, refus si une lecture manque ou si la
+//    page source est inconnue ; motif source_page_in_pv_or_lease, fonction donnée à aucun rôle de l'API),
 //    l'absence de consigne adressée à un modèle, l'absence de motif de relecture du fait (`metadata.review_reasons`),
 //    le refus de la lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la
 //    pièce (valeurs des règles gardées hors des faits comprises) ; elle n'est donnée à aucun rôle de l'API, pas plus
@@ -3433,7 +3435,7 @@ function functionSignature(schema, name, argumentText) {
       /'\{reading,model_pages\}'[\s\S]*@>\s*pg_catalog\.jsonb_build_array\s*\(\s*v_fact\.source_page\s*\)/i,
       /not\s+like\s+'semantic%'/i,
       /v_extraction\.document_kind\s+is\s+null\s+or\s+not\s+\(\s*app_private\.information_agent_auto_publication_closed_lists\s*\(\s*\)\s*->\s*'document_kinds'\s*\)\s*\?\s*v_extraction\.document_kind\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'attachment_kind_excluded'/i,
-      /if\s+v_fact\.source_page\s+is\s+null\s+or\s+pg_catalog\.jsonb_typeof\s*\(\s*v_extraction\.metadata\s*#>\s*'\{reading,pv_or_lease_pages\}'\s*\)\s+is\s+distinct\s+from\s+'array'\s+or\s+exists\s*\([\s\S]*?\(\s*annex\s*\)::numeric\s*<=\s*v_fact\.source_page\s+else\s+true\s+end\s*\)[\s\S]*?(?:preneur\|bailleur)[\s\S]*?then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'source_page_in_pv_or_lease'/i,
+      /if\s+not\s+app_private\.information_agent_auto_publication_outside_annexes\s*\(\s*v_extraction\.metadata\s*->\s*'reading'\s*,\s*v_fact\.source_page\s*,\s*v_fact\.evidence_excerpt\s*\)\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'source_page_in_pv_or_lease'/i,
       /'\{reading,prompt_injection_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb/i,
       /coalesce\s*\(\s*v_fact\.metadata\s*->\s*'review_reasons'\s*,\s*'\[\]'::jsonb\s*\)\s*<>\s*'\[\]'::jsonb\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'statement_review_reason'/i,
       /jsonb_array_elements\s*\(\s*v_extraction\.extracted_facts\s*\|\|\s*coalesce\s*\(\s*v_extraction\.metadata\s*->\s*'rule_signals'/i,
@@ -3442,6 +3444,9 @@ function functionSignature(schema, name, argumentText) {
       "app_private.information_agent_auto_publication_closed_lists",
     );
     const judged = lastDefinition("app_private.information_agent_auto_publication_judged_value");
+    const annexes = lastDefinition(
+      "app_private.information_agent_auto_publication_outside_annexes",
+    );
     const revokedFromApi = (signature) =>
       new RegExp(
         `revoke\\s+all\\s+on\\s+function\\s+${signature}\\s+from\\s+public\\s*,\\s*anon\\s*,\\s*authenticated\\s*,\\s*service_role\\s*;`,
@@ -3464,10 +3469,23 @@ function functionSignature(schema, name, argumentText) {
       !revokedFromApi(
         "app_private\\.information_agent_auto_publication_judged_value\\s*\\(\\s*text\\s*,\\s*jsonb\\s*\\)",
       ) ||
-      grantedTo("app_private\\.information_agent_auto_publication_judged_value")
+      grantedTo("app_private\\.information_agent_auto_publication_judged_value") ||
+      !annexes ||
+      /security\s+definer/i.test(annexes.head) ||
+      [
+        /p_reading\s*\?\s*'first_annex_page'/i,
+        /when\s+'number'\s+then\s+\(\s*p_reading\s*->\s*'first_annex_page'\s*\)::numeric\s*>\s*p_source_page/i,
+        /then\s+\(\s*annex\s*\)::numeric\s*<=\s*p_source_page\s+else\s+true\s+end/i,
+        /then\s+\(\s*named\s*\)::numeric\s*=\s*p_source_page\s+else\s+true\s+end/i,
+        /preneur\|bailleur/i,
+      ].some((pattern) => !pattern.test(annexes.body)) ||
+      !revokedFromApi(
+        "app_private\\.information_agent_auto_publication_outside_annexes\\s*\\(\\s*jsonb\\s*,\\s*integer\\s*,\\s*text\\s*\\)",
+      ) ||
+      grantedTo("app_private\\.information_agent_auto_publication_outside_annexes")
     ) {
       failures.push(
-        `${closedLists?.migration ?? judged?.migration ?? "migrations"}: the closed lists (publishable kinds of document: cahier_conditions_vente and conditions_vente only) and the judged value of a fact must be revoked from every API role`,
+        `${closedLists?.migration ?? judged?.migration ?? "migrations"}: the closed lists (publishable kinds of document: cahier_conditions_vente and conditions_vente only), the judged value of a fact and the annex check (first annex heading, report or lease pages, named occupants) must be kept and revoked from every API role`,
       );
     }
     if (

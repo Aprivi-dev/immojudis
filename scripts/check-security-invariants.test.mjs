@@ -1149,17 +1149,17 @@ $$;`;
     );
     const cases = [
       [
-        "une page source dans l'annexe procès-verbal ou bail admise",
-        source.replace("then (annex)::numeric <= v_fact.source_page", "then false"),
+        "une source qui ne lit plus les annexes",
+        source.replace("'source_page_in_pv_or_lease'::text", "'other'::text"),
         "must keep the conditions of a fact of an attachment",
       ],
       [
-        "une détection des annexes absente admise",
-        source.replace(
-          "or pg_catalog.jsonb_typeof(v_extraction.metadata #> '{reading,pv_or_lease_pages}') is distinct from 'array'",
-          "",
-        ),
-        "must keep the conditions of a fact of an attachment",
+        "une page après le premier titre d'annexes admise",
+        definitionOf(
+          attachments,
+          "app_private.information_agent_auto_publication_outside_annexes",
+        ).replace("then (p_reading -> 'first_annex_page')::numeric > p_source_page", "then true"),
+        "the annex check",
       ],
       [
         "sans motif de relecture du fait",

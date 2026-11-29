@@ -18,6 +18,7 @@ import pymupdf as fitz
 from src.config import is_true_value, llm_provider, load_settings
 from src.image_dimensions import _isobmff_dimensions, _jpeg_dimensions, _webp_dimensions
 from src.information_agent_auto_publication_arbiter import run_arbitration_pass
+from src.information_agent_evidence_annexes import annex_reading, page_indicators
 from src.information_agent_evidence_child import (
     child_popen_kwargs,
     kill_and_collect,
@@ -25,13 +26,13 @@ from src.information_agent_evidence_child import (
     terminate_process_group,
 )
 from src.information_agent_evidence_facts import (
-    EvidenceFact,
     deduplicate_facts,
     extract_evidence_facts,
 )
 from src.information_agent_evidence_model import (
     MAX_MODEL_READING_PASSES,
     declare_model_reading,
+    merge_semantic_facts,
     select_model_pages,
     text_pages,
 )
@@ -68,14 +69,13 @@ from src.information_agent_semantic import (
     MAX_VISION_IMAGE_BYTES,
     PhotoSemanticAnalysis,
     SemanticAnalysis,
-    SemanticFact,
     pages_contain_prompt_injection,
     prompt_injection_skip,
     run_configured_photo_analysis,
     run_configured_semantic_analysis,
 )
 from src.normalize import clean_text
-from src.pdf_document_types import classify_document_type, opens_pv_or_lease_annex
+from src.pdf_document_types import classify_document_type
 from src.pdf_ocr_child_output import parse_ocr_child_output
 from src.storage.postgrest_helpers import rest_headers
 
@@ -113,10 +113,10 @@ PDF_READ_PASS_SECONDS = 240
 # compressé) coûte plusieurs secondes par page. La lecture reprend à la première page non atteinte au passage suivant ;
 # au dernier passage, les pages non atteintes sont « text_timeout », non lues.
 PDF_TEXT_READ_SECONDS = 120
-# Un lot ne prend une pièce que si un passage entier tient avant cette durée (14 min, plus la fin du dernier passage :
+# Un lot ne prend une pièce que si un passage entier tient avant cette durée (12 min, plus la fin du dernier passage :
 # IA, écritures ; l'installation du workflow prend quelques minutes sur les 25). Les pièces non prises restent en
 # file sans perdre d'essai.
-EVIDENCE_BATCH_SECONDS = 14 * 60
+EVIDENCE_BATCH_SECONDS = 12 * 60
 # À partir de ce passage, chaque passage est un dernier passage (``_is_last_pass``) : 10 passages couvrent 300 pages
 # jusqu'à 7 s d'OCR par page. Une pièce dont une page a été lue s'arrête là en partielle déclarée ; une pièce dont rien
 # n'a jamais été lu passe en échec et réessaie, jusqu'à 12 passages (les 2 essais restants de ``MAX_ATTEMPTS``). Le
@@ -145,8 +145,10 @@ MAX_NATIVE_PAGE_TEXT_CHARS = 4 * MAX_PAGE_TEXT_CHARS
 READING_IN_PROGRESS = "reading"
 # Lecture par l'IA d'un passage (fenêtres de ``information_agent_semantic``) : une fenêtre ne part que si son délai
 # entier tient avant la fin de la lecture du passage (``read_deadline``) plus ce temps ; la suite est lue au passage
-# suivant. Le dernier passage d'un lot finit ainsi au plus 14 + 2 minutes après le début du lot, avant l'arbitre.
-MODEL_READING_PASS_SECONDS = 120
+# suivant. Le dernier passage d'un lot finit ainsi au plus 12 + 4 minutes après le début du lot, avant l'arbitre (4 min) :
+# 20 minutes au plus sur les 25 du workflow. Deux appels « xhigh » de 120 s y tiennent au pire, quatre quand les pages
+# sont lues vite (texte natif).
+MODEL_READING_PASS_SECONDS = 240
 # Cahier des conditions de vente : ses clauses types (« libre de toute occupation », « l'immeuble », « le local »)
 # font produire aux règles par motifs des types de bien et des occupations contradictoires. Pour ces deux clés, seule
 # la valeur lue par l'IA, citation retrouvée sur la page, est proposée (décision du propriétaire du 29/11/2026).
@@ -440,7 +442,8 @@ def _is_last_pass(passes: int, *, final_attempt: bool) -> bool:
 def _page_reading(
     page_number: int, text: str, method: str, confidence: float, *, clipped: bool = False
 ) -> dict[str, object]:
-    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée."""
+    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée, et ses
+    indicateurs d'annexe, lus sur le texte brut (``page_indicators``)."""
     cleaned = clean_text(text) or ""
     kept = cleaned[:MAX_PAGE_TEXT_CHARS]
     page: dict[str, object] = {
@@ -449,6 +452,7 @@ def _page_reading(
         "chars": len(kept),
         "method": method,
         "confidence": confidence if kept else 0.0,
+        **page_indicators(text),
     }
     if clipped or len(kept) < len(cleaned):
         page["text_truncated"] = True
@@ -537,6 +541,7 @@ def _analyze_text(content: bytes, *, filename: str, detected_mime_type: str, ema
         "chars": len(cleaned),
         "method": "plain_text",
         "confidence": 0.98,
+        **page_indicators(decoded[:MAX_EXTRACTED_TEXT_CHARS]),
     }
     if len(decoded) > MAX_EXTRACTED_TEXT_CHARS:
         page["text_truncated"] = True
@@ -818,12 +823,6 @@ def _completed_analysis(
     prompt_injection = (previous is not None and previous.prompt_injection) or pages_contain_prompt_injection(
         text_pages(read_text)
     )
-    # Pages qui ouvrent une annexe procès-verbal ou bail (``source_page_in_pv_or_lease``) ; nulles si les pages des
-    # passages précédents n'ont pas été examinées (lecture commencée avant ce contrôle).
-    annexes = previous.pv_or_lease_pages if previous is not None else ()
-    if annexes is not None:
-        opened = (int(str(page["page"])) for page in pages if opens_pv_or_lease_annex(page.get("text")))
-        annexes = tuple(sorted({*annexes, *opened}))
     if prompt_injection:
         next_page = None  # aucun fait ne sera proposé : la suite du document ne sera pas lue
     label = "Corps du message" if email_body else _document_kind_label(kind)
@@ -849,7 +848,8 @@ def _completed_analysis(
         "passes": passes,
         "next_page": next_page,
         "prompt_injection_seen": prompt_injection,
-        **({"pv_or_lease_pages": list(annexes)} if annexes is not None else {}),
+        # Annexes procès-verbal ou bail, tirées des indicateurs de chaque page (``information_agent_evidence_annexes``).
+        **annex_reading(examined),
     }
     if next_page is not None:
         status = READING_IN_PROGRESS
@@ -905,7 +905,13 @@ def _pages_label(pages: list[object]) -> str:
 
 
 def reread_pdf_pages(
-    content: bytes, pages: list[dict[str, object]], numbers: list[int], *, ocr_enabled: bool, read_deadline: float
+    content: bytes,
+    pages: list[dict[str, object]],
+    numbers: list[int],
+    *,
+    ocr_enabled: bool,
+    read_deadline: float,
+    text_timeout_seconds: float = PDF_TEXT_READ_SECONDS,
 ) -> dict[int, str]:
     """Texte de pages d'un PDF relu dans la pièce (bucket privé), comme à la première lecture (``pages`` : les pages
     examinées de l'analyse, pour la méthode de chacune) : texte natif, ou OCR pour une page lue par OCR, si son délai
@@ -918,7 +924,7 @@ def reread_pdf_pages(
         source_path = Path(temp_dir) / "evidence.pdf"
         source_path.write_bytes(content)
         native, _timed_out, _failed = _read_pdf_native_text(
-            source_path, min(numbers), max(numbers), timeout_seconds=PDF_TEXT_READ_SECONDS
+            source_path, min(numbers), max(numbers), timeout_seconds=text_timeout_seconds
         )
         with fitz.open(source_path) as document:
             for number in numbers:
@@ -934,28 +940,6 @@ def reread_pdf_pages(
                     break
                 texts[number] = str(_page_reading(number, raw, method, 0.0)["text"])
     return texts
-
-
-def _merge_semantic_facts(
-    analysis: EvidenceAnalysis,
-    semantic_facts: list[SemanticFact],
-) -> EvidenceAnalysis:
-    if not semantic_facts:
-        return analysis
-    facts = [
-        EvidenceFact(
-            fact_key=fact.fact_key,
-            value=fact.value,
-            display_value=fact.display_value,
-            evidence_excerpt=fact.evidence_excerpt,
-            confidence=fact.confidence,
-            source_page=fact.source_page,
-            extraction_method=fact.extraction_method,
-            review_reasons=fact.review_reasons,
-        )
-        for fact in semantic_facts
-    ]
-    return replace(analysis, facts=deduplicate_facts([*analysis.facts, *facts]))
 
 
 def _append_photo_summary(
@@ -1256,7 +1240,7 @@ def _process_job(
             analysis = _withhold_facts_for_prompt_injection(
                 replace(analysis, reading={**(analysis.reading or {}), "prompt_injection_seen": True})
             )
-        analysis = _merge_semantic_facts(analysis, semantic_analysis.facts)
+        analysis = merge_semantic_facts(analysis, semantic_analysis.facts)
         next_page, next_part, truncated = (
             semantic_analysis.next_page,
             semantic_analysis.next_part,

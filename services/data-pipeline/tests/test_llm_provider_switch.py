@@ -269,9 +269,11 @@ def test_agent_evidence_sends_claude_the_filtered_reply(monkeypatch: pytest.Monk
     sent = messages.sent_text()
     for personal in ("Pierre Martin", "Jean Dupont", "DUPONT", "06 12 34 56 78", "jean.dupont@cabinet-dupont.fr"):
         assert personal not in sent, personal
-    # Within the 25 s deadline of the agent: short thinking, 4 000 tokens thinking included (not Replicate's 1 024).
-    assert messages.created[0]["max_tokens"] == 4_000
-    assert messages.created[0]["output_config"] == {"effort": "low"}
+    # Every call of the agent: effort « xhigh », adaptive thinking, 32 000 tokens thinking included (not Replicate's 1 024).
+    assert messages.created[0]["max_tokens"] == 32_000
+    assert messages.created[0]["output_config"] == {"effort": "xhigh"}
+    assert messages.created[0]["thinking"] == {"type": "adaptive"}
+    assert "temperature" not in messages.created[0] and "effort" not in messages.created[0]
 
 
 ANTHROPIC_FOOTER = [{"metadata": {"ai_provider_id": "anthropic"}}]
@@ -381,10 +383,10 @@ def test_only_a_photo_reaches_claude_as_it_is(monkeypatch: pytest.MonkeyPatch, n
     # The photo goes inside the request (base64, re-encoded without EXIF), never as an uploaded file.
     assert len(images) == 1 and images[0]["source"]["type"] == "base64"
     assert images[0]["source"]["media_type"] == "image/jpeg"
-    # Both passes of the agent (text, photo) stay within their 25 s deadline: low effort, 4 000 tokens.
-    assert [(request["max_tokens"], request["output_config"]) for request in messages.created] == [
-        (4_000, {"effort": "low"})
-    ] * len(messages.created)
+    # Both passes of the agent (text, photo): effort « xhigh », adaptive thinking, 32 000 tokens.
+    assert [
+        (request["max_tokens"], request["output_config"], request["thinking"]) for request in messages.created
+    ] == [(32_000, {"effort": "xhigh"}, {"type": "adaptive"})] * len(messages.created)
 
 
 # --- Prestataire nommé dans le pied = prestataire qui lit la réponse --------------------------------------------------
@@ -507,3 +509,94 @@ def test_manual_publication_check_runs_without_the_key() -> None:
     step = next(step for step in steps if step.startswith("Run manually requested pipeline"))
     check = step[step.index('if [ "$REQUESTED_PUBLICATION_CHECK" = "true" ]; then') :]
     assert check.index("unset ANTHROPIC_API_KEY") < check.index("python -m src.verify_publication")
+
+
+# --- Effort « xhigh » de tous les appels de l'agent d'information (demande du propriétaire du 29/11/2026) ----------
+
+
+class _CutMessages(FakeMessages):
+    """Réponse coupée par ``max_tokens`` (la réflexion a tout pris)."""
+
+    def create(self, **kwargs: Any) -> Any:
+        super().create(**kwargs)
+        return SimpleNamespace(
+            id="msg_cut",
+            stop_reason="max_tokens",
+            content=[SimpleNamespace(type="text", text='{"facts": [')],
+            usage=SimpleNamespace(input_tokens=500, output_tokens=32_000),
+        )
+
+
+def test_every_call_of_the_information_agent_sends_xhigh_adaptive_thinking_and_32000_tokens(
+    monkeypatch: pytest.MonkeyPatch, no_ledger: None
+) -> None:
+    from src.information_agent_auto_publication_arbiter import configured_generate_json
+    from src.information_agent_semantic import CLAUDE_AGENT_MAX_TOKENS, INFORMATION_AGENT_EFFORT
+
+    assert (INFORMATION_AGENT_EFFORT, CLAUDE_AGENT_MAX_TOKENS) == ("xhigh", 32_000)
+    messages = FakeMessages('{"facts": []}')
+    _claude_sdk(monkeypatch, messages)
+    run_configured_semantic_analysis(
+        [{"page": 1, "text": "Surface habitable : 54 m2."}], {"information_agent_evidence_semantic_enabled": True}
+    )
+    messages.text = '{"publish": false, "reason_code": "unclear_or_ambiguous"}'
+    generate_json, model = configured_generate_json()
+    assert generate_json is not None and model == "claude-haiku-5-5"
+    generate_json("système", "réponse")
+    assert len(messages.created) == 2  # lecture d'une fenêtre, verdict de l'arbitre
+    for request in messages.created:
+        assert request["output_config"]["effort"] == "xhigh"
+        assert request["thinking"] == {"type": "adaptive"}
+        assert request["max_tokens"] == 32_000
+        assert "temperature" not in request and "effort" not in request
+
+
+def test_a_window_cut_by_max_tokens_is_a_partial_reading_never_a_valid_one(
+    monkeypatch: pytest.MonkeyPatch, no_ledger: None
+) -> None:
+    _claude_sdk(monkeypatch, _CutMessages())
+    result = run_configured_semantic_analysis(
+        [{"page": 1, "text": "Surface habitable : 54 m2."}], {"information_agent_evidence_semantic_enabled": True}
+    )
+    assert result.status != "completed" and result.facts == [] and result.input_pages == ()
+
+
+def test_the_installed_sdk_accepts_32000_tokens_without_streaming_when_the_timeout_is_given() -> None:
+    # Le SDK refuse un appel sans flux de plus de 10 minutes estimées seulement quand aucun délai n'est donné ; le
+    # client de l'agent donne toujours le sien (120 s au plus).
+    import anthropic
+    import httpx2
+
+    seen: list[dict[str, Any]] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-5-5",
+                "content": [{"type": "text", "text": "{}"}],
+                "stop_reason": "end_turn",
+                "stop_sequence": None,
+                "usage": {"input_tokens": 10, "output_tokens": 5},
+            },
+        )
+
+    client = anthropic.Anthropic(
+        api_key="test-key-never-shown",
+        max_retries=0,
+        timeout=120.0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    )
+    client.messages.create(
+        model="claude-haiku-5-5",
+        max_tokens=32_000,
+        messages=[{"role": "user", "content": "x"}],
+        thinking={"type": "adaptive"},
+        output_config={"effort": "xhigh"},
+        timeout=120.0,
+    )
+    assert seen[0]["max_tokens"] == 32_000 and seen[0]["output_config"] == {"effort": "xhigh"}

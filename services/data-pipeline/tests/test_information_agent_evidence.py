@@ -21,12 +21,12 @@ import src.information_agent_evidence_rows as evidence_rows
 import src.information_agent_semantic as semantic
 from src.config import load_settings
 from src.information_agent_evidence import (
-    EvidenceFact,
     analyze_evidence_bytes,
     detect_mime_type,
     extract_evidence_facts,
 )
-from src.information_agent_evidence_facts import deduplicate_facts, source_page_in_pv_or_lease
+from src.information_agent_evidence_annexes import annex_reading, page_indicators, source_page_in_pv_or_lease
+from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts
 from src.information_agent_fact_candidates import (
     candidate_facts_for_insertion,
     conflicts_with_sale,
@@ -1456,7 +1456,9 @@ def test_a_text_pdf_of_150_pages_is_read_entirely() -> None:
         "passes": 1,
         "next_page": None,
         "prompt_injection_seen": False,
+        "first_annex_page": None,
         "pv_or_lease_pages": [],
+        "named_occupant_pages": [],
     }
     surface = next(fact for fact in analysis.facts if fact.fact_key == "surface_m2")
     assert (surface.value, surface.source_page) == (87, 150)  # la dernière page est lue
@@ -2141,7 +2143,7 @@ def _passes_until_finished(queue: _ExtractionQueue, monkeypatch, *, limit: int =
 
 
 def test_the_model_reading_of_a_long_document_is_declared_limited_to_its_first_pages(monkeypatch) -> None:
-    # Plus de fenêtres que la borne d'une pièce, tous passages confondus : l'IA lit les premières pages, 8 fenêtres par
+    # Plus de fenêtres que la borne d'une pièce, tous passages confondus : l'IA lit les premières pages, 4 fenêtres par
     # passage, puis la lecture est déclarée partielle. La borne réelle (80 fenêtres : 300 pages d'environ 3 000
     # caractères) est baissée à 10 ici, pour un document de 150 pages courtes (13 fenêtres).
     assert semantic.MAX_SEMANTIC_WINDOWS == evidence.MAX_SEMANTIC_WINDOWS == 80
@@ -2150,7 +2152,7 @@ def test_the_model_reading_of_a_long_document_is_declared_limited_to_its_first_p
     model = _WindowClient()
     queue = _semantic_queue(monkeypatch, [_long_pdf(150)], model)
 
-    assert _passes_until_finished(queue, monkeypatch) == ["queued", "completed"]
+    assert _passes_until_finished(queue, monkeypatch) == ["queued", "queued", "completed"]
 
     row = queue.row()
     reading = row["metadata"]["reading"]
@@ -2165,9 +2167,9 @@ def test_the_model_reading_of_a_long_document_is_declared_limited_to_its_first_p
     assert max(page for prompt in model.prompts for page in _prompt_pages(prompt)) == 120
 
 
-def test_a_cahier_of_169_short_pages_is_read_by_the_model_in_two_passes_then_complete(monkeypatch) -> None:
-    # Le cas réel : 169 pages courtes, 15 fenêtres de 12 pages. Au plus 8 fenêtres par passage : la suite au passage
-    # suivant (sans relire le PDF), jamais déclarée lue avant ; puis la lecture est complète.
+def test_a_cahier_of_169_short_pages_is_read_by_the_model_in_four_passes_then_complete(monkeypatch) -> None:
+    # Le cas réel : 169 pages courtes, 15 fenêtres de 12 pages. Au plus 4 fenêtres par passage (effort « xhigh ») : la
+    # suite aux passages suivants (sans relire le PDF), jamais déclarée lue avant ; puis la lecture est complète.
     model = _WindowClient()
     queue = _semantic_queue(monkeypatch, [_long_pdf(169)], model)
 
@@ -2175,14 +2177,14 @@ def test_a_cahier_of_169_short_pages_is_read_by_the_model_in_two_passes_then_com
     row = queue.row()
     reading = row["metadata"]["reading"]
     assert (row["status"], row["attempts"]) == ("queued", 0)
-    assert reading["model_pages"] == list(range(1, 97)) and reading["model_next_page"] == 97
-    assert reading["model_windows"] == semantic.MAX_SEMANTIC_WINDOWS_PER_PASS == 8
+    assert reading["model_pages"] == list(range(1, 49)) and reading["model_next_page"] == 49
+    assert reading["model_windows"] == semantic.MAX_SEMANTIC_WINDOWS_PER_PASS == 4
     assert queue.candidate_posts == [] and queue.case_reviews == 0
 
     monkeypatch.setattr(evidence, "analyze_evidence_bytes", lambda *args, **kwargs: pytest.fail("PDF read again"))
-    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+    assert _passes_until_finished(queue, monkeypatch) == ["queued", "queued", "completed"]
     reading = row["metadata"]["reading"]
-    assert row["status"] == "completed" and reading["model_passes"] == 2
+    assert row["status"] == "completed" and reading["model_passes"] == 4
     assert len(model.prompts) == 15
     assert reading["model_pages"] == list(range(1, 170)) and reading["model_windows"] == 15
     assert reading["complete"] is True and reading["model_next_page"] is None
@@ -2195,14 +2197,14 @@ REAL_PAGE = FILLER * 41
 
 
 def test_a_document_beyond_300_pages_stays_partial(monkeypatch) -> None:
-    # 320 vraies pages : les 300 premières sont lues (règles, puis l'IA en 75 fenêtres, 8 par passage, le texte au-delà
+    # 320 vraies pages : les 300 premières sont lues (règles, puis l'IA en 75 fenêtres, 4 par passage, le texte au-delà
     # des 240 000 caractères conservés relu dans la pièce) ; les 20 dernières ne le sont pas, la pièce n'est jamais
     # déclarée lue en entier.
     model = _WindowClient()
     queue = _semantic_queue(monkeypatch, [_long_pdf(320, filler=REAL_PAGE)], model)
 
-    statuses = _passes_until_finished(queue, monkeypatch, limit=12)
-    assert statuses == ["queued"] * 9 + ["completed"]
+    statuses = _passes_until_finished(queue, monkeypatch, limit=25)
+    assert statuses == ["queued"] * 18 + ["completed"]
 
     row = queue.row()
     reading = row["metadata"]["reading"]
@@ -2213,27 +2215,27 @@ def test_a_document_beyond_300_pages_stays_partial(monkeypatch) -> None:
     assert row["summary"].startswith("Lecture partielle : 300 page(s) lue(s) sur 320")
 
 
-def test_a_cahier_of_169_real_pages_is_read_by_the_model_in_six_passes_then_complete(monkeypatch) -> None:
-    # 169 pages d'environ 3 000 caractères (500 000 caractères, plus que les 240 000 conservés) : 43 fenêtres, 8 par
-    # passage, soit 6 passages ; à chaque reprise, le texte au-delà du texte conservé est relu dans la pièce, jamais
+def test_a_cahier_of_169_real_pages_is_read_by_the_model_in_eleven_passes_then_complete(monkeypatch) -> None:
+    # 169 pages d'environ 3 000 caractères (500 000 caractères, plus que les 240 000 conservés) : 43 fenêtres, 4 par
+    # passage (effort « xhigh »), soit 11 passages ; à chaque reprise, le texte au-delà du texte conservé est relu dans la pièce, jamais
     # stocké. Chaque page est lue une fois par l'IA, puis la lecture est complète.
     model = _WindowClient()
     queue = _semantic_queue(monkeypatch, [_long_pdf(169, filler=REAL_PAGE)], model)
 
-    assert _passes_until_finished(queue, monkeypatch) == ["queued"] * 5 + ["completed"]
+    assert _passes_until_finished(queue, monkeypatch, limit=12) == ["queued"] * 10 + ["completed"]
 
     row = queue.row()
     reading = row["metadata"]["reading"]
     pages_sent = [page for prompt in model.prompts for page in _prompt_pages(prompt)]
     assert pages_sent == list(range(1, 170)) and len(model.prompts) == 43
-    assert reading["model_pages"] == list(range(1, 170)) and reading["model_passes"] == 6
+    assert reading["model_pages"] == list(range(1, 170)) and reading["model_passes"] == 11
     assert reading["stored_text_truncated"] is True and len(row["extracted_text"]) <= evidence.MAX_EXTRACTED_TEXT_CHARS
     assert reading["complete"] is True and "Lecture par l’IA" not in row["summary"]
     assert "la lecture par l’IA relit la suite dans la pièce" in row["summary"]
 
 
-def test_a_page_longer_than_8_windows_moves_forward_from_one_pass_to_the_next(monkeypatch) -> None:
-    # Un texte d'une seule page de 120 000 caractères : 10 parties, 8 au premier passage, puis la reprise à la partie 8
+def test_a_page_longer_than_the_windows_of_a_pass_moves_forward_from_one_pass_to_the_next(monkeypatch) -> None:
+    # Un texte d'une seule page de 120 000 caractères : 10 parties, 4 par passage, la reprise à la partie 4 puis 8
     # (jamais à la page entière) ; aucune partie relue.
     model = _WindowClient()
     text = " ".join(f"Clause {number} du texte joint sans mesure." for number in range(4_000))[:120_000].strip()
@@ -2243,7 +2245,11 @@ def test_a_page_longer_than_8_windows_moves_forward_from_one_pass_to_the_next(mo
     queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
     reading = queue.row()["metadata"]["reading"]
     assert queue.row()["status"] == "queued"
-    assert (reading["model_pages"], reading["model_next_page"], reading["model_next_part"]) == ([], 1, 8)
+    assert (reading["model_pages"], reading["model_next_page"], reading["model_next_part"]) == ([], 1, 4)
+
+    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+    reading = queue.row()["metadata"]["reading"]
+    assert (reading["model_next_page"], reading["model_next_part"]) == (1, 8)
 
     queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
     reading = queue.row()["metadata"]["reading"]
@@ -2582,13 +2588,14 @@ def test_a_conditions_of_sale_keeps_the_occupancy_read_by_the_model_with_its_cit
 
 def test_a_value_of_the_pv_annex_of_a_cahier_is_blocked_and_the_occupancy_clause_is_not(monkeypatch) -> None:
     # CPCE, art. R. 322-10 : le procès-verbal de description est annexé au cahier. Un cahier de 30 pages, la clause
-    # d'occupation page 8 (« loué suivant bail »), le procès-verbal annexé à partir de la page 22 : le fait de la page 8
-    # reste publiable, celui de la page 24 (dans l'annexe) jamais.
+    # d'occupation page 8 (« loué suivant bail »), le titre « ANNEXES » page 20, le procès-verbal annexé à partir de
+    # la page 22 : le fait de la page 8 reste publiable, celui de la page 24 (dans l'annexe) jamais.
     occupancy_quote = "Le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel"
     rooms_quote = "L'appartement comprend 3 pièces principales"
     texts = {
         1: "CAHIER DES CONDITIONS DE VENTE. Tribunal judiciaire, audience d'adjudication. " + FILLER,
         8: "Clause d'occupation. " + occupancy_quote + " de 650 euros. " + FILLER,
+        20: "ANNEXES\nListe des pièces jointes au présent cahier. " + FILLER,
         22: "PROCÈS-VERBAL DE DESCRIPTION dressé par le commissaire de justice, annexé au cahier. " + FILLER,
         24: "Description des lieux. " + rooms_quote + ", une cuisine et une salle d'eau. " + FILLER,
     }
@@ -2615,7 +2622,7 @@ def test_a_value_of_the_pv_annex_of_a_cahier_is_blocked_and_the_occupancy_clause
     row = queue.row()
     reading = row["metadata"]["reading"]
     assert row["document_kind"] == "cahier_conditions_vente" and reading["complete"] is True
-    assert reading["pv_or_lease_pages"] == [22]
+    assert (reading["first_annex_page"], reading["pv_or_lease_pages"], reading["named_occupant_pages"]) == (20, [22], [])
     pages = {item["fact_key"]: item["source_page"] for post in queue.candidate_posts for item in post}
     assert pages["occupancy_status"] == 8 and pages["rooms_count"] == 24
     assert source_page_in_pv_or_lease(reading, 8, occupancy_quote) is False
@@ -2626,15 +2633,76 @@ def test_a_value_of_the_pv_annex_of_a_cahier_is_blocked_and_the_occupancy_clause
 
 
 def test_an_unknown_source_page_or_annex_detection_is_blocked_by_default() -> None:
-    reading = {"pv_or_lease_pages": [22]}
+    reading = {"first_annex_page": None, "pv_or_lease_pages": [22], "named_occupant_pages": []}
     assert source_page_in_pv_or_lease(reading, None, "Le bien est libre") is True
     assert source_page_in_pv_or_lease(reading, "8", "Le bien est libre") is True
     # Détection absente (lecture commencée avant elle) ou illisible.
     assert source_page_in_pv_or_lease({}, 8, "Le bien est libre") is True
-    assert source_page_in_pv_or_lease({"pv_or_lease_pages": ["22"]}, 8, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease({**reading, "pv_or_lease_pages": ["22"]}, 8, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease({**reading, "first_annex_page": "20"}, 8, "Le bien est libre") is True
+    assert source_page_in_pv_or_lease({"pv_or_lease_pages": [], "named_occupant_pages": []}, 8, "Libre") is True
+    assert source_page_in_pv_or_lease({"first_annex_page": None, "pv_or_lease_pages": []}, 8, "Libre") is True
     assert source_page_in_pv_or_lease(None, 8, "Le bien est libre") is True
     assert source_page_in_pv_or_lease(reading, 8, "Le bien est libre") is False
-    assert source_page_in_pv_or_lease({"pv_or_lease_pages": []}, 300, "Le bien est libre") is False
+    # Occupant nommé sur la page source (lu sur le texte brut) : cette page seulement.
+    assert source_page_in_pv_or_lease({**reading, "named_occupant_pages": [8]}, 8, "Le bien est loué") is True
+    assert source_page_in_pv_or_lease({**reading, "named_occupant_pages": [7]}, 8, "Le bien est loué") is False
+
+
+# Indicateurs d'une page, lus sur son texte brut (lignes gardées).
+CAHIER_HEADER = (
+    "Tribunal judiciaire de Paris, chambre des saisies immobilières. Audience d'adjudication du 12 mars 2027. "
+    "Poursuivant : la banque, ayant pour avocat Maître X, inscrit au barreau de Paris. Débiteur saisi : voir l'acte. "
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "pv_or_lease"),
+    [
+        # Un en-tête de plus de 200 caractères, puis le titre.
+        (CAHIER_HEADER + "\nPROCÈS-VERBAL DE DESCRIPTION\nDes lieux situés à Paris.", True),
+        ("P.V. de description\ndes lieux situés à Paris.", True),
+        ("PR0CES-VERBAL DE DESCRIPTI0N\ndes lieux.", True),
+        ("P R O C È S - V E R B A L   D E   D E S C R I P T I O N\ndes lieux.", True),
+        ("Bail à usage d'habitation\nEntre les soussignés.", True),
+        ("BAIL MIXTE\nEntre les soussignés.", True),
+        ("Constat descriptif\ndes lieux.", True),
+        ("État descriptif et d'occupation\ndu lot 12.", True),
+        # Le corps d'un procès-verbal, sans titre.
+        ("Nous nous sommes transportés ce jour au 3 rue des Lilas, où étant, les lieux sont occupés par la famille.", True),
+        ("Je me suis transporté sur place, assisté de deux témoins.", True),
+        # Le texte courant qui cite le procès-verbal annexé n'ouvre pas d'annexe ; la clause d'occupation non plus.
+        ("Le bien est loué suivant bail du 1er mars 2020 ; le procès-verbal de description annexé au présent cahier.", False),
+        ("Clause d'occupation : le bien est loué suivant bail.", False),
+    ],
+)
+def test_a_pv_or_a_lease_is_detected_on_the_raw_page_text(text: str, pv_or_lease: bool) -> None:
+    assert page_indicators(text)["pv_or_lease"] is pv_or_lease, text
+
+
+def test_the_pages_after_the_first_annex_heading_are_never_published() -> None:
+    assert page_indicators("ANNEXE 1 : pièces jointes au cahier.")["annex_heading"] is True
+    assert page_indicators("Annexe n° 3\nPlan des lieux")["annex_heading"] is True
+    assert page_indicators("PIÈCES ANNEXÉES\n1. Plan")["annex_heading"] is True
+    assert page_indicators("Le plan annexé au présent cahier.")["annex_heading"] is False
+    pages = [{"page": number, "chars": 10, **page_indicators(text)} for number, text in (
+        (8, "Clause d'occupation : le bien est loué suivant bail."),
+        (20, "ANNEXE 1\nPlan cadastral."),
+        (21, "Plan des lieux, section AB 12."),
+    )]
+    reading = annex_reading(pages)
+    assert reading == {"first_annex_page": 20, "pv_or_lease_pages": [], "named_occupant_pages": []}
+    assert source_page_in_pv_or_lease(reading, 8, "le bien est loué suivant bail") is False
+    assert source_page_in_pv_or_lease(reading, 21, "section AB 12") is True
+    # Une page de texte sans ses indicateurs (lecture commencée avant ce contrôle) : aucune lecture, refus.
+    assert annex_reading([*pages, {"page": 22, "chars": 10}]) == {}
+
+
+def test_a_named_occupant_is_read_on_the_raw_text_and_never_kept() -> None:
+    indicators = page_indicators("Le bien est actuellement loué à Monsieur Durand suivant bail.")
+    assert indicators == {"annex_heading": False, "pv_or_lease": False, "named_occupant": True}
+    assert "Durand" not in str(indicators)
+    assert page_indicators("Le bien est loué suivant bail.")["named_occupant"] is False
 
 
 def test_a_contrary_value_is_never_dropped_by_the_bound_on_kept_facts() -> None:

@@ -812,25 +812,38 @@ const LEASE_PARTY = /\b(?:preneur|bailleur)s?\b/i;
 const NAMED_OCCUPANT =
   /(?:[Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?(?:M\.|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+[A-ZÀ-ÖØ-Ý]/u;
 
+/** Liste de numéros de page, ou null si illisible. */
+function pageList(value: unknown): number[] | null {
+  return Array.isArray(value) && value.every((page) => Number.isInteger(page))
+    ? (value as number[])
+    : null;
+}
+
 /**
  * Valeur d'une annexe procès-verbal ou bail, ou dans le doute (revue juridique du 29/11/2026 ; CPCE, art. R. 322-10 :
- * le procès-verbal de description est annexé au cahier). Le worker note les pages qui ouvrent une telle annexe
- * (`reading.pv_or_lease_pages`, titre en haut de page) ; une annexe court jusqu'à la fin du document. Bloque : une
- * page source à partir d'une page d'ouverture, une citation qui porte le vocabulaire d'un bail (preneur, bailleur,
- * locataire ou occupant nommé), une page source inconnue, une détection absente ou illisible. « Bail » et « loué »
- * seuls ne bloquent pas : c'est la clause d'occupation du cahier. Même règle que la base
- * (`information_agent_auto_publication_source_blocks`) et le worker Python (`source_page_in_pv_or_lease`).
+ * le procès-verbal de description est annexé au cahier). Trois garde-fous lus par le worker sur le texte brut de
+ * chaque page : la page source doit être avant le premier titre d'annexes (`reading.first_annex_page`, nul sans
+ * titre) ; aucune page à ou avant elle ne porte un titre de procès-verbal ou de bail ni le vocabulaire du corps d'un
+ * procès-verbal (`reading.pv_or_lease_pages`) ; aucun occupant nommé sur la page (`reading.named_occupant_pages`).
+ * Bloquent aussi : une citation qui porte le vocabulaire d'un bail (preneur, bailleur, locataire ou occupant nommé),
+ * une page source inconnue, une lecture des annexes absente ou illisible. « Bail » et « loué » seuls ne bloquent pas :
+ * c'est la clause d'occupation du cahier. Même règle que la base
+ * (`app_private.information_agent_auto_publication_outside_annexes`) et le worker Python
+ * (`source_page_in_pv_or_lease`), mêmes cas de test.
  */
 export function sourcePageInPvOrLease(
   reading: Record<string, unknown> | null,
   sourcePage: number | null | undefined,
   citation: string,
 ): boolean {
-  const annexes = reading?.pv_or_lease_pages;
-  if (typeof sourcePage !== "number" || !Number.isInteger(sourcePage) || !Array.isArray(annexes)) {
-    return true;
-  }
-  if (annexes.some((page) => typeof page !== "number" || page <= sourcePage)) return true;
+  if (typeof sourcePage !== "number" || !Number.isInteger(sourcePage) || !reading) return true;
+  if (!("first_annex_page" in reading)) return true;
+  const first = reading.first_annex_page;
+  if (first !== null && (!Number.isInteger(first) || (first as number) <= sourcePage)) return true;
+  const annexes = pageList(reading.pv_or_lease_pages);
+  const named = pageList(reading.named_occupant_pages);
+  if (!annexes || !named) return true;
+  if (annexes.some((page) => page <= sourcePage) || named.includes(sourcePage)) return true;
   return LEASE_PARTY.test(citation) || NAMED_OCCUPANT.test(citation);
 }
 
