@@ -10,6 +10,7 @@ import {
   LEGAL_DOCUMENTS,
   PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
   PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
+  PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
   PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
@@ -230,43 +231,49 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-11-27.1 (publication automatique de certaines informations) ; les 2026-11-26.1, 2026-11-23.2, 2026-11-23.1, 2026-11-22.1, 2026-11-21.1, 2026-11-15.1, 2026-11-14.1, 2026-11-01.3, 2026-11-01.2, 2026-11-01.1, 2026-10-31.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-27.1");
+  it("la politique de confidentialité est en version 2026-11-29.1 (pièces jointes dans la publication automatique, pièce jamais diffusée) ; les 2026-11-27.1, 2026-11-26.1, 2026-11-23.2, 2026-11-23.1, 2026-11-22.1, 2026-11-21.1, 2026-11-15.1, 2026-11-14.1, 2026-11-01.3, 2026-11-01.2, 2026-11-01.1, 2026-10-31.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-29.1");
     // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-26.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_ATTACHMENTS_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-27.1");
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
+      PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.applicableUntil).toBe(
       LEGAL_DOCUMENTS.privacy.effectiveDate,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[0]).toMatchObject({
+      version: "2026-11-26.1",
+      effectiveDate: PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
+      applicableUntil: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
+    });
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[1]).toMatchObject({
       version: "2026-11-23.2",
       effectiveDate: PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[1]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[2]).toMatchObject({
       version: "2026-11-23.1",
       effectiveDate: PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[2]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[3]).toMatchObject({
       version: "2026-11-22.1",
       effectiveDate: PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[3]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[4]).toMatchObject({
       version: "2026-11-21.1",
       effectiveDate: PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[4]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[5]).toMatchObject({
       version: "2026-11-15.1",
       effectiveDate: FREE_UNLOCK_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
     });
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier.map((item) => item.version)).toEqual([
+      "2026-11-26.1",
       "2026-11-23.2",
       "2026-11-23.1",
       "2026-11-22.1",
@@ -941,7 +948,7 @@ describe("politique de confidentialité", () => {
   it("aligne la base légale de l'enquête dossier sur le registre et ne parle plus de prospection", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
+      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     );
     // 2026-11-23.1 : l'envoi automatique aux avocats poursuivants est annoncé ; la promesse de
     // modifier la page avant tout envoi automatique est tenue, elle est donc retirée.
@@ -1022,10 +1029,13 @@ describe("politique de confidentialité", () => {
   it("décrit l'affichage des informations transmises, sans nom, leur retrait et l'opposition qui vaut retrait", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain("Ces valeurs sont affichées sans votre nom.");
-    // La promesse « sans nom » ne couvre plus les pièces, dont seul le libellé est neutre.
+    // La promesse « sans nom » ne couvre pas les pièces : elle ne vaut que pour les valeurs.
     expect(text).not.toContain("sans le nom de la personne qui les a transmises");
+    // 2026-11-29.1 (décision du propriétaire du 29/11/2026) : la pièce n'est plus diffusée, seule sa mention.
+    expect(text).not.toContain("son contenu est publié tel qu’il a été transmis");
+    expect(text).not.toContain("Une photo ou une pièce transmise peut aussi être ajoutée");
     expect(text).toContain(
-      "une pièce transmise est publiée sous un libellé neutre (qualité de l’expéditeur et date de réception ; le type de pièce est indiqué à part) ; son contenu est publié tel qu’il a été transmis.",
+      "Une photo transmise peut aussi être ajoutée à la fiche, après relecture par l’équipe. Une pièce transmise, par exemple un cahier des conditions de vente, n’est jamais diffusée : le fichier reste interne. La fiche indique seulement qu’une pièce de ce type a été transmise, avec la qualité de l’expéditeur et la date de réception, et, pour une valeur tirée de cette pièce, la page d’où elle vient. Les données personnelles que contient la pièce, par exemple le nom de la personne dont le bien est saisi ou celui des créanciers, ne sont ni publiées ni affichées.",
     );
     expect(text).not.toMatch(/masqu\w+ (?:les|des) noms/);
     expect(text).toContain(
@@ -1125,10 +1135,10 @@ describe("politique de confidentialité", () => {
   it("dit aux professionnels contactés qu'Anthropic lit leurs réponses et pièces jointes, textes filtrés", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Vos réponses et leurs pièces jointes sont lues par un modèle d’IA d’Anthropic, qui aide à les classer et à y repérer les informations sur la vente ; pour certaines de ces informations, il décide aussi de leur publication automatique (voir plus bas). Avant l’envoi, les noms, les signatures, les numéros de téléphone et les adresses e-mail sont retirés automatiquement des textes ; ce filtre peut laisser passer un nom. Les photos jointes sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré. Les réponses aux messages qui nommaient un autre prestataire d’IA sont lues par une personne, sans IA. Le lieu de stockage des données, les conditions dans lesquelles Anthropic fait appel à des sous-traitants et la durée de conservation sont indiqués dans « Destinataires et sous-traitants ».",
+      "Vos réponses et leurs pièces jointes sont lues en entier par un modèle d’IA d’Anthropic, qui aide à les classer et à y repérer les informations sur la vente ; pour certaines de ces informations, il décide aussi de leur publication automatique (voir plus bas). Avant l’envoi, les noms, les signatures, les numéros de téléphone et les adresses e-mail sont retirés automatiquement des textes ; ce filtre peut laisser passer un nom. Les photos jointes sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré. Les réponses aux messages qui nommaient un autre prestataire d’IA sont lues par une personne, sans IA. Le lieu de stockage des données, les conditions dans lesquelles Anthropic fait appel à des sous-traitants et la durée de conservation sont indiqués dans « Destinataires et sous-traitants ».",
     );
     expect(text).toContain(
-      "réponses et pièces jointes lues par un modèle d’IA d’Anthropic, après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu)",
+      "réponses et pièces jointes lues en entier par un modèle d’IA d’Anthropic, après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu)",
     );
     expect(text).toContain(
       "liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours",
@@ -1247,7 +1257,7 @@ describe("politique de confidentialité", () => {
     );
   });
 
-  it("décrit la publication automatique décidée par une IA, sans relecture préalable, et le retrait (2026-11-27.1)", () => {
+  it("décrit la publication automatique décidée par une IA, sans relecture préalable, et le retrait (2026-11-27.1, pièces jointes comprises depuis la 2026-11-29.1)", () => {
     const text = pageText(<PrivacyPage />);
     // Décision du propriétaire du 27/11/2026 : plus aucune promesse de vérification humaine de toute
     // information reçue.
@@ -1255,13 +1265,22 @@ describe("politique de confidentialité", () => {
     expect(text).not.toContain("Toute information transmise par un professionnel est validée");
     expect(text).not.toContain("puis vérifiées par un membre de l’équipe avant toute mise à jour");
     expect(text).toContain(
-      "Publication automatique de certaines informations. Certaines informations d’une réponse peuvent être publiées sur la fiche de la vente sans relecture préalable par un membre de l’équipe. La décision de les publier est prise par un modèle d’IA d’Anthropic (Claude Haiku 5.5 à la date de cette version), le prestataire qui lit déjà les réponses (voir « Destinataires et sous-traitants »), après des contrôles automatiques.",
+      "Publication automatique de certaines informations. Certaines informations d’une réponse, écrites dans le corps du message ou dans une pièce jointe, peuvent être publiées sur la fiche de la vente sans relecture préalable par un membre de l’équipe. Les pièces jointes sont lues en entier. La décision de les publier est prise par un modèle d’IA d’Anthropic (Claude Haiku 5.5 à la date de cette version), le prestataire qui lit déjà les réponses (voir « Destinataires et sous-traitants »), après des contrôles automatiques.",
+    );
+    // 2026-11-29.1 (décision du propriétaire du 29/11/2026) : liste fermée complète, mise à prix et occupation
+    // comprises ; case vide et absence de contradiction ; la pièce n'est jamais diffusée.
+    expect(text).toContain(
+      "Seule est prise en compte une réponse par email de l’avocat poursuivant à qui nous avons écrit, envoyée depuis l’adresse contactée et dont l’authenticité est vérifiée automatiquement (contrôles DKIM et DMARC). Seules les informations d’une liste fermée peuvent être publiées ainsi : la surface, la surface du terrain, le nombre de pièces, la mise à prix et l’occupation du bien. Une information n’est publiée ainsi que si la fiche ne la donne pas encore et si rien ne la contredit. La valeur publiée est celle qui est écrite dans votre message ou dans la pièce, sans modification par l’IA. La pièce elle-même n’est jamais diffusée, et les données personnelles qu’elle contient ne sont ni publiées ni affichées (voir plus haut).",
+    );
+    expect(text).not.toContain("Les pièces jointes, les photos, les dépôts");
+    expect(text).toContain(
+      "Les photos, les dépôts dans l’espace privé du dossier et les réponses des autres professionnels ne sont jamais publiés automatiquement : ils restent relus par l’équipe.",
     );
     expect(text).toContain(
-      "Seule est prise en compte une réponse par email de l’avocat poursuivant à qui nous avons écrit, envoyée depuis l’adresse contactée et dont l’authenticité est vérifiée automatiquement (contrôles DKIM et DMARC). Seules les informations d’une liste fermée peuvent être publiées ainsi, par exemple la surface ou le nombre de pièces ; la valeur publiée est celle de votre message, sans modification par l’IA.",
+      "L’information publiée s’affiche comme les autres informations transmises : sans votre nom, avec la qualité d’avocat poursuivant et la date de votre message et, pour une information tirée d’une pièce jointe, le type de pièce et la page d’où elle vient (voir plus haut).",
     );
     expect(text).toContain(
-      "Les pièces jointes, les photos, les dépôts dans l’espace privé du dossier et les réponses des autres professionnels ne sont jamais publiés automatiquement : ils restent relus par l’équipe.",
+      "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines informations, y compris celles d’une pièce jointe, peuvent être publiées sans vérification préalable par un membre de l’équipe (voir ci-dessous).",
     );
     expect(text).toContain(
       "Un membre de l’équipe peut retirer à tout moment une information publiée, et la publication automatique peut être arrêtée immédiatement.",
@@ -1285,7 +1304,7 @@ describe("politique de confidentialité", () => {
       "Tout envoi à un professionnel est validé par un membre de l’équipe",
     );
     expect(text).toContain(
-      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis » ; ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
+      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis » ; ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
     );
   });
 

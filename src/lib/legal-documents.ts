@@ -426,6 +426,40 @@ export const PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE = "26 novembre 2026";
  */
 export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
 
+/**
+ * Politique de confidentialité 2026-11-29.1 : pièces jointes de l'avocat poursuivant dans la publication
+ * automatique, et pièce jamais diffusée (décisions du propriétaire du 29/11/2026).
+ *
+ * - « Professionnels contactés par Immojudis », paragraphe « Publication automatique de certaines informations » :
+ *   les pièces jointes d'une réponse de l'avocat poursuivant sont lues en entier par l'IA et peuvent fournir une
+ *   information publiée sans relecture préalable (la phrase qui les disait « jamais publiées automatiquement » et
+ *   « relues par l'équipe » est retirée) ; liste fermée donnée en entier : surface, surface du terrain, nombre de
+ *   pièces, mise à prix et occupation (les deux dernières sont nouvelles, corps du message compris) ; publication
+ *   seulement si la fiche ne donne pas encore l'information et si rien ne la contredit ; la pièce n'est jamais
+ *   diffusée ; ce que la fiche affiche (type de pièce et page d'où vient la valeur).
+ * - Mis en cohérence dans la même section : données du tableau (pièces conservées en interne, plus de « pièces
+ *   transmises publiées sous un libellé neutre […] avec leur contenu tel qu'il a été transmis »), base du tableau
+ *   (pièces jointes comprises), lecture des réponses (en entier), affichage sur la fiche (la pièce n'est pas
+ *   ajoutée à la fiche ; ce qui en est montré ; données personnelles qu'elle contient ni publiées ni affichées),
+ *   paragraphe de l'envoi automatique. « Décisions automatisées et enrichissements » : pièces jointes comprises.
+ * - Livrés dans le même lot : la mention sous la signature (rendu `information_request_v16`) et la rubrique « Envoi
+ *   automatique » du pied des messages du pilote. Le modèle de message (objet et blocs) ne change pas : son
+ *   empreinte approuvée reste valable.
+ * - `AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION` ne change pas : elle conditionne l'envoi automatique, que cette version
+ *   ne modifie pas.
+ *
+ * Les conditions décrites sont celles de la décision du 29/11/2026. Au 29/11/2026, `auto-publication-policy.ts`
+ * exclut encore les pièces jointes et ne retient ni la mise à prix ni l'occupation, et une pièce acceptée par
+ * l'équipe est encore publiée (migration 20261119100900) : cette version se met en ligne avec le lot de code qui
+ * applique la décision, pas avant. La version 2026-11-27.1 est archivée. Aucun consentement n'est redemandé : la
+ * version n'est qu'enregistrée avec l'acceptation d'une inscription ou d'un achat. En vigueur à la mise en ligne,
+ * sans préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas
+ * dans l'empreinte du texte). AIPD : avenant AIPD-AGENT-INFO-PILOTE v1.3, à verser au dépôt interne à côté de
+ * `docs/rgpd-aipd-agent-information-pilote.md` (`docs/README.md`). Relecture `juridique-rgpd` et d'un avocat à
+ * faire.
+ */
+export const PRIVACY_ATTACHMENTS_EFFECTIVE_DATE = "29 novembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-10-26.2",
@@ -440,9 +474,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-11-27.1",
-    sha256: "8c12783a264eca8856b5cbd37156a43125f4ffc23302f275711a362de8584c1c",
-    effectiveDate: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
+    version: "2026-11-29.1",
+    sha256: "d86be1f668fdfb69033d0a0cd6a185e7c33153c2d8a220c9f27ddc48f31ce4b7",
+    effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

@@ -412,7 +412,8 @@ describe("textes juridiques du courrier de l'agent d'information : inchangés mo
     "Vous pouvez vous opposer à tout moment, sans motif, à ce que nous vous contactions : utilisez le lien « Ne plus être contacté » ci-dessous ou répondez à ce message. Nous ne vous solliciterons plus, sur aucun de nos canaux. Les données qui ne servent qu’à vous contacter sont supprimées ; les échanges déjà intervenus sont conservés jusqu’à la fin de leur durée normale (12 ou 24 mois), puis supprimés. Seule l’information strictement nécessaire pour ne plus vous solliciter (adresse, identité professionnelle, date de l’opposition) est conservée au-delà, à cette seule fin.",
     "Politique de confidentialité et vos droits",
     "Réclamation auprès de la CNIL",
-    "Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses. Certaines informations d’une réponse par email de l’avocat poursuivant peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.",
+    // Décision du propriétaire du 29/11/2026 : pièces jointes comprises ; la ligne suivante reste telle quelle.
+    "Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.",
     "Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit.",
   ];
 

@@ -28,9 +28,11 @@ export type InformationRequestEmailProps = {
 /**
  * Version du rendu, inscrite avec chaque envoi. v15 (27/11/2026) : les mentions sous la signature et la note du
  * dépôt privé ne promettent plus de relecture avant toute mise à jour ; elle permet de retrouver les messages
- * envoyés sous l'ancienne promesse.
+ * envoyés sous l'ancienne promesse. v16 (29/11/2026) : la mention sous la signature et la rubrique « Envoi
+ * automatique » du pied comptent les pièces jointes parmi ce qui peut être repris sans relecture ; jusqu'à la v15,
+ * elles en semblaient exclues.
  */
-export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v15";
+export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v16";
 
 /** Aperçu de la messagerie sous l'objet : ce qu'on attend, et que c'est facultatif. */
 export const INFORMATION_REQUEST_PREHEADER =
@@ -112,10 +114,12 @@ export function buildInformationRequestParts(props: InformationRequestEmailProps
 /**
  * Mentions de transparence du pied (IA, rôle d'Immojudis, pièces). Reprises mot pour mot. Communes à tous les
  * destinataires : seule la réponse par email de l'avocat poursuivant peut être publiée sans relecture
- * (`auto-publication-policy.ts`, décision du propriétaire du 27/11/2026), la phrase le dit pour tous.
+ * (`auto-publication-policy.ts`, décision du propriétaire du 27/11/2026), la phrase le dit pour tous. Pièces
+ * jointes comprises depuis la décision du 29/11/2026 ; la seconde ligne reste telle quelle, pour ne pas inviter à
+ * en joindre.
  */
 const NOTICE_LINES = [
-  "Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses. Certaines informations d’une réponse par email de l’avocat poursuivant peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.",
+  "Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.",
   "Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit.",
 ] as const;
 
