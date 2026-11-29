@@ -67,7 +67,7 @@ jobs:
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Accept: application/json" \
             -H "Content-Type: application/json" \
-            --data '{"p_prompt_version": "auto_publication_arbiter_v1", "p_limit": 1}')"; then
+            --data '{"p_prompt_version": "auto_publication_arbiter_v2", "p_limit": 1}')"; then
             echo "::warning title=Arbitre de la publication automatique::faits à juger illisibles ; seule l'analyse des pièces décide du lancement."
             facts='[]'
           fi

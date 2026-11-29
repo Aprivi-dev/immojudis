@@ -119,3 +119,19 @@ def test_a_type_given_by_the_source_is_kept() -> None:
     with_content_document_types([operator])
 
     assert operator["document_type"] == "bail"
+
+
+def test_a_pv_or_a_lease_citing_a_diagnostic_keeps_its_type() -> None:
+    # Le texte d'un procès-verbal descriptif cite le DPE ou l'amiante : il reste un procès-verbal (un bail, un bail),
+    # jamais un diagnostic. Un cahier qui cite le procès-verbal annexé garde l'ordre d'avant.
+    pv = "Procès-verbal de description. Le DPE et le constat amiante sont annexés au présent procès-verbal."
+    assert classify_document_type("piece.pdf", pv) == "pv_huissier"
+    assert classify_document_type("PV descriptif DPE.pdf") == "pv_huissier"
+    assert classify_document_type("piece.pdf", "Contrat de bail d'habitation. DPE annexé au bail.") == "bail"
+    assert classify_document_type("Rapport DPE.pdf") == "diagnostics_techniques"
+    cahier = "Cahier des conditions de vente. Le procès-verbal de description est annexé."
+    assert classify_document_type("piece.pdf", cahier) == "cahier_conditions_vente"
+    # Un procès-verbal seul qui se dit « annexé au cahier des conditions de vente » reste un procès-verbal.
+    annexed = "PROCÈS-VERBAL DE DESCRIPTION annexé au cahier des conditions de vente. Les lieux sont occupés."
+    assert classify_document_type("piece.pdf", annexed) == "pv_huissier"
+    assert classify_document_type("cahier-des-conditions-de-vente.pdf", annexed) == "cahier_conditions_vente"

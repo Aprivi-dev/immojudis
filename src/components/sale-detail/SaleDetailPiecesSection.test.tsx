@@ -59,6 +59,35 @@ describe("SaleDetailPiecesSection : où consulter le cahier", () => {
     );
   });
 
+  it("pièces transmises par l'avocat poursuivant : mentionnées sans fichier, avant la liste des pièces", () => {
+    renderSection({
+      lawyer_pieces: [
+        {
+          documentType: "cahier_conditions_vente",
+          receivedOn: "2026-11-13",
+          pageCount: 48,
+          mention:
+            "Cahier des conditions de vente transmis par l’avocat poursuivant le 13/11/2026 (48 pages)",
+        },
+      ],
+    });
+    const pieces = screen.getByTestId("lawyer-pieces");
+    expect(pieces.textContent).toContain(
+      "Cahier des conditions de vente transmis par l’avocat poursuivant le 13/11/2026 (48 pages).",
+    );
+    expect(pieces.textContent).toContain("Le fichier n’est pas diffusé");
+    expect(pieces.querySelector("a")).toBeNull();
+    expect(
+      pieces.compareDocumentPosition(screen.getByText("Consulter les pièces du dossier")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("aucune pièce transmise par l'avocat : aucune mention", () => {
+    renderSection({});
+    expect(screen.queryByTestId("lawyer-pieces")).toBeNull();
+  });
+
   it("vente notariale confirmée : aucune ligne", () => {
     renderSection({
       sale_venue_type: "notary",

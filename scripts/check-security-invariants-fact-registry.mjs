@@ -82,8 +82,9 @@ import { createHash } from "node:crypto";
 //    trois lectures des interrupteurs gardent leur sens sûr.
 //    Étape 6 de l'agent d'information (décision du propriétaire du 27/11/2026, accord explicite pour modifier cet
 //    invariant) : UNE seconde fonction écrit une décision, la décision automatique
-//    app_private.accept_information_agent_claim_automatically, et elle seule. Elle est définie dans la seule
-//    migration 20261211100000, son corps est épinglé par une empreinte, elle n'a aucun paramètre d'auteur, ne lit ni
+//    app_private.accept_information_agent_claim_automatically, et elle seule. Elle est définie dans les seules
+//    migrations 20261211100000 et 20261212100200 (pièces jointes, mise à prix et occupation, accord du propriétaire
+//    du 29/11/2026), son corps est épinglé par une empreinte, elle n'a aucun paramètre d'auteur, ne lit ni
 //    le jeton ni is_admin, contrôle les déclencheurs du registre avant toute écriture, n'écrit qu'une acceptation
 //    du système (auteur « system », sans identifiant), n'est exécutable par aucun rôle de l'API et n'est appelée que
 //    par public.publish_information_agent_fact_auto. Dans sa migration, le journal des décisions n'est écrit que
@@ -239,12 +240,17 @@ const OWNER_SWITCH_STATEMENTS = new Map([
 // (procédure : docs/runbooks/registre-des-pieces-r2b.md, « Retoucher la fonction de décision »).
 const DECIDE_BODY_SHA256 = "889cccd7fff80bcffe5a357889257aae87844fe7d23a91357ac9e992a17fcd9c";
 // Étape 6 de l'agent d'information (20261211100000) : la seule décision automatique, appelée seulement par la RPC
-// de publication automatique, définie dans la seule migration de l'étape, corps épinglé (même procédure que
-// DECIDE_BODY_SHA256).
+// de publication automatique, définie dans les seules migrations de l'étape, corps épinglé (même procédure que
+// DECIDE_BODY_SHA256). Seconde migration (accord du propriétaire du 29/11/2026, pièces jointes, mise à prix et
+// occupation) : origine email_attachment, valeur texte de l'occupation, champ hors registre enregistré sans être tenu.
 const AUTO_DECIDE_FUNCTION = "app_private.accept_information_agent_claim_automatically";
 const AUTO_PUBLISH_RPC = "public.publish_information_agent_fact_auto";
-const AUTO_DECISION_MIGRATION = "20261211100000_information_agent_auto_publication_live.sql";
-const AUTO_DECIDE_BODY_SHA256 = "b0af6179cecd72e7b1b2c7ddc5f0dbd19efdeb8bd95182a8a35c5e5c1e6c9582";
+const AUTO_DECISION_MIGRATIONS = new Set([
+  "20261211100000_information_agent_auto_publication_live.sql",
+  "20261212100200_information_agent_attachment_auto_publication.sql",
+]);
+const AUTO_DECISION_MIGRATION_LIST = [...AUTO_DECISION_MIGRATIONS].join(", ");
+const AUTO_DECIDE_BODY_SHA256 = "f494fd7787e1cc86f120a82cd2fb3092a4679a75fd5e66a4fec93d1338a40155";
 // Première migration du lot R2b. Depuis elle, un EXECUTE ne prend qu'un littéral.
 const R2B_MIGRATION = "20261118100000";
 // Seules migrations qui nomment la fonction de décision et ses quatre fonctions publiques, et qui écrivent le
@@ -2348,7 +2354,8 @@ export async function checkFactRegistryInvariants({
     if (
       definition.name !== DECIDE_FUNCTION &&
       !(
-        definition.name === AUTO_DECIDE_FUNCTION && definition.migration === AUTO_DECISION_MIGRATION
+        definition.name === AUTO_DECIDE_FUNCTION &&
+        AUTO_DECISION_MIGRATIONS.has(definition.migration)
       ) &&
       /\binsert\s+into\s+(?:public\.)?auction_fact_claim_decisions\b/i.test(definition.body)
     ) {
@@ -2381,12 +2388,11 @@ export async function checkFactRegistryInvariants({
         `${name} names a decision function of the fact registry: only ${[...DECISION_MIGRATIONS].join(", ")} may (nothing wraps, grants or redefines them elsewhere)`,
       );
     }
-    const autoDecide =
-      name === AUTO_DECISION_MIGRATION
-        ? definitions.filter(
-            (entry) => entry.migration === name && entry.name === AUTO_DECIDE_FUNCTION,
-          )
-        : [];
+    const autoDecide = AUTO_DECISION_MIGRATIONS.has(name)
+      ? definitions.filter(
+          (entry) => entry.migration === name && entry.name === AUTO_DECIDE_FUNCTION,
+        )
+      : [];
     const writes = [
       ...sql.matchAll(
         /\b(?:insert\s+into|merge\s+into|copy)\s+(?:only\s+)?(?:public\.)?auction_fact_claim_decisions\b/gi,
@@ -2399,16 +2405,16 @@ export async function checkFactRegistryInvariants({
       )
     ) {
       failures.push(
-        `${name} writes public.auction_fact_claim_decisions (insert, merge or copy): only ${DECIDE_FUNCTION}, in ${[...DECISION_MIGRATIONS].join(", ")}, and ${AUTO_DECIDE_FUNCTION}, in ${AUTO_DECISION_MIGRATION}, write a decision`,
+        `${name} writes public.auction_fact_claim_decisions (insert, merge or copy): only ${DECIDE_FUNCTION}, in ${[...DECISION_MIGRATIONS].join(", ")}, and ${AUTO_DECIDE_FUNCTION}, in ${AUTO_DECISION_MIGRATION_LIST}, write a decision`,
       );
     }
     // La décision automatique n'est nommée que par sa migration.
     if (
-      name !== AUTO_DECISION_MIGRATION &&
+      !AUTO_DECISION_MIGRATIONS.has(name) &&
       /\baccept_information_agent_claim_automatically\b/i.test(sql)
     ) {
       failures.push(
-        `${name} names ${AUTO_DECIDE_FUNCTION}: only ${AUTO_DECISION_MIGRATION} defines and calls it`,
+        `${name} names ${AUTO_DECIDE_FUNCTION}: only ${AUTO_DECISION_MIGRATION_LIST} define and call it`,
       );
     }
   }
@@ -2421,7 +2427,7 @@ export async function checkFactRegistryInvariants({
     );
     const firstWrite = autoDecide.body.search(/\binsert\s+into\b|\bupdate\s+[a-z_.]+\s/i);
     if (
-      autoDecide.migration !== AUTO_DECISION_MIGRATION ||
+      !AUTO_DECISION_MIGRATIONS.has(autoDecide.migration) ||
       AUTHOR_PARAMETER.test(autoDecide.head) ||
       AUTHOR_PARAMETER.test(autoDecide.body) ||
       !/security\s+definer/i.test(autoDecide.head) ||
@@ -2435,7 +2441,7 @@ export async function checkFactRegistryInvariants({
       !/'accepted'\s*,\s*'single_lot'\s*,\s*'system'\s*,\s*null\s*,/i.test(autoDecide.body)
     ) {
       failures.push(
-        `${autoDecide.migration}: ${AUTO_DECIDE_FUNCTION} must be defined in ${AUTO_DECISION_MIGRATION} only, take no author, read neither the token nor is_admin, check the registry triggers before its single write, and write only an acceptance by the system`,
+        `${autoDecide.migration}: ${AUTO_DECIDE_FUNCTION} must be defined in ${AUTO_DECISION_MIGRATION_LIST} only, take no author, read neither the token nor is_admin, check the registry triggers before its single write, and write only an acceptance by the system`,
       );
     }
     const autoFingerprint = createHash("sha256").update(autoDecide.body).digest("hex");

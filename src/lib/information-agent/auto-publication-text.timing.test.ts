@@ -102,6 +102,8 @@ describe("plafond de taille du texte analysé", () => {
       surfaceScope: null,
       landSurfaceM2: null,
       roomsCount: null,
+      startingPriceEur: null,
+      occupancyStatus: null,
       qualityFlags: [],
       sourceLotSelection: null,
     },

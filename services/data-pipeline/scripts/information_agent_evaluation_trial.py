@@ -51,7 +51,7 @@ from scripts.information_agent_evaluation import (  # noqa: E402
 )
 from src.config import ANTHROPIC_PROVIDER, REPLICATE_PROVIDER, load_settings  # noqa: E402
 from src.enrichment import llm_client  # noqa: E402
-from src.enrichment.anthropic_reader import DEFAULT_MAX_TOKENS, AnthropicTextClient  # noqa: E402
+from src.enrichment.anthropic_reader import AnthropicTextClient, max_tokens_for  # noqa: E402
 from src.information_agent_semantic import (  # noqa: E402
     SEMANTIC_PROCESSOR_VERSION,
     SEMANTIC_SYSTEM_PROMPT,
@@ -409,7 +409,8 @@ def main(argv: list[str] | None = None) -> int:
     provider = settings.get("llm_provider")
     if args.estimate_only:
         if provider == ANTHROPIC_PROVIDER:
-            model, output_tokens = str(settings["anthropic_text_model"]), DEFAULT_MAX_TOKENS
+            model = str(settings["anthropic_text_model"])
+            output_tokens = max_tokens_for(model)
         else:
             model, output_tokens = str(settings["replicate_model"]), 1_024
         calls, total = estimate_full_run_usd(model, output_tokens)

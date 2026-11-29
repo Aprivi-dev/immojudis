@@ -12,7 +12,7 @@ begin;
 -- Dates comparées dans un fuseau fixe : la session de la CI n'en change pas le jour.
 set local timezone = 'UTC';
 
-select plan(59);
+select plan(60);
 
 -- Structure et droits -------------------------------------------------------------------------------------------
 select has_table('public', 'information_agent_fact_publications', 'the publication journal exists');
@@ -549,6 +549,65 @@ select ok(
   'the photo is published as before and journalled'
 );
 
+-- Pièce jointe (document) : jamais diffusée (politique 2026-11-29.1, 20261212100100). L'acceptation n'écrit aucune
+-- ligne dans auction_documents, et son journal ne garde ni le nom du fichier d'origine ni son contenu brut.
+insert into public.information_agent_evidence_assets (
+  id, case_id, message_id, sale_id, storage_path, original_filename, mime_type, size_bytes, sha256,
+  rights_status, metadata
+) values (
+  '87800000-6000-4000-8000-000000000002', '87800000-3000-4000-8000-000000000001',
+  '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001',
+  '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-2/ccv.pdf',
+  'CCV_saisie_Durand.pdf', 'application/pdf', 4096,
+  'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+  'authorized',
+  jsonb_build_object('redaction_verified_at', now(), 'redaction_verified_by', '87800000-0000-4000-8000-0000000000a1')
+);
+-- La ligne d'analyse est créée par le déclencheur de la pièce ; elle est écrite ici quoi qu'il en soit.
+insert into public.information_agent_evidence_extractions (
+  asset_id, case_id, message_id, sale_id, status, completed_at, document_kind, extracted_text
+) values (
+  '87800000-6000-4000-8000-000000000002', '87800000-3000-4000-8000-000000000001',
+  '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001', 'completed', now(),
+  'cahier_conditions_vente',
+  'Texte brut du cahier : saisie de M. Durand au profit de la Banque Créancière'
+)
+on conflict (asset_id) do update
+set status = excluded.status, completed_at = excluded.completed_at, document_kind = excluded.document_kind,
+    extracted_text = excluded.extracted_text;
+insert into public.information_agent_fact_candidates (
+  id, case_id, message_id, sale_id, fact_key, proposed_value, display_value, confidence, evidence_asset_id
+) values (
+  '87800000-5000-4000-8000-000000000013', '87800000-3000-4000-8000-000000000001',
+  '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001', 'document',
+  jsonb_build_object(
+    'value', '87800000-6000-4000-8000-000000000002',
+    'public_url', 'https://abcdef.supabase.co/storage/v1/object/public/information-agent-approved/87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000002/piece-jointe.pdf',
+    'public_path', '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000002/piece-jointe.pdf'
+  ),
+  'CCV_saisie_Durand.pdf', 0.9, '87800000-6000-4000-8000-000000000002'
+);
+select is(
+  public.review_information_agent_fact_candidate_with_path(
+    '87800000-0000-4000-8000-0000000000a1', '87800000-5000-4000-8000-000000000013', 'accepted', null,
+    '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000002/piece-jointe.pdf') ->> 'status',
+  'accepted',
+  'an administrator accepts a document'
+);
+select ok(
+  not exists (
+    select 1 from public.auction_documents document
+    where document.raw_payload ->> 'source' = 'information_agent'
+       or document.document_url like '%/87800000-6000-4000-8000-000000000002/%'
+  )
+  and (select actor_kind = 'admin'
+          and (previous_values::text || new_values::text || previous_provenance::text)
+              !~* 'durand|ccv_saisie|\.pdf|texte brut|cr[ée]anci'
+     from public.information_agent_fact_publications
+     where fact_id = '87800000-5000-4000-8000-000000000013'),
+  'an accepted document is journalled without its file name or raw content, and never written to auction_documents'
+);
+
 -- Le noyau : ses propres gardes (appel direct par le propriétaire, comme le ferait une RPC SECURITY DEFINER) ---
 select throws_ok(
   $$select app_private.apply_information_agent_fact(
@@ -583,7 +642,8 @@ select throws_ok(
 
 -- Le pont refuse une publication 'auto' d'un fait relu par une personne, au lieu d'écrire « validée par un
 -- administrateur » ------------------------------------------------------------------------------------------------
--- Depuis l'étape 6, le pont n'accepte 'auto' que pour un fait du corps du message, sans relecteur.
+-- Depuis l'étape 6, le pont n'accepte 'auto' que pour un fait du corps du message (ou, depuis le 29/11/2026, d'une
+-- pièce jointe de la réponse), sans relecteur.
 insert into public.information_agent_fact_publications (
   fact_id, sale_id, fact_key, actor_kind, actor_id, policy_version, recipient_kind
 ) values (
@@ -596,7 +656,7 @@ select throws_ok(
   $$update public.information_agent_fact_candidates
     set status = 'accepted', reviewed_by = '87800000-0000-4000-8000-0000000000a1', reviewed_at = now()
     where id = '87800000-5000-4000-8000-000000000012'$$,
-  '55000', 'An automatic information-agent publication needs a body fact, no reviewer and a policy version.',
+  '55000', 'An automatic information-agent publication needs a fact of the body or of an attachment of an email reply, no reviewer and a policy version.',
   'the claim bridge derives its author from the journal and never labels an automatic publication as an administrator decision'
 );
 
@@ -643,15 +703,6 @@ select ok(
      from public.information_agent_fact_publications
      where fact_id = '87800000-5000-4000-8000-000000000002'),
   'a deleted administrator account leaves the publication with no identity (actor_id set to null)'
-);
-
-select ok(
-  (select prosrc ~ '''document_type'', document\.document_type'
-          and prosrc ~ '''file_path'', document\.file_path'
-          and prosrc !~ 'document\.(label|sha256|raw_payload|download_status|extraction_status)'
-     from pg_proc
-     where oid = 'app_private.apply_information_agent_fact(uuid,text,uuid,text)'::regprocedure),
-  'a replaced document keeps only its type and path in the journal (no file name, no raw content)'
 );
 
 select * from finish();

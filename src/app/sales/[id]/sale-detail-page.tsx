@@ -18,6 +18,7 @@ import { getSaleById, getSalePreviewById } from "@/lib/queries";
 import { withLawyerFactSources } from "@/lib/lawyer-fact-sources";
 import { getSaleLawyerFactSources } from "@/lib/sale-lawyer-fact-sources.client";
 import { withDocumentFactSources } from "@/lib/document-fact-sources";
+import { withLawyerPieces } from "@/lib/lawyer-pieces";
 import { fetchSaleUnlockStatus } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
@@ -277,13 +278,28 @@ function SaleDetailContent({
     staleTime: 5 * 60_000,
     retry: 1,
   });
+  // Pièces transmises par l'avocat poursuivant, mentionnées sans fichier, et pages des valeurs qu'il y a transmises :
+  // pour un compte qui reçoit les pièces de la vente (offre Analyse, vente débloquée ; la base en est juge), relues
+  // quand le compte ou son accès change. Module de lecture chargé au besoin, comme ci-dessus.
+  const lawyerPiecesQuery = useQuery({
+    queryKey: ["sale-lawyer-pieces", id, sessionKey, accessMode],
+    queryFn: () =>
+      import("@/lib/sale-lawyer-pieces.client").then((module) => module.getSaleLawyerPieces(id)),
+    enabled: readFactSources && signedIn && accessMode !== "discovery",
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
   const lawyerSources = lawyerSourcesQuery.data;
   const documentSources = documentSourcesQuery.data;
+  const lawyerPieces = lawyerPiecesQuery.data;
   const sale = useMemo(
     () =>
       loadedSale &&
-      withDocumentFactSources(withLawyerFactSources(loadedSale, lawyerSources), documentSources),
-    [loadedSale, lawyerSources, documentSources],
+      withLawyerPieces(
+        withDocumentFactSources(withLawyerFactSources(loadedSale, lawyerSources), documentSources),
+        lawyerPieces,
+      ),
+    [loadedSale, lawyerSources, documentSources, lawyerPieces],
   );
   const preview = useMemo(
     () =>

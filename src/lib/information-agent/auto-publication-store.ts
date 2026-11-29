@@ -5,9 +5,11 @@ import {
   AUTO_PUBLICATION_ELIGIBLE_FIELDS,
   AUTO_PUBLICATION_MODES,
   AUTO_PUBLICATION_POLICY_VERSION,
+  isAutoPublicationEligibleField,
+  judgedValue,
   messageEvidenceState,
   planAutoPublicationDecisions,
-  proposedNumber,
+  type AttachmentAnalysis,
   type MessageEvidenceAnalysis,
   type AutoPublicationCounters,
   type AutoPublicationMode,
@@ -165,6 +167,9 @@ type CandidateRow = {
   reviewed_by: string | null;
   proposed_value: unknown;
   metadata: unknown;
+  extraction_method: string | null;
+  source_page: number | null;
+  evidence_excerpt: string | null;
 };
 
 /** Faits que le moteur peut décider : en attente, champ de la liste fermée, reçus depuis 45 jours. */
@@ -180,7 +185,7 @@ async function loadOpenCandidates(
     const { data, error, count } = await supabaseAdmin
       .from("information_agent_fact_candidates")
       .select(
-        "id,case_id,message_id,sale_id,fact_key,status,evidence_asset_id,reviewed_by,proposed_value,metadata",
+        "id,case_id,message_id,sale_id,fact_key,status,evidence_asset_id,reviewed_by,proposed_value,metadata,extraction_method,source_page,evidence_excerpt",
         { count: "exact" },
       )
       .eq("status", "pending")
@@ -339,13 +344,18 @@ function receivedAfter(other: MessageRow, own: MessageRow): boolean {
   return other.id > own.id;
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
-  const a = proposedNumber(left);
-  const b = proposedNumber(right);
+/** Même valeur jugée pour ce champ (nombre, ou occupation de la liste fermée) ; une valeur illisible n'est jamais la même. */
+function sameValue(factKey: string, left: unknown, right: unknown): boolean {
+  if (!isAutoPublicationEligibleField(factKey)) return false;
+  const a = judgedValue(factKey, left);
+  const b = judgedValue(factKey, right);
   return a !== null && b !== null && a === b;
 }
 
-/** Contexte de chaque fait du lot : message, messages postérieurs, dossier, vente, autres valeurs, pièce. */
+/**
+ * Contexte de chaque fait du lot : message, messages postérieurs, dossier, vente, autres valeurs, pièce (et son
+ * analyse, pour un fait d'une pièce jointe).
+ */
 async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPublicationPlanItem[]> {
   const caseIds = plan.map((row) => row.case_id);
   const saleIds = plan.map((row) => row.sale_id);
@@ -353,84 +363,105 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
   const eligible = [...AUTO_PUBLICATION_ELIGIBLE_FIELDS];
   const factIds = plan.map((row) => row.id);
   const messageIds = plan.map((row) => row.message_id);
-  const [messages, cases, sales, related, assets, arbitrations, analyses] = await Promise.all([
-    readInChunks<MessageRow>("messages", caseIds, (ids) =>
-      supabaseAdmin
-        .from("information_agent_messages")
-        .select("id,case_id,direction,received_at,created_at,subject,body_text,metadata", {
-          count: "exact",
-        })
-        .in("case_id", ids)
-        .eq("direction", "inbound")
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-    ),
-    readInChunks("cases", caseIds, (ids) =>
-      supabaseAdmin
-        .from("information_agent_cases")
-        .select("id,sent_at,recipient_kind,status,metadata,normalized_recipient_email", {
-          count: "exact",
-        })
-        .in("id", ids)
-        .order("id", { ascending: true })
-        .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-    ),
-    readInChunks("sales", saleIds, (ids) =>
-      supabaseAdmin
-        .from("auction_sales")
-        .select(
-          "id,property_type,surface_m2,app_surface_m2,app_surface_kind,surface_scope,habitable_surface_m2,carrez_surface_m2,land_surface_m2,rooms_count,quality_flags,source_lot_selection:raw_payload->source_lot_selection",
-          { count: "exact" },
-        )
-        .in("id", ids)
-        .order("id", { ascending: true })
-        .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-    ),
-    // Toutes les valeurs proposées pour les champs éligibles de ces ventes (tout statut, toute provenance).
-    readInChunks("related_candidates", saleIds, (ids) =>
-      supabaseAdmin
-        .from("information_agent_fact_candidates")
-        .select("id,message_id,sale_id,fact_key,status,proposed_value", { count: "exact" })
-        .in("sale_id", ids)
-        .in("fact_key", eligible)
-        .order("id", { ascending: true })
-        .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-    ),
-    assetIds.length
-      ? readInChunks("assets", assetIds, (ids) =>
-          supabaseAdmin
-            .from("information_agent_evidence_assets")
-            .select("id,metadata", { count: "exact" })
-            .in("id", ids)
-            .order("id", { ascending: true })
-            .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-        )
-      : Promise.resolve([]),
-    // Verdicts de Haiku, le plus récent d'abord (validés par le moteur, jamais crus sur parole).
-    readInChunks("arbitrations", factIds, (ids) =>
-      supabaseAdmin
-        .from("information_agent_auto_publication_arbitrations")
-        .select("id,fact_id,status,publish,reason_code,value,prompt_version,recorded_at", {
-          count: "exact",
-        })
-        .in("fact_id", ids)
-        .order("recorded_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-    ),
-    // Toutes les analyses des messages des faits (pièces jointes, lecture du corps) : état et lecture complète.
-    readInChunks("analyses", messageIds, (ids) =>
-      supabaseAdmin
-        .from("information_agent_evidence_extractions")
-        .select("id,message_id,status,attempts,locked_at,complete:metadata->reading->complete", {
-          count: "exact",
-        })
-        .in("message_id", ids)
-        .order("id", { ascending: true })
-        .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-    ),
-  ]);
+  const [messages, cases, sales, related, assets, arbitrations, analyses, attachmentAnalyses] =
+    await Promise.all([
+      readInChunks<MessageRow>("messages", caseIds, (ids) =>
+        supabaseAdmin
+          .from("information_agent_messages")
+          .select("id,case_id,direction,received_at,created_at,subject,body_text,metadata", {
+            count: "exact",
+          })
+          .in("case_id", ids)
+          .eq("direction", "inbound")
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+      ),
+      readInChunks("cases", caseIds, (ids) =>
+        supabaseAdmin
+          .from("information_agent_cases")
+          .select("id,sent_at,recipient_kind,status,metadata,normalized_recipient_email", {
+            count: "exact",
+          })
+          .in("id", ids)
+          .order("id", { ascending: true })
+          .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+      ),
+      readInChunks("sales", saleIds, (ids) =>
+        supabaseAdmin
+          .from("auction_sales")
+          .select(
+            "id,property_type,surface_m2,app_surface_m2,app_surface_kind,surface_scope,habitable_surface_m2,carrez_surface_m2,land_surface_m2,rooms_count,starting_price_eur,occupancy_status,quality_flags,source_lot_selection:raw_payload->source_lot_selection",
+            { count: "exact" },
+          )
+          .in("id", ids)
+          .order("id", { ascending: true })
+          .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+      ),
+      // Toutes les valeurs proposées pour les champs éligibles de ces ventes (tout statut, toute provenance).
+      readInChunks("related_candidates", saleIds, (ids) =>
+        supabaseAdmin
+          .from("information_agent_fact_candidates")
+          .select("id,message_id,sale_id,fact_key,status,proposed_value", { count: "exact" })
+          .in("sale_id", ids)
+          .in("fact_key", eligible)
+          .order("id", { ascending: true })
+          .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+      ),
+      assetIds.length
+        ? readInChunks("assets", assetIds, (ids) =>
+            supabaseAdmin
+              .from("information_agent_evidence_assets")
+              .select("id,message_id,metadata,provider_attachment_id", { count: "exact" })
+              .in("id", ids)
+              .order("id", { ascending: true })
+              .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+          )
+        : Promise.resolve([]),
+      // Verdicts de Haiku, le plus récent d'abord (validés par le moteur, jamais crus sur parole).
+      readInChunks("arbitrations", factIds, (ids) =>
+        supabaseAdmin
+          .from("information_agent_auto_publication_arbitrations")
+          .select(
+            "id,fact_id,status,publish,reason_code,value,value_text,prompt_version,recorded_at",
+            {
+              count: "exact",
+            },
+          )
+          .in("fact_id", ids)
+          .order("recorded_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+      ),
+      // Toutes les analyses des messages des faits (pièces jointes, lecture du corps) : état et lecture complète.
+      readInChunks("analyses", messageIds, (ids) =>
+        supabaseAdmin
+          .from("information_agent_evidence_extractions")
+          .select("id,message_id,status,attempts,locked_at,complete:metadata->reading->complete", {
+            count: "exact",
+          })
+          .in("message_id", ids)
+          .order("id", { ascending: true })
+          .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+      ),
+      // Analyse de la pièce de chaque fait d'une pièce jointe : lecture par l'IA (pages lues, consigne), type de la
+      // pièce et tous ses faits gardés (aucune autre valeur pour le champ).
+      assetIds.length
+        ? readInChunks("attachment_analyses", assetIds, (ids) =>
+            supabaseAdmin
+              .from("information_agent_evidence_extractions")
+              .select(
+                "id,asset_id,status,document_kind,reading:metadata->reading,rule_signals:metadata->rule_signals,extracted_facts",
+                {
+                  count: "exact",
+                },
+              )
+              .in("asset_id", ids)
+              .order("id", { ascending: true })
+              .limit(AUTO_PUBLICATION_REQUEST_ROWS),
+          )
+        : Promise.resolve([]),
+    ]);
   const analysesByMessage = new Map<string, MessageEvidenceAnalysis[]>();
   for (const row of analyses ?? []) {
     analysesByMessage.set(row.message_id, [
@@ -470,6 +501,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
   const caseById = new Map((cases ?? []).map((row) => [row.id, row]));
   const saleById = new Map((sales ?? []).map((row) => [row.id, row]));
   const assetById = new Map((assets ?? []).map((row) => [row.id, row]));
+  const analysisByAsset = new Map((attachmentAnalyses ?? []).map((row) => [row.asset_id, row]));
   return plan.map((row) => {
     const message = messageById.get(row.message_id);
     const informationCase = caseById.get(row.case_id);
@@ -478,6 +510,22 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
     const assetMetadata =
       asset?.metadata && typeof asset.metadata === "object" && !Array.isArray(asset.metadata)
         ? (asset.metadata as Record<string, unknown>)
+        : null;
+    const analysis = row.evidence_asset_id ? analysisByAsset.get(row.evidence_asset_id) : undefined;
+    const attachment: AttachmentAnalysis | null =
+      attachmentAnalyses && asset
+        ? analysis
+          ? {
+              found: true,
+              status: analysis.status,
+              documentKind: analysis.document_kind,
+              messageId: asset.message_id,
+              reading: analysis.reading,
+              extractedFacts: analysis.extracted_facts,
+              ruleSignals: analysis.rule_signals,
+              portalUpload: (asset.provider_attachment_id ?? "").startsWith("portal:"),
+            }
+          : { found: false }
         : null;
     const otherMessages =
       messages && message
@@ -499,6 +547,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
         candidate: {
           factKey: row.fact_key,
           status: row.status,
+          messageId: row.message_id,
           evidenceAssetId: row.evidence_asset_id,
           evidenceKind: row.evidence_asset_id
             ? assetMetadata
@@ -510,6 +559,9 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           reviewedBy: row.reviewed_by,
           proposedValue: row.proposed_value,
           metadata: row.metadata,
+          extractionMethod: row.extraction_method,
+          sourcePage: row.source_page,
+          evidenceExcerpt: row.evidence_excerpt,
         },
         message: message
           ? {
@@ -543,6 +595,8 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
               carrezSurfaceM2: sale.carrez_surface_m2,
               landSurfaceM2: sale.land_surface_m2,
               roomsCount: sale.rooms_count,
+              startingPriceEur: sale.starting_price_eur,
+              occupancyStatus: sale.occupancy_status,
               qualityFlags: sale.quality_flags,
               sourceLotSelection: sale.source_lot_selection,
             }
@@ -553,6 +607,8 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
             ? { found: true, row: latestArbitration.get(row.id) }
             : { found: false }
           : null,
+        // Pièce d'un fait d'une pièce jointe (sans objet pour un fait du corps).
+        attachment: row.evidence_asset_id ? attachment : undefined,
         otherCandidatesForKey: related
           ? related.filter(
               (other) =>
@@ -569,7 +625,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
                 other.id !== row.id &&
                 other.message_id !== row.message_id &&
                 other.status === "pending" &&
-                !sameValue(other.proposed_value, row.proposed_value),
+                !sameValue(row.fact_key, other.proposed_value, row.proposed_value),
             ).length
           : null,
         // Calculé par le plan à partir des compteurs.
@@ -585,7 +641,8 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           !assets ||
           !arbitrations ||
           !opposed ||
-          !analyses,
+          !analyses ||
+          !attachmentAnalyses,
       },
     };
   });

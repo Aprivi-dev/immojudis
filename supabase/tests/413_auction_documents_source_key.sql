@@ -26,17 +26,18 @@ select ok(
 select ok(
   coalesce(
     position(
-      'on conflict (source_url, document_url)'
+      'into public.auction_documents'
       in lower(
-        -- Depuis 20261114100000, l'écriture de la pièce est faite par le noyau de publication.
+        -- Depuis 20261212100100, le noyau de publication n'écrit plus de pièce : une pièce transmise n'est jamais
+        -- diffusée (politique 2026-11-29.1). Il écrivait avec la cible « on conflict (source_url, document_url) ».
         pg_get_functiondef(
           'app_private.apply_information_agent_fact(uuid,text,uuid,text)'::regprocedure
         )
       )
-    ) > 0,
+    ) = 0,
     false
   ),
-  'the reviewed document publication RPC uses the source/document conflict target'
+  'the publication core never writes auction_documents: an accepted piece is never served'
 );
 
 set local role service_role;

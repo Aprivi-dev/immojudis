@@ -127,8 +127,9 @@ def test_pdf_goes_first_as_a_base64_document_with_adaptive_thinking_explicit_eff
     assert content[1] == {"type": "text", "text": "question"}
     assert sent["model"] == "claude-haiku-5-5" and sent["system"] == "système"
     assert sent["thinking"] == {"type": "adaptive"}
-    assert sent["output_config"] == {"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}}
-    assert sent["max_tokens"] == 16_000
+    # Haiku en « xhigh », 32 000 jetons (décision du propriétaire du 29/11/2026).
+    assert sent["output_config"] == {"effort": "xhigh", "format": {"type": "json_schema", "schema": SCHEMA}}
+    assert sent["max_tokens"] == 32_000
     for forbidden in ("temperature", "top_p", "top_k", "budget_tokens"):
         assert forbidden not in sent and forbidden not in sent["thinking"]
     assert sent["messages"][-1]["role"] == "user"  # no prefilled assistant turn
@@ -303,3 +304,25 @@ def test_missing_api_key_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
         AnthropicDocumentReader(model=HAIKU)
+
+
+def test_the_effort_and_the_output_ceiling_are_chosen_by_model() -> None:
+    # Haiku en « xhigh » partout (32 000 jetons) ; Sonnet, second lecteur de document_vision_pass, reste en « medium ».
+    from src.enrichment.anthropic_reader import (
+        HAIKU,
+        SONNET,
+        AnthropicDocumentReader,
+        AnthropicTextClient,
+        effort_for,
+        max_tokens_for,
+    )
+
+    assert (effort_for(HAIKU), max_tokens_for(HAIKU)) == ("xhigh", 32_000)
+    assert (effort_for(SONNET), max_tokens_for(SONNET)) == ("medium", 16_000)
+    sonnet = FakeMessages()
+    AnthropicDocumentReader(model=SONNET, client=SimpleNamespace(messages=sonnet)).generate_json_with_pdf(
+        "système", "question", PDF, SCHEMA
+    )
+    assert (sonnet.created[0]["output_config"]["effort"], sonnet.created[0]["max_tokens"]) == ("medium", 16_000)
+    assert AnthropicTextClient(model=SONNET, client=SimpleNamespace(messages=FakeMessages())).max_tokens == 16_000
+    assert AnthropicTextClient(model=HAIKU, client=SimpleNamespace(messages=FakeMessages())).max_tokens == 32_000

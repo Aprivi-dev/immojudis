@@ -449,23 +449,35 @@ n’est exigée par ce code**.
 **État à la livraison : mode inchangé (« Arrêt » en production).** La migration `20261211100000` n’écrit pas le
 réglage ; le propriétaire (ou un administrateur) passe en « Automatique » lui-même, voir « Activer » ci-dessous.
 
+**Décision du propriétaire du 29/11/2026 (pièces jointes, mise à prix, occupation ; migration `20261212100200`)** :
+le contenu des pièces jointes des avocats est lu **en entier** par l’IA, et Claude Haiku peut publier seul ce qui en
+est tiré, aux conditions de la section « Faits d’une pièce jointe » ci-dessous ; la **mise à prix**
+(`starting_price_eur`) et l’**occupation** (`occupancy_status`) rejoignent la liste fermée, pour le corps comme pour
+les pièces, case vide seulement. Prompt de l’arbitre `auto_publication_arbiter_v2` : tous les faits sont rejugés.
+
 ### Schéma de décision (moteur `auto_publication_v2`)
 
 1. **Conditions structurelles** (sécurité, authenticité, injection ; `auto-publication-policy.ts`) : champ de la
-   liste fermée (surface, terrain, nombre de pièces) ; fait en attente lu par les règles dans le **corps** du message
-   (jamais une pièce jointe, jamais l’IA seule) ; réponse par e-mail (ni portail, ni import), expéditeur = adresse
+   liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation `vacant`, `occupied` ou `rented` : les
+   valeurs que le registre tient, jamais qui occupe ni une occupation inconnue) ; fait en attente lu par les règles
+   dans le **corps** du message (jamais l’IA seule), ou fait d’une **pièce jointe** aux conditions ci-dessous ;
+   réponse par e-mail (ni portail, ni import), expéditeur = adresse
    contactée, DKIM **et** DMARC « pass », reçue moins de 30 jours après l’envoi ; dossier adressé à l’avocat poursuivant
    (`source_lawyer`), au statut « répondu » ou « en relecture », sans opposition (dossier ni registre des contacts) ;
    réponse traitée sans autre motif de relecture que le motif générique `candidate_or_attachment_review` (consigne
    adressée à un modèle, mauvais destinataire, opposition possible, réponse ambiguë, expéditeur différent, lot non
    nommé : bloquants) ; ni « ne pas publier » ni consigne adressée à un modèle dans l’objet ou le corps ; aucun autre
    message du dossier, antérieur ou postérieur, en relecture bloquante, opposé ou qui demande de ne pas publier ;
-   aucune autre valeur pour ce champ dans la réponse ni dans une autre information en attente pour la vente ; **aucune
+   aucun autre fait pour ce champ dans la réponse (corps et pièces, **quelle que soit sa valeur** : la même valeur
+   dans le corps et dans une pièce reste une relecture humaine, règle prudente gardée le 29/11/2026), aucune autre
+   valeur dans une autre information en attente pour la vente ; **aucune
    analyse du message (pièce jointe, lecture du corps par l’IA) en file, en cours ou en échec avec des essais
    restants** (`evidence_pending` : un PDF joint « Carrez 58,30 » peut contredire « 62 m² » dans le corps), et **aucune
    pièce qui ne sera jamais lue en entier** (`attachment_unreadable` : mot de passe, format non pris en charge, échec
    définitif, analyse bloquée avec ses essais épuisés, ou lecture partielle, `metadata.reading.complete` différent de
-   `true`) : relecture humaine ; champ vide sur la fiche ; valeur plausible pour le type de bien ; **vente à un seul lot** (ni `multi_lot_sale`, ni lot
+   `true`) : relecture humaine ; champ vide sur la fiche (mise à prix nulle ; occupation nulle ou « unknown », que la
+   fiche n’affiche pas) ; valeur plausible pour le type de bien (mise à prix de 1 € à 100 millions d’euros, type de
+   bien connu) ; **vente à un seul lot** (ni `multi_lot_sale`, ni lot
    choisi dans l’annonce) ; plafonds de 10 publications par jour (heure de Paris) et 2 par dossier.
 2. **Verdict de Claude Haiku** (dernier verdict du fait, version de prompt courante, pour la valeur du fait) :
    « publier » (`clear_statement`) ou un motif de la liste fermée (conditionnel ou approximation, autre lot ou autre
@@ -479,6 +491,125 @@ motifs de la phrase (conditionnel, approximation, valeur rapportée, fourchette,
 `statement_review_reason`), nom d’un particulier (`private_person_named` ; seule une valeur est publiée, jamais un
 extrait). Gardées bien que prudentielles, parce qu’elles bornent ce qu’un texte hostile peut faire publier : champ
 vide sur la fiche, plausibilité, délai de 30 jours, vente à un seul lot, plafonds.
+
+### Lecture des pièces par l’IA, en entier (29/11/2026)
+
+La lecture sémantique d’une pièce (worker `information_agent_evidence.py`, module `information_agent_semantic.py`)
+ne s’arrête plus aux 12 premières pages : le texte lu est envoyé au modèle en **fenêtres successives** de 12 pages et
+12 000 caractères au plus (une page plus longue est coupée en parties, chacune dans sa fenêtre), au plus **80 fenêtres
+par pièce** (`MAX_SEMANTIC_WINDOWS`, tous passages confondus : 300 vraies pages d’environ 3 000 caractères, décision du
+propriétaire « 300 vraies pages ») et **4 fenêtres par passage** (`MAX_SEMANTIC_WINDOWS_PER_PASS`), et les faits des
+fenêtres sont fusionnés (`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
+délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
+(`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
+message est contrôlé au début de chaque passage. **Effort « xhigh »** pour tous les appels de Claude Haiku, de l’agent
+(lecture des réponses et des fenêtres, photos, arbitre) comme du reste du pipeline (lecture des pièces des ventes,
+faits) ; Claude Sonnet, second lecteur de `document_vision_pass`, reste en « medium » (décision du propriétaire du
+29/11/2026 ; `HAIKU_EFFORT`, `SONNET_EFFORT`, `effort_for` de `anthropic_reader.py`, réflexion adaptative,
+`output_config.effort`). Lecture générale des pièces : 32 000 jetons pour Haiku (`HAIKU_MAX_TOKENS`), 240 s par
+appel (`document_reading.READING_TIMEOUT_SECONDS`, `document_vision_pass.PRIMARY_TIMEOUT_SECONDS`). Passes allongées (décision du
+propriétaire du 29/11/2026) : lecture des pièces, 4 minutes pour commencer une vente et 4 de plus pour finir la
+dernière (9 minutes dans l’exécution autonome, environ 15 ventes) ; lecture par Claude des pièces, 12 minutes (13
+dans l’exécution autonome), la fenêtre d’avant pour commencer une vente. L’exécution autonome saute une passe qui
+ne tient plus dans son temps restant. Budget quotidien
+15 € (`LLM_DAILY_BUDGET_EUR`). Agent, 32 000 jetons réflexion comprise
+(`CLAUDE_AGENT_MAX_TOKENS`), 120 s par appel (`SEMANTIC_TIMEOUT_SECONDS`, `PHOTO_SEMANTIC_TIMEOUT_SECONDS`,
+`ARBITER_TIMEOUT_SECONDS`) ; plafond réservé par appel : environ 0,017 € (Haiku 5.5, 32 000 jetons de sortie). Une
+réponse coupée (`max_tokens`) n’est jamais lue : la lecture s’arrête, partielle. Une fenêtre ne part que si son délai
+entier (120 s) tient avant la fin de la lecture du passage plus 4 minutes (`MODEL_READING_PASS_SECONDS`) ; le lot
+prend des pièces pendant 12 minutes (`EVIDENCE_BATCH_SECONDS`), puis l’arbitre 4 minutes : 20 minutes au plus sur les
+25 du workflow, installation comprise environ 24 minutes au pire. La passe photo est bornée par la même échéance du
+passage (son appel ne part que s’il tient).
+
+- **Plafond horaire, budget, échéance ou borne des 4 fenêtres du passage** : la lecture par l’IA reprend au passage
+  suivant à la page **et à la partie de page** `metadata.reading.model_next_page` / `model_next_part` (une page de
+  plus de 4 parties avance donc d’un passage à l’autre, sans relire ses parties ; pages déjà lues par l’IA dans
+  `model_pages`, fenêtres dans `model_windows`, passages dans `model_passes`, faits déjà trouvés dans
+  `extracted_facts`) ; la ligne revient en file sans perdre d’essai, rien n’est proposé et le dossier n’est pas remis
+  en relecture tant que l’IA n’a pas fini. Au dernier passage permis (`MAX_MODEL_READING_PASSES`, 22 : de quoi lire
+  les 80 fenêtres, plus deux passages pour un plafond ou une échéance), la lecture se termine, **partielle**. Un
+  cahier de 169 vraies pages (43 fenêtres) demande 11 passages.
+- **Texte au-delà des 240 000 caractères conservés** (`MAX_EXTRACTED_TEXT_CHARS`, inchangé : minimisation) : à la
+  reprise, le worker **relit le texte de ces pages dans la pièce** (PDF du bucket privé : texte natif, ou OCR pour une
+  page lue par OCR si son délai tient), sans jamais l’ajouter au texte conservé. Une page qui ne peut pas être relue
+  arrête le passage ; la lecture reprend à cette page au passage suivant, ou se termine partielle.
+- **Erreur du fournisseur ou sortie invalide sur une fenêtre** : la lecture s’arrête là, partielle (relecture
+  humaine ; les faits des fenêtres lues sont gardés).
+- **`reading.complete` n’est vrai que si l’IA a lu chaque page attendue** (`analysis.pages` dont `chars` > 0, texte
+  conservé ou non), en plus de la lecture des pages par les règles ; IA fermée, non appelée (consigne, prestataire
+  différent) ou partie en échec : `complete` faux, donc aucun fait du message n’est publié automatiquement (motif
+  `attachment_unreadable`). `model_pages` liste toutes les pages lues par l’IA. Une lecture partielle est dite dans le
+  résumé (« Lecture par l’IA partielle : … », ou « Lecture par l’IA non faite : … » quand l’IA n’a lu aucune page).
+  Exemples : un cahier de 169 vraies pages (environ 3 000 caractères chacune, 43 fenêtres) est lu en six passages,
+  puis déclaré complet ; un document de 320 pages reste partiel (les pages au-delà de la 300ᵉ ne sont pas lues).
+- **Corps du message** (`email_body`, décision du 29/11/2026) : il garde la règle d’avant ; lu par les règles, il est
+  complet sans la lecture par l’IA. Une consigne adressée à un modèle repérée le rend toujours incomplet.
+- **Consigne repérée à un passage suivant** (dans une partie de page ou un texte relu) : `prompt_injection_seen`
+  passe à vrai et plus aucun fait de la pièce n’est proposé, pas même ceux des fenêtres déjà lues.
+- **Annexes procès-verbal ou bail** (CPCE, art. R. 322-10 et R. 322-2 : le procès-verbal de description est annexé au
+  cahier ; module `information_agent_evidence_annexes.py`). Indicateurs de chaque page, lus sur son **texte brut**
+  (lignes gardées, jamais expurgé), gardés avec la page, jamais le nom :
+  - **position** : premier titre d’annexes du document (« ANNEXE », « ANNEXES », « PIÈCES ANNEXÉES », « Annexe n° »,
+    « Annexe 3 », « Annexe I », « Annexe : », lettres espacées comprises, en début de ligne) :
+    `reading.first_annex_page` (nul sans titre) ; seules les pages avant lui sont publiables ;
+  - **titre d’un procès-verbal ou d’un bail** n’importe où sur la page, reconnu par sa forme (ligne en capitales, ou
+    premier mot du titre avec une majuscule, en début de ligne ou après l’étiquette d’une annexe ou d’une pièce :
+    « Annexe : Procès-verbal de description du … »), titre sur deux lignes courtes compris, défauts d’OCR corrigés
+    (lettres espacées, 0 pour O, « P.V. ») : procès-verbal
+    de description, descriptif ou de constat, constat descriptif, état descriptif et d’occupation, contrat ou acte de
+    bail, bail d’habitation, à usage d’habitation, mixte, professionnel ou commercial, attestation de bail, de loyer
+    ou d’occupation ; le texte courant qui cite « le procès-verbal de description annexé » n’en est pas un ;
+  - **corps d’un procès-verbal** : « nous sommes transportés », « je me suis transporté », « je me suis rendu », « où
+    étant », « requérant », « assisté de », « les lieux sont (deux mots au plus) occupés par », « déclarant occuper » ;
+  - une page qui porte un titre ou le corps d’un procès-verbal est exclue avec toutes les suivantes
+    (`reading.pv_or_lease_pages`) ; un **occupant nommé** sur la page exclut cette page
+    (`reading.named_occupant_pages`).
+  Le classement des pièces teste aussi le titre d’un procès-verbal ou d’un bail avant les mots des diagnostics
+  (« DPE », « amiante ») ; entre un cahier et un procès-verbal, le premier des deux titres donne le type (un
+  procès-verbal seul « annexé au cahier des conditions de vente » reste un procès-verbal).
+- **Cahier des conditions de vente** (`cahier_conditions_vente`, `conditions_vente`) : plus de type de bien ni
+  d’occupation tirés des règles par motifs (les clauses types les rendaient contradictoires) ; seule la valeur lue par
+  l’IA, citation retrouvée sur la page, est proposée. Les valeurs des règles restent rangées à part
+  (`metadata.rule_signals`, clé et valeur seulement) : une valeur contraire bloque la publication
+  (`other_value_in_reply`).
+- La borne des 30 faits gardés d’une pièce garde d’abord deux valeurs de chaque champ : une valeur contraire ne
+  disparaît jamais derrière la borne (le champ reste alors écarté des candidats).
+
+### Faits d’une pièce jointe (29/11/2026)
+
+Un fait d’une pièce jointe n’est publié automatiquement qu’à **toutes** ces conditions, vérifiées par le moteur
+TypeScript **et** redites en base (`app_private.information_agent_auto_publication_source_blocks`, lue par la liste
+des faits à juger et par la RPC de publication ; la base fait foi) :
+
+- celles d’un fait du corps : expéditeur = adresse contactée, DKIM et DMARC « pass », avocat poursuivant, aucune
+  opposition, délai de 30 jours, plafonds 10 par jour et 2 par dossier ;
+- pièce d’une réponse par e-mail (ni la lecture du corps par l’IA seule, `semantic_only_body`, ni un dépôt du
+  portail, `not_email_reply`) ;
+- pièce **lue en entier par l’IA** : analyse terminée, `reading.complete` vrai, page source du fait dans
+  `reading.model_pages` (sinon `attachment_unreadable`) ;
+- fait **lu par l’IA**, citation retrouvée sur la page (`extraction_method` `semantic…`, citation non vide), jamais
+  un fait des seules règles (`semantic_not_confirmed`) ;
+- pièce du message du fait (sinon `input_unreadable`) ;
+- fait sans motif de relecture de la lecture (`metadata.review_reasons` vide, sinon `statement_review_reason`) ;
+- aucune autre valeur pour ce champ dans la pièce (`extracted_facts` et `metadata.rule_signals`), aucun autre fait
+  pour ce champ dans la réponse, aucune autre valeur en attente pour la vente (`other_value_in_reply`,
+  `other_value_for_sale`) ; fait en attente (ni conflit ni traité) ; case vide sur la fiche ; mise à prix de 1 à
+  100 000 000 € et type de bien connu de la fiche (`implausible_value`) ;
+- pièce d’un type de la **liste fermée** (`cahier_conditions_vente`, `conditions_vente` ; un type nul ou autre, dont
+  procès-verbal descriptif, bail ou diagnostic, est refusé : `attachment_kind_excluded`) ; aucune consigne adressée à
+  un modèle repérée dans la pièce ou dans la citation (`possible_manipulation`) ;
+- page source **hors d’une annexe procès-verbal ou bail** (revue juridique du 29/11/2026, motif
+  `source_page_in_pv_or_lease`, `app_private.information_agent_auto_publication_outside_annexes`) : bloqué si la page
+  source est au titre des annexes ou après (`reading.first_annex_page`), à ou après une page de procès-verbal ou de
+  bail (`reading.pv_or_lease_pages`), si un occupant est nommé sur elle (`reading.named_occupant_pages`), si la
+  citation porte le vocabulaire d’un bail ou d’un procès-verbal (preneur, bailleur, locataire ou occupant nommé), si
+  la page source est inconnue ou si une lecture manque (lecture commencée avant ce contrôle) : refus dans le doute. « Bail » et « loué » seuls ne bloquent pas : la clause d’occupation du
+  cahier (« loué suivant bail », avant toute annexe) reste publiable ;
+- aucun particulier nommé dans la **citation** (`private_person_named`, moteur TypeScript) : le détecteur ne lit que
+  la citation, jamais tout le texte d’un cahier.
+
+Le motif `attachment_source` (« information tirée d’une pièce jointe ») n’est plus posé ; il reste lisible pour les
+décisions déjà écrites.
 
 ### L’arbitre (worker Python)
 
@@ -498,12 +629,27 @@ fois, une heure au moins après le précédent. Après 3 erreurs du fournisseur 
 suivants attendent). Fournisseur non configuré (clé absente) : aucun verdict n’est inscrit et l’exécution échoue
 (annotation d’erreur « Arbitre de la publication automatique » du workflow) ; toute autre panne de la passe aussi.
 Une réponse de plus de 12 000 caractères n’est jamais tronquée : verdict « non appelé » (`ARBITER_TEXT_TOO_LONG`),
-relecture humaine. Un verdict « non appelé » (texte trop long, consigne adressée à un modèle) s’affiche « l’IA n’a pas
+relecture humaine. Pour un fait d’une pièce jointe, Haiku reçoit aussi la page source de la pièce (texte conservé de
+son analyse ; au-delà des 240 000 caractères conservés, page relue dans le PDF du bucket privé, comme le fait le worker
+à la reprise, jamais écrite : bucket de la liste fermée, taille bornée avant le téléchargement, taille et empreinte
+vérifiées après, 30 s au plus, OCR seulement si `INFORMATION_AGENT_EVIDENCE_OCR_ENABLED` l’autorise, citation du fait
+retrouvée sur la page relue, sinon `ARBITER_SOURCE_PAGE_MISSING`) et la citation retenue par la lecture de l’IA, expurgées et délimitées (`<untrusted-attachment>`) : une
+page de plus de 12 000 caractères n’est jamais tronquée (`ARBITER_TEXT_TOO_LONG`), une page ou une citation
+introuvable n’est pas jugée (`ARBITER_SOURCE_PAGE_MISSING`), et une consigne adressée à un modèle dans la page ou la
+citation empêche l’appel (`PROMPT_INJECTION_SUSPECTED`). Le prompt `auto_publication_arbiter_v2` juge aussi la mise à
+prix (celle de CETTE vente, jamais une mise à prix de surenchère, de baisse ou de folle enchère, d’un autre lot, une
+consignation ou des frais) et l’occupation (l’état actuel constaté ou déclaré ; une clause type d’un cahier, « libre
+de toute occupation » sans constatation, n’en est pas une). Il refuse aussi de publier une valeur dont la citation ou
+le passage concerne un particulier nommé (débiteur, occupant, locataire) ou en dépend, motif `private_person_involved`
+(revue juridique du 29/11/2026). Le verdict d’une occupation est inscrit pour sa valeur
+texte (`value_text`, `p_value_text`), jamais pour un nombre. Un verdict « non appelé » (texte trop long, consigne adressée à un modèle) s’affiche « l’IA n’a pas
 été appelée » (`arbiter_skipped`), distinct de « verdict de l’IA indisponible ». Même client (`create_llm_client`), même modèle (Claude Haiku 5.5), mêmes
-garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 25 s, effort
-bas, un seul essai, prestataire identique à celui nommé dans le pied du message envoyé, texte expurgé et délimité
+garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 120 s, effort
+« xhigh », un seul essai, prestataire identique à celui nommé dans le pied du message envoyé, texte expurgé et délimité
 (`<untrusted-reply>`), aucun appel sur une réponse qui contient une consigne adressée à un modèle. Au plus 20 faits
-par passe, 4 minutes au plus. Il ne tourne qu’en mode « Simulation » ou « Automatique » et si la lecture par l’IA est
+par passe, 4 minutes au plus ; un fait n’est pris que si son appel (120 s) et sa préparation (45 s : lectures, page
+relue dans la pièce) tiennent avant la fin (`ARBITER_FACT_SECONDS`, 165 s : un verdict au pire, plus quand les appels
+sont rapides). Il ne tourne qu’en mode « Simulation » ou « Automatique » et si la lecture par l’IA est
 ouverte (`INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED`). Sortie validée strictement (pydantic : `publish` booléen,
 `reason_code` de la liste fermée, `confidence` facultative entre 0 et 1, aucune autre clé ; « publier » seulement avec
 `clear_statement`), puis inscrite par la RPC de service `record_information_agent_auto_publication_arbitration` dans
@@ -527,14 +673,22 @@ Le test **contourne** les filtres de sélection (liste fermée, prestataire du p
 mode) : il les relève dans `structural_blocks` (`field_not_eligible`, `ai_provider_mismatch`, `candidate_conflict`,
 `message_not_fully_read`, etc.) au lieu d’écarter le fait. Il garde les garde-fous du texte de l’arbitre (expurgation,
 délimitation, 12 000 caractères, aucun appel sur une consigne adressée à un modèle), le prompt réel (un champ hors de
-la liste fermée y est nommé par sa clé) et la validation de la sortie. Une valeur qui n’est pas un nombre (pièce
-jointe `document` : identifiant de la pièce) n’est jamais envoyée (`VALUE_NOT_NUMERIC`). Une opposition du contact ou
+la liste fermée y est nommé par sa clé) et la validation de la sortie. Une valeur qui n’est ni un nombre ni une
+occupation de la liste fermée (pièce jointe `document` : identifiant de la pièce) n’est jamais envoyée
+(`VALUE_UNREADABLE`). Une opposition du contact ou
 du dossier n’est jamais contournée : aucun appel (`CONTACT_OPPOSED`). Attention : le contournement
 du prestataire envoie la réponse (expurgée) à un prestataire que le pied du message n’a peut-être pas nommé.
 Sortie : une ligne JSON par fait et un tableau dans le résumé de l’exécution, **des codes seulement** (identifiant et
 clé du fait, statut, `publish`, `reason_code`, `confidence`, code d’erreur, modèle, version du prompt, conditions
 structurelles) : jamais le texte du message, la valeur, une adresse, un nom ni la sortie brute du modèle, car les
 journaux d’Actions d’un dépôt public sont publics. Une erreur ne s’affiche que par son type.
+
+Depuis le 29/11/2026, le code `VALUE_UNREADABLE` (condition `value_unreadable`) remplace `VALUE_NOT_NUMERIC` et
+`value_not_numeric` ; les
+conditions de la source d’un fait (`semantic_only_body`, `attachment_not_found`, `portal_upload`,
+`attachment_not_read_by_ai`, `semantic_not_confirmed`, `attachment_kind_excluded`, `possible_manipulation`,
+`other_value_in_reply`, `other_value_for_sale`) remplacent `attachment_source` ; un fait d’une pièce jointe est jugé
+sur sa page et sa citation, comme par la passe réelle.
 
 ### La publication
 
@@ -549,10 +703,15 @@ opposé, contact non opposé, aucun autre message entrant du dossier en relectur
 dernier verdict « publier » de la version courante du prompt pour la valeur, champ vide, vente à un seul lot,
 plafonds ; la demande « ne pas publier » écrite dans un autre message du dossier n’est lue que par le moteur
 TypeScript), puis fait accepté sans relecteur, noyau `apply_information_agent_fact` avec `'auto'`
-(journal des publications), observation du pont (origine `professional_email`, source de provenance
-`immojudis_information_agent_auto_publication`), **décision automatique du registre**
+(journal des publications), observation du pont (origine `professional_email` pour le corps, `email_attachment` pour
+une pièce jointe, source de provenance `immojudis_information_agent_auto_publication`), **décision automatique du
+registre**
 (`app_private.accept_information_agent_claim_automatically` : auteur « system », mode « auto », version de règle,
-rattachement « un seul lot »), projection de la vente, décision « published » au journal du moteur. Un contrôle qui
+rattachement « un seul lot »), projection de la vente, décision « published » au journal du moteur. **Occupation** :
+champ tenu par le registre, écrit et tenu par la projection après la décision. **Mise à prix** : champ que le
+registre ne tient pas ; le noyau l’écrit sur la fiche (journal des publications avec la valeur précédente), la
+décision automatique est enregistrée sans rien tenir (comme celle d’un administrateur), et un retrait efface la
+mention, la valeur restant jusqu’à la prochaine collecte. Un contrôle qui
 échoue écrit « relecture » avec son motif. Une vente occupée par un import (55P03), un conflit ou une erreur réseau
 (réponse perdue) : reprise à la passe suivante. **Erreur sans code (réseau)** : le premier report est tracé au journal
 (« publication reportée », `publication_deferred`, visible dans l’onglet Réponses) ; si l’erreur dure encore une heure
@@ -605,6 +764,31 @@ Au 27/11/2026, configuration `suiveur` : 81 publications dont 64 fausses (contre
 autant dans l’état réel (0 avant : le motif générique de la réception bloquait tout). Couverture inchangée (17 sur
 90). Les publications fausses sont dans `known_defects.json` ; le groupe « règles de prudence confiées à l’arbitre »
 (98 entrées) liste les pièges que **seul le verdict de Haiku** doit écarter. Aucun vrai verdict n’a été mesuré.
+
+### Migration `20261212100200` (pièces jointes, mise à prix, occupation, 29/11/2026)
+
+Listes fermées (`app_private.information_agent_auto_publication_closed_lists()` : champs, occupations, types de pièce,
+types de bien, bornes de la mise à prix ; mêmes listes que `AUTO_PUBLICATION_CLOSED_LISTS` du moteur et du worker
+Python, test de concordance), conditions de la source d’un fait
+(`app_private.information_agent_auto_publication_source_blocks`), valeur jugée (`…_judged_value`), mise à prix,
+occupation et type de bien inconnu dans les motifs de la vente, motif `private_person_involved` des verdicts, verdicts à cinq champs (colonne
+`value_text`, contrainte `…_arbitrations_value_shape`, RPC d’inscription à dix paramètres, `p_value_text` nul par
+défaut), liste des faits à juger (rend aussi `value_text`, la pièce et la page), journal du moteur (cinq champs, motif
+`attachment_kind_excluded`), pont (publication automatique d’un fait d’une pièce jointe), décision automatique du
+registre (origine `email_attachment`, valeur texte, champ hors registre) et RPC de publication. Invariants :
+`registry-rpc-actor-from-jwt` admet la redéfinition de la décision automatique par cette seconde migration de l’étape
+(nouvelle empreinte `AUTO_DECIDE_BODY_SHA256`, accord du propriétaire du 29/11/2026) ;
+`information-agent-single-automatic-publication-path` vérifie en plus (point 10) que la RPC de publication lit les
+conditions de la source avant le noyau, que la liste des faits à juger les exige vides, que leur définition garde
+chaque condition d’une pièce jointe (liste fermée des types, page source hors d’une annexe procès-verbal ou bail
+(`reading.pv_or_lease_pages`, refus dans le doute), motifs de relecture,
+valeurs des règles), et que les listes fermées et la valeur jugée ne sont données à aucun rôle de l’API. pgTAP : `927`
+(nouveau) ; `878`, `880`, `924` adaptés. **À appliquer avant le code** (le moteur lit `value_text`, le worker écrit
+`p_value_text`) ; le code d’avant fonctionne encore sur cette base : pour son prompt v1, la liste des faits à juger ne
+rend que les trois champs du corps (surface, terrain, pièces, sans pièce jointe). Conservation : les verdicts (valeur texte
+comprise), le journal du moteur et le journal des publications sont supprimés en cascade avec la vente, comme
+les pièces (pgTAP `927`) ; aucune autre durée n’est ajoutée.
+Retour arrière : en tête de la migration.
 
 ### Ordre de déploiement et retour arrière
 
@@ -709,7 +893,7 @@ Supabase : aucune écriture en base, aucun email) et utilise les mêmes variable
 `information-agent-evidence.yml` (test de concordance ; `REPLICATE_MAX_CALLS_PER_HOUR` y est sans effet,
 faute de base). Le script (`scripts/information_agent_evaluation_trial.py`) passe chaque pièce par le vrai
 worker avec le vrai client Replicate (même prompt, `semantic_evidence_v3`, sortie plafonnée à 1 024 jetons,
-un seul essai, échéance de 25 s) et enregistre pour chaque appel les jetons d’entrée et de sortie facturés,
+un seul essai, échéance de `SEMANTIC_TIMEOUT_SECONDS`, 120 s) et enregistre pour chaque appel les jetons d’entrée et de sortie facturés,
 la durée, l’identifiant et la version de la prédiction, et la sortie brute quand le JSON est invalide.
 
 - **Plafond de dépense** : 5 USD en dur **par lancement** (et sur le fichier, reprises comprises). Avant
@@ -721,7 +905,7 @@ la durée, l’identifiant et la version de la prédiction, et la sortie brute q
   appels au plus, 0,51 USD au plus (`--estimate-only`, sans appel).
 - **Procédure en quatre temps** :
   1. **pilote** (`appels_max` = 5, `budget_usd` = 1) : lire le résumé de l’exécution (`resume` du fichier :
-     jetons facturés face à l’estimation, sortie au-delà de 1 024 jetons, durée face à l’échéance de 25 s).
+     jetons facturés face à l’estimation, sortie au-delà de 1 024 jetons, durée face à l’échéance de 120 s).
      Ne continuer que si le pilote ne montre aucun dépassement ;
   2. **essai complet** : `appels_max` vide, `reprise_run_id` = l’exécution du pilote ;
   3. **deux répétitions** (nouveaux lancements sans reprise) pour mesurer la variance du modèle ;

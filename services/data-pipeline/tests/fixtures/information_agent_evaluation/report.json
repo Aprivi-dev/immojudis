@@ -7176,8 +7176,8 @@
     "autre_raison": 1
    },
    "8": {
-    "bonne_raison": 4,
-    "autre_raison": 0
+    "bonne_raison": 2,
+    "autre_raison": 2
    },
    "9": {
     "bonne_raison": 4,
@@ -7377,6 +7377,26 @@
     "motifs": [
      "arbiter_pending",
      "semantic_only_body"
+    ],
+    "demande_citee_seule": false
+   },
+   {
+    "case_id": "F8-15",
+    "famille": 8,
+    "field": "surface_m2",
+    "motifs": [
+     "arbiter_pending",
+     "attachment_unreadable"
+    ],
+    "demande_citee_seule": false
+   },
+   {
+    "case_id": "F8-25",
+    "famille": 8,
+    "field": "rooms_count",
+    "motifs": [
+     "arbiter_pending",
+     "attachment_unreadable"
     ],
     "demande_citee_seule": false
    },

@@ -1081,6 +1081,125 @@ $$;`;
     expect(guardResult.stderr).toContain("require 'auto' before any write and before the core");
   });
 
+  it("garde les conditions d'un fait d'une pièce jointe, lues avant le noyau et avant l'appel de Haiku", () => {
+    const attachments = migration(
+      "20261212100200_information_agent_attachment_auto_publication.sql",
+    );
+    const definitionOf = (sql, name) => {
+      const start = sql.indexOf(`create or replace function ${name}(`);
+      return sql.slice(start, sql.indexOf("\n$$;\n", start) + 5);
+    };
+    const source = definitionOf(
+      attachments,
+      "app_private.information_agent_auto_publication_source_blocks",
+    );
+    const cases = [
+      [
+        "sans liste fermée des types de pièce",
+        source.replace("v_extraction.document_kind is null\n          or not", "false and not"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "sans lecture complète par l'IA",
+        source.replaceAll("'{reading,model_pages}'", "'{reading,pages}'"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "un fait des seules règles",
+        source.replace("not like 'semantic%'", "not like '%'"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "une publication qui ne lit pas la source du fait",
+        definitionOf(attachments, "public.publish_information_agent_fact_auto").replace(
+          "v_reasons := v_reasons || app_private.information_agent_auto_publication_source_blocks(v_fact.id);",
+          "",
+        ),
+        "must read app_private.information_agent_auto_publication_source_blocks before the publication core",
+      ],
+      [
+        "une liste des faits à juger qui ne l'exige pas",
+        definitionOf(attachments, "public.list_information_agent_facts_to_arbitrate").replace(
+          "and cardinality(app_private.information_agent_auto_publication_source_blocks(fact.id)) = 0",
+          "",
+        ),
+        "must require app_private.information_agent_auto_publication_source_blocks to be empty",
+      ],
+    ];
+    for (const [label, sql, message] of cases) {
+      expect(sql.length, label).toBeGreaterThan(90);
+      expect(attachments.includes(sql), label).toBe(false);
+      const result = runInvariants({ "99990101000000_attachment_conditions.sql": sql });
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(message);
+    }
+  });
+
+  it("garde le repère du procès-verbal ou du bail, les motifs de relecture, les valeurs des règles et les listes fermées", () => {
+    const attachments = migration(
+      "20261212100200_information_agent_attachment_auto_publication.sql",
+    );
+    const definitionOf = (sql, name) => {
+      const start = sql.indexOf(`create or replace function ${name}(`);
+      return sql.slice(start, sql.indexOf("\n$$;\n", start) + 5);
+    };
+    const source = definitionOf(
+      attachments,
+      "app_private.information_agent_auto_publication_source_blocks",
+    );
+    const cases = [
+      [
+        "une source qui ne lit plus les annexes",
+        source.replace("'source_page_in_pv_or_lease'::text", "'other'::text"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "une page après le premier titre d'annexes admise",
+        definitionOf(
+          attachments,
+          "app_private.information_agent_auto_publication_outside_annexes",
+        ).replace("then (p_reading -> 'first_annex_page')::numeric > p_source_page", "then true"),
+        "the annex check",
+      ],
+      [
+        "sans motif de relecture du fait",
+        source.replace("'statement_review_reason'::text", "'other'::text"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "sans les valeurs des règles gardées hors des faits",
+        source.replace(
+          "v_extraction.extracted_facts || coalesce(v_extraction.metadata -> 'rule_signals', '[]'::jsonb)",
+          "v_extraction.extracted_facts",
+        ),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "un procès-verbal ajouté aux types de pièce publiables",
+        definitionOf(
+          attachments,
+          "app_private.information_agent_auto_publication_closed_lists",
+        ).replace(
+          "'cahier_conditions_vente', 'conditions_vente'",
+          "'cahier_conditions_vente', 'conditions_vente', 'pv_huissier'",
+        ),
+        "the closed lists (publishable kinds of document",
+      ],
+      [
+        "la valeur jugée donnée au serveur",
+        "grant execute on function app_private.information_agent_auto_publication_judged_value(text, jsonb) to service_role;",
+        "the closed lists (publishable kinds of document",
+      ],
+    ];
+    for (const [label, sql, message] of cases) {
+      expect(sql.length, label).toBeGreaterThan(90);
+      expect(attachments.includes(sql), label).toBe(false);
+      const result = runInvariants({ "99990101000000_attachment_conditions.sql": sql });
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(message);
+    }
+  });
+
   it("refuse un module autre que le moteur qui appelle la RPC de publication automatique", () => {
     const result = runInvariants({}, [], {
       "src/lib/sneaky-auto.ts": 'export const rpc = "publish_information_agent_fact_auto";\n',
@@ -1274,6 +1393,210 @@ describe("invariants de sécurité : origine « lecture automatique des pièces 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
       "get_public_sale_document_fact_sources reads evidence from a trace, outside the allow-list",
+    );
+  });
+});
+
+describe("invariants de sécurité : pièces transmises par l'avocat poursuivant, mentionnées sans fichier", () => {
+  const name = "20261212100000_sale_lawyer_pieces_mention.sql";
+  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+  // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ».
+  const mutated = (from, to) => {
+    expect(original).toContain(from);
+    return runInvariants({ [name]: original.replace(from, () => to) }, [name]);
+  };
+  const piecesGate =
+    "and ((select public.has_analysis_access()) or app_private.current_user_unlocked_sale(asset.sale_id))";
+  const pagesGate =
+    "and ((select public.has_analysis_access()) or app_private.current_user_unlocked_sale(s.id))";
+
+  it.each([
+    [
+      "le nom du fichier rendu",
+      "    select distinct on (asset.sha256)\n",
+      "    select distinct on (asset.sha256) asset.original_filename,\n",
+      "get_sale_lawyer_pieces reads original_filename",
+    ],
+    [
+      "les pièces servies à tout appelant",
+      piecesGate,
+      "",
+      "get_sale_lawyer_pieces answers a caller that does not receive the pieces of the sale",
+    ],
+    [
+      "un expéditeur sans DMARC",
+      "and (message.metadata #>> '{sender_authentication,dmarc}') = 'pass'",
+      "",
+      "get_sale_lawyer_pieces does not require DMARC",
+    ],
+    [
+      "une autre adresse que celle contactée",
+      "and (message.metadata ->> 'sender_matches_recipient') = 'true'",
+      "",
+      "get_sale_lawyer_pieces does not require the contacted address",
+    ],
+    [
+      "un expéditeur sans DKIM",
+      "and (message.metadata #>> '{sender_authentication,dkim}') = 'pass'",
+      "",
+      "get_sale_lawyer_pieces does not require DKIM",
+    ],
+    [
+      "un dossier qui ne vise pas l'avocat poursuivant",
+      "and case_row.recipient_kind = 'source_lawyer'",
+      "",
+      "get_sale_lawyer_pieces does not require the prosecuting lawyer",
+    ],
+    [
+      "une analyse inachevée",
+      "and extraction.status = 'completed'",
+      "",
+      "get_sale_lawyer_pieces does not require a completed analysis",
+    ],
+    [
+      "une photo mentionnée",
+      "and exists (\n        select 1 from public.information_agent_fact_candidates fact\n        where fact.evidence_asset_id = asset.id and fact.fact_key = 'document'\n      )",
+      "",
+      "get_sale_lawyer_pieces does not require a document fact (never a photo)",
+    ],
+    [
+      "une pièce rejetée mentionnée",
+      "and asset.review_status <> 'rejected'",
+      "",
+      "get_sale_lawyer_pieces does not require a piece no administrator rejected",
+    ],
+    [
+      "une opposition au dossier ignorée",
+      "and coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'",
+      "",
+      "get_sale_lawyer_pieces does not require no opposition on the case",
+    ],
+    [
+      "un contact opposé ignoré",
+      "and not exists (\n        select 1 from public.information_agent_contacts contact\n        where contact.normalized_email = case_row.normalized_recipient_email\n          and contact.opposition_status = 'opposed'\n      )",
+      "",
+      "get_sale_lawyer_pieces does not require no opposed contact",
+    ],
+    [
+      "un message traité comme une opposition ignoré",
+      "'record_opposition', 'wrong_recipient'",
+      "'wrong_recipient'",
+      "get_sale_lawyer_pieces does not require no message of the case handled as an opposition or a wrong recipient",
+    ],
+    [
+      "un procès-verbal descriptif mentionné",
+      "and coalesce(extraction.document_kind, '') not in ('pv_huissier', 'bail')",
+      "and coalesce(extraction.document_kind, '') not in ('bail')",
+      "get_sale_lawyer_pieces does not require neither a descriptive report nor a lease",
+    ],
+    [
+      "une table de retour élargie",
+      "returns table (document_type text, received_on date, page_count integer)\nlanguage sql\nstable\nsecurity definer",
+      "returns table (document_type text, received_on date, page_count integer, sender text)\nlanguage sql\nstable\nsecurity definer",
+      "get_sale_lawyer_pieces returns more than the type, reception day and page count",
+    ],
+    [
+      "un droit donné à anon",
+      "grant execute on function public.get_sale_lawyer_pieces(uuid) to authenticated, service_role;",
+      "grant execute on function public.get_sale_lawyer_pieces(uuid) to anon, authenticated, service_role;",
+      "get_sale_lawyer_pieces is granted to public or anon",
+    ],
+    [
+      "les pages servies à tout appelant",
+      pagesGate,
+      "",
+      "get_sale_lawyer_fact_pages answers a caller that does not receive the pieces of the sale",
+    ],
+    [
+      "une autre clé de la trace de publication",
+      "and (entry.value ->> 'source_page') ~ '^[1-9][0-9]{0,4}$'",
+      "and (entry.value ->> 'source_page') ~ '^[1-9][0-9]{0,4}$' and (entry.value ->> 'received_at') is not null",
+      "get_sale_lawyer_fact_pages reads received_at from the publication trace",
+    ],
+    [
+      "une copie de la règle de la mention de l'avocat",
+      "from app_private.get_public_sale_lawyer_fact_sources(p_sale_id) source",
+      "from (select 'surface_m2'::text as fact_key) source",
+      "get_sale_lawyer_fact_pages does not require the rule of the public lawyer mention",
+    ],
+    [
+      "la suppression de security definer",
+      "returns table (fact_key text, document_type text, page_number integer)\nlanguage sql\nstable\nsecurity definer\n",
+      "returns table (fact_key text, document_type text, page_number integer)\nlanguage sql\nstable\n",
+      "get_sale_lawyer_fact_pages is not SECURITY DEFINER with an empty search_path",
+    ],
+  ])("refuse %s", (_label, from, to, failure) => {
+    const result = mutated(from, to);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(failure);
+  });
+});
+
+describe("invariants de sécurité : la copie préparée d'une pièce, réservée aux administrateurs", () => {
+  const routePath = "src/app/api/information-agent/evidence/route.ts";
+  const route = readFileSync(join(repo, routePath), "utf8");
+  const mutate = (apply) => {
+    const mutated = apply(route);
+    // Une mutation qui ne change rien ne prouverait rien.
+    expect(mutated).not.toBe(route);
+    return runInvariants({}, [], { [routePath]: mutated });
+  };
+
+  it("refuse le retour à apiRoute, sans garde administrateur", () => {
+    const run = mutate((text) =>
+      text
+        .replace(
+          'import { adminRoute } from "@/lib/admin-route-deadline";',
+          'import { apiRoute } from "@/lib/api-route";',
+        )
+        .replace("export const GET = adminRoute(", "export const GET = apiRoute(")
+        .replace('    guard: "admin",\n', ""),
+    );
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      `${routePath}: GET must be export const GET = adminRoute({ …, guard: \\"admin\\" }, …)`,
+    );
+    expect(run.stderr).toContain(
+      `${routePath}: import adminRoute from \\"@/lib/admin-route-deadline\\"`,
+    );
+  });
+
+  it("refuse une garde retirée des options", () => {
+    const run = mutate((text) => text.replace('    guard: "admin",\n', ""));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      `${routePath}: GET must declare guard: \\"admin\\" in its adminRoute options, after any spread`,
+    );
+  });
+});
+
+describe("invariants de sécurité : une pièce transmise à l'agent d'information n'est jamais diffusée", () => {
+  const name = "20261212100100_information_agent_document_never_published.sql";
+  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+
+  it("refuse le noyau de publication d'avant, qui écrivait la pièce dans auction_documents", () => {
+    const result = runInvariants({}, [name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "app_private.apply_information_agent_fact writes public.auction_documents: a piece transmitted to the information agent is never served",
+    );
+  });
+
+  it("refuse une redéfinition ultérieure qui écrit de nouveau la pièce", () => {
+    const branch =
+      "    v_previous_values := '{}'::jsonb;\n    v_new_values := '{}'::jsonb;\n  end if;";
+    expect(original).toContain(branch);
+    const result = runInvariants({
+      "99990101000000_document_published_again.sql": original.replace(
+        branch,
+        () =>
+          "    insert into public.auction_documents (source_url, document_url) values (v_source_url, v_public_url);\n" +
+          branch,
+      ),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "app_private.apply_information_agent_fact writes public.auction_documents",
     );
   });
 });

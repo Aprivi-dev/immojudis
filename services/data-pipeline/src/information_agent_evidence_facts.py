@@ -10,7 +10,12 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
 from src.normalize import clean_text
+
+# Mise à prix plausible, de 1 € à 100 millions d'euros : la seule borne du pipeline (règles, lecture par l'IA, arbitre),
+# celle des listes fermées, la même que le moteur TypeScript et la base (test de concordance).
+STARTING_PRICE_EUR_RANGE = AUTO_PUBLICATION_CLOSED_LISTS.starting_price_eur
 
 
 @dataclass(frozen=True)
@@ -243,7 +248,7 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
     for match in re.finditer(pattern, text, re.IGNORECASE):
         raw = re.sub(r"[ .\u202f]", "", match.group(1)).replace(",", ".")
         value = float(raw)
-        if value <= 0 or value > 1_000_000_000:
+        if not STARTING_PRICE_EUR_RANGE[0] <= value <= STARTING_PRICE_EUR_RANGE[1]:
             continue
         facts.append(
             EvidenceFact(
@@ -298,7 +303,31 @@ def deduplicate_facts(facts: list[EvidenceFact]) -> list[EvidenceFact]:
         # trouvée ailleurs ne la rend pas nette.
         reasons = tuple(dict.fromkeys([*(current.review_reasons if current else ()), *fact.review_reasons]))
         unique[key] = replace(kept, review_reasons=reasons) if reasons != kept.review_reasons else kept
-    return list(unique.values())[:30]
+    return _bounded_facts(list(unique.values()))
+
+
+# Faits gardés d'une pièce (``extracted_facts``, borné en taille en base).
+MAX_FACTS = 30
+
+
+def _bounded_facts(facts: list[EvidenceFact]) -> list[EvidenceFact]:
+    """Au plus ``MAX_FACTS`` faits, dans l'ordre. Au-delà de la borne, les deux premières valeurs de chaque clé restent
+    d'abord : une valeur contraire ne disparaît jamais derrière la borne, et une clé à plusieurs valeurs reste écartée
+    des candidats (``candidate_facts_for_insertion``), même après une lecture en plusieurs passages ou fenêtres. Dix
+    clés au plus : vingt places au plus."""
+    if len(facts) <= MAX_FACTS:
+        return facts
+    kept: set[int] = set()
+    per_key: dict[str, int] = {}
+    for index, fact in enumerate(facts):
+        if per_key.get(fact.fact_key, 0) < 2:
+            kept.add(index)
+            per_key[fact.fact_key] = per_key.get(fact.fact_key, 0) + 1
+    for index in range(len(facts)):
+        if len(kept) >= MAX_FACTS:
+            break
+        kept.add(index)
+    return [fact for index, fact in enumerate(facts) if index in kept]
 
 
 def _excerpt(text: str, position: int, *, radius: int = 160) -> str:

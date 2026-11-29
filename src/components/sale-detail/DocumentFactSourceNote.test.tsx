@@ -92,6 +92,26 @@ describe("mention « relevée automatiquement » d'une valeur de la fiche", () =
     expect(screen.queryByTestId("document-fact-source")).toBeNull();
   });
 
+  it("nomme la pièce transmise par l'avocat et sa page, sans lien vers le fichier", async () => {
+    const transmitted: DocumentFactSource = {
+      ...surface,
+      documentKey: null,
+      transmittedPiece: "le cahier des conditions de vente transmis par l’avocat",
+    };
+    render(
+      <Note
+        items={[{ label: DOCUMENT_SURFACE_LABEL, source: transmitted }]}
+        documents={{ documents_rich: [{ url: PIECE_URL }] }}
+      />,
+    );
+    const mention = screen.getByTestId("document-fact-source");
+    expect(mention.textContent).toBe(
+      "Surface relevée dans le cahier des conditions de vente transmis par l’avocat, page 12.",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(within(mention).queryByRole("link")).toBeNull();
+  });
+
   it("reste accessible, lien compris", async () => {
     const { container } = render(
       <p>

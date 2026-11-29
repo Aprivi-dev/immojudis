@@ -113,7 +113,7 @@ function verdict(factId: string, value: number, patch: Row = {}) {
     publish: true,
     reason_code: "clear_statement",
     value,
-    prompt_version: "auto_publication_arbiter_v1",
+    prompt_version: "auto_publication_arbiter_v2",
     recorded_at: "2026-11-19T11:00:00Z",
     ...patch,
   });
@@ -279,7 +279,8 @@ describe("passe de simulation : lecture filtrée", () => {
     const other = seedCleanFact();
     db.information_agent_fact_candidates!.find((row) => row.id === other.factId)!.status =
       "conflict";
-    const occupancy = seedCleanFact({ factKey: "occupancy_status" });
+    // Hors de la liste fermée (la date de vente ; l'occupation et la mise à prix y sont depuis le 29/11/2026).
+    const occupancy = seedCleanFact({ factKey: "sale_date" });
     const result = await runAutoPublicationPass({ now: NOW });
     expect(result).toMatchObject({ status: "done", examined: 1, recorded: 1, wouldPublish: 1 });
     expect(recorded()).toEqual([
@@ -882,7 +883,7 @@ describe("passe du moteur v2 : mode automatique", () => {
         p_fact_id: factId,
         p_fact_key: "surface_m2",
         p_policy_version: "auto_publication_v2",
-        p_arbiter_version: "auto_publication_arbiter_v1",
+        p_arbiter_version: "auto_publication_arbiter_v2",
       },
     ]);
     expect(recorded()).toEqual([]);
@@ -1054,5 +1055,205 @@ describe("passe du moteur v2 : mode automatique", () => {
     seedCleanFact();
     const result = await runAutoPublicationPass({ now: NOW });
     expect(result).toMatchObject({ published: 1 });
+  });
+});
+
+describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29/11/2026)", () => {
+  /** Le fait propre devient un fait lu par l'IA dans un cahier joint, lu en entier, page 3. */
+  function attachToPiece(
+    factId: string,
+    messageId: string,
+    extraction: Row = {},
+    fact: Row = {},
+    asset: Row = {},
+  ): string {
+    const assetId = uuid("asset");
+    db.information_agent_evidence_assets!.push({
+      id: assetId,
+      message_id: messageId,
+      metadata: { content_trust: "untrusted_external_evidence" },
+      provider_attachment_id: "att-1",
+      ...asset,
+    });
+    db.information_agent_evidence_extractions!.push({
+      id: uuid("extraction"),
+      asset_id: assetId,
+      message_id: messageId,
+      status: "completed",
+      attempts: 1,
+      locked_at: null,
+      complete: true,
+      document_kind: "cahier_conditions_vente",
+      reading: {
+        complete: true,
+        model_pages: [1, 2, 3],
+        prompt_injection_seen: false,
+        first_annex_page: null,
+        pv_or_lease_pages: [],
+        named_occupant_pages: [],
+      },
+      extracted_facts: [{ fact_key: "surface_m2", proposed_value: { value: 54 } }],
+      ...extraction,
+    });
+    Object.assign(db.information_agent_fact_candidates!.find((row) => row.id === factId)!, {
+      evidence_asset_id: assetId,
+      extraction_method: "semantic_evidence_v3",
+      source_page: 3,
+      evidence_excerpt: "La surface habitable du bien vendu est de 54 m²",
+      ...fact,
+    });
+    return assetId;
+  }
+
+  it("un fait d'une pièce lue en entier par l'IA, citation retrouvée, aurait été publié", async () => {
+    const { factId, messageId } = seedCleanFact();
+    attachToPiece(factId, messageId);
+    const result = await runAutoPublicationPass({ now: NOW });
+    expect(result).toMatchObject({ status: "done", wouldPublish: 1, unreadable: 0 });
+    expect(recorded()).toEqual([
+      expect.objectContaining({ p_fact_id: factId, p_outcome: "would_publish" }),
+    ]);
+    expect(
+      queries.some(
+        (item) =>
+          item.table === "information_agent_evidence_extractions" &&
+          item.filters.includes("in:asset_id"),
+      ),
+    ).toBe(true);
+  });
+
+  it.each<[string, Row, Row, string]>([
+    [
+      "page source non lue par l'IA",
+      { reading: { complete: true, model_pages: [1], prompt_injection_seen: false } },
+      {},
+      "attachment_unreadable",
+    ],
+    [
+      "fait des seules règles",
+      {},
+      { extraction_method: "document_ocr_v1" },
+      "semantic_not_confirmed",
+    ],
+    ["bail", { document_kind: "bail" }, {}, "attachment_kind_excluded"],
+    [
+      "valeur contraire des règles, gardée hors des faits",
+      { rule_signals: [{ fact_key: "surface_m2", proposed_value: { value: 61 } }] },
+      {},
+      "other_value_in_reply",
+    ],
+    [
+      "autre valeur dans la pièce",
+      {
+        extracted_facts: [
+          { fact_key: "surface_m2", proposed_value: { value: 54 } },
+          { fact_key: "surface_m2", proposed_value: { value: 61 } },
+        ],
+      },
+      {},
+      "other_value_in_reply",
+    ],
+  ])("%s : relecture", async (_label, extraction, fact, reason) => {
+    const { factId, messageId } = seedCleanFact();
+    attachToPiece(factId, messageId, extraction, fact);
+    await runAutoPublicationPass({ now: NOW });
+    const [args] = recorded();
+    expect(args).toMatchObject({ p_fact_id: factId, p_outcome: "review" });
+    expect(args!.p_reasons).toContain(reason);
+  });
+
+  it("une pièce d'un autre message que le fait : relecture, données illisibles (même règle que la base)", async () => {
+    const { factId, messageId } = seedCleanFact();
+    attachToPiece(factId, messageId, {}, {}, { message_id: uuid("message") });
+    await runAutoPublicationPass({ now: NOW });
+    const [args] = recorded();
+    expect(args).toMatchObject({ p_fact_id: factId, p_outcome: "review" });
+    expect(args!.p_reasons).toContain("input_unreadable");
+  });
+
+  it("une analyse de la pièce absente : la pièce n'est pas lue, jamais une lecture illisible", async () => {
+    const { factId, messageId } = seedCleanFact();
+    attachToPiece(factId, messageId);
+    db.information_agent_evidence_extractions = [];
+    const result = await runAutoPublicationPass({ now: NOW });
+    expect(result).toMatchObject({ unreadable: 0 });
+    expect(recorded()[0]!.p_reasons).toContain("attachment_unreadable");
+  });
+
+  it("une lecture des analyses de pièces en échec : relecture, motif « illisible »", async () => {
+    const { factId, messageId } = seedCleanFact();
+    attachToPiece(factId, messageId);
+    failures.information_agent_evidence_extractions = { code: "57014", whenFilter: "in:asset_id" };
+    const result = await runAutoPublicationPass({ now: NOW });
+    expect(result).toMatchObject({ unreadable: 1 });
+    expect(recorded()[0]!.p_reasons).toContain("input_unreadable");
+  });
+
+  it("un autre fait du message pour ce champ, même de même valeur, renvoie en relecture ; une autre valeur pour la vente aussi", async () => {
+    const { factId, messageId, caseId, saleId } = seedCleanFact();
+    attachToPiece(factId, messageId);
+    const otherFact = {
+      id: uuid("fact"),
+      case_id: caseId,
+      message_id: messageId,
+      sale_id: saleId,
+      fact_key: "surface_m2",
+      status: "pending",
+      evidence_asset_id: null,
+      reviewed_by: null,
+      proposed_value: { value: "54" },
+      metadata: {},
+      created_at: "2026-11-19T11:00:00Z",
+    };
+    db.information_agent_fact_candidates!.push(otherFact);
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded().find((args) => args.p_fact_id === factId)!.p_reasons).toContain(
+      "other_value_in_reply",
+    );
+    // Dans un autre message de la vente : seule une autre valeur en attente compte.
+    mocks.rpc.mockClear();
+    db.information_agent_auto_publication_decisions = [];
+    otherFact.message_id = "message-autre";
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded().find((args) => args.p_fact_id === factId)).toMatchObject({
+      p_outcome: "would_publish",
+    });
+    mocks.rpc.mockClear();
+    db.information_agent_auto_publication_decisions = [];
+    otherFact.proposed_value = { value: "62" };
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded().find((args) => args.p_fact_id === factId)!.p_reasons).toContain(
+      "other_value_for_sale",
+    );
+  });
+
+  it("une mise à prix et une occupation sont décidées, case vide seulement", async () => {
+    const price = seedCleanFact({ factKey: "starting_price_eur", value: 95_000 });
+    const occupancy = seedCleanFact({ factKey: "rooms_count" });
+    const occupancyFact = db.information_agent_fact_candidates!.find(
+      (row) => row.id === occupancy.factId,
+    )!;
+    Object.assign(occupancyFact, {
+      fact_key: "occupancy_status",
+      proposed_value: { value: "vacant" },
+    });
+    Object.assign(
+      db.information_agent_auto_publication_arbitrations!.find(
+        (row) => row.fact_id === occupancy.factId,
+      )!,
+      { value: null, value_text: "vacant" },
+    );
+    db.auction_sales!.find((row) => row.id === occupancy.saleId)!.occupancy_status = "unknown";
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded().map((args) => [args.p_fact_key, args.p_outcome])).toEqual([
+      ["starting_price_eur", "would_publish"],
+      ["occupancy_status", "would_publish"],
+    ]);
+    mocks.rpc.mockClear();
+    db.information_agent_auto_publication_decisions = [];
+    db.auction_sales!.find((row) => row.id === price.saleId)!.starting_price_eur = 90_000;
+    db.auction_sales!.find((row) => row.id === occupancy.saleId)!.occupancy_status = "rented";
+    await runAutoPublicationPass({ now: NOW });
+    for (const args of recorded()) expect(args.p_reasons).toContain("field_not_empty");
   });
 });
