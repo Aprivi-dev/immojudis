@@ -57,6 +57,7 @@ export const RESOURCE_TOPICS: Readonly<Record<string, readonly ResourceTopic[]>>
   "immobilier-notaires-annonces-vente-interactive-encheres": ["types-de-vente"],
   "ventes-domaniales-etat-biens-immobiliers-mobiliers": ["types-de-vente"],
   "encheres-immobilieres-en-ligne-distance": ["types-de-vente", "audience", "avocat"],
+  "ou-trouver-ventes-encheres-judiciaires-immobilieres": ["procedure", "documents", "audience"],
 };
 
 /** Nombre d'articles liés affichés au bas d'un article (deux rangées de trois cartes). */
@@ -115,6 +116,19 @@ function seedHash(seed: string): number {
   return hash;
 }
 
+/**
+ * Brasse les bits d'un `seedHash`. Sans cela, le reste de la division par le nombre d'articles ne
+ * dépend que du dernier caractère d'un identifiant court dès que ce nombre vaut 31, le multiplicateur
+ * de `seedHash` : avec 31 articles, les pages de département (« 33 », « 75 »…) ne renverraient que
+ * vers une dizaine d'entre eux.
+ */
+function scramble(hash: number): number {
+  let mixed = hash;
+  mixed = Math.imul(mixed ^ (mixed >>> 16), 0x85ebca6b);
+  mixed = Math.imul(mixed ^ (mixed >>> 13), 0xc2b2ae35);
+  return (mixed ^ (mixed >>> 16)) >>> 0;
+}
+
 export function understandingResources(
   seed: string,
   candidates: readonly ResourceSummary[] = RESOURCE_SUMMARIES,
@@ -148,7 +162,7 @@ export function rotatingResources(
   const pool = candidates.filter(
     (item) => item.href.startsWith("/ressources/") && !exclude.includes(item.slug),
   );
-  const start = seedHash(seed) % Math.max(pool.length, 1);
+  const start = scramble(seedHash(seed)) % Math.max(pool.length, 1);
   return Array.from(
     { length: Math.min(limit, pool.length) },
     (_, index) => pool[(start + index) % pool.length],

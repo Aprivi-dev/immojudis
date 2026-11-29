@@ -1650,7 +1650,7 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
       "L’analyse de cette vente",
       "Pièces et vérifications",
       "Pour aller plus loin",
-      "Le guide des ventes immobilières judiciaires",
+      "Le guide des ventes aux enchères judiciaires immobilières",
     ]) {
       expect(text).toContain(expected);
     }

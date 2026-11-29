@@ -319,7 +319,11 @@ describe("sitemap.xml (static pages)", () => {
       mocks.loadDepartments.mockResolvedValue({ status: "ok", catalogue });
       const urls = (await sitemap()).map((entry) => entry.url);
       expect(new Set(urls).size).toBe(urls.length);
-      expect(resourcesSitemap().some((entry) => entry.url.includes("ventes-encheres"))).toBe(false);
+      // Le chemin des pages de département, pas le mot : un article peut avoir « ventes-encheres »
+      // dans son slug (/ressources/ou-trouver-ventes-encheres-judiciaires-immobilieres).
+      expect(
+        resourcesSitemap().some((entry) => entry.url.includes("/ventes-encheres-immobilieres")),
+      ).toBe(false);
     });
   });
 

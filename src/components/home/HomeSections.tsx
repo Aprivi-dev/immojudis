@@ -135,7 +135,10 @@ function trialFaqItems(
  * pépites varie et n'est pas affiché ici.
  */
 const GUIDE_LINKS = [
-  { href: "/ventes-immobilieres-judiciaires", label: "Le guide de la vente judiciaire" },
+  {
+    href: "/ventes-immobilieres-judiciaires",
+    label: "Le guide des ventes aux enchères judiciaires",
+  },
   { href: "/simulateur-frais-encheres", label: "Le simulateur de frais d’enchères" },
   { href: "/tribunaux", label: "Les tribunaux et leurs ventes" },
   { href: "/ventes-encheres-immobilieres", label: "Les ventes par département" },

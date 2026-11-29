@@ -4,10 +4,11 @@ import { pageMetadata } from "@/lib/page-metadata";
 import { ResourcesPage } from "./resources-guide";
 
 // Page pilier : le titre est posé tel quel (sans le suffixe du modèle du layout) et tient en
-// 60 caractères au plus. Le h1 de la page garde son propre intitulé.
-const title = "Vente judiciaire immobilière : guide de l’adjudication";
+// 60 caractères au plus. Il porte l'expression exacte « ventes aux enchères judiciaires
+// immobilières » (décision du propriétaire du 29/11/2026), reprise en tête du h1.
+const title = "Ventes aux enchères judiciaires immobilières : le guide";
 const description =
-  "Le guide des enchères judiciaires : procédure, frais à prévoir, risques à vérifier et méthode d’analyse, de l’annonce à l’adjudication du bien.";
+  "Le guide des enchères judiciaires au tribunal : trouver une vente judiciaire immobilière, procédure, frais, risques et méthode d’analyse avant d’enchérir.";
 
 export const metadata: Metadata = pageMetadata({
   path: "/ventes-immobilieres-judiciaires",
