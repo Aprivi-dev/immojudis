@@ -583,7 +583,8 @@ select throws_ok(
 
 -- Le pont refuse une publication 'auto' d'un fait relu par une personne, au lieu d'écrire « validée par un
 -- administrateur » ------------------------------------------------------------------------------------------------
--- Depuis l'étape 6, le pont n'accepte 'auto' que pour un fait du corps du message, sans relecteur.
+-- Depuis l'étape 6, le pont n'accepte 'auto' que pour un fait du corps du message (ou, depuis le 29/11/2026, d'une
+-- pièce jointe de la réponse), sans relecteur.
 insert into public.information_agent_fact_publications (
   fact_id, sale_id, fact_key, actor_kind, actor_id, policy_version, recipient_kind
 ) values (
@@ -596,7 +597,7 @@ select throws_ok(
   $$update public.information_agent_fact_candidates
     set status = 'accepted', reviewed_by = '87800000-0000-4000-8000-0000000000a1', reviewed_at = now()
     where id = '87800000-5000-4000-8000-000000000012'$$,
-  '55000', 'An automatic information-agent publication needs a body fact, no reviewer and a policy version.',
+  '55000', 'An automatic information-agent publication needs a fact of the body or of an attachment of an email reply, no reviewer and a policy version.',
   'the claim bridge derives its author from the journal and never labels an automatic publication as an administrator decision'
 );
 
