@@ -1277,3 +1277,84 @@ describe("invariants de sécurité : origine « lecture automatique des pièces 
     );
   });
 });
+
+describe("invariants de sécurité : pièces transmises par l'avocat poursuivant, mentionnées sans fichier", () => {
+  const name = "20261212100000_sale_lawyer_pieces_mention.sql";
+  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+  // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ».
+  const mutated = (from, to) => {
+    expect(original).toContain(from);
+    return runInvariants({ [name]: original.replace(from, () => to) }, [name]);
+  };
+  const piecesGate =
+    "and ((select public.has_analysis_access()) or app_private.current_user_unlocked_sale(asset.sale_id))";
+  const pagesGate =
+    "and ((select public.has_analysis_access()) or app_private.current_user_unlocked_sale(s.id))";
+
+  it.each([
+    [
+      "le nom du fichier rendu",
+      "    select distinct on (asset.sha256)\n",
+      "    select distinct on (asset.sha256) asset.original_filename,\n",
+      "get_sale_lawyer_pieces reads original_filename",
+    ],
+    [
+      "les pièces servies à tout appelant",
+      piecesGate,
+      "",
+      "get_sale_lawyer_pieces answers a caller that does not receive the pieces of the sale",
+    ],
+    [
+      "un expéditeur sans DMARC",
+      "and (message.metadata #>> '{sender_authentication,dmarc}') = 'pass'",
+      "",
+      "get_sale_lawyer_pieces does not require DMARC",
+    ],
+    [
+      "un procès-verbal descriptif mentionné",
+      "and coalesce(extraction.document_kind, '') not in ('pv_huissier', 'bail')",
+      "and coalesce(extraction.document_kind, '') not in ('bail')",
+      "get_sale_lawyer_pieces does not require neither a descriptive report nor a lease",
+    ],
+    [
+      "une table de retour élargie",
+      "returns table (document_type text, received_on date, page_count integer)\nlanguage sql\nstable\nsecurity definer",
+      "returns table (document_type text, received_on date, page_count integer, sender text)\nlanguage sql\nstable\nsecurity definer",
+      "get_sale_lawyer_pieces returns more than the type, reception day and page count",
+    ],
+    [
+      "un droit donné à anon",
+      "grant execute on function public.get_sale_lawyer_pieces(uuid) to authenticated, service_role;",
+      "grant execute on function public.get_sale_lawyer_pieces(uuid) to anon, authenticated, service_role;",
+      "get_sale_lawyer_pieces is granted to public or anon",
+    ],
+    [
+      "les pages servies à tout appelant",
+      pagesGate,
+      "",
+      "get_sale_lawyer_fact_pages answers a caller that does not receive the pieces of the sale",
+    ],
+    [
+      "une autre clé de la trace de publication",
+      "and (entry.value ->> 'source_page') ~ '^[1-9][0-9]{0,4}$'",
+      "and (entry.value ->> 'source_page') ~ '^[1-9][0-9]{0,4}$' and (entry.value ->> 'received_at') is not null",
+      "get_sale_lawyer_fact_pages reads received_at from the publication trace",
+    ],
+    [
+      "une copie de la règle de la mention de l'avocat",
+      "from app_private.get_public_sale_lawyer_fact_sources(p_sale_id) source",
+      "from (select 'surface_m2'::text as fact_key) source",
+      "get_sale_lawyer_fact_pages does not require the rule of the public lawyer mention",
+    ],
+    [
+      "la suppression de security definer",
+      "returns table (fact_key text, document_type text, page_number integer)\nlanguage sql\nstable\nsecurity definer\n",
+      "returns table (fact_key text, document_type text, page_number integer)\nlanguage sql\nstable\n",
+      "get_sale_lawyer_fact_pages is not SECURITY DEFINER with an empty search_path",
+    ],
+  ])("refuse %s", (_label, from, to, failure) => {
+    const result = mutated(from, to);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(failure);
+  });
+});

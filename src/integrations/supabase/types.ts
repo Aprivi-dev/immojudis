@@ -16788,6 +16788,22 @@ export type Database = {
           sale_id: string;
         }[];
       };
+      get_sale_lawyer_fact_pages: {
+        Args: { p_sale_id: string };
+        Returns: {
+          document_type: string;
+          fact_key: string;
+          page_number: number;
+        }[];
+      };
+      get_sale_lawyer_pieces: {
+        Args: { p_sale_id: string };
+        Returns: {
+          document_type: string;
+          page_count: number;
+          received_on: string;
+        }[];
+      };
       get_sale_passages: { Args: { p_sale_id: string }; Returns: Json };
       get_sale_pepite_mode: { Args: never; Returns: string };
       get_sale_unlock_status: { Args: { p_sale_id?: string }; Returns: Json };

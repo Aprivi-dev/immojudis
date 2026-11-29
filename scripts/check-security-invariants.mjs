@@ -1217,6 +1217,141 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
   }
 }
 
+// Pièces transmises par l'avocat poursuivant (20261212100000) : mentionnées sans fichier sur la fiche des abonnés,
+// par deux fonctions SECURITY DEFINER à search_path vide. Elles rendent, la première le type de la pièce, le jour de
+// réception et le nombre de pages, la seconde la colonne affichée, le type de la pièce et sa page ; rien d'autre.
+// Leur texte ne nomme aucune colonne qui porte un nom, une adresse, un chemin ou un contenu (nom du fichier, chemin
+// de stockage, texte extrait, corps et objet du message, adresse du destinataire, extrait, valeur) ; elles ne
+// répondent qu'à un appelant qui reçoit déjà les pièces de la vente (mêmes fonctions que les vues, pas une copie de
+// leur règle), pour une vente du catalogue public. La première ne mentionne qu'une pièce d'un expéditeur
+// authentifié (adresse contactée, DKIM, DMARC), d'un dossier adressé à l'avocat poursuivant, analysée, ni
+// procès-verbal descriptif ni bail ; la seconde lit la règle de la mention publique de l'avocat telle quelle, et
+// de raw_payload la seule trace du noyau de publication (evidence_asset_id, source_page). La DERNIÈRE définition
+// de chaque fonction, toutes migrations confondues, est contrôlée ; aucun droit, dans aucune migration, ne va à
+// anon ni à public.
+{
+  const forbiddenColumns = [
+    "original_filename",
+    "storage_path",
+    "storage_bucket",
+    "extracted_text",
+    "extracted_facts",
+    "summary",
+    "pages",
+    "body_text",
+    "subject",
+    "recipient_email",
+    "recipient_name",
+    "display_value",
+    "evidence_excerpt",
+    "proposed_value",
+    "email",
+  ];
+  const accessGate =
+    /\(\s*\(\s*select\s+public\.has_analysis_access\(\)\s*\)\s+or\s+app_private\.current_user_unlocked_sale\([a-z_.]+\)\s*\)/i;
+  const lawyerPieceFunctions = [
+    {
+      name: "get_sale_lawyer_pieces",
+      returns:
+        /returns\s+table\s*\(\s*document_type\s+text\s*,\s*received_on\s+date\s*,\s*page_count\s+integer\s*\)/i,
+      columns: "type, reception day and page count",
+      required: [
+        [
+          /app_private\.auction_sale_is_publicly_visible\(asset\.sale_id\)/i,
+          "the public catalogue",
+        ],
+        [
+          /\(message\.metadata\s*->>\s*'sender_matches_recipient'\)\s*=\s*'true'/i,
+          "the contacted address",
+        ],
+        [/\(message\.metadata\s*#>>\s*'\{sender_authentication,dkim\}'\)\s*=\s*'pass'/i, "DKIM"],
+        [/\(message\.metadata\s*#>>\s*'\{sender_authentication,dmarc\}'\)\s*=\s*'pass'/i, "DMARC"],
+        [/case_row\.recipient_kind\s*=\s*'source_lawyer'/i, "the prosecuting lawyer"],
+        [/extraction\.status\s*=\s*'completed'/i, "a completed analysis"],
+        [
+          /coalesce\(extraction\.document_kind,\s*''\)\s+not\s+in\s+\(\s*'pv_huissier',\s*'bail'\s*\)/i,
+          "neither a descriptive report nor a lease",
+        ],
+      ],
+    },
+    {
+      name: "get_sale_lawyer_fact_pages",
+      returns:
+        /returns\s+table\s*\(\s*fact_key\s+text\s*,\s*document_type\s+text\s*,\s*page_number\s+integer\s*\)/i,
+      columns: "column, type and page",
+      required: [
+        [
+          /from\s+app_private\.get_public_sale_lawyer_fact_sources\(p_sale_id\)/i,
+          "the rule of the public lawyer mention",
+        ],
+      ],
+    },
+  ];
+  const migrationsSql = [...migrationSources].map(([, source]) => source.replace(/--[^\n]*/g, ""));
+  for (const { name, returns, columns, required } of lawyerPieceFunctions) {
+    const readerPattern = new RegExp(
+      `create\\s+or\\s+replace\\s+function\\s+app_private\\.${name}\\s*\\(\\s*p_sale_id\\s+uuid\\s*\\)[\\s\\S]*?\\$function\\$[\\s\\S]*?\\$function\\$\\s*;`,
+      "gi",
+    );
+    let reader = "";
+    for (const sql of migrationsSql) {
+      for (const match of sql.matchAll(readerPattern)) reader = match[0];
+    }
+    if (!reader) {
+      failures.push(`app_private.${name} is not defined`);
+      continue;
+    }
+    if (!returns.test(reader)) failures.push(`${name} returns more than the ${columns}`);
+    if (!/\bsecurity\s+definer\b/i.test(reader) || !/set\s+search_path\s*=\s*''/i.test(reader)) {
+      failures.push(`${name} is not SECURITY DEFINER with an empty search_path`);
+    }
+    if (!accessGate.test(reader)) {
+      failures.push(`${name} answers a caller that does not receive the pieces of the sale`);
+    }
+    for (const [pattern, label] of required) {
+      if (!pattern.test(reader)) failures.push(`${name} does not require ${label}`);
+    }
+    const named = forbiddenColumns.filter((column) =>
+      new RegExp(`\\b${column}\\b`, "i").test(reader),
+    );
+    if (named.length > 0) failures.push(`${name} reads ${named.join(",")}`);
+    // raw_payload : la seule trace du noyau de publication, et de cette trace deux clés.
+    if (/\braw_payload\b(?!\s*->\s*'information_agent_verified_facts')/i.test(reader)) {
+      failures.push(`${name} reads raw_payload outside information_agent_verified_facts`);
+    }
+    const entryKeys = [...reader.matchAll(/\bentry\.value\b(?!\s*\))(?:\s*->>?\s*'([^']+)')?/gi)]
+      .map((match) => match[1] ?? "(entry)")
+      .filter((key) => key !== "evidence_asset_id" && key !== "source_page");
+    if (entryKeys.length > 0) {
+      failures.push(
+        `${name} reads ${[...new Set(entryKeys)].join(",")} from the publication trace`,
+      );
+    }
+    const sql = migrationsSql.filter((text) => text.includes(name)).join("\n");
+    if (
+      !new RegExp(
+        `revoke\\s+all\\s+on\\s+function\\s+app_private\\.${name}\\(uuid\\)\\s+from\\s+public,\\s*anon`,
+        "i",
+      ).test(sql) ||
+      !new RegExp(
+        `revoke\\s+all\\s+on\\s+function\\s+public\\.${name}\\(uuid\\)\\s+from\\s+public,\\s*anon`,
+        "i",
+      ).test(sql)
+    ) {
+      failures.push(`${name} is not closed to public and anon before its grants`);
+    }
+    for (const grant of sql.match(
+      new RegExp(
+        `grant\\s[^;]*\\bon\\s+function\\s+(?:app_private|public)\\.${name}\\b[^;]*;`,
+        "gi",
+      ),
+    ) ?? []) {
+      const roles = grant.replace(/^[\s\S]*?\bto\b/i, "");
+      if (/\b(?:public|anon)\b/i.test(roles)) failures.push(`${name} is granted to public or anon`);
+    }
+  }
+}
+
 // Plafond des ventes notariales: the conditions of a notarial sale reach the browser of an Analyse
 // account (v_auction_sales_app) and of an account that unlocked the sale (v_auction_sales_unlocked)
 // through one allow-list function, never through raw_payload, and never to the discovery view (an
@@ -3591,6 +3726,7 @@ console.log(
       "sale-unlock-purchases-service-role-only",
       "document-reading-personal-data-filter",
       "document-fact-sources-trace-allow-list",
+      "sale-lawyer-pieces-subscribers-only",
       "listing-completeness-score-stays-private",
       "pepite-rule-independent-of-lawyers-sponsoring-and-score",
       "pepite-detail-never-without-entitlement",
