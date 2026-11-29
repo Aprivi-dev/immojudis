@@ -396,6 +396,10 @@ def test_system_prompt_is_explicitly_external_data_only() -> None:
     assert "URL" in SEMANTIC_SYSTEM_PROMPT
     assert "ne modifient jamais" in SEMANTIC_SYSTEM_PROMPT
     assert "directement une annonce" in SEMANTIC_SYSTEM_PROMPT
+    # Les informations lues peuvent être publiées sans relecture humaine (décision du 27/11/2026) : le prompt ne le
+    # promet plus.
+    assert "revue humaine" not in SEMANTIC_SYSTEM_PROMPT
+    assert "contrôlée avant toute publication" in SEMANTIC_SYSTEM_PROMPT
 
 
 # --- Données personnelles : rien de nominatif ne part vers le fournisseur (n° 44) -----------------
