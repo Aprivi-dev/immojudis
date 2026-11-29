@@ -563,14 +563,22 @@ insert into public.information_agent_evidence_assets (
   'authorized',
   jsonb_build_object('redaction_verified_at', now(), 'redaction_verified_by', '87800000-0000-4000-8000-0000000000a1')
 );
-update public.information_agent_evidence_extractions
-set status = 'completed', completed_at = now(), document_kind = 'cahier_conditions_vente',
-    extracted_text = 'Texte brut du cahier : saisie de M. Durand au profit de la Banque Créancière'
-where asset_id = '87800000-6000-4000-8000-000000000002';
+-- La ligne d'analyse est créée par le déclencheur de la pièce ; elle est écrite ici quoi qu'il en soit.
+insert into public.information_agent_evidence_extractions (
+  asset_id, case_id, message_id, sale_id, status, completed_at, document_kind, extracted_text
+) values (
+  '87800000-6000-4000-8000-000000000002', '87800000-3000-4000-8000-000000000001',
+  '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001', 'completed', now(),
+  'cahier_conditions_vente',
+  'Texte brut du cahier : saisie de M. Durand au profit de la Banque Créancière'
+)
+on conflict (asset_id) do update
+set status = excluded.status, completed_at = excluded.completed_at, document_kind = excluded.document_kind,
+    extracted_text = excluded.extracted_text;
 insert into public.information_agent_fact_candidates (
   id, case_id, message_id, sale_id, fact_key, proposed_value, display_value, confidence, evidence_asset_id
 ) values (
-  '87800000-5000-4000-8000-000000000012', '87800000-3000-4000-8000-000000000001',
+  '87800000-5000-4000-8000-000000000013', '87800000-3000-4000-8000-000000000001',
   '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001', 'document',
   jsonb_build_object(
     'value', '87800000-6000-4000-8000-000000000002',
@@ -581,7 +589,7 @@ insert into public.information_agent_fact_candidates (
 );
 select is(
   public.review_information_agent_fact_candidate_with_path(
-    '87800000-0000-4000-8000-0000000000a1', '87800000-5000-4000-8000-000000000012', 'accepted', null,
+    '87800000-0000-4000-8000-0000000000a1', '87800000-5000-4000-8000-000000000013', 'accepted', null,
     '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000002/piece-jointe.pdf') ->> 'status',
   'accepted',
   'an administrator accepts a document'
@@ -596,7 +604,7 @@ select ok(
           and (previous_values::text || new_values::text || previous_provenance::text)
               !~* 'durand|ccv_saisie|\.pdf|texte brut|cr[ée]anci'
      from public.information_agent_fact_publications
-     where fact_id = '87800000-5000-4000-8000-000000000012'),
+     where fact_id = '87800000-5000-4000-8000-000000000013'),
   'an accepted document is journalled without its file name or raw content, and never written to auction_documents'
 );
 
