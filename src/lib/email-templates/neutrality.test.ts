@@ -103,6 +103,23 @@ import { EMAIL_TEMPLATES } from "./registry";
  * note du dépôt privé (« Ce qui y est déposé est relu par notre équipe avant toute publication. ») et l'introduction
  * du modèle (révision 12). En remettant les trois anciennes phrases dans le rendu, chaque rendu redonne l'empreinte
  * d'avant (vérifié). Textes gardés mot pour mot par emails/information-request.test.tsx.
+ *
+ * Mise à jour explicite du 29/11/2026 (pièces jointes de l'avocat poursuivant dans la publication automatique,
+ * décision du propriétaire) : les empreintes de agent_request et agent_court_registry ont changé, et SEULEMENT
+ * celles-là. Seule la première ligne sous la signature diffère (« Une IA aide à lire et classer les réponses et
+ * leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes
+ * comprises, peuvent être reprises… »). Le modèle de message (objet et blocs) ne change pas. En remettant
+ * l'ancienne ligne dans le rendu, chaque rendu redonne l'empreinte d'avant (vérifié). Textes gardés mot pour mot
+ * par emails/information-request.test.tsx.
+ *
+ * Mise à jour explicite du même jour (correction validée par le propriétaire, point 5) : l'empreinte de
+ * agent_request a changé, et SEULEMENT celle-là. Seule la section « Affichage sur la fiche : » du pied de l'avocat
+ * poursuivant reçoit une phrase de plus (`INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT` : « Certaines
+ * informations de votre réponse par email, pièces jointes comprises (surface, … occupation : libre, occupé ou
+ * loué), peuvent être reprises sur la fiche sans relecture préalable… Vos pièces ne sont jamais diffusées. »). En
+ * retirant cette phrase du HTML et du texte rendus, le rendu redonne l'empreinte d'avant (fd60e200…, vérifié). Le
+ * modèle de message (objet et blocs) ne change pas : son empreinte approuvée reste 4ae65b2098f7038c. Textes gardés
+ * mot pour mot par emails/information-request.test.tsx.
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
@@ -118,8 +135,8 @@ const BASELINE: Record<string, string> = {
   lawyer_referral: "13e2a2e884e8138a6afb70af09f463d85401002d5e4028961adbff98c21a6e89",
   operations_incident: "1e060cf4fa5ff9c44ea4d501b95f3962eea981cd5aadb410f39d6e446f3dd5cc",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",
-  agent_request: "7a7d440ad125e4209836cedcfc63bc3179492235ae33462169be6dd07091091d",
-  agent_court_registry: "411c4ada3730a02e0b63ad9ce27f92c461c96ca31ffc9bb19743641ed3d0f383",
+  agent_request: "461a62bdb4386e71aa319bca9998c0f71c484180c90ea03b23ed183bae2bfe4b",
+  agent_court_registry: "74fa58be01fddba23ba1c2a9d0423790ff51453dd10789512156b00073763d0e",
 };
 
 async function fingerprints(key: string): Promise<string[]> {

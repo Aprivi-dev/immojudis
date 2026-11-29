@@ -182,11 +182,11 @@ const processingRows = [
   {
     purpose:
       "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
-    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises publiées sous un libellé neutre (qualité de l’expéditeur et date de réception ; le type de pièce est indiqué à part), avec leur contenu tel qu’il a été transmis ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic, après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
+    data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises jamais diffusées (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
     basis:
-      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
+      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
-      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Formulaire de contact",
@@ -356,29 +356,35 @@ export function PrivacyPage({
             <p className="mt-3">
               Vos réponses et leurs pièces jointes sont lues par un modèle d’IA d’Anthropic, qui
               aide à les classer et à y repérer les informations sur la vente ; pour certaines de
-              ces informations, il décide aussi de leur publication automatique (voir plus bas).
-              Avant l’envoi, les noms, les signatures, les numéros de téléphone et les adresses
-              e-mail sont retirés automatiquement des textes ; ce filtre peut laisser passer un nom.
-              Les photos jointes sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et
-              privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas
-              filtré. Les réponses aux messages qui nommaient un autre prestataire d’IA sont lues
-              par une personne, sans IA. Le lieu de stockage des données, les conditions dans
-              lesquelles Anthropic fait appel à des sous-traitants et la durée de conservation sont
-              indiqués dans « Destinataires et sous-traitants ».
+              ces informations, il décide aussi de leur publication automatique (voir plus bas). Une
+              pièce jointe est lue par morceaux, dans la limite de 300 pages et d’un plafond de
+              lecture par pièce : une pièce longue peut donc n’être lue qu’en partie. Avant l’envoi,
+              les noms, les signatures, les numéros de téléphone et les adresses e-mail sont retirés
+              automatiquement des textes ; ce filtre peut laisser passer un nom. Les photos jointes
+              sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs
+              métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré. Les réponses
+              aux messages qui nommaient un autre prestataire d’IA sont lues par une personne, sans
+              IA. Le lieu de stockage des données, les conditions dans lesquelles Anthropic fait
+              appel à des sous-traitants et la durée de conservation sont indiqués dans «
+              Destinataires et sous-traitants ».
             </p>
             <p className="mt-3">
               Les informations qu’un professionnel nous transmet (par exemple la surface, le nombre
-              de pièces, l’occupation, la mise à prix ou la date de la vente) peuvent compléter ou
-              corriger la fiche publique de la vente, après relecture, ou sans relecture préalable
-              dans le cas de la publication automatique décrite plus bas. Ces valeurs sont affichées
-              sans votre nom. Pour une information venue de l’avocat poursuivant, la fiche indique
-              cette qualité et la date de son message, et rappelle de la vérifier dans le cahier des
-              conditions de vente : comme la fiche nomme par ailleurs l’organisateur de la vente,
-              l’avocat reste identifiable. Une photo ou une pièce transmise peut aussi être ajoutée
-              à la fiche, après relecture par l’équipe : une pièce transmise est publiée sous un
-              libellé neutre (qualité de l’expéditeur et date de réception ; le type de pièce est
-              indiqué à part) ; son contenu est publié tel qu’il a été transmis. Vous pouvez à tout
-              moment, sans motif, demander le retrait de ce que vous nous avez transmis, en
+              de pièces, l’occupation, la mise à prix ou la date de la vente), dans le corps du
+              message ou dans une pièce jointe, peuvent compléter ou corriger la fiche publique de
+              la vente, après relecture, ou sans relecture préalable dans le cas de la publication
+              automatique décrite plus bas. Ces valeurs sont affichées sans votre nom. Pour une
+              information venue de l’avocat poursuivant, la fiche indique cette qualité et la date
+              de son message, et rappelle de la vérifier dans le cahier des conditions de vente :
+              comme la fiche nomme par ailleurs l’organisateur de la vente, l’avocat reste
+              identifiable. Une photo transmise peut aussi être ajoutée à la fiche, après relecture
+              par l’équipe. Une pièce transmise, par exemple un cahier des conditions de vente,
+              n’est jamais diffusée : le fichier reste interne. La fiche indique seulement qu’une
+              pièce de ce type a été transmise, avec la qualité de l’expéditeur et la date de
+              réception, et, pour une valeur tirée de cette pièce, la page d’où elle vient. Les
+              données personnelles que contient la pièce, par exemple le nom de la personne dont le
+              bien est saisi ou celui des créanciers, ne sont ni publiées ni affichées. Vous pouvez
+              à tout moment, sans motif, demander le retrait de ce que vous nous avez transmis, en
               répondant à notre message ou en écrivant à {legalValue(publisher.contactEmail)} : nous
               le retirons alors de la fiche, au plus tard un mois après réception de votre demande.
               Ce qui est affiché disparaît aussi avec la fiche, en principe 24 heures après la
@@ -386,9 +392,10 @@ export function PrivacyPage({
               réception et de la qualité de l’expéditeur (avocat poursuivant ou autre contact), sans
               votre nom ni votre adresse, pour pouvoir répondre de son origine. Le journal des
               publications est supprimé avec la fiche ; l’historique des modifications de la fiche
-              est conservé 12 mois après chaque modification ; le journal des décisions et la file
-              de relecture n’ont pas encore de durée fixée : nous l’indiquerons ici dès qu’elle le
-              sera.
+              est conservé 12 mois après chaque modification. Les durées des pièces jointes, des
+              informations en attente de relecture et du journal des décisions de publication
+              automatique sont indiquées plus bas (« Publication automatique de certaines
+              informations »).
             </p>
             <p className="mt-3">
               Vous pouvez vous opposer à tout moment, sans motif, par le lien « Ne plus être
@@ -434,42 +441,57 @@ export function PrivacyPage({
               plafonds quotidiens, n’écrit qu’en semaine aux heures de bureau, et s’arrête de
               lui-même en cas de plainte, de rebonds ou d’oppositions en nombre anormal. Cet envoi
               ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière
-              importante : il ne s’agit pas d’une décision automatisée au sens de l’article 22 du
-              RGPD. Répondre reste facultatif. Si vous nous signalez que vous n’êtes pas l’avocat de
-              la vente, l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique est
-              suspendu jusqu’à vérification par l’équipe. Vos réponses sont lues avec l’aide d’un
-              outil d’IA ; certaines informations peuvent être publiées sans vérification préalable
+              importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens
+              de l’article 22 du RGPD. Répondre reste facultatif. Si vous nous signalez que vous
+              n’êtes pas l’avocat de la vente, l’outil ne vous écrit plus pendant 24 mois et l’envoi
+              automatique est suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs
+              pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines informations, y
+              compris celles d’une pièce jointe, peuvent être publiées sans vérification préalable
               par un membre de l’équipe (voir ci-dessous). L’opposition, les durées de conservation
               et les droits décrits ci-dessus s’appliquent de la même façon.
             </p>
             <p className="mt-3">
               Publication automatique de certaines informations. Certaines informations d’une
-              réponse peuvent être publiées sur la fiche de la vente sans relecture préalable par un
-              membre de l’équipe. La décision de les publier est prise par un modèle d’IA
-              d’Anthropic (Claude Haiku 5.5 à la date de cette version), le prestataire qui lit déjà
-              les réponses (voir « Destinataires et sous-traitants »), après des contrôles
-              automatiques. Seule est prise en compte une réponse par email de l’avocat poursuivant
-              à qui nous avons écrit, envoyée depuis l’adresse contactée et dont l’authenticité est
-              vérifiée automatiquement (contrôles DKIM et DMARC). Seules les informations d’une
-              liste fermée peuvent être publiées ainsi, par exemple la surface ou le nombre de
-              pièces ; la valeur publiée est celle de votre message, sans modification par l’IA. Les
-              pièces jointes, les photos, les dépôts dans l’espace privé du dossier et les réponses
-              des autres professionnels ne sont jamais publiés automatiquement : ils restent relus
-              par l’équipe. Chaque décision est enregistrée dans un journal. Un membre de l’équipe
-              peut retirer à tout moment une information publiée, et la publication automatique peut
-              être arrêtée immédiatement. Cela vaut aussi pour les réponses aux messages envoyés
-              avant la version 2026-11-27.1 de cette page, qui annonçaient une relecture par
-              l’équipe avant toute mise à jour de la fiche. L’information publiée s’affiche comme
-              les autres informations transmises : sans votre nom, avec la qualité d’avocat
-              poursuivant et la date de votre message (voir plus haut). Vous pouvez à tout moment,
-              sans motif, en demander le retrait ou la correction, en répondant à notre message ou
-              en écrivant à {legalValue(publisher.contactEmail)} : nous la retirons au plus tard un
-              mois après réception de votre demande. Votre opposition, décrite plus haut, vaut aussi
-              demande de retrait. Cette décision porte sur une information relative au bien vendu,
-              et non sur vous : selon notre analyse, elle ne produit pas d’effet juridique à votre
-              égard et ne vous affecte pas de manière importante au sens de l’article 22 du RGPD. Si
-              vous estimez le contraire, écrivez-nous : un membre de l’équipe réexaminera la
-              publication.
+              réponse, écrites dans le corps du message ou dans une pièce jointe, peuvent être
+              publiées sur la fiche de la vente sans relecture préalable par un membre de l’équipe.
+              Une pièce jointe qui n’a pas pu être lue en entier n’est jamais utilisée pour une
+              publication automatique : ses informations restent relues par l’équipe. La décision de
+              les publier est prise par un modèle d’IA d’Anthropic (Claude Haiku 5.5 à la date de
+              cette version), le prestataire qui lit déjà les réponses (voir « Destinataires et
+              sous-traitants »), après des contrôles automatiques. Seule est prise en compte une
+              réponse par email de l’avocat poursuivant à qui nous avons écrit, envoyée depuis
+              l’adresse contactée et dont l’authenticité est vérifiée automatiquement (contrôles
+              DKIM et DMARC). Seules les informations d’une liste fermée peuvent être publiées ainsi
+              : la surface, la surface du terrain, le nombre de pièces, la mise à prix et
+              l’occupation du bien. Une information n’est publiée ainsi que si la fiche ne la donne
+              pas encore et si rien ne la contredit. La valeur publiée est celle qui est écrite dans
+              votre message ou dans la pièce, sans modification par l’IA. La pièce elle-même n’est
+              jamais diffusée, et les données personnelles qu’elle contient ne sont ni publiées ni
+              affichées (voir plus haut). Les photos, les dépôts dans l’espace privé du dossier et
+              les réponses des autres professionnels ne sont jamais publiés automatiquement : ils
+              restent relus par l’équipe. Chaque décision est enregistrée dans un journal. Les
+              pièces jointes reçues, le texte qui en est tiré et les informations en attente de
+              relecture sont supprimés avec la fiche de la vente, en principe 24 heures après la
+              vente (une vente reportée est conservée), et au plus tard 12 mois après notre demande
+              si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il répond. Le
+              journal des décisions de publication automatique (information concernée, décision,
+              motif, version de la règle, date, sans le texte du message ni de la pièce) est
+              supprimé avec la fiche de la vente, dans le même délai de 24 heures en principe. Un
+              membre de l’équipe peut retirer à tout moment une information publiée, et la
+              publication automatique peut être arrêtée immédiatement. Cela vaut aussi pour les
+              réponses aux messages envoyés avant la version 2026-11-27.1 de cette page, qui
+              annonçaient une relecture par l’équipe avant toute mise à jour de la fiche.
+              L’information publiée s’affiche comme les autres informations transmises : sans votre
+              nom, avec la qualité d’avocat poursuivant et la date de votre message et, pour une
+              information tirée d’une pièce jointe, le type de pièce et la page d’où elle vient
+              (voir plus haut). Vous pouvez à tout moment, sans motif, en demander le retrait ou la
+              correction, en répondant à notre message ou en écrivant à{" "}
+              {legalValue(publisher.contactEmail)} : nous la retirons au plus tard un mois après
+              réception de votre demande. Votre opposition, décrite plus haut, vaut aussi demande de
+              retrait. Cette décision porte sur une information relative au bien vendu, et non sur
+              vous : selon notre analyse, elle ne produit pas d’effet juridique à votre égard et ne
+              vous affecte pas de manière importante au sens de l’article 22 du RGPD. Si vous
+              estimez le contraire, écrivez-nous : un membre de l’équipe réexaminera la publication.
             </p>
             <p className="mt-3">
               Lorsqu’une vente judiciaire n’indique aucune adresse d’avocat, Immojudis peut, après
@@ -521,6 +543,14 @@ export function PrivacyPage({
               {legalValue(publisher.contactEmail)} en indiquant le lien de la vente : la photo est
               retirée au plus tard un mois après votre demande, sans que vous ayez à créer de
               compte.
+            </p>
+            <p className="mt-3">
+              Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut
+              indiquer s’il est libre, occupé ou loué, comme l’avis de vente prévu par la loi. Elle
+              ne dit jamais qui l’occupe ni à quel titre. Cette information peut être reprise
+              automatiquement de la réponse de l’avocat poursuivant ou d’une pièce qu’il nous a
+              transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à{" "}
+              {legalValue(publisher.contactEmail)} ; un membre de l’équipe réexamine la demande.
             </p>
           </PrivacySection>
 
@@ -616,10 +646,10 @@ export function PrivacyPage({
               dans les conditions prévues par l’accord de traitement des données d’Anthropic : un
               contrat avec chacun de ces sous-traitants leur impose des obligations de protection
               des données en substance aussi protectrices que celles d’Anthropic, et Anthropic reste
-              responsable envers nous de leurs actes. Cet accord ne précise pas sur quelle garantie
-              prévue par le RGPD repose le passage des données hors de l’Espace économique européen
-              (voir « Transferts hors de l’Espace économique européen »). Les conditions
-              commerciales interdisent à Anthropic d’entraîner ses modèles sur ces données.
+              responsable envers nous de leurs actes. Cet accord prévoit les clauses contractuelles
+              types de la Commission européenne (voir « Transferts hors de l’Espace économique
+              européen »). Les conditions commerciales interdisent à Anthropic d’entraîner ses
+              modèles sur ces données.
             </p>
             <p className="mt-3">
               Aucun fichier n’est déposé dans le service de stockage de fichiers d’Anthropic :
@@ -680,10 +710,9 @@ export function PrivacyPage({
               {legalValue(publisher.contactEmail)} ; aucun compte n’est nécessaire. Pour Replicate,
               aucune garantie n’est établie à ce jour (voir ci-dessus). Pour Anthropic, notre
               cocontractant est établi en Irlande, mais les données sont stockées aux États-Unis et
-              peuvent être traitées dans d’autres pays. À la date de cette version, nous n’avons pas
-              pu vérifier sur quelle garantie prévue par le RGPD repose ce passage hors de l’Espace
-              économique européen : l’accord de traitement des données d’Anthropic ne la précise
-              pas. Nous la demandons à Anthropic et indiquerons ici sa réponse.
+              peuvent être traitées dans d’autres pays. Anthropic : clauses contractuelles types de
+              la Commission européenne (décision d’exécution (UE) 2021/914), prévues par son avenant
+              relatif au traitement des données.
             </p>
           </PrivacySection>
 
@@ -738,18 +767,18 @@ export function PrivacyPage({
               demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux
               professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à
               l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis
-              » ; ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne
-              l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est
-              lancée directement par un utilisateur Analyse. Une information transmise par un
-              professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche,
-              sauf certaines informations d’une réponse par email de l’avocat poursuivant, publiées
-              sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels
-              contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces
-              publiques des ventes sont affichées sans relecture préalable, avec leur source, et
-              peuvent être signalées. Le message précise qu’une IA aide à lire et classer les
-              réponses, et si des informations peuvent être reprises sur la fiche sans relecture
-              préalable ; il reste purement informatif et ne contient aucune sollicitation
-              commerciale.
+              » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du
+              destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune
+              demande n’est lancée directement par un utilisateur Analyse. Une information transmise
+              par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la
+              fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant,
+              pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture
+              préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées
+              automatiquement dans les pièces publiques des ventes sont affichées sans relecture
+              préalable, avec leur source, et peuvent être signalées. Le message précise qu’une IA
+              aide à lire et classer les réponses, et si des informations peuvent être reprises sur
+              la fiche sans relecture préalable ; il reste purement informatif et ne contient aucune
+              sollicitation commerciale.
             </p>
           </PrivacySection>
 

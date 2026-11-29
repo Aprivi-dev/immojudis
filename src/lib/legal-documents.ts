@@ -426,6 +426,62 @@ export const PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE = "26 novembre 2026";
  */
 export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
 
+/**
+ * Politique de confidentialité 2026-11-29.1 : pièces jointes de l'avocat poursuivant dans la publication
+ * automatique, et pièce jamais diffusée (décisions du propriétaire du 29/11/2026).
+ *
+ * - « Professionnels contactés par Immojudis », paragraphe « Publication automatique de certaines informations » :
+ *   les pièces jointes d'une réponse de l'avocat poursuivant sont lues par l'IA, par morceaux, dans la limite de 300
+ *   pages et d'un plafond de lecture par pièce, et peuvent fournir une information publiée sans relecture préalable
+ *   (jamais une pièce qui n'a pas pu être lue en entier : ses informations restent relues) ; la phrase qui les
+ *   disait « jamais publiées automatiquement » et « relues par l'équipe » est retirée ; liste fermée donnée en entier : surface, surface du terrain, nombre de
+ *   pièces, mise à prix et occupation (les deux dernières sont nouvelles, corps du message compris) ; publication
+ *   seulement si la fiche ne donne pas encore l'information et si rien ne la contredit ; la pièce n'est jamais
+ *   diffusée ; ce que la fiche affiche (type de pièce et page d'où vient la valeur).
+ * - Mis en cohérence dans la même section : données du tableau (pièces conservées en interne, plus de « pièces
+ *   transmises publiées sous un libellé neutre […] avec leur contenu tel qu'il a été transmis »), base du tableau
+ *   (pièces jointes comprises), lecture des réponses (par morceaux, limites de lecture), affichage sur la fiche (la pièce n'est pas
+ *   ajoutée à la fiche ; ce qui en est montré ; données personnelles qu'elle contient ni publiées ni affichées),
+ *   paragraphe de l'envoi automatique. « Décisions automatisées et enrichissements » : pièces jointes comprises.
+ * - Corrections validées par le propriétaire le 29/11/2026, version inchangée (pas encore publiée) :
+ *   - durées, choix « dire ce que fait le code » (`docs/data-retention-matrix.md`) : pièces jointes, texte qui en
+ *     est tiré et informations en attente de relecture supprimés avec la fiche de la vente (cascade sur `sale_id`)
+ *     et au plus tard avec le dossier (12 mois sans réponse, 24 mois après le dernier échange,
+ *     `purge_information_agent_data`) ; journal des décisions de publication automatique supprimé avec la fiche
+ *     seulement (il survit à la purge du dossier) ; paragraphe « Publication automatique » et ligne « Professionnels
+ *     contactés » du tableau ; « pas encore de durée fixée » est retiré ;
+ *   - garantie du transfert vers Anthropic : clauses contractuelles types (décision d'exécution (UE) 2021/914)
+ *     prévues par son avenant relatif au traitement des données, compte API soumis aux conditions commerciales
+ *     confirmé par le propriétaire (« Destinataires et sous-traitants » et « Transferts hors de l'EEE »). Le texte
+ *     dit seulement que le DPA prévoit ces clauses. Relu le 29/11/2026, le DPA (en vigueur le 24/02/2025) désigne
+ *     toujours comme importateur « the Anthropic entity that executed the Agreement » et ne traite pas du passage
+ *     d'Anthropic Ireland vers les États-Unis : la note de la 2026-11-21.1 ci-dessus vaut encore sur ce point, à
+ *     traiter dans l'évaluation du transfert (avenant AIPD v1.3) ;
+ *   - « Personnes citées » : information de l'occupant et du propriétaire du bien sur l'occupation affichée
+ *     (libre, occupé ou loué, jamais qui ni à quel titre), correction et opposition par écrit, réexamen humain ;
+ *   - envoi automatique : article 22 formulé comme une analyse (« selon notre analyse »), comme la publication, dans
+ *     « Professionnels contactés » et dans « Décisions automatisées et enrichissements ».
+ * - Livrés dans le même lot : la mention sous la signature (rendu `information_request_v16`) et la rubrique « Envoi
+ *   automatique » du pied des messages du pilote ; dans le pied de l'avocat poursuivant, manuel ou automatique, la
+ *   publication automatique annoncée avec la liste fermée (`INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`) ;
+ *   rubrique « Envoi automatique » : liste fermée, lecture dans la limite de 300 pages par pièce, article 22 formulé
+ *   comme une analyse. Le modèle de message (objet et blocs) ne change pas : son
+ *   empreinte approuvée reste valable.
+ * - `AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION` ne change pas : elle conditionne l'envoi automatique, que cette version
+ *   ne modifie pas.
+ *
+ * Les conditions décrites sont celles de la décision du 29/11/2026. Au 29/11/2026, `auto-publication-policy.ts`
+ * exclut encore les pièces jointes et ne retient ni la mise à prix ni l'occupation, et une pièce acceptée par
+ * l'équipe est encore publiée (migration 20261119100900) : cette version se met en ligne avec le lot de code qui
+ * applique la décision, pas avant. La version 2026-11-27.1 est archivée. Aucun consentement n'est redemandé : la
+ * version n'est qu'enregistrée avec l'acceptation d'une inscription ou d'un achat. En vigueur à la mise en ligne,
+ * sans préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas
+ * dans l'empreinte du texte). AIPD : avenant AIPD-AGENT-INFO-PILOTE v1.3, à verser au dépôt interne à côté de
+ * `docs/rgpd-aipd-agent-information-pilote.md` (`docs/README.md`). Relecture `juridique-rgpd` et d'un avocat à
+ * faire.
+ */
+export const PRIVACY_ATTACHMENTS_EFFECTIVE_DATE = "29 novembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-10-26.2",
@@ -440,9 +496,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-11-27.1",
-    sha256: "8c12783a264eca8856b5cbd37156a43125f4ffc23302f275711a362de8584c1c",
-    effectiveDate: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
+    version: "2026-11-29.1",
+    sha256: "6666c52b952952e8073ad196d0ab4747ac15aba7f77d2728731b3dc6da7a4b21",
+    effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;
