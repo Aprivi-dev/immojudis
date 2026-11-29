@@ -1352,6 +1352,37 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
   }
 }
 
+// Pièce transmise jamais diffusée (politique 2026-11-29.1, 20261212100100) : une pièce acceptée par l'agent
+// d'information n'est jamais écrite dans public.auction_documents, que servent v_auction_sales_app,
+// v_auction_sales_unlocked, les comptages de pièces et les RPC de la fiche. La DERNIÈRE définition du noyau de
+// publication et celle de la RPC de relecture (qui écrivait la pièce avant 20261114100000), toutes migrations
+// confondues et commentaires retirés, n'insèrent ni ne modifient aucune ligne de auction_documents.
+{
+  const writers = [
+    "app_private.apply_information_agent_fact",
+    "public.review_information_agent_fact_candidate",
+  ];
+  for (const writer of writers) {
+    const pattern = new RegExp(
+      `create\\s+or\\s+replace\\s+function\\s+${writer.replace(".", "\\.")}\\s*\\([\\s\\S]*?\\bas\\s+(\\$[a-z_]*\\$)[\\s\\S]*?\\1\\s*;`,
+      "gi",
+    );
+    let definition = "";
+    for (const [, source] of migrationSources) {
+      for (const match of source.replace(/--[^\n]*/g, "").matchAll(pattern)) definition = match[0];
+    }
+    if (!definition) {
+      failures.push(`${writer} is not defined`);
+    } else if (
+      /\b(?:insert\s+into|update|delete\s+from)\s+public\.auction_documents\b/i.test(definition)
+    ) {
+      failures.push(
+        `${writer} writes public.auction_documents: a piece transmitted to the information agent is never served`,
+      );
+    }
+  }
+}
+
 // Plafond des ventes notariales: the conditions of a notarial sale reach the browser of an Analyse
 // account (v_auction_sales_app) and of an account that unlocked the sale (v_auction_sales_unlocked)
 // through one allow-list function, never through raw_payload, and never to the discovery view (an
@@ -3727,6 +3758,7 @@ console.log(
       "document-reading-personal-data-filter",
       "document-fact-sources-trace-allow-list",
       "sale-lawyer-pieces-subscribers-only",
+      "information-agent-pieces-never-served",
       "listing-completeness-score-stays-private",
       "pepite-rule-independent-of-lawyers-sponsoring-and-score",
       "pepite-detail-never-without-entitlement",

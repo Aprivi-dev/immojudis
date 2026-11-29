@@ -10,8 +10,8 @@
 --     mention disparaît ;
 --   * un champ que le registre ne tient pas (mise à prix) est écrit par le noyau comme avant ; sa décision est
 --     journalisée ; une opposition efface sa mention, la valeur reste (le registre ne la rétablit pas) ;
---   * une pièce publiée porte un libellé neutre (expéditeur, jour), jamais le nom du fichier d'origine ni son type ;
---     sans date de réception, aucune date ; procès-verbal descriptif et bail sont refusés ;
+--   * une pièce acceptée n'est jamais diffusée (politique 2026-11-29.1, 20261212100100) : aucune ligne dans
+--     auction_documents, avec ou sans date de réception ; procès-verbal descriptif et bail sont refusés ;
 --   * terrain et occupation acceptés, « unknown » refusé, tâches de description et d'estimation ;
 --   * pièces confirmées à l'identique de l'annonce, puis opposition : la mention disparaît ;
 --   * expéditeur différent du contact sollicité : la valeur est tenue, sans mention ;
@@ -427,11 +427,11 @@ select is(
   'accepted',
   'the document reply is accepted'
 );
-select results_eq(
-  $$select label, document_type from public.auction_documents
-      where source_url = 'https://example.test/900/sale'$$,
-  $$values ('Pièce transmise par l''avocat poursuivant le 12/11/2026'::text, 'diagnostics_techniques'::text)$$,
-  'the published label names the sender and the day of the reply; the type stays in document_type, never the file name'
+select is(
+  (select count(*)::integer from public.auction_documents
+    where source_url = 'https://example.test/900/sale'),
+  0,
+  'an accepted document is never written to auction_documents: a transmitted piece is never served (20261212100100)'
 );
 
 -- Procès-verbal descriptif et bail : jamais publiés -------------------------------------------------------------
@@ -531,10 +531,10 @@ select is(
   'a document from a note without reception date is accepted'
 );
 select is(
-  (select label from public.auction_documents
+  (select count(*)::integer from public.auction_documents
      where document_url like '%/90000000-6000-4000-8000-000000000004/%'),
-  'Pièce transmise',
-  'without a reception date, no date; without a verified sender, not attributed to the lawyer'
+  0,
+  'a document from a note without reception date is not written to auction_documents either'
 );
 
 -- Second dossier : pièces confirmées à l'identique de l'annonce, terrain, occupation, expéditeur différent -----

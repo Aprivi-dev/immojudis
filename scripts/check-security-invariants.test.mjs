@@ -1358,3 +1358,34 @@ describe("invariants de sécurité : pièces transmises par l'avocat poursuivant
     expect(result.stderr).toContain(failure);
   });
 });
+
+describe("invariants de sécurité : une pièce transmise à l'agent d'information n'est jamais diffusée", () => {
+  const name = "20261212100100_information_agent_document_never_published.sql";
+  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+
+  it("refuse le noyau de publication d'avant, qui écrivait la pièce dans auction_documents", () => {
+    const result = runInvariants({}, [name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "app_private.apply_information_agent_fact writes public.auction_documents: a piece transmitted to the information agent is never served",
+    );
+  });
+
+  it("refuse une redéfinition ultérieure qui écrit de nouveau la pièce", () => {
+    const branch =
+      "    v_previous_values := '{}'::jsonb;\n    v_new_values := '{}'::jsonb;\n  end if;";
+    expect(original).toContain(branch);
+    const result = runInvariants({
+      "99990101000000_document_published_again.sql": original.replace(
+        branch,
+        () =>
+          "    insert into public.auction_documents (source_url, document_url) values (v_source_url, v_public_url);\n" +
+          branch,
+      ),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "app_private.apply_information_agent_fact writes public.auction_documents",
+    );
+  });
+});
