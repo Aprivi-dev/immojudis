@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   lawyerReads: [] as string[],
   documentSources: [] as Array<{ key: string; documentType: string | null; page: number }>,
   documentReads: [] as string[],
+  lawyerPieces: { pieces: [] as unknown[], facts: [] as unknown[] },
+  lawyerPieceReads: [] as string[],
 }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({
@@ -50,6 +52,12 @@ vi.mock("@/lib/sale-document-fact-sources.client", () => ({
   getSaleDocumentFactSources: async (id: string) => {
     mocks.documentReads.push(id);
     return mocks.documentSources;
+  },
+}));
+vi.mock("@/lib/sale-lawyer-pieces.client", () => ({
+  getSaleLawyerPieces: async (id: string) => {
+    mocks.lawyerPieceReads.push(id);
+    return mocks.lawyerPieces;
   },
 }));
 vi.mock("@/components/SimplifiedSaleDetailView", () => ({
@@ -85,7 +93,11 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
   AnalysisSaleDetailView: ({
     sale,
   }: {
-    sale: { lawyer_fact_sources?: unknown[]; document_fact_sources?: unknown[] };
+    sale: {
+      lawyer_fact_sources?: unknown[];
+      document_fact_sources?: unknown[];
+      lawyer_pieces?: unknown[];
+    };
   }) => (
     <div
       id="proofs"
@@ -96,6 +108,7 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
       Analyse premium
       <span data-testid="lawyer-sources">{sale.lawyer_fact_sources?.length ?? 0}</span>
       <span data-testid="document-sources">{sale.document_fact_sources?.length ?? 0}</span>
+      <span data-testid="lawyer-pieces">{sale.lawyer_pieces?.length ?? 0}</span>
     </div>
   ),
 }));
@@ -130,6 +143,8 @@ afterEach(() => {
   mocks.lawyerReads = [];
   mocks.documentSources = [];
   mocks.documentReads = [];
+  mocks.lawyerPieces = { pieces: [], facts: [] };
+  mocks.lawyerPieceReads = [];
 });
 describe("listing access resolution", () => {
   it("restores a deep-link anchor after asynchronous access and listing resolution", async () => {
@@ -200,6 +215,44 @@ describe("listing access resolution", () => {
     await screen.findByText("Analyse premium");
     await waitFor(() => expect(screen.getByTestId("document-sources").textContent).toBe("1"));
     expect(mocks.documentReads).toEqual(["sale"]);
+  });
+
+  it("joins the pieces sent by the prosecuting lawyer, and the pages of their values, for an Analyse account", async () => {
+    mocks.authenticated = true;
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: true } });
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    mocks.documentSources = [{ key: "rooms_count", documentType: "bail", page: 2 }];
+    mocks.lawyerPieces = {
+      pieces: [
+        { documentType: "cahier_conditions_vente", receivedOn: "2026-11-13", pageCount: 48 },
+      ],
+      facts: [{ key: "app_surface_m2", documentType: "cahier_conditions_vente", page: 12 }],
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <SaleDetailPage id="sale" />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Analyse premium");
+    await waitFor(() => expect(screen.getByTestId("lawyer-pieces").textContent).toBe("1"));
+    // Les pages des valeurs de l'avocat rejoignent les mentions « relevée dans » de la lecture des pièces.
+    await waitFor(() => expect(screen.getByTestId("document-sources").textContent).toBe("2"));
+    expect(mocks.lawyerPieceReads).toEqual(["sale"]);
+  });
+
+  it("does not read the lawyer pieces of a visitor, of a sale it did not find, nor of the server page", async () => {
+    mocks.authenticated = false;
+    mocks.preview.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <SaleDetailPage id="sale" />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Aperçu public");
+    expect(mocks.lawyerPieceReads).toEqual([]);
   });
 
   it("does not read the lawyer values of a sale it did not find, nor those the server already sent", async () => {
@@ -530,6 +583,8 @@ describe("the free unlock on the sale page", () => {
     expect(screen.getByTestId("remaining").textContent).toBe("1");
     expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: true, unlocked: false });
     expect(mocks.sale).not.toHaveBeenCalledWith("sale", { discovery: false, unlocked: false });
+    // Les pièces de l'avocat ne sont lues que pour un compte qui reçoit les pièces de la vente.
+    expect(mocks.lawyerPieceReads).toEqual([]);
   });
 
   it("serves the full rows, and the unlocked view, for a sale the account unlocked", async () => {
@@ -544,6 +599,8 @@ describe("the free unlock on the sale page", () => {
     // The full catalogue view stays closed to an unlock: the sale comes from its own view.
     expect(mocks.sale).not.toHaveBeenCalledWith("sale", { discovery: false, unlocked: false });
     expect(screen.queryByText("Offre Découverte")).toBeNull();
+    // Une vente débloquée reçoit ses pièces : les pièces de l'avocat sont lues.
+    await waitFor(() => expect(mocks.lawyerPieceReads).toEqual(["sale"]));
   });
 
   it("falls back to the free view when the sale leaves the catalogue after the check", async () => {

@@ -186,7 +186,7 @@ def test_run_stores_readings_and_skips_unchanged_texts(monkeypatch) -> None:
     counts = reading.run_document_readings(
         "postgresql://test",
         max_sales=10,
-        budget_seconds=60,
+        budget_seconds=600,
         generator=(lambda _s, _u: {"points": []}, "test-model"),
     )
     assert counts == {
@@ -197,6 +197,37 @@ def test_run_stores_readings_and_skips_unchanged_texts(monkeypatch) -> None:
     assert len(upserts) == 1 and upserts[0][0] == "sale-1" and upserts[0][5] == "completed"
     assert upserts[0][-1] == 0  # attempt_count of a completed reading
     assert any("set updated_at = now()" in statement for statement, _ in executed)
+
+
+def test_sales_start_while_the_window_is_open_and_the_last_one_has_one_call_to_finish(monkeypatch) -> None:
+    # Haiku en « xhigh » : 240 s par appel. Le budget est la fenêtre où une vente commence (4 minutes dans l'exécution
+    # autonome) ; la dernière finit dans un appel de plus (4 + 4 minutes, plus le démarrage).
+    from src import autonomous_runner
+
+    assert reading.READING_TIMEOUT_SECONDS == 240
+    assert autonomous_runner.DOCUMENT_READING_BUDGET_SECONDS >= 4 * 60 + reading.READING_TIMEOUT_SECONDS + 60
+
+    class FakeConnection:
+        def execute(self, statement, params=()):
+            if "from public.auction_sales sale" in statement:
+                return SimpleNamespace(
+                    fetchall=lambda: [
+                        (f"sale-{n}", f"https://example.test/{n}", MANIFEST, None, None, 0, False, None, None, None,
+                         None, None, 0, None, False)
+                        for n in (1, 2, 3)
+                    ]
+                )
+            return SimpleNamespace(fetchone=lambda: None)
+
+    calls: list[str] = []
+    monkeypatch.setattr(reading, "_connect", lambda _url: nullcontext(FakeConnection()))
+    counts = reading.run_document_readings(
+        "postgresql://test",
+        max_sales=10,
+        budget_seconds=200,
+        generator=(lambda _s, _u: calls.append("call") or {"points": []}, "test-model"),
+    )
+    assert counts["completed"] == 3 and len(calls) == 3
 
 
 def _run_with_candidate(monkeypatch, row, generate_json):
@@ -212,7 +243,7 @@ def _run_with_candidate(monkeypatch, row, generate_json):
 
     monkeypatch.setattr(reading, "_connect", lambda _url: nullcontext(FakeConnection()))
     counts = reading.run_document_readings(
-        "postgresql://test", max_sales=10, budget_seconds=60, generator=(generate_json, "test-model")
+        "postgresql://test", max_sales=10, budget_seconds=600, generator=(generate_json, "test-model")
     )
     upserts = [params for statement, params in executed if "insert into public.auction_document_readings" in statement]
     touched = [params for statement, params in executed if "set updated_at = now()" in statement]
@@ -253,6 +284,20 @@ def test_failed_reading_is_retried_when_due_and_counts_the_attempt(monkeypatch) 
     assert upserts[0][5] == "failed"
     assert upserts[0][-2] == "RuntimeError"
     assert upserts[0][-1] == 2
+
+
+def test_a_reading_cut_by_max_tokens_is_never_stored_as_a_valid_reading(monkeypatch) -> None:
+    # Haiku en « xhigh » (32 000 jetons, réflexion comprise) : une réponse coupée par max_tokens lève, la lecture est un
+    # échec compté, jamais une lecture complète.
+    from src.enrichment.anthropic_reader import ReaderOutputCut
+
+    def cut(_system: str, _user: str) -> dict:
+        raise ReaderOutputCut("Anthropic response stopped on max_tokens")
+
+    row = ("sale-1", "https://example.test/1", MANIFEST, None, None, 0, False, None, None, None, None, None, 0, None, False)
+    counts, upserts, _touched = _run_with_candidate(monkeypatch, row, cut)
+    assert counts["completed"] == 0 and counts["failed"] == 1
+    assert upserts[0][5] == "failed" and upserts[0][-2] == "ReaderOutputCut"
 
 
 def test_failed_reading_gives_up_at_the_fourth_failure_with_a_readable_error_code(monkeypatch) -> None:
@@ -691,7 +736,7 @@ def _run_rows(monkeypatch, rows, generate_json):
 
     monkeypatch.setattr(reading, "_connect", lambda _url: nullcontext(FakeConnection()))
     counts = reading.run_document_readings(
-        "postgresql://test", max_sales=10, budget_seconds=60, generator=(generator, "test-model")
+        "postgresql://test", max_sales=10, budget_seconds=600, generator=(generator, "test-model")
     )
     upserts = [params for statement, params in executed if "insert into public.auction_document_readings" in statement]
     touched = [params for statement, params in executed if "set updated_at = now()" in statement]
@@ -1047,7 +1092,7 @@ def _run_recording(monkeypatch, row, generate_json) -> tuple[dict[str, int], lis
 
     monkeypatch.setattr(reading, "_connect", lambda _url: nullcontext(FakeConnection()))
     counts = reading.run_document_readings(
-        "postgresql://test", max_sales=10, budget_seconds=60, generator=(generate_json, "test-model")
+        "postgresql://test", max_sales=10, budget_seconds=600, generator=(generate_json, "test-model")
     )
     return counts, executed
 
@@ -1288,7 +1333,7 @@ def test_a_failed_rereading_is_not_paid_again_before_its_delay(monkeypatch) -> N
 
             def run() -> dict[str, int]:
                 return reading.run_document_readings(
-                    url, max_sales=10, budget_seconds=60, generator=(out_of_format, "test-model")
+                    url, max_sales=10, budget_seconds=600, generator=(out_of_format, "test-model")
                 )
 
             monkeypatch.setattr(reading, "_connect", lambda _url: nullcontext(db))
@@ -1341,7 +1386,7 @@ def test_the_same_text_written_again_after_the_last_attempt_is_not_paid_again(mo
 
             def run() -> dict[str, int]:
                 return reading.run_document_readings(
-                    url, max_sales=10, budget_seconds=60, generator=(out_of_format, "test-model")
+                    url, max_sales=10, budget_seconds=600, generator=(out_of_format, "test-model")
                 )
 
             def failed_attempts() -> int:

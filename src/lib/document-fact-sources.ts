@@ -96,13 +96,15 @@ export type DocumentNoteSentence = {
 /**
  * Texte de la mention d'un bloc : une phrase par pièce et par page, qui nomme les valeurs concernées
  * (« Surface et nombre de pièces relevés automatiquement dans la pièce « Cahier des conditions », page 12 »).
- * Le type de la pièce est celui de la liste des pièces de la fiche (`documentLabel`, posé à la lecture).
+ * Le type de la pièce est celui de la liste des pièces de la fiche (`documentLabel`, posé à la lecture). Une
+ * valeur transmise par l'avocat dans une pièce nomme la pièce comme la lecture l'a posée (`transmittedPiece`) :
+ * « Surface relevée dans le cahier des conditions de vente transmis par l’avocat, page 12 ».
  */
 export function documentNoteSentences(items: readonly DocumentNoteItem[]): DocumentNoteSentence[] {
   const groups = new Map<string, { source: DocumentFactSource; labels: DocumentNoteLabel[] }>();
   for (const { source, label } of items) {
     if (!source) continue;
-    const id = `${source.documentKey}|${source.documentLabel}|${source.page}`;
+    const id = `${source.documentKey}|${source.documentLabel}|${source.transmittedPiece}|${source.page}`;
     const group = groups.get(id) ?? { source, labels: [] };
     group.labels.push(label);
     groups.set(id, group);
@@ -110,11 +112,11 @@ export function documentNoteSentences(items: readonly DocumentNoteItem[]): Docum
   return [...groups.values()].map(({ source, labels }) => {
     const nouns = labels.map((label) => label.noun).join(" et ");
     const participle = labels.length > 1 ? "relevés" : labels[0].participle;
-    const piece = source.documentLabel
-      ? `la pièce « ${source.documentLabel} »`
-      : "une pièce du dossier";
+    const piece =
+      source.transmittedPiece ??
+      (source.documentLabel ? `la pièce « ${source.documentLabel} »` : "une pièce du dossier");
     return {
-      lead: `${nouns[0].toUpperCase()}${nouns.slice(1)} ${participle} automatiquement dans`,
+      lead: `${nouns[0].toUpperCase()}${nouns.slice(1)} ${participle} ${source.transmittedPiece ? "" : "automatiquement "}dans`,
       piece: `${piece}, page ${source.page}`,
       page: source.page,
       documentKey: source.documentKey,

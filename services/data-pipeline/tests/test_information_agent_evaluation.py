@@ -259,7 +259,7 @@ def test_trial_with_claude_records_its_billed_tokens_and_keeps_its_own_output_ca
     attempt = next(entry for entry in result["outputs"].values() if entry.get("attempts"))["attempts"][0]
     assert (attempt["input_tokens"], attempt["output_tokens"]) == (700, 300)
     # The Replicate answer cap of the reading is not applied to Claude: its answer includes its thinking.
-    assert created[0]["max_tokens"] == 16_000 and not hasattr(client, "fact_max_tokens")
+    assert created[0]["max_tokens"] == 32_000 and not hasattr(client, "fact_max_tokens")
 
 
 def test_trial_charges_the_real_cost_when_it_exceeds_the_estimate_and_stops(tmp_path: Path) -> None:

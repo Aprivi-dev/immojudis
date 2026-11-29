@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unicodedata
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,16 +15,37 @@ from typing import Any
 import httpx
 import pymupdf as fitz
 
-from src.config import llm_provider, load_settings
+from src.config import is_true_value, llm_provider, load_settings
 from src.image_dimensions import _isobmff_dimensions, _jpeg_dimensions, _webp_dimensions
 from src.information_agent_auto_publication_arbiter import run_arbitration_pass
+from src.information_agent_evidence_annexes import annex_reading, page_indicators
 from src.information_agent_evidence_child import (
     child_popen_kwargs,
     kill_and_collect,
     limit_child_memory,
     terminate_process_group,
 )
-from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts, extract_evidence_facts
+from src.information_agent_evidence_facts import (
+    deduplicate_facts,
+    extract_evidence_facts,
+)
+from src.information_agent_evidence_model import (
+    MAX_MODEL_READING_PASSES,
+    declare_model_reading,
+    merge_semantic_facts,
+    select_model_pages,
+    text_pages,
+)
+from src.information_agent_evidence_progress import (
+    EvidenceAnalysis,
+    ReadingProgress,
+    analysis_columns,
+    continue_model_reading_later,
+    model_reading_after,
+    model_reading_progress,
+    reading_progress,
+    stored_analysis,
+)
 from src.information_agent_evidence_rows import (
     MAX_ATTEMPTS,
     claim_jobs,
@@ -41,16 +61,14 @@ from src.information_agent_evidence_rows import (
     retry_schedule,
 )
 from src.information_agent_fact_candidates import (
-    PROCESSOR_VERSION,
     fetch_existing_message_fact_values,
     insert_fact_candidates,
 )
 from src.information_agent_semantic import (
-    MAX_SEMANTIC_INPUT_CHARS,
+    MAX_SEMANTIC_WINDOWS,
     MAX_VISION_IMAGE_BYTES,
     PhotoSemanticAnalysis,
     SemanticAnalysis,
-    SemanticFact,
     pages_contain_prompt_injection,
     prompt_injection_skip,
     run_configured_photo_analysis,
@@ -95,10 +113,10 @@ PDF_READ_PASS_SECONDS = 240
 # compressé) coûte plusieurs secondes par page. La lecture reprend à la première page non atteinte au passage suivant ;
 # au dernier passage, les pages non atteintes sont « text_timeout », non lues.
 PDF_TEXT_READ_SECONDS = 120
-# Un lot ne prend une pièce que si un passage entier tient avant cette durée (14 min, plus la fin du dernier passage :
+# Un lot ne prend une pièce que si un passage entier tient avant cette durée (12 min, plus la fin du dernier passage :
 # IA, écritures ; l'installation du workflow prend quelques minutes sur les 25). Les pièces non prises restent en
 # file sans perdre d'essai.
-EVIDENCE_BATCH_SECONDS = 14 * 60
+EVIDENCE_BATCH_SECONDS = 12 * 60
 # À partir de ce passage, chaque passage est un dernier passage (``_is_last_pass``) : 10 passages couvrent 300 pages
 # jusqu'à 7 s d'OCR par page. Une pièce dont une page a été lue s'arrête là en partielle déclarée ; une pièce dont rien
 # n'a jamais été lu passe en échec et réessaie, jusqu'à 12 passages (les 2 essais restants de ``MAX_ATTEMPTS``). Le
@@ -125,10 +143,17 @@ UNREAD_PAGE_METHODS = frozenset(
 MAX_NATIVE_PAGE_TEXT_CHARS = 4 * MAX_PAGE_TEXT_CHARS
 # Statut d'une analyse dont la lecture continue au passage suivant (jamais écrit : la ligne repart ``queued``).
 READING_IN_PROGRESS = "reading"
-_SEMANTIC_PAGE_RE = re.compile(
-    r"^--- page (?P<page>\d+) ---\n(?P<text>.*?)(?=\n\n--- page \d+ ---\n|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
+# Lecture par l'IA d'un passage (fenêtres de ``information_agent_semantic``) : une fenêtre ne part que si son délai
+# entier tient avant la fin de la lecture du passage (``read_deadline``) plus ce temps ; la suite est lue au passage
+# suivant. Le dernier passage d'un lot finit ainsi au plus 12 + 4 minutes après le début du lot, avant l'arbitre (4 min) :
+# 20 minutes au plus sur les 25 du workflow. Deux appels « xhigh » de 120 s y tiennent au pire, quatre quand les pages
+# sont lues vite (texte natif).
+MODEL_READING_PASS_SECONDS = 240
+# Cahier des conditions de vente : ses clauses types (« libre de toute occupation », « l'immeuble », « le local »)
+# font produire aux règles par motifs des types de bien et des occupations contradictoires. Pour ces deux clés, seule
+# la valeur lue par l'IA, citation retrouvée sur la page, est proposée (décision du propriétaire du 29/11/2026).
+CONDITIONS_OF_SALE_KINDS = frozenset({"cahier_conditions_vente", "conditions_vente"})
+KEYS_READ_BY_AI_ONLY_IN_CONDITIONS = frozenset({"property_type", "occupancy_status"})
 FACT_CANDIDATE_CASE_STATUSES = frozenset({"sending", "sent", "replied", "review"})
 SUPPORTED_MIME_TYPES = {
     "application/pdf",
@@ -139,46 +164,6 @@ SUPPORTED_MIME_TYPES = {
     "image/heif",
     "text/plain",
 }
-
-
-@dataclass(frozen=True)
-class ReadingProgress:
-    """Lecture d'un PDF commencée à un passage précédent, relue de la ligne d'extraction (runner éphémère).
-
-    Les pages déjà examinées sont dans ``pages`` (sans texte), leurs faits par règles dans ``extracted_facts``, le
-    début de leur texte dans ``extracted_text`` (borné à 240 000 caractères : la suite n'est pas conservée), le reste
-    dans ``metadata.reading`` : page suivante, passages faits, consigne adressée à une IA déjà vue dans le texte lu.
-    """
-
-    next_page: int
-    passes: int
-    pages_total: int
-    pages: list[dict[str, object]]
-    stored_text: str
-    stored_text_truncated: bool
-    facts: list[EvidenceFact]
-    prompt_injection: bool
-
-
-@dataclass(frozen=True)
-class EvidenceAnalysis:
-    status: str
-    detected_mime_type: str | None
-    document_kind: str | None
-    page_count: int | None
-    is_encrypted: bool
-    summary: str | None
-    extracted_text: str | None
-    pages: list[dict[str, object]]
-    facts: list[EvidenceFact]
-    error_code: str | None = None
-    error_message: str | None = None
-    # Le texte lu à ce passage, précédé du texte conservé des passages précédents ; en mémoire seulement :
-    # ``extracted_text`` n'en conserve que le début. La lecture sémantique le lit.
-    read_text: str | None = None
-    # Pages lues sur pages du document, coupures, progression de la lecture et consigne adressée à une IA vue dans
-    # tout le texte lu, passages précédents compris (``metadata.reading``) ; nul quand rien n'a été lu.
-    reading: dict[str, object] | None = None
 
 
 def run_information_agent_evidence_batch(*, limit: int = 5) -> int:
@@ -457,7 +442,8 @@ def _is_last_pass(passes: int, *, final_attempt: bool) -> bool:
 def _page_reading(
     page_number: int, text: str, method: str, confidence: float, *, clipped: bool = False
 ) -> dict[str, object]:
-    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée."""
+    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée, et ses
+    indicateurs d'annexe, lus sur le texte brut (``page_indicators``)."""
     cleaned = clean_text(text) or ""
     kept = cleaned[:MAX_PAGE_TEXT_CHARS]
     page: dict[str, object] = {
@@ -466,6 +452,7 @@ def _page_reading(
         "chars": len(kept),
         "method": method,
         "confidence": confidence if kept else 0.0,
+        **page_indicators(text),
     }
     if clipped or len(kept) < len(cleaned):
         page["text_truncated"] = True
@@ -554,6 +541,7 @@ def _analyze_text(content: bytes, *, filename: str, detected_mime_type: str, ema
         "chars": len(cleaned),
         "method": "plain_text",
         "confidence": 0.98,
+        **page_indicators(decoded[:MAX_EXTRACTED_TEXT_CHARS]),
     }
     if len(decoded) > MAX_EXTRACTED_TEXT_CHARS:
         page["text_truncated"] = True
@@ -811,24 +799,32 @@ def _completed_analysis(
     ``total_pages`` : pages du document quand seules les ``MAX_PAGES`` premières sont lisibles ; ``next_page`` : page
     où la lecture reprendra au passage suivant (nul : lecture terminée).
     """
-    facts = deduplicate_facts([*(previous.facts if previous else []), *extract_evidence_facts(pages)])
     pass_text = "\n\n".join(
         f"--- page {page['page']} ---\n{page.get('text') or ''}" for page in pages if page.get("text")
     )
     read_text = "\n\n".join(part for part in (previous.stored_text if previous else "", pass_text) if part)
     combined = read_text[:MAX_EXTRACTED_TEXT_CHARS]
+    # Le corps du message n'est pas une pièce de la vente : aucun type de document tiré des mots de son texte.
+    kind = None if email_body else classify_document_type(filename, combined[:4000])
+    rule_facts = [*(previous.facts if previous else []), *extract_evidence_facts(pages)]
+    held_back = [
+        fact
+        for fact in [*(previous.rule_signals if previous else []), *rule_facts]
+        if kind in CONDITIONS_OF_SALE_KINDS and fact.fact_key in KEYS_READ_BY_AI_ONLY_IN_CONDITIONS
+    ]
+    facts = deduplicate_facts([fact for fact in rule_facts if fact not in held_back])
+    # Jamais proposées, mais lues par la publication (une valeur contraire bloque) : clé et valeur seulement.
+    rule_signals = list({(fact.fact_key, str(fact.value)): fact for fact in held_back}.values())
     stored_text_truncated = (previous is not None and previous.stored_text_truncated) or len(read_text) > len(
         combined
     )
     # Le texte des passages précédents au-delà du texte conservé n'est plus là : leur verdict est gardé. Le texte lu est
-    # celui que la lecture sémantique peut envoyer au modèle (``_text_pages``).
+    # celui que la lecture sémantique peut envoyer au modèle (``text_pages``).
     prompt_injection = (previous is not None and previous.prompt_injection) or pages_contain_prompt_injection(
-        _text_pages(read_text)
+        text_pages(read_text)
     )
     if prompt_injection:
         next_page = None  # aucun fait ne sera proposé : la suite du document ne sera pas lue
-    # Le corps du message n'est pas une pièce de la vente : aucun type de document tiré des mots de son texte.
-    kind = None if email_body else classify_document_type(filename, combined[:4000])
     label = "Corps du message" if email_body else _document_kind_label(kind)
     examined = [
         *(previous.pages if previous else []),
@@ -842,8 +838,9 @@ def _completed_analysis(
     reading: dict[str, object] = {
         "pages_total": pages_total,
         "pages_read": pages_read,
-        # Complète : toutes les pages lues, aucun texte coupé (lecture IA : voir ``_declare_model_reading``).
-        "complete": pages_read == pages_total and not truncated_pages and not stored_text_truncated,
+        # Complète : toutes les pages lues, aucun texte de page coupé (lecture par l'IA : ``declare_model_reading``,
+        # qui relit dans la pièce le texte au-delà du texte conservé).
+        "complete": pages_read == pages_total and not truncated_pages,
         "unread_pages": unread_pages,
         "truncated_pages": truncated_pages,
         "pages_beyond_limit": max(0, pages_total - MAX_PAGES),
@@ -851,6 +848,8 @@ def _completed_analysis(
         "passes": passes,
         "next_page": next_page,
         "prompt_injection_seen": prompt_injection,
+        # Annexes procès-verbal ou bail, tirées des indicateurs de chaque page (``information_agent_evidence_annexes``).
+        **annex_reading(examined),
     }
     if next_page is not None:
         status = READING_IN_PROGRESS
@@ -870,8 +869,8 @@ def _completed_analysis(
             notes.append(f"Texte trop long coupé, fin non lue : {_pages_label(truncated_pages)}.")
         if stored_text_truncated:
             notes.append(
-                f"Seuls les {_number(MAX_EXTRACTED_TEXT_CHARS)} premiers caractères du texte sont conservés ; "
-                "tout le texte lu a servi à l’analyse."
+                f"Seuls les {_number(MAX_EXTRACTED_TEXT_CHARS)} premiers caractères du texte sont conservés ; les "
+                "règles ont lu tout le texte, et la lecture par l’IA relit la suite dans la pièce."
             )
         notes.append(
             f"{label} · {len(examined)} page(s) · "
@@ -890,6 +889,7 @@ def _completed_analysis(
         facts=facts,
         read_text=read_text or None,
         reading=reading,
+        rule_signals=rule_signals,
     )
 
 
@@ -904,68 +904,42 @@ def _pages_label(pages: list[object]) -> str:
     return f"page {shown}" if len(pages) == 1 else f"pages {shown}{more}"
 
 
-def _declare_model_reading(analysis: EvidenceAnalysis, semantic_analysis: SemanticAnalysis) -> EvidenceAnalysis:
-    """Pages lues par l'IA dans ``metadata.reading`` ; une lecture IA bornée (12 pages, 12 000 caractères) qui n'a
-    pas vu tout le texte lu rend la lecture non complète et le dit dans le résumé."""
-    if analysis.reading is None or not semantic_analysis.input_pages:
-        return analysis
-    reading = {**analysis.reading, "model_pages": list(semantic_analysis.input_pages)}
-    if not semantic_analysis.input_truncated:
-        return replace(analysis, reading=reading)
-    reading["complete"] = False
-    suffix = (
-        f" Lecture par l’IA limitée aux {len(semantic_analysis.input_pages)} premières pages lisibles "
-        f"(jusqu’à la page {max(semantic_analysis.input_pages)}, {_number(MAX_SEMANTIC_INPUT_CHARS)} caractères au "
-        "plus) : la suite n’a été lue que par les règles."
-    )
-    return replace(analysis, reading=reading, summary=((analysis.summary or "") + suffix)[:4_000])
-
-
-def _semantic_pages_from_analysis(analysis: EvidenceAnalysis) -> list[dict[str, object]]:
-    """Recover page text without persisting raw text in ``pages``.
-
-    The extraction row stores page metadata separately from the combined text.
-    Keeping this adapter local means the optional semantic pass receives the
-    same text that was read and can cite the page delimiters exactly,
-    while the semantic module still applies its own page and character caps
-    (and its prompt-injection check, on every page read).
-    """
-    if analysis.status != "completed" or not analysis.read_text:
-        return []
-    return _text_pages(analysis.read_text)
-
-
-def _text_pages(read_text: str) -> list[dict[str, object]]:
-    """Pages du texte lu (``--- page N ---``), dans l'ordre ; le texte d'une page, nettoyé, n'a aucun saut de ligne."""
-    pages: list[dict[str, object]] = []
-    for match in _SEMANTIC_PAGE_RE.finditer(read_text):
-        text = match.group("text")
-        if not text:
-            continue
-        pages.append({"page": int(match.group("page")), "text": text})
-    return pages
-
-
-def _merge_semantic_facts(
-    analysis: EvidenceAnalysis,
-    semantic_facts: list[SemanticFact],
-) -> EvidenceAnalysis:
-    if not semantic_facts:
-        return analysis
-    facts = [
-        EvidenceFact(
-            fact_key=fact.fact_key,
-            value=fact.value,
-            display_value=fact.display_value,
-            evidence_excerpt=fact.evidence_excerpt,
-            confidence=fact.confidence,
-            source_page=fact.source_page,
-            extraction_method=fact.extraction_method,
-            review_reasons=fact.review_reasons,
+def reread_pdf_pages(
+    content: bytes,
+    pages: list[dict[str, object]],
+    numbers: list[int],
+    *,
+    ocr_enabled: bool,
+    read_deadline: float,
+    text_timeout_seconds: float = PDF_TEXT_READ_SECONDS,
+) -> dict[int, str]:
+    """Texte de pages d'un PDF relu dans la pièce (bucket privé), comme à la première lecture (``pages`` : les pages
+    examinées de l'analyse, pour la méthode de chacune) : texte natif, ou OCR pour une page lue par OCR, si son délai
+    tient avant ``read_deadline``. Une page qui ne peut pas être relue manque. Lu par le worker et par l'arbitre."""
+    if not numbers:
+        return {}
+    methods = {int(str(page["page"])): str(page.get("method") or "") for page in pages if "page" in page}
+    texts: dict[int, str] = {}
+    with tempfile.TemporaryDirectory(prefix="immojudis-evidence-pdf-") as temp_dir:
+        source_path = Path(temp_dir) / "evidence.pdf"
+        source_path.write_bytes(content)
+        native, _timed_out, _failed = _read_pdf_native_text(
+            source_path, min(numbers), max(numbers), timeout_seconds=text_timeout_seconds
         )
-        for fact in semantic_facts
-    ]
-    return replace(analysis, facts=deduplicate_facts([*analysis.facts, *facts]))
+        with fitz.open(source_path) as document:
+            for number in numbers:
+                raw = str((native.get(number) or {}).get("text") or "")
+                method = methods.get(number, "")
+                if method.startswith("ocr_pymupdf"):
+                    if not ocr_enabled or read_deadline - _monotonic() < PDF_OCR_PAGE_TIMEOUT_SECONDS:
+                        break
+                    raw, method, _confidence = _ocr_pdf_page(
+                        document.load_page(number - 1), raw, source_path=source_path
+                    )
+                elif native.get(number) is None or native[number].get("error") is not None:
+                    break
+                texts[number] = str(_page_reading(number, raw, method, 0.0)["text"])
+    return texts
 
 
 def _append_photo_summary(
@@ -1181,30 +1155,38 @@ def _process_job(
         settings = load_settings()
         asset_metadata = asset.get("metadata")
         email_body = isinstance(asset_metadata, dict) and asset_metadata.get("evidence_kind") == "email_body"
-        resume = _reading_progress(job)
-        analysis = analyze_evidence_bytes(
-            content,
-            filename=str(asset.get("original_filename") or "piece-jointe"),
-            declared_mime_type=str(asset.get("mime_type") or ""),
-            ocr_enabled=bool(settings.get("information_agent_evidence_ocr_enabled", True)),
-            email_body=email_body,
-            resume=resume,
-            read_deadline=read_deadline,
-            final_attempt=attempts >= MAX_ATTEMPTS,
-        )
-        if analysis.status == READING_IN_PROGRESS:
-            _continue_reading_later(
-                client,
-                base_url,
-                key,
-                extraction_id,
-                analysis,
-                attempts=attempts,
-                locked_at=locked_at,
-                pages_examined_before=len(resume.pages) if resume is not None else 0,
-                not_before=requeue_not_before,
+        if read_deadline is None:
+            read_deadline = _monotonic() + PDF_READ_PASS_SECONDS
+        # Lecture par l'IA à poursuivre (passage précédent arrêté par le plafond, le budget, l'échéance ou la borne des
+        # fenêtres du passage) : les pages sont déjà lues, l'analyse est relue de la ligne.
+        model_resume = model_reading_progress(job)
+        if model_resume is not None:
+            analysis = stored_analysis(job)
+        else:
+            resume = reading_progress(job)
+            analysis = analyze_evidence_bytes(
+                content,
+                filename=str(asset.get("original_filename") or "piece-jointe"),
+                declared_mime_type=str(asset.get("mime_type") or ""),
+                ocr_enabled=bool(settings.get("information_agent_evidence_ocr_enabled", True)),
+                email_body=email_body,
+                resume=resume,
+                read_deadline=read_deadline,
+                final_attempt=attempts >= MAX_ATTEMPTS,
             )
-            return
+            if analysis.status == READING_IN_PROGRESS:
+                _continue_reading_later(
+                    client,
+                    base_url,
+                    key,
+                    extraction_id,
+                    analysis,
+                    attempts=attempts,
+                    locked_at=locked_at,
+                    pages_examined_before=len(resume.pages) if resume is not None else 0,
+                    not_before=requeue_not_before,
+                )
+                return
         # Consigne adressée à un modèle dans le texte lu, tous passages confondus : aucun fait (ni règle ni IA),
         # aucun texte de la pièce envoyé au modèle, relecture.
         prompt_injection = analysis.reading is not None and analysis.reading["prompt_injection_seen"] is True
@@ -1218,21 +1200,90 @@ def _process_job(
         provider_mismatch = ai_call_possible and fetch_footer_ai_provider(
             client, base_url, key, str(job.get("case_id") or "")
         ) != llm_provider()
+        ocr_enabled = bool(settings.get("information_agent_evidence_ocr_enabled", True))
         if prompt_injection:
             analysis = _withhold_facts_for_prompt_injection(analysis)
             semantic_analysis = prompt_injection_skip()
         elif provider_mismatch:
             semantic_analysis = SemanticAnalysis("unavailable", [], error_code=AI_PROVIDER_MISMATCH)
-        else:
+        start_page = (model_resume.next_page or 1) if model_resume is not None else 1
+        windows_before = model_resume.windows if model_resume is not None else 0
+        pending: int | None = None
+        if not prompt_injection and not provider_mismatch:
+            # Pages de ce passage : texte en mémoire, ou relu dans la pièce au-delà du texte conservé (jamais quand la
+            # lecture par l'IA est fermée : elle ne lit rien).
+            model_pages: list[dict[str, object]] = []
+            if is_true_value(settings.get("information_agent_evidence_semantic_enabled")):
+                model_pages, pending = select_model_pages(
+                    analysis,
+                    start_page=start_page,
+                    reread=lambda numbers: reread_pdf_pages(
+                        content, analysis.pages, numbers, ocr_enabled=ocr_enabled, read_deadline=read_deadline
+                    )
+                    if analysis.detected_mime_type == "application/pdf"
+                    else {},
+                )
             sale_id = str(job.get("sale_id") or "")
             semantic_analysis = run_configured_semantic_analysis(
-                _semantic_pages_from_analysis(analysis),
+                model_pages,
                 settings,
                 lot_context_loader=lambda: fetch_sale_lot_context(client, base_url, key, sale_id),
+                start_page=start_page,
+                start_part=model_resume.next_part if model_resume is not None else 0,
+                max_windows=MAX_SEMANTIC_WINDOWS - windows_before,
+                deadline=read_deadline + MODEL_READING_PASS_SECONDS,
+                clock=_monotonic,
             )
-        analysis = _merge_semantic_facts(analysis, semantic_analysis.facts)
+        if semantic_analysis.error_code == "PROMPT_INJECTION_SUSPECTED" and not prompt_injection:
+            # Consigne repérée à ce passage seulement (texte relu, partie de page) : comme à la lecture, plus aucun
+            # fait de la pièce, ni des fenêtres déjà lues.
+            analysis = _withhold_facts_for_prompt_injection(
+                replace(analysis, reading={**(analysis.reading or {}), "prompt_injection_seen": True})
+            )
+        analysis = merge_semantic_facts(analysis, semantic_analysis.facts)
+        next_page, next_part, truncated = (
+            semantic_analysis.next_page,
+            semantic_analysis.next_part,
+            semantic_analysis.input_truncated,
+        )
+        if (
+            next_page is None
+            and pending is not None
+            and semantic_analysis.status in {"completed", "skipped"}
+            and semantic_analysis.error_code is None
+        ):
+            # Pages laissées pour un passage suivant (fenêtres du passage remplies, ou page pas encore relue).
+            if windows_before + semantic_analysis.windows_read >= MAX_SEMANTIC_WINDOWS:
+                truncated = True
+            else:
+                next_page, next_part = pending, 0
+        model_reading = model_reading_after(
+            model_resume, semantic_analysis, next_page=next_page, next_part=next_part, truncated=truncated
+        )
+        if (
+            model_reading.next_page is not None
+            and analysis.reading is not None
+            and model_reading.passes < MAX_MODEL_READING_PASSES
+            and attempts < MAX_ATTEMPTS
+        ):
+            # Ni fait proposé ni dossier remis en relecture tant que l'IA n'a pas tout lu (ou que les passages
+            # permis ne sont pas épuisés : la lecture est alors déclarée partielle).
+            continue_model_reading_later(
+                client,
+                base_url,
+                key,
+                extraction_id,
+                analysis,
+                model_reading,
+                semantic_analysis,
+                attempts=attempts,
+                locked_at=locked_at,
+                not_before=requeue_not_before,
+            )
+            return
         analysis = _append_semantic_failure_summary(analysis, semantic_analysis)
-        analysis = _declare_model_reading(analysis, semantic_analysis)
+        # Le corps du message garde la règle d'avant (décision du 29/11/2026) : la lecture par l'IA n'y est pas exigée.
+        analysis = declare_model_reading(analysis, model_reading, requires_model=not email_body)
         photo_analysis = PhotoSemanticAnalysis("not_run", error_code="EVIDENCE_NOT_IMAGE")
         if is_photo:
             if prompt_injection:
@@ -1254,6 +1305,7 @@ def _process_job(
                         vision_mime_type,
                         settings,
                         ocr_text=analysis.extracted_text,
+                        deadline=read_deadline + MODEL_READING_PASS_SECONDS,
                     )
             else:
                 photo_analysis = PhotoSemanticAnalysis("disabled")
@@ -1304,34 +1356,6 @@ def _process_job(
         )
 
 
-def _analysis_columns(analysis: EvidenceAnalysis, **metadata: object) -> dict[str, object]:
-    """Colonnes de la ligne d'extraction tirées de l'analyse, à la fin de la lecture comme entre deux passages."""
-    return {
-        "processor_version": PROCESSOR_VERSION,
-        "detected_mime_type": analysis.detected_mime_type,
-        "document_kind": analysis.document_kind,
-        "page_count": analysis.page_count,
-        "is_encrypted": analysis.is_encrypted,
-        "summary": analysis.summary,
-        "extracted_text": analysis.extracted_text,
-        "pages": analysis.pages,
-        "extracted_facts": [fact.as_json() for fact in analysis.facts],
-        "error_code": analysis.error_code,
-        "error_message": analysis.error_message,
-        # Attachment text is evidence supplied by an external sender. Keep a
-        # durable trust marker next to the extraction so a future AI consumer
-        # cannot mistake instructions embedded in a PDF, image or text file
-        # for application instructions.
-        "metadata": {
-            "processor_version": PROCESSOR_VERSION,
-            "content_trust": "untrusted_external_evidence",
-            "prompt_instructions_ignored": True,
-            **metadata,
-            **({"reading": analysis.reading} if analysis.reading is not None else {}),
-        },
-    }
-
-
 def _finish_job(
     client: httpx.Client,
     base_url: str,
@@ -1346,7 +1370,7 @@ def _finish_job(
 ) -> None:
     now = datetime.now(UTC).isoformat()
     payload = {
-        **_analysis_columns(
+        **analysis_columns(
             analysis,
             semantic=semantic_metadata or {"status": "not_run", "review_required": True},
             photo_semantic=photo_metadata or {"status": "not_run", "review_required": True},
@@ -1362,44 +1386,6 @@ def _finish_job(
         json=payload,
     )
     response.raise_for_status()
-
-
-def _reading_progress(job: dict[str, Any]) -> ReadingProgress | None:
-    """Lecture d'un PDF commencée à un passage précédent (``metadata.reading.next_page``), relue de la ligne prise.
-
-    Une progression mal formée lève : la pièce passe en échec visible au lieu d'être relue de zéro en silence.
-    """
-    metadata = job.get("metadata")
-    reading = metadata.get("reading") if isinstance(metadata, dict) else None
-    if not isinstance(reading, dict) or reading.get("next_page") is None:
-        return None
-    next_page = reading.get("next_page")
-    passes = reading.get("passes")
-    pages_total = reading.get("pages_total")
-    pages = job.get("pages")
-    facts = job.get("extracted_facts")
-    stored_text = job.get("extracted_text")
-    if (
-        not all(isinstance(value, int) and not isinstance(value, bool) for value in (next_page, passes, pages_total))
-        or not isinstance(pages, list)
-        or not all(isinstance(page, dict) for page in pages)
-        or [page.get("page") for page in pages] != list(range(1, int(next_page)))
-        or not isinstance(facts, list)
-        or not (stored_text is None or isinstance(stored_text, str))
-        or not isinstance(reading.get("stored_text_truncated"), bool)
-        or not isinstance(reading.get("prompt_injection_seen"), bool)
-    ):
-        raise RuntimeError("Invalid evidence reading progress")
-    return ReadingProgress(
-        next_page=int(next_page),
-        passes=int(passes),
-        pages_total=int(pages_total),
-        pages=pages,
-        stored_text=stored_text or "",
-        stored_text_truncated=reading["stored_text_truncated"],
-        facts=[EvidenceFact.from_json(fact) for fact in facts],
-        prompt_injection=reading["prompt_injection_seen"],
-    )
 
 
 def _pages_read(pages: list[dict[str, object]]) -> int:
@@ -1433,7 +1419,7 @@ def _continue_reading_later(
     pages_total = int(analysis.reading["pages_total"])
     last_pass = _is_last_pass(int(analysis.reading["passes"]), final_attempt=attempts >= MAX_ATTEMPTS)
     now = datetime.now(UTC)
-    payload: dict[str, object] = {**_analysis_columns(analysis), "locked_at": None}
+    payload: dict[str, object] = {**analysis_columns(analysis), "locked_at": None}
     if len(analysis.pages) > pages_examined_before and not last_pass:
         payload.update(
             {

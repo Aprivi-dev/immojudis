@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import postgres from "postgres";
 
-// Publication automatique (étape 6, migration 20261211100000) : trois publications simultanées de faits du même
-// dossier, par trois connexions du serveur (service_role), n'en publient jamais plus de deux (plafond par dossier
-// tenu en base, sous verrou). Base locale jetable de la CI seulement (jamais la production) : le mode « auto » est
-// posé ici directement, puis rétabli.
+// Publication automatique (étape 6, migration 20261211100000 ; pièces jointes, 20261212100200) : trois publications
+// simultanées de faits du même dossier (deux du corps, une mise à prix lue par l'IA dans le cahier joint), par trois
+// connexions du serveur (service_role), n'en publient jamais plus de deux (plafond par dossier tenu en base, sous
+// verrou). Base locale jetable de la CI seulement (jamais la production) : le mode « auto » est posé ici directement,
+// puis rétabli. La version du prompt de l'arbitre est celle du moteur (lue dans son texte).
 //
 // Les lignes écrites restent : le registre des pièces est en ajout seul même hors déclencheurs ordinaires
 // (déclencheurs ALWAYS), et une publication y écrit une observation et une décision. Le test tourne donc APRÈS les
@@ -21,14 +23,22 @@ const saleId = randomUUID();
 const missionId = randomUUID();
 const caseId = randomUUID();
 const messageId = randomUUID();
+const assetId = randomUUID();
 const recipient = `avocat-${caseId}@example.test`;
+// [fait, clé, valeur, pièce] : la mise à prix vient du cahier joint, lu en entier par l'IA (page 3).
 const facts = [
-  [randomUUID(), "surface_m2", 120],
-  [randomUUID(), "rooms_count", 5],
-  [randomUUID(), "land_surface_m2", 800],
+  [randomUUID(), "surface_m2", 120, null],
+  [randomUUID(), "rooms_count", 5, null],
+  [randomUUID(), "starting_price_eur", 90000, assetId],
 ];
 const POLICY_VERSION = "auto_publication_v2";
-const ARBITER_VERSION = "auto_publication_arbiter_v1";
+const ARBITER_VERSION = /AUTO_PUBLICATION_ARBITER_VERSION = "(auto_publication_arbiter_v\d+)"/.exec(
+  readFileSync(
+    new URL("../src/lib/information-agent/auto-publication-policy.ts", import.meta.url),
+    "utf8",
+  ),
+)?.[1];
+if (!ARBITER_VERSION) throw new Error("AUTO_PUBLICATION_ARBITER_VERSION not found in the engine");
 
 const admin = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
 const workers = [0, 1, 2].map(() =>
@@ -62,6 +72,11 @@ try {
     );
   }
   const statuses = outcomes.map((outcome) => outcome.value?.status).sort();
+  // Le fait refusé ne l'est que par le plafond : celui de la pièce jointe remplit aussi toutes les conditions.
+  const refusals = outcomes
+    .map((outcome) => outcome.value)
+    .filter((value) => value?.status === "review")
+    .map((value) => JSON.stringify(value.reasons));
   const [{ published, accepted }] = await admin`
     select
       (select count(distinct decision.fact_id)::integer
@@ -73,11 +88,12 @@ try {
   `;
   if (
     JSON.stringify(statuses) !== JSON.stringify(["published", "published", "review"]) ||
+    JSON.stringify(refusals) !== JSON.stringify([JSON.stringify(["case_cap_reached"])]) ||
     published !== 2 ||
     accepted !== 2
   ) {
     throw new Error(
-      `Automatic publication case cap failed under concurrency: statuses=${JSON.stringify(statuses)}, published=${published}, accepted=${accepted}`,
+      `Automatic publication case cap failed under concurrency: statuses=${JSON.stringify(statuses)}, refusals=${refusals.join(" ")}, published=${published}, accepted=${accepted}`,
     );
   }
   console.log(JSON.stringify({ ok: true, statuses, published }));
@@ -107,7 +123,7 @@ async function seed() {
         raw_payload, sale_procedure, sale_venue_type, quality_flags
       ) values (
         ${saleId}, 'licitor', ${`https://example.test/auto-publication-concurrency/${saleId}`}, 'upcoming',
-        now() + interval '20 days', 'Alphaville', 'house', 90000,
+        now() + interval '20 days', 'Alphaville', 'house', null,
         '{}'::jsonb, '{}'::jsonb, 'tribunal', '[]'::jsonb
       )
     `;
@@ -137,7 +153,7 @@ async function seed() {
         received_at, provider_message_id, metadata
       ) values (
         ${messageId}, ${missionId}, ${caseId}, ${userId}, 'inbound', 'reply', 'received',
-        'Re: Demande d''informations', 'La maison fait 120 m², 5 pièces, terrain de 800 m².',
+        'Re: Demande d''informations', 'La maison fait 120 m² et compte 5 pièces. Cahier joint.',
         now() - interval '2 days', ${`auto-publication-concurrency-${messageId}`},
         ${sql.json({
           imported_manually: false,
@@ -147,14 +163,43 @@ async function seed() {
         })}
       )
     `;
-    for (const [factId, factKey, value] of facts) {
+    // Le cahier joint (son analyse est créée par la base), lu en entier par l'IA, sans consigne ni procès-verbal.
+    await sql`
+      insert into public.information_agent_evidence_assets (
+        id, case_id, message_id, sale_id, storage_path, original_filename, mime_type, size_bytes, sha256,
+        provider_attachment_id
+      ) values (
+        ${assetId}, ${caseId}, ${messageId}, ${saleId}, ${`${caseId}/${messageId}/att-1/cahier.pdf`},
+        'cahier.pdf', 'application/pdf', 4096, ${"e".repeat(64)}, ${`att-${assetId}`}
+      )
+    `;
+    await sql`
+      update public.information_agent_evidence_extractions
+      set status = 'completed', attempts = 1, completed_at = now(), document_kind = 'cahier_conditions_vente',
+          extracted_facts = ${sql.json([{ fact_key: "starting_price_eur", proposed_value: { value: 90000 } }])},
+          metadata = metadata || ${sql.json({
+            reading: {
+              complete: true,
+              pages_read: 4,
+              pages_total: 4,
+              model_pages: [1, 2, 3, 4],
+              prompt_injection_seen: false,
+              first_annex_page: null,
+              pv_or_lease_pages: [],
+              named_occupant_pages: [],
+            },
+          })}
+      where asset_id = ${assetId}
+    `;
+    for (const [factId, factKey, value, factAssetId] of facts) {
       await sql`
         insert into public.information_agent_fact_candidates (
-          id, case_id, message_id, sale_id, fact_key, proposed_value, display_value, evidence_excerpt,
-          confidence, status
+          id, case_id, message_id, sale_id, evidence_asset_id, fact_key, proposed_value, display_value,
+          evidence_excerpt, confidence, extraction_method, source_page, status
         ) values (
-          ${factId}, ${caseId}, ${messageId}, ${saleId}, ${factKey}, ${sql.json({ value })},
-          ${String(value)}, ${String(value)}, 0.9, 'pending'
+          ${factId}, ${caseId}, ${messageId}, ${saleId}, ${factAssetId}, ${factKey}, ${sql.json({ value })},
+          ${String(value)}, ${factAssetId ? "La mise à prix est fixée à 90 000 euros" : String(value)}, 0.9,
+          ${factAssetId ? "semantic_evidence_v3" : "deterministic_v1"}, ${factAssetId ? 3 : null}, 'pending'
         )
       `;
       await sql`

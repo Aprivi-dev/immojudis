@@ -40,9 +40,9 @@ select ok(
   has_function_privilege('service_role', 'public.publish_information_agent_fact_auto(uuid, text, text, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.publish_information_agent_fact_auto(uuid, text, text, text)', 'execute')
   and not has_function_privilege('anon', 'public.publish_information_agent_fact_auto(uuid, text, text, text)', 'execute')
-  and has_function_privilege('service_role', 'public.record_information_agent_auto_publication_arbitration(uuid, numeric, text, boolean, text, numeric, text, text, text)', 'execute')
-  and not has_function_privilege('authenticated', 'public.record_information_agent_auto_publication_arbitration(uuid, numeric, text, boolean, text, numeric, text, text, text)', 'execute')
-  and not has_function_privilege('anon', 'public.record_information_agent_auto_publication_arbitration(uuid, numeric, text, boolean, text, numeric, text, text, text)', 'execute'),
+  and has_function_privilege('service_role', 'public.record_information_agent_auto_publication_arbitration(uuid, numeric, text, boolean, text, numeric, text, text, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.record_information_agent_auto_publication_arbitration(uuid, numeric, text, boolean, text, numeric, text, text, text, text)', 'execute')
+  and not has_function_privilege('anon', 'public.record_information_agent_auto_publication_arbitration(uuid, numeric, text, boolean, text, numeric, text, text, text, text)', 'execute'),
   'the publication and verdict RPCs are open to the server only'
 );
 

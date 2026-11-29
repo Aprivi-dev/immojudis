@@ -87,9 +87,14 @@ SONNET = "claude-sonnet-5-5"
 REQUEST_KIND = "document_reading"
 # Limite d'un document PDF retenue pour ce lot (32 Mo) ; le nombre de pages envoyées est borné par l'appelant.
 MAX_PDF_BYTES = 32 * 1024 * 1024
-# Tous les appels actuels lisent des pièces ou des réponses : « medium ». « low » serait celui des textes rédigés
-# pour l'affichage, dont plus aucun n'est demandé au modèle (synthèse retirée le 09/11/2026, #446).
-EFFORT = "medium"
+# Effort par modèle (décision du propriétaire du 29/11/2026, « Partout ») : tous les appels de Claude Haiku du
+# pipeline et de l'agent d'information en « xhigh » ; Claude Sonnet (second lecteur de document_vision_pass) reste en
+# « medium ». Choisi par ``effort_for`` ; jamais de ``temperature``, réflexion adaptative.
+HAIKU_EFFORT = "xhigh"
+SONNET_EFFORT = "medium"
+# Plafond de sortie, réflexion comprise : 32 000 jetons pour Haiku en « xhigh » (appel sans flux, accepté par le SDK
+# puisque le délai est toujours donné), 16 000 pour les autres modèles.
+HAIKU_MAX_TOKENS = 32_000
 DEFAULT_MAX_TOKENS = 16_000
 DEFAULT_MAX_CALLS_PER_HOUR = 60
 DEFAULT_TIMEOUT_SECONDS = 300.0
@@ -100,8 +105,6 @@ ANSWER_TIME_SECONDS = 90.0
 TOKENS_PER_PAGE = 4_600
 # Ce que l'API ajoute au prompt (consigne du schéma de sortie, gabarit de message).
 REQUEST_OVERHEAD_TOKENS = 2_048
-# Effort des passes facultatives de l'agent d'information (échéance de 25 s) : réflexion courte.
-LOW_EFFORT = "low"
 _DATA_IMAGE_URL = re.compile(r"data:(image/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=\s]+)", re.S)
 
 
@@ -169,12 +172,27 @@ def _usage_counts(message: Any) -> tuple[int, int] | None:
         return None
 
 
+def _is_haiku(model: object) -> bool:
+    return str(model or "").strip().lower().startswith("claude-haiku")
+
+
+def effort_for(model: object) -> str:
+    """Effort d'un appel selon le modèle : ``HAIKU_EFFORT`` pour Claude Haiku, ``SONNET_EFFORT`` sinon."""
+    return HAIKU_EFFORT if _is_haiku(model) else SONNET_EFFORT
+
+
+def max_tokens_for(model: object) -> int:
+    """Plafond de sortie (réflexion comprise) selon le modèle."""
+    return HAIKU_MAX_TOKENS if _is_haiku(model) else DEFAULT_MAX_TOKENS
+
+
 @dataclass
 class _AnthropicCaller:
     """Un appel à l'API dans le budget : réservation, envoi, ``stop_reason``, réponse JSON, jetons facturés."""
 
     model: str
-    max_tokens: int = DEFAULT_MAX_TOKENS
+    # 0 : le plafond du modèle (``max_tokens_for``).
+    max_tokens: int = 0
     max_calls_per_hour: int = DEFAULT_MAX_CALLS_PER_HOUR
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     client: Any = None
@@ -184,6 +202,8 @@ class _AnthropicCaller:
     invalid_json_message = INVALID_JSON_MESSAGE
 
     def __post_init__(self) -> None:
+        if self.max_tokens <= 0:
+            self.max_tokens = max_tokens_for(self.model)
         if self.client is None:
             api_key = load_settings().get("anthropic_api_key")
             if api_key:
@@ -343,7 +363,10 @@ class AnthropicDocumentReader(_AnthropicCaller):
             "system": system_prompt,
             "messages": [{"role": "user", "content": [document, {"type": "text", "text": user_prompt}]}],
             "thinking": {"type": "adaptive"},
-            "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": dict(schema)}},
+            "output_config": {
+                "effort": effort_for(self.model),
+                "format": {"type": "json_schema", "schema": dict(schema)},
+            },
         }
 
     def _request_key(self, request: Mapping[str, Any], pdf: bytes) -> str:
@@ -399,8 +422,8 @@ class AnthropicTextClient(_AnthropicCaller):
     (noms des personnes physiques), sans rien de plus : la même entrée que pour Replicate.
     """
 
-    # « medium » ; les passes facultatives de l'agent passent à LOW_EFFORT (src.information_agent_semantic).
-    effort: str = EFFORT
+    # Vide : l'effort du modèle (``effort_for``).
+    effort: str = ""
 
     # Fournisseur noté dans la provenance des faits (``_cache.reader`` des extractions).
     provider = ANTHROPIC_PROVIDER
@@ -487,7 +510,7 @@ class AnthropicTextClient(_AnthropicCaller):
             "system": system_prompt,
             "messages": [{"role": "user", "content": content}],
             "thinking": {"type": "adaptive"},
-            "output_config": {"effort": self.effort},
+            "output_config": {"effort": self.effort or effort_for(self.model)},
         }
         user_text = str(content[-1]["text"])
         timeout = llm_task_bounded_timeout(self.timeout_seconds, "sending Anthropic request")

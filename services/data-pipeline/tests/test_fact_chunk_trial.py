@@ -286,8 +286,8 @@ def test_metered_claude_client_follows_the_provider_setting_caps_calls_and_captu
     with pytest.raises(trial.CallCapReached):
         client.generate_json(extraction.SYSTEM_PROMPT, "texte")
     assert client.calls_made == 1 and len(created) == 1
-    # Claude's cap includes its thinking: the Replicate answer cap of the trial does not apply.
-    assert created[0]["max_tokens"] == 16_000
+    # Claude's cap includes its thinking (32 000 tokens for Haiku in « xhigh »): the Replicate answer cap does not apply.
+    assert created[0]["max_tokens"] == 32_000
     usage = client.usage[0]
     assert (usage.input_tokens, usage.output_tokens, usage.truncated, usage.succeeded) == (3_000, 900, False, True)
     assert usage.output_tokens_estimate == 900  # the billed tokens, not a hard-coded 0

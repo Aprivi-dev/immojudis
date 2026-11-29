@@ -1217,6 +1217,189 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
   }
 }
 
+// Pièces transmises par l'avocat poursuivant (20261212100000) : mentionnées sans fichier sur la fiche des abonnés,
+// par deux fonctions SECURITY DEFINER à search_path vide. Elles rendent, la première le type de la pièce, le jour de
+// réception et le nombre de pages, la seconde la colonne affichée, le type de la pièce et sa page ; rien d'autre.
+// Leur texte ne nomme aucune colonne qui porte un nom, une adresse, un chemin ou un contenu (nom du fichier, chemin
+// de stockage, texte extrait, corps et objet du message, adresse du destinataire, extrait, valeur) ; elles ne
+// répondent qu'à un appelant qui reçoit déjà les pièces de la vente (mêmes fonctions que les vues, pas une copie de
+// leur règle), pour une vente du catalogue public. La première ne mentionne qu'une pièce d'un expéditeur
+// authentifié (adresse contactée, DKIM, DMARC), d'un dossier adressé à l'avocat poursuivant, analysée, ni
+// procès-verbal descriptif ni bail ; la seconde lit la règle de la mention publique de l'avocat telle quelle, et
+// de raw_payload la seule trace du noyau de publication (evidence_asset_id, source_page). La DERNIÈRE définition
+// de chaque fonction, toutes migrations confondues, est contrôlée ; aucun droit, dans aucune migration, ne va à
+// anon ni à public.
+{
+  const forbiddenColumns = [
+    "original_filename",
+    "storage_path",
+    "storage_bucket",
+    "extracted_text",
+    "extracted_facts",
+    "summary",
+    "pages",
+    "body_text",
+    "subject",
+    "recipient_email",
+    "recipient_name",
+    "display_value",
+    "evidence_excerpt",
+    "proposed_value",
+    "email",
+  ];
+  const accessGate =
+    /\(\s*\(\s*select\s+public\.has_analysis_access\(\)\s*\)\s+or\s+app_private\.current_user_unlocked_sale\([a-z_.]+\)\s*\)/i;
+  const lawyerPieceFunctions = [
+    {
+      name: "get_sale_lawyer_pieces",
+      returns:
+        /returns\s+table\s*\(\s*document_type\s+text\s*,\s*received_on\s+date\s*,\s*page_count\s+integer\s*\)/i,
+      columns: "type, reception day and page count",
+      required: [
+        [
+          /app_private\.auction_sale_is_publicly_visible\(asset\.sale_id\)/i,
+          "the public catalogue",
+        ],
+        [
+          /\(message\.metadata\s*->>\s*'sender_matches_recipient'\)\s*=\s*'true'/i,
+          "the contacted address",
+        ],
+        [/\(message\.metadata\s*#>>\s*'\{sender_authentication,dkim\}'\)\s*=\s*'pass'/i, "DKIM"],
+        [/\(message\.metadata\s*#>>\s*'\{sender_authentication,dmarc\}'\)\s*=\s*'pass'/i, "DMARC"],
+        [/case_row\.recipient_kind\s*=\s*'source_lawyer'/i, "the prosecuting lawyer"],
+        [/extraction\.status\s*=\s*'completed'/i, "a completed analysis"],
+        [
+          /coalesce\(extraction\.document_kind,\s*''\)\s+not\s+in\s+\(\s*'pv_huissier',\s*'bail'\s*\)/i,
+          "neither a descriptive report nor a lease",
+        ],
+        [
+          /and\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_fact_candidates\s+fact\s+where\s+fact\.evidence_asset_id\s*=\s*asset\.id\s+and\s+fact\.fact_key\s*=\s*'document'\s*\)/i,
+          "a document fact (never a photo)",
+        ],
+        [/and\s+asset\.review_status\s*<>\s*'rejected'/i, "a piece no administrator rejected"],
+        [
+          /and\s+coalesce\(case_row\.metadata\s*->>\s*'last_inbound_contact_opposed',\s*'false'\)\s*=\s*'false'/i,
+          "no opposition on the case",
+        ],
+        [
+          /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_contacts\s+contact\s+where\s+contact\.normalized_email\s*=\s*case_row\.normalized_recipient_email\s+and\s+contact\.opposition_status\s*=\s*'opposed'\s*\)/i,
+          "no opposed contact",
+        ],
+        [
+          /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_messages\s+other\s+where\s+other\.case_id\s*=\s*case_row\.id\s+and\s+coalesce\(other\.metadata\s*->>\s*'admin_handled_action',\s*''\)\s+in\s+\(\s*'record_opposition',\s*'wrong_recipient'\s*\)\s*\)/i,
+          "no message of the case handled as an opposition or a wrong recipient",
+        ],
+      ],
+    },
+    {
+      name: "get_sale_lawyer_fact_pages",
+      returns:
+        /returns\s+table\s*\(\s*fact_key\s+text\s*,\s*document_type\s+text\s*,\s*page_number\s+integer\s*\)/i,
+      columns: "column, type and page",
+      required: [
+        [
+          /from\s+app_private\.get_public_sale_lawyer_fact_sources\(p_sale_id\)/i,
+          "the rule of the public lawyer mention",
+        ],
+      ],
+    },
+  ];
+  const migrationsSql = [...migrationSources].map(([, source]) => source.replace(/--[^\n]*/g, ""));
+  for (const { name, returns, columns, required } of lawyerPieceFunctions) {
+    const readerPattern = new RegExp(
+      `create\\s+or\\s+replace\\s+function\\s+app_private\\.${name}\\s*\\(\\s*p_sale_id\\s+uuid\\s*\\)[\\s\\S]*?\\$function\\$[\\s\\S]*?\\$function\\$\\s*;`,
+      "gi",
+    );
+    let reader = "";
+    for (const sql of migrationsSql) {
+      for (const match of sql.matchAll(readerPattern)) reader = match[0];
+    }
+    if (!reader) {
+      failures.push(`app_private.${name} is not defined`);
+      continue;
+    }
+    if (!returns.test(reader)) failures.push(`${name} returns more than the ${columns}`);
+    if (!/\bsecurity\s+definer\b/i.test(reader) || !/set\s+search_path\s*=\s*''/i.test(reader)) {
+      failures.push(`${name} is not SECURITY DEFINER with an empty search_path`);
+    }
+    if (!accessGate.test(reader)) {
+      failures.push(`${name} answers a caller that does not receive the pieces of the sale`);
+    }
+    for (const [pattern, label] of required) {
+      if (!pattern.test(reader)) failures.push(`${name} does not require ${label}`);
+    }
+    const named = forbiddenColumns.filter((column) =>
+      new RegExp(`\\b${column}\\b`, "i").test(reader),
+    );
+    if (named.length > 0) failures.push(`${name} reads ${named.join(",")}`);
+    // raw_payload : la seule trace du noyau de publication, et de cette trace deux clés.
+    if (/\braw_payload\b(?!\s*->\s*'information_agent_verified_facts')/i.test(reader)) {
+      failures.push(`${name} reads raw_payload outside information_agent_verified_facts`);
+    }
+    const entryKeys = [...reader.matchAll(/\bentry\.value\b(?!\s*\))(?:\s*->>?\s*'([^']+)')?/gi)]
+      .map((match) => match[1] ?? "(entry)")
+      .filter((key) => key !== "evidence_asset_id" && key !== "source_page");
+    if (entryKeys.length > 0) {
+      failures.push(
+        `${name} reads ${[...new Set(entryKeys)].join(",")} from the publication trace`,
+      );
+    }
+    const sql = migrationsSql.filter((text) => text.includes(name)).join("\n");
+    if (
+      !new RegExp(
+        `revoke\\s+all\\s+on\\s+function\\s+app_private\\.${name}\\(uuid\\)\\s+from\\s+public,\\s*anon`,
+        "i",
+      ).test(sql) ||
+      !new RegExp(
+        `revoke\\s+all\\s+on\\s+function\\s+public\\.${name}\\(uuid\\)\\s+from\\s+public,\\s*anon`,
+        "i",
+      ).test(sql)
+    ) {
+      failures.push(`${name} is not closed to public and anon before its grants`);
+    }
+    for (const grant of sql.match(
+      new RegExp(
+        `grant\\s[^;]*\\bon\\s+function\\s+(?:app_private|public)\\.${name}\\b[^;]*;`,
+        "gi",
+      ),
+    ) ?? []) {
+      const roles = grant.replace(/^[\s\S]*?\bto\b/i, "");
+      if (/\b(?:public|anon)\b/i.test(roles)) failures.push(`${name} is granted to public or anon`);
+    }
+  }
+}
+
+// Pièce transmise jamais diffusée (politique 2026-11-29.1, 20261212100100) : une pièce acceptée par l'agent
+// d'information n'est jamais écrite dans public.auction_documents, que servent v_auction_sales_app,
+// v_auction_sales_unlocked, les comptages de pièces et les RPC de la fiche. La DERNIÈRE définition du noyau de
+// publication et celle de la RPC de relecture (qui écrivait la pièce avant 20261114100000), toutes migrations
+// confondues et commentaires retirés, n'insèrent ni ne modifient aucune ligne de auction_documents.
+{
+  const writers = [
+    "app_private.apply_information_agent_fact",
+    "public.review_information_agent_fact_candidate",
+  ];
+  for (const writer of writers) {
+    const pattern = new RegExp(
+      `create\\s+or\\s+replace\\s+function\\s+${writer.replace(".", "\\.")}\\s*\\([\\s\\S]*?\\bas\\s+(\\$[a-z_]*\\$)[\\s\\S]*?\\1\\s*;`,
+      "gi",
+    );
+    let definition = "";
+    for (const [, source] of migrationSources) {
+      for (const match of source.replace(/--[^\n]*/g, "").matchAll(pattern)) definition = match[0];
+    }
+    if (!definition) {
+      failures.push(`${writer} is not defined`);
+    } else if (
+      /\b(?:insert\s+into|update|delete\s+from)\s+public\.auction_documents\b/i.test(definition)
+    ) {
+      failures.push(
+        `${writer} writes public.auction_documents: a piece transmitted to the information agent is never served`,
+      );
+    }
+  }
+}
+
 // Plafond des ventes notariales: the conditions of a notarial sale reach the browser of an Analyse
 // account (v_auction_sales_app) and of an account that unlocked the sale (v_auction_sales_unlocked)
 // through one allow-list function, never through raw_payload, and never to the discovery view (an
@@ -2246,8 +2429,9 @@ function functionSignature(schema, name, argumentText) {
 //    aucun droit pour anon, authenticated ni public (accès par le rôle de service seulement) ;
 // 2. toute route `src/app/api/cron/*/route.ts` s'authentifie (`runMonitoredCron(` ou
 //    `cronRequestAuthorized(`) ;
-// 2 bis. toute méthode d'une route `src/app/api/admin/**/route.ts` est un `adminRoute` qui déclare
-//    `guard: "admin"` : jeton et rôle vérifiés avant toute lecture ;
+// 2 bis. toute méthode d'une route `src/app/api/admin/**/route.ts`, et de
+//    `src/app/api/information-agent/evidence/route.ts`, est un `adminRoute` qui déclare `guard: "admin"` :
+//    jeton et rôle vérifiés avant toute lecture ;
 // 3. `admin-signups.ts` appelle `assertAdminAuth` avant toute lecture ;
 // 4. `app_private.signup_trial_ends_at` ne lit jamais `user_metadata` (modifiable par la personne).
 {
@@ -2412,10 +2596,13 @@ function functionSignature(schema, name, argumentText) {
     };
     await walkAdmin(new URL("../src/app/api/admin/", import.meta.url));
     if (adminRoutes.length === 0) failures.push("src/app/api/admin has no route to check");
+    // Routes réservées aux administrateurs hors de src/app/api/admin (elles n'y sont pas déplacées) : même règle.
+    // Copie préparée d'une pièce de l'agent d'information, jamais servie aux abonnés (politique 2026-11-29.1).
+    adminRoutes.push(
+      new URL("../src/app/api/information-agent/evidence/route.ts", import.meta.url),
+    );
     for (const routeUrl of adminRoutes) {
-      const routePath = routeUrl.pathname.slice(
-        routeUrl.pathname.indexOf("/src/app/api/admin/") + 1,
-      );
+      const routePath = routeUrl.pathname.slice(routeUrl.pathname.indexOf("/src/app/api/") + 1);
       const source = stripComments(await readFile(routeUrl, "utf8"));
       const fail = (reason) => failures.push(`${routePath}: ${reason}`);
       if (
@@ -2639,6 +2826,22 @@ function functionSignature(schema, name, argumentText) {
 // 9. Une ligne de ce journal ne change que de vente et ne part qu'avec elle (déclencheur
 //    `information_agent_fact_publications_guard`, gardé, jamais retiré ni désactivé) ; aucune migration n'y
 //    réécrit une autre colonne que sale_id.
+// 10. Source d'un fait (pièces jointes, décision du propriétaire du 29/11/2026, 20261212100200) : la dernière
+//    définition de la RPC de publication lit les conditions de la source
+//    (`app_private.information_agent_auto_publication_source_blocks`) avant le noyau, la liste des faits à juger les
+//    exige vides, et leur dernière définition garde, pour une pièce jointe, la lecture complète par l'IA
+//    (`reading.complete`, page source dans `reading.model_pages`), un fait de l'IA (`semantic…`) avec citation,
+//    un type de pièce de la liste fermée (cahier, conditions de vente : nul ou autre refusé, motif
+//    attachment_kind_excluded), une page source hors d'une annexe procès-verbal ou bail
+//    (`app_private.information_agent_auto_publication_outside_annexes` : avant le premier titre d'annexes, aucune page
+//    de procès-verbal ou de bail à ou avant elle, aucun occupant nommé sur elle, refus si une lecture manque ou si la
+//    page source est inconnue ; motif source_page_in_pv_or_lease, fonction donnée à aucun rôle de l'API),
+//    l'absence de consigne adressée à un modèle, l'absence de motif de relecture du fait (`metadata.review_reasons`),
+//    le refus de la lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la
+//    pièce (valeurs des règles gardées hors des faits comprises) ; elle n'est donnée à aucun rôle de l'API, pas plus
+//    que la valeur jugée d'un fait (`app_private.information_agent_auto_publication_judged_value`) ni les listes
+//    fermées (`app_private.information_agent_auto_publication_closed_lists`, dont les types de pièce publiables sont
+//    exactement cahier_conditions_vente et conditions_vente).
 {
   const PUBLISH_RPC = "public.publish_information_agent_fact_auto";
   const AUTO_ACCEPT = "app_private.accept_information_agent_claim_automatically";
@@ -3215,6 +3418,108 @@ function functionSignature(schema, name, argumentText) {
     }
   }
 
+  // 10. Source d'un fait : conditions d'une pièce jointe gardées, lues avant le noyau et avant tout appel de Haiku.
+  {
+    const SOURCE_BLOCKS = "app_private.information_agent_auto_publication_source_blocks";
+    const source = lastDefinition(SOURCE_BLOCKS);
+    const selection = lastDefinition("public.list_information_agent_facts_to_arbitrate");
+    const publishBody = publishDefinition?.body ?? "";
+    const sourceCall = publishBody.search(
+      /app_private\.information_agent_auto_publication_source_blocks\s*\(\s*v_fact\.id\s*\)/i,
+    );
+    const required = [
+      /coalesce\s*\(\s*v_asset\.metadata\s*->>\s*'evidence_kind'\s*,\s*''\s*\)\s*=\s*'email_body'/i,
+      /like\s+'portal:%'/i,
+      /v_extraction\.status\s+is\s+distinct\s+from\s+'completed'/i,
+      /'\{reading,complete\}'/i,
+      /'\{reading,model_pages\}'[\s\S]*@>\s*pg_catalog\.jsonb_build_array\s*\(\s*v_fact\.source_page\s*\)/i,
+      /not\s+like\s+'semantic%'/i,
+      /v_extraction\.document_kind\s+is\s+null\s+or\s+not\s+\(\s*app_private\.information_agent_auto_publication_closed_lists\s*\(\s*\)\s*->\s*'document_kinds'\s*\)\s*\?\s*v_extraction\.document_kind\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'attachment_kind_excluded'/i,
+      /if\s+not\s+app_private\.information_agent_auto_publication_outside_annexes\s*\(\s*v_extraction\.metadata\s*->\s*'reading'\s*,\s*v_fact\.source_page\s*,\s*v_fact\.evidence_excerpt\s*\)\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'source_page_in_pv_or_lease'/i,
+      /'\{reading,prompt_injection_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb/i,
+      /coalesce\s*\(\s*v_fact\.metadata\s*->\s*'review_reasons'\s*,\s*'\[\]'::jsonb\s*\)\s*<>\s*'\[\]'::jsonb\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'statement_review_reason'/i,
+      /jsonb_array_elements\s*\(\s*v_extraction\.extracted_facts\s*\|\|\s*coalesce\s*\(\s*v_extraction\.metadata\s*->\s*'rule_signals'/i,
+    ];
+    const closedLists = lastDefinition(
+      "app_private.information_agent_auto_publication_closed_lists",
+    );
+    const judged = lastDefinition("app_private.information_agent_auto_publication_judged_value");
+    const annexes = lastDefinition(
+      "app_private.information_agent_auto_publication_outside_annexes",
+    );
+    const revokedFromApi = (signature) =>
+      new RegExp(
+        `revoke\\s+all\\s+on\\s+function\\s+${signature}\\s+from\\s+public\\s*,\\s*anon\\s*,\\s*authenticated\\s*,\\s*service_role\\s*;`,
+        "i",
+      ).test(allSql);
+    const grantedTo = (name) =>
+      new RegExp(`grant\\s+[^;]*\\bon\\s+function\\s+${name}\\b`, "i").test(allSql);
+    if (
+      !closedLists ||
+      /security\s+definer/i.test(closedLists.head) ||
+      !/'document_kinds'\s*,\s*pg_catalog\.jsonb_build_array\s*\(\s*'cahier_conditions_vente'\s*,\s*'conditions_vente'\s*\)/i.test(
+        closedLists.body,
+      ) ||
+      !revokedFromApi(
+        "app_private\\.information_agent_auto_publication_closed_lists\\s*\\(\\s*\\)",
+      ) ||
+      grantedTo("app_private\\.information_agent_auto_publication_closed_lists") ||
+      !judged ||
+      /security\s+definer/i.test(judged.head) ||
+      !revokedFromApi(
+        "app_private\\.information_agent_auto_publication_judged_value\\s*\\(\\s*text\\s*,\\s*jsonb\\s*\\)",
+      ) ||
+      grantedTo("app_private\\.information_agent_auto_publication_judged_value") ||
+      !annexes ||
+      /security\s+definer/i.test(annexes.head) ||
+      [
+        /p_reading\s*\?\s*'first_annex_page'/i,
+        /when\s+'number'\s+then\s+\(\s*p_reading\s*->\s*'first_annex_page'\s*\)::numeric\s*>\s*p_source_page/i,
+        /then\s+\(\s*annex\s*\)::numeric\s*<=\s*p_source_page\s+else\s+true\s+end/i,
+        /then\s+\(\s*named\s*\)::numeric\s*=\s*p_source_page\s+else\s+true\s+end/i,
+        /preneur\|bailleur/i,
+      ].some((pattern) => !pattern.test(annexes.body)) ||
+      !revokedFromApi(
+        "app_private\\.information_agent_auto_publication_outside_annexes\\s*\\(\\s*jsonb\\s*,\\s*integer\\s*,\\s*text\\s*\\)",
+      ) ||
+      grantedTo("app_private\\.information_agent_auto_publication_outside_annexes")
+    ) {
+      failures.push(
+        `${closedLists?.migration ?? judged?.migration ?? "migrations"}: the closed lists (publishable kinds of document: cahier_conditions_vente and conditions_vente only), the judged value of a fact and the annex check (first annex heading, report or lease pages, named occupants) must be kept and revoked from every API role`,
+      );
+    }
+    if (
+      !source ||
+      /security\s+definer/i.test(source.head) ||
+      required.some((pattern) => !pattern.test(source.body)) ||
+      !/revoke\s+all\s+on\s+function\s+app_private\.information_agent_auto_publication_source_blocks\s*\(\s*uuid\s*\)\s+from\s+public\s*,\s*anon\s*,\s*authenticated\s*,\s*service_role\s*;/i.test(
+        allSql,
+      ) ||
+      /grant\s+[^;]*\bon\s+function\s+app_private\.information_agent_auto_publication_source_blocks\b/i.test(
+        allSql,
+      )
+    ) {
+      failures.push(
+        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, a kind of the closed list, a source page outside a report or lease annex, no instruction to a model, no review reason, no other value, rule values included) and be granted to no API role`,
+      );
+    }
+    if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {
+      failures.push(
+        `${publishDefinition?.migration ?? "migrations"}: ${PUBLISH_RPC} must read ${SOURCE_BLOCKS} before the publication core`,
+      );
+    }
+    if (
+      !selection ||
+      !/cardinality\s*\(\s*app_private\.information_agent_auto_publication_source_blocks\s*\(\s*fact\.id\s*\)\s*\)\s*=\s*0/i.test(
+        selection.body,
+      )
+    ) {
+      failures.push(
+        `${selection?.migration ?? "migrations"}: public.list_information_agent_facts_to_arbitrate must require ${SOURCE_BLOCKS} to be empty before Haiku is called`,
+      );
+    }
+  }
+
   // 7. Tables réservées au serveur, en lecture seule.
   for (const table of [
     "information_agent_auto_publication_settings",
@@ -3591,6 +3896,8 @@ console.log(
       "sale-unlock-purchases-service-role-only",
       "document-reading-personal-data-filter",
       "document-fact-sources-trace-allow-list",
+      "sale-lawyer-pieces-subscribers-only",
+      "information-agent-pieces-never-served",
       "listing-completeness-score-stays-private",
       "pepite-rule-independent-of-lawyers-sponsoring-and-score",
       "pepite-detail-never-without-entitlement",

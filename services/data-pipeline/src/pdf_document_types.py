@@ -24,6 +24,11 @@ DOCUMENT_TYPE_ALIASES = {
 
 GENERIC_DOCUMENT_TYPES = {"document", "documents", "file", "fichier", "pdf", "piece_jointe", "pieces_jointes"}
 
+_PV_TITLE_PATTERN = (
+    r"\bproces verbal (?:de )?(?:description|descriptif|constat)\b|\bpv (?:de )?(?:description|descriptif)\b"
+)
+_LEASE_TITLE_PATTERN = r"\bcontrat de (?:bail|location)\b|\bbail (?:d habitation|commercial|professionnel|rural)\b"
+
 
 def classify_document_type(label: str | None, url: str | None = None) -> str:
     raw = normalize_document_classifier_text(f"{label or ''} {url or ''}")
@@ -33,6 +38,15 @@ def classify_document_type(label: str | None, url: str | None = None) -> str:
     # Short abbreviations are only trusted in the label: they are too
     # ambiguous inside URL paths.
     label_text = _words(normalize_document_classifier_text(label))
+    # Un procès-verbal descriptif ou un bail qui cite un diagnostic (« DPE », « amiante ») reste un procès-verbal ou un
+    # bail : leurs titres passent avant les mots des diagnostics. Un cahier des conditions de vente cite souvent le
+    # procès-verbal qui lui est annexé, et un procès-verbal se dit « annexé au cahier des conditions de vente » : le
+    # premier des deux titres (nom du fichier compris) donne le type.
+    cahier = re.search(r"\bcahier\b|\bconditions de (?:la )?vente\b", text)
+    for pattern, kind in ((_PV_TITLE_PATTERN, "pv_huissier"), (_LEASE_TITLE_PATTERN, "bail")):
+        title = re.search(pattern, text)
+        if title and (cahier is None or title.start() < cahier.start()):
+            return kind
     if any(pattern in text for pattern in ("diagnostic", "dpe", "erp", "amiante", "plomb", "termites", "crep")):
         return "diagnostics_techniques"
     if re.search(r"\bdiags?\b", text):

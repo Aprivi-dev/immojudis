@@ -175,9 +175,9 @@ select ok(
   'the failed automatic call left neither the sale nor the journal changed'
 );
 select ok(
-  (select prosrc ~ 'An automatic information-agent publication needs a body fact, no reviewer and a policy version'
+  (select prosrc ~ 'An automatic information-agent publication needs a fact of the body or of an attachment of an email reply, no reviewer and a policy version'
      from pg_proc where oid = 'app_private.bridge_accepted_information_agent_fact_claim()'::regprocedure),
-  'the claim bridge still frames auto as a second barrier (body fact, no reviewer, policy version)'
+  'the claim bridge still frames auto as a second barrier (fact of the email reply, no reviewer, policy version)'
 );
 
 -- Mode off : rien n'est écrit -----------------------------------------------------------------------------------
@@ -290,9 +290,18 @@ select is(
   false,
   'a fact that disappeared since the read is skipped without error'
 );
+-- Un champ hors de la liste fermée : la date de vente (l'occupation et la mise à prix y sont depuis le 29/11/2026).
+insert into public.information_agent_fact_candidates (
+  id, case_id, message_id, sale_id, fact_key, proposed_value, display_value, evidence_excerpt, confidence,
+  status
+) values (
+  '88000000-5000-4000-8000-000000000004', '88000000-3000-4000-8000-000000000001',
+  '88000000-4000-4000-8000-000000000001', '88000000-1000-4000-8000-000000000001', 'sale_date',
+  '{"value": "2026-12-20"}'::jsonb, '20/12/2026', 'La vente aura lieu le 20/12/2026.', 0.9, 'pending'
+);
 select throws_ok(
   $$select public.record_information_agent_auto_publication_decision(
-      '88000000-5000-4000-8000-000000000002', 'occupancy_status', 'would_publish', '{}', 'auto_publication_v1'
+      '88000000-5000-4000-8000-000000000004', 'sale_date', 'would_publish', '{}', 'auto_publication_v1'
     )$$,
   '23514', null, 'a field outside the closed list can never be marked « would publish »'
 );
