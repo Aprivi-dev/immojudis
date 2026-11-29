@@ -2639,6 +2639,14 @@ function functionSignature(schema, name, argumentText) {
 // 9. Une ligne de ce journal ne change que de vente et ne part qu'avec elle (déclencheur
 //    `information_agent_fact_publications_guard`, gardé, jamais retiré ni désactivé) ; aucune migration n'y
 //    réécrit une autre colonne que sale_id.
+// 10. Source d'un fait (pièces jointes, décision du propriétaire du 29/11/2026, 20261212100000) : la dernière
+//    définition de la RPC de publication lit les conditions de la source
+//    (`app_private.information_agent_auto_publication_source_blocks`) avant le noyau, la liste des faits à juger les
+//    exige vides, et leur dernière définition garde, pour une pièce jointe, la lecture complète par l'IA
+//    (`reading.complete`, page source dans `reading.model_pages`), un fait de l'IA (`semantic…`) avec citation,
+//    l'exclusion du procès-verbal descriptif et du bail, l'absence de consigne adressée à un modèle, le refus de la
+//    lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la pièce ; elle
+//    n'est donnée à aucun rôle de l'API.
 {
   const PUBLISH_RPC = "public.publish_information_agent_fact_auto";
   const AUTO_ACCEPT = "app_private.accept_information_agent_claim_automatically";
@@ -3212,6 +3220,58 @@ function functionSignature(schema, name, argumentText) {
           );
         }
       }
+    }
+  }
+
+  // 10. Source d'un fait : conditions d'une pièce jointe gardées, lues avant le noyau et avant tout appel de Haiku.
+  {
+    const SOURCE_BLOCKS = "app_private.information_agent_auto_publication_source_blocks";
+    const source = lastDefinition(SOURCE_BLOCKS);
+    const selection = lastDefinition("public.list_information_agent_facts_to_arbitrate");
+    const publishBody = publishDefinition?.body ?? "";
+    const sourceCall = publishBody.search(
+      /app_private\.information_agent_auto_publication_source_blocks\s*\(\s*v_fact\.id\s*\)/i,
+    );
+    const required = [
+      /coalesce\s*\(\s*v_asset\.metadata\s*->>\s*'evidence_kind'\s*,\s*''\s*\)\s*=\s*'email_body'/i,
+      /like\s+'portal:%'/i,
+      /v_extraction\.status\s+is\s+distinct\s+from\s+'completed'/i,
+      /'\{reading,complete\}'/i,
+      /'\{reading,model_pages\}'[\s\S]*@>\s*pg_catalog\.jsonb_build_array\s*\(\s*v_fact\.source_page\s*\)/i,
+      /not\s+like\s+'semantic%'/i,
+      /v_extraction\.document_kind\s+in\s*\(\s*'pv_huissier'\s*,\s*'bail'\s*\)/i,
+      /'\{reading,prompt_injection_seen\}'\s*\)\s+is\s+distinct\s+from\s+'false'::jsonb/i,
+      /jsonb_array_elements\s*\(\s*v_extraction\.extracted_facts\s*\)/i,
+    ];
+    if (
+      !source ||
+      /security\s+definer/i.test(source.head) ||
+      required.some((pattern) => !pattern.test(source.body)) ||
+      !/revoke\s+all\s+on\s+function\s+app_private\.information_agent_auto_publication_source_blocks\s*\(\s*uuid\s*\)\s+from\s+public\s*,\s*anon\s*,\s*authenticated\s*,\s*service_role\s*;/i.test(
+        allSql,
+      ) ||
+      /grant\s+[^;]*\bon\s+function\s+app_private\.information_agent_auto_publication_source_blocks\b/i.test(
+        allSql,
+      )
+    ) {
+      failures.push(
+        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, neither a descriptive report nor a lease, no instruction to a model, no other value) and be granted to no API role`,
+      );
+    }
+    if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {
+      failures.push(
+        `${publishDefinition?.migration ?? "migrations"}: ${PUBLISH_RPC} must read ${SOURCE_BLOCKS} before the publication core`,
+      );
+    }
+    if (
+      !selection ||
+      !/cardinality\s*\(\s*app_private\.information_agent_auto_publication_source_blocks\s*\(\s*fact\.id\s*\)\s*\)\s*=\s*0/i.test(
+        selection.body,
+      )
+    ) {
+      failures.push(
+        `${selection?.migration ?? "migrations"}: public.list_information_agent_facts_to_arbitrate must require ${SOURCE_BLOCKS} to be empty before Haiku is called`,
+      );
     }
   }
 

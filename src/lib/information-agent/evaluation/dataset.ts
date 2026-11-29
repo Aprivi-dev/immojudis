@@ -6,10 +6,7 @@ import {
   DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE,
   renderInformationAgentEmailContent,
 } from "@/lib/information-agent-email-template";
-import {
-  AUTO_PUBLICATION_ELIGIBLE_FIELDS,
-  type AutoPublicationEligibleField,
-} from "@/lib/information-agent/auto-publication-policy";
+import { type AutoPublicationEligibleField } from "@/lib/information-agent/auto-publication-policy";
 
 /**
  * Jeu d'évaluation de la publication automatique (étape 4 du plan d'enrichissement, proposition 8) :
@@ -193,8 +190,17 @@ const familyFileSchema = z
   .strict();
 
 export type EvaluationCase = z.infer<typeof caseSchema>;
-export type EvaluationField = AutoPublicationEligibleField;
-export const EVALUATION_FIELDS: readonly EvaluationField[] = AUTO_PUBLICATION_ELIGIBLE_FIELDS;
+/**
+ * Champs dont le jeu porte la vérité (surface, terrain, nombre de pièces). La mise à prix et l'occupation, publiables
+ * depuis la décision du 29/11/2026, n'y ont pas de vérité : le banc ne les mesure pas (le moteur les décide quand
+ * même, et leurs publications comptent dans les plafonds).
+ */
+export const EVALUATION_FIELDS = [
+  "surface_m2",
+  "land_surface_m2",
+  "rooms_count",
+] as const satisfies readonly AutoPublicationEligibleField[];
+export type EvaluationField = (typeof EVALUATION_FIELDS)[number];
 
 /** Texte de notre demande actuelle, cité sous les réponses du jeu (`demande_actuelle.txt`). */
 export const CURRENT_REQUEST_FILE = "demande_actuelle.txt";

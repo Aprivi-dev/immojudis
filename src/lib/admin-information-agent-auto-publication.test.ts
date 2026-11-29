@@ -122,7 +122,13 @@ describe("réglage de la publication automatique", () => {
         label: "Simulation → Arrêt (arrêt d’urgence), par l’administrateur 12345678",
       },
     ]);
-    expect(view.eligibleFields).toEqual(["surface", "surface du terrain", "nombre de pièces"]);
+    expect(view.eligibleFields).toEqual([
+      "surface",
+      "surface du terrain",
+      "nombre de pièces",
+      "mise à prix",
+      "occupation",
+    ]);
     expect(view.caps).toEqual({ daily: 10, perCase: 2 });
   });
 });
@@ -163,7 +169,7 @@ describe("annotations de l'onglet Réponses", () => {
     const annotations = await loadAutoPublicationReviewAnnotations([
       pending("fact-1"),
       pending("fact-2"),
-      pending("fact-3", "occupancy_status"),
+      pending("fact-3", "sale_date"),
       { id: "fact-4", fact_key: "rooms_count", status: "conflict" },
       { id: "fact-5", fact_key: "surface_m2", status: "accepted" },
     ]);
@@ -193,7 +199,9 @@ describe("annotations de l'onglet Réponses", () => {
         "fact-3": {
           outcome: "review",
           label: "À relire (hors liste)",
-          reasons: ["champ hors de la liste fermée (surface, terrain, nombre de pièces)"],
+          reasons: [
+            "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation)",
+          ],
           arbiterReason: null,
           recorded: false,
           decidedAt: null,

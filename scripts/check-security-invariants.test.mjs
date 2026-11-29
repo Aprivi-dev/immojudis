@@ -1081,6 +1081,59 @@ $$;`;
     expect(guardResult.stderr).toContain("require 'auto' before any write and before the core");
   });
 
+  it("garde les conditions d'un fait d'une pièce jointe, lues avant le noyau et avant l'appel de Haiku", () => {
+    const attachments = migration(
+      "20261212100000_information_agent_attachment_auto_publication.sql",
+    );
+    const definitionOf = (sql, name) => {
+      const start = sql.indexOf(`create or replace function ${name}(`);
+      return sql.slice(start, sql.indexOf("\n$$;\n", start) + 5);
+    };
+    const source = definitionOf(
+      attachments,
+      "app_private.information_agent_auto_publication_source_blocks",
+    );
+    const cases = [
+      [
+        "sans exclusion du procès-verbal et du bail",
+        source.replace("v_extraction.document_kind in ('pv_huissier', 'bail')", "false"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "sans lecture complète par l'IA",
+        source.replaceAll("'{reading,model_pages}'", "'{reading,pages}'"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "un fait des seules règles",
+        source.replace("not like 'semantic%'", "not like '%'"),
+        "must keep the conditions of a fact of an attachment",
+      ],
+      [
+        "une publication qui ne lit pas la source du fait",
+        definitionOf(attachments, "public.publish_information_agent_fact_auto").replace(
+          "v_reasons := v_reasons || app_private.information_agent_auto_publication_source_blocks(v_fact.id);",
+          "",
+        ),
+        "must read app_private.information_agent_auto_publication_source_blocks before the publication core",
+      ],
+      [
+        "une liste des faits à juger qui ne l'exige pas",
+        definitionOf(attachments, "public.list_information_agent_facts_to_arbitrate").replace(
+          "and cardinality(app_private.information_agent_auto_publication_source_blocks(fact.id)) = 0",
+          "",
+        ),
+        "must require app_private.information_agent_auto_publication_source_blocks to be empty",
+      ],
+    ];
+    for (const [label, sql, message] of cases) {
+      expect(sql.length, label).toBeGreaterThan(100);
+      const result = runInvariants({ "99990101000000_attachment_conditions.sql": sql });
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(message);
+    }
+  });
+
   it("refuse un module autre que le moteur qui appelle la RPC de publication automatique", () => {
     const result = runInvariants({}, [], {
       "src/lib/sneaky-auto.ts": 'export const rpc = "publish_information_agent_fact_auto";\n',
