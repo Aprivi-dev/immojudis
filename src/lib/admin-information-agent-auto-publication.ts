@@ -39,6 +39,8 @@ const FIELD_LABELS: Record<AutoPublicationEligibleField, string> = {
   surface_m2: "surface",
   land_surface_m2: "surface du terrain",
   rooms_count: "nombre de pièces",
+  starting_price_eur: "mise à prix",
+  occupancy_status: "occupation",
 };
 
 export const adminAutoPublicationActionSchema = z.discriminatedUnion("action", [

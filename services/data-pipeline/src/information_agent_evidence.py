@@ -997,6 +997,13 @@ def _semantic_pages_from_analysis(analysis: EvidenceAnalysis) -> list[dict[str, 
     return _text_pages(analysis.read_text)
 
 
+def stored_page_text(extracted_text: object, page: int) -> str | None:
+    """Texte d'une page du texte conservé d'une analyse (``extracted_text``) ; nul si la page n'y est pas."""
+    if not isinstance(extracted_text, str):
+        return None
+    return next((str(item["text"]) for item in _text_pages(extracted_text) if item["page"] == page), None)
+
+
 def _text_pages(read_text: str) -> list[dict[str, object]]:
     """Pages du texte lu (``--- page N ---``), dans l'ordre ; le texte d'une page, nettoyé, n'a aucun saut de ligne."""
     pages: list[dict[str, object]] = []

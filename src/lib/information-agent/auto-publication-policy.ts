@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
-import { mentionsDoNotPublish } from "@/lib/information-agent/auto-publication-text";
+import { REGISTRY_OCCUPANCY_VALUES } from "@/lib/information-agent-registry-acceptance";
+import {
+  mentionsDoNotPublish,
+  namesPrivatePerson,
+} from "@/lib/information-agent/auto-publication-text";
 import { getDisplaySurface, getRecordedSurface } from "@/lib/surface";
 
 /**
@@ -17,13 +21,15 @@ import { getDisplaySurface, getRecordedSurface } from "@/lib/surface";
  * l'adresse contactée, DKIM et DMARC « pass », moins de 30 jours après l'envoi ; dossier adressé à l'avocat
  * poursuivant, répondu ou en relecture, sans opposition (dossier ou contact) ; réponse traitée sans autre motif de
  * relecture que le motif générique `candidate_or_attachment_review` ; information du corps du message lue par
- * les règles (jamais d'une pièce jointe, jamais de l'IA seule) ; aucune autre valeur pour ce champ ni dans la
- * réponse ni dans une autre information en attente pour la vente ; aucune analyse du message (pièce jointe, lecture
- * du corps) en file, en cours ou à reprendre ; aucun autre message du dossier en relecture
- * bloquante, opposé ou qui demande de ne pas publier ; ni « ne pas publier » ni consigne adressée à un modèle
- * (objet et corps) ; champ de la liste fermée, vide sur la fiche, valeur plausible pour le type de bien ; vente à
- * un seul lot ; plafonds par jour et par dossier. Puis : dernier verdict de Haiku « publier » pour cette valeur,
- * avec la version de prompt courante. Toute donnée manquante ou illisible donne « relecture ».
+ * les règles (jamais de l'IA seule), ou d'une pièce jointe aux conditions de `attachmentReasons` (décision du
+ * propriétaire du 29/11/2026 : pièce lue en entier par l'IA, fait de l'IA avec citation, ni procès-verbal
+ * descriptif ni bail…) ; aucune autre valeur pour ce champ ni dans la réponse (corps et pièces) ni dans une autre
+ * information en attente pour la vente ; aucune analyse du message (pièce jointe, lecture du corps) en file, en
+ * cours ou à reprendre ; aucun autre message du dossier en relecture bloquante, opposé ou qui demande de ne pas
+ * publier ; ni « ne pas publier » ni consigne adressée à un modèle (objet et corps) ; champ de la liste fermée,
+ * vide sur la fiche, valeur plausible pour le type de bien ; vente à un seul lot ; plafonds par jour et par
+ * dossier. Puis : dernier verdict de Haiku « publier » pour cette valeur, avec la version de prompt courante. Toute
+ * donnée manquante ou illisible donne « relecture ».
  *
  * Règles de la version 1 confiées à Haiku (règles de prudence, sans lien avec l'authenticité ni l'injection) :
  * accord des règles et de la lecture par l'IA (`semantic_not_confirmed`), motifs de la phrase (conditionnel,
@@ -39,7 +45,7 @@ export const AUTO_PUBLICATION_POLICY_VERSION = "auto_publication_v2";
  * (`services/data-pipeline/src/information_agent_auto_publication_arbiter.py`, test de concordance) : un verdict
  * d'une autre version est ignoré (« arbitrage en attente ») et le worker le refait.
  */
-export const AUTO_PUBLICATION_ARBITER_VERSION = "auto_publication_arbiter_v1";
+export const AUTO_PUBLICATION_ARBITER_VERSION = "auto_publication_arbiter_v2";
 
 /**
  * Codes de motif du verdict de Haiku, liste fermée : même liste que la contrainte de la table des verdicts
@@ -67,14 +73,17 @@ const ARBITER_REASON_CODES = Object.keys(AUTO_PUBLICATION_ARBITER_REASON_LABELS)
 ];
 
 /**
- * Liste fermée des champs éligibles. SEUL endroit qui la définit : la contrainte du journal
- * (`information_agent_auto_publication_decisions_eligible_check`, migration 20261115100000) est comparée à
+ * Liste fermée des champs éligibles (mise à prix et occupation : décision du propriétaire du 29/11/2026). SEUL
+ * endroit qui la définit côté application : la contrainte du journal
+ * (`information_agent_auto_publication_decisions_eligible_check`, migration 20261212100000) est comparée à
  * cette liste par un test de concordance. Tout autre champ : toujours relecture.
  */
 export const AUTO_PUBLICATION_ELIGIBLE_FIELDS = [
   "surface_m2",
   "land_surface_m2",
   "rooms_count",
+  "starting_price_eur",
+  "occupancy_status",
 ] as const;
 export type AutoPublicationEligibleField = (typeof AUTO_PUBLICATION_ELIGIBLE_FIELDS)[number];
 
@@ -84,7 +93,7 @@ export type AutoPublicationMode = (typeof AUTO_PUBLICATION_MODES)[number];
 
 /**
  * Plafonds appliqués dès la simulation. Par jour (heure de Paris) : au plus 10 informations publiées (ou
- * qui l'auraient été). Par dossier : au plus 2, sur les trois champs éligibles ; une réponse qui remplirait
+ * qui l'auraient été). Par dossier : au plus 2, sur les cinq champs éligibles ; une réponse qui remplirait
  * d'un coup surface, terrain et pièces garde la troisième en relecture. En mode automatique, la RPC de
  * publication tient les mêmes plafonds en base, sous verrou (mêmes valeurs, migration 20261211100000).
  */
@@ -118,7 +127,8 @@ export const AUTO_PUBLICATION_MAX_ANALYZED_TEXT_CHARS = 200_000;
  */
 export const AUTO_PUBLICATION_REASON_LABELS = {
   input_unreadable: "données manquantes ou illisibles : relecture par précaution",
-  field_not_eligible: "champ hors de la liste fermée (surface, terrain, nombre de pièces)",
+  field_not_eligible:
+    "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation)",
   candidate_not_pending: "information en conflit avec la fiche ou déjà traitée",
   not_email_reply: "information arrivée par le portail ou consignée à la main, pas par e-mail",
   sender_not_contacted_address: "l’expéditeur n’est pas l’adresse contactée",
@@ -130,7 +140,7 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
   semantic_only_body:
     "information lue par l’IA seule dans le corps du message, sans accord des règles",
   semantic_not_confirmed:
-    "l’IA n’a pas confirmé la valeur (lecture absente, ancienne ou en désaccord)",
+    "l’IA n’a pas confirmé la valeur (lecture absente, ancienne ou en désaccord, ou fait d’une pièce lu par les seules règles)",
   other_value_in_reply: "la réponse contient une autre valeur pour ce champ",
   other_value_for_sale: "une autre information en attente propose une autre valeur pour ce champ",
   later_message_in_case:
@@ -158,11 +168,13 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
   evidence_pending:
     "une analyse du message (pièce jointe ou lecture du corps) est en cours ou à reprendre",
   attachment_unreadable:
-    "une pièce du message (ou la lecture du corps) n’a pas pu être lue en entier : mot de passe, format non pris en charge, échec ou lecture partielle",
+    "une pièce du message (ou la lecture du corps) n’a pas été lue en entier par l’IA : mot de passe, format non pris en charge, échec, lecture partielle ou page de l’information non lue",
   arbiter_skipped:
     "l’IA n’a pas été appelée : réponse trop longue pour être lue en entier, ou consignes adressées à un modèle",
   publication_deferred:
     "publication reportée après une erreur réseau ; nouvel essai à la passe suivante",
+  attachment_kind_excluded:
+    "pièce jamais publiée automatiquement : procès-verbal descriptif ou bail (ils nomment des personnes)",
 } as const satisfies Record<string, string>;
 
 export type AutoPublicationReason = keyof typeof AUTO_PUBLICATION_REASON_LABELS;
@@ -235,9 +247,12 @@ export const autoPublicationArbitrationSchema = z.object({
   status: z.enum(["completed", "invalid_output", "unavailable", "skipped"]),
   publish: z.boolean(),
   reason_code: z.enum(ARBITER_REASON_CODES).nullable(),
+  /** Valeur jugée d'un champ numérique ; nulle pour l'occupation, jugée par `value_text`. */
   value: z
     .union([z.number().finite(), z.string().regex(/^\d{1,9}(?:\.\d{1,4})?$/u)])
-    .transform(Number),
+    .transform(Number)
+    .nullable(),
+  value_text: z.string().nullish(),
   prompt_version: z.string(),
 });
 export type AutoPublicationArbitration = z.output<typeof autoPublicationArbitrationSchema>;
@@ -253,6 +268,11 @@ export type AutoPublicationInput = {
     reviewedBy: string | null;
     proposedValue: unknown;
     metadata: unknown;
+    /** Lecture qui a donné le fait (`semantic_…` : l'IA, citation retrouvée sur la page) ; fait d'une pièce. */
+    extractionMethod?: string | null;
+    /** Page de la pièce où le fait a été lu, et sa citation ; fait d'une pièce. */
+    sourcePage?: number | null;
+    evidenceExcerpt?: string | null;
   };
   message: {
     direction: string | null;
@@ -280,11 +300,22 @@ export type AutoPublicationInput = {
     surfaceScope: string | null;
     landSurfaceM2: number | null;
     roomsCount: number | null;
+    startingPriceEur: number | null;
+    occupancyStatus: string | null;
     /** `quality_flags` et `raw_payload.source_lot_selection` de la vente (vente à un seul lot). */
     qualityFlags: unknown;
     sourceLotSelection: unknown;
   } | null;
-  /** Nombre d'autres candidats du même message pour la même clé (toute provenance, tout statut). */
+  /**
+   * Analyse de la pièce d'un fait d'une pièce jointe (lue en base) : `{ found: false }` si elle n'existe pas ; null si
+   * illisible ; sans objet pour un fait du corps.
+   */
+  attachment?: AttachmentAnalysis | null;
+  /**
+   * Nombre d'autres candidats du même message pour la même clé, quelle que soit leur valeur (toute provenance,
+   * tout statut : corps et pièces). La même valeur dans le corps et dans une pièce compte aussi : la réponse dit
+   * deux fois le champ, relecture humaine (règle prudente gardée le 29/11/2026).
+   */
   otherCandidatesForKey: number | null;
   /** Nombre d'autres candidats en attente pour la même vente et la même clé, avec une autre valeur. */
   otherValuesForSale: number | null;
@@ -303,11 +334,39 @@ export type AutoPublicationInput = {
   readFailed?: boolean;
 };
 
+/** Analyse de la pièce jointe d'un fait, telle que lue en base (`information_agent_evidence_extractions`). */
+export type AttachmentAnalysis =
+  | { found: false }
+  | {
+      found: true;
+      status: string;
+      documentKind: string | null;
+      /** `metadata.reading` : `complete`, `model_pages`, `prompt_injection_seen`. */
+      reading: unknown;
+      /** `extracted_facts` : tous les faits gardés de la pièce (règles et IA). */
+      extractedFacts: unknown;
+      /** Dépôt du portail (`provider_attachment_id` en `portal:`), pas une pièce jointe d'un e-mail. */
+      portalUpload: boolean;
+    };
+
+/**
+ * Pièces jamais publiées automatiquement : un procès-verbal descriptif ou un bail nomme les occupants ou le
+ * débiteur. Même liste que le noyau de publication (migration 20261119100900) et la source d'un fait en base
+ * (`app_private.information_agent_auto_publication_source_blocks`, migration 20261212100000).
+ */
+const UNPUBLISHABLE_ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["pv_huissier", "bail"]);
+
+/** Champs dont la valeur est un nombre ; l'occupation est un texte de la liste fermée. */
+type NumericField = Exclude<AutoPublicationEligibleField, "occupancy_status">;
+
+/** Mise à prix plausible, quel que soit le type de bien (connu) : de 1 € à 100 millions d'euros. */
+const STARTING_PRICE_RANGE: [number, number] = [1, 100_000_000];
+
 /**
  * Bornes de plausibilité par type de bien (valeurs incluses). Un type absent de la table pour un champ :
  * valeur jamais plausible (par exemple le nombre de pièces d'un parking ou la surface habitable d'un terrain).
  */
-const PLAUSIBLE_RANGES: Record<AutoPublicationEligibleField, Record<string, [number, number]>> = {
+const PLAUSIBLE_RANGES: Record<NumericField, Record<string, [number, number]>> = {
   surface_m2: {
     apartment: [9, 400],
     house: [15, 1000],
@@ -329,6 +388,11 @@ const PLAUSIBLE_RANGES: Record<AutoPublicationEligibleField, Record<string, [num
     apartment: [1, 15],
     house: [1, 30],
   },
+  starting_price_eur: Object.fromEntries(
+    ["house", "apartment", "building", "commercial", "mixed", "land", "parking", "other"].map(
+      (type) => [type, STARTING_PRICE_RANGE],
+    ),
+  ),
 };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -357,13 +421,36 @@ export function isAutoPublicationEligibleField(key: string): key is AutoPublicat
   return (AUTO_PUBLICATION_ELIGIBLE_FIELDS as readonly string[]).includes(key);
 }
 
-/** Valeur plausible pour le type de bien (bornes incluses, nombre de pièces entier). */
+/**
+ * Valeur jugée d'un fait : un nombre pour les quatre champs numériques (`proposedNumber`), l'occupation de la
+ * liste fermée que le registre tient (libre, occupé, loué) sinon ; null si illisible. Même lecture que
+ * `app_private.information_agent_auto_publication_judged_value` (migration 20261212100000).
+ */
+export function judgedValue(
+  field: AutoPublicationEligibleField,
+  proposedValue: unknown,
+): number | string | null {
+  if (field !== "occupancy_status") return proposedNumber(proposedValue);
+  const value = record(proposedValue)?.value;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return (REGISTRY_OCCUPANCY_VALUES as readonly string[]).includes(trimmed) ? trimmed : null;
+}
+
+/**
+ * Valeur plausible pour le type de bien (bornes incluses, nombre de pièces entier ; occupation de la liste
+ * fermée). Un type de bien inconnu : jamais plausible.
+ */
 export function isPlausibleValue(
   field: AutoPublicationEligibleField,
   propertyType: string | null,
-  value: number,
+  value: number | string,
 ): boolean {
   if (!propertyType) return false;
+  if (field === "occupancy_status") {
+    return typeof value === "string" && judgedValue(field, { value }) === value;
+  }
+  if (typeof value !== "number") return false;
   const range = PLAUSIBLE_RANGES[field][propertyType];
   if (!range) return false;
   if (field === "rooms_count" && !Number.isInteger(value)) return false;
@@ -407,6 +494,11 @@ function fieldIsEmpty(
         rooms_count: sale.roomsCount,
       }).kind !== "land"
     );
+  }
+  if (field === "starting_price_eur") return sale.startingPriceEur == null;
+  // Une occupation « inconnue » n'est pas affichée : la case est vide (même règle que la base).
+  if (field === "occupancy_status") {
+    return sale.occupancyStatus == null || sale.occupancyStatus === "unknown";
   }
   return sale.roomsCount == null;
 }
@@ -542,11 +634,12 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
     }
   }
 
-  // 2. Corps du message lu par les règles, jamais une pièce jointe ni l'IA seule.
+  // 2. Corps du message lu par les règles (jamais l'IA seule), ou pièce jointe aux conditions de la pièce.
+  const value = field ? judgedValue(field, candidate.proposedValue) : null;
   if (candidate.evidenceAssetId !== null) {
     if (candidate.evidenceKind === "email_body") reasons.add("semantic_only_body");
     else if (candidate.evidenceKind == null) reasons.add("input_unreadable");
-    else reasons.add("attachment_source");
+    else for (const reason of attachmentReasons(input, value)) reasons.add(reason);
   }
   if (!record(candidate.metadata)) reasons.add("input_unreadable");
   // Tout le message est lu en entier : une pièce jointe encore à lire peut contredire le corps ; une pièce illisible
@@ -562,7 +655,6 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
   else if (input.otherValuesForSale > 0) reasons.add("other_value_for_sale");
 
   // 4. Champ vide sur la fiche, valeur plausible pour le type de bien, vente à un seul lot.
-  const value = proposedNumber(candidate.proposedValue);
   if (!sale) {
     reasons.add("input_unreadable");
   } else {
@@ -591,10 +683,71 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
   } else if (arbitration.status === "skipped") reasons.add("arbiter_skipped");
   else if (arbitration.status !== "completed") reasons.add("arbiter_unavailable");
   else if (!arbitration.publish) reasons.add("arbiter_declined");
-  else if (value === null || arbitration.value !== value) reasons.add("arbiter_value_mismatch");
+  else if (
+    value === null ||
+    (typeof value === "number" ? arbitration.value : arbitration.value_text) !== value
+  ) {
+    reasons.add("arbiter_value_mismatch");
+  }
 
   if (reasons.size === 0) return { outcome: "would_publish", reasons: [] };
   return { outcome: "review", reasons: [...reasons] };
+}
+
+/**
+ * Conditions d'un fait d'une pièce jointe (décision du propriétaire du 29/11/2026), mêmes conditions que la base
+ * (`app_private.information_agent_auto_publication_source_blocks`) : pièce d'une réponse par e-mail (pas un dépôt
+ * du portail) lue EN ENTIER par l'IA, page source comprise ; fait lu par l'IA, citation retrouvée sur la page ; ni
+ * procès-verbal descriptif ni bail ; aucune consigne adressée à un modèle (pièce ou citation) ; aucun particulier
+ * nommé dans la citation (le détecteur ne lit que la citation, jamais tout le texte d'un cahier) ; aucune autre
+ * valeur pour ce champ dans la pièce. Une analyse illisible : `input_unreadable` ; absente : la pièce n'est pas lue.
+ */
+function attachmentReasons(
+  input: AutoPublicationInput,
+  value: number | string | null,
+): AutoPublicationReason[] {
+  const { attachment, candidate } = input;
+  if (attachment === null || attachment === undefined) return ["input_unreadable"];
+  if (!attachment.found) return ["attachment_unreadable"];
+  const reasons: AutoPublicationReason[] = [];
+  const reading = record(attachment.reading);
+  const modelPages = Array.isArray(reading?.model_pages) ? reading.model_pages : [];
+  if (
+    attachment.status !== "completed" ||
+    reading?.complete !== true ||
+    typeof candidate.sourcePage !== "number" ||
+    !modelPages.includes(candidate.sourcePage)
+  ) {
+    reasons.push("attachment_unreadable");
+  }
+  if (attachment.portalUpload) reasons.push("not_email_reply");
+  const citation = typeof candidate.evidenceExcerpt === "string" ? candidate.evidenceExcerpt : "";
+  if (!(candidate.extractionMethod ?? "").startsWith("semantic") || !citation.trim()) {
+    reasons.push("semantic_not_confirmed");
+  }
+  if (
+    attachment.documentKind !== null &&
+    UNPUBLISHABLE_ATTACHMENT_KINDS.has(attachment.documentKind)
+  ) {
+    reasons.push("attachment_kind_excluded");
+  }
+  if (reading?.prompt_injection_seen !== false || detectPossiblePromptInjection(citation)) {
+    reasons.push("possible_manipulation");
+  }
+  if (namesPrivatePerson(citation)) reasons.push("private_person_named");
+  const field = candidate.factKey;
+  if (
+    value !== null &&
+    isAutoPublicationEligibleField(field) &&
+    (!Array.isArray(attachment.extractedFacts) ||
+      attachment.extractedFacts.some((fact) => {
+        const item = record(fact);
+        return item?.fact_key === field && judgedValue(field, item.proposed_value) !== value;
+      }))
+  ) {
+    reasons.push("other_value_in_reply");
+  }
+  return reasons;
 }
 
 /** Verdict lu : absent (null), illisible (lecture en échec), invalide (forme refusée par zod) ou validé. */

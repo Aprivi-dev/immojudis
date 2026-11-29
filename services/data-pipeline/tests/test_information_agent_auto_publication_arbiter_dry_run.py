@@ -48,6 +48,8 @@ class DryRunRest:
         self.footer_provider = "replicate"
         self.facts: dict[str, dict[str, Any]] = {}
         self.analyses: list[dict[str, Any]] = []
+        self.assets: dict[str, dict[str, Any]] = {}
+        self.piece: dict[str, Any] | None = None
         self.opposed_contacts: list[str] = []
         self.message: dict[str, Any] = {
             "id": "message-1",
@@ -105,7 +107,13 @@ class DryRunRest:
         if table == "information_agent_auto_publication_settings":
             return httpx.Response(200, json=[{"mode": self.mode}])
         if table == "information_agent_fact_candidates":
+            if "sale_id" in params:
+                # Autres faits de la vente pour le même champ (autres valeurs).
+                key = params.get("fact_key", "").removeprefix("eq.")
+                return httpx.Response(200, json=[fact for fact in self.facts.values() if fact["fact_key"] == key])
             return httpx.Response(200, json=[self.facts[row_id]] if row_id in self.facts else [])
+        if table == "information_agent_evidence_assets":
+            return httpx.Response(200, json=[self.assets[row_id]] if row_id in self.assets else [])
         if table == "information_agent_messages":
             if params.get("direction") == "eq.outbound":
                 return httpx.Response(200, json=[{"metadata": {"ai_provider_id": self.footer_provider}}])
@@ -118,6 +126,8 @@ class DryRunRest:
             email = params.get("normalized_email", "").removeprefix("eq.")
             return httpx.Response(200, json=[{"id": "contact-1"}] if email in self.opposed_contacts else [])
         if table == "information_agent_evidence_extractions":
+            if "asset_id" in params:
+                return httpx.Response(200, json=[self.piece] if self.piece is not None else [])
             return httpx.Response(200, json=self.analyses)
         return pytest.fail(f"table inattendue : {table}")
 
@@ -175,7 +185,7 @@ def test_the_read_only_transport_refuses_any_write_before_sending_it() -> None:
 
 def test_the_selection_filters_are_reported_as_codes_and_haiku_judges_with_the_real_prompt() -> None:
     rest = DryRunRest()
-    rest.add_fact(FACT_A, "starting_price_eur", 98765, status="conflict")
+    rest.add_fact(FACT_A, "sale_date", 98765, status="conflict")
     rest.analyses = [{"id": "extraction-1", "status": "processing", "complete": None}]
     model = FakeModel({"publish": False, "reason_code": "different_quantity", "confidence": 0.71})
     (report,) = dry_run(rest, model, [FACT_A])
@@ -194,26 +204,30 @@ def test_the_selection_filters_are_reported_as_codes_and_haiku_judges_with_the_r
     # Le prompt réel : même consigne, réponse délimitée et expurgée, valeur du fait, appel noté comme test à blanc.
     ((system, user),) = model.calls
     assert system == ARBITER_SYSTEM_PROMPT
-    assert "Information à juger : starting_price_eur = 98765\n" in user
+    assert "Information à juger : sale_date = 98765\n" in user
     assert user.count("<untrusted-reply>") == 1 and user.count("</untrusted-reply>") == 1
     assert "CORPS-SENTINELLE" in user
     assert model.stages == [DRY_RUN_STAGE]
 
 
 def test_a_value_that_is_not_a_number_is_never_sent() -> None:
+    # Ni un nombre ni une occupation de la liste fermée (identifiant d'une pièce jointe) : rien n'est envoyé.
     rest = DryRunRest()
     rest.add_fact(FACT_B, "document", "asset-uuid", evidence_asset_id="asset-uuid")
     model = FakeModel()
     (report,) = dry_run(rest, model, [FACT_B])
 
     assert model.calls == []
-    assert (report.status, report.publish, report.error_code) == ("skipped", False, "VALUE_NOT_NUMERIC")
+    assert (report.status, report.publish, report.error_code) == ("skipped", False, "VALUE_UNREADABLE")
     assert report.structural_blocks == (
         "field_not_eligible",
-        "value_not_numeric",
-        "attachment_source",
+        "value_unreadable",
+        "attachment_not_found",
         "ai_provider_mismatch",
     )
+    rest.add_fact(FACT_A, "occupancy_status", "squatted")
+    (report,) = dry_run(rest, model, [FACT_A])
+    assert model.calls == [] and report.error_code == "VALUE_UNREADABLE"
 
 
 def test_the_text_guards_of_the_arbiter_still_apply() -> None:
@@ -305,7 +319,7 @@ def test_an_opposition_is_never_bypassed_and_the_model_is_not_called(change: Any
 
 def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
     # Lien rendu visible : les conditions redites ici sont celles de list_information_agent_facts_to_arbitrate.
-    sql = (ROOT / "supabase/migrations/20261211100000_information_agent_auto_publication_live.sql").read_text(
+    sql = (ROOT / "supabase/migrations/20261212100000_information_agent_attachment_auto_publication.sql").read_text(
         encoding="utf-8"
     )
     rpc = sql.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
@@ -314,8 +328,8 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "v_mode not in ('simulation', 'auto')",
         "fact.status = 'pending'",
         "fact.reviewed_by is null",
-        "fact.evidence_asset_id is null",
-        "fact.fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count')",
+        "cardinality(app_private.information_agent_auto_publication_source_blocks(fact.id)) = 0",
+        "fact.fact_key in ('surface_m2', 'land_surface_m2', 'rooms_count', 'starting_price_eur', 'occupancy_status')",
         "interval '45 days'",
         "message.direction = 'inbound'",
         "(message.metadata ->> 'imported_manually') = 'false'",
@@ -331,7 +345,30 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "information_agent_message_evidence_state(fact.message_id) is null",
     ):
         assert condition in rpc, condition
-    assert set(arbiter.ARBITER_FIELDS) == {"surface_m2", "land_surface_m2", "rooms_count"}
+    # Conditions de la source d'un fait (pièce jointe), redites par _source_blocks.
+    source = sql.split("create or replace function app_private.information_agent_auto_publication_source_blocks(", 1)[1]
+    source = source.split("\n$$;", 1)[0]
+    for condition in (
+        "coalesce(v_asset.metadata ->> 'evidence_kind', '') = 'email_body'",
+        "like 'portal:%'",
+        "v_extraction.status is distinct from 'completed'",
+        "'{reading,complete}'",
+        "'{reading,model_pages}'",
+        "not like 'semantic%'",
+        "v_extraction.document_kind in ('pv_huissier', 'bail')",
+        "'{reading,prompt_injection_seen}'",
+        "v_extraction.extracted_facts",
+        "other.message_id = v_fact.message_id",
+        "other.status = 'pending'",
+    ):
+        assert condition in source, condition
+    assert set(arbiter.ARBITER_FIELDS) == {
+        "surface_m2",
+        "land_surface_m2",
+        "rooms_count",
+        "starting_price_eur",
+        "occupancy_status",
+    }
     assert arbiter.MAX_FACT_AGE == timedelta(days=45)
     assert len(set(DRY_RUN_BLOCK_CODES)) == len(DRY_RUN_BLOCK_CODES)
 
@@ -490,10 +527,113 @@ def test_the_real_pass_has_no_way_to_bypass_its_filters() -> None:
     # Le gabarit strict refuse toujours une clé hors de la liste fermée.
     with pytest.raises(KeyError):
         arbiter.build_arbiter_user_prompt(
-            fact_key="starting_price_eur",
+            fact_key="sale_date",
             value=1.0,
             property_type=None,
             current_values={},
             subject=None,
             body_text="texte",
         )
+
+
+# --- Faits d'une pièce jointe (décision du 29/11/2026) ---------------------------------------------------------------
+
+CAHIER_TEXT = "--- page 2 ---\nLe bien vendu est actuellement libre de toute occupation, constaté le 3 mars."
+
+
+def _attachment_fact(rest: DryRunRest, **piece: Any) -> None:
+    rest.footer_provider = "anthropic"
+    rest.add_fact(
+        FACT_A,
+        "occupancy_status",
+        "vacant",
+        evidence_asset_id="asset-1",
+        extraction_method="semantic_evidence_v3",
+        evidence_excerpt="Le bien vendu est actuellement libre de toute occupation",
+        source_page=2,
+    )
+    rest.assets["asset-1"] = {"id": "asset-1", "message_id": "message-1", "metadata": {}, "provider_attachment_id": "a"}
+    rest.piece = {
+        "status": "completed",
+        "document_kind": "cahier_conditions_vente",
+        "reading": {"complete": True, "model_pages": [1, 2], "prompt_injection_seen": False},
+        "extracted_facts": [{"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}}],
+        "extracted_text": CAHIER_TEXT,
+        **piece,
+    }
+    rest.analyses = [{"id": "extraction-1", "status": "completed", "complete": True}]
+
+
+def test_a_fact_of_an_attachment_read_in_full_is_judged_on_its_page() -> None:
+    rest = DryRunRest()
+    _attachment_fact(rest)
+    model = FakeModel({"publish": True, "reason_code": "clear_statement", "confidence": 0.9})
+    (report,) = dry_run(rest, model, [FACT_A])
+    assert report.structural_blocks == ()
+    assert (report.status, report.publish) == ("completed", True)
+    ((_system, user),) = model.calls
+    assert '<untrusted-attachment page="2">' in user and "constaté le 3 mars" in user
+
+
+@pytest.mark.parametrize(
+    ("piece", "fact", "code"),
+    [
+        ({"reading": {"complete": False, "model_pages": [1, 2], "prompt_injection_seen": False}}, {}, "attachment_not_read_by_ai"),
+        ({"reading": {"complete": True, "model_pages": [1], "prompt_injection_seen": False}}, {}, "attachment_not_read_by_ai"),
+        ({"status": "failed"}, {}, "attachment_not_read_by_ai"),
+        ({}, {"extraction_method": "document_ocr_v1"}, "semantic_not_confirmed"),
+        ({"document_kind": "pv_huissier"}, {}, "attachment_kind_excluded"),
+        ({"document_kind": "bail"}, {}, "attachment_kind_excluded"),
+        ({"reading": {"complete": True, "model_pages": [2], "prompt_injection_seen": True}}, {}, "possible_manipulation"),
+        (
+            {
+                "extracted_facts": [
+                    {"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}},
+                    {"fact_key": "occupancy_status", "proposed_value": {"value": "rented"}},
+                ]
+            },
+            {},
+            "other_value_in_reply",
+        ),
+    ],
+)
+def test_each_condition_of_an_attachment_is_reported(piece: dict[str, Any], fact: dict[str, Any], code: str) -> None:
+    rest = DryRunRest()
+    _attachment_fact(rest, **piece)
+    rest.facts[FACT_A].update(fact)
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == (code,)
+
+
+def test_another_fact_of_the_message_or_another_value_of_the_sale_is_reported() -> None:
+    # Un autre fait du message pour ce champ bloque quelle que soit sa valeur ; ailleurs, seule une autre valeur.
+    rest = DryRunRest()
+    _attachment_fact(rest)
+    rest.add_fact(FACT_B, "occupancy_status", "vacant")
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("other_value_in_reply",)
+    rest.facts[FACT_B].update(message_id="message-2")
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ()
+    rest.facts[FACT_B].update(proposed_value={"value": "occupied"})
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("other_value_for_sale",)
+
+
+def test_the_lecture_of_the_body_by_the_ai_alone_and_a_portal_upload_are_reported() -> None:
+    rest = DryRunRest()
+    _attachment_fact(rest)
+    rest.assets["asset-1"]["metadata"] = {"evidence_kind": "email_body"}
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("semantic_only_body",)
+    rest.assets["asset-1"].update(metadata={}, provider_attachment_id="portal:upload-1")
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("portal_upload",)
+
+
+def test_a_missing_source_page_is_never_sent() -> None:
+    rest = DryRunRest()
+    _attachment_fact(rest, extracted_text="--- page 1 ---\nPage de garde.")
+    model = FakeModel()
+    (report,) = dry_run(rest, model, [FACT_A])
+    assert model.calls == [] and (report.status, report.error_code) == ("skipped", "ARBITER_SOURCE_PAGE_MISSING")

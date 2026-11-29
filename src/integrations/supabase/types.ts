@@ -6826,7 +6826,8 @@ export type Database = {
           recorded_at: string;
           sale_id: string;
           status: string;
-          value: number;
+          value: number | null;
+          value_text: string | null;
         };
         Insert: {
           case_id: string;
@@ -6843,7 +6844,8 @@ export type Database = {
           recorded_at?: string;
           sale_id: string;
           status: string;
-          value: number;
+          value?: number | null;
+          value_text?: string | null;
         };
         Update: {
           case_id?: string;
@@ -6860,7 +6862,8 @@ export type Database = {
           recorded_at?: string;
           sale_id?: string;
           status?: string;
-          value?: number;
+          value?: number | null;
+          value_text?: string | null;
         };
         Relationships: [
           {
@@ -16917,11 +16920,14 @@ export type Database = {
         Args: { p_limit: number; p_prompt_version: string };
         Returns: {
           case_id: string;
+          evidence_asset_id: string;
           fact_id: string;
           fact_key: string;
           message_id: string;
           sale_id: string;
+          source_page: number;
           value: number;
+          value_text: string;
         }[];
       };
       list_public_pepite_flood_exposed_ids: { Args: never; Returns: string[] };
@@ -17155,6 +17161,7 @@ export type Database = {
           p_reason_code: string;
           p_status: string;
           p_value: number;
+          p_value_text?: string;
         };
         Returns: boolean;
       };

@@ -17,9 +17,9 @@ set local statement_timeout = '60s';
 --       metadata.reading.model_pages ;
 --     * fait lu par l'IA, citation retrouvée sur la page (extraction_method « semantic… », extrait non vide), jamais
 --       un fait des seules règles ;
---     * aucune autre valeur pour ce champ dans la pièce (extracted_facts, règles et IA), la réponse (autres faits du
---       message, corps compris) ni la vente (autre fait en attente) ; fait en attente (ni conflit ni traité) ; case
---       vide sur la fiche ;
+--     * aucune autre valeur pour ce champ dans la pièce (extracted_facts, règles et IA), aucun autre fait pour ce
+--       champ dans la réponse (corps et pièces, quelle que soit sa valeur : règle prudente du moteur, gardée), aucune
+--       autre valeur en attente pour la vente ; fait en attente (ni conflit ni traité) ; case vide sur la fiche ;
 --     * pièce ni procès-verbal descriptif (pv_huissier) ni bail (motif attachment_kind_excluded) ; aucune consigne
 --       adressée à un modèle repérée dans la pièce (reading.prompt_injection_seen).
 --   Le détecteur de « particulier nommé » s'applique à la seule citation : il est dans le moteur TypeScript.
@@ -122,8 +122,8 @@ revoke all on function app_private.information_agent_auto_publication_distinct_r
 -- (dépôt du portail), attachment_unreadable (pièce pas lue en entier par l'IA, ou page source non lue par l'IA),
 -- semantic_not_confirmed (fait des seules règles, ou sans citation), attachment_kind_excluded (procès-verbal
 -- descriptif, bail), possible_manipulation (consigne adressée à un modèle repérée dans la pièce),
--- other_value_in_reply (autre valeur dans la pièce ou dans un autre fait du message), other_value_for_sale (autre
--- valeur dans un fait en attente d'un autre message de la vente).
+-- other_value_in_reply (autre valeur dans la pièce, ou autre fait du message pour ce champ), other_value_for_sale
+-- (autre valeur dans un fait en attente d'un autre message de la vente).
 create or replace function app_private.information_agent_auto_publication_source_blocks(p_fact_id uuid)
 returns text[]
 language plpgsql
@@ -195,7 +195,8 @@ begin
         if v_extraction.document_kind in ('pv_huissier', 'bail') then
           v_reasons := v_reasons || 'attachment_kind_excluded'::text;
         end if;
-        if coalesce(v_extraction.metadata #> '{reading,prompt_injection_seen}', 'false'::jsonb) <> 'false'::jsonb then
+        -- Le worker l'écrit à chaque lecture : absent, il ne prouve rien.
+        if (v_extraction.metadata #> '{reading,prompt_injection_seen}') is distinct from 'false'::jsonb then
           v_reasons := v_reasons || 'possible_manipulation'::text;
         end if;
         -- Aucune autre valeur pour ce champ dans la pièce (faits des règles et de l'IA gardés par l'analyse).
@@ -216,16 +217,15 @@ begin
     end if;
   end if;
 
-  -- Aucune autre valeur pour ce champ dans un autre fait du message (corps et pièces, tout statut), ni dans un fait
-  -- en attente d'un autre message de la vente.
-  if v_value is not null and exists (
+  -- Aucun autre fait du message pour ce champ (corps et pièces, tout statut), QUELLE QUE SOIT sa valeur : la réponse
+  -- dit deux fois le champ, relecture humaine (même règle que le moteur) ; ni d'autre valeur dans un fait en attente
+  -- d'un autre message de la vente.
+  if exists (
     select 1
     from public.information_agent_fact_candidates other
     where other.message_id = v_fact.message_id
       and other.fact_key = v_fact.fact_key
       and other.id <> v_fact.id
-      and app_private.information_agent_auto_publication_judged_value(other.fact_key, other.proposed_value)
-        is distinct from v_value
   ) then
     v_reasons := v_reasons || 'other_value_in_reply'::text;
   end if;
