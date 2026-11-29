@@ -489,7 +489,7 @@ select throws_ok(
   'a lease is never published'
 );
 
--- Sans date de réception (note consignée à la main), et sans expéditeur vérifié : « Pièce transmise » seul ----
+-- Sans date de réception (note consignée à la main), et sans expéditeur vérifié : pas de ligne non plus ------
 insert into public.information_agent_messages (
   id, mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, body_text, metadata
 ) values (
