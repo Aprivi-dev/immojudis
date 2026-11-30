@@ -624,17 +624,20 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   `model_pages`.
 - **Lignes anciennes** : une lecture sans indicateurs d’annexe (dont ceux ajoutés au lot), ou dont une page de texte n’a
   pas ses signaux, n’est pas filtrée (l’IA lit tout) et reste refusée à la publication tant que la lecture des annexes
-  manque ; une lecture par l’IA déjà commencée garde ses pages attendues. **Remise en file retirée (30/11/2026)** : la
-  migration `20261212100400_requeue_evidence_for_page_filter.sql` (et son test pgTAP 928) a été retirée de main avant
-  toute application, parce que l’aperçu sur le vrai cahier de 169 pages a exclu les pages 3 à 169 comme procès-verbal
-  ou bail (faux positif probable du corps du cahier). `20261212100300` s’applique seule. La remise en file reviendra
-  **sous un nouveau numéro**, une fois la détection corrigée d’après les codes d’indicateurs de l’aperçu (ci-dessous).
-  Elle remettait en file, une seule fois, les pièces terminées d’un type publiable (cahier, conditions de vente), ou
-  classées diagnostic alors que leur nom de fichier ou le début de leur texte porte le titre d’un cahier (le worker les
-  reclasse à la relecture), dont la lecture par l’IA n’est pas complète ou dont la lecture des annexes manque, ni
-  rejetées ni d’un dossier opposé, fichier toujours dans le bucket, et pas déjà relues avec le filtre
-  (`reading.scope = "filtered_v1"` : jamais de relance en boucle). Le worker relit le PDF depuis le bucket privé et
-  calcule les signaux. À appliquer **après** la mise en ligne du worker et de la détection corrigée.
+  manque ; une lecture par l’IA déjà commencée garde ses pages attendues. **Remise en file** : la migration
+  `20261212100400` (test pgTAP 928), retirée de main avant toute application parce que l’aperçu sur le vrai cahier de
+  169 pages excluait les pages 3 à 169 comme procès-verbal (le « requérant » de la page 3), **revient sous
+  `20261212100500_requeue_cahiers_for_page_filter.sql`** (test pgTAP 930), même fonction et mêmes conditions, depuis
+  la détection corrigée (« requérant » et « assisté de » sont des formules faibles, indicateur de page
+  `pv_weak_formula`). Elle remet en file, une seule fois, les pièces terminées d’un type publiable (cahier, conditions
+  de vente), ou classées diagnostic alors que leur nom de fichier ou le début de leur texte porte le titre d’un cahier
+  (le worker les reclasse à la relecture), dont la lecture par l’IA n’est pas complète ou dont la lecture des annexes
+  manque, ni rejetées ni d’un dossier opposé, fichier toujours dans le bucket, et pas déjà relues avec le filtre
+  (`reading.scope = "filtered_v1"` : jamais de relance en boucle). Le worker relit le PDF depuis le bucket privé,
+  recalcule les indicateurs d’annexe (`pv_weak_formula` compris) et les signaux, puis filtre ; les faits déjà acceptés
+  ou publiés ne bougent pas. À appliquer **après** `20261212100300` et la mise en ligne du worker avec la détection
+  corrigée. Une pièce lue avec le filtre **avant** la détection corrigée porte déjà `filtered_v1` : elle n’est pas
+  remise en file par cette migration.
 - **Aperçu sans IA sur une vraie pièce** : lancement manuel de `information-agent-evidence.yml` avec l’entrée
   `filter_preview_asset_id` (UUID de la pièce) ; le job `filter-preview` remplace le lot, lit la pièce depuis le
   bucket privé, calcule signaux et filtre, et écrit dans le résumé du job des numéros de page et des codes seulement
