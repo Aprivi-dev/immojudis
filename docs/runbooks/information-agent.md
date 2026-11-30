@@ -503,10 +503,14 @@ fenêtres sont fusionnés (`deduplicate_facts`). Sur **chaque** fenêtre : déte
 délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
 (`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
 message est contrôlé au début de chaque passage. **Effort « xhigh »** pour tous les appels de Claude Haiku, de l’agent
-(lecture des réponses et des fenêtres, photos, arbitre) comme du reste du pipeline (lecture des pièces des ventes,
-faits) ; Claude Sonnet, second lecteur de `document_vision_pass`, reste en « medium » (décision du propriétaire du
-29/11/2026 ; `HAIKU_EFFORT`, `SONNET_EFFORT`, `effort_for` de `anthropic_reader.py`, réflexion adaptative,
-`output_config.effort`). Lecture générale des pièces : 32 000 jetons pour Haiku (`HAIKU_MAX_TOKENS`), 240 s par
+(lecture des réponses et des fenêtres, photos, arbitre) comme de la lecture des pièces des ventes (`document_reading`,
+`document_vision_pass`) ; Claude Sonnet, second lecteur de `document_vision_pass`, reste en « medium » (décision du
+propriétaire du 29/11/2026 ; `HAIKU_EFFORT`, `SONNET_EFFORT`, `effort_for` de `anthropic_reader.py`, réflexion
+adaptative, `output_config.effort`). Seule exception, la lecture des faits du catalogue
+(`extract_structured.enrich_sale_with_llm`) : Claude Haiku en **« high »** depuis la décision du propriétaire du
+30/11/2026 (`CATALOGUE_FACT_EFFORT`, `catalogue_fact_effort_for`, même plafond de 32 000 jetons) ; le client de
+l’agent n’est jamais celui de cette lecture et garde « xhigh » (test
+`test_each_reading_path_sends_its_own_effort`). Lecture générale des pièces : 32 000 jetons pour Haiku (`HAIKU_MAX_TOKENS`), 240 s par
 appel (`document_reading.READING_TIMEOUT_SECONDS`, `document_vision_pass.PRIMARY_TIMEOUT_SECONDS`). Passes allongées (décision du
 propriétaire du 29/11/2026) : lecture des pièces, 4 minutes pour commencer une vente et 4 de plus pour finir la
 dernière (9 minutes dans l’exécution autonome, environ 15 ventes) ; lecture par Claude des pièces, 12 minutes (13

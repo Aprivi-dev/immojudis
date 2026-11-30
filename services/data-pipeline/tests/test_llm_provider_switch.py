@@ -552,6 +552,73 @@ def test_every_call_of_the_information_agent_sends_xhigh_adaptive_thinking_and_3
         assert "temperature" not in request and "effort" not in request
 
 
+def test_each_reading_path_sends_its_own_effort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_ledger: None
+) -> None:
+    """Décision du propriétaire du 30/11/2026 : faits du catalogue en « high » ; agent d'information et lecture des PDF
+    en « xhigh » ; Sonnet en « medium ». Chaque chemin crée son client comme en production (``create_llm_client``)."""
+    from src.enrichment.anthropic_reader import SONNET, AnthropicDocumentReader
+    from src.enrichment.llm_client import create_llm_client
+    from src.information_agent_auto_publication_arbiter import configured_generate_json
+    from tests.test_anthropic_reader import PDF, SCHEMA
+
+    def efforts(messages: FakeMessages) -> list[tuple[str, int, dict[str, str]]]:
+        sent = [
+            (request["output_config"]["effort"], request["max_tokens"], request["thinking"])
+            for request in messages.created
+        ]
+        assert all("temperature" not in request and "effort" not in request for request in messages.created)
+        messages.created.clear()
+        return sent
+
+    messages = FakeMessages()
+    _claude_sdk(monkeypatch, messages)
+    monkeypatch.setenv("LLM_ENABLED", "true")
+    monkeypatch.setenv("LLM_FACT_MAX_CHUNKS", "0")
+
+    def load_contexts(sale: Any, **_: object) -> list[str]:
+        sale.raw_payload["llm_fact_context_coverage"] = {"total_chunks": 1, "selected_chunks": 1, "complete": True}
+        return ["Appartement de 52,3 m2 à Lyon."]
+
+    monkeypatch.setattr(extraction, "load_llm_fact_context_chunks_for_sale", load_contexts)
+    monkeypatch.setattr(extraction, "load_cached_result", lambda *_a, **_kw: None)
+    monkeypatch.setattr(extraction, "save_cached_result", lambda *_a, **_kw: None)
+
+    def catalogue_sale(name: str) -> Any:
+        return extraction.AuctionSale(source_name="test", source_url=f"https://example.test/{name}", raw_text="Maison.")
+
+    adaptive = {"type": "adaptive"}
+    # Faits du catalogue : client passé par main et queued_runner, ou créé par la passe elle-même.
+    extraction.enrich_sale_with_llm(catalogue_sale("a"), client=create_llm_client(), output_dir=tmp_path / "a")
+    extraction.enrich_sale_with_llm(catalogue_sale("b"), output_dir=tmp_path / "b")
+    assert efforts(messages) == [("high", 32_000, adaptive)] * 2
+
+    # Agent d'information, après la passe des faits du même processus : fenêtre d'une pièce, puis arbitre.
+    run_configured_semantic_analysis(
+        [{"page": 1, "text": "Surface habitable : 54 m2."}], {"information_agent_evidence_semantic_enabled": True}
+    )
+    messages.text = '{"publish": false, "reason_code": "unclear_or_ambiguous"}'
+    generate_json, _model = configured_generate_json()
+    assert generate_json is not None
+    generate_json("système", "réponse")
+    assert efforts(messages) == [("xhigh", 32_000, adaptive)] * 2
+
+    # Lecture générale des pièces (document_reading) : le client de texte, effort du modèle.
+    messages.text = '{"points": []}'
+    read, _model = document_reading._llm_generator()
+    assert read is not None
+    read("système", "pages")
+    assert efforts(messages) == [("xhigh", 32_000, adaptive)]
+
+    # document_vision_pass : Haiku en lecteur principal, Sonnet en second lecteur.
+    messages.text = "{}"
+    for model in (HAIKU, SONNET):
+        AnthropicDocumentReader(model=model, client=SimpleNamespace(messages=messages)).generate_json_with_pdf(
+            "système", "question", PDF, SCHEMA
+        )
+    assert efforts(messages) == [("xhigh", 32_000, adaptive), ("medium", 16_000, adaptive)]
+
+
 def test_a_window_cut_by_max_tokens_is_a_partial_reading_never_a_valid_one(
     monkeypatch: pytest.MonkeyPatch, no_ledger: None
 ) -> None:
