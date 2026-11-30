@@ -36,7 +36,8 @@ sans tendance), `claimable_due`, `excluded_due`, `backlog`.
 ### Report voulu par le budget IA
 
 Le budget IA du jour (`LLM_DAILY_BUDGET_EUR` côté collecte, 15 € par défaut dans `src/pipeline_usage.py` depuis le
-passage de Claude Haiku en effort « xhigh » le 29/11/2026 ; `daily_ai_budget_usd` côté contrôle du pilote) fait
+passage de Claude Haiku en effort « xhigh » le 29/11/2026, ramené à « high » pour la seule lecture des faits du
+catalogue le 30/11/2026, `CATALOGUE_FACT_EFFORT` ; `daily_ai_budget_usd` côté contrôle du pilote) fait
 reporter les tâches qui utilisent l'IA : le travailleur les remet en file avec l'erreur « Daily … budget
 exhausted », rend la tentative et fixe la prochaine à minuit UTC (`defer_budget_jobs`). Le plafond horaire d'appels
 (« Hourly LLM request budget exhausted », 60 appels sur les 60 dernières minutes, `reserve_llm_request`) et celui de

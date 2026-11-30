@@ -307,18 +307,21 @@ def test_missing_api_key_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_effort_and_the_output_ceiling_are_chosen_by_model() -> None:
-    # Haiku en « xhigh » partout (32 000 jetons) ; Sonnet, second lecteur de document_vision_pass, reste en « medium ».
+    # Haiku en « xhigh » (32 000 jetons), sauf la lecture des faits du catalogue en « high » (30/11/2026) ; Sonnet,
+    # second lecteur de document_vision_pass, reste en « medium » partout.
     from src.enrichment.anthropic_reader import (
         HAIKU,
         SONNET,
         AnthropicDocumentReader,
         AnthropicTextClient,
+        catalogue_fact_effort_for,
         effort_for,
         max_tokens_for,
     )
 
     assert (effort_for(HAIKU), max_tokens_for(HAIKU)) == ("xhigh", 32_000)
     assert (effort_for(SONNET), max_tokens_for(SONNET)) == ("medium", 16_000)
+    assert (catalogue_fact_effort_for(HAIKU), catalogue_fact_effort_for(SONNET)) == ("high", "medium")
     sonnet = FakeMessages()
     AnthropicDocumentReader(model=SONNET, client=SimpleNamespace(messages=sonnet)).generate_json_with_pdf(
         "système", "question", PDF, SCHEMA

@@ -92,8 +92,13 @@ MAX_PDF_BYTES = 32 * 1024 * 1024
 # « medium ». Choisi par ``effort_for`` ; jamais de ``temperature``, réflexion adaptative.
 HAIKU_EFFORT = "xhigh"
 SONNET_EFFORT = "medium"
-# Plafond de sortie, réflexion comprise : 32 000 jetons pour Haiku en « xhigh » (appel sans flux, accepté par le SDK
-# puisque le délai est toujours donné), 16 000 pour les autres modèles.
+# Seule exception (décision du propriétaire du 30/11/2026) : la lecture des faits du catalogue
+# (``extract_structured.enrich_sale_with_llm``) passe Claude Haiku en « high » : en « xhigh », environ 15 % des appels
+# notés « fact_extraction » s'arrêtaient sur ``max_tokens`` et ce débit était divisé par 2 ou 3. Choisi par
+# ``catalogue_fact_effort_for`` ; l'agent d'information et la lecture des pièces restent en « xhigh ».
+CATALOGUE_FACT_EFFORT = "high"
+# Plafond de sortie, réflexion comprise : 32 000 jetons pour Haiku, quel que soit son effort (appel sans flux,
+# accepté par le SDK puisque le délai est toujours donné), 16 000 pour les autres modèles.
 HAIKU_MAX_TOKENS = 32_000
 DEFAULT_MAX_TOKENS = 16_000
 DEFAULT_MAX_CALLS_PER_HOUR = 60
@@ -179,6 +184,11 @@ def _is_haiku(model: object) -> bool:
 def effort_for(model: object) -> str:
     """Effort d'un appel selon le modèle : ``HAIKU_EFFORT`` pour Claude Haiku, ``SONNET_EFFORT`` sinon."""
     return HAIKU_EFFORT if _is_haiku(model) else SONNET_EFFORT
+
+
+def catalogue_fact_effort_for(model: object) -> str:
+    """Effort de la lecture des faits du catalogue : ``CATALOGUE_FACT_EFFORT`` pour Haiku, ``SONNET_EFFORT`` sinon."""
+    return CATALOGUE_FACT_EFFORT if _is_haiku(model) else SONNET_EFFORT
 
 
 def max_tokens_for(model: object) -> int:
@@ -422,7 +432,8 @@ class AnthropicTextClient(_AnthropicCaller):
     (noms des personnes physiques), sans rien de plus : la même entrée que pour Replicate.
     """
 
-    # Vide : l'effort du modèle (``effort_for``).
+    # Vide : l'effort du modèle (``effort_for``). Seule la lecture des faits du catalogue le règle
+    # (``catalogue_fact_effort_for``) ; l'agent d'information et la lecture des pièces le laissent vide.
     effort: str = ""
 
     # Fournisseur noté dans la provenance des faits (``_cache.reader`` des extractions).
