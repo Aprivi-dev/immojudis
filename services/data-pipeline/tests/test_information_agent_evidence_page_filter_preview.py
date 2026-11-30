@@ -13,10 +13,23 @@ import pytest
 import src.information_agent_evidence_page_filter as page_filter
 from src import information_agent_evidence_page_filter_preview as preview
 from src.enrichment import llm_client
+from src.information_agent_evidence_annexes import (
+    PAGE_INDICATOR_KEYS,
+    occupancy_context_codes,
+    page_indicator_codes,
+    page_indicators,
+)
+from src.information_agent_evidence_progress import EvidenceAnalysis
 from tests.test_information_agent_evidence import FILLER, _long_pdf
 
 ASSET_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 LINE_RE = re.compile(r"^(?:## [a-z_]+|- [a-z_]+: (?:[a-z0-9_]+|\[(?:\d+(?:, \d+)*)?\]))$")
+# Une page du résumé des indicateurs : rôles (codes), cohérence (booléen), marqueurs (code, entier, booléen).
+_MARKER = r"[a-z0-9_]+(?::[a-z0-9_]+)? line=(?:\d+|null) head=(?:true|false)"
+INDICATOR_LINE_RE = re.compile(
+    r"^(?:## page_filter_indicators|- reread: not_pdf|- page_\d+: roles=[a-z_]+(?:,[a-z_]+)*"
+    rf" (?:reread=missing|consistent=(?:true|false) markers=(?:none|{_MARKER}(?:; {_MARKER})*)))$"
+)
 
 
 def _cahier() -> bytes:
@@ -61,11 +74,14 @@ def test_the_preview_reads_only_and_writes_only_numbers_and_codes(monkeypatch) -
         )
 
     assert [method for method, _path in requests] == ["GET", "GET"]
-    assert all(LINE_RE.match(line) for line in lines), lines
+    split = lines.index("## page_filter_indicators")
+    summary, indicators = lines[:split], lines[split:]
+    assert all(LINE_RE.match(line) for line in summary), summary
+    assert all(INDICATOR_LINE_RE.match(line) for line in indicators), indicators
     output = "\n".join(lines)
     for private in ("Durand", "Martin", "Exempleville", "cahier-durand", "appartement", "64"):
         assert private not in output
-    values = dict(line[2:].split(": ", 1) for line in lines[1:])
+    values = dict(line[2:].split(": ", 1) for line in summary[1:])
     assert values["status"] == "completed" and values["scope"] == "filtered_v1"
     assert values["first_annex_page"] == "20" and values["annex_bound"] == "20"
     assert values["pv_or_lease_pages"] == "[21]"
@@ -74,6 +90,16 @@ def test_the_preview_reads_only_and_writes_only_numbers_and_codes(monkeypatch) -
     assert values["retained_pages"] == "[1, 2, 3]" and values["sample_pages"] == "[]"
     assert values["excluded_annex"] == "[" + ", ".join(str(page) for page in range(20, 31)) + "]"
     assert values["model_windows"] == "1"
+    # Indicateurs : pages 1 à 10, première page d'annexes, pages de procès-verbal ou de bail ; codes seulement.
+    pages = {line.split(":", 1)[0][2:]: line.split(": ", 1)[1] for line in indicators[1:]}
+    assert list(pages) == [f"page_{number}" for number in (*range(1, 11), 20, 21)]
+    assert pages["page_1"] == "roles=head_page consistent=true markers=none"
+    assert pages["page_4"] == "roles=head_page consistent=true markers=named_occupant line=1 head=true"
+    assert pages["page_20"] == "roles=first_annex_page consistent=true markers=annex_heading line=1 head=true"
+    assert pages["page_21"] == (
+        "roles=first_pv_or_lease_page,pv_or_lease_page consistent=true"
+        " markers=pv_title line=1 head=true; pv_body_formula:transporte line=2 head=true"
+    )
 
 
 def test_a_value_that_is_not_a_code_never_reaches_the_summary() -> None:
@@ -127,3 +153,188 @@ def test_a_failure_writes_only_the_type_of_the_error(monkeypatch, capsys, tmp_pa
     for private in ("durand", "secret-project", "storage", "case/message", ASSET_ID):
         assert private not in output.lower()
     assert not summary.exists()
+
+
+# Explication de l'aperçu (30/11/2026) : ce qui rend vrai chaque indicateur d'une page, en codes, rangs de ligne et
+# booléens ; jamais le texte. La détection (``page_indicators``) ne change pas.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "PROCÈS-VERBAL DE DESCRIPTION\nNous nous sommes transportés chez Monsieur Durand, où étant.",
+            [
+                ("pv_title", 1, True),
+                ("pv_body_formula:ou_etant", 2, True),
+                ("pv_body_formula:transporte", 2, True),
+            ],
+        ),
+        ("Contrat de bail\nLogement de 45 m².", [("lease_title", 1, True)]),
+        ("Annexe au cahier des charges – bail d'habitation\nLogement de 45 m².", [("title_after_colon", 1, True)]),
+        (
+            "Article 12\n\nConditions\nOccupation\nEntre les soussignés Madame Martin\net le bailleur\n"
+            "Loyer mensuel : 650 euros",
+            [
+                ("lease_body:entre_les_soussignes", 4, False),
+                ("lease_body:bailleur", 5, False),
+                ("lease_body:loyer_mensuel", 6, False),
+            ],
+        ),
+        # Une formule faible seule ne rend pas vrai le corps d'un bail : aucun code.
+        ("Conditions\nLoyer mensuel : 650 euros.", []),
+        (
+            "Désignation\nLe bien est actuellement loué à Monsieur Durand.",
+            [("named_occupant", 2, True)],
+        ),
+        (
+            "Dressé par Maître X, commissaire de justice.\nLes lieux sont occupés par la famille.",
+            [("occupancy_formula", 2, True), ("bailiff_mention", 1, True)],
+        ),
+        (
+            "SOMMAIRE\n1. Désignation ........ 4\nANNEXES ........ 19",
+            [("annex_heading", 3, True), ("table_of_contents", 1, True)],
+        ),
+        ("Fin du cahier.\nSuite.\nAutre.\nANNEXES\nPlan", [("annex_heading", 4, False)]),
+    ],
+)
+def test_each_marker_gives_its_code_and_the_rank_of_its_line(text: str, expected: list) -> None:
+    codes = [(hit["code"], hit["line"], hit["head"]) for hit in page_indicator_codes(text)]
+    assert codes == expected
+
+
+INDICATOR_CORPUS = (
+    "PROCÈS-VERBAL\nDE DESCRIPTION\ndes lieux situés à Paris.",
+    "P R O C È S - V E R B A L   D E   D E S C R I P T I O N\ndes lieux.",
+    "PR0CES-VERBAL DE DESCRIPTI0N\ndes lieux.",
+    "P.V. de description\ndes lieux situés à Paris.",
+    "Bail à usage d'habitation\nEntre les soussignés.",
+    "BAIL MIXTE\nEntre les soussignés.",
+    "Constat descriptif\ndes lieux.",
+    "Pièce n° 4 : Bail à usage d'habitation",
+    "Pièce n°3 du cahier des conditions de vente : procès-verbal de description\nDes lieux à Paris.",
+    "Je me suis transporté sur place, assisté de deux témoins.",
+    "Je me suis rendu ce jour à l'adresse indiquée.",
+    "Le requérant nous a remis les clés ; les lieux sont occupés par une famille.",
+    "Le preneur versera chaque mois son loyer.",
+    "Conditions particulières. Loyer mensuel : 650 euros. Dépôt de garantie : 650 euros.",
+    "Occupation : le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel de 650 euros.",
+    "Conformément au Procès-verbal de description annexé, le bien est occupé.",
+    "Le bien est loué à M. Durand suivant bail ; Madame Martin, occupante.",
+    "TABLE DES MATIÈRES\nDésignation\nOccupation\nANNEXES",
+    "Désignation p. 4\nANNEXES p. 19\nOccupation p. 6",
+    "ANNEXE 1          12\nPlan cadastral de la parcelle.",
+    "Nous, commissaire de justice, constatons que les lieux sont occupés par la partie saisie.",
+    "Clause d'occupation : le bien est loué suivant bail.",
+    "",
+)
+PV_OR_LEASE_CODES = ("pv_title", "lease_title", "title_after_colon", "pv_body_formula:", "lease_body:")
+
+
+@pytest.mark.parametrize("text", INDICATOR_CORPUS)
+def test_every_true_indicator_has_a_code_and_a_false_one_has_none(text: str) -> None:
+    indicators = page_indicators(text)
+    codes = [str(hit["code"]) for hit in page_indicator_codes(text)]
+    families = {key: [code for code in codes if code == key] for key in PAGE_INDICATOR_KEYS}
+    families["pv_or_lease"] = [code for code in codes if code.startswith(PV_OR_LEASE_CODES)]
+    assert {key: bool(found) for key, found in families.items()} == indicators, text
+    for hit in page_indicator_codes(text):
+        assert set(hit) == {"code", "line", "head"}
+        assert isinstance(hit["line"], int) and not isinstance(hit["line"], bool) and hit["line"] >= 1
+        assert hit["head"] is (hit["line"] <= 3)
+
+
+def test_the_context_of_the_occupancy_formula_is_given_by_codes() -> None:
+    formula = "Les lieux sont occupés par la famille."
+    pages = [
+        {"page": number, "chars": 10, **page_indicators(text)}
+        for number, text in (
+            (5, "Dressé par Maître X, commissaire de justice."),
+            (6, formula),
+            (8, "Désignation des biens."),
+            (9, formula),
+            (11, "PROCÈS-VERBAL DE DESCRIPTION"),
+            (12, formula),
+        )
+    ]
+    assert occupancy_context_codes(pages, 6) == ["occupancy_formula_with_bailiff:previous_page"]
+    assert occupancy_context_codes(pages, 9) == []
+    assert occupancy_context_codes(pages, 12) == ["occupancy_formula_with_report:previous_page"]
+    assert occupancy_context_codes(pages, 5) == []
+    # Une page sans ses indicateurs : aucun code.
+    assert occupancy_context_codes([*pages, {"page": 13, "chars": 10}], 6) == []
+
+
+def _cahier_with_a_suspect_page_3() -> bytes:
+    # Page 3 du corps du cahier : les faux positifs soupçonnés sur le vrai cahier de 169 pages, avec des noms.
+    return _long_pdf(
+        12,
+        texts={
+            1: "CAHIER DES CONDITIONS DE VENTE\nSaisie contre Monsieur Durand, à Exempleville.\n" + FILLER,
+            3: "DÉSIGNATION DES BIENS\n"
+            "Un appartement de 64 m2 à Exempleville.\n"
+            "Le commissaire de justice, Maître Lefebvre, a dressé son acte.\n"
+            "Les lieux sont occupés par Monsieur Durand.\n"
+            "Le preneur, Madame Martin, verse un loyer mensuel de 650 euros.\n",
+        },
+    )
+
+
+def test_the_indicators_of_a_page_that_opens_an_exclusion_are_codes_integers_and_booleans(monkeypatch) -> None:
+    content = _cahier_with_a_suspect_page_3()
+    asset = {
+        "id": ASSET_ID,
+        "storage_bucket": "information-agent-evidence",
+        "storage_path": "case/message/cahier-durand.pdf",
+        "original_filename": "cahier-durand.pdf",
+        "mime_type": "application/pdf",
+        "size_bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET", "l'aperçu n'écrit jamais"
+        if request.url.path.endswith("/rest/v1/information_agent_evidence_assets"):
+            return httpx.Response(200, json=[asset])
+        return httpx.Response(200, content=content)
+
+    monkeypatch.setattr(llm_client, "create_llm_client", lambda: pytest.fail("aucun appel à l'IA"))
+    monkeypatch.setattr(page_filter, "_today", lambda: date(2027, 1, 1))
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        lines = preview.run_preview(
+            ASSET_ID, client=client, base_url="https://local.example.test", key="fixture-key", ocr_enabled=False
+        )
+
+    split = lines.index("## page_filter_indicators")
+    values = dict(line[2:].split(": ", 1) for line in lines[1:split])
+    assert values["pv_or_lease_pages"] == "[3]" and values["retained_pages"] == "[1, 2]"
+    indicators = lines[split:]
+    assert all(INDICATOR_LINE_RE.match(line) for line in indicators), indicators
+    output = "\n".join(lines)
+    for private in ("Durand", "Martin", "Lefebvre", "Exempleville", "appartement", "64", "650", "cahier-durand"):
+        assert private not in output
+    assert indicators[3] == (
+        "- page_3: roles=head_page,first_pv_or_lease_page,pv_or_lease_page consistent=true markers="
+        "lease_body:preneur line=5 head=false; lease_body:loyer_mensuel line=5 head=false; "
+        "named_occupant line=4 head=false; occupancy_formula line=4 head=false; bailiff_mention line=3 head=true; "
+        "occupancy_formula_with_report line=4 head=false; occupancy_formula_with_bailiff line=4 head=false"
+    )
+    assert [line.split(":", 1)[0] for line in indicators[1:]] == [f"- page_{number}" for number in range(1, 11)]
+
+
+def test_the_indicator_summary_never_writes_a_value_that_is_not_a_code(monkeypatch) -> None:
+    content = _long_pdf(2, texts={1: "PROCÈS-VERBAL DE DESCRIPTION\nChez Monsieur Durand."})
+    analysis = preview.filter_model_pages(
+        preview.analyze_evidence_bytes(
+            content, filename="piece.pdf", declared_mime_type="application/pdf", ocr_enabled=False
+        ),
+        sample_seed=ASSET_ID,
+    )
+    assert isinstance(analysis, EvidenceAnalysis)
+    assert preview.indicator_lines(analysis, None) == ["## page_filter_indicators", "- reread: not_pdf"]
+    missing = preview.indicator_lines(analysis, {})[1]
+    assert missing == "- page_1: roles=head_page,first_pv_or_lease_page,pv_or_lease_page reread=missing"
+    # Un code qui ne serait pas un code (texte, nom) n'est jamais écrit.
+    monkeypatch.setattr(
+        preview, "page_indicator_codes", lambda _raw: [{"code": "Monsieur Durand", "line": "Durand", "head": "oui"}]
+    )
+    line = preview.indicator_lines(analysis, {1: "x", 2: "y"})[1]
+    assert "Durand" not in line and line.endswith("markers=invalid line=null head=false")

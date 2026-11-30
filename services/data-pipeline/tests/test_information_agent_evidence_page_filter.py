@@ -284,8 +284,9 @@ def test_a_retained_page_left_unread_by_the_model_leaves_the_reading_partial(mon
 
 
 def test_an_old_finished_row_without_page_signals_is_read_again_from_the_private_bucket(monkeypatch) -> None:
-    # Ligne remise en file par la migration 20261212100400 : lue avant le filtre (pages sans signaux, lecture par
-    # l'IA incomplète). Le worker relit le PDF depuis le bucket privé, calcule les signaux, puis filtre.
+    # Ligne remise en file (migration retirée, à revenir sous un nouveau numéro) : lue avant le filtre (pages sans
+    # signaux, lecture par l'IA incomplète). Le worker relit le PDF depuis le bucket privé, calcule les signaux, puis
+    # filtre.
     monkeypatch.setattr("src.information_agent_evidence_page_filter._today", lambda: AFTER_SAMPLE_END)
     model = _WindowClient()
     queue = _semantic_queue(monkeypatch, [_cahier()], model)
