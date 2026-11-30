@@ -33,6 +33,9 @@ class EvidenceFact:
     extraction_method: str = "document_ocr_v1"
     # Motifs de relecture posés par la lecture sémantique (`SEMANTIC_REVIEW_REASONS`).
     review_reasons: tuple[str, ...] = ()
+    # Lu par l'IA sur une page de l'échantillon de contrôle du filtre des pages : ce que le filtre aurait manqué
+    # (jamais publié : motif source_page_in_control_sample).
+    sample_page: bool = False
 
     def as_json(self) -> dict[str, object]:
         proposed_value: dict[str, object] = {"value": self.value}
@@ -49,6 +52,8 @@ class EvidenceFact:
         }
         if self.review_reasons:
             payload["review_reasons"] = list(self.review_reasons)
+        if self.sample_page:
+            payload["sample_page"] = True
         return payload
 
     @classmethod
@@ -86,6 +91,7 @@ class EvidenceFact:
             unit=unit,
             extraction_method=payload["extraction_method"],
             review_reasons=tuple(reasons),
+            sample_page=payload.get("sample_page") is True,
         )
 
 
@@ -255,9 +261,14 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
     facts: list[EvidenceFact] = []
     for match in re.finditer(pattern, text, re.IGNORECASE):
         # Garantie ou consignation (« caution … 10 % du montant de la mise à prix, avec un minimum de 3 000 euros ») :
-        # mêmes garde-fous que la lecture des annonces (``pdf_starting_price``), sur la phrase du montant.
+        # mêmes garde-fous que la lecture des annonces (``pdf_starting_price``) : début de la phrase, et proposition
+        # qui porte le montant (« mise à prix de 85 000 euros, l'enchérisseur remettant un chèque de banque » est la
+        # mise à prix).
         start, end = _sentence_bounds(text, match.start(), match.end())
-        if foreign_price_lead(text[start : match.start()]) or deposit_price_context(text[start:end]):
+        clause_start = max(start, text.rfind(",", start, match.start(1)) + 1)
+        clause_ends = [position for position in (text.find(",", match.end()), end) if 0 <= position <= end]
+        clause = text[clause_start : min(clause_ends)]
+        if foreign_price_lead(text[start : match.start()]) or deposit_price_context(clause):
             continue
         raw = re.sub(r"[ .\u202f]", "", match.group(1)).replace(",", ".")
         value = float(raw)

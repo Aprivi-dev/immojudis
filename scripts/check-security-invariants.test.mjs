@@ -1135,37 +1135,67 @@ $$;`;
     }
   });
 
-  it("garde la page exclue d'une pièce : refusée par le contrôle des annexes, lecture présente, aucun rôle de l'API", () => {
+  it("garde la page exclue d'une pièce : champs numériques, pages de PV, bail ou occupant, jamais l'occupation, deux appels", () => {
     const pages = migration("20261212100300_information_agent_other_value_admissible_pages.sql");
-    const start = pages.indexOf(
-      "create or replace function app_private.information_agent_auto_publication_excluded_page(",
-    );
-    const definition = pages.slice(start, pages.indexOf("\n$$;\n", start) + 5);
+    const definitionOf = (name) => {
+      const start = pages.indexOf(`create or replace function ${name}(`);
+      return pages.slice(start, pages.indexOf("\n$$;\n", start) + 5);
+    };
+    const excluded = definitionOf("app_private.information_agent_auto_publication_excluded_page");
+    const source = definitionOf("app_private.information_agent_auto_publication_source_blocks");
+    const message =
+      "information_agent_auto_publication_excluded_page must only exclude a numeric field read on a listed report";
     const cases = [
       [
-        "sans lecture des annexes exigée",
-        definition.replace("and p_reading ? 'first_annex_page'", ""),
+        "l'occupation exclue aussi",
+        excluded.replace("'starting_price_eur')", "'starting_price_eur', 'occupancy_status')"),
+        message,
       ],
       [
-        "une page exclue sans le contrôle des annexes",
-        definition.replace(
-          "and not app_private.information_agent_auto_publication_outside_annexes(p_reading, (p_page)::numeric::integer, '')",
-          "",
+        "toute page refusée par le contrôle des annexes",
+        excluded.replace(
+          "(p_reading -> 'pv_or_lease_pages') @> pg_catalog.jsonb_build_array(p_page)",
+          "not app_private.information_agent_auto_publication_outside_annexes(p_reading, 1, '')",
         ),
+        message,
+      ],
+      [
+        "sans lecture des annexes exigée",
+        excluded.replace("and p_reading ? 'first_annex_page'", ""),
+        message,
+      ],
+      [
+        "un appel sans le champ du fait",
+        source.replace(
+          "v_reading, item -> 'source_page', v_fact.fact_key",
+          "v_reading, item -> 'source_page', 'surface_m2'",
+        ),
+        message,
+      ],
+      [
+        "une autre fonction qui l'appelle",
+        `create or replace function app_private.other_929(p jsonb) returns boolean language sql as $$
+  select app_private.information_agent_auto_publication_excluded_page(p, '1', 'surface_m2');
+$$;`,
+        message,
       ],
       [
         "donnée au serveur",
-        "grant execute on function app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb) to service_role;",
+        "grant execute on function app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb, text) to service_role;",
+        message,
+      ],
+      [
+        "une page de l'échantillon de contrôle publiée",
+        source.replace("'source_page_in_control_sample'::text", "'other'::text"),
+        "must refuse a source page of the control sample of the page filter",
       ],
     ];
-    for (const [label, sql] of cases) {
+    for (const [label, sql, expected] of cases) {
       expect(sql.length, label).toBeGreaterThan(90);
       expect(pages.includes(sql), label).toBe(false);
       const result = runInvariants({ "99990101000000_excluded_page.sql": sql });
       expect(result.status, label).toBe(1);
-      expect(result.stderr, label).toContain(
-        "information_agent_auto_publication_excluded_page must only exclude a page refused by the annex check",
-      );
+      expect(result.stderr, label).toContain(expected);
     }
   });
 

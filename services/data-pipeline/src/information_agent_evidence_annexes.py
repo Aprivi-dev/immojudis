@@ -6,9 +6,10 @@ exigés pour la page source d'un fait :
 
   a. position : seules les pages AVANT le premier titre d'annexes du document (« ANNEXE », « ANNEXES », « PIÈCES
      ANNEXÉES », « Annexe n° … » en début de ligne) sont publiables (``reading.first_annex_page``, nul sans titre).
-     Une page de sommaire n'ouvre pas d'annexe (30/11/2026) : ni une entrée « titre … numéro de page », ni un titre
-     d'annexes d'une page intitulée « SOMMAIRE » ou « TABLE DES MATIÈRES », ni, sur une page faite de telles entrées,
-     un titre placé après elles ; un titre qui les précède reste un titre (intercalaire qui liste les annexes) ;
+     Une page de sommaire des pages 1 à 3 n'ouvre pas d'annexe (30/11/2026) : page intitulée « SOMMAIRE » ou « TABLE
+     DES MATIÈRES », ou faite d'entrées « titre … numéro de page » où le titre d'annexes est une entrée ou vient après
+     elles ; un titre qui les précède reste un titre (intercalaire). À partir de la page 4, un titre compte toujours ;
+     « ANNEXE 1 … 12 » n'est une entrée que sur une page de sommaire ;
   b. titre d'un procès-verbal ou d'un bail sur la page, reconnu par sa forme (début de ligne avec une majuscule, ou
      ligne en capitales), après correction des défauts d'OCR (lettres espacées, 0 pour O) ; le texte courant qui cite
      « le procès-verbal de description annexé » n'en est pas un ;
@@ -33,7 +34,16 @@ from collections.abc import Mapping, Sequence
 from src.normalize import clean_text
 from src.text_folding import strip_accents
 
-PAGE_INDICATOR_KEYS = ("annex_heading", "pv_or_lease", "named_occupant", "occupancy_formula", "bailiff_mention")
+PAGE_INDICATOR_KEYS = (
+    "annex_heading",
+    "table_of_contents",
+    "pv_or_lease",
+    "named_occupant",
+    "occupancy_formula",
+    "bailiff_mention",
+)
+# Pages où un sommaire peut neutraliser un titre d'annexes (avant la page 4) : plus loin, un titre compte toujours.
+TABLE_OF_CONTENTS_PAGES = 3
 
 # Titre d'annexes en début de ligne, lettres espacées recollées (« A N N E X E S ») : capitales, ou « Annexe » suivi
 # d'un numéro (« n° 3 », « 3 », « I », « II »…) ou de deux-points.
@@ -131,17 +141,21 @@ def _candidate_lines(lines: Sequence[str]) -> list[str]:
     return [*stripped, *pairs]
 
 
-def _annex_heading(lines: Sequence[str]) -> bool:
-    """Un titre d'annexes sur la page, hors d'un sommaire (voir a.)."""
+def _annex_heading(lines: Sequence[str]) -> tuple[bool, bool]:
+    """Un titre d'annexes sur la page, et si la page est un sommaire qui le neutralise (voir a.) : intitulé
+    « SOMMAIRE » ou « TABLE DES MATIÈRES », ou page faite d'entrées « … numéro » où chaque titre d'annexes est une
+    entrée ou vient après elles. Un titre placé avant les entrées les introduit (intercalaire) : il compte. La
+    neutralisation ne vaut qu'en tête du document (``annex_reading``)."""
     fixed = [_ocr_fixed(line).strip() for line in lines if line.strip()]
     entries = [
         index for index, line in enumerate(fixed) if len(line) <= _TOC_ENTRY_CHARS and _TOC_ENTRY_RE.search(line)
     ]
-    headings = [index for index, line in enumerate(fixed) if _ANNEX_HEADING_RE.match(line) and index not in entries]
-    if not headings or any(_TOC_TITLE_RE.match(line) for line in fixed):
-        return False
-    # Page faite d'entrées « … numéro » : seul un titre placé avant elles (il les introduit) en est un.
-    return len(entries) < 2 or headings[0] < entries[0]
+    headings = [index for index, line in enumerate(fixed) if _ANNEX_HEADING_RE.match(line)]
+    toc_title = any(_TOC_TITLE_RE.match(line) for line in fixed)
+    neutralized = toc_title or (
+        len(entries) >= 2 and all(index in entries or index > entries[0] for index in headings)
+    )
+    return bool(headings), bool(headings) and neutralized
 
 
 def page_indicators(raw_text: object) -> dict[str, bool]:
@@ -149,8 +163,10 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
     text = raw_text if isinstance(raw_text, str) else ""
     lines = text.splitlines()
     words = normalized_line(text)
+    annex_heading, table_of_contents = _annex_heading(lines)
     return {
-        "annex_heading": _annex_heading(lines),
+        "annex_heading": annex_heading,
+        "table_of_contents": table_of_contents,
         "pv_or_lease": any(_is_title_line(line) for line in _candidate_lines(lines))
         or _PV_BODY_RE.search(words) is not None,
         "named_occupant": _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None,
@@ -180,43 +196,75 @@ def annex_reading(examined: Sequence[Mapping[str, object]]) -> dict[str, object]
         if page["pv_or_lease"] is True
         or (page["occupancy_formula"] is True and (report_context(number) or report_context(number - 1)))
     )
+    headings = [
+        number
+        for number in numbers["annex_heading"]
+        if not (by_number[number]["table_of_contents"] is True and number <= TABLE_OF_CONTENTS_PAGES)
+    ]
     return {
-        "first_annex_page": numbers["annex_heading"][0] if numbers["annex_heading"] else None,
+        "first_annex_page": headings[0] if headings else None,
         "pv_or_lease_pages": pv_or_lease,
         "named_occupant_pages": numbers["named_occupant"],
     }
 
 
-def _page_list(value: object) -> list[int] | None:
-    if not isinstance(value, list) or any(isinstance(page, bool) or not isinstance(page, int) for page in value):
+def page_number(value: object) -> int | None:
+    """Numéro de page lu dans une lecture JSON : un entier, « 2.0 » compris (le moteur TypeScript ne peut pas le
+    distinguer de « 2 » et la base le lit comme 2 : mêmes cas des trois côtés), jamais un booléen ni « 2.5 »."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return value
+    if isinstance(value, float) and not value.is_integer():
+        return None
+    return int(value)
+
+
+def _page_list(value: object) -> list[int] | None:
+    if not isinstance(value, list):
+        return None
+    pages = [page_number(page) for page in value]
+    return None if any(page is None for page in pages) else [page for page in pages if page is not None]
 
 
 def source_page_in_pv_or_lease(reading: object, source_page: object, quote: object) -> bool:
     """La valeur vient-elle d'une annexe procès-verbal ou bail, ou dans le doute ? Page source inconnue, lecture des
     annexes absente ou illisible : oui (refus par défaut)."""
-    if isinstance(source_page, bool) or not isinstance(source_page, int) or not isinstance(reading, Mapping):
+    page = page_number(source_page)
+    if page is None or not isinstance(reading, Mapping):
         return True
     first = reading.get("first_annex_page", False)
-    if first is not None and (isinstance(first, bool) or not isinstance(first, int) or first <= source_page):
-        return True
+    if first is not None:
+        first_page = page_number(first)
+        if first_page is None or first_page <= page:
+            return True
     annexes = _page_list(reading.get("pv_or_lease_pages"))
     named = _page_list(reading.get("named_occupant_pages"))
-    if annexes is None or named is None or any(page <= source_page for page in annexes) or source_page in named:
+    if annexes is None or named is None or any(item <= page for item in annexes) or page in named:
         return True
     text = quote if isinstance(quote, str) else ""
     return _LEASE_PARTY_RE.search(text) is not None or _NAMED_OCCUPANT_RE.search(text) is not None
 
 
-def page_excluded_from_piece(reading: object, page: object) -> bool:
-    """Page exclue de la pièce (30/11/2026) : à ou après le premier titre d'annexes, à ou après une page de
-    procès-verbal ou de bail, ou page d'un occupant nommé ; une valeur lue sur elle ne bloque pas une valeur de la
-    même pièce. Faux sans lecture des annexes ou sans page entière (la valeur bloque alors). Même règle que
+# Champs dont une autre valeur lue sur une page de procès-verbal, de bail ou d'occupant nommé ne bloque pas une valeur
+# de la même pièce ; jamais l'occupation (revue de sécurité du 30/11/2026 : toute valeur d'occupation de la pièce
+# bloque, quelle que soit sa page).
+OTHER_VALUE_PAGE_FIELDS = ("surface_m2", "land_surface_m2", "rooms_count", "starting_price_eur")
+
+
+def page_excluded_from_piece(reading: object, page: object, fact_key: object) -> bool:
+    """Une autre valeur de ce champ lue sur cette page de la pièce ne contredit pas une valeur de la même pièce
+    (« autre valeur dans la pièce », « autre fait du message ») : champ numérique (``OTHER_VALUE_PAGE_FIELDS``, jamais
+    l'occupation), lecture des annexes présente et lisible, et page d'un procès-verbal ou d'un bail
+    (``pv_or_lease_pages``) ou d'un occupant nommé (``named_occupant_pages``). Une autre page d'annexe (attestation
+    Carrez des diagnostics) compte toujours. Même règle que
     ``app_private.information_agent_auto_publication_excluded_page`` (base) et ``pageExcludedFromPiece`` (moteur
     TypeScript), mêmes cas de test."""
+    number = page_number(page)
+    if fact_key not in OTHER_VALUE_PAGE_FIELDS or number is None or not 1 <= number <= 1000:
+        return False
     if not isinstance(reading, Mapping) or "first_annex_page" not in reading:
         return False
-    if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= 1000:
+    annexes = _page_list(reading.get("pv_or_lease_pages"))
+    named = _page_list(reading.get("named_occupant_pages"))
+    if annexes is None or named is None:
         return False
-    return source_page_in_pv_or_lease(reading, page, "")
+    return number in annexes or number in named

@@ -102,14 +102,20 @@ def main(argv: list[str]) -> int:
     if not base_url or not key:
         print("SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont requis.", file=sys.stderr)
         return 2
-    with httpx.Client(timeout=httpx.Timeout(120.0, connect=30.0), trust_env=False) as client:
-        lines = run_preview(
-            argv[0],
-            client=client,
-            base_url=base_url,
-            key=key,
-            ocr_enabled=bool(settings.get("information_agent_evidence_ocr_enabled", True)),
-        )
+    try:
+        with httpx.Client(timeout=httpx.Timeout(120.0, connect=30.0), trust_env=False) as client:
+            lines = run_preview(
+                argv[0],
+                client=client,
+                base_url=base_url,
+                key=key,
+                ocr_enabled=bool(settings.get("information_agent_evidence_ocr_enabled", True)),
+            )
+    except Exception as exc:
+        # Le message d'une erreur peut porter une URL, le chemin du fichier dans le bucket ou son nom : seul le type
+        # de l'erreur est écrit, ni trace ni message.
+        print(f"Aperçu en échec : {type(exc).__name__}", file=sys.stderr)
+        return 1
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as summary:

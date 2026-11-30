@@ -5,7 +5,7 @@
 -- second passage ne remet plus rien en file.
 begin;
 
-select plan(10);
+select plan(12);
 
 insert into auth.users (id) values ('92800000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -70,6 +70,8 @@ from (
 --   5 cahier d'un dossier opposé                       6 cahier rejeté par un administrateur
 --   7 cahier dont le fichier a disparu                 8 pièce sans type ni lecture enregistrée
 --   9 cahier classé diagnostic (remis en file)        10 vrai diagnostic lu en partie
+--  11 cahier déjà relu avec le filtre, resté incomplet
+--  12 cahier lu en entier par l'IA, sans lecture des annexes (remis en file)
 insert into public.information_agent_evidence_assets (
   id, case_id, message_id, sale_id, storage_path, original_filename, mime_type, size_bytes, sha256, review_status
 )
@@ -91,7 +93,9 @@ from (
     ('92800000-6000-4000-8000-000000000007', '92800000-3000-4000-8000-000000000001', 'cahier-efface.pdf', '1', 'pending'),
     ('92800000-6000-4000-8000-000000000008', '92800000-3000-4000-8000-000000000001', 'ancienne.pdf', '2', 'pending'),
     ('92800000-6000-4000-8000-000000000009', '92800000-3000-4000-8000-000000000001', 'piece-1.pdf', '3', 'pending'),
-    ('92800000-6000-4000-8000-000000000010', '92800000-3000-4000-8000-000000000001', 'dpe.pdf', '4', 'pending')
+    ('92800000-6000-4000-8000-000000000010', '92800000-3000-4000-8000-000000000001', 'dpe.pdf', '4', 'pending'),
+    ('92800000-6000-4000-8000-000000000011', '92800000-3000-4000-8000-000000000001', 'relu.pdf', '5', 'pending'),
+    ('92800000-6000-4000-8000-000000000012', '92800000-3000-4000-8000-000000000001', 'sans-annexes.pdf', '6', 'pending')
 ) as fixture(asset_id, case_id, name, digit, review_status);
 
 -- Fichiers présents dans le bucket privé, sauf celui de la pièce 7.
@@ -106,7 +110,8 @@ update public.information_agent_evidence_extractions extraction
   from (
     values
       ('92800000-6000-4000-8000-000000000001', 'cahier_conditions_vente', '{"reading": {"complete": false}}'),
-      ('92800000-6000-4000-8000-000000000002', 'cahier_conditions_vente', '{"reading": {"complete": true}}'),
+      ('92800000-6000-4000-8000-000000000002', 'cahier_conditions_vente',
+       '{"reading": {"complete": true, "first_annex_page": null}}'),
       ('92800000-6000-4000-8000-000000000003', 'pv_huissier', '{"reading": {"complete": false}}'),
       ('92800000-6000-4000-8000-000000000004', 'bail', '{"reading": {"complete": false}}'),
       ('92800000-6000-4000-8000-000000000005', 'cahier_conditions_vente', '{"reading": {"complete": false}}'),
@@ -114,7 +119,10 @@ update public.information_agent_evidence_extractions extraction
       ('92800000-6000-4000-8000-000000000007', 'cahier_conditions_vente', '{"reading": {"complete": false}}'),
       ('92800000-6000-4000-8000-000000000008', null, '{}'),
       ('92800000-6000-4000-8000-000000000009', 'diagnostics_techniques', '{"reading": {"complete": false}}'),
-      ('92800000-6000-4000-8000-000000000010', 'diagnostics_techniques', '{"reading": {"complete": false}}')
+      ('92800000-6000-4000-8000-000000000010', 'diagnostics_techniques', '{"reading": {"complete": false}}'),
+      ('92800000-6000-4000-8000-000000000011', 'cahier_conditions_vente',
+       '{"reading": {"complete": false, "scope": "filtered_v1", "first_annex_page": null}}'),
+      ('92800000-6000-4000-8000-000000000012', 'cahier_conditions_vente', '{"reading": {"complete": true}}')
   ) as fixture(asset_id, kind, metadata)
  where extraction.asset_id = fixture.asset_id::uuid;
 update public.information_agent_evidence_extractions
@@ -159,8 +167,17 @@ select ok(
 
 select is(
   app_private.requeue_evidence_extractions_for_page_filter(),
-  2,
-  'the partial cahier and the cahier filed as a diagnostic are put back in the queue'
+  3,
+  'the partial cahier, the cahier filed as a diagnostic and the cahier without annex reading are put back in the queue'
+);
+
+select ok(
+  (
+    select status = 'queued' and attempts = 0
+      from public.information_agent_evidence_extractions
+     where asset_id = '92800000-6000-4000-8000-000000000012'
+  ),
+  'a cahier read in full but without the annex reading is read again'
 );
 
 select ok(
@@ -193,7 +210,7 @@ select ok(
       join pgtap_928_before before using (asset_id)
      where extraction.asset_id = '92800000-6000-4000-8000-000000000002'
   ),
-  'a piece read in full by the model is untouched'
+  'a piece read in full by the model, with its annex reading, is untouched'
 );
 
 select ok(
@@ -240,6 +257,17 @@ select ok(
      )
   ),
   'a piece without a kind (a message body) and a real diagnostic are untouched'
+);
+
+select ok(
+  (
+    select (extraction.status, extraction.attempts, extraction.completed_at, extraction.metadata)
+           is not distinct from (before.status, before.attempts, before.completed_at, before.metadata)
+      from public.information_agent_evidence_extractions extraction
+      join pgtap_928_before before using (asset_id)
+     where extraction.asset_id = '92800000-6000-4000-8000-000000000011'
+  ),
+  'a piece already read again with the page filter and still incomplete is never put back in the queue'
 );
 
 select ok(

@@ -54,8 +54,8 @@ from src.enrichment.extraction_grounding import (
     rooms_count_is_supported,
 )
 from src.french_dates import MONTH_NUMBERS
-from src.information_agent_citation import CONTENANCE_RE, contenance_m2
 from src.lot_scope import is_lot_scoped
+from src.normalize import CONTENANCE_RE, contenance_m2
 from src.occupancy_statements import is_template_clause
 from src.text_folding import strip_accents
 

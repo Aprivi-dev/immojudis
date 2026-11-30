@@ -145,8 +145,10 @@ const APPROX_AFTER_RE = new RegExp(
 );
 const APPROX_ANYWHERE_RE = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${APPROX_WORDS})`, "iu");
 const SOURCE_INTRO_RE = u(/\b(?:selon|d['’]apr[èe]s|suivant)\b/giu);
+// « selon » devant une pièce qui fait foi n'est pas une valeur rapportée ; un bail non plus (« loué suivant bail »,
+// « selon bail » disent l'occupation : revue du 30/11/2026, même liste en Python).
 const DOCUMENTARY_SOURCE_RE = u(
-  /^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:titre|acte|certificat|attestation|mesurage|m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre)\b/iu,
+  /^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:titre|acte|certificat|attestation|mesurage|m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre|bail|contrat\s+de\s+(?:bail|location))\b/iu,
 );
 const DATED_OR_OLD_RE = u(
   /\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b/iu,

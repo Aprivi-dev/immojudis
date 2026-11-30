@@ -87,3 +87,43 @@ def test_a_value_that_is_not_a_code_never_reaches_the_summary() -> None:
 def test_the_preview_refuses_anything_but_one_asset_identifier(argv: list[str], capsys) -> None:
     assert preview.main(argv) == 2
     assert "Durand" not in capsys.readouterr().err
+
+
+def test_a_failure_writes_only_the_type_of_the_error(monkeypatch, capsys, tmp_path) -> None:
+    # Le fichier est introuvable : le message de l'erreur HTTP porte l'URL et le chemin (nom de la personne compris).
+    storage_path = "case/message/cahier-durand.pdf"
+    asset = {
+        "id": ASSET_ID,
+        "storage_bucket": "information-agent-evidence",
+        "storage_path": storage_path,
+        "original_filename": "cahier-durand.pdf",
+        "mime_type": "application/pdf",
+        "size_bytes": 10,
+        "sha256": "0" * 64,
+    }
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/rest/v1/information_agent_evidence_assets"):
+            return httpx.Response(200, json=[asset])
+        return httpx.Response(404, json={"message": f"Object not found: {storage_path}"})
+
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(
+        preview,
+        "load_settings",
+        lambda: {"supabase_url": "https://secret-project.example.test", "supabase_service_role_key": "key"},
+    )
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        preview.httpx, "Client", lambda **_kwargs: real_client(transport=httpx.MockTransport(respond))
+    )
+
+    assert preview.main([ASSET_ID]) == 1
+
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert output.strip() == "Aperçu en échec : HTTPStatusError"
+    for private in ("durand", "secret-project", "storage", "case/message", ASSET_ID):
+        assert private not in output.lower()
+    assert not summary.exists()

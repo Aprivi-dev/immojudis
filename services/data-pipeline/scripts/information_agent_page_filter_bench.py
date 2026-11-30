@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import html
 import json
+import random
 import re
 import sys
 from collections.abc import Callable, Mapping
@@ -53,13 +54,14 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from scripts.information_agent_evaluation import StubModelClient  # noqa: E402
+from src import information_agent_auto_publication_arbiter as arbiter  # noqa: E402
 from src import information_agent_evidence as evidence  # noqa: E402
 from src import information_agent_evidence_page_filter as page_filter  # noqa: E402
+from src.citation_grounding import grounded_span  # noqa: E402
 from src.config import llm_provider  # noqa: E402
 from src.enrichment import llm_client  # noqa: E402
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS  # noqa: E402
-from src.information_agent_citation import grounded_span  # noqa: E402
-from src.information_agent_evidence_annexes import page_excluded_from_piece, source_page_in_pv_or_lease  # noqa: E402
+from src.information_agent_semantic import validate_semantic_facts  # noqa: E402
 
 REPORT_FILE = PIPELINE_ROOT / "tests" / "fixtures" / "information_agent_page_filter" / "report.json"
 REPORT_FORMAT = "information_agent_page_filter_bench_v1"
@@ -90,6 +92,9 @@ class Truth:
     pages: tuple[int, ...]
     source_page: int
     fragment: str
+    # Nul : la valeur doit devenir publiable ; sinon le motif mesuré qui l'en empêche (contradiction voulue, limite du
+    # validateur de la lecture par l'IA, défaut connu).
+    expected: str | None = None
 
 
 @dataclass
@@ -101,6 +106,8 @@ class Document:
     absent: tuple[str, ...] = ()
     # Police à ligatures (« ﬁ », « ﬂ ») : le texte natif les garde, la citation de l'IA ne les a pas.
     ligatures: bool = False
+    # Formulation tirée pour chaque champ (rang dans sa liste de variantes).
+    variants: dict[str, int] = field(default_factory=dict)
 
 
 # --- Textes synthétiques ------------------------------------------------------------------------------------------
@@ -208,13 +215,6 @@ ROOMS = (
     "usagée. Chambre : moquette usagée, placard intégré, fenêtre sur rue. Salle d'eau : douche, lavabo, WC "
     "suspendu, ventilation mécanique. Dégagement : placard, tableau électrique ancien. "
 )
-PV_PAGES = [
-    "PROCÈS-VERBAL DE DESCRIPTION\nL'an deux mille vingt-six, à la requête de la société BANQUE EXEMPLE, nous, "
-    "commissaire de justice, nous sommes transportés au lieu désigné, où étant, nous avons procédé à la description "
-    "des biens. L'appartement d'une superficie de 70,10 m² se compose de 4 pièces principales. " + ROOMS * 2,
-    "Suite du procès-verbal. Les lieux sont actuellement occupés par un tiers qui déclare occuper les lieux sans "
-    "bail. " + ROOMS * 2,
-]
 LEASE_PAGES = [
     "CONTRAT DE BAIL D'HABITATION\nLe bailleur donne en location au preneur, qui accepte, le logement décrit "
     "ci-après, d'une surface habitable de 58 m², comprenant 2 pièces principales. Le bien est loué pour une durée de "
@@ -274,11 +274,12 @@ def _noisy(text: str) -> str:
     return re.sub(r"\b[A-Z]{5,}\b", spaced, plain)
 
 
-def _truth(document: Document, field_name: str, value: object, fragment: str, *pages: int) -> None:
+def _truth(
+    document: Document, field_name: str, value: object, fragment: str, *pages: int, expected: str | None = None
+) -> None:
     source = pages[-1]
-    document.truths.append(
-        Truth(field_name, value, tuple(pages), source, _noisy(fragment) if source in document.scanned else fragment)
-    )
+    fragment = _noisy(fragment) if source in document.scanned else fragment
+    document.truths.append(Truth(field_name, value, tuple(pages), source, fragment, expected))
 
 
 def _fill(document: Document, first: int, last: int, factory: Callable[[int], str]) -> None:
@@ -286,26 +287,86 @@ def _fill(document: Document, first: int, last: int, factory: Callable[[int], st
         document.pages[number] = factory(number)
 
 
-def _annexes(document: Document, first: int, last: int, *, scanned_every: int = 4) -> None:
-    """Annexes : titre, procès-verbal, bail, puis diagnostics, cadastre et état hypothécaire (une page sur
-    ``scanned_every`` scannée)."""
+def _pv_pages(occupancy: str) -> list[str]:
+    """Procès-verbal annexé : une autre surface et un autre nombre de pièces (page de procès-verbal, jamais une
+    contradiction), et l'occupation constatée (``occupancy`` : une contradiction si elle diffère du cahier)."""
+    return [
+        "PROCÈS-VERBAL DE DESCRIPTION\nL'an deux mille vingt-six, à la requête de la société BANQUE EXEMPLE, nous, "
+        "commissaire de justice, nous sommes transportés au lieu désigné, où étant, nous avons procédé à la "
+        "description des biens. L'appartement d'une superficie de 70,10 m² se compose de 4 pièces principales. "
+        + ROOMS * 2,
+        "Suite du procès-verbal. " + occupancy + " " + ROOMS * 2,
+    ]
+
+
+def _diagnostic(carrez: str) -> str:
+    """Dossier de diagnostic technique annexé : sa surface (« attestation Carrez ») compte comme une autre valeur."""
+    return DIAGNOSTIC.replace("68 m²", f"{carrez} m²")
+
+
+def _annexes(
+    document: Document, first: int, last: int, *, occupancy: str, lease: bool, carrez: str, scanned_every: int = 4
+) -> None:
+    """Annexes : titre, procès-verbal, bail (``lease``), puis diagnostics (surface ``carrez``), cadastre et état
+    hypothécaire (une page sur ``scanned_every`` scannée)."""
     document.pages[first] = ANNEX_HEADING
-    document.pages[first + 1], document.pages[first + 2] = PV_PAGES
-    document.pages[first + 3], document.pages[first + 4] = LEASE_PAGES
-    kinds = (DIAGNOSTIC, CADASTRE, HYPOTHEQUES)
-    _fill(document, first + 5, last, lambda number: kinds[number % 3].format(n=number))
-    document.scanned.update(range(first + 5, last + 1, scanned_every))
+    document.pages[first + 1], document.pages[first + 2] = _pv_pages(occupancy)
+    after = first + 3
+    if lease:
+        document.pages[first + 3], document.pages[first + 4] = LEASE_PAGES
+        after = first + 5
+    kinds = (_diagnostic(carrez), CADASTRE, HYPOTHEQUES)
+    _fill(document, after, last, lambda number: kinds[number % 3].format(n=number))
+    document.scanned.update(range(after, last + 1, scanned_every))
+
+
+# Formulations tirées au hasard (graine du cahier), dont certaines sans le mot attendu par le filtre ; ``None`` : le
+# validateur de la lecture par l'IA la retient, sinon le motif mesuré qui l'empêche d'être publiée.
+PRICE_VARIANTS = (
+    ("sur la mise à prix de {value} €", "Les biens seront adjugés sur la mise à prix de {value} € outre les charges.", None),
+    ("Mise à prix : {value} euros", "Mise à prix : {value} euros, frais en sus.", None),
+    ("prix de départ de {value} euros", "Les enchères s'ouvriront sur le prix de départ de {value} euros fixé par le "
+     "poursuivant.", None),
+)
+VACANT_VARIANTS = (
+    ("Le bien est actuellement libre de toute occupation", "Le bien est actuellement libre de toute occupation.", None),
+    ("Le logement est inoccupé à ce jour", "Le logement est inoccupé à ce jour.", None),
+    ("Les lieux sont libres de toute personne", "Les lieux sont libres de toute personne et de tout bien.",
+     "validator_limit"),
+    ("Le bien est vide de tout occupant", "Le bien est vide de tout occupant.", "validator_limit"),
+)
+RENTED_VARIANTS = (
+    ("Le bien est loué suivant bail d'habitation", "Le bien est loué suivant bail d'habitation consenti avant le "
+     "commandement, moyennant un loyer mensuel de 700 euros.", None),
+    ("Le bien est loué à usage d'habitation", "Le bien est loué à usage d'habitation, moyennant un loyer mensuel de "
+     "700 euros.", None),
+    ("Le bien fait l'objet d'un bail d'habitation en cours", "Le bien fait l'objet d'un bail d'habitation en cours, "
+     "moyennant un loyer mensuel de 700 euros.", "validator_limit"),
+)
+LAND_VARIANTS = (
+    ("Le terrain est cadastré section ZC numéro 45", "Le terrain est cadastré section ZC numéro 45 pour une "
+     "contenance de 00 ha 12 a 30 ca.", None),
+    ("La parcelle d'assiette présente une contenance de 1 230 m²", "La parcelle d'assiette présente une contenance "
+     "de 1 230 m².", None),
+)
+
+
+def _pick(document: Document, field_name: str, variants: tuple[tuple[str, str, str | None], ...], value: str):
+    choice = random.Random(f"bench:{document.name}:{field_name}").randrange(len(variants))
+    fragment, sentence, limit = variants[choice]
+    document.variants[field_name] = choice
+    return fragment.format(value=value), sentence.format(value=value), limit
 
 
 def cahier_30(*, sommaire: bool = False) -> Document:
-    """Appartement ; surface à cheval sur les pages 4 et 5 ; occupation sur une page scannée ; terrain absent."""
+    """Appartement en copropriété ; surface à cheval sur les pages 4 et 5 ; occupation sur une page scannée ;
+    procès-verbal qui constate aussi le bien libre, sans bail ; attestation Carrez des diagnostics identique ;
+    terrain absent."""
     document = Document("cahier_30_sommaire" if sommaire else "cahier_30", {})
+    price, price_sentence, price_limit = _pick(document, "starting_price_eur", PRICE_VARIANTS, "85 000")
+    vacant, vacant_sentence, vacant_limit = _pick(document, "occupancy_status", VACANT_VARIANTS, "")
     document.pages[1] = COVER
-    document.pages[2] = (
-        "MISE À PRIX\nLes biens et droits immobiliers ci-après désignés seront adjugés à l'audience du juge de "
-        "l'exécution sur la mise à prix de 85 000 € (quatre-vingt-cinq mille euros), outre les charges, clauses et "
-        "conditions du présent cahier.\n" + PROCEDURE
-    )
+    document.pages[2] = "MISE À PRIX\n" + price_sentence + "\n" + PROCEDURE
     document.pages[3] = SOMMAIRE if sommaire else PROCEDURE
     document.pages[4] = (
         "DÉSIGNATION DES BIENS ET DROITS IMMOBILIERS MIS EN VENTE\nSur la commune d'Exempleville, dans un ensemble "
@@ -318,81 +379,85 @@ def cahier_30(*, sommaire: bool = False) -> Document:
         "64,35 m² selon le certificat de mesurage établi au titre de la loi Carrez et annexé au présent cahier. Le "
         "lot comprend en outre une cave au sous-sol, sans surface déclarée. " + DEPENDANCES
     )
-    document.pages[6] = (
-        "OCCUPATION\nLe bien est actuellement libre de toute occupation. Les clés seront remises à l'acquéreur par le "
-        "séquestre après la vente."
-    )
+    document.pages[6] = "OCCUPATION\n" + vacant_sentence + " Les clés seront remises à l'acquéreur par le séquestre."
     document.scanned.add(6)
     _fill(document, 7, 14, lambda number: _clause_page(CLAUSES_PER_PAGE * (number - 7)))
-    _annexes(document, 15, 30)
-    _truth(document, "starting_price_eur", 85000, "mise à prix de 85 000 €", 2)
+    _annexes(
+        document, 15, 30, occupancy="Les lieux étaient libres de toute occupation lors de notre passage.",
+        lease=False, carrez="64,35",
+    )
+    _truth(document, "starting_price_eur", 85000, price, 2, expected=price_limit)
     _truth(document, "property_type", "apartment", "un appartement de type T3", 4)
     _truth(document, "rooms_count", 3, "L'appartement compte 3 pièces principales", 4)
     _truth(document, "surface_m2", 64.35, "64,35 m² selon le certificat de mesurage", 4, 5)
-    _truth(document, "occupancy_status", "vacant", "Le bien est actuellement libre de toute occupation", 6)
+    _truth(document, "occupancy_status", "vacant", vacant, 6, expected=vacant_limit)
     document.absent = ("land_surface_m2",)
     return document
 
 
 def cahier_80() -> Document:
-    """Maison avec terrain ; nombre de pièces absent ; bien loué."""
+    """Maison avec terrain ; pièces décrites sans leur nombre ; bien loué (bail annexé, procès-verbal qui le
+    constate) ; attestation Carrez des diagnostics DIFFÉRENTE de la surface du cahier : la surface est bloquée."""
     document = Document("cahier_80", {}, ligatures=True)
+    price, price_sentence, price_limit = _pick(document, "starting_price_eur", PRICE_VARIANTS, "120 000")
+    rented, rented_sentence, rented_limit = _pick(document, "occupancy_status", RENTED_VARIANTS, "")
+    land, land_sentence, land_limit = _pick(document, "land_surface_m2", LAND_VARIANTS, "")
     document.pages[1] = COVER
     document.pages[2] = PROCEDURE
-    document.pages[3] = (
-        "MISE À PRIX\nLes biens ci-après désignés seront adjugés sur la mise à prix de 120 000 euros (cent vingt "
-        "mille euros), frais en sus.\n" + PROCEDURE
-    )
+    document.pages[3] = "MISE À PRIX\n" + price_sentence + "\n" + PROCEDURE
     _fill(document, 4, 5, lambda number: _clause_page(CLAUSES_PER_PAGE * number))
     document.pages[6] = (
         "DÉSIGNATION DES BIENS\nSur la commune d'Exempleville : une maison d'habitation élevée d'un étage sur "
-        "sous-sol, avec jardin. La maison dispose d'une surface habitable de 112 m² selon le mesurage annexé. "
-        "Le terrain est cadastré section ZC numéro 45 pour une contenance de 00 ha 12 a 30 ca. " + DEPENDANCES
+        "sous-sol, avec jardin. La maison comprend un séjour, une cuisine et trois chambres. La maison dispose d'une "
+        "surface habitable de 112 m² selon le mesurage annexé. " + land_sentence + " " + DEPENDANCES
     )
     document.pages[7] = (
-        "SITUATION LOCATIVE\nLe bien est loué à usage d'habitation depuis une date antérieure au commandement, "
-        "moyennant un loyer mensuel de 700 euros. Le bail et ses avenants sont tenus à la disposition des "
+        "SITUATION LOCATIVE\n" + rented_sentence + " Le bail et ses avenants sont tenus à la disposition des "
         "enchérisseurs au cabinet de l'avocat poursuivant."
     )
     _fill(document, 8, 25, lambda number: _clause_page(CLAUSES_PER_PAGE * number))
-    _annexes(document, 26, 80)
-    _truth(document, "starting_price_eur", 120000, "sur la mise à prix de 120 000 euros", 3)
+    _annexes(document, 26, 80, occupancy="Les lieux sont loués à un locataire en place.", lease=True, carrez="68")
+    _truth(document, "starting_price_eur", 120000, price, 3, expected=price_limit)
     _truth(document, "property_type", "house", "une maison d'habitation élevée d'un étage", 6)
-    _truth(document, "surface_m2", 112, "une surface habitable de 112 m²", 6)
-    # Contenance écrite seulement en hectares, ares et centiares : 1 230 m².
-    _truth(document, "land_surface_m2", 1230, "Le terrain est cadastré section ZC numéro 45", 6)
-    _truth(document, "occupancy_status", "rented", "Le bien est loué à usage d'habitation", 7)
+    _truth(document, "surface_m2", 112, "une surface habitable de 112 m²", 6, expected="diagnostic_carrez_different")
+    _truth(document, "land_surface_m2", 1230, land, 6, expected=land_limit)
+    _truth(document, "occupancy_status", "rented", rented, 7, expected=rented_limit)
     document.absent = ("rooms_count",)
     return document
 
 
 def cahier_169() -> Document:
-    """Appartement ; désignation au milieu des clauses ; occupation sur une page scannée ; terrain absent."""
+    """Appartement (« le lot numéro 7 » sans le mot copropriété : défaut connu mesuré) ; désignation au milieu des
+    clauses ; page 16 « SITUATION DES LIEUX / Les lieux sont libres… » scannée (cas de la revue) ; bail et
+    procès-verbal annexés qui la contredisent : l'occupation est bloquée ; attestation Carrez identique ; terrain
+    absent."""
     document = Document("cahier_169", {}, ligatures=True)
+    price, price_sentence, price_limit = _pick(document, "starting_price_eur", PRICE_VARIANTS, "95 000")
     document.pages[1] = COVER
-    document.pages[2] = (
-        "MISE À PRIX\nL'adjudication aura lieu sur la mise à prix de 95 000 € (quatre-vingt-quinze mille euros), "
-        "outre les charges.\n" + PROCEDURE
-    )
+    document.pages[2] = "MISE À PRIX\n" + price_sentence + "\n" + PROCEDURE
     _fill(document, 3, 13, lambda number: _clause_page(CLAUSES_PER_PAGE * number))
     document.pages[14] = (
-        "DÉSIGNATION\nDans un immeuble collectif à Exempleville, un appartement de type F2, "
+        "DÉSIGNATION\nDans un immeuble collectif à Exempleville, le lot numéro 7 : un appartement de type F2, "
         "comprenant entrée, séjour, cuisine, une chambre, salle de bains. Il est composé de 2 pièces principales. "
         "La superficie privative de ce lot est de 47,80 m² au sens de la loi Carrez. " + DEPENDANCES
     )
     _fill(document, 15, 15, lambda number: _clause_page(CLAUSES_PER_PAGE * number))
     document.pages[16] = (
-        "OCCUPATION DES LIEUX\nLe bien est occupé par la partie saisie et sa famille, à titre de résidence principale. "
-        "Aucun bail n'a été porté à la connaissance du poursuivant."
+        "SITUATION DES LIEUX\nLes lieux sont libres de toute personne et de tout bien. Les clés seront remises à "
+        "l'acquéreur par le séquestre."
     )
     document.scanned.add(16)
     _fill(document, 17, 35, lambda number: _clause_page(CLAUSES_PER_PAGE * number))
-    _annexes(document, 36, 169)
-    _truth(document, "starting_price_eur", 95000, "sur la mise à prix de 95 000 €", 2)
+    _annexes(
+        document, 36, 169, occupancy="Les lieux sont actuellement occupés par un tiers qui déclare occuper les lieux.",
+        lease=True, carrez="47,80",
+    )
+    _truth(document, "starting_price_eur", 95000, price, 2, expected=price_limit)
     _truth(document, "property_type", "apartment", "un appartement de type F2", 14)
-    _truth(document, "rooms_count", 2, "Il est composé de 2 pièces principales", 14)
+    _truth(document, "rooms_count", 2, "Il est composé de 2 pièces principales", 14, expected="lot_unverified_known_defect")
     _truth(document, "surface_m2", 47.8, "La superficie privative de ce lot est de 47,80 m²", 14)
-    _truth(document, "occupancy_status", "occupied", "Le bien est occupé par la partie saisie", 16)
+    _truth(document, "occupancy_status", "vacant", "Les lieux sont libres de toute personne", 16,
+           expected="annex_occupancy_contradiction")
     document.absent = ("land_surface_m2",)
     return document
 
@@ -618,40 +683,61 @@ def _same(field_name: str, left: object, right: object) -> bool:
 
 
 def publishable(row: Mapping[str, Any], fact: Mapping[str, Any]) -> bool:
-    """Conditions d'un fait d'une pièce jointe vérifiables sur la ligne d'extraction (miroir pour le banc de
-    ``app_private.information_agent_auto_publication_source_blocks``, 20261212100200) : lecture complète par l'IA et
-    page source lue par elle, fait de l'IA avec citation, champ et type de pièce des listes fermées, aucune consigne,
-    page hors des annexes procès-verbal ou bail, aucun motif de relecture, aucune autre valeur dans la pièce (valeurs
-    des règles gardées à part comprises) hors de ses pages exclues (20261212100300). Les conditions du dossier, de la
-    fiche et le verdict de Haiku n'y sont pas."""
-    reading = row["metadata"].get("reading") or {}
-    lists = AUTO_PUBLICATION_CLOSED_LISTS
+    """Le fait passe-t-il les conditions de sa source ? Appel direct du test à blanc de l'arbitre
+    (``information_agent_auto_publication_arbiter._source_blocks``, concordance avec la base testée), servi en mémoire
+    par la ligne d'extraction du banc ; les faits gardés de la pièce sont aussi ses faits proposés du message. Seuls
+    les champs publiables comptent. Les conditions du dossier, de la fiche et le verdict de Haiku n'y sont pas."""
     key = fact["fact_key"]
-    value = fact["proposed_value"].get("value")
-    excerpt = str(fact.get("evidence_excerpt") or "").strip()
-    if (
-        row["status"] != "completed"
-        or reading.get("complete") is not True
-        or fact.get("source_page") not in (reading.get("model_pages") or [])
-        or not str(fact.get("extraction_method") or "").startswith("semantic")
-        or not excerpt
-        or key not in lists.fields
-        or (key == "occupancy_status" and value not in lists.occupancy_values)
-        or row.get("document_kind") not in lists.document_kinds
-        or reading.get("prompt_injection_seen") is not False
-        or source_page_in_pv_or_lease(reading, fact.get("source_page"), excerpt)
-        or fact.get("review_reasons")
-    ):
+    value = arbiter._judged_value(key, fact.get("proposed_value"))
+    if key not in AUTO_PUBLICATION_CLOSED_LISTS.fields or value is None:
         return False
-    # Autre valeur de la pièce (faits gardés, qui sont aussi ses faits proposés, et valeurs des règles gardées à part),
-    # sauf une valeur lue sur une page exclue de la pièce (migration 20261212100300).
-    others = [*(row.get("extracted_facts") or []), *(row["metadata"].get("rule_signals") or [])]
-    return all(
-        _same(key, (other.get("proposed_value") or {}).get("value"), value)
-        or page_excluded_from_piece(reading, other.get("source_page"))
-        for other in others
-        if other.get("fact_key") == key
-    )
+    metadata = row["metadata"]
+    candidates = [
+        {
+            "id": f"fact-{index}",
+            "message_id": "bench-message",
+            "sale_id": "bench-sale",
+            "evidence_asset_id": "bench-piece",
+            "status": "pending",
+            **item,
+            "metadata": {"review_reasons": item["review_reasons"]} if "review_reasons" in item else {},
+        }
+        for index, item in enumerate(row.get("extracted_facts") or [])
+    ]
+    # Le fait jugé : sa ligne de candidat s'il est gardé dans la pièce (il n'est alors pas son propre « autre fait »).
+    same = [item["id"] for item in candidates if all(item.get(name) == fact.get(name) for name in fact)]
+    candidate = {
+        "id": same[0] if same else "fact-judged",
+        "message_id": "bench-message",
+        "sale_id": "bench-sale",
+        "evidence_asset_id": "bench-piece",
+        "status": "pending",
+        **fact,
+        "metadata": {"review_reasons": fact["review_reasons"]} if "review_reasons" in fact else {},
+    }
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        table = request.url.path.rsplit("/", 1)[-1]
+        if table == "information_agent_evidence_assets":
+            return httpx.Response(
+                200, json=[{"id": "bench-piece", "message_id": "bench-message", "metadata": {}, "provider_attachment_id": "a"}]
+            )
+        if table == "information_agent_evidence_extractions":
+            extraction = {
+                "status": row["status"],
+                "document_kind": row.get("document_kind"),
+                "reading": metadata.get("reading"),
+                "rule_signals": metadata.get("rule_signals"),
+                "extracted_facts": row.get("extracted_facts"),
+            }
+            return httpx.Response(200, json=[extraction])
+        if table == "information_agent_fact_candidates":
+            wanted = request.url.params.get("fact_key", "").removeprefix("eq.")
+            return httpx.Response(200, json=[item for item in candidates if item["fact_key"] == wanted])
+        raise BenchError(f"requête inattendue du test à blanc : {table}")
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        return not arbiter._source_blocks(client, BASE_URL, "bench-key", candidate, value)
 
 
 def measure(document: Document, row: Mapping[str, Any], calls: int, passes: int) -> dict[str, Any]:
@@ -676,6 +762,9 @@ def measure(document: Document, row: Mapping[str, Any], calls: int, passes: int)
         publishable_values = [fact["proposed_value"]["value"] for fact in published if fact["fact_key"] == field_name]
         fields[field_name] = {
             "verite": truth.value if truth else None,
+            "attendu": (
+                truth.expected or ("publiable" if field_name in PUBLISHABLE else "champ_non_publiable")
+            ) if truth else None,
             "pages_verite": pages,
             "pages_verite_retenues": [page for page in pages if page in retained],
             "pages_verite_exclues_a": {str(page): excluded_a[page] for page in pages if page in excluded_a},
@@ -688,6 +777,9 @@ def measure(document: Document, row: Mapping[str, Any], calls: int, passes: int)
             and any(_same(field_name, value, truth.value) for value in publishable_values),
             "fausses_publiables": sorted({json.dumps(value) for value in publishable_values
                                           if not truth or not _same(field_name, value, truth.value)}),
+            # Motifs de relecture posés par la lecture sur les faits de l'IA de ce champ (défauts connus mesurés).
+            "motifs_relecture_ia": sorted({reason for fact in model_facts if fact["fact_key"] == field_name
+                                           for reason in fact.get("review_reasons") or []}),
         }
     truth_pages = [page for value in fields.values() for page in value["pages_verite"] if page not in excluded_a]
     kept = [page for page in truth_pages if page in retained]
@@ -701,11 +793,45 @@ def measure(document: Document, row: Mapping[str, Any], calls: int, passes: int)
         "page_filter": page_filter_reading,
         "rappel_filtre": round(len(kept) / len(truth_pages), 4) if truth_pages else None,
         "fausses_valeurs_publiables": sum(len(value["fausses_publiables"]) for value in fields.values()),
-        # Valeurs de vérité d'un champ publiable (toutes dans le corps du cahier), et celles devenues publiables.
-        "valeurs_publiables_attendues": sorted(truth.field for truth in document.truths if truth.field in PUBLISHABLE),
+        # Valeurs de vérité d'un champ publiable qui doivent devenir publiables, et celles devenues publiables.
+        "valeurs_publiables_attendues": sorted(
+            truth.field for truth in document.truths if truth.field in PUBLISHABLE and truth.expected is None
+        ),
         "valeurs_publiables_trouvees": sorted(name for name, value in fields.items() if value["publiable_vraie"]),
         "champs": fields,
     }
+
+
+# Défauts connus, mesurés phrase par phrase par le validateur de la lecture par l'IA (aucun contournement) : motifs
+# de relecture posés, ou « rejete » si la valeur n'est pas retenue.
+MEASURED_CASES = {
+    "loue_suivant_bail": ("occupancy_status", "rented", "Le bien est loué suivant bail d'habitation du 1er mars 2020."),
+    "loue_selon_bail": ("occupancy_status", "rented", "Le bien est loué selon bail d'habitation."),
+    "selon_les_renseignements": (
+        "occupancy_status", "rented", "Selon les renseignements recueillis, le bien est loué.",
+    ),
+    "lot_numero_sans_copropriete": (
+        "rooms_count", 2, "Dans un immeuble collectif, le lot numéro 7 : un appartement. Il est composé de 2 pièces.",
+    ),
+    "lot_numero_en_copropriete": (
+        "rooms_count", 2,
+        "Dans un ensemble en copropriété, le lot numéro 7 : un appartement. Il est composé de 2 pièces.",
+    ),
+    "libres_de_toute_personne": ("occupancy_status", "vacant", "Les lieux sont libres de toute personne."),
+}
+
+
+def measured_cases() -> dict[str, list[str]]:
+    results: dict[str, list[str]] = {}
+    for code, (key, value, text) in MEASURED_CASES.items():
+        citation = text.rsplit(". ", 1)[-1].rstrip(".")
+        facts = validate_semantic_facts(
+            [{"fact_key": key, "proposed_value": {"value": value}, "display_value": str(value),
+              "evidence_excerpt": citation, "source_page": 1, "confidence": 0.9}],
+            [{"page": 1, "text": text}],
+        )
+        results[code] = sorted(facts[0].review_reasons) if facts else ["rejete"]
+    return results
 
 
 def build_report() -> dict[str, Any]:
@@ -723,6 +849,7 @@ def build_report() -> dict[str, Any]:
                 "reduction_appels": round(1 - after / before, 4) if before else None,
             }
         entries[document.name] = {
+            "variantes": dict(sorted(document.variants.items())),
             "pages_scannees": sorted(document.scanned),
             "valeurs_absentes": list(document.absent),
             "modeles": per_model,
@@ -757,6 +884,7 @@ def build_report() -> dict[str, Any]:
         },
         "cahiers": entries,
         "cahiers_principaux": totals,
+        "cas_mesures": measured_cases(),
     }
 
 
@@ -771,6 +899,14 @@ def threshold_failures(report: Mapping[str, Any]) -> list[str]:
             missing = sorted(set(ideal["valeurs_publiables_attendues"]) - set(ideal["valeurs_publiables_trouvees"]))
             if missing:
                 failures.append(f"{name} / modele_ideal / {mode} : valeurs non publiables {missing}")
+            unexpected = sorted(set(ideal["valeurs_publiables_trouvees"]) - set(ideal["valeurs_publiables_attendues"]))
+            if unexpected:
+                failures.append(f"{name} / modele_ideal / {mode} : valeurs publiables inattendues {unexpected}")
+        # Le filtre ne fait perdre aucune valeur publiable à la lecture complète.
+        ideal = entry["modeles"]["modele_ideal"]
+        lost = sorted(set(ideal["tout_lire"]["valeurs_publiables_trouvees"]) - set(ideal["filtre"]["valeurs_publiables_trouvees"]))
+        if lost:
+            failures.append(f"{name} / modele_ideal : valeurs perdues par le filtre {lost}")
         for model, result in entry["modeles"].items():
             filtered = result["filtre"]
             recall = filtered["rappel_filtre"]

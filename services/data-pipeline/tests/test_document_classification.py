@@ -163,3 +163,31 @@ def test_a_cahier_whose_designation_cites_the_carrez_measurement_stays_a_cahier(
         "pv_huissier"
     )
     assert classify_document_type("piece.pdf", "Contrat de bail. Cahier des charges, loi Carrez.") == "bail"
+
+
+@pytest.mark.parametrize(
+    ("label", "url", "expected"),
+    [
+        # Titre du cahier en tête du libellé, avant les mots du diagnostic : un cahier (lu par le miroir des photos).
+        ("Cahier des conditions de vente et diagnostics", "https://example.test/vente/doc.pdf", "cahier_conditions_vente"),
+        ("Cahier des charges - DPE", "https://example.test/vente/doc.pdf", "cahier_conditions_vente"),
+        # Fichier de l'URL nommé comme un diagnostic : un diagnostic, comme avant (jamais lu par le miroir des photos).
+        ("Cahier des conditions de vente", "https://example.test/vente/diagnostic-amiante.pdf", "diagnostics_techniques"),
+        # Libellé du catalogue d'un seul tenant : le titre du cahier vient avant le mesurage.
+        (
+            "Procédure de saisie - Cahier des conditions de vente - Rapport de mission de mesurage loi Carrez",
+            "https://example.test/vente/doc.pdf",
+            "cahier_conditions_vente",
+        ),
+        # Texte dont la première ligne n'est pas le titre du cahier, sans titre d'annexes : l'ordre d'avant.
+        (
+            "piece.pdf",
+            "Procédure de saisie immobilière\nCahier des conditions de vente\nRapport de mission de mesurage loi Carrez",
+            "diagnostics_techniques",
+        ),
+        # Diagnostic en tête du libellé, cahier cité ensuite : un diagnostic.
+        ("DPE - Cahier des charges", "https://example.test/vente/doc.pdf", "diagnostics_techniques"),
+    ],
+)
+def test_a_cahier_title_wins_only_at_the_head_of_the_document(label: str, url: str, expected: str) -> None:
+    assert classify_document_type(label, url) == expected

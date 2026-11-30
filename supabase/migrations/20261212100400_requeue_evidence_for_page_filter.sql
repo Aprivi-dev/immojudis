@@ -14,7 +14,11 @@ set local statement_timeout = '60s';
 --
 -- Lignes remises en file, à TOUTES ces conditions :
 --   * extraction terminée (status 'completed') ;
---   * lecture par l'IA non complète (metadata.reading.complete différent de true, absent compris) ;
+--   * lecture par l'IA non complète (metadata.reading.complete différent de true, absent compris), ou lecture des
+--     annexes absente (metadata.reading sans first_annex_page : lue avant leur contrôle, jamais publiable) ;
+--   * pièce pas encore lue avec le filtre des pages (metadata.reading.scope différent de 'filtered_v1') : une pièce
+--     relue avec le filtre et restée incomplète (consigne repérée, plus de 300 pages, IA en échec…) n'est jamais
+--     relancée par cette migration, qui ne tourne donc pas en boucle ;
 --   * pièce non rejetée (information_agent_evidence_assets.review_status <> 'rejected') et non opposée : ni opposition
 --     au dossier (metadata.last_inbound_contact_opposed), ni contact opposé, ni message du dossier traité par un
 --     administrateur comme une opposition ou un mauvais destinataire (mêmes conditions que
@@ -29,8 +33,8 @@ set local statement_timeout = '60s';
 -- n'ajoute un fait déjà proposé qu'une fois (on_conflict, ignore-duplicates).
 --
 -- ORDRE DE DÉPLOIEMENT : après la mise en ligne du worker qui filtre les pages (sinon la relecture referait la même
--- lecture partielle). Rejouable : une ligne remise en file n'est plus 'completed', un second passage ne remet rien
--- en file.
+-- lecture partielle) et après 20261212100300. Rejouable : une ligne remise en file n'est plus 'completed' ; relue,
+-- elle porte reading.scope = 'filtered_v1' et n'est plus jamais choisie, même restée incomplète.
 -- RETOUR ARRIÈRE : sans objet (une pièce relue reste lue ; la fonction ne sert qu'à cette relance et à son test).
 
 -- Garde de départ : la fonction est absente (première application) ou porte le corps de cette migration (rejeu).
@@ -42,7 +46,7 @@ begin
     from pg_catalog.pg_proc procedure_row
    where procedure_row.oid =
      to_regprocedure('app_private.requeue_evidence_extractions_for_page_filter()');
-  if found_md5 is not null and found_md5 is distinct from '59c9e1d09a7da6b169171f0d5120b276' then
+  if found_md5 is not null and found_md5 is distinct from '412feb137d9c5c29b7a0eabde389f449' then
     raise exception using
       errcode = '55000',
       message = format(
@@ -77,7 +81,11 @@ begin
     join public.information_agent_cases case_row on case_row.id = asset.case_id
    where asset.id = extraction.asset_id
      and extraction.status = 'completed'
-     and coalesce(extraction.metadata #> '{reading,complete}', 'false'::jsonb) <> 'true'::jsonb
+     and (
+       coalesce(extraction.metadata #> '{reading,complete}', 'false'::jsonb) <> 'true'::jsonb
+       or not coalesce(extraction.metadata -> 'reading' ? 'first_annex_page', false)
+     )
+     and coalesce(extraction.metadata #>> '{reading,scope}', '') <> 'filtered_v1'
      and (
        extraction.document_kind in ('cahier_conditions_vente', 'conditions_vente')
        or (

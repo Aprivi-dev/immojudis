@@ -625,7 +625,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
                 !(
                   row.evidence_asset_id !== null &&
                   other.evidence_asset_id === row.evidence_asset_id &&
-                  pageExcludedFromPiece(analysis?.reading, other.source_page)
+                  pageExcludedFromPiece(analysis?.reading, other.source_page, row.fact_key)
                 ),
             ).length
           : null,

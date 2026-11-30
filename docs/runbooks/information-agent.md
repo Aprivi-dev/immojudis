@@ -591,7 +591,8 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
 
 - **Signaux de chaque page**, calculés à la lecture sur son texte nettoyé et gardés avec la page
   (`analysis.pages[].signals`, des noms seulement, jamais de texte) : mise à prix (`price`), surface, terrain
-  (`land`), pièces (`rooms`), occupation, désignation, lus **hors des phrases de clauses types** (« si l’immeuble est
+  (`land`), pièces (`rooms`, et `surface` : aussi « chambre », « séjour », « salon », « cuisine », « salle de bains »),
+  occupation (aussi « libre(s) », « inoccupé », « vide de tout meuble / habitant / occupant », « habité »), désignation, lus **hors des phrases de clauses types** (« si l’immeuble est
   loué… », caution bancaire, surenchère…) ; `standard_clause` pour une page de clauses types. Défauts d’OCR corrigés
   comme pour les annexes (lettres espacées, 0 lu pour O).
 - **Pages retenues**, dans cet ordre : (A) exclues d’abord, jamais publiables : à partir du premier titre d’annexes,
@@ -605,20 +606,32 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   (`<page number="N">`), dans les mêmes fenêtres (12 pages, 12 000 caractères), texte expurgé, détecteur de consignes
   sur chaque fenêtre, reprise par page et partie. Le prompt de chaque fenêtre le dit : « Les pages fournies sont une
   sélection ; ne déduis rien des pages absentes. »
+- **Ce que veut dire `complete`** (décision du propriétaire, revue du 30/11/2026) : une lecture filtrée est déclarée
+  complète quand l’IA a lu **toutes les pages retenues** par le filtre et son échantillon de contrôle, pas les pages
+  écartées (clauses types, annexes) ; `reading.scope = "filtered_v1"` est toujours écrit quand le filtre s’applique.
+  Sans filtre, `complete` garde son sens d’avant (toutes les pages de texte). **Garantie résiduelle** : les règles
+  lisent toutes les pages et une valeur contraire qu’elles y trouvent bloque toujours, mais une contradiction que
+  seule l’IA aurait vue sur une page non retenue n’est pas détectée.
+- **Échantillon de contrôle** : jusqu’au **31/12/2026 inclus** (`SAMPLE_UNTIL`). Une page de l’échantillon n’est
+  jamais publiée (motif `source_page_in_control_sample`, base, moteur et test à blanc) ; un fait de l’IA lu sur elle
+  porte `metadata.sample_page = true` (fait et candidat), et le résumé du job du worker compte ces faits par champ
+  (`page_filter_control_sample_facts`, codes et nombres seulement) : ce que le filtre aurait manqué.
 - **Ce qui est consigné** (`metadata.reading`, sans texte) : `scope` = `filtered_v1` et `page_filter` (`retained`,
   `sample`, `annex_bound`, `excluded` par motif : `annex`, `pv_or_lease`, `named_occupant`, `no_text`,
   `standard_clause`, `no_signal`, et `fallback`). Le résumé dit que seules les pages retenues ont été lues par l’IA
   (« Lecture par l’IA ciblée : seules N page(s) retenue(s) sur M page(s) de texte sont envoyées à l’IA… »). La base,
   le moteur TypeScript et l’arbitre ne changent pas : ils exigent toujours `complete` vrai et la page source dans
   `model_pages`.
-- **Lignes anciennes** : une page lue avant le filtre (sans `signals`) est retenue ; une lecture sans indicateurs
-  d’annexe (dont les deux nouveaux, ci-dessous) n’est pas filtrée et reste refusée à la publication ; une lecture par
-  l’IA déjà commencée garde ses pages attendues. La migration `20261212100400_requeue_evidence_for_page_filter.sql`
-  remet en file les pièces terminées dont la lecture par l’IA n’est pas complète, d’un type publiable (cahier,
-  conditions de vente), ou classées diagnostic alors que leur nom de fichier ou le début de leur texte porte le titre
-  d’un cahier (le worker les reclasse à la relecture), ni rejetées ni d’un dossier opposé, fichier toujours dans le
-  bucket : le worker relit le PDF depuis le bucket privé et calcule les signaux. À appliquer **après** la mise en
-  ligne du worker (elle vient après `20261212100300`).
+- **Lignes anciennes** : une lecture sans indicateurs d’annexe (dont ceux ajoutés au lot), ou dont une page de texte n’a
+  pas ses signaux, n’est pas filtrée (l’IA lit tout) et reste refusée à la publication tant que la lecture des annexes
+  manque ; une lecture par l’IA déjà commencée garde ses pages attendues. La migration
+  `20261212100400_requeue_evidence_for_page_filter.sql` remet en file, une seule fois, les pièces terminées d’un type
+  publiable (cahier, conditions de vente), ou classées diagnostic alors que leur nom de fichier ou le début de leur
+  texte porte le titre d’un cahier (le worker les reclasse à la relecture), dont la lecture par l’IA n’est pas complète
+  ou dont la lecture des annexes manque, ni rejetées ni d’un dossier opposé, fichier toujours dans le bucket, et pas
+  déjà relues avec le filtre (`reading.scope = "filtered_v1"` : jamais de relance en boucle). Le worker relit le PDF
+  depuis le bucket privé et calcule les signaux. À appliquer **après** la mise en ligne du worker (elle vient après
+  `20261212100300`).
 - **Aperçu sans IA sur une vraie pièce** : lancement manuel de `information-agent-evidence.yml` avec l’entrée
   `filter_preview_asset_id` (UUID de la pièce) ; le job `filter-preview` remplace le lot, lit la pièce depuis le
   bucket privé, calcule signaux et filtre, et écrit dans le résumé du job des numéros de page et des codes seulement
@@ -627,32 +640,46 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
 - **Banc** (`scripts/information_agent_page_filter_bench.py`, CI, sans appel payant : cahiers synthétiques, sorties du
   modèle simulées, OCR simulé, police à ligatures sur deux cahiers) : rapport dans
   `tests/fixtures/information_agent_page_filter/report.json`. Seuils : rappel du filtre de 100 % sur les pages de
-  vérité hors exclusions A, aucune fausse valeur publiable, avec le modèle exact toute valeur de vérité du corps du
-  cahier publiable (mise à prix, surface, pièces, occupation, terrain), et au moins 70 % d’appels en moins **sur le
-  total** des cahiers de 30, 80 et 169 pages (46 appels avant, 6 après au 30/11/2026). Décision du propriétaire du
+  vérité hors exclusions A, aucune fausse valeur publiable, avec le modèle exact chaque valeur de vérité du corps du
+  cahier publiable sauf celles marquées d’un motif mesuré (attestation Carrez différente, occupation contredite par
+  les annexes, limite du validateur, défaut connu du numéro de lot), aucune valeur perdue par le filtre par rapport à
+  la lecture complète, et au moins 70 % d’appels en moins **sur le total** des cahiers de 30, 80 et 169 pages (46
+  appels avant, 6 après au 30/11/2026). Formulations tirées au hasard (graine par cahier), dont certaines sans le mot
+  attendu par le filtre ; cas mesurés phrase par phrase (`cas_mesures`) ; la publicabilité est celle du test à blanc
+  de l’arbitre (`_source_blocks`), appelé directement. Décision du propriétaire du
   30/11/2026 : le cahier de 30 pages seul baisse de 60 % (l’échantillon de contrôle, jusqu’au 31/12/2026, y coûte une
   fenêtre), c’est accepté.
 
 ### Corrections de lecture des cahiers révélées par le banc (30/11/2026)
 
 - **Classement** (`pdf_document_types.classify_document_type`) : le titre d’un cahier (« cahier des conditions de
-  vente », « cahier des charges ») venu avant le premier mot d’un diagnostic l’emporte (sa désignation cite le
-  « certificat de mesurage », la « loi Carrez ») ; un titre de procès-verbal ou de bail en tête garde sa priorité.
+  vente », « cahier des charges ») l’emporte sur les mots d’un diagnostic seulement s’il est en tête (libellé ou nom du
+  fichier, ou première ligne du texte) avant eux, et si le fichier de l’URL n’est pas nommé comme un diagnostic ;
+  sinon l’ordre d’avant. Un titre de procès-verbal ou de bail en tête garde sa priorité.
+- **Valeur rapportée** (`information_agent_review_signals.py` et `review-signals.ts`) : « loué suivant bail »,
+  « selon bail », « suivant contrat de location » disent l’occupation (un bail fait foi, comme un certificat) ;
+  « selon les renseignements recueillis », « d’après le débiteur » restent des valeurs rapportées.
 - **Bornes d’annexe** (`information_agent_evidence_annexes.py`, calcul Python seulement : la base et le moteur lisent
-  `first_annex_page` et `pv_or_lease_pages`) : une page de sommaire (intitulé « SOMMAIRE » ou « TABLE DES MATIÈRES »,
-  ou entrées « titre … numéro de page ») n’ouvre pas d’annexe, sauf un titre placé avant ses entrées (intercalaire des
-  annexes) ; « les lieux sont (deux mots au plus) occupés par » ne marque un procès-verbal que si la page ou la
+  `first_annex_page` et `pv_or_lease_pages`) : une page de sommaire **des pages 1 à 3** (intitulé « SOMMAIRE » ou
+  « TABLE DES MATIÈRES », ou entrées « titre … numéro de page ») n’ouvre pas d’annexe, sauf un titre placé avant ses
+  entrées (intercalaire) ; à partir de la page 4, un intitulé d’annexes compte toujours, et « ANNEXE 1 … 12 » n’est
+  une entrée de sommaire que sur une page de sommaire ; « les lieux sont (deux mots au plus) occupés par » ne marque un procès-verbal que si la page ou la
   précédente porte une formule de constat ou « commissaire de justice » (indicateurs `occupancy_formula` et
   `bailiff_mention` de chaque page). Un occupant nommé bloque toujours la page.
-- **Autre valeur dans la pièce** (migration `20261212100300`, moteur TypeScript `pageExcludedFromPiece`, worker
-  `page_excluded_from_piece`) : une valeur lue sur une page exclue de la pièce (annexe, procès-verbal, bail, occupant
-  nommé) ne bloque plus une valeur de la même pièce, ni dans `extracted_facts` et `rule_signals` (le worker garde la
-  page de chaque valeur des règles et retire celles des pages exclues), ni comme autre fait du message de la même
-  pièce. Une valeur d’une page admissible, sans page, d’une autre pièce ou sans lecture des annexes bloque toujours.
+- **Autre valeur dans la pièce** (migration `20261212100300`, moteur TypeScript `pageExcludedFromPiece`, worker et
+  test à blanc `page_excluded_from_piece` ; revue de sécurité du 30/11/2026) : pour un champ numérique (surface,
+  terrain, pièces, mise à prix), une valeur lue sur une page de procès-verbal ou de bail (`pv_or_lease_pages`) ou
+  d’occupant nommé (`named_occupant_pages`) de la même pièce ne bloque plus une valeur de cette pièce, ni dans
+  `extracted_facts` et `rule_signals` (toutes gardées avec leur page), ni comme autre fait du message. Une autre page
+  d’annexe (attestation Carrez des diagnostics), une page admissible, une valeur sans page, une autre pièce ou une
+  lecture des annexes absente bloquent toujours. **L’occupation n’est jamais exclue** : une valeur d’occupation lue
+  sur n’importe quelle page de la pièce (procès-verbal, bail, page qui nomme le locataire) contredit toujours.
 - **Mise à prix** : la clause de garantie ou de consignation (« caution », « minimum de 3 000 euros », « consigner »)
-  n’est jamais lue comme une mise à prix (garde-fous de `pdf_starting_price` réutilisés) ; les clauses types
+  n’est jamais lue comme une mise à prix (garde-fous de `pdf_starting_price` réutilisés, sur le début de la phrase et
+  la proposition qui porte le montant : « mise à prix de 85 000 euros, l’enchérisseur remettant un chèque de banque »
+  reste la mise à prix) ; les clauses types
   d’occupation (« si l’immeuble est loué… ») ne donnent plus de valeur d’occupation aux règles.
-- **Citation** (`information_agent_citation.py`, lecture par l’IA et arbitre) : ligatures (« ﬁ », « ﬂ ») et espaces
+- **Citation** (`citation_grounding.py`, lecture par l’IA et arbitre ; contenance : `normalize.CONTENANCE_PATTERN`) : ligatures (« ﬁ », « ﬂ ») et espaces
   insécables normalisées (NFKC) des deux côtés, position exacte dans la page ; contenance en hectares, ares et
   centiares retrouvée et convertie (« 00 ha 12 a 30 ca » : 1 230 m²). « Occupé par la partie saisie » n’est plus lu
   comme un état passé (« parti »).

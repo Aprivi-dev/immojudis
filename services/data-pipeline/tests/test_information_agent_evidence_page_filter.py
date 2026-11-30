@@ -3,8 +3,10 @@ page, pages retenues (fonction pure), lecture déclarée, et le vrai worker avec
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
+import httpx
 import pytest
 
 import src.information_agent_evidence as evidence
@@ -62,11 +64,35 @@ NO_ANNEX = {"first_annex_page": None, "pv_or_lease_pages": [], "named_occupant_p
             [],
         ),
         ("Les pièces annexées au présent cahier sont listées ci-après.", []),
+        # Revue du 30/11/2026 : occupation sans les mots d'avant, pièces décrites sans « pièces » ni « m² ».
+        ("SITUATION DES LIEUX\nLes lieux sont libres de toute personne.", ["occupancy"]),
+        ("Le bien est libre.", ["occupancy"]),
+        ("Le logement est inoccupé depuis deux ans.", ["occupancy"]),
+        ("Le bien est vide de tout meuble.", ["occupancy"]),
+        ("Le bien est vide de tout occupant.", ["occupancy"]),
+        ("La maison est habitée par la partie saisie.", ["occupancy"]),
+        ("Il dispose d'un séjour et d'une cuisine.", ["surface", "rooms"]),
+        ("Deux chambres donnent sur le jardin.", ["surface", "rooms"]),
+        ("Le salon est lumineux.", ["surface", "rooms"]),
+        ("Une salle de bains et une salle d'eau.", ["surface", "rooms"]),
         ("", []),
     ],
 )
 def test_page_signals_read_the_fields_outside_the_standard_clauses(text: str, expected: list[str]) -> None:
     assert page_signals(text) == expected
+
+
+def test_the_situation_of_the_premises_of_a_long_cahier_is_retained() -> None:
+    # Cas de la revue : page 16 « SITUATION DES LIEUX / Les lieux sont libres… » d'un cahier de 169 pages, entre deux
+    # pages de clauses types.
+    clause = page_signals(
+        "Article 24 – Entrée en jouissance. L'acquéreur entrera en jouissance si l'immeuble est loué, par la perception "
+        "des loyers."
+    )
+    situation = page_signals("SITUATION DES LIEUX\nLes lieux sont libres de toute personne et de tout bien.")
+    pages = [{"page": number, "chars": 1_000, "signals": situation if number == 16 else clause} for number in range(1, 170)]
+    selection = select_pages(pages, {**NO_ANNEX, "first_annex_page": 36}, sample_seed="a", today=AFTER_SAMPLE_END)
+    assert 16 in selection.retained and {15, 17} <= set(selection.retained)
 
 
 def _pages(signals: dict[int, list[str] | None], *, empty: frozenset[int] = frozenset()) -> list[dict[str, object]]:
@@ -122,12 +148,12 @@ def test_without_any_page_retained_the_first_twelve_readable_pages_before_the_an
     assert selection.excluded["no_signal"] == tuple(range(16, 30))
 
 
-def test_a_page_without_signals_read_before_the_filter_is_retained() -> None:
-    signals: dict[int, list[str] | None] = {number: [] for number in range(1, 11)}
-    signals[7] = None  # ligne lue avant le filtre, reprise après
-    selection = select_pages(_pages(signals), NO_ANNEX, sample_seed="a", today=AFTER_SAMPLE_END)
-
-    assert selection.retained == (1, 2, 3, 4, 6, 7, 8)
+def test_a_reading_with_a_page_without_signals_is_not_filtered() -> None:
+    # Lecture commencée avant ce lot et reprise : une page de texte sans signaux, l'IA lit toutes les pages.
+    analysis = _analysis({"complete": True, **NO_ANNEX})
+    old_page = {key: value for key, value in analysis.pages[2].items() if key != "signals"}
+    old = EvidenceAnalysis(**{**analysis.__dict__, "pages": [*analysis.pages[:2], old_page, *analysis.pages[3:]]})
+    assert filter_model_pages(old, sample_seed="a", today=AFTER_SAMPLE_END) is old
 
 
 def test_the_control_sample_is_reproducible_and_ends_after_its_date() -> None:
@@ -279,9 +305,9 @@ def test_an_old_finished_row_without_page_signals_is_read_again_from_the_private
     assert [page for prompt in model.prompts for page in _prompt_pages(prompt)] == [1, 2, 3, 4, 11, 12, 13]
 
 
-def test_a_reading_resumed_without_page_signals_keeps_those_pages_for_the_model(monkeypatch) -> None:
-    # Lecture des pages commencée avant le filtre (deux passages) : les pages du premier passage n'ont pas de signaux,
-    # elles restent lues par l'IA ; celles du second passage sont filtrées.
+def test_a_reading_resumed_from_a_real_old_row_is_read_in_full_by_the_model(monkeypatch) -> None:
+    # Ligne réelle d'avant ce lot, reprise : les pages du premier passage n'ont ni signaux ni les indicateurs d'annexe
+    # ajoutés au lot ; la lecture des annexes manque, la pièce n'est pas filtrée et l'IA lit toutes les pages.
     monkeypatch.setattr("src.information_agent_evidence_page_filter._today", lambda: AFTER_SAMPLE_END)
     monkeypatch.setattr(evidence, "PDF_TEXT_READ_SECONDS", 120)
     model = _WindowClient()
@@ -297,16 +323,15 @@ def test_a_reading_resumed_without_page_signals_keeps_those_pages_for_the_model(
     row = queue.row()
     assert row["status"] == "queued" and row["metadata"]["reading"]["next_page"] == 21
     for page in row["pages"]:
-        page.pop("signals")
+        for key in ("signals", "table_of_contents", "occupancy_formula", "bailiff_mention"):
+            page.pop(key)
     monkeypatch.setattr(evidence, "_read_pdf_native_text", real_read)
 
     queue.run_pass(monkeypatch, settings=FILTER_SETTINGS)
 
     reading = row["metadata"]["reading"]
-    assert row["status"] == "completed" and reading["scope"] == FILTER_SCOPE
-    # Pages 1 à 20 sans signaux : retenues, et la 21 avec elles (voisine) ; les clauses types de 22 à 29 ne le sont pas.
-    assert reading["page_filter"]["retained"] == list(range(1, 22))
-    assert reading["model_pages"] == list(range(1, 22)) and reading["complete"] is True
+    assert row["status"] == "completed" and "scope" not in reading and "first_annex_page" not in reading
+    assert reading["model_pages"] == list(range(1, 41)) and reading["complete"] is True
 
 
 def test_a_model_reading_started_before_the_filter_goes_on_over_every_page(monkeypatch) -> None:
@@ -323,3 +348,66 @@ def test_a_model_reading_started_before_the_filter_goes_on_over_every_page(monke
     reading = row["metadata"]["reading"]
     assert "scope" not in reading
     assert reading["model_pages"] == list(range(1, 81)) and reading["complete"] is True
+
+
+def test_a_fact_read_on_a_sample_page_is_marked_counted_and_summarised(monkeypatch, tmp_path) -> None:
+    from src.information_agent_evidence_facts import EvidenceFact
+    from src.information_agent_evidence_model import merge_semantic_facts
+    from src.information_agent_evidence_page_filter import sample_fact_counts, write_sample_summary
+    from src.information_agent_semantic import SemanticFact
+
+    analysis = _analysis({"scope": FILTER_SCOPE, "page_filter": {"retained": [1, 2, 3], "sample": [9]}, **NO_ANNEX})
+
+    def semantic(page: int, key: str = "surface_m2") -> SemanticFact:
+        return SemanticFact(key, 54.0, "54 m²", "La surface habitable est de 54 m²", 0.9, page)
+
+    merged = merge_semantic_facts(analysis, [semantic(9), semantic(2, "rooms_count")])
+    marks = {fact.fact_key: fact.sample_page for fact in merged.facts}
+    assert marks == {"surface_m2": True, "rooms_count": False}
+    stored = [fact.as_json() for fact in merged.facts]
+    assert [item.get("sample_page") for item in stored] == [True, None]
+    assert EvidenceFact.from_json(stored[0]).sample_page is True
+    counts = sample_fact_counts(merged) + sample_fact_counts(None)
+    assert dict(counts) == {"surface_m2": 1}
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    write_sample_summary(counts)
+    assert summary.read_text("utf-8").splitlines() == [
+        "## page_filter_control_sample_facts",
+        "- surface_m2: 1",
+        "- total: 1",
+    ]
+
+
+def test_the_candidate_of_a_sample_page_fact_carries_the_mark() -> None:
+    from src.information_agent_evidence_facts import EvidenceFact
+    from src.information_agent_fact_candidates import insert_fact_candidates
+
+    posted: list[dict] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        posted.extend(json.loads(request.content))
+        return httpx.Response(201)
+
+    fact = EvidenceFact(
+        "surface_m2", 54.0, "54 m²", "La surface habitable est de 54 m²", 0.9, 9,
+        extraction_method="semantic_evidence_v3", sample_page=True,
+    )
+    job = {"case_id": "case", "message_id": "message", "sale_id": "sale", "asset_id": "asset"}
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        insert_fact_candidates(client, "https://local.example.test", "key", job, [fact], {})
+    assert posted and posted[0]["metadata"]["sample_page"] is True
+
+
+def test_the_filter_depends_on_the_standard_clause_lists_of_the_catalogue_reading() -> None:
+    # Le filtre reprend les listes de clauses types de la lecture des pièces du catalogue (``document_reading``) : si
+    # elles changent, les clauses du modèle national doivent rester reconnues (sinon le filtre retiendrait ces pages).
+    from scripts.information_agent_page_filter_bench import ARTICLES
+    from src.document_reading import is_standard_clause, is_standard_clause_page
+
+    assert is_standard_clause("si l'immeuble est loué, par la perception des loyers")
+    assert is_standard_clause("une caution bancaire irrévocable")
+    assert is_standard_clause_page("Surenchère, consignation, séquestre et émoluments.")
+    for first in range(0, len(ARTICLES), 7):
+        page = "\n".join(article.format(n=first + index) for index, article in enumerate(ARTICLES[first : first + 7]))
+        assert not set(page_signals(page)) & {"price", "surface", "land", "rooms", "occupancy"}, first

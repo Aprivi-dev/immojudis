@@ -179,9 +179,12 @@ def merge_semantic_facts(
     analysis: EvidenceAnalysis,
     semantic_facts: list[SemanticFact],
 ) -> EvidenceAnalysis:
-    """Faits de la lecture par l'IA ajoutés à ceux de l'analyse (dédoublonnés)."""
+    """Faits de la lecture par l'IA ajoutés à ceux de l'analyse (dédoublonnés) ; un fait lu sur une page de
+    l'échantillon de contrôle du filtre des pages est marqué (``sample_page``)."""
     if not semantic_facts:
         return analysis
+    page_filter = (analysis.reading or {}).get("page_filter")
+    sample = set(page_filter.get("sample") or []) if isinstance(page_filter, dict) else set()
     facts = [
         EvidenceFact(
             fact_key=fact.fact_key,
@@ -192,6 +195,7 @@ def merge_semantic_facts(
             source_page=fact.source_page,
             extraction_method=fact.extraction_method,
             review_reasons=fact.review_reasons,
+            sample_page=fact.source_page in sample,
         )
         for fact in semantic_facts
     ]

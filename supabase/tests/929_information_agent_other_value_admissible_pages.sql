@@ -1,16 +1,18 @@
--- 20261212100300 (30/11/2026) : une valeur lue sur une page exclue d'une pièce (annexe, procès-verbal, bail, occupant
--- nommé) ne bloque plus une valeur publiable de la même pièce ; une valeur d'une page admissible, sans page connue,
--- d'une autre pièce ou d'une lecture des annexes absente bloque toujours.
+-- 20261212100300 (30/11/2026, revue de sécurité) : une autre surface, un autre terrain, un autre nombre de pièces ou
+-- une autre mise à prix lus sur une page de procès-verbal, de bail ou d'occupant nommé de la même pièce ne bloquent
+-- plus ; une autre page d'annexe (attestation Carrez des diagnostics), une page admissible, une valeur sans page,
+-- une autre pièce ou une lecture des annexes absente bloquent toujours ; une autre occupation bloque quelle que soit
+-- sa page ; une page de l'échantillon de contrôle du filtre des pages n'est jamais publiée.
 begin;
 
 set local timezone = 'UTC';
 
-select plan(11);
+select plan(17);
 
 select ok(
-  not has_function_privilege('service_role', 'app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb)', 'execute')
-  and not has_function_privilege('anon', 'app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb)', 'execute'),
+  not has_function_privilege('service_role', 'app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb, text)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb, text)', 'execute')
+  and not has_function_privilege('anon', 'app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb, text)', 'execute'),
   'the excluded page check is callable by no API role'
 );
 
@@ -18,24 +20,30 @@ select ok(
 select is(
   array[
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '25'),
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '22', 'surface_m2'),
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": null, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '22'),
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '7', 'rooms_count'),
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '7'),
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '22.0', 'starting_price_eur'),
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '5'),
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '25', 'surface_m2'),
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '"25"'),
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '5', 'surface_m2'),
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '25.5'),
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '22', 'occupancy_status'),
     app_private.information_agent_auto_publication_excluded_page(
-      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', null),
-    app_private.information_agent_auto_publication_excluded_page('{"pv_or_lease_pages": [22]}', '25'),
-    app_private.information_agent_auto_publication_excluded_page(null, '25')
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '7', 'occupancy_status'),
+    app_private.information_agent_auto_publication_excluded_page(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '"22"', 'surface_m2'),
+    app_private.information_agent_auto_publication_excluded_page(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', '22.5', 'surface_m2'),
+    app_private.information_agent_auto_publication_excluded_page(
+      '{"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}', null, 'surface_m2'),
+    app_private.information_agent_auto_publication_excluded_page('{"pv_or_lease_pages": [22]}', '22', 'surface_m2'),
+    app_private.information_agent_auto_publication_excluded_page(null, '22', 'surface_m2')
   ],
-  array[true, true, true, false, false, false, false, false, false],
-  'a page is excluded only after the annexes heading, from a report or lease page on, or with a named occupant, and only with a readable page and annex reading'
+  array[true, true, true, false, false, false, false, false, false, false, false, false],
+  'only a report, lease or named occupant page excludes another numeric value; never an occupancy, another annex page or an unreadable page'
 );
 
 -- Fixtures : une vente, un dossier, un message, le cahier joint (annexes dès la page 20, procès-verbal page 22) ----
@@ -98,7 +106,7 @@ from (
 update public.information_agent_evidence_extractions
 set status = 'completed', attempts = 1, completed_at = now(), document_kind = 'cahier_conditions_vente',
     extracted_facts = '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4}]'::jsonb,
-    metadata = metadata || '{"reading": {"complete": true, "model_pages": [1, 2, 3, 4, 5, 6], "prompt_injection_seen": false, "first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": []}}'::jsonb
+    metadata = metadata || '{"reading": {"complete": true, "model_pages": [1, 2, 3, 4, 5, 6], "prompt_injection_seen": false, "first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}}'::jsonb
 where asset_id in ('92900000-6000-4000-8000-000000000001', '92900000-6000-4000-8000-000000000002');
 
 insert into public.information_agent_fact_candidates (
@@ -109,12 +117,18 @@ insert into public.information_agent_fact_candidates (
   '92900000-4000-4000-8000-000000000001', '92900000-1000-4000-8000-000000000001',
   '92900000-6000-4000-8000-000000000001', 'surface_m2', '{"value": 64.35}'::jsonb, '64,35 m²',
   'La superficie privative de ce lot est de 64,35 m²', 0.9, 'semantic_evidence_v3', 4, 'page:4', 'pending'
+), (
+  '92900000-5000-4000-8000-000000000003', '92900000-3000-4000-8000-000000000001',
+  '92900000-4000-4000-8000-000000000001', '92900000-1000-4000-8000-000000000001',
+  '92900000-6000-4000-8000-000000000001', 'occupancy_status', '{"value": "vacant"}'::jsonb, 'Libre',
+  'Le bien vendu est actuellement libre de toute occupation', 0.9, 'semantic_evidence_v3', 3, 'page:3', 'pending'
 );
 
+create function pg_temp.blocks_929(p_fact text) returns text[] language sql as $$
+  select app_private.information_agent_auto_publication_source_blocks(p_fact::uuid)
+$$;
 create function pg_temp.other_value_929() returns boolean language sql as $$
-  select 'other_value_in_reply' = any(
-    app_private.information_agent_auto_publication_source_blocks('92900000-5000-4000-8000-000000000001')
-  )
+  select 'other_value_in_reply' = any(pg_temp.blocks_929('92900000-5000-4000-8000-000000000001'))
 $$;
 create function pg_temp.facts_929(p_facts jsonb, p_signals jsonb default null) returns boolean language plpgsql as $$
 begin
@@ -133,10 +147,23 @@ select ok(
   not pg_temp.facts_929(
     '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4},
       {"fact_key": "surface_m2", "proposed_value": {"value": 70.1}, "source_page": 22},
-      {"fact_key": "surface_m2", "proposed_value": {"value": 58}, "source_page": 24},
+      {"fact_key": "surface_m2", "proposed_value": {"value": 61}, "source_page": 7}]'
+  ),
+  'a surface of the descriptive report or of a named occupant page no longer blocks'
+);
+select ok(
+  pg_temp.facts_929(
+    '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4},
       {"fact_key": "surface_m2", "proposed_value": {"value": 68}, "source_page": 30}]'
   ),
-  'values read by the rules on the report, the lease and the annexed diagnostics no longer block'
+  'another Carrez surface in the annexed diagnostics still blocks'
+);
+select ok(
+  not pg_temp.facts_929(
+    '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4},
+      {"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 30}]'
+  ),
+  'the same Carrez surface in the annexed diagnostics does not block'
 );
 select ok(
   pg_temp.facts_929(
@@ -152,21 +179,6 @@ select ok(
   ),
   'a value without a known page still blocks'
 );
-select ok(
-  not pg_temp.facts_929(
-    '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4}]',
-    '[{"fact_key": "surface_m2", "proposed_value": {"value": 70.1}, "source_page": 23}]'
-  )
-  and pg_temp.facts_929(
-    '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4}]',
-    '[{"fact_key": "surface_m2", "proposed_value": {"value": 70.1}, "source_page": 3}]'
-  )
-  and pg_temp.facts_929(
-    '[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4}]',
-    '[{"fact_key": "surface_m2", "proposed_value": {"value": 70.1}}]'
-  ),
-  'a value of the rules kept apart counts by its page the same way, and without a page it blocks'
-);
 
 update public.information_agent_evidence_extractions
 set metadata = metadata #- '{reading,first_annex_page}'
@@ -181,13 +193,39 @@ select ok(
 update public.information_agent_evidence_extractions
 set metadata = jsonb_set(metadata, '{reading,first_annex_page}', '20')
 where asset_id = '92900000-6000-4000-8000-000000000001';
+
+-- Occupation : une valeur des règles sur une page qui nomme l'occupant bloque toujours un « libre ».
+do $$
+begin
+  perform pg_temp.facts_929(
+    '[{"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}, "source_page": 3}]',
+    '[{"fact_key": "occupancy_status", "proposed_value": {"value": "rented"}, "source_page": 7}]'
+  );
+end;
+$$;
+select ok(
+  'other_value_in_reply' = any(pg_temp.blocks_929('92900000-5000-4000-8000-000000000003')),
+  'a rented signal of the rules on a page naming the tenant blocks a vacant value'
+);
+do $$
+begin
+  perform pg_temp.facts_929(
+    '[{"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}, "source_page": 3},
+      {"fact_key": "occupancy_status", "proposed_value": {"value": "occupied"}, "source_page": 22}]'
+  );
+end;
+$$;
+select ok(
+  'other_value_in_reply' = any(pg_temp.blocks_929('92900000-5000-4000-8000-000000000003')),
+  'an occupancy read in the descriptive report blocks too'
+);
 do $$
 begin
   perform pg_temp.facts_929('[{"fact_key": "surface_m2", "proposed_value": {"value": 64.35}, "source_page": 4}]');
 end;
 $$;
 
--- Autre fait du message pour ce champ : un fait de la même pièce sur une page exclue ne bloque plus ------------
+-- Autre fait du message pour ce champ : un fait de la même pièce sur une page de procès-verbal ne bloque plus ------
 insert into public.information_agent_fact_candidates (
   id, case_id, message_id, sale_id, evidence_asset_id, fact_key, proposed_value, display_value, evidence_excerpt,
   confidence, extraction_method, source_page, source_locator, status
@@ -197,16 +235,40 @@ insert into public.information_agent_fact_candidates (
   '92900000-6000-4000-8000-000000000001', 'surface_m2', '{"value": 70.1}'::jsonb, '70,1 m²',
   'L''appartement d''une superficie de 70,10 m²', 0.82, 'document_ocr_v1', 22, 'page:22', 'pending'
 );
-select ok(not pg_temp.other_value_929(), 'another fact of the same piece read on an excluded page does not block');
+select ok(not pg_temp.other_value_929(), 'another fact of the same piece read on a report page does not block');
 
-update public.information_agent_fact_candidates set source_page = 6
+update public.information_agent_fact_candidates set source_page = 30
 where id = '92900000-5000-4000-8000-000000000002';
-select ok(pg_temp.other_value_929(), 'another fact of the same piece read on an admissible page blocks');
+select ok(pg_temp.other_value_929(), 'another fact of the same piece read in the annexed diagnostics blocks');
 
 update public.information_agent_fact_candidates
 set source_page = 22, evidence_asset_id = '92900000-6000-4000-8000-000000000002'
 where id = '92900000-5000-4000-8000-000000000002';
 select ok(pg_temp.other_value_929(), 'another fact of another piece of the message blocks, whatever its page');
+delete from public.information_agent_fact_candidates where id = '92900000-5000-4000-8000-000000000002';
+
+-- Échantillon de contrôle du filtre des pages : jamais publié ---------------------------------------------------
+update public.information_agent_evidence_extractions
+set metadata = jsonb_set(
+  jsonb_set(metadata, '{reading,scope}', '"filtered_v1"'),
+  '{reading,page_filter}', '{"retained": [1, 2, 3], "sample": [4, 9], "excluded": {}}'
+)
+where asset_id = '92900000-6000-4000-8000-000000000001';
+select ok(
+  'source_page_in_control_sample' = any(pg_temp.blocks_929('92900000-5000-4000-8000-000000000001')),
+  'a fact read on a page of the control sample is never published'
+);
+select ok(
+  not ('source_page_in_control_sample' = any(pg_temp.blocks_929('92900000-5000-4000-8000-000000000003'))),
+  'a fact read on a retained page is not refused for the sample'
+);
+update public.information_agent_evidence_extractions
+set metadata = metadata #- '{reading,page_filter,sample}'
+where asset_id = '92900000-6000-4000-8000-000000000001';
+select ok(
+  'source_page_in_control_sample' = any(pg_temp.blocks_929('92900000-5000-4000-8000-000000000003')),
+  'a filtered reading whose sample is unreadable is refused'
+);
 
 select * from finish();
 

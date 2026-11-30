@@ -33,12 +33,26 @@ def test_the_page_filter_meets_the_thresholds_of_the_lot(report: dict) -> None:
         for mode in bench.MODES:
             ideal = entry["modeles"]["modele_ideal"][mode]
             assert ideal["valeurs_publiables_trouvees"] == ideal["valeurs_publiables_attendues"]
-    assert report["cahiers"]["cahier_80"]["modeles"]["modele_ideal"]["filtre"]["valeurs_publiables_trouvees"] == [
-        "land_surface_m2",
-        "occupancy_status",
-        "starting_price_eur",
-        "surface_m2",
-    ]
+    # Revue de sécurité du 30/11/2026 : l'attestation Carrez différente des diagnostics bloque la surface du cahier de
+    # 80 pages ; le bail et le procès-verbal annexés contredisent l'occupation du cahier de 169 pages ; le numéro de
+    # lot sans le mot copropriété (défaut connu, mesuré) envoie ses pièces en relecture.
+    for name, key, reason in (
+        ("cahier_80", "surface_m2", "diagnostic_carrez_different"),
+        ("cahier_169", "occupancy_status", "annex_occupancy_contradiction"),
+        ("cahier_169", "rooms_count", "lot_unverified_known_defect"),
+    ):
+        for mode in bench.MODES:
+            field = report["cahiers"][name]["modeles"]["modele_ideal"][mode]["champs"][key]
+            assert field["attendu"] == reason and field["publiable_vraie"] is False, (name, key, mode)
+    assert "lot_unverified" in (
+        report["cahiers"]["cahier_169"]["modeles"]["modele_ideal"]["filtre"]["champs"]["rooms_count"][
+            "motifs_relecture_ia"
+        ]
+    )
+    # La page 16 « SITUATION DES LIEUX / Les lieux sont libres… » du cahier de 169 pages est retenue.
+    assert 16 in report["cahiers"]["cahier_169"]["modeles"]["modele_ideal"]["filtre"]["page_filter"]["retained"]
+    assert report["cas_mesures"]["loue_suivant_bail"] == [] and report["cas_mesures"]["loue_selon_bail"] == []
+    assert report["cas_mesures"]["selon_les_renseignements"] == ["reported_or_comparison"]
     # Le sommaire n'ouvre plus les annexes : la borne est le vrai titre d'annexes.
     assert report["cahiers"]["cahier_30_sommaire"]["modeles"]["modele_ideal"]["filtre"]["page_filter"]["annex_bound"] == 15
 
@@ -54,6 +68,7 @@ def test_a_threshold_not_met_is_reported() -> None:
     report["cahiers_principaux"]["suiveur"]["reduction_appels"] = 0.6
     assert bench.threshold_failures(report) == [
         "cahier_169 / modele_ideal / filtre : valeurs non publiables ['surface_m2']",
+        "cahier_169 / modele_ideal : valeurs perdues par le filtre ['surface_m2']",
         "cahier_169 / suiveur : rappel du filtre 0.5",
         "cahier_169 / suiveur / filtre : 1 fausse(s) valeur(s) publiable(s)",
         "cahiers principaux / suiveur : baisse des appels 0.6",
@@ -72,6 +87,10 @@ def test_the_synthetic_cahiers_cover_the_cases_of_the_lot() -> None:
     assert documents["cahier_80"].ligatures and documents["cahier_169"].ligatures
     assert "00 ha 12 a 30 ca" in documents["cahier_80"].pages[6]
     assert any("minimum de 3 000 euros" in text for text in documents["cahier_169"].pages.values())
+    # Formulations tirées au hasard (graine du cahier) : reproductibles.
+    assert {name: document.variants for name, document in documents.items()} == {
+        name: document.variants for name, document in {d.name: d for d in bench.documents()}.items()
+    }
     # Une valeur à cheval sur deux pages, des pages scannées (l'une porte une valeur), des valeurs absentes.
     assert any(len(truth.pages) == 2 for truth in documents["cahier_30"].truths)
     assert all(document.scanned for document in documents.values())

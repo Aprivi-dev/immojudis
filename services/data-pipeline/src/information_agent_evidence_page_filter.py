@@ -23,20 +23,22 @@ lit que les pages que ce module retient ; les règles par motifs lisent toujours
   (pages retenues, échantillon, borne d'annexe, pages exclues par motif ; aucun texte). L'IA doit lire les pages
   retenues et l'échantillon (``filtered_model_pages``) : ``reading.complete`` ne dit rien des autres.
 
-Une page sans signaux (lue avant ce filtre, puis reprise) est retenue ; une lecture sans indicateurs d'annexe n'est pas
-filtrée : l'IA lit toutes les pages, comme avant. Interrupteur ``INFORMATION_AGENT_PAGE_FILTER`` (allumé par défaut).
+Une lecture sans indicateurs d'annexe, ou dont une page de texte n'a pas ses signaux (lue avant ce lot, puis reprise),
+n'est pas filtrée : l'IA lit toutes les pages, comme avant. Interrupteur ``INFORMATION_AGENT_PAGE_FILTER`` (allumé par défaut).
 """
 
 from __future__ import annotations
 
+import os
 import random
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
 from src.document_reading import is_standard_clause, is_standard_clause_page
-from src.information_agent_evidence_annexes import normalized_line
+from src.information_agent_evidence_annexes import normalized_line, page_number
 from src.information_agent_evidence_progress import EvidenceAnalysis
 from src.occupancy_statements import fold, is_template_clause
 
@@ -52,16 +54,24 @@ SAMPLE_UNTIL = date(2026, 12, 31)
 EXCLUSION_REASONS = ("annex", "pv_or_lease", "named_occupant", "no_text", STANDARD_CLAUSE, "no_signal")
 
 # Mots d'un champ, sur le texte en mots (``normalized_line`` : minuscules, sans accents ni ponctuation).
+# Les pièces décrites (chambre, séjour, salon, cuisine, salle de bains ou d'eau) signalent le nombre de pièces et la
+# surface : une désignation peut les décrire sans dire « pièces » ni « m² » (revue du 30/11/2026).
+_LAYOUT = r"\bchambres?\b|\bsejours?\b|\bsalons?\b|\bcuisines?\b|\bsalles? (?:de bains?|d eau)\b"
 _WORD_SIGNALS = {
     "price": re.compile(r"\bmise a prix\b"),
-    "surface": re.compile(r"\b(?:superficies?|surfaces?|carrez|mesurage)\b|\bm2\b|\bmetres? carres?\b"),
+    "surface": re.compile(
+        r"\b(?:superficies?|surfaces?|carrez|mesurage)\b|\bm2\b|\bmetres? carres?\b|" + _LAYOUT
+    ),
     "land": re.compile(r"\b(?:contenances?|terrains?|parcelles?)\b|\b\d+ ?ha \d+ ?a\b|\b\d+ ?a \d+ ?ca\b"),
     "rooms": re.compile(
         r"\bpieces?\b(?! (?:annexees?|justificatives?|jointes?))|\b[ft] ?[1-9]\b|\bstudios?\b"
-        r"|\bcompose(?:e|s|es)? d|\bcomprenant\b"
+        r"|\bcompose(?:e|s|es)? d|\bcomprenant\b|" + _LAYOUT
     ),
+    # « libre(s) », « inoccupé », « vide de tout meuble / habitant / occupant », « habité » (revue du 30/11/2026).
     "occupancy": re.compile(
         r"\b(?:in)?occup|\bloue(?:e|s|es)?\b|\blocataires?\b|\bbail\b|\bvacante?s?\b|\bliberee?s?\b|\bjouissance\b"
+        r"|\blibres?\b|\bvides? de (?:tout|toute|tous) (?:meubles?|habitants?|occupants?|personnes?)\b"
+        r"|\bhabitee?s?\b"
     ),
     # « Désignation du séquestre » : titre d'une clause type, pas la désignation du bien.
     "designation": re.compile(r"\bdesignation\b(?! du sequestre)"),
@@ -72,6 +82,7 @@ _NUMBER_SIGNALS = {
     "surface": re.compile(r"\d(?:,\d+)? ?m ?2\b"),
 }
 _SENTENCE_END_RE = re.compile(r"(?<=[.;!?]) ")
+_CODE_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
 
 def page_signals(text: object) -> list[str]:
@@ -147,8 +158,7 @@ def select_pages(
 
     def has_field_signal(number: int) -> bool:
         found = signals.get(number)
-        # Page sans signaux (lue avant ce filtre) : retenue, dans le doute.
-        return not isinstance(found, list) or any(name in FIELD_SIGNALS for name in found)
+        return isinstance(found, list) and any(name in FIELD_SIGNALS for name in found)
 
     anchors = [number for number in candidates if number <= ALWAYS_RETAINED_PAGES or has_field_signal(number)]
     retained = {near for number in anchors for near in (number - 1, number, number + 1) if near in readable}
@@ -178,9 +188,12 @@ def select_pages(
 
 def filter_model_pages(analysis: EvidenceAnalysis, *, sample_seed: str, today: date | None = None) -> EvidenceAnalysis:
     """La lecture d'une pièce terminée, avec les pages que l'IA doit lire (``reading.scope``, ``reading.page_filter``).
-    Sans lecture des annexes (lecture commencée avant ce contrôle), la pièce n'est pas filtrée."""
+    Sans lecture des annexes, ou avec une page de texte sans ses signaux (lecture commencée avant ce lot, reprise
+    après), la pièce n'est pas filtrée : l'IA lit toutes les pages, comme avant."""
     reading = analysis.reading
     if analysis.status != "completed" or reading is None or "first_annex_page" not in reading:
+        return analysis
+    if any(int(str(page.get("chars") or 0)) > 0 and not isinstance(page.get("signals"), list) for page in analysis.pages):
         return analysis
     selection = select_pages(analysis.pages, reading, sample_seed=sample_seed, today=today or _today())
     return replace(analysis, reading={**reading, "scope": FILTER_SCOPE, "page_filter": selection.reading()})
@@ -209,3 +222,37 @@ def is_selection(analysis: EvidenceAnalysis) -> bool:
 
 def _today() -> date:
     return datetime.now(UTC).date()
+
+
+def source_page_in_control_sample(reading: object, source_page: object) -> bool:
+    """Page source dans l'échantillon de contrôle d'une lecture filtrée (``reading.page_filter.sample``) : jamais
+    publiée ; une lecture filtrée dont l'échantillon est illisible est refusée aussi. Même règle que la base
+    (``source_blocks``, motif ``source_page_in_control_sample``) et le moteur TypeScript (``sourcePageInControlSample``)."""
+    if not isinstance(reading, Mapping) or reading.get("scope") != FILTER_SCOPE:
+        return False
+    page_filter = reading.get("page_filter")
+    sample = page_filter.get("sample") if isinstance(page_filter, Mapping) else None
+    if not isinstance(sample, list):
+        return True
+    page = page_number(source_page)
+    return page is not None and page in [page_number(item) for item in sample]
+
+
+def sample_fact_counts(analysis: EvidenceAnalysis | None) -> Counter[str]:
+    """Faits de l'IA lus sur une page de l'échantillon de contrôle, par champ (mesure de ce que le filtre manque)."""
+    if analysis is None:
+        return Counter()
+    return Counter(fact.fact_key for fact in analysis.facts if fact.sample_page)
+
+
+def write_sample_summary(counts: Counter[str]) -> None:
+    """Résumé du job (``GITHUB_STEP_SUMMARY``) : faits de l'échantillon de contrôle par champ, codes et nombres
+    seulement ; rien hors d'un workflow."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = ["## page_filter_control_sample_facts"]
+    lines += [f"- {key}: {count}" for key, count in sorted(counts.items()) if _CODE_RE.match(key)]
+    lines.append(f"- total: {sum(counts.values())}")
+    with open(path, "a", encoding="utf-8") as summary:
+        summary.write("\n".join(lines) + "\n")

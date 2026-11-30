@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,10 +16,11 @@ from typing import Any
 import httpx
 import pymupdf as fitz
 
+from src import information_agent_evidence_page_filter as page_filter
 from src.config import is_true_value, llm_provider, load_settings
 from src.image_dimensions import _isobmff_dimensions, _jpeg_dimensions, _webp_dimensions
 from src.information_agent_auto_publication_arbiter import run_arbitration_pass
-from src.information_agent_evidence_annexes import annex_reading, page_excluded_from_piece, page_indicators
+from src.information_agent_evidence_annexes import annex_reading, page_indicators
 from src.information_agent_evidence_child import (
     child_popen_kwargs,
     kill_and_collect,
@@ -36,7 +38,6 @@ from src.information_agent_evidence_model import (
     select_model_pages,
     text_pages,
 )
-from src.information_agent_evidence_page_filter import filter_model_pages, is_selection, page_signals
 from src.information_agent_evidence_progress import (
     EvidenceAnalysis,
     ReadingProgress,
@@ -181,6 +182,7 @@ def run_information_agent_evidence_batch(*, limit: int = 5) -> int:
     # arrivées après elle.
     batch_end = datetime.now(UTC) + timedelta(seconds=EVIDENCE_BATCH_SECONDS)
     processed = 0
+    samples: Counter[str] = Counter()  # faits de l'échantillon de contrôle du filtre des pages, par champ
     with httpx.Client(timeout=httpx.Timeout(120.0, connect=30.0), trust_env=False) as client:
         # Une pièce à la fois, prise seulement si un passage entier de lecture tient avant la fin du lot : le lot tient
         # dans le délai du workflow même si toutes ses pièces sont de longs scans, et une pièce non prise ne perd pas
@@ -192,8 +194,10 @@ def run_information_agent_evidence_batch(*, limit: int = 5) -> int:
             jobs = claim_jobs(client, supabase_url, service_key, 1)
             if not jobs:
                 break
-            _process_job(
-                client, supabase_url, service_key, jobs[0], read_deadline=read_deadline, requeue_not_before=batch_end
+            samples += page_filter.sample_fact_counts(
+                _process_job(
+                    client, supabase_url, service_key, jobs[0], read_deadline=read_deadline, requeue_not_before=batch_end
+                )
             )
             processed += 1
         # Publication automatique (étape 6) : verdict de Claude Haiku sur les informations du corps des réponses, après
@@ -210,6 +214,7 @@ def run_information_agent_evidence_batch(*, limit: int = 5) -> int:
                 f"({type(exc).__name__}) ; les faits sans verdict restent en relecture humaine.",
                 flush=True,
             )
+    page_filter.write_sample_summary(samples)
     if arbitration_error is not None:
         raise AutoPublicationArbitrationFailed(type(arbitration_error).__name__) from arbitration_error
     return processed
@@ -454,7 +459,7 @@ def _page_reading(
         "method": method,
         "confidence": confidence if kept else 0.0,
         **page_indicators(text),
-        "signals": page_signals(kept),
+        "signals": page_filter.page_signals(kept),
     }
     if clipped or len(kept) < len(cleaned):
         page["text_truncated"] = True
@@ -544,7 +549,7 @@ def _analyze_text(content: bytes, *, filename: str, detected_mime_type: str, ema
         "method": "plain_text",
         "confidence": 0.98,
         **page_indicators(decoded[:MAX_EXTRACTED_TEXT_CHARS]),
-        "signals": page_signals(cleaned),
+        "signals": page_filter.page_signals(cleaned),
     }
     if len(decoded) > MAX_EXTRACTED_TEXT_CHARS:
         page["text_truncated"] = True
@@ -816,7 +821,6 @@ def _completed_analysis(
         if kind in CONDITIONS_OF_SALE_KINDS and fact.fact_key in KEYS_READ_BY_AI_ONLY_IN_CONDITIONS
     ]
     facts = deduplicate_facts([fact for fact in rule_facts if fact not in held_back])
-    # Jamais proposées, mais lues par la publication (une valeur contraire bloque) : clé, valeur et page.
     stored_text_truncated = (previous is not None and previous.stored_text_truncated) or len(read_text) > len(
         combined
     )
@@ -837,10 +841,9 @@ def _completed_analysis(
     unread_pages = [page["page"] for page in examined if page.get("method") in UNREAD_PAGE_METHODS]
     truncated_pages = [page["page"] for page in examined if page.get("text_truncated") is True]
     pages_read = len(examined) - len(unread_pages)
-    annexes = annex_reading(examined)
-    # Une valeur lue sur une page exclue (annexe, procès-verbal, bail) ne contredit pas le cahier.
-    kept = [fact for fact in held_back if not page_excluded_from_piece(annexes, fact.source_page)]
-    rule_signals = list({(fact.fact_key, str(fact.value)): fact for fact in kept}.values())
+    # Jamais proposées, mais lues par la publication (une valeur contraire bloque) : clé, valeur et page, toutes
+    # gardées ; la publication décide de la page (une occupation bloque quelle que soit sa page).
+    rule_signals = list({(fact.fact_key, str(fact.value), fact.source_page): fact for fact in held_back}.values())
     reading: dict[str, object] = {
         "pages_total": pages_total,
         "pages_read": pages_read,
@@ -855,7 +858,7 @@ def _completed_analysis(
         "next_page": next_page,
         "prompt_injection_seen": prompt_injection,
         # Annexes procès-verbal ou bail, tirées des indicateurs de chaque page (``information_agent_evidence_annexes``).
-        **annexes,
+        **annex_reading(examined),
     }
     if next_page is not None:
         status = READING_IN_PROGRESS
@@ -1134,8 +1137,8 @@ def _process_job(
     *,
     read_deadline: float | None = None,
     requeue_not_before: datetime | None = None,
-) -> None:
-    """Un passage de la pièce prise par la RPC (``job`` : la ligne d'extraction entière).
+) -> EvidenceAnalysis | None:
+    """Un passage de la pièce prise par la RPC (``job`` : la ligne d'extraction entière) ; rend l'analyse finie.
 
     ``read_deadline`` borne la lecture de ce passage (``analyze_evidence_bytes``). Une lecture à poursuivre est rangée
     dans la ligne, qui revient en file (``_continue_reading_later``) : ni fait proposé, ni dossier remis en relecture,
@@ -1193,10 +1196,9 @@ def _process_job(
                     not_before=requeue_not_before,
                 )
                 return
-            # Filtre des pages (``INFORMATION_AGENT_PAGE_FILTER``) : l'IA ne lira que les pages retenues. Le corps du
-            # message n'est pas filtré ; une lecture par l'IA déjà commencée garde ses pages (``stored_analysis``).
+            # Filtre des pages (INFORMATION_AGENT_PAGE_FILTER), jamais sur le corps du message ni une lecture IA reprise.
             if not email_body and is_true_value(settings.get("information_agent_page_filter_enabled")):
-                analysis = filter_model_pages(analysis, sample_seed=asset_id)
+                analysis = page_filter.filter_model_pages(analysis, sample_seed=asset_id)
         # Consigne adressée à un modèle dans le texte lu, tous passages confondus : aucun fait (ni règle ni IA),
         # aucun texte de la pièce envoyé au modèle, relecture.
         prompt_injection = analysis.reading is not None and analysis.reading["prompt_injection_seen"] is True
@@ -1243,7 +1245,7 @@ def _process_job(
                 max_windows=MAX_SEMANTIC_WINDOWS - windows_before,
                 deadline=read_deadline + MODEL_READING_PASS_SECONDS,
                 clock=_monotonic,
-                selection=is_selection(analysis),
+                selection=page_filter.is_selection(analysis),
             )
         if semantic_analysis.error_code == "PROMPT_INJECTION_SUSPECTED" and not prompt_injection:
             # Consigne repérée à ce passage seulement (texte relu, partie de page) : comme à la lecture, plus aucun
@@ -1354,6 +1356,7 @@ def _process_job(
             photo_metadata=photo_analysis.metadata(),
         )
         mark_case_for_review(client, base_url, key, str(job.get("case_id") or ""))
+        return analysis
     except Exception as exc:
         fail_job(
             client,

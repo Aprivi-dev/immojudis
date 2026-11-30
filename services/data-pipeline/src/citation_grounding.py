@@ -6,8 +6,8 @@ Sorti de ``information_agent_semantic`` (limite de taille des sources) au lot du
 * texte et citation comparés après normalisation Unicode NFKC (ligatures « ﬁ », « ﬂ » d'un PDF lues « fi », « fl » ;
   espaces insécables lues comme des espaces), espaces réduites et casse ignorée ; la position rendue est celle du
   texte d'origine, caractère pour caractère ;
-* contenance cadastrale écrite seulement en hectares, ares et centiares (« 00 ha 12 a 30 ca » : 1 230 m²), aussi lue
-  par la lecture des pièces par Claude (``document_vision``).
+* contenance cadastrale écrite seulement en hectares, ares et centiares (« 00 ha 12 a 30 ca » : 1 230 m²), même
+  expression que la lecture des pièces par Claude (``normalize.CONTENANCE_PATTERN``), ici sans distinction de casse.
 """
 
 from __future__ import annotations
@@ -15,19 +15,15 @@ from __future__ import annotations
 import re
 import unicodedata
 
-# Contenance cadastrale : « 12 a 50 ca », « 1 ha 05 a 20 ca », « 1 ha 20 ca », « 50 ca ».
-CONTENANCE_RE = re.compile(r"(?:(\d+)\s*ha\s*)?(?:(\d+)\s*a\s*)?(\d+)\s*ca\b", re.IGNORECASE)
+from src.normalize import CONTENANCE_PATTERN, contenance_m2
 
-
-def contenance_m2(match: re.Match[str]) -> int:
-    """Mètres carrés d'une contenance lue par ``CONTENANCE_RE``."""
-    hectares, ares, centiares = (int(group or 0) for group in match.groups())
-    return hectares * 10_000 + ares * 100 + centiares
+# « 12 A 50 CA » d'une page en capitales compte aussi.
+_CONTENANCE_ANY_CASE_RE = re.compile(CONTENANCE_PATTERN, re.IGNORECASE)
 
 
 def contenance_span(text: str, value: float, start: int = 0, end: int | None = None) -> tuple[int, int] | None:
     """Position de la première contenance de ``text[start:end]`` qui vaut ``value`` mètres carrés, ou ``None``."""
-    for match in CONTENANCE_RE.finditer(text, start, len(text) if end is None else end):
+    for match in _CONTENANCE_ANY_CASE_RE.finditer(text, start, len(text) if end is None else end):
         if contenance_m2(match) == value:
             return match.start(), match.end()
     return None

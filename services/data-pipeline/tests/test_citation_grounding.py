@@ -1,9 +1,9 @@
-"""Citation retrouvée dans la page (``information_agent_citation``) : ligatures et espaces insécables normalisées des
+"""Citation retrouvée dans la page (``citation_grounding``) : ligatures et espaces insécables normalisées des
 deux côtés, position exacte dans le texte d'origine, contenance en hectares, ares et centiares."""
 
 from __future__ import annotations
 
-from src.information_agent_citation import contenance_span, grounded_span
+from src.citation_grounding import contenance_span, grounded_span
 from src.information_agent_semantic import validate_semantic_facts
 
 PAGE = (

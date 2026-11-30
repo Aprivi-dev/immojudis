@@ -635,6 +635,26 @@ def test_a_fact_of_an_attachment_read_in_full_is_judged_on_its_page() -> None:
             {},
             "other_value_in_reply",
         ),
+        # Revue de sécurité du 30/11/2026 : une occupation lue sur une page qui nomme l'occupant bloque toujours.
+        (
+            {
+                "reading": {"complete": True, "model_pages": [1, 2], "prompt_injection_seen": False, "first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]},
+                "rule_signals": [{"fact_key": "occupancy_status", "proposed_value": {"value": "rented"}, "source_page": 7}],
+            },
+            {},
+            "other_value_in_reply",
+        ),
+        # Page de l'échantillon de contrôle du filtre des pages : jamais publiée ; échantillon illisible : refus.
+        (
+            {"reading": {"complete": True, "model_pages": [1, 2], "prompt_injection_seen": False, "first_annex_page": None, "pv_or_lease_pages": [], "named_occupant_pages": [], "scope": "filtered_v1", "page_filter": {"retained": [1], "sample": [2.0]}}},
+            {},
+            "source_page_in_control_sample",
+        ),
+        (
+            {"reading": {"complete": True, "model_pages": [1, 2], "prompt_injection_seen": False, "first_annex_page": None, "pv_or_lease_pages": [], "named_occupant_pages": [], "scope": "filtered_v1", "page_filter": {}}},
+            {},
+            "source_page_in_control_sample",
+        ),
     ],
 )
 def test_each_condition_of_an_attachment_is_reported(piece: dict[str, Any], fact: dict[str, Any], code: str) -> None:
@@ -677,3 +697,35 @@ def test_a_missing_source_page_is_never_sent() -> None:
     model = FakeModel()
     (report,) = dry_run(rest, model, [FACT_A])
     assert model.calls == [] and (report.status, report.error_code) == ("skipped", "ARBITER_SOURCE_PAGE_MISSING")
+
+
+def test_a_numeric_value_of_a_report_page_does_not_block_and_a_diagnostic_carrez_surface_does() -> None:
+    # Mêmes cas que la base (pgTAP 929) et le moteur : une surface du procès-verbal (page 22) ou d'un autre fait de la
+    # même pièce sur cette page ne bloque pas ; l'attestation Carrez des diagnostics (page 30, autre annexe) bloque.
+    reading = {
+        "complete": True, "model_pages": [1, 2], "prompt_injection_seen": False,
+        "first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7],
+    }
+
+    def blocks(others: list[dict[str, Any]], *, candidate_page: int | None = None) -> tuple[str, ...]:
+        rest = DryRunRest()
+        _attachment_fact(rest, reading=reading, extracted_facts=[
+            {"fact_key": "surface_m2", "proposed_value": {"value": 54}, "source_page": 2}, *others,
+        ])
+        rest.facts[FACT_A].update(
+            fact_key="surface_m2", proposed_value={"value": 54}, evidence_excerpt="La surface habitable est de 54 m²"
+        )
+        if candidate_page is not None:
+            rest.add_fact(FACT_B, "surface_m2", 70.1, evidence_asset_id="asset-1", source_page=candidate_page)
+        (report,) = dry_run(rest, FakeModel(), [FACT_A])
+        return report.structural_blocks
+
+    assert "other_value_in_reply" not in blocks(
+        [{"fact_key": "surface_m2", "proposed_value": {"value": 70.1}, "source_page": 22.0}]
+    )
+    assert "other_value_in_reply" in blocks(
+        [{"fact_key": "surface_m2", "proposed_value": {"value": 68}, "source_page": 30}]
+    )
+    # Un fait de la même pièce sur une page de procès-verbal n'est ni une autre valeur du message, ni de la vente.
+    assert not {"other_value_in_reply", "other_value_for_sale"} & set(blocks([], candidate_page=22))
+    assert "other_value_in_reply" in blocks([], candidate_page=30)

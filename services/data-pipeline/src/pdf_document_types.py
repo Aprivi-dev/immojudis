@@ -40,6 +40,23 @@ _DIAGNOSTIC_RE = re.compile(
     r"|\bmesurage\b|\bcarrez\b|\bargiles?\b|\betat des risques\b|\bprevention des risques\b|\bgeorisques\b"
 )
 _LABEL_DIAGNOSTIC_RE = re.compile(r"\bddt\b|\bdti\b")
+# Tête d'un texte lu (``classify_document_type`` reçoit le texte des pièces de l'agent à la place d'une URL) : sa
+# première ligne, hors marque de page (« --- page 1 --- »), bornée (le texte d'une page lue n'a pas de saut de ligne).
+_PAGE_MARKER_RE = re.compile(r"^--- page \d+ ---$")
+_DOCUMENT_HEAD_CHARS = 160
+
+
+def _document_head(text: str | None) -> str:
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip() and not _PAGE_MARKER_RE.match(line)]
+    return lines[0][:_DOCUMENT_HEAD_CHARS] if lines else ""
+
+
+def _url_file_name(url: str | None) -> str:
+    """Nom du fichier d'une URL (dernier segment du chemin) ; vide pour un texte qui n'est pas une URL."""
+    value = (url or "").strip()
+    if not value.startswith(("http://", "https://", "/")):
+        return ""
+    return value.split("?", 1)[0].split("#", 1)[0].rstrip("/").rsplit("/", 1)[-1]
 
 
 def classify_document_type(label: str | None, url: str | None = None) -> str:
@@ -59,16 +76,22 @@ def classify_document_type(label: str | None, url: str | None = None) -> str:
         title = re.search(pattern, text)
         if title and (cahier is None or title.start() < cahier.start()):
             return kind
-    # Un cahier dont le titre vient avant le premier mot d'un diagnostic reste un cahier : sa désignation cite le
-    # « certificat de mesurage » et la « loi Carrez » (banc du filtre des pages, 30/11/2026).
-    # Le libellé ouvre ``text`` : ses positions sont celles du texte.
-    diagnostics = [
-        match.start() for match in (_DIAGNOSTIC_RE.search(text), _LABEL_DIAGNOSTIC_RE.search(label_text)) if match
+    # Un cahier dont le titre est en tête (libellé ou nom du fichier, ou première ligne du texte), avant tout mot d'un
+    # diagnostic de cette tête, reste un cahier : sa désignation cite plus loin le « certificat de mesurage » et la « loi
+    # Carrez » (banc du filtre des pages, revue du 30/11/2026). Un fichier d'URL nommé comme un diagnostic
+    # (« /diagnostic-amiante.pdf ») reste un diagnostic ; sinon, l'ordre d'avant.
+    head = _words(normalize_document_classifier_text(f"{label or ''} {_document_head(url)}"))
+    head_diagnostics = [
+        match.start() for match in (_DIAGNOSTIC_RE.search(head), _LABEL_DIAGNOSTIC_RE.search(label_text)) if match
     ]
-    cahier_title = _CAHIER_TITLE_RE.search(text)
-    if cahier_title and (not diagnostics or cahier_title.start() < min(diagnostics)):
+    cahier_title = _CAHIER_TITLE_RE.search(head)
+    if (
+        cahier_title
+        and (not head_diagnostics or cahier_title.start() < min(head_diagnostics))
+        and not _DIAGNOSTIC_RE.search(_words(normalize_document_classifier_text(_url_file_name(url))))
+    ):
         return "cahier_conditions_vente"
-    if diagnostics:
+    if _DIAGNOSTIC_RE.search(text) or _LABEL_DIAGNOSTIC_RE.search(label_text):
         return "diagnostics_techniques"
     if any(
         pattern in text

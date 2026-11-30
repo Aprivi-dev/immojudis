@@ -3488,26 +3488,66 @@ function functionSignature(schema, name, argumentText) {
         `${closedLists?.migration ?? judged?.migration ?? "migrations"}: the closed lists (publishable kinds of document: cahier_conditions_vente and conditions_vente only), the judged value of a fact and the annex check (first annex heading, report or lease pages, named occupants) must be kept and revoked from every API role`,
       );
     }
-    // Page exclue d'une pièce (20261212100300) : une autre valeur n'est écartée que lue sur une page refusée par le
-    // contrôle des annexes, avec la lecture des annexes présente ; la fonction n'est donnée à aucun rôle de l'API.
-    const excludedPage = lastDefinition(
-      "app_private.information_agent_auto_publication_excluded_page",
-    );
-    if (
-      excludedPage &&
-      (/security\s+definer/i.test(excludedPage.head) ||
-        ![
-          /p_reading\s*\?\s*'first_annex_page'/i,
-          /not\s+app_private\.information_agent_auto_publication_outside_annexes\s*\(/i,
-        ].every((pattern) => pattern.test(excludedPage.body)) ||
-        !revokedFromApi(
-          "app_private\\.information_agent_auto_publication_excluded_page\\s*\\(\\s*jsonb\\s*,\\s*jsonb\\s*\\)",
-        ) ||
-        grantedTo("app_private\\.information_agent_auto_publication_excluded_page"))
-    ) {
-      failures.push(
-        `${excludedPage.migration}: app_private.information_agent_auto_publication_excluded_page must only exclude a page refused by the annex check, with the annex reading present, and be granted to no API role`,
+    // Page exclue d'une pièce (20261212100300, revue de sécurité du 30/11/2026) : une autre valeur n'est écartée que
+    // pour un champ numérique, lue sur une page listée de procès-verbal, de bail ou d'occupant nommé, lecture des annexes
+    // présente ; jamais pour l'occupation. Seuls les deux contrôles « autre valeur » de source_blocks l'appellent, avec
+    // le champ du fait. La fonction n'est donnée à aucun rôle de l'API. Une page de l'échantillon de contrôle du filtre
+    // des pages n'est jamais publiée.
+    const EXCLUDED_PAGE = "app_private.information_agent_auto_publication_excluded_page";
+    const excludedPage = lastDefinition(EXCLUDED_PAGE);
+    if (excludedPage) {
+      const calls = [
+        ...(source?.body ?? "").matchAll(
+          /app_private\.information_agent_auto_publication_excluded_page\s*\(/gi,
+        ),
+      ].map(
+        (match) => topLevelArgs((source?.body ?? "").slice(match.index + match[0].length)).args,
       );
+      // Tout appel (hors définition, revoke, grant ou comment, qui nomment la fonction après « function ») doit être
+      // dans une définition de source_blocks.
+      const callersElsewhere = all.some(([, sql]) =>
+        [...sql.matchAll(/information_agent_auto_publication_excluded_page\s*\(/gi)].some(
+          (match) => {
+            const before = sql.slice(0, match.index);
+            if (/\bfunction\s+app_private\.\s*$/i.test(before)) return false;
+            const owner = [
+              ...before.matchAll(/create\s+or\s+replace\s+function\s+([a-z0-9_.]+)\s*\(/gi),
+            ].at(-1);
+            return (
+              owner?.[1].toLowerCase() !==
+              "app_private.information_agent_auto_publication_source_blocks"
+            );
+          },
+        ),
+      );
+      if (
+        /security\s+definer/i.test(excludedPage.head) ||
+        !/p_fact_key\s+in\s*\(\s*'surface_m2'\s*,\s*'land_surface_m2'\s*,\s*'rooms_count'\s*,\s*'starting_price_eur'\s*\)/i.test(
+          excludedPage.body,
+        ) ||
+        /occupancy/i.test(excludedPage.body) ||
+        !/p_reading\s*\?\s*'first_annex_page'/i.test(excludedPage.body) ||
+        !/p_reading\s*->\s*'pv_or_lease_pages'\s*\)\s*@>/i.test(excludedPage.body) ||
+        calls.length !== 2 ||
+        calls.some((args) => args.length !== 3 || args[2] !== "v_fact.fact_key") ||
+        callersElsewhere ||
+        !revokedFromApi(
+          "app_private\\.information_agent_auto_publication_excluded_page\\s*\\(\\s*jsonb\\s*,\\s*jsonb\\s*,\\s*text\\s*\\)",
+        ) ||
+        grantedTo("app_private\\.information_agent_auto_publication_excluded_page")
+      ) {
+        failures.push(
+          `${excludedPage.migration}: app_private.information_agent_auto_publication_excluded_page must only exclude a numeric field read on a listed report, lease or named occupant page, never an occupancy, be called only by the two other-value checks of source_blocks, and be granted to no API role`,
+        );
+      }
+      if (
+        !/'source_page_in_control_sample'/.test(source?.body ?? "") ||
+        !/'\{page_filter,sample\}'/.test(source?.body ?? "")
+      ) {
+        failures.push(
+          `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must refuse a source page of the control sample of the page filter`,
+        );
+      }
     }
     if (
       !source ||

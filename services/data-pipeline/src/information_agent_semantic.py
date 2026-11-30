@@ -21,11 +21,11 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
+from src.citation_grounding import contenance_span, grounded_span
+from src.citation_grounding import normalized as _normalized
 from src.config import is_true_value
 from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
-from src.information_agent_citation import contenance_span, grounded_span
-from src.information_agent_citation import normalized as _normalized
 from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
 from src.information_agent_review_signals import (
     REVIEW_REASON_LABELS,

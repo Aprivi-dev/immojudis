@@ -373,3 +373,31 @@ def test_the_model_is_not_called_on_a_text_carrying_instructions() -> None:
     assert result.status == "skipped"
     assert result.facts == []
     assert result.error_code == "PROMPT_INJECTION_SUSPECTED"
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le bien est loué suivant bail du 1er mars 2020.",
+        "Le bien est loué selon bail d'habitation.",
+        "Le bien est loué selon un bail d'habitation consenti au débiteur.",
+        "Le bien est loué suivant contrat de location du 1er mars 2020.",
+    ],
+)
+def test_a_lease_is_a_documentary_source_not_a_reported_value(sentence: str) -> None:
+    # Revue du 30/11/2026 : « loué suivant bail » dit l'occupation (même liste en TypeScript, review-signals.ts).
+    excerpt = sentence.rstrip(".")
+    assert _outcome("occupancy_status", "rented", excerpt, sentence) == NET
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Selon les renseignements recueillis, le bien est loué.",
+        "D'après le débiteur, le bien est loué.",
+        "Selon le voisin, le bien est loué.",
+    ],
+)
+def test_a_value_reported_by_someone_stays_a_reported_value(sentence: str) -> None:
+    excerpt = sentence.rstrip(".")
+    assert "reported_or_comparison" in _outcome("occupancy_status", "rented", excerpt, sentence)

@@ -54,11 +54,12 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
+from src.citation_grounding import grounded_span
 from src.config import is_true_value, llm_provider, load_settings
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
-from src.information_agent_citation import grounded_span
-from src.information_agent_evidence_annexes import source_page_in_pv_or_lease
+from src.information_agent_evidence_annexes import page_excluded_from_piece, source_page_in_pv_or_lease
 from src.information_agent_evidence_model import stored_page_text
+from src.information_agent_evidence_page_filter import source_page_in_control_sample
 from src.information_agent_evidence_rows import download_asset, fetch_asset, fetch_footer_ai_provider
 from src.information_agent_semantic import (
     _bound_claude_for_agent,
@@ -728,6 +729,7 @@ _SOURCE_BLOCK_CODES = (
     "semantic_not_confirmed",
     "attachment_kind_excluded",
     "source_page_in_pv_or_lease",
+    "source_page_in_control_sample",
     "possible_manipulation",
     "statement_review_reason",
     "other_value_in_reply",
@@ -880,6 +882,8 @@ def _source_blocks(
     blocks: set[str] = set()
     fact_key = fact.get("fact_key")
     asset_id = fact.get("evidence_asset_id")
+    # Lecture de la pièce du fait : pages exclues des autres valeurs (``page_excluded_from_piece``).
+    piece_reading: Mapping[str, Any] | None = None
     if asset_id is not None:
         asset = _one_row(
             client,
@@ -912,6 +916,7 @@ def _source_blocks(
             extraction = rows[0] if rows else None
             reading = extraction.get("reading") if extraction is not None else None
             reading = reading if isinstance(reading, Mapping) else {}
+            piece_reading = reading
             model_pages = reading.get("model_pages") if isinstance(reading.get("model_pages"), list) else []
             if (
                 extraction is None
@@ -932,6 +937,8 @@ def _source_blocks(
                 reading, fact.get("source_page"), fact.get("evidence_excerpt")
             ):
                 blocks.add("source_page_in_pv_or_lease")
+            if extraction is not None and source_page_in_control_sample(reading, fact.get("source_page")):
+                blocks.add("source_page_in_control_sample")
             if extraction is not None and reading.get("prompt_injection_seen") is not False:
                 blocks.add("possible_manipulation")
             # Clé présente et non vide (null compris) : même règle que la base et le moteur.
@@ -948,6 +955,7 @@ def _source_blocks(
                     isinstance(item, Mapping)
                     and item.get("fact_key") == fact_key
                     and _judged_value(fact_key, item.get("proposed_value")) != value
+                    and not page_excluded_from_piece(reading, item.get("source_page"), fact_key)
                     for item in [*facts, *signals]
                 )
             ):
@@ -959,7 +967,7 @@ def _source_blocks(
             key,
             "information_agent_fact_candidates",
             {
-                "select": "id,message_id,status,proposed_value",
+                "select": "id,message_id,status,proposed_value,evidence_asset_id,source_page",
                 "sale_id": f"eq.{fact.get('sale_id')}",
                 "fact_key": f"eq.{fact_key}",
             },
@@ -967,9 +975,16 @@ def _source_blocks(
         for other in others:
             if other.get("id") == fact.get("id"):
                 continue
-            # Un autre fait du message pour ce champ, quelle que soit sa valeur ; une autre valeur en attente ailleurs.
+            # Un autre fait du message pour ce champ, quelle que soit sa valeur, sauf un fait de la même pièce lu sur une
+            # de ses pages exclues ; une autre valeur en attente ailleurs.
+            same_piece_excluded = (
+                asset_id is not None
+                and other.get("evidence_asset_id") == asset_id
+                and page_excluded_from_piece(piece_reading, other.get("source_page"), fact_key)
+            )
             if other.get("message_id") == fact.get("message_id"):
-                blocks.add("other_value_in_reply")
+                if not same_piece_excluded:
+                    blocks.add("other_value_in_reply")
             elif (
                 other.get("status") == "pending"
                 and value is not None

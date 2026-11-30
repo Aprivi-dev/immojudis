@@ -170,10 +170,12 @@ _APPROX_AFTER_RE = re.compile(
 )
 _APPROX_ANYWHERE_RE = re.compile(rf"(?<!\w)(?:{_APPROX_WORDS})", re.IGNORECASE)
 _SOURCE_INTRO_RE = re.compile(r"\b(?:selon|d['’]apr[èe]s|suivant)\b", re.IGNORECASE)
-# « selon » devant une pièce qui fait foi n'est pas une valeur rapportée (« selon le certificat Carrez »).
+# « selon » devant une pièce qui fait foi n'est pas une valeur rapportée (« selon le certificat Carrez ») ; un bail non
+# plus : « loué suivant bail », « selon bail » disent l'occupation (revue du 30/11/2026, même liste en TypeScript).
 _DOCUMENTARY_SOURCE_RE = re.compile(
     r"^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:titre|acte|certificat|attestation|mesurage|"
-    r"m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre)\b",
+    r"m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre"
+    r"|bail|contrat\s+de\s+(?:bail|location))\b",
     re.IGNORECASE,
 )
 _DATED_OR_OLD_RE = re.compile(
