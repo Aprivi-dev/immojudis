@@ -55,6 +55,7 @@ from src.enrichment.extraction_grounding import (
 )
 from src.french_dates import MONTH_NUMBERS
 from src.lot_scope import is_lot_scoped
+from src.normalize import CONTENANCE_RE, contenance_m2
 from src.occupancy_statements import is_template_clause
 from src.text_folding import strip_accents
 
@@ -482,8 +483,6 @@ def parse_reading(payload: object, fields: Sequence[str], pages: Sequence[PageRe
 
 # « 1 250,5 » (milliers séparés par une espace) ou « 52,30 », « 1.250 », « 1.250,50 ».
 _NUMBER = re.compile(r"\d{1,3}(?:[  ]\d{3}(?!\d))+(?:,\d+)?|\d+(?:[.,]\d+)*")
-# Contenance cadastrale : « 12 a 50 ca », « 1 ha 05 a 20 ca », « 1 ha 20 ca », « 50 ca ».
-_CONTENANCE = re.compile(r"(?:(\d+)\s*ha\s*)?(?:(\d+)\s*a\s*)?(\d+)\s*ca\b")
 # Un nombre suivi de « a » ou de « ha » compte des ares ou des hectares, jamais des mètres carrés.
 _ARES_OR_HECTARES_AFTER = re.compile(r"\s*h?a\b")
 
@@ -515,7 +514,7 @@ def _surface_numbers(text: str) -> set[Decimal]:
     vaut 520 m², jamais 5 ; « 1 ha 05 a 20 ca » vaut 10 520 m², jamais 1.
     """
     numbers: set[Decimal] = set()
-    contenances = list(_CONTENANCE.finditer(text))
+    contenances = list(CONTENANCE_RE.finditer(text))
     for match in _NUMBER.finditer(text):
         if any(span.start() <= match.start() < span.end() for span in contenances) or _ARES_OR_HECTARES_AFTER.match(
             text, match.end()
@@ -527,8 +526,7 @@ def _surface_numbers(text: str) -> set[Decimal]:
         if _SQUARE_METRES_AFTER.match(text, match.end()) or near_word:
             numbers |= _readings(match.group())
     for match in contenances:
-        hectares, ares, centiares = (int(group or 0) for group in match.groups())
-        numbers.add(Decimal(hectares * 10_000 + ares * 100 + centiares))
+        numbers.add(Decimal(contenance_m2(match)))
     return numbers
 
 

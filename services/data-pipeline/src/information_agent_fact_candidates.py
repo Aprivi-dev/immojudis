@@ -120,6 +120,8 @@ def insert_fact_candidates(
                     "content_trust": "untrusted_external_evidence",
                     # Fait douteux gardé pour la relecture : jamais un fait net (motif affiché à l'administrateur).
                     **({"review_reasons": list(reasons)} if (reasons := _candidate_review_reasons(fact)) else {}),
+                    # Fait lu sur une page de l'échantillon de contrôle du filtre des pages (mesure du filtre).
+                    **({"sample_page": True} if fact.sample_page else {}),
                 },
             }
         )

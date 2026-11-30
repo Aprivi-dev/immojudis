@@ -7,6 +7,7 @@ import {
   AUTO_PUBLICATION_POLICY_VERSION,
   isAutoPublicationEligibleField,
   judgedValue,
+  pageExcludedFromPiece,
   messageEvidenceState,
   planAutoPublicationDecisions,
   type AttachmentAnalysis,
@@ -402,7 +403,12 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
       readInChunks("related_candidates", saleIds, (ids) =>
         supabaseAdmin
           .from("information_agent_fact_candidates")
-          .select("id,message_id,sale_id,fact_key,status,proposed_value", { count: "exact" })
+          .select(
+            "id,message_id,sale_id,fact_key,status,proposed_value,evidence_asset_id,source_page",
+            {
+              count: "exact",
+            },
+          )
           .in("sale_id", ids)
           .in("fact_key", eligible)
           .order("id", { ascending: true })
@@ -609,12 +615,18 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           : null,
         // Pièce d'un fait d'une pièce jointe (sans objet pour un fait du corps).
         attachment: row.evidence_asset_id ? attachment : undefined,
+        // Un fait de la même pièce lu sur une de ses pages exclues ne compte pas (`pageExcludedFromPiece`).
         otherCandidatesForKey: related
           ? related.filter(
               (other) =>
                 other.message_id === row.message_id &&
                 other.fact_key === row.fact_key &&
-                other.id !== row.id,
+                other.id !== row.id &&
+                !(
+                  row.evidence_asset_id !== null &&
+                  other.evidence_asset_id === row.evidence_asset_id &&
+                  pageExcludedFromPiece(analysis?.reading, other.source_page, row.fact_key)
+                ),
             ).length
           : null,
         otherValuesForSale: related

@@ -30,6 +30,41 @@ _PV_TITLE_PATTERN = (
 _LEASE_TITLE_PATTERN = r"\bcontrat de (?:bail|location)\b|\bbail (?:d habitation|commercial|professionnel|rural)\b"
 
 
+_CAHIER_TITLE_RE = re.compile(r"\bcahier des (?:conditions de (?:la )?vente|charges)\b")
+# Mots d'un diagnostic : rapports (« dpe », « amiante »…, lus dans un mot), « diag(s) », attestation ou certificat de
+# superficie (mesurage Carrez ou surface habitable, un diagnostic même quand l'URL contient « /annonce/ » : Licitor),
+# risques. « ddt » et « dti » ne sont lus que dans le libellé (``_LABEL_DIAGNOSTIC_RE``).
+_DIAGNOSTIC_RE = re.compile(
+    r"diagnostic|dpe|erp|amiante|plomb|termites|crep|\bdiags?\b"
+    r"|\b(?:attestation|certificat|metrage|mesurage)s? (?:de )?(?:la )?(?:superficie|surface)"
+    r"|\bmesurage\b|\bcarrez\b|\bargiles?\b|\betat des risques\b|\bprevention des risques\b|\bgeorisques\b"
+)
+_LABEL_DIAGNOSTIC_RE = re.compile(r"\bddt\b|\bdti\b")
+# Mention du cahier qui introduit une pièce annexée (sur les mots : « annexe au cahier », « annexee au cahier »,
+# « piece n 3 du cahier »).
+_ANNEXED_TO_CAHIER_RE = re.compile(
+    r"\b(?:annexee?s? (?:au|a la|a l)|piece n o? ?\d+ du|piece n ?\d+ du|piece \d+ du) "
+    r"(?:cahier|conditions de (?:la )?vente)\b(?: des? (?:conditions de (?:la )?vente|charges))?"
+)
+# Tête d'un texte lu (``classify_document_type`` reçoit le texte des pièces de l'agent à la place d'une URL) : sa
+# première ligne, hors marque de page (« --- page 1 --- »), bornée (le texte d'une page lue n'a pas de saut de ligne).
+_PAGE_MARKER_RE = re.compile(r"^--- page \d+ ---$")
+_DOCUMENT_HEAD_CHARS = 160
+
+
+def _document_head(text: str | None, *, lines: int = 1) -> str:
+    kept = [line.strip() for line in (text or "").splitlines() if line.strip() and not _PAGE_MARKER_RE.match(line)]
+    return " ".join(line[:_DOCUMENT_HEAD_CHARS] for line in kept[:lines])
+
+
+def _url_file_name(url: str | None) -> str:
+    """Nom du fichier d'une URL (dernier segment du chemin) ; vide pour un texte qui n'est pas une URL."""
+    value = (url or "").strip()
+    if not value.startswith(("http://", "https://", "/")):
+        return ""
+    return value.split("?", 1)[0].split("#", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+
+
 def classify_document_type(label: str | None, url: str | None = None) -> str:
     raw = normalize_document_classifier_text(f"{label or ''} {url or ''}")
     # Underscores, hyphens and dots separate words in file names
@@ -43,23 +78,35 @@ def classify_document_type(label: str | None, url: str | None = None) -> str:
     # procès-verbal qui lui est annexé, et un procès-verbal se dit « annexé au cahier des conditions de vente » : le
     # premier des deux titres (nom du fichier compris) donne le type.
     cahier = re.search(r"\bcahier\b|\bconditions de (?:la )?vente\b", text)
+    # Pièce envoyée seule mais annexée au cahier (« Annexe au cahier des charges – Bail d'habitation », « Pièce n° 3
+    # du cahier des conditions de vente : procès-verbal de description ») : le titre qui suit, sur la ligne ou la
+    # suivante, donne le type (contre-revue de sécurité du 30/11/2026).
+    head_lines = _words(normalize_document_classifier_text(f"{label or ''} {_document_head(url, lines=2)}"))
+    annexed = _ANNEXED_TO_CAHIER_RE.search(head_lines)
+    if annexed:
+        for pattern, kind in ((_PV_TITLE_PATTERN, "pv_huissier"), (_LEASE_TITLE_PATTERN, "bail")):
+            if re.search(pattern, head_lines[annexed.end() :]):
+                return kind
     for pattern, kind in ((_PV_TITLE_PATTERN, "pv_huissier"), (_LEASE_TITLE_PATTERN, "bail")):
         title = re.search(pattern, text)
         if title and (cahier is None or title.start() < cahier.start()):
             return kind
-    if any(pattern in text for pattern in ("diagnostic", "dpe", "erp", "amiante", "plomb", "termites", "crep")):
-        return "diagnostics_techniques"
-    if re.search(r"\bdiags?\b", text):
-        return "diagnostics_techniques"
-    if re.search(r"\bddt\b|\bdti\b", label_text):
-        return "diagnostics_techniques"
-    # Attestation / certificat de superficie (mesurage Carrez ou surface habitable) :
-    # un diagnostic technique, même quand l'URL contient « /annonce/ » (Licitor).
-    if re.search(
-        r"\b(?:attestation|certificat|metrage|mesurage)s? (?:de )?(?:la )?(?:superficie|surface)"
-        r"|\bmesurage\b|\bcarrez\b|\bargiles?\b|\betat des risques\b|\bprevention des risques\b|\bgeorisques\b",
-        text,
+    # Un cahier dont le titre est en tête (libellé ou nom du fichier, ou première ligne du texte), avant tout mot d'un
+    # diagnostic de cette tête, reste un cahier : sa désignation cite plus loin le « certificat de mesurage » et la « loi
+    # Carrez » (banc du filtre des pages, revue du 30/11/2026). Un fichier d'URL nommé comme un diagnostic
+    # (« /diagnostic-amiante.pdf ») reste un diagnostic ; sinon, l'ordre d'avant.
+    head = _words(normalize_document_classifier_text(f"{label or ''} {_document_head(url)}"))
+    head_diagnostics = [
+        match.start() for match in (_DIAGNOSTIC_RE.search(head), _LABEL_DIAGNOSTIC_RE.search(label_text)) if match
+    ]
+    cahier_title = _CAHIER_TITLE_RE.search(head)
+    if (
+        cahier_title
+        and (not head_diagnostics or cahier_title.start() < min(head_diagnostics))
+        and not _DIAGNOSTIC_RE.search(_words(normalize_document_classifier_text(_url_file_name(url))))
     ):
+        return "cahier_conditions_vente"
+    if _DIAGNOSTIC_RE.search(text) or _LABEL_DIAGNOSTIC_RE.search(label_text):
         return "diagnostics_techniques"
     if any(
         pattern in text

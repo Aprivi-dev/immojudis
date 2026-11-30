@@ -478,12 +478,17 @@ def _priority(document: ReadingDocument) -> int:
     return _DOCUMENT_PRIORITY.get(document.document_type, _DEFAULT_PRIORITY)
 
 
+def is_standard_clause_page(text: str) -> bool:
+    """A page of standard clauses of the conditions of sale: several distinct terms of those clauses."""
+    folded = strip_accents(text[:MAX_PAGE_CHARS]).lower()
+    return len(set(_STANDARD_CLAUSE_TERMS.findall(folded))) >= STANDARD_CLAUSE_PAGE_TERMS
+
+
 def page_relevance(text: str) -> int:
     """Distinct buyer-risk terms on the page; zero for a page of standard clauses."""
-    folded = strip_accents(text[:MAX_PAGE_CHARS]).lower()
-    if len(set(_STANDARD_CLAUSE_TERMS.findall(folded))) >= STANDARD_CLAUSE_PAGE_TERMS:
+    if is_standard_clause_page(text):
         return 0
-    return len(set(_RISK_TERMS.findall(folded)))
+    return len(set(_RISK_TERMS.findall(strip_accents(text[:MAX_PAGE_CHARS]).lower())))
 
 
 def select_pages(

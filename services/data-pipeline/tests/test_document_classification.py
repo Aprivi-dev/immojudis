@@ -135,3 +135,94 @@ def test_a_pv_or_a_lease_citing_a_diagnostic_keeps_its_type() -> None:
     annexed = "PROCÈS-VERBAL DE DESCRIPTION annexé au cahier des conditions de vente. Les lieux sont occupés."
     assert classify_document_type("piece.pdf", annexed) == "pv_huissier"
     assert classify_document_type("cahier-des-conditions-de-vente.pdf", annexed) == "cahier_conditions_vente"
+
+
+def test_a_cahier_whose_designation_cites_the_carrez_measurement_stays_a_cahier() -> None:
+    # Banc du filtre des pages (30/11/2026) : la désignation d'un cahier cite le « certificat de mesurage » et la « loi
+    # Carrez » dans ses premières pages ; le titre du cahier, venu avant, donne le type.
+    designation = (
+        "CAHIER DES CONDITIONS DE VENTE. Saisie immobilière. Désignation : un appartement d'une superficie de 64,35 m² "
+        "selon le certificat de mesurage établi au titre de la loi Carrez. DPE annexé."
+    )
+    assert classify_document_type("piece.pdf", designation) == "cahier_conditions_vente"
+    assert classify_document_type("cahier-des-conditions-de-vente.pdf", "Attestation de superficie Carrez") == (
+        "cahier_conditions_vente"
+    )
+    assert classify_document_type("piece.pdf", "Cahier des charges. Mesurage loi Carrez annexé.") == (
+        "cahier_conditions_vente"
+    )
+    # Un diagnostic qui cite le cahier après ses propres mots reste un diagnostic.
+    assert classify_document_type("piece.pdf", "Certificat de mesurage loi Carrez, annexé au cahier des charges.") == (
+        "diagnostics_techniques"
+    )
+    assert classify_document_type("DDT.pdf", "Dossier annexé au cahier des conditions de vente") == (
+        "diagnostics_techniques"
+    )
+    # Un procès-verbal ou un bail en tête garde sa priorité (décision du 29/11/2026).
+    assert classify_document_type("piece.pdf", "Procès-verbal de description. Cahier des conditions de vente.") == (
+        "pv_huissier"
+    )
+    assert classify_document_type("piece.pdf", "Contrat de bail. Cahier des charges, loi Carrez.") == "bail"
+
+
+@pytest.mark.parametrize(
+    ("label", "url", "expected"),
+    [
+        # Titre du cahier en tête du libellé, avant les mots du diagnostic : un cahier (lu par le miroir des photos).
+        ("Cahier des conditions de vente et diagnostics", "https://example.test/vente/doc.pdf", "cahier_conditions_vente"),
+        ("Cahier des charges - DPE", "https://example.test/vente/doc.pdf", "cahier_conditions_vente"),
+        # Fichier de l'URL nommé comme un diagnostic : un diagnostic, comme avant (jamais lu par le miroir des photos).
+        ("Cahier des conditions de vente", "https://example.test/vente/diagnostic-amiante.pdf", "diagnostics_techniques"),
+        # Libellé du catalogue d'un seul tenant : le titre du cahier vient avant le mesurage.
+        (
+            "Procédure de saisie - Cahier des conditions de vente - Rapport de mission de mesurage loi Carrez",
+            "https://example.test/vente/doc.pdf",
+            "cahier_conditions_vente",
+        ),
+        # Texte dont la première ligne n'est pas le titre du cahier, sans titre d'annexes : l'ordre d'avant.
+        (
+            "piece.pdf",
+            "Procédure de saisie immobilière\nCahier des conditions de vente\nRapport de mission de mesurage loi Carrez",
+            "diagnostics_techniques",
+        ),
+        # Diagnostic en tête du libellé, cahier cité ensuite : un diagnostic.
+        ("DPE - Cahier des charges", "https://example.test/vente/doc.pdf", "diagnostics_techniques"),
+    ],
+)
+def test_a_cahier_title_wins_only_at_the_head_of_the_document(label: str, url: str, expected: str) -> None:
+    assert classify_document_type(label, url) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "text", "expected"),
+    [
+        # Contre-revue de sécurité du 30/11/2026 : un bail ou un procès-verbal envoyé seul, annexé au cahier.
+        (
+            "piece.pdf",
+            "Annexe au cahier des charges – Bail d'habitation\nEntre les soussignés, le bailleur et le preneur : 45 m².",
+            "bail",
+        ),
+        ("Annexe au cahier des charges – Bail d'habitation.pdf", None, "bail"),
+        (
+            "piece.pdf",
+            "Pièce n°3 du cahier des conditions de vente : procès-verbal de description\nNous nous sommes transportés.",
+            "pv_huissier",
+        ),
+        ("piece.pdf", "Pièce n°3 du cahier des conditions de vente\nProcès-verbal de description", "pv_huissier"),
+        # Le cahier lui-même, dont la clause d'occupation cite le bail : un cahier.
+        (
+            "cahier-des-conditions-de-vente.pdf",
+            "Cahier des conditions de vente. Occupation : loué suivant bail d'habitation.",
+            "cahier_conditions_vente",
+        ),
+        (
+            "piece.pdf",
+            "CAHIER DES CONDITIONS DE VENTE. Le procès-verbal de description annexé au cahier des conditions de vente.",
+            "cahier_conditions_vente",
+        ),
+    ],
+)
+def test_a_report_or_a_lease_annexed_to_a_cahier_and_sent_alone_keeps_its_type(
+    label: str, text: str | None, expected: str
+) -> None:
+    assert classify_document_type(label, text) == expected

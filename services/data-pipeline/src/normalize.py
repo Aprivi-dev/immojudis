@@ -126,6 +126,19 @@ _VISIT_DATE_PATTERN = re.compile(
 )
 
 
+# Contenance cadastrale : « 12 a 50 ca », « 1 ha 05 a 20 ca », « 1 ha 20 ca », « 50 ca » (minuscules : la lecture des
+# pièces par Claude, ``document_vision``, la lit sur un texte replié). Sans distinction de casse pour une citation
+# (``citation_grounding``).
+CONTENANCE_PATTERN = r"(?:(\d+)\s*ha\s*)?(?:(\d+)\s*a\s*)?(\d+)\s*ca\b"
+CONTENANCE_RE = re.compile(CONTENANCE_PATTERN)
+
+
+def contenance_m2(match: re.Match[str]) -> int:
+    """Mètres carrés d'une contenance lue par ``CONTENANCE_PATTERN``."""
+    hectares, ares, centiares = (int(group or 0) for group in match.groups())
+    return hectares * 10_000 + ares * 100 + centiares
+
+
 # A card that turns cancelled, postponed or withdrawn keeps its date and price: only
 # its status tells the detail page must be read again.
 INTERRUPTED_SALE_STATUSES = frozenset({"cancelled", "postponed", "withdrawn"})

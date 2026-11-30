@@ -7691,7 +7691,24 @@
    ]
   },
   "F9-08": {
-   "candidates": [],
+   "candidates": [
+    {
+     "display_value": "1520 m²",
+     "evidence_asset_id": "F9-08-asset-body",
+     "fact_key": "land_surface_m2",
+     "id": "F9-08-py-001",
+     "message_id": "F9-08-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1"
+     },
+     "proposed_value": {
+      "value": 1520.0
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
    "semantic": [
     {
      "asset": "corps",

@@ -44,10 +44,33 @@ TENDER_PRICE_PATTERNS = (
 # 10 % du prix minimum », « consignation de la mise à prix ». Fees only count between the announcement and its
 # figure: « Ces frais sont inclus dans le prix de départ FAI indiqué sur le site de … (2 096 000,00 EUR) » is the price.
 _FOREIGN_LEAD = re.compile(
-    r"\b(?:garantie|caution|consignation|indemnit[eé]|acompte|s[eé]questre)\b",
+    r"\b(?:garantie|caution|consign(?:ation|er|era|e)|indemnit[eé]|acompte|s[eé]questre)\b",
     re.I,
 )
 _FOREIGN_GAP = re.compile(r"\b(?:frais|honoraires|commission|garantie|caution|consignation)\b", re.I)
+
+
+def deposit_price_context(context: str) -> bool:
+    """Le montant d'une garantie ou d'une consignation, jamais la mise à prix même s'il la cite (« caution bancaire »,
+    « chèque de banque », « minimum de 3 000 euros », « 10 % du montant de la mise à prix »), sauf si le passage annonce
+    l'adjudication elle-même (« l'adjudication aura lieu », « en un seul lot », « ci-après indiquée »)."""
+    normalized = strip_accents(context).lower()
+    return bool(
+        re.search(
+            r"\b(?:caution|cheque\s+de\s+banque|minimum\s+de)\b|"
+            r"\b10\s*%\s+du\s+montant\s+de\s+la\s+mise\s+a\s+prix\b",
+            normalized,
+        )
+    ) and not re.search(
+        r"\b(?:adjudication\s+aura\s+lieu|en\s+un\s+seul\s+lot|ci[\s-]*apres\s+indique)\b",
+        normalized,
+    )
+
+
+def foreign_price_lead(lead: str) -> bool:
+    """Le début de la phrase annonce une garantie, une caution, une consignation, une indemnité, un acompte ou un
+    séquestre : le montant qui suit n'est pas le prix."""
+    return _FOREIGN_LEAD.search(lead) is not None
 
 
 def _extract_starting_price_with_evidence(text: str, *, tender: bool = False) -> dict[str, object] | None:
@@ -65,15 +88,7 @@ def _extract_starting_price_with_evidence(text: str, *, tender: bool = False) ->
     for pattern in patterns:
         for match in re.finditer(pattern, text, re.I | re.S):
             context = clean_text(text[max(0, match.start() - 180) : min(len(text), match.end() + 220)]) or ""
-            normalized_context = strip_accents(context).lower()
-            if re.search(
-                r"\b(?:caution|cheque\s+de\s+banque|minimum\s+de)\b|"
-                r"\b10\s*%\s+du\s+montant\s+de\s+la\s+mise\s+a\s+prix\b",
-                normalized_context,
-            ) and not re.search(
-                r"\b(?:adjudication\s+aura\s+lieu|en\s+un\s+seul\s+lot|ci[\s-]*apres\s+indique)\b",
-                normalized_context,
-            ):
+            if deposit_price_context(context):
                 continue
             value = _parse_grouped_price(match.group("price"))
             if value is None or value <= 0:
@@ -90,7 +105,7 @@ def _extract_tender_price_with_evidence(text: str) -> dict[str, object] | None:
         for match in re.finditer(rf"{announcement}{_GAP}{_VALUE}{_CURRENCY}", value_text, re.I):
             # Same sentence only: the lead of the announcement and the words before its figure.
             lead = re.split(r"[.;]", value_text[max(0, match.start() - 80) : match.start()])[-1]
-            if _FOREIGN_LEAD.search(lead) or _FOREIGN_GAP.search(match.group(0)[: match.start("price") - match.start()]):
+            if foreign_price_lead(lead) or _FOREIGN_GAP.search(match.group(0)[: match.start("price") - match.start()]):
                 continue
             value = _parse_grouped_price(match.group("price"))
             if value is None or value <= 0:

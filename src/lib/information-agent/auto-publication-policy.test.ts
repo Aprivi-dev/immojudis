@@ -20,6 +20,7 @@ import {
   type AttachmentAnalysis,
   type AutoPublicationInput,
   messageEvidenceState,
+  pageExcludedFromPiece,
   type AutoPublicationPlanItem,
   type MessageEvidenceAnalysis,
 } from "./auto-publication-policy";
@@ -1159,6 +1160,128 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     expect(decideAutoPublication({ ...contradicted, arbitration: verdict }).reasons).toContain(
       "other_value_in_reply",
     );
+  });
+
+  it("une valeur numérique lue sur une page de PV, de bail ou d'occupant nommé ne bloque plus ; une vraie contradiction, si (30/11/2026)", () => {
+    const annexed = {
+      ...READING,
+      first_annex_page: 20,
+      pv_or_lease_pages: [22],
+      named_occupant_pages: [7],
+    };
+    const withOthers = (others: unknown[], signals?: unknown[]) =>
+      attached(
+        { sourcePage: 4 },
+        {
+          reading: annexed,
+          extractedFacts: [
+            { fact_key: "surface_m2", proposed_value: { value: 54 }, source_page: 4 },
+            ...others,
+          ],
+          ruleSignals: signals,
+        },
+      );
+    const blocked = (input: AutoPublicationInput) =>
+      (decideAutoPublication(input).reasons as readonly string[]).includes("other_value_in_reply");
+    // Procès-verbal, occupant nommé : pages exclues pour une surface.
+    expect(
+      blocked(
+        withOthers([
+          { fact_key: "surface_m2", proposed_value: { value: 70.1 }, source_page: 22 },
+          { fact_key: "surface_m2", proposed_value: { value: 61 }, source_page: 7 },
+        ]),
+      ),
+    ).toBe(false);
+    // Attestation Carrez des diagnostics annexés (autre page d'annexe) : une autre valeur bloque, la même non.
+    expect(
+      blocked(
+        withOthers([{ fact_key: "surface_m2", proposed_value: { value: 68 }, source_page: 30 }]),
+      ),
+    ).toBe(true);
+    expect(
+      blocked(
+        withOthers([{ fact_key: "surface_m2", proposed_value: { value: 54 }, source_page: 30 }]),
+      ),
+    ).toBe(false);
+    // Page admissible, page inconnue : la valeur bloque.
+    expect(
+      blocked(
+        withOthers([{ fact_key: "surface_m2", proposed_value: { value: 70.1 }, source_page: 6 }]),
+      ),
+    ).toBe(true);
+    expect(blocked(withOthers([{ fact_key: "surface_m2", proposed_value: { value: 70.1 } }]))).toBe(
+      true,
+    );
+  });
+
+  it("une occupation des règles sur une page qui nomme l'occupant bloque toujours un « libre »", () => {
+    const vacant = attached(
+      {
+        factKey: "occupancy_status",
+        proposedValue: { value: "vacant" },
+        evidenceExcerpt: "Le bien vendu est libre",
+        sourcePage: 3,
+      },
+      {
+        reading: {
+          ...READING,
+          first_annex_page: 20,
+          pv_or_lease_pages: [22],
+          named_occupant_pages: [7],
+        },
+        extractedFacts: [
+          { fact_key: "occupancy_status", proposed_value: { value: "vacant" }, source_page: 3 },
+        ],
+        ruleSignals: [
+          { fact_key: "occupancy_status", proposed_value: { value: "rented" }, source_page: 7 },
+        ],
+      },
+    );
+    expect(decideAutoPublication(vacant).reasons).toContain("other_value_in_reply");
+  });
+
+  it("une page de l'échantillon de contrôle n'est jamais publiée", () => {
+    const filtered = (pageFilter: unknown) =>
+      decideAutoPublication(
+        attached({}, { reading: { ...READING, scope: "filtered_v1", page_filter: pageFilter } }),
+      ).reasons;
+    expect(filtered({ retained: [1, 2], sample: [3] })).toContain("source_page_in_control_sample");
+    expect(filtered({ retained: [1, 2, 3], sample: [4] })).not.toContain(
+      "source_page_in_control_sample",
+    );
+    expect(filtered({ retained: [1, 2, 3] })).toContain("source_page_in_control_sample");
+  });
+
+  it("page exclue : mêmes cas que la base et le worker", () => {
+    const reading = { first_annex_page: 20, pv_or_lease_pages: [22], named_occupant_pages: [7] };
+    const cases: [unknown, string][] = [
+      [22, "surface_m2"],
+      [7, "rooms_count"],
+      [22.0, "starting_price_eur"],
+      [25, "surface_m2"],
+      [5, "surface_m2"],
+      [22, "occupancy_status"],
+      [7, "occupancy_status"],
+      ["22", "surface_m2"],
+      [22.5, "surface_m2"],
+      [null, "surface_m2"],
+      [true, "surface_m2"],
+    ];
+    expect(cases.map(([page, key]) => pageExcludedFromPiece(reading, page, key))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(pageExcludedFromPiece({ pv_or_lease_pages: [22] }, 22, "surface_m2")).toBe(false);
+    expect(pageExcludedFromPiece(null, 22, "surface_m2")).toBe(false);
   });
 });
 

@@ -2516,6 +2516,40 @@ def test_the_model_reading_of_a_pass_stops_at_its_deadline_and_resumes(monkeypat
     assert len(model.prompts) == 2 and row["metadata"]["reading"]["model_next_page"] == 25
 
 
+def test_a_guarantee_or_deposit_clause_is_never_read_as_the_starting_price() -> None:
+    # Clauses types du cahier (banc du filtre des pages, 30/11/2026) : mêmes garde-fous que la lecture des annonces.
+    clauses = (
+        "Avant de porter les enchères, l'avocat se fait remettre une caution bancaire irrévocable représentant 10 % du "
+        "montant de la mise à prix, avec un minimum de 3 000 euros.",
+        "L'acquéreur devra consigner la mise à prix de 85 000 euros entre les mains du séquestre.",
+        "La garantie due avant les enchères égale la mise à prix de 3 000 euros.",
+    )
+    for clause in clauses:
+        assert not [fact for fact in extract_evidence_facts([{"page": 1, "text": clause}])
+                    if fact.fact_key == "starting_price_eur"], clause
+    for text in (
+        "Les biens seront adjugés sur la mise à prix de 85 000 € outre les charges. La caution est de 10 %.",
+        # Revue du 30/11/2026 : seule la proposition qui porte le montant compte.
+        "Les biens seront adjugés sur la mise à prix de 85 000 euros, l'enchérisseur remettant un chèque de banque.",
+    ):
+        prices = [fact.value for fact in extract_evidence_facts([{"page": 1, "text": text}])
+                  if fact.fact_key == "starting_price_eur"]
+        assert prices == [85000.0], text
+
+
+def test_a_standard_occupancy_clause_of_a_cahier_gives_no_occupancy_value() -> None:
+    clauses = (
+        "L'acquéreur entrera en jouissance si l'immeuble est libre de location et d'occupation, à l'expiration du "
+        "délai de surenchère ; si l'immeuble est loué, par la perception des loyers.",
+        "Il tiendra compte, en sus et sans diminution de son prix, aux différents locataires, des loyers payés d'avance.",
+    )
+    for clause in clauses:
+        assert not [fact for fact in extract_evidence_facts([{"page": 1, "text": clause}])
+                    if fact.fact_key == "occupancy_status"], clause
+    statement = extract_evidence_facts([{"page": 1, "text": "Le bien est actuellement libre de toute occupation."}])
+    assert [fact.value for fact in statement if fact.fact_key == "occupancy_status"] == ["vacant"]
+
+
 def test_a_conditions_of_sale_gets_no_property_type_nor_occupancy_from_the_pattern_rules() -> None:
     # Les clauses types d'un cahier (« libre de toute occupation », « l'immeuble », « le local ») donnaient des valeurs
     # contradictoires : seules les autres clés restent aux règles.
@@ -2580,10 +2614,11 @@ def test_a_conditions_of_sale_keeps_the_occupancy_read_by_the_model_with_its_cit
         ({"value": "vacant"}, "semantic_evidence_v3")
     ]
     assert not [item for item in posted if item["fact_key"] == "property_type"]
-    # Les valeurs des règles du cahier sont rangées à part, clé et valeur seulement (lues par la publication).
+    # Les valeurs des règles du cahier sont rangées à part, clé, valeur et page seulement (lues par la publication, qui
+    # ne compte pas celles d'une page exclue de la pièce).
     signals = queue.row()["metadata"]["rule_signals"]
-    assert {"fact_key": "occupancy_status", "proposed_value": {"value": "occupied"}} in signals
-    assert all(set(signal) == {"fact_key", "proposed_value"} for signal in signals)
+    assert {"fact_key": "occupancy_status", "proposed_value": {"value": "occupied"}, "source_page": 2} in signals
+    assert all(set(signal) == {"fact_key", "proposed_value", "source_page"} for signal in signals)
 
 
 def test_a_value_of_the_pv_annex_of_a_cahier_is_blocked_and_the_occupancy_clause_is_not(monkeypatch) -> None:
@@ -2673,11 +2708,23 @@ CAHIER_HEADER = (
         ("Je me suis transporté sur place, assisté de deux témoins.", True),
         ("Je me suis rendu ce jour à l'adresse indiquée.", True),
         ("Où étant, j'ai constaté que la porte était fermée.", True),
-        ("Les lieux sont actuellement occupés par une famille.", True),
+        ("Le requérant nous a remis les clés ; les lieux sont occupés par une famille.", True),
+        # Seule, la formule d'occupation est la clause du cahier (contexte d'un procès-verbal : ``annex_reading``).
+        ("Les lieux sont actuellement occupés par une famille.", False),
         # Titre sur deux lignes courtes, ou après l'étiquette d'une annexe, en minuscules et majuscules.
         ("PROCÈS-VERBAL\nDE DESCRIPTION\ndes lieux situés à Paris.", True),
         ("Annexe : Procès-verbal de description du 3 mars 2026", True),
         ("Pièce n° 4 : Bail à usage d'habitation", True),
+        # Contre-revue de sécurité du 30/11/2026 : pièce annexée au cahier, titre après l'étiquette en tête de page,
+        # quelle que soit sa casse ; corps d'un bail (une formule forte, ou deux formules).
+        ("Annexe au cahier des charges – Bail d'habitation\nLe bailleur donne en location au preneur 45 m².", True),
+        ("Annexe au cahier des charges – bail d'habitation\nLogement de 45 m².", True),
+        ("Pièce n°3 du cahier des conditions de vente : procès-verbal de description\nDes lieux à Paris.", True),
+        ("Entre les soussignés, il a été convenu ce qui suit.", True),
+        ("Le preneur versera chaque mois son loyer.", True),
+        ("Conditions particulières. Loyer mensuel : 650 euros. Dépôt de garantie : 650 euros.", True),
+        ("Occupation : le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel de 650 euros.", False),
+        ("Le bien est loué ; le dépôt de garantie a été versé.", False),
         # Le texte courant qui cite le procès-verbal annexé n'ouvre pas d'annexe ; la clause d'occupation non plus.
         ("Le bien est loué suivant bail du 1er mars 2020 ; le procès-verbal de description annexé au présent cahier.", False),
         ("Clause d'occupation : le bien est loué suivant bail.", False),
@@ -2708,9 +2755,127 @@ def test_the_pages_after_the_first_annex_heading_are_never_published() -> None:
     assert annex_reading([*pages, {"page": 22, "chars": 10}]) == {}
 
 
+def _annex_pages(texts: dict[int, str]) -> list[dict]:
+    return [{"page": number, "chars": 10, **page_indicators(text)} for number, text in texts.items()]
+
+
+def test_a_table_of_contents_at_the_head_of_the_document_never_opens_the_annexes() -> None:
+    # Sommaire des pages 1 à 3 (intitulé, ou entrées « titre … numéro de page ») : son « ANNEXES » n'ouvre rien.
+    for sommaire in (
+        "SOMMAIRE\n1. Désignation des biens ........ 4\n2. Mise à prix ........ 2\nANNEXES ........ 19",
+        "TABLE DES MATIÈRES\nDésignation\nOccupation\nANNEXES",
+        "1. Désignation des biens ........ 4\n2. Occupation ........ 6\nANNEXES",
+        "Désignation p. 4\nANNEXES p. 19\nOccupation p. 6",
+        "1. Désignation ........ 4\n2. Occupation ........ 6\nANNEXE 1          12",
+    ):
+        indicators = page_indicators(sommaire)
+        assert indicators["annex_heading"] is True and indicators["table_of_contents"] is True, sommaire
+        assert annex_reading(_annex_pages({2: sommaire, 19: "ANNEXES\nPlan"}))["first_annex_page"] == 19, sommaire
+        # À partir de la page 4, un intitulé d'annexes compte toujours, même sur une page de sommaire.
+        assert annex_reading(_annex_pages({8: sommaire, 19: "ANNEXES\nPlan"}))["first_annex_page"] == 8, sommaire
+    # Un intercalaire qui liste les annexes avec leurs pages reste un titre (il les précède), comme un titre suivi de
+    # l'annexe ou en tête de page, lettres espacées comprises ; « ANNEXE 1 » suivi de blancs et d'un numéro n'est une
+    # entrée de sommaire que sur une page de sommaire.
+    for heading in (
+        "ANNEXES\n1. Procès-verbal de description ........ 20\n2. Bail ........ 25",
+        "Article 30 – Élection de domicile. Fin du cahier.\nANNEXES\nPlan cadastral de la parcelle.",
+        "A N N E X E S\nPlan",
+        "ANNEXE 1 : pièces jointes au cahier.",
+        "ANNEXE 1          12\nPlan cadastral de la parcelle.",
+    ):
+        indicators = page_indicators(heading)
+        assert indicators["annex_heading"] is True and indicators["table_of_contents"] is False, heading
+        assert annex_reading(_annex_pages({2: heading, 19: "ANNEXES\nPlan"}))["first_annex_page"] == 2, heading
+
+
+def test_the_occupancy_formula_marks_a_report_only_in_the_context_of_a_report() -> None:
+    clause = "Occupation : les lieux sont actuellement occupés par la partie saisie."
+    # Dans le corps du cahier : la clause d'occupation, publiable.
+    reading = annex_reading(_annex_pages({5: "Désignation des biens.", 6: clause}))
+    assert reading["pv_or_lease_pages"] == [] and source_page_in_pv_or_lease(reading, 6, clause) is False
+    # Formule de constat sur la même page ou la précédente (« commissaire de justice », « où étant ») : un procès-verbal.
+    for previous, page in (
+        ("Désignation des biens.", "Nous, commissaire de justice, constatons que " + clause),
+        ("Dressé par Maître X, commissaire de justice.", clause),
+        ("Où étant, nous avons procédé à la description.", clause),
+    ):
+        reading = annex_reading(_annex_pages({5: previous, 6: page}))
+        assert 6 in reading["pv_or_lease_pages"], (previous, page)
+        assert source_page_in_pv_or_lease(reading, 6, clause) is True
+    # Un nom après la formule bloque toujours la page, quel que soit le contexte.
+    named = annex_reading(_annex_pages({6: "Les lieux sont occupés par Monsieur Durand."}))
+    assert named["pv_or_lease_pages"] == [] and named["named_occupant_pages"] == [6]
+    # Une page sans les nouveaux indicateurs (lue avant ce contrôle) : aucune lecture, refus.
+    old = {"page": 7, "chars": 10, "annex_heading": False, "pv_or_lease": False, "named_occupant": False}
+    assert annex_reading([*_annex_pages({6: clause}), old]) == {}
+
+
+def test_an_excluded_page_of_the_piece_has_the_same_cases_as_the_base_and_the_engine() -> None:
+    from src.information_agent_evidence_annexes import page_excluded_from_piece
+
+    reading = {"first_annex_page": 20, "pv_or_lease_pages": [22], "named_occupant_pages": [7]}
+    cases = [
+        (22, "surface_m2"), (7, "rooms_count"), (22.0, "starting_price_eur"), (25, "surface_m2"), (5, "surface_m2"),
+        (22, "occupancy_status"), (7, "occupancy_status"), ("22", "surface_m2"), (22.5, "surface_m2"),
+        (None, "surface_m2"), (True, "surface_m2"),
+    ]
+    assert [page_excluded_from_piece(reading, page, key) for page, key in cases] == [
+        True, True, True, False, False, False, False, False, False, False, False,
+    ]
+    assert page_excluded_from_piece({"pv_or_lease_pages": [22]}, 22, "surface_m2") is False
+    assert page_excluded_from_piece(None, 22, "surface_m2") is False
+    # Page écrite 2.0 dans la lecture : la même que 2, comme la base et le moteur.
+    assert page_excluded_from_piece({**reading, "pv_or_lease_pages": [22.0]}, 22, "surface_m2") is True
+    assert source_page_in_pv_or_lease({**reading, "first_annex_page": 20.0}, 8.0, "Le bien est libre") is False
+    assert source_page_in_pv_or_lease({**reading, "first_annex_page": 20.5}, 8, "Le bien est libre") is True
+
+
+def test_a_page_of_the_control_sample_is_never_published() -> None:
+    from src.information_agent_evidence_page_filter import source_page_in_control_sample
+
+    reading = {"scope": "filtered_v1", "page_filter": {"retained": [1, 2], "sample": [4, 9.0]}}
+    assert [source_page_in_control_sample(reading, page) for page in (4, 9, 2, None)] == [True, True, False, False]
+    assert source_page_in_control_sample({"scope": "filtered_v1", "page_filter": {}}, 2) is True
+    assert source_page_in_control_sample({"page_filter": {"sample": [4]}}, 4) is False
+
+
+def test_the_rule_values_kept_apart_keep_every_page_for_the_publication_to_decide() -> None:
+    # Cahier : les occupations lues par les règles sont toutes gardées avec leur page, celle du procès-verbal annexé
+    # comprise (revue de sécurité du 30/11/2026 : une occupation de la pièce bloque quelle que soit sa page).
+    texts = {
+        1: "CAHIER DES CONDITIONS DE VENTE. " + FILLER,
+        3: "Occupation : le bien est libre de toute occupation. " + FILLER,
+        20: "ANNEXES\n" + FILLER,
+        22: "PROCÈS-VERBAL DE DESCRIPTION\nLe bien est loué selon le preneur rencontré. " + FILLER,
+    }
+    analysis = analyze_evidence_bytes(
+        _long_pdf(24, texts=texts), filename="cahier-des-conditions-de-vente.pdf",
+        declared_mime_type="application/pdf", ocr_enabled=False,
+    )
+    assert analysis.document_kind == "cahier_conditions_vente"
+    signals = [(fact.fact_key, fact.value, fact.source_page) for fact in analysis.rule_signals]
+    assert ("occupancy_status", "vacant", 3) in signals
+    assert ("occupancy_status", "rented", 22) in signals
+    from src.information_agent_evidence_progress import analysis_columns, stored_analysis
+
+    columns = analysis_columns(analysis)
+    assert {"fact_key": "occupancy_status", "proposed_value": {"value": "vacant"}, "source_page": 3} in (
+        columns["metadata"]["rule_signals"]
+    )
+    restored = stored_analysis({**columns, "metadata": {**columns["metadata"], "reading": analysis.reading}})
+    assert ("occupancy_status", "vacant", 3) in [(f.fact_key, f.value, f.source_page) for f in restored.rule_signals]
+
+
 def test_a_named_occupant_is_read_on_the_raw_text_and_never_kept() -> None:
     indicators = page_indicators("Le bien est actuellement loué à Monsieur Durand suivant bail.")
-    assert indicators == {"annex_heading": False, "pv_or_lease": False, "named_occupant": True}
+    assert indicators == {
+        "annex_heading": False,
+        "table_of_contents": False,
+        "pv_or_lease": False,
+        "named_occupant": True,
+        "occupancy_formula": False,
+        "bailiff_mention": False,
+    }
     assert "Durand" not in str(indicators)
     assert page_indicators("Le bien est loué suivant bail.")["named_occupant"] is False
 
@@ -2986,3 +3151,17 @@ def test_the_batch_ends_with_the_auto_publication_arbitration_and_fails_visibly_
     assert "::error title=Arbitre de la publication automatique::passe en échec (RuntimeError)" in (
         capsys.readouterr().out
     )
+
+
+def test_a_lease_body_page_is_excluded_with_the_following_pages_and_the_occupancy_clause_is_not() -> None:
+    # Contre-revue de sécurité du 30/11/2026 : un bail sans titre (« Le bailleur… le preneur… ») exclut sa page et les
+    # suivantes ; la clause d'occupation du cahier (« loué suivant bail… ») reste publiable.
+    pages = _annex_pages({
+        2: "Occupation : le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel de 650 euros.",
+        5: "Le bailleur donne en location au preneur un logement de 45 m², moyennant un loyer mensuel.",
+        6: "Suite : le logement comprend deux pièces.",
+    })
+    reading = annex_reading(pages)
+    assert reading["pv_or_lease_pages"] == [5]
+    assert source_page_in_pv_or_lease(reading, 2, "le bien est loué suivant bail") is False
+    assert source_page_in_pv_or_lease(reading, 6, "le logement comprend deux pièces") is True

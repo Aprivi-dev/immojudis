@@ -10,8 +10,11 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from src.document_reading import is_standard_clause
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
 from src.normalize import clean_text
+from src.occupancy_statements import is_template_clause
+from src.pdf_starting_price import deposit_price_context, foreign_price_lead
 
 # Mise à prix plausible, de 1 € à 100 millions d'euros : la seule borne du pipeline (règles, lecture par l'IA, arbitre),
 # celle des listes fermées, la même que le moteur TypeScript et la base (test de concordance).
@@ -30,6 +33,9 @@ class EvidenceFact:
     extraction_method: str = "document_ocr_v1"
     # Motifs de relecture posés par la lecture sémantique (`SEMANTIC_REVIEW_REASONS`).
     review_reasons: tuple[str, ...] = ()
+    # Lu par l'IA sur une page de l'échantillon de contrôle du filtre des pages : ce que le filtre aurait manqué
+    # (jamais publié : motif source_page_in_control_sample).
+    sample_page: bool = False
 
     def as_json(self) -> dict[str, object]:
         proposed_value: dict[str, object] = {"value": self.value}
@@ -46,6 +52,8 @@ class EvidenceFact:
         }
         if self.review_reasons:
             payload["review_reasons"] = list(self.review_reasons)
+        if self.sample_page:
+            payload["sample_page"] = True
         return payload
 
     @classmethod
@@ -83,6 +91,7 @@ class EvidenceFact:
             unit=unit,
             extraction_method=payload["extraction_method"],
             review_reasons=tuple(reasons),
+            sample_page=payload.get("sample_page") is True,
         )
 
 
@@ -224,6 +233,11 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
     facts: list[EvidenceFact] = []
     for value, pattern in patterns:
         for match in re.finditer(pattern, text, re.IGNORECASE):
+            # Clause type d'un cahier (« si l'immeuble est loué, par la perception des loyers », « aux différents
+            # locataires ») : elle parle de tout bien, jamais de celui-ci (``occupancy_statements``).
+            sentence = text[slice(*_sentence_bounds(text, match.start(), match.end()))]
+            if is_template_clause(sentence) or is_standard_clause(sentence):
+                continue
             if pattern == plain_occupied_pattern and any(
                 start <= match.start() < end or start < match.end() <= end
                 for start, end in owner_spans
@@ -246,6 +260,16 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
     pattern = r"mise\s+[àa]\s+prix[^\d]{0,30}(\d{1,3}(?:[ .\u202f]\d{3})*(?:[.,]\d{1,2})?)\s*(?:€|euros?)"
     facts: list[EvidenceFact] = []
     for match in re.finditer(pattern, text, re.IGNORECASE):
+        # Garantie ou consignation (« caution … 10 % du montant de la mise à prix, avec un minimum de 3 000 euros ») :
+        # mêmes garde-fous que la lecture des annonces (``pdf_starting_price``) : début de la phrase, et proposition
+        # qui porte le montant (« mise à prix de 85 000 euros, l'enchérisseur remettant un chèque de banque » est la
+        # mise à prix).
+        start, end = _sentence_bounds(text, match.start(), match.end())
+        clause_start = max(start, text.rfind(",", start, match.start(1)) + 1)
+        clause_ends = [position for position in (text.find(",", match.end()), end) if 0 <= position <= end]
+        clause = text[clause_start : min(clause_ends)]
+        if foreign_price_lead(text[start : match.start()]) or deposit_price_context(clause):
+            continue
         raw = re.sub(r"[ .\u202f]", "", match.group(1)).replace(",", ".")
         value = float(raw)
         if not STARTING_PRICE_EUR_RANGE[0] <= value <= STARTING_PRICE_EUR_RANGE[1]:
@@ -262,6 +286,13 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
             )
         )
     return facts
+
+
+def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """La phrase du passage ``start``-``end`` : du point ou point-virgule qui la précède au suivant."""
+    begin = max(text.rfind(".", 0, start), text.rfind(";", 0, start)) + 1
+    ends = [position for position in (text.find(". ", end), text.find(";", end)) if position >= 0]
+    return begin, min(ends, default=len(text))
 
 
 def _diagnostic_facts(text: str, page: int) -> list[EvidenceFact]:

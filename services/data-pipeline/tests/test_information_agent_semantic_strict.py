@@ -373,3 +373,51 @@ def test_the_model_is_not_called_on_a_text_carrying_instructions() -> None:
     assert result.status == "skipped"
     assert result.facts == []
     assert result.error_code == "PROMPT_INJECTION_SUSPECTED"
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le bien est loué suivant bail du 1er mars 2020.",
+        "Le bien est loué selon bail d'habitation.",
+        "D'après le bail communiqué par le locataire, le bien est loué.",
+        "Le bien est loué suivant contrat de location du 1er mars 2020.",
+    ],
+)
+def test_a_lease_is_a_source_of_record_for_a_rented_occupancy(sentence: str) -> None:
+    # Revues du 30/11/2026 : « loué suivant bail » dit l'occupation (même règle en TypeScript, review-signals.ts).
+    excerpt = sentence.rstrip(".")
+    assert _outcome("occupancy_status", "rented", excerpt, sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("fact_key", "value", "sentence"),
+    [
+        ("occupancy_status", "vacant", "Selon le bail produit par l'occupant, le bien est libre."),
+        ("surface_m2", 65, "Selon le bail, l'appartement mesure 65 m²."),
+        ("occupancy_status", "rented", "Selon les renseignements recueillis, le bien est loué."),
+        ("occupancy_status", "rented", "D'après le débiteur, le bien est loué."),
+        ("occupancy_status", "rented", "Selon le voisin, le bien est loué."),
+    ],
+)
+def test_a_value_reported_by_someone_or_by_a_lease_for_another_field_stays_reported(
+    fact_key: str, value: object, sentence: str
+) -> None:
+    excerpt = sentence.rstrip(".")
+    assert "reported_or_comparison" in _outcome(fact_key, value, excerpt, sentence)
+
+
+def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
+    import re
+    from pathlib import Path
+
+    from src.information_agent_review_signals import LEASE_SOURCE_TERMS, LEASE_SOURCE_VALUES
+
+    source = (Path(__file__).resolve().parents[3] / "src/lib/information-agent-inbound/review-signals.ts").read_text(
+        "utf-8"
+    )
+    terms = re.search(r"LEASE_SOURCE_TERMS = \[([^\]]*)\]", source)
+    values = re.search(r"LEASE_SOURCE_VALUES: readonly unknown\[\] = \[([^\]]*)\]", source)
+    assert terms and values
+    assert tuple(re.findall(r'"([^"]*)"', terms.group(1))) == LEASE_SOURCE_TERMS
+    assert set(re.findall(r'"([^"]*)"', values.group(1))) == LEASE_SOURCE_VALUES

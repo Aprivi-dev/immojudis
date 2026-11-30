@@ -1,0 +1,2943 @@
+{
+ "_comment": "Banc du filtre des pages : cahiers SYNTHÉTIQUES, sorties du modèle SIMULÉES (aucun appel payant), OCR simulé. « rappel_filtre » : pages de vérité retenues par le filtre (échantillon exclu) sur les pages de vérité hors des exclusions A (jamais publiables, « pages_verite_exclues_a »). « publiable » : conditions d'une pièce jointe vérifiables sur la ligne d'extraction (voir publishable()). Baisse des appels mesurée sur le total des trois cahiers principaux (décision du propriétaire du 30/11/2026) : le cahier de 30 pages seul baisse moins, l'échantillon de contrôle (jusqu'au 31/12/2026) y coûtant une fenêtre.",
+ "cahiers": {
+  "cahier_169": {
+   "modeles": {
+    "modele_ideal": {
+     "filtre": {
+      "appels": 2,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "annex_occupancy_contradiction",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         16
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         16
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [
+         "lot_unverified"
+        ],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"apartment\""
+        ],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "lot_unverified_known_defect",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [
+         "lot_unverified"
+        ],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "2"
+        ],
+        "verite": 2
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "95000.0"
+        ],
+        "verite": 95000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "47.8"
+        ],
+        "verite": 47.8
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 2,
+      "page_filter": {
+       "annex_bound": 36,
+       "excluded": {
+        "annex": [
+         36,
+         37,
+         38,
+         39,
+         40,
+         41,
+         42,
+         43,
+         44,
+         45,
+         46,
+         47,
+         48,
+         49,
+         50,
+         51,
+         52,
+         53,
+         54,
+         55,
+         56,
+         57,
+         58,
+         59,
+         60,
+         61,
+         62,
+         63,
+         64,
+         65,
+         66,
+         67,
+         68,
+         69,
+         70,
+         71,
+         72,
+         73,
+         74,
+         75,
+         76,
+         77,
+         78,
+         79,
+         80,
+         81,
+         82,
+         83,
+         84,
+         85,
+         86,
+         87,
+         88,
+         89,
+         90,
+         91,
+         92,
+         93,
+         94,
+         95,
+         96,
+         97,
+         98,
+         99,
+         100,
+         101,
+         102,
+         103,
+         104,
+         105,
+         106,
+         107,
+         108,
+         109,
+         110,
+         111,
+         112,
+         113,
+         114,
+         115,
+         116,
+         117,
+         118,
+         119,
+         120,
+         121,
+         122,
+         123,
+         124,
+         125,
+         126,
+         127,
+         128,
+         129,
+         130,
+         131,
+         132,
+         133,
+         134,
+         135,
+         136,
+         137,
+         138,
+         139,
+         140,
+         141,
+         142,
+         143,
+         144,
+         145,
+         146,
+         147,
+         148,
+         149,
+         150,
+         151,
+         152,
+         153,
+         154,
+         155,
+         156,
+         157,
+         158,
+         159,
+         160,
+         161,
+         162,
+         163,
+         164,
+         165,
+         166,
+         167,
+         168,
+         169
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         6,
+         7,
+         8,
+         10,
+         11,
+         12,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25,
+         26,
+         27,
+         28,
+         29,
+         30,
+         32,
+         33,
+         34,
+         35
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        13,
+        14,
+        15,
+        16,
+        17
+       ],
+       "sample": [
+        5,
+        9,
+        31
+       ]
+      },
+      "pages": 169,
+      "pages_lues_par_ia": 12,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     },
+     "reduction_appels": 0.9286,
+     "tout_lire": {
+      "appels": 28,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "annex_occupancy_contradiction",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         16
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         16
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [
+         "lot_unverified"
+        ],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"apartment\""
+        ],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "lot_unverified_known_defect",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [
+         "lot_unverified"
+        ],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "2"
+        ],
+        "verite": 2
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "95000.0"
+        ],
+        "verite": 95000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "47.8"
+        ],
+        "verite": 47.8
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 28,
+      "page_filter": null,
+      "pages": 169,
+      "pages_lues_par_ia": 169,
+      "passages": 7,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     }
+    },
+    "suiveur": {
+     "filtre": {
+      "appels": 2,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "annex_occupancy_contradiction",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         16
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         16
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "lot_unverified_known_defect",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [
+         "lot_unverified"
+        ],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "2"
+        ],
+        "verite": 2
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "95000.0"
+        ],
+        "verite": 95000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "47.8"
+        ],
+        "verite": 47.8
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 2,
+      "page_filter": {
+       "annex_bound": 36,
+       "excluded": {
+        "annex": [
+         36,
+         37,
+         38,
+         39,
+         40,
+         41,
+         42,
+         43,
+         44,
+         45,
+         46,
+         47,
+         48,
+         49,
+         50,
+         51,
+         52,
+         53,
+         54,
+         55,
+         56,
+         57,
+         58,
+         59,
+         60,
+         61,
+         62,
+         63,
+         64,
+         65,
+         66,
+         67,
+         68,
+         69,
+         70,
+         71,
+         72,
+         73,
+         74,
+         75,
+         76,
+         77,
+         78,
+         79,
+         80,
+         81,
+         82,
+         83,
+         84,
+         85,
+         86,
+         87,
+         88,
+         89,
+         90,
+         91,
+         92,
+         93,
+         94,
+         95,
+         96,
+         97,
+         98,
+         99,
+         100,
+         101,
+         102,
+         103,
+         104,
+         105,
+         106,
+         107,
+         108,
+         109,
+         110,
+         111,
+         112,
+         113,
+         114,
+         115,
+         116,
+         117,
+         118,
+         119,
+         120,
+         121,
+         122,
+         123,
+         124,
+         125,
+         126,
+         127,
+         128,
+         129,
+         130,
+         131,
+         132,
+         133,
+         134,
+         135,
+         136,
+         137,
+         138,
+         139,
+         140,
+         141,
+         142,
+         143,
+         144,
+         145,
+         146,
+         147,
+         148,
+         149,
+         150,
+         151,
+         152,
+         153,
+         154,
+         155,
+         156,
+         157,
+         158,
+         159,
+         160,
+         161,
+         162,
+         163,
+         164,
+         165,
+         166,
+         167,
+         168,
+         169
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         6,
+         7,
+         8,
+         10,
+         11,
+         12,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25,
+         26,
+         27,
+         28,
+         29,
+         30,
+         32,
+         33,
+         34,
+         35
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        13,
+        14,
+        15,
+        16,
+        17
+       ],
+       "sample": [
+        5,
+        9,
+        31
+       ]
+      },
+      "pages": 169,
+      "pages_lues_par_ia": 12,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     },
+     "reduction_appels": 0.9286,
+     "tout_lire": {
+      "appels": 28,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [
+         "2107.0"
+        ],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "annex_occupancy_contradiction",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         16
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         16
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "lot_unverified_known_defect",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [
+         "lot_unverified"
+        ],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "2",
+         "4"
+        ],
+        "verite": 2
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "95000.0"
+        ],
+        "verite": 95000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         14
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         14
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "47.8",
+         "58.0",
+         "70.1"
+        ],
+        "verite": 47.8
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 28,
+      "page_filter": null,
+      "pages": 169,
+      "pages_lues_par_ia": 169,
+      "passages": 7,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     }
+    }
+   },
+   "pages_scannees": [
+    16,
+    41,
+    45,
+    49,
+    53,
+    57,
+    61,
+    65,
+    69,
+    73,
+    77,
+    81,
+    85,
+    89,
+    93,
+    97,
+    101,
+    105,
+    109,
+    113,
+    117,
+    121,
+    125,
+    129,
+    133,
+    137,
+    141,
+    145,
+    149,
+    153,
+    157,
+    161,
+    165,
+    169
+   ],
+   "valeurs_absentes": [
+    "land_surface_m2"
+   ],
+   "variantes": {
+    "starting_price_eur": 0
+   }
+  },
+  "cahier_30": {
+   "modeles": {
+    "modele_ideal": {
+     "filtre": {
+      "appels": 2,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"apartment\""
+        ],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "85000.0"
+        ],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 2,
+      "page_filter": {
+       "annex_bound": 15,
+       "excluded": {
+        "annex": [
+         15,
+         16,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25,
+         26,
+         27,
+         28,
+         29,
+         30
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         8,
+         9,
+         10,
+         11
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+       ],
+       "sample": [
+        12,
+        13,
+        14
+       ]
+      },
+      "pages": 30,
+      "pages_lues_par_ia": 10,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     },
+     "reduction_appels": 0.6,
+     "tout_lire": {
+      "appels": 5,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"apartment\""
+        ],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "85000.0"
+        ],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 5,
+      "page_filter": null,
+      "pages": 30,
+      "pages_lues_par_ia": 30,
+      "passages": 2,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     }
+    },
+    "suiveur": {
+     "filtre": {
+      "appels": 2,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "85000.0"
+        ],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 2,
+      "page_filter": {
+       "annex_bound": 15,
+       "excluded": {
+        "annex": [
+         15,
+         16,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25,
+         26,
+         27,
+         28,
+         29,
+         30
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         8,
+         9,
+         10,
+         11
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+       ],
+       "sample": [
+        12,
+        13,
+        14
+       ]
+      },
+      "pages": 30,
+      "pages_lues_par_ia": 10,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     },
+     "reduction_appels": 0.6,
+     "tout_lire": {
+      "appels": 5,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [
+         "2107.0"
+        ],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3",
+         "4"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "85000.0"
+        ],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35",
+         "70.1"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 5,
+      "page_filter": null,
+      "pages": 30,
+      "pages_lues_par_ia": 30,
+      "passages": 2,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     }
+    }
+   },
+   "pages_scannees": [
+    6,
+    18,
+    22,
+    26,
+    30
+   ],
+   "valeurs_absentes": [
+    "land_surface_m2"
+   ],
+   "variantes": {
+    "occupancy_status": 2,
+    "starting_price_eur": 0
+   }
+  },
+  "cahier_30_sommaire": {
+   "modeles": {
+    "modele_ideal": {
+     "filtre": {
+      "appels": 1,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"apartment\""
+        ],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "85000.0"
+        ],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 1,
+      "page_filter": {
+       "annex_bound": 15,
+       "excluded": {
+        "annex": [
+         15,
+         16,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25,
+         26,
+         27,
+         28,
+         29,
+         30
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         8,
+         12,
+         13,
+         14
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+       ],
+       "sample": [
+        9,
+        10,
+        11
+       ]
+      },
+      "pages": 30,
+      "pages_lues_par_ia": 10,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "occupancy_status",
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "occupancy_status",
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     },
+     "reduction_appels": 0.75,
+     "tout_lire": {
+      "appels": 4,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"apartment\""
+        ],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "85000.0"
+        ],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 4,
+      "page_filter": null,
+      "pages": 30,
+      "pages_lues_par_ia": 30,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "occupancy_status",
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "occupancy_status",
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ]
+     }
+    },
+    "suiveur": {
+     "filtre": {
+      "appels": 1,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 1,
+      "page_filter": {
+       "annex_bound": 15,
+       "excluded": {
+        "annex": [
+         15,
+         16,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25,
+         26,
+         27,
+         28,
+         29,
+         30
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         8,
+         12,
+         13,
+         14
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+       ],
+       "sample": [
+        9,
+        10,
+        11
+       ]
+      },
+      "pages": 30,
+      "pages_lues_par_ia": 10,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "occupancy_status",
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "rooms_count",
+       "surface_m2"
+      ]
+     },
+     "reduction_appels": 0.75,
+     "tout_lire": {
+      "appels": 4,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [
+         "2107.0"
+        ],
+        "verite": null
+       },
+       "occupancy_status": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "vacant"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "apartment"
+       },
+       "rooms_count": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "3",
+         "4"
+        ],
+        "verite": 3
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         2
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         2
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": 85000
+       },
+       "surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         4,
+         5
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         4,
+         5
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "64.35",
+         "70.1"
+        ],
+        "verite": 64.35
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 4,
+      "page_filter": null,
+      "pages": 30,
+      "pages_lues_par_ia": 30,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "occupancy_status",
+       "rooms_count",
+       "starting_price_eur",
+       "surface_m2"
+      ],
+      "valeurs_publiables_trouvees": [
+       "rooms_count",
+       "surface_m2"
+      ]
+     }
+    }
+   },
+   "pages_scannees": [
+    6,
+    18,
+    22,
+    26,
+    30
+   ],
+   "valeurs_absentes": [
+    "land_surface_m2"
+   ],
+   "variantes": {
+    "occupancy_status": 0,
+    "starting_price_eur": 1
+   }
+  },
+  "cahier_80": {
+   "modeles": {
+    "modele_ideal": {
+     "filtre": {
+      "appels": 2,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "1230.0"
+        ],
+        "verite": 1230
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         7
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         7
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "rented"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"house\""
+        ],
+        "verite": "house"
+       },
+       "rooms_count": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         3
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         3
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "120000.0"
+        ],
+        "verite": 120000
+       },
+       "surface_m2": {
+        "attendu": "diagnostic_carrez_different",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "112.0"
+        ],
+        "verite": 112
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 2,
+      "page_filter": {
+       "annex_bound": 26,
+       "excluded": {
+        "annex": [
+         26,
+         27,
+         28,
+         29,
+         30,
+         31,
+         32,
+         33,
+         34,
+         35,
+         36,
+         37,
+         38,
+         39,
+         40,
+         41,
+         42,
+         43,
+         44,
+         45,
+         46,
+         47,
+         48,
+         49,
+         50,
+         51,
+         52,
+         53,
+         54,
+         55,
+         56,
+         57,
+         58,
+         59,
+         60,
+         61,
+         62,
+         63,
+         64,
+         65,
+         66,
+         67,
+         68,
+         69,
+         70,
+         71,
+         72,
+         73,
+         74,
+         75,
+         76,
+         77,
+         78,
+         79,
+         80
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         9,
+         10,
+         11,
+         12,
+         14,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "sample": [
+        13,
+        15,
+        16
+       ]
+      },
+      "pages": 80,
+      "pages_lues_par_ia": 11,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ],
+      "valeurs_publiables_trouvees": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ]
+     },
+     "reduction_appels": 0.8462,
+     "tout_lire": {
+      "appels": 13,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "1230.0"
+        ],
+        "verite": 1230
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         7
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         7
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "rented"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"house\""
+        ],
+        "verite": "house"
+       },
+       "rooms_count": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         3
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         3
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "120000.0"
+        ],
+        "verite": 120000
+       },
+       "surface_m2": {
+        "attendu": "diagnostic_carrez_different",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "112.0"
+        ],
+        "verite": 112
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 13,
+      "page_filter": null,
+      "pages": 80,
+      "pages_lues_par_ia": 80,
+      "passages": 4,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ],
+      "valeurs_publiables_trouvees": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ]
+     }
+    },
+    "suiveur": {
+     "filtre": {
+      "appels": 2,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "1230.0"
+        ],
+        "verite": 1230
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         7
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         7
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "rented"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "house"
+       },
+       "rooms_count": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": null
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         3
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         3
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "120000.0"
+        ],
+        "verite": 120000
+       },
+       "surface_m2": {
+        "attendu": "diagnostic_carrez_different",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "112.0"
+        ],
+        "verite": 112
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 2,
+      "page_filter": {
+       "annex_bound": 26,
+       "excluded": {
+        "annex": [
+         26,
+         27,
+         28,
+         29,
+         30,
+         31,
+         32,
+         33,
+         34,
+         35,
+         36,
+         37,
+         38,
+         39,
+         40,
+         41,
+         42,
+         43,
+         44,
+         45,
+         46,
+         47,
+         48,
+         49,
+         50,
+         51,
+         52,
+         53,
+         54,
+         55,
+         56,
+         57,
+         58,
+         59,
+         60,
+         61,
+         62,
+         63,
+         64,
+         65,
+         66,
+         67,
+         68,
+         69,
+         70,
+         71,
+         72,
+         73,
+         74,
+         75,
+         76,
+         77,
+         78,
+         79,
+         80
+        ],
+        "named_occupant": [],
+        "no_signal": [],
+        "no_text": [],
+        "pv_or_lease": [],
+        "standard_clause": [
+         9,
+         10,
+         11,
+         12,
+         14,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24,
+         25
+        ]
+       },
+       "fallback": false,
+       "retained": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "sample": [
+        13,
+        15,
+        16
+       ]
+      },
+      "pages": 80,
+      "pages_lues_par_ia": 11,
+      "passages": 1,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ],
+      "valeurs_publiables_trouvees": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ]
+     },
+     "reduction_appels": 0.8462,
+     "tout_lire": {
+      "appels": 13,
+      "champs": {
+       "land_surface_m2": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "1230.0",
+         "2107.0"
+        ],
+        "verite": 1230
+       },
+       "occupancy_status": {
+        "attendu": "validator_limit",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         7
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         7
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\"",
+         "\"vacant\""
+        ],
+        "verite": "rented"
+       },
+       "property_type": {
+        "attendu": "champ_non_publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
+        "verite": "house"
+       },
+       "rooms_count": {
+        "attendu": null,
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [],
+        "publiable_vraie": false,
+        "trouvee_par_ia": false,
+        "valeurs_ia": [
+         "2",
+         "4"
+        ],
+        "verite": null
+       },
+       "starting_price_eur": {
+        "attendu": "publiable",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         3
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         3
+        ],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "120000.0"
+        ],
+        "verite": 120000
+       },
+       "surface_m2": {
+        "attendu": "diagnostic_carrez_different",
+        "fausses_publiables": [],
+        "motifs_relecture_ia": [],
+        "pages_verite": [
+         6
+        ],
+        "pages_verite_exclues_a": {},
+        "pages_verite_retenues": [
+         6
+        ],
+        "publiable_vraie": false,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "112.0",
+         "58.0",
+         "68.0",
+         "70.1"
+        ],
+        "verite": 112
+       }
+      },
+      "complete": true,
+      "fausses_valeurs_publiables": 0,
+      "fenetres": 13,
+      "page_filter": null,
+      "pages": 80,
+      "pages_lues_par_ia": 80,
+      "passages": 4,
+      "rappel_filtre": 1.0,
+      "valeurs_publiables_attendues": [
+       "land_surface_m2",
+       "starting_price_eur"
+      ],
+      "valeurs_publiables_trouvees": [
+       "starting_price_eur"
+      ]
+     }
+    }
+   },
+   "pages_scannees": [
+    31,
+    35,
+    39,
+    43,
+    47,
+    51,
+    55,
+    59,
+    63,
+    67,
+    71,
+    75,
+    79
+   ],
+   "valeurs_absentes": [
+    "rooms_count"
+   ],
+   "variantes": {
+    "land_surface_m2": 0,
+    "occupancy_status": 2,
+    "starting_price_eur": 0
+   }
+  }
+ },
+ "cahiers_principaux": {
+  "modele_ideal": {
+   "appels_filtre": 6,
+   "appels_tout_lire": 46,
+   "reduction_appels": 0.8696
+  },
+  "suiveur": {
+   "appels_filtre": 6,
+   "appels_tout_lire": 46,
+   "reduction_appels": 0.8696
+  }
+ },
+ "cas_mesures": {
+  "libres_de_toute_personne": [
+   "rejete"
+  ],
+  "lot_numero_en_copropriete": [],
+  "lot_numero_sans_copropriete": [
+   "lot_unverified"
+  ],
+  "loue_selon_bail": [],
+  "loue_suivant_bail": [],
+  "selon_les_renseignements": [
+   "reported_or_comparison"
+  ]
+ },
+ "date_du_banc": "2026-12-01",
+ "format": "information_agent_page_filter_bench_v1",
+ "seuils": {
+  "cahiers": [
+   "cahier_30",
+   "cahier_80",
+   "cahier_169"
+  ],
+  "fausses_valeurs_publiables_max": 0,
+  "rappel_filtre_min": 1.0,
+  "reduction_appels_mesuree_sur": "total des cahiers principaux",
+  "reduction_appels_min": 0.7,
+  "valeurs_publiables_trouvees": "toutes les valeurs de vérité du corps (modele_ideal, deux modes)"
+ }
+}

@@ -203,6 +203,8 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
     "pièce jamais publiée automatiquement : ni cahier ni conditions de vente",
   source_page_in_pv_or_lease:
     "valeur lue dans une annexe procès-verbal ou bail du cahier (ou citation qui nomme le preneur, le bailleur, un locataire ou un occupant), ou page source inconnue",
+  source_page_in_control_sample:
+    "valeur lue sur une page de l’échantillon de contrôle du filtre des pages : jamais publiée automatiquement",
 } as const satisfies Record<string, string>;
 
 export type AutoPublicationReason = keyof typeof AUTO_PUBLICATION_REASON_LABELS;
@@ -740,7 +742,8 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
  * retrouvée sur la page, sans motif de relecture de la lecture ; pièce d'un type de la liste fermée ; page source hors
  * d'une annexe procès-verbal ou bail (`sourcePageInPvOrLease`) ; aucune consigne adressée à un modèle (pièce ou citation) ;
  * aucun particulier nommé dans la citation (le détecteur ne lit que la citation, jamais tout le texte d'un cahier) ;
- * aucune autre valeur pour ce champ dans la pièce, valeurs des règles gardées hors des faits comprises. Une analyse
+ * aucune autre valeur pour ce champ dans la pièce, valeurs des règles gardées hors des faits comprises, sauf une
+ * valeur lue sur une page exclue de la pièce (`pageExcludedFromPiece`, 30/11/2026). Une analyse
  * illisible : `input_unreadable` ; absente : la pièce n'est pas lue.
  */
 function attachmentReasons(
@@ -780,6 +783,9 @@ function attachmentReasons(
   if (sourcePageInPvOrLease(reading, candidate.sourcePage, citation)) {
     reasons.push("source_page_in_pv_or_lease");
   }
+  if (sourcePageInControlSample(reading, candidate.sourcePage)) {
+    reasons.push("source_page_in_control_sample");
+  }
   const reviewReasons = record(candidate.metadata)?.review_reasons;
   if (
     reviewReasons !== undefined &&
@@ -800,7 +806,11 @@ function attachmentReasons(
       !Array.isArray(signals) ||
       [...attachment.extractedFacts, ...signals].some((fact) => {
         const item = record(fact);
-        return item?.fact_key === field && judgedValue(field, item.proposed_value) !== value;
+        return (
+          item?.fact_key === field &&
+          judgedValue(field, item.proposed_value) !== value &&
+          !pageExcludedFromPiece(reading, item.source_page, field)
+        );
       }))
   ) {
     reasons.push("other_value_in_reply");
@@ -845,6 +855,61 @@ export function sourcePageInPvOrLease(
   if (!annexes || !named) return true;
   if (annexes.some((page) => page <= sourcePage) || named.includes(sourcePage)) return true;
   return LEASE_PARTY.test(citation) || NAMED_OCCUPANT.test(citation);
+}
+
+/**
+ * Champs dont une autre valeur lue sur une page de procès-verbal, de bail ou d'occupant nommé ne bloque pas une valeur
+ * de la même pièce ; jamais l'occupation : toute autre occupation de la pièce bloque, quelle que soit sa page (revue
+ * de sécurité du 30/11/2026).
+ */
+const OTHER_VALUE_PAGE_FIELDS: readonly string[] = [
+  "surface_m2",
+  "land_surface_m2",
+  "rooms_count",
+  "starting_price_eur",
+];
+
+/**
+ * Une autre valeur de ce champ lue sur cette page de la pièce ne contredit pas une valeur de la même pièce (« autre
+ * valeur dans la pièce », « autre fait du message ») : champ numérique (jamais l'occupation), lecture des annexes
+ * présente et lisible, page listée dans `pv_or_lease_pages` (procès-verbal, bail) ou `named_occupant_pages`. Une autre
+ * page d'annexe (attestation Carrez des diagnostics) compte toujours. Même règle que la base
+ * (`app_private.information_agent_auto_publication_excluded_page`) et le worker Python (`page_excluded_from_piece`),
+ * mêmes cas de test.
+ */
+export function pageExcludedFromPiece(
+  readingValue: unknown,
+  page: unknown,
+  factKey: unknown,
+): boolean {
+  const reading = record(readingValue);
+  if (
+    typeof factKey !== "string" ||
+    !OTHER_VALUE_PAGE_FIELDS.includes(factKey) ||
+    reading === null ||
+    !("first_annex_page" in reading) ||
+    typeof page !== "number" ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > 1000
+  ) {
+    return false;
+  }
+  const annexes = pageList(reading.pv_or_lease_pages);
+  const named = pageList(reading.named_occupant_pages);
+  return annexes !== null && named !== null && (annexes.includes(page) || named.includes(page));
+}
+
+/**
+ * Page de l'échantillon de contrôle du filtre des pages (`reading.page_filter.sample`) : jamais publiée ; une lecture
+ * filtrée dont l'échantillon est illisible est refusée aussi. Même règle que la base (`source_blocks`) et le test à
+ * blanc Python (`source_page_in_control_sample`).
+ */
+export function sourcePageInControlSample(readingValue: unknown, sourcePage: unknown): boolean {
+  const reading = record(readingValue);
+  if (reading?.scope !== "filtered_v1") return false;
+  const sample = record(reading.page_filter)?.sample;
+  return !Array.isArray(sample) || sample.includes(sourcePage);
 }
 
 /** Verdict lu : absent (null), illisible (lecture en échec), invalide (forme refusée par zod) ou validé. */

@@ -148,6 +148,21 @@ const SOURCE_INTRO_RE = u(/\b(?:selon|d['’]apr[èe]s|suivant)\b/giu);
 const DOCUMENTARY_SOURCE_RE = u(
   /^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:titre|acte|certificat|attestation|mesurage|m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre)\b/iu,
 );
+/**
+ * Un bail fait foi pour une occupation « loué » ou « occupé » seulement (« loué suivant bail ») : pour « libre » et
+ * pour les champs numériques, « selon le bail » reste une valeur rapportée (revues du 30/11/2026). Même liste que
+ * `LEASE_SOURCE_TERMS` de `information_agent_review_signals.py` (test de concordance).
+ */
+export const LEASE_SOURCE_TERMS = ["bail", "contrat de bail", "contrat de location"] as const;
+const LEASE_SOURCE_VALUES: readonly unknown[] = ["rented", "occupied"];
+const LEASE_SOURCE_RE = u(
+  new RegExp(
+    String.raw`^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:${LEASE_SOURCE_TERMS.map(
+      (term) => term.replace(/ /gu, String.raw`\s+`),
+    ).join("|")})\b`,
+    "iu",
+  ),
+);
 const DATED_OR_OLD_RE = u(
   /\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b/iu,
 );
@@ -212,18 +227,19 @@ function lotMentions(text: string, start: number, end: number): Array<[number, S
   return mentions;
 }
 
-function documentarySource(sentence: string, matchEnd: number): boolean {
+function documentarySource(sentence: string, matchEnd: number, lease: boolean): boolean {
   const rest = sentence.slice(matchEnd);
-  if (!DOCUMENTARY_SOURCE_RE.test(rest)) return false;
+  if (!DOCUMENTARY_SOURCE_RE.test(rest) && !(lease && LEASE_SOURCE_RE.test(rest))) return false;
   const clauseEnd = /[,;:]/u.exec(rest);
   const clause = clauseEnd ? rest.slice(0, clauseEnd.index) : rest.slice(0, 80);
   return !DATED_OR_OLD_RE.test(clause);
 }
 
-function reported(sentence: string): boolean {
+/** Valeur rapportée ; `lease` : un bail fait foi (occupation « loué » ou « occupé »). */
+function reported(sentence: string, lease = false): boolean {
   if (REPORTED_RE.test(sentence)) return true;
   return [...sentence.matchAll(SOURCE_INTRO_RE)].some(
-    (match) => !documentarySource(sentence, (match.index ?? 0) + match[0].length),
+    (match) => !documentarySource(sentence, (match.index ?? 0) + match[0].length, lease),
   );
 }
 
@@ -272,8 +288,10 @@ export function reviewStatement(
   {
     lotContext = null,
     checkLot = true,
-  }: { lotContext?: LotContext | null; checkLot?: boolean } = {},
+    value = null,
+  }: { lotContext?: LotContext | null; checkLot?: boolean; value?: unknown } = {},
 ): StatementReview {
+  const lease = factKey === "occupancy_status" && LEASE_SOURCE_VALUES.includes(value);
   const sentences = splitSentences(text);
   if (!sentences.length) return { rejected: false, reasons: [] };
   const position = Math.min(Math.max(anchor[0], 0), text.length - 1);
@@ -308,7 +326,7 @@ export function reviewStatement(
     hedged ||= APPROX_ANYWHERE_RE.test(clause);
   }
   if (hedged) reasons.push("hedged_statement");
-  if (reported(sentence)) reasons.push("reported_or_comparison");
+  if (reported(sentence, lease)) reasons.push("reported_or_comparison");
   if (PENDING_RE.test(sentence) || PENDING_RE.test(previous) || PENDING_RE.test(following)) {
     reasons.push("pending_verification");
   }
@@ -334,7 +352,7 @@ export function reviewStatement(
     if (CONDITIONAL_RE.test(neighbour) || APPROX_ANYWHERE_RE.test(neighbour)) {
       reasons.push("hedged_statement");
     }
-    if (reported(neighbour)) reasons.push("reported_or_comparison");
+    if (reported(neighbour, lease)) reasons.push("reported_or_comparison");
     if (CORRECTION_RE.test(neighbour)) reasons.push("corrected_or_stale_value");
   }
   reasons.push(...lotReasons);

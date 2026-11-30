@@ -452,6 +452,23 @@ def test_information_agent_always_runs_main_with_secrets_on_its_two_business_ste
     assert "REPLICATE_API_TOKEN" not in steps["Check for queued evidence"].env
 
 
+def test_the_page_filter_preview_reads_main_without_any_ai_key_and_passes_its_input_by_the_environment() -> None:
+    text = (WORKFLOWS / "information-agent-evidence.yml").read_text(encoding="utf-8")
+    jobs = {job.name: job for job in parse_jobs(text)}
+    assert list(jobs) == ["process", "filter-preview"]
+    # L'aperçu remplace le lot quand l'entrée est donnée, et ne tourne que sur main (environnement Production).
+    assert "inputs.filter_preview_asset_id == ''" in text and "inputs.filter_preview_asset_id != ''" in text
+    assert text.count("if: github.ref == 'refs/heads/main'") == 2
+    steps = {step.name: step for step in jobs["filter-preview"].steps}
+    assert re.search(r"^\s+ref: main$", steps["Check out repository"].text, re.M)
+    preview = steps["Preview the page filter"]
+    assert [name for name, step in steps.items() if SECRET.search(step.env)] == ["Preview the page filter"]
+    assert set(re.findall(r"secrets\.([A-Z_]+)", preview.env)) == {"SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"}
+    assert "ANTHROPIC" not in jobs["filter-preview"].env + preview.env and "REPLICATE" not in preview.env
+    assert "${{" not in preview.run
+    assert preview.run.strip() == 'python -m src.information_agent_evidence_page_filter_preview "$FILTER_PREVIEW_ASSET_ID"'
+
+
 def test_the_arbiter_dry_run_is_manual_read_only_and_gives_secrets_to_one_step() -> None:
     text = (WORKFLOWS / "information-agent-arbiter-dry-run.yml").read_text(encoding="utf-8")
     jobs = parse_jobs(text)
