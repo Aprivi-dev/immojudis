@@ -2691,6 +2691,14 @@ CAHIER_HEADER = (
 )
 
 
+# Page 3 d'un cahier (texte synthétique) : « requérant » désigne le créancier poursuivant.
+CAHIER_REQUERANT = (
+    "CAHIER DES CONDITIONS DE VENTE\nClauses et conditions auxquelles seront adjugés les biens ci-après désignés.\n"
+    "La vente est poursuivie à la requête de la société BANQUE EXEMPLE, ci-après le requérant, ayant pour avocat "
+    "Maître X, au barreau de Paris."
+)
+
+
 @pytest.mark.parametrize(
     ("text", "pv_or_lease"),
     [
@@ -2708,7 +2716,13 @@ CAHIER_HEADER = (
         ("Je me suis transporté sur place, assisté de deux témoins.", True),
         ("Je me suis rendu ce jour à l'adresse indiquée.", True),
         ("Où étant, j'ai constaté que la porte était fermée.", True),
-        ("Le requérant nous a remis les clés ; les lieux sont occupés par une famille.", True),
+        # « Requérant » ou « assisté de » seul (30/11/2026) : le créancier poursuivant d'un cahier, pas un
+        # procès-verbal ; avec une formule de constat sur la même page, celle-ci suffit.
+        ("Le requérant nous a remis les clés ; les lieux sont occupés par une famille.", False),
+        (CAHIER_REQUERANT, False),
+        ("Le créancier poursuivant, assisté de son avocat, requiert la vente.", False),
+        ("Nous sommes transportés au lieu désigné, à la requête du requérant, pour décrire les biens.", True),
+        (CAHIER_HEADER + "\nOù étant, en présence du requérant, nous avons procédé à la description des lieux.", True),
         # Seule, la formule d'occupation est la clause du cahier (contexte d'un procès-verbal : ``annex_reading``).
         ("Les lieux sont actuellement occupés par une famille.", False),
         # Titre sur deux lignes courtes, ou après l'étiquette d'une annexe, en minuscules et majuscules.
@@ -2810,6 +2824,28 @@ def test_the_occupancy_formula_marks_a_report_only_in_the_context_of_a_report() 
     assert annex_reading([*_annex_pages({6: clause}), old]) == {}
 
 
+def test_a_weak_formula_marks_a_report_only_after_a_report_page() -> None:
+    # 30/11/2026 : sur le vrai cahier de 169 pages, le « requérant » de la page 3 excluait les pages 3 à 169.
+    reading = annex_reading(
+        _annex_pages({2: "Désignation des biens.", 3: CAHIER_REQUERANT, 6: "PROCÈS-VERBAL\nDE CONSTAT"})
+    )
+    assert reading["pv_or_lease_pages"] == [6]
+    assert source_page_in_pv_or_lease(reading, 3, "à la requête de la société") is False
+    # Après une page de procès-verbal (titre, corps, ou elle-même retenue ainsi), une formule faible en est la suite.
+    after = "Le requérant nous a remis les clés, assisté de son conseil."
+    reading = annex_reading(_annex_pages({
+        10: "PROCÈS-VERBAL DE DESCRIPTION",
+        11: after,
+        12: after,
+        14: after,
+        20: "Nous sommes transportés sur place.",
+        21: after,
+    }))
+    assert reading["pv_or_lease_pages"] == [10, 11, 12, 20, 21]
+    # La page précédente sans texte (absente des pages examinées) ne donne pas de contexte.
+    assert annex_reading(_annex_pages({8: after}))["pv_or_lease_pages"] == []
+
+
 def test_an_excluded_page_of_the_piece_has_the_same_cases_as_the_base_and_the_engine() -> None:
     from src.information_agent_evidence_annexes import page_excluded_from_piece
 
@@ -2875,6 +2911,7 @@ def test_a_named_occupant_is_read_on_the_raw_text_and_never_kept() -> None:
         "named_occupant": True,
         "occupancy_formula": False,
         "bailiff_mention": False,
+        "pv_weak_formula": False,
     }
     assert "Durand" not in str(indicators)
     assert page_indicators("Le bien est loué suivant bail.")["named_occupant"] is False

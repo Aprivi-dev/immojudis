@@ -18,6 +18,7 @@ from src.information_agent_evidence_annexes import (
     occupancy_context_codes,
     page_indicator_codes,
     page_indicators,
+    weak_formula_context_codes,
 )
 from src.information_agent_evidence_progress import EvidenceAnalysis
 from tests.test_information_agent_evidence import FILLER, _long_pdf
@@ -81,7 +82,7 @@ def test_the_preview_reads_only_and_writes_only_numbers_and_codes(monkeypatch) -
     output = "\n".join(lines)
     for private in ("Durand", "Martin", "Exempleville", "cahier-durand", "appartement", "64"):
         assert private not in output
-    values = dict(line[2:].split(": ", 1) for line in summary[1:])
+    values = dict(line[2:].split(": ", 1) for line in summary if line.startswith("- "))
     assert values["status"] == "completed" and values["scope"] == "filtered_v1"
     assert values["first_annex_page"] == "20" and values["annex_bound"] == "20"
     assert values["pv_or_lease_pages"] == "[21]"
@@ -168,6 +169,16 @@ def test_a_failure_writes_only_the_type_of_the_error(monkeypatch, capsys, tmp_pa
                 ("pv_body_formula:transporte", 2, True),
             ],
         ),
+        # « Requérant » seul : un code d'information, qui ne rend vrai aucun indicateur (30/11/2026).
+        (
+            "Clauses et conditions de la vente.\nRésumé.\nSuite.\n"
+            "Poursuivie à la requête de la banque, ci-après le requérant.",
+            [("weak:requerant", 4, False)],
+        ),
+        (
+            "Nous sommes transportés au lieu désigné,\nà la requête du requérant, assisté de deux témoins.",
+            [("pv_body_formula:transporte", 1, True), ("weak:assiste_de", 2, True), ("weak:requerant", 2, True)],
+        ),
         ("Contrat de bail\nLogement de 45 m².", [("lease_title", 1, True)]),
         ("Annexe au cahier des charges – bail d'habitation\nLogement de 45 m².", [("title_after_colon", 1, True)]),
         (
@@ -214,6 +225,8 @@ INDICATOR_CORPUS = (
     "Je me suis transporté sur place, assisté de deux témoins.",
     "Je me suis rendu ce jour à l'adresse indiquée.",
     "Le requérant nous a remis les clés ; les lieux sont occupés par une famille.",
+    "La vente est poursuivie à la requête de la banque, ci-après le requérant.",
+    "Où étant, en présence du requérant, nous avons procédé à la description.",
     "Le preneur versera chaque mois son loyer.",
     "Conditions particulières. Loyer mensuel : 650 euros. Dépôt de garantie : 650 euros.",
     "Occupation : le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel de 650 euros.",
@@ -235,6 +248,7 @@ def test_every_true_indicator_has_a_code_and_a_false_one_has_none(text: str) -> 
     codes = [str(hit["code"]) for hit in page_indicator_codes(text)]
     families = {key: [code for code in codes if code == key] for key in PAGE_INDICATOR_KEYS}
     families["pv_or_lease"] = [code for code in codes if code.startswith(PV_OR_LEASE_CODES)]
+    families["pv_weak_formula"] = [code for code in codes if code.startswith("weak:")]
     assert {key: bool(found) for key, found in families.items()} == indicators, text
     for hit in page_indicator_codes(text):
         assert set(hit) == {"code", "line", "head"}
@@ -261,6 +275,98 @@ def test_the_context_of_the_occupancy_formula_is_given_by_codes() -> None:
     assert occupancy_context_codes(pages, 5) == []
     # Une page sans ses indicateurs : aucun code.
     assert occupancy_context_codes([*pages, {"page": 13, "chars": 10}], 6) == []
+
+
+def test_the_context_of_a_weak_formula_is_given_by_codes() -> None:
+    weak = "Le requérant nous a remis les clés."
+    pages = [
+        {"page": number, "chars": 10, **page_indicators(text)}
+        for number, text in ((3, weak), (6, "PROCÈS-VERBAL DE DESCRIPTION"), (7, weak), (8, weak), (10, weak))
+    ]
+    assert weak_formula_context_codes(pages, 3) == []
+    assert weak_formula_context_codes(pages, 7) == ["weak_formula_with_report:previous_page"]
+    assert weak_formula_context_codes(pages, 8) == ["weak_formula_with_report:previous_page"]
+    assert weak_formula_context_codes(pages, 10) == []
+    assert weak_formula_context_codes(pages, 6) == []
+    # Une page sans ses indicateurs : aucun code.
+    assert weak_formula_context_codes([*pages, {"page": 11, "chars": 10}], 7) == []
+
+
+def _cahier_with_a_requerant_on_page_3() -> bytes:
+    # Le vrai cahier de 169 pages (30/11/2026), en texte synthétique : « requérant » hors tête de la page 3 (le
+    # créancier poursuivant), désignation page 2, mise à prix page 4, titre d'un procès-verbal en tête de la page 6.
+    return _long_pdf(
+        12,
+        texts={
+            1: "CAHIER DES CONDITIONS DE VENTE\nSaisie contre Monsieur Durand, à Exempleville.\n" + FILLER,
+            2: "DÉSIGNATION DES BIENS\nUn appartement à Exempleville.\n" + FILLER,
+            3: "Clauses et conditions\nde la vente.\n" + FILLER + "\n" + FILLER
+            + "\nPoursuivie à la requête de la société BANQUE EXEMPLE, ci-après le requérant.\n",
+            4: "MISE À PRIX\nLes biens seront adjugés sur la mise à prix de 50 000 euros.\n",
+            6: "Document joint\nPROCÈS-VERBAL DE DESCRIPTION\nChez Monsieur Durand.\n",
+            7: "Le requérant nous a remis les clés.\n",
+        },
+    )
+
+
+def test_a_requerant_alone_on_page_3_no_longer_excludes_the_cahier_and_the_signals_are_codes(monkeypatch) -> None:
+    content = _cahier_with_a_requerant_on_page_3()
+    asset = {
+        "id": ASSET_ID,
+        "storage_bucket": "information-agent-evidence",
+        "storage_path": "case/message/cahier-durand.pdf",
+        "original_filename": "cahier-durand.pdf",
+        "mime_type": "application/pdf",
+        "size_bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET", "l'aperçu n'écrit jamais"
+        if request.url.path.endswith("/rest/v1/information_agent_evidence_assets"):
+            return httpx.Response(200, json=[asset])
+        return httpx.Response(200, content=content)
+
+    monkeypatch.setattr(llm_client, "create_llm_client", lambda: pytest.fail("aucun appel à l'IA"))
+    monkeypatch.setattr(page_filter, "_today", lambda: date(2027, 1, 1))
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        lines = preview.run_preview(
+            ASSET_ID, client=client, base_url="https://local.example.test", key="fixture-key", ocr_enabled=False
+        )
+
+    split = lines.index("## page_filter_indicators")
+    summary, indicators = lines[:split], lines[split:]
+    assert all(LINE_RE.match(line) for line in summary), summary
+    assert all(INDICATOR_LINE_RE.match(line) for line in indicators), indicators
+    output = "\n".join(lines)
+    for private in ("Durand", "Exempleville", "BANQUE", "appartement", "50", "cahier-durand"):
+        assert private not in output
+    values = dict(line[2:].split(": ", 1) for line in summary if line.startswith("- "))
+    # Le « requérant » de la page 3 n'ouvre plus l'exclusion : le procès-verbal commence page 6, la page 7 le suit.
+    assert values["pv_or_lease_pages"] == "[6, 7]" and values["annex_bound"] == "6"
+    assert values["retained_pages"] == "[1, 2, 3, 4, 5]"
+    # Signaux de champ des pages 1 à 20 : la désignation et la mise à prix avant le procès-verbal.
+    signals = summary[summary.index("## page_filter_signals") :]
+    assert signals == [
+        "## page_filter_signals",
+        "- signal_head_pages: 20",
+        "- signal_price: [4]",
+        "- signal_surface: []",
+        "- signal_land: []",
+        "- signal_rooms: []",
+        "- signal_occupancy: []",
+        "- signal_designation: [2]",
+        "- signal_standard_clause: []",
+    ]
+    pages = {line.split(":", 1)[0][2:]: line.split(": ", 1)[1] for line in indicators[1:]}
+    assert pages["page_3"] == "roles=head_page consistent=true markers=weak:requerant line=5 head=false"
+    assert pages["page_6"] == (
+        "roles=head_page,first_pv_or_lease_page,pv_or_lease_page consistent=true markers=pv_title line=2 head=true"
+    )
+    assert pages["page_7"] == (
+        "roles=head_page,pv_or_lease_page consistent=true"
+        " markers=weak:requerant line=1 head=true; weak_formula_with_report:previous_page line=1 head=true"
+    )
 
 
 def _cahier_with_a_suspect_page_3() -> bytes:
@@ -304,7 +410,7 @@ def test_the_indicators_of_a_page_that_opens_an_exclusion_are_codes_integers_and
         )
 
     split = lines.index("## page_filter_indicators")
-    values = dict(line[2:].split(": ", 1) for line in lines[1:split])
+    values = dict(line[2:].split(": ", 1) for line in lines[:split] if line.startswith("- "))
     assert values["pv_or_lease_pages"] == "[3]" and values["retained_pages"] == "[1, 2]"
     indicators = lines[split:]
     assert all(INDICATOR_LINE_RE.match(line) for line in indicators), indicators
