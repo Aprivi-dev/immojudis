@@ -2715,6 +2715,16 @@ CAHIER_HEADER = (
         ("PROCÈS-VERBAL\nDE DESCRIPTION\ndes lieux situés à Paris.", True),
         ("Annexe : Procès-verbal de description du 3 mars 2026", True),
         ("Pièce n° 4 : Bail à usage d'habitation", True),
+        # Contre-revue de sécurité du 30/11/2026 : pièce annexée au cahier, titre après l'étiquette en tête de page,
+        # quelle que soit sa casse ; corps d'un bail (une formule forte, ou deux formules).
+        ("Annexe au cahier des charges – Bail d'habitation\nLe bailleur donne en location au preneur 45 m².", True),
+        ("Annexe au cahier des charges – bail d'habitation\nLogement de 45 m².", True),
+        ("Pièce n°3 du cahier des conditions de vente : procès-verbal de description\nDes lieux à Paris.", True),
+        ("Entre les soussignés, il a été convenu ce qui suit.", True),
+        ("Le preneur versera chaque mois son loyer.", True),
+        ("Conditions particulières. Loyer mensuel : 650 euros. Dépôt de garantie : 650 euros.", True),
+        ("Occupation : le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel de 650 euros.", False),
+        ("Le bien est loué ; le dépôt de garantie a été versé.", False),
         # Le texte courant qui cite le procès-verbal annexé n'ouvre pas d'annexe ; la clause d'occupation non plus.
         ("Le bien est loué suivant bail du 1er mars 2020 ; le procès-verbal de description annexé au présent cahier.", False),
         ("Clause d'occupation : le bien est loué suivant bail.", False),
@@ -3141,3 +3151,17 @@ def test_the_batch_ends_with_the_auto_publication_arbitration_and_fails_visibly_
     assert "::error title=Arbitre de la publication automatique::passe en échec (RuntimeError)" in (
         capsys.readouterr().out
     )
+
+
+def test_a_lease_body_page_is_excluded_with_the_following_pages_and_the_occupancy_clause_is_not() -> None:
+    # Contre-revue de sécurité du 30/11/2026 : un bail sans titre (« Le bailleur… le preneur… ») exclut sa page et les
+    # suivantes ; la clause d'occupation du cahier (« loué suivant bail… ») reste publiable.
+    pages = _annex_pages({
+        2: "Occupation : le bien est loué suivant bail du 1er mars 2020 moyennant un loyer mensuel de 650 euros.",
+        5: "Le bailleur donne en location au preneur un logement de 45 m², moyennant un loyer mensuel.",
+        6: "Suite : le logement comprend deux pièces.",
+    })
+    reading = annex_reading(pages)
+    assert reading["pv_or_lease_pages"] == [5]
+    assert source_page_in_pv_or_lease(reading, 2, "le bien est loué suivant bail") is False
+    assert source_page_in_pv_or_lease(reading, 6, "le logement comprend deux pièces") is True

@@ -170,12 +170,21 @@ _APPROX_AFTER_RE = re.compile(
 )
 _APPROX_ANYWHERE_RE = re.compile(rf"(?<!\w)(?:{_APPROX_WORDS})", re.IGNORECASE)
 _SOURCE_INTRO_RE = re.compile(r"\b(?:selon|d['’]apr[èe]s|suivant)\b", re.IGNORECASE)
-# « selon » devant une pièce qui fait foi n'est pas une valeur rapportée (« selon le certificat Carrez ») ; un bail non
-# plus : « loué suivant bail », « selon bail » disent l'occupation (revue du 30/11/2026, même liste en TypeScript).
+# « selon » devant une pièce qui fait foi n'est pas une valeur rapportée (« selon le certificat Carrez »).
 _DOCUMENTARY_SOURCE_RE = re.compile(
     r"^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:titre|acte|certificat|attestation|mesurage|"
-    r"m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre"
-    r"|bail|contrat\s+de\s+(?:bail|location))\b",
+    r"m[ée]tr(?:age|[ée])|diagnostic|dossier\s+de\s+diagnostic|cahier|proc[èe]s[-\s]verbal|pv|relev[ée]\s+de\s+g[ée]om[èe]tre)\b",
+    re.IGNORECASE,
+)
+# Un bail fait foi pour une occupation « loué » ou « occupé » seulement (« loué suivant bail ») : pour « libre » et pour
+# les champs numériques, « selon le bail » reste une valeur rapportée (revues du 30/11/2026). Même liste que
+# ``LEASE_SOURCE_TERMS`` de review-signals.ts (test de concordance).
+LEASE_SOURCE_TERMS = ("bail", "contrat de bail", "contrat de location")
+LEASE_SOURCE_VALUES = frozenset({"rented", "occupied"})
+_LEASE_SOURCE_RE = re.compile(
+    r"^\s*(?:(?:le|la|les|l['’]|notre|votre|un|une)\s*)?(?:"
+    + "|".join(re.escape(term).replace(r"\ ", r"\s+") for term in LEASE_SOURCE_TERMS)
+    + r")\b",
     re.IGNORECASE,
 )
 _DATED_OR_OLD_RE = re.compile(
@@ -252,19 +261,22 @@ def _lot_mentions(text: str, start: int, end: int) -> list[tuple[int, set[int]]]
     return mentions
 
 
-def _documentary_source(sentence: str, match: re.Match[str]) -> bool:
+def _documentary_source(sentence: str, match: re.Match[str], *, lease: bool) -> bool:
     rest = sentence[match.end() :]
-    if not _DOCUMENTARY_SOURCE_RE.match(rest):
+    if not (_DOCUMENTARY_SOURCE_RE.match(rest) or (lease and _LEASE_SOURCE_RE.match(rest))):
         return False
     clause_end = re.search(r"[,;:]", rest)
     clause = rest[: clause_end.start()] if clause_end else rest[:80]
     return _DATED_OR_OLD_RE.search(clause) is None
 
 
-def _reported(sentence: str) -> bool:
+def _reported(sentence: str, *, lease: bool = False) -> bool:
+    """Valeur rapportée ; ``lease`` : un bail fait foi (occupation « loué » ou « occupé »)."""
     if _REPORTED_RE.search(sentence):
         return True
-    return any(not _documentary_source(sentence, match) for match in _SOURCE_INTRO_RE.finditer(sentence))
+    return any(
+        not _documentary_source(sentence, match, lease=lease) for match in _SOURCE_INTRO_RE.finditer(sentence)
+    )
 
 
 def _range_at(sentence: str, clause: str, start: int, end: int, numeric: bool) -> bool:
@@ -288,8 +300,10 @@ def review_statement(
     anchor: tuple[int, int],
     fact_key: str,
     lot_context: LotContext | None = None,
+    value: object = None,
 ) -> StatementReview:
-    """Rejet ou motifs de relecture pour la valeur située en ``anchor`` (début, fin) dans ``text``.
+    """Rejet ou motifs de relecture pour la valeur située en ``anchor`` (début, fin) dans ``text`` (``value`` : la
+    valeur proposée, qui dit si un bail fait foi).
 
     Pour une clé numérique, ``anchor`` est la position du nombre ; sinon, celle de la citation.
     Sans ``lot_context``, les lots de la vente sont inconnus : un lot autre que le premier nommé part en relecture.
@@ -339,7 +353,8 @@ def review_statement(
         hedged = hedged or bool(_APPROX_ANYWHERE_RE.search(clause))
     if hedged:
         add("hedged_statement")
-    if _reported(sentence):
+    lease = fact_key == "occupancy_status" and value in LEASE_SOURCE_VALUES
+    if _reported(sentence, lease=lease):
         add("reported_or_comparison")
     if _PENDING_RE.search(sentence) or _PENDING_RE.search(previous) or _PENDING_RE.search(following):
         add("pending_verification")
@@ -362,7 +377,7 @@ def review_statement(
             continue
         if _CONDITIONAL_RE.search(neighbour) or _APPROX_ANYWHERE_RE.search(neighbour):
             add("hedged_statement")
-        if _reported(neighbour):
+        if _reported(neighbour, lease=lease):
             add("reported_or_comparison")
         if _CORRECTION_RE.search(neighbour):
             add("corrected_or_stale_value")

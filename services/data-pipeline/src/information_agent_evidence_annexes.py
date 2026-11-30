@@ -13,7 +13,11 @@ exigés pour la page source d'un fait :
   b. titre d'un procès-verbal ou d'un bail sur la page, reconnu par sa forme (début de ligne avec une majuscule, ou
      ligne en capitales), après correction des défauts d'OCR (lettres espacées, 0 pour O) ; le texte courant qui cite
      « le procès-verbal de description annexé » n'en est pas un ;
-  c. vocabulaire du corps d'un procès-verbal (« nous sommes transportés », « requérant », « où étant »…). « Les lieux
+  c. vocabulaire du corps d'un procès-verbal (« nous sommes transportés », « requérant », « où étant »…), ou du corps
+     d'un bail (« entre les soussignés », « le bailleur », « le preneur », ou deux formules avec « loyer mensuel » et
+     « dépôt de garantie ») ; en tête de page, un titre de procès-verbal ou de bail après l'étiquette d'une annexe
+     (« Annexe au cahier des charges – Bail d'habitation », « Pièce n° 3 … : procès-verbal de description »), quelle
+     que soit sa casse. « Les lieux
      sont occupés par » n'en est que dans le contexte d'un procès-verbal (30/11/2026) : la même page ou la précédente
      porte (c) ou « commissaire de justice » ; seule dans le corps du cahier, c'est sa clause d'occupation (un occupant
      nommé bloque toujours la page).
@@ -78,6 +82,15 @@ _PV_BODY_RE = re.compile(
     r"\b(?:nous nous sommes|nous sommes|je me suis) transporte(?:e|s|es)?\b|\bje me suis rendue?\b|\bou etant\b"
     r"|\brequerante?s?\b|\bassiste(?:e)? de\b|\bdeclarant occuper\b"
 )
+# Corps d'un bail (contre-revue de sécurité du 30/11/2026) : une page qui porte l'une des trois premières formules, ou
+# au moins deux d'entre toutes, est une page de bail ; la clause d'occupation du cahier (« loué suivant bail ») n'en
+# porte aucune.
+_LEASE_BODY_STRONG = ("entre les soussignes", "le bailleur", "le preneur")
+_LEASE_BODY_WEAK = ("loyer mensuel", "depot de garantie")
+# Pièce annexée en tête de page : « Annexe au cahier … – Bail d'habitation », « Pièce n° 3 du cahier … : procès-verbal
+# de description » ; le titre après le séparateur compte quelle que soit sa casse.
+_ANNEX_LABEL_RE = re.compile(r"^[\W\d]*(?:annexe|pi[eè]ce)s?\b", re.IGNORECASE)
+_LABEL_SEPARATOR_RE = re.compile(r"\s[–—-]\s|:")
 # Clause d'occupation d'un procès-verbal, dans son contexte seulement (``annex_reading``).
 _OCCUPANCY_FORMULA_RE = re.compile(r"\bles lieux sont (?:[a-z0-9]+ ){0,2}occupes par\b")
 _BAILIFF_RE = re.compile(r"\bcommissaire de justice\b")
@@ -158,6 +171,23 @@ def _annex_heading(lines: Sequence[str]) -> tuple[bool, bool]:
     return bool(headings), bool(headings) and neutralized
 
 
+def _lease_body(words: str) -> bool:
+    """Le corps d'un bail : l'une des formules fortes, ou deux formules au moins (sur les mots de la page)."""
+    found = [marker for marker in (*_LEASE_BODY_STRONG, *_LEASE_BODY_WEAK) if re.search(rf"\b{marker}\b", words)]
+    return any(marker in _LEASE_BODY_STRONG for marker in found) or len(found) >= 2
+
+
+def _labelled_title(lines: Sequence[str]) -> bool:
+    """Première ligne de la page : étiquette d'une annexe ou d'une pièce, puis, après « – » ou « : », le titre d'un
+    procès-verbal ou d'un bail, en majuscules ou non."""
+    first = next((_ocr_fixed(line).strip() for line in lines if line.strip()), "")
+    separator = _LABEL_SEPARATOR_RE.search(first)
+    if not _ANNEX_LABEL_RE.match(first) or separator is None:
+        return False
+    rest = " ".join(strip_accents(word).lower() for word in re.findall(r"[^\W_]+", first[separator.end() :]))
+    return _PV_OR_LEASE_TITLE_RE.search(rest) is not None
+
+
 def page_indicators(raw_text: object) -> dict[str, bool]:
     """Indicateurs d'annexe d'une page, sur son texte brut (lignes gardées, jamais expurgé). Aucun nom n'est gardé."""
     text = raw_text if isinstance(raw_text, str) else ""
@@ -168,7 +198,9 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
         "annex_heading": annex_heading,
         "table_of_contents": table_of_contents,
         "pv_or_lease": any(_is_title_line(line) for line in _candidate_lines(lines))
-        or _PV_BODY_RE.search(words) is not None,
+        or _labelled_title(lines)
+        or _PV_BODY_RE.search(words) is not None
+        or _lease_body(words),
         "named_occupant": _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None,
         "occupancy_formula": _OCCUPANCY_FORMULA_RE.search(words) is not None,
         "bailiff_mention": _BAILIFF_RE.search(words) is not None,

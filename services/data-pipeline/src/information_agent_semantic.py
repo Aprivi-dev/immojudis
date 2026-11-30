@@ -793,7 +793,7 @@ def _validate_fact(
         return None
     # La phrase entière (et ses voisines), pas seulement la citation choisie par le modèle : une erreur de
     # catégorie ou une négation est rejetée, un doute garde le fait en relecture avec son motif.
-    review = review_statement(source_text, anchor, fact_key, lot_context)
+    review = review_statement(source_text, anchor, fact_key, lot_context, value)
     if review.rejected:
         return None
     review_reasons = review.reasons

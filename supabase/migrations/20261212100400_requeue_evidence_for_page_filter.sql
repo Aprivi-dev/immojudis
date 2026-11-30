@@ -34,7 +34,9 @@ set local statement_timeout = '60s';
 --
 -- ORDRE DE DÉPLOIEMENT : après la mise en ligne du worker qui filtre les pages (sinon la relecture referait la même
 -- lecture partielle) et après 20261212100300. Rejouable : une ligne remise en file n'est plus 'completed' ; relue,
--- elle porte reading.scope = 'filtered_v1' et n'est plus jamais choisie, même restée incomplète.
+-- elle porte reading.scope = 'filtered_v1' et n'est plus jamais choisie, même restée incomplète. ATTENTION : relue
+-- filtre éteint (INFORMATION_AGENT_PAGE_FILTER=false), ou sans lecture des annexes, une pièce ne porte pas cette
+-- marque ; un rejeu manuel de la fonction la remettrait alors en file une nouvelle fois.
 -- RETOUR ARRIÈRE : sans objet (une pièce relue reste lue ; la fonction ne sert qu'à cette relance et à son test).
 
 -- Garde de départ : la fonction est absente (première application) ou porte le corps de cette migration (rejeu).

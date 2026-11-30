@@ -83,7 +83,10 @@ function reviewExtractedFacts(
 ): ExtractedInformationAgentFact[] {
   const kept: ExtractedInformationAgentFact[] = [];
   for (const { fact, anchor } of located) {
-    const review = reviewStatement(text, anchor, fact.factKey, { checkLot: false });
+    const review = reviewStatement(text, anchor, fact.factKey, {
+      checkLot: false,
+      value: fact.proposedValue.value,
+    });
     if (review.rejected) continue;
     const reviewed = review.reasons.length ? { ...fact, reviewReasons: review.reasons } : fact;
     FACT_SOURCE_ANCHORS.set(reviewed, { text, start: anchor[0], end: anchor[1] });

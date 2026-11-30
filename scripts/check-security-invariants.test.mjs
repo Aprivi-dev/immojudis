@@ -1135,69 +1135,88 @@ $$;`;
     }
   });
 
-  it("garde la page exclue d'une pièce : champs numériques, pages de PV, bail ou occupant, jamais l'occupation, deux appels", () => {
-    const pages = migration("20261212100300_information_agent_other_value_admissible_pages.sql");
-    const definitionOf = (name) => {
-      const start = pages.indexOf(`create or replace function ${name}(`);
-      return pages.slice(start, pages.indexOf("\n$$;\n", start) + 5);
-    };
-    const excluded = definitionOf("app_private.information_agent_auto_publication_excluded_page");
-    const source = definitionOf("app_private.information_agent_auto_publication_source_blocks");
-    const message =
-      "information_agent_auto_publication_excluded_page must only exclude a numeric field read on a listed report";
-    const cases = [
-      [
-        "l'occupation exclue aussi",
-        excluded.replace("'starting_price_eur')", "'starting_price_eur', 'occupancy_status')"),
-        message,
-      ],
-      [
-        "toute page refusée par le contrôle des annexes",
-        excluded.replace(
+  // Page exclue d'une pièce : une mutation par test (chaque lancement du script d'invariants prend 2,5 à 5,5 s ; les
+  // sept dans un seul test dépassaient le délai de 20 s en CI).
+  const excludedPageMigration = migration(
+    "20261212100300_information_agent_other_value_admissible_pages.sql",
+  );
+  const excludedPageDefinition = (name) => {
+    const start = excludedPageMigration.indexOf(`create or replace function ${name}(`);
+    return excludedPageMigration.slice(start, excludedPageMigration.indexOf("\n$$;\n", start) + 5);
+  };
+  const excludedPageMessage =
+    "information_agent_auto_publication_excluded_page must only exclude a numeric field read on a listed report";
+  it.each([
+    [
+      "l'occupation exclue aussi",
+      () =>
+        excludedPageDefinition(
+          "app_private.information_agent_auto_publication_excluded_page",
+        ).replace("'starting_price_eur')", "'starting_price_eur', 'occupancy_status')"),
+      excludedPageMessage,
+    ],
+    [
+      "toute page refusée par le contrôle des annexes",
+      () =>
+        excludedPageDefinition(
+          "app_private.information_agent_auto_publication_excluded_page",
+        ).replace(
           "(p_reading -> 'pv_or_lease_pages') @> pg_catalog.jsonb_build_array(p_page)",
           "not app_private.information_agent_auto_publication_outside_annexes(p_reading, 1, '')",
         ),
-        message,
-      ],
-      [
-        "sans lecture des annexes exigée",
-        excluded.replace("and p_reading ? 'first_annex_page'", ""),
-        message,
-      ],
-      [
-        "un appel sans le champ du fait",
-        source.replace(
+      excludedPageMessage,
+    ],
+    [
+      "sans lecture des annexes exigée",
+      () =>
+        excludedPageDefinition(
+          "app_private.information_agent_auto_publication_excluded_page",
+        ).replace("and p_reading ? 'first_annex_page'", ""),
+      excludedPageMessage,
+    ],
+    [
+      "un appel sans le champ du fait",
+      () =>
+        excludedPageDefinition(
+          "app_private.information_agent_auto_publication_source_blocks",
+        ).replace(
           "v_reading, item -> 'source_page', v_fact.fact_key",
           "v_reading, item -> 'source_page', 'surface_m2'",
         ),
-        message,
-      ],
-      [
-        "une autre fonction qui l'appelle",
-        `create or replace function app_private.other_929(p jsonb) returns boolean language sql as $$
+      excludedPageMessage,
+    ],
+    [
+      "une autre fonction qui l'appelle",
+      () => `create or replace function app_private.other_929(p jsonb) returns boolean language sql as $$
   select app_private.information_agent_auto_publication_excluded_page(p, '1', 'surface_m2');
 $$;`,
-        message,
-      ],
-      [
-        "donnée au serveur",
+      excludedPageMessage,
+    ],
+    [
+      "donnée au serveur",
+      () =>
         "grant execute on function app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb, text) to service_role;",
-        message,
-      ],
-      [
-        "une page de l'échantillon de contrôle publiée",
-        source.replace("'source_page_in_control_sample'::text", "'other'::text"),
-        "must refuse a source page of the control sample of the page filter",
-      ],
-    ];
-    for (const [label, sql, expected] of cases) {
+      excludedPageMessage,
+    ],
+    [
+      "une page de l'échantillon de contrôle publiée",
+      () =>
+        excludedPageDefinition(
+          "app_private.information_agent_auto_publication_source_blocks",
+        ).replace("'source_page_in_control_sample'::text", "'other'::text"),
+      "must refuse a source page of the control sample of the page filter",
+    ],
+  ])(
+    "garde la page exclue d'une pièce et l'échantillon de contrôle : %s",
+    (label, mutate, expected) => {
+      const sql = mutate();
       expect(sql.length, label).toBeGreaterThan(90);
-      expect(pages.includes(sql), label).toBe(false);
+      expect(excludedPageMigration.includes(sql), label).toBe(false);
       const result = runInvariants({ "99990101000000_excluded_page.sql": sql });
       expect(result.status, label).toBe(1);
       expect(result.stderr, label).toContain(expected);
-    }
-  });
+    },
+  );
 
   it("garde le repère du procès-verbal ou du bail, les motifs de relecture, les valeurs des règles et les listes fermées", () => {
     const attachments = migration(

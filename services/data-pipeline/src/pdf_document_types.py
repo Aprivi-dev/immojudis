@@ -40,15 +40,21 @@ _DIAGNOSTIC_RE = re.compile(
     r"|\bmesurage\b|\bcarrez\b|\bargiles?\b|\betat des risques\b|\bprevention des risques\b|\bgeorisques\b"
 )
 _LABEL_DIAGNOSTIC_RE = re.compile(r"\bddt\b|\bdti\b")
+# Mention du cahier qui introduit une pièce annexée (sur les mots : « annexe au cahier », « annexee au cahier »,
+# « piece n 3 du cahier »).
+_ANNEXED_TO_CAHIER_RE = re.compile(
+    r"\b(?:annexee?s? (?:au|a la|a l)|piece n o? ?\d+ du|piece n ?\d+ du|piece \d+ du) "
+    r"(?:cahier|conditions de (?:la )?vente)\b(?: des? (?:conditions de (?:la )?vente|charges))?"
+)
 # Tête d'un texte lu (``classify_document_type`` reçoit le texte des pièces de l'agent à la place d'une URL) : sa
 # première ligne, hors marque de page (« --- page 1 --- »), bornée (le texte d'une page lue n'a pas de saut de ligne).
 _PAGE_MARKER_RE = re.compile(r"^--- page \d+ ---$")
 _DOCUMENT_HEAD_CHARS = 160
 
 
-def _document_head(text: str | None) -> str:
-    lines = [line.strip() for line in (text or "").splitlines() if line.strip() and not _PAGE_MARKER_RE.match(line)]
-    return lines[0][:_DOCUMENT_HEAD_CHARS] if lines else ""
+def _document_head(text: str | None, *, lines: int = 1) -> str:
+    kept = [line.strip() for line in (text or "").splitlines() if line.strip() and not _PAGE_MARKER_RE.match(line)]
+    return " ".join(line[:_DOCUMENT_HEAD_CHARS] for line in kept[:lines])
 
 
 def _url_file_name(url: str | None) -> str:
@@ -72,6 +78,15 @@ def classify_document_type(label: str | None, url: str | None = None) -> str:
     # procès-verbal qui lui est annexé, et un procès-verbal se dit « annexé au cahier des conditions de vente » : le
     # premier des deux titres (nom du fichier compris) donne le type.
     cahier = re.search(r"\bcahier\b|\bconditions de (?:la )?vente\b", text)
+    # Pièce envoyée seule mais annexée au cahier (« Annexe au cahier des charges – Bail d'habitation », « Pièce n° 3
+    # du cahier des conditions de vente : procès-verbal de description ») : le titre qui suit, sur la ligne ou la
+    # suivante, donne le type (contre-revue de sécurité du 30/11/2026).
+    head_lines = _words(normalize_document_classifier_text(f"{label or ''} {_document_head(url, lines=2)}"))
+    annexed = _ANNEXED_TO_CAHIER_RE.search(head_lines)
+    if annexed:
+        for pattern, kind in ((_PV_TITLE_PATTERN, "pv_huissier"), (_LEASE_TITLE_PATTERN, "bail")):
+            if re.search(pattern, head_lines[annexed.end() :]):
+                return kind
     for pattern, kind in ((_PV_TITLE_PATTERN, "pv_huissier"), (_LEASE_TITLE_PATTERN, "bail")):
         title = re.search(pattern, text)
         if title and (cahier is None or title.start() < cahier.start()):
