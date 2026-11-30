@@ -10,8 +10,11 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from src.document_reading import is_standard_clause
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
 from src.normalize import clean_text
+from src.occupancy_statements import is_template_clause
+from src.pdf_starting_price import deposit_price_context, foreign_price_lead
 
 # Mise à prix plausible, de 1 € à 100 millions d'euros : la seule borne du pipeline (règles, lecture par l'IA, arbitre),
 # celle des listes fermées, la même que le moteur TypeScript et la base (test de concordance).
@@ -224,6 +227,11 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
     facts: list[EvidenceFact] = []
     for value, pattern in patterns:
         for match in re.finditer(pattern, text, re.IGNORECASE):
+            # Clause type d'un cahier (« si l'immeuble est loué, par la perception des loyers », « aux différents
+            # locataires ») : elle parle de tout bien, jamais de celui-ci (``occupancy_statements``).
+            sentence = text[slice(*_sentence_bounds(text, match.start(), match.end()))]
+            if is_template_clause(sentence) or is_standard_clause(sentence):
+                continue
             if pattern == plain_occupied_pattern and any(
                 start <= match.start() < end or start < match.end() <= end
                 for start, end in owner_spans
@@ -246,6 +254,11 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
     pattern = r"mise\s+[àa]\s+prix[^\d]{0,30}(\d{1,3}(?:[ .\u202f]\d{3})*(?:[.,]\d{1,2})?)\s*(?:€|euros?)"
     facts: list[EvidenceFact] = []
     for match in re.finditer(pattern, text, re.IGNORECASE):
+        # Garantie ou consignation (« caution … 10 % du montant de la mise à prix, avec un minimum de 3 000 euros ») :
+        # mêmes garde-fous que la lecture des annonces (``pdf_starting_price``), sur la phrase du montant.
+        start, end = _sentence_bounds(text, match.start(), match.end())
+        if foreign_price_lead(text[start : match.start()]) or deposit_price_context(text[start:end]):
+            continue
         raw = re.sub(r"[ .\u202f]", "", match.group(1)).replace(",", ".")
         value = float(raw)
         if not STARTING_PRICE_EUR_RANGE[0] <= value <= STARTING_PRICE_EUR_RANGE[1]:
@@ -262,6 +275,13 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
             )
         )
     return facts
+
+
+def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """La phrase du passage ``start``-``end`` : du point ou point-virgule qui la précède au suivant."""
+    begin = max(text.rfind(".", 0, start), text.rfind(";", 0, start)) + 1
+    ends = [position for position in (text.find(". ", end), text.find(";", end)) if position >= 0]
+    return begin, min(ends, default=len(text))
 
 
 def _diagnostic_facts(text: str, page: int) -> list[EvidenceFact]:

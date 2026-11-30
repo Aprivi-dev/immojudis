@@ -135,3 +135,31 @@ def test_a_pv_or_a_lease_citing_a_diagnostic_keeps_its_type() -> None:
     annexed = "PROCÈS-VERBAL DE DESCRIPTION annexé au cahier des conditions de vente. Les lieux sont occupés."
     assert classify_document_type("piece.pdf", annexed) == "pv_huissier"
     assert classify_document_type("cahier-des-conditions-de-vente.pdf", annexed) == "cahier_conditions_vente"
+
+
+def test_a_cahier_whose_designation_cites_the_carrez_measurement_stays_a_cahier() -> None:
+    # Banc du filtre des pages (30/11/2026) : la désignation d'un cahier cite le « certificat de mesurage » et la « loi
+    # Carrez » dans ses premières pages ; le titre du cahier, venu avant, donne le type.
+    designation = (
+        "CAHIER DES CONDITIONS DE VENTE. Saisie immobilière. Désignation : un appartement d'une superficie de 64,35 m² "
+        "selon le certificat de mesurage établi au titre de la loi Carrez. DPE annexé."
+    )
+    assert classify_document_type("piece.pdf", designation) == "cahier_conditions_vente"
+    assert classify_document_type("cahier-des-conditions-de-vente.pdf", "Attestation de superficie Carrez") == (
+        "cahier_conditions_vente"
+    )
+    assert classify_document_type("piece.pdf", "Cahier des charges. Mesurage loi Carrez annexé.") == (
+        "cahier_conditions_vente"
+    )
+    # Un diagnostic qui cite le cahier après ses propres mots reste un diagnostic.
+    assert classify_document_type("piece.pdf", "Certificat de mesurage loi Carrez, annexé au cahier des charges.") == (
+        "diagnostics_techniques"
+    )
+    assert classify_document_type("DDT.pdf", "Dossier annexé au cahier des conditions de vente") == (
+        "diagnostics_techniques"
+    )
+    # Un procès-verbal ou un bail en tête garde sa priorité (décision du 29/11/2026).
+    assert classify_document_type("piece.pdf", "Procès-verbal de description. Cahier des conditions de vente.") == (
+        "pv_huissier"
+    )
+    assert classify_document_type("piece.pdf", "Contrat de bail. Cahier des charges, loi Carrez.") == "bail"

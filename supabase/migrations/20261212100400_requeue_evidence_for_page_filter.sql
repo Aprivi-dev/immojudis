@@ -19,7 +19,11 @@ set local statement_timeout = '60s';
 --     au dossier (metadata.last_inbound_contact_opposed), ni contact opposé, ni message du dossier traité par un
 --     administrateur comme une opposition ou un mauvais destinataire (mêmes conditions que
 --     app_private.get_sale_lawyer_pieces, 20261212100000) ;
---   * type de pièce différent de pv_huissier et de bail (type nul compris) ;
+--   * pièce d'un type publiable : cahier des conditions de vente ou conditions de vente (ni procès-verbal, ni bail, ni
+--     corps du message, ni type nul) ; ou pièce classée diagnostics_techniques dont le nom de fichier ou le début du
+--     texte conservé porte le titre d'un cahier (« cahier des conditions de vente », « cahier des charges ») : le
+--     classement d'avant rangeait en diagnostic un cahier dont la désignation cite la loi Carrez ; le worker la relit
+--     et la reclasse (classify_document_type, sur le nom du fichier et les 4 000 premiers caractères lus) ;
 --   * fichier toujours présent dans son bucket (storage.objects).
 -- Les faits déjà proposés, acceptés ou publiés ne bougent pas : seule la ligne d'extraction est touchée, et le worker
 -- n'ajoute un fait déjà proposé qu'une fois (on_conflict, ignore-duplicates).
@@ -38,7 +42,7 @@ begin
     from pg_catalog.pg_proc procedure_row
    where procedure_row.oid =
      to_regprocedure('app_private.requeue_evidence_extractions_for_page_filter()');
-  if found_md5 is not null and found_md5 is distinct from '5752c1c1602851e6f2ac0c66ebdf9422' then
+  if found_md5 is not null and found_md5 is distinct from '59c9e1d09a7da6b169171f0d5120b276' then
     raise exception using
       errcode = '55000',
       message = format(
@@ -74,7 +78,18 @@ begin
    where asset.id = extraction.asset_id
      and extraction.status = 'completed'
      and coalesce(extraction.metadata #> '{reading,complete}', 'false'::jsonb) <> 'true'::jsonb
-     and coalesce(extraction.document_kind, '') not in ('pv_huissier', 'bail')
+     and (
+       extraction.document_kind in ('cahier_conditions_vente', 'conditions_vente')
+       or (
+         extraction.document_kind = 'diagnostics_techniques'
+         and pg_catalog.lower(
+           pg_catalog.translate(
+             asset.original_filename || ' ' || pg_catalog.left(coalesce(extraction.extracted_text, ''), 4000),
+             '_-.', '   '
+           )
+         ) ~ 'cahier\s+des\s+(conditions\s+de\s+(la\s+)?vente|charges)'
+       )
+     )
      and asset.review_status <> 'rejected'
      and coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'
      and not exists (

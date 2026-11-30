@@ -30,6 +30,18 @@ _PV_TITLE_PATTERN = (
 _LEASE_TITLE_PATTERN = r"\bcontrat de (?:bail|location)\b|\bbail (?:d habitation|commercial|professionnel|rural)\b"
 
 
+_CAHIER_TITLE_RE = re.compile(r"\bcahier des (?:conditions de (?:la )?vente|charges)\b")
+# Mots d'un diagnostic : rapports (« dpe », « amiante »…, lus dans un mot), « diag(s) », attestation ou certificat de
+# superficie (mesurage Carrez ou surface habitable, un diagnostic même quand l'URL contient « /annonce/ » : Licitor),
+# risques. « ddt » et « dti » ne sont lus que dans le libellé (``_LABEL_DIAGNOSTIC_RE``).
+_DIAGNOSTIC_RE = re.compile(
+    r"diagnostic|dpe|erp|amiante|plomb|termites|crep|\bdiags?\b"
+    r"|\b(?:attestation|certificat|metrage|mesurage)s? (?:de )?(?:la )?(?:superficie|surface)"
+    r"|\bmesurage\b|\bcarrez\b|\bargiles?\b|\betat des risques\b|\bprevention des risques\b|\bgeorisques\b"
+)
+_LABEL_DIAGNOSTIC_RE = re.compile(r"\bddt\b|\bdti\b")
+
+
 def classify_document_type(label: str | None, url: str | None = None) -> str:
     raw = normalize_document_classifier_text(f"{label or ''} {url or ''}")
     # Underscores, hyphens and dots separate words in file names
@@ -47,19 +59,16 @@ def classify_document_type(label: str | None, url: str | None = None) -> str:
         title = re.search(pattern, text)
         if title and (cahier is None or title.start() < cahier.start()):
             return kind
-    if any(pattern in text for pattern in ("diagnostic", "dpe", "erp", "amiante", "plomb", "termites", "crep")):
-        return "diagnostics_techniques"
-    if re.search(r"\bdiags?\b", text):
-        return "diagnostics_techniques"
-    if re.search(r"\bddt\b|\bdti\b", label_text):
-        return "diagnostics_techniques"
-    # Attestation / certificat de superficie (mesurage Carrez ou surface habitable) :
-    # un diagnostic technique, même quand l'URL contient « /annonce/ » (Licitor).
-    if re.search(
-        r"\b(?:attestation|certificat|metrage|mesurage)s? (?:de )?(?:la )?(?:superficie|surface)"
-        r"|\bmesurage\b|\bcarrez\b|\bargiles?\b|\betat des risques\b|\bprevention des risques\b|\bgeorisques\b",
-        text,
-    ):
+    # Un cahier dont le titre vient avant le premier mot d'un diagnostic reste un cahier : sa désignation cite le
+    # « certificat de mesurage » et la « loi Carrez » (banc du filtre des pages, 30/11/2026).
+    # Le libellé ouvre ``text`` : ses positions sont celles du texte.
+    diagnostics = [
+        match.start() for match in (_DIAGNOSTIC_RE.search(text), _LABEL_DIAGNOSTIC_RE.search(label_text)) if match
+    ]
+    cahier_title = _CAHIER_TITLE_RE.search(text)
+    if cahier_title and (not diagnostics or cahier_title.start() < min(diagnostics)):
+        return "cahier_conditions_vente"
+    if diagnostics:
         return "diagnostics_techniques"
     if any(
         pattern in text

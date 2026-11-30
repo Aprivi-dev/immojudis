@@ -5,12 +5,17 @@ débiteur ou le preneur. Une valeur lue dans une annexe n'est jamais publiée au
 exigés pour la page source d'un fait :
 
   a. position : seules les pages AVANT le premier titre d'annexes du document (« ANNEXE », « ANNEXES », « PIÈCES
-     ANNEXÉES », « Annexe n° … » en début de ligne) sont publiables (``reading.first_annex_page``, nul sans titre) ;
+     ANNEXÉES », « Annexe n° … » en début de ligne) sont publiables (``reading.first_annex_page``, nul sans titre).
+     Une page de sommaire n'ouvre pas d'annexe (30/11/2026) : ni une entrée « titre … numéro de page », ni un titre
+     d'annexes d'une page intitulée « SOMMAIRE » ou « TABLE DES MATIÈRES », ni, sur une page faite de telles entrées,
+     un titre placé après elles ; un titre qui les précède reste un titre (intercalaire qui liste les annexes) ;
   b. titre d'un procès-verbal ou d'un bail sur la page, reconnu par sa forme (début de ligne avec une majuscule, ou
      ligne en capitales), après correction des défauts d'OCR (lettres espacées, 0 pour O) ; le texte courant qui cite
      « le procès-verbal de description annexé » n'en est pas un ;
-  c. vocabulaire du corps d'un procès-verbal (« nous sommes transportés », « requérant », « les lieux sont occupés
-     par »…).
+  c. vocabulaire du corps d'un procès-verbal (« nous sommes transportés », « requérant », « où étant »…). « Les lieux
+     sont occupés par » n'en est que dans le contexte d'un procès-verbal (30/11/2026) : la même page ou la précédente
+     porte (c) ou « commissaire de justice » ; seule dans le corps du cahier, c'est sa clause d'occupation (un occupant
+     nommé bloque toujours la page).
 
 Une page qui porte (b) ou (c) est exclue avec toutes les suivantes (``reading.pv_or_lease_pages``). Un occupant nommé
 sur la page, lu sur le texte brut de la page (jamais expurgé), exclut cette page (``reading.named_occupant_pages`` ;
@@ -28,7 +33,7 @@ from collections.abc import Mapping, Sequence
 from src.normalize import clean_text
 from src.text_folding import strip_accents
 
-PAGE_INDICATOR_KEYS = ("annex_heading", "pv_or_lease", "named_occupant")
+PAGE_INDICATOR_KEYS = ("annex_heading", "pv_or_lease", "named_occupant", "occupancy_formula", "bailiff_mention")
 
 # Titre d'annexes en début de ligne, lettres espacées recollées (« A N N E X E S ») : capitales, ou « Annexe » suivi
 # d'un numéro (« n° 3 », « 3 », « I », « II »…) ou de deux-points.
@@ -37,6 +42,12 @@ _ANNEX_HEADING_RE = re.compile(
     r"|Annexes?\s+[IVXLC]+\b|Annexes?\s*:)",
     re.MULTILINE,
 )
+# Sommaire : intitulé seul sur sa ligne, ou entrée « titre … numéro de page » (points de conduite, tabulation ou
+# grand blanc, « p. 12 », « page 12 »).
+_TOC_TITLE_RE = re.compile(r"^\W*(?:sommaire|table des mati[eè]res)\W*$", re.IGNORECASE)
+_TOC_ENTRY_RE = re.compile(r"\S(?:\s*(?:\.\s*){3,}|\s*…+|\s*_{3,}|\t|\s{3,}|\s(?:p\.?|page)\s?)\s*\d{1,3}$", re.IGNORECASE)
+# Une entrée de sommaire tient sur une ligne courte (borne aussi le coût de l'expression sur une page sans lignes).
+_TOC_ENTRY_CHARS = 160
 # Ce qui peut précéder un titre de procès-verbal ou de bail sur sa ligne : rien, ou l'étiquette d'une annexe ou d'une
 # pièce (« Annexe : », « Annexe 3 – », « Pièce n° 4 : »).
 _TITLE_PREFIX_RE = re.compile(r"^[\W\d]*(?:(?:annexe|pi[eè]ce)s?\b[^:–—-]{0,20}[:–—-])?[\W\d]*$", re.IGNORECASE)
@@ -55,9 +66,11 @@ _PV_OR_LEASE_TITLE_RE = re.compile(
 # Vocabulaire du corps d'un procès-verbal, sur le texte normalisé de toute la page.
 _PV_BODY_RE = re.compile(
     r"\b(?:nous nous sommes|nous sommes|je me suis) transporte(?:e|s|es)?\b|\bje me suis rendue?\b|\bou etant\b"
-    r"|\brequerante?s?\b|\bassiste(?:e)? de\b"
-    r"|\bles lieux sont (?:[a-z0-9]+ ){0,2}occupes par\b|\bdeclarant occuper\b"
+    r"|\brequerante?s?\b|\bassiste(?:e)? de\b|\bdeclarant occuper\b"
 )
+# Clause d'occupation d'un procès-verbal, dans son contexte seulement (``annex_reading``).
+_OCCUPANCY_FORMULA_RE = re.compile(r"\bles lieux sont (?:[a-z0-9]+ ){0,2}occupes par\b")
+_BAILIFF_RE = re.compile(r"\bcommissaire de justice\b")
 _LEASE_PARTY_RE = re.compile(r"\b(?:preneur|bailleur)s?\b", re.IGNORECASE)
 _NAMED_OCCUPANT_RE = re.compile(
     r"(?:[Ll]ocataire|[Oo]ccupant|[Oo]ccupée?|[Ll]ouée?)s?[^.;]{0,40}?"
@@ -118,28 +131,58 @@ def _candidate_lines(lines: Sequence[str]) -> list[str]:
     return [*stripped, *pairs]
 
 
+def _annex_heading(lines: Sequence[str]) -> bool:
+    """Un titre d'annexes sur la page, hors d'un sommaire (voir a.)."""
+    fixed = [_ocr_fixed(line).strip() for line in lines if line.strip()]
+    entries = [
+        index for index, line in enumerate(fixed) if len(line) <= _TOC_ENTRY_CHARS and _TOC_ENTRY_RE.search(line)
+    ]
+    headings = [index for index, line in enumerate(fixed) if _ANNEX_HEADING_RE.match(line) and index not in entries]
+    if not headings or any(_TOC_TITLE_RE.match(line) for line in fixed):
+        return False
+    # Page faite d'entrées « … numéro » : seul un titre placé avant elles (il les introduit) en est un.
+    return len(entries) < 2 or headings[0] < entries[0]
+
+
 def page_indicators(raw_text: object) -> dict[str, bool]:
     """Indicateurs d'annexe d'une page, sur son texte brut (lignes gardées, jamais expurgé). Aucun nom n'est gardé."""
     text = raw_text if isinstance(raw_text, str) else ""
     lines = text.splitlines()
+    words = normalized_line(text)
     return {
-        "annex_heading": _ANNEX_HEADING_RE.search("\n".join(_ocr_fixed(line) for line in lines)) is not None,
+        "annex_heading": _annex_heading(lines),
         "pv_or_lease": any(_is_title_line(line) for line in _candidate_lines(lines))
-        or _PV_BODY_RE.search(normalized_line(text)) is not None,
+        or _PV_BODY_RE.search(words) is not None,
         "named_occupant": _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None,
+        "occupancy_formula": _OCCUPANCY_FORMULA_RE.search(words) is not None,
+        "bailiff_mention": _BAILIFF_RE.search(words) is not None,
     }
 
 
 def annex_reading(examined: Sequence[Mapping[str, object]]) -> dict[str, object]:
     """Lecture des annexes tirée des pages examinées (tous passages) ; vide si une page de texte n'a pas ses
-    indicateurs (lecture commencée avant ce contrôle) : la publication refuse alors par défaut."""
+    indicateurs (lecture commencée avant ce contrôle) : la publication refuse alors par défaut. Une page porte un
+    procès-verbal ou un bail par son titre ou son corps (b, c), ou par « les lieux sont occupés par » dans le contexte
+    d'un procès-verbal : (c) ou « commissaire de justice » sur elle ou sur la page précédente."""
     pages = [page for page in examined if int(str(page.get("chars") or 0)) > 0]
     if any(not all(isinstance(page.get(key), bool) for key in PAGE_INDICATOR_KEYS) for page in pages):
         return {}
+    by_number = {int(str(page["page"])): page for page in pages}
+
+    def report_context(number: int) -> bool:
+        page = by_number.get(number)
+        return page is not None and (page["pv_or_lease"] is True or page["bailiff_mention"] is True)
+
     numbers = {key: sorted(int(str(page["page"])) for page in pages if page[key] is True) for key in PAGE_INDICATOR_KEYS}
+    pv_or_lease = sorted(
+        number
+        for number, page in by_number.items()
+        if page["pv_or_lease"] is True
+        or (page["occupancy_formula"] is True and (report_context(number) or report_context(number - 1)))
+    )
     return {
         "first_annex_page": numbers["annex_heading"][0] if numbers["annex_heading"] else None,
-        "pv_or_lease_pages": numbers["pv_or_lease"],
+        "pv_or_lease_pages": pv_or_lease,
         "named_occupant_pages": numbers["named_occupant"],
     }
 
@@ -164,3 +207,16 @@ def source_page_in_pv_or_lease(reading: object, source_page: object, quote: obje
         return True
     text = quote if isinstance(quote, str) else ""
     return _LEASE_PARTY_RE.search(text) is not None or _NAMED_OCCUPANT_RE.search(text) is not None
+
+
+def page_excluded_from_piece(reading: object, page: object) -> bool:
+    """Page exclue de la pièce (30/11/2026) : à ou après le premier titre d'annexes, à ou après une page de
+    procès-verbal ou de bail, ou page d'un occupant nommé ; une valeur lue sur elle ne bloque pas une valeur de la
+    même pièce. Faux sans lecture des annexes ou sans page entière (la valeur bloque alors). Même règle que
+    ``app_private.information_agent_auto_publication_excluded_page`` (base) et ``pageExcludedFromPiece`` (moteur
+    TypeScript), mêmes cas de test."""
+    if not isinstance(reading, Mapping) or "first_annex_page" not in reading:
+        return False
+    if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= 1000:
+        return False
+    return source_page_in_pv_or_lease(reading, page, "")

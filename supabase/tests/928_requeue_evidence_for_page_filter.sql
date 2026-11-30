@@ -1,10 +1,11 @@
--- 20261212100300 (30/11/2026) : les pièces de l'agent d'information terminées dont la lecture par l'IA n'est pas
--- complète repartent en file pour le filtre des pages ; une lecture complète, un procès-verbal, un bail, une pièce
--- rejetée, une pièce d'un dossier opposé ou une pièce dont le fichier a disparu ne bougent pas, ni les faits déjà
--- acceptés ; un second passage ne remet plus rien en file.
+-- 20261212100400 (30/11/2026) : les cahiers terminés dont la lecture par l'IA n'est pas complète repartent en file
+-- pour le filtre des pages, et un cahier classé diagnostic par l'ancien classement (titre du cahier dans le texte) ;
+-- une lecture complète, un procès-verbal, un bail, un vrai diagnostic, une pièce sans type, une pièce rejetée, une
+-- pièce d'un dossier opposé ou une pièce dont le fichier a disparu ne bougent pas, ni les faits déjà acceptés ; un
+-- second passage ne remet plus rien en file.
 begin;
 
-select plan(9);
+select plan(10);
 
 insert into auth.users (id) values ('92800000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -67,7 +68,8 @@ from (
 --   1 cahier lu en partie par l'IA (remis en file)     2 cahier lu en entier par l'IA
 --   3 procès-verbal lu en partie                       4 bail lu en partie
 --   5 cahier d'un dossier opposé                       6 cahier rejeté par un administrateur
---   7 cahier dont le fichier a disparu                 8 pièce sans lecture enregistrée (remise en file)
+--   7 cahier dont le fichier a disparu                 8 pièce sans type ni lecture enregistrée
+--   9 cahier classé diagnostic (remis en file)        10 vrai diagnostic lu en partie
 insert into public.information_agent_evidence_assets (
   id, case_id, message_id, sale_id, storage_path, original_filename, mime_type, size_bytes, sha256, review_status
 )
@@ -87,7 +89,9 @@ from (
     ('92800000-6000-4000-8000-000000000005', '92800000-3000-4000-8000-000000000002', 'cahier-oppose.pdf', 'e', 'pending'),
     ('92800000-6000-4000-8000-000000000006', '92800000-3000-4000-8000-000000000001', 'cahier-rejete.pdf', 'f', 'rejected'),
     ('92800000-6000-4000-8000-000000000007', '92800000-3000-4000-8000-000000000001', 'cahier-efface.pdf', '1', 'pending'),
-    ('92800000-6000-4000-8000-000000000008', '92800000-3000-4000-8000-000000000001', 'ancienne.pdf', '2', 'pending')
+    ('92800000-6000-4000-8000-000000000008', '92800000-3000-4000-8000-000000000001', 'ancienne.pdf', '2', 'pending'),
+    ('92800000-6000-4000-8000-000000000009', '92800000-3000-4000-8000-000000000001', 'piece-1.pdf', '3', 'pending'),
+    ('92800000-6000-4000-8000-000000000010', '92800000-3000-4000-8000-000000000001', 'dpe.pdf', '4', 'pending')
 ) as fixture(asset_id, case_id, name, digit, review_status);
 
 -- Fichiers présents dans le bucket privé, sauf celui de la pièce 7.
@@ -108,9 +112,18 @@ update public.information_agent_evidence_extractions extraction
       ('92800000-6000-4000-8000-000000000005', 'cahier_conditions_vente', '{"reading": {"complete": false}}'),
       ('92800000-6000-4000-8000-000000000006', 'cahier_conditions_vente', '{"reading": {"complete": false}}'),
       ('92800000-6000-4000-8000-000000000007', 'cahier_conditions_vente', '{"reading": {"complete": false}}'),
-      ('92800000-6000-4000-8000-000000000008', null, '{}')
+      ('92800000-6000-4000-8000-000000000008', null, '{}'),
+      ('92800000-6000-4000-8000-000000000009', 'diagnostics_techniques', '{"reading": {"complete": false}}'),
+      ('92800000-6000-4000-8000-000000000010', 'diagnostics_techniques', '{"reading": {"complete": false}}')
   ) as fixture(asset_id, kind, metadata)
  where extraction.asset_id = fixture.asset_id::uuid;
+update public.information_agent_evidence_extractions
+   set extracted_text = case asset_id
+     when '92800000-6000-4000-8000-000000000009'
+       then '--- page 1 ---\nCAHIER DES CONDITIONS DE VENTE. Désignation : superficie selon la loi Carrez.'
+     else '--- page 1 ---\nDiagnostic de performance énergétique, mesurage loi Carrez.'
+   end
+ where asset_id in ('92800000-6000-4000-8000-000000000009', '92800000-6000-4000-8000-000000000010');
 
 -- Un fait déjà accepté de la pièce remise en file.
 insert into public.information_agent_fact_candidates (
@@ -147,7 +160,7 @@ select ok(
 select is(
   app_private.requeue_evidence_extractions_for_page_filter(),
   2,
-  'the two finished pieces whose model reading is not complete are put back in the queue'
+  'the partial cahier and the cahier filed as a diagnostic are put back in the queue'
 );
 
 select ok(
@@ -157,7 +170,7 @@ select ok(
              and completed_at is null and locked_at is null and available_at <= statement_timestamp()
            )
       from public.information_agent_evidence_extractions
-     where asset_id in ('92800000-6000-4000-8000-000000000001', '92800000-6000-4000-8000-000000000008')
+     where asset_id in ('92800000-6000-4000-8000-000000000001', '92800000-6000-4000-8000-000000000009')
   ),
   'they are queued again with no attempt spent, no error and no completion'
 );
@@ -212,6 +225,21 @@ select ok(
      )
   ),
   'a piece of an opposed case, a rejected piece and a piece whose file is gone are untouched'
+);
+
+select ok(
+  (
+    select bool_and(
+             (extraction.status, extraction.attempts, extraction.completed_at, extraction.metadata)
+               is not distinct from (before.status, before.attempts, before.completed_at, before.metadata)
+           )
+      from public.information_agent_evidence_extractions extraction
+      join pgtap_928_before before using (asset_id)
+     where extraction.asset_id in (
+       '92800000-6000-4000-8000-000000000008', '92800000-6000-4000-8000-000000000010'
+     )
+  ),
+  'a piece without a kind (a message body) and a real diagnostic are untouched'
 );
 
 select ok(

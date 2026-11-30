@@ -3488,6 +3488,27 @@ function functionSignature(schema, name, argumentText) {
         `${closedLists?.migration ?? judged?.migration ?? "migrations"}: the closed lists (publishable kinds of document: cahier_conditions_vente and conditions_vente only), the judged value of a fact and the annex check (first annex heading, report or lease pages, named occupants) must be kept and revoked from every API role`,
       );
     }
+    // Page exclue d'une pièce (20261212100300) : une autre valeur n'est écartée que lue sur une page refusée par le
+    // contrôle des annexes, avec la lecture des annexes présente ; la fonction n'est donnée à aucun rôle de l'API.
+    const excludedPage = lastDefinition(
+      "app_private.information_agent_auto_publication_excluded_page",
+    );
+    if (
+      excludedPage &&
+      (/security\s+definer/i.test(excludedPage.head) ||
+        ![
+          /p_reading\s*\?\s*'first_annex_page'/i,
+          /not\s+app_private\.information_agent_auto_publication_outside_annexes\s*\(/i,
+        ].every((pattern) => pattern.test(excludedPage.body)) ||
+        !revokedFromApi(
+          "app_private\\.information_agent_auto_publication_excluded_page\\s*\\(\\s*jsonb\\s*,\\s*jsonb\\s*\\)",
+        ) ||
+        grantedTo("app_private\\.information_agent_auto_publication_excluded_page"))
+    ) {
+      failures.push(
+        `${excludedPage.migration}: app_private.information_agent_auto_publication_excluded_page must only exclude a page refused by the annex check, with the annex reading present, and be granted to no API role`,
+      );
+    }
     if (
       !source ||
       /security\s+definer/i.test(source.head) ||

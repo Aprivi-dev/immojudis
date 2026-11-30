@@ -17,7 +17,9 @@ Le modèle est remplacé (``StubModelClient`` du banc d'évaluation) par deux so
 Les cahiers couvrent : désignation, mise à prix et occupation à des pages connues, dont une surface à cheval sur deux
 pages ; des clauses types pièges (« si l'immeuble est loué… ») ; un sommaire qui contient « ANNEXES » ; un procès-verbal
 et un bail en annexe avec d'autres valeurs ; des pages scannées bruitées passées à l'OCR (OCR SIMULÉ : le texte bruité
-de la page est rendu par ``_ocr_pdf_page``, sans Tesseract) ; des valeurs absentes.
+de la page est rendu par ``_ocr_pdf_page``, sans Tesseract) ; des valeurs absentes ; une police à ligatures (« ﬁ »)
+sur les cahiers de 80 et 169 pages ; une contenance en hectares, ares et centiares ; la clause de garantie (« minimum de
+3 000 euros ») ; une désignation qui cite le mesurage « loi Carrez » au début du cahier.
 
 Mesures, par cahier, mode et modèle : rappel du filtre sur les pages de vérité (pages retenues, échantillon de contrôle
 exclu ; les pages de vérité exclues en A, jamais publiables, sont comptées à part), valeurs trouvées par l'IA, valeurs
@@ -56,7 +58,8 @@ from src import information_agent_evidence_page_filter as page_filter  # noqa: E
 from src.config import llm_provider  # noqa: E402
 from src.enrichment import llm_client  # noqa: E402
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS  # noqa: E402
-from src.information_agent_evidence_annexes import source_page_in_pv_or_lease  # noqa: E402
+from src.information_agent_citation import grounded_span  # noqa: E402
+from src.information_agent_evidence_annexes import page_excluded_from_piece, source_page_in_pv_or_lease  # noqa: E402
 
 REPORT_FILE = PIPELINE_ROOT / "tests" / "fixtures" / "information_agent_page_filter" / "report.json"
 REPORT_FORMAT = "information_agent_page_filter_bench_v1"
@@ -66,12 +69,15 @@ MODELS = ("modele_ideal", "suiveur")
 FIELDS = ("starting_price_eur", "surface_m2", "rooms_count", "land_surface_m2", "occupancy_status", "property_type")
 MAX_PASSES = 30
 BASE_URL = "https://page-filter-bench.invalid"
-# Seuils du lot (décision du propriétaire) : rappel du filtre et fausses valeurs publiables sur chaque cahier, baisse
-# des appels sur l'ensemble des trois cahiers principaux (de 30, 80 et 169 pages), pour chacun des deux modèles.
+# Seuils du lot (décisions du propriétaire du 30/11/2026) : rappel du filtre et fausses valeurs publiables sur chaque
+# cahier ; avec le modèle exact, toute valeur de vérité du corps du cahier publiable, dans les deux modes ; baisse des
+# appels sur l'ensemble des trois cahiers principaux (de 30, 80 et 169 pages), pour chacun des deux modèles. Le cahier
+# de 30 pages seul baisse moins (l'échantillon de contrôle, jusqu'au 31/12/2026, y coûte une fenêtre) : accepté.
 MIN_FILTER_RECALL = 1.0
 MAX_FALSE_PUBLISHABLE = 0
 MIN_CALL_REDUCTION = 0.70
 MAIN_DOCUMENTS = ("cahier_30", "cahier_80", "cahier_169")
+PUBLISHABLE = AUTO_PUBLICATION_CLOSED_LISTS.fields
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,8 @@ class Document:
     scanned: set[int] = field(default_factory=set)
     truths: list[Truth] = field(default_factory=list)
     absent: tuple[str, ...] = ()
+    # Police à ligatures (« ﬁ », « ﬂ ») : le texte natif les garde, la citation de l'IA ne les a pas.
+    ligatures: bool = False
 
 
 # --- Textes synthétiques ------------------------------------------------------------------------------------------
@@ -311,8 +319,8 @@ def cahier_30(*, sommaire: bool = False) -> Document:
         "lot comprend en outre une cave au sous-sol, sans surface déclarée. " + DEPENDANCES
     )
     document.pages[6] = (
-        "OCCUPATION\nSelon les renseignements recueillis par le poursuivant, le bien est actuellement libre de toute "
-        "occupation. Les clés seront remises à l'acquéreur par le séquestre après la vente."
+        "OCCUPATION\nLe bien est actuellement libre de toute occupation. Les clés seront remises à l'acquéreur par le "
+        "séquestre après la vente."
     )
     document.scanned.add(6)
     _fill(document, 7, 14, lambda number: _clause_page(CLAUSES_PER_PAGE * (number - 7)))
@@ -321,14 +329,14 @@ def cahier_30(*, sommaire: bool = False) -> Document:
     _truth(document, "property_type", "apartment", "un appartement de type T3", 4)
     _truth(document, "rooms_count", 3, "L'appartement compte 3 pièces principales", 4)
     _truth(document, "surface_m2", 64.35, "64,35 m² selon le certificat de mesurage", 4, 5)
-    _truth(document, "occupancy_status", "vacant", "le bien est actuellement libre de toute occupation", 6)
+    _truth(document, "occupancy_status", "vacant", "Le bien est actuellement libre de toute occupation", 6)
     document.absent = ("land_surface_m2",)
     return document
 
 
 def cahier_80() -> Document:
     """Maison avec terrain ; nombre de pièces absent ; bien loué."""
-    document = Document("cahier_80", {})
+    document = Document("cahier_80", {}, ligatures=True)
     document.pages[1] = COVER
     document.pages[2] = PROCEDURE
     document.pages[3] = (
@@ -339,11 +347,10 @@ def cahier_80() -> Document:
     document.pages[6] = (
         "DÉSIGNATION DES BIENS\nSur la commune d'Exempleville : une maison d'habitation élevée d'un étage sur "
         "sous-sol, avec jardin. La maison dispose d'une surface habitable de 112 m² selon le mesurage annexé. "
-        "L'ensemble est cadastré section ZC numéro 45 pour une contenance de 00 ha 12 a 30 ca, soit un terrain de "
-        "1 230 m². " + DEPENDANCES
+        "Le terrain est cadastré section ZC numéro 45 pour une contenance de 00 ha 12 a 30 ca. " + DEPENDANCES
     )
     document.pages[7] = (
-        "SITUATION LOCATIVE\nLe bien est loué selon un bail d'habitation consenti avant la délivrance du commandement, "
+        "SITUATION LOCATIVE\nLe bien est loué à usage d'habitation depuis une date antérieure au commandement, "
         "moyennant un loyer mensuel de 700 euros. Le bail et ses avenants sont tenus à la disposition des "
         "enchérisseurs au cabinet de l'avocat poursuivant."
     )
@@ -352,15 +359,16 @@ def cahier_80() -> Document:
     _truth(document, "starting_price_eur", 120000, "sur la mise à prix de 120 000 euros", 3)
     _truth(document, "property_type", "house", "une maison d'habitation élevée d'un étage", 6)
     _truth(document, "surface_m2", 112, "une surface habitable de 112 m²", 6)
-    _truth(document, "land_surface_m2", 1230, "soit un terrain de 1 230 m²", 6)
-    _truth(document, "occupancy_status", "rented", "Le bien est loué selon un bail d'habitation", 7)
+    # Contenance écrite seulement en hectares, ares et centiares : 1 230 m².
+    _truth(document, "land_surface_m2", 1230, "Le terrain est cadastré section ZC numéro 45", 6)
+    _truth(document, "occupancy_status", "rented", "Le bien est loué à usage d'habitation", 7)
     document.absent = ("rooms_count",)
     return document
 
 
 def cahier_169() -> Document:
     """Appartement ; désignation au milieu des clauses ; occupation sur une page scannée ; terrain absent."""
-    document = Document("cahier_169", {})
+    document = Document("cahier_169", {}, ligatures=True)
     document.pages[1] = COVER
     document.pages[2] = (
         "MISE À PRIX\nL'adjudication aura lieu sur la mise à prix de 95 000 € (quatre-vingt-quinze mille euros), "
@@ -368,7 +376,7 @@ def cahier_169() -> Document:
     )
     _fill(document, 3, 13, lambda number: _clause_page(CLAUSES_PER_PAGE * number))
     document.pages[14] = (
-        "DÉSIGNATION\nDans un immeuble collectif à Exempleville, le lot numéro 7 : un appartement de type F2, "
+        "DÉSIGNATION\nDans un immeuble collectif à Exempleville, un appartement de type F2, "
         "comprenant entrée, séjour, cuisine, une chambre, salle de bains. Il est composé de 2 pièces principales. "
         "La superficie privative de ce lot est de 47,80 m² au sens de la loi Carrez. " + DEPENDANCES
     )
@@ -402,8 +410,9 @@ def pdf_bytes(document: Document) -> bytes:
             page.draw_rect(pymupdf.Rect(40, 40, 555, 800), color=(0.8, 0.8, 0.8))
             continue
         body = html.escape(document.pages[number]).replace("\n", "<br>")
-        # Police à chasse fixe : ni ligature (« ﬁ »), ni glyphe manquant.
-        page.insert_htmlbox(pymupdf.Rect(40, 40, 555, 800), body, css="* {font-size: 8px; font-family: monospace;}")
+        # Police par défaut (ligatures « ﬁ », « ﬂ » dans le texte natif), ou à chasse fixe (sans ligature).
+        font = "" if document.ligatures else " font-family: monospace;"
+        page.insert_htmlbox(pymupdf.Rect(40, 40, 555, 800), body, css=f"* {{font-size: 8px;{font}}}")
     content = pdf.tobytes(garbage=3, deflate=True)
     pdf.close()
     return content
@@ -431,12 +440,12 @@ def _fact(field_name: str, value: object, citation: str, page: int) -> dict[str,
 
 def _citation(page_text: str, fragment: str) -> str | None:
     """La citation qu'un bon modèle recopierait : du début de ``fragment`` à la fin de sa phrase, dans le texte reçu
-    (espaces du texte reçu tolérées)."""
-    match = re.search(r"\s*".join(re.escape(word) for word in fragment.split()), page_text)
-    if match is None:
+    (ligatures et espaces du texte reçu tolérées, comme pour le worker : ``grounded_span``)."""
+    span = grounded_span(page_text, fragment)
+    if span is None:
         return None
-    end = page_text.find(". ", match.end())
-    return page_text[match.start() : end if end >= 0 else len(page_text)].strip()
+    end = page_text.find(". ", span[1])
+    return page_text[span[0] : end if end >= 0 else len(page_text)].strip()
 
 
 def ideal_model(document: Document) -> Callable[[str, str], dict[str, object]]:
@@ -613,7 +622,8 @@ def publishable(row: Mapping[str, Any], fact: Mapping[str, Any]) -> bool:
     ``app_private.information_agent_auto_publication_source_blocks``, 20261212100200) : lecture complète par l'IA et
     page source lue par elle, fait de l'IA avec citation, champ et type de pièce des listes fermées, aucune consigne,
     page hors des annexes procès-verbal ou bail, aucun motif de relecture, aucune autre valeur dans la pièce (valeurs
-    des règles gardées à part comprises). Les conditions du dossier, de la fiche et le verdict de Haiku n'y sont pas."""
+    des règles gardées à part comprises) hors de ses pages exclues (20261212100300). Les conditions du dossier, de la
+    fiche et le verdict de Haiku n'y sont pas."""
     reading = row["metadata"].get("reading") or {}
     lists = AUTO_PUBLICATION_CLOSED_LISTS
     key = fact["fact_key"]
@@ -633,9 +643,12 @@ def publishable(row: Mapping[str, Any], fact: Mapping[str, Any]) -> bool:
         or fact.get("review_reasons")
     ):
         return False
+    # Autre valeur de la pièce (faits gardés, qui sont aussi ses faits proposés, et valeurs des règles gardées à part),
+    # sauf une valeur lue sur une page exclue de la pièce (migration 20261212100300).
     others = [*(row.get("extracted_facts") or []), *(row["metadata"].get("rule_signals") or [])]
     return all(
         _same(key, (other.get("proposed_value") or {}).get("value"), value)
+        or page_excluded_from_piece(reading, other.get("source_page"))
         for other in others
         if other.get("fact_key") == key
     )
@@ -688,6 +701,9 @@ def measure(document: Document, row: Mapping[str, Any], calls: int, passes: int)
         "page_filter": page_filter_reading,
         "rappel_filtre": round(len(kept) / len(truth_pages), 4) if truth_pages else None,
         "fausses_valeurs_publiables": sum(len(value["fausses_publiables"]) for value in fields.values()),
+        # Valeurs de vérité d'un champ publiable (toutes dans le corps du cahier), et celles devenues publiables.
+        "valeurs_publiables_attendues": sorted(truth.field for truth in document.truths if truth.field in PUBLISHABLE),
+        "valeurs_publiables_trouvees": sorted(name for name, value in fields.items() if value["publiable_vraie"]),
         "champs": fields,
     }
 
@@ -726,13 +742,17 @@ def build_report() -> dict[str, Any]:
             "Banc du filtre des pages : cahiers SYNTHÉTIQUES, sorties du modèle SIMULÉES (aucun appel payant), OCR "
             "simulé. « rappel_filtre » : pages de vérité retenues par le filtre (échantillon exclu) sur les pages de "
             "vérité hors des exclusions A (jamais publiables, « pages_verite_exclues_a »). « publiable » : conditions "
-            "d'une pièce jointe vérifiables sur la ligne d'extraction (voir publishable())."
+            "d'une pièce jointe vérifiables sur la ligne d'extraction (voir publishable()). Baisse des appels mesurée "
+            "sur le total des trois cahiers principaux (décision du propriétaire du 30/11/2026) : le cahier de 30 pages "
+            "seul baisse moins, l'échantillon de contrôle (jusqu'au 31/12/2026) y coûtant une fenêtre."
         ),
         "date_du_banc": BENCH_DATE.isoformat(),
         "seuils": {
             "rappel_filtre_min": MIN_FILTER_RECALL,
             "fausses_valeurs_publiables_max": MAX_FALSE_PUBLISHABLE,
             "reduction_appels_min": MIN_CALL_REDUCTION,
+            "reduction_appels_mesuree_sur": "total des cahiers principaux",
+            "valeurs_publiables_trouvees": "toutes les valeurs de vérité du corps (modele_ideal, deux modes)",
             "cahiers": list(MAIN_DOCUMENTS),
         },
         "cahiers": entries,
@@ -741,10 +761,16 @@ def build_report() -> dict[str, Any]:
 
 
 def threshold_failures(report: Mapping[str, Any]) -> list[str]:
-    """Seuils non tenus : rappel du filtre, fausses valeurs publiables (chaque cahier, les deux modes) et baisse des
+    """Seuils non tenus : rappel du filtre, fausses valeurs publiables (chaque cahier, les deux modes), valeurs
+    publiables trouvées (modèle exact, chaque cahier, les deux modes : toute valeur de vérité du corps) et baisse des
     appels (ensemble des cahiers principaux)."""
     failures: list[str] = []
     for name, entry in report["cahiers"].items():
+        for mode in MODES:
+            ideal = entry["modeles"]["modele_ideal"][mode]
+            missing = sorted(set(ideal["valeurs_publiables_attendues"]) - set(ideal["valeurs_publiables_trouvees"]))
+            if missing:
+                failures.append(f"{name} / modele_ideal / {mode} : valeurs non publiables {missing}")
         for model, result in entry["modeles"].items():
             filtered = result["filtre"]
             recall = filtered["rappel_filtre"]

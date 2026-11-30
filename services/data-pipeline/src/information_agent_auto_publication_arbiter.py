@@ -56,12 +56,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from src.config import is_true_value, llm_provider, load_settings
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
+from src.information_agent_citation import grounded_span
 from src.information_agent_evidence_annexes import source_page_in_pv_or_lease
 from src.information_agent_evidence_model import stored_page_text
 from src.information_agent_evidence_rows import download_asset, fetch_asset, fetch_footer_ai_provider
 from src.information_agent_semantic import (
     _bound_claude_for_agent,
-    _grounded_span,
     _model_text_lines,
     contains_prompt_injection,
     redact_text_for_model,
@@ -552,7 +552,7 @@ def _reread_source_page(
         return None
     text = texts.get(page)
     # La page relue doit être celle de la citation (texte tel que le modèle l'a reçu, sans noms).
-    if not text or _grounded_span(_model_text_lines(text), citation) is None:
+    if not text or grounded_span(_model_text_lines(text), citation) is None:
         return None
     return text
 

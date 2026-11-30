@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING
 from src.config import is_true_value
 from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
+from src.information_agent_citation import contenance_span, grounded_span
+from src.information_agent_citation import normalized as _normalized
 from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
 from src.information_agent_review_signals import (
     REVIEW_REASON_LABELS,
@@ -767,7 +769,7 @@ def _validate_fact(
     raw_excerpt = clean_text(raw.get("evidence_excerpt")) or ""
     if not raw_excerpt or len(raw_excerpt) > MAX_SEMANTIC_EXCERPT_CHARS:
         return None
-    span = _grounded_span(source_text, raw_excerpt)
+    span = grounded_span(source_text, raw_excerpt)
     if span is None:
         return None
     evidence_excerpt = clean_text(source_text[span[0] : span[1]])
@@ -899,7 +901,9 @@ def _value_is_grounded(
     evidence_excerpt: str,
 ) -> bool:
     if fact_key in {"surface_m2", "land_surface_m2", "rooms_count", "starting_price_eur"}:
-        return _numeric_value_in_text(float(value), evidence_excerpt)
+        # Terrain : aussi une contenance écrite en hectares, ares et centiares (« 00 ha 12 a 30 ca » : 1 230 m²).
+        land = fact_key == "land_surface_m2" and contenance_span(evidence_excerpt, float(value)) is not None
+        return land or _numeric_value_in_text(float(value), evidence_excerpt)
     if fact_key == "sale_date":
         try:
             expected = date.fromisoformat(str(value))
@@ -955,7 +959,7 @@ _PAST_OR_TRANSITION_RE = re.compile(
     r"\b(?:[ée]tait|[ée]taient|fut|furent|a\s+[ée]t[ée]|ont\s+[ée]t[ée]|avait|avaient|anciennement|pr[ée]c[ée]demment|"
     r"auparavant|ancien(?:ne)?s?\s+(?:locataire|occupant)s?|r[ée]sili[ée]|expir[ée]|termin[ée]|lib[ée]r[ée]s?|"
     r"d[ée]sormais|dor[ée]navant|maintenant|[àa]\s+pr[ée]sent|n['’]est\s+plus|plus\s+(?:lou[ée]|occup[ée])|"
-    r"quitt[ée]|parti(?:e|s|es)?)\b",
+    r"quitt[ée]|parti(?:e|s|es)?\b(?!\s+sais))\b",
     re.IGNORECASE,
 )
 _FUTURE_VACANCY_RE = re.compile(
@@ -1003,6 +1007,8 @@ def _value_anchor(
     """
     if fact_key not in {"surface_m2", "land_surface_m2", "rooms_count", "starting_price_eur"}:
         return span
+    if fact_key == "land_surface_m2" and (contenance := contenance_span(source, float(value), *span)):
+        return contenance
     for match in _SOURCE_NUMBER_RE.finditer(source, span[0], span[1]):
         parsed = _parse_number(match.group(0))
         if parsed is None or not math.isclose(parsed, float(value), rel_tol=0, abs_tol=0.0001):
@@ -1081,6 +1087,8 @@ def _value_is_coherent(fact_key: str, value: str | int | float, evidence_excerpt
             if price_end >= 0 and price_end > other_end:
                 return True
         return False
+    if fact_key == "land_surface_m2" and contenance_span(excerpt, float(value)) is not None:
+        return True
     if fact_key in {"surface_m2", "land_surface_m2"}:
         compact = _compacted(excerpt)
         return any(
@@ -1215,45 +1223,6 @@ def _numeric_value_in_text(value: float, text: str) -> bool:
         if parsed is not None and math.isclose(parsed, value, rel_tol=0, abs_tol=0.0001):
             return True
     return False
-
-
-def _grounded_span(source: str, candidate: str) -> tuple[int, int] | None:
-    """Position (début, fin) de la citation dans le texte source, espaces et casse ignorés."""
-    source_normalized, source_offsets = _normalized_with_offsets(source)
-    candidate_normalized = _normalized(candidate)
-    if not candidate_normalized:
-        return None
-    position = source_normalized.find(candidate_normalized)
-    if position < 0 or position + len(candidate_normalized) > len(source_offsets):
-        return None
-    start = source_offsets[position]
-    end = source_offsets[position + len(candidate_normalized) - 1] + 1
-    return start, end
-
-
-def _normalized(value: str) -> str:
-    return re.sub(r"\s+", " ", value).strip().casefold()
-
-
-def _normalized_with_offsets(value: str) -> tuple[str, list[int]]:
-    chars: list[str] = []
-    offsets: list[int] = []
-    pending_space = False
-    for index, character in enumerate(value):
-        if character.isspace():
-            if chars:
-                pending_space = True
-            continue
-        if pending_space:
-            chars.append(" ")
-            offsets.append(index)
-            pending_space = False
-        chars.append(character.casefold())
-        offsets.append(index)
-    while chars and chars[-1] == " ":
-        chars.pop()
-        offsets.pop()
-    return "".join(chars), offsets
 
 
 def run_configured_semantic_analysis(

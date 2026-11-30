@@ -18,7 +18,7 @@ import pymupdf as fitz
 from src.config import is_true_value, llm_provider, load_settings
 from src.image_dimensions import _isobmff_dimensions, _jpeg_dimensions, _webp_dimensions
 from src.information_agent_auto_publication_arbiter import run_arbitration_pass
-from src.information_agent_evidence_annexes import annex_reading, page_indicators
+from src.information_agent_evidence_annexes import annex_reading, page_excluded_from_piece, page_indicators
 from src.information_agent_evidence_child import (
     child_popen_kwargs,
     kill_and_collect,
@@ -816,8 +816,7 @@ def _completed_analysis(
         if kind in CONDITIONS_OF_SALE_KINDS and fact.fact_key in KEYS_READ_BY_AI_ONLY_IN_CONDITIONS
     ]
     facts = deduplicate_facts([fact for fact in rule_facts if fact not in held_back])
-    # Jamais proposées, mais lues par la publication (une valeur contraire bloque) : clé et valeur seulement.
-    rule_signals = list({(fact.fact_key, str(fact.value)): fact for fact in held_back}.values())
+    # Jamais proposées, mais lues par la publication (une valeur contraire bloque) : clé, valeur et page.
     stored_text_truncated = (previous is not None and previous.stored_text_truncated) or len(read_text) > len(
         combined
     )
@@ -838,6 +837,10 @@ def _completed_analysis(
     unread_pages = [page["page"] for page in examined if page.get("method") in UNREAD_PAGE_METHODS]
     truncated_pages = [page["page"] for page in examined if page.get("text_truncated") is True]
     pages_read = len(examined) - len(unread_pages)
+    annexes = annex_reading(examined)
+    # Une valeur lue sur une page exclue (annexe, procès-verbal, bail) ne contredit pas le cahier.
+    kept = [fact for fact in held_back if not page_excluded_from_piece(annexes, fact.source_page)]
+    rule_signals = list({(fact.fact_key, str(fact.value)): fact for fact in kept}.values())
     reading: dict[str, object] = {
         "pages_total": pages_total,
         "pages_read": pages_read,
@@ -852,7 +855,7 @@ def _completed_analysis(
         "next_page": next_page,
         "prompt_injection_seen": prompt_injection,
         # Annexes procès-verbal ou bail, tirées des indicateurs de chaque page (``information_agent_evidence_annexes``).
-        **annex_reading(examined),
+        **annexes,
     }
     if next_page is not None:
         status = READING_IN_PROGRESS

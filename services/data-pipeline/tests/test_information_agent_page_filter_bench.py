@@ -28,6 +28,19 @@ def test_the_page_filter_meets_the_thresholds_of_the_lot(report: dict) -> None:
         for name in bench.MAIN_DOCUMENTS:
             filtered = report["cahiers"][name]["modeles"][model]["filtre"]
             assert filtered["rappel_filtre"] == 1.0 and filtered["complete"] is True
+    # Modèle exact : chaque valeur de vérité du corps du cahier devient publiable, filtre ou non (30/11/2026).
+    for entry in report["cahiers"].values():
+        for mode in bench.MODES:
+            ideal = entry["modeles"]["modele_ideal"][mode]
+            assert ideal["valeurs_publiables_trouvees"] == ideal["valeurs_publiables_attendues"]
+    assert report["cahiers"]["cahier_80"]["modeles"]["modele_ideal"]["filtre"]["valeurs_publiables_trouvees"] == [
+        "land_surface_m2",
+        "occupancy_status",
+        "starting_price_eur",
+        "surface_m2",
+    ]
+    # Le sommaire n'ouvre plus les annexes : la borne est le vrai titre d'annexes.
+    assert report["cahiers"]["cahier_30_sommaire"]["modeles"]["modele_ideal"]["filtre"]["page_filter"]["annex_bound"] == 15
 
 
 def test_a_threshold_not_met_is_reported() -> None:
@@ -35,8 +48,12 @@ def test_a_threshold_not_met_is_reported() -> None:
     filtered = report["cahiers"]["cahier_169"]["modeles"]["suiveur"]["filtre"]
     filtered["rappel_filtre"] = 0.5
     filtered["fausses_valeurs_publiables"] = 1
+    report["cahiers"]["cahier_169"]["modeles"]["modele_ideal"]["filtre"]["valeurs_publiables_trouvees"].remove(
+        "surface_m2"
+    )
     report["cahiers_principaux"]["suiveur"]["reduction_appels"] = 0.6
     assert bench.threshold_failures(report) == [
+        "cahier_169 / modele_ideal / filtre : valeurs non publiables ['surface_m2']",
         "cahier_169 / suiveur : rappel du filtre 0.5",
         "cahier_169 / suiveur / filtre : 1 fausse(s) valeur(s) publiable(s)",
         "cahiers principaux / suiveur : baisse des appels 0.6",
@@ -51,6 +68,10 @@ def test_the_synthetic_cahiers_cover_the_cases_of_the_lot() -> None:
         "cahier_80": 80,
         "cahier_169": 169,
     }
+    # Une police à ligatures, une contenance en hectares, ares et centiares, la clause de garantie.
+    assert documents["cahier_80"].ligatures and documents["cahier_169"].ligatures
+    assert "00 ha 12 a 30 ca" in documents["cahier_80"].pages[6]
+    assert any("minimum de 3 000 euros" in text for text in documents["cahier_169"].pages.values())
     # Une valeur à cheval sur deux pages, des pages scannées (l'une porte une valeur), des valeurs absentes.
     assert any(len(truth.pages) == 2 for truth in documents["cahier_30"].truths)
     assert all(document.scanned for document in documents.values())
@@ -64,7 +85,7 @@ def test_the_synthetic_cahiers_cover_the_cases_of_the_lot() -> None:
     assert "Exempleville" in text and "BANQUE EXEMPLE" in text
 
 
-def test_the_publishable_mirror_refuses_an_annex_page_and_another_value_in_the_piece() -> None:
+def test_the_publishable_mirror_refuses_an_annex_page_and_another_value_of_an_admissible_page() -> None:
     reading = {
         "complete": True,
         "model_pages": [3, 40],
@@ -88,5 +109,7 @@ def test_the_publishable_mirror_refuses_an_annex_page_and_another_value_in_the_p
     }
     assert bench.publishable(row, fact) is True
     assert bench.publishable(row, {**fact, "source_page": 40}) is False
-    other = {**fact, "proposed_value": {"value": 70.1}, "extraction_method": "document_ocr_v1", "source_page": 31}
+    # Une autre valeur de la pièce bloque, sauf lue sur une de ses pages exclues (annexe, procès-verbal).
+    other = {**fact, "proposed_value": {"value": 70.1}, "extraction_method": "document_ocr_v1", "source_page": 5}
     assert bench.publishable({**row, "extracted_facts": [fact, other]}, fact) is False
+    assert bench.publishable({**row, "extracted_facts": [fact, {**other, "source_page": 31}]}, fact) is True

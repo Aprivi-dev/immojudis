@@ -143,8 +143,12 @@ def analysis_columns(analysis: EvidenceAnalysis, **metadata: object) -> dict[str
 
 
 def _signal_json(signal: EvidenceFact) -> dict[str, object]:
-    """Une valeur des règles gardée hors des faits : la clé et la valeur seulement, sans extrait."""
-    return {"fact_key": signal.fact_key, "proposed_value": {"value": signal.value}}
+    """Une valeur des règles gardée hors des faits : la clé, la valeur et sa page (inconnue, 0 : non écrite), sans
+    extrait. La publication ne compte pas une valeur lue sur une page exclue de la pièce."""
+    payload: dict[str, object] = {"fact_key": signal.fact_key, "proposed_value": {"value": signal.value}}
+    if signal.source_page >= 1:
+        payload["source_page"] = signal.source_page
+    return payload
 
 
 def _stored_signals(metadata: object) -> list[EvidenceFact]:
@@ -161,7 +165,8 @@ def _stored_signals(metadata: object) -> list[EvidenceFact]:
                 "display_value": "",
                 "evidence_excerpt": "",
                 "confidence": 0.0,
-                "source_page": 1,
+                # Signal écrit avant que sa page soit gardée : page inconnue (0), il bloque toujours.
+                "source_page": item.get("source_page") if isinstance(item.get("source_page"), int) else 0,
                 "extraction_method": "rule_signal",
             }
             if isinstance(item, dict)

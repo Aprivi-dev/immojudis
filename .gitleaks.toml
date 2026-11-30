@@ -21,6 +21,7 @@ paths = [
 '''(?:^|/)services/data-pipeline/tests/fixtures/information_agent_extraction_attack\.json''',
 '''(?:^|/)services/data-pipeline/tests/test_information_agent_evaluation\.py''',
 '''(?:^|/)services/data-pipeline/tests/test_information_agent_page_filter_bench\.py''',
+'''(?:^|/)services/data-pipeline/tests/test_information_agent_citation\.py''',
 '''(?:^|/)services/data-pipeline/tests/test_fact_claims\.py''',
 '''(?:^|/)src/app/api/admin/fact-claims/decisions/route\.test\.ts''',
 '''(?:^|/)src/components/admin/AdminInformationAgentReviewPanel\.test\.tsx''',
@@ -73,6 +74,7 @@ paths = [
 '''(?:^|/)supabase/tests/887_fact_claim_decision_rpcs\.sql''',
 '''(?:^|/)supabase/tests/924_information_agent_auto_publication_live\.sql''',
 '''(?:^|/)supabase/tests/928_requeue_evidence_for_page_filter\.sql''',
+'''(?:^|/)supabase/tests/929_information_agent_other_value_admissible_pages\.sql''',
 '''(?:^|/)supabase/tests/895_information_agent_acceptance_through_registry\.sql''',
 '''(?:^|/)supabase/tests/900_information_agent_acceptance_through_registry\.sql''',
 ]

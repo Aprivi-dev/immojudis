@@ -1189,6 +1189,51 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
     expect(recorded()[0]!.p_reasons).toContain("input_unreadable");
   });
 
+  it("un fait de la même pièce lu sur une page exclue ne bloque plus ; sur une page admissible ou d'une autre pièce, si (30/11/2026)", async () => {
+    const { factId, messageId, caseId, saleId } = seedCleanFact();
+    const assetId = attachToPiece(factId, messageId, {
+      reading: {
+        complete: true,
+        model_pages: [1, 2, 3],
+        prompt_injection_seen: false,
+        first_annex_page: 20,
+        pv_or_lease_pages: [22],
+        named_occupant_pages: [],
+      },
+      extracted_facts: [
+        { fact_key: "surface_m2", proposed_value: { value: 54 }, source_page: 3 },
+        { fact_key: "surface_m2", proposed_value: { value: 70.1 }, source_page: 22 },
+      ],
+    });
+    const otherFact = {
+      id: uuid("fact"),
+      case_id: caseId,
+      message_id: messageId,
+      sale_id: saleId,
+      fact_key: "surface_m2",
+      status: "pending",
+      evidence_asset_id: assetId,
+      source_page: 22,
+      reviewed_by: null,
+      proposed_value: { value: 70.1 },
+      metadata: {},
+      created_at: "2026-11-19T11:00:00Z",
+    };
+    db.information_agent_fact_candidates!.push(otherFact);
+    const reasonsOfFact = async () => {
+      mocks.rpc.mockClear();
+      db.information_agent_auto_publication_decisions = [];
+      await runAutoPublicationPass({ now: NOW });
+      return recorded().find((args) => args.p_fact_id === factId)!.p_reasons;
+    };
+    expect(await reasonsOfFact()).not.toContain("other_value_in_reply");
+    otherFact.source_page = 2;
+    expect(await reasonsOfFact()).toContain("other_value_in_reply");
+    otherFact.source_page = 22;
+    otherFact.evidence_asset_id = uuid("asset");
+    expect(await reasonsOfFact()).toContain("other_value_in_reply");
+  });
+
   it("un autre fait du message pour ce champ, même de même valeur, renvoie en relecture ; une autre valeur pour la vente aussi", async () => {
     const { factId, messageId, caseId, saleId } = seedCleanFact();
     attachToPiece(factId, messageId);

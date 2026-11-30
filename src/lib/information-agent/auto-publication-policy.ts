@@ -740,7 +740,8 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
  * retrouvée sur la page, sans motif de relecture de la lecture ; pièce d'un type de la liste fermée ; page source hors
  * d'une annexe procès-verbal ou bail (`sourcePageInPvOrLease`) ; aucune consigne adressée à un modèle (pièce ou citation) ;
  * aucun particulier nommé dans la citation (le détecteur ne lit que la citation, jamais tout le texte d'un cahier) ;
- * aucune autre valeur pour ce champ dans la pièce, valeurs des règles gardées hors des faits comprises. Une analyse
+ * aucune autre valeur pour ce champ dans la pièce, valeurs des règles gardées hors des faits comprises, sauf une
+ * valeur lue sur une page exclue de la pièce (`pageExcludedFromPiece`, 30/11/2026). Une analyse
  * illisible : `input_unreadable` ; absente : la pièce n'est pas lue.
  */
 function attachmentReasons(
@@ -800,7 +801,11 @@ function attachmentReasons(
       !Array.isArray(signals) ||
       [...attachment.extractedFacts, ...signals].some((fact) => {
         const item = record(fact);
-        return item?.fact_key === field && judgedValue(field, item.proposed_value) !== value;
+        return (
+          item?.fact_key === field &&
+          judgedValue(field, item.proposed_value) !== value &&
+          !pageExcludedFromPiece(reading, item.source_page)
+        );
       }))
   ) {
     reasons.push("other_value_in_reply");
@@ -845,6 +850,26 @@ export function sourcePageInPvOrLease(
   if (!annexes || !named) return true;
   if (annexes.some((page) => page <= sourcePage) || named.includes(sourcePage)) return true;
   return LEASE_PARTY.test(citation) || NAMED_OCCUPANT.test(citation);
+}
+
+/**
+ * Page exclue d'une pièce (30/11/2026) : à ou après le premier titre d'annexes, à ou après une page de procès-verbal
+ * ou de bail, ou page d'un occupant nommé. Une valeur lue sur une telle page ne bloque pas une valeur de la même pièce
+ * (autre valeur dans la pièce, autre fait du message). Faux sans lecture des annexes ou sans page entière : la
+ * valeur bloque alors. Même règle que la base (`app_private.information_agent_auto_publication_excluded_page`) et le
+ * worker Python (`page_excluded_from_piece`), mêmes cas de test.
+ */
+export function pageExcludedFromPiece(readingValue: unknown, page: unknown): boolean {
+  const reading = record(readingValue);
+  return (
+    reading !== null &&
+    "first_annex_page" in reading &&
+    typeof page === "number" &&
+    Number.isInteger(page) &&
+    page >= 1 &&
+    page <= 1000 &&
+    sourcePageInPvOrLease(reading, page, "")
+  );
 }
 
 /** Verdict lu : absent (null), illisible (lecture en échec), invalide (forme refusée par zod) ou validé. */

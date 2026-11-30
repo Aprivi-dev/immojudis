@@ -1135,6 +1135,40 @@ $$;`;
     }
   });
 
+  it("garde la page exclue d'une pièce : refusée par le contrôle des annexes, lecture présente, aucun rôle de l'API", () => {
+    const pages = migration("20261212100300_information_agent_other_value_admissible_pages.sql");
+    const start = pages.indexOf(
+      "create or replace function app_private.information_agent_auto_publication_excluded_page(",
+    );
+    const definition = pages.slice(start, pages.indexOf("\n$$;\n", start) + 5);
+    const cases = [
+      [
+        "sans lecture des annexes exigée",
+        definition.replace("and p_reading ? 'first_annex_page'", ""),
+      ],
+      [
+        "une page exclue sans le contrôle des annexes",
+        definition.replace(
+          "and not app_private.information_agent_auto_publication_outside_annexes(p_reading, (p_page)::numeric::integer, '')",
+          "",
+        ),
+      ],
+      [
+        "donnée au serveur",
+        "grant execute on function app_private.information_agent_auto_publication_excluded_page(jsonb, jsonb) to service_role;",
+      ],
+    ];
+    for (const [label, sql] of cases) {
+      expect(sql.length, label).toBeGreaterThan(90);
+      expect(pages.includes(sql), label).toBe(false);
+      const result = runInvariants({ "99990101000000_excluded_page.sql": sql });
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(
+        "information_agent_auto_publication_excluded_page must only exclude a page refused by the annex check",
+      );
+    }
+  });
+
   it("garde le repère du procès-verbal ou du bail, les motifs de relecture, les valeurs des règles et les listes fermées", () => {
     const attachments = migration(
       "20261212100200_information_agent_attachment_auto_publication.sql",

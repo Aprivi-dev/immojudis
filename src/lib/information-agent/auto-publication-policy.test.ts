@@ -20,6 +20,7 @@ import {
   type AttachmentAnalysis,
   type AutoPublicationInput,
   messageEvidenceState,
+  pageExcludedFromPiece,
   type AutoPublicationPlanItem,
   type MessageEvidenceAnalysis,
 } from "./auto-publication-policy";
@@ -1159,6 +1160,71 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
     expect(decideAutoPublication({ ...contradicted, arbitration: verdict }).reasons).toContain(
       "other_value_in_reply",
     );
+  });
+
+  it("une valeur lue sur une page exclue de la pièce ne bloque plus ; une vraie contradiction, si (30/11/2026)", () => {
+    const annexed = {
+      ...READING,
+      first_annex_page: 20,
+      pv_or_lease_pages: [22],
+      named_occupant_pages: [7],
+    };
+    const withOthers = (others: unknown[], signals?: unknown[]) =>
+      attached(
+        { sourcePage: 4 },
+        {
+          reading: annexed,
+          extractedFacts: [
+            { fact_key: "surface_m2", proposed_value: { value: 54 }, source_page: 4 },
+            ...others,
+          ],
+          ruleSignals: signals,
+        },
+      );
+    const blocked = (input: AutoPublicationInput) =>
+      (decideAutoPublication(input).reasons as readonly string[]).includes("other_value_in_reply");
+    // Procès-verbal, bail, diagnostics annexés, occupant nommé : pages exclues.
+    expect(
+      blocked(
+        withOthers([
+          { fact_key: "surface_m2", proposed_value: { value: 70.1 }, source_page: 22 },
+          { fact_key: "surface_m2", proposed_value: { value: 58 }, source_page: 24 },
+          { fact_key: "surface_m2", proposed_value: { value: 61 }, source_page: 7 },
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      blocked(
+        withOthers(
+          [],
+          [{ fact_key: "surface_m2", proposed_value: { value: 70 }, source_page: 30 }],
+        ),
+      ),
+    ).toBe(false);
+    // Page admissible, page inconnue, lecture des annexes absente : la valeur bloque.
+    expect(
+      blocked(
+        withOthers([{ fact_key: "surface_m2", proposed_value: { value: 70.1 }, source_page: 6 }]),
+      ),
+    ).toBe(true);
+    expect(blocked(withOthers([{ fact_key: "surface_m2", proposed_value: { value: 70.1 } }]))).toBe(
+      true,
+    );
+    expect(
+      blocked(
+        withOthers([], [{ fact_key: "surface_m2", proposed_value: { value: 70 }, source_page: 3 }]),
+      ),
+    ).toBe(true);
+  });
+
+  it("page exclue : mêmes cas que la base et le worker", () => {
+    const reading = { first_annex_page: 20, pv_or_lease_pages: [22], named_occupant_pages: [7] };
+    expect(
+      [25, 22, 7, 5, "25", 25.5, null].map((page) => pageExcludedFromPiece(reading, page)),
+    ).toEqual([true, true, true, false, false, false, false]);
+    expect(pageExcludedFromPiece({ ...reading, first_annex_page: null }, 22)).toBe(true);
+    expect(pageExcludedFromPiece({ pv_or_lease_pages: [22] }, 25)).toBe(false);
+    expect(pageExcludedFromPiece(null, 25)).toBe(false);
   });
 });
 
