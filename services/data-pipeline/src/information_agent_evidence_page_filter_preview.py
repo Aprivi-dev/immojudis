@@ -6,6 +6,12 @@ worker (texte natif, OCR), puis ses signaux et le filtre calculés. Le résumé 
 des nombres et des codes (``preview_lines``) : aucun texte, aucun nom, aucun nom de fichier. Aucun appel à l'IA,
 aucune écriture en base.
 
+Indicateurs (``indicator_lines``, 30/11/2026) : pour les pages 1 à ``INDICATOR_HEAD_PAGES`` et chaque page qui ouvre
+une exclusion (première page d'annexes, pages de procès-verbal ou de bail), le texte brut de la page est relu (PDF
+seulement) et le résumé reçoit les codes des marqueurs qui ont rendu vrai un indicateur (``page_indicator_codes``,
+``occupancy_context_codes``), le rang de leur ligne et si elle est en tête de page : des codes, des entiers et des
+booléens seulement.
+
 Usage : ``python -m src.information_agent_evidence_page_filter_preview <identifiant de la pièce>``.
 """
 
@@ -15,11 +21,18 @@ import os
 import re
 import sys
 import time
+from collections.abc import Mapping
 
 import httpx
 
 from src.config import load_settings
-from src.information_agent_evidence import analyze_evidence_bytes
+from src.information_agent_evidence import analyze_evidence_bytes, reread_pdf_pages
+from src.information_agent_evidence_annexes import (
+    PAGE_INDICATOR_KEYS,
+    occupancy_context_codes,
+    page_indicator_codes,
+    page_indicators,
+)
 from src.information_agent_evidence_model import text_pages
 from src.information_agent_evidence_page_filter import EXCLUSION_REASONS, filter_model_pages, filtered_model_pages
 from src.information_agent_evidence_progress import EvidenceAnalysis
@@ -30,8 +43,14 @@ _ASSET_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 # Lecture des pages en un seul passage, toutes pages comprises (le worker en fait plusieurs ; l'aperçu n'a pas de
 # ligne où ranger sa progression). Sous les 25 minutes du workflow, installation comprise.
 PREVIEW_READ_SECONDS = 15 * 60
+# Relecture du texte brut des pages dont les indicateurs sont écrits (texte natif, OCR d'une page lue par OCR).
+PREVIEW_REREAD_SECONDS = 3 * 60
+# Pages de tête dont les indicateurs sont toujours écrits.
+INDICATOR_HEAD_PAGES = 10
 # Ce que le résumé peut contenir : des codes (minuscules, chiffres, soulignés) et des listes de nombres.
 _CODE_RE = re.compile(r"^[a-z0-9_]+$")
+# Code d'un marqueur : un code, éventuellement précisé après « : » (``lease_body:bailleur``).
+_INDICATOR_CODE_RE = re.compile(r"^[a-z0-9_]+(?::[a-z0-9_]+)?$")
 
 
 def _code(value: object) -> str:
@@ -77,6 +96,72 @@ def preview_lines(analysis: EvidenceAnalysis) -> list[str]:
     return lines
 
 
+def _page_list(value: object) -> list[int]:
+    pages = value if isinstance(value, list) else []
+    return [page for page in pages if isinstance(page, int) and not isinstance(page, bool)]
+
+
+def indicator_pages(analysis: EvidenceAnalysis) -> list[int]:
+    """Pages dont les indicateurs sont écrits : 1 à ``INDICATOR_HEAD_PAGES``, la première page d'annexes et chaque
+    page de procès-verbal ou de bail (dont la première, qui ouvre l'exclusion), parmi les pages examinées."""
+    reading = analysis.reading or {}
+    examined = {page.get("page") for page in analysis.pages}
+    wanted = {*range(1, INDICATOR_HEAD_PAGES + 1), *_page_list(reading.get("pv_or_lease_pages"))}
+    wanted.update(_page_list([reading.get("first_annex_page")]))
+    return sorted(page for page in wanted if page in examined)
+
+
+def _roles(number: int, reading: Mapping[str, object]) -> list[str]:
+    pv_or_lease = _page_list(reading.get("pv_or_lease_pages"))
+    roles = ["head_page"] if number <= INDICATOR_HEAD_PAGES else []
+    if number == reading.get("first_annex_page"):
+        roles.append("first_annex_page")
+    if pv_or_lease and number == pv_or_lease[0]:
+        roles.append("first_pv_or_lease_page")
+    if number in pv_or_lease:
+        roles.append("pv_or_lease_page")
+    return roles
+
+
+def _hit(hit: Mapping[str, object]) -> str:
+    code = hit.get("code")
+    line = hit.get("line")
+    head = hit.get("head")
+    return (
+        f"{code if isinstance(code, str) and _INDICATOR_CODE_RE.match(code) else 'invalid'}"
+        f" line={_number(line)} head={'true' if head is True else 'false'}"
+    )
+
+
+def indicator_lines(analysis: EvidenceAnalysis, raw_pages: Mapping[int, str] | None) -> list[str]:
+    """Le résumé des indicateurs (testé) : par page, ses rôles, si les indicateurs recalculés sur le texte relu sont
+    ceux de la lecture (``consistent``), puis chaque marqueur (code, rang de la ligne, tête de page). ``raw_pages`` :
+    texte brut relu par page ; nul quand la pièce n'est pas un PDF."""
+    lines = ["## page_filter_indicators"]
+    if raw_pages is None:
+        return [*lines, "- reread: not_pdf"]
+    reading = analysis.reading or {}
+    stored = {page.get("page"): page for page in analysis.pages}
+    for number in indicator_pages(analysis):
+        roles = ",".join(_roles(number, reading)) or "none"
+        raw = raw_pages.get(number)
+        if raw is None:
+            lines.append(f"- page_{number}: roles={roles} reread=missing")
+            continue
+        page = stored.get(number) or {}
+        computed = page_indicators(raw)
+        consistent = all(page.get(key) is computed[key] for key in PAGE_INDICATOR_KEYS)
+        hits = page_indicator_codes(raw)
+        # Contexte de « les lieux sont occupés par » (page précédente comprise) : à la ligne de la formule.
+        formula = next((hit for hit in hits if hit["code"] == "occupancy_formula"), {"line": None, "head": False})
+        hits += [{**formula, "code": code} for code in occupancy_context_codes(analysis.pages, number)]
+        markers = "; ".join(_hit(hit) for hit in hits) or "none"
+        lines.append(
+            f"- page_{number}: roles={roles} consistent={'true' if consistent else 'false'} markers={markers}"
+        )
+    return lines
+
+
 def run_preview(asset_id: str, *, client: httpx.Client, base_url: str, key: str, ocr_enabled: bool) -> list[str]:
     """Lit la pièce (lectures seules), calcule le filtre et rend le résumé."""
     asset = fetch_asset(client, base_url, key, asset_id)
@@ -89,7 +174,18 @@ def run_preview(asset_id: str, *, client: httpx.Client, base_url: str, key: str,
         read_deadline=time.monotonic() + PREVIEW_READ_SECONDS,
         final_attempt=True,
     )
-    return preview_lines(filter_model_pages(analysis, sample_seed=asset_id))
+    filtered = filter_model_pages(analysis, sample_seed=asset_id)
+    raw_pages = None
+    if filtered.detected_mime_type == "application/pdf":
+        raw_pages = reread_pdf_pages(
+            content,
+            filtered.pages,
+            indicator_pages(filtered),
+            ocr_enabled=ocr_enabled,
+            read_deadline=time.monotonic() + PREVIEW_REREAD_SECONDS,
+            raw_lines=True,
+        )
+    return [*preview_lines(filtered), *indicator_lines(filtered, raw_pages)]
 
 
 def main(argv: list[str]) -> int:

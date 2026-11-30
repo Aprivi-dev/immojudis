@@ -33,7 +33,7 @@ TypeScript), mêmes cas de test.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from src.normalize import clean_text
 from src.text_folding import strip_accents
@@ -141,17 +141,17 @@ def _is_title_line(line: str) -> bool:
     return first.group()[:1].isupper() and _TITLE_PREFIX_RE.match(fixed[: first.start()]) is not None
 
 
-def _candidate_lines(lines: Sequence[str]) -> list[str]:
+def _numbered_candidate_lines(lines: Sequence[str]) -> list[tuple[int, str]]:
     """Lignes de la page, plus chaque paire de lignes courtes consécutives commençant par une majuscule (titre sur deux
-    lignes)."""
+    lignes), chacune avec l'indice de sa (première) ligne dans ``lines``."""
     stripped = [line.strip() for line in lines]
     pairs = [
-        f"{first} {second}"
-        for first, second in zip(stripped, stripped[1:], strict=False)
+        (index, f"{first} {second}")
+        for index, (first, second) in enumerate(zip(stripped, stripped[1:], strict=False))
         if first[:1].isupper() and second[:1].isupper()
         and 0 < len(first) <= _SHORT_LINE_CHARS and 0 < len(second) <= _SHORT_LINE_CHARS
     ]
-    return [*stripped, *pairs]
+    return [*enumerate(stripped), *pairs]
 
 
 def _annex_heading(lines: Sequence[str]) -> tuple[bool, bool]:
@@ -197,7 +197,7 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
     return {
         "annex_heading": annex_heading,
         "table_of_contents": table_of_contents,
-        "pv_or_lease": any(_is_title_line(line) for line in _candidate_lines(lines))
+        "pv_or_lease": any(_is_title_line(line) for _index, line in _numbered_candidate_lines(lines))
         or _labelled_title(lines)
         or _PV_BODY_RE.search(words) is not None
         or _lease_body(words),
@@ -207,26 +207,166 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
     }
 
 
+# Lignes de tête d'une page (aperçu du filtre, ``page_indicator_codes``).
+HEAD_LINES = 3
+# Formule du corps d'un procès-verbal (``_PV_BODY_RE``) : code de la formule, d'après le début du passage reconnu.
+_PV_BODY_CODES = (
+    ("nous nous sommes transporte", "transporte"),
+    ("nous sommes transporte", "transporte"),
+    ("je me suis transporte", "transporte"),
+    ("je me suis rendu", "rendu"),
+    ("ou etant", "ou_etant"),
+    ("requerant", "requerant"),
+    ("assiste", "assiste_de"),
+    ("declarant occuper", "declarant_occuper"),
+)
+# Début d'un titre de procès-verbal dans ``_PV_OR_LEASE_TITLE_RE`` ; les autres titres sont ceux d'un bail.
+_PV_TITLE_START_RE = re.compile(r"^(?:proces verbal|pv|constat|etat descriptif)\b")
+
+
+def _title_code(line: str) -> str:
+    """Code d'une ligne reconnue comme titre par ``_is_title_line`` : ``pv_title`` ou ``lease_title``."""
+    normalized = " ".join(strip_accents(word).lower() for word in re.findall(r"[^\W_]+", _ocr_fixed(line.strip())))
+    match = _PV_OR_LEASE_TITLE_RE.search(normalized)
+    return "lease_title" if match is not None and _PV_TITLE_START_RE.match(match.group()) is None else "pv_title"
+
+
+def _pv_body_code(passage: str) -> str:
+    return next((code for start, code in _PV_BODY_CODES if passage.startswith(start)), "other")
+
+
+def _first_line(text: str, found: Callable[[str], object]) -> int | None:
+    """Rang (dès 1, parmi les lignes non vides) de la ligne où le marqueur s'achève : la plus petite ligne dont le
+    début de page, jusqu'à elle, fait vrai ``found`` (recherche par dichotomie : une page peut être longue)."""
+    ends: list[int] = []
+    end = 0
+    for line in text.splitlines(keepends=True):
+        end += len(line)
+        if line.strip():
+            ends.append(end)
+    if not ends or not found(text[: ends[-1]]):
+        return None
+    low, high = 0, len(ends) - 1
+    while low < high:
+        middle = (low + high) // 2
+        if found(text[: ends[middle]]):
+            high = middle
+        else:
+            low = middle + 1
+    return low + 1
+
+
+def page_indicator_codes(raw_text: object) -> list[dict[str, object]]:
+    """Ce qui rend vrai chaque indicateur de ``page_indicators``, pour l'aperçu du filtre : un code par marqueur, le
+    rang de sa ligne (dès 1, parmi les lignes non vides de la page ; nul si introuvable) et si elle est en tête de page
+    (lignes 1 à ``HEAD_LINES``). Jamais de texte ni de nom. Ne décide rien : ``page_indicators`` reste la seule
+    détection, et chacun de ses indicateurs vrais a ici au moins un code (testé). Les codes du contexte de « les lieux
+    sont occupés par », qui dépendent de la page précédente, viennent de ``occupancy_context_codes``."""
+    text = raw_text if isinstance(raw_text, str) else ""
+    lines = text.splitlines()
+    ranks: dict[int, int] = {}
+    for index, line in enumerate(lines):
+        if line.strip():
+            ranks[index] = len(ranks) + 1
+    words = normalized_line(text)
+    hits: list[tuple[str, int | None]] = []
+
+    titles = sorted(
+        (ranks.get(index, 0), _title_code(line))
+        for index, line in _numbered_candidate_lines(lines)
+        if _is_title_line(line)
+    )
+    for code in ("pv_title", "lease_title"):
+        hits += [(code, rank or None) for rank, found in titles if found == code][:1]
+    if _labelled_title(lines):
+        hits.append(("title_after_colon", 1))
+    for code in sorted({_pv_body_code(match.group()) for match in _PV_BODY_RE.finditer(words)}):
+        hits.append(
+            (
+                f"pv_body_formula:{code}",
+                _first_line(
+                    text,
+                    lambda prefix, code=code: any(
+                        _pv_body_code(match.group()) == code for match in _PV_BODY_RE.finditer(normalized_line(prefix))
+                    ),
+                ),
+            )
+        )
+    if _lease_body(words):
+        for marker in (*_LEASE_BODY_STRONG, *_LEASE_BODY_WEAK):
+            pattern = re.compile(rf"\b{marker}\b")
+            if pattern.search(words):
+                line = _first_line(text, lambda prefix, pattern=pattern: pattern.search(normalized_line(prefix)))
+                hits.append((f"lease_body:{marker.removeprefix('le ').replace(' ', '_')}", line))
+    annex_heading, table_of_contents = _annex_heading(lines)
+    fixed = [_ocr_fixed(line).strip() for line in lines if line.strip()]
+    if annex_heading:
+        heading = next(rank for rank, line in enumerate(fixed, 1) if _ANNEX_HEADING_RE.match(line))
+        hits.append(("annex_heading", heading))
+    if table_of_contents:
+        toc = [rank for rank, line in enumerate(fixed, 1) if _TOC_TITLE_RE.match(line)] or [
+            rank for rank, line in enumerate(fixed, 1) if len(line) <= _TOC_ENTRY_CHARS and _TOC_ENTRY_RE.search(line)
+        ]
+        hits.append(("table_of_contents", toc[0] if toc else None))
+    if _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None:
+        line = _first_line(text, lambda prefix: _NAMED_OCCUPANT_RE.search(clean_text(prefix) or ""))
+        hits.append(("named_occupant", line))
+    for code, pattern in (("occupancy_formula", _OCCUPANCY_FORMULA_RE), ("bailiff_mention", _BAILIFF_RE)):
+        if pattern.search(words) is not None:
+            line = _first_line(text, lambda prefix, pattern=pattern: pattern.search(normalized_line(prefix)))
+            hits.append((code, line))
+    return [{"code": code, "line": line, "head": line is not None and line <= HEAD_LINES} for code, line in hits]
+
+
+def _text_pages(examined: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]] | None:
+    """Pages de texte examinées ; nul si l'une n'a pas ses indicateurs (lecture commencée avant ce contrôle)."""
+    pages = [page for page in examined if int(str(page.get("chars") or 0)) > 0]
+    if any(not all(isinstance(page.get(key), bool) for key in PAGE_INDICATOR_KEYS) for page in pages):
+        return None
+    return pages
+
+
+def _report_contexts(by_number: Mapping[int, Mapping[str, object]], number: int) -> list[str]:
+    """Contexte d'un procès-verbal pour « les lieux sont occupés par » sur la page ``number`` : (b, c) ou « commissaire
+    de justice » sur elle ou sur la page précédente. Un code par contexte trouvé ; vide hors contexte."""
+    contexts: list[str] = []
+    for context_number, suffix in ((number, ""), (number - 1, ":previous_page")):
+        page = by_number.get(context_number)
+        if page is None:
+            continue
+        if page["pv_or_lease"] is True:
+            contexts.append(f"occupancy_formula_with_report{suffix}")
+        if page["bailiff_mention"] is True:
+            contexts.append(f"occupancy_formula_with_bailiff{suffix}")
+    return contexts
+
+
+def occupancy_context_codes(examined: Sequence[Mapping[str, object]], number: int) -> list[str]:
+    """Codes du contexte qui fait de « les lieux sont occupés par » sur la page ``number`` une page de procès-verbal
+    (``annex_reading``) ; vide si la page ne porte pas la formule, hors contexte, ou sans indicateurs."""
+    pages = _text_pages(examined)
+    by_number = {int(str(page["page"])): page for page in pages or []}
+    page = by_number.get(number)
+    if page is None or page["occupancy_formula"] is not True:
+        return []
+    return _report_contexts(by_number, number)
+
+
 def annex_reading(examined: Sequence[Mapping[str, object]]) -> dict[str, object]:
     """Lecture des annexes tirée des pages examinées (tous passages) ; vide si une page de texte n'a pas ses
     indicateurs (lecture commencée avant ce contrôle) : la publication refuse alors par défaut. Une page porte un
     procès-verbal ou un bail par son titre ou son corps (b, c), ou par « les lieux sont occupés par » dans le contexte
     d'un procès-verbal : (c) ou « commissaire de justice » sur elle ou sur la page précédente."""
-    pages = [page for page in examined if int(str(page.get("chars") or 0)) > 0]
-    if any(not all(isinstance(page.get(key), bool) for key in PAGE_INDICATOR_KEYS) for page in pages):
+    pages = _text_pages(examined)
+    if pages is None:
         return {}
     by_number = {int(str(page["page"])): page for page in pages}
-
-    def report_context(number: int) -> bool:
-        page = by_number.get(number)
-        return page is not None and (page["pv_or_lease"] is True or page["bailiff_mention"] is True)
-
     numbers = {key: sorted(int(str(page["page"])) for page in pages if page[key] is True) for key in PAGE_INDICATOR_KEYS}
     pv_or_lease = sorted(
         number
         for number, page in by_number.items()
         if page["pv_or_lease"] is True
-        or (page["occupancy_formula"] is True and (report_context(number) or report_context(number - 1)))
+        or (page["occupancy_formula"] is True and bool(_report_contexts(by_number, number)))
     )
     headings = [
         number

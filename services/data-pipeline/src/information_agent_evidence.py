@@ -921,10 +921,11 @@ def reread_pdf_pages(
     ocr_enabled: bool,
     read_deadline: float,
     text_timeout_seconds: float = PDF_TEXT_READ_SECONDS,
+    raw_lines: bool = False,
 ) -> dict[int, str]:
     """Texte de pages d'un PDF relu dans la pièce (bucket privé), comme à la première lecture (``pages`` : les pages
     examinées de l'analyse, pour la méthode de chacune) : texte natif, ou OCR pour une page lue par OCR, si son délai
-    tient avant ``read_deadline``. Une page qui ne peut pas être relue manque. Lu par le worker et par l'arbitre."""
+    tient avant ``read_deadline`` ; une page non relue manque. Nettoyé (worker, arbitre), ou brut (``raw_lines``)."""
     if not numbers:
         return {}
     methods = {int(str(page["page"])): str(page.get("method") or "") for page in pages if "page" in page}
@@ -947,7 +948,7 @@ def reread_pdf_pages(
                     )
                 elif native.get(number) is None or native[number].get("error") is not None:
                     break
-                texts[number] = str(_page_reading(number, raw, method, 0.0)["text"])
+                texts[number] = raw if raw_lines else str(_page_reading(number, raw, method, 0.0)["text"])
     return texts
 
 
