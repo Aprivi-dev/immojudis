@@ -208,13 +208,14 @@ CLAUSE = (
 )
 
 
-def _cahier(pages: int = 40) -> bytes:
+def _cahier(pages: int = 40, *, page_texts: dict[int, str] | None = None) -> bytes:
     texts = {
         1: "CAHIER DES CONDITIONS DE VENTE. Saisie immobiliere. " + FILLER * 2,
         12: DESIGNATION + FILLER * 2,
         30: "ANNEXES\n" + FILLER * 2,
     }
     texts.update({number: CLAUSE * 3 for number in range(13, 30) if number != 20})
+    texts.update(page_texts or {})
     return _long_pdf(pages, texts=texts)
 
 
@@ -284,9 +285,8 @@ def test_a_retained_page_left_unread_by_the_model_leaves_the_reading_partial(mon
 
 
 def test_an_old_finished_row_without_page_signals_is_read_again_from_the_private_bucket(monkeypatch) -> None:
-    # Ligne remise en file (migration retirée, à revenir sous un nouveau numéro) : lue avant le filtre (pages sans
-    # signaux, lecture par l'IA incomplète). Le worker relit le PDF depuis le bucket privé, calcule les signaux, puis
-    # filtre.
+    # Ligne remise en file (migration 20261212100500) : lue avant le filtre (pages sans signaux, lecture par l'IA
+    # incomplète). Le worker relit le PDF depuis le bucket privé, calcule les signaux, puis filtre.
     monkeypatch.setattr("src.information_agent_evidence_page_filter._today", lambda: AFTER_SAMPLE_END)
     model = _WindowClient()
     queue = _semantic_queue(monkeypatch, [_cahier()], model)
@@ -303,6 +303,40 @@ def test_an_old_finished_row_without_page_signals_is_read_again_from_the_private
     reading = row["metadata"]["reading"]
     assert row["status"] == "completed" and all(isinstance(page["signals"], list) for page in row["pages"])
     assert reading["scope"] == FILTER_SCOPE and reading["complete"] is True
+    assert [page for prompt in model.prompts for page in _prompt_pages(prompt)] == [1, 2, 3, 4, 11, 12, 13]
+
+
+def test_a_requeued_row_read_before_the_weak_formulas_gets_its_page_indicators_recomputed(monkeypatch) -> None:
+    # Ligne remise en file (migration 20261212100500) lue avant la détection corrigée (PR #591) : ses pages n'ont pas
+    # l'indicateur pv_weak_formula, et le « requérant » de la page 3 (le créancier poursuivant) en faisait une page de
+    # procès-verbal, qui excluait les pages 3 et suivantes. Relue depuis le bucket privé, la pièce reçoit les
+    # indicateurs recalculés : la page 3 porte une formule faible sans page de procès-verbal avant elle, la désignation
+    # de la page 12 est lue par l'IA.
+    monkeypatch.setattr("src.information_agent_evidence_page_filter._today", lambda: AFTER_SAMPLE_END)
+    requerant = (
+        "La vente est poursuivie a la requete de la societe BANQUE EXEMPLE, ci-apres le requerant, ayant pour avocat "
+        "Maitre X. " + FILLER * 2
+    )
+    model = _WindowClient()
+    queue = _semantic_queue(monkeypatch, [_cahier(page_texts={3: requerant})], model)
+    queue.run_pass(monkeypatch, settings=SEMANTIC_SETTINGS)
+    row = queue.row()
+    for page in row["pages"]:
+        page.pop("signals")
+        page.pop("pv_weak_formula")
+    row["metadata"]["reading"].update(complete=False, pv_or_lease_pages=[3])
+    row.update(status="queued", attempts=0, completed_at=None, error_code=None, error_message=None)
+    model.prompts.clear()
+
+    queue.run_pass(monkeypatch, settings=FILTER_SETTINGS)
+
+    reading = row["metadata"]["reading"]
+    assert row["status"] == "completed"
+    assert all(isinstance(page["pv_weak_formula"], bool) for page in row["pages"])
+    assert [page["page"] for page in row["pages"] if page["pv_weak_formula"]] == [3]
+    assert reading["pv_or_lease_pages"] == [] and reading["first_annex_page"] == 30
+    assert reading["scope"] == FILTER_SCOPE and reading["complete"] is True
+    assert reading["page_filter"]["excluded"]["pv_or_lease"] == []
     assert [page for prompt in model.prompts for page in _prompt_pages(prompt)] == [1, 2, 3, 4, 11, 12, 13]
 
 
