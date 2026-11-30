@@ -9,8 +9,11 @@ aucune écriture en base.
 Indicateurs (``indicator_lines``, 30/11/2026) : pour les pages 1 à ``INDICATOR_HEAD_PAGES`` et chaque page qui ouvre
 une exclusion (première page d'annexes, pages de procès-verbal ou de bail), le texte brut de la page est relu (PDF
 seulement) et le résumé reçoit les codes des marqueurs qui ont rendu vrai un indicateur (``page_indicator_codes``,
-``occupancy_context_codes``), le rang de leur ligne et si elle est en tête de page : des codes, des entiers et des
-booléens seulement.
+``occupancy_context_codes``, ``weak_formula_context_codes``), le rang de leur ligne et si elle est en tête de page :
+des codes, des entiers et des booléens seulement.
+
+Signaux de champ (``signal_lines``, 30/11/2026) : pour chaque signal (``FIELD_SIGNALS``, ``standard_clause``), les pages
+1 à ``SIGNAL_HEAD_PAGES`` qui le portent (``analysis.pages[].signals``) : des codes et des numéros de page seulement.
 
 Usage : ``python -m src.information_agent_evidence_page_filter_preview <identifiant de la pièce>``.
 """
@@ -32,9 +35,16 @@ from src.information_agent_evidence_annexes import (
     occupancy_context_codes,
     page_indicator_codes,
     page_indicators,
+    weak_formula_context_codes,
 )
 from src.information_agent_evidence_model import text_pages
-from src.information_agent_evidence_page_filter import EXCLUSION_REASONS, filter_model_pages, filtered_model_pages
+from src.information_agent_evidence_page_filter import (
+    EXCLUSION_REASONS,
+    FIELD_SIGNALS,
+    STANDARD_CLAUSE,
+    filter_model_pages,
+    filtered_model_pages,
+)
 from src.information_agent_evidence_progress import EvidenceAnalysis
 from src.information_agent_evidence_rows import download_asset, fetch_asset
 from src.information_agent_semantic import semantic_windows
@@ -47,6 +57,8 @@ PREVIEW_READ_SECONDS = 15 * 60
 PREVIEW_REREAD_SECONDS = 3 * 60
 # Pages de tête dont les indicateurs sont toujours écrits.
 INDICATOR_HEAD_PAGES = 10
+# Pages de tête dont les signaux de champ sont écrits.
+SIGNAL_HEAD_PAGES = 20
 # Ce que le résumé peut contenir : des codes (minuscules, chiffres, soulignés) et des listes de nombres.
 _CODE_RE = re.compile(r"^[a-z0-9_]+$")
 # Code d'un marqueur : un code, éventuellement précisé après « : » (``lease_body:bailleur``).
@@ -155,10 +167,24 @@ def indicator_lines(analysis: EvidenceAnalysis, raw_pages: Mapping[int, str] | N
         # Contexte de « les lieux sont occupés par » (page précédente comprise) : à la ligne de la formule.
         formula = next((hit for hit in hits if hit["code"] == "occupancy_formula"), {"line": None, "head": False})
         hits += [{**formula, "code": code} for code in occupancy_context_codes(analysis.pages, number)]
+        # Contexte d'une formule faible (page précédente retenue) : à la ligne de sa première formule faible.
+        weak = next((hit for hit in hits if str(hit["code"]).startswith("weak:")), {"line": None, "head": False})
+        hits += [{**weak, "code": code} for code in weak_formula_context_codes(analysis.pages, number)]
         markers = "; ".join(_hit(hit) for hit in hits) or "none"
         lines.append(
             f"- page_{number}: roles={roles} consistent={'true' if consistent else 'false'} markers={markers}"
         )
+    return lines
+
+
+def signal_lines(analysis: EvidenceAnalysis) -> list[str]:
+    """Le résumé des signaux de champ (testé) : pour chaque signal, les pages 1 à ``SIGNAL_HEAD_PAGES`` qui le portent ;
+    des codes et des numéros de page seulement."""
+    head = [page for page in analysis.pages if page.get("page") in range(1, SIGNAL_HEAD_PAGES + 1)]
+    lines = ["## page_filter_signals", f"- signal_head_pages: {SIGNAL_HEAD_PAGES}"]
+    for name in (*FIELD_SIGNALS, STANDARD_CLAUSE):
+        pages = sorted(page["page"] for page in head if name in (page.get("signals") or []))
+        lines.append(f"- signal_{name}: {_pages(pages)}")
     return lines
 
 
@@ -185,7 +211,7 @@ def run_preview(asset_id: str, *, client: httpx.Client, base_url: str, key: str,
             read_deadline=time.monotonic() + PREVIEW_REREAD_SECONDS,
             raw_lines=True,
         )
-    return [*preview_lines(filtered), *indicator_lines(filtered, raw_pages)]
+    return [*preview_lines(filtered), *signal_lines(filtered), *indicator_lines(filtered, raw_pages)]
 
 
 def main(argv: list[str]) -> int:

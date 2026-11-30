@@ -13,7 +13,10 @@ exigés pour la page source d'un fait :
   b. titre d'un procès-verbal ou d'un bail sur la page, reconnu par sa forme (début de ligne avec une majuscule, ou
      ligne en capitales), après correction des défauts d'OCR (lettres espacées, 0 pour O) ; le texte courant qui cite
      « le procès-verbal de description annexé » n'en est pas un ;
-  c. vocabulaire du corps d'un procès-verbal (« nous sommes transportés », « requérant », « où étant »…), ou du corps
+  c. vocabulaire du corps d'un procès-verbal : une formule de constat (« nous sommes transportés », « je me suis
+     rendu », « où étant », « déclarant occuper ») ; « requérant » et « assisté de » ne comptent que sur une page qui
+     suit une page de procès-verbal ou de bail (30/11/2026 : seuls, ils désignent couramment le créancier poursuivant au
+     début du cahier ; avec une formule de constat sur la même page, celle-ci suffit). Ou vocabulaire du corps
      d'un bail (« entre les soussignés », « le bailleur », « le preneur », ou deux formules avec « loyer mensuel » et
      « dépôt de garantie ») ; en tête de page, un titre de procès-verbal ou de bail après l'étiquette d'une annexe
      (« Annexe au cahier des charges – Bail d'habitation », « Pièce n° 3 … : procès-verbal de description »), quelle
@@ -45,6 +48,7 @@ PAGE_INDICATOR_KEYS = (
     "named_occupant",
     "occupancy_formula",
     "bailiff_mention",
+    "pv_weak_formula",
 )
 # Pages où un sommaire peut neutraliser un titre d'annexes (avant la page 4) : plus loin, un titre compte toujours.
 TABLE_OF_CONTENTS_PAGES = 3
@@ -77,11 +81,15 @@ _PV_OR_LEASE_TITLE_RE = re.compile(
     r"|professionnel|rural)\b"
     r"|\battestation (?:de |d )?(?:bail|loyer|location|occupation|hebergement)\b"
 )
-# Vocabulaire du corps d'un procès-verbal, sur le texte normalisé de toute la page.
+# Vocabulaire du corps d'un procès-verbal, sur le texte normalisé de toute la page : formules de constat, suffisantes
+# seules.
 _PV_BODY_RE = re.compile(
     r"\b(?:nous nous sommes|nous sommes|je me suis) transporte(?:e|s|es)?\b|\bje me suis rendue?\b|\bou etant\b"
-    r"|\brequerante?s?\b|\bassiste(?:e)? de\b|\bdeclarant occuper\b"
+    r"|\bdeclarant occuper\b"
 )
+# Formules faibles : jamais suffisantes seules (le « requérant » d'un cahier est le créancier poursuivant) ; une page
+# de procès-verbal si la page précédente en est une (``annex_reading``).
+_PV_WEAK_RE = re.compile(r"\brequerante?s?\b|\bassiste(?:e)? de\b")
 # Corps d'un bail (contre-revue de sécurité du 30/11/2026) : une page qui porte l'une des trois premières formules, ou
 # au moins deux d'entre toutes, est une page de bail ; la clause d'occupation du cahier (« loué suivant bail ») n'en
 # porte aucune.
@@ -204,6 +212,7 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
         "named_occupant": _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None,
         "occupancy_formula": _OCCUPANCY_FORMULA_RE.search(words) is not None,
         "bailiff_mention": _BAILIFF_RE.search(words) is not None,
+        "pv_weak_formula": _PV_WEAK_RE.search(words) is not None,
     }
 
 
@@ -216,10 +225,10 @@ _PV_BODY_CODES = (
     ("je me suis transporte", "transporte"),
     ("je me suis rendu", "rendu"),
     ("ou etant", "ou_etant"),
-    ("requerant", "requerant"),
-    ("assiste", "assiste_de"),
     ("declarant occuper", "declarant_occuper"),
 )
+# Formule faible (``_PV_WEAK_RE``) : code d'information (``weak:…``), qui ne rend vrai aucun indicateur seul.
+_PV_WEAK_CODES = (("requerant", "requerant"), ("assiste", "assiste_de"))
 # Début d'un titre de procès-verbal dans ``_PV_OR_LEASE_TITLE_RE`` ; les autres titres sont ceux d'un bail.
 _PV_TITLE_START_RE = re.compile(r"^(?:proces verbal|pv|constat|etat descriptif)\b")
 
@@ -231,8 +240,8 @@ def _title_code(line: str) -> str:
     return "lease_title" if match is not None and _PV_TITLE_START_RE.match(match.group()) is None else "pv_title"
 
 
-def _pv_body_code(passage: str) -> str:
-    return next((code for start, code in _PV_BODY_CODES if passage.startswith(start)), "other")
+def _formula_code(passage: str, codes: Sequence[tuple[str, str]]) -> str:
+    return next((code for start, code in codes if passage.startswith(start)), "other")
 
 
 def _first_line(text: str, found: Callable[[str], object]) -> int | None:
@@ -260,8 +269,10 @@ def page_indicator_codes(raw_text: object) -> list[dict[str, object]]:
     """Ce qui rend vrai chaque indicateur de ``page_indicators``, pour l'aperçu du filtre : un code par marqueur, le
     rang de sa ligne (dès 1, parmi les lignes non vides de la page ; nul si introuvable) et si elle est en tête de page
     (lignes 1 à ``HEAD_LINES``). Jamais de texte ni de nom. Ne décide rien : ``page_indicators`` reste la seule
-    détection, et chacun de ses indicateurs vrais a ici au moins un code (testé). Les codes du contexte de « les lieux
-    sont occupés par », qui dépendent de la page précédente, viennent de ``occupancy_context_codes``."""
+    détection, et chacun de ses indicateurs vrais a ici au moins un code (testé). Une formule faible (« requérant »,
+    « assisté de ») a un code d'information ``weak:…``. Les codes du contexte de « les lieux sont occupés par » et d'une
+    formule faible, qui dépendent de la page précédente, viennent de ``occupancy_context_codes`` et
+    ``weak_formula_context_codes``."""
     text = raw_text if isinstance(raw_text, str) else ""
     lines = text.splitlines()
     ranks: dict[int, int] = {}
@@ -280,18 +291,23 @@ def page_indicator_codes(raw_text: object) -> list[dict[str, object]]:
         hits += [(code, rank or None) for rank, found in titles if found == code][:1]
     if _labelled_title(lines):
         hits.append(("title_after_colon", 1))
-    for code in sorted({_pv_body_code(match.group()) for match in _PV_BODY_RE.finditer(words)}):
-        hits.append(
-            (
-                f"pv_body_formula:{code}",
-                _first_line(
-                    text,
-                    lambda prefix, code=code: any(
-                        _pv_body_code(match.group()) == code for match in _PV_BODY_RE.finditer(normalized_line(prefix))
+    for family, pattern, codes in (
+        ("pv_body_formula", _PV_BODY_RE, _PV_BODY_CODES),
+        ("weak", _PV_WEAK_RE, _PV_WEAK_CODES),
+    ):
+        for code in sorted({_formula_code(match.group(), codes) for match in pattern.finditer(words)}):
+            hits.append(
+                (
+                    f"{family}:{code}",
+                    _first_line(
+                        text,
+                        lambda prefix, code=code, pattern=pattern, codes=codes: any(
+                            _formula_code(match.group(), codes) == code
+                            for match in pattern.finditer(normalized_line(prefix))
+                        ),
                     ),
-                ),
+                )
             )
-        )
     if _lease_body(words):
         for marker in (*_LEASE_BODY_STRONG, *_LEASE_BODY_WEAK):
             pattern = re.compile(rf"\b{marker}\b")
@@ -352,22 +368,44 @@ def occupancy_context_codes(examined: Sequence[Mapping[str, object]], number: in
     return _report_contexts(by_number, number)
 
 
+def _pv_or_lease_numbers(by_number: Mapping[int, Mapping[str, object]]) -> list[int]:
+    """Pages d'un procès-verbal ou d'un bail, dans l'ordre : titre ou corps (b, c) ; « les lieux sont occupés par » dans
+    le contexte d'un procès-verbal ; formule faible (« requérant », « assisté de ») après une page ainsi retenue."""
+    found: list[int] = []
+    for number in sorted(by_number):
+        page = by_number[number]
+        if (
+            page["pv_or_lease"] is True
+            or (page["occupancy_formula"] is True and bool(_report_contexts(by_number, number)))
+            or (page["pv_weak_formula"] is True and found[-1:] == [number - 1])
+        ):
+            found.append(number)
+    return found
+
+
+def weak_formula_context_codes(examined: Sequence[Mapping[str, object]], number: int) -> list[str]:
+    """Code du contexte qui fait d'une formule faible sur la page ``number`` une page de procès-verbal (page précédente
+    retenue, ``annex_reading``) ; vide si la page ne porte pas de formule faible, hors contexte, ou sans indicateurs."""
+    pages = _text_pages(examined)
+    by_number = {int(str(page["page"])): page for page in pages or []}
+    page = by_number.get(number)
+    if page is None or page["pv_weak_formula"] is not True or number - 1 not in _pv_or_lease_numbers(by_number):
+        return []
+    return ["weak_formula_with_report:previous_page"]
+
+
 def annex_reading(examined: Sequence[Mapping[str, object]]) -> dict[str, object]:
     """Lecture des annexes tirée des pages examinées (tous passages) ; vide si une page de texte n'a pas ses
     indicateurs (lecture commencée avant ce contrôle) : la publication refuse alors par défaut. Une page porte un
-    procès-verbal ou un bail par son titre ou son corps (b, c), ou par « les lieux sont occupés par » dans le contexte
-    d'un procès-verbal : (c) ou « commissaire de justice » sur elle ou sur la page précédente."""
+    procès-verbal ou un bail par son titre ou son corps (b, c), par « les lieux sont occupés par » dans le contexte
+    d'un procès-verbal (c ou « commissaire de justice » sur elle ou sur la page précédente), ou par une formule faible
+    (« requérant », « assisté de ») quand la page précédente en porte un."""
     pages = _text_pages(examined)
     if pages is None:
         return {}
     by_number = {int(str(page["page"])): page for page in pages}
     numbers = {key: sorted(int(str(page["page"])) for page in pages if page[key] is True) for key in PAGE_INDICATOR_KEYS}
-    pv_or_lease = sorted(
-        number
-        for number, page in by_number.items()
-        if page["pv_or_lease"] is True
-        or (page["occupancy_formula"] is True and bool(_report_contexts(by_number, number)))
-    )
+    pv_or_lease = _pv_or_lease_numbers(by_number)
     headings = [
         number
         for number in numbers["annex_heading"]
