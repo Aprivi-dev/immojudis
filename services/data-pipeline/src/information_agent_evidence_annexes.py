@@ -76,7 +76,7 @@ def _ocr_fixed(line: str) -> str:
     return re.sub(r"\b([Pp])\s*\.\s*([Vv])\b\.?", r"\1\2", text)
 
 
-def _normalized_line(line: str) -> str:
+def normalized_line(line: str) -> str:
     """Ligne en mots minuscules sans accents, défauts d'OCR corrigés."""
     words = " ".join(re.findall(r"[a-z0-9]+", strip_accents(_ocr_fixed(line)).lower()))
     return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", words)
@@ -125,7 +125,7 @@ def page_indicators(raw_text: object) -> dict[str, bool]:
     return {
         "annex_heading": _ANNEX_HEADING_RE.search("\n".join(_ocr_fixed(line) for line in lines)) is not None,
         "pv_or_lease": any(_is_title_line(line) for line in _candidate_lines(lines))
-        or _PV_BODY_RE.search(_normalized_line(text)) is not None,
+        or _PV_BODY_RE.search(normalized_line(text)) is not None,
         "named_occupant": _NAMED_OCCUPANT_RE.search(clean_text(text) or "") is not None,
     }
 

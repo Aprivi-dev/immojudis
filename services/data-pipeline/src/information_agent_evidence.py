@@ -36,6 +36,7 @@ from src.information_agent_evidence_model import (
     select_model_pages,
     text_pages,
 )
+from src.information_agent_evidence_page_filter import filter_model_pages, is_selection, page_signals
 from src.information_agent_evidence_progress import (
     EvidenceAnalysis,
     ReadingProgress,
@@ -442,8 +443,8 @@ def _is_last_pass(passes: int, *, final_attempt: bool) -> bool:
 def _page_reading(
     page_number: int, text: str, method: str, confidence: float, *, clipped: bool = False
 ) -> dict[str, object]:
-    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée, et ses
-    indicateurs d'annexe, lus sur le texte brut (``page_indicators``)."""
+    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée, ses indicateurs
+    d'annexe, lus sur le texte brut (``page_indicators``), et ses signaux pour le filtre des pages (``page_signals``)."""
     cleaned = clean_text(text) or ""
     kept = cleaned[:MAX_PAGE_TEXT_CHARS]
     page: dict[str, object] = {
@@ -453,6 +454,7 @@ def _page_reading(
         "method": method,
         "confidence": confidence if kept else 0.0,
         **page_indicators(text),
+        "signals": page_signals(kept),
     }
     if clipped or len(kept) < len(cleaned):
         page["text_truncated"] = True
@@ -542,6 +544,7 @@ def _analyze_text(content: bytes, *, filename: str, detected_mime_type: str, ema
         "method": "plain_text",
         "confidence": 0.98,
         **page_indicators(decoded[:MAX_EXTRACTED_TEXT_CHARS]),
+        "signals": page_signals(cleaned),
     }
     if len(decoded) > MAX_EXTRACTED_TEXT_CHARS:
         page["text_truncated"] = True
@@ -1187,6 +1190,10 @@ def _process_job(
                     not_before=requeue_not_before,
                 )
                 return
+            # Filtre des pages (``INFORMATION_AGENT_PAGE_FILTER``) : l'IA ne lira que les pages retenues. Le corps du
+            # message n'est pas filtré ; une lecture par l'IA déjà commencée garde ses pages (``stored_analysis``).
+            if not email_body and is_true_value(settings.get("information_agent_page_filter_enabled")):
+                analysis = filter_model_pages(analysis, sample_seed=asset_id)
         # Consigne adressée à un modèle dans le texte lu, tous passages confondus : aucun fait (ni règle ni IA),
         # aucun texte de la pièce envoyé au modèle, relecture.
         prompt_injection = analysis.reading is not None and analysis.reading["prompt_injection_seen"] is True
@@ -1233,6 +1240,7 @@ def _process_job(
                 max_windows=MAX_SEMANTIC_WINDOWS - windows_before,
                 deadline=read_deadline + MODEL_READING_PASS_SECONDS,
                 clock=_monotonic,
+                selection=is_selection(analysis),
             )
         if semantic_analysis.error_code == "PROMPT_INJECTION_SUSPECTED" and not prompt_injection:
             # Consigne repérée à ce passage seulement (texte relu, partie de page) : comme à la lecture, plus aucun

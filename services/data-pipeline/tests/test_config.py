@@ -143,6 +143,13 @@ def test_evidence_ocr_is_on_and_semantic_pass_off_unless_configured(monkeypatch)
     assert settings["information_agent_evidence_semantic_enabled"] is True
 
 
+def test_the_page_filter_before_the_model_reading_is_on_unless_switched_off(monkeypatch) -> None:
+    monkeypatch.delenv("INFORMATION_AGENT_PAGE_FILTER", raising=False)
+    assert load_settings()["information_agent_page_filter_enabled"] is True
+    monkeypatch.setenv("INFORMATION_AGENT_PAGE_FILTER", "false")
+    assert load_settings()["information_agent_page_filter_enabled"] is False
+
+
 def test_env_flag_keeps_the_default_only_when_the_variable_is_absent(monkeypatch) -> None:
     monkeypatch.delenv("IMMOJUDIS_TEST_FLAG", raising=False)
     assert config.env_flag("IMMOJUDIS_TEST_FLAG", True) is True

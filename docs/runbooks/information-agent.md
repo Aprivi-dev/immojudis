@@ -539,13 +539,15 @@ passage (son appel ne part que s’il tient).
   arrête le passage ; la lecture reprend à cette page au passage suivant, ou se termine partielle.
 - **Erreur du fournisseur ou sortie invalide sur une fenêtre** : la lecture s’arrête là, partielle (relecture
   humaine ; les faits des fenêtres lues sont gardés).
-- **`reading.complete` n’est vrai que si l’IA a lu chaque page attendue** (`analysis.pages` dont `chars` > 0, texte
-  conservé ou non), en plus de la lecture des pages par les règles ; IA fermée, non appelée (consigne, prestataire
-  différent) ou partie en échec : `complete` faux, donc aucun fait du message n’est publié automatiquement (motif
-  `attachment_unreadable`). `model_pages` liste toutes les pages lues par l’IA. Une lecture partielle est dite dans le
-  résumé (« Lecture par l’IA partielle : … », ou « Lecture par l’IA non faite : … » quand l’IA n’a lu aucune page).
-  Exemples : un cahier de 169 vraies pages (environ 3 000 caractères chacune, 43 fenêtres) est lu en six passages,
-  puis déclaré complet ; un document de 320 pages reste partiel (les pages au-delà de la 300ᵉ ne sont pas lues).
+- **`reading.complete` n’est vrai que si l’IA a lu chaque page attendue** : les pages retenues par le filtre des
+  pages et son échantillon de contrôle (lecture filtrée, ci-dessous) ; filtre éteint, toutes les pages de texte
+  (`analysis.pages` dont `chars` > 0, texte conservé ou non). En plus de la lecture des pages par les règles ; IA
+  fermée, non appelée (consigne, prestataire différent) ou partie en échec : `complete` faux, donc aucun fait du
+  message n’est publié automatiquement (motif `attachment_unreadable`). `model_pages` liste toutes les pages lues par
+  l’IA. Une lecture partielle est dite dans le résumé (« Lecture par l’IA partielle : … », ou « Lecture par l’IA non
+  faite : … » quand l’IA n’a lu aucune page). Exemples, filtre éteint : un cahier de 169 vraies pages (environ 3 000
+  caractères chacune, 43 fenêtres) est lu en 11 passages, puis déclaré complet ; un document de 320 pages reste
+  partiel (les pages au-delà de la 300ᵉ ne sont pas lues).
 - **Corps du message** (`email_body`, décision du 29/11/2026) : il garde la règle d’avant ; lu par les règles, il est
   complet sans la lecture par l’IA. Une consigne adressée à un modèle repérée le rend toujours incomplet.
 - **Consigne repérée à un passage suivant** (dans une partie de page ou un texte relu) : `prompt_injection_seen`
@@ -578,6 +580,48 @@ passage (son appel ne part que s’il tient).
   (`other_value_in_reply`).
 - La borne des 30 faits gardés d’une pièce garde d’abord deux valeurs de chaque champ : une valeur contraire ne
   disparaît jamais derrière la borne (le champ reste alors écarté des candidats).
+
+### Filtre des pages avant la lecture par l’IA (30/11/2026)
+
+Un long cahier des conditions de vente est surtout fait de clauses types et d’annexes : l’IA (Claude Haiku) ne lit plus
+que les pages **retenues** par un filtre sans IA (module `information_agent_evidence_page_filter.py`, interrupteur
+`INFORMATION_AGENT_PAGE_FILTER`, **allumé par défaut** ; `false` rend la lecture de toutes les pages de texte). Les
+règles par motifs lisent toujours toutes les pages, et le corps du message n’est jamais filtré.
+
+- **Signaux de chaque page**, calculés à la lecture sur son texte nettoyé et gardés avec la page
+  (`analysis.pages[].signals`, des noms seulement, jamais de texte) : mise à prix (`price`), surface, terrain
+  (`land`), pièces (`rooms`), occupation, désignation, lus **hors des phrases de clauses types** (« si l’immeuble est
+  loué… », caution bancaire, surenchère…) ; `standard_clause` pour une page de clauses types. Défauts d’OCR corrigés
+  comme pour les annexes (lettres espacées, 0 lu pour O).
+- **Pages retenues**, dans cet ordre : (A) exclues d’abord, jamais publiables : à partir du premier titre d’annexes,
+  à partir de la première page de procès-verbal ou de bail, pages d’un occupant nommé, pages sans texte ; (B) parmi
+  les autres, les pages qui portent un signal de champ et les pages 1 à 3, chacune avec ses voisines (une avant, une
+  après, sauf une page exclue en A) ; (C) les autres sont écartées (clauses types, ou rien de cherché). Sans aucune
+  page retenue, les 12 premières pages lisibles avant l’annexe. **Échantillon de contrôle** jusqu’au 31/12/2026
+  inclus : 3 pages écartées en C, tirées avec une graine de l’identifiant de la pièce (reproductible), lues par l’IA
+  pour mesurer ce que le filtre aurait manqué.
+- **Ce que reçoit l’IA** : les seules pages retenues et l’échantillon, dans l’ordre, avec leur numéro réel
+  (`<page number="N">`), dans les mêmes fenêtres (12 pages, 12 000 caractères), texte expurgé, détecteur de consignes
+  sur chaque fenêtre, reprise par page et partie. Le prompt de chaque fenêtre le dit : « Les pages fournies sont une
+  sélection ; ne déduis rien des pages absentes. »
+- **Ce qui est consigné** (`metadata.reading`, sans texte) : `scope` = `filtered_v1` et `page_filter` (`retained`,
+  `sample`, `annex_bound`, `excluded` par motif : `annex`, `pv_or_lease`, `named_occupant`, `no_text`,
+  `standard_clause`, `no_signal`, et `fallback`). Le résumé dit que seules les pages retenues ont été lues par l’IA
+  (« Lecture par l’IA ciblée : seules N page(s) retenue(s) sur M page(s) de texte sont envoyées à l’IA… »). La base,
+  le moteur TypeScript et l’arbitre ne changent pas : ils exigent toujours `complete` vrai et la page source dans
+  `model_pages`.
+- **Lignes anciennes** : une page lue avant le filtre (sans `signals`) est retenue ; une lecture sans indicateurs
+  d’annexe n’est pas filtrée ; une lecture par l’IA déjà commencée garde ses pages attendues. La migration
+  `20261212100300_requeue_evidence_for_page_filter.sql` remet en file les pièces terminées dont la lecture par l’IA
+  n’est pas complète (ni procès-verbal, ni bail, ni pièce rejetée ou d’un dossier opposé, fichier toujours dans le
+  bucket) : le worker relit le PDF depuis le bucket privé et calcule les signaux. À appliquer **après** la mise en
+  ligne du worker.
+- **Banc** (`scripts/information_agent_page_filter_bench.py`, CI, sans appel payant : cahiers synthétiques, sorties du
+  modèle simulées) : rapport dans `tests/fixtures/information_agent_page_filter/report.json`. Seuils : rappel du
+  filtre de 100 % sur les pages de vérité hors exclusions A, aucune fausse valeur publiable, au moins 70 % d’appels
+  en moins sur l’ensemble des cahiers de 30, 80 et 169 pages (46 appels avant, 6 après au 30/11/2026). Un sommaire qui
+  porte « ANNEXES » en début de ligne place la borne d’annexe sur le sommaire (règle des annexes, inchangée) : rien
+  n’est publiable après, et l’IA ne lit plus ces pages.
 
 ### Faits d’une pièce jointe (29/11/2026)
 

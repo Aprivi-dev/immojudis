@@ -462,6 +462,9 @@ def load_settings() -> dict[str, str | float | None]:
         "information_agent_evidence_ocr_enabled": env_flag("INFORMATION_AGENT_EVIDENCE_OCR_ENABLED", True),
         # Passe sémantique (modèle de texte) sur ces pièces : éteinte par défaut.
         "information_agent_evidence_semantic_enabled": env_flag("INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED", False),
+        # Filtre des pages avant la lecture par l'IA (information_agent_evidence_page_filter) : allumé par défaut ;
+        # éteint, l'IA lit de nouveau toutes les pages de texte.
+        "information_agent_page_filter_enabled": env_flag("INFORMATION_AGENT_PAGE_FILTER", True),
         # Passe d'écriture de la lecture des pièces par l'API Anthropic (src/document_vision_pass.py, lot V3b-1) :
         # « off » (défaut), « dry_run » ou « write », et les champs ouverts à l'écriture (aucun par défaut). La
         # passe refuse une valeur hors liste ; le banc de comparaison ne lit pas ces réglages.

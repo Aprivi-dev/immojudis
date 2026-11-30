@@ -1,0 +1,107 @@
+begin;
+
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
+
+-- Relecture des pièces de l'agent d'information dont la lecture par l'IA n'est pas complète (30/11/2026, filtre des
+-- pages avant la lecture par l'IA).
+--
+-- Le worker (services/data-pipeline/src/information_agent_evidence.py) filtre maintenant les pages d'une pièce avant
+-- sa lecture par l'IA (information_agent_evidence_page_filter.py, interrupteur INFORMATION_AGENT_PAGE_FILTER) : un
+-- long cahier des conditions de vente (169 pages) que l'IA n'avait pas fini de lire tient dans ses passages. Ces
+-- lignes repartent en file comme une pièce reçue (essais à zéro, erreur et fin effacées) : le worker relit le PDF
+-- depuis le bucket privé, calcule les signaux de chaque page, puis l'IA lit les pages retenues.
+--
+-- Lignes remises en file, à TOUTES ces conditions :
+--   * extraction terminée (status 'completed') ;
+--   * lecture par l'IA non complète (metadata.reading.complete différent de true, absent compris) ;
+--   * pièce non rejetée (information_agent_evidence_assets.review_status <> 'rejected') et non opposée : ni opposition
+--     au dossier (metadata.last_inbound_contact_opposed), ni contact opposé, ni message du dossier traité par un
+--     administrateur comme une opposition ou un mauvais destinataire (mêmes conditions que
+--     app_private.get_sale_lawyer_pieces, 20261212100000) ;
+--   * type de pièce différent de pv_huissier et de bail (type nul compris) ;
+--   * fichier toujours présent dans son bucket (storage.objects).
+-- Les faits déjà proposés, acceptés ou publiés ne bougent pas : seule la ligne d'extraction est touchée, et le worker
+-- n'ajoute un fait déjà proposé qu'une fois (on_conflict, ignore-duplicates).
+--
+-- ORDRE DE DÉPLOIEMENT : après la mise en ligne du worker qui filtre les pages (sinon la relecture referait la même
+-- lecture partielle). Rejouable : une ligne remise en file n'est plus 'completed', un second passage ne remet rien
+-- en file.
+-- RETOUR ARRIÈRE : sans objet (une pièce relue reste lue ; la fonction ne sert qu'à cette relance et à son test).
+
+-- Garde de départ : la fonction est absente (première application) ou porte le corps de cette migration (rejeu).
+do $guard$
+declare
+  found_md5 text;
+begin
+  select md5(procedure_row.prosrc) into found_md5
+    from pg_catalog.pg_proc procedure_row
+   where procedure_row.oid =
+     to_regprocedure('app_private.requeue_evidence_extractions_for_page_filter()');
+  if found_md5 is not null and found_md5 is distinct from '5752c1c1602851e6f2ac0c66ebdf9422' then
+    raise exception using
+      errcode = '55000',
+      message = format(
+        'Unexpected body for app_private.requeue_evidence_extractions_for_page_filter() (md5 %s).',
+        found_md5
+      );
+  end if;
+end;
+$guard$;
+
+-- Remet en file les extractions terminées dont la lecture par l'IA n'est pas complète (conditions ci-dessus) ; rend
+-- le nombre de lignes remises.
+create or replace function app_private.requeue_evidence_extractions_for_page_filter()
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  v_requeued integer;
+begin
+  update public.information_agent_evidence_extractions extraction
+     set status = 'queued',
+         attempts = 0,
+         available_at = statement_timestamp(),
+         locked_at = null,
+         completed_at = null,
+         error_code = null,
+         error_message = null,
+         updated_at = statement_timestamp()
+    from public.information_agent_evidence_assets asset
+    join public.information_agent_cases case_row on case_row.id = asset.case_id
+   where asset.id = extraction.asset_id
+     and extraction.status = 'completed'
+     and coalesce(extraction.metadata #> '{reading,complete}', 'false'::jsonb) <> 'true'::jsonb
+     and coalesce(extraction.document_kind, '') not in ('pv_huissier', 'bail')
+     and asset.review_status <> 'rejected'
+     and coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'
+     and not exists (
+       select 1 from public.information_agent_contacts contact
+        where contact.normalized_email = case_row.normalized_recipient_email
+          and contact.opposition_status = 'opposed'
+     )
+     and not exists (
+       select 1 from public.information_agent_messages other
+        where other.case_id = case_row.id
+          and coalesce(other.metadata ->> 'admin_handled_action', '') in ('record_opposition', 'wrong_recipient')
+     )
+     and exists (
+       select 1 from storage.objects stored_object
+        where stored_object.bucket_id = asset.storage_bucket
+          and stored_object.name = asset.storage_path
+     );
+  get diagnostics v_requeued = row_count;
+  return v_requeued;
+end;
+$function$;
+
+revoke all on function app_private.requeue_evidence_extractions_for_page_filter()
+  from public, anon, authenticated, service_role;
+
+select app_private.requeue_evidence_extractions_for_page_filter();
+
+notify pgrst, 'reload schema';
+
+commit;

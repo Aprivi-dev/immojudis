@@ -1,8 +1,9 @@
 """Lecture d'une pièce par l'IA, en fenêtres et en plusieurs passages du worker (décision du propriétaire du
 29/11/2026 : les pièces jointes sont lues EN ENTIER par l'IA, « 300 vraies pages »).
 
-Sorti de ``information_agent_evidence`` (limite de taille des sources) : les pages que l'IA doit lire (toutes les pages
-dont le texte n'est pas vide, d'après ``analysis.pages``), celles que l'IA lit à ce passage (texte en mémoire, ou relu
+Sorti de ``information_agent_evidence`` (limite de taille des sources) : les pages que l'IA doit lire (pages retenues
+par le filtre des pages, ``information_agent_evidence_page_filter`` ; sans filtre, toutes les pages dont le texte n'est
+pas vide, d'après ``analysis.pages``), celles que l'IA lit à ce passage (texte en mémoire, ou relu
 dans la pièce quand le texte conservé, borné à 240 000 caractères, ne le contient pas) et ce que la lecture déclare
 (``metadata.reading`` : ``model_pages``, ``complete``, résumé).
 """
@@ -15,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts
+from src.information_agent_evidence_page_filter import filtered_model_pages, is_selection
 from src.information_agent_evidence_progress import EvidenceAnalysis, ModelReading
 from src.information_agent_semantic import (
     MAX_SEMANTIC_INPUT_CHARS,
@@ -53,10 +55,14 @@ def stored_page_text(extracted_text: object, page: int) -> str | None:
 
 
 def expected_model_pages(analysis: EvidenceAnalysis) -> list[int]:
-    """Pages que l'IA doit lire pour que la pièce soit lue en entier : toutes les pages examinées dont le texte n'est pas
-    vide (``chars`` > 0), qu'il soit conservé ou non."""
+    """Pages que l'IA doit lire pour que la lecture soit complète : les pages retenues par le filtre et son échantillon
+    (lecture filtrée) ; sinon toutes les pages examinées dont le texte n'est pas vide (``chars`` > 0), conservé ou
+    non."""
     if analysis.status != "completed":
         return []
+    filtered = filtered_model_pages(analysis.reading)
+    if filtered is not None:
+        return filtered
     return sorted(
         {
             int(page["page"])
@@ -127,25 +133,42 @@ def declare_model_reading(
     expected = expected_model_pages(analysis)
     seen = set(model_reading.pages)
     missing = [page for page in expected if page not in seen]
-    if not missing:
-        return replace(analysis, reading=reading)
-    reading["complete"] = False
-    if seen:
+    selection = is_selection(analysis)
+    # Lecture filtrée : le résumé dit que l'IA n'a lu que les pages retenues, complète ou non.
+    suffix = _selection_note(analysis, expected) if selection else ""
+    if missing:
+        reading["complete"] = False
+    if missing and seen:
         bound = (
             f" ({MAX_SEMANTIC_WINDOWS} fenêtres de {_number(MAX_SEMANTIC_INPUT_CHARS)} caractères au plus)"
             if model_reading.truncated
             else ""
         )
-        suffix = (
+        suffix += (
             f" Lecture par l’IA partielle : {len(seen & set(expected))} page(s) lue(s) par l’IA sur {len(expected)}"
-            f"{bound}, à partir de la page {missing[0]} la suite n’a été lue que par les règles."
+            f"{' retenue(s)' if selection else ''}{bound}, à partir de la page {missing[0]} la suite n’a été lue que "
+            "par les règles."
         )
-    else:
-        suffix = (
-            f" Lecture par l’IA non faite : aucune des {len(expected)} page(s) de texte n’a été lue par l’IA ; "
-            "la pièce n’a été lue que par les règles."
+    elif missing:
+        suffix += (
+            f" Lecture par l’IA non faite : aucune des {len(expected)} page(s) "
+            f"{'retenue(s)' if selection else 'de texte'} n’a été lue par l’IA ; la pièce n’a été lue que par les "
+            "règles."
         )
+    if not suffix:
+        return replace(analysis, reading=reading)
     return replace(analysis, reading=reading, summary=((analysis.summary or "") + suffix)[:4_000])
+
+
+def _selection_note(analysis: EvidenceAnalysis, expected: list[int]) -> str:
+    """Ce que l'IA a reçu d'une lecture filtrée : les pages retenues (échantillon de contrôle compris)."""
+    text_pages = sum(1 for page in analysis.pages if int(str(page.get("chars") or 0)) > 0)
+    sample = len(((analysis.reading or {}).get("page_filter") or {}).get("sample") or [])
+    return (
+        f" Lecture par l’IA ciblée : seules {len(expected)} page(s) retenue(s) sur {text_pages} page(s) de texte sont "
+        f"envoyées à l’IA{f' (dont {sample} de contrôle)' if sample else ''} ; les autres (clauses types, annexes, "
+        "pages sans information cherchée) ne sont lues que par les règles."
+    )
 
 
 def _number(value: int) -> str:
