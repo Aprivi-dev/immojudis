@@ -27,6 +27,7 @@ from src.config import is_true_value
 from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
 from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
+from src.information_agent_occupancy_reading import occupancy_is_coherent, occupancy_is_grounded
 from src.information_agent_review_signals import (
     REVIEW_REASON_LABELS,
     ROOMS_FOLLOW_RE,
@@ -912,18 +913,12 @@ def _value_is_grounded(
         return _date_is_grounded(expected, evidence_excerpt)
     if fact_key == "energy_diagnostics":
         return _energy_grade_is_grounded(str(value), evidence_excerpt)
+    if fact_key == "occupancy_status":
+        return occupancy_is_grounded(str(value), evidence_excerpt)
     normalized = _normalized(str(value))
     if not normalized:
         return False
     aliases: dict[str, dict[str, tuple[str, ...]]] = {
-        "occupancy_status": {
-            "vacant": ("vacant", "libre", "inoccupe", "inoccupé"),
-            "occupied": ("occupied", "occupe", "occupé"),
-            "rented": ("rented", "loue", "loué", "location", "locataire"),
-            "owner_occupied": ("owner_occupied", "proprietaire", "propriétaire"),
-            "squatted": ("squatted", "squat", "sans droit ni titre"),
-            "unknown": ("unknown", "inconnu", "inconnue", "non précisé", "non precise"),
-        },
         "property_type": {
             "house": ("house", "maison", "villa", "pavillon"),
             "apartment": ("apartment", "appartement", "studio", "duplex", "triplex"),
@@ -937,9 +932,6 @@ def _value_is_grounded(
     }
     candidates = aliases.get(fact_key, {}).get(str(value), (str(value),))
     source = _normalized(evidence_excerpt)
-    formula = _OCCUPANCY_FORMULAS.get(str(value)) if fact_key == "occupancy_status" else None
-    if formula is not None and formula.search(source):
-        return True
     return any(_contains_grounded_phrase(source, candidate) for candidate in candidates)
 
 
@@ -953,40 +945,6 @@ _NOT_PRICE_CUE_RE = re.compile(
     re.IGNORECASE,
 )
 _AREA_UNIT_RE = re.compile(r"\s*(?:m\s?[²2]|m[èe]tres?\s+carr[ée]s?)(?![\w])", re.IGNORECASE)
-_NEGATION_BEFORE_RE = re.compile(
-    r"(?:\bnon\b|\bpas\b|\bn['’]est\s+plus\b|\bn['’]étant\b|\bn['’]\w+\s+jamais\b|\bsans\b|\baucun(?:e)?\b|"
-    r"\bplus\s+de\b|\b(?:libres?|vides?)\s+de\s+tou(?:t|te|s|tes)\b)[^.;:!?]{0,30}$",
-    re.IGNORECASE,
-)
-_PAST_OR_TRANSITION_RE = re.compile(
-    r"\b(?:[ée]tait|[ée]taient|fut|furent|a\s+[ée]t[ée]|ont\s+[ée]t[ée]|avait|avaient|anciennement|pr[ée]c[ée]demment|"
-    r"auparavant|ancien(?:ne)?s?\s+(?:locataire|occupant)s?|r[ée]sili[ée]|expir[ée]|termin[ée]|lib[ée]r[ée]s?|"
-    r"d[ée]sormais|dor[ée]navant|maintenant|[àa]\s+pr[ée]sent|n['’]est\s+plus|plus\s+(?:lou[ée]|occup[ée])|"
-    r"quitt[ée]|parti(?:e|s|es)?\b(?!\s+sais))\b",
-    re.IGNORECASE,
-)
-_FUTURE_VACANCY_RE = re.compile(
-    r"\b(?:sera|serait|seront)\s+(?:lib[ée]r[ée]|libre|vacant|vide)|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|"
-    r"lib[ée]rable",
-    re.IGNORECASE,
-)
-# Formules d'occupation au-delà des mots seuls (revue du 01/12/2026) : « libre(s) de toute(s) personne(s) », « vide de
-# tout occupant », « vide de toute occupation », « libre d'occupation » disent libre ; « habité(e)(s) » dit occupé (ni
-# « inhabité », ni le verbe « habite »). Lues sur le texte normalisé (``_normalized`` : minuscules, espaces réduites),
-# apostrophe droite ou typographique ; même garde que les mots seuls (négation avant, futur pour libre).
-_OCCUPANCY_FORMULAS: dict[str, re.Pattern[str]] = {
-    "vacant": re.compile(
-        r"(?<!\w)(?:libres?|vides?)\s+(?:de\s+tou(?:t|te|s|tes)\s+|d['’]\s?)(?:personnes?|occupations?|occupants?)(?!\w)"
-    ),
-    "occupied": re.compile(r"(?<!\w)habit(?:é|ée|és|ées|ee|es|ees)(?!\w)"),
-}
-_OCCUPANCY_CUES: dict[str, tuple[str, ...]] = {
-    "vacant": ("vacant", "libre", "inoccupé", "inoccupe"),
-    "occupied": ("occupé", "occupe", "occupés", "occupée", "occupées"),
-    "rented": ("loué", "loue", "louée", "locataire", "location", "bail"),
-    "owner_occupied": ("propriétaire", "proprietaire"),
-    "squatted": ("squat", "squatté", "squatte", "sans droit ni titre"),
-}
 _VISIT_CUE_RE = re.compile(
     r"visites?|visiter|rendez-vous|rdv|permanence|\b\d{1,2}\s?h(?:\s?\d{2})?\b|\b\d{1,2}:\d{2}\b|"
     r"\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b|"
@@ -1060,29 +1018,6 @@ def _last_match_end(pattern: re.Pattern[str], text: str) -> int:
     return ends[-1] if ends else -1
 
 
-def _occupancy_is_coherent(value: str, excerpt: str) -> bool:
-    if value == "unknown":
-        return True
-    source = _normalized(excerpt)
-    cues = [re.compile(rf"(?<!\w){re.escape(_normalized(cue))}(?!\w)") for cue in _OCCUPANCY_CUES.get(value, ())]
-    if value in _OCCUPANCY_FORMULAS:
-        cues.append(_OCCUPANCY_FORMULAS[value])
-    if value == "vacant":
-        if _FUTURE_VACANCY_RE.search(source):
-            return False
-    elif _PAST_OR_TRANSITION_RE.search(source):
-        # « était loué », « ancien locataire », « désormais libre » : pas un état actuel (le texte
-        # annonce un changement ou parle du passé), à relire plutôt qu'à proposer.
-        return False
-    for cue in cues:
-        for match in cue.finditer(source):
-            before = source[max(0, match.start() - 45) : match.start()]
-            if _NEGATION_BEFORE_RE.search(before):
-                continue
-            return True
-    return False
-
-
 def _value_is_coherent(fact_key: str, value: str | int | float, evidence_excerpt: str) -> bool:
     """Contrôle que la citation dit bien de ce champ ce que la valeur affirme.
 
@@ -1116,7 +1051,7 @@ def _value_is_coherent(fact_key: str, value: str | int | float, evidence_excerpt
         compact = _compacted(excerpt)
         return any(ROOMS_FOLLOW_RE.match(compact, match.end()) for match in _number_matches(float(number), excerpt))
     if fact_key == "occupancy_status":
-        return _occupancy_is_coherent(str(value), excerpt)
+        return occupancy_is_coherent(str(value), excerpt)
     if fact_key == "visit_information":
         text = str(value)
         if _URL_OR_CONTACT_RE.search(text) or _PHONE_RE.search(text):

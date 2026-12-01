@@ -1,0 +1,94 @@
+"""Occupation proposée par la lecture par l'IA d'une pièce ou d'une réponse : la citation dit-elle cette occupation ?
+
+Sorti de ``information_agent_semantic`` (limite de taille des sources). Deux contrôles du validateur :
+
+- ancrage (``occupancy_is_grounded``) : un mot ou une formule de l'occupation est dans la citation ;
+- cohérence (``occupancy_is_coherent``) : la citation dit bien cet état, actuel, sans négation avant le mot.
+
+Lus sur le texte normalisé (``citation_grounding.normalized`` : minuscules, espaces réduites, accents gardés).
+"""
+
+from __future__ import annotations
+
+import re
+
+from src.citation_grounding import normalized
+
+NEGATION_BEFORE_RE = re.compile(
+    r"(?:\bnon\b|\bpas\b|\bn['’]est\s+plus\b|\bn['’]étant\b|\bn['’]\w+\s+jamais\b|\bsans\b|\baucun(?:e)?\b|"
+    r"\bplus\s+de\b|\b(?:libres?|vides?)\s+de\s+tou(?:t|te|s|tes)\b)[^.;:!?]{0,30}$",
+    re.IGNORECASE,
+)
+_PAST_OR_TRANSITION_RE = re.compile(
+    r"\b(?:[ée]tait|[ée]taient|fut|furent|a\s+[ée]t[ée]|ont\s+[ée]t[ée]|avait|avaient|anciennement|pr[ée]c[ée]demment|"
+    r"auparavant|ancien(?:ne)?s?\s+(?:locataire|occupant)s?|r[ée]sili[ée]|expir[ée]|termin[ée]|lib[ée]r[ée]s?|"
+    r"d[ée]sormais|dor[ée]navant|maintenant|[àa]\s+pr[ée]sent|n['’]est\s+plus|plus\s+(?:lou[ée]|occup[ée])|"
+    r"quitt[ée]|parti(?:e|s|es)?\b(?!\s+sais))\b",
+    re.IGNORECASE,
+)
+_FUTURE_VACANCY_RE = re.compile(
+    r"\b(?:sera|serait|seront)\s+(?:lib[ée]r[ée]|libre|vacant|vide)|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|"
+    r"lib[ée]rable",
+    re.IGNORECASE,
+)
+# Formules d'occupation au-delà des mots seuls (revue du 01/12/2026) : « libre(s) de toute(s) personne(s) », « vide de
+# tout occupant », « vide de toute occupation », « libre d'occupation » disent libre ; « habité(e)(s) » dit occupé (ni
+# « inhabité », ni le verbe « habite »). Apostrophe droite ou typographique ; même garde que les mots seuls (négation
+# avant, futur pour libre).
+_FORMULAS: dict[str, re.Pattern[str]] = {
+    "vacant": re.compile(
+        r"(?<!\w)(?:libres?|vides?)\s+(?:de\s+tou(?:t|te|s|tes)\s+|d['’]\s?)(?:personnes?|occupations?|occupants?)(?!\w)"
+    ),
+    "occupied": re.compile(r"(?<!\w)habit(?:é|ée|és|ées|ee|es|ees)(?!\w)"),
+}
+_CUES: dict[str, tuple[str, ...]] = {
+    "vacant": ("vacant", "libre", "inoccupé", "inoccupe"),
+    "occupied": ("occupé", "occupe", "occupés", "occupée", "occupées"),
+    "rented": ("loué", "loue", "louée", "locataire", "location", "bail"),
+    "owner_occupied": ("propriétaire", "proprietaire"),
+    "squatted": ("squat", "squatté", "squatte", "sans droit ni titre"),
+}
+# Mots qui ancrent la valeur dans la citation (avant la cohérence, qui lit ``_CUES``).
+_GROUNDING_ALIASES: dict[str, tuple[str, ...]] = {
+    "vacant": ("vacant", "libre", "inoccupe", "inoccupé"),
+    "occupied": ("occupied", "occupe", "occupé"),
+    "rented": ("rented", "loue", "loué", "location", "locataire"),
+    "owner_occupied": ("owner_occupied", "proprietaire", "propriétaire"),
+    "squatted": ("squatted", "squat", "sans droit ni titre"),
+    "unknown": ("unknown", "inconnu", "inconnue", "non précisé", "non precise"),
+}
+
+
+def _word(text: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<!\w){re.escape(normalized(text))}(?!\w)")
+
+
+def occupancy_is_grounded(value: str, excerpt: str) -> bool:
+    source = normalized(excerpt)
+    formula = _FORMULAS.get(value)
+    if formula is not None and formula.search(source):
+        return True
+    return any(_word(alias).search(source) for alias in _GROUNDING_ALIASES.get(value, (value,)))
+
+
+def occupancy_is_coherent(value: str, excerpt: str) -> bool:
+    if value == "unknown":
+        return True
+    source = normalized(excerpt)
+    cues = [_word(cue) for cue in _CUES.get(value, ())]
+    if value in _FORMULAS:
+        cues.append(_FORMULAS[value])
+    if value == "vacant":
+        if _FUTURE_VACANCY_RE.search(source):
+            return False
+    elif _PAST_OR_TRANSITION_RE.search(source):
+        # « était loué », « ancien locataire », « désormais libre » : pas un état actuel (le texte
+        # annonce un changement ou parle du passé), à relire plutôt qu'à proposer.
+        return False
+    for cue in cues:
+        for match in cue.finditer(source):
+            before = source[max(0, match.start() - 45) : match.start()]
+            if NEGATION_BEFORE_RE.search(before):
+                continue
+            return True
+    return False
