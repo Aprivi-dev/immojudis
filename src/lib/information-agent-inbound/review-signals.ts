@@ -163,8 +163,13 @@ const LEASE_SOURCE_RE = u(
     "iu",
   ),
 );
+const OLD = String.raw`\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b`;
+const OLD_RE = u(new RegExp(OLD, "iu"));
 const DATED_OR_OLD_RE = u(
-  /\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b/iu,
+  new RegExp(
+    String.raw`\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|${OLD}`,
+    "iu",
+  ),
 );
 const REPORTED_RE = u(
   new RegExp(
@@ -229,10 +234,13 @@ function lotMentions(text: string, start: number, end: number): Array<[number, S
 
 function documentarySource(sentence: string, matchEnd: number, lease: boolean): boolean {
   const rest = sentence.slice(matchEnd);
-  if (!DOCUMENTARY_SOURCE_RE.test(rest) && !(lease && LEASE_SOURCE_RE.test(rest))) return false;
+  const leaseSource = lease && LEASE_SOURCE_RE.test(rest);
+  if (!DOCUMENTARY_SOURCE_RE.test(rest) && !leaseSource) return false;
   const clauseEnd = /[,;:]/u.exec(rest);
   const clause = clauseEnd ? rest.slice(0, clauseEnd.index) : rest.slice(0, 80);
-  return !DATED_OR_OLD_RE.test(clause);
+  // Un bail se cite par sa date (« loué suivant bail du 01/03/2020 ») : elle dit quand il a été signé, pas que
+  // la valeur est périmée ; seul un bail ancien ou précédent reste rapporté. Même règle côté Python.
+  return !(leaseSource ? OLD_RE : DATED_OR_OLD_RE).test(clause);
 }
 
 /** Valeur rapportée ; `lease` : un bail fait foi (occupation « loué » ou « occupé »). */

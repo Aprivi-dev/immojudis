@@ -407,6 +407,34 @@ def test_a_value_reported_by_someone_or_by_a_lease_for_another_field_stays_repor
     assert "reported_or_comparison" in _outcome(fact_key, value, excerpt, sentence)
 
 
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("rented", "Le bien est loué suivant bail du 01/03/2020."),
+        ("rented", "Le logement est loué selon bail du 01/03/2020 moyennant un loyer mensuel."),
+        ("rented", "Le bien est loué suivant bail en date du 1er mars 2020."),
+        ("rented", "Le bien est loué suivant bail daté du 01.03.2020."),
+        ("rented", "Le bien est loué selon le bail de 2020."),
+        ("occupied", "Le bien est occupé suivant bail du 01/03/2020."),
+    ],
+)
+def test_a_lease_cited_with_its_date_says_the_occupancy(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : la date d'un bail dit quand il a été signé, pas une valeur rapportée ou périmée (même règle
+    # en TypeScript, review-signals.ts).
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("rented", "Le bien est loué suivant l'ancien bail du 01/03/2020."),
+        ("vacant", "Selon le bail du 01/03/2020, le bien est libre de toute occupation."),
+    ],
+)
+def test_an_old_lease_or_a_lease_for_a_vacancy_stays_reported(value: str, sentence: str) -> None:
+    assert "reported_or_comparison" in _outcome("occupancy_status", value, sentence.rstrip("."), sentence)
+
+
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
     import re
     from pathlib import Path

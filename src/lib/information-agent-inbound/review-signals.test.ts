@@ -19,6 +19,27 @@ describe("valeur rapportée : un bail fait foi pour « loué » ou « occupé »
     );
   });
 
+  // Revue du 01/12/2026 : la date d'un bail dit quand il a été signé, pas une valeur rapportée ou périmée.
+  it.each<[string, string, unknown]>([
+    ["Le bien est loué suivant bail du 01/03/2020.", "loué", "rented"],
+    ["Le logement est loué selon bail du 01/03/2020 moyennant un loyer mensuel.", "loué", "rented"],
+    ["Le bien est loué suivant bail en date du 1er mars 2020.", "loué", "rented"],
+    ["Le bien est loué suivant bail daté du 01.03.2020.", "loué", "rented"],
+    ["Le bien est loué selon le bail de 2020.", "loué", "rented"],
+    ["Le bien est occupé suivant bail du 01/03/2020.", "occupé", "occupied"],
+  ])("« %s » : bail daté, l'occupation est lue", (text, token, value) => {
+    expect(reasonsOf(text, token, "occupancy_status", value)).not.toContain(
+      "reported_or_comparison",
+    );
+  });
+
+  it.each<[string, string, unknown]>([
+    ["Le bien est loué suivant l'ancien bail du 01/03/2020.", "loué", "rented"],
+    ["Selon le bail du 01/03/2020, le bien est libre de toute occupation.", "libre", "vacant"],
+  ])("« %s » : bail ancien ou libre, valeur rapportée", (text, token, value) => {
+    expect(reasonsOf(text, token, "occupancy_status", value)).toContain("reported_or_comparison");
+  });
+
   it.each<[string, string, string, unknown]>([
     [
       "Selon le bail produit par l'occupant, le bien est libre.",
