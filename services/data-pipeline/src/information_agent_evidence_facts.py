@@ -219,21 +219,44 @@ def _rooms_facts(text: str, page: int) -> list[EvidenceFact]:
 
 
 _NEIGHBOURS_AFTER_RE = re.compile(r"\s+d(?:es?|u)\s+[^.;,]{0,40}?\bvoisin", re.IGNORECASE)
+# Formes lues avant l'élargissement (relectures de la PR #601) : leur valeur est toujours gardée, comme avant, car une
+# valeur des règles sert de valeur contraire (elle bloque la publication d'une autre valeur de la pièce). Les filtres
+# ci-dessous ne portent que sur les formes accordées ajoutées (« libres », « occupés », « louée », « locataires »).
+_MAIN_FORM_RE = re.compile(
+    r"libre de toute occupation|libre|vacant|inoccup[eé]|lou[eé]|location|bail en cours|locataire|squat"
+    r"|occupant sans droit ni titre|occup[eé]|occup[eé]\s+par\s+(?:le|la|les)\s+propri[eé]taire",
+    re.IGNORECASE,
+)
 # État révolu dans la phrase (« les anciens locataires ont quitté les lieux », « étaient occupés », « locataires
-# successifs », « ont donné congé ») : aucune valeur.
+# successifs », « ont donné congé ») : aucune valeur pour une forme accordée.
 _PAST_SENTENCE_RE = re.compile(
     r"\banci(?:en|enne)s?\b|\b[ée]tai(?:t|ent)\b|\b(?:ont|a)\s+quitt|\bsuccessi(?:f|fs|ve|ves)\b|\bdonn[ée]\s+cong",
     re.IGNORECASE,
 )
 # Les formes accordées (« libres », « occupés », « louée », « locataires ») ne comptent qu'après le nom d'un bien dans la
 # phrase (« les honoraires … sont libres » ne dit rien du bien).
-_BASE_WORDS = frozenset({"libre", "vacant", "inoccupé", "inoccupe", "occupé", "occupe", "loué", "loue", "location", "bail",
-                         "locataire", "squat", "occupant"})
 _PROPERTY_SUBJECT_RE = re.compile(
     r"\b(?:biens?|lieux|logements?|maisons?|appartements?|local|locaux|immeubles?|pavillons?|studios?|villas?"
     r"|chambres?|garages?|parkings?|box|terrains?|parcelles?|lots?)\b",
     re.IGNORECASE,
 )
+
+
+def _agreed_form_skipped(text: str, match: re.Match[str], value: str, sentence_start: int) -> bool:
+    """Forme accordée sans valeur : au passé, sans nom de bien avant elle, dans une phrase qui doute, « libres de toute
+    sûreté », niée ou au futur juste avant elle, ou locataires d'un bien voisin (mêmes règles que le validateur de l'IA,
+    ``information_agent_occupancy_reading``)."""
+    sentence = text[sentence_start : _sentence_bounds(text, match.start(), match.end())[1]]
+    before = text[max(0, match.start() - 60) : match.start()]
+    return bool(
+        _PAST_SENTENCE_RE.search(sentence)
+        or not _PROPERTY_SUBJECT_RE.search(text, sentence_start, match.start())
+        or doubtful(sentence)
+        or (match.group().casefold().startswith("libre") and not_about_occupancy(text, match.end()))
+        or NEGATION_JUST_BEFORE_RE.search(before)
+        or FUTURE_JUST_BEFORE_RE.search(before)
+        or (value == "rented" and _NEIGHBOURS_AFTER_RE.match(text, match.end()))
+    )
 
 
 def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
@@ -260,25 +283,11 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
         for match in re.finditer(pattern, text, re.IGNORECASE):
             # Clause type d'un cahier (« si l'immeuble est loué, par la perception des loyers », « aux différents
             # locataires ») : elle parle de tout bien, jamais de celui-ci (``occupancy_statements``).
-            sentence = text[slice(*_sentence_bounds(text, match.start(), match.end()))]
-            if is_template_clause(sentence) or is_standard_clause(sentence) or _PAST_SENTENCE_RE.search(sentence):
+            sentence_start, sentence_end = _sentence_bounds(text, match.start(), match.end())
+            sentence = text[sentence_start:sentence_end]
+            if is_template_clause(sentence) or is_standard_clause(sentence):
                 continue
-            sentence_start = _sentence_bounds(text, match.start(), match.end())[0]
-            first_word = match.group().split()[0].casefold()
-            if first_word not in _BASE_WORDS and (
-                not _PROPERTY_SUBJECT_RE.search(text, sentence_start, match.start()) or doubtful(sentence)
-            ):
-                continue
-            # « libre de toute sûreté », « libre disposition » : pas une occupation ; « libre de toute location »,
-            # « n'est pas loué » : un état nié juste avant le mot ; « sera libre », « devra être occupé » : un état
-            # annoncé (mêmes règles que le validateur de l'IA, ``information_agent_occupancy_reading``).
-            if match.group().casefold() in {"libre", "libres"} and not_about_occupancy(text, match.end()):
-                continue
-            before = text[max(0, match.start() - 60) : match.start()]
-            if NEGATION_JUST_BEFORE_RE.search(before) or FUTURE_JUST_BEFORE_RE.search(before):
-                continue
-            # « les locataires des appartements voisins » : un autre bien.
-            if value == "rented" and _NEIGHBOURS_AFTER_RE.match(text, match.end()):
+            if not _MAIN_FORM_RE.fullmatch(match.group()) and _agreed_form_skipped(text, match, value, sentence_start):
                 continue
             if pattern == plain_occupied_pattern and any(
                 start <= match.start() < end or start < match.end() <= end
