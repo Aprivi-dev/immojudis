@@ -74,9 +74,18 @@ _TEMPLATE = re.compile(
 # « Vacant » qui ne parle pas de l'occupation du bien (succession déclarée vacante, taxe ou nombre de logements
 # vacants) : la proposition est effacée, le reste de la phrase est lu (« …, maison occupée par un neveu »).
 _FOREIGN_VACANCY = re.compile(
-    r"[^,;.:]*\b(?:successions?\b[^,;.]{0,30}\bvacantes?|declare\w*\s+vacantes?)[^,;.]*"
-    r"|[^,;.]*\b(?:taxe|nombre|parc|taux)\b[^,;.]{0,30}\blogements?\s+vacants?[^;.]*"
+    r"\b(?:successions?\b[^,;.]{0,30}\bvacantes?|declare\w*\s+vacantes?"
+    r"|(?:taxe|nombre|parc|taux)\b[^,;.]{0,30}\blogements?\s+vacants?)"
 )
+
+
+def _without_foreign_vacancy(text: str) -> str:
+    """Le texte sans les propositions (entre deux ponctuations) qui portent une vacance étrangère."""
+    for match in reversed(list(_FOREIGN_VACANCY.finditer(text))):
+        start = max(text.rfind(mark, 0, match.start()) for mark in ",;.:") + 1
+        ends = [index for index in (text.find(mark, match.end()) for mark in ",;.") if index >= 0]
+        text = f"{text[:start]} {text[min(ends) if ends else len(text):]}"
+    return text
 # Une tournure prudente juste avant le mot d'état : « semble inoccupé », « paraissant inoccupée », « seraient occupés ».
 _HEDGE = re.compile(
     r"\b(?:semble\w*|parai\w*|serai(?:t|ent)|apparemment|a\s+priori|vraisemblablement|probablement|presum\w*)\b"
@@ -254,7 +263,7 @@ def _hits(text: str, patterns: tuple[re.Pattern[str], ...]) -> list[re.Match[str
 
 def read_occupancy_statement(sentence: str) -> OccupancyReading | None:
     """Statut déclaré par une phrase (ou un libellé court), ``None`` si elle ne parle pas d'occupation du bien."""
-    text = _without_template_clauses(_FOREIGN_VACANCY.sub(" ", fold(sentence)).strip().rstrip(" .;:!?,"))
+    text = _without_template_clauses(_without_foreign_vacancy(fold(sentence)).strip().rstrip(" .;:!?,"))
     if not text:
         return None
     text = _NEGATED_OCCUPANCY.sub(" inoccupe ", NOT_AN_OCCUPANT.sub(" ", text))
