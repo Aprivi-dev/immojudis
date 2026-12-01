@@ -217,6 +217,9 @@ def _rooms_facts(text: str, page: int) -> list[EvidenceFact]:
     return facts
 
 
+_NEIGHBOURS_AFTER_RE = re.compile(r"\s+d(?:es?|u)\s+[^.;,]{0,40}?\bvoisin", re.IGNORECASE)
+
+
 def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
     # Qui occupe et pourquoi ne s'affichent jamais (la fiche dit libre, occupé ou loué) : « occupé par le
     # propriétaire » et « squatté » se lisent « occupé ». Féminin et pluriel compris (relecture de la PR #601) : une
@@ -251,6 +254,9 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
                 continue
             before = text[max(0, match.start() - 60) : match.start()]
             if NEGATION_JUST_BEFORE_RE.search(before) or FUTURE_JUST_BEFORE_RE.search(before):
+                continue
+            # « les locataires des appartements voisins » : un autre bien.
+            if value == "rented" and _NEIGHBOURS_AFTER_RE.match(text, match.end()):
                 continue
             if pattern == plain_occupied_pattern and any(
                 start <= match.start() < end or start < match.end() <= end

@@ -79,6 +79,23 @@ def test_the_rules_read_agreed_forms_and_skip_foreign_or_future_states(text: str
     assert _occupancy(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Contre-relecture de la PR #601.
+        ("Les locataires des appartements voisins se plaignent du bruit.", []),
+        ("Libre de location.", ["vacant"]),
+        ("Le bien est libre de ses occupants.", ["vacant"]),
+        ("Le bien est libre de son occupant.", ["vacant"]),
+        ("Le bien est libre de tous baux.", ["vacant"]),
+        ("Le bien est libre de tout locataire.", ["vacant"]),
+        ("Le bien est libre d' occupation.", ["vacant"]),
+    ],
+)
+def test_neighbours_tenants_and_the_completed_free_of_list(text: str, expected: list[str]) -> None:
+    assert _occupancy(text) == expected
+
+
 def test_the_free_of_occupancy_nouns_are_the_same_in_python_and_typescript() -> None:
     from src.information_agent_occupancy_reading import FREE_OF_OCCUPANCY_NOUNS
 

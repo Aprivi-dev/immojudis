@@ -338,6 +338,12 @@ describe("occupation : le présent, pas le passé", () => {
     expect(occupancy("Le bien est libre de toute occupation.")).toEqual(["vacant"]);
     expect(occupancy("Le logement est libre de toute personne.")).toEqual(["vacant"]);
     expect(occupancy("Le bien est libre d'occupation.")).toEqual(["vacant"]);
+    // Contre-relecture de la PR #601 : liste complétée, comme le Python.
+    expect(occupancy("Le bien est libre d' occupation.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre de ses occupants.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre de son occupant.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre de tous baux.")).toEqual(["vacant"]);
+    expect(occupancy("Le logement est libre de tout locataire.")).toEqual(["vacant"]);
   });
 
   it("« devra être libre », « doit être libre » annoncent un état, ce n'en est pas un", () => {
