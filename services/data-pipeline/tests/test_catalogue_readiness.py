@@ -224,3 +224,30 @@ def test_admin_verified_document_counts_as_proof_after_review() -> None:
 
     assert "documents" not in result.missing_fields
     assert "source_proof" not in result.blockers
+
+
+def test_admin_verified_document_trace_without_file_name_counts_as_proof() -> None:
+    # Trace écrite depuis 20261212100700 : ni value ni display_value (nom du fichier d'origine).
+    sale = _complete_sale(
+        documents=[],
+        raw_text=None,
+        title=None,
+        description=None,
+        raw_payload={
+            "information_agent_verified_facts": {
+                "document": {
+                    "fact_id": "fact-1",
+                    "evidence_asset_id": "asset-1",
+                    "source_page": None,
+                    "reviewed_at": "2026-12-01T10:00:00+00:00",
+                    "source": "professional_email",
+                    "publication_mode": "manual",
+                }
+            }
+        },
+    )
+
+    result = assess_catalogue_readiness(sale)
+
+    assert "documents" not in result.missing_fields
+    assert "source_proof" not in result.blockers
