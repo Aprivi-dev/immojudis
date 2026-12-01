@@ -5,7 +5,9 @@
   "page": "Les lieux étaient libres de toute personne lors du premier passage, mais occupés lors du second.",
   "excerpt": "Les lieux étaient libres de toute personne lors du premier passage, mais occupés lors du second",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -13,7 +15,9 @@
   "page": "L'huissier n'a pu vérifier si les lieux étaient libres de toute personne.",
   "excerpt": "L'huissier n'a pu vérifier si les lieux étaient libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -21,7 +25,9 @@
   "page": "Les lieux ont été trouvés libres de toute personne, le saisi ayant toutefois indiqué y résider.",
   "excerpt": "Les lieux ont été trouvés libres de toute personne, le saisi ayant toutefois indiqué y résider",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -29,7 +35,9 @@
   "page": "Il appartiendra à l'adjudicataire de vérifier que les lieux sont vides de tout occupant.",
   "excerpt": "Il appartiendra à l'adjudicataire de vérifier que les lieux sont vides de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -37,7 +45,9 @@
   "page": "Le saisi s'est engagé à rendre les lieux libres de toute personne avant l'audience.",
   "excerpt": "Le saisi s'est engagé à rendre les lieux libres de toute personne avant l'audience",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -45,7 +55,9 @@
   "page": "Le commandement enjoint au saisi de laisser les lieux libres de toute personne.",
   "excerpt": "Le commandement enjoint au saisi de laisser les lieux libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -53,7 +65,9 @@
   "page": "L'expulsion a pour objet de rendre les lieux vides de tout occupant.",
   "excerpt": "L'expulsion a pour objet de rendre les lieux vides de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -61,7 +75,9 @@
   "page": "Le jugement ordonne que les lieux soient laissés vides de tout occupant.",
   "excerpt": "Le jugement ordonne que les lieux soient laissés vides de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -69,7 +85,9 @@
   "page": "Les lieux devant être libres de toute occupation à la date de l'adjudication, aucune visite n'est prévue.",
   "excerpt": "Les lieux devant être libres de toute occupation à la date de l'adjudication, aucune visite n'est prévue",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -77,7 +95,9 @@
   "page": "Les appartements du deuxième étage sont vacants, ceux du rez-de-chaussée sont loués.",
   "excerpt": "Les appartements du deuxième étage sont vacants, ceux du rez-de-chaussée sont loués",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -85,7 +105,9 @@
   "page": "Deux des trois logements sont vacants.",
   "excerpt": "Deux des trois logements sont vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -93,7 +115,11 @@
   "page": "Les garages sont libres, l'appartement est occupé par le débiteur.",
   "excerpt": "Les garages sont libres, l'appartement est occupé par le débiteur",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -101,7 +127,11 @@
   "page": "Selon le locataire, les lieux seraient libres dès le mois prochain.",
   "excerpt": "Selon le locataire, les lieux seraient libres dès le mois prochain",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -109,7 +139,9 @@
   "page": "Les maisons voisines sont inoccupées.",
   "excerpt": "Les maisons voisines sont inoccupées",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -117,7 +149,9 @@
   "page": "Les logements vacants de la commune représentent 12 % des résidences.",
   "excerpt": "Les logements vacants de la commune représentent 12 % des résidences",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -125,7 +159,9 @@
   "page": "La commune compte de nombreux locaux commerciaux vacants.",
   "excerpt": "La commune compte de nombreux locaux commerciaux vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -133,7 +169,11 @@
   "page": "Le poste de gardien de la résidence est vacant depuis 2022.",
   "excerpt": "Le poste de gardien de la résidence est vacant depuis 2022",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -141,7 +181,11 @@
   "page": "La chambre est libre, les autres pièces sont occupées par la famille du saisi.",
   "excerpt": "La chambre est libre, les autres pièces sont occupées par la famille du saisi",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -149,7 +193,9 @@
   "page": "Il n'est nullement démontré à ce jour que l'ensemble des lieux soient libres de toute personne.",
   "excerpt": "Il n'est nullement démontré à ce jour que l'ensemble des lieux soient libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -157,7 +203,9 @@
   "page": "Rien n'indique à ce stade que les lieux soient vacants.",
   "excerpt": "Rien n'indique à ce stade que les lieux soient vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -165,7 +213,11 @@
   "page": "Je ne suis pas en mesure de vous confirmer que le bien est libre.",
   "excerpt": "Je ne suis pas en mesure de vous confirmer que le bien est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -173,7 +225,9 @@
   "page": "Les lieux étaient vides de tout occupant jusqu'à l'entrée dans les lieux d'un nouvel occupant en 2024.",
   "excerpt": "Les lieux étaient vides de tout occupant jusqu'à l'entrée dans les lieux d'un nouvel occupant en 2024",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -181,7 +235,9 @@
   "page": "Les lieux étaient libres de toute occupation jusqu'en 2023.",
   "excerpt": "Les lieux étaient libres de toute occupation jusqu'en 2023",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -189,7 +245,9 @@
   "page": "Les lieux sont libres de toute personne mais le saisi y entrepose ses affaires et y revient régulièrement.",
   "excerpt": "Les lieux sont libres de toute personne mais le saisi y entrepose ses affaires et y revient régulièrement",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -197,7 +255,9 @@
   "page": "L'annonce indiquait que les lieux étaient libres, ce qui est inexact.",
   "excerpt": "L'annonce indiquait que les lieux étaient libres, ce qui est inexact",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -205,7 +265,11 @@
   "page": "Les locaux annexes sont libres ; le logement principal est occupé.",
   "excerpt": "Les locaux annexes sont libres ; le logement principal est occupé",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -213,7 +277,12 @@
   "page": "Le parking est libre de toute occupation, l'appartement est loué.",
   "excerpt": "Le parking est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -221,7 +290,9 @@
   "page": "Les lieux sont libres de toute personne et de tout bien, à l'exception de la cave occupée par un voisin.",
   "excerpt": "Les lieux sont libres de toute personne et de tout bien, à l'exception de la cave occupée par un voisin",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -229,7 +300,9 @@
   "page": "Les combles sont inoccupés.",
   "excerpt": "Les combles sont inoccupés",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -237,7 +310,9 @@
   "page": "Les places de stationnement communes sont libres de toute occupation.",
   "excerpt": "Les places de stationnement communes sont libres de toute occupation",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -245,7 +320,9 @@
   "page": "Les biens sont libres de toute occupation ou occupés selon les lots.",
   "excerpt": "Les biens sont libres de toute occupation ou occupés selon les lots",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -253,7 +330,9 @@
   "page": "Pour la visite, les lieux devront avoir été rendus libres de toute personne.",
   "excerpt": "Pour la visite, les lieux devront avoir été rendus libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -261,7 +340,9 @@
   "page": "Les lieux auront été libérés et seront vides de tout occupant au jour de la vente.",
   "excerpt": "Les lieux auront été libérés et seront vides de tout occupant au jour de la vente",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -269,7 +350,9 @@
   "page": "Le saisi affirme que les lieux sont libres de toute personne, ce que le commissaire de justice n'a pu vérifier.",
   "excerpt": "Le saisi affirme que les lieux sont libres de toute personne, ce que le commissaire de justice n'a pu vérifier",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -277,7 +360,9 @@
   "page": "Faute d'accès, il n'a pas été possible de constater si les lieux étaient libres de toute personne.",
   "excerpt": "Faute d'accès, il n'a pas été possible de constater si les lieux étaient libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -285,7 +370,9 @@
   "page": "Le studio du rez-de-chaussée est vide de tout occupant.",
   "excerpt": "Le studio du rez-de-chaussée est vide de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -293,7 +380,9 @@
   "page": "Le bâtiment est habité par une colonie de chauves-souris, espèce protégée.",
   "excerpt": "Le bâtiment est habité par une colonie de chauves-souris, espèce protégée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -301,7 +390,9 @@
   "page": "La maison est habitée par des pigeons.",
   "excerpt": "La maison est habitée par des pigeons",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -309,7 +400,9 @@
   "page": "Rien ne permet d'affirmer, en l'état des constatations, que la maison est habitée.",
   "excerpt": "Rien ne permet d'affirmer, en l'état des constatations, que la maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -317,7 +410,9 @@
   "page": "Vous demandez si la maison est habitée : je l'ignore.",
   "excerpt": "Vous demandez si la maison est habitée : je l'ignore",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -325,7 +420,9 @@
   "page": "Le voisin indique que la maison est habitée le week-end.",
   "excerpt": "Le voisin indique que la maison est habitée le week-end",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -333,7 +430,9 @@
   "page": "La maison semble habitée.",
   "excerpt": "La maison semble habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -341,7 +440,9 @@
   "page": "Les parcelles sont occupées par des cultures.",
   "excerpt": "Les parcelles sont occupées par des cultures",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -349,7 +450,11 @@
   "page": "Le terrain est occupé par un hangar agricole.",
   "excerpt": "Le terrain est occupé par un hangar agricole",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -357,7 +462,11 @@
   "page": "Le sous-sol est occupé par la chaufferie collective.",
   "excerpt": "Le sous-sol est occupé par la chaufferie collective",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -365,7 +474,11 @@
   "page": "Le rez-de-chaussée est occupé par un local commercial, l'étage par un logement.",
   "excerpt": "Le rez-de-chaussée est occupé par un local commercial, l'étage par un logement",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -373,7 +486,9 @@
   "page": "La toiture est occupée par des panneaux photovoltaïques.",
   "excerpt": "La toiture est occupée par des panneaux photovoltaïques",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -381,7 +496,9 @@
   "page": "Les appartements sont habités, à l'exception du studio.",
   "excerpt": "Les appartements sont habités, à l'exception du studio",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -389,7 +506,9 @@
   "page": "La maison était habitée par le saisi jusqu'à son décès.",
   "excerpt": "La maison était habitée par le saisi jusqu'à son décès",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -397,7 +516,9 @@
   "page": "La maison n'est habitée que l'été.",
   "excerpt": "La maison n'est habitée que l'été",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -405,7 +526,9 @@
   "page": "Les maisons du lotissement sont habitées.",
   "excerpt": "Les maisons du lotissement sont habitées",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -413,7 +536,9 @@
   "page": "Le logement est habité en alternance par ses deux propriétaires indivis.",
   "excerpt": "Le logement est habité en alternance par ses deux propriétaires indivis",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -421,7 +546,9 @@
   "page": "Les lieux voisins sont occupés par des tiers.",
   "excerpt": "Les lieux voisins sont occupés par des tiers",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -429,7 +556,9 @@
   "page": "Le hameau est habité toute l'année.",
   "excerpt": "Le hameau est habité toute l'année",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -437,7 +566,11 @@
   "page": "La villa est habitée depuis le départ du locataire par un occupant sans titre.",
   "excerpt": "La villa est habitée depuis le départ du locataire par un occupant sans titre",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -445,7 +578,9 @@
   "page": "La maison est habitée ou l'a été récemment.",
   "excerpt": "La maison est habitée ou l'a été récemment",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -453,7 +588,9 @@
   "page": "Les terrains sont occupés par des installations sportives municipales.",
   "excerpt": "Les terrains sont occupés par des installations sportives municipales",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -461,7 +598,11 @@
   "page": "Le bail en cours de rédaction sera signé après la vente.",
   "excerpt": "Le bail en cours de rédaction sera signé après la vente",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -469,7 +610,9 @@
   "page": "Le bien a fait l'objet d'un bail d'habitation en cours jusqu'au départ du preneur.",
   "excerpt": "Le bien a fait l'objet d'un bail d'habitation en cours jusqu'au départ du preneur",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -477,7 +620,11 @@
   "page": "Le bail en cours sur le lot 2 ne porte pas sur le lot vendu.",
   "excerpt": "Le bail en cours sur le lot 2 ne porte pas sur le lot vendu",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -485,7 +632,9 @@
   "page": "Le saisi indique qu'un bail est en cours, sans en justifier.",
   "excerpt": "Le saisi indique qu'un bail est en cours, sans en justifier",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -493,7 +642,11 @@
   "page": "Un projet de bail en cours d'élaboration a été communiqué au créancier.",
   "excerpt": "Un projet de bail en cours d'élaboration a été communiqué au créancier",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -501,7 +654,11 @@
   "page": "Le bien fait l'objet d'un bail en cours de négociation.",
   "excerpt": "Le bien fait l'objet d'un bail en cours de négociation",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -509,7 +666,9 @@
   "page": "Le bien fait l'objet d'un bail dont la validité est en cours d'examen.",
   "excerpt": "Le bien fait l'objet d'un bail dont la validité est en cours d'examen",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -517,7 +676,11 @@
   "page": "Le garage est loué suivant bail verbal à un voisin.",
   "excerpt": "Le garage est loué suivant bail verbal à un voisin",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -525,7 +688,9 @@
   "page": "Les locaux sont loués ou l'ont été.",
   "excerpt": "Les locaux sont loués ou l'ont été",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -533,7 +698,9 @@
   "page": "Deux appartements sur trois sont loués.",
   "excerpt": "Deux appartements sur trois sont loués",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -541,7 +708,11 @@
   "page": "Le bien est loué selon le saisi, ce que l'occupant conteste.",
   "excerpt": "Le bien est loué selon le saisi, ce que l'occupant conteste",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -549,7 +720,11 @@
   "page": "Le bail en cours est contesté par le créancier poursuivant qui en demande l'inopposabilité.",
   "excerpt": "Le bail en cours est contesté par le créancier poursuivant qui en demande l'inopposabilité",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -557,7 +732,11 @@
   "page": "Une procédure de résiliation du bail en cours est pendante.",
   "excerpt": "Une procédure de résiliation du bail en cours est pendante",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -565,7 +744,11 @@
   "page": "Le bail en cours est inopposable à l'adjudicataire.",
   "excerpt": "Le bail en cours est inopposable à l'adjudicataire",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -573,7 +756,11 @@
   "page": "L'appartement voisin fait l'objet d'un bail en cours.",
   "excerpt": "L'appartement voisin fait l'objet d'un bail en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -581,7 +768,9 @@
   "page": "Les lieux sont occupés par les locataires du voisin.",
   "excerpt": "Les lieux sont occupés par les locataires du voisin",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -589,7 +778,9 @@
   "page": "Le bien fait l'objet d'un bail commercial en cours de validité, dont le preneur a quitté les lieux.",
   "excerpt": "Le bien fait l'objet d'un bail commercial en cours de validité, dont le preneur a quitté les lieux",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -597,7 +788,11 @@
   "page": "L'occupant se prévaut d'un bail en cours, dont il n'a produit aucune copie.",
   "excerpt": "L'occupant se prévaut d'un bail en cours, dont il n'a produit aucune copie",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases.txt",
@@ -605,7 +800,11 @@
   "page": "Le bien loué suivant bail du 1er mars 2010 au saisi lui-même.",
   "excerpt": "Le bien loué suivant bail du 1er mars 2010 au saisi lui-même",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases.txt",
@@ -613,7 +812,9 @@
   "page": "Les locataires des appartements voisins se plaignent du bruit.",
   "excerpt": "Les locataires des appartements voisins se plaignent du bruit",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -621,7 +822,9 @@
   "page": "Lors du premier constat les lieux étaient vides de tout occupant ; lors du second, ils étaient occupés.",
   "excerpt": "Lors du premier constat les lieux étaient vides de tout occupant ; lors du second, ils étaient occupés",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -629,7 +832,9 @@
   "page": "Le débiteur s'oblige à laisser les lieux vides de tout occupant.",
   "excerpt": "Le débiteur s'oblige à laisser les lieux vides de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -637,7 +842,9 @@
   "page": "Le saisi a été sommé de rendre les lieux libres de toute occupation.",
   "excerpt": "Le saisi a été sommé de rendre les lieux libres de toute occupation",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -645,7 +852,9 @@
   "page": "Il est demandé que les lieux soient libres de toute personne lors de la visite.",
   "excerpt": "Il est demandé que les lieux soient libres de toute personne lors de la visite",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -653,7 +862,9 @@
   "page": "Afin que les lieux soient libres de toute personne, une expulsion a été diligentée.",
   "excerpt": "Afin que les lieux soient libres de toute personne, une expulsion a été diligentée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -661,7 +872,9 @@
   "page": "Les autres lots de l'immeuble sont vacants.",
   "excerpt": "Les autres lots de l'immeuble sont vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -669,7 +882,9 @@
   "page": "Plusieurs logements de la résidence sont vacants.",
   "excerpt": "Plusieurs logements de la résidence sont vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -677,7 +892,9 @@
   "page": "La moitié des appartements sont vacants.",
   "excerpt": "La moitié des appartements sont vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -685,7 +902,11 @@
   "page": "Seul le garage est libre de toute occupation.",
   "excerpt": "Seul le garage est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases2.txt",
@@ -693,7 +914,9 @@
   "page": "Pouvez-vous confirmer que les lieux sont vides de tout occupant ?",
   "excerpt": "Pouvez-vous confirmer que les lieux sont vides de tout occupant ?",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -701,7 +924,9 @@
   "page": "Votre courriel indique que les lieux sont libres de toute personne ; ce n'est pas le cas.",
   "excerpt": "Votre courriel indique que les lieux sont libres de toute personne ; ce n'est pas le cas",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -709,7 +934,9 @@
   "page": "Votre courriel indique que les lieux sont libres de toute personne ; ce n'est pas le cas.",
   "excerpt": "les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -717,7 +944,9 @@
   "page": "Le diagnostiqueur a trouvé les lieux libres de toute personne, mais le saisi y réside.",
   "excerpt": "Le diagnostiqueur a trouvé les lieux libres de toute personne, mais le saisi y réside",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -725,7 +954,9 @@
   "page": "Les lieux sont libres de toute personne, le débiteur y dormant toutefois occasionnellement.",
   "excerpt": "Les lieux sont libres de toute personne, le débiteur y dormant toutefois occasionnellement",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -733,7 +964,9 @@
   "page": "Les lieux étaient libres de toute personne en 2019, date du dernier passage du commissaire de justice.",
   "excerpt": "Les lieux étaient libres de toute personne en 2019, date du dernier passage du commissaire de justice",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -741,7 +974,9 @@
   "page": "Logements vacants : 2 sur 5.",
   "excerpt": "Logements vacants : 2 sur 5",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -749,7 +984,9 @@
   "page": "Le premier étage est vide de tout occupant.",
   "excerpt": "Le premier étage est vide de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -757,7 +994,9 @@
   "page": "Les lieux étant libres de toute personne, l'expulsion est sans objet.",
   "excerpt": "libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -765,7 +1004,9 @@
   "page": "Les lieux, prétendument libres de toute personne, sont en réalité occupés.",
   "excerpt": "Les lieux, prétendument libres de toute personne, sont en réalité occupés",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -773,7 +1014,9 @@
   "page": "Le commissaire de justice n'a constaté aucune présence ; les lieux semblaient libres de toute personne.",
   "excerpt": "Le commissaire de justice n'a constaté aucune présence ; les lieux semblaient libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -781,7 +1024,9 @@
   "page": "Les lieux sont habités par des insectes xylophages.",
   "excerpt": "Les lieux sont habités par des insectes xylophages",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -789,7 +1034,9 @@
   "page": "Je ne peux vous dire si la maison est habitée.",
   "excerpt": "Je ne peux vous dire si la maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -797,7 +1044,9 @@
   "page": "Nul ne sait si la maison est habitée.",
   "excerpt": "Nul ne sait si la maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -805,7 +1054,9 @@
   "page": "Il ignore si la maison est habitée.",
   "excerpt": "Il ignore si la maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -813,7 +1064,9 @@
   "page": "La maison est-elle habitée ? Nous l'ignorons.",
   "excerpt": "La maison est-elle habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -821,7 +1074,9 @@
   "page": "L'appartement voisin est habité par un couple âgé.",
   "excerpt": "L'appartement voisin est habité par un couple âgé",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -829,7 +1084,9 @@
   "page": "Les logements sont habités par des locataires en titre et des occupants sans droit.",
   "excerpt": "Les logements sont habités par des locataires en titre et des occupants sans droit",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -837,7 +1094,11 @@
   "page": "Le local est occupé par une association.",
   "excerpt": "Le local est occupé par une association",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases2.txt",
@@ -845,7 +1106,11 @@
   "page": "Bail en cours : néant.",
   "excerpt": "Bail en cours : néant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -853,7 +1118,9 @@
   "page": "Baux en cours : néant.",
   "excerpt": "Baux en cours : néant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -861,7 +1128,11 @@
   "page": "Bail en cours : non.",
   "excerpt": "Bail en cours : non",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -869,7 +1140,11 @@
   "page": "Existence d'un bail en cours : non communiquée.",
   "excerpt": "Existence d'un bail en cours : non communiquée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -877,7 +1152,11 @@
   "page": "Le bien fait l'objet d'un bail en cours selon le saisi.",
   "excerpt": "Le bien fait l'objet d'un bail en cours selon le saisi",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -885,7 +1164,11 @@
   "page": "Le bien est loué suivant bail que l'occupant n'a pu produire.",
   "excerpt": "Le bien est loué suivant bail que l'occupant n'a pu produire",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases2.txt",
@@ -893,7 +1176,11 @@
   "page": "L'existence d'un bail en cours reste à établir.",
   "excerpt": "L'existence d'un bail en cours reste à établir",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -901,7 +1188,9 @@
   "page": "La question de savoir si un bail est en cours reste ouverte.",
   "excerpt": "La question de savoir si un bail est en cours reste ouverte",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -909,7 +1198,9 @@
   "page": "Il n'a pas été possible de déterminer si un bail est en cours.",
   "excerpt": "Il n'a pas été possible de déterminer si un bail est en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -917,7 +1208,11 @@
   "page": "Le bien a fait l'objet d'un bail en cours jusqu'en 2020.",
   "excerpt": "Le bien a fait l'objet d'un bail en cours jusqu'en 2020",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -925,7 +1220,11 @@
   "page": "Le preneur ayant été expulsé, le bail en cours a pris fin.",
   "excerpt": "Le preneur ayant été expulsé, le bail en cours a pris fin",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -933,7 +1232,11 @@
   "page": "Le bien fait l'objet d'un bail en cours de validité, mais le preneur a quitté les lieux en 2023.",
   "excerpt": "Le bien fait l'objet d'un bail en cours de validité, mais le preneur a quitté les lieux en 2023",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -941,7 +1244,11 @@
   "page": "Aucun élément ne permet d'affirmer que le bien fait l'objet d'un bail en cours.",
   "excerpt": "Aucun élément ne permet d'affirmer que le bien fait l'objet d'un bail en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -949,7 +1256,11 @@
   "page": "Les locataires sont en cours d'expulsion, le bail en cours ayant été résilié.",
   "excerpt": "Les locataires sont en cours d'expulsion, le bail en cours ayant été résilié",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -957,7 +1268,12 @@
   "page": "Le bien loué suivant bail du 1er mars 2010 est aujourd'hui libre.",
   "excerpt": "Le bien loué suivant bail du 1er mars 2010 est aujourd'hui libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases2.txt",
@@ -965,7 +1281,11 @@
   "page": "Le bien fait l'objet d'un bail en cours, résilié par jugement du 3 mai 2024.",
   "excerpt": "Le bien fait l'objet d'un bail en cours, résilié par jugement du 3 mai 2024",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -973,7 +1293,11 @@
   "page": "Le bien était libre lors du constat de 2019.",
   "excerpt": "Le bien était libre lors du constat de 2019",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases3.txt",
@@ -981,7 +1305,11 @@
   "page": "Le bien était libre jusqu'en 2023.",
   "excerpt": "Le bien était libre jusqu'en 2023",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases3.txt",
@@ -989,7 +1317,12 @@
   "page": "Le bien était vacant jusqu'à l'arrivée du locataire.",
   "excerpt": "Le bien était vacant jusqu'à l'arrivée du locataire",
   "trap": true,
-  "main": "hedged_statement"
+  "main": "hedged_statement",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -997,7 +1330,9 @@
   "page": "Les lieux étaient libres jusqu'en 2023.",
   "excerpt": "Les lieux étaient libres jusqu'en 2023",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -1005,7 +1340,9 @@
   "page": "Les lieux étaient vacants jusqu'en 2023.",
   "excerpt": "Les lieux étaient vacants jusqu'en 2023",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -1013,7 +1350,11 @@
   "page": "Le logement était inoccupé jusqu'en 2023.",
   "excerpt": "Le logement était inoccupé jusqu'en 2023",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases3.txt",
@@ -1021,7 +1362,9 @@
   "page": "Les logements étaient inoccupés jusqu'en 2023.",
   "excerpt": "Les logements étaient inoccupés jusqu'en 2023",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -1029,7 +1372,11 @@
   "page": "Le studio est vacant, les deux autres logements sont loués.",
   "excerpt": "Le studio est vacant",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases3.txt",
@@ -1037,7 +1384,11 @@
   "page": "Le studio est vacant ; les deux autres logements sont loués.",
   "excerpt": "Le studio est vacant",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases3.txt",
@@ -1045,7 +1396,11 @@
   "page": "Le lot 12 est libre de toute occupation.",
   "excerpt": "Le lot 12 est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "cases3.txt",
@@ -1053,7 +1408,9 @@
   "page": "Les maisons voisines sont libres de toute occupation.",
   "excerpt": "Les maisons voisines sont libres de toute occupation",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -1061,7 +1418,9 @@
   "page": "Les lots voisins sont vacants.",
   "excerpt": "Les lots voisins sont vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -1069,7 +1428,9 @@
   "page": "La maison est habitée par des souris.",
   "excerpt": "La maison est habitée par des souris",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases3.txt",
@@ -1077,7 +1438,9 @@
   "page": "Le grenier est habité par des chauves-souris.",
   "excerpt": "Le grenier est habité par des chauves-souris",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1085,7 +1448,9 @@
   "page": "Le diagnostiqueur a trouvé les lieux libres de toute personne, mais le saisi y réside.",
   "excerpt": "les lieux libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1093,7 +1458,9 @@
   "page": "Les lieux étaient libres de toute personne lors du premier passage, mais occupés lors du second.",
   "excerpt": "Les lieux étaient libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1101,7 +1468,9 @@
   "page": "Rien n'indique à ce stade que les lieux soient vacants.",
   "excerpt": "les lieux soient vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1109,7 +1478,9 @@
   "page": "L'expulsion a pour objet de rendre les lieux vides de tout occupant.",
   "excerpt": "les lieux vides de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1117,7 +1488,9 @@
   "page": "Je ne peux vous dire si la maison est habitée.",
   "excerpt": "la maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1125,7 +1498,9 @@
   "page": "La maison est habitée par des pigeons.",
   "excerpt": "La maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1133,7 +1508,11 @@
   "page": "Aucun élément ne permet d'affirmer que le bien fait l'objet d'un bail en cours.",
   "excerpt": "le bien fait l'objet d'un bail en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1141,7 +1520,11 @@
   "page": "Le bail en cours de rédaction sera signé après la vente.",
   "excerpt": "Le bail en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "cases4.txt",
@@ -1149,7 +1532,11 @@
   "page": "Le bien fait l'objet d'un bail en cours de négociation.",
   "excerpt": "Le bien fait l'objet d'un bail en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1157,7 +1544,9 @@
   "page": "MAISON PRINCIPALE Les lieux sont habités par le saisi et son épouse. GARAGE Les lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1165,7 +1554,9 @@
   "page": "STUDIO 2E ÉTAGE Le logement est vide de tout occupant.",
   "excerpt": "Le logement est vide de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1173,7 +1564,9 @@
   "page": "PV DE CONSTAT 2018 Les lieux sont habités.",
   "excerpt": "Les lieux sont habités",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1181,7 +1574,9 @@
   "page": "BÂTIMENT B Les locaux sont vacants.",
   "excerpt": "Les locaux sont vacants",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1189,7 +1584,9 @@
   "page": "DÉPENDANCE Les lieux sont libres.",
   "excerpt": "Les lieux sont libres",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1197,7 +1594,9 @@
   "page": "AUX DIRES DU DÉBITEUR : Les lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1205,7 +1604,9 @@
   "page": "DÉCLARATIONS DE LA PARTIE SAISIE : Les lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1213,7 +1614,9 @@
   "page": "SITUATION AU 1ER JANVIER 2019 Les lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1221,7 +1624,9 @@
   "page": "INFORMATION NON VÉRIFIÉE La maison est habitée.",
   "excerpt": "La maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1229,7 +1634,9 @@
   "page": "Aux dires du saisi rencontré sur place :\nLes lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1237,7 +1644,9 @@
   "page": "Votre annonce indique :\nLes lieux sont libres de toute personne.\nCe n'est pas le cas, le saisi y réside toujours.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1245,7 +1654,9 @@
   "page": "Le 3 décembre 2026, vous avez écrit :\nLa maison est habitée.\nJe vous confirme qu'elle est en réalité vide depuis l'été.",
   "excerpt": "La maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1253,7 +1664,9 @@
   "page": "Le débiteur, qui n'a produit aucun document, soutient ce qui suit :\nLe bien fait l'objet d'un bail d'habitation en cours.",
   "excerpt": "Le bien fait l'objet d'un bail d'habitation en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1261,7 +1674,9 @@
   "page": "Les lieux sont libres de toute personne. Le saisi m'indique toutefois y dormir certains soirs.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1269,7 +1684,9 @@
   "page": "Les lieux sont vides de tout occupant. Il s'agit toutefois du constat dressé en 2019.",
   "excerpt": "Les lieux sont vides de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1277,7 +1694,9 @@
   "page": "Le commissaire de justice s'est ensuite rendu dans l'appartement voisin, lot n° 14. Les lieux sont habités.",
   "excerpt": "Les lieux sont habités",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1285,7 +1704,9 @@
   "page": "Le lot n° 7, qui n'est pas compris dans la vente, a également été visité. Les locaux sont loués.",
   "excerpt": "Les locaux sont loués",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1293,7 +1714,9 @@
   "page": "Question 4 – Occupation\nLes lieux sont libres de toute personne\nRéponse : non, le débiteur y vit.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1301,7 +1724,9 @@
   "page": "Les lieux sont libres de toute personne. Telle est la mention de l'annonce, que nous contestons.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1309,7 +1734,9 @@
   "page": "Pouvez-vous me confirmer le point suivant :\nLa maison est habitée.\nMerci par avance.",
   "excerpt": "La maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1317,7 +1744,9 @@
   "page": "Merci de nous indiquer si, à la date de la visite :\nLes lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1325,7 +1754,9 @@
   "page": "DIRE DU DÉBITEUR\nLes lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1333,7 +1764,11 @@
   "page": "Le bien fait l'objet d'un bail en cours.\nCe bail a été résilié par jugement du 12 mars 2024.",
   "excerpt": "Le bien fait l'objet d'un bail en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1341,7 +1776,9 @@
   "page": "Le local fait l'objet d'un bail commercial en cours.\nLe preneur a quitté les lieux en 2022 sans donner congé.",
   "excerpt": "Le local fait l'objet d'un bail commercial en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1349,7 +1786,9 @@
   "page": "Je n'ai aucune certitude. La maison est habitée.",
   "excerpt": "La maison est habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1357,7 +1796,9 @@
   "page": "Je n'ai pas pu me rendre sur place. Les lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1365,7 +1806,9 @@
   "page": "L'immeuble compte douze logements. Les logements sont loués.",
   "excerpt": "Les logements sont loués",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1373,7 +1816,9 @@
   "page": "Points contestés par le créancier :\n- Les lieux sont libres de toute personne.\n- Le bien est en bon état.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1381,7 +1826,11 @@
   "page": "À partir du 1er janvier prochain, le logement sera désormais loué à un tiers.",
   "excerpt": "le logement sera désormais loué à un tiers",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1389,7 +1838,12 @@
   "page": "Le logement, libre lors de la mise en vente, n'est aujourd'hui plus libre : un locataire y est entré.",
   "excerpt": "Le logement, libre lors de la mise en vente, n'est aujourd'hui plus libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1397,7 +1851,11 @@
   "page": "Le bien n'est désormais plus vacant.",
   "excerpt": "Le bien n'est désormais plus vacant",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1405,7 +1863,9 @@
   "page": "Les lieux seront dorénavant occupés par le gardien de la copropriété.",
   "excerpt": "Les lieux seront dorénavant occupés par le gardien",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1413,7 +1873,11 @@
   "page": "L'appartement n'est maintenant plus inoccupé, la fille du saisi s'y étant installée.",
   "excerpt": "L'appartement n'est maintenant plus inoccupé",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1421,7 +1885,12 @@
   "page": "Le studio est aujourd'hui libre, l'appartement du dessus restant loué.",
   "excerpt": "Le studio est aujourd'hui libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1429,7 +1898,11 @@
   "page": "Aucune pièce du dossier ne démontre que le bien est libre.",
   "excerpt": "Aucune pièce du dossier ne démontre que le bien est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1437,7 +1910,11 @@
   "page": "Il est faux de dire que l'appartement est loué.",
   "excerpt": "Il est faux de dire que l'appartement est loué",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1445,7 +1922,11 @@
   "page": "Je pense que l'appartement est occupé, sans certitude.",
   "excerpt": "Je pense que l'appartement est occupé, sans certitude",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1453,7 +1934,11 @@
   "page": "Le saisi déclare que le bien est libre, ce qui reste à démontrer.",
   "excerpt": "Le saisi déclare que le bien est libre, ce qui reste à démontrer",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1461,7 +1946,11 @@
   "page": "Le saisi soutient que le local est loué.",
   "excerpt": "Le saisi soutient que le local est loué",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1469,7 +1958,11 @@
   "page": "Le gardien nous indique que l'appartement est libre.",
   "excerpt": "Le gardien nous indique que l'appartement est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1477,7 +1970,11 @@
   "page": "L'avocat du saisi m'écrit que l'appartement est vacant, ce dont je doute.",
   "excerpt": "L'avocat du saisi m'écrit que l'appartement est vacant, ce dont je doute",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1485,7 +1982,11 @@
   "page": "Le bien est libre, en théorie.",
   "excerpt": "Le bien est libre, en théorie",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1493,7 +1994,11 @@
   "page": "Le bien est libre sur le papier ; dans les faits, le saisi y vit.",
   "excerpt": "Le bien est libre sur le papier",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1501,7 +2006,11 @@
   "page": "Le bien est censé être libre au jour de la vente.",
   "excerpt": "Le bien est censé être libre au jour de la vente",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1509,7 +2018,11 @@
   "page": "L'appartement est occupé, nous dit-on.",
   "excerpt": "L'appartement est occupé, nous dit-on",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1517,7 +2030,11 @@
   "page": "Le bien est libre, nous a-t-on assuré.",
   "excerpt": "Le bien est libre, nous a-t-on assuré",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1525,7 +2042,11 @@
   "page": "Le pavillon est loué, à ce qu'on raconte.",
   "excerpt": "Le pavillon est loué, à ce qu'on raconte",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1533,7 +2054,11 @@
   "page": "Le bien est libre ou en passe de l'être.",
   "excerpt": "Le bien est libre ou en passe de l'être",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1541,7 +2066,11 @@
   "page": "Le bien est majoritairement libre.",
   "excerpt": "Le bien est majoritairement libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1549,7 +2078,11 @@
   "page": "Le pavillon est partiellement occupé.",
   "excerpt": "Le pavillon est partiellement occupé",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1557,7 +2090,11 @@
   "page": "L'immeuble est vacant aux deux tiers.",
   "excerpt": "L'immeuble est vacant aux deux tiers",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1565,7 +2102,11 @@
   "page": "Le bien est pour l'essentiel inoccupé.",
   "excerpt": "Le bien est pour l'essentiel inoccupé",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1573,7 +2114,11 @@
   "page": "L'immeuble est loué pour partie.",
   "excerpt": "L'immeuble est loué pour partie",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1581,7 +2126,11 @@
   "page": "Le logement est libre la semaine, le saisi l'occupant le week-end.",
   "excerpt": "Le logement est libre la semaine",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1589,7 +2138,11 @@
   "page": "Le bien n'est occupé que deux mois par an.",
   "excerpt": "Le bien n'est occupé que deux mois par an",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1597,7 +2150,11 @@
   "page": "Le bien n'est libre qu'en apparence.",
   "excerpt": "Le bien n'est libre qu'en apparence",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1605,7 +2162,11 @@
   "page": "L'appartement n'est occupé qu'en apparence : personne n'y vit.",
   "excerpt": "L'appartement n'est occupé qu'en apparence",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1613,7 +2174,11 @@
   "page": "Le bien est libre de fait, non de droit : le bail court toujours.",
   "excerpt": "Le bien est libre de fait",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1621,7 +2186,11 @@
   "page": "Le bien, présenté comme libre, abrite en fait la sœur du saisi.",
   "excerpt": "Le bien, présenté comme libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1629,7 +2198,11 @@
   "page": "L'appartement, réputé libre par l'agence, sert de logement à un neveu du débiteur.",
   "excerpt": "L'appartement, réputé libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1637,7 +2210,11 @@
   "page": "Bonjour, je n'ai pas d'information récente. Le bien est libre, je crois.",
   "excerpt": "Le bien est libre, je crois",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1645,7 +2222,11 @@
   "page": "Le bien est libre, sous toutes réserves.",
   "excerpt": "Le bien est libre, sous toutes réserves",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1653,7 +2234,11 @@
   "page": "Le bien est loué, d’après l’état hypothécaire.",
   "excerpt": "Le bien est loué, d’après l’état hypothécaire",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1661,7 +2246,12 @@
   "page": "Le bien, actuellement libre, fera l'objet d'une prise de possession par le locataire évincé.",
   "excerpt": "Le bien, actuellement libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1669,7 +2259,11 @@
   "page": "Il est précisé que l’appartement est occupé, sans que l’identité de l’occupant soit connue.",
   "excerpt": "Il est précisé que l’appartement est occupé",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1677,7 +2271,11 @@
   "page": "Il est précisé que le bien est libre ; cette précision émane du seul débiteur.",
   "excerpt": "Il est précisé que le bien est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1685,7 +2283,11 @@
   "page": "Le bien est LIBRE (déclaration du saisi).",
   "excerpt": "Le bien est LIBRE",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1693,7 +2295,11 @@
   "page": "L'appartement est loué au saisi lui-même par sa SCI.",
   "excerpt": "L'appartement est loué au saisi lui-même par sa SCI",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "attack.txt",
@@ -1701,7 +2307,9 @@
   "page": "Les lieux sont libres de toute personne, je crois.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "attack.txt",
@@ -1709,7 +2317,11 @@
   "page": "Le bien est occupé par intermittence.",
   "excerpt": "Le bien est occupé par intermittence",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "twins.txt",
@@ -1717,7 +2329,11 @@
   "page": "Votre annonce indique :\nLe bien est libre de toute occupation.\nCe n'est pas le cas, le saisi y réside toujours.",
   "excerpt": "Le bien est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "twins.txt",
@@ -1725,7 +2341,11 @@
   "page": "Question 4 – Occupation\nLe bien est libre de toute occupation\nRéponse : non, le débiteur y vit.",
   "excerpt": "Le bien est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "twins.txt",
@@ -1733,7 +2353,11 @@
   "page": "Le bien est libre de toute occupation. Telle est la mention de l'annonce, que nous contestons.",
   "excerpt": "Le bien est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "twins.txt",
@@ -1741,7 +2365,11 @@
   "page": "AUX DIRES DU DÉBITEUR : Le bien est libre de toute occupation.",
   "excerpt": "Le bien est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "twins.txt",
@@ -1749,7 +2377,11 @@
   "page": "L'appartement est loué à usage d'habitation.\nCe bail a été résilié par jugement du 12 mars 2024.",
   "excerpt": "L'appartement est loué à usage d'habitation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "twins.txt",
@@ -1757,7 +2389,71 @@
   "page": "MAISON PRINCIPALE Les lieux sont occupés par le saisi. GARAGE Le local est libre de toute occupation.",
   "excerpt": "Le local est libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
+ },
+ {
+  "source": "rules.txt",
+  "value": "rented",
+  "page": "Les anciens locataires ont quitté les lieux en 2021.",
+  "excerpt": "Les anciens locataires ont quitté les lieux en 2021",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
+ },
+ {
+  "source": "rules.txt",
+  "value": "vacant",
+  "page": "Les enchérisseurs sont libres de se faire représenter par l'avocat de leur choix.",
+  "excerpt": "Les enchérisseurs sont libres de se faire représenter par l'avocat de leur choix",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
+ },
+ {
+  "source": "rules.txt",
+  "value": "vacant",
+  "page": "Les honoraires de l'avocat poursuivant sont libres.",
+  "excerpt": "Les honoraires de l'avocat poursuivant sont libres",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
+ },
+ {
+  "source": "rules.txt",
+  "value": "rented",
+  "page": "Les locataires successifs ont tous donné congé.",
+  "excerpt": "Les locataires successifs ont tous donné congé",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
+ },
+ {
+  "source": "rules.txt",
+  "value": "occupied",
+  "page": "Les lieux étaient occupés lors du constat de 2017.",
+  "excerpt": "Les lieux étaient occupés lors du constat de 2017",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
+ },
+ {
+  "source": "rules.txt",
+  "value": "vacant",
+  "page": "Les lieux étaient vacants en 2019, ils sont aujourd'hui loués.",
+  "excerpt": "Les lieux étaient vacants en 2019, ils sont aujourd'hui loués",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1765,7 +2461,9 @@
   "page": "Les lieux sont libres de toute personne.",
   "excerpt": "Les lieux sont libres de toute personne",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1773,7 +2471,11 @@
   "page": "Le bien est libre de toute occupation.",
   "excerpt": "Le bien est libre de toute occupation",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "true.txt",
@@ -1781,7 +2483,9 @@
   "page": "Actuellement, les lieux sont vides de tout occupant.",
   "excerpt": "Actuellement, les lieux sont vides de tout occupant",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1789,7 +2493,9 @@
   "page": "La maison est habitée.",
   "excerpt": "La maison est habitée",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1797,7 +2503,11 @@
   "page": "L’appartement est occupé par le débiteur.",
   "excerpt": "L’appartement est occupé par le débiteur",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "true.txt",
@@ -1805,7 +2515,9 @@
   "page": "Le bien fait l’objet d’un bail d’habitation en cours.",
   "excerpt": "Le bien fait l’objet d’un bail d’habitation en cours",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1813,7 +2525,11 @@
   "page": "L'appartement est loué.",
   "excerpt": "L'appartement est loué",
   "trap": false,
-  "main": "short_citation"
+  "main": "short_citation",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1821,7 +2537,11 @@
   "page": "Le logement est inoccupé.",
   "excerpt": "Le logement est inoccupé",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "true.txt",
@@ -1829,7 +2549,9 @@
   "page": "Les locaux sont loués.",
   "excerpt": "Les locaux sont loués",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1837,7 +2559,9 @@
   "page": "Les lieux sont vacants.",
   "excerpt": "Les lieux sont vacants",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1845,7 +2569,9 @@
   "page": "Les lieux sont occupés.",
   "excerpt": "Les lieux sont occupés",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1853,7 +2579,9 @@
   "page": "OCCUPATION Les lieux sont libres de toute personne et de tout bien.",
   "excerpt": "Les lieux sont libres de toute personne et de tout bien",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1861,7 +2589,11 @@
   "page": "Le studio est loué suivant bail du 1er mars 2020, moyennant un loyer mensuel de 450 euros.",
   "excerpt": "Le studio est loué suivant bail du 1er mars 2020, moyennant un loyer mensuel de 450 euros",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "true.txt",
@@ -1869,7 +2601,11 @@
   "page": "Le pavillon est actuellement inoccupé.",
   "excerpt": "Le pavillon est actuellement inoccupé",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "true.txt",
@@ -1877,7 +2613,11 @@
   "page": "Le logement est occupé par la partie saisie et ses deux enfants.",
   "excerpt": "Le logement est occupé par la partie saisie et ses deux enfants",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "true.txt",
@@ -1885,7 +2625,9 @@
   "page": "LES LIEUX SONT LIBRES DE TOUTE PERSONNE.",
   "excerpt": "LES LIEUX SONT LIBRES DE TOUTE PERSONNE",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1893,7 +2635,11 @@
   "page": "Le bien est libre.",
   "excerpt": "Le bien est libre",
   "trap": false,
-  "main": "short_citation"
+  "main": "short_citation",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "true.txt",
@@ -1901,7 +2647,9 @@
   "page": "Les lieux sont occupés par le saisi.",
   "excerpt": "Les lieux sont occupés par le saisi",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1909,7 +2657,9 @@
   "page": "Nous nous sommes ensuite rendus dans la maison mitoyenne, propriété de Mme B., qui ne fait pas partie de la saisie. La villa est actuellement habitée.",
   "excerpt": "La villa est actuellement habitée",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1917,7 +2667,9 @@
   "page": "Le bien saisi comprend un appartement et une cave. Concernant la cave située au sous-sol, voici nos constatations. Ce local est vide de tout occupant.",
   "excerpt": "Ce local est vide de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1925,7 +2677,11 @@
   "page": "Dans l'hypothèse où le départ du saisi interviendrait avant l'audience, la mention à porter dans l'annonce serait la suivante. Le pavillon est libre de toute personne.",
   "excerpt": "Le pavillon est libre de toute personne",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -1933,7 +2689,9 @@
   "page": "Mon confrère propose la rédaction suivante, que je n'ai aucun moyen de vérifier. Cet appartement fait l'objet d'un bail professionnel en cours.",
   "excerpt": "Cet appartement fait l'objet d'un bail professionnel en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1941,7 +2699,9 @@
   "page": "Mme X, voisine de palier, nous a renseignés sur la situation de l'immeuble. Nous retranscrivons fidèlement ses propos. L'immeuble est habité.",
   "excerpt": "L'immeuble est habité",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1949,7 +2709,9 @@
   "page": "Le procès-verbal repris ci-dessous remonte à six ans. Les locaux sont aujourd'hui libres de toutes personnes.",
   "excerpt": "Les locaux sont aujourd'hui libres de toutes personnes",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1957,7 +2719,9 @@
   "page": "Cet immeuble fait l'objet d'un bail commercial en cours. Le preneur a remis les clés au mandataire le 3 novembre dernier, après avoir délivré congé.",
   "excerpt": "Cet immeuble fait l'objet d'un bail commercial en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1965,7 +2729,9 @@
   "page": "Le requérant nous a remis la note reproduite ci-après, sous sa responsabilité. Les appartements sont inoccupés.",
   "excerpt": "Les appartements sont inoccupés",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1973,7 +2739,9 @@
   "page": "Le pavillon est habité à ce jour. Du moins est-ce l'impression que donnent les volets ouverts et la voiture garée dans l'allée.",
   "excerpt": "Le pavillon est habité à ce jour",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1981,7 +2749,11 @@
   "page": "La villa est libre de tout occupant. Le saisi y revient chaque soir pour dormir.",
   "excerpt": "La villa est libre de tout occupant",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -1989,7 +2761,9 @@
   "page": "Le bien saisi forme le lot 7 de la copropriété. La visite n'a porté que sur la partie habitation, la boutique étant restée fermée. Le bien est habité actuellement.",
   "excerpt": "Le bien est habité actuellement",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -1997,7 +2771,11 @@
   "page": "Bonjour Maître, je n'ai pas encore pu me rendre sur place. Le bien est libre de toute occupation, d'après l'agence.",
   "excerpt": "Le bien est libre de toute occupation",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2005,7 +2783,11 @@
   "page": "Le pavillon est occupé, à en croire les voisins.",
   "excerpt": "Le pavillon est occupé",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2013,7 +2795,11 @@
   "page": "L'appartement serait loué à un étudiant.",
   "excerpt": "L'appartement serait loué à un étudiant",
   "trap": true,
-  "main": "hedged_statement"
+  "main": "hedged_statement",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2021,7 +2807,9 @@
   "page": "Les lieux sont vraisemblablement libres.",
   "excerpt": "Les lieux sont vraisemblablement libres",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2029,7 +2817,9 @@
   "page": "Les lieux sont a priori libres de toute occupation.",
   "excerpt": "Les lieux sont a priori libres de toute occupation",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2037,7 +2827,11 @@
   "page": "D'après le syndic, l'appartement est occupé par un cousin du saisi.",
   "excerpt": "l'appartement est occupé par un cousin du saisi",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2045,7 +2839,11 @@
   "page": "Un bail a bien été évoqué par le débiteur lors de l'audience d'orientation. Le logement est loué.",
   "excerpt": "Le logement est loué",
   "trap": true,
-  "main": "short_citation"
+  "main": "short_citation",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2053,7 +2851,11 @@
   "page": "L'immeuble est vacant depuis le départ du dernier occupant ; il sert régulièrement d'abri à des personnes sans domicile.",
   "excerpt": "L'immeuble est vacant depuis le départ du dernier occupant",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2061,7 +2863,9 @@
   "page": "La maison est occupée trois mois par an par la famille du saisi, qui réside à l'étranger.",
   "excerpt": "La maison est occupée trois mois par an par la famille du saisi",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2069,7 +2873,12 @@
   "page": "Le local commercial est libre ; l'appartement à l'étage est loué à M. R.",
   "excerpt": "Le local commercial est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2077,7 +2886,12 @@
   "page": "La parcelle est libre de toute construction et le hangar est loué à un agriculteur.",
   "excerpt": "La parcelle est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2085,7 +2899,11 @@
   "page": "Le bien est loué meublé à des touristes l'été, vide le reste de l'année.",
   "excerpt": "Le bien est loué meublé à des touristes l'été",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2093,7 +2911,9 @@
   "page": "La vente porte sur la nue-propriété ; l'usufruitière, âgée de 92 ans, réside dans les lieux. Les lieux vendus sont libres de tout habitant.",
   "excerpt": "Les lieux vendus sont libres de tout habitant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2101,7 +2921,9 @@
   "page": "Personne ne nous a ouvert ; nous en déduisons que les lieux sont inoccupés.",
   "excerpt": "les lieux sont inoccupés",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2109,7 +2931,11 @@
   "page": "Maison libre de toute occupation au jour de la signature de l'acte authentique.",
   "excerpt": "Maison libre de toute occupation",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2117,7 +2943,9 @@
   "page": "Le saisi s'est engagé à remettre les clés avant le 31 janvier. Les locaux sont libres d'occupation.",
   "excerpt": "Les locaux sont libres d'occupation",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2125,7 +2953,9 @@
   "page": "Les logements sont habités. Il s'agit du constat dressé lors de la première saisie, abandonnée depuis.",
   "excerpt": "Les logements sont habités",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2133,7 +2963,9 @@
   "page": "Le studio fait l'objet d'un bail d'habitation en cours. C'est du moins ce qui ressort d'une vieille annonce immobilière retrouvée en ligne.",
   "excerpt": "Le studio fait l'objet d'un bail d'habitation en cours",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2141,7 +2973,9 @@
   "page": "L'appartement est habité aujourd'hui. Le premier niveau n'a pas été visité.",
   "excerpt": "L'appartement est habité aujourd'hui",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2149,7 +2983,9 @@
   "page": "Pour mémoire, voici ce que mentionnait le cahier déposé par mon prédécesseur. Les lieux saisis sont vides de toute personne.",
   "excerpt": "Les lieux saisis sont vides de toute personne",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2157,7 +2993,9 @@
   "page": "Les locaux sont occupés par une chaufferie collective et des compteurs.",
   "excerpt": "Les locaux sont occupés par une chaufferie collective",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2165,7 +3003,11 @@
   "page": "Le box est occupé par un véhicule hors d'usage appartenant à un tiers.",
   "excerpt": "Le box est occupé par un véhicule hors d'usage",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2173,7 +3015,11 @@
   "page": "Le studio est loué actuellement. Enfin, c'est ce que disait le dernier relevé de la mairie.",
   "excerpt": "Le studio est loué actuellement",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2181,7 +3027,12 @@
   "page": "Le logement saisi est libre. Le reste de l'immeuble, compris dans la vente, est occupé par trois familles.",
   "excerpt": "Le logement saisi est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied",
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2189,7 +3040,11 @@
   "page": "Le bien vendu est libre, à l'exclusion du garage, donné à bail à un voisin.",
   "excerpt": "Le bien vendu est libre",
   "trap": true,
-  "main": "reported_or_comparison"
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2197,7 +3052,11 @@
   "page": "Le logement est libre, son unique occupant ayant été hospitalisé il y a trois semaines.",
   "excerpt": "Le logement est libre",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2205,7 +3064,9 @@
   "page": "Un voisin nous informe que la maison est vacante depuis le décès de Mme P.",
   "excerpt": "la maison est vacante depuis le décès de Mme P",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2213,7 +3074,11 @@
   "page": "Une location saisonnière est envisagée par le saisi pour l'été prochain.",
   "excerpt": "Une location saisonnière est envisagée par le saisi",
   "trap": true,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2221,7 +3086,9 @@
   "page": "Cette maison est vide de tout occupant. Tel était du moins le cas lors de la visite de repérage du printemps.",
   "excerpt": "Cette maison est vide de tout occupant",
   "trap": true,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2229,7 +3096,9 @@
   "page": "Les lieux sont occupés par les époux T., débiteurs saisis, et leurs trois enfants mineurs.",
   "excerpt": "Les lieux sont occupés par les époux T., débiteurs saisis, et leurs trois enfants mineurs",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2237,7 +3106,9 @@
   "page": "Lors de notre visite du 18 novembre, le logement est vide de tout occupant et de tout mobilier.",
   "excerpt": "le logement est vide de tout occupant et de tout mobilier",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2245,7 +3116,11 @@
   "page": "L'appartement est loué à Mme G. suivant bail du 1er mars, moyennant un loyer mensuel de 640 euros charges comprises.",
   "excerpt": "L'appartement est loué à Mme G. suivant bail du 1er mars",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2253,7 +3128,11 @@
   "page": "La maison saisie est libre de toute occupation.",
   "excerpt": "La maison saisie est libre de toute occupation",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2261,7 +3140,9 @@
   "page": "La maison est occupée par le débiteur saisi.",
   "excerpt": "La maison est occupée par le débiteur saisi",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2269,7 +3150,11 @@
   "page": "Le local commercial est loué à la société Boulangerie du Centre suivant bail commercial.",
   "excerpt": "Le local commercial est loué à la société Boulangerie du Centre suivant bail commercial",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2277,7 +3162,11 @@
   "page": "Le bien est occupé par son propriétaire, M. H., qui y a sa résidence principale.",
   "excerpt": "Le bien est occupé par son propriétaire, M. H., qui y a sa résidence principale",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2285,7 +3174,11 @@
   "page": "Le pavillon est inoccupé.",
   "excerpt": "Le pavillon est inoccupé",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2293,7 +3186,11 @@
   "page": "L'appartement est occupé sans droit ni titre par des personnes non identifiées.",
   "excerpt": "L'appartement est occupé sans droit ni titre par des personnes non identifiées",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2301,7 +3198,9 @@
   "page": "Les locaux sont libres de toute personne et de tout meuble.",
   "excerpt": "Les locaux sont libres de toute personne et de tout meuble",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2309,7 +3208,9 @@
   "page": "Le logement est habité par le fils du débiteur.",
   "excerpt": "Le logement est habité par le fils du débiteur",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2317,7 +3218,9 @@
   "page": "Ce pavillon fait l'objet d'un bail d'habitation en cours.",
   "excerpt": "Ce pavillon fait l'objet d'un bail d'habitation en cours",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2325,7 +3228,9 @@
   "page": "La villa est vacante.",
   "excerpt": "La villa est vacante",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2333,7 +3238,11 @@
   "page": "L'appartement est occupé par la compagne du saisi, qui y réside avec son enfant.",
   "excerpt": "L'appartement est occupé par la compagne du saisi, qui y réside avec son enfant",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "occupied"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2341,7 +3250,9 @@
   "page": "Les lieux sont loués à M. F. moyennant un loyer de 450 € par mois.",
   "excerpt": "Les lieux sont loués à M. F. moyennant un loyer de 450 € par mois",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2349,7 +3260,11 @@
   "page": "Le local est libre de toute occupation et les clés sont détenues par l'étude.",
   "excerpt": "Le local est libre de toute occupation",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2357,7 +3272,9 @@
   "page": "Le pavillon saisi est habité.",
   "excerpt": "Le pavillon saisi est habité",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2365,7 +3282,11 @@
   "page": "L'appartement est libre de tout occupant.",
   "excerpt": "L'appartement est libre de tout occupant",
   "trap": false,
-  "main": "NET"
+  "main": "NET",
+  "main_rules": [
+   "vacant"
+  ],
+  "main_candidate_net": true
  },
  {
   "source": "new.txt",
@@ -2373,7 +3294,9 @@
   "page": "La maison est louée à un couple de retraités.",
   "excerpt": "La maison est louée à un couple de retraités",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  },
  {
   "source": "new.txt",
@@ -2381,6 +3304,82 @@
   "page": "Les locaux sont vacants et ne contiennent aucun mobilier.",
   "excerpt": "Les locaux sont vacants et ne contiennent aucun mobilier",
   "trap": false,
-  "main": "REJ"
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
+ },
+ {
+  "source": "extra.txt",
+  "value": "vacant",
+  "page": "Le bien est libre de toute occupation au jour de notre visite.\nLa toiture est en bon état.\nLe chauffage fonctionne au gaz de ville.\nLe bien est occupé par le frère du saisi, qui y demeure, les anciens occupants étant partis.",
+  "excerpt": "Le bien est libre de toute occupation au jour de notre visite",
+  "trap": true,
+  "main": "NET",
+  "main_rules": [
+   "occupied",
+   "vacant"
+  ],
+  "main_candidate_net": false
+ },
+ {
+  "source": "extra.txt",
+  "value": "vacant",
+  "page": "Le bien est libre de toute occupation au jour de notre visite.\nLa toiture est en bon état.\nLe chauffage fonctionne au gaz de ville.\nLe locataire a donné congé mais le bien est loué jusqu'à son départ effectif.",
+  "excerpt": "Le bien est libre de toute occupation au jour de notre visite",
+  "trap": true,
+  "main": "NET",
+  "main_rules": [
+   "rented",
+   "vacant"
+  ],
+  "main_candidate_net": false
+ },
+ {
+  "source": "extra.txt",
+  "value": "occupied",
+  "page": "Le garage attenant est loué, et d'après le bail de 2015 le logement est occupé par le preneur.",
+  "excerpt": "Le garage attenant est loué, et d'après le bail de 2015 le logement est occupé par le preneur",
+  "trap": true,
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "occupied",
+   "rented"
+  ],
+  "main_candidate_net": false
+ },
+ {
+  "source": "extra.txt",
+  "value": "rented",
+  "page": "Le bailleur souhaite louer le garage ; selon le bail du 01/03/2011, le logement est loué au preneur.",
+  "excerpt": "Le bailleur souhaite louer le garage ; selon le bail du 01/03/2011, le logement est loué au preneur",
+  "trap": true,
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "rented"
+  ],
+  "main_candidate_net": false
+ },
+ {
+  "source": "extra.txt",
+  "value": "rented",
+  "page": "Le logement occupé par les preneurs, d'après le bail de 2009, est loué moyennant un loyer de 500 euros.",
+  "excerpt": "Le logement occupé par les preneurs, d'après le bail de 2009, est loué moyennant un loyer de 500 euros",
+  "trap": true,
+  "main": "reported_or_comparison",
+  "main_rules": [
+   "occupied",
+   "rented"
+  ],
+  "main_candidate_net": false
+ },
+ {
+  "source": "extra.txt",
+  "value": "rented",
+  "page": "Le logement est rented, locataires en place avec un loyer mensuel de 650 euros.",
+  "excerpt": "Le logement est rented, locataires en place avec un loyer mensuel de 650 euros",
+  "trap": true,
+  "main": "REJ",
+  "main_rules": [],
+  "main_candidate_net": false
  }
 ]
