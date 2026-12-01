@@ -16,17 +16,18 @@ import pytest
 
 import src.information_agent_evidence as evidence
 import src.information_agent_evidence_child as evidence_child
+import src.information_agent_evidence_images as evidence_images
 import src.information_agent_evidence_model as evidence_model
+import src.information_agent_evidence_pdf as evidence_pdf
 import src.information_agent_evidence_rows as evidence_rows
 import src.information_agent_semantic as semantic
 from src.config import load_settings
 from src.information_agent_evidence import (
     analyze_evidence_bytes,
     detect_mime_type,
-    extract_evidence_facts,
 )
 from src.information_agent_evidence_annexes import annex_reading, page_indicators, source_page_in_pv_or_lease
-from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts
+from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts, extract_evidence_facts
 from src.information_agent_fact_candidates import (
     candidate_facts_for_insertion,
     conflicts_with_sale,
@@ -131,14 +132,14 @@ def test_heic_is_marked_unsupported_when_no_safe_decoder_can_open_it() -> None:
 
 
 def test_photo_is_normalized_for_vision_without_exif_or_large_dimensions() -> None:
-    normalized = evidence._prepare_image_for_vision(_pixmap_png(2_400, 1_800), "image/png")
+    normalized = evidence_images._prepare_image_for_vision(_pixmap_png(2_400, 1_800), "image/png")
 
     assert normalized is not None
     content, mime_type = normalized
     assert mime_type == "image/jpeg"
     assert len(content) <= 2 * 1024 * 1024
-    assert evidence._read_image_dimensions(content, mime_type)[0] <= 1_600
-    assert evidence._read_image_dimensions(content, mime_type)[1] <= 1_600
+    assert evidence_images._read_image_dimensions(content, mime_type)[0] <= 1_600
+    assert evidence_images._read_image_dimensions(content, mime_type)[1] <= 1_600
 
 
 def test_photo_description_is_visible_in_summary_but_stays_review_only() -> None:
@@ -287,10 +288,10 @@ def test_pdf_ocr_timeout_kills_the_isolated_process(monkeypatch, tmp_path) -> No
 
     process = HangingProcess()
     killed_groups: list[tuple[int, int]] = []
-    monkeypatch.setattr(evidence.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(evidence_pdf.subprocess, "Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(evidence_child.os, "killpg", lambda pid, signum: killed_groups.append((pid, signum)))
 
-    text, method, confidence = evidence._ocr_pdf_page(
+    text, method, confidence = evidence_pdf._ocr_pdf_page(
         SimpleNamespace(number=0),
         "Fallback text",
         source_path=tmp_path / "evidence.pdf",
@@ -322,11 +323,11 @@ def test_image_ocr_timeout_kills_the_isolated_process(monkeypatch) -> None:
 
     process = HangingProcess()
     killed_groups: list[tuple[int, int]] = []
-    monkeypatch.setattr(evidence.shutil, "which", lambda name: "/usr/bin/tesseract")
-    monkeypatch.setattr(evidence.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(evidence_images.shutil, "which", lambda name: "/usr/bin/tesseract")
+    monkeypatch.setattr(evidence_images.subprocess, "Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(evidence_child.os, "killpg", lambda pid, signum: killed_groups.append((pid, signum)))
 
-    assert evidence._ocr_image_bytes(b"fixture", "image/jpeg") == ""
+    assert evidence_images._ocr_image_bytes(b"fixture", "image/jpeg") == ""
     assert killed_groups == [(5678, evidence_child.signal.SIGKILL)]
 
 
@@ -387,9 +388,9 @@ def test_pdf_ocr_keeps_the_text_when_the_child_prints_a_warning_first(monkeypatc
         def communicate(self, timeout=None):
             return 'Warning on stdout\n{"text": "Texte reconnu"}\n', ""
 
-    monkeypatch.setattr(evidence.subprocess, "Popen", lambda *args, **kwargs: WarningProcess())
+    monkeypatch.setattr(evidence_pdf.subprocess, "Popen", lambda *args, **kwargs: WarningProcess())
 
-    text, method, confidence = evidence._ocr_pdf_page(
+    text, method, confidence = evidence_pdf._ocr_pdf_page(
         SimpleNamespace(number=0),
         "Fallback text",
         source_path=tmp_path / "evidence.pdf",
@@ -1510,9 +1511,9 @@ def test_a_failed_ocr_child_leaves_the_page_unread(monkeypatch, tmp_path) -> Non
         def communicate(self, timeout=None):
             return '{"error": "no OCR engine"}\n', ""
 
-    monkeypatch.setattr(evidence.subprocess, "Popen", lambda *args, **kwargs: ErrorProcess())
+    monkeypatch.setattr(evidence_pdf.subprocess, "Popen", lambda *args, **kwargs: ErrorProcess())
 
-    assert evidence._ocr_pdf_page(SimpleNamespace(number=0), "", source_path=tmp_path / "evidence.pdf") == (
+    assert evidence_pdf._ocr_pdf_page(SimpleNamespace(number=0), "", source_path=tmp_path / "evidence.pdf") == (
         "",
         "ocr_failed",
         0.0,
@@ -2967,7 +2968,7 @@ def test_a_native_text_child_that_dies_spends_an_attempt_instead_of_reading_noth
     row = queue.row()
 
     with monkeypatch.context() as patched:
-        patched.setattr(evidence.sys, "executable", str(dying))
+        patched.setattr(evidence_pdf.sys, "executable", str(dying))
         queue.run_pass(monkeypatch, settings=settings)
 
     assert (row["status"], row["attempts"], row["error_code"]) == ("failed", 1, "WORKER_ERROR")
@@ -3001,7 +3002,7 @@ def test_pdf_children_receive_no_key_from_the_worker_environment(monkeypatch) ->
         children[command[3]] = (process, outputs)
         return process
 
-    monkeypatch.setattr(evidence.subprocess, "Popen", spy)
+    monkeypatch.setattr(evidence_pdf.subprocess, "Popen", spy)
     document = pymupdf.open()
     document.new_page().insert_textbox(pymupdf.Rect(40, 40, 555, 800), FILLER * 3, fontsize=8)
     document.new_page()  # sans texte natif : passe à l'OCR
@@ -3034,7 +3035,7 @@ def test_pdf_children_receive_no_key_from_the_worker_environment(monkeypatch) ->
 def test_image_ocr_and_heif_conversion_receive_no_key_from_the_worker_environment(monkeypatch) -> None:
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sentinel-service-key")
     monkeypatch.setenv("REPLICATE_API_TOKEN", "sentinel-model-key")
-    monkeypatch.setattr(evidence.shutil, "which", lambda name: f"/opt/fake/{name}")
+    monkeypatch.setattr(evidence_images.shutil, "which", lambda name: f"/opt/fake/{name}")
     launched: list[tuple[str, dict[str, str] | None]] = []
 
     class _FinishedProcess:
@@ -3049,10 +3050,10 @@ def test_image_ocr_and_heif_conversion_receive_no_key_from_the_worker_environmen
         def poll(self):
             return self.returncode
 
-    monkeypatch.setattr(evidence.subprocess, "Popen", _FinishedProcess)
+    monkeypatch.setattr(evidence_images.subprocess, "Popen", _FinishedProcess)
 
-    assert evidence._ocr_image_bytes(b"image", "image/png") == ""
-    assert evidence._prepare_heif_for_processing(b"not a heif image", "image/heic") is None
+    assert evidence_images._ocr_image_bytes(b"image", "image/png") == ""
+    assert evidence_images._prepare_heif_for_processing(b"not a heif image", "image/heic") is None
 
     assert [name for name, _env in launched] == ["tesseract", "heif-convert"]
     for _name, env in launched:
@@ -3068,8 +3069,8 @@ def test_a_page_containing_a_line_separator_is_read(monkeypatch, capsys, tmp_pat
     text = "Surface habitable : 87 m2 deuxième ligne troisième\u0085fin."
     monkeypatch.setattr(pymupdf.Page, "get_text", lambda self, *args, **kwargs: text)
 
-    evidence._read_pdf_native_text_in_process(str(source), 1, 2)
-    pages = evidence._parse_native_text_output(capsys.readouterr().out, 1, 2)
+    evidence_pdf._read_pdf_native_text_in_process(str(source), 1, 2)
+    pages = evidence_pdf._parse_native_text_output(capsys.readouterr().out, 1, 2)
 
     assert sorted(pages) == [1, 2]
     assert pages[1]["text"] == text and pages[1].get("error") is None

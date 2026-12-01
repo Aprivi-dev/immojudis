@@ -265,7 +265,7 @@ export const PRIVACY_ANTHROPIC_EFFECTIVE_DATE = "21 novembre 2026";
  *   les annonces et les pièces, `redact_text_for_model` pour les réponses : noms, signatures, téléphones,
  *   adresses email). Le filtre est automatique : le texte publié dit qu'un nom peut passer. Les photos jointes
  *   à une réponse sont réduites à 1 600 px au plus, réenregistrées en JPEG, sans métadonnées (EXIF, position
- *   GPS) ; leur contenu n'est pas filtré (`_prepare_image_for_vision`, `information_agent_evidence.py`).
+ *   GPS) ; leur contenu n'est pas filtré (`_prepare_image_for_vision`, `information_agent_evidence_images.py`).
  * - Réponses aux 15 messages déjà partis en nommant Replicate : lues par une personne, sans IA (garde-fou du
  *   développeur) ; le texte publié le dit en une phrase, sans chiffre.
  * - Comptage de la taille du texte (`count_tokens`) avant certaines lectures longues : même service, mêmes
