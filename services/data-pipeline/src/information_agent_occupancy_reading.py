@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from src.citation_grounding import normalized
+from src.occupancy_statements import NOT_OCCUPANCY_FREE, fold, is_template_clause
 
 NEGATION_BEFORE_RE = re.compile(
     r"(?:\bnon\b|\bpas\b|\bn['’]est\s+plus\b|\bn['’]étant\b|\bn['’]\w+\s+jamais\b|\bsans\b|\baucun(?:e)?\b|"
@@ -26,11 +27,15 @@ _PAST_OR_TRANSITION_RE = re.compile(
     r"quitt[ée]|parti(?:e|s|es)?\b(?!\s+sais))\b",
     re.IGNORECASE,
 )
+# « sera libre », « devra être libre », « doit être libre », « sera remis libre » (revue du 01/12/2026) : un état annoncé
+# ou exigé, pas constaté.
 _FUTURE_VACANCY_RE = re.compile(
-    r"\b(?:sera|serait|seront)\s+(?:lib[ée]r[ée]|libre|vacant|vide)|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|"
-    r"lib[ée]rable",
+    r"\b(?:sera|serait|seront|devra|devront|devrait|doit|doivent)\s+(?:(?:[êe]tre|rester|demeurer)\s+)?"
+    r"(?:(?:remis|livr[ée]|d[ée]livr[ée]|c[ée]d[ée]|vendu|rendu)e?s?\s+)?(?:lib[ée]r[ée]|libre|vacant|vide)"
+    r"|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|lib[ée]rable",
     re.IGNORECASE,
 )
+_NOT_OCCUPANCY_FREE_RE = re.compile(NOT_OCCUPANCY_FREE)
 # Formules d'occupation au-delà des mots seuls (revue du 01/12/2026) : « libre(s) de toute(s) personne(s) », « vide de
 # tout occupant », « vide de toute occupation », « libre d'occupation » disent libre ; « habité(e)(s) » dit occupé (ni
 # « inhabité », ni le verbe « habite »). Apostrophe droite ou typographique ; même garde que les mots seuls (négation
@@ -63,6 +68,12 @@ def _word(text: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){re.escape(normalized(text))}(?!\w)")
 
 
+def free_of_charges(text: str, end: int) -> bool:
+    """Le mot « libre(s) » qui finit en ``end`` parle d'une charge, d'un droit ou d'un accès (« libre de toute
+    hypothèque », « libre de tous privilèges », « libre accès »), pas de l'occupation (``NOT_OCCUPANCY_FREE``)."""
+    return _NOT_OCCUPANCY_FREE_RE.match(" " + fold(text[end : end + 80])) is None
+
+
 def occupancy_is_grounded(value: str, excerpt: str) -> bool:
     source = normalized(excerpt)
     formula = _FORMULAS.get(value)
@@ -74,6 +85,9 @@ def occupancy_is_grounded(value: str, excerpt: str) -> bool:
 def occupancy_is_coherent(value: str, excerpt: str) -> bool:
     if value == "unknown":
         return True
+    # Clause type d'un cahier (« si l'immeuble est loué », « doit être libre ») : elle parle de tout bien.
+    if is_template_clause(excerpt):
+        return False
     source = normalized(excerpt)
     cues = [_word(cue) for cue in _CUES.get(value, ())]
     if value in _FORMULAS:
@@ -89,6 +103,8 @@ def occupancy_is_coherent(value: str, excerpt: str) -> bool:
         for match in cue.finditer(source):
             before = source[max(0, match.start() - 45) : match.start()]
             if NEGATION_BEFORE_RE.search(before):
+                continue
+            if match.group() in {"libre", "libres"} and free_of_charges(source, match.end()):
                 continue
             return True
     return False

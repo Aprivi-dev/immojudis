@@ -473,6 +473,25 @@ def test_future_negated_or_contrary_occupancy_formulas_stay_rejected(value: str,
     assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le bien est libre de toute hypothèque et de toute inscription.",
+        "Le bien est vendu libre de tous privilèges et hypothèques.",
+        "Le bien est libre de charges et de servitudes.",
+        "Le bien est libre d'hypothèque à ce jour.",
+        "Le bien devra être libre de toute occupation au jour de la vente.",
+        "Le bien doit être libre de toute occupation lors de l'entrée en jouissance.",
+        "Le bien sera remis libre à l'acquéreur.",
+        "Les lieux devront être libres de toute personne.",
+    ],
+)
+def test_free_of_charges_or_a_vacancy_to_come_is_not_a_vacancy(sentence: str) -> None:
+    # Revue du 01/12/2026 : « libre de toute hypothèque » ne dit rien de l'occupation ; « devra être libre », « sera
+    # remis libre » annoncent un état, ce n'en est pas un (risque de publier « libre » à tort).
+    assert _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence) == REJECTED
+
+
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
     import re
     from pathlib import Path

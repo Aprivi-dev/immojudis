@@ -12,12 +12,13 @@ import type { ReviewReason } from "@/lib/information-agent-review-reasons";
 /**
  * Occupation d'un temps révolu : « était loué », « était libre », « ancien locataire », « bail résilié ». Ce n'est
  * pas l'état actuel : « Le bien était loué mais il est désormais libre » ne donne pas « loué ». Même chose pour
- * le futur et le conditionnel (« sera libre », « serait loué ») : une annonce ou une supposition, pas un état.
+ * le futur, le conditionnel et l'obligation (« sera libre », « serait loué », « devra être libre ») : une annonce,
+ * une supposition ou une exigence, pas un état.
  * Les passages sont blanchis (même longueur) avant la recherche des formules d'occupation, pour que les
  * positions des extraits restent justes.
  */
 const PAST_OCCUPANCY = unicodeWordBoundaries(
-  /\b(?:(?:était|étaient|fut|furent|a\s+été|ont\s+été|avait|avaient|anciennement|précédemment|auparavant|sera|seront|serait|seraient)\s+(?:[^.!?\n]{0,40}?\s)??(?:lou[ée]e?s?|occup[ée]e?s?|squatt[ée]e?s?|libres?|vacants?|inoccup[ée]e?s?)|ancien(?:ne)?s?\s+(?:locataires?|occupants?)|bail\s+(?:r[ée]sili[ée]|expir[ée]|termin[ée]|[ée]chu))(?![\p{L}\p{N}])/giu,
+  /\b(?:(?:était|étaient|fut|furent|a\s+été|ont\s+été|avait|avaient|anciennement|précédemment|auparavant|sera|seront|serait|seraient|devra|devront|devrait|devraient|doit|doivent)\s+(?:[^.!?\n]{0,40}?\s)??(?:lou[ée]e?s?|occup[ée]e?s?|squatt[ée]e?s?|libres?|vacants?|inoccup[ée]e?s?)|ancien(?:ne)?s?\s+(?:locataires?|occupants?)|bail\s+(?:r[ée]sili[ée]|expir[ée]|termin[ée]|[ée]chu))(?![\p{L}\p{N}])/giu,
 );
 
 function withoutPastOccupancy(text: string): string {
@@ -166,6 +167,9 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
   }
 
   const occupancyText = withoutPastOccupancy(normalized);
+  // « libre de toute hypothèque », « libre de tous privilèges », « libre de charges », « libre accès » : pas une
+  // occupation. Même liste que `NOT_OCCUPANCY_FREE` (services/data-pipeline/src/occupancy_statements.py).
+  const notOccupancyFree = String.raw`(?!\s+(?:(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d['’])(?:droits?|constructions?|servitudes?|charges?|hypoth[èe]ques?|inscriptions?|privil[èe]ges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)|acc[èe]s|choix|service|passage|parcours|[àa]\s+la\s+visite|d['’]acc[èe]s|sanitaire|ordures|grenier|par(?![\p{L}\p{N}])))`;
   // Qui occupe et pourquoi ne s'affichent jamais (la fiche dit libre, occupé ou loué) : « occupé par le
   // propriétaire » et « squatté » se lisent « occupé ».
   const occupancyPatterns: Array<[RegExp, string, string]> = [
@@ -177,7 +181,10 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
     [/\b(?:libre\s+de\s+toute\s+occupation|vacant|inoccup[ée])\b/iu, "vacant", "Bien libre"],
     // « Il était loué mais il est désormais libre » : l'état actuel est celui d'après le changement.
     [
-      /\b(?:désormais|dorénavant|maintenant|à\s+présent|actuellement|aujourd['’]hui)\s+(?:(?:est|sont)\s+)?(?:libres?|vacants?|inoccup[ée]e?s?)\b/iu,
+      new RegExp(
+        String.raw`\b(?:désormais|dorénavant|maintenant|à\s+présent|actuellement|aujourd['’]hui)\s+(?:(?:est|sont)\s+)?(?:libres?${notOccupancyFree}|vacants?|inoccup[ée]e?s?)\b`,
+        "iu",
+      ),
       "vacant",
       "Bien libre",
     ],
@@ -193,7 +200,10 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
       "Bien loué",
     ],
     [
-      /\b(?:bien|logement|maison|appartement)\s+(?:(?:est|était)\s+)?libres?(?![\p{L}\p{N}])/iu,
+      new RegExp(
+        String.raw`\b(?:bien|logement|maison|appartement)\s+(?:(?:est|était)\s+)?libres?(?![\p{L}\p{N}])${notOccupancyFree}`,
+        "iu",
+      ),
       "vacant",
       "Bien libre",
     ],

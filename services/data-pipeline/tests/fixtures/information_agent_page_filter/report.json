@@ -474,11 +474,8 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {
@@ -787,10 +784,9 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
+        "trouvee_par_ia": false,
         "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
+         "\"rented\""
         ],
         "verite": "vacant"
        },
@@ -1270,11 +1266,8 @@
          6
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {
@@ -1447,11 +1440,8 @@
          6
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {
@@ -1903,10 +1893,9 @@
         "pages_verite_retenues": [
          6
         ],
-        "publiable_vraie": false,
+        "publiable_vraie": true,
         "trouvee_par_ia": true,
         "valeurs_ia": [
-         "\"rented\"",
          "\"vacant\""
         ],
         "verite": "vacant"
@@ -2044,6 +2033,7 @@
        "surface_m2"
       ],
       "valeurs_publiables_trouvees": [
+       "occupancy_status",
        "rooms_count",
        "surface_m2"
       ]
@@ -2077,10 +2067,9 @@
         "pages_verite_retenues": [
          6
         ],
-        "publiable_vraie": false,
+        "publiable_vraie": true,
         "trouvee_par_ia": true,
         "valeurs_ia": [
-         "\"rented\"",
          "\"vacant\""
         ],
         "verite": "vacant"
@@ -2173,6 +2162,7 @@
        "surface_m2"
       ],
       "valeurs_publiables_trouvees": [
+       "occupancy_status",
        "rooms_count",
        "surface_m2"
       ]
@@ -2572,11 +2562,8 @@
          7
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "rented"
        },
        "property_type": {
@@ -2795,8 +2782,7 @@
         "publiable_vraie": false,
         "trouvee_par_ia": true,
         "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
+         "\"rented\""
         ],
         "verite": "rented"
        },

@@ -86,9 +86,12 @@ _PROPERTY = (
     r"|pavillons?|villas?|lots?|site|ensemble\s+immobilier|bureaux|batiments?|parcelles?|habitations?|chalets?"
     r"|boxe?s?|garages?|parkings?|f\d|t\d)"
 )
-_NOT_OCCUPANCY_FREE = (
-    r"(?!\s+(?:de\s+(?:droits?|tout(?:e|es)?\s+(?:constructions?|servitudes?|charges?|hypotheques?|inscriptions?"
-    r"|privileges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)|tout\s+(?:meuble|mobilier|encombrant)s?)"
+# « libre de toute hypothèque », « libre de tous privilèges », « libre de charges », « libre d'hypothèque », « libre
+# accès » : pas une occupation. Lu sur le texte plié (``fold``) juste après « libre(s) » ; aussi par la lecture d'une
+# occupation proposée par l'IA et par les règles des pièces (``information_agent_occupancy_reading``).
+NOT_OCCUPANCY_FREE = (
+    r"(?!\s+(?:(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d')(?:droits?|constructions?|servitudes?|charges?|hypotheques?"
+    r"|inscriptions?|privileges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)"
     r"|acces|choix|service|passage|parcours|a\s+la\s+visite|d'acces|sanitaire|ordures|grenier|par\b))"
 )
 
@@ -99,7 +102,7 @@ _VACANT_PATTERNS = (
     r"(?:(?:est|sont|sera|seront|etait|etaient|a\s+ete|ont\s+ete|se\s+trouvent?|reste|restent|demeure|demeurent)\s+)?"
     r"(?:actuellement\s+|totalement\s+|entierement\s+|en\s+l'etat\s+|donc\s+|aujourd'hui\s+)?"
     r"(?:constate(?:e|s|es)?\s+|cede(?:e|s|es)?\s+|vendu(?:e|s|es)?\s+|livre(?:e|s|es)?\s+)?"
-    rf"(?:libres?|vides?|inoccupe(?:e|s|es)?|inhabite(?:e|s|es)?|vacant(?:e|s|es)?){_NOT_OCCUPANCY_FREE}\b",
+    rf"(?:libres?|vides?|inoccupe(?:e|s|es)?|inhabite(?:e|s|es)?|vacant(?:e|s|es)?){NOT_OCCUPANCY_FREE}\b",
     r"\bvides?\s+(?:de\s+tout(?:e|es)?\s+(?:occupants?|occupations?|habitants?)|et\s+inoccupe|depuis)\b",
     r"\binoccupe(?:e|s|es)?\b(?!\s+par\b)",
     r"\binhabite(?:e|s|es)?\b",
@@ -113,7 +116,7 @@ _DEPARTURE_PATTERNS = (
     r"\blieux\s+(?:ont\s+ete\s+|sont\s+)liberes\b",
 )
 _AT_SALE_PATTERNS = (
-    r"\b(?:cede(?:e|s|es)?|vendu(?:e|s|es)?|livre(?:e|s|es)?)\s+libres?\b" + _NOT_OCCUPANCY_FREE,
+    r"\b(?:cede(?:e|s|es)?|vendu(?:e|s|es)?|livre(?:e|s|es)?)\s+libres?\b" + NOT_OCCUPANCY_FREE,
     r"\bdelivrer\s+(?:un|le|les)\s+(?:biens?|immeubles?|terrains?)\s+libres?\b",
     r"\b(?:sera|seront)\s+libres?\b[^.]{0,60}\b(?:au\s+jour\s+de|lors\s+de|a\s+la\s+date\s+de|avant)\s+"
     r"(?:l'adjudication|la\s+vente|la\s+signature|l'acte)",
