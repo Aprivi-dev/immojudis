@@ -669,9 +669,9 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   `tests/fixtures/information_agent_page_filter/report.json`. Seuils : rappel du filtre de 100 % sur les pages de
   vérité hors exclusions A, aucune fausse valeur publiable, avec le modèle exact chaque valeur de vérité du corps du
   cahier publiable sauf celles marquées d’un motif mesuré (attestation Carrez différente, occupation contredite par
-  les annexes, défaut connu du numéro de lot ; depuis le 01/12/2026, plus aucune tournure n’est marquée « limite du
-  validateur », `validator_limit` : « libres de toute personne », « vide de tout occupant » et « fait l’objet d’un bail
-  d’habitation en cours » sont lues), aucune valeur perdue par le filtre par rapport à
+  les annexes, défaut connu du numéro de lot, limite du validateur `validator_limit` ; au 01/12/2026, seule « fait
+  l’objet d’un bail d’habitation en cours, moyennant un loyer… » l’est, la formule n’étant lue qu’en fin de déclaration
+  fermée), aucune valeur perdue par le filtre par rapport à
   la lecture complète, et au moins 70 % d’appels en moins **sur le total** des cahiers de 30, 80 et 169 pages (46
   appels avant, 6 après au 30/11/2026). Formulations tirées au hasard (graine par cahier), dont certaines sans le mot
   attendu par le filtre ; cas mesurés phrase par phrase (`cas_mesures`) ; la publicabilité est celle du test à blanc
@@ -713,35 +713,40 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   centiares retrouvée et convertie (« 00 ha 12 a 30 ca » : 1 230 m²). « Occupé par la partie saisie » n’est plus lu
   comme un état passé (« parti »).
 
-### Occupation lue par l’IA et par les règles (01/12/2026, relecture de la PR #601)
+### Occupation lue par l’IA et par les règles (01/12/2026, relecture et contre-relecture de la PR #601)
 
-- **Validateur de l’IA** (`information_agent_occupancy_reading.py`, appelé par `information_agent_semantic.py`) :
-  une occupation proposée n’est gardée que si l’analyseur commun (`occupancy_statements.read_occupancy_statement`),
-  appliqué à la phrase de la page qui contient la citation, rend la même famille d’état (libre, ou occupé / loué /
-  propriétaire / squat) et si la cohérence tient sur toute cette phrase ; après un changement d’état (« était loué
-  mais il est désormais libre »), l’état qui suit compte. Mots d’un état féminin et pluriel compris ; formules
-  « libre(s) de toute personne », « vide de tout occupant / de toute occupation », « libre d’occupation » (libre),
-  « la maison est habitée » après le nom d’un bien (`occupancy_statements.INHABITED`, occupé), « fait l’objet d’un
-  bail … en cours », « bail en cours », « loué suivant bail » (loué ; « bail » seul ne suffit pas).
-- **Refusés** : négation avant le mot (« ne … pas / plus / jamais / point / nullement », « ni », « sans », « libre de
-  toute location ») ; futur ou obligation, mots intercalés compris (« seront alors libres », « sera, au jour de la
-  vente, libre », « deviendra », « pourra être », « devra être occupé », « sera donné à bail ») ; le conditionnel
-  garde sa relecture ; état passé (« ancien bail », bail résilié, expiré, arrivé à son terme, congé, « a cessé d’être
-  habitée », « habitée jusqu’en ») ; bail nié, non justifié ou prétendu ; exception (« sauf », « à l’exception de ») ;
-  alternative de clause type (« libres ou occupés ») et clause type (`is_template_clause`, dont « si les lieux
-  sont », succession déclarée vacante, taxe sur les logements vacants) ; « occupé par » une chose
-  (`occupancy_statements.NOT_AN_OCCUPANT` : mobilier, encombrants, véhicules, construction) ; « libre(s) de … »
-  suivi d’un autre mot que personne, occupant, occupation, location, bail ou habitant (liste blanche
-  `FREE_OF_OCCUPANCY_NOUNS`, même liste dans `fact-extraction.ts`, test de concordance) ; « libre disposition »,
-  « libre jouissance », « libre accès ».
+Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est acceptable, une publication fausse non.
+
+- **Validateur de l’IA** (`information_agent_occupancy_reading.py`, appelé par `information_agent_semantic.py`), sur la
+  phrase de la page qui contient la citation :
+  - **garde-fou, toute occupation** : refus si la phrase porte un doute ou une ignorance (« rien n’indique », « nul ne
+    sait », « je ne peux », « pas en mesure », « n’a pu », « affirme », « prétend », « selon le saisi »), une question
+    (« si les lieux sont… », « ? »), une obligation ou une action (« rendre », « laisser », « ordonne », « s’engage »,
+    « devra », « doit », « afin que », « expulsion »), une quantité partielle ou un autre bien (« deux des »,
+    « plusieurs », « autres », « seul », « lot 12 »), une statistique (« commune », « % », « taux », « poste »), un
+    contraire ou un passé (« mais », « toutefois », « en réalité », « était », « jusqu’à », « ancien ») ou deux états
+    (« le parking est libre, l’appartement est loué ») ; seul un changement d’état explicite (« était loué mais il est
+    désormais libre ») garde l’état qui le suit ;
+  - **mots lus avant l’élargissement** (« libre », « vacant », « inoccupé », « occupé », « loué », « location »,
+    « locataire ») : l’analyseur commun (`occupancy_statements.read_occupancy_statement`) rend la même famille d’état ;
+  - **formes nouvelles** (pluriels et féminins, « libres de toute personne », « vide(s) de tout occupant »,
+    « habité(e)(s) », « bail … en cours ») : fait net seulement dans une déclaration simple et fermée (« Les lieux sont
+    libres de toute personne. », « La maison est actuellement habitée. », « Les appartements sont loués. », « Le bien
+    fait l’objet d’un bail d’habitation en cours. ») ; sinon refus, comme avant l’élargissement ;
+  - toujours refusés : négation avant le mot (« ne … plus », « ni », « libre de location »), futur (« seront alors
+    libres », « deviendra libre »), exception (« sauf »), alternative (« libres ou occupés »), clause type, bail
+    terminé, nié ou prétendu, « occupé / habité par » une chose ou un animal (`occupancy_statements.NOT_AN_OCCUPANT`),
+    « libre(s) de … » hors liste blanche (personne, occupant, occupation, location, locataire, bail, baux, habitant ;
+    `FREE_OF_OCCUPANCY_NOUNS`, même liste dans `fact-extraction.ts`, test de concordance), « libre disposition ».
 - **Bail daté** (`information_agent_review_signals.py` et `review-signals.ts`) : « loué suivant bail du 01/03/2020 »
-  dit l’occupation (le bail suit l’état qu’il fonde) ; « D’après le bail de 2015, le bien est loué » reste une valeur
-  rapportée (le bail ouvre la phrase, sa date compte) ; un bail ancien ou précédent aussi.
-- **Règles des pièces** (`information_agent_evidence_facts.py`) : mots d’un état féminin et pluriel compris (leur
-  valeur contraire bloque une publication) ; « libre(s) de … » en liste blanche ; un mot nié ou au futur juste avant
-  lui ne donne aucune valeur. Plus loin, la valeur reste : « libre de toute occupation ou occupé » (clause type) garde
-  « occupé ». Règles TypeScript des réponses (`fact-extraction.ts`) : même liste blanche, « devra / doit » blanchis
-  comme « sera ».
+  dit l’occupation ; « D’après le bail de 2015, le bien est loué » reste une valeur rapportée.
+- **Pages sources** (`occupancy_statements.py`) : leur lecture n’est pas élargie ; seuls des faux positifs sont
+  retirés (succession déclarée vacante, taxe ou nombre de logements vacants, « si les lieux sont », « occupé par »
+  une chose ou un animal, « libre de tous privilèges »).
+- **Règles des pièces** (`information_agent_evidence_facts.py`) : mots d’un état féminin et pluriel compris (leur valeur
+  contraire bloque une publication) ; « libre(s) de … » en liste blanche ; un mot nié ou au futur juste avant lui, ou
+  « les locataires des appartements voisins », ne donne aucune valeur ; « libre de toute occupation ou occupé »
+  (clause type) garde « occupé ».
 
 ### Faits d’une pièce jointe (29/11/2026)
 
