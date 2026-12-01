@@ -18,6 +18,8 @@ export const REVIEW_REASON_LABELS = {
   lot_unidentified: "vente à plusieurs lots : la phrase ne nomme aucun lot",
   lot_unverified: "la phrase nomme un lot que l’on ne peut pas rapprocher de la vente",
   rules_only_attachment: "pièce lue par les règles seules, sans confirmation par l’IA",
+  occupancy_wording_needs_review:
+    "occupation lue sur une formulation à relire (accord, « habité », « bail en cours »)",
 } as const satisfies Record<string, string>;
 
 export type ReviewReason = keyof typeof REVIEW_REASON_LABELS;

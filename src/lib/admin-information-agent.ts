@@ -20,6 +20,7 @@ import {
   listInformationAgentWithdrawalTasks,
 } from "@/lib/admin-information-agent-withdrawals";
 import { asRecord as recordOrEmpty } from "@/lib/guards";
+import { reviewReasonLabels } from "@/lib/information-agent-review-reasons";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { decideAdminFactClaim } from "@/lib/admin-fact-claim-decisions";
@@ -182,7 +183,11 @@ export async function listAdminInformationAgentReview(
     pendingRegistryDecisions,
     autoPublished,
     cases: cases ?? [],
-    facts,
+    // Libellés des motifs de relecture calculés ici : la liste des motifs reste hors du JavaScript du navigateur.
+    facts: facts.map((fact) => ({
+      ...fact,
+      review_reason_labels: reviewReasonLabels(fact.metadata),
+    })),
     assets: assets ?? [],
     extractions: extractions ?? [],
     messages,

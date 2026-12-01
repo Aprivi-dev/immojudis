@@ -89,6 +89,11 @@ describe("AdminInformationAgentReviewPanel", () => {
           evidence_asset_id: null,
           evidence_excerpt: "la surface habitable serait d'environ 65 m²",
           metadata: { review_reasons: ["hedged_statement", "value_range"] },
+          // Libellés calculés par le serveur (listAdminInformationAgentReview).
+          review_reason_labels: [
+            "valeur au conditionnel ou approximative",
+            "fourchette de valeurs",
+          ],
         },
       ],
       cases: [{ id: "33333333-3333-4333-8333-333333333333", recipient_email: "a@example.test" }],

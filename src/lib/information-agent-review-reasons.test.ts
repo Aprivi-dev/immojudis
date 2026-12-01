@@ -29,8 +29,11 @@ describe("motifs de relecture : une seule liste", () => {
       join(process.cwd(), "src/components/admin/AdminInformationAgentReviewPanel.tsx"),
       "utf8",
     );
-    // L'onglet Réponses lit la liste commune, il n'en garde pas une copie.
-    expect(panel).toContain('from "@/lib/information-agent-review-reasons"');
+    const server = readFileSync(join(process.cwd(), "src/lib/admin-information-agent.ts"), "utf8");
+    // L'onglet Réponses affiche les libellés calculés par le serveur depuis la liste commune (hors du JavaScript du
+    // navigateur, budget de build) ; il n'en garde pas une copie.
+    expect(server).toContain('from "@/lib/information-agent-review-reasons"');
+    expect(panel).not.toContain('from "@/lib/information-agent-review-reasons"');
     for (const code of REVIEW_REASON_CODES) expect(panel).not.toContain(`${code}:`);
   });
 

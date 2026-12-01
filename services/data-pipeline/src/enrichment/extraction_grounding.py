@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.document_reading import grounded_quote
-from src.occupancy_statements import OCCUPIED_FAMILY, VACANT, is_template_clause, occupancy_from_text
+from src.occupancy_statements import is_template_clause, occupancy_from_text, same_occupancy_family
 from src.text_folding import strip_accents
 
 # A scalar field (type, rooms, occupation) is often supported by a very short quote (« Maison »,
@@ -88,13 +88,6 @@ def grounded_field_quote(context: str, evidence: Mapping[str, Any] | None, field
     return cited_excerpt(context, item)
 
 
-def _same_occupancy_family(claimed: str, read: str | None) -> bool:
-    """Free with free, or two statuses of the occupied family (occupied, rented, owner, squat)."""
-    if claimed == VACANT:
-        return read == VACANT
-    return claimed in OCCUPIED_FAMILY and read in OCCUPIED_FAMILY
-
-
 def occupancy_is_supported(context: str, status: str | None, evidence: Mapping[str, Any] | None) -> bool:
     """The quote exists, states this status and reads as a statement about this property.
 
@@ -106,7 +99,7 @@ def occupancy_is_supported(context: str, status: str | None, evidence: Mapping[s
     excerpt = grounded_field_quote(context, evidence, "occupancy_status")
     if not excerpt or not status:
         return False
-    if is_template_clause(excerpt) or not _same_occupancy_family(status, occupancy_from_text(excerpt).status):
+    if is_template_clause(excerpt) or not same_occupancy_family(status, occupancy_from_text(excerpt).status):
         return False
     text = _normalized(excerpt)
     vacant = bool(_VACANT.search(text))

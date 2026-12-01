@@ -37,7 +37,11 @@ REVIEW_REASON_LABELS: dict[str, str] = {
     "lot_unidentified": "vente à plusieurs lots : la phrase ne nomme aucun lot",
     "lot_unverified": "la phrase nomme un lot que l’on ne peut pas rapprocher de la vente",
     "rules_only_attachment": "pièce lue par les règles seules, sans confirmation par l’IA",
+    "occupancy_wording_needs_review": "occupation lue sur une formulation à relire (accord, « habité », « bail en cours »)",
 }
+# Occupation lue par l'IA sur une formulation que le validateur ne lisait pas avant le 01/12/2026 (pluriel, féminin,
+# « libres de toute personne », « habité », « bail … en cours ») : jamais un fait net (``information_agent_occupancy_reading``).
+OCCUPANCY_WORDING_REVIEW = "occupancy_wording_needs_review"
 
 NUMERIC_FACT_KEYS = frozenset({"surface_m2", "land_surface_m2", "rooms_count", "starting_price_eur"})
 # Une phrase plus courte ne prouve rien seule : elle n'est pas jetée, elle part en relecture (`short_citation`). La
@@ -187,8 +191,10 @@ _LEASE_SOURCE_RE = re.compile(
     + r")\b",
     re.IGNORECASE,
 )
+_STATE_BEFORE_RE = re.compile(r"\b(?:lou|occup)[ée](?:e|s|es)?\s*,?\s*$", re.IGNORECASE)
+_OLD_RE = re.compile(r"\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b", re.IGNORECASE)
 _DATED_OR_OLD_RE = re.compile(
-    r"\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b",
+    r"\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|" + _OLD_RE.pattern,
     re.IGNORECASE,
 )
 _REPORTED_RE = re.compile(
@@ -263,11 +269,17 @@ def _lot_mentions(text: str, start: int, end: int) -> list[tuple[int, set[int]]]
 
 def _documentary_source(sentence: str, match: re.Match[str], *, lease: bool) -> bool:
     rest = sentence[match.end() :]
-    if not (_DOCUMENTARY_SOURCE_RE.match(rest) or (lease and _LEASE_SOURCE_RE.match(rest))):
+    lease_source = lease and _LEASE_SOURCE_RE.match(rest) is not None
+    if not (_DOCUMENTARY_SOURCE_RE.match(rest) or lease_source):
         return False
     clause_end = re.search(r"[,;:]", rest)
     clause = rest[: clause_end.start()] if clause_end else rest[:80]
-    return _DATED_OR_OLD_RE.search(clause) is None
+    # Un bail se cite par sa date (« loué suivant bail du 01/03/2020 ») : elle dit quand il a été signé, pas que la
+    # valeur est périmée ; seul un bail ancien ou précédent reste rapporté. Mais seulement s'il suit l'état qu'il fonde :
+    # s'il ouvre la phrase (« D'après le bail de 2015, le bien est loué »), l'état en est tiré et sa date compte
+    # (relecture de la PR #601). Même règle dans review-signals.ts.
+    dated_lease_holds = lease_source and _STATE_BEFORE_RE.search(sentence[: match.start()]) is not None
+    return (_OLD_RE if dated_lease_holds else _DATED_OR_OLD_RE).search(clause) is None
 
 
 def _reported(sentence: str, *, lease: bool = False) -> bool:

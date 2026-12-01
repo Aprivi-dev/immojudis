@@ -22,7 +22,9 @@
        "occupancy_status": {
         "attendu": "annex_occupancy_contradiction",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          16
         ],
@@ -31,8 +33,10 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -334,7 +338,9 @@
        "occupancy_status": {
         "attendu": "annex_occupancy_contradiction",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          16
         ],
@@ -343,8 +349,10 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -470,11 +478,8 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {
@@ -774,7 +779,9 @@
        "occupancy_status": {
         "attendu": "annex_occupancy_contradiction",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          16
         ],
@@ -783,10 +790,9 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
+        "trouvee_par_ia": false,
         "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
+         "\"occupied\""
         ],
         "verite": "vacant"
        },
@@ -949,7 +955,9 @@
        "occupancy_status": {
         "attendu": "validator_limit",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          6
         ],
@@ -958,8 +966,10 @@
          6
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -1122,7 +1132,9 @@
        "occupancy_status": {
         "attendu": "validator_limit",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          6
         ],
@@ -1131,8 +1143,10 @@
          6
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -1258,11 +1272,8 @@
          6
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {
@@ -1434,11 +1445,8 @@
          6
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {
@@ -1889,10 +1897,9 @@
         "pages_verite_retenues": [
          6
         ],
-        "publiable_vraie": false,
+        "publiable_vraie": true,
         "trouvee_par_ia": true,
         "valeurs_ia": [
-         "\"rented\"",
          "\"vacant\""
         ],
         "verite": "vacant"
@@ -2030,6 +2037,7 @@
        "surface_m2"
       ],
       "valeurs_publiables_trouvees": [
+       "occupancy_status",
        "rooms_count",
        "surface_m2"
       ]
@@ -2063,10 +2071,9 @@
         "pages_verite_retenues": [
          6
         ],
-        "publiable_vraie": false,
+        "publiable_vraie": true,
         "trouvee_par_ia": true,
         "valeurs_ia": [
-         "\"rented\"",
          "\"vacant\""
         ],
         "verite": "vacant"
@@ -2159,6 +2166,7 @@
        "surface_m2"
       ],
       "valeurs_publiables_trouvees": [
+       "occupancy_status",
        "rooms_count",
        "surface_m2"
       ]
@@ -2207,7 +2215,9 @@
        "occupancy_status": {
         "attendu": "validator_limit",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          7
         ],
@@ -2216,8 +2226,10 @@
          7
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\""
+        ],
         "verite": "rented"
        },
        "property_type": {
@@ -2426,7 +2438,9 @@
        "occupancy_status": {
         "attendu": "validator_limit",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "occupancy_wording_needs_review"
+        ],
         "pages_verite": [
          7
         ],
@@ -2435,8 +2449,10 @@
          7
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\""
+        ],
         "verite": "rented"
        },
        "property_type": {
@@ -2558,11 +2574,8 @@
          7
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": true,
-        "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
-        ],
+        "trouvee_par_ia": false,
+        "valeurs_ia": [],
         "verite": "rented"
        },
        "property_type": {
@@ -2781,8 +2794,7 @@
         "publiable_vraie": false,
         "trouvee_par_ia": true,
         "valeurs_ia": [
-         "\"rented\"",
-         "\"vacant\""
+         "\"rented\""
         ],
         "verite": "rented"
        },
@@ -2914,7 +2926,7 @@
  },
  "cas_mesures": {
   "libres_de_toute_personne": [
-   "rejete"
+   "occupancy_wording_needs_review"
   ],
   "lot_numero_en_copropriete": [],
   "lot_numero_sans_copropriete": [

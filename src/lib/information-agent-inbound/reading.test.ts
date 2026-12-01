@@ -323,6 +323,35 @@ describe("occupation : le présent, pas le passé", () => {
     expect(occupancy("Les lots seraient occupés.")).toEqual([]);
   });
 
+  // Revue du 01/12/2026 : même lecture que le validateur de l'IA (information_agent_occupancy_reading.py).
+  it("« libre de toute hypothèque » n'est pas une occupation", () => {
+    expect(occupancy("Le bien est libre de toute hypothèque et de toute inscription.")).toEqual([]);
+    expect(occupancy("Le bien est libre de tous privilèges.")).toEqual([]);
+    expect(occupancy("Le logement est libre de charges.")).toEqual([]);
+  });
+
+  // Relecture de la PR #601 : « libre de … » en liste blanche (FREE_OF_OCCUPANCY_NOUNS).
+  it("« libre de » ne dit l'occupation que suivi d'une personne, d'un occupant, d'une occupation ou d'un bail", () => {
+    expect(occupancy("Le bien est libre de toute sûreté.")).toEqual([]);
+    expect(occupancy("Le logement est libre de tout engagement.")).toEqual([]);
+    expect(occupancy("Le bien est libre de toutes sûretés et hypothèques.")).toEqual([]);
+    expect(occupancy("Le bien est libre de toute occupation.")).toEqual(["vacant"]);
+    expect(occupancy("Le logement est libre de toute personne.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre d'occupation.")).toEqual(["vacant"]);
+    // Contre-relecture de la PR #601 : liste complétée, comme le Python.
+    expect(occupancy("Le bien est libre d' occupation.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre de ses occupants.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre de son occupant.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre de tous baux.")).toEqual(["vacant"]);
+    expect(occupancy("Le logement est libre de tout locataire.")).toEqual(["vacant"]);
+  });
+
+  it("« devra être libre », « doit être libre » annoncent un état, ce n'en est pas un", () => {
+    expect(occupancy("Le bien devra être libre de toute occupation.")).toEqual([]);
+    expect(occupancy("Le logement doit être libre de toute occupation à la vente.")).toEqual([]);
+    expect(occupancy("Le bien devra être occupé par un locataire.")).toEqual([]);
+  });
+
   it("l'état actuel reste lu", () => {
     expect(occupancy("Le bien est loué jusqu'au 30 juin 2026.")).toEqual(["rented"]);
     expect(occupancy("Le bien est loué.")).toEqual(["rented"]);

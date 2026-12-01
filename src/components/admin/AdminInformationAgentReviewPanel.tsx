@@ -28,7 +28,6 @@ import {
 } from "@/lib/client-api";
 import type { InformationAgentFactSource } from "@/lib/admin-information-agent";
 import { asRecordOrNull as recordValue } from "@/lib/guards";
-import { reviewReasonLabels } from "@/lib/information-agent-review-reasons";
 import { AutoPublicationDecisionNote } from "@/components/admin/AdminInformationAgentAutoPublicationPanel";
 import { fetchAdminRecentAutoPublications } from "@/lib/client-api/admin-auto-publication";
 import type { RecentAutoPublication } from "@/lib/admin-information-agent-auto-publication";
@@ -598,10 +597,10 @@ export function AdminInformationAgentReviewPanel() {
                       </p>
                     ) : null}
                     <FactProvenance source={factSourcesByMessageId.get(fact.message_id)} />
-                    {reviewReasonLabels(fact.metadata).length ? (
+                    {fact.review_reason_labels?.length ? (
                       <p className="mt-2 text-xs font-medium text-warning">
                         Information douteuse, à vérifier avant de l’accepter :{" "}
-                        {reviewReasonLabels(fact.metadata).join(" ; ")}.
+                        {fact.review_reason_labels.join(" ; ")}.
                       </p>
                     ) : null}
                     {autoPublication &&

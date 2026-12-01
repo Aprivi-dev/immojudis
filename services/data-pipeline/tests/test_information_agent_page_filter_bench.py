@@ -53,6 +53,9 @@ def test_the_page_filter_meets_the_thresholds_of_the_lot(report: dict) -> None:
     assert 16 in report["cahiers"]["cahier_169"]["modeles"]["modele_ideal"]["filtre"]["page_filter"]["retained"]
     assert report["cas_mesures"]["loue_suivant_bail"] == [] and report["cas_mesures"]["loue_selon_bail"] == []
     assert report["cas_mesures"]["selon_les_renseignements"] == ["reported_or_comparison"]
+    # Revue du 01/12/2026 : « libres de toute personne » est lu par le validateur, avec la valeur pré-remplie, mais
+    # toujours en relecture (formulation nouvelle, contrôle aveugle de la PR #601).
+    assert report["cas_mesures"]["libres_de_toute_personne"] == ["occupancy_wording_needs_review"]
     # Le sommaire n'ouvre plus les annexes : la borne est le vrai titre d'annexes.
     assert report["cahiers"]["cahier_30_sommaire"]["modeles"]["modele_ideal"]["filtre"]["page_filter"]["annex_bound"] == 15
 

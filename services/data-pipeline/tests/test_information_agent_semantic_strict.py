@@ -137,7 +137,11 @@ NOMINAL_CASES = [
     ("rooms_count", 4, "L'appartement comprend 4 pièces principales."),
     ("occupancy_status", "rented", "Le bien est occupé par un locataire en vertu d'un bail."),
     ("occupancy_status", "vacant", "Le bien est libre de toute occupation."),
-    ("visit_information", "le 12 novembre 2026 de 10 h à 12 h", "Les visites auront lieu le 12 novembre 2026 de 10 h à 12 h."),
+    (
+        "visit_information",
+        "le 12 novembre 2026 de 10 h à 12 h",
+        "Les visites auront lieu le 12 novembre 2026 de 10 h à 12 h.",
+    ),
     ("sale_date", "2027-01-14", "L'audience d'adjudication aura lieu le 14 janvier 2027 à 14 h."),
     ("starting_price_eur", 85000, "La mise à prix est fixée à 85 000 euros."),
     ("energy_diagnostics", "D", "Le logement a un DPE de classe D."),
@@ -236,8 +240,7 @@ def test_sale_lot_context_from_the_sale_columns() -> None:
 def test_sale_date_needs_a_sale_cue_and_dpe_letter_must_be_next_to_its_label() -> None:
     assert _outcome("sale_date", "2027-01-14", "Rendez-vous chez le notaire le 14 janvier 2027.") == REJECTED
     assert (
-        _outcome("sale_date", "2027-01-14", "La vente aura lieu le 14 janvier 2027, visite le 7 janvier.")
-        == REJECTED
+        _outcome("sale_date", "2027-01-14", "La vente aura lieu le 14 janvier 2027, visite le 7 janvier.") == REJECTED
     )
     assert _outcome("energy_diagnostics", "A", "Le DPE a été réalisé par un diagnostiqueur.") == REJECTED
     assert _outcome("energy_diagnostics", "D", "Le DPE est disponible, chaudière de type D.") == REJECTED
@@ -260,18 +263,21 @@ def test_review_reasons_have_a_label_and_the_version_moved() -> None:
         [{"page": 1, "text": "Surface habitable entre 60 et 70 m²."}],
     )
     assert facts[0].as_json()["review_reasons"] == ["value_range"]
-    assert "review_reasons" not in validate_semantic_facts(
-        [
-            {
-                "fact_key": "surface_m2",
-                "proposed_value": {"value": 87},
-                "evidence_excerpt": "La surface habitable est de 87 m²",
-                "source_page": 1,
-                "confidence": 0.9,
-            }
-        ],
-        [{"page": 1, "text": "La surface habitable est de 87 m²."}],
-    )[0].as_json()
+    assert (
+        "review_reasons"
+        not in validate_semantic_facts(
+            [
+                {
+                    "fact_key": "surface_m2",
+                    "proposed_value": {"value": 87},
+                    "evidence_excerpt": "La surface habitable est de 87 m²",
+                    "source_page": 1,
+                    "confidence": 0.9,
+                }
+            ],
+            [{"page": 1, "text": "La surface habitable est de 87 m²."}],
+        )[0].as_json()
+    )
 
 
 # --- Consignes adressées à un modèle (proposition 3) ------------------------------------------------
@@ -405,6 +411,215 @@ def test_a_value_reported_by_someone_or_by_a_lease_for_another_field_stays_repor
 ) -> None:
     excerpt = sentence.rstrip(".")
     assert "reported_or_comparison" in _outcome(fact_key, value, excerpt, sentence)
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("rented", "Le bien est loué suivant bail du 01/03/2020."),
+        ("rented", "Le logement est loué selon bail du 01/03/2020 moyennant un loyer mensuel."),
+        ("rented", "Le bien est loué suivant bail en date du 1er mars 2020."),
+        ("rented", "Le bien est loué suivant bail daté du 01.03.2020."),
+        ("rented", "Le bien est loué selon le bail de 2020."),
+        ("occupied", "Le bien est occupé suivant bail du 01/03/2020."),
+    ],
+)
+def test_a_lease_cited_with_its_date_says_the_occupancy(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : la date d'un bail dit quand il a été signé, pas une valeur rapportée ou périmée (même règle
+    # en TypeScript, review-signals.ts).
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        # Relecture du code de la PR #601 : l'état doit être le mot entier juste avant l'introducteur du bail daté.
+        ("occupied", "Le garage attenant est loué, et d'après le bail de 2015 le logement est occupé par le preneur."),
+        (
+            "rented",
+            "Le bailleur souhaite louer le garage ; selon le bail du 01/03/2011, le logement est loué au preneur.",
+        ),
+        (
+            "rented",
+            "Le logement occupé par les preneurs, d'après le bail de 2009, est loué moyennant un loyer de 500 euros.",
+        ),
+    ],
+)
+def test_a_dated_lease_not_right_after_the_state_stays_reported(value: str, sentence: str) -> None:
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) != NET
+
+
+def test_an_english_status_code_alone_is_never_a_clear_fact() -> None:
+    sentence = "Le logement est rented, locataires en place avec un loyer mensuel de 650 euros."
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) != NET
+
+
+def test_a_lease_for_a_vacancy_stays_reported() -> None:
+    sentence = "Selon le bail du 01/03/2020, le bien est libre de toute occupation."
+    assert "reported_or_comparison" in _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence)
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("vacant", "Les lieux sont libres de toute personne et de tout meuble."),
+        ("vacant", "Les lieux sont libres de toutes personnes."),
+        ("vacant", "Les appartements sont libres d’occupation."),
+        ("vacant", "Le logement est vide de tout occupant."),
+        ("vacant", "Les lieux sont vides  de tous occupants."),
+        ("vacant", "La maison est vide de toute occupation."),
+        ("occupied", "La maison est actuellement habitée."),
+    ],
+)
+def test_clear_occupancy_formulas_are_kept_for_review(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : ces formules étaient refusées ; contrôle aveugle de la PR #601 : gardées avec la valeur
+    # proposée, toujours en relecture avec le motif dédié, jamais un fait net.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == ("occupancy_wording_needs_review",)
+
+
+def test_the_old_formula_stays_a_clear_fact() -> None:
+    sentence = "Le bien est libre de toute occupation."
+    assert _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("vacant", "Le bien sera vide de tout occupant au jour de la vente."),
+        ("vacant", "Les lieux seront libres de toute personne au jour de l'adjudication."),
+        ("vacant", "Le logement n'est pas vide de tout occupant."),
+        ("occupied", "La maison n'a jamais été habitée depuis sa construction."),
+        ("occupied", "Le logement n'est plus habité depuis deux ans."),
+        ("occupied", "Le logement est inhabité depuis deux ans."),
+        ("rented", "Les lieux sont libres de toute location."),
+        ("rented", "Le logement est vide de tout locataire."),
+    ],
+)
+def test_future_negated_or_contrary_occupancy_formulas_stay_rejected(value: str, sentence: str) -> None:
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le bien est libre de toute hypothèque et de toute inscription.",
+        "Le bien est vendu libre de tous privilèges et hypothèques.",
+        "Le bien est libre de charges et de servitudes.",
+        "Le bien est libre d'hypothèque à ce jour.",
+        "Le bien devra être libre de toute occupation au jour de la vente.",
+        "Le bien doit être libre de toute occupation lors de l'entrée en jouissance.",
+        "Le bien sera remis libre à l'acquéreur.",
+        "Les lieux devront être libres de toute personne.",
+    ],
+)
+def test_free_of_charges_or_a_vacancy_to_come_is_not_a_vacancy(sentence: str) -> None:
+    # Revue du 01/12/2026 : « libre de toute hypothèque » ne dit rien de l'occupation ; « devra être libre », « sera
+    # remis libre » annoncent un état, ce n'en est pas un (risque de publier « libre » à tort).
+    assert _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence) == REJECTED
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("vacant", "Les logements sont vacants à ce jour."),
+        ("vacant", "Les lieux sont inoccupés à ce jour."),
+        ("vacant", "Les lieux sont libres à ce jour."),
+        ("vacant", "Les lieux sont libres de toute personne."),
+        ("vacant", "Les lieux sont vides de tout occupant à ce jour."),
+        ("occupied", "La maison est actuellement habitée."),
+        ("occupied", "Les maisons sont occupées."),
+        ("rented", "Les appartements sont loués."),
+        ("rented", "La maison est louée à ce jour."),
+        ("rented", "Le bien fait l'objet d'un bail commercial en cours."),
+    ],
+)
+def test_agreed_forms_of_an_occupancy_word_are_kept_for_review(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : le féminin et le pluriel ancrent la valeur ; contrôle aveugle de la PR #601 : jamais un fait
+    # net, toujours la relecture avec le motif dédié (la valeur reste pré-remplie).
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == ("occupancy_wording_needs_review",)
+
+
+def test_a_short_new_form_keeps_both_review_reasons() -> None:
+    # « La maison est habitée. » : moins de 25 caractères (``MIN_STATEMENT_CHARS``) et formulation nouvelle.
+    assert _outcome("occupancy_status", "occupied", "La maison est habitée", "La maison est habitée.") == (
+        "short_citation",
+        "occupancy_wording_needs_review",
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "L'appartement est habité par la partie saisie."),
+        ("occupied", "Les lieux sont habités par la famille du débiteur."),
+        ("occupied", "LES MAISONS SONT HABITÉES PAR LEURS PROPRIÉTAIRES."),
+        ("occupied", "La maison est occupée par la partie saisie."),
+        ("occupied", "Les lieux sont occupés par la partie saisie."),
+        ("occupied", "Les maisons sont occupées par la famille du débiteur."),
+        ("vacant", "La maison est vacante depuis deux ans."),
+        ("vacant", "La maison est inoccupée depuis deux ans."),
+        ("rented", "La maison est louée à usage d'habitation."),
+    ],
+)
+def test_new_forms_outside_a_closed_declaration_go_to_review(value: str, sentence: str) -> None:
+    # Contre-relecture de la PR #601 : une forme nouvelle (pluriel, féminin, « habité ») n'est un fait net que dans une
+    # déclaration simple et fermée ; sinon relecture, comme avant l'élargissement. Ces phrases étaient des faits nets
+    # dans les premiers commits de la branche.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) != NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "La maison n'est pas occupée à ce jour."),
+        ("vacant", "Les lieux ne sont pas libres à ce jour."),
+        ("vacant", "Les lieux sont libres de toute hypothèque."),
+    ],
+)
+def test_agreed_forms_keep_the_guards_of_the_base_words(value: str, sentence: str) -> None:
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "Le bien sera occupé au jour de la vente."),
+        ("occupied", "La maison sera habitée par l'acquéreur après la vente."),
+        ("occupied", "Le bien devra être occupé par l'adjudicataire."),
+        ("occupied", "Les lieux doivent être occupés à titre de résidence principale."),
+        ("rented", "Le logement sera loué à compter du 1er janvier prochain."),
+    ],
+)
+def test_an_occupancy_to_come_is_not_a_clear_fact(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : même règle que « sera libre » ; un état annoncé ou exigé n'est pas constaté.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
+
+
+def test_a_current_occupancy_next_to_a_future_verb_stays_a_clear_fact() -> None:
+    sentence = "Le bien est occupé par la partie saisie et sera vendu en l'état."
+    assert _outcome("occupancy_status", "occupied", sentence.rstrip("."), sentence) == NET
+
+
+def test_a_lease_in_progress_says_rented() -> None:
+    # Revue du 01/12/2026 : « bail » ancre « loué » comme il le rend cohérent (il était refusé faute d'ancrage).
+    sentence = "Le bien fait l'objet d'un bail d'habitation en cours."
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) == ("occupancy_wording_needs_review",)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le bien est libre de tout bail et de toute occupation.",
+        "Le bien fait l'objet d'un ancien bail d'habitation.",
+        # Rapportée (``reported_or_comparison``) avant que l'ancien bail ne soit lu comme un état passé.
+        "Le bien est loué suivant l'ancien bail du 01/03/2020.",
+        "Le précédent bail d'habitation a pris fin l'an dernier.",
+        "Le bail d'habitation a été résilié par le bailleur.",
+        "Le bail d'habitation est expiré depuis deux ans.",
+    ],
+)
+def test_a_lease_denied_old_or_ended_does_not_say_rented(sentence: str) -> None:
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) == REJECTED
 
 
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:

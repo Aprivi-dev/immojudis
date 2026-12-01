@@ -51,7 +51,7 @@ def fold(value: object) -> str:
 # tout bien, jamais de celui-ci.
 _TEMPLATE = re.compile(
     r"\bsi\s+(?:l'|le\s+|la\s+|les\s+)?(?:immeubles?|biens?|lots?|ventes?|locaux|local|logements?)\b[^.]{0,80}"
-    r"\b(?:libres?|loue\w*|occupe\w*|bail|location)\b"
+    r"\b(?:libres?|loue\w*|occupe\w*|bail|location)\b|\bsi\s+les\s+lieux\s+sont\b"
     r"|\blorsque\s+(?:le|l'|les)\s*(?:biens?|immeubles?|logements?|locaux)\b[^.]{0,40}\b(?:bail|loue\w*|location)"
     r"|\b(?:en\s+cas|s'il\s+existe|le\s+cas\s+echeant)\b[^.]{0,60}"
     r"\b(?:bail|baux|location|occupation|occupants?|occupe\w*|locataires?)\b|lorsqu'(?:il|ils|elle|elles)\s+exist"
@@ -71,6 +71,21 @@ _TEMPLATE = re.compile(
     r"|\bloi\s+(?:du|n)\s*\d|\barticles?\s+(?:[lrd]\.?\s*)?\d+[\w.-]*\s+(?:du|de\s+la|des)\s+(?:code|loi|decret)"
     r"|\barticle\s+[lrd]\.?\s*\d",
 )
+# « Vacant » qui ne parle pas de l'occupation du bien (succession déclarée vacante, taxe ou nombre de logements
+# vacants) : la proposition est effacée, le reste de la phrase est lu (« …, maison occupée par un neveu »).
+_FOREIGN_VACANCY = re.compile(
+    r"\b(?:successions?\b[^,;.]{0,30}\bvacantes?|declare\w*\s+vacantes?"
+    r"|(?:taxe|nombre|parc|taux)\b[^,;.]{0,30}\blogements?\s+vacants?)"
+)
+
+
+def _without_foreign_vacancy(text: str) -> str:
+    """Le texte sans les propositions (entre deux ponctuations) qui portent une vacance étrangère."""
+    for match in reversed(list(_FOREIGN_VACANCY.finditer(text))):
+        start = max(text.rfind(mark, 0, match.start()) for mark in ",;.:") + 1
+        ends = [index for index in (text.find(mark, match.end()) for mark in ",;.") if index >= 0]
+        text = f"{text[:start]} {text[min(ends) if ends else len(text):]}"
+    return text
 # Une tournure prudente juste avant le mot d'état : « semble inoccupé », « paraissant inoccupée », « seraient occupés ».
 _HEDGE = re.compile(
     r"\b(?:semble\w*|parai\w*|serai(?:t|ent)|apparemment|a\s+priori|vraisemblablement|probablement|presum\w*)\b"
@@ -86,9 +101,15 @@ _PROPERTY = (
     r"|pavillons?|villas?|lots?|site|ensemble\s+immobilier|bureaux|batiments?|parcelles?|habitations?|chalets?"
     r"|boxe?s?|garages?|parkings?|f\d|t\d)"
 )
-_NOT_OCCUPANCY_FREE = (
-    r"(?!\s+(?:de\s+(?:droits?|tout(?:e|es)?\s+(?:constructions?|servitudes?|charges?|hypotheques?|inscriptions?"
-    r"|privileges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)|tout\s+(?:meuble|mobilier|encombrant)s?)"
+# « libre de toute hypothèque », « libre de tous privilèges », « libre de charges », « libre d'hypothèque », « libre
+# accès » : pas une occupation. Lu sur le texte plié (``fold``) juste après « libre(s) » ; aussi par la lecture d'une
+# occupation proposée par l'IA et par les règles des pièces (``information_agent_occupancy_reading``).
+# « libre de tous privilèges et de toute occupation » reste libre : la charge est suivie de l'occupation.
+NOT_OCCUPANCY_FREE = (
+    r"(?!\s+(?:(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d')(?:droits?|constructions?|servitudes?|charges?|hypotheques?"
+    r"|inscriptions?|privileges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)"
+    r"(?!\w*(?:\s+\w+){0,3}\s+et\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d')(?:occupations?|occupants?|personnes?"
+    r"|locations?|locataires?|habitants?|bail|baux)\b)"
     r"|acces|choix|service|passage|parcours|a\s+la\s+visite|d'acces|sanitaire|ordures|grenier|par\b))"
 )
 
@@ -99,7 +120,7 @@ _VACANT_PATTERNS = (
     r"(?:(?:est|sont|sera|seront|etait|etaient|a\s+ete|ont\s+ete|se\s+trouvent?|reste|restent|demeure|demeurent)\s+)?"
     r"(?:actuellement\s+|totalement\s+|entierement\s+|en\s+l'etat\s+|donc\s+|aujourd'hui\s+)?"
     r"(?:constate(?:e|s|es)?\s+|cede(?:e|s|es)?\s+|vendu(?:e|s|es)?\s+|livre(?:e|s|es)?\s+)?"
-    rf"(?:libres?|vides?|inoccupe(?:e|s|es)?|inhabite(?:e|s|es)?|vacant(?:e|s|es)?){_NOT_OCCUPANCY_FREE}\b",
+    rf"(?:libres?|vides?|inoccupe(?:e|s|es)?|inhabite(?:e|s|es)?|vacant(?:e|s|es)?){NOT_OCCUPANCY_FREE}\b",
     r"\bvides?\s+(?:de\s+tout(?:e|es)?\s+(?:occupants?|occupations?|habitants?)|et\s+inoccupe|depuis)\b",
     r"\binoccupe(?:e|s|es)?\b(?!\s+par\b)",
     r"\binhabite(?:e|s|es)?\b",
@@ -113,7 +134,7 @@ _DEPARTURE_PATTERNS = (
     r"\blieux\s+(?:ont\s+ete\s+|sont\s+)liberes\b",
 )
 _AT_SALE_PATTERNS = (
-    r"\b(?:cede(?:e|s|es)?|vendu(?:e|s|es)?|livre(?:e|s|es)?)\s+libres?\b" + _NOT_OCCUPANCY_FREE,
+    r"\b(?:cede(?:e|s|es)?|vendu(?:e|s|es)?|livre(?:e|s|es)?)\s+libres?\b" + NOT_OCCUPANCY_FREE,
     r"\bdelivrer\s+(?:un|le|les)\s+(?:biens?|immeubles?|terrains?)\s+libres?\b",
     r"\b(?:sera|seront)\s+libres?\b[^.]{0,60}\b(?:au\s+jour\s+de|lors\s+de|a\s+la\s+date\s+de|avant)\s+"
     r"(?:l'adjudication|la\s+vente|la\s+signature|l'acte)",
@@ -175,9 +196,18 @@ _OCCUPIED_PATTERNS = (
 # « Terrain occupé (présence d'une construction à démolir) » est une nature de terrain, « chambre occupée par du
 # mobilier » un encombrement : ni l'un ni l'autre ne dit qui occupe le bien.
 _NEGATED_OCCUPANCY = re.compile(r"\b(?:non|pas|plus|jamais)\s+(?:\w+\s+)?(?:occupe|habite)(?:e|s|es)?\b")
-_NOT_AN_OCCUPANT = re.compile(
-    r"\boccupe(?:e|s|es)?\s*\(\s*presence|\boccupe(?:e|s|es)?\s+(?:par\s+)?(?:du|de\s+la|des)\s+"
-    r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets)"
+# Choses et animaux (« habité par des pigeons », « occupé par des panneaux photovoltaïques ») ; aussi lu par le
+# validateur de l'IA (``information_agent_occupancy_reading``) : une seule règle.
+_THINGS = (
+    r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets|constructions?"
+    r"|pigeons?|souris|chauves?-souris|insectes?|xylophages?|rongeurs?|rats?|animaux|cultures?|panneaux"
+    r"|installations?|hangars?|chaufferies?|compteurs?|chaudieres?|cuves?|equipements?|materiels?|machines?)"
+)
+# Une chose suivie d'un occupant (« par une installation de climatisation et le cabinet du saisi ») reste une occupation.
+NOT_AN_OCCUPANT = re.compile(
+    r"\boccupe(?:e|s|es)?\s*\(\s*presence|\b(?:occupe|habite)(?:e|s|es)?\s+(?:par\s+)?"
+    rf"(?:du|de\s+la|des|une?|la|le|les|l')\s*(?:colonies?\s+de\s+)?{_THINGS}"
+    rf"(?![^.;,]*\bet\s+(?:par\s+)?(?:(?:le|la|les|un|une|des|du|son|sa|ses|leur|leurs)\s+|l')(?!{_THINGS}\b))"
 )
 
 
@@ -218,8 +248,16 @@ class OccupancyDecision:
     evidence: list[str] = field(default_factory=list)
 
 
+def same_occupancy_family(claimed: str, read: str | None) -> bool:
+    """Libre avec libre, ou deux statuts de la famille occupée (occupé, loué, propriétaire, squat)."""
+    if claimed == VACANT:
+        return read == VACANT
+    return claimed in OCCUPIED_FAMILY and read in OCCUPIED_FAMILY
+
+
 def is_template_clause(text: str) -> bool:
-    return bool(_TEMPLATE.search(fold(text)))
+    folded = fold(text)
+    return bool(_TEMPLATE.search(folded) or _FOREIGN_VACANCY.search(folded))
 
 
 def _hits(text: str, patterns: tuple[re.Pattern[str], ...]) -> list[re.Match[str]]:
@@ -228,10 +266,10 @@ def _hits(text: str, patterns: tuple[re.Pattern[str], ...]) -> list[re.Match[str
 
 def read_occupancy_statement(sentence: str) -> OccupancyReading | None:
     """Statut déclaré par une phrase (ou un libellé court), ``None`` si elle ne parle pas d'occupation du bien."""
-    text = _without_template_clauses(fold(sentence).rstrip(" .;:!?"))
+    text = _without_template_clauses(_without_foreign_vacancy(fold(sentence)).strip().rstrip(" .;:!?,"))
     if not text:
         return None
-    text = _NEGATED_OCCUPANCY.sub(" inoccupe ", _NOT_AN_OCCUPANT.sub(" ", text))
+    text = _NEGATED_OCCUPANCY.sub(" inoccupe ", NOT_AN_OCCUPANT.sub(" ", text))
     found: dict[str, list[re.Match[str]]] = {}
     for status, patterns in _STATUS_PATTERNS:
         hits = _hits(text, patterns)
