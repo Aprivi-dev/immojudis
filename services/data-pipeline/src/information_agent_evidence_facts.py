@@ -12,7 +12,11 @@ from datetime import datetime
 
 from src.document_reading import is_standard_clause
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
-from src.information_agent_occupancy_reading import NEGATION_JUST_BEFORE_RE, free_of_charges
+from src.information_agent_occupancy_reading import (
+    FUTURE_JUST_BEFORE_RE,
+    NEGATION_JUST_BEFORE_RE,
+    not_about_occupancy,
+)
 from src.normalize import clean_text
 from src.occupancy_statements import is_template_clause
 from src.pdf_starting_price import deposit_price_context, foreign_price_lead
@@ -215,12 +219,13 @@ def _rooms_facts(text: str, page: int) -> list[EvidenceFact]:
 
 def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
     # Qui occupe et pourquoi ne s'affichent jamais (la fiche dit libre, occupé ou loué) : « occupé par le
-    # propriétaire » et « squatté » se lisent « occupé ».
-    owner_pattern = r"\boccup[eé]\s+par\s+(?:le|la|les)\s+propri[eé]taire"
-    plain_occupied_pattern = r"\boccup[eé]\b"
+    # propriétaire » et « squatté » se lisent « occupé ». Féminin et pluriel compris (relecture de la PR #601) : une
+    # valeur contraire des règles (« les lieux sont occupés ») bloque la publication d'une autre valeur de la pièce.
+    owner_pattern = r"\boccup[eé](?:e|s|es)?\s+par\s+(?:le|la|les)\s+propri[eé]taire"
+    plain_occupied_pattern = r"\boccup[eé](?:e|s|es)?\b"
     patterns = (
-        ("vacant", r"\b(?:libre de toute occupation|libre|vacant|inoccup[eé])\b"),
-        ("rented", r"\b(?:lou[eé]|location|bail en cours|locataire)\b"),
+        ("vacant", r"\b(?:libres? de toute occupation|libres?|vacant(?:e|s|es)?|inoccup[eé](?:e|s|es)?)\b"),
+        ("rented", r"\b(?:lou[eé](?:e|s|es)?|location|bail en cours|locataires?)\b"),
         ("occupied", owner_pattern),
         ("occupied", r"\b(?:squat|occupant sans droit ni titre)\b"),
         ("occupied", plain_occupied_pattern),
@@ -239,12 +244,13 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
             sentence = text[slice(*_sentence_bounds(text, match.start(), match.end()))]
             if is_template_clause(sentence) or is_standard_clause(sentence):
                 continue
-            # « libre de toute hypothèque », « libre de charges » : pas une occupation ; « libre de toute location »,
-            # « n'est pas loué » : un état nié juste avant le mot (mots de négation du validateur de l'IA,
-            # ``information_agent_occupancy_reading``).
-            if match.group().casefold() == "libre" and free_of_charges(text, match.end()):
+            # « libre de toute sûreté », « libre disposition » : pas une occupation ; « libre de toute location »,
+            # « n'est pas loué » : un état nié juste avant le mot ; « sera libre », « devra être occupé » : un état
+            # annoncé (mêmes règles que le validateur de l'IA, ``information_agent_occupancy_reading``).
+            if match.group().casefold() in {"libre", "libres"} and not_about_occupancy(text, match.end()):
                 continue
-            if NEGATION_JUST_BEFORE_RE.search(text[max(0, match.start() - 45) : match.start()]):
+            before = text[max(0, match.start() - 60) : match.start()]
+            if NEGATION_JUST_BEFORE_RE.search(before) or FUTURE_JUST_BEFORE_RE.search(before):
                 continue
             if pattern == plain_occupied_pattern and any(
                 start <= match.start() < end or start < match.end() <= end

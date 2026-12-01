@@ -50,7 +50,7 @@ def fold(value: object) -> str:
 # Clauses types d'un cahier des conditions de vente, d'une notice ou d'un état des risques : elles parlent de
 # tout bien, jamais de celui-ci.
 _TEMPLATE = re.compile(
-    r"\bsi\s+(?:l'|le\s+|la\s+|les\s+)?(?:immeubles?|biens?|lots?|ventes?|locaux|local|logements?)\b[^.]{0,80}"
+    r"\bsi\s+(?:l'|le\s+|la\s+|les\s+)?(?:immeubles?|biens?|lots?|ventes?|locaux|local|logements?|lieux)\b[^.]{0,80}"
     r"\b(?:libres?|loue\w*|occupe\w*|bail|location)\b"
     r"|\blorsque\s+(?:le|l'|les)\s*(?:biens?|immeubles?|logements?|locaux)\b[^.]{0,40}\b(?:bail|loue\w*|location)"
     r"|\b(?:en\s+cas|s'il\s+existe|le\s+cas\s+echeant)\b[^.]{0,60}"
@@ -66,7 +66,8 @@ _TEMPLATE = re.compile(
     r"|consentir\s+(?:un\s+)?bail|conferer\s+des\s+droits|\ble\s+bailleur\s+(?:est|doit|devra|s'oblige)"
     r"|(?:remettre|delivrer)\s+au\s+locataire|le\s+locataire\s+(?:executera|peut|doit|devra|a\s+le\s+choix)"
     r"|chose\s+louee|reparations?\s+locatives?|autres\s+que\s+locatives|acquerir\s+ou\s+louer"
-    r"|successions?\s+vacantes?|vacants?\s+et\s+sans\s+maitre"
+    r"|successions?\b[^.]{0,30}\bvacantes?|declare\w*\s+vacantes?|vacants?\s+et\s+sans\s+maitre"
+    r"|\b(?:taxe|nombre|parc|taux)\b[^.]{0,30}\blogements?\s+vacants?"
     r"|\bparcelles?\b[^.]{0,60}\b(?:donnee|consentie)s?\s+a\s+bail"
     r"|\bloi\s+(?:du|n)\s*\d|\barticles?\s+(?:[lrd]\.?\s*)?\d+[\w.-]*\s+(?:du|de\s+la|des)\s+(?:code|loi|decret)"
     r"|\barticle\s+[lrd]\.?\s*\d",
@@ -161,6 +162,9 @@ _SQUATTED_PATTERNS = (
     r"\bsans\s+droit\s+ni\s+titre\b",
     r"(?<!anti-)(?<!anti )\bsquatt?(?:e|es|ee|ees|s)?\b|\boccupe\w*\s+par\s+(?:des|un|une|les)\s+squatt?eurs?\b",
 )
+# « La maison est habitée », « les lieux sont actuellement habités » : seulement après le nom d'un bien (pas « une zone
+# habitée », « a cessé d'être habitée ») ; aussi lu par le validateur de l'IA (``information_agent_occupancy_reading``).
+INHABITED = rf"\b{_PROPERTY}\s+(?:(?:est|sont)\s+)?(?:actuellement\s+|toujours\s+|encore\s+)?habitee?s?\b"
 _OCCUPIED_PATTERNS = (
     r"\b(?:est|sont|etait|etaient|actuellement|encore|reste|restent|demeure|demeurent|integralement|entierement"
     r"|aujourd'hui|egalement|toujours)\s+(?:[^.]{0,30}?\s)?occupe(?:e|s|es)?\b",
@@ -174,13 +178,15 @@ _OCCUPIED_PATTERNS = (
     r"(?!\s+(?:une|la|un|le)\s+(?:surface|superficie|emprise|parcelle|terrain|position|place|angle|partie))",
     r"\b(?:vit|vivent|vivre|habite|habitent|reside|resident)\s+(?:dans\s+)?(?:les\s+lieux|le\s+bien|la\s+maison"
     r"|l'appartement|le\s+logement|sur\s+place)",
+    INHABITED,
 )
 # « Terrain occupé (présence d'une construction à démolir) » est une nature de terrain, « chambre occupée par du
 # mobilier » un encombrement : ni l'un ni l'autre ne dit qui occupe le bien.
 _NEGATED_OCCUPANCY = re.compile(r"\b(?:non|pas|plus|jamais)\s+(?:\w+\s+)?(?:occupe|habite)(?:e|s|es)?\b")
-_NOT_AN_OCCUPANT = re.compile(
-    r"\boccupe(?:e|s|es)?\s*\(\s*presence|\boccupe(?:e|s|es)?\s+(?:par\s+)?(?:du|de\s+la|des)\s+"
-    r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets)"
+# Aussi lu par le validateur de l'IA (``information_agent_occupancy_reading``) : une seule règle.
+NOT_AN_OCCUPANT = re.compile(
+    r"\boccupe(?:e|s|es)?\s*\(\s*presence|\boccupe(?:e|s|es)?\s+(?:par\s+)?(?:du|de\s+la|des|une?|la|le|les|l')\s*"
+    r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets|constructions?)"
 )
 
 
@@ -221,6 +227,13 @@ class OccupancyDecision:
     evidence: list[str] = field(default_factory=list)
 
 
+def same_occupancy_family(claimed: str, read: str | None) -> bool:
+    """Libre avec libre, ou deux statuts de la famille occupée (occupé, loué, propriétaire, squat)."""
+    if claimed == VACANT:
+        return read == VACANT
+    return claimed in OCCUPIED_FAMILY and read in OCCUPIED_FAMILY
+
+
 def is_template_clause(text: str) -> bool:
     return bool(_TEMPLATE.search(fold(text)))
 
@@ -234,7 +247,7 @@ def read_occupancy_statement(sentence: str) -> OccupancyReading | None:
     text = _without_template_clauses(fold(sentence).rstrip(" .;:!?"))
     if not text:
         return None
-    text = _NEGATED_OCCUPANCY.sub(" inoccupe ", _NOT_AN_OCCUPANT.sub(" ", text))
+    text = _NEGATED_OCCUPANCY.sub(" inoccupe ", NOT_AN_OCCUPANT.sub(" ", text))
     found: dict[str, list[re.Match[str]]] = {}
     for status, patterns in _STATUS_PATTERNS:
         hits = _hits(text, patterns)
