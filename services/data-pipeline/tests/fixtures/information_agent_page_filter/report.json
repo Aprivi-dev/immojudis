@@ -2210,7 +2210,7 @@
         "verite": 1230
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -2220,9 +2220,11 @@
         "pages_verite_retenues": [
          7
         ],
-        "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\""
+        ],
         "verite": "rented"
        },
        "property_type": {
@@ -2399,10 +2401,12 @@
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
        "land_surface_m2",
+       "occupancy_status",
        "starting_price_eur"
       ],
       "valeurs_publiables_trouvees": [
        "land_surface_m2",
+       "occupancy_status",
        "starting_price_eur"
       ]
      },
@@ -2429,7 +2433,7 @@
         "verite": 1230
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -2439,9 +2443,11 @@
         "pages_verite_retenues": [
          7
         ],
-        "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"rented\""
+        ],
         "verite": "rented"
        },
        "property_type": {
@@ -2521,10 +2527,12 @@
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
        "land_surface_m2",
+       "occupancy_status",
        "starting_price_eur"
       ],
       "valeurs_publiables_trouvees": [
        "land_surface_m2",
+       "occupancy_status",
        "starting_price_eur"
       ]
      }
@@ -2552,7 +2560,7 @@
         "verite": 1230
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -2739,6 +2747,7 @@
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
        "land_surface_m2",
+       "occupancy_status",
        "starting_price_eur"
       ],
       "valeurs_publiables_trouvees": [
@@ -2770,7 +2779,7 @@
         "verite": 1230
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -2868,6 +2877,7 @@
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
        "land_surface_m2",
+       "occupancy_status",
        "starting_price_eur"
       ],
       "valeurs_publiables_trouvees": [

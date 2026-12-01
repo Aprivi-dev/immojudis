@@ -27,7 +27,8 @@ _NEGATION_BEFORE_RE = re.compile(_NEGATION + r"[^.;:!?]{0,30}$", re.IGNORECASE)
 NEGATION_JUST_BEFORE_RE = re.compile(_NEGATION + r"\s*$", re.IGNORECASE)
 _PAST_OR_TRANSITION_RE = re.compile(
     r"\b(?:[ée]tait|[ée]taient|fut|furent|a\s+[ée]t[ée]|ont\s+[ée]t[ée]|avait|avaient|anciennement|pr[ée]c[ée]demment|"
-    r"auparavant|ancien(?:ne)?s?\s+(?:locataire|occupant)s?|r[ée]sili[ée]|expir[ée]|termin[ée]|lib[ée]r[ée]s?|"
+    r"auparavant|(?:ancien(?:ne)?s?|pr[ée]c[ée]dente?s?)\s+(?:locataires?|occupants?|bail|baux)|"
+    r"r[ée]sili[ée]|expir[ée]|termin[ée]|lib[ée]r[ée]s?|"
     r"d[ée]sormais|dor[ée]navant|maintenant|[àa]\s+pr[ée]sent|n['’]est\s+plus|plus\s+(?:lou[ée]|occup[ée])|"
     r"quitt[ée]|parti(?:e|s|es)?\b(?!\s+sais))\b",
     re.IGNORECASE,
@@ -67,13 +68,10 @@ _CUES: dict[str, tuple[str, ...]] = {
     "owner_occupied": (r"propri[ée]taires?",),
     "squatted": (r"squat", rf"squatt[ée]{_AGREED}", r"sans droit ni titre"),
 }
-# Mots qui ancrent la valeur dans la citation (avant la cohérence, qui lit ``_CUES``).
+# Mots qui ancrent la valeur dans la citation : le code lui-même et les mots de la cohérence (« bail » ancre « loué »
+# comme il le rend cohérent, revue du 01/12/2026).
 _GROUNDING_ALIASES: dict[str, tuple[str, ...]] = {
-    "vacant": ("vacant", *_CUES["vacant"]),
-    "occupied": ("occupied", *_CUES["occupied"]),
-    "rented": ("rented", rf"lou[ée]{_AGREED}", r"location", r"locataires?"),
-    "owner_occupied": ("owner_occupied", *_CUES["owner_occupied"]),
-    "squatted": ("squatted", r"squat", r"sans droit ni titre"),
+    **{value: (value, *cues) for value, cues in _CUES.items()},
     "unknown": ("unknown", r"inconnue?", r"non pr[ée]cis[ée]"),
 }
 

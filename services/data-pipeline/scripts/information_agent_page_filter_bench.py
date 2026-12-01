@@ -340,7 +340,7 @@ RENTED_VARIANTS = (
     ("Le bien est loué à usage d'habitation", "Le bien est loué à usage d'habitation, moyennant un loyer mensuel de "
      "700 euros.", None),
     ("Le bien fait l'objet d'un bail d'habitation en cours", "Le bien fait l'objet d'un bail d'habitation en cours, "
-     "moyennant un loyer mensuel de 700 euros.", "validator_limit"),
+     "moyennant un loyer mensuel de 700 euros.", None),
 )
 LAND_VARIANTS = (
     ("Le terrain est cadastré section ZC numéro 45", "Le terrain est cadastré section ZC numéro 45 pour une "

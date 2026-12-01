@@ -424,15 +424,9 @@ def test_a_lease_cited_with_its_date_says_the_occupancy(value: str, sentence: st
     assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
 
 
-@pytest.mark.parametrize(
-    ("value", "sentence"),
-    [
-        ("rented", "Le bien est loué suivant l'ancien bail du 01/03/2020."),
-        ("vacant", "Selon le bail du 01/03/2020, le bien est libre de toute occupation."),
-    ],
-)
-def test_an_old_lease_or_a_lease_for_a_vacancy_stays_reported(value: str, sentence: str) -> None:
-    assert "reported_or_comparison" in _outcome("occupancy_status", value, sentence.rstrip("."), sentence)
+def test_a_lease_for_a_vacancy_stays_reported() -> None:
+    sentence = "Selon le bail du 01/03/2020, le bien est libre de toute occupation."
+    assert "reported_or_comparison" in _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence)
 
 
 @pytest.mark.parametrize(
@@ -541,6 +535,28 @@ def test_an_occupancy_to_come_is_not_a_clear_fact(value: str, sentence: str) -> 
 def test_a_current_occupancy_next_to_a_future_verb_stays_a_clear_fact() -> None:
     sentence = "Le bien est occupé par la partie saisie et sera vendu en l'état."
     assert _outcome("occupancy_status", "occupied", sentence.rstrip("."), sentence) == NET
+
+
+def test_a_lease_in_progress_says_rented() -> None:
+    # Revue du 01/12/2026 : « bail » ancre « loué » comme il le rend cohérent (il était refusé faute d'ancrage).
+    sentence = "Le bien fait l'objet d'un bail d'habitation en cours."
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le bien est libre de tout bail et de toute occupation.",
+        "Le bien fait l'objet d'un ancien bail d'habitation.",
+        # Rapportée (``reported_or_comparison``) avant que l'ancien bail ne soit lu comme un état passé.
+        "Le bien est loué suivant l'ancien bail du 01/03/2020.",
+        "Le précédent bail d'habitation a pris fin l'an dernier.",
+        "Le bail d'habitation a été résilié par le bailleur.",
+        "Le bail d'habitation est expiré depuis deux ans.",
+    ],
+)
+def test_a_lease_denied_old_or_ended_does_not_say_rented(sentence: str) -> None:
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) == REJECTED
 
 
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
