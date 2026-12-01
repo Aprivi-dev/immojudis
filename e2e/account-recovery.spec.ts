@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pageStatus } from "./support/toast";
 
 const email = "nouveau.compte.e2e@example.test";
@@ -166,5 +166,86 @@ test.describe("inscription avec confirmation par email", () => {
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(43.5);
     }
+  });
+});
+
+/**
+ * Autoremplissage WebKit simulé : la valeur est posée par le setter natif, sans aucun événement
+ * (`fill` en émettrait, et React verrait la saisie). `/login` est prérendu en statique : son
+ * formulaire n'apparaît qu'avec React, une saisie avant l'hydratation n'y est pas possible.
+ */
+async function autofill(field: Locator, value: string) {
+  await field.evaluate((input: HTMLInputElement, text) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+  }, value);
+}
+
+test.describe("formulaires de connexion autoremplis sans événement", () => {
+  // Un autoremplissage WebKit ne déclenche aucun onChange : la demande doit tout de même partir
+  // avec les valeurs affichées dans les champs.
+  let requests: Record<string, Record<string, unknown>> = {};
+
+  test.beforeEach(async ({ page }) => {
+    requests = {};
+    await page.route("https://ci.supabase.co/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/auth/v1/token") {
+        requests.login = route.request().postDataJSON() as Record<string, unknown>;
+        await route.fulfill({
+          status: 400,
+          json: { error_code: "invalid_credentials", msg: "Invalid login credentials" },
+        });
+        return;
+      }
+      if (url.pathname === "/auth/v1/signup") {
+        requests.signup = route.request().postDataJSON() as Record<string, unknown>;
+        // Confirmation activée : Supabase renvoie l'utilisateur sans session.
+        await route.fulfill({
+          status: 200,
+          json: {
+            id: "76000000-0000-4000-8000-000000000043",
+            aud: "authenticated",
+            role: "",
+            email,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            app_metadata: { provider: "email", providers: ["email"] },
+            user_metadata: {},
+          },
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, json: [] });
+    });
+  });
+
+  test("connexion : l'adresse et le mot de passe des champs partent", async ({ page }) => {
+    await page.goto("/login");
+    await waitForHydration(page);
+    await autofill(page.getByLabel("Email"), email);
+    await autofill(page.getByLabel("Mot de passe", { exact: true }), password);
+    await page.locator("form").getByRole("button", { name: "Se connecter" }).click();
+
+    await expect(page.getByText("Email ou mot de passe incorrect.")).toBeVisible();
+    expect(requests.login).toMatchObject({ email, password });
+  });
+
+  test("inscription : le nom, l'adresse et le mot de passe des champs partent", async ({
+    page,
+  }) => {
+    await page.goto("/login?mode=investor");
+    await waitForHydration(page);
+    await autofill(page.getByLabel("Prénom", { exact: true }), "Camille");
+    await autofill(page.getByLabel("Nom", { exact: true }), "Durand");
+    await autofill(page.getByLabel("Email"), email);
+    await autofill(page.getByLabel("Mot de passe", { exact: true }), password);
+    await page.getByRole("button", { name: "Créer mon compte gratuit" }).click();
+
+    await expect(pageStatus(page)).toContainText(`envoyé à ${email}`);
+    expect(requests.signup).toMatchObject({
+      email,
+      password,
+      data: { first_name: "Camille", last_name: "Durand" },
+    });
   });
 });
