@@ -35,7 +35,9 @@ export const FREE_OF_OCCUPANCY_NOUNS = [
   "occupants?",
   "occupations?",
   "locations?",
+  "locataires?",
   "bail",
+  "baux",
   "habitants?",
 ] as const;
 
@@ -183,7 +185,7 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
   const occupancyText = withoutPastOccupancy(normalized);
   // « libre(s) de … » ne dit l'occupation que suivi d'un mot de `FREE_OF_OCCUPANCY_NOUNS` ; « libre disposition »,
   // « libre jouissance », « libre accès » non plus (relecture de la PR #601).
-  const notOccupancyFree = String.raw`(?!\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+|(?!tou(?:t|te|s|tes)\s))|d['’]\s?)(?!(?:${FREE_OF_OCCUPANCY_NOUNS.join("|")})(?![\p{L}\p{N}])))(?!\s+(?:disposition|jouissance|acc[èe]s|choix|service|passage|parcours|[àa]\s+la\s+visite|sanitaire|ordures|grenier|par(?![\p{L}\p{N}])))`;
+  const notOccupancyFree = String.raw`(?!\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+|son\s+|sa\s+|ses\s+|(?!(?:tou(?:t|te|s|tes)|son|sa|ses)\s))|d['’]\s*)(?!\s)(?!(?:${FREE_OF_OCCUPANCY_NOUNS.join("|")})(?![\p{L}\p{N}])))(?!\s+(?:disposition|jouissance|acc[èe]s|choix|service|passage|parcours|[àa]\s+la\s+visite|sanitaire|ordures|grenier|par(?![\p{L}\p{N}])))`;
   // Qui occupe et pourquoi ne s'affichent jamais (la fiche dit libre, occupé ou loué) : « occupé par le
   // propriétaire » et « squatté » se lisent « occupé ».
   const occupancyPatterns: Array<[RegExp, string, string]> = [

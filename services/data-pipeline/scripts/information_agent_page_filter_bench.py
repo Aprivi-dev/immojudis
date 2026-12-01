@@ -339,8 +339,9 @@ RENTED_VARIANTS = (
      "commandement, moyennant un loyer mensuel de 700 euros.", None),
     ("Le bien est loué à usage d'habitation", "Le bien est loué à usage d'habitation, moyennant un loyer mensuel de "
      "700 euros.", None),
+    # Contre-relecture de la PR #601 : « bail … en cours » ne dit « loué » qu'en fin de déclaration fermée.
     ("Le bien fait l'objet d'un bail d'habitation en cours", "Le bien fait l'objet d'un bail d'habitation en cours, "
-     "moyennant un loyer mensuel de 700 euros.", None),
+     "moyennant un loyer mensuel de 700 euros.", "validator_limit"),
 )
 LAND_VARIANTS = (
     ("Le terrain est cadastré section ZC numéro 45", "Le terrain est cadastré section ZC numéro 45 pour une "

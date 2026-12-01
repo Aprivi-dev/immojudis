@@ -50,8 +50,8 @@ def fold(value: object) -> str:
 # Clauses types d'un cahier des conditions de vente, d'une notice ou d'un état des risques : elles parlent de
 # tout bien, jamais de celui-ci.
 _TEMPLATE = re.compile(
-    r"\bsi\s+(?:l'|le\s+|la\s+|les\s+)?(?:immeubles?|biens?|lots?|ventes?|locaux|local|logements?|lieux)\b[^.]{0,80}"
-    r"\b(?:libres?|loue\w*|occupe\w*|bail|location)\b"
+    r"\bsi\s+(?:l'|le\s+|la\s+|les\s+)?(?:immeubles?|biens?|lots?|ventes?|locaux|local|logements?)\b[^.]{0,80}"
+    r"\b(?:libres?|loue\w*|occupe\w*|bail|location)\b|\bsi\s+les\s+lieux\s+sont\b"
     r"|\blorsque\s+(?:le|l'|les)\s*(?:biens?|immeubles?|logements?|locaux)\b[^.]{0,40}\b(?:bail|loue\w*|location)"
     r"|\b(?:en\s+cas|s'il\s+existe|le\s+cas\s+echeant)\b[^.]{0,60}"
     r"\b(?:bail|baux|location|occupation|occupants?|occupe\w*|locataires?)\b|lorsqu'(?:il|ils|elle|elles)\s+exist"
@@ -162,9 +162,6 @@ _SQUATTED_PATTERNS = (
     r"\bsans\s+droit\s+ni\s+titre\b",
     r"(?<!anti-)(?<!anti )\bsquatt?(?:e|es|ee|ees|s)?\b|\boccupe\w*\s+par\s+(?:des|un|une|les)\s+squatt?eurs?\b",
 )
-# « La maison est habitée », « les lieux sont actuellement habités » : seulement après le nom d'un bien (pas « une zone
-# habitée », « a cessé d'être habitée ») ; aussi lu par le validateur de l'IA (``information_agent_occupancy_reading``).
-INHABITED = rf"\b{_PROPERTY}\s+(?:(?:est|sont)\s+)?(?:actuellement\s+|toujours\s+|encore\s+)?habitee?s?\b"
 _OCCUPIED_PATTERNS = (
     r"\b(?:est|sont|etait|etaient|actuellement|encore|reste|restent|demeure|demeurent|integralement|entierement"
     r"|aujourd'hui|egalement|toujours)\s+(?:[^.]{0,30}?\s)?occupe(?:e|s|es)?\b",
@@ -178,15 +175,18 @@ _OCCUPIED_PATTERNS = (
     r"(?!\s+(?:une|la|un|le)\s+(?:surface|superficie|emprise|parcelle|terrain|position|place|angle|partie))",
     r"\b(?:vit|vivent|vivre|habite|habitent|reside|resident)\s+(?:dans\s+)?(?:les\s+lieux|le\s+bien|la\s+maison"
     r"|l'appartement|le\s+logement|sur\s+place)",
-    INHABITED,
 )
 # « Terrain occupé (présence d'une construction à démolir) » est une nature de terrain, « chambre occupée par du
 # mobilier » un encombrement : ni l'un ni l'autre ne dit qui occupe le bien.
 _NEGATED_OCCUPANCY = re.compile(r"\b(?:non|pas|plus|jamais)\s+(?:\w+\s+)?(?:occupe|habite)(?:e|s|es)?\b")
-# Aussi lu par le validateur de l'IA (``information_agent_occupancy_reading``) : une seule règle.
+# Choses et animaux (« habité par des pigeons », « occupé par des panneaux photovoltaïques ») ; aussi lu par le
+# validateur de l'IA (``information_agent_occupancy_reading``) : une seule règle.
 NOT_AN_OCCUPANT = re.compile(
-    r"\boccupe(?:e|s|es)?\s*\(\s*presence|\boccupe(?:e|s|es)?\s+(?:par\s+)?(?:du|de\s+la|des|une?|la|le|les|l')\s*"
-    r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets|constructions?)"
+    r"\boccupe(?:e|s|es)?\s*\(\s*presence|\b(?:occupe|habite)(?:e|s|es)?\s+(?:par\s+)?"
+    r"(?:du|de\s+la|des|une?|la|le|les|l')\s*(?:colonies?\s+de\s+)?"
+    r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets|constructions?"
+    r"|pigeons?|souris|chauves?-souris|insectes?|xylophages?|rongeurs?|rats?|animaux|cultures?|panneaux"
+    r"|installations?|hangars?|chaufferies?|local\s+commercial)"
 )
 
 

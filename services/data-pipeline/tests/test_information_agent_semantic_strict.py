@@ -440,9 +440,6 @@ def test_a_lease_for_a_vacancy_stays_reported() -> None:
         ("vacant", "Les lieux sont vides  de tous occupants."),
         ("vacant", "La maison est vide de toute occupation."),
         ("occupied", "La maison est actuellement habitée."),
-        ("occupied", "L'appartement est habité par la partie saisie."),
-        ("occupied", "Les lieux sont habités par la famille du débiteur."),
-        ("occupied", "LES MAISONS SONT HABITÉES PAR LEURS PROPRIÉTAIRES."),
     ],
 )
 def test_clear_occupancy_formulas_are_clear_facts(value: str, sentence: str) -> None:
@@ -489,20 +486,51 @@ def test_free_of_charges_or_a_vacancy_to_come_is_not_a_vacancy(sentence: str) ->
 @pytest.mark.parametrize(
     ("value", "sentence"),
     [
+        ("vacant", "Les logements sont vacants à ce jour."),
+        ("vacant", "Les lieux sont inoccupés à ce jour."),
+        ("vacant", "Les lieux sont libres à ce jour."),
+        ("vacant", "Les lieux sont libres de toute personne."),
+        ("vacant", "Les lieux sont vides de tout occupant à ce jour."),
+        ("occupied", "La maison est actuellement habitée."),
+        ("occupied", "Les maisons sont occupées."),
+        ("rented", "Les appartements sont loués."),
+        ("rented", "La maison est louée à ce jour."),
+        ("rented", "Le bien fait l'objet d'un bail commercial en cours."),
+    ],
+)
+def test_agreed_forms_of_an_occupancy_word_are_clear_facts(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : le féminin et le pluriel ancrent la valeur comme la forme de base, dans une déclaration simple
+    # et fermée (contre-relecture de la PR #601).
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+
+
+def test_a_short_closed_declaration_is_kept_for_its_short_citation_only() -> None:
+    # « La maison est habitée. » : déclaration fermée, gardée ; moins de 25 caractères, elle part en relecture pour
+    # cette seule raison (règle commune de longueur, ``MIN_STATEMENT_CHARS``).
+    assert _outcome("occupancy_status", "occupied", "La maison est habitée", "La maison est habitée.") == (
+        "short_citation",
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "L'appartement est habité par la partie saisie."),
+        ("occupied", "Les lieux sont habités par la famille du débiteur."),
+        ("occupied", "LES MAISONS SONT HABITÉES PAR LEURS PROPRIÉTAIRES."),
         ("occupied", "La maison est occupée par la partie saisie."),
         ("occupied", "Les lieux sont occupés par la partie saisie."),
         ("occupied", "Les maisons sont occupées par la famille du débiteur."),
         ("vacant", "La maison est vacante depuis deux ans."),
-        ("vacant", "Les logements sont vacants à ce jour."),
         ("vacant", "La maison est inoccupée depuis deux ans."),
-        ("vacant", "Les lieux sont inoccupés à ce jour."),
-        ("vacant", "Les lieux sont libres à ce jour."),
         ("rented", "La maison est louée à usage d'habitation."),
     ],
 )
-def test_agreed_forms_of_an_occupancy_word_are_clear_facts(value: str, sentence: str) -> None:
-    # Revue du 01/12/2026 : le féminin et le pluriel ancrent la valeur comme la forme de base.
-    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+def test_new_forms_outside_a_closed_declaration_go_to_review(value: str, sentence: str) -> None:
+    # Contre-relecture de la PR #601 : une forme nouvelle (pluriel, féminin, « habité ») n'est un fait net que dans une
+    # déclaration simple et fermée ; sinon relecture, comme avant l'élargissement. Ces phrases étaient des faits nets
+    # dans les premiers commits de la branche.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) != NET
 
 
 @pytest.mark.parametrize(

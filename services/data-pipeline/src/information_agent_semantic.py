@@ -792,7 +792,7 @@ def _validate_fact(
     if not _value_is_coherent(fact_key, value, evidence_excerpt):
         return None
     # Occupation : la phrase de la page qui porte la citation, lue par l'analyseur commun, dit la même chose.
-    if fact_key == "occupancy_status" and not occupancy_fits_page(str(value), source_text, span):
+    if fact_key == "occupancy_status" and not occupancy_fits_page(str(value), source_text, span, evidence_excerpt):
         return None
     # Position de la valeur dans la page : pour une surface ou des pièces, le nombre qui en parle vraiment
     # (pas une annexe, pas le terrain, pas des pièces jointes).
