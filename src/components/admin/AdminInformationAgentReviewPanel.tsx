@@ -629,7 +629,7 @@ export function AdminInformationAgentReviewPanel() {
                               canAccept ? "font-medium text-emerald-700" : "text-amber-800"
                             }
                           >
-                            Droits de diffusion : {rightsStatusLabel(asset?.rights_status)}
+                            Droits d’usage : {rightsStatusLabel(asset?.rights_status)}
                           </span>
                           <span className="text-ink-soft">
                             Analyse : {extraction?.status ?? "en attente"}
@@ -646,7 +646,7 @@ export function AdminInformationAgentReviewPanel() {
                           <p role="alert" className="mt-2 break-words text-xs text-red-700">
                             <span className="font-medium">Erreur d’analyse :</span>{" "}
                             {extraction.error_message ||
-                              "L’analyse de cette pièce n’a pas abouti. Vérifiez la pièce avant toute publication."}
+                              "L’analyse de cette pièce n’a pas abouti. Vérifiez la pièce avant toute acceptation."}
                           </p>
                         ) : null}
                         {asset ? (
@@ -683,7 +683,7 @@ export function AdminInformationAgentReviewPanel() {
                                 }
                                 onClick={() => reviewEvidenceRights(asset.id, "authorized")}
                               >
-                                Autoriser la diffusion
+                                Autoriser l’usage
                               </button>
                               <button
                                 type="button"
@@ -694,7 +694,7 @@ export function AdminInformationAgentReviewPanel() {
                                 }
                                 onClick={() => reviewEvidenceRights(asset.id, "restricted")}
                               >
-                                Restreindre la diffusion
+                                Restreindre l’usage
                               </button>
                             </div>
                             {preview?.assetId === asset.id ? (

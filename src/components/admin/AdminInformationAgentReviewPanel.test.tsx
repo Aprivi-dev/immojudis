@@ -701,7 +701,7 @@ describe("AdminInformationAgentReviewPanel", () => {
       target: { value: "Autorisation reçue par retour de mail" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Consulter la pièce" }));
-    fireEvent.click(screen.getByRole("button", { name: "Autoriser la diffusion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autoriser l’usage" }));
 
     await waitFor(() => {
       expect(mocks.fetchEvidenceUrl).toHaveBeenCalledWith("asset-rights");
@@ -788,7 +788,7 @@ describe("AdminInformationAgentReviewPanel", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText(/Droits de diffusion : autorisés/)).toBeTruthy();
+    expect(await screen.findByText(/Droits d’usage : autorisés/)).toBeTruthy();
     const accept = () =>
       screen.getByRole("button", {
         name: "Accepter la pièce (jamais diffusée)",

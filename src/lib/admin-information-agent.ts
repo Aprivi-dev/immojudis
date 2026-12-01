@@ -431,7 +431,8 @@ export type AdminInformationAgentReviewResult = {
 };
 
 /**
- * Relecture d'un fait extrait d'une réponse. Une pièce acceptée est publiée (dépôt préparé, chemin vérifié).
+ * Relecture d'un fait extrait d'une réponse. Une pièce acceptée est copiée dans le bucket privé (dépôt préparé,
+ * chemin vérifié), jamais diffusée.
  * Un fait qui devient une observation du registre des pièces (surface, terrain, pièces, occupation, mise à
  * prix, date, type) est accepté en deux temps : le fait de l'agent (journal, observation créée par le pont),
  * puis la décision d'acceptation au registre, au nom de l'administrateur connecté (`registry`). Si cette
@@ -596,7 +597,7 @@ async function recordRegistryAcceptance(
  */
 const UNPUBLISHABLE_DOCUMENT_KINDS = ["pv_huissier", "bail"] as const;
 const UNPUBLISHABLE_DOCUMENT_MESSAGE =
-  "Pièce non publiable : un procès-verbal descriptif ou un bail nomme les occupants ou le débiteur. Rejetez-la.";
+  "Pièce non acceptable : un procès-verbal descriptif ou un bail nomme les occupants ou le débiteur. Rejetez-la.";
 
 type StagedEvidencePublication = {
   factId: string;
@@ -628,7 +629,7 @@ async function stageApprovedEvidencePublication(
   if (factError) throw factError;
   if (fact.fact_key !== "document" && fact.fact_key !== "photo") return null;
   if (!fact.evidence_asset_id || (fact.status !== "pending" && fact.status !== "conflict")) {
-    throw new PublicApiError("Pièce jointe non publiable dans son état actuel.", 409);
+    throw new PublicApiError("Pièce jointe non acceptable dans son état actuel.", 409);
   }
   const { data: informationCase, error: caseError } = await supabaseAdmin
     .from("information_agent_cases")
@@ -648,7 +649,7 @@ async function stageApprovedEvidencePublication(
   if (assetError) throw assetError;
   if (asset.rights_status !== "authorized") {
     throw new PublicApiError(
-      "Les droits de diffusion de cette pièce doivent d’abord être autorisés.",
+      "Les droits d’usage de cette pièce doivent d’abord être autorisés.",
       409,
     );
   }
@@ -658,7 +659,10 @@ async function stageApprovedEvidencePublication(
     .eq("asset_id", asset.id)
     .single();
   if (extractionError || extraction?.status !== "completed") {
-    throw new PublicApiError("L’analyse de la pièce doit être terminée avant sa publication.", 409);
+    throw new PublicApiError(
+      "L’analyse de la pièce doit être terminée avant son acceptation.",
+      409,
+    );
   }
   if (
     fact.fact_key === "document" &&
@@ -674,7 +678,7 @@ async function stageApprovedEvidencePublication(
   const publishable = publicRenditionKind(fact.fact_key, asset.mime_type);
   if (!publishable) {
     throw new PublicApiError(
-      "Ce format de pièce ne peut pas être publié : seuls les PDF et les images le sont.",
+      "Ce format de pièce ne peut pas être accepté : seuls les PDF et les images le sont.",
       400,
     );
   }
