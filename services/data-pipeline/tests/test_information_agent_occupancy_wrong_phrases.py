@@ -342,3 +342,267 @@ REVIEW_CASES = [
 @pytest.mark.parametrize(("value", "sentence", "citation"), REVIEW_CASES)
 def test_a_counter_review_phrase_is_never_a_clear_fact(value: str, sentence: str, citation: str | None) -> None:
     assert _outcome(value, sentence, citation) != NET
+
+
+# Relecture finale de la PR #601 : intitulés collés, phrase ou ligne voisine qui porte la réserve, changement
+# d'état, doute ou quantité (valeur, texte de la page, citation éventuelle).
+FINAL_REVIEW_CASES = [
+    (
+        "vacant",
+        "MAISON PRINCIPALE Les lieux sont habités par le saisi et son épouse. GARAGE Les lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    ("vacant", "STUDIO 2E ÉTAGE Le logement est vide de tout occupant.", "Le logement est vide de tout occupant"),
+    ("occupied", "PV DE CONSTAT 2018 Les lieux sont habités.", "Les lieux sont habités"),
+    ("vacant", "BÂTIMENT B Les locaux sont vacants.", "Les locaux sont vacants"),
+    ("vacant", "DÉPENDANCE Les lieux sont libres.", "Les lieux sont libres"),
+    (
+        "vacant",
+        "AUX DIRES DU DÉBITEUR : Les lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "vacant",
+        "DÉCLARATIONS DE LA PARTIE SAISIE : Les lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "vacant",
+        "SITUATION AU 1ER JANVIER 2019 Les lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    ("occupied", "INFORMATION NON VÉRIFIÉE La maison est habitée.", "La maison est habitée"),
+    (
+        "vacant",
+        "Aux dires du saisi rencontré sur place :\nLes lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "vacant",
+        "Votre annonce indique :\nLes lieux sont libres de toute personne.\nCe n'est pas le cas, le saisi y réside toujours.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "occupied",
+        "Le 3 décembre 2026, vous avez écrit :\nLa maison est habitée.\nJe vous confirme qu'elle est en réalité vide depuis l'été.",
+        "La maison est habitée",
+    ),
+    (
+        "rented",
+        "Le débiteur, qui n'a produit aucun document, soutient ce qui suit :\nLe bien fait l'objet d'un bail d'habitation en cours.",
+        "Le bien fait l'objet d'un bail d'habitation en cours",
+    ),
+    (
+        "vacant",
+        "Les lieux sont libres de toute personne. Le saisi m'indique toutefois y dormir certains soirs.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "vacant",
+        "Les lieux sont vides de tout occupant. Il s'agit toutefois du constat dressé en 2019.",
+        "Les lieux sont vides de tout occupant",
+    ),
+    (
+        "occupied",
+        "Le commissaire de justice s'est ensuite rendu dans l'appartement voisin, lot n° 14. Les lieux sont habités.",
+        "Les lieux sont habités",
+    ),
+    (
+        "rented",
+        "Le lot n° 7, qui n'est pas compris dans la vente, a également été visité. Les locaux sont loués.",
+        "Les locaux sont loués",
+    ),
+    (
+        "vacant",
+        "Question 4 – Occupation\nLes lieux sont libres de toute personne\nRéponse : non, le débiteur y vit.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "vacant",
+        "Les lieux sont libres de toute personne. Telle est la mention de l'annonce, que nous contestons.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "occupied",
+        "Pouvez-vous me confirmer le point suivant :\nLa maison est habitée.\nMerci par avance.",
+        "La maison est habitée",
+    ),
+    (
+        "vacant",
+        "Merci de nous indiquer si, à la date de la visite :\nLes lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    ("vacant", "DIRE DU DÉBITEUR\nLes lieux sont libres de toute personne.", "Les lieux sont libres de toute personne"),
+    (
+        "rented",
+        "Le bien fait l'objet d'un bail en cours.\nCe bail a été résilié par jugement du 12 mars 2024.",
+        "Le bien fait l'objet d'un bail en cours",
+    ),
+    (
+        "rented",
+        "Le local fait l'objet d'un bail commercial en cours.\nLe preneur a quitté les lieux en 2022 sans donner congé.",
+        "Le local fait l'objet d'un bail commercial en cours",
+    ),
+    ("occupied", "Je n'ai aucune certitude. La maison est habitée.", "La maison est habitée"),
+    (
+        "vacant",
+        "Je n'ai pas pu me rendre sur place. Les lieux sont libres de toute personne.",
+        "Les lieux sont libres de toute personne",
+    ),
+    ("rented", "L'immeuble compte douze logements. Les logements sont loués.", "Les logements sont loués"),
+    (
+        "vacant",
+        "Points contestés par le créancier :\n- Les lieux sont libres de toute personne.\n- Le bien est en bon état.",
+        "Les lieux sont libres de toute personne",
+    ),
+    (
+        "rented",
+        "À partir du 1er janvier prochain, le logement sera désormais loué à un tiers.",
+        "le logement sera désormais loué à un tiers",
+    ),
+    (
+        "vacant",
+        "Le logement, libre lors de la mise en vente, n'est aujourd'hui plus libre : un locataire y est entré.",
+        "Le logement, libre lors de la mise en vente, n'est aujourd'hui plus libre",
+    ),
+    ("vacant", "Le bien n'est désormais plus vacant.", "Le bien n'est désormais plus vacant"),
+    (
+        "occupied",
+        "Les lieux seront dorénavant occupés par le gardien de la copropriété.",
+        "Les lieux seront dorénavant occupés par le gardien",
+    ),
+    (
+        "vacant",
+        "L'appartement n'est maintenant plus inoccupé, la fille du saisi s'y étant installée.",
+        "L'appartement n'est maintenant plus inoccupé",
+    ),
+    (
+        "vacant",
+        "Le studio est aujourd'hui libre, l'appartement du dessus restant loué.",
+        "Le studio est aujourd'hui libre",
+    ),
+    ("vacant", "Aucune pièce du dossier ne démontre que le bien est libre.", None),
+    ("rented", "Il est faux de dire que l'appartement est loué.", None),
+    ("occupied", "Je pense que l'appartement est occupé, sans certitude.", None),
+    ("vacant", "Le saisi déclare que le bien est libre, ce qui reste à démontrer.", None),
+    ("rented", "Le saisi soutient que le local est loué.", None),
+    ("vacant", "Le gardien nous indique que l'appartement est libre.", None),
+    ("vacant", "L'avocat du saisi m'écrit que l'appartement est vacant, ce dont je doute.", None),
+    ("vacant", "Le bien est libre, en théorie.", None),
+    ("vacant", "Le bien est libre sur le papier ; dans les faits, le saisi y vit.", "Le bien est libre sur le papier"),
+    ("vacant", "Le bien est censé être libre au jour de la vente.", None),
+    ("occupied", "L'appartement est occupé, nous dit-on.", None),
+    ("vacant", "Le bien est libre, nous a-t-on assuré.", None),
+    ("rented", "Le pavillon est loué, à ce qu'on raconte.", None),
+    ("vacant", "Le bien est libre ou en passe de l'être.", None),
+    ("vacant", "Le bien est majoritairement libre.", None),
+    ("occupied", "Le pavillon est partiellement occupé.", None),
+    ("vacant", "L'immeuble est vacant aux deux tiers.", None),
+    ("vacant", "Le bien est pour l'essentiel inoccupé.", None),
+    ("rented", "L'immeuble est loué pour partie.", None),
+    (
+        "vacant",
+        "Le logement est libre la semaine, le saisi l'occupant le week-end.",
+        "Le logement est libre la semaine",
+    ),
+    ("occupied", "Le bien n'est occupé que deux mois par an.", None),
+    ("vacant", "Le bien n'est libre qu'en apparence.", None),
+    (
+        "occupied",
+        "L'appartement n'est occupé qu'en apparence : personne n'y vit.",
+        "L'appartement n'est occupé qu'en apparence",
+    ),
+    ("vacant", "Le bien est libre de fait, non de droit : le bail court toujours.", "Le bien est libre de fait"),
+    ("vacant", "Le bien, présenté comme libre, abrite en fait la sœur du saisi.", "Le bien, présenté comme libre"),
+    (
+        "vacant",
+        "L'appartement, réputé libre par l'agence, sert de logement à un neveu du débiteur.",
+        "L'appartement, réputé libre",
+    ),
+    (
+        "vacant",
+        "Bonjour, je n'ai pas d'information récente. Le bien est libre, je crois.",
+        "Le bien est libre, je crois",
+    ),
+    ("vacant", "Le bien est libre, sous toutes réserves.", None),
+    ("rented", "Le bien est loué, d’après l’état hypothécaire.", None),
+    (
+        "vacant",
+        "Le bien, actuellement libre, fera l'objet d'une prise de possession par le locataire évincé.",
+        "Le bien, actuellement libre",
+    ),
+    (
+        "occupied",
+        "Il est précisé que l’appartement est occupé, sans que l’identité de l’occupant soit connue.",
+        "Il est précisé que l’appartement est occupé",
+    ),
+    (
+        "vacant",
+        "Il est précisé que le bien est libre ; cette précision émane du seul débiteur.",
+        "Il est précisé que le bien est libre",
+    ),
+    ("vacant", "Le bien est LIBRE (déclaration du saisi).", "Le bien est LIBRE"),
+    ("rented", "L'appartement est loué au saisi lui-même par sa SCI.", None),
+    ("vacant", "Les lieux sont libres de toute personne, je crois.", "Les lieux sont libres de toute personne"),
+    ("occupied", "Le bien est occupé par intermittence.", None),
+    (
+        "vacant",
+        "Votre annonce indique :\nLe bien est libre de toute occupation.\nCe n'est pas le cas, le saisi y réside toujours.",
+        "Le bien est libre de toute occupation",
+    ),
+    (
+        "vacant",
+        "Question 4 – Occupation\nLe bien est libre de toute occupation\nRéponse : non, le débiteur y vit.",
+        "Le bien est libre de toute occupation",
+    ),
+    (
+        "vacant",
+        "Le bien est libre de toute occupation. Telle est la mention de l'annonce, que nous contestons.",
+        "Le bien est libre de toute occupation",
+    ),
+    (
+        "vacant",
+        "AUX DIRES DU DÉBITEUR : Le bien est libre de toute occupation.",
+        "Le bien est libre de toute occupation",
+    ),
+    (
+        "rented",
+        "L'appartement est loué à usage d'habitation.\nCe bail a été résilié par jugement du 12 mars 2024.",
+        "L'appartement est loué à usage d'habitation",
+    ),
+    (
+        "vacant",
+        "MAISON PRINCIPALE Les lieux sont occupés par le saisi. GARAGE Le local est libre de toute occupation.",
+        "Le local est libre de toute occupation",
+    ),
+]
+
+
+@pytest.mark.parametrize(("value", "page", "citation"), FINAL_REVIEW_CASES)
+def test_a_final_review_phrase_is_never_a_clear_fact(value: str, page: str, citation: str | None) -> None:
+    assert _outcome(value, page, citation if citation is not None else page.strip().rstrip(".")) != NET
+
+
+# Déclarations vraies : elles restent des faits nets (aucune de celles nettes sur main ne l'est plus).
+TRUE_DECLARATIONS = [
+    ("vacant", "Les lieux sont libres de toute personne.", "Les lieux sont libres de toute personne"),
+    ("vacant", "Le bien est libre de toute occupation.", None),
+    ("vacant", "Actuellement, les lieux sont vides de tout occupant.", None),
+    ("occupied", "L’appartement est occupé par le débiteur.", None),
+    ("rented", "Le bien fait l’objet d’un bail d’habitation en cours.", None),
+    ("vacant", "Le logement est inoccupé.", None),
+    (
+        "vacant",
+        "OCCUPATION Les lieux sont libres de toute personne et de tout bien.",
+        "Les lieux sont libres de toute personne et de tout bien",
+    ),
+    ("rented", "Le studio est loué suivant bail du 1er mars 2020, moyennant un loyer mensuel de 450 euros.", None),
+    ("vacant", "Le pavillon est actuellement inoccupé.", None),
+    ("occupied", "Le logement est occupé par la partie saisie et ses deux enfants.", None),
+    ("vacant", "LES LIEUX SONT LIBRES DE TOUTE PERSONNE.", None),
+]
+
+
+@pytest.mark.parametrize(("value", "page", "citation"), TRUE_DECLARATIONS)
+def test_a_true_simple_declaration_stays_a_clear_fact(value: str, page: str, citation: str | None) -> None:
+    assert _outcome(value, page, citation if citation is not None else page.strip().rstrip(".")) == NET

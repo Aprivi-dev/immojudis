@@ -785,9 +785,7 @@
         ],
         "publiable_vraie": false,
         "trouvee_par_ia": false,
-        "valeurs_ia": [
-         "\"rented\""
-        ],
+        "valeurs_ia": [],
         "verite": "vacant"
        },
        "property_type": {

@@ -23,6 +23,7 @@ apostrophe droite).
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from src.information_agent_review_signals import split_sentences
 from src.occupancy_statements import (
@@ -103,6 +104,30 @@ _GUARD_RE = re.compile(
     r"|\b(?:un|une|deux|trois|quatre|cinq)\b[^.;]{0,30}?\bsur\s+(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\d+)\b"
     r"|\bseule?s?\b|\blots?\s+(?:n\S*\s*)?\d+|la\s+plupart"
     r"|\bcommune\b|%|\btaux\b|represent\w*|\bposte\b"
+    # Relecture finale de la PR #601 : doute, ouï-dire, apparence, restriction, quantité.
+    r"|\baucune?\s+[^.;]{0,40}?\bne\b|il\s+est\s+faux|soutien\w*|declar\w*|ce\s+qui\s+reste\s+a|\bdout\w*"
+    r"|en\s+theorie|sous\s+toutes?\s+reserves?|\bje\s+crois|\bcrois\b|\bje\s+pense|certitude|dit-on|a-t-on|racont\w*"
+    r"|sur\s+le\s+papier|dans\s+les\s+faits|\ben\s+fait\b|\bde\s+fait\b|apparence|deux\s+tiers|essentiel|en\s+passe"
+    r"|\bn'(?:est|sont)\s+(?:\w+\s+)?qu|\bqu'en\b|intermittence|\(\s*declaration|\bpas\s+pu\b"
+    r"|\bindiqu\w*|\becri\w*|\bprecis\w*|\bcense\w*|\brepute\w*|\bpresente\w*\s+comme|majoritairement"
+    r"|partiellement|pour\s+partie|la\s+semaine|week-end|\babrit\w*|sert\s+de|\bfera\b|\bferont\b"
+    r"|rez-de-chaussee|\betages?\b"
+)
+# Phrase ou ligne voisine (avant, après) : en plus du garde-fou, réponse, contestation, ouï-dire, constat daté.
+_NEIGHBOUR_GUARD_RE = re.compile(
+    r"\bnon\b|pas\s+le\s+cas|contest|resili|quitt|soutien|\bdires?\b|declar|question|reponse|merci\s+de"
+    r"|indiquer\s+si|constat[^.]{0,40}\b\d{4}\b"
+)
+_YEAR_RE = re.compile(r"\b(?:1[89]|20)\d\d\b")
+# Formes nouvelles : une phrase voisine qui parle d'un autre état ou d'une autre partie du bien rend la citation
+# ambiguë (« L'immeuble compte douze logements. Les logements sont loués. »).
+_OTHER_STATE_RE = re.compile(
+    r"\b(?:libres?|occupee?s?|louee?s?|vacant(?:e|s|es)?|inoccupee?s?|habitee?s?|bail|baux|locataires?|occupants?"
+    r"|reside\w*|vit|vivent|dort|dorment)\b"
+)
+_OTHER_PART_RE = re.compile(
+    r"\blots?\b|\bbatiments?\b|\bgarages?\b|\bdependances?\b|\betages?\b|\bstudios?\b"
+    r"|\b(?:\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze)\s+logements?\b"
 )
 # Contraire ou passé dans la phrase de la page ; levé seulement par un changement d'état explicite (« était loué mais
 # il est désormais libre » : l'état qui suit le changement compte).
@@ -185,7 +210,13 @@ _CLOSED_RE: dict[str, re.Pattern[str]] = {
     )
     for value, state in _CLOSED_STATES.items()
 }
-_HEADING_RE = re.compile(r"^[A-Z0-9ÀÂÇÉÈÊËÎÏÔÙÛÜ'’ ]{3,}?\s*:?\s+(?=[A-ZÀÂÇÉÈÊÎÔÙÛ][a-zàâçéèêëîïôùûü])")
+# Intitulé en capitales collé à la phrase par l'extraction du texte (« OCCUPATION Les lieux sont libres… ») : seuls ces
+# intitulés sont retirés ; tout autre (« GARAGE », « AUX DIRES DU DÉBITEUR : », « PV DE CONSTAT 2018 ») envoie en
+# relecture. Comparés sans espaces ni accents, « 0 » lu « o » (OCR).
+_HEADING_RE = re.compile(r"^[A-Z0-9ÀÂÇÉÈÊËÎÏÔÙÛÜ'’ –:-]{3,}?\s*:?\s+(?=[A-ZÀÂÇÉÈÊÎÔÙÛ][a-zàâçéèêëîïôùûü])")
+_OCCUPANCY_HEADINGS = frozenset(
+    {"occupation", "situationlocative", "etatd'occupation", "conditionsd'occupation", "situationdeslieux"}
+)
 _CLOSED_LEASE_RE = re.compile(
     rf"^{_SUBJECT}\s+fait\s+l'objet\s+d'un\s+bail(?:\s+(?:d'habitation|commercial|professionnel))?\s+en\s+cours\s*\.?$"
 )
@@ -254,12 +285,26 @@ def occupancy_is_coherent(value: str, excerpt: str) -> bool:
     return bool(_states(value, source))
 
 
-def _page_sentence(text: str, span: tuple[int, int]) -> str:
-    """Les phrases de la page qui contiennent la citation (``span`` : début, fin dans ``text``)."""
-    covering = [(start, end) for start, end in split_sentences(text) if start < span[1] and end > span[0]]
+def _context(text: str, span: tuple[int, int]) -> tuple[str, str, str]:
+    """La phrase de la page qui contient la citation (``span`` : début, fin dans ``text``), la précédente et la suivante
+    (lignes comprises)."""
+    bounds = split_sentences(text)
+    covering = [index for index, (start, end) in enumerate(bounds) if start < span[1] and end > span[0]]
     if not covering:
-        return text[span[0] : span[1]]
-    return text[covering[0][0] : covering[-1][1]]
+        return text[span[0] : span[1]], "", ""
+    first, last = covering[0], covering[-1]
+    previous = text[slice(*bounds[first - 1])] if first > 0 else ""
+    following = text[slice(*bounds[last + 1])] if last + 1 < len(bounds) else ""
+    return text[bounds[first][0] : bounds[last][1]], previous, following
+
+
+def _without_heading(sentence: str) -> str | None:
+    """La phrase sans son intitulé en capitales s'il est de ``_OCCUPANCY_HEADINGS`` ; ``None`` pour un autre intitulé."""
+    heading = _HEADING_RE.match(sentence.strip())
+    if heading is None:
+        return sentence
+    key = re.sub(r"[\s:–-]", "", fold(heading.group(0))).replace("0", "o")
+    return sentence.strip()[heading.end() :] if key in _OCCUPANCY_HEADINGS else None
 
 
 def _main_word(value: str, excerpt: str) -> bool:
@@ -268,8 +313,7 @@ def _main_word(value: str, excerpt: str) -> bool:
 
 
 def _closed_declaration(value: str, sentence: str) -> bool:
-    # Un intitulé en capitales collé à la phrase par l'extraction du texte (« OCCUPATION Les lieux sont libres… »).
-    text = fold(_HEADING_RE.sub("", sentence.strip(), count=1)).strip()
+    text = fold(sentence).strip()
     if value == "rented" and _CLOSED_LEASE_RE.match(text):
         return True
     closed = _CLOSED_RE.get(value)
@@ -281,29 +325,51 @@ def _two_states(source: str) -> bool:
     return bool(_states(VACANT, source)) and bool(_states("occupied", source) or _states("rented", source))
 
 
+def _neighbour_warns(neighbour: str) -> bool:
+    folded = fold(neighbour)
+    current_year = date.today().year
+    return bool(
+        _GUARD_RE.search(folded)
+        or _GUARD_PAST_OR_CONTRARY_RE.search(folded)
+        or _NEIGHBOUR_GUARD_RE.search(folded)
+        or any(int(year) < current_year for year in _YEAR_RE.findall(folded))
+        or folded.rstrip().endswith(":")
+    )
+
+
+def _after_change(value: str, folded: str, excerpt: str) -> bool:
+    """« Le bien était loué mais il est désormais libre » : l'état qui suit le dernier changement est l'état actuel ;
+    la négation se lit sur toute la phrase (« n'est aujourd'hui plus libre »), deux états après lui refusent."""
+    marker = list(_CHANGE_RE.finditer(folded))[-1].end()
+    after = folded[marker:]
+    if _GUARD_PAST_OR_CONTRARY_RE.search(after) or _two_states(after) or not _main_word(value, excerpt):
+        return False
+    if is_template_clause(folded) or _EXCEPTION_RE.search(folded) or NOT_AN_OCCUPANT.search(folded):
+        return False
+    return any(match.start() >= marker for match in _states(value, folded))
+
+
 def occupancy_fits_page(value: str, text: str, span: tuple[int, int], excerpt: str) -> bool:
-    """La phrase de la page qui porte la citation passe le garde-fou, puis : déclaration simple et fermée pour une forme
-    nouvelle ; pour un mot lu avant l'élargissement, même famille d'état pour l'analyseur commun. La cohérence tient sur
-    toute la phrase (négation, futur ou exception hors de la citation)."""
+    """La phrase de la page qui porte la citation, et ses voisines, passent le garde-fou, puis : déclaration simple et
+    fermée pour une forme nouvelle ; pour un mot lu avant l'élargissement, même famille d'état pour l'analyseur commun. La
+    cohérence tient sur toute la phrase (négation, futur ou exception hors de la citation)."""
     if value == "unknown":
         return True
-    sentence = _page_sentence(text, span)
-    folded = fold(sentence)
-    if _GUARD_RE.search(folded):
+    raw, previous, following = _context(text, span)
+    sentence = _without_heading(raw)
+    if sentence is None or fold(previous).rstrip().endswith(":"):
         return False
-    changes = list(_CHANGE_RE.finditer(folded))
-    if changes:
-        # « Le bien était loué mais il est désormais libre » : l'état qui suit le changement est l'état actuel ;
-        # « loué suivant bail … est aujourd'hui libre » ne dit plus « loué ».
-        after = folded[changes[-1].end() :]
-        return (
-            not _GUARD_PAST_OR_CONTRARY_RE.search(after)
-            and _main_word(value, excerpt)
-            and occupancy_is_coherent(value, after)
-        )
+    folded = fold(sentence)
+    if _GUARD_RE.search(folded) or any(_neighbour_warns(neighbour) for neighbour in (previous, following) if neighbour):
+        return False
+    if _CHANGE_RE.search(folded):
+        return _after_change(value, folded, excerpt)
     if _GUARD_PAST_OR_CONTRARY_RE.search(folded) or _two_states(folded):
         return False
     if not _main_word(value, excerpt):
+        # Forme nouvelle : déclaration fermée, et aucune voisine ne parle d'un autre état ou d'une autre partie.
+        if any(_OTHER_STATE_RE.search(fold(n)) or _OTHER_PART_RE.search(fold(n)) for n in (previous, following)):
+            return False
         return _closed_declaration(value, sentence) and occupancy_is_coherent(value, sentence)
     reading = read_occupancy_statement(sentence)
     if reading is None or reading.status == MIXED or not same_occupancy_family(value, reading.status):
