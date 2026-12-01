@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/integrations/supabase/lazy";
@@ -53,6 +53,8 @@ const COPY: Record<AuthLinkType, { title: string; text: string; button: string }
 };
 
 type Phase = "reading" | "invalid" | "ready" | "verifying" | "failed";
+
+const RESEND_ERROR_ID = "auth-link-resend-error";
 
 export function AuthLinkConfirmation() {
   const router = useRouter();
@@ -134,28 +136,40 @@ export function AuthLinkConfirmation() {
 
 /** Lien expiré, déjà utilisé ou refusé : un message, et pour une inscription le renvoi de l'email. */
 function FailedLink({ link }: { link: AuthLink }) {
-  const [email, setEmail] = useState("");
+  const emailField = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** L'erreur affichée désigne le champ (adresse vide), pas un échec du renvoi. */
+  const [emailMissing, setEmailMissing] = useState(false);
 
   async function resend(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    setBusy(true);
     setNotice(null);
+    // L'adresse se lit dans le champ, pas dans un état React : un autoremplissage Safari ne
+    // déclenche aucun onChange, l'état resterait vide alors que le champ est rempli et que la
+    // validation native `required` laisse passer.
+    const email = emailField.current?.value.trim() ?? "";
+    setEmailMissing(!email);
+    if (!email) {
+      setError("Saisissez l’adresse email du compte.");
+      emailField.current?.focus();
+      return;
+    }
+    setBusy(true);
     setError(null);
     try {
       const supabase = await getSupabase();
       const { error: resendError } = await supabase.auth.resend({
         type: "signup",
-        email: email.trim(),
+        email,
         options: {
           emailRedirectTo: `${window.location.origin}${postConfirmationPath(link, window.location.origin)}`,
         },
       });
       if (resendError) throw resendError;
-      setNotice(`Email renvoyé à ${email.trim()}. Pensez à vérifier vos courriers indésirables.`);
+      setNotice(`Email renvoyé à ${email}. Pensez à vérifier vos courriers indésirables.`);
     } catch {
       setError("Impossible de renvoyer l’email pour le moment. Réessayez.");
     } finally {
@@ -175,11 +189,18 @@ function FailedLink({ link }: { link: AuthLink }) {
           <label className="grid gap-2 text-sm">
             Adresse email du compte
             <input
+              ref={emailField}
               type="email"
               autoComplete="email"
               required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={emailMissing ? true : undefined}
+              aria-describedby={emailMissing ? RESEND_ERROR_ID : undefined}
+              onChange={() => {
+                if (emailMissing) {
+                  setEmailMissing(false);
+                  setError(null);
+                }
+              }}
               className="form-input"
             />
           </label>
@@ -192,7 +213,7 @@ function FailedLink({ link }: { link: AuthLink }) {
             </p>
           ) : null}
           {error ? (
-            <p role="alert" className="text-sm text-danger">
+            <p id={RESEND_ERROR_ID} role="alert" className="text-sm text-danger">
               {error}
             </p>
           ) : null}

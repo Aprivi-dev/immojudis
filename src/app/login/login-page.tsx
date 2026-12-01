@@ -84,6 +84,8 @@ const FIELD_IDS = {
   first_name: "login-first-name",
   last_name: "login-last-name",
   organization: "login-organization",
+  email: "login-email",
+  password: "login-password",
 } as const;
 type InvalidField = keyof typeof FIELD_IDS;
 
@@ -240,8 +242,19 @@ export function LoginPage() {
     );
   }, [queryString, rememberedSale]);
   const mode: LoginMode = requestedMode ?? "login";
+  // Les champs ne sont pas contrôlés par React : un autoremplissage WebKit ne déclenche aucun
+  // onChange (une saisie faite avant l'hydratation non plus, si la page est rendue en dynamique ;
+  // prérendue en statique, son formulaire n'apparaît qu'avec React). Un champ contrôlé serait vidé
+  // par le rendu suivant ou enverrait un état vide. L'envoi lit donc les champs eux-mêmes ; ces
+  // états ne servent qu'à les remplir de nouveau quand le formulaire réapparaît (changement de
+  // mode, retour depuis le panneau « confirmez votre adresse »). Le mot de passe, lui, n'est pas
+  // conservé.
+  const emailField = useRef<HTMLInputElement>(null);
+  const passwordField = useRef<HTMLInputElement>(null);
+  const firstNameField = useRef<HTMLInputElement>(null);
+  const lastNameField = useRef<HTMLInputElement>(null);
+  const organizationField = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [organizationName, setOrganizationName] = useState("");
@@ -356,7 +369,6 @@ export function LoginPage() {
     setResendAvailableAt(null);
     setResendNotice(null);
     setFormError(null);
-    setPassword("");
   }
 
   /** Depuis le panneau « compte existant » : retour au formulaire en mode connexion. */
@@ -373,6 +385,11 @@ export function LoginPage() {
     if ((was === null) === (pendingEmail === null)) return;
     panelTitleRef.current?.focus();
   }, [pendingEmail]);
+
+  /** L'erreur du formulaire vise ce champ : il est désigné, ou l'erreur est générale (identifiants). */
+  function credentialError(field: "email" | "password"): boolean {
+    return invalidField === field || (Boolean(formError) && invalidField === null);
+  }
 
   /** Le champ désigné est modifié : son erreur n'a plus lieu d'être affichée. */
   function clearFieldError() {
@@ -395,13 +412,33 @@ export function LoginPage() {
       document.getElementById(FIELD_IDS[field])?.focus();
     }
 
-    const signupName = isSignup ? validateSignupName(firstName, lastName) : null;
+    // Valeurs lues dans les champs (voir la déclaration des refs). Un champ absent de ce mode garde
+    // la valeur conservée.
+    const typedEmail = emailField.current?.value.trim() ?? "";
+    const typedPassword = passwordField.current?.value ?? "";
+    const typedFirstName = firstNameField.current?.value ?? firstName;
+    const typedLastName = lastNameField.current?.value ?? lastName;
+    const typedOrganization = organizationField.current?.value ?? organizationName;
+    setEmail(typedEmail);
+    setFirstName(typedFirstName);
+    setLastName(typedLastName);
+    setOrganizationName(typedOrganization);
+
+    const signupName = isSignup ? validateSignupName(typedFirstName, typedLastName) : null;
     if (signupName && !signupName.ok) {
       rejectField(signupName.field, signupName.message);
       return;
     }
-    if (mode === "professional" && organizationName.trim().length < 2) {
+    if (mode === "professional" && typedOrganization.trim().length < 2) {
       rejectField("organization", "Renseignez votre cabinet, étude, office ou tribunal.");
+      return;
+    }
+    if (!typedEmail) {
+      rejectField("email", "Saisissez votre adresse email.");
+      return;
+    }
+    if (!typedPassword) {
+      rejectField("password", "Saisissez votre mot de passe.");
       return;
     }
 
@@ -410,7 +447,10 @@ export function LoginPage() {
     setBusy(true);
     try {
       if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({
+          email: typedEmail,
+          password: typedPassword,
+        });
         if (error) throw error;
         // La fiche notée a servi (la page la garde pour la redirection) : l'onglet l'oublie.
         forgetSaleForSignup();
@@ -419,8 +459,8 @@ export function LoginPage() {
       }
 
       const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
+        email: typedEmail,
+        password: typedPassword,
         options: {
           emailRedirectTo: signupRedirectTo(),
           data: {
@@ -428,7 +468,7 @@ export function LoginPage() {
             full_name: signupName?.ok ? signupName.name.fullName : null,
             first_name: signupName?.ok ? signupName.name.firstName : null,
             last_name: signupName?.ok ? signupName.name.lastName : null,
-            organization_name: accountType === "b2b" ? organizationName.trim() : null,
+            organization_name: accountType === "b2b" ? typedOrganization.trim() : null,
             professional_role: accountType === "b2b" ? professionalRole : null,
             onboarding_version:
               accountType === "b2b" ? "2026-06-split-investor-pro" : "2026-08-first-search",
@@ -452,7 +492,7 @@ export function LoginPage() {
         setResendNotice(null);
         setAccountExists(existingAccount);
         startResendCooldown();
-        setPendingEmail(email.trim());
+        setPendingEmail(typedEmail);
         return;
       }
       toast.success(
@@ -748,13 +788,14 @@ export function LoginPage() {
                       </span>
                       <input
                         id={FIELD_IDS.first_name}
+                        ref={firstNameField}
                         type="text"
                         required
                         autoComplete="given-name"
                         maxLength={SIGNUP_NAME_MAX_LENGTH}
                         aria-invalid={invalidField === "first_name" ? true : undefined}
                         aria-describedby={invalidField === "first_name" ? FORM_ERROR_ID : undefined}
-                        value={firstName}
+                        defaultValue={firstName}
                         onChange={(e) => {
                           setFirstName(e.target.value);
                           if (invalidField === "first_name") clearFieldError();
@@ -766,13 +807,14 @@ export function LoginPage() {
                       <span className="text-caption font-semibold text-muted-foreground">Nom</span>
                       <input
                         id={FIELD_IDS.last_name}
+                        ref={lastNameField}
                         type="text"
                         required
                         autoComplete="family-name"
                         maxLength={SIGNUP_NAME_MAX_LENGTH}
                         aria-invalid={invalidField === "last_name" ? true : undefined}
                         aria-describedby={invalidField === "last_name" ? FORM_ERROR_ID : undefined}
-                        value={lastName}
+                        defaultValue={lastName}
                         onChange={(e) => {
                           setLastName(e.target.value);
                           if (invalidField === "last_name") clearFieldError();
@@ -811,6 +853,7 @@ export function LoginPage() {
                         <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/80" />
                         <input
                           id={FIELD_IDS.organization}
+                          ref={organizationField}
                           type="text"
                           required
                           autoComplete="organization"
@@ -819,7 +862,7 @@ export function LoginPage() {
                           aria-describedby={
                             invalidField === "organization" ? FORM_ERROR_ID : undefined
                           }
-                          value={organizationName}
+                          defaultValue={organizationName}
                           onChange={(e) => {
                             setOrganizationName(e.target.value);
                             if (invalidField === "organization") clearFieldError();
@@ -840,14 +883,19 @@ export function LoginPage() {
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/80" />
                     <input
+                      id={FIELD_IDS.email}
+                      ref={emailField}
                       type="email"
                       autoComplete="email"
                       required
-                      aria-invalid={formError && !invalidField ? true : undefined}
-                      aria-describedby={formError && !invalidField ? FORM_ERROR_ID : undefined}
+                      aria-invalid={credentialError("email") ? true : undefined}
+                      aria-describedby={credentialError("email") ? FORM_ERROR_ID : undefined}
                       placeholder="vous@exemple.fr"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      defaultValue={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (invalidField === "email") clearFieldError();
+                      }}
                       className="form-input pl-10"
                     />
                   </div>
@@ -860,22 +908,25 @@ export function LoginPage() {
                     <div className="relative">
                       <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/80" />
                       <input
+                        id={FIELD_IDS.password}
+                        ref={passwordField}
                         type={showPassword ? "text" : "password"}
                         autoComplete={isSignup ? "new-password" : "current-password"}
                         required
                         minLength={isSignup ? 12 : 6}
                         placeholder={isSignup ? "12 caractères minimum" : "Votre mot de passe"}
-                        aria-invalid={formError && !invalidField ? true : undefined}
+                        aria-invalid={credentialError("password") ? true : undefined}
                         aria-describedby={
                           [
                             isSignup ? PASSWORD_RULE_ID : null,
-                            formError && !invalidField ? FORM_ERROR_ID : null,
+                            credentialError("password") ? FORM_ERROR_ID : null,
                           ]
                             .filter(Boolean)
                             .join(" ") || undefined
                         }
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={() => {
+                          if (invalidField === "password") clearFieldError();
+                        }}
                         className="form-input pl-10 pr-12"
                       />
                       <button

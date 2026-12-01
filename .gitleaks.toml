@@ -63,6 +63,7 @@ paths = [
 '''(?:^|/)supabase/migrations/20261212100100_information_agent_document_never_published\.sql''',
 '''(?:^|/)supabase/migrations/20261212100200_information_agent_attachment_auto_publication\.sql''',
 '''(?:^|/)supabase/migrations/20261212100600_requeue_evidence_for_unrecorded_footer\.sql''',
+'''(?:^|/)supabase/migrations/20261212100700_information_agent_attachment_trace_without_file_name\.sql''',
 '''(?:^|/)supabase/migrations/20261212100000_information_agent_attachment_auto_publication\.sql''',
 '''(?:^|/)supabase/tests/370_auction_fact_claims\.sql''',
 '''(?:^|/)supabase/tests/383_ai_review_projection_guard\.sql''',
