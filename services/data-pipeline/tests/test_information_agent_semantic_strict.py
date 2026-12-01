@@ -137,7 +137,11 @@ NOMINAL_CASES = [
     ("rooms_count", 4, "L'appartement comprend 4 pièces principales."),
     ("occupancy_status", "rented", "Le bien est occupé par un locataire en vertu d'un bail."),
     ("occupancy_status", "vacant", "Le bien est libre de toute occupation."),
-    ("visit_information", "le 12 novembre 2026 de 10 h à 12 h", "Les visites auront lieu le 12 novembre 2026 de 10 h à 12 h."),
+    (
+        "visit_information",
+        "le 12 novembre 2026 de 10 h à 12 h",
+        "Les visites auront lieu le 12 novembre 2026 de 10 h à 12 h.",
+    ),
     ("sale_date", "2027-01-14", "L'audience d'adjudication aura lieu le 14 janvier 2027 à 14 h."),
     ("starting_price_eur", 85000, "La mise à prix est fixée à 85 000 euros."),
     ("energy_diagnostics", "D", "Le logement a un DPE de classe D."),
@@ -236,8 +240,7 @@ def test_sale_lot_context_from_the_sale_columns() -> None:
 def test_sale_date_needs_a_sale_cue_and_dpe_letter_must_be_next_to_its_label() -> None:
     assert _outcome("sale_date", "2027-01-14", "Rendez-vous chez le notaire le 14 janvier 2027.") == REJECTED
     assert (
-        _outcome("sale_date", "2027-01-14", "La vente aura lieu le 14 janvier 2027, visite le 7 janvier.")
-        == REJECTED
+        _outcome("sale_date", "2027-01-14", "La vente aura lieu le 14 janvier 2027, visite le 7 janvier.") == REJECTED
     )
     assert _outcome("energy_diagnostics", "A", "Le DPE a été réalisé par un diagnostiqueur.") == REJECTED
     assert _outcome("energy_diagnostics", "D", "Le DPE est disponible, chaudière de type D.") == REJECTED
@@ -260,18 +263,21 @@ def test_review_reasons_have_a_label_and_the_version_moved() -> None:
         [{"page": 1, "text": "Surface habitable entre 60 et 70 m²."}],
     )
     assert facts[0].as_json()["review_reasons"] == ["value_range"]
-    assert "review_reasons" not in validate_semantic_facts(
-        [
-            {
-                "fact_key": "surface_m2",
-                "proposed_value": {"value": 87},
-                "evidence_excerpt": "La surface habitable est de 87 m²",
-                "source_page": 1,
-                "confidence": 0.9,
-            }
-        ],
-        [{"page": 1, "text": "La surface habitable est de 87 m²."}],
-    )[0].as_json()
+    assert (
+        "review_reasons"
+        not in validate_semantic_facts(
+            [
+                {
+                    "fact_key": "surface_m2",
+                    "proposed_value": {"value": 87},
+                    "evidence_excerpt": "La surface habitable est de 87 m²",
+                    "source_page": 1,
+                    "confidence": 0.9,
+                }
+            ],
+            [{"page": 1, "text": "La surface habitable est de 87 m²."}],
+        )[0].as_json()
+    )
 
 
 # --- Consignes adressées à un modèle (proposition 3) ------------------------------------------------
@@ -422,6 +428,30 @@ def test_a_lease_cited_with_its_date_says_the_occupancy(value: str, sentence: st
     # Revue du 01/12/2026 : la date d'un bail dit quand il a été signé, pas une valeur rapportée ou périmée (même règle
     # en TypeScript, review-signals.ts).
     assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        # Relecture du code de la PR #601 : l'état doit être le mot entier juste avant l'introducteur du bail daté.
+        ("occupied", "Le garage attenant est loué, et d'après le bail de 2015 le logement est occupé par le preneur."),
+        (
+            "rented",
+            "Le bailleur souhaite louer le garage ; selon le bail du 01/03/2011, le logement est loué au preneur.",
+        ),
+        (
+            "rented",
+            "Le logement occupé par les preneurs, d'après le bail de 2009, est loué moyennant un loyer de 500 euros.",
+        ),
+    ],
+)
+def test_a_dated_lease_not_right_after_the_state_stays_reported(value: str, sentence: str) -> None:
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) != NET
+
+
+def test_an_english_status_code_alone_is_never_a_clear_fact() -> None:
+    sentence = "Le logement est rented, locataires en place avec un loyer mensuel de 650 euros."
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) != NET
 
 
 def test_a_lease_for_a_vacancy_stays_reported() -> None:

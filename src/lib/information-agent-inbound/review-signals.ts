@@ -163,7 +163,7 @@ const LEASE_SOURCE_RE = u(
     "iu",
   ),
 );
-const STATE_BEFORE_RE = u(/\b(?:lou[ée]|occup[ée])/iu);
+const STATE_BEFORE_RE = u(/\b(?:lou|occup)[ée](?:e|s|es)?\s*,?\s*$/iu);
 const OLD = String.raw`\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b`;
 const OLD_RE = u(new RegExp(OLD, "iu"));
 const DATED_OR_OLD_RE = u(

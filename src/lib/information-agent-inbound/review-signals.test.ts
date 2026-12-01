@@ -38,6 +38,22 @@ describe("valeur rapportée : un bail fait foi pour « loué » ou « occupé »
     ["D'après le bail de 2015, le bien est loué.", "loué", "rented"],
     ["Selon le bail du 01/03/2015, le logement est occupé.", "occupé", "occupied"],
     ["Le bien est loué suivant l'ancien bail du 01/03/2020.", "loué", "rented"],
+    // L'état doit être le mot entier juste avant l'introducteur du bail daté.
+    [
+      "Le garage attenant est loué, et d'après le bail de 2015 le logement est occupé par le preneur.",
+      "occupé",
+      "occupied",
+    ],
+    [
+      "Le bailleur souhaite louer le garage ; selon le bail du 01/03/2011, le logement est loué au preneur.",
+      "loué au",
+      "rented",
+    ],
+    [
+      "Le logement occupé par les preneurs, d'après le bail de 2009, est loué moyennant un loyer de 500 euros.",
+      "loué moyennant",
+      "rented",
+    ],
     ["Selon le bail du 01/03/2020, le bien est libre de toute occupation.", "libre", "vacant"],
   ])("« %s » : bail ancien ou libre, valeur rapportée", (text, token, value) => {
     expect(reasonsOf(text, token, "occupancy_status", value)).toContain("reported_or_comparison");

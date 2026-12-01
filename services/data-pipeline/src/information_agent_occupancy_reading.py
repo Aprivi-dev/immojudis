@@ -182,13 +182,14 @@ _GROUNDING_ALIASES: dict[str, tuple[str, ...]] = {
     "unknown": ("unknown", r"inconnue?", r"non precise"),
 }
 # Mots que le validateur lisait avant l'élargissement des formules (citation pliée, mot entier) : hors de ces mots, une
-# occupation n'est jamais un fait net.
+# occupation n'est jamais un fait net. Les codes anglais (« rented », « occupied »…) n'en sont pas : une citation qui ne
+# dit l'état qu'en anglais part en relecture.
 _MAIN_WORDS: dict[str, tuple[str, ...]] = {
     "vacant": ("vacant", "libre", "inoccupe"),
-    "occupied": ("occupied", "occupe"),
-    "rented": ("rented", "loue", "location", "locataire"),
-    "owner_occupied": ("owner_occupied", "proprietaire"),
-    "squatted": ("squatted", "squat", "sans droit ni titre"),
+    "occupied": ("occupe",),
+    "rented": ("loue", "location", "locataire"),
+    "owner_occupied": ("proprietaire",),
+    "squatted": ("squat", "sans droit ni titre"),
 }
 # Intitulé en capitales collé à la phrase par l'extraction du texte (« OCCUPATION Les lieux sont libres… ») : seuls ces
 # intitulés sont retirés ; tout autre (« GARAGE », « AUX DIRES DU DÉBITEUR : », « PV DE CONSTAT 2018 ») envoie en

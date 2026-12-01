@@ -191,7 +191,7 @@ _LEASE_SOURCE_RE = re.compile(
     + r")\b",
     re.IGNORECASE,
 )
-_STATE_BEFORE_RE = re.compile(r"\b(?:lou[ée]|occup[ée])", re.IGNORECASE)
+_STATE_BEFORE_RE = re.compile(r"\b(?:lou|occup)[ée](?:e|s|es)?\s*,?\s*$", re.IGNORECASE)
 _OLD_RE = re.compile(r"\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b", re.IGNORECASE)
 _DATED_OR_OLD_RE = re.compile(
     r"\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|" + _OLD_RE.pattern,
