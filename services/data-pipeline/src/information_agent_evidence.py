@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import json
-import math
-import shutil
-import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -18,25 +15,38 @@ import pymupdf as fitz
 
 from src import information_agent_evidence_page_filter as page_filter
 from src.config import is_true_value, llm_provider, load_settings
-from src.image_dimensions import _isobmff_dimensions, _jpeg_dimensions, _webp_dimensions
 from src.information_agent_auto_publication_arbiter import run_arbitration_pass
-from src.information_agent_evidence_annexes import annex_reading, page_indicators
-from src.information_agent_evidence_child import (
-    child_popen_kwargs,
-    kill_and_collect,
-    limit_child_memory,
-    terminate_process_group,
+from src.information_agent_evidence_analysis import (
+    MAX_ATTACHMENT_BYTES,
+    MAX_EXTRACTED_TEXT_CHARS,
+    MAX_PAGES,
+    READING_IN_PROGRESS,
+    UNREAD_PAGE_METHODS,
+    _completed_analysis,
+    _page_reading,
 )
-from src.information_agent_evidence_facts import (
-    deduplicate_facts,
-    extract_evidence_facts,
+from src.information_agent_evidence_annexes import page_indicators
+from src.information_agent_evidence_images import (
+    _image_limit_error,
+    _ocr_image_bytes,
+    _prepare_heif_for_processing,
+    _prepare_image_for_vision,
+    _read_image_dimensions,
 )
 from src.information_agent_evidence_model import (
     MAX_MODEL_READING_PASSES,
     declare_model_reading,
     merge_semantic_facts,
     select_model_pages,
-    text_pages,
+)
+from src.information_agent_evidence_pdf import (
+    PDF_OCR_PAGE_TIMEOUT_SECONDS,
+    _ocr_fallback,
+    _ocr_pdf_page,
+    _pdf_page_ocr_allowed,
+    _read_pdf_native_text,
+    _run_pdf_ocr_child,
+    _run_pdf_text_child,
 )
 from src.information_agent_evidence_progress import (
     EvidenceAnalysis,
@@ -69,7 +79,6 @@ from src.information_agent_fact_candidates import (
 )
 from src.information_agent_semantic import (
     MAX_SEMANTIC_WINDOWS,
-    MAX_VISION_IMAGE_BYTES,
     PhotoSemanticAnalysis,
     SemanticAnalysis,
     pages_contain_prompt_injection,
@@ -79,33 +88,12 @@ from src.information_agent_semantic import (
 )
 from src.normalize import clean_text
 from src.pdf_document_types import classify_document_type
-from src.pdf_ocr_child_output import parse_ocr_child_output
 from src.storage.postgrest_helpers import rest_headers
 
 # Le pied du message envoyé au professionnel nomme un autre prestataire d'IA que celui qui lirait sa réponse : ni
 # lecture du texte ni lecture de la photo par l'IA, relecture humaine.
 AI_PROVIDER_MISMATCH = "AI_PROVIDER_MISMATCH"
 VISION_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"})
-MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
-# Pages lues d'un PDF ; au-delà, les premières pages sont lues et la lecture est déclarée partielle. 300 comme la
-# valeur par défaut des annonces (``pdf_max_total_pages``), sans en dépendre, sous les bornes de la table
-# (``page_count`` et ``source_page`` au plus 1 000). La durée de lecture ne dépend pas de ce plafond : elle est bornée
-# par passage (``PDF_READ_PASS_SECONDS``, ``PDF_TEXT_READ_SECONDS``) et par nombre de passages (``MAX_READING_PASSES``).
-MAX_PAGES = 300
-# ``extracted_text`` est borné à 250 000 caractères en base : le texte lu au-delà sert aux faits et au détecteur de
-# consignes, mais n'est pas conservé (``stored_text_truncated`` dans ``metadata.reading``).
-MAX_EXTRACTED_TEXT_CHARS = 240_000
-MAX_PAGE_TEXT_CHARS = 30_000
-# Image decoders expand compressed input before OCR. Keep both the dimensions
-# and the estimated RGBA allocation bounded; the latter catches tiny highly
-# compressible PNG/WebP payloads without rejecting normal property photos.
-MAX_IMAGE_DIMENSION = 10_000
-MAX_IMAGE_PIXELS = 20_000_000
-MAX_DECODED_IMAGE_BYTES = 64 * 1024 * 1024
-PDF_OCR_DPI = 300
-PDF_OCR_MAX_PIXELS = 16_000_000
-PDF_OCR_MAX_DIMENSION = 5_000
-PDF_OCR_PAGE_TIMEOUT_SECONDS = 10
 # Lecture d'un long PDF en plusieurs passages du workflow (``information-agent-evidence.yml`` : 25 minutes, runner
 # éphémère, d'où la progression rangée dans la ligne d'extraction). Un passage d'une pièce lit jusqu'à
 # PDF_READ_PASS_SECONDS après sa prise en charge : une page n'est passée à l'OCR que si son délai entier
@@ -125,38 +113,12 @@ EVIDENCE_BATCH_SECONDS = 12 * 60
 # n'a jamais été lu passe en échec et réessaie, jusqu'à 12 passages (les 2 essais restants de ``MAX_ATTEMPTS``). Le
 # dernier essai est aussi le dernier passage.
 MAX_READING_PASSES = 10
-PDF_OCR_LANGUAGE = "fra+eng"
-IMAGE_OCR_TIMEOUT_SECONDS = 20
-HEIF_CONVERT_TIMEOUT_SECONDS = 20
-# Pages examinées dont le texte n'a pas été lu : texte natif hors délai ou illisible, OCR hors budget, en échec,
-# refusé pour la taille de la page, ou désactivé pour une page sans texte natif suffisant.
-UNREAD_PAGE_METHODS = frozenset(
-    {
-        "text_timeout",
-        "text_failed",
-        "ocr_total_timeout",
-        "ocr_timeout",
-        "ocr_failed",
-        "ocr_skipped_dimensions",
-        "ocr_not_run",
-    }
-)
-# Texte natif d'une page, au plus, renvoyé par le processus enfant (le texte gardé est borné à MAX_PAGE_TEXT_CHARS
-# après nettoyage) : une page hostile ne remplit pas la mémoire du worker.
-MAX_NATIVE_PAGE_TEXT_CHARS = 4 * MAX_PAGE_TEXT_CHARS
-# Statut d'une analyse dont la lecture continue au passage suivant (jamais écrit : la ligne repart ``queued``).
-READING_IN_PROGRESS = "reading"
 # Lecture par l'IA d'un passage (fenêtres de ``information_agent_semantic``) : une fenêtre ne part que si son délai
 # entier tient avant la fin de la lecture du passage (``read_deadline``) plus ce temps ; la suite est lue au passage
 # suivant. Le dernier passage d'un lot finit ainsi au plus 12 + 4 minutes après le début du lot, avant l'arbitre (4 min) :
 # 20 minutes au plus sur les 25 du workflow. Deux appels « xhigh » de 120 s y tiennent au pire, quatre quand les pages
 # sont lues vite (texte natif).
 MODEL_READING_PASS_SECONDS = 240
-# Cahier des conditions de vente : ses clauses types (« libre de toute occupation », « l'immeuble », « le local »)
-# font produire aux règles par motifs des types de bien et des occupations contradictoires. Pour ces deux clés, seule
-# la valeur lue par l'IA, citation retrouvée sur la page, est proposée (décision du propriétaire du 29/11/2026).
-CONDITIONS_OF_SALE_KINDS = frozenset({"cahier_conditions_vente", "conditions_vente"})
-KEYS_READ_BY_AI_ONLY_IN_CONDITIONS = frozenset({"property_type", "occupancy_status"})
 FACT_CANDIDATE_CASE_STATUSES = frozenset({"sending", "sent", "replied", "review"})
 SUPPORTED_MIME_TYPES = {
     "application/pdf",
@@ -446,100 +408,6 @@ def _is_last_pass(passes: int, *, final_attempt: bool) -> bool:
     return passes >= MAX_READING_PASSES or final_attempt
 
 
-def _page_reading(
-    page_number: int, text: str, method: str, confidence: float, *, clipped: bool = False
-) -> dict[str, object]:
-    """Une page examinée : texte nettoyé et borné, ``text_truncated`` quand sa fin n'a pas été gardée, ses indicateurs
-    d'annexe, lus sur le texte brut (``page_indicators``), et ses signaux pour le filtre des pages (``page_signals``)."""
-    cleaned = clean_text(text) or ""
-    kept = cleaned[:MAX_PAGE_TEXT_CHARS]
-    page: dict[str, object] = {
-        "page": page_number,
-        "text": kept,
-        "chars": len(kept),
-        "method": method,
-        "confidence": confidence if kept else 0.0,
-        **page_indicators(text),
-        "signals": page_filter.page_signals(kept),
-    }
-    if clipped or len(kept) < len(cleaned):
-        page["text_truncated"] = True
-    return page
-
-
-def _read_pdf_native_text(
-    source_path: Path,
-    first_page: int,
-    last_page: int,
-    *,
-    timeout_seconds: float,
-) -> tuple[dict[int, dict[str, object]], bool, bool]:
-    """Texte natif des pages ``first_page`` à ``last_page`` (numérotées dès 1), lu dans un processus enfant tué au délai.
-
-    Rend les pages lues avant le délai (``text`` et ``clipped``, ou ``error`` pour une page illisible), si le délai a
-    coupé la lecture, et si l'enfant s'est terminé en erreur sans délai dépassé. L'enfant écrit une ligne JSON par page
-    dès qu'elle est lue : une page interminable n'arrête que la lecture, jamais le worker.
-    """
-    if first_page > last_page:
-        return {}, False, False
-    command = [
-        sys.executable,
-        "-m",
-        "src.information_agent_evidence",
-        "--read-pdf-text",
-        str(source_path),
-        str(first_page),
-        str(last_page),
-    ]
-    process = subprocess.Popen(command, **child_popen_kwargs())
-    timed_out = False
-    try:
-        stdout, _stderr = process.communicate(timeout=max(float(timeout_seconds), 0.01))
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        # Les lignes écrites avant le délai : communicate() les a gardées et rend la sortie entière.
-        stdout = kill_and_collect(process)
-    except BaseException:
-        terminate_process_group(process)
-        raise
-    return _parse_native_text_output(stdout, first_page, last_page), timed_out, (
-        not timed_out and process.returncode != 0
-    )
-
-
-def _parse_native_text_output(stdout: str, first_page: int, last_page: int) -> dict[int, dict[str, object]]:
-    """Pages lues par l'enfant, une ligne JSON chacune (ASCII : seul ``\\n`` sépare deux lignes)."""
-    pages: dict[int, dict[str, object]] = {}
-    for line in stdout.split("\n"):
-        try:
-            payload = json.loads(line)
-        except json.JSONDecodeError:
-            # Avertissement de MuPDF, ou dernière ligne coupée par l'arrêt de l'enfant : pas une page lue.
-            continue
-        if not isinstance(payload, dict):
-            continue
-        number = payload.get("page")
-        if isinstance(number, int) and first_page <= number <= last_page:
-            pages[number] = payload
-    return pages
-
-
-def _read_pdf_native_text_in_process(source_path: str, first_page: int, last_page: int) -> None:
-    with fitz.open(source_path) as document:
-        for number in range(first_page, last_page + 1):
-            try:
-                raw_text = document.load_page(number - 1).get_text("text") or ""
-                payload: dict[str, object] = {
-                    "page": number,
-                    "text": raw_text[:MAX_NATIVE_PAGE_TEXT_CHARS],
-                    "clipped": len(raw_text) > MAX_NATIVE_PAGE_TEXT_CHARS,
-                }
-            except Exception as exc:  # page illisible : notée pour le parent, les suivantes sont lues
-                payload = {"page": number, "error": str(exc)[:300]}
-            # ASCII : un U+2028 ou U+0085 du texte reste échappé et ne coupe pas la ligne.
-            print(json.dumps(payload, ensure_ascii=True), flush=True)
-
-
 def _analyze_text(content: bytes, *, filename: str, detected_mime_type: str, email_body: bool) -> EvidenceAnalysis:
     decoded = content.decode("utf-8", errors="replace")
     cleaned = clean_text(decoded[:MAX_EXTRACTED_TEXT_CHARS]) or ""
@@ -626,294 +494,6 @@ def _analyze_image(
     return analysis
 
 
-def _prepare_heif_for_processing(
-    content: bytes,
-    mime_type: str,
-) -> tuple[bytes, str] | None:
-    """Return HEIF bytes in a decoder-supported format, or fail visibly.
-
-    PyMuPDF builds used by the worker do not consistently include an HEIF
-    decoder. If one is present, retain the original bytes; otherwise use the
-    optional ``heif-convert`` executable already provided by some runtimes to
-    produce a bounded PNG. A missing converter is reported by the caller as
-    ``IMAGE_FORMAT_UNSUPPORTED`` rather than silently claiming OCR succeeded.
-    """
-    try:
-        with fitz.open(stream=content, filetype=mime_type.split("/")[-1]) as document:
-            if document.page_count:
-                return content, mime_type
-    except Exception:  # this PyMuPDF has no HEIF decoder or refuses the image: try the external converter
-        pass
-
-    executable = shutil.which("heif-convert")
-    if not executable:
-        return None
-    suffix = ".heif" if mime_type == "image/heif" else ".heic"
-    process: subprocess.Popen | None = None
-    try:
-        with tempfile.TemporaryDirectory(prefix="immojudis-evidence-heif-") as temp_dir:
-            source_path = Path(temp_dir) / f"evidence{suffix}"
-            output_path = Path(temp_dir) / "evidence.png"
-            source_path.write_bytes(content)
-            # Environnement réduit, sans aucune clé (``child_popen_kwargs``) : le convertisseur ouvre un fichier reçu
-            # d'un tiers.
-            process = subprocess.Popen(
-                [executable, str(source_path), str(output_path)],
-                **{**child_popen_kwargs(), "stdout": subprocess.DEVNULL},
-            )
-            try:
-                process.communicate(timeout=HEIF_CONVERT_TIMEOUT_SECONDS)
-            except subprocess.TimeoutExpired:
-                terminate_process_group(process)
-                return None
-            if process.returncode != 0 or not output_path.is_file():
-                return None
-            converted = output_path.read_bytes()
-            dimensions = _read_image_dimensions(converted, "image/png")
-            if len(converted) > MAX_ATTACHMENT_BYTES or _image_limit_error(dimensions, len(converted)) is not None:
-                return None
-            return converted, "image/png"
-    except Exception:
-        # Untrusted attachment that cannot be converted: the caller reports the format as unsupported.
-        if process is not None:
-            terminate_process_group(process)
-        return None
-
-
-def _prepare_image_for_vision(
-    content: bytes,
-    mime_type: str,
-) -> tuple[bytes, str] | None:
-    """Normalize one photo to a small EXIF-free JPEG for the vision API."""
-    processing_content = content
-    processing_mime_type = mime_type
-    if mime_type in {"image/heic", "image/heif"}:
-        prepared = _prepare_heif_for_processing(content, mime_type)
-        if prepared is None:
-            return None
-        processing_content, processing_mime_type = prepared
-    if processing_mime_type not in {"image/jpeg", "image/png", "image/webp"}:
-        return None
-    try:
-        with fitz.open(
-            stream=processing_content,
-            filetype=processing_mime_type.split("/")[-1],
-        ) as image_document:
-            if image_document.page_count != 1:
-                return None
-            page = image_document[0]
-            width = float(page.rect.width)
-            height = float(page.rect.height)
-            largest_dimension = max(width, height)
-            if not math.isfinite(largest_dimension) or largest_dimension <= 0:
-                return None
-            scale = min(1.0, 1_600 / largest_dimension)
-            pixmap = page.get_pixmap(
-                matrix=fitz.Matrix(scale, scale),
-                colorspace=fitz.csRGB,
-                alpha=False,
-            )
-            for quality in (82, 70, 55, 40):
-                normalized = pixmap.tobytes("jpeg", jpg_quality=quality)
-                if len(normalized) <= MAX_VISION_IMAGE_BYTES:
-                    return normalized, "image/jpeg"
-    except Exception:  # undecodable photo: the caller records VISION_IMAGE_NORMALIZATION_FAILED
-        return None
-    return None
-
-
-def _read_image_dimensions(content: bytes, mime_type: str) -> tuple[int, int] | None:
-    if mime_type == "image/png":
-        if len(content) < 24 or content[12:16] != b"IHDR":
-            return None
-        return int.from_bytes(content[16:20], "big"), int.from_bytes(content[20:24], "big")
-    if mime_type == "image/jpeg":
-        return _jpeg_dimensions(content)
-    if mime_type == "image/webp":
-        return _webp_dimensions(content)
-    if mime_type in {"image/heic", "image/heif"}:
-        return _isobmff_dimensions(content)
-    return None
-
-
-
-def _image_limit_error(
-    dimensions: tuple[int, int] | None,
-    compressed_size: int,
-) -> tuple[str, str] | None:
-    if dimensions is None:
-        return "IMAGE_DIMENSIONS_UNREADABLE", "Les dimensions de l’image ne peuvent pas être contrôlées."
-    width, height = dimensions
-    pixels = width * height if width > 0 and height > 0 else 0
-    if (
-        width <= 0
-        or height <= 0
-        or width > MAX_IMAGE_DIMENSION
-        or height > MAX_IMAGE_DIMENSION
-        or pixels > MAX_IMAGE_PIXELS
-    ):
-        return "IMAGE_DIMENSIONS_EXCEEDED", "Les dimensions de l’image dépassent la limite autorisée."
-    estimated_decoded_bytes = pixels * 4
-    if estimated_decoded_bytes > MAX_DECODED_IMAGE_BYTES:
-        return "IMAGE_DECOMPRESSION_LIMIT", "La décompression de l’image dépasserait la limite mémoire."
-    if compressed_size <= 0:
-        return "IMAGE_SIZE_INVALID", "La taille de l’image est invalide."
-    return None
-
-
-def _pdf_page_ocr_allowed(page: fitz.Page) -> bool:
-    """Check page and embedded image sizes before PyMuPDF can rasterize them."""
-    try:
-        rectangle = page.rect
-        width_px = math.ceil(float(rectangle.width) * PDF_OCR_DPI / 72)
-        height_px = math.ceil(float(rectangle.height) * PDF_OCR_DPI / 72)
-        page_pixels = width_px * height_px if width_px > 0 and height_px > 0 else 0
-        if (
-            not math.isfinite(float(rectangle.width))
-            or not math.isfinite(float(rectangle.height))
-            or width_px <= 0
-            or height_px <= 0
-            or width_px > PDF_OCR_MAX_DIMENSION
-            or height_px > PDF_OCR_MAX_DIMENSION
-            or page_pixels > PDF_OCR_MAX_PIXELS
-        ):
-            return False
-        for image in page.get_images(full=True):
-            if len(image) < 4:
-                return False
-            image_width = int(image[2])
-            image_height = int(image[3])
-            if _image_limit_error((image_width, image_height), 1) is not None:
-                return False
-        return True
-    except Exception:
-        # A malformed resource must not reach the OCR decoder.
-        return False
-
-
-def _completed_analysis(
-    *,
-    filename: str,
-    detected_mime_type: str,
-    pages: list[dict[str, object]],
-    is_encrypted: bool,
-    total_pages: int | None = None,
-    email_body: bool = False,
-    previous: ReadingProgress | None = None,
-    next_page: int | None = None,
-    passes: int = 1,
-) -> EvidenceAnalysis:
-    """Analyse des pages examinées à ce passage (avec leur texte), après celles des passages précédents (``previous``).
-
-    ``total_pages`` : pages du document quand seules les ``MAX_PAGES`` premières sont lisibles ; ``next_page`` : page
-    où la lecture reprendra au passage suivant (nul : lecture terminée).
-    """
-    pass_text = "\n\n".join(
-        f"--- page {page['page']} ---\n{page.get('text') or ''}" for page in pages if page.get("text")
-    )
-    read_text = "\n\n".join(part for part in (previous.stored_text if previous else "", pass_text) if part)
-    combined = read_text[:MAX_EXTRACTED_TEXT_CHARS]
-    # Le corps du message n'est pas une pièce de la vente : aucun type de document tiré des mots de son texte.
-    kind = None if email_body else classify_document_type(filename, combined[:4000])
-    rule_facts = [*(previous.facts if previous else []), *extract_evidence_facts(pages)]
-    held_back = [
-        fact
-        for fact in [*(previous.rule_signals if previous else []), *rule_facts]
-        if kind in CONDITIONS_OF_SALE_KINDS and fact.fact_key in KEYS_READ_BY_AI_ONLY_IN_CONDITIONS
-    ]
-    facts = deduplicate_facts([fact for fact in rule_facts if fact not in held_back])
-    stored_text_truncated = (previous is not None and previous.stored_text_truncated) or len(read_text) > len(
-        combined
-    )
-    # Le texte des passages précédents au-delà du texte conservé n'est plus là : leur verdict est gardé. Le texte lu est
-    # celui que la lecture sémantique peut envoyer au modèle (``text_pages``).
-    prompt_injection = (previous is not None and previous.prompt_injection) or pages_contain_prompt_injection(
-        text_pages(read_text)
-    )
-    if prompt_injection:
-        next_page = None  # aucun fait ne sera proposé : la suite du document ne sera pas lue
-    label = "Corps du message" if email_body else _document_kind_label(kind)
-    examined = [
-        *(previous.pages if previous else []),
-        *({key: value for key, value in page.items() if key != "text"} for page in pages),
-    ]
-    text_chars = sum(int(page.get("chars") or 0) for page in examined)
-    pages_total = len(examined) if total_pages is None else total_pages
-    unread_pages = [page["page"] for page in examined if page.get("method") in UNREAD_PAGE_METHODS]
-    truncated_pages = [page["page"] for page in examined if page.get("text_truncated") is True]
-    pages_read = len(examined) - len(unread_pages)
-    # Jamais proposées, mais lues par la publication (une valeur contraire bloque) : clé, valeur et page, toutes
-    # gardées ; la publication décide de la page (une occupation bloque quelle que soit sa page).
-    rule_signals = list({(fact.fact_key, str(fact.value), fact.source_page): fact for fact in held_back}.values())
-    reading: dict[str, object] = {
-        "pages_total": pages_total,
-        "pages_read": pages_read,
-        # Complète : toutes les pages lues, aucun texte de page coupé (lecture par l'IA : ``declare_model_reading``,
-        # qui relit dans la pièce le texte au-delà du texte conservé).
-        "complete": pages_read == pages_total and not truncated_pages,
-        "unread_pages": unread_pages,
-        "truncated_pages": truncated_pages,
-        "pages_beyond_limit": max(0, pages_total - MAX_PAGES),
-        "stored_text_truncated": stored_text_truncated,
-        "passes": passes,
-        "next_page": next_page,
-        "prompt_injection_seen": prompt_injection,
-        # Annexes procès-verbal ou bail, tirées des indicateurs de chaque page (``information_agent_evidence_annexes``).
-        **annex_reading(examined),
-    }
-    if next_page is not None:
-        status = READING_IN_PROGRESS
-        summary = (
-            f"Lecture en cours : {pages_read} page(s) lue(s) sur {pages_total}, la suite au prochain passage. "
-            "Les informations seront proposées à la fin de la lecture."
-        )
-    else:
-        status = "completed"
-        notes: list[str] = []
-        if pages_read < pages_total:
-            notes.append(
-                f"Lecture partielle : {pages_read} page(s) lue(s) sur {pages_total}, "
-                "les autres sont à vérifier manuellement."
-            )
-        if truncated_pages:
-            notes.append(f"Texte trop long coupé, fin non lue : {_pages_label(truncated_pages)}.")
-        if stored_text_truncated:
-            notes.append(
-                f"Seuls les {_number(MAX_EXTRACTED_TEXT_CHARS)} premiers caractères du texte sont conservés ; les "
-                "règles ont lu tout le texte, et la lecture par l’IA relit la suite dans la pièce."
-            )
-        notes.append(
-            f"{label} · {len(examined)} page(s) · "
-            f"{text_chars} caractère(s) extrait(s) · {len(facts)} information(s) candidate(s)."
-        )
-        summary = " ".join(notes)
-    return EvidenceAnalysis(
-        status=status,
-        detected_mime_type=detected_mime_type,
-        document_kind=kind,
-        page_count=len(examined),
-        is_encrypted=is_encrypted,
-        summary=summary,
-        extracted_text=combined or None,
-        pages=examined,
-        facts=facts,
-        read_text=read_text or None,
-        reading=reading,
-        rule_signals=rule_signals,
-    )
-
-
-def _number(value: int) -> str:
-    return f"{value:,}".replace(",", " ")
-
-
-def _pages_label(pages: list[object]) -> str:
-    """« page 3 », « pages 3, 7 » ; au-delà de dix pages, les dix premières et le nombre total."""
-    shown = ", ".join(str(page) for page in pages[:10])
-    more = f"… ({len(pages)} au total)" if len(pages) > 10 else ""
-    return f"page {shown}" if len(pages) == 1 else f"pages {shown}{more}"
-
-
 def reread_pdf_pages(
     content: bytes,
     pages: list[dict[str, object]],
@@ -991,122 +571,11 @@ def _append_semantic_failure_summary(
     return replace(analysis, summary=(base + suffix)[:4_000])
 
 
-def _ocr_pdf_page(
-    page: fitz.Page,
-    fallback: str,
-    *,
-    source_path: Path | None = None,
-    timeout_seconds: float = PDF_OCR_PAGE_TIMEOUT_SECONDS,
-) -> tuple[str, str, float]:
-    """OCR one page in a killable child process with a hard wall-clock limit."""
-    temporary_source: tempfile.TemporaryDirectory[str] | None = None
-    process: subprocess.Popen | None = None
-    try:
-        if source_path is None:
-            parent = page.parent
-            if parent is None:
-                return _ocr_fallback(fallback, "ocr_failed")
-            temporary_source = tempfile.TemporaryDirectory(prefix="immojudis-evidence-pdf-")
-            source_path = Path(temporary_source.name) / "evidence.pdf"
-            source_path.write_bytes(parent.tobytes())
-        command = [
-            sys.executable,
-            "-m",
-            "src.information_agent_evidence",
-            "--ocr-pdf-page",
-            str(source_path),
-            str(page.number),
-        ]
-        process = subprocess.Popen(command, **child_popen_kwargs())
-        try:
-            stdout, _stderr = process.communicate(timeout=max(float(timeout_seconds), 0.01))
-        except subprocess.TimeoutExpired:
-            terminate_process_group(process)
-            return _ocr_fallback(fallback, "ocr_timeout")
-        if process.returncode != 0:
-            return _ocr_fallback(fallback, "ocr_failed")
-        payload = parse_ocr_child_output(stdout)
-        text = payload.get("text")
-        if isinstance(text, str) and clean_text(text):
-            return text, "ocr_pymupdf", 0.74
-        if not isinstance(text, str):  # the child reported an error (no OCR engine, unreadable page)
-            return _ocr_fallback(fallback, "ocr_failed")
-        # OCR ran and found no text: the page is read (« fallback_text » keeps its native text).
-        return _ocr_fallback(fallback, "fallback_text")
-    except Exception:
-        # The page keeps its native text, unread by OCR; no OCR child is left running.
-        if process is not None:
-            terminate_process_group(process)
-    finally:
-        if temporary_source is not None:
-            temporary_source.cleanup()
-    return _ocr_fallback(fallback, "ocr_failed")
-
-
-def _ocr_pdf_page_in_process(source_path: str, page_number: int) -> dict[str, str]:
-    with fitz.open(source_path) as document:
-        page = document.load_page(page_number)
-        text_page = page.get_textpage_ocr(language=PDF_OCR_LANGUAGE, full=True)
-        return {"text": page.get_text("text", textpage=text_page) or ""}
-
-
-def _ocr_fallback(fallback: str, method: str) -> tuple[str, str, float]:
-    return fallback, method, 0.45 if clean_text(fallback) else 0.0
-
-
 def _monotonic() -> float:
     # Kept behind a helper so timeout behavior can be deterministic in tests.
     import time
 
     return time.monotonic()
-
-
-def _ocr_image_bytes(content: bytes, mime_type: str) -> str:
-    executable = shutil.which("tesseract")
-    if not executable:
-        return ""
-    suffix = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-        "image/heic": ".heic",
-        "image/heif": ".heif",
-    }.get(mime_type, ".img")
-    process: subprocess.Popen | None = None
-    try:
-        with tempfile.TemporaryDirectory(prefix="immojudis-evidence-") as temp_dir:
-            path = Path(temp_dir) / f"evidence{suffix}"
-            path.write_bytes(content)
-            # Environnement réduit, sans aucune clé (``child_popen_kwargs``) : Tesseract ouvre un fichier reçu d'un tiers.
-            process = subprocess.Popen(
-                [executable, str(path), "stdout", "-l", "fra+eng"],
-                **child_popen_kwargs(),
-            )
-            try:
-                stdout, _stderr = process.communicate(timeout=IMAGE_OCR_TIMEOUT_SECONDS)
-            except subprocess.TimeoutExpired:
-                terminate_process_group(process)
-                return ""
-            return stdout if process.returncode == 0 else ""
-    except Exception:
-        # No OCR text for this image: the analysis goes on without it; no child is left running.
-        if process is not None:
-            terminate_process_group(process)
-        return ""
-
-
-def _document_kind_label(kind: str | None) -> str:
-    labels = {
-        "diagnostics_techniques": "Diagnostics techniques",
-        "cahier_conditions_vente": "Cahier des conditions de vente",
-        "conditions_vente": "Conditions de vente",
-        "pv_huissier": "Procès-verbal descriptif",
-        "pv_notaire": "Procès-verbal notarié",
-        "annonce_vente": "Annonce de vente",
-        "bail": "Bail / document locatif",
-        "cadastre": "Document cadastral",
-    }
-    return labels.get(kind or "", "Pièce jointe")
 
 
 def _mime_types_compatible(declared: str, detected: str) -> bool:
@@ -1469,26 +938,6 @@ def _continue_reading_later(
         json=payload,
     )
     response.raise_for_status()
-
-
-def _run_pdf_ocr_child(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[0] != "--ocr-pdf-page":
-        return 2
-    limit_child_memory()
-    try:
-        payload = _ocr_pdf_page_in_process(argv[1], int(argv[2]))
-    except Exception as exc:
-        payload = {"error": str(exc)[:300]}
-    print(json.dumps(payload, ensure_ascii=True), flush=True)
-    return 0
-
-
-def _run_pdf_text_child(argv: list[str]) -> int:
-    if len(argv) != 4 or argv[0] != "--read-pdf-text":
-        return 2
-    limit_child_memory()
-    _read_pdf_native_text_in_process(argv[1], int(argv[2]), int(argv[3]))
-    return 0
 
 
 if __name__ == "__main__":
