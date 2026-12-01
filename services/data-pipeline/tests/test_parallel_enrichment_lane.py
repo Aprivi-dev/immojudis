@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -561,6 +562,22 @@ def test_shared_source_turns_coexist_and_yield_to_a_waiting_collection(database_
 # --- Tours par hôte -------------------------------------------------------------------------------------------
 
 
+def _close_turns(turns: HostTurns) -> threading.Thread | None:
+    """Ferme la session d'un ``HostTurns`` de test et attend son fil d'arrière-plan ; rend ce fil s'il vit encore.
+
+    Sans cette attente, le fil d'un test (battement, rendu d'un tour) tournait encore pendant le test suivant
+    (segfault de psycopg en CI, PR #602).
+    """
+    turns._drop_connection()
+    with turns._state:
+        releaser = turns._releaser
+    if releaser is not None:
+        releaser.join(timeout=10)
+    # Un rendu déjà lancé par ce fil a pu rouvrir une session après la première fermeture.
+    turns._drop_connection()
+    return releaser if releaser is not None and releaser.is_alive() else None
+
+
 @pytest.fixture
 def turns_factory(database_url):
     created: list[HostTurns] = []
@@ -571,8 +588,83 @@ def turns_factory(database_url):
         return turns
 
     yield make
-    for turns in created:
-        turns._drop_connection()
+    alive = [thread for thread in map(_close_turns, created) if thread is not None]
+    assert alive == [], "a host turn background thread outlived its test"
+
+
+class _HangingSession:
+    """Connexion factice : la requête ``hang_on`` attend ``go`` ; note une fermeture pendant une requête."""
+
+    def __init__(self, hang_on: str, go: threading.Event) -> None:
+        self.autocommit = False
+        self.closed = False
+        self.closed_during_query = False
+        self.hanging = threading.Event()
+        self._hang_on = hang_on
+        self._go = go
+        self._in_query = False
+
+    def execute(self, sql: str, params: tuple = ()):
+        self._in_query = True
+        if sql == self._hang_on:
+            self.hanging.set()
+            self._go.wait(timeout=10)
+        self._in_query = False
+        return self
+
+    def fetchone(self) -> tuple[bool]:
+        return (True,)
+
+    def close(self) -> None:
+        self.closed_during_query = self._in_query
+        self.closed = True
+
+
+def _hanging_turns(hang_on: str) -> tuple[HostTurns, list[_HangingSession], threading.Event]:
+    go = threading.Event()
+    sessions: list[_HangingSession] = []
+
+    def connect(_url: str) -> _HangingSession:
+        sessions.append(_HangingSession(hang_on, go))
+        return sessions[-1]
+
+    return HostTurns("postgresql://127.0.0.1/test", connect=connect, poll_seconds=0.05), sessions, go
+
+
+def test_the_session_is_never_closed_during_a_query_of_another_thread() -> None:
+    """Fermer la session pendant une requête d'un autre fil libère la connexion sous ses pieds (segfault CI)."""
+    turns, sessions, go = _hanging_turns("select 1")
+    query = threading.Thread(target=turns._execute, args=("select 1", None))
+    query.start()
+    assert _wait_until(lambda: bool(sessions) and sessions[0].hanging.is_set())
+    dropping = threading.Thread(target=turns._drop_connection)
+    dropping.start()
+    dropping.join(timeout=0.3)
+    go.set()
+    query.join(timeout=5)
+    dropping.join(timeout=5)
+    assert sessions[0].closed and not sessions[0].closed_during_query
+
+
+def test_closing_the_turns_of_a_test_stops_their_background_thread() -> None:
+    turns, sessions, go = _hanging_turns(host_turn._UNLOCK_SQL)
+    turns.acquire("slow.example.test", max_wait=1)
+    turns.release("slow.example.test", delay_seconds=0)  # the background thread hands it back: its query hangs
+    assert _wait_until(lambda: sessions[0].hanging.is_set())
+    releaser = turns._releaser
+    threading.Timer(0.3, go.set).start()
+    assert _close_turns(turns) is None
+    assert releaser is not None and not releaser.is_alive()
+    assert all(session.closed and not session.closed_during_query for session in sessions)
+
+
+def _wait_until(condition: Callable[[], bool], timeout: float = 5.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.01)
+    return True
 
 
 def test_the_host_key_ignores_www_case_and_the_port() -> None:

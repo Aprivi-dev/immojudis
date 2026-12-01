@@ -141,7 +141,9 @@ class HostTurns:
         self._sleep = sleep
         self._poll = poll_seconds
         self._connection: Any = None
-        self._db = threading.Lock()
+        # Tout usage de la connexion, fermeture comprise, se fait sous ce verrou : le fil d'arrière-plan l'utilise
+        # aussi. Réentrant : une requête qui constate la session perdue la ferme sans le rendre.
+        self._db = threading.RLock()
         self._state = threading.Condition()
         self._held: dict[str, _Held] = {}
         # Hôtes rendus à des processus qui attendaient : pas de nouvelle demande avant cette heure.
@@ -190,22 +192,24 @@ class HostTurns:
                 LOGGER.warning("Host turn heartbeat failed")
 
     def _drop_connection(self) -> None:
-        connection, self._connection = self._connection, None
-        with self._state:
-            in_use = sorted(host for host, held in self._held.items() if held.users)
-            if in_use:
-                # Une requête était en cours sous ces tours : un autre processus a pu interroger le site en même temps.
-                self.stats.lost += len(in_use)
-                LOGGER.error("Host turn session lost during a request: turn(s) of %s lost", ", ".join(in_use))
-            elif self._held:
-                LOGGER.warning("Host turn session lost: %s turn(s) released by the server", len(self._held))
-            self._held.clear()
-            self._state.notify_all()
-        try:
-            if connection is not None:
-                connection.close()
-        except Exception:  # noqa: BLE001 - une session perdue ne se ferme pas proprement ; le serveur l'a rendue
-            pass
+        with self._db:
+            connection, self._connection = self._connection, None
+            with self._state:
+                in_use = sorted(host for host, held in self._held.items() if held.users)
+                if in_use:
+                    # Une requête était en cours sous ces tours : un autre processus a pu interroger le site
+                    # en même temps.
+                    self.stats.lost += len(in_use)
+                    LOGGER.error("Host turn session lost during a request: turn(s) of %s lost", ", ".join(in_use))
+                elif self._held:
+                    LOGGER.warning("Host turn session lost: %s turn(s) released by the server", len(self._held))
+                self._held.clear()
+                self._state.notify_all()
+            try:
+                if connection is not None:
+                    connection.close()
+            except Exception:  # noqa: BLE001 - une session perdue ne se ferme pas proprement ; le serveur l'a rendue
+                pass
 
     # -- prise et rendu ----------------------------------------------------------------------------------------
 
