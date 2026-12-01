@@ -12,7 +12,7 @@ from datetime import datetime
 
 from src.document_reading import is_standard_clause
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
-from src.information_agent_occupancy_reading import free_of_charges
+from src.information_agent_occupancy_reading import NEGATION_JUST_BEFORE_RE, free_of_charges
 from src.normalize import clean_text
 from src.occupancy_statements import is_template_clause
 from src.pdf_starting_price import deposit_price_context, foreign_price_lead
@@ -239,8 +239,12 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
             sentence = text[slice(*_sentence_bounds(text, match.start(), match.end()))]
             if is_template_clause(sentence) or is_standard_clause(sentence):
                 continue
-            # « libre de toute hypothèque », « libre de charges » : pas une occupation (même lecture que l'IA).
+            # « libre de toute hypothèque », « libre de charges » : pas une occupation ; « libre de toute location »,
+            # « n'est pas loué » : un état nié juste avant le mot (mots de négation du validateur de l'IA,
+            # ``information_agent_occupancy_reading``).
             if match.group().casefold() == "libre" and free_of_charges(text, match.end()):
+                continue
+            if NEGATION_JUST_BEFORE_RE.search(text[max(0, match.start() - 45) : match.start()]):
                 continue
             if pattern == plain_occupied_pattern and any(
                 start <= match.start() < end or start < match.end() <= end

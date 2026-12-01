@@ -15,11 +15,16 @@ import re
 from src.citation_grounding import normalized
 from src.occupancy_statements import NOT_OCCUPANCY_FREE, fold, is_template_clause
 
-NEGATION_BEFORE_RE = re.compile(
+_NEGATION = (
     r"(?:\bnon\b|\bpas\b|\bn['’]est\s+plus\b|\bn['’]étant\b|\bn['’]\w+\s+jamais\b|\bsans\b|\baucun(?:e)?\b|"
-    r"\bplus\s+de\b|\b(?:libres?|vides?)\s+de\s+tou(?:t|te|s|tes)\b)[^.;:!?]{0,30}$",
-    re.IGNORECASE,
+    r"\bplus\s+de\b|\b(?:libres?|vides?)\s+de\s+tou(?:t|te|s|tes)\b)"
 )
+# Négation jusqu'à 30 caractères avant le mot : le validateur de l'IA refuse alors la valeur.
+_NEGATION_BEFORE_RE = re.compile(_NEGATION + r"[^.;:!?]{0,30}$", re.IGNORECASE)
+# Négation juste avant le mot (« libre de toute location », « n'est pas loué », « sans locataire ») : les règles des
+# pièces n'en tirent aucune valeur. Pas plus loin : « libre de toute occupation ou occupé », clause type d'un cahier,
+# garde sa valeur « occupé » des règles, qui bloque une publication contraire (``rule_signals``).
+NEGATION_JUST_BEFORE_RE = re.compile(_NEGATION + r"\s*$", re.IGNORECASE)
 _PAST_OR_TRANSITION_RE = re.compile(
     r"\b(?:[ée]tait|[ée]taient|fut|furent|a\s+[ée]t[ée]|ont\s+[ée]t[ée]|avait|avaient|anciennement|pr[ée]c[ée]demment|"
     r"auparavant|ancien(?:ne)?s?\s+(?:locataire|occupant)s?|r[ée]sili[ée]|expir[ée]|termin[ée]|lib[ée]r[ée]s?|"
@@ -111,7 +116,7 @@ def occupancy_is_coherent(value: str, excerpt: str) -> bool:
     for cue in cues:
         for match in cue.finditer(source):
             before = source[max(0, match.start() - 45) : match.start()]
-            if NEGATION_BEFORE_RE.search(before):
+            if _NEGATION_BEFORE_RE.search(before):
                 continue
             if match.group() in {"libre", "libres"} and free_of_charges(source, match.end()):
                 continue
