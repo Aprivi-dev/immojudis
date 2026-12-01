@@ -523,6 +523,26 @@ def test_agreed_forms_keep_the_guards_of_the_base_words(value: str, sentence: st
     assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
 
 
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "Le bien sera occupé au jour de la vente."),
+        ("occupied", "La maison sera habitée par l'acquéreur après la vente."),
+        ("occupied", "Le bien devra être occupé par l'adjudicataire."),
+        ("occupied", "Les lieux doivent être occupés à titre de résidence principale."),
+        ("rented", "Le logement sera loué à compter du 1er janvier prochain."),
+    ],
+)
+def test_an_occupancy_to_come_is_not_a_clear_fact(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : même règle que « sera libre » ; un état annoncé ou exigé n'est pas constaté.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
+
+
+def test_a_current_occupancy_next_to_a_future_verb_stays_a_clear_fact() -> None:
+    sentence = "Le bien est occupé par la partie saisie et sera vendu en l'état."
+    assert _outcome("occupancy_status", "occupied", sentence.rstrip("."), sentence) == NET
+
+
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
     import re
     from pathlib import Path

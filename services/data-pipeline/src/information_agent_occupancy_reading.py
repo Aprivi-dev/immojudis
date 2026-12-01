@@ -35,6 +35,12 @@ _FUTURE_VACANCY_RE = re.compile(
     r"|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|lib[ée]rable",
     re.IGNORECASE,
 )
+# Même règle côté occupé (revue du 01/12/2026) : « sera occupé », « sera habité », « devra être occupé », « sera loué ».
+_FUTURE_OCCUPANCY_RE = re.compile(
+    r"\b(?:sera|seront|devra|devront|devrait|devraient|doit|doivent)\s+(?:(?:[êe]tre|rester|demeurer)\s+)?"
+    r"(?:occup|habit|lou[ée]|squatt)",
+    re.IGNORECASE,
+)
 _NOT_OCCUPANCY_FREE_RE = re.compile(NOT_OCCUPANCY_FREE)
 # Formules d'occupation au-delà des mots seuls (revue du 01/12/2026) : « libre(s) de toute(s) personne(s) », « vide de
 # tout occupant », « vide de toute occupation », « libre d'occupation » disent libre ; « habité(e)(s) » dit occupé (ni
@@ -98,8 +104,8 @@ def occupancy_is_coherent(value: str, excerpt: str) -> bool:
     if value == "vacant":
         if _FUTURE_VACANCY_RE.search(source):
             return False
-    elif _PAST_OR_TRANSITION_RE.search(source):
-        # « était loué », « ancien locataire », « désormais libre » : pas un état actuel (le texte
+    elif _PAST_OR_TRANSITION_RE.search(source) or _FUTURE_OCCUPANCY_RE.search(source):
+        # « était loué », « ancien locataire », « désormais libre », « sera occupé » : pas un état actuel (le texte
         # annonce un changement ou parle du passé), à relire plutôt qu'à proposer.
         return False
     for cue in cues:
