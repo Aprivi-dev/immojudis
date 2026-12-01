@@ -669,9 +669,9 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   `tests/fixtures/information_agent_page_filter/report.json`. Seuils : rappel du filtre de 100 % sur les pages de
   vérité hors exclusions A, aucune fausse valeur publiable, avec le modèle exact chaque valeur de vérité du corps du
   cahier publiable sauf celles marquées d’un motif mesuré (attestation Carrez différente, occupation contredite par
-  les annexes, défaut connu du numéro de lot, limite du validateur `validator_limit` ; au 01/12/2026, seule « fait
-  l’objet d’un bail d’habitation en cours, moyennant un loyer… » l’est, la formule n’étant lue qu’en fin de déclaration
-  fermée), aucune valeur perdue par le filtre par rapport à
+  les annexes, défaut connu du numéro de lot, limite du validateur `validator_limit` : au 01/12/2026, les
+  formulations nouvelles « libres de toute personne », « vide de tout occupant », « fait l’objet d’un bail d’habitation
+  en cours », lues mais toujours en relecture), aucune valeur perdue par le filtre par rapport à
   la lecture complète, et au moins 70 % d’appels en moins **sur le total** des cahiers de 30, 80 et 169 pages (46
   appels avant, 6 après au 30/11/2026). Formulations tirées au hasard (graine par cahier), dont certaines sans le mot
   attendu par le filtre ; cas mesurés phrase par phrase (`cas_mesures`) ; la publicabilité est celle du test à blanc
@@ -713,12 +713,23 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   centiares retrouvée et convertie (« 00 ha 12 a 30 ca » : 1 230 m²). « Occupé par la partie saisie » n’est plus lu
   comme un état passé (« parti »).
 
-### Occupation lue par l’IA et par les règles (01/12/2026, relecture et contre-relecture de la PR #601)
+### Occupation lue par l’IA et par les règles (01/12/2026, relectures de la PR #601)
 
 Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est acceptable, une publication fausse non.
 
-- **Validateur de l’IA** (`information_agent_occupancy_reading.py`, appelé par `information_agent_semantic.py`), sur la
-  phrase de la page qui contient la citation :
+- **Formulations nouvelles** (pluriels et féminins, « libres de toute personne », « vide(s) de tout occupant »,
+  « habité(e)(s) », « inoccupé(e)s », « vacant(e)s », « loué(e)s », « bail … en cours ») : jamais un fait net. Le
+  validateur les garde avec la valeur proposée, pré-remplie pour la personne qui relit, et toujours le motif
+  `occupancy_wording_needs_review` (liste fermée des motifs, Python et TypeScript).
+- **Propriété d’inclusion** (`scripts/information_agent_occupancy_inclusion.py`, test
+  `test_information_agent_occupancy_inclusion.py`, phrases dans `tests/fixtures/information_agent_occupancy/`) : sur
+  toutes les phrases des relectures (260 pièges, 38 déclarations vraies, verdict de main enregistré), un piège net sur
+  la branche l’est aussi sur main, et chaque déclaration vraie nette sur main le reste. Au 01/12/2026 : 1 piège net
+  (« Le local est occupé par une association », net aussi sur main) contre 73 sur main ; 13 déclarations vraies nettes
+  sur main, toutes restées nettes.
+- **Validateur de l’IA, mots lus avant l’élargissement** (`information_agent_occupancy_reading.py`, appelé par
+  `information_agent_semantic.py`) : chemin qui ne fait que retirer des faits nets, sur la phrase de la page qui
+  contient la citation :
   - **garde-fou, toute occupation** : refus si la phrase porte un doute ou une ignorance (« rien n’indique », « nul ne
     sait », « je ne peux », « pas en mesure », « n’a pu », « affirme », « prétend », « selon le saisi »), une question
     (« si les lieux sont… », « ? »), une obligation ou une action (« rendre », « laisser », « ordonne », « s’engage »,
@@ -734,14 +745,10 @@ Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est 
     « merci de », « indiquer si », un constat daté ou une année passée ; une ligne précédente qui finit par « : »
     refuse ; un intitulé en capitales collé à la phrase n’est retiré que s’il est d’occupation (OCCUPATION, SITUATION
     LOCATIVE, ÉTAT D’OCCUPATION, CONDITIONS D’OCCUPATION, SITUATION DES LIEUX), tout autre (« GARAGE », « AUX DIRES DU
-    DÉBITEUR : ») refuse ; pour une forme nouvelle, une voisine qui parle d’un autre état ou d’une autre partie (lot,
-    bâtiment, garage, étage, « douze logements ») refuse aussi ;
+    DÉBITEUR : ») refuse ;
   - **mots lus avant l’élargissement** (« libre », « vacant », « inoccupé », « occupé », « loué », « location »,
-    « locataire ») : l’analyseur commun (`occupancy_statements.read_occupancy_statement`) rend la même famille d’état ;
-  - **formes nouvelles** (pluriels et féminins, « libres de toute personne », « vide(s) de tout occupant »,
-    « habité(e)(s) », « bail … en cours ») : fait net seulement dans une déclaration simple et fermée (« Les lieux sont
-    libres de toute personne. », « La maison est actuellement habitée. », « Les appartements sont loués. », « Le bien
-    fait l’objet d’un bail d’habitation en cours. ») ; sinon refus, comme avant l’élargissement ;
+    « locataire ») : ces seuls mots disent l’état dans la citation, et l’analyseur commun
+    (`occupancy_statements.read_occupancy_statement`) rend la même famille d’état ;
   - toujours refusés : négation avant le mot (« ne … plus », « ni », « libre de location »), futur (« seront alors
     libres », « deviendra libre »), exception (« sauf »), alternative (« libres ou occupés »), clause type, bail
     terminé, nié ou prétendu, « occupé / habité par » une chose ou un animal (`occupancy_statements.NOT_AN_OCCUPANT`),
