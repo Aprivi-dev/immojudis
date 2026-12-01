@@ -46,26 +46,29 @@ _FORMULAS: dict[str, re.Pattern[str]] = {
     ),
     "occupied": re.compile(r"(?<!\w)habit(?:é|ée|és|ées|ee|es|ees)(?!\w)"),
 }
+# Mots d'un état, féminin et pluriel compris (revue du 01/12/2026 : « occupée », « vacants », « inoccupées »,
+# « libres »), accent facultatif ; un mot entier du texte normalisé.
+_AGREED = r"(?:e|s|es)?"
 _CUES: dict[str, tuple[str, ...]] = {
-    "vacant": ("vacant", "libre", "inoccupé", "inoccupe"),
-    "occupied": ("occupé", "occupe", "occupés", "occupée", "occupées"),
-    "rented": ("loué", "loue", "louée", "locataire", "location", "bail"),
-    "owner_occupied": ("propriétaire", "proprietaire"),
-    "squatted": ("squat", "squatté", "squatte", "sans droit ni titre"),
+    "vacant": (rf"vacant{_AGREED}", r"libres?", rf"inoccup[ée]{_AGREED}"),
+    "occupied": (rf"occup[ée]{_AGREED}",),
+    "rented": (rf"lou[ée]{_AGREED}", r"locataires?", r"location", r"bail"),
+    "owner_occupied": (r"propri[ée]taires?",),
+    "squatted": (r"squat", rf"squatt[ée]{_AGREED}", r"sans droit ni titre"),
 }
 # Mots qui ancrent la valeur dans la citation (avant la cohérence, qui lit ``_CUES``).
 _GROUNDING_ALIASES: dict[str, tuple[str, ...]] = {
-    "vacant": ("vacant", "libre", "inoccupe", "inoccupé"),
-    "occupied": ("occupied", "occupe", "occupé"),
-    "rented": ("rented", "loue", "loué", "location", "locataire"),
-    "owner_occupied": ("owner_occupied", "proprietaire", "propriétaire"),
-    "squatted": ("squatted", "squat", "sans droit ni titre"),
-    "unknown": ("unknown", "inconnu", "inconnue", "non précisé", "non precise"),
+    "vacant": ("vacant", *_CUES["vacant"]),
+    "occupied": ("occupied", *_CUES["occupied"]),
+    "rented": ("rented", rf"lou[ée]{_AGREED}", r"location", r"locataires?"),
+    "owner_occupied": ("owner_occupied", *_CUES["owner_occupied"]),
+    "squatted": ("squatted", r"squat", r"sans droit ni titre"),
+    "unknown": ("unknown", r"inconnue?", r"non pr[ée]cis[ée]"),
 }
 
 
-def _word(text: str) -> re.Pattern[str]:
-    return re.compile(rf"(?<!\w){re.escape(normalized(text))}(?!\w)")
+def _word(pattern: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<!\w)(?:{pattern})(?!\w)")
 
 
 def free_of_charges(text: str, end: int) -> bool:
@@ -79,7 +82,7 @@ def occupancy_is_grounded(value: str, excerpt: str) -> bool:
     formula = _FORMULAS.get(value)
     if formula is not None and formula.search(source):
         return True
-    return any(_word(alias).search(source) for alias in _GROUNDING_ALIASES.get(value, (value,)))
+    return any(_word(alias).search(source) for alias in _GROUNDING_ALIASES.get(value, (re.escape(value),)))
 
 
 def occupancy_is_coherent(value: str, excerpt: str) -> bool:

@@ -492,6 +492,37 @@ def test_free_of_charges_or_a_vacancy_to_come_is_not_a_vacancy(sentence: str) ->
     assert _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence) == REJECTED
 
 
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "La maison est occupée par la partie saisie."),
+        ("occupied", "Les lieux sont occupés par la partie saisie."),
+        ("occupied", "Les maisons sont occupées par la famille du débiteur."),
+        ("vacant", "La maison est vacante depuis deux ans."),
+        ("vacant", "Les logements sont vacants à ce jour."),
+        ("vacant", "La maison est inoccupée depuis deux ans."),
+        ("vacant", "Les lieux sont inoccupés à ce jour."),
+        ("vacant", "Les lieux sont libres à ce jour."),
+        ("rented", "La maison est louée à usage d'habitation."),
+    ],
+)
+def test_agreed_forms_of_an_occupancy_word_are_clear_facts(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : le féminin et le pluriel ancrent la valeur comme la forme de base.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("occupied", "La maison n'est pas occupée à ce jour."),
+        ("vacant", "Les lieux ne sont pas libres à ce jour."),
+        ("vacant", "Les lieux sont libres de toute hypothèque."),
+    ],
+)
+def test_agreed_forms_keep_the_guards_of_the_base_words(value: str, sentence: str) -> None:
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
+
+
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
     import re
     from pathlib import Path

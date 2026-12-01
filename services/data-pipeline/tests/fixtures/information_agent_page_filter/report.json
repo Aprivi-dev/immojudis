@@ -786,6 +786,7 @@
         "publiable_vraie": false,
         "trouvee_par_ia": false,
         "valeurs_ia": [
+         "\"occupied\"",
          "\"rented\""
         ],
         "verite": "vacant"
