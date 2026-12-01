@@ -669,7 +669,9 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   `tests/fixtures/information_agent_page_filter/report.json`. Seuils : rappel du filtre de 100 % sur les pages de
   vérité hors exclusions A, aucune fausse valeur publiable, avec le modèle exact chaque valeur de vérité du corps du
   cahier publiable sauf celles marquées d’un motif mesuré (attestation Carrez différente, occupation contredite par
-  les annexes, limite du validateur, défaut connu du numéro de lot), aucune valeur perdue par le filtre par rapport à
+  les annexes, défaut connu du numéro de lot ; depuis le 01/12/2026, plus aucune tournure n’est marquée « limite du
+  validateur », `validator_limit` : « libres de toute personne », « vide de tout occupant » et « fait l’objet d’un bail
+  d’habitation en cours » sont lues), aucune valeur perdue par le filtre par rapport à
   la lecture complète, et au moins 70 % d’appels en moins **sur le total** des cahiers de 30, 80 et 169 pages (46
   appels avant, 6 après au 30/11/2026). Formulations tirées au hasard (graine par cahier), dont certaines sans le mot
   attendu par le filtre ; cas mesurés phrase par phrase (`cas_mesures`) ; la publicabilité est celle du test à blanc
@@ -710,6 +712,25 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   insécables normalisées (NFKC) des deux côtés, position exacte dans la page ; contenance en hectares, ares et
   centiares retrouvée et convertie (« 00 ha 12 a 30 ca » : 1 230 m²). « Occupé par la partie saisie » n’est plus lu
   comme un état passé (« parti »).
+
+### Occupation lue par l’IA et par les règles (01/12/2026)
+
+- **Validateur de l’IA** (`information_agent_occupancy_reading.py`, appelé par `information_agent_semantic.py`) :
+  l’occupation proposée est ancrée et cohérente avec les mots d’un état, féminin et pluriel compris (« occupée(s) »,
+  « vacants », « inoccupées », « libres », « louée »), et les formules « libre(s) de toute personne », « vide de tout
+  occupant / de toute occupation », « libre d’occupation » (libre), « habité(e)(s) » (occupé), « bail » (loué). Refusés :
+  négation avant le mot (« n’est pas », « n’a jamais été », « libre de toute location », « libre de tout bail »),
+  futur ou obligation (« sera / devra / doit être libre », « sera remis libre », « sera occupé », « devra être
+  occupé », « sera loué » ; le conditionnel garde sa relecture), état passé (« ancien / précédent bail », « bail
+  résilié »), clause type (`is_template_clause`), et « libre de toute hypothèque / inscription / charge / servitude /
+  dette / privilège », « libre de charges », « libre accès » (`occupancy_statements.NOT_OCCUPANCY_FREE`).
+- **Bail daté** (`information_agent_review_signals.py` et `review-signals.ts`) : « loué suivant bail du 01/03/2020 »,
+  « selon le bail de 2020 » disent l’occupation ; seul un bail ancien ou précédent reste une valeur rapportée.
+- **Règles des pièces** (`information_agent_evidence_facts.py`) : « libre de toute hypothèque » n’est pas libre ; un mot
+  nié juste avant lui (« libre de toute location », « n’est pas loué ») ne donne aucune valeur. Plus loin, la valeur
+  reste : « libre de toute occupation ou occupé » (clause type) garde « occupé », qui bloque une publication contraire.
+  Règles TypeScript des réponses (`fact-extraction.ts`) : même liste après « libre », « devra / doit » blanchis comme
+  « sera ».
 
 ### Faits d’une pièce jointe (29/11/2026)
 
