@@ -96,6 +96,22 @@ def test_neighbours_tenants_and_the_completed_free_of_list(text: str, expected: 
     assert _occupancy(text) == expected
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Relecture finale de la PR #601 : passé, et formes accordées sans nom de bien.
+        "Les anciens locataires ont quitté les lieux en 2021.",
+        "Les enchérisseurs sont libres de se faire représenter par l'avocat de leur choix.",
+        "Les honoraires de l'avocat poursuivant sont libres.",
+        "Les locataires successifs ont tous donné congé.",
+        "Les lieux étaient occupés lors du constat de 2017.",
+        "Les lieux étaient vacants en 2019, ils sont aujourd'hui loués.",
+    ],
+)
+def test_a_past_state_or_an_agreed_form_without_a_property_gives_no_value(text: str) -> None:
+    assert _occupancy(text) == []
+
+
 def test_the_free_of_occupancy_nouns_are_the_same_in_python_and_typescript() -> None:
     from src.information_agent_occupancy_reading import FREE_OF_OCCUPANCY_NOUNS
 
