@@ -242,11 +242,13 @@ export function LoginPage() {
     );
   }, [queryString, rememberedSale]);
   const mode: LoginMode = requestedMode ?? "login";
-  // Les champs ne sont pas contrôlés par React : une saisie faite avant l'hydratation (ou un
-  // autoremplissage Safari) ne déclenche aucun onChange, et un champ contrôlé serait vidé par le
-  // rendu suivant ou enverrait un état vide. L'envoi lit donc les champs eux-mêmes ; ces états ne
-  // servent qu'à les remplir de nouveau quand le formulaire réapparaît (changement de mode, retour
-  // depuis le panneau « confirmez votre adresse »). Le mot de passe, lui, n'est pas conservé.
+  // Les champs ne sont pas contrôlés par React : un autoremplissage WebKit ne déclenche aucun
+  // onChange (une saisie faite avant l'hydratation non plus, si la page est rendue en dynamique ;
+  // prérendue en statique, son formulaire n'apparaît qu'avec React). Un champ contrôlé serait vidé
+  // par le rendu suivant ou enverrait un état vide. L'envoi lit donc les champs eux-mêmes ; ces
+  // états ne servent qu'à les remplir de nouveau quand le formulaire réapparaît (changement de
+  // mode, retour depuis le panneau « confirmez votre adresse »). Le mot de passe, lui, n'est pas
+  // conservé.
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const firstNameField = useRef<HTMLInputElement>(null);
