@@ -204,6 +204,106 @@ describe("login page", () => {
     expect(mocks.signUp).not.toHaveBeenCalled();
   });
 
+  describe("valeurs présentes dans les champs sans événement onChange", () => {
+    // Saisie avant l'hydratation ou autoremplissage Safari : le champ est rempli, sans événement.
+    function typeWithoutEvent(field: HTMLElement, value: string) {
+      (field as HTMLInputElement).value = value;
+    }
+
+    it("connexion : envoie l'adresse nettoyée et le mot de passe tel quel, même après un rendu", async () => {
+      mocks.signIn.mockResolvedValue({ error: null });
+      render(<LoginPage />);
+      const email = screen.getByPlaceholderText("vous@exemple.fr") as HTMLInputElement;
+      const password = screen.getByPlaceholderText("Votre mot de passe") as HTMLInputElement;
+      typeWithoutEvent(email, "  avant.hydratation@example.test ");
+      typeWithoutEvent(password, " mot de passe ");
+      // Un rendu de la page (ici, afficher le mot de passe) ne vide pas les champs.
+      fireEvent.click(screen.getByRole("button", { name: "Afficher le mot de passe" }));
+      expect(email.value.trim()).toBe("avant.hydratation@example.test");
+      expect(password.value).toBe(" mot de passe ");
+      fireEvent.click(
+        screen
+          .getAllByRole("button", { name: "Se connecter" })
+          .find((button) => button.getAttribute("type") === "submit")!,
+      );
+      await waitFor(() =>
+        expect(mocks.signIn).toHaveBeenCalledWith({
+          email: "avant.hydratation@example.test",
+          password: " mot de passe ",
+        }),
+      );
+    });
+
+    it("inscription : envoie le nom, l'organisation, l'adresse et le mot de passe des champs", async () => {
+      mocks.search = { mode: "professional" };
+      mocks.signUp.mockResolvedValue({ data: { user: { id: "u1" }, session: null }, error: null });
+      render(<LoginPage />);
+      typeWithoutEvent(screen.getByLabelText("Prénom"), " Claire ");
+      typeWithoutEvent(screen.getByLabelText("Nom"), "Martin");
+      typeWithoutEvent(
+        screen.getByPlaceholderText("Cabinet, étude, office, tribunal..."),
+        "Cabinet Martin",
+      );
+      typeWithoutEvent(screen.getByPlaceholderText("vous@exemple.fr"), " claire@example.test ");
+      typeWithoutEvent(
+        screen.getByPlaceholderText("12 caractères minimum"),
+        "un-mot-de-passe-solide",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Demander mon accès pro" }));
+      await waitFor(() => expect(mocks.signUp).toHaveBeenCalledTimes(1));
+      const { email, password, options } = mocks.signUp.mock.calls[0][0];
+      expect(email).toBe("claire@example.test");
+      expect(password).toBe("un-mot-de-passe-solide");
+      expect(options.data).toMatchObject({
+        first_name: "Claire",
+        last_name: "Martin",
+        full_name: "Claire Martin",
+        organization_name: "Cabinet Martin",
+      });
+
+      // Retour au formulaire : l'adresse envoyée revient dans le champ, le mot de passe non.
+      expect((await screen.findByRole("status")).textContent).toContain("claire@example.test");
+      fireEvent.click(screen.getByRole("button", { name: "Changer d'adresse" }));
+      expect((screen.getByPlaceholderText("vous@exemple.fr") as HTMLInputElement).value).toBe(
+        "claire@example.test",
+      );
+      expect((screen.getByLabelText("Prénom") as HTMLInputElement).value).toBe(" Claire ");
+      expect((screen.getByPlaceholderText("12 caractères minimum") as HTMLInputElement).value).toBe(
+        "",
+      );
+    });
+
+    it("refuse une adresse ou un mot de passe vide et le dit sur le champ", async () => {
+      render(<LoginPage />);
+      const email = screen.getByPlaceholderText("vous@exemple.fr");
+      const password = screen.getByPlaceholderText("Votre mot de passe");
+      const form = email.closest("form")!;
+      // `submit` direct : dans un navigateur, la validation native `required` bloque déjà ce cas.
+      typeWithoutEvent(email, "   ");
+      fireEvent.submit(form);
+      let alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe("Saisissez votre adresse email.");
+      expect(email.getAttribute("aria-invalid")).toBe("true");
+      expect(email.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(password.getAttribute("aria-invalid")).toBeNull();
+      expect(document.activeElement).toBe(email);
+
+      typeWithoutEvent(email, "quelquun@example.test");
+      fireEvent.submit(form);
+      await waitFor(() => expect(password.getAttribute("aria-invalid")).toBe("true"));
+      alert = screen.getByRole("alert");
+      expect(alert.textContent).toBe("Saisissez votre mot de passe.");
+      expect(password.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(email.getAttribute("aria-invalid")).toBeNull();
+      expect(document.activeElement).toBe(password);
+      expect(mocks.signIn).not.toHaveBeenCalled();
+
+      // Le champ désigné est corrigé : son erreur disparaît.
+      fireEvent.change(password, { target: { value: "mot-de-passe" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("garde le libellé « Professionnel » sur une ligne, dans une colonne plus large", () => {
     render(<LoginPage />);
     const professional = screen.getByRole("button", { name: "Professionnel" });

@@ -139,7 +139,7 @@ export function AdminInformationAgentReviewPanel() {
       toast.success(
         asset.rights_status === "authorized"
           ? "Droits autorisés. La pièce pourra être acceptée si son analyse est terminée."
-          : "Droits restreints. La pièce ne pourra pas être publiée.",
+          : "Droits restreints. La pièce ne pourra pas être acceptée.",
       );
     },
     onError: (error) => toast.error(queryErrorMessage(error, "Décision sur les droits impossible")),
@@ -224,10 +224,10 @@ export function AdminInformationAgentReviewPanel() {
         <h2 className="mt-2 font-semibold">Informations à contrôler</h2>
         <p className="mt-1 text-sm text-ink-soft">
           Hors publication automatique (réglage « Automatique »), rien n’est intégré à une annonce
-          sans validation. Accepter une pièce (document ou photo) la publie pour l’annonce, une fois
-          ses droits de diffusion autorisés. Accepter une autre information l’inscrit au registre
-          des pièces, à votre nom : surface, terrain, pièces et occupation s’affichent sur la fiche
-          et sont protégés contre la collecte, si le lot est identifié.
+          sans validation. Accepter une pièce (document ou photo) en garde une copie privée, une
+          fois ses droits autorisés : elle n’est jamais diffusée. Accepter une autre information
+          l’inscrit au registre des pièces, à votre nom : surface, terrain, pièces et occupation
+          s’affichent sur la fiche et sont protégés contre la collecte, si le lot est identifié.
         </p>
         {autoPublication?.mode === "unavailable" ? (
           <p role="alert" className="mt-1 text-sm text-warning">
@@ -629,7 +629,7 @@ export function AdminInformationAgentReviewPanel() {
                               canAccept ? "font-medium text-emerald-700" : "text-amber-800"
                             }
                           >
-                            Droits de diffusion : {rightsStatusLabel(asset?.rights_status)}
+                            Droits d’usage : {rightsStatusLabel(asset?.rights_status)}
                           </span>
                           <span className="text-ink-soft">
                             Analyse : {extraction?.status ?? "en attente"}
@@ -646,7 +646,7 @@ export function AdminInformationAgentReviewPanel() {
                           <p role="alert" className="mt-2 break-words text-xs text-red-700">
                             <span className="font-medium">Erreur d’analyse :</span>{" "}
                             {extraction.error_message ||
-                              "L’analyse de cette pièce n’a pas abouti. Vérifiez la pièce avant toute publication."}
+                              "L’analyse de cette pièce n’a pas abouti. Vérifiez la pièce avant toute acceptation."}
                           </p>
                         ) : null}
                         {asset ? (
@@ -683,7 +683,7 @@ export function AdminInformationAgentReviewPanel() {
                                 }
                                 onClick={() => reviewEvidenceRights(asset.id, "authorized")}
                               >
-                                Autoriser la diffusion
+                                Autoriser l’usage
                               </button>
                               <button
                                 type="button"
@@ -694,7 +694,7 @@ export function AdminInformationAgentReviewPanel() {
                                 }
                                 onClick={() => reviewEvidenceRights(asset.id, "restricted")}
                               >
-                                Restreindre la diffusion
+                                Restreindre l’usage
                               </button>
                             </div>
                             {preview?.assetId === asset.id ? (
@@ -783,8 +783,9 @@ export function AdminInformationAgentReviewPanel() {
                             />
                           </label>
                           <p className="mt-2 text-[11px] text-ink-soft">
-                            Le PDF sera aplati en images sans métadonnées avant publication ; le
-                            fichier est servi par lien signé de 10 minutes.
+                            La copie gardée est refaite sans métadonnées (PDF aplati en images,
+                            photo réencodée) dans un espace privé : elle n’est jamais diffusée, seul
+                            un administrateur l’ouvre, par lien signé de 10 minutes.
                           </p>
                         </fieldset>
                         {!canAccept ? (
@@ -868,11 +869,13 @@ export function AdminInformationAgentReviewPanel() {
                       }
                     >
                       <CheckCircle className="size-4" />{" "}
-                      {/* Une pièce acceptée est publiée (`stageApprovedEvidencePublication`). Une
+                      {/* Une pièce ou une photo acceptée est copiée dans le bucket privé
+                          (`stageApprovedEvidencePublication`) et jamais diffusée (politique
+                          2026-11-29.1) : la fiche des abonnés mentionne une pièce sans fichier. Une
                           autre information est acceptée puis décidée au registre des pièces, au
                           nom de l'administrateur : la projection l'écrit et la tient. */}
                       {requiresRights
-                        ? "Accepter et publier la pièce"
+                        ? "Accepter la pièce (jamais diffusée)"
                         : "Accepter et mettre à jour la fiche"}
                     </button>
                     <button

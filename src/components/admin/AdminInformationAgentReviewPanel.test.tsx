@@ -541,8 +541,11 @@ describe("AdminInformationAgentReviewPanel", () => {
     expect(screen.getByText("Pièce jointe : pv.pdf")).toBeTruthy();
     expect(screen.getByText(/Analyse : needs_password/)).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "Accepter et publier la pièce" }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole("button", {
+          name: "Accepter la pièce (jamais diffusée)",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
   });
 
@@ -592,6 +595,10 @@ describe("AdminInformationAgentReviewPanel", () => {
     expect(screen.getByText("Observation visuelle : <b>façade</b>")).toBeTruthy();
     expect(screen.getByText("Page source : 2")).toBeTruthy();
     expect(container.querySelector("b")).toBeNull();
+    // Une photo acceptée n'est pas plus diffusée qu'un document (20261212100700).
+    expect(
+      screen.getByRole("button", { name: "Accepter la pièce (jamais diffusée)" }),
+    ).toBeTruthy();
   });
 
   it.each(["unsupported", "failed"] as const)(
@@ -694,7 +701,7 @@ describe("AdminInformationAgentReviewPanel", () => {
       target: { value: "Autorisation reçue par retour de mail" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Consulter la pièce" }));
-    fireEvent.click(screen.getByRole("button", { name: "Autoriser la diffusion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Autoriser l’usage" }));
 
     await waitFor(() => {
       expect(mocks.fetchEvidenceUrl).toHaveBeenCalledWith("asset-rights");
@@ -781,9 +788,11 @@ describe("AdminInformationAgentReviewPanel", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText(/Droits de diffusion : autorisés/)).toBeTruthy();
+    expect(await screen.findByText(/Droits d’usage : autorisés/)).toBeTruthy();
     const accept = () =>
-      screen.getByRole("button", { name: "Accepter et publier la pièce" }) as HTMLButtonElement;
+      screen.getByRole("button", {
+        name: "Accepter la pièce (jamais diffusée)",
+      }) as HTMLButtonElement;
     // Rights and analysis are fine, but the "Caviardage vérifié" step is still pending.
     expect(accept().disabled).toBe(true);
     fireEvent.click(screen.getByLabelText(/J’ai contrôlé la pièce/));
@@ -879,7 +888,11 @@ describe("AdminInformationAgentReviewPanel", () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText(/Accepter une pièce \(document ou photo\) la publie/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Accepter une pièce \(document ou photo\) en garde une copie privée.*jamais diffusée/,
+      ),
+    ).toBeTruthy();
     // Lot C (T4) : la valeur est inscrite au registre des pièces, qui la tient contre la collecte.
     expect(
       screen.getByText(

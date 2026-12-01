@@ -1385,10 +1385,18 @@ avec le jeton d’un administrateur.
    l’effacement : enregistrer l’opposition de l’adresse (bouton « Enregistrer l’opposition » d’une de ses réponses),
    traiter les lignes du bloc « Retraits à faire » qui le concernent (point 3), puis seulement exécuter l’effacement.
 
-**Libellé des pièces publiées.** Une pièce acceptée est publiée sous « Pièce transmise par l’avocat poursuivant le
-JJ/MM/AAAA » (« Pièce transmise le … » pour un autre destinataire ou un autre expéditeur, sans date quand la date de
-réception n’est pas connue), jamais sous le nom du fichier d’origine ; le type s’affiche à part, d’après
-`document_type`. Les pièces publiées avant la migration gardent leur ancien libellé : aucune réparation dans une
+**Pièces acceptées : jamais diffusées.** Depuis la politique 2026-11-29.1 (migrations 20261212100100 et
+20261212100700), une pièce ou une photo acceptée (bouton « Accepter la pièce (jamais diffusée) ») n’est jamais servie :
+sa copie refaite sans métadonnées reste dans le bucket privé `information-agent-approved`, seul un administrateur
+l’ouvre (lien signé de 10 minutes). Rien n’est écrit dans `auction_documents` ni dans `raw_payload.source_images`, et
+la trace de `raw_payload.information_agent_verified_facts` ne porte ni le nom du fichier d’origine ni son chemin de
+stockage. La fiche des abonnés mentionne la pièce sans fichier (`public.get_sale_lawyer_pieces`, par exemple « Cahier
+des conditions de vente transmis par l’avocat poursuivant le JJ/MM/AAAA »).
+
+**Libellé des pièces publiées avant cette politique.** Une pièce acceptée était publiée sous « Pièce transmise par
+l’avocat poursuivant le JJ/MM/AAAA » (« Pièce transmise le … » pour un autre destinataire ou un autre expéditeur, sans
+date quand la date de réception n’est pas connue), jamais sous le nom du fichier d’origine ; le type s’affichait à part,
+d’après `document_type`. Les pièces publiées avant la migration gardent leur ancien libellé : aucune réparation dans une
 migration (règle T17). Mesure, en lecture seule :
 
 ```sql

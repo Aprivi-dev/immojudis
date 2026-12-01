@@ -127,6 +127,41 @@ describe("page de confirmation des liens d'email", () => {
     );
   });
 
+  it("renvoie l'email à l'adresse présente dans le champ même si aucun onChange ne l'a signalée", async () => {
+    mocks.verifyOtp.mockResolvedValue({ data: {}, error: { code: "otp_expired" } });
+    open(`?token_hash=${HASH}&type=signup`);
+    render(<AuthLinkConfirmation />);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmer mon adresse" }));
+    // Autoremplissage Safari : le champ est rempli, sans événement.
+    const field = await screen.findByLabelText<HTMLInputElement>("Adresse email du compte");
+    field.value = "  claire@example.test ";
+    fireEvent.click(screen.getByRole("button", { name: "Renvoyer l’email" }));
+    await waitFor(() =>
+      expect(mocks.resend).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "signup", email: "claire@example.test" }),
+      ),
+    );
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "Email renvoyé à claire@example.test",
+    );
+  });
+
+  it("n'envoie rien quand le champ est vide et le dit sur le champ", async () => {
+    mocks.verifyOtp.mockResolvedValue({ data: {}, error: { code: "otp_expired" } });
+    open(`?token_hash=${HASH}&type=signup`);
+    render(<AuthLinkConfirmation />);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmer mon adresse" }));
+    const field = await screen.findByLabelText("Adresse email du compte");
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+    // `submit` direct : dans un navigateur, la validation native `required` bloque déjà ce cas.
+    fireEvent.submit(field.closest("form")!);
+    const alert = await screen.findByText("Saisissez l’adresse email du compte.");
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(field.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(mocks.resend).not.toHaveBeenCalled();
+  });
+
   it("dit l'échec du renvoi sans le cacher", async () => {
     mocks.verifyOtp.mockResolvedValue({ data: {}, error: { code: "otp_expired" } });
     mocks.resend.mockResolvedValue({ error: { message: "rate limit" } });

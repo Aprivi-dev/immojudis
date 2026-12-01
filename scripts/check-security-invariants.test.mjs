@@ -1658,7 +1658,11 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
 
   it("refuse le noyau de publication d'avant, qui écrivait la pièce dans auction_documents", () => {
-    const result = runInvariants({}, [name]);
+    // 20261212100700 redéfinit le noyau après 20261212100100 : les deux sont retirés pour retrouver celui d'avant.
+    const result = runInvariants({}, [
+      name,
+      "20261212100700_information_agent_attachment_trace_without_file_name.sql",
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
       "app_private.apply_information_agent_fact writes public.auction_documents: a piece transmitted to the information agent is never served",
