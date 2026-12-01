@@ -723,10 +723,12 @@ Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est 
   `occupancy_wording_needs_review` (liste fermée des motifs, Python et TypeScript).
 - **Propriété d’inclusion** (`scripts/information_agent_occupancy_inclusion.py`, test
   `test_information_agent_occupancy_inclusion.py`, phrases dans `tests/fixtures/information_agent_occupancy/`) : sur
-  toutes les phrases des relectures (260 pièges, 38 déclarations vraies, verdict de main enregistré), un piège net sur
-  la branche l’est aussi sur main, et chaque déclaration vraie nette sur main le reste. Au 01/12/2026 : 1 piège net
-  (« Le local est occupé par une association », net aussi sur main) contre 73 sur main ; 13 déclarations vraies nettes
-  sur main, toutes restées nettes.
+  toutes les phrases des relectures (272 pièges, 38 déclarations vraies, verdicts de main enregistrés), (a) un piège net
+  pour le validateur sur la branche l’est aussi sur main ; (b) les règles des pièces lisent au moins toutes les valeurs
+  que main lit ; (c) de bout en bout (règles de la page, sortie simulée de l’IA, `candidate_facts_for_insertion`), un
+  piège qui donne un candidat net sur la branche en donne un sur main ; chaque déclaration vraie nette sur main le
+  reste. Au 01/12/2026 : 3 pièges nets pour le validateur (75 sur main), 1 candidat net (65 sur main), aucune valeur
+  des règles perdue, 13 déclarations vraies nettes sur main toutes restées nettes.
 - **Validateur de l’IA, mots lus avant l’élargissement** (`information_agent_occupancy_reading.py`, appelé par
   `information_agent_semantic.py`) : chemin qui ne fait que retirer des faits nets, sur la phrase de la page qui
   contient la citation :
@@ -755,17 +757,19 @@ Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est 
     « libre(s) de … » hors liste blanche (personne, occupant, occupation, location, locataire, bail, baux, habitant ;
     `FREE_OF_OCCUPANCY_NOUNS`, même liste dans `fact-extraction.ts`, test de concordance), « libre disposition ».
 - **Bail daté** (`information_agent_review_signals.py` et `review-signals.ts`) : « loué suivant bail du 01/03/2020 »
-  dit l’occupation ; « D’après le bail de 2015, le bien est loué » reste une valeur rapportée.
+  dit l’occupation (le mot d’état entier est juste avant l’introducteur) ; « D’après le bail de 2015, le bien est
+  loué », « le garage est loué, et d’après le bail de 2015 le logement est occupé » restent des valeurs rapportées. Les
+  codes anglais seuls (« rented ») ne sont jamais des mots lus avant l’élargissement.
 - **Pages sources** (`occupancy_statements.py`) : leur lecture n’est pas élargie ; seuls des faux positifs sont
   retirés (« si les lieux sont », « occupé par » une chose ou un animal — pas un local commercial, qui a un
   exploitant ; une chose suivie d’un occupant, « une installation et le cabinet du saisi », reste une occupation —,
   « libre de tous privilèges ») ; une succession déclarée vacante ou la taxe sur les logements vacants n’effacent que
   leur proposition, le reste de la phrase est lu.
-- **Règles des pièces** (`information_agent_evidence_facts.py`) : mots d’un état féminin et pluriel compris (leur valeur
-  contraire bloque une publication) ; « libre(s) de … » en liste blanche ; un mot nié ou au futur juste avant lui, ou
-  « les locataires des appartements voisins », ne donne aucune valeur ; une phrase au passé (« anciens », « étaient », « ont quitté », « successifs », « donné
-  congé ») non plus, ni une forme accordée sans nom de bien avant elle (« les honoraires … sont libres ») ; « libre de toute occupation ou occupé »
-  (clause type) garde « occupé ».
+- **Règles des pièces** (`information_agent_evidence_facts.py`) : toutes les valeurs lues avant les relectures sont
+  gardées, même fausses seules (« libre de toute hypothèque », « n’est pas loué ») : elles servent de valeur contraire
+  et ne sont jamais publiées sans relecture (`rules_only_attachment`). Les formes accordées ajoutées (« libres »,
+  « occupés », « louée », « locataires ») ne comptent qu’après le nom d’un bien, hors passé, doute, négation ou futur
+  juste avant, « libres de … » hors liste blanche et locataires d’un bien voisin.
 
 ### Faits d’une pièce jointe (29/11/2026)
 
