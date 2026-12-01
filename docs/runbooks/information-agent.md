@@ -726,7 +726,16 @@ Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est 
     « plusieurs », « autres », « seul », « lot 12 »), une statistique (« commune », « % », « taux », « poste »), un
     contraire ou un passé (« mais », « toutefois », « en réalité », « était », « jusqu’à », « ancien ») ou deux états
     (« le parking est libre, l’appartement est loué ») ; seul un changement d’état explicite (« était loué mais il est
-    désormais libre ») garde l’état qui le suit ;
+    désormais libre ») garde l’état qui le suit, sans négation avant lui (« n’est aujourd’hui plus libre ») ni deux
+    états après lui ; aussi « je crois », « en théorie », « sous toutes réserves », « en apparence », « déclare »,
+    « soutient », « indique », « réputé », « partiellement », « rez-de-chaussée », « étage »… ;
+  - **contexte** : la phrase précédente et la suivante (lignes comprises) passent le même garde-fou, plus « non »,
+    « pas le cas », « contesté », « résilié », « quitté », « dires », « déclaration », « question », « réponse »,
+    « merci de », « indiquer si », un constat daté ou une année passée ; une ligne précédente qui finit par « : »
+    refuse ; un intitulé en capitales collé à la phrase n’est retiré que s’il est d’occupation (OCCUPATION, SITUATION
+    LOCATIVE, ÉTAT D’OCCUPATION, CONDITIONS D’OCCUPATION, SITUATION DES LIEUX), tout autre (« GARAGE », « AUX DIRES DU
+    DÉBITEUR : ») refuse ; pour une forme nouvelle, une voisine qui parle d’un autre état ou d’une autre partie (lot,
+    bâtiment, garage, étage, « douze logements ») refuse aussi ;
   - **mots lus avant l’élargissement** (« libre », « vacant », « inoccupé », « occupé », « loué », « location »,
     « locataire ») : l’analyseur commun (`occupancy_statements.read_occupancy_statement`) rend la même famille d’état ;
   - **formes nouvelles** (pluriels et féminins, « libres de toute personne », « vide(s) de tout occupant »,
@@ -741,11 +750,14 @@ Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est 
 - **Bail daté** (`information_agent_review_signals.py` et `review-signals.ts`) : « loué suivant bail du 01/03/2020 »
   dit l’occupation ; « D’après le bail de 2015, le bien est loué » reste une valeur rapportée.
 - **Pages sources** (`occupancy_statements.py`) : leur lecture n’est pas élargie ; seuls des faux positifs sont
-  retirés (succession déclarée vacante, taxe ou nombre de logements vacants, « si les lieux sont », « occupé par »
-  une chose ou un animal, « libre de tous privilèges »).
+  retirés (« si les lieux sont », « occupé par » une chose ou un animal — pas un local commercial, qui a un
+  exploitant ; une chose suivie d’un occupant, « une installation et le cabinet du saisi », reste une occupation —,
+  « libre de tous privilèges ») ; une succession déclarée vacante ou la taxe sur les logements vacants n’effacent que
+  leur proposition, le reste de la phrase est lu.
 - **Règles des pièces** (`information_agent_evidence_facts.py`) : mots d’un état féminin et pluriel compris (leur valeur
   contraire bloque une publication) ; « libre(s) de … » en liste blanche ; un mot nié ou au futur juste avant lui, ou
-  « les locataires des appartements voisins », ne donne aucune valeur ; « libre de toute occupation ou occupé »
+  « les locataires des appartements voisins », ne donne aucune valeur ; une phrase au passé (« anciens », « étaient », « ont quitté », « successifs », « donné
+  congé ») non plus, ni une forme accordée sans nom de bien avant elle (« les honoraires … sont libres ») ; « libre de toute occupation ou occupé »
   (clause type) garde « occupé ».
 
 ### Faits d’une pièce jointe (29/11/2026)
