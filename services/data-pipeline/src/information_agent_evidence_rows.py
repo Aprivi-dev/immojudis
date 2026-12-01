@@ -14,15 +14,11 @@ from urllib.parse import quote
 
 import httpx
 
-from src.config import REPLICATE_PROVIDER
 from src.information_agent_semantic import SemanticLotContext, semantic_lot_context
 from src.storage.postgrest_helpers import rest_headers
 
 # Essais pris par ``claim_information_agent_evidence_extractions`` (elle ne reprend que ``attempts < 3``).
 MAX_ATTEMPTS = 3
-# Prestataire d'IA d'un dossier dont le message sortant n'en enregistre aucun : les messages partis avant le
-# 22/11/2026 nommaient Replicate dans leur pied (``metadata.ai_provider_id`` n'existait pas encore).
-UNRECORDED_FOOTER_AI_PROVIDER = REPLICATE_PROVIDER
 
 
 def claim_jobs(client: httpx.Client, base_url: str, key: str, limit: int) -> list[dict[str, Any]]:
@@ -120,9 +116,10 @@ def fetch_case_status(client: httpx.Client, base_url: str, key: str, case_id: st
     return str(rows[0].get("status") or "")
 
 
-def fetch_footer_ai_provider(client: httpx.Client, base_url: str, key: str, case_id: str) -> str:
+def fetch_footer_ai_provider(client: httpx.Client, base_url: str, key: str, case_id: str) -> str | None:
     """Prestataire d'IA nommé dans le pied du dernier message sortant du dossier (``metadata.ai_provider_id``,
-    écrit à l'envoi par src/lib/information-agent/send.ts) ; :data:`UNRECORDED_FOOTER_AI_PROVIDER` sans valeur."""
+    écrit à l'envoi par src/lib/information-agent/send.ts) ; ``None`` quand le message n'en enregistre aucun.
+    Même lecture en base : ``app_private.information_agent_footer_ai_provider`` (migration 20261212100600)."""
     response = client.get(
         f"{base_url}/rest/v1/information_agent_messages",
         headers=rest_headers(key),
@@ -138,7 +135,17 @@ def fetch_footer_ai_provider(client: httpx.Client, base_url: str, key: str, case
     rows = response.json()
     metadata = rows[0].get("metadata") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
     provider = metadata.get("ai_provider_id") if isinstance(metadata, dict) else None
-    return str(provider).strip().lower() if isinstance(provider, str) and provider.strip() else UNRECORDED_FOOTER_AI_PROVIDER
+    return provider.strip().lower() if isinstance(provider, str) and provider.strip() else None
+
+
+def footer_allows_provider(footer_provider: str | None, provider: str) -> bool:
+    """La réponse d'un dossier n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé.
+
+    Pied sans prestataire enregistré (messages partis avant le 22/11/2026, quand ``metadata.ai_provider_id``
+    n'existait pas encore) : lu par le prestataire actuel (décision du propriétaire du 01/12/2026). Un prestataire
+    enregistré et différent reste refusé (``AI_PROVIDER_MISMATCH``). Même règle pour le worker des pièces et l'arbitre.
+    """
+    return footer_provider is None or footer_provider == provider
 
 
 def retry_schedule(attempts: int, now: datetime, not_before: datetime | None = None) -> dict[str, object]:

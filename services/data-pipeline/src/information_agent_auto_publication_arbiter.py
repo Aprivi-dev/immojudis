@@ -12,8 +12,9 @@ Le verdict est validé ici (pydantic, aucune clé de plus, aucun type approchant
 ``record_information_agent_auto_publication_arbitration`` (migration 20261211100000), puis relu par le moteur
 TypeScript (``src/lib/information-agent/auto-publication-policy.ts``, zod), qui y ajoute les conditions
 structurelles avant toute publication. Sortie invalide, délai, erreur du fournisseur, prestataire différent de celui
-nommé dans le pied du message, consigne adressée à un modèle : un verdict « indisponible » ou « non appelé » est
-inscrit, jamais « publier », et l'information reste en relecture humaine. Aucun repli inventé.
+nommé dans le pied du message (un pied sans prestataire enregistré est lu par le prestataire actuel, décision du
+01/12/2026), consigne adressée à un modèle : un verdict « indisponible » ou « non appelé » est inscrit, jamais
+« publier », et l'information reste en relecture humaine. Aucun repli inventé.
 
 Même client, même modèle et mêmes garde-fous que la lecture des réponses (``create_llm_client`` : Claude Haiku 5.5
 par défaut, plafond horaire des appels, échéance de 120 s, effort « xhigh »). La passe ne tourne qu'en mode « simulation »
@@ -60,7 +61,12 @@ from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED
 from src.information_agent_evidence_annexes import page_excluded_from_piece, source_page_in_pv_or_lease
 from src.information_agent_evidence_model import stored_page_text
 from src.information_agent_evidence_page_filter import source_page_in_control_sample
-from src.information_agent_evidence_rows import download_asset, fetch_asset, fetch_footer_ai_provider
+from src.information_agent_evidence_rows import (
+    download_asset,
+    fetch_asset,
+    fetch_footer_ai_provider,
+    footer_allows_provider,
+)
 from src.information_agent_semantic import (
     _bound_claude_for_agent,
     _model_text_lines,
@@ -667,8 +673,10 @@ def run_arbitration_pass(
         attachment = (
             attachment_source(client, base_url, key, fact, ocr_enabled=ocr_enabled) if from_attachment else None
         )
-        # La réponse n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé.
-        if fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"])) != llm_provider():
+        # La réponse n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé (pied sans
+        # prestataire enregistré : lu par le prestataire actuel, décision du 01/12/2026 ; footer_allows_provider).
+        footer_provider = fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"]))
+        if not footer_allows_provider(footer_provider, llm_provider()):
             verdict = ArbiterVerdict("unavailable", error_code="AI_PROVIDER_MISMATCH")
         elif from_attachment and attachment is None:
             # Page source ou citation introuvable : rien à juger, le fait reste en relecture humaine.
@@ -1030,7 +1038,9 @@ def _structural_blocks(
         "multi_lot_sale": _multi_lot(sale),
         "property_type_unknown": sale.get("property_type") not in AUTO_PUBLICATION_CLOSED_LISTS.property_types,
         "message_not_fully_read": not message_fully_read(client, base_url, key, str(fact["message_id"])),
-        "ai_provider_mismatch": fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"])) != llm_provider(),
+        "ai_provider_mismatch": not footer_allows_provider(
+            fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"])), llm_provider()
+        ),
     }
     return tuple(code for code in DRY_RUN_BLOCK_CODES if checks[code])
 

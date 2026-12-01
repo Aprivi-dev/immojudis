@@ -45,7 +45,8 @@ class DryRunRest:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.mode = "simulation"
-        self.footer_provider = "replicate"
+        # Prestataire enregistré dans le pied du message sortant ; None : aucun (messages partis avant le 22/11/2026).
+        self.footer_provider: str | None = "replicate"
         self.facts: dict[str, dict[str, Any]] = {}
         self.analyses: list[dict[str, Any]] = []
         self.assets: dict[str, dict[str, Any]] = {}
@@ -116,7 +117,8 @@ class DryRunRest:
             return httpx.Response(200, json=[self.assets[row_id]] if row_id in self.assets else [])
         if table == "information_agent_messages":
             if params.get("direction") == "eq.outbound":
-                return httpx.Response(200, json=[{"metadata": {"ai_provider_id": self.footer_provider}}])
+                footer = {} if self.footer_provider is None else {"ai_provider_id": self.footer_provider}
+                return httpx.Response(200, json=[{"metadata": footer}])
             return httpx.Response(200, json=[self.message] if row_id == self.message["id"] else [])
         if table == "information_agent_cases":
             return httpx.Response(200, json=[self.case] if row_id == self.case["id"] else [])
@@ -265,6 +267,22 @@ def test_every_structural_condition_of_a_clean_fact_is_clear() -> None:
     (report,) = dry_run(rest, model, [FACT_A])
     assert report.structural_blocks == ()
     assert (report.status, report.publish, report.reason_code) == ("completed", True, "clear_statement")
+
+
+def test_a_footer_without_a_recorded_provider_is_no_provider_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Décision du propriétaire du 01/12/2026 : sans prestataire enregistré, le prestataire actuel lit la réponse ; un
+    # prestataire enregistré et différent reste relevé.
+    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+    rest = DryRunRest()
+    rest.footer_provider = None
+    rest.add_fact(FACT_A)
+    rest.analyses = [{"id": "extraction-1", "status": "completed", "complete": True}]
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ()
+
+    rest.footer_provider = "replicate"
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("ai_provider_mismatch",)
 
 
 @pytest.mark.parametrize(
