@@ -330,6 +330,16 @@ describe("occupation : le présent, pas le passé", () => {
     expect(occupancy("Le logement est libre de charges.")).toEqual([]);
   });
 
+  // Relecture de la PR #601 : « libre de … » en liste blanche (FREE_OF_OCCUPANCY_NOUNS).
+  it("« libre de » ne dit l'occupation que suivi d'une personne, d'un occupant, d'une occupation ou d'un bail", () => {
+    expect(occupancy("Le bien est libre de toute sûreté.")).toEqual([]);
+    expect(occupancy("Le logement est libre de tout engagement.")).toEqual([]);
+    expect(occupancy("Le bien est libre de toutes sûretés et hypothèques.")).toEqual([]);
+    expect(occupancy("Le bien est libre de toute occupation.")).toEqual(["vacant"]);
+    expect(occupancy("Le logement est libre de toute personne.")).toEqual(["vacant"]);
+    expect(occupancy("Le bien est libre d'occupation.")).toEqual(["vacant"]);
+  });
+
   it("« devra être libre », « doit être libre » annoncent un état, ce n'en est pas un", () => {
     expect(occupancy("Le bien devra être libre de toute occupation.")).toEqual([]);
     expect(occupancy("Le logement doit être libre de toute occupation à la vente.")).toEqual([]);

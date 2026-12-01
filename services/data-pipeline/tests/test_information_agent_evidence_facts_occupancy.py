@@ -6,6 +6,9 @@ valeur de la même pièce : une fausse occupation des règles envoie la pièce e
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
 from src.information_agent_evidence_facts import extract_evidence_facts
@@ -33,7 +36,8 @@ def test_free_of_charges_is_not_a_vacancy(text: str) -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Les lieux sont libres de toute location.", []),
+        # Plus jamais « loué » ; « libres » est lu depuis la relecture de la PR #601 (pluriel des règles).
+        ("Les lieux sont libres de toute location.", ["vacant"]),
         ("Le bien est libre de toute location et de toute occupation.", ["vacant"]),
         ("Le logement est vide de tout locataire.", []),
         ("Le bien n'est pas loué.", []),
@@ -52,6 +56,38 @@ def test_a_standard_clause_keeps_its_contrary_rule_value() -> None:
         "vacant",
         "occupied",
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Relecture de la PR #601 : féminin et pluriel, pour que les règles redonnent leur valeur contraire.
+        ("Les lieux sont occupés par la partie saisie.", ["occupied"]),
+        ("La maison est louée à usage d'habitation.", ["rented"]),
+        ("Les maisons sont inoccupées à ce jour.", ["vacant"]),
+        ("Les biens sont vendus libres ou occupés.", ["vacant", "occupied"]),
+        # « libre de … » en liste blanche, futur et obligation.
+        ("Le bien est libre de toute sûreté.", []),
+        ("L'adjudicataire aura la libre disposition des biens.", []),
+        ("Le bien sera, au jour de la vente, libre.", []),
+        ("Les lieux deviendront libres au départ de l'occupant.", []),
+        ("Le logement pourra être occupé par l'acquéreur.", []),
+        ("Le bien devra être loué.", []),
+    ],
+)
+def test_the_rules_read_agreed_forms_and_skip_foreign_or_future_states(text: str, expected: list[str]) -> None:
+    assert _occupancy(text) == expected
+
+
+def test_the_free_of_occupancy_nouns_are_the_same_in_python_and_typescript() -> None:
+    from src.information_agent_occupancy_reading import FREE_OF_OCCUPANCY_NOUNS
+
+    source = (Path(__file__).resolve().parents[3] / "src/lib/information-agent-inbound/fact-extraction.ts").read_text(
+        "utf-8"
+    )
+    nouns = re.search(r"FREE_OF_OCCUPANCY_NOUNS = \[([^\]]*)\]", source)
+    assert nouns
+    assert tuple(re.findall(r'"([^"]*)"', nouns.group(1))) == FREE_OF_OCCUPANCY_NOUNS
 
 
 def test_a_vacancy_is_still_read() -> None:

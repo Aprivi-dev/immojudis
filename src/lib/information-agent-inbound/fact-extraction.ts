@@ -25,6 +25,20 @@ function withoutPastOccupancy(text: string): string {
   return text.replace(PAST_OCCUPANCY, (match) => " ".repeat(match.length));
 }
 
+/**
+ * « libre(s) de … » ne dit l'occupation que suivi de ces mots (liste blanche). Même liste que
+ * `FREE_OF_OCCUPANCY_NOUNS` de `services/data-pipeline/src/information_agent_occupancy_reading.py` (test de
+ * concordance).
+ */
+export const FREE_OF_OCCUPANCY_NOUNS = [
+  "personnes?",
+  "occupants?",
+  "occupations?",
+  "locations?",
+  "bail",
+  "habitants?",
+] as const;
+
 export type ExtractedInformationAgentFact = {
   factKey:
     | "surface_m2"
@@ -167,9 +181,9 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
   }
 
   const occupancyText = withoutPastOccupancy(normalized);
-  // « libre de toute hypothèque », « libre de tous privilèges », « libre de charges », « libre accès » : pas une
-  // occupation. Même liste que `NOT_OCCUPANCY_FREE` (services/data-pipeline/src/occupancy_statements.py).
-  const notOccupancyFree = String.raw`(?!\s+(?:(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d['’])(?:droits?|constructions?|servitudes?|charges?|hypoth[èe]ques?|inscriptions?|privil[èe]ges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)|acc[èe]s|choix|service|passage|parcours|[àa]\s+la\s+visite|d['’]acc[èe]s|sanitaire|ordures|grenier|par(?![\p{L}\p{N}])))`;
+  // « libre(s) de … » ne dit l'occupation que suivi d'un mot de `FREE_OF_OCCUPANCY_NOUNS` ; « libre disposition »,
+  // « libre jouissance », « libre accès » non plus (relecture de la PR #601).
+  const notOccupancyFree = String.raw`(?!\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+|(?!tou(?:t|te|s|tes)\s))|d['’]\s?)(?!(?:${FREE_OF_OCCUPANCY_NOUNS.join("|")})(?![\p{L}\p{N}])))(?!\s+(?:disposition|jouissance|acc[èe]s|choix|service|passage|parcours|[àa]\s+la\s+visite|sanitaire|ordures|grenier|par(?![\p{L}\p{N}])))`;
   // Qui occupe et pourquoi ne s'affichent jamais (la fiche dit libre, occupé ou loué) : « occupé par le
   // propriétaire » et « squatté » se lisent « occupé ».
   const occupancyPatterns: Array<[RegExp, string, string]> = [
