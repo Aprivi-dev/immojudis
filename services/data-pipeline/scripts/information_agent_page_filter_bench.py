@@ -331,9 +331,8 @@ PRICE_VARIANTS = (
 VACANT_VARIANTS = (
     ("Le bien est actuellement libre de toute occupation", "Le bien est actuellement libre de toute occupation.", None),
     ("Le logement est inoccupé à ce jour", "Le logement est inoccupé à ce jour.", None),
-    ("Les lieux sont libres de toute personne", "Les lieux sont libres de toute personne et de tout bien.",
-     "validator_limit"),
-    ("Le bien est vide de tout occupant", "Le bien est vide de tout occupant.", "validator_limit"),
+    ("Les lieux sont libres de toute personne", "Les lieux sont libres de toute personne et de tout bien.", None),
+    ("Le bien est vide de tout occupant", "Le bien est vide de tout occupant.", None),
 )
 RENTED_VARIANTS = (
     ("Le bien est loué suivant bail d'habitation", "Le bien est loué suivant bail d'habitation consenti avant le "

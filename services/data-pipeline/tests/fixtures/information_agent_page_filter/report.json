@@ -31,8 +31,10 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -343,8 +345,10 @@
          16
         ],
         "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -947,7 +951,7 @@
         "verite": null
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -957,9 +961,11 @@
         "pages_verite_retenues": [
          6
         ],
-        "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -1093,11 +1099,13 @@
       "passages": 1,
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
+       "occupancy_status",
        "rooms_count",
        "starting_price_eur",
        "surface_m2"
       ],
       "valeurs_publiables_trouvees": [
+       "occupancy_status",
        "rooms_count",
        "starting_price_eur",
        "surface_m2"
@@ -1120,7 +1128,7 @@
         "verite": null
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -1130,9 +1138,11 @@
         "pages_verite_retenues": [
          6
         ],
-        "publiable_vraie": false,
-        "trouvee_par_ia": false,
-        "valeurs_ia": [],
+        "publiable_vraie": true,
+        "trouvee_par_ia": true,
+        "valeurs_ia": [
+         "\"vacant\""
+        ],
         "verite": "vacant"
        },
        "property_type": {
@@ -1219,11 +1229,13 @@
       "passages": 2,
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
+       "occupancy_status",
        "rooms_count",
        "starting_price_eur",
        "surface_m2"
       ],
       "valeurs_publiables_trouvees": [
+       "occupancy_status",
        "rooms_count",
        "starting_price_eur",
        "surface_m2"
@@ -1247,7 +1259,7 @@
         "verite": null
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -1394,6 +1406,7 @@
       "passages": 1,
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
+       "occupancy_status",
        "rooms_count",
        "starting_price_eur",
        "surface_m2"
@@ -1423,7 +1436,7 @@
         "verite": null
        },
        "occupancy_status": {
-        "attendu": "validator_limit",
+        "attendu": "publiable",
         "fausses_publiables": [],
         "motifs_relecture_ia": [],
         "pages_verite": [
@@ -1525,6 +1538,7 @@
       "passages": 2,
       "rappel_filtre": 1.0,
       "valeurs_publiables_attendues": [
+       "occupancy_status",
        "rooms_count",
        "starting_price_eur",
        "surface_m2"
@@ -2913,9 +2927,7 @@
   }
  },
  "cas_mesures": {
-  "libres_de_toute_personne": [
-   "rejete"
-  ],
+  "libres_de_toute_personne": [],
   "lot_numero_en_copropriete": [],
   "lot_numero_sans_copropriete": [
    "lot_unverified"

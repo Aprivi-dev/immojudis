@@ -435,6 +435,44 @@ def test_an_old_lease_or_a_lease_for_a_vacancy_stays_reported(value: str, senten
     assert "reported_or_comparison" in _outcome("occupancy_status", value, sentence.rstrip("."), sentence)
 
 
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("vacant", "Les lieux sont libres de toute personne et de tout meuble."),
+        ("vacant", "Les lieux sont libres de toutes personnes."),
+        ("vacant", "Le bien est libre de toute occupation."),
+        ("vacant", "Les appartements sont libres d’occupation."),
+        ("vacant", "Le logement est vide de tout occupant."),
+        ("vacant", "Les lieux sont vides  de tous occupants."),
+        ("vacant", "La maison est vide de toute occupation."),
+        ("occupied", "La maison est actuellement habitée."),
+        ("occupied", "L'appartement est habité par la partie saisie."),
+        ("occupied", "Les lieux sont habités par la famille du débiteur."),
+        ("occupied", "LES MAISONS SONT HABITÉES PAR LEURS PROPRIÉTAIRES."),
+    ],
+)
+def test_clear_occupancy_formulas_are_clear_facts(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : ces formules partaient en relecture, le validateur ne les reconnaissait pas.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+
+
+@pytest.mark.parametrize(
+    ("value", "sentence"),
+    [
+        ("vacant", "Le bien sera vide de tout occupant au jour de la vente."),
+        ("vacant", "Les lieux seront libres de toute personne au jour de l'adjudication."),
+        ("vacant", "Le logement n'est pas vide de tout occupant."),
+        ("occupied", "La maison n'a jamais été habitée depuis sa construction."),
+        ("occupied", "Le logement n'est plus habité depuis deux ans."),
+        ("occupied", "Le logement est inhabité depuis deux ans."),
+        ("rented", "Les lieux sont libres de toute location."),
+        ("rented", "Le logement est vide de tout locataire."),
+    ],
+)
+def test_future_negated_or_contrary_occupancy_formulas_stay_rejected(value: str, sentence: str) -> None:
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == REJECTED
+
+
 def test_the_lease_source_terms_are_the_same_in_python_and_typescript() -> None:
     import re
     from pathlib import Path

@@ -937,6 +937,9 @@ def _value_is_grounded(
     }
     candidates = aliases.get(fact_key, {}).get(str(value), (str(value),))
     source = _normalized(evidence_excerpt)
+    formula = _OCCUPANCY_FORMULAS.get(str(value)) if fact_key == "occupancy_status" else None
+    if formula is not None and formula.search(source):
+        return True
     return any(_contains_grounded_phrase(source, candidate) for candidate in candidates)
 
 
@@ -951,8 +954,8 @@ _NOT_PRICE_CUE_RE = re.compile(
 )
 _AREA_UNIT_RE = re.compile(r"\s*(?:m\s?[²2]|m[èe]tres?\s+carr[ée]s?)(?![\w])", re.IGNORECASE)
 _NEGATION_BEFORE_RE = re.compile(
-    r"(?:\bnon\b|\bpas\b|\bn['’]est\s+plus\b|\bn['’]étant\b|\bsans\b|\baucun(?:e)?\b|\bplus\s+de\b|"
-    r"\blibre\s+de\s+toute?\b)[^.;:!?]{0,30}$",
+    r"(?:\bnon\b|\bpas\b|\bn['’]est\s+plus\b|\bn['’]étant\b|\bn['’]\w+\s+jamais\b|\bsans\b|\baucun(?:e)?\b|"
+    r"\bplus\s+de\b|\b(?:libres?|vides?)\s+de\s+tou(?:t|te|s|tes)\b)[^.;:!?]{0,30}$",
     re.IGNORECASE,
 )
 _PAST_OR_TRANSITION_RE = re.compile(
@@ -963,10 +966,20 @@ _PAST_OR_TRANSITION_RE = re.compile(
     re.IGNORECASE,
 )
 _FUTURE_VACANCY_RE = re.compile(
-    r"\b(?:sera|serait|seront)\s+(?:lib[ée]r[ée]|libre|vacant)|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|"
+    r"\b(?:sera|serait|seront)\s+(?:lib[ée]r[ée]|libre|vacant|vide)|libre\s+(?:[àa]\s+compter|[àa]\s+partir|d[èe]s\s+le|apr[èe]s)|"
     r"lib[ée]rable",
     re.IGNORECASE,
 )
+# Formules d'occupation au-delà des mots seuls (revue du 01/12/2026) : « libre(s) de toute(s) personne(s) », « vide de
+# tout occupant », « vide de toute occupation », « libre d'occupation » disent libre ; « habité(e)(s) » dit occupé (ni
+# « inhabité », ni le verbe « habite »). Lues sur le texte normalisé (``_normalized`` : minuscules, espaces réduites),
+# apostrophe droite ou typographique ; même garde que les mots seuls (négation avant, futur pour libre).
+_OCCUPANCY_FORMULAS: dict[str, re.Pattern[str]] = {
+    "vacant": re.compile(
+        r"(?<!\w)(?:libres?|vides?)\s+(?:de\s+tou(?:t|te|s|tes)\s+|d['’]\s?)(?:personnes?|occupations?|occupants?)(?!\w)"
+    ),
+    "occupied": re.compile(r"(?<!\w)habit(?:é|ée|és|ées|ee|es|ees)(?!\w)"),
+}
 _OCCUPANCY_CUES: dict[str, tuple[str, ...]] = {
     "vacant": ("vacant", "libre", "inoccupé", "inoccupe"),
     "occupied": ("occupé", "occupe", "occupés", "occupée", "occupées"),
@@ -1051,7 +1064,9 @@ def _occupancy_is_coherent(value: str, excerpt: str) -> bool:
     if value == "unknown":
         return True
     source = _normalized(excerpt)
-    cues = _OCCUPANCY_CUES.get(value, ())
+    cues = [re.compile(rf"(?<!\w){re.escape(_normalized(cue))}(?!\w)") for cue in _OCCUPANCY_CUES.get(value, ())]
+    if value in _OCCUPANCY_FORMULAS:
+        cues.append(_OCCUPANCY_FORMULAS[value])
     if value == "vacant":
         if _FUTURE_VACANCY_RE.search(source):
             return False
@@ -1060,7 +1075,7 @@ def _occupancy_is_coherent(value: str, excerpt: str) -> bool:
         # annonce un changement ou parle du passé), à relire plutôt qu'à proposer.
         return False
     for cue in cues:
-        for match in re.finditer(rf"(?<!\w){re.escape(_normalized(cue))}(?!\w)", source):
+        for match in cue.finditer(source):
             before = source[max(0, match.start() - 45) : match.start()]
             if _NEGATION_BEFORE_RE.search(before):
                 continue
