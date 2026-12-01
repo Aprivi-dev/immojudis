@@ -323,6 +323,24 @@ def test_licitor_reads_occupancy_inside_a_long_paragraph() -> None:
     assert "inhabitables et inhabités" in lots[1]["occupancy_text"][0]
 
 
+@pytest.mark.parametrize(
+    ("text", "status"),
+    [
+        # Relecture finale de la PR #601 : la vacance d'une succession n'efface que sa proposition ; une chose suivie
+        # d'un occupant reste une occupation ; des véhicules et des gravats n'en sont pas une ; un local commercial a un
+        # exploitant.
+        ("Bien dépendant d'une succession déclarée vacante, maison occupée par un neveu du défunt.", "occupied"),
+        ("Lot 2 : bureaux occupés par une installation de climatisation et le cabinet du saisi.", "occupied"),
+        ("Hangar occupé par des véhicules et des gravats.", None),
+        ("Le rez-de-chaussée est occupé par un local commercial.", "occupied"),
+        ("L'immeuble dépend d'une succession déclarée vacante.", None),
+        ("La commune applique la taxe sur les logements vacants.", None),
+    ],
+)
+def test_foreign_vacancies_and_things_are_cut_at_their_clause(text: str, status: str | None) -> None:
+    assert occupancy_status_from_text(text) == status
+
+
 def test_occupancy_read_in_the_documents_survives_a_page_without_one() -> None:
     # Cessions de l'État : la page relue remettait à vide le « libre » lu dans le cahier des charges.
     known = {
