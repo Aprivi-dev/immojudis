@@ -888,7 +888,11 @@ describe("AdminInformationAgentReviewPanel", () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText(/Accepter une pièce \(document ou photo\) la publie/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Accepter une pièce \(document ou photo\) en garde une copie privée.*jamais diffusée/,
+      ),
+    ).toBeTruthy();
     // Lot C (T4) : la valeur est inscrite au registre des pièces, qui la tient contre la collecte.
     expect(
       screen.getByText(
