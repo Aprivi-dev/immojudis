@@ -541,8 +541,11 @@ describe("AdminInformationAgentReviewPanel", () => {
     expect(screen.getByText("Pièce jointe : pv.pdf")).toBeTruthy();
     expect(screen.getByText(/Analyse : needs_password/)).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "Accepter et publier la pièce" }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole("button", {
+          name: "Accepter la pièce (jamais diffusée)",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
   });
 
@@ -592,6 +595,10 @@ describe("AdminInformationAgentReviewPanel", () => {
     expect(screen.getByText("Observation visuelle : <b>façade</b>")).toBeTruthy();
     expect(screen.getByText("Page source : 2")).toBeTruthy();
     expect(container.querySelector("b")).toBeNull();
+    // Une photo acceptée n'est pas plus diffusée qu'un document (20261212100700).
+    expect(
+      screen.getByRole("button", { name: "Accepter la pièce (jamais diffusée)" }),
+    ).toBeTruthy();
   });
 
   it.each(["unsupported", "failed"] as const)(
@@ -783,7 +790,9 @@ describe("AdminInformationAgentReviewPanel", () => {
 
     expect(await screen.findByText(/Droits de diffusion : autorisés/)).toBeTruthy();
     const accept = () =>
-      screen.getByRole("button", { name: "Accepter et publier la pièce" }) as HTMLButtonElement;
+      screen.getByRole("button", {
+        name: "Accepter la pièce (jamais diffusée)",
+      }) as HTMLButtonElement;
     // Rights and analysis are fine, but the "Caviardage vérifié" step is still pending.
     expect(accept().disabled).toBe(true);
     fireEvent.click(screen.getByLabelText(/J’ai contrôlé la pièce/));

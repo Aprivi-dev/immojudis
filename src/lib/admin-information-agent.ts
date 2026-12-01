@@ -614,7 +614,7 @@ const callInformationAgentRpc: InformationAgentRpc = (functionName, args) =>
 type RedactionCheck = { adminId: string; confirmed: boolean; verifiedBy: string };
 
 const REDACTION_CHECK_REQUIRED_MESSAGE =
-  "Caviardage vérifié : cochez la case et indiquez le nom de la personne qui a contrôlé la pièce avant de la publier.";
+  "Caviardage vérifié : cochez la case et indiquez le nom de la personne qui a contrôlé la pièce avant de l’accepter.";
 
 async function stageApprovedEvidencePublication(
   factId: string,

@@ -139,7 +139,7 @@ export function AdminInformationAgentReviewPanel() {
       toast.success(
         asset.rights_status === "authorized"
           ? "Droits autorisés. La pièce pourra être acceptée si son analyse est terminée."
-          : "Droits restreints. La pièce ne pourra pas être publiée.",
+          : "Droits restreints. La pièce ne pourra pas être acceptée.",
       );
     },
     onError: (error) => toast.error(queryErrorMessage(error, "Décision sur les droits impossible")),
@@ -224,10 +224,10 @@ export function AdminInformationAgentReviewPanel() {
         <h2 className="mt-2 font-semibold">Informations à contrôler</h2>
         <p className="mt-1 text-sm text-ink-soft">
           Hors publication automatique (réglage « Automatique »), rien n’est intégré à une annonce
-          sans validation. Accepter une pièce (document ou photo) la publie pour l’annonce, une fois
-          ses droits de diffusion autorisés. Accepter une autre information l’inscrit au registre
-          des pièces, à votre nom : surface, terrain, pièces et occupation s’affichent sur la fiche
-          et sont protégés contre la collecte, si le lot est identifié.
+          sans validation. Accepter une pièce (document ou photo) en garde une copie privée, une
+          fois ses droits autorisés : elle n’est jamais diffusée. Accepter une autre information
+          l’inscrit au registre des pièces, à votre nom : surface, terrain, pièces et occupation
+          s’affichent sur la fiche et sont protégés contre la collecte, si le lot est identifié.
         </p>
         {autoPublication?.mode === "unavailable" ? (
           <p role="alert" className="mt-1 text-sm text-warning">
@@ -783,8 +783,9 @@ export function AdminInformationAgentReviewPanel() {
                             />
                           </label>
                           <p className="mt-2 text-[11px] text-ink-soft">
-                            Le PDF sera aplati en images sans métadonnées avant publication ; le
-                            fichier est servi par lien signé de 10 minutes.
+                            La copie gardée est refaite sans métadonnées (PDF aplati en images,
+                            photo réencodée) dans un espace privé : elle n’est jamais diffusée, seul
+                            un administrateur l’ouvre, par lien signé de 10 minutes.
                           </p>
                         </fieldset>
                         {!canAccept ? (
@@ -868,11 +869,13 @@ export function AdminInformationAgentReviewPanel() {
                       }
                     >
                       <CheckCircle className="size-4" />{" "}
-                      {/* Une pièce acceptée est publiée (`stageApprovedEvidencePublication`). Une
+                      {/* Une pièce ou une photo acceptée est copiée dans le bucket privé
+                          (`stageApprovedEvidencePublication`) et jamais diffusée (politique
+                          2026-11-29.1) : la fiche des abonnés mentionne une pièce sans fichier. Une
                           autre information est acceptée puis décidée au registre des pièces, au
                           nom de l'administrateur : la projection l'écrit et la tient. */}
                       {requiresRights
-                        ? "Accepter et publier la pièce"
+                        ? "Accepter la pièce (jamais diffusée)"
                         : "Accepter et mettre à jour la fiche"}
                     </button>
                     <button
