@@ -331,15 +331,17 @@ PRICE_VARIANTS = (
 VACANT_VARIANTS = (
     ("Le bien est actuellement libre de toute occupation", "Le bien est actuellement libre de toute occupation.", None),
     ("Le logement est inoccupé à ce jour", "Le logement est inoccupé à ce jour.", None),
-    ("Les lieux sont libres de toute personne", "Les lieux sont libres de toute personne et de tout bien.", None),
-    ("Le bien est vide de tout occupant", "Le bien est vide de tout occupant.", None),
+    # Formulations nouvelles : lues, jamais publiées sans relecture (contrôle aveugle de la PR #601).
+    ("Les lieux sont libres de toute personne", "Les lieux sont libres de toute personne et de tout bien.",
+     "validator_limit"),
+    ("Le bien est vide de tout occupant", "Le bien est vide de tout occupant.", "validator_limit"),
 )
 RENTED_VARIANTS = (
     ("Le bien est loué suivant bail d'habitation", "Le bien est loué suivant bail d'habitation consenti avant le "
      "commandement, moyennant un loyer mensuel de 700 euros.", None),
     ("Le bien est loué à usage d'habitation", "Le bien est loué à usage d'habitation, moyennant un loyer mensuel de "
      "700 euros.", None),
-    # Contre-relecture de la PR #601 : « bail … en cours » ne dit « loué » qu'en fin de déclaration fermée.
+    # Formulation nouvelle : lue, jamais publiée sans relecture (contrôle aveugle de la PR #601).
     ("Le bien fait l'objet d'un bail d'habitation en cours", "Le bien fait l'objet d'un bail d'habitation en cours, "
      "moyennant un loyer mensuel de 700 euros.", "validator_limit"),
 )

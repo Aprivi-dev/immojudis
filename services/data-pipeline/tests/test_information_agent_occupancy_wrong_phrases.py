@@ -583,7 +583,8 @@ def test_a_final_review_phrase_is_never_a_clear_fact(value: str, page: str, cita
     assert _outcome(value, page, citation if citation is not None else page.strip().rstrip(".")) != NET
 
 
-# Déclarations vraies : elles restent des faits nets (aucune de celles nettes sur main ne l'est plus).
+# Déclarations vraies : un fait net pour les mots lus sur main, la relecture avec le motif dédié pour une formulation
+# nouvelle (contrôle aveugle de la PR #601) ; jamais refusées.
 TRUE_DECLARATIONS = [
     ("vacant", "Les lieux sont libres de toute personne.", "Les lieux sont libres de toute personne"),
     ("vacant", "Le bien est libre de toute occupation.", None),
@@ -604,5 +605,6 @@ TRUE_DECLARATIONS = [
 
 
 @pytest.mark.parametrize(("value", "page", "citation"), TRUE_DECLARATIONS)
-def test_a_true_simple_declaration_stays_a_clear_fact(value: str, page: str, citation: str | None) -> None:
-    assert _outcome(value, page, citation if citation is not None else page.strip().rstrip(".")) == NET
+def test_a_true_simple_declaration_is_kept(value: str, page: str, citation: str | None) -> None:
+    outcome = _outcome(value, page, citation if citation is not None else page.strip().rstrip("."))
+    assert outcome in (NET, ("occupancy_wording_needs_review",))

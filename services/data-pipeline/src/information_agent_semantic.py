@@ -28,9 +28,9 @@ from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
 from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
 from src.information_agent_occupancy_reading import (
-    occupancy_fits_page,
     occupancy_is_coherent,
     occupancy_is_grounded,
+    occupancy_review_reasons,
 )
 from src.information_agent_review_signals import (
     REVIEW_REASON_LABELS,
@@ -791,8 +791,11 @@ def _validate_fact(
     # champ (mise à prix et non consignation, bien non loué, surface du logement et non du terrain…).
     if not _value_is_coherent(fact_key, value, evidence_excerpt):
         return None
-    # Occupation : la phrase de la page qui porte la citation, lue par l'analyseur commun, dit la même chose.
-    if fact_key == "occupancy_status" and not occupancy_fits_page(str(value), source_text, span, evidence_excerpt):
+    # Occupation : une formulation nouvelle part toujours en relecture ; les mots d'avant passent la phrase de la page.
+    occupancy_reasons = (
+        occupancy_review_reasons(str(value), source_text, span, evidence_excerpt) if fact_key == "occupancy_status" else ()
+    )
+    if occupancy_reasons is None:
         return None
     # Position de la valeur dans la page : pour une surface ou des pièces, le nombre qui en parle vraiment
     # (pas une annexe, pas le terrain, pas des pièces jointes).
@@ -804,7 +807,7 @@ def _validate_fact(
     review = review_statement(source_text, anchor, fact_key, lot_context, value)
     if review.rejected:
         return None
-    review_reasons = review.reasons
+    review_reasons = tuple(dict.fromkeys([*review.reasons, *occupancy_reasons]))
     # The provider cannot choose a presentation that disagrees with the value
     # persisted as a pending candidate. Recompute it after validation.
     display = _display_value(fact_key, value)

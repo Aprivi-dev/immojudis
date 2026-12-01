@@ -15,6 +15,7 @@ from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED
 from src.information_agent_occupancy_reading import (
     FUTURE_JUST_BEFORE_RE,
     NEGATION_JUST_BEFORE_RE,
+    doubtful,
     not_about_occupancy,
 )
 from src.normalize import clean_text
@@ -264,7 +265,9 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
                 continue
             sentence_start = _sentence_bounds(text, match.start(), match.end())[0]
             first_word = match.group().split()[0].casefold()
-            if first_word not in _BASE_WORDS and not _PROPERTY_SUBJECT_RE.search(text, sentence_start, match.start()):
+            if first_word not in _BASE_WORDS and (
+                not _PROPERTY_SUBJECT_RE.search(text, sentence_start, match.start()) or doubtful(sentence)
+            ):
                 continue
             # « libre de toute sûreté », « libre disposition » : pas une occupation ; « libre de toute location »,
             # « n'est pas loué » : un état nié juste avant le mot ; « sera libre », « devra être occupé » : un état

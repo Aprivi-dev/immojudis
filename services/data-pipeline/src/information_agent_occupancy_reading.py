@@ -1,23 +1,23 @@
 """Occupation proposée par la lecture par l'IA d'une pièce ou d'une réponse : la citation dit-elle cette occupation ?
 
 Sorti de ``information_agent_semantic`` (limite de taille des sources). La sécurité prime sur le rappel : une relecture
-humaine de trop est acceptable, une publication fausse non (contre-relecture de la PR #601, 01/12/2026). Contrôles :
+humaine de trop est acceptable, une publication fausse non (relectures de la PR #601, 01/12/2026). Contrôles :
 
 - ancrage (``occupancy_is_grounded``) : un mot ou une formule de l'occupation est dans la citation ;
 - cohérence (``occupancy_is_coherent``) : la citation dit bien cet état, actuel, sans négation, futur, exception ni
   alternative (« libres ou occupés ») autour du mot ;
-- phrase de la page (``occupancy_fits_page``) :
-  * garde-fou pour toute occupation : la phrase de la page qui contient la citation ne porte ni doute, ni contraire,
-    ni question, ni obligation, ni quantité partielle, ni passé, ni statistique, ni deux états (``_GUARD_RE``) ;
-  * mots déjà lus avant l'élargissement (``_MAIN_WORDS`` : « libre », « vacant », « inoccupé », « occupé »,
-    « loué », « location », « locataire »…) : l'analyseur commun ``read_occupancy_statement`` rend la même famille ;
+- relecture (``occupancy_review_reasons``) :
   * formes nouvelles (pluriels, féminins, « libres de toute personne », « vide de tout occupant », « habité(e)(s) »,
-    « bail … en cours ») : seulement dans une déclaration simple et fermée (``_closed_declaration``), sinon refus,
-    comme avant l'élargissement.
+    « bail … en cours ») : jamais un fait net, toujours le motif ``occupancy_wording_needs_review`` (la valeur
+    proposée reste pré-remplie pour la personne qui relit) ;
+  * mots lus avant l'élargissement (``_MAIN_WORDS`` : « libre », « vacant », « inoccupé », « occupé », « loué »,
+    « location », « locataire »…) : le chemin d'avant, qui ne fait que retirer des faits nets — l'état dit par ces
+    seuls mots, le garde-fou sur la phrase de la page et ses voisines, l'analyseur commun
+    ``read_occupancy_statement`` qui rend la même famille.
 
-Les règles des pièces (``information_agent_evidence_facts``) reprennent la négation et le futur juste avant le mot et
-« libre de … » (``not_about_occupancy``). Textes lus pliés (``occupancy_statements.fold`` : minuscules, sans accents,
-apostrophe droite).
+Les règles des pièces (``information_agent_evidence_facts``) reprennent la négation et le futur juste avant le mot,
+« libre de … » (``not_about_occupancy``) et le doute (``doubtful``). Textes lus pliés (``occupancy_statements.fold`` :
+minuscules, sans accents, apostrophe droite).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from src.information_agent_review_signals import split_sentences
+from src.information_agent_review_signals import OCCUPANCY_WORDING_REVIEW, split_sentences
 from src.occupancy_statements import (
     MIXED,
     NOT_AN_OCCUPANT,
@@ -112,29 +112,28 @@ _GUARD_RE = re.compile(
     r"|\bindiqu\w*|\becri\w*|\bprecis\w*|\bcense\w*|\brepute\w*|\bpresente\w*\s+comme|majoritairement"
     r"|partiellement|pour\s+partie|la\s+semaine|week-end|\babrit\w*|sert\s+de|\bfera\b|\bferont\b"
     r"|rez-de-chaussee|\betages?\b"
+    # Contrôle aveugle de la PR #601 : présence intermittente, usage saisonnier, échéance, ouï-dire.
+    r"|\bdorm\w*|\brevien\w*|\bsert\b|\babri\b|touristes?|saisonni\w*|reste\s+de\s+l'annee"
+    r"|au\s+jour\s+de\s+(?:la\s+(?:signature|vente)|l'(?:adjudication|acte))|hospitalis\w*|ayant\s+ete"
+    r"|c'est\s+ce\s+que|\bdisai\w*"
 )
 # Phrase ou ligne voisine (avant, après) : en plus du garde-fou, réponse, contestation, ouï-dire, constat daté.
 _NEIGHBOUR_GUARD_RE = re.compile(
     r"\bnon\b|pas\s+le\s+cas|contest|resili|quitt|soutien|\bdires?\b|declar|question|reponse|merci\s+de"
-    r"|indiquer\s+si|constat[^.]{0,40}\b\d{4}\b"
+    r"|indiquer\s+si|constat[^.]{0,40}\b\d{4}\b|hypothese|\b\w{3,}(?:rait|raient)\b"
 )
 _YEAR_RE = re.compile(r"\b(?:1[89]|20)\d\d\b")
-# Formes nouvelles : une phrase voisine qui parle d'un autre état ou d'une autre partie du bien rend la citation
-# ambiguë (« L'immeuble compte douze logements. Les logements sont loués. »).
-_OTHER_STATE_RE = re.compile(
-    r"\b(?:libres?|occupee?s?|louee?s?|vacant(?:e|s|es)?|inoccupee?s?|habitee?s?|bail|baux|locataires?|occupants?"
-    r"|reside\w*|vit|vivent|dort|dorment)\b"
-)
-_OTHER_PART_RE = re.compile(
-    r"\blots?\b|\bbatiments?\b|\bgarages?\b|\bdependances?\b|\betages?\b|\bstudios?\b"
-    r"|\b(?:\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze)\s+logements?\b"
-)
 # Contraire ou passé dans la phrase de la page ; levé seulement par un changement d'état explicite (« était loué mais
 # il est désormais libre » : l'état qui suit le changement compte).
 _GUARD_PAST_OR_CONTRARY_RE = re.compile(
     r"\bmais\b|toutefois|cependant|neanmoins|pourtant|ce\s+n'est\s+pas\s+le\s+cas|en\s+realite|inexact\w*|contest\w*"
     r"|\betai(?:t|ent)\b|jusqu'|a\s+cesse|cessation|\bancien\w*|precedemment|anciennement|\bavai(?:t|ent)\b"
     r"|\bont\s+ete\b|\ba\s+ete\b|\bfut\b|lors\s+du\s+(?:premier|second|dernier)"
+)
+# Tournure prudente (règles des pièces, formes accordées) : « vraisemblablement libres », « a priori occupés ».
+_HEDGE_RE = re.compile(
+    r"\b(?:semble\w*|parai\w*|serai(?:t|ent)|apparemment|a\s+priori|vraisemblablement|probablement|presum\w*"
+    r"|suppos\w*|sans\s+doute|peut-etre)\b"
 )
 _CHANGE_RE = re.compile(r"\b(?:desormais|dorenavant|maintenant|a\s+present|aujourd'hui)\b")
 # « libre(s) de … » ne dit l'occupation que suivi de ces mots (liste blanche) ; même liste que
@@ -151,6 +150,9 @@ FREE_OF_OCCUPANCY_NOUNS = (
 )
 _FREE_OF_RE = re.compile(r"\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+|son\s+|sa\s+|ses\s+)?|d'\s?)([a-z]+)")
 _FREE_OF_OCCUPANCY_RE = re.compile("(?:" + "|".join(FREE_OF_OCCUPANCY_NOUNS) + ")")
+_AND_FREE_OF_OCCUPANCY_RE = re.compile(
+    r"(?:\s+\w+){0,3}\s+et\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d'\s?)(?:" + "|".join(FREE_OF_OCCUPANCY_NOUNS) + r")\b"
+)
 _FREE_ADJECTIVE_RE = re.compile(r"\s+(?:disposition|jouissance)\b")
 _NOT_OCCUPANCY_FREE_RE = re.compile(NOT_OCCUPANCY_FREE)
 _FREE_OF = r"(?:de\s+tou(?:t|te|s|tes)\s+|d'\s?)(?:personnes?|occupations?|occupants?)"
@@ -180,7 +182,7 @@ _GROUNDING_ALIASES: dict[str, tuple[str, ...]] = {
     "unknown": ("unknown", r"inconnue?", r"non precise"),
 }
 # Mots que le validateur lisait avant l'élargissement des formules (citation pliée, mot entier) : hors de ces mots, une
-# occupation n'est gardée que dans une déclaration simple et fermée.
+# occupation n'est jamais un fait net.
 _MAIN_WORDS: dict[str, tuple[str, ...]] = {
     "vacant": ("vacant", "libre", "inoccupe"),
     "occupied": ("occupied", "occupe"),
@@ -188,37 +190,12 @@ _MAIN_WORDS: dict[str, tuple[str, ...]] = {
     "owner_occupied": ("owner_occupied", "proprietaire"),
     "squatted": ("squatted", "squat", "sans droit ni titre"),
 }
-# Déclaration simple et fermée : « Les lieux sont libres de toute personne. », « La maison est habitée. », « Les
-# appartements sont loués. », « Le bien fait l'objet d'un bail d'habitation en cours. » ; ni subordonnée, ni « mais »,
-# ni « si », ni obligation, ni quantité.
-_SUBJECT = (
-    r"(?:actuellement,?\s+)?(?:le|la|les|l'|ce|cet|cette|ces)\s*(?:biens?|lieux|logements?|maisons?|appartements?|local"
-    r"|locaux|immeubles?|pavillons?|studios?|villas?)(?:\s+(?:saisie?s?|vendue?s?|immobiliers?))?"
-)
-_CLOSED_STATES: dict[str, str] = {
-    "vacant": (
-        rf"(?:libres?(?:\s+{_FREE_OF})?|vides?\s+{_FREE_OF})(?:\s+et\s+de\s+tou(?:t|te|s|tes)\s+(?:biens?|meubles?"
-        rf"|mobiliers?))?|vacant{_AGREED}|inoccupe{_AGREED}"
-    ),
-    "occupied": rf"occupe{_AGREED}|habitee?s?",
-    "rented": rf"loue{_AGREED}",
-}
-_CLOSED_RE: dict[str, re.Pattern[str]] = {
-    value: re.compile(
-        rf"^{_SUBJECT}\s+(?:est|sont)(?:\s+(?:actuellement|a\s+ce\s+jour|aujourd'hui))?\s+(?:{state})"
-        r"(?:\s+(?:a\s+ce\s+jour|actuellement|au\s+jour\s+du\s+constat))?\s*\.?$"
-    )
-    for value, state in _CLOSED_STATES.items()
-}
 # Intitulé en capitales collé à la phrase par l'extraction du texte (« OCCUPATION Les lieux sont libres… ») : seuls ces
 # intitulés sont retirés ; tout autre (« GARAGE », « AUX DIRES DU DÉBITEUR : », « PV DE CONSTAT 2018 ») envoie en
 # relecture. Comparés sans espaces ni accents, « 0 » lu « o » (OCR).
 _HEADING_RE = re.compile(r"^[A-Z0-9ÀÂÇÉÈÊËÎÏÔÙÛÜ'’ –:-]{3,}?\s*:?\s+(?=[A-ZÀÂÇÉÈÊÎÔÙÛ][a-zàâçéèêëîïôùûü])")
 _OCCUPANCY_HEADINGS = frozenset(
     {"occupation", "situationlocative", "etatd'occupation", "conditionsd'occupation", "situationdeslieux"}
-)
-_CLOSED_LEASE_RE = re.compile(
-    rf"^{_SUBJECT}\s+fait\s+l'objet\s+d'un\s+bail(?:\s+(?:d'habitation|commercial|professionnel))?\s+en\s+cours\s*\.?$"
 )
 
 
@@ -232,7 +209,10 @@ def not_about_occupancy(text: str, end: int) -> bool:
     « libre jouissance », « libre accès » (``NOT_OCCUPANCY_FREE``)."""
     rest = " " + fold(text[end : end + 80])
     if (free_of := _FREE_OF_RE.match(rest)) is not None:
-        return _FREE_OF_OCCUPANCY_RE.fullmatch(free_of.group(1)) is None
+        # « libre de tous privilèges et de toute occupation » : la charge est suivie de l'occupation.
+        return _FREE_OF_OCCUPANCY_RE.fullmatch(free_of.group(1)) is None and not _AND_FREE_OF_OCCUPANCY_RE.match(
+            rest, free_of.end()
+        )
     return _FREE_ADJECTIVE_RE.match(rest) is not None or _NOT_OCCUPANCY_FREE_RE.match(rest) is None
 
 
@@ -244,12 +224,15 @@ def occupancy_is_grounded(value: str, excerpt: str) -> bool:
     return any(_word(alias).search(source) for alias in _GROUNDING_ALIASES.get(value, (re.escape(value),)))
 
 
-def _states(value: str, source: str) -> list[re.Match[str]]:
+def _states(value: str, source: str, *, main_words: bool = False) -> list[re.Match[str]]:
     """Mentions de l'état ``value`` dans ``source`` (plié) qui le disent : ni niées, ni au futur, ni en alternative,
-    ni « libre de toute sûreté »."""
-    cues = [_word(cue) for cue in _CUES.get(value, ())]
-    if value in _FORMULAS:
-        cues.append(_FORMULAS[value])
+    ni « libre de toute sûreté ». ``main_words`` : seulement les mots lus avant l'élargissement."""
+    if main_words:
+        cues = [_word(re.escape(word)) for word in _MAIN_WORDS.get(value, ())]
+    else:
+        cues = [_word(cue) for cue in _CUES.get(value, ())]
+        if value in _FORMULAS:
+            cues.append(_FORMULAS[value])
     kept = []
     for cue in cues:
         for match in cue.finditer(source):
@@ -312,14 +295,6 @@ def _main_word(value: str, excerpt: str) -> bool:
     return any(_word(re.escape(word)).search(source) for word in _MAIN_WORDS.get(value, ()))
 
 
-def _closed_declaration(value: str, sentence: str) -> bool:
-    text = fold(sentence).strip()
-    if value == "rented" and _CLOSED_LEASE_RE.match(text):
-        return True
-    closed = _CLOSED_RE.get(value)
-    return closed is not None and closed.match(text) is not None
-
-
 def _two_states(source: str) -> bool:
     """La phrase dit libre et occupé (ou loué) à la fois : « le parking est libre, l'appartement est loué »."""
     return bool(_states(VACANT, source)) and bool(_states("occupied", source) or _states("rented", source))
@@ -346,32 +321,40 @@ def _after_change(value: str, folded: str, excerpt: str) -> bool:
         return False
     if is_template_clause(folded) or _EXCEPTION_RE.search(folded) or NOT_AN_OCCUPANT.search(folded):
         return False
-    return any(match.start() >= marker for match in _states(value, folded))
+    return any(match.start() >= marker for match in _states(value, folded, main_words=True))
 
 
-def occupancy_fits_page(value: str, text: str, span: tuple[int, int], excerpt: str) -> bool:
-    """La phrase de la page qui porte la citation, et ses voisines, passent le garde-fou, puis : déclaration simple et
-    fermée pour une forme nouvelle ; pour un mot lu avant l'élargissement, même famille d'état pour l'analyseur commun. La
-    cohérence tient sur toute la phrase (négation, futur ou exception hors de la citation)."""
+def doubtful(sentence: str) -> bool:
+    """La phrase porte un doute, une réserve ou une tournure prudente (garde-fou du validateur, plus « semble »,
+    « vraisemblablement », « a priori »…) ; aussi lu par les règles des pièces pour les formes accordées."""
+    folded = fold(sentence)
+    return bool(_GUARD_RE.search(folded) or _HEDGE_RE.search(folded))
+
+
+def occupancy_review_reasons(value: str, text: str, span: tuple[int, int], excerpt: str) -> tuple[str, ...] | None:
+    """Motifs de relecture d'une occupation déjà ancrée et cohérente dans la citation, ou ``None`` pour la refuser.
+
+    Forme nouvelle : toujours ``occupancy_wording_needs_review``. Mots lus avant l'élargissement : ``()`` (fait net
+    possible) seulement si ces mots disent l'état dans la citation, si la phrase de la page et ses voisines passent le
+    garde-fou et si l'analyseur commun rend la même famille ; ce chemin ne fait que retirer des faits nets."""
     if value == "unknown":
-        return True
+        return ()
+    if not _main_word(value, excerpt):
+        return (OCCUPANCY_WORDING_REVIEW,)
+    if not _states(value, fold(excerpt), main_words=True):
+        return None
     raw, previous, following = _context(text, span)
     sentence = _without_heading(raw)
     if sentence is None or fold(previous).rstrip().endswith(":"):
-        return False
+        return None
     folded = fold(sentence)
     if _GUARD_RE.search(folded) or any(_neighbour_warns(neighbour) for neighbour in (previous, following) if neighbour):
-        return False
+        return None
     if _CHANGE_RE.search(folded):
-        return _after_change(value, folded, excerpt)
+        return () if _after_change(value, folded, excerpt) else None
     if _GUARD_PAST_OR_CONTRARY_RE.search(folded) or _two_states(folded):
-        return False
-    if not _main_word(value, excerpt):
-        # Forme nouvelle : déclaration fermée, et aucune voisine ne parle d'un autre état ou d'une autre partie.
-        if any(_OTHER_STATE_RE.search(fold(n)) or _OTHER_PART_RE.search(fold(n)) for n in (previous, following)):
-            return False
-        return _closed_declaration(value, sentence) and occupancy_is_coherent(value, sentence)
+        return None
     reading = read_occupancy_statement(sentence)
     if reading is None or reading.status == MIXED or not same_occupancy_family(value, reading.status):
-        return False
-    return occupancy_is_coherent(value, sentence)
+        return None
+    return () if occupancy_is_coherent(value, sentence) else None

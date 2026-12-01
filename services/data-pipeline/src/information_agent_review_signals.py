@@ -37,7 +37,11 @@ REVIEW_REASON_LABELS: dict[str, str] = {
     "lot_unidentified": "vente à plusieurs lots : la phrase ne nomme aucun lot",
     "lot_unverified": "la phrase nomme un lot que l’on ne peut pas rapprocher de la vente",
     "rules_only_attachment": "pièce lue par les règles seules, sans confirmation par l’IA",
+    "occupancy_wording_needs_review": "occupation lue sur une formulation à relire (accord, « habité », « bail en cours »)",
 }
+# Occupation lue par l'IA sur une formulation que le validateur ne lisait pas avant le 01/12/2026 (pluriel, féminin,
+# « libres de toute personne », « habité », « bail … en cours ») : jamais un fait net (``information_agent_occupancy_reading``).
+OCCUPANCY_WORDING_REVIEW = "occupancy_wording_needs_review"
 
 NUMERIC_FACT_KEYS = frozenset({"surface_m2", "land_surface_m2", "rooms_count", "starting_price_eur"})
 # Une phrase plus courte ne prouve rien seule : elle n'est pas jetée, elle part en relecture (`short_citation`). La

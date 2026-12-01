@@ -106,6 +106,10 @@ def test_neighbours_tenants_and_the_completed_free_of_list(text: str, expected: 
         "Les locataires successifs ont tous donné congé.",
         "Les lieux étaient occupés lors du constat de 2017.",
         "Les lieux étaient vacants en 2019, ils sont aujourd'hui loués.",
+        # Contrôle aveugle de la PR #601 : doute sur une forme accordée.
+        "Les lieux sont vraisemblablement libres.",
+        "Les lieux sont a priori libres de toute occupation.",
+        "Les appartements semblent inoccupés.",
     ],
 )
 def test_a_past_state_or_an_agreed_form_without_a_property_gives_no_value(text: str) -> None:

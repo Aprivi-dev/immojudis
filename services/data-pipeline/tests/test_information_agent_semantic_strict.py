@@ -434,7 +434,6 @@ def test_a_lease_for_a_vacancy_stays_reported() -> None:
     [
         ("vacant", "Les lieux sont libres de toute personne et de tout meuble."),
         ("vacant", "Les lieux sont libres de toutes personnes."),
-        ("vacant", "Le bien est libre de toute occupation."),
         ("vacant", "Les appartements sont libres d’occupation."),
         ("vacant", "Le logement est vide de tout occupant."),
         ("vacant", "Les lieux sont vides  de tous occupants."),
@@ -442,9 +441,15 @@ def test_a_lease_for_a_vacancy_stays_reported() -> None:
         ("occupied", "La maison est actuellement habitée."),
     ],
 )
-def test_clear_occupancy_formulas_are_clear_facts(value: str, sentence: str) -> None:
-    # Revue du 01/12/2026 : ces formules partaient en relecture, le validateur ne les reconnaissait pas.
-    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+def test_clear_occupancy_formulas_are_kept_for_review(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : ces formules étaient refusées ; contrôle aveugle de la PR #601 : gardées avec la valeur
+    # proposée, toujours en relecture avec le motif dédié, jamais un fait net.
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == ("occupancy_wording_needs_review",)
+
+
+def test_the_old_formula_stays_a_clear_fact() -> None:
+    sentence = "Le bien est libre de toute occupation."
+    assert _outcome("occupancy_status", "vacant", sentence.rstrip("."), sentence) == NET
 
 
 @pytest.mark.parametrize(
@@ -498,17 +503,17 @@ def test_free_of_charges_or_a_vacancy_to_come_is_not_a_vacancy(sentence: str) ->
         ("rented", "Le bien fait l'objet d'un bail commercial en cours."),
     ],
 )
-def test_agreed_forms_of_an_occupancy_word_are_clear_facts(value: str, sentence: str) -> None:
-    # Revue du 01/12/2026 : le féminin et le pluriel ancrent la valeur comme la forme de base, dans une déclaration simple
-    # et fermée (contre-relecture de la PR #601).
-    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == NET
+def test_agreed_forms_of_an_occupancy_word_are_kept_for_review(value: str, sentence: str) -> None:
+    # Revue du 01/12/2026 : le féminin et le pluriel ancrent la valeur ; contrôle aveugle de la PR #601 : jamais un fait
+    # net, toujours la relecture avec le motif dédié (la valeur reste pré-remplie).
+    assert _outcome("occupancy_status", value, sentence.rstrip("."), sentence) == ("occupancy_wording_needs_review",)
 
 
-def test_a_short_closed_declaration_is_kept_for_its_short_citation_only() -> None:
-    # « La maison est habitée. » : déclaration fermée, gardée ; moins de 25 caractères, elle part en relecture pour
-    # cette seule raison (règle commune de longueur, ``MIN_STATEMENT_CHARS``).
+def test_a_short_new_form_keeps_both_review_reasons() -> None:
+    # « La maison est habitée. » : moins de 25 caractères (``MIN_STATEMENT_CHARS``) et formulation nouvelle.
     assert _outcome("occupancy_status", "occupied", "La maison est habitée", "La maison est habitée.") == (
         "short_citation",
+        "occupancy_wording_needs_review",
     )
 
 
@@ -568,7 +573,7 @@ def test_a_current_occupancy_next_to_a_future_verb_stays_a_clear_fact() -> None:
 def test_a_lease_in_progress_says_rented() -> None:
     # Revue du 01/12/2026 : « bail » ancre « loué » comme il le rend cohérent (il était refusé faute d'ancrage).
     sentence = "Le bien fait l'objet d'un bail d'habitation en cours."
-    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) == NET
+    assert _outcome("occupancy_status", "rented", sentence.rstrip("."), sentence) == ("occupancy_wording_needs_review",)
 
 
 @pytest.mark.parametrize(
