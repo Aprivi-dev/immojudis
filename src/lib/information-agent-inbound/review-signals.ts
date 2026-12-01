@@ -163,6 +163,7 @@ const LEASE_SOURCE_RE = u(
     "iu",
   ),
 );
+const STATE_BEFORE_RE = u(/\b(?:lou[ée]|occup[ée])/iu);
 const OLD = String.raw`\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b`;
 const OLD_RE = u(new RegExp(OLD, "iu"));
 const DATED_OR_OLD_RE = u(
@@ -232,23 +233,32 @@ function lotMentions(text: string, start: number, end: number): Array<[number, S
   return mentions;
 }
 
-function documentarySource(sentence: string, matchEnd: number, lease: boolean): boolean {
+function documentarySource(
+  sentence: string,
+  matchStart: number,
+  matchEnd: number,
+  lease: boolean,
+): boolean {
   const rest = sentence.slice(matchEnd);
   const leaseSource = lease && LEASE_SOURCE_RE.test(rest);
   if (!DOCUMENTARY_SOURCE_RE.test(rest) && !leaseSource) return false;
   const clauseEnd = /[,;:]/u.exec(rest);
   const clause = clauseEnd ? rest.slice(0, clauseEnd.index) : rest.slice(0, 80);
   // Un bail se cite par sa date (« loué suivant bail du 01/03/2020 ») : elle dit quand il a été signé, pas que
-  // la valeur est périmée ; seul un bail ancien ou précédent reste rapporté. Même règle côté Python.
-  return !(leaseSource ? OLD_RE : DATED_OR_OLD_RE).test(clause);
+  // la valeur est périmée ; seul un bail ancien ou précédent reste rapporté. Mais seulement s'il suit l'état qu'il
+  // fonde : s'il ouvre la phrase (« D'après le bail de 2015, le bien est loué »), l'état en est tiré et sa date
+  // compte (relecture de la PR #601). Même règle côté Python.
+  const datedLeaseHolds = leaseSource && STATE_BEFORE_RE.test(sentence.slice(0, matchStart));
+  return !(datedLeaseHolds ? OLD_RE : DATED_OR_OLD_RE).test(clause);
 }
 
 /** Valeur rapportée ; `lease` : un bail fait foi (occupation « loué » ou « occupé »). */
 function reported(sentence: string, lease = false): boolean {
   if (REPORTED_RE.test(sentence)) return true;
-  return [...sentence.matchAll(SOURCE_INTRO_RE)].some(
-    (match) => !documentarySource(sentence, (match.index ?? 0) + match[0].length, lease),
-  );
+  return [...sentence.matchAll(SOURCE_INTRO_RE)].some((match) => {
+    const start = match.index ?? 0;
+    return !documentarySource(sentence, start, start + match[0].length, lease);
+  });
 }
 
 function otherUnitNumber(clause: string, factKey: string): boolean {

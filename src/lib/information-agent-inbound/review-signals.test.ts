@@ -34,6 +34,9 @@ describe("valeur rapportée : un bail fait foi pour « loué » ou « occupé »
   });
 
   it.each<[string, string, unknown]>([
+    // Relecture de la PR #601 : un bail daté qui ouvre la phrase fonde l'état, sa date compte.
+    ["D'après le bail de 2015, le bien est loué.", "loué", "rented"],
+    ["Selon le bail du 01/03/2015, le logement est occupé.", "occupé", "occupied"],
     ["Le bien est loué suivant l'ancien bail du 01/03/2020.", "loué", "rented"],
     ["Selon le bail du 01/03/2020, le bien est libre de toute occupation.", "libre", "vacant"],
   ])("« %s » : bail ancien ou libre, valeur rapportée", (text, token, value) => {

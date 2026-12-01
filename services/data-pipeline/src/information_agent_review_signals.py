@@ -187,6 +187,7 @@ _LEASE_SOURCE_RE = re.compile(
     + r")\b",
     re.IGNORECASE,
 )
+_STATE_BEFORE_RE = re.compile(r"\b(?:lou[ée]|occup[ée])", re.IGNORECASE)
 _OLD_RE = re.compile(r"\b(?:ancien(?:ne)?s?|pr[ée]c[ée]dent(?:e)?s?)\b", re.IGNORECASE)
 _DATED_OR_OLD_RE = re.compile(
     r"\b(?:de|du|en|dat[ée]e?\s+de)\s+(?:\d{4}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b|" + _OLD_RE.pattern,
@@ -270,8 +271,11 @@ def _documentary_source(sentence: str, match: re.Match[str], *, lease: bool) -> 
     clause_end = re.search(r"[,;:]", rest)
     clause = rest[: clause_end.start()] if clause_end else rest[:80]
     # Un bail se cite par sa date (« loué suivant bail du 01/03/2020 ») : elle dit quand il a été signé, pas que la
-    # valeur est périmée ; seul un bail ancien ou précédent reste rapporté. Même règle dans review-signals.ts.
-    return (_OLD_RE if lease_source else _DATED_OR_OLD_RE).search(clause) is None
+    # valeur est périmée ; seul un bail ancien ou précédent reste rapporté. Mais seulement s'il suit l'état qu'il fonde :
+    # s'il ouvre la phrase (« D'après le bail de 2015, le bien est loué »), l'état en est tiré et sa date compte
+    # (relecture de la PR #601). Même règle dans review-signals.ts.
+    dated_lease_holds = lease_source and _STATE_BEFORE_RE.search(sentence[: match.start()]) is not None
+    return (_OLD_RE if dated_lease_holds else _DATED_OR_OLD_RE).search(clause) is None
 
 
 def _reported(sentence: str, *, lease: bool = False) -> bool:
