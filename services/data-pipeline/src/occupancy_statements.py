@@ -104,9 +104,12 @@ _PROPERTY = (
 # « libre de toute hypothèque », « libre de tous privilèges », « libre de charges », « libre d'hypothèque », « libre
 # accès » : pas une occupation. Lu sur le texte plié (``fold``) juste après « libre(s) » ; aussi par la lecture d'une
 # occupation proposée par l'IA et par les règles des pièces (``information_agent_occupancy_reading``).
+# « libre de tous privilèges et de toute occupation » reste libre : la charge est suivie de l'occupation.
 NOT_OCCUPANCY_FREE = (
     r"(?!\s+(?:(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d')(?:droits?|constructions?|servitudes?|charges?|hypotheques?"
     r"|inscriptions?|privileges?|dettes?|encombrants?|meubles?|mobiliers?|gages?)"
+    r"(?!\w*(?:\s+\w+){0,3}\s+et\s+(?:de\s+(?:tou(?:t|te|s|tes)\s+)?|d')(?:occupations?|occupants?|personnes?"
+    r"|locations?|locataires?|habitants?|bail|baux)\b)"
     r"|acces|choix|service|passage|parcours|a\s+la\s+visite|d'acces|sanitaire|ordures|grenier|par\b))"
 )
 
@@ -198,13 +201,13 @@ _NEGATED_OCCUPANCY = re.compile(r"\b(?:non|pas|plus|jamais)\s+(?:\w+\s+)?(?:occu
 _THINGS = (
     r"(?:mobilier|meubles?|encombrants?|affaires|vegetation|gravats|vehicules?|dechets|objets|constructions?"
     r"|pigeons?|souris|chauves?-souris|insectes?|xylophages?|rongeurs?|rats?|animaux|cultures?|panneaux"
-    r"|installations?|hangars?|chaufferies?)"
+    r"|installations?|hangars?|chaufferies?|compteurs?|chaudieres?|cuves?|equipements?|materiels?|machines?)"
 )
 # Une chose suivie d'un occupant (« par une installation de climatisation et le cabinet du saisi ») reste une occupation.
 NOT_AN_OCCUPANT = re.compile(
     r"\boccupe(?:e|s|es)?\s*\(\s*presence|\b(?:occupe|habite)(?:e|s|es)?\s+(?:par\s+)?"
     rf"(?:du|de\s+la|des|une?|la|le|les|l')\s*(?:colonies?\s+de\s+)?{_THINGS}"
-    rf"(?![^.;,]*\bet\s+(?:(?:le|la|les|un|une|des|du|son|sa|ses|leur|leurs)\s+|l')(?!{_THINGS}\b))"
+    rf"(?![^.;,]*\bet\s+(?:par\s+)?(?:(?:le|la|les|un|une|des|du|son|sa|ses|leur|leurs)\s+|l')(?!{_THINGS}\b))"
 )
 
 

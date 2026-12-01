@@ -335,6 +335,15 @@ def test_licitor_reads_occupancy_inside_a_long_paragraph() -> None:
         ("Le rez-de-chaussée est occupé par un local commercial.", "occupied"),
         ("L'immeuble dépend d'une succession déclarée vacante.", None),
         ("La commune applique la taxe sur les logements vacants.", None),
+        # Contrôle aveugle de la PR #601.
+        ("Chalet occupé par des souris et par un saisonnier logé à titre gratuit.", "occupied"),
+        ("Les locaux sont occupés par une chaufferie collective et des compteurs.", None),
+        ("Appartement libre de tous privilèges et de toute occupation.", "vacant"),
+        (
+            "Corps de ferme relevant d'une succession déclarée vacante, actuellement habité par un ancien ouvrier "
+            "agricole.",
+            None,
+        ),
     ],
 )
 def test_foreign_vacancies_and_things_are_cut_at_their_clause(text: str, status: str | None) -> None:
