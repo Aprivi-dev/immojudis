@@ -340,7 +340,11 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
     sql = (ROOT / "supabase/migrations/20261212100200_information_agent_attachment_auto_publication.sql").read_text(
         encoding="utf-8"
     )
-    rpc = sql.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
+    # Définition en vigueur de la liste : 20261212100600 (décompte des verdicts d'un pied sans prestataire enregistré).
+    current = (ROOT / "supabase/migrations/20261212100600_requeue_evidence_for_unrecorded_footer.sql").read_text(
+        encoding="utf-8"
+    )
+    rpc = current.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
     rpc = rpc.split("\n$$;", 1)[0]
     for condition in (
         "v_mode not in ('simulation', 'auto')",
@@ -361,6 +365,8 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "contact.opposition_status = 'opposed'",
         "information_agent_auto_publication_sale_blocks(fact.sale_id, fact.fact_key)",
         "information_agent_message_evidence_state(fact.message_id) is null",
+        # Même règle que footer_allows_provider : seul un pied sans prestataire enregistré lève le refus.
+        "app_private.information_agent_footer_ai_provider(fact.case_id) is null",
     ):
         assert condition in rpc, condition
     # Conditions de la source d'un fait (pièce jointe), redites par _source_blocks.

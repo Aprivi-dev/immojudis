@@ -418,6 +418,7 @@ def test_a_reply_to_a_message_that_named_another_provider_is_never_read_by_claud
         [],  # no outbound message recorded
         [{"metadata": {}}],  # the messages sent before 22/11/2026: no provider recorded in their metadata
         [{"metadata": {"ai_provider_id": "  "}}],
+        [{"metadata": {"ai_provider_id": "\t\n"}}],
     ],
 )
 @pytest.mark.parametrize(("filename", "mime_type"), [("piece.pdf", "application/pdf"), ("photo.png", "image/png")])
@@ -439,6 +440,35 @@ def test_a_reply_to_a_message_that_recorded_no_provider_is_read_by_the_current_p
         assert finished["metadata"]["photo_semantic"].get("error_code") != "AI_PROVIDER_MISMATCH"
     else:
         assert finished["metadata"]["semantic"]["status"] == "completed"
+
+
+@pytest.mark.parametrize(
+    ("outbound", "expected"),
+    [
+        ([], None),  # no outbound message
+        ([{"metadata": {}}], None),
+        ([{"metadata": {"ai_provider_id": ""}}], None),
+        ([{"metadata": {"ai_provider_id": "  "}}], None),
+        ([{"metadata": {"ai_provider_id": "\t\n"}}], None),
+        ([{"metadata": {"ai_provider_id": 42}}], None),  # not a text
+        ([{"metadata": {"ai_provider_id": " Replicate "}}], "replicate"),
+    ],
+)
+def test_the_footer_provider_is_read_like_the_database_reads_it(
+    outbound: list[dict[str, Any]], expected: str | None
+) -> None:
+    # Mêmes cas que le pgTAP 931 (app_private.information_agent_footer_ai_provider) : une seule lecture du pied.
+    import httpx
+
+    from src.information_agent_evidence_rows import fetch_footer_ai_provider
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        # The last outbound message only (the database query picks it).
+        assert request.url.params["order"] == "created_at.desc" and request.url.params["limit"] == "1"
+        return httpx.Response(200, json=outbound)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert fetch_footer_ai_provider(client, "https://local.example.test", "fixture-key", "case-a") == expected
 
 
 @pytest.mark.parametrize(

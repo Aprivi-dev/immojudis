@@ -14,8 +14,11 @@ set local statement_timeout = '60s';
 -- enregistré est lu par le prestataire actuel ; un prestataire enregistré et différent reste refusé.
 --
 --   1. app_private.information_agent_footer_ai_provider(dossier) : prestataire enregistré dans le dernier message
---      sortant du dossier, en minuscules ; nul sans valeur (aucun message sortant, clé absente, vide ou d'un autre type
---      qu'un texte). Même lecture que fetch_footer_ai_provider (Python).
+--      sortant du dossier, sans les blancs de tête et de fin (espace et codes 9 à 13 : tabulation, saut de ligne,
+--      tabulation verticale, saut de page, retour chariot), en minuscules ; nul sans valeur (aucun message sortant,
+--      clé absente, valeur d'un autre type qu'un texte, ou faite de ces blancs seulement). Même lecture, mêmes blancs,
+--      que fetch_footer_ai_provider (Python, FOOTER_BLANKS) ; le test pgTAP 931 et test_llm_provider_switch.py fixent
+--      les mêmes cas.
 --   2. public.list_information_agent_facts_to_arbitrate : définition complète de 20261212100200, un seul changement.
 --      Un verdict AI_PROVIDER_MISMATCH d'un dossier sans prestataire enregistré (écrit sous l'ancienne règle) ne
 --      compte plus parmi les 3 verdicts permis d'un fait. Sans ce changement, un fait déjà jugé trois fois
@@ -49,8 +52,30 @@ set local statement_timeout = '60s';
 -- puis supprimer app_private.requeue_evidence_extractions_for_unrecorded_footer() et
 -- app_private.information_agent_footer_ai_provider(uuid) (une pièce relue reste lue).
 
--- Garde de départ : la fonction de relance est absente (première application) ou porte le corps de cette migration
--- (rejeu).
+-- Gardes de départ. La liste des faits à juger porte le corps de 20261212100200 (point de départ vérifié par rejeu
+-- depuis zéro) ou celui de cette migration (rejeu) : elle est remplacée en entier plus bas.
+do $guard$
+declare
+  found_md5 text;
+begin
+  select md5(procedure_row.prosrc) into found_md5
+    from pg_catalog.pg_proc procedure_row
+   where procedure_row.oid =
+     to_regprocedure('public.list_information_agent_facts_to_arbitrate(text,integer)');
+  if found_md5 is distinct from '68ea43be78d35f65cf14fef4b4334d02'
+    and found_md5 is distinct from '7790020cd718d381b634d77292cbf6b6'
+  then
+    raise exception using
+      errcode = '55000',
+      message = format(
+        'Unexpected body for public.list_information_agent_facts_to_arbitrate(text,integer) (md5 %s).',
+        found_md5
+      );
+  end if;
+end;
+$guard$;
+
+-- La fonction de relance est absente (première application) ou porte le corps de cette migration (rejeu).
 do $guard$
 declare
   found_md5 text;
@@ -79,8 +104,16 @@ set search_path = ''
 as $$
   select case
     when pg_catalog.jsonb_typeof(message.metadata -> 'ai_provider_id') = 'string'
-      and pg_catalog.btrim(message.metadata ->> 'ai_provider_id') <> ''
-    then pg_catalog.lower(pg_catalog.btrim(message.metadata ->> 'ai_provider_id'))
+    then nullif(
+      pg_catalog.lower(
+        pg_catalog.btrim(
+          message.metadata ->> 'ai_provider_id',
+          ' ' || pg_catalog.chr(9) || pg_catalog.chr(10) || pg_catalog.chr(11) || pg_catalog.chr(12)
+            || pg_catalog.chr(13)
+        )
+      ),
+      ''
+    )
   end
   from public.information_agent_messages message
   where message.case_id = p_case_id

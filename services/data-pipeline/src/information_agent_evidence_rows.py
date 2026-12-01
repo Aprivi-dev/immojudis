@@ -19,6 +19,9 @@ from src.storage.postgrest_helpers import rest_headers
 
 # Essais pris par ``claim_information_agent_evidence_extractions`` (elle ne reprend que ``attempts < 3``).
 MAX_ATTEMPTS = 3
+# Blancs retirés autour du prestataire enregistré dans le pied (espace et codes 9 à 13) : mêmes caractères que le
+# btrim de app_private.information_agent_footer_ai_provider (migration 20261212100600), pour une seule lecture.
+FOOTER_BLANKS = " \t\n\x0b\f\r"
 
 
 def claim_jobs(client: httpx.Client, base_url: str, key: str, limit: int) -> list[dict[str, Any]]:
@@ -135,7 +138,7 @@ def fetch_footer_ai_provider(client: httpx.Client, base_url: str, key: str, case
     rows = response.json()
     metadata = rows[0].get("metadata") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
     provider = metadata.get("ai_provider_id") if isinstance(metadata, dict) else None
-    return provider.strip().lower() if isinstance(provider, str) and provider.strip() else None
+    return (provider.strip(FOOTER_BLANKS).lower() or None) if isinstance(provider, str) else None
 
 
 def footer_allows_provider(footer_provider: str | None, provider: str) -> bool:
