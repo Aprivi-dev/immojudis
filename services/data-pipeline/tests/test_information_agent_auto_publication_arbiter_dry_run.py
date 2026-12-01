@@ -45,7 +45,8 @@ class DryRunRest:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.mode = "simulation"
-        self.footer_provider = "replicate"
+        # Prestataire enregistré dans le pied du message sortant ; None : aucun (messages partis avant le 22/11/2026).
+        self.footer_provider: str | None = "replicate"
         self.facts: dict[str, dict[str, Any]] = {}
         self.analyses: list[dict[str, Any]] = []
         self.assets: dict[str, dict[str, Any]] = {}
@@ -116,7 +117,8 @@ class DryRunRest:
             return httpx.Response(200, json=[self.assets[row_id]] if row_id in self.assets else [])
         if table == "information_agent_messages":
             if params.get("direction") == "eq.outbound":
-                return httpx.Response(200, json=[{"metadata": {"ai_provider_id": self.footer_provider}}])
+                footer = {} if self.footer_provider is None else {"ai_provider_id": self.footer_provider}
+                return httpx.Response(200, json=[{"metadata": footer}])
             return httpx.Response(200, json=[self.message] if row_id == self.message["id"] else [])
         if table == "information_agent_cases":
             return httpx.Response(200, json=[self.case] if row_id == self.case["id"] else [])
@@ -267,6 +269,22 @@ def test_every_structural_condition_of_a_clean_fact_is_clear() -> None:
     assert (report.status, report.publish, report.reason_code) == ("completed", True, "clear_statement")
 
 
+def test_a_footer_without_a_recorded_provider_is_no_provider_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Décision du propriétaire du 01/12/2026 : sans prestataire enregistré, le prestataire actuel lit la réponse ; un
+    # prestataire enregistré et différent reste relevé.
+    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+    rest = DryRunRest()
+    rest.footer_provider = None
+    rest.add_fact(FACT_A)
+    rest.analyses = [{"id": "extraction-1", "status": "completed", "complete": True}]
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ()
+
+    rest.footer_provider = "replicate"
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("ai_provider_mismatch",)
+
+
 @pytest.mark.parametrize(
     ("change", "code"),
     [
@@ -322,7 +340,11 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
     sql = (ROOT / "supabase/migrations/20261212100200_information_agent_attachment_auto_publication.sql").read_text(
         encoding="utf-8"
     )
-    rpc = sql.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
+    # Définition en vigueur de la liste : 20261212100600 (décompte des verdicts d'un pied sans prestataire enregistré).
+    current = (ROOT / "supabase/migrations/20261212100600_requeue_evidence_for_unrecorded_footer.sql").read_text(
+        encoding="utf-8"
+    )
+    rpc = current.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
     rpc = rpc.split("\n$$;", 1)[0]
     for condition in (
         "v_mode not in ('simulation', 'auto')",
@@ -343,6 +365,8 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "contact.opposition_status = 'opposed'",
         "information_agent_auto_publication_sale_blocks(fact.sale_id, fact.fact_key)",
         "information_agent_message_evidence_state(fact.message_id) is null",
+        # Même règle que footer_allows_provider : seul un pied sans prestataire enregistré lève le refus.
+        "app_private.information_agent_footer_ai_provider(fact.case_id) is null",
     ):
         assert condition in rpc, condition
     # Conditions de la source d'un fait (pièce jointe), redites par _source_blocks.

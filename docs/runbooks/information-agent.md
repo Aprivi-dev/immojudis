@@ -502,7 +502,9 @@ propriétaire « 300 vraies pages ») et **4 fenêtres par passage** (`MAX_SEMAN
 fenêtres sont fusionnés (`deduplicate_facts`). Sur **chaque** fenêtre : détecteur de consignes, texte expurgé (`redact_text_for_model`),
 délimité, et un appel par le client du fournisseur, donc dans le **plafond horaire partagé**
 (`ANTHROPIC_MAX_CALLS_PER_HOUR`) et le budget quotidien, réservés avant l’envoi ; le prestataire nommé dans le pied du
-message est contrôlé au début de chaque passage. **Effort « xhigh »** pour tous les appels de Claude Haiku, de l’agent
+message est contrôlé au début de chaque passage (`footer_allows_provider`) : un prestataire enregistré et différent est
+refusé (`AI_PROVIDER_MISMATCH`), mais un pied sans prestataire enregistré (messages partis avant le 22/11/2026, sans
+`metadata.ai_provider_id`) est lu par le prestataire actuel (décision du propriétaire du 01/12/2026). **Effort « xhigh »** pour tous les appels de Claude Haiku, de l’agent
 (lecture des réponses et des fenêtres, photos, arbitre) comme de la lecture des pièces des ventes (`document_reading`,
 `document_vision_pass`) ; Claude Sonnet, second lecteur de `document_vision_pass`, reste en « medium » (décision du
 propriétaire du 29/11/2026 ; `HAIKU_EFFORT`, `SONNET_EFFORT`, `effort_for` de `anthropic_reader.py`, réflexion
@@ -638,6 +640,17 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   ou publiés ne bougent pas. À appliquer **après** `20261212100300` et la mise en ligne du worker avec la détection
   corrigée. Une pièce lue avec le filtre **avant** la détection corrigée porte déjà `filtered_v1` : elle n’est pas
   remise en file par cette migration.
+- **Pied sans prestataire enregistré** (décision du propriétaire du 01/12/2026) : la migration
+  `20261212100600_requeue_evidence_for_unrecorded_footer.sql` (test pgTAP 931) remet en file, comme une pièce reçue,
+  les pièces terminées dont la lecture du texte ou de la photo a été refusée pour `AI_PROVIDER_MISMATCH` alors que le
+  dernier message envoyé du dossier n’enregistre aucun prestataire (`app_private.information_agent_footer_ai_provider`,
+  même lecture que `fetch_footer_ai_provider`), ni rejetées ni opposées (dossier, contact, message traité comme une
+  opposition ou un mauvais destinataire), fichier toujours dans le bucket. Une pièce d’un dossier qui enregistre un
+  autre prestataire n’est pas remise en file ; une pièce relue ne porte plus le code et n’est plus choisie. La même
+  migration redéfinit la liste des faits à juger par l’arbitre (garde md5 sur le corps de `20261212100200`) : un verdict
+  `AI_PROVIDER_MISMATCH` d’un tel dossier ne compte plus parmi les 3 permis. À appliquer **après** la mise en ligne du
+  worker et de l’arbitre qui appliquent la nouvelle règle (sinon le worker d’avant refuserait de nouveau la pièce ; un
+  rejeu de la fonction de relance après la mise en ligne la remet en file).
 - **Aperçu sans IA sur une vraie pièce** : lancement manuel de `information-agent-evidence.yml` avec l’entrée
   `filter_preview_asset_id` (UUID de la pièce) ; le job `filter-preview` remplace le lot, lit la pièce depuis le
   bucket privé, calcule signaux et filtre, et écrit dans le résumé du job des numéros de page et des codes seulement
@@ -768,7 +781,8 @@ le passage concerne un particulier nommé (débiteur, occupant, locataire) ou en
 texte (`value_text`, `p_value_text`), jamais pour un nombre. Un verdict « non appelé » (texte trop long, consigne adressée à un modèle) s’affiche « l’IA n’a pas
 été appelée » (`arbiter_skipped`), distinct de « verdict de l’IA indisponible ». Même client (`create_llm_client`), même modèle (Claude Haiku 5.5), mêmes
 garde-fous que la lecture des réponses : plafond horaire `ANTHROPIC_MAX_CALLS_PER_HOUR`, échéance de 120 s, effort
-« xhigh », un seul essai, prestataire identique à celui nommé dans le pied du message envoyé, texte expurgé et délimité
+« xhigh », un seul essai, prestataire identique à celui nommé dans le pied du message envoyé (pied sans prestataire
+enregistré : prestataire actuel, décision du 01/12/2026), texte expurgé et délimité
 (`<untrusted-reply>`), aucun appel sur une réponse qui contient une consigne adressée à un modèle. Au plus 20 faits
 par passe, 4 minutes au plus ; un fait n’est pris que si son appel (120 s) et sa préparation (45 s : lectures, page
 relue dans la pièce) tiennent avant la fin (`ARBITER_FACT_SECONDS`, 165 s : un verdict au pire, plus quand les appels

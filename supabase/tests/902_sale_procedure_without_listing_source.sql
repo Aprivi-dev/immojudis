@@ -15,6 +15,16 @@ update app_private.launch_offer set active = false where singleton;
 
 select plan(34);
 
+-- Séance de la vente : dans 30 jours, de 10 h à 12 h UTC, calculée à chaque passage (une séance passée retire la vente
+-- des vues : une date figée faisait échouer le test une fois dépassée). Même forme que l'horaire écrit par le pipeline.
+create temporary table session_902 on commit drop as
+select
+  to_char(session_day + interval '10 hours', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"') as opens_at,
+  to_char(session_day + interval '12 hours', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"') as closes_at
+from (select date_trunc('day', (now() at time zone 'UTC') + interval '30 days') as session_day) as session_row;
+-- Relue aussi sous le rôle du compte gratuit, pour la valeur attendue.
+grant select on session_902 to authenticated;
+
 -- Fixtures -------------------------------------------------------------------------------------
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -56,7 +66,7 @@ insert into public.auction_sales (
       "extractor_version": "source_extraction_20260913_v3", "capture_kind": "detail",
       "capture_fingerprints": {"detail": {"facts": "empreinte-902"}}, "detail_status": "complete"}
   }}$json$::jsonb,
-  $json${
+  jsonb_set(jsonb_set($json${
     "schema_version": "sale_procedure_v1",
     "venue_type": "tribunal",
     "rules": {
@@ -65,8 +75,6 @@ insert into public.auction_sales (
       "payment_deadline_source_url": "https://annonce-privee.example/vente/902"
     },
     "sale_session": {
-      "opens_at": "2026-12-01T10:00:00+01:00",
-      "closes_at": "2026-12-01T12:00:00+01:00",
       "source_url": "https://annonce-privee.example/vente/902"
     },
     "verification": {
@@ -96,7 +104,9 @@ insert into public.auction_sales (
       ],
       "issues": []
     }
-  }$json$::jsonb
+  }$json$::jsonb,
+    '{sale_session,opens_at}', (select to_jsonb(opens_at) from session_902)),
+    '{sale_session,closes_at}', (select to_jsonb(closes_at) from session_902))
 );
 
 -- La présence de la vente chez sa source, avec un extra hérité qui porte l'adresse de l'annonce.
@@ -292,11 +302,11 @@ select ok(
 select is(
   (select sale_procedure
      from public.v_auction_sales_discovery where id = 'c9020000-1000-4000-8000-000000000001'),
-  $json${
+  jsonb_set(jsonb_set($json${
     "schema_version": "sale_procedure_v1",
     "venue_type": "tribunal",
     "rules": {"lawyer_required": true, "payment_deadline_days": 60},
-    "sale_session": {"opens_at": "2026-12-01T10:00:00+01:00", "closes_at": "2026-12-01T12:00:00+01:00"},
+    "sale_session": {},
     "verification": {
       "status": "cross_checked",
       "verified_at": "2026-11-01T10:00:00+01:00",
@@ -318,6 +328,8 @@ select is(
       "issues": []
     }
   }$json$::jsonb,
+    '{sale_session,opens_at}', (select to_jsonb(opens_at) from session_902)),
+    '{sale_session,closes_at}', (select to_jsonb(closes_at) from session_902)),
   'discovery: the case document keeps its label and nature; the official reference, the legal basis, the rules and the dates stay'
 );
 select is(

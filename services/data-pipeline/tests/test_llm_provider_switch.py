@@ -392,14 +392,7 @@ def test_only_a_photo_reaches_claude_as_it_is(monkeypatch: pytest.MonkeyPatch, n
 # --- Prestataire nommé dans le pied = prestataire qui lit la réponse --------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "outbound",
-    [
-        [],  # no outbound message recorded
-        [{"metadata": {}}],  # the 15 messages sent before 22/11/2026: their footer named Replicate
-        [{"metadata": {"ai_provider_id": "replicate"}}],
-    ],
-)
+@pytest.mark.parametrize("outbound", [[{"metadata": {"ai_provider_id": "replicate"}}]])
 @pytest.mark.parametrize(("filename", "mime_type"), [("piece.pdf", "application/pdf"), ("photo.png", "image/png")])
 def test_a_reply_to_a_message_that_named_another_provider_is_never_read_by_claude(
     monkeypatch: pytest.MonkeyPatch, outbound: list[dict[str, Any]], filename: str, mime_type: str
@@ -419,7 +412,75 @@ def test_a_reply_to_a_message_that_named_another_provider_is_never_read_by_claud
         assert finished["metadata"]["photo_semantic"]["error_code"] == "AI_PROVIDER_MISMATCH"
 
 
-def test_with_the_replicate_rollback_an_old_reply_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "outbound",
+    [
+        [],  # no outbound message recorded
+        [{"metadata": {}}],  # the messages sent before 22/11/2026: no provider recorded in their metadata
+        [{"metadata": {"ai_provider_id": "  "}}],
+        [{"metadata": {"ai_provider_id": "\t\n"}}],
+    ],
+)
+@pytest.mark.parametrize(("filename", "mime_type"), [("piece.pdf", "application/pdf"), ("photo.png", "image/png")])
+def test_a_reply_to_a_message_that_recorded_no_provider_is_read_by_the_current_provider(
+    monkeypatch: pytest.MonkeyPatch, no_ledger: None, outbound: list[dict[str, Any]], filename: str, mime_type: str
+) -> None:
+    # Décision du propriétaire du 01/12/2026 : sans prestataire enregistré, la réponse est lue par le prestataire actuel.
+    from tests.test_information_agent_evidence import _pdf_bytes, _pixmap_png
+
+    messages = FakeMessages('{"facts": [], "description": "Une façade claire.", "observations": []}')
+    _claude_sdk(monkeypatch, messages)
+    content = _pdf_bytes("Surface habitable : 87 m2") if mime_type == "application/pdf" else _pixmap_png()
+
+    finished = _evidence_worker_requests(monkeypatch, content, filename, mime_type, outbound=outbound)
+
+    assert messages.created  # Claude read the reply
+    assert finished["metadata"]["semantic"].get("error_code") != "AI_PROVIDER_MISMATCH"
+    if mime_type == "image/png":
+        assert finished["metadata"]["photo_semantic"].get("error_code") != "AI_PROVIDER_MISMATCH"
+    else:
+        assert finished["metadata"]["semantic"]["status"] == "completed"
+
+
+@pytest.mark.parametrize(
+    ("outbound", "expected"),
+    [
+        ([], None),  # no outbound message
+        ([{"metadata": {}}], None),
+        ([{"metadata": {"ai_provider_id": ""}}], None),
+        ([{"metadata": {"ai_provider_id": "  "}}], None),
+        ([{"metadata": {"ai_provider_id": "\t\n"}}], None),
+        ([{"metadata": {"ai_provider_id": 42}}], None),  # not a text
+        ([{"metadata": {"ai_provider_id": " Replicate "}}], "replicate"),
+    ],
+)
+def test_the_footer_provider_is_read_like_the_database_reads_it(
+    outbound: list[dict[str, Any]], expected: str | None
+) -> None:
+    # Mêmes cas que le pgTAP 931 (app_private.information_agent_footer_ai_provider) : une seule lecture du pied.
+    import httpx
+
+    from src.information_agent_evidence_rows import fetch_footer_ai_provider
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        # The last outbound message only (the database query picks it).
+        assert request.url.params["order"] == "created_at.desc" and request.url.params["limit"] == "1"
+        return httpx.Response(200, json=outbound)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert fetch_footer_ai_provider(client, "https://local.example.test", "fixture-key", "case-a") == expected
+
+
+@pytest.mark.parametrize(
+    "outbound",
+    [
+        [{"metadata": {}}],  # sent before 22/11/2026: no provider recorded, read by the current provider
+        [{"metadata": {"ai_provider_id": "replicate"}}],  # Replicate named in the footer
+    ],
+)
+def test_with_the_replicate_rollback_an_old_reply_is_read_again(
+    monkeypatch: pytest.MonkeyPatch, outbound: list[dict[str, Any]]
+) -> None:
     from src.enrichment import llm_client
     from tests.test_information_agent_evidence import _pdf_bytes
 
@@ -441,7 +502,7 @@ def test_with_the_replicate_rollback_an_old_reply_is_read_again(monkeypatch: pyt
     monkeypatch.setattr(llm_client, "create_llm_client", Replicate)
 
     finished = _evidence_worker_requests(
-        monkeypatch, _pdf_bytes("Surface habitable : 87 m2"), "piece.pdf", "application/pdf", outbound=[{"metadata": {}}]
+        monkeypatch, _pdf_bytes("Surface habitable : 87 m2"), "piece.pdf", "application/pdf", outbound=outbound
     )
 
     assert calls == ["text"] and finished["metadata"]["semantic"]["status"] == "completed"

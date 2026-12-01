@@ -164,7 +164,8 @@ class FakeRest:
         self.mode = mode
         self.facts: list[dict[str, Any]] = []
         self.recorded: list[dict[str, Any]] = []
-        self.footer_provider = "anthropic"
+        # Prestataire enregistré dans le pied du message sortant ; None : aucun (messages partis avant le 22/11/2026).
+        self.footer_provider: str | None = "anthropic"
         self.read_tables: list[str] = []
         self.selection_requests: list[dict[str, Any]] = []
         self.body_text = "La surface est de 54 m²."
@@ -281,7 +282,7 @@ class FakeRest:
         ]
         if table == "information_agent_messages":
             rows = [
-                {"metadata": {"ai_provider_id": self.footer_provider}}
+                {"metadata": {} if self.footer_provider is None else {"ai_provider_id": self.footer_provider}}
                 if row["direction"] == "outbound"
                 else {"subject": "Re: demande", "body_text": self.body_text}
                 for row in rows
@@ -503,6 +504,27 @@ def test_another_provider_than_the_one_named_in_the_footer_is_never_called(monke
     assert rest.recorded[0]["p_status"] == "unavailable"
     assert rest.recorded[0]["p_publish"] is False
     assert rest.recorded[0]["p_error_code"] == "AI_PROVIDER_MISMATCH"
+
+
+def test_a_footer_without_a_recorded_provider_is_judged_by_the_current_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Décision du propriétaire du 01/12/2026 : un message parti sans prestataire enregistré (avant le 22/11/2026) ne
+    # bloque pas l'appel ; seul un prestataire enregistré et différent est refusé.
+    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+    rest = FakeRest()
+    rest.footer_provider = None
+    rest.add_fact("fact-1")
+    calls: list[str] = []
+
+    def generate_json(system: str, user: str) -> dict[str, object]:
+        calls.append(user)
+        return publish_all(system, user)
+
+    assert run(rest, generate_json) == 1
+    assert len(calls) == 1
+    assert rest.recorded[0]["p_status"] == "completed"
+    assert rest.recorded[0]["p_error_code"] is None
 
 
 def test_an_invalid_model_output_is_recorded_as_such_never_as_publish(monkeypatch: pytest.MonkeyPatch) -> None:

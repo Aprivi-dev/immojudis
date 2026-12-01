@@ -58,6 +58,7 @@ from src.information_agent_evidence_rows import (
     fetch_footer_ai_provider,
     fetch_sale,
     fetch_sale_lot_context,
+    footer_allows_provider,
     mark_case_for_review,
     processing_lease_params,
     retry_schedule,
@@ -1204,15 +1205,14 @@ def _process_job(
         # aucun texte de la pièce envoyé au modèle, relecture.
         prompt_injection = analysis.reading is not None and analysis.reading["prompt_injection_seen"] is True
         is_photo = analysis.status == "completed" and analysis.detected_mime_type in VISION_MIME_TYPES
-        # La réponse n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé (lu seulement
-        # quand un appel est possible). Un dossier sans prestataire enregistré compte comme Replicate.
+        # Prestataire du pied du message envoyé, lu si un appel est possible : règle de footer_allows_provider.
         ai_call_possible = not prompt_injection and (
             bool(settings.get("information_agent_evidence_semantic_enabled"))
             or (is_photo and bool(settings.get("information_agent_evidence_vision_enabled")))
         )
-        provider_mismatch = ai_call_possible and fetch_footer_ai_provider(
-            client, base_url, key, str(job.get("case_id") or "")
-        ) != llm_provider()
+        provider_mismatch = ai_call_possible and not footer_allows_provider(
+            fetch_footer_ai_provider(client, base_url, key, str(job.get("case_id") or "")), llm_provider()
+        )
         ocr_enabled = bool(settings.get("information_agent_evidence_ocr_enabled", True))
         if prompt_injection:
             analysis = _withhold_facts_for_prompt_injection(analysis)
