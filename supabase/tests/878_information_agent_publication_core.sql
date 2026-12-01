@@ -7,12 +7,14 @@
 --     RPC de publication automatique l'appelle avec 'auto' ; le pont vers auction_fact_claims n'accepte une
 --     publication 'auto' que pour un fait du corps du message, sans relecteur ;
 --   * pour 'admin', la claim du pont est identique à aujourd'hui.
+--   * une pièce acceptée (document, photo) ne laisse dans raw_payload ni le nom du fichier d'origine, ni son chemin de
+--     stockage, ni l'adresse de sa copie privée (20261212100700).
 begin;
 
 -- Dates comparées dans un fuseau fixe : la session de la CI n'en change pas le jour.
 set local timezone = 'UTC';
 
-select plan(60);
+select plan(64);
 
 -- Structure et droits -------------------------------------------------------------------------------------------
 select has_table('public', 'information_agent_fact_publications', 'the publication journal exists');
@@ -498,15 +500,18 @@ select throws_ok(
   'a fact cannot be reviewed twice'
 );
 
--- Pièce jointe (photo) : même chemin, même noyau --------------------------------------------------------------
+-- Pièce jointe (photo) : même chemin, même noyau. Jamais diffusée non plus (20261212100700) : sa copie préparée est
+-- dans le bucket privé, son adresse n'est pas ajoutée aux photos de la fiche. Le fait porte ce qu'écrit le webhook
+-- (src/lib/information-agent-inbound/attachments.ts) : nom du fichier d'origine en display_value, chemin de stockage
+-- <dossier>/<message>/<pièce>/<sha256>-<nom du fichier> dans proposed_value.
 insert into public.information_agent_evidence_assets (
   id, case_id, message_id, sale_id, storage_path, original_filename, mime_type, size_bytes, sha256,
   rights_status, metadata
 ) values (
   '87800000-6000-4000-8000-000000000001', '87800000-3000-4000-8000-000000000001',
   '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001',
-  '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-1/photo.jpg',
-  'photo.jpg', 'image/jpeg', 2048,
+  '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-1/bbbbbbbb-Salon_Martin.jpg',
+  'Salon_Martin.jpg', 'image/jpeg', 2048,
   'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
   'authorized',
   jsonb_build_object('redaction_verified_at', now(), 'redaction_verified_by', '87800000-0000-4000-8000-0000000000a1')
@@ -521,15 +526,20 @@ insert into public.information_agent_fact_candidates (
   '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001', 'photo',
   jsonb_build_object(
     'value', '87800000-6000-4000-8000-000000000001',
-    'public_url', 'https://abcdef.supabase.co/storage/v1/object/public/information-agent-approved/87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo.jpg',
-    'public_path', '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo.jpg'
+    'storage_path', '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-1/bbbbbbbb-Salon_Martin.jpg',
+    'public_url', 'https://abcdef.supabase.co/storage/v1/object/public/information-agent-approved/87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo-87800000-7000-4000-8000-000000000001.webp',
+    'public_path', '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo-87800000-7000-4000-8000-000000000001.webp'
   ),
-  'photo.jpg', 0.9, '87800000-6000-4000-8000-000000000001'
+  'Salon_Martin.jpg', 0.9, '87800000-6000-4000-8000-000000000001'
 );
+update public.auction_sales
+set raw_payload = raw_payload || jsonb_build_object(
+      'source_images', jsonb_build_array('https://example.test/878/annonce-1.jpg'))
+where id = '87800000-1000-4000-8000-000000000001';
 select is(
   public.review_information_agent_fact_candidate_with_path(
     '87800000-0000-4000-8000-0000000000a1', '87800000-5000-4000-8000-000000000011', 'accepted', null,
-    '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo.jpg'),
+    '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo-87800000-7000-4000-8000-000000000001.webp'),
   jsonb_build_object(
     'fact_id', '87800000-5000-4000-8000-000000000011'::uuid, 'status', 'accepted',
     'sale_id', '87800000-1000-4000-8000-000000000001'::uuid,
@@ -538,15 +548,32 @@ select is(
   'the path-bound variant goes through the same core with the same answer'
 );
 select ok(
-  (select raw_payload->'source_images' @> jsonb_build_array(
-            'https://abcdef.supabase.co/storage/v1/object/public/information-agent-approved/87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000001/photo.jpg')
+  (select raw_payload->'source_images' = jsonb_build_array('https://example.test/878/annonce-1.jpg')
      from public.auction_sales where id = '87800000-1000-4000-8000-000000000001')
   and (select review_status = 'accepted' from public.information_agent_evidence_assets
          where id = '87800000-6000-4000-8000-000000000001')
-  and (select actor_kind = 'admin' and previous_values ? 'raw_payload.source_images'
+  and (select actor_kind = 'admin' and previous_values = '{}'::jsonb and new_values = '{}'::jsonb
          from public.information_agent_fact_publications
          where fact_id = '87800000-5000-4000-8000-000000000011'),
-  'the photo is published as before and journalled'
+  'an accepted photo is journalled but never added to the photos of the sale (its copy is in a private bucket)'
+);
+select ok(
+  (select raw_payload::text !~* 'salon_martin|att-1/|information-agent-approved|photo-87800000-7000'
+     from public.auction_sales where id = '87800000-1000-4000-8000-000000000001'),
+  'raw_payload of the sale keeps neither the file name, nor the storage path, nor the private copy of an accepted photo'
+);
+select ok(
+  (select entry->>'fact_id' = '87800000-5000-4000-8000-000000000011'
+          and entry->>'evidence_asset_id' = '87800000-6000-4000-8000-000000000001'
+          and entry->>'publication_mode' = 'manual'
+          and entry->>'source' = 'professional_email'
+          and entry->>'recipient_kind' = 'source_lawyer'
+          and (entry->>'received_at')::timestamptz = '2026-11-12 09:30:00+01'::timestamptz
+          and entry->>'reviewed_at' is not null
+          and not (entry ? 'value') and not (entry ? 'display_value')
+     from (select raw_payload->'information_agent_verified_facts'->'photo' as entry
+             from public.auction_sales where id = '87800000-1000-4000-8000-000000000001') verified),
+  'the photo trace in raw_payload keeps its identifiers, dates, source and mode, without value or display value'
 );
 
 -- Pièce jointe (document) : jamais diffusée (politique 2026-11-29.1, 20261212100100). L'acceptation n'écrit aucune
@@ -557,7 +584,7 @@ insert into public.information_agent_evidence_assets (
 ) values (
   '87800000-6000-4000-8000-000000000002', '87800000-3000-4000-8000-000000000001',
   '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001',
-  '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-2/ccv.pdf',
+  '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-2/dddddddd-CCV_saisie_Durand.pdf',
   'CCV_saisie_Durand.pdf', 'application/pdf', 4096,
   'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
   'authorized',
@@ -582,6 +609,7 @@ insert into public.information_agent_fact_candidates (
   '87800000-4000-4000-8000-000000000001', '87800000-1000-4000-8000-000000000001', 'document',
   jsonb_build_object(
     'value', '87800000-6000-4000-8000-000000000002',
+    'storage_path', '87800000-3000-4000-8000-000000000001/87800000-4000-4000-8000-000000000001/att-2/dddddddd-CCV_saisie_Durand.pdf',
     'public_url', 'https://abcdef.supabase.co/storage/v1/object/public/information-agent-approved/87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000002/piece-jointe.pdf',
     'public_path', '87800000-1000-4000-8000-000000000001/87800000-6000-4000-8000-000000000002/piece-jointe.pdf'
   ),
@@ -606,6 +634,24 @@ select ok(
      from public.information_agent_fact_publications
      where fact_id = '87800000-5000-4000-8000-000000000013'),
   'an accepted document is journalled without its file name or raw content, and never written to auction_documents'
+);
+select ok(
+  (select raw_payload::text !~* 'durand|ccv_saisie|att-2/|information-agent-approved|piece-jointe'
+     from public.auction_sales where id = '87800000-1000-4000-8000-000000000001'),
+  'raw_payload of the sale keeps neither the file name, nor the storage path, nor the private copy of an accepted document'
+);
+select ok(
+  (select entry->>'fact_id' = '87800000-5000-4000-8000-000000000013'
+          and entry->>'evidence_asset_id' = '87800000-6000-4000-8000-000000000002'
+          and entry->>'publication_mode' = 'manual'
+          and entry->>'source' = 'professional_email'
+          and entry->>'recipient_kind' = 'source_lawyer'
+          and (entry->>'received_at')::timestamptz = '2026-11-12 09:30:00+01'::timestamptz
+          and entry->>'reviewed_at' is not null
+          and not (entry ? 'value') and not (entry ? 'display_value')
+     from (select raw_payload->'information_agent_verified_facts'->'document' as entry
+             from public.auction_sales where id = '87800000-1000-4000-8000-000000000001') verified),
+  'the document trace in raw_payload keeps its identifiers, dates, source and mode, without value or display value'
 );
 
 -- Le noyau : ses propres gardes (appel direct par le propriétaire, comme le ferait une RPC SECURITY DEFINER) ---
