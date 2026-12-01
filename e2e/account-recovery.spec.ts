@@ -168,3 +168,73 @@ test.describe("inscription avec confirmation par email", () => {
     }
   });
 });
+
+test.describe("formulaires de connexion remplis avant l'hydratation", () => {
+  // Une saisie antérieure à l'hydratation (ou un autoremplissage Safari) ne déclenche aucun
+  // onChange : la demande doit tout de même partir avec les valeurs affichées dans les champs.
+  let requests: Record<string, Record<string, unknown>> = {};
+
+  test.beforeEach(async ({ page }) => {
+    requests = {};
+    await page.route("https://ci.supabase.co/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/auth/v1/token") {
+        requests.login = route.request().postDataJSON() as Record<string, unknown>;
+        await route.fulfill({
+          status: 400,
+          json: { error_code: "invalid_credentials", msg: "Invalid login credentials" },
+        });
+        return;
+      }
+      if (url.pathname === "/auth/v1/signup") {
+        requests.signup = route.request().postDataJSON() as Record<string, unknown>;
+        // Confirmation activée : Supabase renvoie l'utilisateur sans session.
+        await route.fulfill({
+          status: 200,
+          json: {
+            id: "76000000-0000-4000-8000-000000000043",
+            aud: "authenticated",
+            role: "",
+            email,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            app_metadata: { provider: "email", providers: ["email"] },
+            user_metadata: {},
+          },
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, json: [] });
+    });
+  });
+
+  test("connexion : l'adresse et le mot de passe des champs partent", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Mot de passe", { exact: true }).fill(password);
+    await waitForHydration(page);
+    await page.locator("form").getByRole("button", { name: "Se connecter" }).click();
+
+    await expect(page.getByText("Email ou mot de passe incorrect.")).toBeVisible();
+    expect(requests.login).toMatchObject({ email, password });
+  });
+
+  test("inscription : le nom, l'adresse et le mot de passe des champs partent", async ({
+    page,
+  }) => {
+    await page.goto("/login?mode=investor");
+    await page.getByLabel("Prénom", { exact: true }).fill("Camille");
+    await page.getByLabel("Nom", { exact: true }).fill("Durand");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Mot de passe", { exact: true }).fill(password);
+    await waitForHydration(page);
+    await page.getByRole("button", { name: "Créer mon compte gratuit" }).click();
+
+    await expect(pageStatus(page)).toContainText(`envoyé à ${email}`);
+    expect(requests.signup).toMatchObject({
+      email,
+      password,
+      data: { first_name: "Camille", last_name: "Durand" },
+    });
+  });
+});
