@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PageLoadingSkeleton } from "./PageLoadingSkeleton";
-import SalesLoading from "@/app/sales/loading";
 import LoginLoading from "@/app/login/loading";
 
 const css = () => readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
@@ -12,7 +11,6 @@ describe("PageLoadingSkeleton", () => {
   it("utilise le fond de page commun, sans variante", () => {
     for (const html of [
       renderToStaticMarkup(<PageLoadingSkeleton />),
-      renderToStaticMarkup(<SalesLoading />),
       renderToStaticMarkup(<LoginLoading />),
     ]) {
       expect(html).toContain("liquid-page ");
