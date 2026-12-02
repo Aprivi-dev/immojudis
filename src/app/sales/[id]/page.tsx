@@ -74,13 +74,15 @@ function salePath(saleId: string): string {
 // must equal PUBLIC_SALE_REVALIDATE_SECONDS (a test checks it): Next.js wants a literal.
 // An unknown sale calls notFound(): the response carries the 404 page, a real 404 status and
 // `noindex`. An identifier removed by a duplicate merge calls permanentRedirect() to the kept sale
-// (308), under the same condition. The status is fixed by the first streamed chunk. It stays right
-// here because the page is generated as a whole (static generation, then ISR) even though `loading.tsx` files
-// (./loading.tsx, ../loading.tsx) wrap it in Suspense: they only show during client navigation.
-// A dynamic render (`connection()` in the layout, see `cspRequiresDynamicRendering`) would send
-// the fallback first and turn the status into a 200: those `loading.tsx` files would then have
-// to go. There is deliberately no root `app/loading.tsx` (it made `/comparaisons/<unknown>` a
-// 200), and `scripts/check-production-smoke.mjs` checks that an unknown identifier answers 404.
+// (308), under the same condition. The status is fixed by the first streamed chunk: it stays right
+// because no Suspense boundary sits above the page. There is deliberately no `loading.tsx` here nor in
+// `/sales` (removed on 02/12/2026), and no root `app/loading.tsx` (it made `/comparaisons/<unknown>` a
+// 200). Under such a boundary, React moved the whole page (h1 included) out of its place into a
+// `<div hidden>` at the end of the HTML, swapped in by a script, as soon as it weighed more than
+// 12.8 kB, even in a static generation: a reader without JavaScript (most AI assistants, which read
+// these pages far more than any other) saw "Chargement de l'annonce…" where the content should be.
+// `src/app/sales-no-loading-boundary.test.ts` keeps the files from coming back, and
+// `scripts/check-production-smoke.mjs` checks that an unknown identifier answers 404.
 // An hour, not 5 minutes (30/10/2026): the pipeline expires a sale as soon as it changes, and the
 // periodic regenerations of ~1 000 pages, mostly requested by crawlers, exceeded the ISR writes of
 // the Vercel plan.

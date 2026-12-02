@@ -1,6 +1,7 @@
 /**
- * Squelette générique d'une page. Il sert de `loading.tsx` aux seuls segments qui en ont besoin
- * (catalogue `/sales`, connexion). Il n'y a volontairement pas de `app/loading.tsx` à la
+ * Squelette générique d'une page. Il sert de `loading.tsx` au seul segment qui en a besoin
+ * (connexion). Le catalogue `/sales` et la fiche d'une vente n'en ont plus : leur contenu partait
+ * dans un bloc masqué du HTML (voir `src/app/sales/[id]/page.tsx`). Il n'y a volontairement pas de `app/loading.tsx` à la
  * racine : sur une page rendue à la demande, une frontière Suspense au-dessus d'un appel à
  * `notFound()` fige le statut HTTP à 200 dès le premier morceau diffusé (c'était le cas de
  * `/comparaisons/<jeton inconnu>`). Ne l'ajouter qu'à des segments sans `notFound()` dynamique ;

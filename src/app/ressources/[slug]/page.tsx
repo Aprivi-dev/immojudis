@@ -74,9 +74,17 @@ export default async function Page({ params }: Props) {
         description: article.description,
         datePublished: article.publishedAt,
         dateModified: resourceLastModified(article),
-        author: { "@type": "Organization", name: "Immojudis", url: origin },
+        // Même `@id` que l'`Organization` de l'accueil et de la page « À propos » (`seo.ts`) : un
+        // moteur ou un assistant rattache l'article à la même entité, pas à un homonyme.
+        author: {
+          "@type": "Organization",
+          "@id": `${origin}/#organisation`,
+          name: "Immojudis",
+          url: origin,
+        },
         publisher: {
           "@type": "Organization",
+          "@id": `${origin}/#organisation`,
           name: "Immojudis",
           url: origin,
           logo: { "@type": "ImageObject", url: siteLogoUrl(origin) },
@@ -84,6 +92,7 @@ export default async function Page({ params }: Props) {
         image: `${origin}${article.image}`,
         mainEntityOfPage: `${origin}${article.href}`,
         inLanguage: "fr-FR",
+        isPartOf: { "@id": `${origin}/#site` },
         articleSection: article.category,
       },
       {

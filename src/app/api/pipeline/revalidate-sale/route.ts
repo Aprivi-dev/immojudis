@@ -4,6 +4,7 @@ import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { pipelineCallbackAuthorized } from "@/lib/cron-auth";
 import { DEPARTMENT_PAGES_PATH } from "@/lib/department-pages";
+import { submitToIndexNow } from "@/lib/indexnow";
 import { DEPARTMENT_CATALOGUE_CACHE_TAG } from "@/lib/department-pages.server";
 import { PUBLIC_CATALOGUE_CACHE_TAG } from "@/lib/public-catalogue.server";
 import { publicSaleCacheTag } from "@/lib/public-sale.server";
@@ -69,6 +70,11 @@ const bodySchema = z.union([
  * each of the ~50 daily pipeline runs regenerated up to 32 pages per call that nobody had asked for, and
  * exceeded the ISR writes and active CPU of the Vercel plan (30/10/2026). That warm-up never delays nor
  * fails the response (see `warmSalePages`).
+ *
+ * Also after the response, the pages of the announced sales are submitted once to IndexNow (Bing and
+ * the engines that share its feed), so that a new, changed or withdrawn sale is read without waiting
+ * for a crawl. Nothing is sent without `INDEXNOW_KEY` or while the site is closed to indexing, and a
+ * refusal never fails the call (see `submitToIndexNow`).
  *
  * What this route cannot purge: the CDN copies of `/api/catalogue/preview` and of the `.ics` export
  * (`/api/sales/<id>/calendar`). Purging them by tag needs `invalidateByTag` of `@vercel/functions`,
@@ -146,16 +152,21 @@ export async function POST(request: Request) {
   revalidatePath("/sitemap.xml");
   // One GET on the public `/sales` and its static pages 2 and 3 (the proxy rewrites them to the
   // variants just expired) and on the hearings, after the response: it cannot call this route back.
-  after(async () =>
-    warmSalePages([], {
+  after(async () => {
+    await warmSalePages([], {
       requestId,
       extraPaths: [
         SALES_PATH,
         ...SALES_ISR_PAGES.map((page) => `${SALES_PATH}?page=${page}`),
         HEARINGS_PATH,
       ],
-    }),
-  );
+    });
+    // After the warm-up: the engines are told once the list pages are fresh again.
+    await submitToIndexNow(
+      ids.map((id) => `${SALES_PATH}/${id}`),
+      { requestId },
+    );
+  });
 
   return NextResponse.json(
     { ok: true, revalidated: ids.map(publicSaleCacheTag), requestId },

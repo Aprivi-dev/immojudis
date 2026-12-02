@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 const TEXT = "text/plain; charset=utf-8";
 
 /**
- * `/llms.txt`: a summary of Immojudis and the list of its editorial pages (never a sale page).
+ * `/llms.txt`: a summary of Immojudis, its editorial pages and the entry pages of the catalogue
+ * (never the page of a single sale, see `src/lib/llms-txt.ts`).
  *
  * It follows the same decision as `robots.txt` (`isSiteIndexable`): while the site is closed to
  * search engines (switch off, or a Vercel preview) there is nothing to advertise, so the answer

@@ -72,18 +72,38 @@ describe("/llms.txt (site ouvert)", () => {
     }
   });
 
-  it("ne liste aucune fiche de vente ni aucune page produite à partir du catalogue", async () => {
+  it("liste les pages d'entrée du catalogue (décision du 02/12/2026)", async () => {
+    open();
+    const text = await GET().text();
+    for (const pathname of [
+      "/sales",
+      "/ventes-encheres-immobilieres",
+      "/tribunaux",
+      "/audiences-a-venir",
+      "/maison-aux-encheres",
+      "/appartement-aux-encheres",
+      "/encheres-notariales",
+      "/ventes-immobilieres-etat",
+    ]) {
+      expect(text).toContain(`](https://immojudis.com${pathname}):`);
+    }
+    // Avant les articles : c'est ce que les assistants viennent chercher.
+    expect(text.indexOf("## Ventes à venir")).toBeLessThan(text.indexOf("## Articles"));
+  });
+
+  it("ne liste aucune fiche de vente, ni la page d'un seul département ou d'un seul tribunal", async () => {
     open();
     const text = await GET().text();
     const urls = [...text.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map((match) => match[1]);
     expect(urls.length).toBe(llmsTxtPages().length);
     for (const url of urls) {
-      const { pathname } = new URL(url);
+      const { pathname, search } = new URL(url);
+      expect(search).toBe("");
+      expect(pathname).not.toMatch(/^\/(properties|annonce-exemple|reports|comparaisons)(\/|$)/);
       expect(pathname).not.toMatch(
-        /^\/(sales|properties|annonce-exemple|ventes-encheres-immobilieres|reports|comparaisons)(\/|$)/,
+        /^\/(sales|ventes-encheres-immobilieres|tribunaux|audiences-a-venir)\/./,
       );
     }
-    expect(text).not.toMatch(/\/sales\b/);
   });
 
   it("n'invite pas de robot d'IA ailleurs : robots.txt ne change pas", async () => {
@@ -171,10 +191,15 @@ describe("contenu du fichier", () => {
     }
   });
 
-  it("ne pointe vers aucune page en noindex, sauf /tribunaux, dont c'est un repli connu", () => {
-    // `/tribunaux` passe en noindex quand aucun tribunal n'a de vente à venir (voir llms-txt.ts) :
-    // c'est la seule exception, et elle est conditionnelle.
-    const conditionalNoindex = new Set(["/tribunaux"]);
+  it("ne pointe vers aucune page en noindex, sauf les pages du catalogue à seuil, dont c'est un repli connu", () => {
+    // `/tribunaux`, les départements et les audiences passent en noindex quand le catalogue ne leur
+    // donne rien à lister (voir llms-txt.ts) : ce sont les seules exceptions, et elles sont
+    // conditionnelles.
+    const conditionalNoindex = new Set([
+      "/ventes-encheres-immobilieres",
+      "/tribunaux",
+      "/audiences-a-venir",
+    ]);
     const noindex = /index:\s*false|NOT_INDEXED|THIN_PAGE/;
     const sourceOf = (pagePath: string) => {
       const segments = pagePath.startsWith("/ressources/")
@@ -190,15 +215,15 @@ describe("contenu du fichier", () => {
     expect(sourceOf("/tribunaux")).toMatch(/index:\s*true/);
   });
 
-  it("n'a pas de doublon et tient en moins de 10 000 caractères", () => {
+  it("n'a pas de doublon et tient en moins de 11 000 caractères", () => {
     const pages = llmsTxtPages();
     expect(new Set(pages.map((page) => page.path)).size).toBe(pages.length);
-    expect(buildLlmsTxt("https://immojudis.com").length).toBeLessThan(10_000);
+    expect(buildLlmsTxt("https://immojudis.com").length).toBeLessThan(11_000);
   });
 
   it("tient aussi en octets : les accents (2) et les apostrophes typographiques (3) pèsent plus", () => {
     const text = buildLlmsTxt("https://immojudis.com");
-    expect(Buffer.byteLength(text, "utf8")).toBeLessThan(12_000);
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThan(13_000);
     expect(Buffer.byteLength(text, "utf8")).toBeGreaterThan(text.length);
   });
 
@@ -243,8 +268,8 @@ describe("contenu du fichier", () => {
       expect(text).not.toContain(other.description);
     }
     expect(optional).not.toContain("## ");
-    expect(text.length).toBeLessThan(10_000);
-    expect(Buffer.byteLength(text, "utf8")).toBeLessThan(12_000);
+    expect(text.length).toBeLessThan(11_000);
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThan(13_000);
   });
 
   it("suit le format llms.txt : un titre, un résumé en citation, des sections de liens", () => {

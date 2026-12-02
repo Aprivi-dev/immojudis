@@ -46,6 +46,7 @@ npm run dev        # http://localhost:3000
 | `NEXT_PUBLIC_LEGAL_*`                | ✅ vente | Identité publique, contact, directeur de publication et médiateur ; le checkout reste bloqué et le build de production échoue si une valeur requise manque.                                                                                                                                                                                                          |
 | `SITE_URL`                           | ✅ prod  | Origine canonique publique (`https://immojudis.com`). Replis : `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_APP_URL`, `APP_URL`. `VERCEL_URL` ne suffit plus en production.                                                                                                                                                                                                  |
 | `SEO_INDEXING_ENABLED`               | ❌       | Interrupteur d'indexation, **fermé par défaut** : seule la valeur `true` ouvre le site aux moteurs de recherche (voir « Indexation et référencement »).                                                                                                                                                                                                              |
+| `INDEXNOW_KEY`                       | ❌       | Clé IndexNow (8 à 128 caractères parmi a-z, A-Z, 0-9 et `-`), publique par protocole : absente, rien n'est annoncé à Bing (voir « IndexNow »).                                                                                                                                                                                                                       |
 | `ADMIN_MFA_REQUIRED`                 | ✅ prod  | Doit valoir `true` : second facteur obligatoire pour l'administration.                                                                                                                                                                                                                                                                                               |
 | `ALLOW_INCOMPLETE_LAUNCH_CONFIG`     | ❌       | Échappatoire temporaire du build de production (voir ci-dessous).                                                                                                                                                                                                                                                                                                    |
 
@@ -469,6 +470,27 @@ renseignées, données relues).
 **Retour arrière.** Poser `SEO_INDEXING_ENABLED=false` (ou supprimer la variable), Redeploy : le
 `noindex` repart sur toutes les réponses et `robots.txt` retire les sitemaps. Pour retirer vite
 des adresses déjà indexées : Search Console → Suppressions, en plus du `noindex`.
+
+#### IndexNow (`INDEXNOW_KEY`)
+
+IndexNow prévient Bing, et les moteurs qui partagent son flux, qu'une fiche de vente a été ajoutée,
+modifiée ou retirée, sans attendre leur passage. ChatGPT et Copilot s'appuient en partie sur l'index de
+Bing.
+
+- **Envoi** : à chaque appel de `POST /api/pipeline/revalidate-sale`, après la réponse, les adresses
+  `/sales/<id>` annoncées par le pipeline partent en une requête vers `api.indexnow.org`
+  (`src/lib/indexnow.ts`). Un refus ou une panne est journalisé (`scope: "indexnow"`) et n'échoue jamais
+  l'appel.
+- **Clé** : une chaîne de 8 à 128 caractères parmi a-z, A-Z, 0-9 et `-` (par exemple
+  `openssl rand -hex 16`), à poser dans `INDEXNOW_KEY` (Production), puis redéployer. Elle n'est pas un
+  secret : le site la publie à `/indexnow-key.txt`, ce qui prouve aux moteurs que l'envoi vient du
+  propriétaire du site.
+- **Fermé par défaut** : sans clé, ou tant que `SEO_INDEXING_ENABLED` ne vaut pas `true`, ou sur un aperçu
+  Vercel, rien n'est envoyé et `/indexnow-key.txt` répond 404.
+- **Vérifier** : `/indexnow-key.txt` affiche la clé ; après un passage du pipeline, les journaux Vercel
+  portent une ligne `{"scope":"indexnow","event":"submitted",…}`. Le suivi côté Bing se lit dans Bing
+  Webmaster Tools (rubrique IndexNow), une fois le site déclaré (import depuis Google Search Console
+  possible).
 
 ### Pages publiques de prix d'adjudication
 

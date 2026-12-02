@@ -13,7 +13,7 @@ import { renderSalesCatalogue, salesMetadata } from "../sales-catalogue";
 //   (un test le vérifie). Le cache de la première page dure aussi 5 minutes : une annonce publiée
 //   apparaît au plus tard après 5 à 10 minutes.
 // - `force-static` : `useSearchParams()` rend alors des paramètres vides au lieu de renvoyer la
-//   page au navigateur derrière `loading.tsx` ; c'est exact, l'adresse n'en porte aucun. Il
+//   page au navigateur ; c'est exact, l'adresse n'en porte aucun. Il
 //   écarte aussi `connection()` du layout racine : le proxy ne réécrit donc plus vers cette page
 //   dès que la CSP à nonce est servie (`strictCspEnabled`), qui exige un rendu à la demande.
 // - Panne de base : en production, hors `next build`, une régénération qui ne peut pas lire le
