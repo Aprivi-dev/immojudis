@@ -1828,6 +1828,9 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
   });
 
   it("une vente inchangée : le brouillon est réutilisé tel quel", async () => {
+    // Date figée : l'audience du brouillon (1er décembre 2026) doit rester à venir, sinon le
+    // brouillon est caduc pour une autre raison que celle testée. `vi.useRealTimers()` la rend.
+    vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
     mocks.db.rows = [reused({ sale_date: "2026-12-01T10:00:00Z", starting_price_eur: 120000 })];
     mocks.db.sale = {
       status: "upcoming",
@@ -1839,6 +1842,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       alreadySimulated: true,
     });
     expect(mocks.cancel).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("relecture de la vente impossible : l'erreur remonte, le brouillon n'est pas annulé", async () => {
@@ -2206,6 +2210,9 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
   });
 
   it("brouillon en attente relu comme à l'aperçu : vente changée, caduc ; vente inchangée, gardé", async () => {
+    // Date figée : l'audience du brouillon (1er décembre 2026) doit rester à venir, sinon le
+    // brouillon est caduc pour une autre raison que celle testée. `vi.useRealTimers()` la rend.
+    vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
     const deps = defaultAutopilotDeps({}, { VERCEL_ENV: "production" });
     const snapshot = { sale_date: "2026-12-01T10:00:00Z", starting_price_eur: 120000 };
     mocks.db.sale = {
@@ -2232,6 +2239,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         ownerId: "admin-1",
       }),
     ).toBe(false);
+    vi.useRealTimers();
   });
 
   it("administrateur d'exécution illisible (panne de l'API Auth) : le passage échoue, sans arrêt, bail libéré (T7)", async () => {
