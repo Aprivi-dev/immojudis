@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   after: vi.fn(),
   warmSalePages: vi.fn(),
+  submitToIndexNow: vi.fn(),
   from: vi.fn(),
 }));
 
@@ -17,6 +18,7 @@ vi.mock("@/lib/sale-page-warmup", async () => ({
   ...(await vi.importActual<typeof import("@/lib/sale-page-warmup")>("@/lib/sale-page-warmup")),
   warmSalePages: mocks.warmSalePages,
 }));
+vi.mock("@/lib/indexnow", () => ({ submitToIndexNow: mocks.submitToIndexNow }));
 // The route reads nothing from the database: any read would be a regression of the warm-up below.
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: mocks.from } }));
 
@@ -66,6 +68,7 @@ describe("POST /api/pipeline/revalidate-sale", () => {
     mocks.revalidatePath.mockReset();
     mocks.after.mockReset();
     mocks.warmSalePages.mockReset().mockResolvedValue({ requested: 0, warmed: 0, failed: 0 });
+    mocks.submitToIndexNow.mockReset().mockResolvedValue({ submitted: 0 });
     mocks.from.mockReset();
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -267,6 +270,21 @@ describe("POST /api/pipeline/revalidate-sale", () => {
       extraPaths: ["/sales", "/sales?page=2", "/sales?page=3", "/audiences-a-venir"],
     });
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("announces the pages of the sales to IndexNow after the response, once per sale", async () => {
+    const response = await POST(
+      request({ saleIds: [ID, OTHER_ID, ID.toUpperCase()] }, `Bearer ${SECRET}`),
+    );
+    expect(mocks.submitToIndexNow).not.toHaveBeenCalled();
+
+    const [callback] = mocks.after.mock.calls[0] as [() => unknown];
+    await callback();
+
+    expect(mocks.submitToIndexNow).toHaveBeenCalledTimes(1);
+    expect(mocks.submitToIndexNow).toHaveBeenCalledWith([`/sales/${ID}`, `/sales/${OTHER_ID}`], {
+      requestId: response.headers.get("x-request-id"),
+    });
   });
 
   it.each([

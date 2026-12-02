@@ -107,6 +107,7 @@ const SERVER_KEYS = [
   "POSTGRES_URL",
   "CRON_SECRET",
   "PIPELINE_CALLBACK_SECRET",
+  "INDEXNOW_KEY",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_ANALYSIS_PRICE_ID",
@@ -290,6 +291,8 @@ export function serverEnv(source?: EnvSource) {
     cronSecret: env.CRON_SECRET,
     /** Secret dédié aux rappels du pipeline (`/api/pipeline/revalidate-sale`) ; absent : repli sur `cronSecret`. */
     pipelineCallbackSecret: env.PIPELINE_CALLBACK_SECRET,
+    /** Clé IndexNow, publique par protocole ; sa forme est vérifiée par `indexNowKey` (indexnow.ts). */
+    indexNowKey: env.INDEXNOW_KEY,
     stripe: {
       secretKey: env.STRIPE_SECRET_KEY,
       webhookSecret: env.STRIPE_WEBHOOK_SECRET,
