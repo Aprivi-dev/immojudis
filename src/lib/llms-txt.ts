@@ -39,7 +39,7 @@ const LLMS_TXT_SUMMARY = `${COMPANY_DESCRIPTION} Les ventes sont celles du tribu
 // dit, ce qu'elle ne dit pas, et que l'annonce peut changer. Chaque affirmation se lit sur la fiche
 // publique elle-même (`SalePublicPreview`) ; aucun prix d'offre ni promesse (un test le vérifie).
 const LLMS_TXT_SCOPE_NOTE =
-  "Ce fichier liste les pages éditoriales et les pages d’entrée du catalogue ; les fiches de vente s’atteignent depuis la section « Ventes à venir ». Une fiche publique indique le type de bien, la commune, la surface, la mise à prix, la date et le lieu de la vente ; l’adresse, les photos et l’analyse demandent un compte. Une vente peut être reportée ou retirée : citer l’adresse de la fiche et la date de consultation, et renvoyer aux pièces officielles.";
+  "Ce fichier liste les pages éditoriales et les pages d’entrée du catalogue ; les fiches de vente s’atteignent depuis la section « Ventes à venir ». Une fiche publique indique le type de bien, la commune, la surface, la mise à prix, la date et le lieu de la vente ; l’adresse précise et l’analyse demandent un compte. Une vente peut être reportée ou retirée : citer l’adresse de la fiche et la date de consultation, et renvoyer aux pièces officielles. Les annonces et leurs photos viennent de tiers, qui conservent leurs droits.";
 
 /** Pages éditoriales hors articles, dans l'ordre du fichier. Chaque chemin est une page existante. */
 const LLMS_TXT_MAIN_PAGES: readonly LlmsTxtPage[] = [
