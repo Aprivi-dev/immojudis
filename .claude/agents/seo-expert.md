@@ -44,10 +44,16 @@ vérifié.
 ### Décisions déjà prises, à respecter
 
 - `/llms.txt` (`src/app/llms.txt/route.ts`, contenu dans `src/lib/llms-txt.ts`, généré depuis
-  `src/lib/resource-articles.ts`, tests dans `route.test.ts`) ne liste **que les pages
-  éditoriales**, jamais de fiche de vente ni de page tirée du catalogue : les annonces viennent
-  de tiers. Ne propose pas de l'étendre sans l'accord du propriétaire et de `juridique-rgpd`.
+  `src/lib/resource-articles.ts`, tests dans `route.test.ts`) liste les pages éditoriales et, depuis
+  la décision du propriétaire du 02/12/2026, **les pages d'entrée du catalogue** (`/sales`,
+  départements, tribunaux, audiences, ventes par type) : les assistants IA lisaient presque
+  uniquement des fiches de vente et des pages département. Il ne liste **jamais une fiche de vente
+  une à une**, ni la page d'un seul département ou d'un seul tribunal : les annonces viennent de
+  tiers. Ne propose pas d'aller plus loin sans l'accord du propriétaire et de `juridique-rgpd`.
   Un llms.txt périmé est pire que pas de llms.txt : vérifie qu'un test protège la cohérence.
+- `/sales` et `/sales/[id]` n'ont pas de `loading.tsx` (retirés le 02/12/2026) : sous cette
+  frontière, React déplaçait le contenu dans un bloc masqué en fin de HTML, illisible sans
+  JavaScript. Un test l'interdit (`src/app/sales-no-loading-boundary.test.ts`).
 - L'indexation est pilotée par `SEO_INDEXING_ENABLED` (ouverte en production depuis le
   15/10/2026) : `src/lib/seo-indexing.ts`, en-tête `X-Robots-Tag` posé par `src/proxy.ts`,
   `src/app/robots.ts` qui n'annonce alors aucun sitemap. Tes propositions valent avant et après
