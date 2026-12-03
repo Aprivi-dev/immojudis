@@ -1,8 +1,4 @@
-import {
-  DEPARTMENT_PAGE_LISTED_SALES,
-  isDepartmentPageIndexable,
-  type DepartmentSale,
-} from "@/lib/department-pages";
+import { DEPARTMENT_PAGE_LISTED_SALES, type DepartmentSale } from "@/lib/department-pages";
 import {
   courtShortName,
   isRawTribunalCode,
@@ -29,11 +25,16 @@ export { TRIBUNAL_PAGES_PATH, tribunalCodeSlug };
 export const TRIBUNAL_PAGE_LISTED_SALES = DEPARTMENT_PAGE_LISTED_SALES;
 
 /**
- * Une page de tribunal est indexable (et listée au sitemap) à partir du même nombre de ventes à
- * venir qu'une page de département ; en dessous elle reste consultable, en `noindex, follow`.
+ * Une page de tribunal est indexable (et listée au sitemap) dès sa première vente à venir. Le seuil
+ * des pages de département (trois ventes) ne lui convient pas : un tribunal d'une petite ville
+ * oscille entre une et trois ventes, sa page entrait et sortait de l'index au gré du stock alors
+ * qu'elle répond à la recherche « vente aux enchères à X » dès qu'elle annonce une vente. Sans
+ * aucune vente à venir, la page reste consultable, en `noindex, follow`.
  */
+export const TRIBUNAL_PAGE_MIN_SALES = 1;
+
 export function isTribunalPageIndexable(upcomingCount: number): boolean {
-  return isDepartmentPageIndexable(upcomingCount);
+  return upcomingCount >= TRIBUNAL_PAGE_MIN_SALES;
 }
 
 /**
@@ -326,20 +327,31 @@ export function atTribunalPhrase(
   return `au ${lowerFirst(tribunalLongName(activity))}`;
 }
 
+/** « à Bobigny », « au Puy-en-Velay », « aux Sables-d’Olonne », « à La Rochelle ». */
+function atPlace(place: string): string {
+  if (/^Le\s/i.test(place)) return `au ${place.slice(3)}`;
+  if (/^Les\s/i.test(place)) return `aux ${place.slice(4)}`;
+  return `à ${place}`;
+}
+
 const TITLE_MAX_LENGTH = 48;
 
 /**
- * Titre de l'onglet (le gabarit du site ajoute « - Immojudis ») : « Ventes aux enchères au tribunal
- * de Bordeaux ». Il tient en 48 caractères : pour un nom trop long (« Saint-Denis-de-la-Réunion »),
- * il se réduit à « Ventes aux enchères : Saint-Denis-de-la-Réunion » plutôt que d'être coupé.
+ * Titre de l'onglet (le gabarit du site ajoute « - Immojudis ») : « Prochaines ventes aux enchères
+ * à Bordeaux ». Il reprend les mots des recherches qui mènent à ces pages (« prochaine vente aux
+ * enchères à Pau », relevé Search Console de décembre 2026) : la ville, pas le tribunal, que le
+ * titre de la page et la description nomment. Il tient en 48 caractères : pour un nom trop long
+ * (« Saint-Denis-de-la-Réunion »), « Prochaines » est retiré plutôt que de couper le titre. Un
+ * tribunal sans nom lisible n'a pas de ville à écrire.
  */
 export function tribunalPageTitle(
   activity: Pick<PublicTribunalActivity, "name" | "searchName">,
 ): string {
-  const phrase = atTribunalPhrase(activity).replace(/^au tribunal judiciaire\b/, "au tribunal");
-  const title = `Ventes aux enchères ${phrase}`;
-  if (title.length <= TITLE_MAX_LENGTH) return title;
-  return `Ventes aux enchères : ${tribunalPlaceName(activity.searchName || activity.name)}`;
+  const raw = (activity.searchName || activity.name).trim();
+  const place = tribunalPlaceName(raw);
+  if (isRawTribunalCode(raw)) return `Ventes aux enchères : ${place}`;
+  const title = `Prochaines ventes aux enchères ${atPlace(place)}`;
+  return title.length <= TITLE_MAX_LENGTH ? title : `Ventes aux enchères ${atPlace(place)}`;
 }
 
 const DESCRIPTION_MAX_LENGTH = 158;
@@ -347,7 +359,8 @@ const DESCRIPTION_MAX_LENGTH = 158;
 /**
  * Description d'une page de tribunal, calculée sur les chiffres de la page. Elle tient en 158
  * caractères : si tout n'y rentre pas, la mise à prix médiane, puis la date, sont retirées plutôt
- * que de couper la phrase. Elle ne dit que ce que la page chiffre.
+ * que de couper la phrase. Elle ne dit que ce que la page chiffre. « Immobilière aux enchères »
+ * complète le titre, qui ne dit pas de quelles enchères il s'agit.
  */
 export function tribunalPageDescription(
   activity: Pick<
@@ -365,8 +378,8 @@ export function tribunalPageDescription(
 ): string {
   const count = activity.upcomingCount;
   if (count === 0)
-    return `Aucune vente judiciaire à venir ${atTribunalPhrase(activity)} pour le moment.`;
-  const head = `${count} ${count > 1 ? "ventes judiciaires" : "vente judiciaire"} à venir ${atTribunalPhrase(activity)}`;
+    return `Aucune vente immobilière aux enchères à venir ${atTribunalPhrase(activity)} pour le moment.`;
+  const head = `${count} ${count > 1 ? "ventes immobilières aux enchères" : "vente immobilière aux enchères"} à venir ${atTribunalPhrase(activity)}`;
   const nextTime = timestamp(activity.nextSaleDate);
   const next =
     nextTime != null && nextTime >= now.getTime() - 86_400_000

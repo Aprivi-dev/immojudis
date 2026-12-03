@@ -171,19 +171,20 @@ describe("tribunalPages", () => {
     expect(tribunalPageFromSlug(items, "bobigny")).toBeNull();
   });
 
-  it("ne liste à l'indexation que les tribunaux d'au moins trois ventes", () => {
+  it("liste à l'indexation les tribunaux dès une vente à venir, pas ceux qui n'en ont aucune", () => {
     const items = [
       court("TJ Bobigny", { code: "b", upcomingCount: 107 }),
       court("TJ Nantes", { code: "n", upcomingCount: 3 }),
-      court("TJ Brest", { code: "r", upcomingCount: 2 }),
+      court("TJ Brest", { code: "r", upcomingCount: 1 }),
       court("TJ Foix", { code: "f", upcomingCount: 0 }),
     ];
     expect(indexableTribunalPages(items).map((page) => page.slug)).toEqual([
       "tribunal-judiciaire-bobigny",
       "tribunal-judiciaire-nantes",
+      "tribunal-judiciaire-brest",
     ]);
-    expect(isTribunalPageIndexable(2)).toBe(false);
-    expect(isTribunalPageIndexable(3)).toBe(true);
+    expect(isTribunalPageIndexable(0)).toBe(false);
+    expect(isTribunalPageIndexable(1)).toBe(true);
   });
 });
 
@@ -278,7 +279,7 @@ describe("anciennes adresses et tribunaux sans vente", () => {
     expect(empty).toMatchObject({ code: "justice_tj_1_93", upcomingCount: 0, nextSaleDate: null });
     expect(isTribunalPageIndexable(empty.upcomingCount)).toBe(false);
     expect(tribunalPageDescription(empty)).toBe(
-      "Aucune vente judiciaire à venir au tribunal judiciaire de Bobigny pour le moment.",
+      "Aucune vente immobilière aux enchères à venir au tribunal judiciaire de Bobigny pour le moment.",
     );
   });
 });
@@ -289,7 +290,7 @@ describe("noms et textes", () => {
     expect(tribunalLongName(puy)).toBe("Tribunal judiciaire du Puy-en-Velay");
     expect(atTribunalPhrase(puy)).toBe("au tribunal judiciaire du Puy-en-Velay");
     expect(tribunalPlaceName(puy.searchName)).toBe("Le Puy-en-Velay");
-    expect(tribunalPageTitle(puy)).toBe("Ventes aux enchères au tribunal du Puy-en-Velay");
+    expect(tribunalPageTitle(puy)).toBe("Prochaines ventes aux enchères au Puy-en-Velay");
     expect(tribunalPageDescription(puy)).not.toMatch(/TJ|judiciaire du tribunal/);
   });
 
@@ -330,13 +331,15 @@ describe("noms et textes", () => {
       pricedCount: 107,
     });
     const text = tribunalPageDescription(full, now);
-    expect(text).toContain("107 ventes judiciaires à venir au tribunal judiciaire de Bobigny");
+    expect(text).toContain(
+      "107 ventes immobilières aux enchères à venir au tribunal judiciaire de Bobigny",
+    );
     expect(text).toContain("10 novembre 2026");
     expect(text).toMatch(/40\s500\s€/);
     expect(text.length).toBeLessThanOrEqual(158);
 
     expect(tribunalPageDescription(court("TJ Bobigny", { upcomingCount: 1 }), now)).toBe(
-      "1 vente judiciaire à venir au tribunal judiciaire de Bobigny.",
+      "1 vente immobilière aux enchères à venir au tribunal judiciaire de Bobigny.",
     );
     const long = court("Tribunal de première instance de Saint-Pierre-et-Miquelon", {
       upcomingCount: 12,
@@ -564,17 +567,33 @@ describe("tribunal sans nom lisible (canonical_name nul)", () => {
   });
 });
 
-describe("tribunalPageTitle : « Ventes aux enchères au tribunal de X »", () => {
-  it("nomme le tribunal dans le titre", () => {
+describe("tribunalPageTitle : « Prochaines ventes aux enchères à X »", () => {
+  it("nomme la ville du tribunal dans le titre, avec son article", () => {
     expect(tribunalPageTitle(court("TJ Bordeaux"))).toBe(
-      "Ventes aux enchères au tribunal de Bordeaux",
+      "Prochaines ventes aux enchères à Bordeaux",
     );
-    expect(tribunalPageTitle(court("TJ Le Mans"))).toBe("Ventes aux enchères au tribunal du Mans");
+    expect(tribunalPageTitle(court("TJ Le Mans"))).toBe("Prochaines ventes aux enchères au Mans");
+    // Trop long avec « Prochaines » (50 caractères) : le mot est retiré.
+    expect(tribunalPageTitle(court("TJ Les Sables-d'Olonne"))).toBe(
+      "Ventes aux enchères aux Sables-d'Olonne",
+    );
+    expect(tribunalPageTitle(court("TJ La Rochelle"))).toBe(
+      "Prochaines ventes aux enchères à La Rochelle",
+    );
+    expect(tribunalPageTitle(court("Tribunal de première instance de Papeete"))).toBe(
+      "Prochaines ventes aux enchères à Papeete",
+    );
+  });
+
+  it("n'écrit pas de ville pour un tribunal sans nom lisible", () => {
+    expect(tribunalPageTitle(court("justice_tj_1_210", { code: "justice_tj_1_210" }))).toBe(
+      "Ventes aux enchères : Tribunal à confirmer",
+    );
   });
 
   it("se réduit pour un nom long plutôt que de dépasser 48 caractères", () => {
     expect(tribunalPageTitle(court("TJ Saint-Denis-de-la-Réunion"))).toBe(
-      "Ventes aux enchères : Saint-Denis-de-la-Réunion",
+      "Ventes aux enchères à Saint-Denis-de-la-Réunion",
     );
     for (const name of [
       "TJ Saint-Denis-de-la-Réunion",
@@ -585,7 +604,7 @@ describe("tribunalPageTitle : « Ventes aux enchères au tribunal de X »", () =
     ]) {
       const title = tribunalPageTitle(court(name));
       expect(title.length, name).toBeLessThanOrEqual(48);
-      expect(title.startsWith("Ventes aux enchères"), name).toBe(true);
+      expect(title, name).toContain("entes aux enchères");
     }
   });
 });

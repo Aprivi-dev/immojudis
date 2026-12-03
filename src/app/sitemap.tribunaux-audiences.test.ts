@@ -96,7 +96,8 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
       items: [
         court("TJ Bobigny", 107, "justice_tj_1_93"),
         court("TJ Nantes", 3, "justice_tj_1_114"),
-        court("TJ Brest", 2, "justice_tj_1_29"),
+        court("TJ Brest", 1, "justice_tj_1_29"),
+        court("TJ Foix", 0, "justice_tj_1_09"),
       ],
     });
     mocks.loadDirectory.mockResolvedValue({ status: "error" });
@@ -110,26 +111,22 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
     vi.restoreAllMocks();
   });
 
-  it("liste les tribunaux d'au moins trois ventes, pas les autres", async () => {
+  it("liste les tribunaux dès une vente à venir, pas ceux qui n'en ont aucune", async () => {
     const list = await urls();
     expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-bobigny");
     expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-nantes");
-    expect(list).not.toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-brest");
+    expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-brest");
+    expect(list).not.toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-foix");
   });
 
-  it("n'annonce pas un tribunal qui n'atteint trois ventes qu'avec un doublon (sa page est en noindex)", async () => {
-    // Nantes : trois lignes, dont deux fois la même vente. Sa page en compte deux.
+  it("garde un tribunal dont une vente est publiée par deux sources, sans relire ses ventes", async () => {
+    // Nantes : trois lignes, dont deux fois la même vente. Sa page en compte deux : elle reste
+    // indexable, le sitemap n'a donc pas à relire la liste pour écarter les doublons.
     mocks.loadTribunalSales.mockImplementation(async (code: string) =>
       code === "justice_tj_1_114" ? tribunalSales(3, 2) : tribunalSales(0),
     );
-    const list = await urls();
-    expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-bobigny");
-    expect(list).not.toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-nantes");
-    // Seuls les tribunaux au-dessus du seuil sont relus, et une seule fois chacun.
-    expect(mocks.loadTribunalSales.mock.calls.map(([code]) => code).sort()).toEqual([
-      "justice_tj_1_114",
-      "justice_tj_1_93",
-    ]);
+    expect(await urls()).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-nantes");
+    expect(mocks.loadTribunalSales).not.toHaveBeenCalled();
   });
 
   it("garde un tribunal dont la liste n'a pu être lue, comme le fait sa page", async () => {
@@ -142,6 +139,7 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
     expect(list).toEqual([
       "https://immojudis.com/tribunaux/tribunal-judiciaire-bobigny",
       "https://immojudis.com/tribunaux/tribunal-judiciaire-nantes",
+      "https://immojudis.com/tribunaux/tribunal-judiciaire-brest",
     ]);
     expect(list.some((url) => url.includes("justice-tj"))).toBe(false);
   });

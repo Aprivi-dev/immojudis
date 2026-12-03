@@ -134,9 +134,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: tribunalPageTitle(activity),
       description: tribunalPageDescription(activity),
     }),
-    // Moins de trois ventes à venir (aucune comprise), ou un tribunal que le référentiel ne nomme
-    // pas : page consultable, mais sans intérêt pour un moteur de recherche. Elle reste hors du
-    // sitemap (même règle) et ses liens sont suivis.
+    // Aucune vente à venir, ou un tribunal que le référentiel ne nomme pas : page consultable, mais
+    // sans intérêt pour un moteur de recherche. Elle reste hors du sitemap (même règle) et ses liens
+    // sont suivis.
     ...(isTribunalPageIndexable(activity.upcomingCount) && hasReadableTribunalName(activity)
       ? {}
       : { robots: { index: false, follow: true } }),
