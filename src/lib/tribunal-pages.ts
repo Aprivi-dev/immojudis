@@ -339,8 +339,8 @@ const TITLE_MAX_LENGTH = 48;
 /**
  * Titre de l'onglet (le gabarit du site ajoute « - Immojudis ») : « Prochaines ventes aux enchères
  * à Bordeaux ». Il reprend les mots des recherches qui mènent à ces pages (« prochaine vente aux
- * enchères à Pau », relevé Search Console de décembre 2026) : la ville, pas le tribunal, que le
- * titre de la page et la description nomment. Il tient en 48 caractères : pour un nom trop long
+ * enchères à Bordeaux ») : la ville, pas le tribunal, que le titre de la page et la description
+ * nomment. Il tient en 48 caractères : pour un nom trop long
  * (« Saint-Denis-de-la-Réunion »), « Prochaines » est retiré plutôt que de couper le titre. Un
  * tribunal sans nom lisible n'a pas de ville à écrire.
  */
