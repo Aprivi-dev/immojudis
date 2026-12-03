@@ -99,7 +99,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     departments.status === "ok" && indexable.length === 0
       ? []
       : [{ url: `${origin}${DEPARTMENT_PAGES_PATH}` }];
-  // Pages des tribunaux (au moins 3 ventes à venir) et page des audiences (au moins 3 audiences) :
+  // Pages des tribunaux (au moins 1 vente à venir) et page des audiences (au moins 3 audiences) :
   // mêmes seuils que leur balise robots. Aucune date de modification, comme les départements.
   const tribunalAndHearingPages = tribunalAndHearingPaths.map((path) => ({
     url: `${origin}${path}`,

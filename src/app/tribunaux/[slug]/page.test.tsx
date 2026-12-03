@@ -253,7 +253,7 @@ describe("page d'un tribunal : génération", () => {
     expect(metadata.robots).toEqual({ index: false, follow: true });
     expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-foix");
     expect(String(metadata.description)).toBe(
-      "Aucune vente judiciaire à venir au tribunal judiciaire de Foix pour le moment.",
+      "Aucune vente immobilière aux enchères à venir au tribunal judiciaire de Foix pour le moment.",
     );
     render(await Page(params("tribunal-judiciaire-foix")));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
@@ -330,24 +330,24 @@ describe("page d'un tribunal : nom manquant au référentiel", () => {
 });
 
 describe("page d'un tribunal : indexation", () => {
-  it("est indexable à partir de 3 ventes à venir, avec canonical et Open Graph", async () => {
+  it("est indexable avec des ventes à venir, avec canonical et Open Graph", async () => {
     const metadata = await generateMetadata(params("tribunal-judiciaire-bobigny"));
     expect(metadata.robots).toBeUndefined();
-    expect(metadata.title).toBe("Ventes aux enchères au tribunal de Bobigny");
+    expect(metadata.title).toBe("Prochaines ventes aux enchères à Bobigny");
     expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-bobigny");
     expect(metadata.openGraph).toMatchObject({
       url: "/tribunaux/tribunal-judiciaire-bobigny",
       siteName: "Immojudis",
     });
     expect(String(metadata.description)).toContain(
-      "12 ventes judiciaires à venir au tribunal judiciaire de Bobigny",
+      "12 ventes immobilières aux enchères à venir au tribunal judiciaire de Bobigny",
     );
     expect(String(metadata.description).length).toBeLessThanOrEqual(158);
   });
 
-  it("passe en noindex, follow sous le seuil de 3 ventes, et reste servie", async () => {
+  it("reste indexable avec une ou deux ventes à venir (seul un tribunal sans vente sort de l'index)", async () => {
     const metadata = await generateMetadata(params("tribunal-judiciaire-beauvais"));
-    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-beauvais");
     const { container } = render(await Page(params("tribunal-judiciaire-beauvais")));
     expect(container.querySelector("h1")?.textContent).toContain("tribunal judiciaire de Beauvais");
@@ -356,7 +356,7 @@ describe("page d'un tribunal : indexation", () => {
   it("donne une adresse propre au tribunal du nom doublé « TJ Tribunal judiciaire du … »", async () => {
     const metadata = await generateMetadata(params("tribunal-judiciaire-le-puy-en-velay"));
     expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-le-puy-en-velay");
-    expect(metadata.title).toBe("Ventes aux enchères au tribunal du Puy-en-Velay");
+    expect(metadata.title).toBe("Prochaines ventes aux enchères au Puy-en-Velay");
     expect(String(metadata.description)).toContain("au tribunal judiciaire du Puy-en-Velay");
     expect(String(metadata.description)).not.toContain("TJ");
     render(await Page(params("tribunal-judiciaire-le-puy-en-velay")));
@@ -440,7 +440,7 @@ describe("page d'un tribunal : contenu", () => {
     mocks.activity.mockResolvedValue({ status: "ok", items: [{ ...BOBIGNY, upcomingCount: 5 }] });
     mockSales({ status: "ok", sales: [sale("a"), sale("b"), sale("c")], received: 5 });
     const metadata = await generateMetadata(params("tribunal-judiciaire-bobigny"));
-    expect(String(metadata.description)).toContain("3 ventes judiciaires à venir");
+    expect(String(metadata.description)).toContain("3 ventes immobilières aux enchères à venir");
     render(await Page(params("tribunal-judiciaire-bobigny")));
     const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
     expect(figures.textContent).toContain("Ventes à venir3");
