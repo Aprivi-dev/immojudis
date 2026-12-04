@@ -4,6 +4,7 @@ import { Badge, Card, PageShell, buttonClasses } from "@/components/ui/primitive
 import type { ShareInterval } from "@/lib/adjudication-barometer";
 import { formatDate } from "@/lib/format/dates";
 import { formatPrice, formatShareAsPercent } from "@/lib/format/numbers";
+import { OBSERVATORY_PATH } from "@/lib/observatory";
 import type { PublicAdjudicationPrices } from "@/lib/public-adjudication-prices";
 import { PUBLIC_ADJUDICATION_MIN_SAMPLE } from "@/lib/public-adjudication-prices";
 
@@ -272,6 +273,14 @@ export function PricesView({ data }: { data: PublicAdjudicationPrices }) {
               Ces statistiques décrivent des ventes passées et des biens différents. Elles ne
               garantissent ni un prix, ni une adjudication, et ne constituent pas une estimation du
               bien que vous préparez.
+            </p>
+            <p>
+              Ces chiffres comparent le prix adjugé à la mise à prix. Pour le comparer au prix des
+              ventes voisines, et suivre le nombre d’adjudications depuis 2014, voir{" "}
+              <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
+                l’observatoire des enchères immobilières
+              </Link>
+              .
             </p>
             <p className="text-sm">{data.warning}</p>
           </div>

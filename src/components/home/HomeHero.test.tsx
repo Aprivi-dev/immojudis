@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_HYPOTHESES } from "@/components/fees-simulator/hypotheses";
 import { toAmount } from "@/components/fees-simulator/fields";
+import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
@@ -131,6 +132,8 @@ describe("home texts", () => {
       "/methode-ecart-marche",
       "/methode-pepites",
       "/sales?pepite=true",
+      OBSERVATORY_PATH,
+      OBSERVATORY_PDF_PATH,
     ]) {
       expect(markup).toContain(`href="${href}"`);
     }
