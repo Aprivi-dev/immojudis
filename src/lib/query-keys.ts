@@ -112,6 +112,13 @@ export const documentReading = (saleId: string, access: SaleAccessMode, userKey?
   ["document-reading", saleId, access, userKey ?? "anonymous"] as const;
 export const salePassages = (saleId: string, access: SaleAccessMode, userKey?: Id) =>
   ["sale-passages", saleId, access, userKey ?? "anonymous"] as const;
+/** Blocs « dossier » de la fiche (questions aux pièces, écarts avec l'annonce, audience) : une lecture par vente, par vue et par compte. */
+export const saleDossier = (
+  block: "question" | "gaps" | "outlook",
+  saleId: string,
+  access: SaleAccessMode,
+  userKey?: Id,
+) => ["sale-dossier", block, saleId, access, userKey ?? "anonymous"] as const;
 export const auctionScenarios = (saleId: string, access: SaleAccessMode, userKey?: Id) =>
   ["auction-scenarios", saleId, access, userKey ?? "anonymous"] as const;
 export const saleAiReview = (saleId: string, userKey: Id) =>

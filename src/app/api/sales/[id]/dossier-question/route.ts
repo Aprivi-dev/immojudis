@@ -1,0 +1,110 @@
+import { z } from "zod";
+import {
+  bearerTokenFromRequest,
+  requireSupabaseAuthContext,
+} from "@/integrations/supabase/auth-middleware";
+import { PublicApiError } from "@/lib/api-errors";
+import { apiRoute } from "@/lib/api-route";
+import { DossierAiUnavailableError, dossierAiConfigured } from "@/lib/dossier-ai.server";
+import {
+  normalizeDossierQuestion,
+  type DossierAnswer,
+  type DossierQuestionAvailability,
+} from "@/lib/dossier-question";
+import { answerDossierQuestion, getDossierDocuments } from "@/lib/dossier-question.server";
+import {
+  readSaleThroughDoor,
+  resolvePlanEntitlements,
+  saleFeatureDoor,
+} from "@/lib/entitlements.server";
+import { enforceDailyOperationLimits, enforceUserRateLimit } from "@/lib/rate-limit";
+import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
+
+/** Lecture du dossier par le modèle : jusqu'à 45 s, plus les lectures en base. */
+export const maxDuration = 60;
+
+const saleIdSchema = z.string().guid();
+const bodySchema = z.object({ question: z.string() });
+
+const UNAVAILABLE_MESSAGE =
+  "La réponse n’a pas pu être préparée. Réessayez dans un instant, ou lisez la pièce directement.";
+
+/**
+ * « Interroger le dossier » : la zone de question s'affiche-t-elle ? Offre Analyse, ou vente
+ * débloquée par le compte (même droit que la lecture des pièces). Les autres comptes connectés
+ * apprennent seulement que la fonction existe.
+ */
+export const GET = apiRoute<{ id: string }>(
+  { scope: "dossier-question", fallbackMessage: "Questions sur le dossier indisponibles." },
+  async (request, { params }): Promise<DossierQuestionAvailability> => {
+    const saleId = saleIdSchema.parse(params.id);
+    const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "dossier-question",
+      ...RATE_LIMIT_POLICIES.compute,
+    });
+    const door = await saleFeatureDoor(auth, "property.documentReading", saleId);
+    await readSaleThroughDoor(auth, saleId, door, "id");
+    if (door === null) return { access: "teaser" };
+    if (!dossierAiConfigured()) return { access: "full", available: false, documentCount: 0 };
+    const documents = await getDossierDocuments(saleId);
+    return { access: "full", available: documents.length > 0, documentCount: documents.length };
+  },
+);
+
+/**
+ * Une question, une réponse qui cite la page. Le droit et la visibilité de la vente sont vérifiés
+ * avant toute lecture des pièces ; le plafond journalier borne la dépense (par compte, par adresse,
+ * pour tout le site). Rien n'est gardé de la question ni de la réponse.
+ */
+export const POST = apiRoute<{ id: string }>(
+  { scope: "dossier-question", fallbackMessage: UNAVAILABLE_MESSAGE },
+  async (request, { params }): Promise<{ result: DossierAnswer }> => {
+    const saleId = saleIdSchema.parse(params.id);
+    const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "dossier-question.ask",
+      limit: 6,
+      windowSeconds: 60,
+    });
+    const question = normalizeDossierQuestion(
+      bodySchema.safeParse(await request.json().catch(() => null)).data?.question,
+    );
+    if (!question) throw new PublicApiError("Écrivez une question de 8 à 400 caractères.", 400);
+
+    const door = await saleFeatureDoor(auth, "property.documentReading", saleId);
+    await readSaleThroughDoor(auth, saleId, door, "id");
+    if (door === null)
+      throw new PublicApiError(
+        "Les questions sur le dossier sont comprises dans l’offre Analyse, ou en débloquant cette vente.",
+        403,
+      );
+    if (!dossierAiConfigured()) throw new PublicApiError(UNAVAILABLE_MESSAGE, 503);
+
+    const documents = await getDossierDocuments(saleId);
+    if (!documents.length)
+      throw new PublicApiError("Aucune pièce lisible n’est publiée avec cette vente.", 404);
+
+    const plan = await resolvePlanEntitlements(auth);
+    await enforceDailyOperationLimits({
+      request,
+      userId: auth.userId,
+      operation: "dossierQuestion",
+      launchOffer: plan.launchOffer === true,
+    });
+
+    let result: DossierAnswer;
+    try {
+      result = await answerDossierQuestion(documents, question);
+    } catch (error) {
+      if (error instanceof DossierAiUnavailableError) {
+        console.error(`[dossier-question] ${error.logLine}`);
+        throw new PublicApiError(UNAVAILABLE_MESSAGE, 503);
+      }
+      throw error;
+    }
+    return { result };
+  },
+);

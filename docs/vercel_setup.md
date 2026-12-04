@@ -95,7 +95,14 @@ branche. Les workflows qui les lisent déclarent `environment: Production`.
 Fournisseur d'IA (22/11/2026) : `LLM_PROVIDER` vaut `anthropic` par défaut dans les workflows (variable de dépôt
 `LLM_PROVIDER`, `replicate` pour le retour arrière) et sur le site, qui ne s'en sert que pour nommer le prestataire
 dans le pied des messages de l'agent. Ne pas poser `LLM_PROVIDER` sur Vercel, ou lui donner la même valeur que la
-variable de dépôt. Le site n'appelle aucun modèle : `ANTHROPIC_API_KEY` n'a pas sa place sur Vercel.
+variable de dépôt.
+
+Lectures par IA du site (04/12/2026) : la fiche d'une vente appelle un modèle d'Anthropic à la demande d'un compte
+(« Interroger le dossier », « Ce que l'annonce ne dit pas » ; `src/lib/dossier-ai.server.ts`, seul endroit du site
+qui appelle un modèle). Poser `ANTHROPIC_API_KEY` sur Vercel (Production, variable sensible) les met en service ;
+sans elle, ces deux blocs ne s'affichent pas et le reste du site ne change pas. `DOSSIER_AI_MODEL` (facultative)
+remplace le modèle par défaut ; la politique de confidentialité nomme le modèle, à tenir d'accord avec elle. Les
+plafonds journaliers `dossierQuestion` et `listingGaps` (`src/lib/rate-limit-policies.ts`) bornent la dépense.
 
 Le token `GITHUB_SCROLL_TOKEN` côté Vercel doit être un fine-grained PAT GitHub limité au repo `Aprivi-dev/immojudis` avec accès Actions en écriture.
 Il sert aussi de canal externe par défaut pour `operational-alert.yml`; un webhook HTTPS dédié peut

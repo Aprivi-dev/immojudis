@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   scroll: vi.fn(),
   entitlements: vi.fn(),
   unlockStatus: vi.fn(),
+  unlock: vi.fn(),
+  termsVersion: null as string | null,
   sale: vi.fn(),
   preview: vi.fn(),
   authenticated: true,
@@ -30,7 +32,14 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({
-    session: mocks.authenticated ? { user: { id: "test" } } : null,
+    session: mocks.authenticated
+      ? {
+          user: {
+            id: "test",
+            user_metadata: mocks.termsVersion ? { terms_version: mocks.termsVersion } : {},
+          },
+        }
+      : null,
     loading: mocks.authLoading,
     authError: mocks.authError,
     authErrorKind: mocks.authErrorKind,
@@ -39,7 +48,10 @@ vi.mock("@/hooks/use-auth", () => ({
 }));
 vi.mock("@/integrations/supabase/lazy", () => ({ hasSupabaseAuthHint: () => mocks.hint }));
 vi.mock("@/hooks/use-viewed-sales", () => ({ markSaleViewed: vi.fn() }));
-vi.mock("@/lib/client-api", () => ({ fetchSaleUnlockStatus: mocks.unlockStatus }));
+vi.mock("@/lib/client-api", () => ({
+  fetchSaleUnlockStatus: mocks.unlockStatus,
+  unlockSaleRequest: mocks.unlock,
+}));
 vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.entitlements }));
 vi.mock("@/lib/queries", () => ({ getSaleById: mocks.sale, getSalePreviewById: mocks.preview }));
 vi.mock("@/lib/sale-lawyer-fact-sources.client", () => ({
@@ -90,6 +102,12 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
     </div>
   ),
   UnlockedSaleDetailView: () => <div>Vente débloquée</div>,
+  SaleAutoUnlockNotice: () => (
+    <div role="status">
+      L’analyse complète de cette vente est ouverte : la première dont vous ouvrez la fiche. Il vous
+      est rendu si la vente est retirée
+    </div>
+  ),
   AnalysisSaleDetailView: ({
     sale,
   }: {
@@ -139,6 +157,7 @@ afterEach(() => {
   mocks.authError = null;
   mocks.authErrorKind = null;
   mocks.hint = false;
+  mocks.termsVersion = null;
   mocks.lawyerSources = [];
   mocks.lawyerReads = [];
   mocks.documentSources = [];
@@ -877,5 +896,118 @@ describe("the free unlock on the sale page", () => {
       );
       await screen.findByText("Erreur affichée");
     });
+  });
+});
+
+describe("déblocage automatique de la première vente ouverte", () => {
+  const available = {
+    saleId: "sale",
+    unlocked: false,
+    unlockable: true,
+    analysisAccess: false,
+    limit: 1,
+    used: 0,
+    remaining: 1,
+  };
+  const unlockedResult = {
+    ...available,
+    unlocked: true,
+    used: 1,
+    remaining: 0,
+    alreadyUnlocked: false,
+    consumed: true,
+  };
+  const renderPage = () =>
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <SaleDetailPage id="sale" />
+      </QueryClientProvider>,
+    );
+  const setup = () => {
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
+    mocks.unlockStatus.mockResolvedValue(available);
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+  };
+
+  it("débloque sans clic la fiche ouverte par un compte inscrit sous les nouvelles conditions, et le dit", async () => {
+    setup();
+    mocks.termsVersion = "2026-12-04.1";
+    mocks.unlock.mockResolvedValue(unlockedResult);
+
+    renderPage();
+
+    await screen.findByText("Vente débloquée");
+    expect(mocks.unlock).toHaveBeenCalledTimes(1);
+    expect(mocks.unlock).toHaveBeenCalledWith("sale");
+    expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: false, unlocked: true });
+    // Le bandeau est chargé à la demande.
+    const notice = await screen.findByRole("status");
+    expect(notice.textContent).toContain("L’analyse complète de cette vente est ouverte");
+    expect(notice.textContent).toContain("la première dont vous ouvrez la fiche");
+    expect(notice.textContent).toContain("Il vous est rendu si la vente est retirée");
+  });
+
+  it("n'affiche jamais le bouton de déblocage pendant que le déblocage automatique est en cours", async () => {
+    setup();
+    mocks.termsVersion = "2026-12-04.1";
+    let resolve: (value: unknown) => void = () => undefined;
+    mocks.unlock.mockReturnValue(new Promise((done) => (resolve = done)));
+
+    renderPage();
+
+    await waitFor(() => expect(mocks.unlock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Offre Découverte")).toBeNull();
+    resolve(unlockedResult);
+    await screen.findByText("Vente débloquée");
+  });
+
+  it("laisse le choix et la confirmation à un compte créé avant", async () => {
+    setup();
+    mocks.termsVersion = "2026-11-15.3";
+
+    renderPage();
+
+    await screen.findByText("Offre Découverte");
+    expect(screen.getByTestId("remaining").textContent).toBe("1");
+    expect(mocks.unlock).not.toHaveBeenCalled();
+    expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
+  });
+
+  it("ne débloque rien quand le déblocage du compte a déjà servi ailleurs", async () => {
+    setup();
+    mocks.termsVersion = "2026-12-04.1";
+    mocks.unlockStatus.mockResolvedValue({ ...available, used: 1, remaining: 0 });
+
+    renderPage();
+
+    await screen.findByText("Offre Découverte");
+    expect(mocks.unlock).not.toHaveBeenCalled();
+  });
+
+  it("revient à la fiche gratuite, état relu, si le déblocage automatique échoue, sans réessayer en boucle", async () => {
+    setup();
+    mocks.termsVersion = "2026-12-04.1";
+    mocks.unlock.mockRejectedValue(new Error("indisponible"));
+
+    renderPage();
+
+    await screen.findByText("Offre Découverte");
+    expect(screen.getByTestId("remaining").textContent).toBe("1");
+    await waitFor(() => expect(mocks.unlockStatus).toHaveBeenCalledTimes(2));
+    expect(mocks.unlock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
+  });
+
+  it("ne dit pas qu'un déblocage vient d'être utilisé quand la vente était déjà débloquée", async () => {
+    setup();
+    mocks.termsVersion = "2026-12-04.1";
+    mocks.unlock.mockResolvedValue({ ...unlockedResult, alreadyUnlocked: true, consumed: false });
+
+    renderPage();
+
+    await screen.findByText("Vente débloquée");
+    expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
   });
 });

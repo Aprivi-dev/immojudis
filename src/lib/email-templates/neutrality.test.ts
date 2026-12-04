@@ -120,6 +120,13 @@ import { EMAIL_TEMPLATES } from "./registry";
  * retirant cette phrase du HTML et du texte rendus, le rendu redonne l'empreinte d'avant (fd60e200…, vérifié). Le
  * modèle de message (objet et blocs) ne change pas : son empreinte approuvée reste 4ae65b2098f7038c. Textes gardés
  * mot pour mot par emails/information-request.test.tsx.
+ *
+ * Mise à jour explicite du 04/12/2026 (déblocage automatique de la première vente ouverte, `sale-auto-unlock.ts`) :
+ * l'empreinte de onboarding a changé, et SEULEMENT celle-là. Deux phrases du gabarit changent, en HTML et en
+ * texte : « Il ouvre, pour la vente de votre choix, … » devient « Il ouvre, pour une vente, … », et « Sur la fiche
+ * d'une vente, le bouton « … » l'utilise. » devient « Il s'applique de lui-même à la première vente dont vous
+ * ouvrez la fiche une fois connecté ; si la fiche affiche le bouton « … », c'est lui qui l'utilise. » (vrai pour
+ * un compte créé sous les CGU 2026-12-04.1 comme pour un compte plus ancien).
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
@@ -127,7 +134,7 @@ const BASELINE: Record<string, string> = {
   weekly_digest: "730825c8af442b9fd51d93fd6bbd0800289ba21a917f4f679baf9d7fd63a3eaa",
   sale_result: "25d1c25ad625792e26567276b9fa9ff004aae736edf6061cc401d69bc2679a56",
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
-  onboarding: "7ecf33d269aad43a154b711945c530f7d6b042d13a1be1dc77408bbaa3e3a592",
+  onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",
   payment_failed: "7f9dd590191bf1347f4370fb659008857810cdad6629d628ba54e3daef6e5e53",
   trial_ending: "29a7398e1ee2ff6e92918ed84a727d676148dc75065a5460797a7ba93046fcd3",

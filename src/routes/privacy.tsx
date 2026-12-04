@@ -155,6 +155,14 @@ const processingRows = [
       "Tant que la vente est consultable, puis archivage ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
+    purpose: "Questions sur le dossier et comparaison de l’annonce aux pièces",
+    data: "Sur la fiche d’une vente, à la demande d’un compte (offre Analyse, ou vente débloquée) : le texte de la question que vous posez sur les pièces de la vente ; le texte tiré des pièces et le texte de l’annonce, lus par un modèle d’IA d’Anthropic après remplacement automatique des noms de particuliers par leur rôle (un nom peut échapper à ce filtre) ; le résultat de la comparaison entre l’annonce et les pièces, sans lien avec votre compte. N’écrivez aucune donnée personnelle dans une question",
+    basis:
+      "Exécution du contrat pour le compte qui pose la question ; intérêt légitime à vérifier l’annonce à partir des pièces publiées pour les personnes citées dans ces pièces, qui peuvent s’y opposer (voir « Votre droit de vous opposer à la lecture automatique des pièces ») : une vente exclue de la lecture automatique n’est lue pour aucune question",
+    retention:
+      "Question et réponse : non conservées par Immojudis au-delà de l’affichage ; compteurs de demandes rattachés au compte et à une empreinte de l’adresse IP, sans le texte. Résultat de la comparaison : 180 jours. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+  },
+  {
     purpose: "Lecture automatique des pièces des ventes",
     data: "Pages des pièces publiées avec l’annonce d’une vente judiciaire (cahier des conditions de vente, procès-verbal descriptif, diagnostics), lues par un modèle d’IA d’Anthropic sans que les noms en soient retirés : identité des parties à la procédure et des occupants qui y figurent, situation d’occupation du bien. Valeurs relevées pour la fiche : surface, terrain, nombre de pièces, occupation, dates de visite. Source : les pièces publiées avec l’annonce",
     basis:
@@ -562,11 +570,12 @@ export function PrivacyPage({
               Si votre nom figure dans une pièce d’une vente judiciaire, par exemple comme partie à
               la procédure ou comme occupant, vous pouvez vous opposer à tout moment, pour des
               raisons tenant à votre situation particulière, à la lecture automatique de cette pièce
-              et à l’envoi de ses pages à Anthropic (article 21 du RGPD). Pour exercer ce droit,
-              écrivez à {legalValue(publisher.contactEmail)} en indiquant le lien de la vente ;
-              aucun compte n’est nécessaire. Nous cessons alors cette lecture, sauf motifs légitimes
-              et impérieux que nous vous indiquerions, et nous vous répondons dans un délai d’un
-              mois.
+              et à l’envoi de ses pages à Anthropic (article 21 du RGPD). Les pièces de la vente ne
+              servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de
+              l’annonce aux pièces. Pour exercer ce droit, écrivez à{" "}
+              {legalValue(publisher.contactEmail)} en indiquant le lien de la vente ; aucun compte
+              n’est nécessaire. Nous cessons alors cette lecture, sauf motifs légitimes et impérieux
+              que nous vous indiquerions, et nous vous répondons dans un délai d’un mois.
             </p>
           </PrivacySection>
 
@@ -636,6 +645,17 @@ export function PrivacyPage({
               PDF est joint directement à la demande, tel qu’il est publié, sans retirer les noms.
               Ces pages peuvent contenir des données personnelles, notamment le nom des parties à la
               procédure (la personne dont le bien est saisi) et celui des occupants.
+            </p>
+            <p className="mt-3">
+              Sur la fiche d’une vente, deux lectures sont faites à la demande d’un compte (offre
+              Analyse, ou vente débloquée), par Claude Opus 5.5 à la date de cette version : la
+              comparaison du texte de l’annonce avec les points relevés dans les pièces, et la
+              réponse aux questions que le compte pose sur les pièces. Anthropic reçoit alors le
+              texte de l’annonce, le texte tiré des pièces, après remplacement automatique des noms
+              de particuliers par leur rôle (un nom peut échapper à ce filtre), et le texte de la
+              question. Immojudis ne conserve ni la question ni la réponse ; le résultat de la
+              comparaison est conservé 180 jours, sans lien avec le compte. Les pièces d’une vente
+              exclue de la lecture automatique ne sont lues pour aucune question.
             </p>
             <p className="mt-3">
               Selon les conditions commerciales d’Anthropic, notre cocontractant est Anthropic

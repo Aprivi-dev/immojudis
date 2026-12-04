@@ -95,13 +95,13 @@ export function buildOnboardingMessage({
     {
       title: "Ce qu’il ouvre",
       paragraphs: [
-        `Il ouvre, pour la vente de votre choix, ${unlockHighlightsInlineText(openFeeRegimesFromEnv(env))}.`,
+        `Il ouvre, pour une vente, ${unlockHighlightsInlineText(openFeeRegimesFromEnv(env))}.`,
       ],
     },
     {
       title: "Comment l’utiliser",
       paragraphs: [
-        `Votre compte comprend un seul déblocage. Sur la fiche d’une vente, le bouton « ${UNLOCK_CALL_TO_ACTION_LABEL} » l’utilise. ${ONBOARDING_UNLOCK_RETURNED_TEXT}`,
+        `Votre compte comprend un seul déblocage. Il s’applique de lui-même à la première vente dont vous ouvrez la fiche une fois connecté ; si la fiche affiche le bouton « ${UNLOCK_CALL_TO_ACTION_LABEL} », c’est lui qui l’utilise. ${ONBOARDING_UNLOCK_RETURNED_TEXT}`,
       ],
     },
     {
