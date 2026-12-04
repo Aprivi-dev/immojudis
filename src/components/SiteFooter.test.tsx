@@ -130,6 +130,7 @@ it("groupe les pages de transparence : à propos, guide, simulateur et méthodes
     ["À propos", "/a-propos"],
     ["Guide des ventes judiciaires", "/ventes-immobilieres-judiciaires"],
     ["Simulateur de frais", "/simulateur-frais-encheres"],
+    ["Observatoire des enchères", "/observatoire-encheres-immobilieres"],
     ["Méthode de l’écart avec le marché", "/methode-ecart-marche"],
     ["Méthode Pépite", "/methode-pepites"],
   ]);

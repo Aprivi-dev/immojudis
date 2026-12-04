@@ -1,0 +1,282 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { MethodSection as Section } from "@/components/MethodSection";
+import { Card, PageShell } from "@/components/ui/primitives";
+import {
+  OBSERVATORY_DATA_PATH,
+  OBSERVATORY_EDITION,
+  OBSERVATORY_PATH,
+  OBSERVATORY_PDF_PATH,
+  OBSERVATORY_TITLE,
+} from "@/lib/observatory";
+import { pageMetadata } from "@/lib/page-metadata";
+
+export const metadata: Metadata = pageMetadata({
+  path: OBSERVATORY_PATH,
+  title: "Observatoire des enchères immobilières",
+  description:
+    "Combien de biens sont vendus aux enchères en France, à quel prix et avec quel écart au marché : onze ans de données publiques (DVF), méthode et fichiers à télécharger.",
+});
+
+/**
+ * Les chiffres ci-dessous sont recopiés de l'étude (`OBSERVATORY_PDF_PATH`) : sections 5.3 (volumes)
+ * et 9.4 (écart de prix). Ils ne se recalculent pas dans le site ; une nouvelle édition les remplace
+ * avec le PDF (voir `src/lib/observatory.ts`).
+ */
+const KEY_FIGURES = [
+  {
+    value: "3 000",
+    label: "adjudications immobilières en 2024 (chiffre provisoire), contre 5 800 en 2016",
+  },
+  {
+    value: "−42 %",
+    label: "d’adjudications en dix ans, alors que l’ensemble des ventes progressait de 14 %",
+  },
+  {
+    value: "60 à 66 %",
+    label:
+      "du prix au m² des ventes voisines : le prix médian d’un logement adjugé, hors frais, selon la méthode",
+  },
+  {
+    value: "11 ans",
+    label: "de stabilité : cet écart est resté entre 59 % et 64 % chaque année de 2014 à 2024",
+  },
+] as const;
+
+/** Année, adjudications, part dans l'ensemble des mutations, prix médian adjugé (étude, section 5.3). */
+const VOLUMES = [
+  ["2014", "5 247", "0,49 %", "71 000 €"],
+  ["2015", "5 316", "0,46 %", "71 000 €"],
+  ["2016", "5 805", "0,46 %", "72 000 €"],
+  ["2017", "5 781", "0,40 %", "71 600 €"],
+  ["2018", "5 365", "0,38 %", "75 000 €"],
+  ["2019", "5 039", "0,33 %", "80 000 €"],
+  ["2020", "3 530", "0,24 %", "82 000 €"],
+  ["2021", "4 317", "0,25 %", "86 000 €"],
+  ["2022", "3 770", "0,23 %", "90 000 €"],
+  ["2023", "3 403", "0,25 %", "90 000 €"],
+  ["2024", "3 039", "0,25 %", "92 000 €"],
+] as const;
+
+/** Année, adjudications comparées, 1er quartile, médiane, 3e quartile du rapport au prix communal (section 9.4). */
+const PRICE_GAP = [
+  ["2014", "2 781", "44 %", "60 %", "79 %"],
+  ["2015", "2 949", "44 %", "60 %", "77 %"],
+  ["2016", "3 300", "43 %", "60 %", "77 %"],
+  ["2017", "3 313", "42 %", "59 %", "77 %"],
+  ["2018", "3 171", "44 %", "61 %", "79 %"],
+  ["2019", "3 130", "45 %", "62 %", "80 %"],
+  ["2020", "2 080", "44 %", "62 %", "81 %"],
+  ["2021", "2 725", "47 %", "64 %", "83 %"],
+  ["2022", "2 346", "44 %", "62 %", "81 %"],
+  ["2023", "2 082", "44 %", "60 %", "78 %"],
+  ["2024", "1 817", "45 %", "62 %", "78 %"],
+] as const;
+
+const LIMITS = [
+  "Les fichiers fonciers ne distinguent pas les adjudications judiciaires des adjudications volontaires devant notaire : les nombres donnés ici sont un maximum pour les ventes judiciaires.",
+  "Ils ne couvrent ni l’Alsace, ni la Moselle, ni Mayotte. Les chiffres de 2024 sont provisoires, car une adjudication n’est publiée que plusieurs mois après l’audience.",
+  "L’écart de prix compare des biens différents. Un logement vendu aux enchères est souvent occupé, parfois dégradé, vendu sans visite libre ni garantie : l’écart n’est pas une économie pour l’acheteur.",
+  "Les prix sont hors frais. Les frais préalables, les émoluments et les droits de mutation s’ajoutent au prix adjugé.",
+  "L’étude n’a pas été relue par un avocat. Elle ne constitue ni un conseil juridique ni un conseil en investissement.",
+] as const;
+
+const TH = "py-2 pr-4 font-semibold";
+const TD = "py-2 pr-4 tabular-nums";
+
+function DataTable({
+  caption,
+  headers,
+  rows,
+}: {
+  caption: string;
+  headers: readonly string[];
+  rows: readonly (readonly string[])[];
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="border-b border-line text-ink-soft">
+            {headers.map((header) => (
+              <th key={header} scope="col" className={TH}>
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([year, ...cells]) => (
+            <tr key={year} className="border-b border-line">
+              <th scope="row" className={TH}>
+                {year}
+              </th>
+              {cells.map((cell, index) => (
+                <td key={headers[index + 1]} className={TD}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <>
+      <BreadcrumbJsonLd trail={[{ name: OBSERVATORY_TITLE, path: OBSERVATORY_PATH }]} />
+      <PageShell
+        eyebrow={`Étude · ${OBSERVATORY_EDITION}`}
+        title={OBSERVATORY_TITLE}
+        description="Aucune statistique officielle ne compte les ventes aux enchères immobilières en France. Cette étude les mesure à partir des fichiers fonciers publics : combien de ventes, à quel prix, et avec quel écart au marché, de 2014 à 2024."
+        width="narrow"
+      >
+        <div className="grid gap-5 [&>*]:min-w-0">
+          <Card as="section" aria-labelledby="telecharger" className="bg-surface-muted">
+            <h2 id="telecharger" className="font-display text-2xl font-semibold">
+              Télécharger l’étude
+            </h2>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-soft">
+              <li>
+                <a href={OBSERVATORY_PDF_PATH} className="font-semibold text-gold-text underline">
+                  L’étude complète (PDF, 59 pages)
+                </a>{" "}
+                : droit applicable, volumes, géographie, prix, frais, limites et sources.
+              </li>
+              <li>
+                <a href={OBSERVATORY_DATA_PATH} className="font-semibold text-gold-text underline">
+                  Les données et les scripts de calcul (ZIP)
+                </a>{" "}
+                : séries par année, par mois et par département, au format CSV.
+              </li>
+            </ul>
+            <p className="mt-3 text-ink-soft">
+              Les chiffres et les tableaux peuvent être repris librement en citant la source : «
+              Immojudis, {OBSERVATORY_TITLE}, {OBSERVATORY_EDITION} ».
+            </p>
+          </Card>
+
+          <Section id="chiffres-cles" title="Les chiffres clés">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              {KEY_FIGURES.map((figure) => (
+                <div key={figure.value}>
+                  <dt className="font-display text-3xl font-semibold text-foreground">
+                    {figure.value}
+                  </dt>
+                  <dd>{figure.label}</dd>
+                </div>
+              ))}
+            </dl>
+          </Section>
+
+          <Section id="volumes" title="Deux fois moins de ventes qu’il y a dix ans">
+            <p>
+              De 2014 à 2019, les fichiers fonciers enregistrent entre 5 000 et 5 800 adjudications
+              immobilières par an. Les audiences s’arrêtent presque complètement au printemps 2020,
+              reprennent, puis le nombre de ventes descend une marche à la mi-2021 et ne la remonte
+              pas. Les adjudications représentaient une vente immobilière sur 200 en 2014 ; elles en
+              représentent une sur 400 depuis 2021.
+            </p>
+            <DataTable
+              caption="Adjudications immobilières par année, de 2014 à 2024"
+              headers={["Année", "Adjudications", "Part des ventes", "Prix médian adjugé"]}
+              rows={VOLUMES}
+            />
+            <p className="text-sm">
+              Source : calcul Immojudis d’après DVF+ open data (Cerema, d’après DGFiP), mise à jour
+              du 6 octobre 2026. Toutes natures de biens ; adjudications judiciaires et notariales
+              confondues.
+            </p>
+          </Section>
+
+          <Section
+            id="ecart-de-prix"
+            title="Un prix inférieur d’environ un tiers, stable depuis 2014"
+          >
+            <p>
+              Le prix au mètre carré d’un logement adjugé est comparé au prix médian des ventes
+              ordinaires de logements du même type, la même année, dans la même commune. Sur onze
+              ans et près de 30 000 adjudications, le rapport médian reste compris entre 59 % et 64
+              %. Il n’a suivi ni les prix, ni les taux de crédit, ni le recul du nombre de ventes.
+            </p>
+            <DataTable
+              caption="Prix au mètre carré adjugé rapporté au prix médian de la commune, par année"
+              headers={[
+                "Année",
+                "Adjudications comparées",
+                "1er quartile",
+                "Rapport médian",
+                "3e quartile",
+              ]}
+              rows={PRICE_GAP}
+            />
+            <p className="text-sm">
+              Source : calcul Immojudis d’après DVF+ open data (Cerema). Adjudications d’un seul
+              logement ; au moins dix ventes de référence par commune, type de bien et année ; prix
+              hors frais.
+            </p>
+            <p>
+              Sur 2021-2024, une comparaison plus fine, avec les ventes de surface proche situées à
+              moins d’un kilomètre, donne un rapport médian de 64 %. Il va de 54 % là où le mètre
+              carré vaut moins de 1 500 € à 74 % au-delà de 5 000 €, et atteint 78 % à Paris.
+            </p>
+          </Section>
+
+          <Section id="limites" title="Ce que ces chiffres ne disent pas">
+            <ul className="list-disc space-y-2 pl-5">
+              {LIMITS.map((limit) => (
+                <li key={limit}>{limit}</li>
+              ))}
+            </ul>
+          </Section>
+
+          <Section id="methode" title="Méthode et sources">
+            <p>
+              L’étude repose sur deux bases publiques, sous Licence Ouverte : les « demandes de
+              valeurs foncières » (DVF) de la DGFiP, dans leur version géolocalisée diffusée par
+              Etalab, et DVF+ open data du Cerema, qui les cumule depuis 2014. Les calculs ont été
+              refaits séparément à partir des mêmes fichiers, et les scripts sont fournis avec les
+              données pour que chacun puisse les vérifier.
+            </p>
+            <p>
+              Immojudis édite une plateforme d’information sur les ventes aux enchères immobilières
+              et a intérêt à ce que ce marché soit mieux connu. C’est pourquoi les résultats
+              reposent sur des données que chacun peut retraiter.
+            </p>
+          </Section>
+
+          <Card as="section" aria-labelledby="pour-aller-plus-loin" className="bg-surface-muted">
+            <h2 id="pour-aller-plus-loin" className="font-display text-2xl font-semibold">
+              Pour aller plus loin
+            </h2>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-soft">
+              <li>
+                <Link href="/contact" className="font-semibold text-gold-text underline">
+                  Journalistes, chercheurs : nous écrire
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/ventes-immobilieres-judiciaires"
+                  className="font-semibold text-gold-text underline"
+                >
+                  Le guide des ventes immobilières judiciaires
+                </Link>
+              </li>
+              <li>
+                <Link href="/sales" className="font-semibold text-gold-text underline">
+                  Les ventes à venir
+                </Link>
+              </li>
+            </ul>
+          </Card>
+        </div>
+      </PageShell>
+    </>
+  );
+}

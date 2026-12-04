@@ -7,6 +7,7 @@ import {
 } from "@/lib/public-adjudication-prices";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
+import { OBSERVATORY_LAST_UPDATED, OBSERVATORY_PATH } from "@/lib/observatory";
 import { loadIndexableSaleLandingPaths } from "@/lib/sale-landing-pages.server";
 import { siteOrigin } from "@/lib/site-url";
 import { loadTribunalAndHearingPaths } from "@/lib/sitemap-tribunal-hearing-pages.server";
@@ -47,6 +48,7 @@ const PUBLIC_ROUTES = [
   ["/annonce-exemple", "2026-10-28"],
   ["/ventes-immobilieres-judiciaires", GUIDE_LAST_UPDATED], // same date as the guide page
   ["/simulateur-frais-encheres", "2026-10-13"],
+  [OBSERVATORY_PATH, OBSERVATORY_LAST_UPDATED],
   [PUBLIC_ADJUDICATION_PRICES_PATH, null], // listed only while PUBLIC_ADJUDICATION_PRICES_ENABLED is "true"
   ["/a-propos", "2026-10-26"],
   ["/contact", "2026-10-08"],
