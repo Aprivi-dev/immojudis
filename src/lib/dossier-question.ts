@@ -221,12 +221,17 @@ function escapeTag(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** Valeur d'un attribut de balise : un guillemet y fermerait l'attribut. */
+function escapeAttribute(text: string): string {
+  return escapeTag(text).replace(/"/g, "'");
+}
+
 /** Les pièces entre balises, telles que le modèle les lit : `<document ref="D1">` puis ses pages. */
 export function dossierDocumentsPrompt(documents: readonly DossierDocument[]): string {
   return documents
     .map(
       (document) =>
-        `<document ref="D${document.index}" titre="${escapeTag(document.label).replace(/"/g, "'")}" type="${escapeTag(document.documentType)}">\n${document.pages
+        `<document ref="D${document.index}" titre="${escapeAttribute(document.label)}" type="${escapeAttribute(document.documentType)}">\n${document.pages
           .map((page) => `<page numero="${page.page}">\n${escapeTag(page.text)}\n</page>`)
           .join("\n")}\n</document>`,
     )
