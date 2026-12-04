@@ -100,7 +100,7 @@ export const POST = apiRoute<{ id: string }>(
       result = await answerDossierQuestion(documents, question);
     } catch (error) {
       if (error instanceof DossierAiUnavailableError) {
-        console.error(`[dossier-question] ${error.reason}`);
+        console.error(`[dossier-question] ${error.logLine}`);
         throw new PublicApiError(UNAVAILABLE_MESSAGE, 503);
       }
       throw error;
