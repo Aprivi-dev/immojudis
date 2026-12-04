@@ -242,6 +242,14 @@ describe("sitemap.xml (static pages)", () => {
     expect(byUrl.get("https://immojudis.com/methode-ecart-marche")).toBe("2026-10-15");
   });
 
+  it("lists the observatory page with the date of its edition", async () => {
+    mocks.loadSitemapSales.mockResolvedValue([]);
+    const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    expect(byUrl.get("https://immojudis.com/observatoire-encheres-immobilieres")).toBe(
+      "2026-12-04",
+    );
+  });
+
   it("lists the pepite method page, and dates the pages changed on 26 October by their real last change", async () => {
     mocks.loadSitemapSales.mockResolvedValue([]);
     const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));

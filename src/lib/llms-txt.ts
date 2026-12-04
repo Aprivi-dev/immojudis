@@ -1,6 +1,7 @@
 import { COMPANY_DESCRIPTION } from "@/lib/company-description";
 import { DEPARTMENT_PAGES_PATH } from "@/lib/department-pages";
 import { MARKET_GAP_METHOD_PATH } from "@/lib/market-gap";
+import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
 import { EXISTING_GUIDE, RESOURCE_ARTICLES } from "@/lib/resource-articles";
 import { SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
 import { SALES_PATH } from "@/lib/sales-isr";
@@ -129,6 +130,12 @@ const LLMS_TXT_CATALOGUE_PAGES: readonly LlmsTxtPage[] = [
 ];
 
 const LLMS_TXT_METHOD_PAGES: readonly LlmsTxtPage[] = [
+  {
+    title: OBSERVATORY_TITLE,
+    path: OBSERVATORY_PATH,
+    description:
+      "Étude chiffrée d’après les fichiers fonciers publics (DVF) : adjudications immobilières de 2014 à 2024, prix, écart au marché, méthode et données.",
+  },
   {
     title: "Comment est calculé l’écart avec le marché",
     path: MARKET_GAP_METHOD_PATH,
