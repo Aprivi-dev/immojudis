@@ -114,7 +114,7 @@ describe("askDossierAi", () => {
     const error = await ask().catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(DossierAiUnavailableError);
     expect((error as DossierAiUnavailableError).logLine).toBe(
-      "provider_error status=404 type=not_found_error",
+      "provider_error status=404 type=not_found_error message=model: inconnu",
     );
     expect(new DossierAiUnavailableError("refused").logLine).toBe("refused");
   });
