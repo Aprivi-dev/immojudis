@@ -202,6 +202,31 @@ export const FULL_SALE_UNLOCK_EFFECTIVE_DATE = "15 novembre 2026";
 export const SALE_PURCHASE_TERMS_EFFECTIVE_DATE = "15 novembre 2026";
 
 /**
+ * Déblocage automatique de la première vente ouverte (décision du propriétaire du 04/12/2026).
+ * BROUILLON, À FAIRE RELIRE PAR `juridique-rgpd` ET PAR UN AVOCAT AVANT LA MISE EN LIGNE.
+ *
+ * - CGU 2026-12-04.1 : l'article 2 dit que, pour un compte créé à partir de la mise en ligne de cette
+ *   version, le déblocage du compte gratuit s'applique automatiquement, sans confirmation, à la
+ *   première vente débloquable dont le compte ouvre la fiche en étant connecté, que la fiche l'en
+ *   informe, et qu'une confirmation reste proposée si l'application automatique a échoué. Un
+ *   déblocage rendu ou redevenu disponible suit la même règle. « Pour une vente de votre choix »
+ *   devient « pour une vente ». L'en-tête rappelle que cette règle ne vise que les nouveaux comptes.
+ *   La version 2026-11-15.3 est archivée.
+ * - Comptes existants : rien ne change pour eux (choix de la vente, confirmation). Aucun préavis de
+ *   l'article 2 ou de l'article 14 n'est donc nécessaire, et aucun n'a été envoyé. Le code applique la
+ *   même frontière : la version acceptée à l'inscription (`terms_version` des métadonnées du compte)
+ *   doit être au moins `AUTO_UNLOCK_MIN_TERMS_VERSION` (`sale-auto-unlock.ts`, égale à cette version :
+ *   un test les compare).
+ * - Points à soumettre à la relecture : consommation sans confirmation d'un avantage gratuit non
+ *   renouvelable ; information donnée avant l'inscription (page Offres, formulaire) ; formulation
+ *   « la première vente pouvant être débloquée ».
+ *
+ * Date de la mise en ligne prévue ; à décaler à la date réelle si elle diffère (elle n'entre pas
+ * dans l'empreinte du texte).
+ */
+export const AUTO_UNLOCK_TERMS_EFFECTIVE_DATE = "4 décembre 2026";
+
+/**
  * Politique de confidentialité 2026-11-21.1 : nouveau sous-traitant Anthropic (décision du propriétaire du
  * 21/11/2026, option « pages telles quelles »). À publier AVANT le premier envoi d'une pièce à Anthropic.
  *
@@ -490,8 +515,8 @@ export const LEGAL_DOCUMENTS = {
     path: "/legal",
   },
   terms: {
-    version: "2026-11-15.3",
-    sha256: "caca834bbfc7fb409b5817de73bd703ea61845cc25c14517022ab3244fd49a1e",
+    version: "2026-12-04.1",
+    sha256: "c07045d71c9909bbc05ca8dc7a9b55e998466eb9a6c45a3f81571485f53dae14",
     effectiveDate: PEPITE_TERMS_EFFECTIVE_DATE,
     path: "/conditions-generales",
   },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
@@ -19,9 +19,15 @@ import { withLawyerFactSources } from "@/lib/lawyer-fact-sources";
 import { getSaleLawyerFactSources } from "@/lib/sale-lawyer-fact-sources.client";
 import { withDocumentFactSources } from "@/lib/document-fact-sources";
 import { withLawyerPieces } from "@/lib/lawyer-pieces";
-import { fetchSaleUnlockStatus } from "@/lib/client-api";
+import { fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import { trackProductEvent } from "@/lib/product-events";
+import {
+  AUTO_UNLOCK_NOTICE_TEXT,
+  AUTO_UNLOCK_NOTICE_TITLE,
+  saleAutoUnlockDue,
+} from "@/lib/sale-auto-unlock";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
 import type { AuctionSale } from "@/lib/types";
 import * as queryKeys from "@/lib/query-keys";
@@ -176,7 +182,24 @@ function SaleDetailContent({
     retry: 1,
     retryDelay: 800,
   });
-  const unlockReady = !unlockEnabled || unlockQuery.isSuccess || unlockQuery.isError;
+  // Compte inscrit sous les conditions qui le prévoient, déblocage jamais utilisé : il s'applique de
+  // lui-même à cette fiche (`sale-auto-unlock.ts`). Tant que la réponse n'est pas là, la fiche gratuite
+  // et son bouton « Débloquer » ne sont pas affichés ; un échec y ramène, rien n'est perdu.
+  const autoUnlockKey = `${sessionKey}:${id}`;
+  const [autoUnlock, setAutoUnlock] = useState<{
+    key: string;
+    outcome: "consumed" | "settled";
+  } | null>(null);
+  const autoUnlockPending =
+    unlockEnabled &&
+    autoUnlock?.key !== autoUnlockKey &&
+    saleAutoUnlockDue({
+      status: unlockQuery.data,
+      termsVersion: session?.user.user_metadata?.terms_version,
+    });
+  const autoUnlocked = autoUnlock?.key === autoUnlockKey && autoUnlock.outcome === "consumed";
+  const unlockReady =
+    !unlockEnabled || ((unlockQuery.isSuccess || unlockQuery.isError) && !autoUnlockPending);
   const unlocked = unlockEnabled && unlockQuery.data?.unlocked === true;
   const accessMode: SaleAccessMode = !discovery ? "analysis" : unlocked ? "unlocked" : "discovery";
   const accessReady = !session || (Boolean(entitlementsData) && unlockReady);
@@ -201,6 +224,37 @@ function SaleDetailContent({
     const { data: next } = await unlockQuery.refetch();
     if (next?.unlocked) handleUnlockConfirmedByServer();
   };
+  const autoUnlockStarted = useRef<string | null>(null);
+  const refetchUnlockStatus = unlockQuery.refetch;
+  useEffect(() => {
+    if (!autoUnlockPending || autoUnlockStarted.current === autoUnlockKey) return;
+    autoUnlockStarted.current = autoUnlockKey;
+    void unlockSaleRequest(id)
+      .then((result) => {
+        if (result.consumed) trackProductEvent("sale_unlock_auto");
+        setJustUnlocked(true);
+        queryClient.setQueryData(queryKeys.saleUnlock(id, sessionKey), result);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.saleDetailForSale(id) });
+        setAutoUnlock({ key: autoUnlockKey, outcome: result.consumed ? "consumed" : "settled" });
+      })
+      .catch(() => {
+        // Déblocage utilisé entre-temps, vente plus débloquable, panne : la fiche gratuite s'affiche
+        // avec l'état du compte relu, et le déblocage manuel reste possible.
+        setAutoUnlock({ key: autoUnlockKey, outcome: "settled" });
+        void refetchUnlockStatus();
+      });
+  }, [autoUnlockPending, autoUnlockKey, id, sessionKey, queryClient, refetchUnlockStatus]);
+  const autoUnlockNotice = autoUnlocked ? (
+    <Notice tone="success" role="status" className="mx-auto mt-24 max-w-[1260px]">
+      <p className="font-medium">{AUTO_UNLOCK_NOTICE_TITLE}</p>
+      <p>
+        {AUTO_UNLOCK_NOTICE_TEXT}{" "}
+        <a href="/privacy" className="font-semibold underline underline-offset-4">
+          Politique de confidentialité
+        </a>
+      </p>
+    </Notice>
+  ) : null;
   const purchaseReturn = useSalePurchaseReturn({
     saleId: id,
     enabled: unlockEnabled,
@@ -416,9 +470,15 @@ function SaleDetailContent({
             </Button>
           </Notice>
         ) : (
-          <Notice tone="success" role="status" className="mx-auto mt-24 max-w-[1260px] font-medium">
-            Vente débloquée. Chargement du détail…
-          </Notice>
+          (autoUnlockNotice ?? (
+            <Notice
+              tone="success"
+              role="status"
+              className="mx-auto mt-24 max-w-[1260px] font-medium"
+            >
+              Vente débloquée. Chargement du détail…
+            </Notice>
+          ))
         )}
         <DiscoverySaleDetailView
           sale={freeViewBeforeUnlock}
@@ -509,17 +569,20 @@ function SaleDetailContent({
 
   if (accessMode === "unlocked") {
     return (
-      <UnlockedSaleDetailView
-        sale={sale}
-        returnTo={returnTo}
-        adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
-        openFeeRegimes={openFeeRegimes}
-        rentReference={rentReference}
-        housingTension={housingTension}
-        unlockStatus={unlockQuery.data ?? null}
-        justUnlocked={justUnlocked}
-        pepiteKnown={serverPreview?.pepite}
-      />
+      <>
+        {autoUnlockNotice}
+        <UnlockedSaleDetailView
+          sale={sale}
+          returnTo={returnTo}
+          adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
+          openFeeRegimes={openFeeRegimes}
+          rentReference={rentReference}
+          housingTension={housingTension}
+          unlockStatus={unlockQuery.data ?? null}
+          justUnlocked={justUnlocked}
+          pepiteKnown={serverPreview?.pepite}
+        />
+      </>
     );
   }
   return accessMode === "discovery" ? (

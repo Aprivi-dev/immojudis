@@ -16,6 +16,7 @@ import {
   PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
   PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
+  AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
 import { PREVIOUS_LEGAL_DOCUMENTS } from "@/lib/legal-documents-previous";
 import { PAST_DUE_GRACE_DAYS, PLAN_LIMITS } from "@/lib/plans";
@@ -148,21 +149,25 @@ describe("conditions générales : classement, référencement et mise en avant"
     expect(text).toContain("12. Réclamations, médiation et droit applicable");
   });
 
-  it("portent la version 2026-11-15.3 (achat d'une vente à l'unité), ancrée par l'empreinte de leur source ; les 2026-11-15.2, 2026-11-15.1, 2026-11-10.1 et 2026-10-26.1 sont archivées", () => {
-    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-11-15.3");
+  it("portent la version 2026-12-04.1 (déblocage automatique de la première vente ouverte), ancrée par l'empreinte de leur source ; les 2026-11-15.3, 2026-11-15.2, 2026-11-15.1, 2026-11-10.1 et 2026-10-26.1 sont archivées", () => {
+    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-04.1");
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier.map((earlier) => earlier.version)).toEqual([
+      "2026-11-15.3",
       "2026-11-15.2",
       "2026-11-15.1",
       "2026-11-10.1",
       "2026-10-26.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[0].applicableUntil).toBe(
-      SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
+      AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[1].applicableUntil).toBe(
-      FULL_SALE_UNLOCK_EFFECTIVE_DATE,
+      SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[2].applicableUntil).toBe(
+      FULL_SALE_UNLOCK_EFFECTIVE_DATE,
+    );
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[3].applicableUntil).toBe(
       FREE_UNLOCK_EFFECTIVE_DATE,
     );
   });
@@ -194,7 +199,7 @@ describe("conditions générales : classement, référencement et mise en avant"
   it("précisent dans l'en-tête qui est soumis à quelle version, et où obtenir la précédente", () => {
     const text = pageText(<TermsPage />);
     expect(text).toContain(
-      `Version 2026-11-15.3, applicable dès l’inscription pour les comptes créés à partir de sa mise en ligne. Pour les comptes existants, l’article 2, pour ce qui concerne l’offre Découverte et son déblocage, s’applique à compter du ${FULL_SALE_UNLOCK_EFFECTIVE_DATE}, et l’article 13 à compter du ${FREE_UNLOCK_EFFECTIVE_DATE} ; les autres stipulations s’appliquent à compter du 1er décembre 2026. Jusqu’à cette date, la version précédente (2026-10-25.1) reste applicable aux comptes existants pour ces autres stipulations ; elle est communiquée sur demande à contact@immojudis.example. L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis.`,
+      `Version 2026-12-04.1, applicable dès l’inscription pour les comptes créés à partir de sa mise en ligne. Pour les comptes existants, l’article 2, pour ce qui concerne l’offre Découverte et son déblocage, s’applique à compter du ${FULL_SALE_UNLOCK_EFFECTIVE_DATE}, et l’article 13 à compter du ${FREE_UNLOCK_EFFECTIVE_DATE} ; les autres stipulations s’appliquent à compter du 1er décembre 2026. Jusqu’à cette date, la version précédente (2026-10-25.1) reste applicable aux comptes existants pour ces autres stipulations ; elle est communiquée sur demande à contact@immojudis.example. L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les comptes créés à partir de la mise en ligne de la présente version.`,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.applicableUntil).toBe(
       LEGAL_DOCUMENTS.terms.effectiveDate,
@@ -378,14 +383,14 @@ describe("conditions générales : un déblocage de vente en tout", () => {
       `une alerte avec un email hebdomadaire et ${FREE_SALE_UNLOCKS} déblocage de vente en tout, qui ne se renouvelle pas chaque mois.`,
     );
     expect(text).toContain(
-      "Un déblocage ouvre, pour une vente de votre choix, l’ensemble des éléments de l’offre Analyse propres à cette vente, lorsqu’elle les comporte : l’enchère plafond ou l’offre plafond chiffrée, selon la vente, l’estimation détaillée (valeur estimée et fourchette) et les ventes comparables, le budget travaux détaillé, les pièces du dossier et leur lecture, l’historique de la vente, les statistiques du tribunal compétent pour cette vente, l’urbanisme et le cadastre, le dossier du terrain, l’analyse du quartier, la prévision d’audience, le rapport enregistré et le rapport PDF de cette vente.",
+      "Un déblocage ouvre, pour une vente, l’ensemble des éléments de l’offre Analyse propres à cette vente, lorsqu’elle les comporte : l’enchère plafond ou l’offre plafond chiffrée, selon la vente, l’estimation détaillée (valeur estimée et fourchette) et les ventes comparables, le budget travaux détaillé, les pièces du dossier et leur lecture, l’historique de la vente, les statistiques du tribunal compétent pour cette vente, l’urbanisme et le cadastre, le dossier du terrain, l’analyse du quartier, la prévision d’audience, le rapport enregistré et le rapport PDF de cette vente.",
     );
     expect(text).toContain(
       `Restent réservés à l’offre Analyse : ces éléments sur les autres ventes, l’export CSV, les alertes avancées et quotidiennes, les favoris au-delà de ${PLAN_LIMITS.decouverte.favoriteSales}, les statistiques des autres tribunaux, le partage d’un rapport par lien et la mise en relation avec un avocat référencé.`,
     );
     // Jamais « réservé » pour un élément que le déblocage ouvre.
     const reserved = text.slice(text.indexOf("Restent réservés à l’offre Analyse :"));
-    const reservedSentence = reserved.slice(0, reserved.indexOf("Le déblocage est consommé"));
+    const reservedSentence = reserved.slice(0, reserved.indexOf("Pour un compte créé à partir"));
     for (const received of [
       "enchère plafond",
       "estimation détaillée",
@@ -416,7 +421,14 @@ describe("conditions générales : un déblocage de vente en tout", () => {
   it("disent quand le déblocage est consommé, rendu ou non, et quand un déblocage redevient disponible", () => {
     const text = pageText(<TermsPage />);
     expect(text).toContain(
-      "Le déblocage est consommé quand vous le confirmez, après affichage du nombre restant ; il n’est pas consommé en cas d’erreur technique, ni si la vente est déjà débloquée.",
+      "Pour un compte créé à partir de la mise en ligne de la présente version, le déblocage s’applique automatiquement, sans confirmation, à la première vente pouvant être débloquée dont vous ouvrez la fiche en étant connecté : il est alors consommé, et la fiche vous en informe. Vous ne choisissez donc cette vente qu’en ouvrant sa fiche. Si cette application automatique n’a pas pu se faire, la fiche propose de débloquer la vente après confirmation.",
+    );
+    // Les comptes créés avant gardent le choix de la vente et la confirmation.
+    expect(text).toContain(
+      "Pour un compte créé avant cette mise en ligne, le déblocage ouvre la vente de votre choix et n’est consommé que lorsque vous le confirmez, après affichage du nombre restant. Dans tous les cas, il n’est pas consommé en cas d’erreur technique, ni si la vente est déjà débloquée.",
+    );
+    expect(text).toContain(
+      "Un déblocage rendu ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine fiche ouverte pour un compte créé à partir de la mise en ligne de la présente version, après confirmation pour les autres comptes.",
     );
     expect(text).toContain(
       "Il est rendu automatiquement si la vente est retirée avant d’avoir lieu, par la juridiction, le notaire ou la source.",

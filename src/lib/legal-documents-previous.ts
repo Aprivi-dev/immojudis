@@ -1,4 +1,5 @@
 import {
+  AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
   FLOOD_LEGAL_EFFECTIVE_DATE,
   FREE_UNLOCK_EFFECTIVE_DATE,
   FULL_SALE_UNLOCK_EFFECTIVE_DATE,
@@ -37,6 +38,13 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     archive: "docs/legal-archives/conditions-generales-2026-10-25.1.tsx.txt",
     /** Versions plus récentes que la précédente mais déjà remplacées, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-11-15.3",
+        sha256: "caca834bbfc7fb409b5817de73bd703ea61845cc25c14517022ab3244fd49a1e",
+        effectiveDate: SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
+        applicableUntil: AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/conditions-generales-2026-11-15.3.tsx.txt",
+      },
       {
         version: "2026-11-15.2",
         sha256: "37905b0d0a391ab052c2d749d91a319dada4b32079357e3a3996bbc58205d2a7",
