@@ -3,6 +3,8 @@
 import { LaunchOfferIncludedTag } from "@/components/LaunchOfferIncludedTag";
 import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import { DocumentReadingSection } from "@/components/sale-detail/DocumentReadingSection";
+import { DossierQuestionSection } from "@/components/sale-detail/DossierQuestionSection";
+import { ListingGapsSection } from "@/components/sale-detail/ListingGapsSection";
 import { SaleDocumentsSection } from "@/components/sale-detail/SaleDetailSections";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { cahierConsultationLine, getSaleProcedure } from "@/lib/sale-procedure";
@@ -11,7 +13,8 @@ import type { AuctionSale } from "@/lib/types";
 /**
  * Section 03 de la fiche, « Pièces du dossier » : où consulter le cahier (cible du lien « Où consulter le cahier »
  * des mentions de l'avocat poursuivant, même ligne que la fiche publique), les pièces transmises par l'avocat
- * poursuivant (mentionnées sans fichier, `sale.lawyer_pieces`), la liste des pièces et leur lecture.
+ * poursuivant (mentionnées sans fichier, `sale.lawyer_pieces`), la liste des pièces, leur lecture, les écarts
+ * avec l'annonce et les questions libres au dossier.
  */
 export function SaleDetailPiecesSection({
   saleId,
@@ -71,6 +74,18 @@ export function SaleDetailPiecesSection({
         <LaunchOfferIncludedTag />
         <WhenNear force={force} placeholder="Lecture des pièces du dossier…">
           <DocumentReadingSection
+            saleId={saleId}
+            enabled={readingEnabled}
+            access={access}
+            userKey={userKey}
+          />
+          <ListingGapsSection
+            saleId={saleId}
+            enabled={readingEnabled}
+            access={access}
+            userKey={userKey}
+          />
+          <DossierQuestionSection
             saleId={saleId}
             enabled={readingEnabled}
             access={access}

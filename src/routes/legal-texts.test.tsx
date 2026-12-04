@@ -11,6 +11,7 @@ import {
   PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
   PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
   PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
+  PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
   PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
@@ -236,48 +237,52 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-11-29.1 (pièces jointes dans la publication automatique, pièce jamais diffusée) ; les 2026-11-27.1, 2026-11-26.1, 2026-11-23.2, 2026-11-23.1, 2026-11-22.1, 2026-11-21.1, 2026-11-15.1, 2026-11-14.1, 2026-11-01.3, 2026-11-01.2, 2026-11-01.1, 2026-10-31.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-29.1");
+  it("la politique de confidentialité est en version 2026-12-04.1 (lectures par IA à la demande d’un compte) ; les 2026-11-29.1, 2026-11-27.1, 2026-11-26.1, 2026-11-23.2, 2026-11-23.1, 2026-11-22.1, 2026-11-21.1, 2026-11-15.1, 2026-11-14.1, 2026-11-01.3, 2026-11-01.2, 2026-11-01.1, 2026-10-31.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-04.1");
     // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_ATTACHMENTS_EFFECTIVE_DATE);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-27.1");
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
-    );
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_DOSSIER_AI_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-29.1");
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_ATTACHMENTS_EFFECTIVE_DATE);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.applicableUntil).toBe(
       LEGAL_DOCUMENTS.privacy.effectiveDate,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[0]).toMatchObject({
+      version: "2026-11-27.1",
+      effectiveDate: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
+      applicableUntil: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
+    });
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[1]).toMatchObject({
       version: "2026-11-26.1",
       effectiveDate: PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[1]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[2]).toMatchObject({
       version: "2026-11-23.2",
       effectiveDate: PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[2]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[3]).toMatchObject({
       version: "2026-11-23.1",
       effectiveDate: PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[3]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[4]).toMatchObject({
       version: "2026-11-22.1",
       effectiveDate: PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[4]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[5]).toMatchObject({
       version: "2026-11-21.1",
       effectiveDate: PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
     });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[5]).toMatchObject({
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[6]).toMatchObject({
       version: "2026-11-15.1",
       effectiveDate: FREE_UNLOCK_EFFECTIVE_DATE,
       applicableUntil: PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
     });
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier.map((item) => item.version)).toEqual([
+      "2026-11-27.1",
       "2026-11-26.1",
       "2026-11-23.2",
       "2026-11-23.1",
@@ -1258,7 +1263,7 @@ describe("politique de confidentialité", () => {
       "Votre droit de vous opposer à la lecture automatique des pièces",
     );
     expect(sectionText).toContain(
-      "vous pouvez vous opposer à tout moment, pour des raisons tenant à votre situation particulière, à la lecture automatique de cette pièce et à l’envoi de ses pages à Anthropic (article 21 du RGPD). Pour exercer ce droit, écrivez à contact@immojudis.example en indiquant le lien de la vente ; aucun compte n’est nécessaire.",
+      "vous pouvez vous opposer à tout moment, pour des raisons tenant à votre situation particulière, à la lecture automatique de cette pièce et à l’envoi de ses pages à Anthropic (article 21 du RGPD). Les pièces de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de l’annonce aux pièces. Pour exercer ce droit, écrivez à contact@immojudis.example en indiquant le lien de la vente ; aucun compte n’est nécessaire.",
     );
   });
 

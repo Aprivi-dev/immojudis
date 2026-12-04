@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
+import { AudienceOutlookSection } from "@/components/sale-detail/AudienceOutlookSection";
+import { ReleaseCalendarSection } from "@/components/sale-detail/ReleaseCalendarSection";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SaleTimeline } from "@/components/sale-detail/SaleTimeline";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
@@ -11,6 +13,7 @@ import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { ReportSimulation } from "@/lib/report-simulation";
 import type { AuctionSale } from "@/lib/types";
 
@@ -30,7 +33,8 @@ const LawyerQuestions = dynamic(
 
 /**
  * Section 07 de la fiche, « Démarches » : déroulé de la vente, prochaines étapes, informations
- * pratiques, « Mon dossier » (offre Analyse), avocat, conditions de la vente et rapport.
+ * pratiques, calendrier de libération, tenue de la vente et frais préalables (ventes au tribunal),
+ * « Mon dossier » (offre Analyse), avocat, conditions de la vente et rapport.
  */
 export function SaleDetailStepsSection({
   saleId,
@@ -77,6 +81,7 @@ export function SaleDetailStepsSection({
   surfaceEnteredByUser: boolean;
   reportSimulation: ReportSimulation | undefined;
 }) {
+  const legalFramework = getSaleProcedure(displaySale).legalFramework;
   return (
     <DetailSection id="demarches">
       <SaleTimeline sale={displaySale} priceBlocked={priceBlocked} dateBlocked={dateBlocked} />
@@ -99,6 +104,23 @@ export function SaleDetailStepsSection({
           aiReviewStatus={aiReviewStatus}
         />
       </div>
+      {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
+        <>
+          <ReleaseCalendarSection
+            occupancyStatus={displaySale.occupancy_status}
+            saleDate={dateBlocked ? null : displaySale.sale_date}
+            seizure={legalFramework === "judicial_seizure"}
+            access={access}
+          />
+          <AudienceOutlookSection
+            saleId={saleId}
+            enabled
+            legalFramework={legalFramework}
+            access={access}
+            userKey={userId}
+          />
+        </>
+      ) : null}
       {fileCard}
       <LawyerSection sale={displaySale} />
       {fullData && isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (

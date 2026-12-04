@@ -507,6 +507,29 @@ export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
  */
 export const PRIVACY_ATTACHMENTS_EFFECTIVE_DATE = "29 novembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-04.1 : lectures par IA faites par le site à la demande d'un compte
+ * (« Interroger le dossier », « Ce que l'annonce ne dit pas »). BROUILLON, À FAIRE RELIRE PAR `juridique-rgpd`
+ * ET PAR UN AVOCAT AVANT LA MISE EN LIGNE.
+ *
+ * - Nouvelle ligne du tableau « Questions sur le dossier et comparaison de l'annonce aux pièces » et nouveau
+ *   paragraphe de « Destinataires et sous-traitants » : jusqu'ici seule la collecte appelait un modèle ; le site
+ *   en appelle un quand un compte (offre Analyse, ou vente débloquée) pose une question ou ouvre la comparaison.
+ *   Anthropic reçoit le texte de l'annonce, le texte tiré des pièces après le filtre des noms, et la question.
+ * - Ce que fait le code : question et réponse ne sont pas enregistrées (`dossier-question/route.ts`) ; le résultat
+ *   de la comparaison est gardé dans `llm_analysis_cache` (180 jours, `llm_analysis_cache_retention`), sans
+ *   identifiant de compte ; une vente de `document_reading_exclusions` n'est lue pour aucune des deux fonctions.
+ * - Le modèle nommé est le modèle par défaut du site (`DOSSIER_AI_DEFAULT_MODEL`) : si `DOSSIER_AI_MODEL` en
+ *   choisit un autre, le texte est à corriger avant.
+ * - Points à soumettre à la relecture : base légale retenue pour les personnes citées dans les pièces ; texte
+ *   libre saisi par le compte, envoyé au prestataire ; registre des traitements et AIPD à compléter dans le
+ *   dépôt interne.
+ *
+ * La version 2026-11-29.1 est archivée. Aucun consentement n'est redemandé. Date de la mise en ligne prévue ; à
+ * décaler à la date réelle si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_DOSSIER_AI_EFFECTIVE_DATE = "4 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-10-26.2",
@@ -521,9 +544,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-11-29.1",
-    sha256: "6666c52b952952e8073ad196d0ab4747ac15aba7f77d2728731b3dc6da7a4b21",
-    effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
+    version: "2026-12-04.1",
+    sha256: "e64cf43cc67fbd8db5393da8fce3d62c69504f5af4de028bc51372f6db57543d",
+    effectiveDate: PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

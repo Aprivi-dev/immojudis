@@ -8,6 +8,10 @@ import { SaleDetailPiecesSection } from "./SaleDetailPiecesSection";
 vi.mock("@/components/sale-detail/DocumentReadingSection", () => ({
   DocumentReadingSection: () => null,
 }));
+vi.mock("@/components/sale-detail/ListingGapsSection", () => ({ ListingGapsSection: () => null }));
+vi.mock("@/components/sale-detail/DossierQuestionSection", () => ({
+  DossierQuestionSection: () => null,
+}));
 vi.mock("@/components/LaunchOfferIncludedTag", () => ({ LaunchOfferIncludedTag: () => null }));
 
 afterEach(cleanup);

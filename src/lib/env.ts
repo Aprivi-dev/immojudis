@@ -117,6 +117,8 @@ const SERVER_KEYS = [
   "STRIPE_SALE_UNLOCK_PRICE_ID",
   "STRIPE_SALE_UNLOCK_SALES_OPEN",
   "REPLICATE_API_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "DOSSIER_AI_MODEL",
   "LLM_PROMPT_VERSION",
   "RESEND_API_KEY",
   "ALERT_EMAIL_FROM",
@@ -313,6 +315,13 @@ export function serverEnv(source?: EnvSource) {
       saleUnlockSalesOpen: env.STRIPE_SALE_UNLOCK_SALES_OPEN,
     },
     replicateApiToken: env.REPLICATE_API_TOKEN,
+    /**
+     * Lectures par IA faites à la demande d'un compte, sur la fiche d'une vente (« Interroger le
+     * dossier », « Ce que l'annonce ne dit pas »). Sans clé, ces blocs ne s'affichent pas : aucune
+     * autre fonction n'en dépend. `model` : identifiant du modèle Anthropic ; absent, celui de
+     * `dossier-ai.server.ts`.
+     */
+    dossierAi: { apiKey: env.ANTHROPIC_API_KEY, model: env.DOSSIER_AI_MODEL },
     llmPromptVersion: env.LLM_PROMPT_VERSION,
     email: {
       resendApiKey: env.RESEND_API_KEY,
