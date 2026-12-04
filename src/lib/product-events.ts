@@ -31,7 +31,6 @@ export const PRODUCT_EVENT_NAMES = [
   "pepite_block_viewed",
   "pepite_filter_used",
   "sale_unlock_confirmed",
-  "sale_unlock_auto",
   "prices_viewed",
   "buy_clicked",
   "home_cta_clicked",
@@ -89,8 +88,6 @@ export type ProductEventProperties = {
   pepite_filter_used: undefined;
   /** Le déblocage d'une vente est confirmé (second clic du panneau), avant la réponse du serveur. */
   sale_unlock_confirmed: undefined;
-  /** Le déblocage du compte s'est appliqué sans clic à la première fiche ouverte (`sale-auto-unlock.ts`). */
-  sale_unlock_auto: undefined;
   /**
    * Les prix sont affichés sur la carte de déblocage d'une fiche (une fois par affichage) : déblocage
    * gratuit encore disponible (`spent: false`, prix de la suite) ou dépensé (`spent: true`, les deux

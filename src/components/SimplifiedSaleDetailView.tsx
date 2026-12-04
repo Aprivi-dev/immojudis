@@ -8,6 +8,7 @@ import { listingSaleStatus } from "@/lib/listing-evidence";
 import { useAuth } from "@/hooks/use-auth";
 import { PepiteViewTracker } from "@/components/sale-detail/PepiteViewTracker";
 import { SaleUnlockPanel } from "@/components/sale-detail/SaleUnlockPanel";
+export { SaleAutoUnlockNotice } from "@/components/sale-detail/SaleAutoUnlockNotice"; // pour `sale-detail-page.tsx`
 import { VisitorCeilingSignupAction } from "@/components/sale-detail/VisitorCeilingSignupAction";
 import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { DocumentReadingHighlights } from "@/components/sale-detail/DocumentReadingSection";

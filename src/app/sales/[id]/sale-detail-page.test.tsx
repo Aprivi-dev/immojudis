@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   entitlements: vi.fn(),
   unlockStatus: vi.fn(),
   unlock: vi.fn(),
-  track: vi.fn(),
   termsVersion: null as string | null,
   sale: vi.fn(),
   preview: vi.fn(),
@@ -53,7 +52,6 @@ vi.mock("@/lib/client-api", () => ({
   fetchSaleUnlockStatus: mocks.unlockStatus,
   unlockSaleRequest: mocks.unlock,
 }));
-vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.entitlements }));
 vi.mock("@/lib/queries", () => ({ getSaleById: mocks.sale, getSalePreviewById: mocks.preview }));
 vi.mock("@/lib/sale-lawyer-fact-sources.client", () => ({
@@ -104,6 +102,12 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
     </div>
   ),
   UnlockedSaleDetailView: () => <div>Vente débloquée</div>,
+  SaleAutoUnlockNotice: () => (
+    <div role="status">
+      L’analyse complète de cette vente est ouverte : la première dont vous ouvrez la fiche. Il vous
+      est rendu si la vente est retirée
+    </div>
+  ),
   AnalysisSaleDetailView: ({
     sale,
   }: {
@@ -938,11 +942,11 @@ describe("déblocage automatique de la première vente ouverte", () => {
     expect(mocks.unlock).toHaveBeenCalledTimes(1);
     expect(mocks.unlock).toHaveBeenCalledWith("sale");
     expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: false, unlocked: true });
-    const notice = screen.getByRole("status");
+    // Le bandeau est chargé à la demande.
+    const notice = await screen.findByRole("status");
     expect(notice.textContent).toContain("L’analyse complète de cette vente est ouverte");
     expect(notice.textContent).toContain("la première dont vous ouvrez la fiche");
     expect(notice.textContent).toContain("Il vous est rendu si la vente est retirée");
-    expect(mocks.track.mock.calls).toEqual([["sale_unlock_auto"]]);
   });
 
   it("n'affiche jamais le bouton de déblocage pendant que le déblocage automatique est en cours", async () => {
@@ -993,7 +997,6 @@ describe("déblocage automatique de la première vente ouverte", () => {
     expect(screen.getByTestId("remaining").textContent).toBe("1");
     await waitFor(() => expect(mocks.unlockStatus).toHaveBeenCalledTimes(2));
     expect(mocks.unlock).toHaveBeenCalledTimes(1);
-    expect(mocks.track).not.toHaveBeenCalled();
     expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
   });
 
@@ -1006,6 +1009,5 @@ describe("déblocage automatique de la première vente ouverte", () => {
 
     await screen.findByText("Vente débloquée");
     expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
-    expect(mocks.track).not.toHaveBeenCalled();
   });
 });

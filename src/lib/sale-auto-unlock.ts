@@ -18,27 +18,23 @@ import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
  */
 export const AUTO_UNLOCK_MIN_TERMS_VERSION = "2026-12-04.1";
 
-/** « 2026-12-04.1 » : date de rédaction puis rang dans la journée. */
-const TERMS_VERSION_PATTERN = /^(\d{4})-(\d{2})-(\d{2})\.(\d+)$/;
-
-function termsVersionRank(version: unknown): readonly number[] | null {
-  if (typeof version !== "string") return null;
-  const match = TERMS_VERSION_PATTERN.exec(version);
-  return match ? match.slice(1).map(Number) : null;
-}
+/** « 2026-12-04.1 » : date de rédaction, puis rang dans la journée. */
+const TERMS_VERSION_PATTERN = /^(\d{4}-\d{2}-\d{2})\.(\d+)$/;
+const [, MINIMUM_DATE, MINIMUM_RANK] = TERMS_VERSION_PATTERN.exec(AUTO_UNLOCK_MIN_TERMS_VERSION)!;
 
 /**
  * Le compte a-t-il accepté, à l'inscription, des conditions générales qui prévoient le déblocage
- * automatique ? `termsVersion` : la valeur brute des métadonnées du compte.
+ * automatique ? `termsVersion` : la valeur brute des métadonnées du compte. Les dates s'écrivent
+ * année, mois, jour : elles se comparent comme du texte ; le rang, comme un nombre.
  */
 export function accountHasAutoUnlockTerms(termsVersion: unknown): boolean {
-  const accepted = termsVersionRank(termsVersion);
-  const minimum = termsVersionRank(AUTO_UNLOCK_MIN_TERMS_VERSION);
-  if (!accepted || !minimum) return false;
-  for (let index = 0; index < minimum.length; index += 1) {
-    if (accepted[index] !== minimum[index]) return accepted[index] > minimum[index];
-  }
-  return true;
+  const accepted =
+    typeof termsVersion === "string" ? TERMS_VERSION_PATTERN.exec(termsVersion) : null;
+  if (!accepted) return false;
+  return (
+    accepted[1] > MINIMUM_DATE ||
+    (accepted[1] === MINIMUM_DATE && Number(accepted[2]) >= Number(MINIMUM_RANK))
+  );
 }
 
 /**
@@ -58,8 +54,3 @@ export function saleAutoUnlockDue({
   if (status.used !== 0 || (status.remaining ?? 0) <= 0) return false;
   return accountHasAutoUnlockTerms(termsVersion);
 }
-
-/** Bandeau de la fiche juste après le déblocage automatique : ce qui s'est passé et pourquoi. */
-export const AUTO_UNLOCK_NOTICE_TITLE = "L’analyse complète de cette vente est ouverte";
-export const AUTO_UNLOCK_NOTICE_TEXT =
-  "Votre compte gratuit comprend le déblocage d’une vente : il s’est appliqué à celle-ci, la première dont vous ouvrez la fiche. Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2). Le déblocage est enregistré sur votre compte (vente et date).";
