@@ -5,6 +5,7 @@ import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatNumber, formatPrice } from "@/lib/format";
 import type { HomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
+import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
 import { ArrowRight } from "./HomeIcons";
 import styles from "./HomePage.module.css";
@@ -169,6 +170,21 @@ export function HomeGuides() {
             </li>
           ))}
         </ul>
+        <div className={styles.pepite} data-reveal="">
+          <p className={styles.pepiteLine}>
+            En médiane, un logement adjugé part environ un tiers sous le prix au mètre carré des
+            ventes voisines, hors frais. C’est ce que mesure notre observatoire, sur onze ans de
+            données publiques ; ce n’est ni une prévision ni une garantie pour une vente donnée.
+          </p>
+          <p className={styles.sourceLinks}>
+            <Link href={OBSERVATORY_PATH} className={styles.textLink}>
+              Lire l’observatoire des enchères <ArrowRight aria-hidden size={16} />
+            </Link>
+            <a href={OBSERVATORY_PDF_PATH} className={styles.textLink}>
+              Télécharger l’étude (PDF) <ArrowRight aria-hidden size={16} />
+            </a>
+          </p>
+        </div>
         <div className={styles.pepite} data-reveal="">
           <p className={styles.pepiteLine}>
             Le repère « Pépite » signale les ventes qui remplissent deux conditions chiffrées et
