@@ -28,6 +28,7 @@ import {
   dossierAiConfigured,
   dossierAiModel,
   DOSSIER_AI_DEFAULT_MODEL,
+  DossierAiUnavailableError,
 } from "./dossier-ai.server";
 
 const schema = z.object({ found: z.boolean() });
@@ -99,6 +100,23 @@ describe("askDossierAi", () => {
       new Anthropic.RateLimitError(429, undefined, "slow", new Headers()),
     );
     expect(await reason(ask())).toBe("rate_limited");
+  });
+
+  it("keeps the provider's status and error type for the server log", async () => {
+    mocks.parse.mockRejectedValue(
+      new Anthropic.APIError(
+        404,
+        { type: "error", error: { type: "not_found_error", message: "model: inconnu" } },
+        undefined,
+        new Headers(),
+      ),
+    );
+    const error = await ask().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(DossierAiUnavailableError);
+    expect((error as DossierAiUnavailableError).logLine).toBe(
+      "provider_error status=404 type=not_found_error",
+    );
+    expect(new DossierAiUnavailableError("refused").logLine).toBe("refused");
   });
 
   it("lets an unknown error through", async () => {

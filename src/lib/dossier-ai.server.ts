@@ -53,9 +53,20 @@ export class DossierAiUnavailableError extends Error {
       | "unparsed"
       | "rate_limited"
       | "provider_error",
+    /**
+     * Ce que le fournisseur a répondu quand il a refusé l'appel : code HTTP et type d'erreur (clé
+     * invalide, modèle inconnu, crédit épuisé…). Ni la demande ni la clé n'y figurent.
+     */
+    public readonly provider?: { status: number | undefined; type: string | undefined },
   ) {
     super(`Lecture par IA indisponible (${reason}).`);
     this.name = "DossierAiUnavailableError";
+  }
+
+  /** La ligne à écrire au journal du serveur : la raison, et la réponse du fournisseur s'il y en a une. */
+  get logLine(): string {
+    if (!this.provider) return this.reason;
+    return `${this.reason} status=${this.provider.status ?? "aucun"} type=${this.provider.type ?? "inconnu"}`;
   }
 }
 
@@ -92,9 +103,12 @@ export async function askDossierAi<Schema extends z.ZodType>({
     });
   } catch (error) {
     if (error instanceof DossierAiUnavailableError) throw error;
-    if (error instanceof Anthropic.RateLimitError)
-      throw new DossierAiUnavailableError("rate_limited");
-    if (error instanceof Anthropic.APIError) throw new DossierAiUnavailableError("provider_error");
+    if (error instanceof Anthropic.APIError) {
+      throw new DossierAiUnavailableError(
+        error instanceof Anthropic.RateLimitError ? "rate_limited" : "provider_error",
+        { status: error.status, type: error.type ?? undefined },
+      );
+    }
     // Réponse coupée, refus en texte libre ou sortie hors schéma : le SDK lève son erreur de base en
     // lisant la réponse.
     if (error instanceof Anthropic.AnthropicError) throw new DossierAiUnavailableError("unparsed");

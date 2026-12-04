@@ -78,7 +78,7 @@ export const GET = apiRoute<{ id: string }>(
       return { access: "full", status: "ready", gaps };
     } catch (error) {
       if (error instanceof DossierAiUnavailableError) {
-        console.error(`[listing-gaps] ${error.reason}`);
+        console.error(`[listing-gaps] ${error.logLine}`);
         return { access: "full", status: "unavailable", gaps: [] };
       }
       throw error;
