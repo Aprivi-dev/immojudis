@@ -170,7 +170,11 @@ const MAX_CLIENT_CHUNK_BYTES = 335_000;
 // 04/12/2026 : 6 935 000, relevé de 5 000 sur décision du propriétaire, déblocage automatique de la première
 // vente ouverte (total mesuré 6 931 823 pour 6 928 863 sur main, qui n'avait que 1 137 octets de marge : le nouvel
 // article 2 des CGU en pèse près de 1 000 à lui seul ; plafonds par page tenus, bandeau chargé à la demande).
-const MAX_TOTAL_CLIENT_JS_BYTES = 6_935_000;
+// 04/12/2026 : 6 960 000, relevé de 25 000 sur décision du propriétaire, cinq blocs de la fiche d'une vente
+// (questions au dossier, écarts avec l'annonce, tenue de la vente, frais préalables, calendrier de libération ;
+// total mesuré 6 954 347, dont les textes de loi du calendrier et des causes de report ; chargés avec la fiche
+// seulement, plafonds par page tenus).
+const MAX_TOTAL_CLIENT_JS_BYTES = 6_960_000;
 const MAX_LANDING_IMAGE_BYTES = 350_000;
 // Homepage editorial photography (heavier than the default landing image budget).
 // Refonte de l'accueil du 24/11/2026 : neuf peintures et leurs boucles vidéo (3,7 Mo, chargées à
