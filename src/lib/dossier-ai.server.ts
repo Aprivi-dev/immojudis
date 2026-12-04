@@ -54,10 +54,15 @@ export class DossierAiUnavailableError extends Error {
       | "rate_limited"
       | "provider_error",
     /**
-     * Ce que le fournisseur a répondu quand il a refusé l'appel : code HTTP et type d'erreur (clé
-     * invalide, modèle inconnu, crédit épuisé…). Ni la demande ni la clé n'y figurent.
+     * Ce que le fournisseur a répondu quand il a refusé l'appel : code HTTP, type d'erreur et début
+     * de son message (clé invalide, modèle inconnu, crédit épuisé, champ refusé…). Le message nomme
+     * le champ en cause, pas son contenu : ni le texte des pièces ni la clé n'y figurent.
      */
-    public readonly provider?: { status: number | undefined; type: string | undefined },
+    public readonly provider?: {
+      status: number | undefined;
+      type: string | undefined;
+      message?: string;
+    },
   ) {
     super(`Lecture par IA indisponible (${reason}).`);
     this.name = "DossierAiUnavailableError";
@@ -66,8 +71,17 @@ export class DossierAiUnavailableError extends Error {
   /** La ligne à écrire au journal du serveur : la raison, et la réponse du fournisseur s'il y en a une. */
   get logLine(): string {
     if (!this.provider) return this.reason;
-    return `${this.reason} status=${this.provider.status ?? "aucun"} type=${this.provider.type ?? "inconnu"}`;
+    const line = `${this.reason} status=${this.provider.status ?? "aucun"} type=${this.provider.type ?? "inconnu"}`;
+    return this.provider.message ? `${line} message=${this.provider.message}` : line;
   }
+}
+
+/** Le message du fournisseur, sur une ligne et borné : assez pour dire quel champ ou quel compte est en cause. */
+function providerMessage(error: InstanceType<typeof Anthropic.APIError>): string | undefined {
+  const body = error.error as { error?: { message?: unknown } } | undefined;
+  const message = body?.error?.message;
+  if (typeof message !== "string") return undefined;
+  return message.replace(/\s+/g, " ").trim().slice(0, 300) || undefined;
 }
 
 /**
@@ -106,7 +120,11 @@ export async function askDossierAi<Schema extends z.ZodType>({
     if (error instanceof Anthropic.APIError) {
       throw new DossierAiUnavailableError(
         error instanceof Anthropic.RateLimitError ? "rate_limited" : "provider_error",
-        { status: error.status, type: error.type ?? undefined },
+        {
+          status: error.status,
+          type: error.type ?? undefined,
+          message: providerMessage(error),
+        },
       );
     }
     // Réponse coupée, refus en texte libre ou sortie hors schéma : le SDK lève son erreur de base en
