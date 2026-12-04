@@ -53,6 +53,21 @@ describe("askDossierAi", () => {
     expect(mocks.parse).not.toHaveBeenCalled();
   });
 
+  it("names the workspace in a header when one is configured", async () => {
+    mocks.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { found: true } });
+    mocks.env.mockReturnValue({
+      dossierAi: { apiKey: "sk-test", model: undefined, workspaceId: " wrkspc_01 " },
+    });
+    await ask();
+    expect(mocks.options).toHaveBeenLastCalledWith(
+      expect.objectContaining({ defaultHeaders: { "anthropic-workspace-id": "wrkspc_01" } }),
+    );
+
+    mocks.env.mockReturnValue({ dossierAi: { apiKey: "sk-test", model: undefined } });
+    await ask();
+    expect(mocks.options.mock.lastCall?.[0]).not.toHaveProperty("defaultHeaders");
+  });
+
   it("sends the instructions, then the documents as a cached block, then the question", async () => {
     mocks.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { found: true } });
 

@@ -119,6 +119,7 @@ const SERVER_KEYS = [
   "REPLICATE_API_TOKEN",
   "ANTHROPIC_API_KEY",
   "DOSSIER_AI_MODEL",
+  "ANTHROPIC_WORKSPACE_ID",
   "LLM_PROMPT_VERSION",
   "RESEND_API_KEY",
   "ALERT_EMAIL_FROM",
@@ -321,7 +322,12 @@ export function serverEnv(source?: EnvSource) {
      * autre fonction n'en dépend. `model` : identifiant du modèle Anthropic ; absent, celui de
      * `dossier-ai.server.ts`.
      */
-    dossierAi: { apiKey: env.ANTHROPIC_API_KEY, model: env.DOSSIER_AI_MODEL },
+    dossierAi: {
+      apiKey: env.ANTHROPIC_API_KEY,
+      model: env.DOSSIER_AI_MODEL,
+      /** Exigé par le fournisseur quand la clé n'est pas rattachée à un espace de travail. */
+      workspaceId: env.ANTHROPIC_WORKSPACE_ID,
+    },
     llmPromptVersion: env.LLM_PROMPT_VERSION,
     email: {
       resendApiKey: env.RESEND_API_KEY,

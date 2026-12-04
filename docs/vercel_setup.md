@@ -100,7 +100,10 @@ variable de dépôt.
 Lectures par IA du site (04/12/2026) : la fiche d'une vente appelle un modèle d'Anthropic à la demande d'un compte
 (« Interroger le dossier », « Ce que l'annonce ne dit pas » ; `src/lib/dossier-ai.server.ts`, seul endroit du site
 qui appelle un modèle). Poser `ANTHROPIC_API_KEY` sur Vercel (Production, variable sensible) les met en service ;
-sans elle, ces deux blocs ne s'affichent pas et le reste du site ne change pas. `DOSSIER_AI_MODEL` (facultative)
+sans elle, ces deux blocs ne s'affichent pas et le reste du site ne change pas. Si la clé n'est pas rattachée à un
+espace de travail de la console Anthropic, le fournisseur refuse l'appel (400) : poser alors aussi
+`ANTHROPIC_WORKSPACE_ID` (identifiant de l'espace, `wrkspc_…`), ou créer une clé rattachée à un espace.
+`DOSSIER_AI_MODEL` (facultative)
 remplace le modèle par défaut ; la politique de confidentialité nomme le modèle, à tenir d'accord avec elle. Les
 plafonds journaliers `dossierQuestion` et `listingGaps` (`src/lib/rate-limit-policies.ts`) bornent la dépense.
 

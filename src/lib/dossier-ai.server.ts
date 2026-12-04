@@ -32,13 +32,22 @@ export function dossierAiModel(): string {
 
 let client: Anthropic | null = null;
 let clientKey: string | null = null;
+let clientWorkspace: string | undefined;
 
 function anthropicClient(): Anthropic {
   const apiKey = serverEnv().dossierAi.apiKey?.trim();
   if (!apiKey) throw new DossierAiUnavailableError("not_configured");
-  if (!client || clientKey !== apiKey) {
-    client = new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 });
+  // Une clé qui n'est pas rattachée à un espace de travail est refusée (400) sans cet en-tête.
+  const workspaceId = serverEnv().dossierAi.workspaceId?.trim() || undefined;
+  if (!client || clientKey !== apiKey || clientWorkspace !== workspaceId) {
+    client = new Anthropic({
+      apiKey,
+      timeout: REQUEST_TIMEOUT_MS,
+      maxRetries: 0,
+      ...(workspaceId ? { defaultHeaders: { "anthropic-workspace-id": workspaceId } } : {}),
+    });
     clientKey = apiKey;
+    clientWorkspace = workspaceId;
   }
   return client;
 }
