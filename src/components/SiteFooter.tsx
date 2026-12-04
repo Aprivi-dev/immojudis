@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { publicLegalPublisher } from "@/lib/legal-documents";
+import { OBSERVATORY_PATH } from "@/lib/observatory";
 
 const MAIN_LINKS = [
   { href: "/sales", label: "Ventes" },
@@ -23,6 +24,7 @@ const TRANSPARENCY_LINKS = [
   { href: "/a-propos", label: "À propos" },
   { href: "/ventes-immobilieres-judiciaires", label: "Guide des ventes judiciaires" },
   { href: "/simulateur-frais-encheres", label: "Simulateur de frais" },
+  { href: OBSERVATORY_PATH, label: "Observatoire des enchères" },
   { href: "/methode-ecart-marche", label: "Méthode de l’écart avec le marché" },
   { href: "/methode-pepites", label: "Méthode Pépite" },
 ] as const;
