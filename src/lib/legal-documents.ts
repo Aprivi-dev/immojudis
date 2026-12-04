@@ -202,6 +202,31 @@ export const FULL_SALE_UNLOCK_EFFECTIVE_DATE = "15 novembre 2026";
 export const SALE_PURCHASE_TERMS_EFFECTIVE_DATE = "15 novembre 2026";
 
 /**
+ * Déblocage automatique de la première vente ouverte (décision du propriétaire du 04/12/2026).
+ * BROUILLON, À FAIRE RELIRE PAR `juridique-rgpd` ET PAR UN AVOCAT AVANT LA MISE EN LIGNE.
+ *
+ * - CGU 2026-12-04.1 : l'article 2 dit que, pour un compte créé à partir de la mise en ligne de cette
+ *   version, le déblocage du compte gratuit s'applique automatiquement, sans confirmation, à la
+ *   première vente débloquable dont le compte ouvre la fiche en étant connecté, que la fiche l'en
+ *   informe, et qu'une confirmation reste proposée si l'application automatique a échoué. Un
+ *   déblocage rendu ou redevenu disponible suit la même règle. « Pour une vente de votre choix »
+ *   devient « pour une vente ». L'en-tête rappelle que cette règle ne vise que les nouveaux comptes.
+ *   La version 2026-11-15.3 est archivée.
+ * - Comptes existants : rien ne change pour eux (choix de la vente, confirmation). Aucun préavis de
+ *   l'article 2 ou de l'article 14 n'est donc nécessaire, et aucun n'a été envoyé. Le code applique la
+ *   même frontière : la version acceptée à l'inscription (`terms_version` des métadonnées du compte)
+ *   doit être au moins `AUTO_UNLOCK_MIN_TERMS_VERSION` (`sale-auto-unlock.ts`, égale à cette version :
+ *   un test les compare).
+ * - Points à soumettre à la relecture : consommation sans confirmation d'un avantage gratuit non
+ *   renouvelable ; information donnée avant l'inscription (page Offres, formulaire) ; formulation
+ *   « la première vente pouvant être débloquée ».
+ *
+ * Date de la mise en ligne prévue ; à décaler à la date réelle si elle diffère (elle n'entre pas
+ * dans l'empreinte du texte).
+ */
+export const AUTO_UNLOCK_TERMS_EFFECTIVE_DATE = "4 décembre 2026";
+
+/**
  * Politique de confidentialité 2026-11-21.1 : nouveau sous-traitant Anthropic (décision du propriétaire du
  * 21/11/2026, option « pages telles quelles »). À publier AVANT le premier envoi d'une pièce à Anthropic.
  *
@@ -482,6 +507,29 @@ export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
  */
 export const PRIVACY_ATTACHMENTS_EFFECTIVE_DATE = "29 novembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-04.1 : lectures par IA faites par le site à la demande d'un compte
+ * (« Interroger le dossier », « Ce que l'annonce ne dit pas »). BROUILLON, À FAIRE RELIRE PAR `juridique-rgpd`
+ * ET PAR UN AVOCAT AVANT LA MISE EN LIGNE.
+ *
+ * - Nouvelle ligne du tableau « Questions sur le dossier et comparaison de l'annonce aux pièces » et nouveau
+ *   paragraphe de « Destinataires et sous-traitants » : jusqu'ici seule la collecte appelait un modèle ; le site
+ *   en appelle un quand un compte (offre Analyse, ou vente débloquée) pose une question ou ouvre la comparaison.
+ *   Anthropic reçoit le texte de l'annonce, le texte tiré des pièces après le filtre des noms, et la question.
+ * - Ce que fait le code : question et réponse ne sont pas enregistrées (`dossier-question/route.ts`) ; le résultat
+ *   de la comparaison est gardé dans `llm_analysis_cache` (180 jours, `llm_analysis_cache_retention`), sans
+ *   identifiant de compte ; une vente de `document_reading_exclusions` n'est lue pour aucune des deux fonctions.
+ * - Le modèle nommé est le modèle par défaut du site (`DOSSIER_AI_DEFAULT_MODEL`) : si `DOSSIER_AI_MODEL` en
+ *   choisit un autre, le texte est à corriger avant.
+ * - Points à soumettre à la relecture : base légale retenue pour les personnes citées dans les pièces ; texte
+ *   libre saisi par le compte, envoyé au prestataire ; registre des traitements et AIPD à compléter dans le
+ *   dépôt interne.
+ *
+ * La version 2026-11-29.1 est archivée. Aucun consentement n'est redemandé. Date de la mise en ligne prévue ; à
+ * décaler à la date réelle si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_DOSSIER_AI_EFFECTIVE_DATE = "4 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-10-26.2",
@@ -490,15 +538,15 @@ export const LEGAL_DOCUMENTS = {
     path: "/legal",
   },
   terms: {
-    version: "2026-11-15.3",
-    sha256: "caca834bbfc7fb409b5817de73bd703ea61845cc25c14517022ab3244fd49a1e",
+    version: "2026-12-04.1",
+    sha256: "c07045d71c9909bbc05ca8dc7a9b55e998466eb9a6c45a3f81571485f53dae14",
     effectiveDate: PEPITE_TERMS_EFFECTIVE_DATE,
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-11-29.1",
-    sha256: "6666c52b952952e8073ad196d0ab4747ac15aba7f77d2728731b3dc6da7a4b21",
-    effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
+    version: "2026-12-04.1",
+    sha256: "e64cf43cc67fbd8db5393da8fce3d62c69504f5af4de028bc51372f6db57543d",
+    effectiveDate: PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

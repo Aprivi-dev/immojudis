@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
@@ -19,9 +27,10 @@ import { withLawyerFactSources } from "@/lib/lawyer-fact-sources";
 import { getSaleLawyerFactSources } from "@/lib/sale-lawyer-fact-sources.client";
 import { withDocumentFactSources } from "@/lib/document-fact-sources";
 import { withLawyerPieces } from "@/lib/lawyer-pieces";
-import { fetchSaleUnlockStatus } from "@/lib/client-api";
+import { fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import { saleAutoUnlockDue } from "@/lib/sale-auto-unlock";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
 import type { AuctionSale } from "@/lib/types";
 import * as queryKeys from "@/lib/query-keys";
@@ -47,6 +56,12 @@ const AnalysisSaleDetailView = dynamic(
 const UnlockedSaleDetailView = dynamic(
   () => loadSaleViews().then((module) => module.UnlockedSaleDetailView),
   { loading: () => <SaleDetailSkeleton /> },
+);
+
+// Affiché seulement juste après un déblocage automatique : hors du premier JavaScript de la fiche,
+// dans le module des vues (un chunk à part recopierait les composants communs).
+const SaleAutoUnlockNotice = dynamic(() =>
+  loadSaleViews().then((module) => module.SaleAutoUnlockNotice),
 );
 
 /**
@@ -176,7 +191,21 @@ function SaleDetailContent({
     retry: 1,
     retryDelay: 800,
   });
-  const unlockReady = !unlockEnabled || unlockQuery.isSuccess || unlockQuery.isError;
+  // Compte inscrit sous les conditions qui le prévoient, déblocage jamais utilisé : il s'applique de
+  // lui-même à cette fiche (`sale-auto-unlock.ts`). Tant que la réponse n'est pas là, la fiche gratuite
+  // et son bouton « Débloquer » ne sont pas affichés ; un échec y ramène, rien n'est perdu.
+  const autoUnlockKey = `${sessionKey}:${id}`;
+  const [autoUnlock, setAutoUnlock] = useState<{ key: string; consumed: boolean } | null>(null);
+  const autoUnlockPending =
+    unlockEnabled &&
+    autoUnlock?.key !== autoUnlockKey &&
+    saleAutoUnlockDue({
+      status: unlockQuery.data,
+      termsVersion: session?.user.user_metadata?.terms_version,
+    });
+  const autoUnlocked = autoUnlock?.key === autoUnlockKey && autoUnlock.consumed;
+  const unlockReady =
+    !unlockEnabled || ((unlockQuery.isSuccess || unlockQuery.isError) && !autoUnlockPending);
   const unlocked = unlockEnabled && unlockQuery.data?.unlocked === true;
   const accessMode: SaleAccessMode = !discovery ? "analysis" : unlocked ? "unlocked" : "discovery";
   const accessReady = !session || (Boolean(entitlementsData) && unlockReady);
@@ -201,6 +230,27 @@ function SaleDetailContent({
     const { data: next } = await unlockQuery.refetch();
     if (next?.unlocked) handleUnlockConfirmedByServer();
   };
+  const autoUnlockStarted = useRef<string | null>(null);
+  const runAutoUnlock = useEffectEvent(() => {
+    if (autoUnlockStarted.current === autoUnlockKey) return;
+    autoUnlockStarted.current = autoUnlockKey;
+    void unlockSaleRequest(id).then(
+      (result) => {
+        handleSaleUnlocked(result);
+        setAutoUnlock({ key: autoUnlockKey, consumed: result.consumed });
+      },
+      () => {
+        // Déblocage utilisé entre-temps, vente plus débloquable, panne : la fiche gratuite s'affiche
+        // avec l'état du compte relu, et le déblocage manuel reste possible.
+        setAutoUnlock({ key: autoUnlockKey, consumed: false });
+        void unlockQuery.refetch();
+      },
+    );
+  });
+  useEffect(() => {
+    if (autoUnlockPending) runAutoUnlock();
+  }, [autoUnlockPending]);
+  const autoUnlockNotice = autoUnlocked ? <SaleAutoUnlockNotice /> : null;
   const purchaseReturn = useSalePurchaseReturn({
     saleId: id,
     enabled: unlockEnabled,
@@ -416,9 +466,15 @@ function SaleDetailContent({
             </Button>
           </Notice>
         ) : (
-          <Notice tone="success" role="status" className="mx-auto mt-24 max-w-[1260px] font-medium">
-            Vente débloquée. Chargement du détail…
-          </Notice>
+          (autoUnlockNotice ?? (
+            <Notice
+              tone="success"
+              role="status"
+              className="mx-auto mt-24 max-w-[1260px] font-medium"
+            >
+              Vente débloquée. Chargement du détail…
+            </Notice>
+          ))
         )}
         <DiscoverySaleDetailView
           sale={freeViewBeforeUnlock}
@@ -509,17 +565,20 @@ function SaleDetailContent({
 
   if (accessMode === "unlocked") {
     return (
-      <UnlockedSaleDetailView
-        sale={sale}
-        returnTo={returnTo}
-        adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
-        openFeeRegimes={openFeeRegimes}
-        rentReference={rentReference}
-        housingTension={housingTension}
-        unlockStatus={unlockQuery.data ?? null}
-        justUnlocked={justUnlocked}
-        pepiteKnown={serverPreview?.pepite}
-      />
+      <>
+        {autoUnlockNotice}
+        <UnlockedSaleDetailView
+          sale={sale}
+          returnTo={returnTo}
+          adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
+          openFeeRegimes={openFeeRegimes}
+          rentReference={rentReference}
+          housingTension={housingTension}
+          unlockStatus={unlockQuery.data ?? null}
+          justUnlocked={justUnlocked}
+          pepiteKnown={serverPreview?.pepite}
+        />
+      </>
     );
   }
   return accessMode === "discovery" ? (

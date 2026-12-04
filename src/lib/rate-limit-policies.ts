@@ -91,6 +91,17 @@ export const DAILY_OPERATION_LIMITS = {
   lawyerReferralCreate: { perUser: 5, perIp: 15, global: 150, launchOfferGlobal: 60 },
   /** Création d'une clé d'API : donne un accès programmatique au flux ; le nombre de clés par compte est déjà limité par le plan. */
   apiKeyCreate: { perUser: 5, perIp: 15, global: 100, launchOfferGlobal: 40 },
+  /**
+   * Question libre sur les pièces d'une vente (« Interroger le dossier ») : chaque question est un
+   * appel payant à un modèle d'IA, avec le texte du dossier. Un acheteur en pose une dizaine sur une
+   * vente qu'il prépare ; le plafond global borne la dépense d'une journée pour tout le site.
+   */
+  dossierQuestion: { perUser: 30, perIp: 75, global: 400, launchOfferGlobal: 150 },
+  /**
+   * « Ce que l'annonce ne dit pas » : un appel à un modèle d'IA par vente et par état du dossier, puis
+   * la réponse est gardée. Le plafond ne compte que les lectures réellement faites par le modèle.
+   */
+  listingGaps: { perUser: 40, perIp: 100, global: 400, launchOfferGlobal: 150 },
 } as const;
 
 export type DailyOperation = keyof typeof DAILY_OPERATION_LIMITS;

@@ -1,0 +1,107 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import type { z } from "zod";
+import { serverEnv } from "@/lib/env";
+
+/**
+ * Les lectures par IA que le site fait à la demande d'un compte, sur la fiche d'une vente. C'est le
+ * seul endroit du site qui appelle un modèle (la collecte a son propre client, en Python) : la clé,
+ * le modèle, les délais et la lecture de la réponse ne s'écrivent qu'ici.
+ *
+ * Sans clé (`ANTHROPIC_API_KEY`), `dossierAiConfigured()` est faux et les blocs qui en dépendent ne
+ * s'affichent pas.
+ */
+
+/** Modèle par défaut ; `DOSSIER_AI_MODEL` le remplace sans changement de code. */
+export const DOSSIER_AI_DEFAULT_MODEL = "claude-opus-5-5";
+
+/**
+ * Une route attend au plus 60 s (`maxDuration`) : l'appel abandonne avant, et n'est pas retenté (une
+ * seconde tentative après un délai dépassé ferait couper la route sans réponse lisible).
+ */
+const REQUEST_TIMEOUT_MS = 45_000;
+
+export function dossierAiConfigured(): boolean {
+  return Boolean(serverEnv().dossierAi.apiKey?.trim());
+}
+
+export function dossierAiModel(): string {
+  return serverEnv().dossierAi.model?.trim() || DOSSIER_AI_DEFAULT_MODEL;
+}
+
+let client: Anthropic | null = null;
+let clientKey: string | null = null;
+
+function anthropicClient(): Anthropic {
+  const apiKey = serverEnv().dossierAi.apiKey?.trim();
+  if (!apiKey) throw new DossierAiUnavailableError("not_configured");
+  if (!client || clientKey !== apiKey) {
+    client = new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 });
+    clientKey = apiKey;
+  }
+  return client;
+}
+
+/** L'appel n'a rien rendu d'exploitable ; `reason` va aux journaux, jamais au navigateur. */
+export class DossierAiUnavailableError extends Error {
+  constructor(
+    public readonly reason:
+      | "not_configured"
+      | "refused"
+      | "truncated"
+      | "unparsed"
+      | "rate_limited"
+      | "provider_error",
+  ) {
+    super(`Lecture par IA indisponible (${reason}).`);
+    this.name = "DossierAiUnavailableError";
+  }
+}
+
+/**
+ * Une demande, une réponse au format `schema`. `stable` est la partie de la demande qui ne change
+ * pas d'une question à l'autre sur le même dossier (consigne, puis texte des pièces) : elle est mise
+ * en cache chez le fournisseur, une deuxième question sur le même dossier coûte une fraction de la
+ * première. `question` vient après.
+ */
+export async function askDossierAi<Schema extends z.ZodType>({
+  instructions,
+  stable,
+  question,
+  schema,
+  maxTokens = 6_000,
+}: {
+  instructions: string;
+  stable: string;
+  question: string;
+  schema: Schema;
+  maxTokens?: number;
+}): Promise<z.infer<Schema>> {
+  let response;
+  try {
+    response = await anthropicClient().messages.parse({
+      model: dossierAiModel(),
+      max_tokens: maxTokens,
+      system: [
+        { type: "text", text: instructions },
+        { type: "text", text: stable, cache_control: { type: "ephemeral" } },
+      ],
+      messages: [{ role: "user", content: question }],
+      output_config: { format: zodOutputFormat(schema) },
+    });
+  } catch (error) {
+    if (error instanceof DossierAiUnavailableError) throw error;
+    if (error instanceof Anthropic.RateLimitError)
+      throw new DossierAiUnavailableError("rate_limited");
+    if (error instanceof Anthropic.APIError) throw new DossierAiUnavailableError("provider_error");
+    // Réponse coupée, refus en texte libre ou sortie hors schéma : le SDK lève son erreur de base en
+    // lisant la réponse.
+    if (error instanceof Anthropic.AnthropicError) throw new DossierAiUnavailableError("unparsed");
+    throw error;
+  }
+  if (response.stop_reason === "refusal") throw new DossierAiUnavailableError("refused");
+  if (response.stop_reason === "max_tokens") throw new DossierAiUnavailableError("truncated");
+  if (response.parsed_output == null) throw new DossierAiUnavailableError("unparsed");
+  return response.parsed_output;
+}

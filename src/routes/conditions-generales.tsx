@@ -54,7 +54,9 @@ export function TermsPage() {
             {PREVIOUS_LEGAL_DOCUMENTS.terms.version}) reste applicable aux comptes existants pour
             ces autres stipulations ; elle est communiquée sur demande à{" "}
             {legalValue(publisher.contactEmail)}. L’article 2 bis (achat d’une vente à l’unité) ne
-            produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis.
+            produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application
+            automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les
+            comptes créés à partir de la mise en ligne de la présente version.
           </p>
         </header>
 
@@ -88,33 +90,42 @@ export function TermsPage() {
               avec un email hebdomadaire et {FREE_SALE_UNLOCKS} déblocage de vente en tout, qui ne
               se renouvelle pas chaque mois. La valeur estimée, sa fourchette et l’écart chiffré
               avec la mise à prix ne sont pas compris dans Découverte : ils sont ouverts par un
-              déblocage ou par l’offre Analyse. Un déblocage ouvre, pour une vente de votre choix,
-              l’ensemble des éléments de l’offre Analyse propres à cette vente, lorsqu’elle les
-              comporte : l’enchère plafond ou l’offre plafond chiffrée, selon la vente, l’estimation
-              détaillée (valeur estimée et fourchette) et les ventes comparables, le budget travaux
-              détaillé, les pièces du dossier et leur lecture, l’historique de la vente, les
-              statistiques du tribunal compétent pour cette vente, l’urbanisme et le cadastre, le
-              dossier du terrain, l’analyse du quartier, la prévision d’audience, le rapport
-              enregistré et le rapport PDF de cette vente. Restent réservés à l’offre Analyse : ces
-              éléments sur les autres ventes, l’export CSV, les alertes avancées et quotidiennes,
-              les favoris au-delà de {PLAN_LIMITS.decouverte.favoriteSales}, les statistiques des
-              autres tribunaux, le partage d’un rapport par lien et la mise en relation avec un
-              avocat référencé. Le déblocage est consommé quand vous le confirmez, après affichage
-              du nombre restant ; il n’est pas consommé en cas d’erreur technique, ni si la vente
-              est déjà débloquée. Il est rendu automatiquement si la vente est retirée avant d’avoir
-              lieu, par la juridiction, le notaire ou la source. Si Immojudis retire elle-même la
-              vente ou en suspend la publication pour une raison qui lui est imputable (par exemple
-              une erreur de publication ou la suspension d’une source décidée par Immojudis), le
-              déblocage est rendu sur simple demande adressée à {legalValue(publisher.contactEmail)}
-              , qui reçoit une réponse sous un mois. Il n’est pas rendu si la vente est reportée ou
-              adjugée. Une vente débloquée reste consultable avec ces éléments tant qu’elle est en
-              ligne sur Immojudis, dans la limite de 24 mois après le déblocage, et tant que votre
-              compte existe. Passé ce délai de 24 mois, le déblocage n’est plus conservé et un
-              déblocage redevient disponible. Le déblocage est personnel (article 9). Pendant un
-              abonnement Analyse, aucun déblocage n’est consommé. À la fin de l’abonnement, le
-              compte revient à Découverte : les ventes que vous aviez déjà débloquées restent
-              accessibles ; les autres ventes consultées pendant l’abonnement redeviennent soumises
-              au déblocage.
+              déblocage ou par l’offre Analyse. Un déblocage ouvre, pour une vente, l’ensemble des
+              éléments de l’offre Analyse propres à cette vente, lorsqu’elle les comporte :
+              l’enchère plafond ou l’offre plafond chiffrée, selon la vente, l’estimation détaillée
+              (valeur estimée et fourchette) et les ventes comparables, le budget travaux détaillé,
+              les pièces du dossier et leur lecture, l’historique de la vente, les statistiques du
+              tribunal compétent pour cette vente, l’urbanisme et le cadastre, le dossier du
+              terrain, l’analyse du quartier, la prévision d’audience, le rapport enregistré et le
+              rapport PDF de cette vente. Restent réservés à l’offre Analyse : ces éléments sur les
+              autres ventes, l’export CSV, les alertes avancées et quotidiennes, les favoris au-delà
+              de {PLAN_LIMITS.decouverte.favoriteSales}, les statistiques des autres tribunaux, le
+              partage d’un rapport par lien et la mise en relation avec un avocat référencé. Pour un
+              compte créé à partir de la mise en ligne de la présente version, le déblocage
+              s’applique automatiquement, sans confirmation, à la première vente pouvant être
+              débloquée dont vous ouvrez la fiche en étant connecté : il est alors consommé, et la
+              fiche vous en informe. Vous ne choisissez donc cette vente qu’en ouvrant sa fiche. Si
+              cette application automatique n’a pas pu se faire, la fiche propose de débloquer la
+              vente après confirmation. Pour un compte créé avant cette mise en ligne, le déblocage
+              ouvre la vente de votre choix et n’est consommé que lorsque vous le confirmez, après
+              affichage du nombre restant. Dans tous les cas, il n’est pas consommé en cas d’erreur
+              technique, ni si la vente est déjà débloquée. Il est rendu automatiquement si la vente
+              est retirée avant d’avoir lieu, par la juridiction, le notaire ou la source. Si
+              Immojudis retire elle-même la vente ou en suspend la publication pour une raison qui
+              lui est imputable (par exemple une erreur de publication ou la suspension d’une source
+              décidée par Immojudis), le déblocage est rendu sur simple demande adressée à{" "}
+              {legalValue(publisher.contactEmail)}, qui reçoit une réponse sous un mois. Il n’est
+              pas rendu si la vente est reportée ou adjugée. Une vente débloquée reste consultable
+              avec ces éléments tant qu’elle est en ligne sur Immojudis, dans la limite de 24 mois
+              après le déblocage, et tant que votre compte existe. Passé ce délai de 24 mois, le
+              déblocage n’est plus conservé et un déblocage redevient disponible. Un déblocage rendu
+              ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine
+              fiche ouverte pour un compte créé à partir de la mise en ligne de la présente version,
+              après confirmation pour les autres comptes. Le déblocage est personnel (article 9).
+              Pendant un abonnement Analyse, aucun déblocage n’est consommé. À la fin de
+              l’abonnement, le compte revient à Découverte : les ventes que vous aviez déjà
+              débloquées restent accessibles ; les autres ventes consultées pendant l’abonnement
+              redeviennent soumises au déblocage.
             </p>
             <p className="mt-3">
               Une fois le déblocage du compte gratuit utilisé, une autre vente s’ouvre avec l’offre
