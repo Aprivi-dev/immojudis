@@ -98,19 +98,15 @@ chefs de département » et phase 1 bis de `.claude/skills/equipe/SKILL.md`.
 
 ## Modèles des agents
 
-Chaque agent choisit son modèle dans son en-tête (`model:`). Répartition décidée le 06/11/2026 :
+Depuis le 07/12/2026, sur décision du propriétaire, tous les agents déclarent `model: opus` et
+`effort: high` dans leur en-tête. L'effort de l'en-tête prime sur celui de la session :
+l'orchestrateur peut donc tourner sur un autre modèle et avec un autre effort sans changer ceux
+des agents.
 
-- **`opus`** pour les agents de jugement : stratégie et arbitrages, sécurité et argent, code et
-  contenus produits, synthèse de sources. Ce sont `directeur-marketing`, `product-explorer`,
-  `analyste-prix`, `strategie-email`, `architecte-logiciel`, `securite-applicative`,
-  `juridique-rgpd`, `code-reviewer`, `developpeur`, `redacteur-contenu`, `archeologue-code`,
-  `expert-postgres`, `paiements-stripe`, `statisticien`, `qa-modeles`, `prompts-llm`,
-  `ux-designer`, `synthese-recherche` et `veille-concurrentielle` ;
-- **`sonnet`** pour les autres, qui appliquent une liste de contrôles bien définie (audits
-  techniques, tests, cohérence, brouillons sur un format connu). Ils coûtent moins cher.
+Un nouvel agent reprend ces deux lignes.
 
-Un nouvel agent suit la même règle. Un agent sur `sonnet` dont les rapports manquent de recul
-peut passer sur `opus` : une seule ligne à changer.
+L'ancienne répartition (`opus` pour les agents de jugement, `sonnet`, moins cher, pour ceux qui
+appliquent une liste de contrôles) reste dans l'historique git, si le coût impose d'y revenir.
 
 ## Garde-fou base de données
 
