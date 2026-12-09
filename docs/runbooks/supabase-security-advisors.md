@@ -41,7 +41,8 @@ the view's explicit column list, redaction assertions, `security_barrier`, and
 ### Unlocked-sale view
 
 `public.v_auction_sales_unlocked` is the third owner-executed view (security barrier, closed to
-`anon`). It serves a Découverte account the sales it unlocked ("3 déblocages par mois"): the
+`anon`). It serves a Découverte account the sales it unlocked (one unlock in total since migration
+`20261120100000`): the
 discovery columns and redactions (no score, no risks, no source URL), plus the official documents and
 a projection of the source blocks: only the cost and payment leaves, the "frais préalables"
 passage and `titre_detail` that the bid ceiling reads (`app_private.unlocked_ceiling_blocks*`), with
@@ -80,7 +81,8 @@ The Advisor also reports these owner-executed functions as executable by `authen
   `public.set_auction_sale_readiness_override` and `public.clear_auction_sale_readiness_override`
   start with `if not public.is_admin() then raise ... '42501'` and stamp `auth.uid()`; `anon` and
   `public` have no `EXECUTE`.
-- `public.unlock_sale` is the Découverte unlock ("3 déblocages par mois"): it acts for `auth.uid()`
+- `public.unlock_sale` is the Découverte unlock (one unlock in total since migration
+  `20261120100000`): it acts for `auth.uid()`
   only, under its own quota.
 - `public.catalogue_readiness_allows_premium` is a stable SQL predicate over its arguments; it reads
   only the global switch `catalogue_readiness_policy.enforcement_enabled` and returns a boolean.

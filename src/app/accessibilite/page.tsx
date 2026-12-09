@@ -5,7 +5,7 @@ import { Card, PageShell } from "@/components/ui/primitives";
 import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
 import { pageMetadata } from "@/lib/page-metadata";
 
-const ACCESSIBILITY_STATEMENT_DATE = "31 octobre 2026";
+const ACCESSIBILITY_STATEMENT_DATE = "9 décembre 2026";
 
 export const metadata: Metadata = pageMetadata({
   path: "/accessibilite",
@@ -15,21 +15,41 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /**
- * Contenus dont on sait aujourd'hui qu'ils ne respectent pas le critère visé (constats de l'audit
- * partiel du 31/10/2026). La correction est en cours : cette liste se met à jour avec elle.
+ * Contenus dont on sait aujourd'hui qu'ils ne sont pas accessibles (vérification interne du 07/12/2026 :
+ * Axe sur 17 pages, clavier, 320 px, lecture du code). La liste se met à jour à chaque correction.
  */
 const KNOWN_ISSUES = [
   {
-    title: "Contraste des bordures de certains champs",
-    text: "Les bordures des champs du simulateur de frais, de la recherche d’annonces et de l’explorateur des tribunaux ont un contraste d’environ 1,5 pour 1 avec le fond, alors que 3 pour 1 est attendu (RGAA, critère 3.3 ; WCAG 1.4.11). Une personne malvoyante peut avoir du mal à repérer le champ.",
+    title: "Focus peu visible dans le calcul du plafond",
+    text: "Dans l’outil de calcul de l’enchère plafond, le champ « Montant de l’enchère simulée » et les champs des hypothèses montrent à peine qu’ils sont actifs au clavier : seule la couleur d’une bordure fine change. Une personne qui navigue au clavier peut perdre sa position.",
   },
   {
-    title: "Contraste de l’indicateur de focus au clavier",
-    text: "Le contour doré qui montre l’élément actif au clavier, notamment sur le bouton « Fermer » des fenêtres, a un contraste d’environ 2,9 pour 1, alors que 3 pour 1 est attendu (RGAA, critère 10.7).",
+    title: "Vidéos en boucle sur la page d’accueil",
+    text: "Neuf courtes vidéos tournent en boucle sur la page d’accueil, sans bouton pour les mettre en pause. Elles ne s’arrêtent que si votre appareil est réglé pour réduire les animations.",
   },
   {
-    title: "Galerie de photos",
-    text: "Le passage d’une photo à l’autre n’est pas annoncé par les lecteurs d’écran. La photo change, mais une personne qui n’a pas accès à l’image n’en est pas informée.",
+    title: "Formulaire de contact",
+    text: "Rien n’indique que tous les champs sont obligatoires. Après un envoi refusé, le focus clavier n’est pas placé sur le premier champ à corriger : il faut le chercher.",
+  },
+  {
+    title: "Affichage sur un écran très étroit",
+    text: "Sur un écran de 320 pixels de large, la liste de tri de la recherche d’annonces peut dépasser de la page et obliger à faire défiler horizontalement. Nos mesures ne concordent pas encore sur ce point : nous le vérifions.",
+  },
+  {
+    title: "Lien caché par la barre du bas sur mobile",
+    text: "Sur la fiche d’une vente, sur mobile, la barre fixée en bas de l’écran peut cacher entièrement le lien du pied de page qui a le focus clavier.",
+  },
+  {
+    title: "Observatoire des enchères",
+    text: "Sur mobile, les tableaux de l’observatoire qui défilent horizontalement ne peuvent pas être atteints au clavier. Le rapport en PDF est déclaré en anglais : un lecteur d’écran risque de le lire avec une voix anglaise.",
+  },
+  {
+    title: "Contrastes insuffisants",
+    text: "Le texte des messages d’erreur a un contraste d’environ 3,6 pour 1 avec le fond, trop faible pour une personne malvoyante. Sur fond sombre, l’élément actif du sommaire d’une fiche et la vignette choisie dans la galerie de photos ont un contour peu visible (contraste d’environ 2,7 pour 1, et 1,5 pour 1 pour l’anneau de la vignette).",
+  },
+  {
+    title: "Cloche des notifications (compte connecté)",
+    text: "La touche Échap ferme le panneau des notifications sans ramener le focus sur la cloche, et le nombre de notifications non lues n’est pas annoncé par les lecteurs d’écran.",
   },
 ] as const;
 
@@ -81,8 +101,10 @@ function PageContent() {
             Contenus que nous savons non accessibles
           </h2>
           <p className="mt-2 leading-relaxed text-ink-soft">
-            Voici les défauts constatés lors de nos vérifications. Leur correction est en cours.
-            Cette liste n’est pas complète, puisqu’aucun audit complet n’a eu lieu.
+            Voici les défauts relevés lors de notre vérification interne du 7 décembre 2026 : test
+            automatique de 17 pages, navigation au clavier, affichage sur un écran de 320 pixels et
+            lecture du code. Leur correction est prévue, et cette liste sera mise à jour à chaque
+            correction. Elle n’est pas complète, puisqu’aucun audit complet n’a eu lieu.
           </p>
           <ul className="mt-4 grid gap-4">
             {KNOWN_ISSUES.map((issue) => (

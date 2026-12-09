@@ -20,7 +20,7 @@ describe("page Déclaration d'accessibilité", () => {
     expect(text).not.toMatch(/est conforme au RGAA|totalement conforme|partiellement conforme à/i);
   });
 
-  it("liste les contenus connus non accessibles : bordures, focus, galerie", () => {
+  it("liste les contenus connus non accessibles relevés le 7 décembre 2026", () => {
     render(<Page />);
     const section = screen
       .getByRole("heading", {
@@ -32,12 +32,19 @@ describe("page Déclaration d'accessibilité", () => {
       .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent);
     expect(titles).toEqual([
-      "Contraste des bordures de certains champs",
-      "Contraste de l’indicateur de focus au clavier",
-      "Galerie de photos",
+      "Focus peu visible dans le calcul du plafond",
+      "Vidéos en boucle sur la page d’accueil",
+      "Formulaire de contact",
+      "Affichage sur un écran très étroit",
+      "Lien caché par la barre du bas sur mobile",
+      "Observatoire des enchères",
+      "Contrastes insuffisants",
+      "Cloche des notifications (compte connecté)",
       "Contenus non évalués",
     ]);
-    expect(section.textContent).toContain("Leur correction est en cours");
+    expect(section.textContent).toContain("vérification interne du 7 décembre 2026");
+    // Les trois défauts de la déclaration du 31/10/2026 sont corrigés : ils ne doivent pas revenir.
+    expect(section.textContent).not.toMatch(/Galerie de photos|bordures des champs/);
   });
 
   it("donne un moyen de contact et les voies de recours auprès du Défenseur des droits", () => {

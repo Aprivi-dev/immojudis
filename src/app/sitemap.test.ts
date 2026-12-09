@@ -424,9 +424,9 @@ describe("/ressources/sitemap.xml (articles)", () => {
     expect(byUrl.get("https://immojudis.com/ressources/prix-plafond-encheres-immobilieres")).toBe(
       "2026-11-14",
     );
-    // Published on 13/10, updated on 31/10 (temporary 6.32 % rate, complete example, FAQ).
+    // Published on 13/10, updated on 09/12 (FAQ aligned on the eleven collectivities at 4.50 %).
     expect(byUrl.get("https://immojudis.com/ressources/frais-vente-encheres-judiciaire")).toBe(
-      "2026-10-31",
+      "2026-12-09",
     );
   });
 });

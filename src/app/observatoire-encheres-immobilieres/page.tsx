@@ -36,11 +36,12 @@ const KEY_FIGURES = [
   {
     value: "60 à 66 %",
     label:
-      "du prix au m² des ventes voisines : le prix médian d’un logement adjugé, hors frais, selon la méthode",
+      "du prix au m² des ventes voisines, de 2021 à 2024 : le prix médian d’un logement adjugé, hors frais, selon la méthode",
   },
   {
     value: "11 ans",
-    label: "de stabilité : cet écart est resté entre 59 % et 64 % chaque année de 2014 à 2024",
+    label:
+      "de stabilité : rapporté au prix du marché de la commune, le prix adjugé est resté entre 59 % et 64 % chaque année de 2014 à 2024",
   },
 ] as const;
 
@@ -174,7 +175,7 @@ export default function Page() {
             </dl>
           </Section>
 
-          <Section id="volumes" title="Deux fois moins de ventes qu’il y a dix ans">
+          <Section id="volumes" title="42 % de ventes en moins de 2014 à 2024">
             <p>
               De 2014 à 2019, les fichiers fonciers enregistrent entre 5 000 et 5 800 adjudications
               immobilières par an. Les audiences s’arrêtent presque complètement au printemps 2020,

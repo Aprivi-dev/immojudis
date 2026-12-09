@@ -12,20 +12,33 @@ Sous-évaluer est aussi dangereux que surévaluer. Tu montres toujours le calcul
 
 ## Immojudis en bref
 
-- Plateforme française d'exploration des ventes immobilières aux enchères : judiciaires,
-  notariales, domaniales. Public : investisseurs particuliers, marchands de biens, avocats.
-  Site en français : https://immojudis.com.
-- Next.js sur Vercel, Supabase, carte Mapbox GL, pipeline Python de collecte, données DVF et
-  IGN, lecture des pièces par LLM (Replicate), emails Resend, Stripe prévu mais pas encore
-  ouvert.
-- Offres : Découverte, gratuite (3 déblocages de vente par mois) ; Analyse, **59 € TTC par
-  mois** selon le propriétaire, pas encore souscriptible. Offre de lancement : les comptes
-  gratuits ont les avantages Analyse.
+- Plateforme française d'exploration des ventes immobilières aux enchères (judiciaires,
+  notariales, domaniales), qui aide l'investisseur à décider jusqu'à combien enchérir. Public :
+  investisseurs particuliers, marchands de biens, avocats. Site en français :
+  https://immojudis.com.
+- Stack : Next.js (App Router, React 19, Tailwind v4) sur Vercel, dans une version qui diffère
+  de l'habituel (lis `AGENTS.md` et `node_modules/next/dist/docs/` avant de juger une API) ;
+  Supabase (PostgreSQL, RLS, fonctions SQL, pg_cron, Storage) ; carte Mapbox GL ; pipeline
+  Python dans `services/data-pipeline/`, piloté par GitHub Actions ; données DVF et IGN ;
+  géocodage ; emails Resend ; paiement Stripe.
+- IA : Anthropic est le fournisseur principal. Il lit les pièces dans le pipeline
+  (`LLM_PROVIDER`, `anthropic` par défaut, Replicate en secours :
+  `services/data-pipeline/src/config.py`) et, sur la fiche d'une vente, répond aux questions sur
+  le dossier et compare l'annonce aux pièces (`src/lib/dossier-ai.server.ts`).
+- Offres (vérifie toujours dans le code avant de citer un chiffre) :
+  - Découverte, gratuite : un seul déblocage de vente en tout, sans remise à zéro mensuelle
+    (`PLAN_LIMITS` dans `src/lib/plans.ts`). Pour un compte inscrit sous les CGU 2026-12-04.1
+    ou plus récentes, il s'applique automatiquement à la première fiche débloquable ouverte
+    (`src/lib/sale-auto-unlock.ts`) ; les comptes plus anciens choisissent la vente ;
+  - achat d'une vente à l'unité : 19 € (`SALE_UNLOCK_PRICE_LABEL`, `src/lib/analysis-offer.ts`) ;
+  - Analyse : 59 € TTC par mois, ouverte à la souscription (`src/lib/analysis-offer.ts`) ;
+  - l'essai gratuit de 7 jours est fermé pour tous les comptes depuis la migration
+    `20261120100000_free_account_single_sale_unlock.sql` (décision du propriétaire du
+    15/11/2026).
 - **Source de vérité du prix** : `src/lib/analysis-offer.ts` (`ANALYSIS_RECURRING_PRICE_CENTS`,
   `DEFAULT_ANALYSIS_OFFER_LABEL`, 59 € depuis le 19/10/2026) et le contrôle du Price Stripe dans
   `src/lib/billing.ts`. La variable `NEXT_PUBLIC_ANALYSIS_OFFER_LABEL` peut surcharger le libellé en
   production : signale tout écart.
-- Le site n'est pas encore officiellement lancé. La société n'est pas créée.
 
 ## Règles de l'équipe
 

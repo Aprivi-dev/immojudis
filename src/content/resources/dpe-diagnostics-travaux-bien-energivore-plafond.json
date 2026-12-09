@@ -1,6 +1,7 @@
 {
   "slug": "dpe-diagnostics-travaux-bien-energivore-plafond",
   "publishedAt": "2026-10-31",
+  "updatedAt": "2026-12-09",
   "title": "DPE, diagnostics et travaux : ce qu’un bien énergivore change à votre plafond",
   "seoTitle": "DPE et travaux : ce qui change votre plafond",
   "category": "Méthode",
@@ -16,7 +17,7 @@
     "Le calendrier d’interdiction ne concerne que la location : G depuis 2025, F à partir de 2028, E à partir de 2034, pour les baux signés, renouvelés ou reconduits.",
     "Les travaux et la durée du chantier réduisent votre enchère plafond ; chiffrez-les avec des devis, pas avec un pourcentage de valeur.",
     "En copropriété, les travaux des parties communes se décident en assemblée générale : vous ne les maîtrisez pas.",
-    "Un DPE se lit avec sa date : il est valable 10 ans et sa méthode de calcul doit évoluer au 1er janvier 2027."
+    "Un DPE se lit avec sa date : il est valable 10 ans, mais sa méthode de calcul est révisée de temps en temps."
   ],
   "sections": [
     {
@@ -25,7 +26,7 @@
       "paragraphs": [
         "En cas de vente publique, le dossier de diagnostic technique est annexé au cahier des conditions de vente, le document qui décrit le bien et fixe les règles de la vente (art. L. 271-4 du Code de la construction et de l’habitation). Il réunit les diagnostics exigés pour le bien : DPE, amiante, plomb, électricité, gaz, état des risques, selon le cas. Cherchez la page du DPE dans les pièces de la vente, avec la date de réalisation et l’étiquette énergie.",
         "Un DPE est valable 10 ans. Selon Service-Public, les DPE réalisés entre le 1er janvier 2018 et le 30 juin 2021 ne sont plus valables depuis le 1er janvier 2025 : un diagnostic ancien dans le dossier doit vous alerter. Pour une maison ou un immeuble de plusieurs logements classés E, F ou G appartenant à un même propriétaire, un audit énergétique, une étude des travaux nécessaires pour gagner des classes, est aussi exigé lors d’une vente. Demandez à votre avocat s’il figure au dossier de votre vente et ce qu’il en est en vente forcée.",
-        "Service-Public annonce une évolution de la méthode de calcul du DPE au 1er janvier 2027 (arrêtés du 11 juin 2026 et du 19 août 2026), notamment pour les logements chauffés à l’électricité, dont l’étiquette peut s’améliorer. Une étiquette lue aujourd’hui n’est donc pas définitive : relisez-la si vous envisagez de louer plus tard."
+        "La méthode de calcul du DPE est révisée de temps en temps, notamment pour les logements chauffés à l’électricité, dont l’étiquette peut alors s’améliorer. Une étiquette lue aujourd’hui n’est donc pas définitive : si vous envisagez de louer plus tard, vérifiez sur Service-Public la méthode en vigueur et demandez à un diagnostiqueur si un nouveau DPE changerait la classe."
       ],
       "links": [
         {
@@ -156,7 +157,7 @@
   ],
   "sources": [
     {
-      "label": "Service-Public — Diagnostic de performance énergétique (DPE) : validité, vente, audit énergétique, évolutions du 1er janvier 2027",
+      "label": "Service-Public — Diagnostic de performance énergétique (DPE) : validité, vente, audit énergétique, évolutions de la méthode de calcul",
       "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F16096"
     },
     {

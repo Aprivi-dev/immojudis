@@ -32,7 +32,7 @@
 
 Ce document a deux parties :
 
-1. **Essai de 7 jours (actuel)** : la règle en vigueur depuis le 25/10/2026, l'interrupteur, ce que voient les
+1. **Essai de 7 jours (arrêté)** : la règle appliquée du 25/10/2026 à la migration `20261120100000`, l'interrupteur, ce que voient les
    comptes, les protections contre l'abus.
 2. **Historique** : l'offre de lancement sans durée (19/10 au 25/10/2026) et ce qui a été abandonné. À lire pour
    comprendre les noms internes, pas pour agir.
@@ -43,7 +43,7 @@ Le mécanisme garde ses noms internes `launch_offer`, `launchOffer` et `LAUNCH_O
 
 ---
 
-# Partie 1. Essai de 7 jours (actuel)
+# Partie 1. Essai de 7 jours (arrêté)
 
 ## La règle
 

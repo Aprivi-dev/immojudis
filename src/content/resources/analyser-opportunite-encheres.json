@@ -1,7 +1,7 @@
 {
   "slug": "analyser-opportunite-encheres",
   "publishedAt": "2026-10-05",
-  "updatedAt": "2026-10-28",
+  "updatedAt": "2026-12-09",
   "title": "Analyser une opportunité aux enchères : la méthode Immojudis en sept contrôles",
   "seoTitle": "Analyser une opportunité aux enchères : méthode",
   "category": "Méthode",
@@ -71,7 +71,7 @@
       "id": "scenarios-et-plafond",
       "title": "Comparer des scénarios plutôt qu’un chiffre unique",
       "paragraphs": [
-        "Comparez dans Immojudis les profils prudent, intermédiaire, offensif ou personnalisé. Regardez le coût complet au plafond : enchère, frais estimés, travaux, portage (les coûts supportés tant que le bien ne sert pas ou ne rapporte rien) et autres postes renseignés. Le chiffre doit rester accompagné de sa référence de marché et de sa marge de sécurité.",
+        "Dans Immojudis, comparez les trois niveaux de prudence : Prudent, Équilibré et Offensif. Vous pouvez aussi saisir votre propre marge de sécurité. Regardez le coût complet au plafond : enchère, frais estimés, travaux, portage (les coûts supportés tant que le bien ne sert pas ou ne rapporte rien) et autres postes renseignés. Le chiffre doit rester accompagné de sa référence de marché et de sa marge de sécurité.",
         "Commencez par le scénario documenté, puis testez un marché plus conservateur et un budget travaux différent. Si le plafond passe sous la mise à prix, si l’enveloppe travaux tombe à zéro ou si le marché est inexploitable, collectez une preuve ou arrêtez l’analyse."
       ],
       "table": {
@@ -82,9 +82,9 @@
             "La marge couvre-t-elle les inconnues ?",
             "Approfondir si les pièces suivent"
           ],
-          ["Intermédiaire", "Qu’est-ce qui est confirmé ?", "Comparer au budget"],
+          ["Équilibré", "Qu’est-ce qui est confirmé ?", "Comparer au budget"],
           ["Offensif", "Quelle incertitude est acceptée ?", "Justifier ou écarter"],
-          ["Personnalisé", "Pourquoi ai-je changé ce montant ?", "Tracer source et date"]
+          ["Marge personnalisée", "Pourquoi ai-je changé cette marge ?", "Tracer source et date"]
         ]
       }
     },

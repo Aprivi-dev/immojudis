@@ -4,6 +4,11 @@ Objet : donner à des comptes choisis l'accès à l'offre Analyse au-delà de le
 retour d'expérience promis, réouverture des paiements…). Public : le propriétaire, administrateur avec double
 authentification. L'essai de 7 jours lui-même est décrit dans `docs/runbooks/offre-de-lancement.md`.
 
+> **L'essai à l'inscription est arrêté pour tous depuis la migration
+> `20261120100000_free_account_single_sale_unlock.sql`** (décision du propriétaire du 15/11/2026), et les
+> prolongations alors en cours ont pris fin à son application. Une prolongation donne l'accès Analyse sans
+> paiement : n'en accorder une que sur décision du propriétaire.
+
 Dernier essai : jamais (à dater après un essai sur un compte de test).
 
 ## Où et comment
