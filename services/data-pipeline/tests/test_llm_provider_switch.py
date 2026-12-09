@@ -729,3 +729,51 @@ def test_the_installed_sdk_accepts_32000_tokens_without_streaming_when_the_timeo
         timeout=120.0,
     )
     assert seen[0]["max_tokens"] == 32_000 and seen[0]["output_config"] == {"effort": "xhigh"}
+
+
+# --- Replicate refusé sans accord de sous-traitance signé (audit du 07/12/2026, J-4) ---------------------------
+
+
+@pytest.mark.parametrize("flag", [None, "", "false", "non"])
+def test_the_replicate_rollback_is_refused_without_a_signed_processing_agreement(
+    monkeypatch: pytest.MonkeyPatch, flag: str | None
+) -> None:
+    from src.enrichment.llm_client import LLMClientUnavailable, create_llm_client
+
+    monkeypatch.setenv("LLM_PROVIDER", "replicate")
+    monkeypatch.setenv("REPLICATE_API_TOKEN", "token")
+    if flag is None:
+        monkeypatch.delenv("REPLICATE_DPA_SIGNED", raising=False)
+    else:
+        monkeypatch.setenv("REPLICATE_DPA_SIGNED", flag)
+
+    with pytest.raises(LLMClientUnavailable, match="accord de sous-traitance.*REPLICATE_DPA_SIGNED"):
+        create_llm_client()
+
+
+def test_a_replicate_client_built_directly_sends_nothing_without_the_agreement(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Bancs et canaris construisent le client eux-mêmes : le refus est au seul point d'envoi.
+    import httpx
+
+    from src.enrichment.llm_client import LLMClientUnavailable, ReplicateClient
+
+    monkeypatch.delenv("REPLICATE_DPA_SIGNED", raising=False)
+
+    def no_request(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("aucune requête vers Replicate sans accord signé")
+
+    monkeypatch.setattr(httpx, "post", no_request)
+    monkeypatch.setattr(httpx.Client, "post", no_request)
+    client = ReplicateClient(api_token="token", model="qwen/qwen3-7-plus", max_retries=0, min_interval_seconds=0)
+
+    with pytest.raises(LLMClientUnavailable, match="REPLICATE_DPA_SIGNED"):
+        client.generate_json("system", "user")
+    with pytest.raises(LLMClientUnavailable, match="REPLICATE_DPA_SIGNED"):
+        client.generate_json_with_images("system", "user", ["data:image/png;base64,AAAA"])
+
+
+def test_the_workflow_rollback_comment_names_the_agreement_flag() -> None:
+    text = (WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8")
+    rollback = text[text.index("# Retour arrière") : text.index("LLM_PROVIDER: ${{ vars.LLM_PROVIDER")]
+
+    assert "REPLICATE_DPA_SIGNED" in rollback

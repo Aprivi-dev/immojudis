@@ -297,6 +297,45 @@ def test_homonym_communes_are_not_guessed(monkeypatch):
     assert "location_inferred_from_city" not in sale.raw_payload
 
 
+def test_a_best_result_with_another_name_is_not_taken_for_the_sale_commune(monkeypatch):
+    # « Ste Foy » : la BAN classe d'abord Sainte-Foy-la-Grande (33) ; ce n'est pas la commune nommée par la vente.
+    monkeypatch.setattr("src.geocode.load_settings", _settings)
+    monkeypatch.setattr(
+        "src.geocode.search_municipalities",
+        lambda city, **kwargs: [
+            _result("municipality", city="Sainte-Foy-la-Grande", citycode="33402", postcode="33220"),
+            _result("municipality", city="Sainte-Foy-lès-Lyon", citycode="69202", postcode="69110"),
+        ],
+    )
+    monkeypatch.setattr("src.geocode.geocode_address", lambda **kwargs: None)
+    sale = _sale(city="Ste Foy")
+
+    geocode_sale(sale)
+
+    assert sale.department is None
+    assert sale.postal_code is None
+    assert "location_inferred_from_city" not in sale.raw_payload
+
+
+def test_the_commune_named_by_the_sale_wins_over_the_best_result(monkeypatch):
+    monkeypatch.setattr("src.geocode.load_settings", _settings)
+    monkeypatch.setattr(
+        "src.geocode.search_municipalities",
+        lambda city, **kwargs: [
+            _result("municipality", city="Sainte-Foy-la-Grande", citycode="33402", postcode="33220"),
+            _result("municipality", city="Sainte-Foy", citycode="85214", postcode="85150"),
+        ],
+    )
+    monkeypatch.setattr("src.geocode.geocode_address", lambda **kwargs: None)
+    sale = _sale(city="Ste Foy")
+
+    geocode_sale(sale)
+
+    assert sale.department == "85"
+    assert sale.postal_code == "85150"
+    assert sale.raw_payload["location_inferred_from_city"]["citycode"] == "85214"
+
+
 def test_commune_lookup_is_skipped_when_the_department_is_known(monkeypatch):
     monkeypatch.setattr("src.geocode.load_settings", _settings)
     monkeypatch.setattr(

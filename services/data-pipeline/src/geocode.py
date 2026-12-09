@@ -51,7 +51,6 @@ from src.source_coordinates import (
     promote_source_coordinates,
     reset_source_promotion,
 )
-from src.text_folding import strip_accents
 from src.timestamps import assumed_utc_timestamp
 
 LOGGER = logging.getLogger(__name__)
@@ -612,14 +611,17 @@ def _fill_location_from_city(sale: AuctionSale, settings: dict) -> None:
         return
     if not results:
         return
-    best = results[0]
-    wanted = strip_accents(best.city or "").lower()
-    homonyms = [result for result in results if strip_accents(result.city or "").lower() == wanted]
+    # Seules comptent les communes qui portent le nom de la vente : le meilleur résultat de la BAN pour « Ste Foy »
+    # est Sainte-Foy-la-Grande (33), qui n'est pas « Sainte-Foy ». Aucune commune de ce nom, ou plusieurs
+    # départements : ambigu.
+    wanted = commune_lookup_name(sale.city)
+    homonyms = [result for result in results if commune_lookup_name(result.city) == wanted]
     departments = {_department_of_result(result) for result in homonyms}
     if len(departments) != 1 or None in departments:
         # Saint-Denis, Beaulieu… without a postal code there is no way to pick one.
         LOGGER.info("Ambiguous commune %r for %s", sale.city, sale.source_url)
         return
+    best = homonyms[0]
     sale.department = departments.pop()
     sale.postal_code = best.postcode
     sale.raw_payload["location_inferred_from_city"] = {

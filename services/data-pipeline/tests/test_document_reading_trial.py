@@ -220,6 +220,7 @@ def test_options_are_bounded() -> None:
 
 def test_main_opens_a_read_only_connection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                            capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://example.invalid/db")
     monkeypatch.setenv("LLM_PROVIDER", "replicate")
     monkeypatch.setenv("REPLICATE_API_TOKEN", "token")

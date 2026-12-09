@@ -67,6 +67,7 @@ def test_deadline_stops_before_request_reservation(monkeypatch: pytest.MonkeyPat
 
 
 def test_post_timeout_is_recomputed_after_payload_preparation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     # Attente courte : il reste assez de temps (50 s) pour lire la réponse d'une attente de 10 s.
     client = _client(wait_seconds=10)
     now = [10.0]

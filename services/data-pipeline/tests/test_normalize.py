@@ -31,6 +31,32 @@ def test_parse_surface_preserves_decimal_point() -> None:
     assert parse_surface("Surface terrain : 2.464 m²") == Decimal("2464")
 
 
+def test_parse_surface_reads_scientific_notation_instead_of_the_mantissa() -> None:
+    # Un duplex de 140 m² exporté « 1,4E+2 » était lu 1,4 m².
+    assert parse_surface("1,4E+2") == Decimal("140")
+    assert str(parse_surface("1,4E+2")) == "140"
+    assert parse_surface("1.4e2 m²") == Decimal("140")
+    assert parse_surface("Surface : 9,15E+1 m²") == Decimal("91.5")
+    # Un exposant hors d'échelle est rejeté, jamais réduit à sa mantisse.
+    assert parse_surface("1,4E+12") is None
+    # Un « e » qui n'est pas un exposant ne change rien.
+    assert parse_surface("45 m² au 3e étage") == Decimal("45")
+
+
+def test_normalize_sale_reads_a_scientific_source_surface() -> None:
+    sale = normalize_sale(
+        {
+            "source_name": "avoventes",
+            "source_url": "https://avoventes.fr/enchere/synthetic-scientific-surface",
+            "property_type": "Appartement",
+            "title": "Duplex",
+            "surface_m2": "1,4E+2",
+        }
+    )
+
+    assert sale.surface_m2 == Decimal("140")
+
+
 def test_normalize_sale_keeps_decimal_before_superficie_suffix() -> None:
     sale = normalize_sale(
         {
@@ -1002,3 +1028,34 @@ def test_completeness_projection_does_not_reenter_source_normalization():
     assert _source_blocks_text(raw) == "Description originale sans surface."
     assert sale.habitable_surface_m2 is None
     assert sale.surface_m2 is None
+
+
+def _encheres_card(title: str, **extra: object) -> dict[str, object]:
+    # Carte de liste : la source donne « judiciaire » comme type, l'en-tête de l'avocat et une vente voisine
+    # se trouvent dans le texte brut et les blocs.
+    return {
+        "source_name": "encheres_immobilieres",
+        "source_url": "https://encheresimmobilieres.fr/ventes/9902-synthetic",
+        "property_type": "judiciaire",
+        "title": title,
+        "raw_text": f"{title}\nMaître Claire TEST\nMaison de l'Avocat, 2 rue Exemple",
+        "source_blocks": {
+            "entete_avocat": "Maître Claire TEST Maison de l'Avocat",
+            "page_text": "Consultez d'autres ventes : Maison 90 m² à EXEMPLEVILLE",
+        },
+        **extra,
+    }
+
+
+def test_property_type_fallback_reads_the_title_not_the_lawyer_header() -> None:
+    assert normalize_sale(_encheres_card("Chambre d'hôtel 23 m²")).property_type == "commercial"
+    # Sans titre qui nomme le bien, le type reste absent : « Maison de l'Avocat » ne fait pas une maison.
+    assert normalize_sale(_encheres_card("Lot n° 12")).property_type == "other"
+
+
+def test_property_type_fallback_reads_the_title_before_the_description() -> None:
+    sale = normalize_sale(
+        _encheres_card("Maison T6 134 m²", description="Maison comprenant un appartement indépendant.")
+    )
+
+    assert sale.property_type == "house"

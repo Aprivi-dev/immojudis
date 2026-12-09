@@ -1,9 +1,10 @@
 """Annonce Licitor en plusieurs lots : la vente d'une URL décrit le lot de cette URL, jamais d'office le premier.
 
-Fiche réelle (tests/fixtures/licitor_fiche_deux_lots_cannes_le_cannet.html, téléchargée le 03/11/2026) :
-annonce 110462, deux lots dans deux blocs ``.AddressBlock`` (« 1er lot » Cannes, « 2ème lot » Le Cannet),
-joignables par deux URL qui ne diffèrent que par la commune. Les deux lignes publiées affichaient Cannes,
-90 000 € et la désignation du lot 1 (24d214e0 et 077acb2a).
+Fiche fictive (tests/fixtures/licitor_fiche_deux_lots_fictive.html) : la structure d'une annonce Licitor en deux
+lots, avec des valeurs inventées (annonce 990462, communes, adresses, avocat, téléphone, e-mail masqué). Deux lots
+dans deux blocs ``.AddressBlock`` (« 1er lot » Exempleville, « 2ème lot » Le Fictif), joignables par deux URL qui ne
+diffèrent que par la commune. Sur la vraie annonce qui a servi de modèle, les deux lignes publiées affichaient la
+commune, la mise à prix et la désignation du lot 1.
 """
 
 import copy
@@ -20,37 +21,37 @@ from src.sources.licitor import parse_licitor_detail_html
 from src.sources.licitor_extraction import refresh_licitor_raw_sale
 from tests.test_licitor_extraction import DETAIL_HTML, URL
 
-FIXTURE = Path(__file__).parent / "fixtures" / "licitor_fiche_deux_lots_cannes_le_cannet.html"
-BASE = "https://www.licitor.com/annonce/11/04/62/vente-aux-encheres/un-appartement/{}/alpes-maritimes/110462.html"
-CANNES, LE_CANNET = BASE.format("cannes"), BASE.format("le-cannet")
+FIXTURE = Path(__file__).parent / "fixtures" / "licitor_fiche_deux_lots_fictive.html"
+BASE = "https://www.licitor.com/annonce/99/04/62/vente-aux-encheres/un-appartement/{}/alpes-maritimes/990462.html"
+FIRST, SECOND = BASE.format("exempleville"), BASE.format("le-fictif")
 # Cartes de la liste publique, telles que stockées dans raw_payload.source_lots.
 CARDS = {
-    CANNES: "06\nCannes\nUn appartement\nde 63,05 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au "
-    "4ème étage Occupé\nMise à prix :\n90 000 €",
-    LE_CANNET: "06\nLe Cannet\nUn appartement\nde 70,78 m², de quatre pièces Cave au sous-sol Occupé\nMise à prix :\n80 000 €",
+    FIRST: "06\nExempleville\nUn appartement\nde 58,40 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au "
+    "4ème étage Occupé\nMise à prix :\n85 000 €",
+    SECOND: "06\nLe Fictif\nUn appartement\nde 66,15 m², de quatre pièces Cave au sous-sol Occupé\nMise à prix :\n75 000 €",
 }
 EXPECTED = {
-    CANNES: {
-        "city": "Cannes",
-        "starting_price_eur": "90 000 €",
-        "surface_m2": "63.05",
-        "address": "37, rue du Docteur Calmette, Cannes",
-        "description": "Un appartement. de 63,05 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au 4ème "
+    FIRST: {
+        "city": "Exempleville",
+        "starting_price_eur": "85 000 €",
+        "surface_m2": "58.40",
+        "address": "12, rue de l'Exemple, Exempleville",
+        "description": "Un appartement. de 58,40 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au 4ème "
         "étage Occupé",
-        "visit_dates": ["Visites sur place mercredi 18 novembre 2026 de 9h30 à 10h30 et lundi 23 novembre 2026 de 14h à 15h"],
-        "latitude": "43.5723152",
-        "longitude": "7.0063429",
+        "visit_dates": ["Visites sur place mercredi 25 novembre 2026 de 9h30 à 10h30 et lundi 30 novembre 2026 de 14h à 15h"],
+        "latitude": "43.7000100",
+        "longitude": "7.1000100",
         "lot_number": 1,
     },
-    LE_CANNET: {
-        "city": "Le Cannet",
-        "starting_price_eur": "80 000 €",
-        "surface_m2": "70.78",
-        "address": "Les Cèdres, 4, av. Dolce Farniente, Le Cannet",
-        "description": "Un appartement. de 70,78 m², de quatre pièces Cave au sous-sol Occupé",
-        "visit_dates": ["Visites sur place mercredi 18 novembre 2026 de 11h à 12h et lundi 23 novembre 2026 de 15h30 à 16h30"],
-        "latitude": "43.5663605",
-        "longitude": "7.0215516",
+    SECOND: {
+        "city": "Le Fictif",
+        "starting_price_eur": "75 000 €",
+        "surface_m2": "66.15",
+        "address": "Les Érables, 4, av. des Exemples, Le Fictif",
+        "description": "Un appartement. de 66,15 m², de quatre pièces Cave au sous-sol Occupé",
+        "visit_dates": ["Visites sur place mercredi 25 novembre 2026 de 11h à 12h et lundi 30 novembre 2026 de 15h30 à 16h30"],
+        "latitude": "43.7100200",
+        "longitude": "7.1200200",
         "lot_number": 2,
     },
 }
@@ -64,9 +65,9 @@ def _cards(*urls: str) -> list[dict[str, str]]:
     return [{"title": "Un appartement", "raw_text": CARDS[url]} for url in urls]
 
 
-@pytest.mark.parametrize("url", [CANNES, LE_CANNET])
+@pytest.mark.parametrize("url", [FIRST, SECOND])
 @pytest.mark.parametrize("with_listing_card", [False, True])
-def test_each_lot_url_of_the_real_two_lot_page_reads_its_own_lot(url: str, with_listing_card: bool) -> None:
+def test_each_lot_url_of_the_two_lot_page_reads_its_own_lot(url: str, with_listing_card: bool) -> None:
     raw = parse_licitor_detail_html(_html(), url, _cards(url) if with_listing_card else None)
 
     expected = EXPECTED[url]
@@ -76,9 +77,9 @@ def test_each_lot_url_of_the_real_two_lot_page_reads_its_own_lot(url: str, with_
     assert raw["title"] == "Un appartement"
     assert raw["occupancy_status"] == "occupied"
     # Champs communes aux lots : la page entière.
-    assert raw["sale_date"] == "jeudi 3 décembre 2026 à 9h"
+    assert raw["sale_date"] == "jeudi 10 décembre 2026 à 9h"
     assert raw["tribunal"].startswith("Tribunal Judiciaire de Grasse")
-    assert raw["lawyer_name"] == "Maître Laurence Sportes, Avocat"
+    assert raw["lawyer_name"] == "Maître Claire Exemple, Avocat"
     assert raw["source_blocks"]["mise_a_prix"] == expected["starting_price_eur"]
     selection = raw["source_lot_selection"]
     assert (selection["status"], selection["lot_number"], selection["lot_count"]) == ("selected", expected["lot_number"], 2)
@@ -86,15 +87,15 @@ def test_each_lot_url_of_the_real_two_lot_page_reads_its_own_lot(url: str, with_
 
 
 def test_normalized_lots_are_published_with_their_own_values_and_never_another_lots_rooms() -> None:
-    cannes = normalize_sale(parse_licitor_detail_html(_html(), CANNES, _cards(CANNES)))
-    cannet = normalize_sale(parse_licitor_detail_html(_html(), LE_CANNET, _cards(LE_CANNET)))
+    first = normalize_sale(parse_licitor_detail_html(_html(), FIRST, _cards(FIRST)))
+    second = normalize_sale(parse_licitor_detail_html(_html(), SECOND, _cards(SECOND)))
 
-    assert (cannes.city, int(cannes.starting_price_eur), float(cannes.surface_m2)) == ("Cannes", 90000, 63.05)
-    assert (cannet.city, int(cannet.starting_price_eur), float(cannet.surface_m2)) == ("Le Cannet", 80000, 70.78)
+    assert (first.city, int(first.starting_price_eur), float(first.surface_m2)) == ("Exempleville", 85000, 58.40)
+    assert (second.city, int(second.starting_price_eur), float(second.surface_m2)) == ("Le Fictif", 75000, 66.15)
     # « quatre pièces » est le lot 2 : le lot 1 (« de trois pièces », non lu) restait affiché à 4 pièces.
-    assert cannes.rooms_count is None
-    assert cannet.rooms_count == 4
-    for sale in (cannes, cannet):
+    assert first.rooms_count is None
+    assert second.rooms_count == 4
+    for sale in (first, second):
         assert "multi_lot_sale" in sale.quality_flags  # pièces jointes communes aux deux lots
         assert quarantine_reason(sale) is None
 
@@ -129,71 +130,71 @@ def test_a_url_naming_no_lot_leaves_every_lot_field_empty_and_stays_quarantined(
 
 def _same_city_page() -> str:
     # Les deux lots dans la même commune et de même nature : Licitor les publie sous une seule URL.
-    return _html().replace('<p class="City">Le Cannet', '<p class="City">Cannes')
+    return _html().replace('<p class="City">Le Fictif', '<p class="City">Exempleville')
 
 
 def test_two_lots_behind_one_url_abstain_but_keep_what_they_share() -> None:
-    raw = parse_licitor_detail_html(_same_city_page(), CANNES, _cards(CANNES, LE_CANNET))
+    raw = parse_licitor_detail_html(_same_city_page(), FIRST, _cards(FIRST, SECOND))
 
     assert raw["source_lot_selection"]["reason"] == "several_lots_match_url"
-    assert raw["city"] == "Cannes"  # commune des deux lots
+    assert raw["city"] == "Exempleville"  # commune des deux lots
     assert raw["starting_price_eur"] is None and raw["description"] is None and raw["address"] is None
-    assert raw["visit_dates"] == EXPECTED[CANNES]["visit_dates"] + EXPECTED[LE_CANNET]["visit_dates"]
+    assert raw["visit_dates"] == EXPECTED[FIRST]["visit_dates"] + EXPECTED[SECOND]["visit_dates"]
 
 
 def test_the_listing_card_of_the_url_picks_the_lot_when_the_url_names_two() -> None:
-    card = [{"raw_text": CARDS[LE_CANNET].replace("Le Cannet", "Cannes")}]
-    raw = parse_licitor_detail_html(_same_city_page(), CANNES, card)
+    card = [{"raw_text": CARDS[SECOND].replace("Le Fictif", "Exempleville")}]
+    raw = parse_licitor_detail_html(_same_city_page(), FIRST, card)
 
     assert raw["source_lot_selection"]["lot_number"] == 2
-    assert (raw["starting_price_eur"], raw["surface_m2"]) == ("80 000 €", "70.78")
+    assert (raw["starting_price_eur"], raw["surface_m2"]) == ("75 000 €", "66.15")
 
 
 def test_a_listing_card_contradicting_the_url_abstains() -> None:
-    raw = parse_licitor_detail_html(_html(), LE_CANNET, _cards(CANNES))
+    raw = parse_licitor_detail_html(_html(), SECOND, _cards(FIRST))
 
     assert raw["source_lot_selection"]["reason"] == "listing_card_conflict"
     assert raw["starting_price_eur"] is None and raw["city"] is None
 
 
 def _stored_first_lot_row(url: str, cards: list[dict[str, str]]) -> dict:
-    """Ligne stockée par l'ancienne lecture : valeurs du premier lot pour toutes les URL, point géocodé à Cannes."""
-    raw = parse_licitor_detail_html(_html(), CANNES)
+    """Ligne stockée par l'ancienne lecture : valeurs du premier lot pour toutes les URL, point géocodé au lot 1."""
+    raw = parse_licitor_detail_html(_html(), FIRST)
     raw.pop("source_lot_selection")
     raw.update(source_url=url, source_lots=cards, rooms_count=4)
     sale = normalize_sale(raw)
     sale.raw_payload["geocode"] = {"provider": "ban_geoplateforme", "accepted": True, "type": "housenumber",
-                                   "query": "37, rue du Docteur Calmette, Cannes", "citycode": "06029",
-                                   "latitude": 43.557814, "longitude": 7.022106}
+                                   "query": "12, rue de l'Exemple, Exempleville", "citycode": "06999",
+                                   "latitude": 43.70001, "longitude": 7.10001}
     row = sale.to_storage_dict(exclude_none=False)
-    row.update(id="077acb2a", raw_payload=copy.deepcopy(sale.raw_payload), quality_flags=[])
-    assert (row["city"], row["starting_price_eur"]) == ("Cannes", 90000.0)
+    row.update(id="fictif-2", raw_payload=copy.deepcopy(sale.raw_payload), quality_flags=[])
+    assert (row["city"], row["starting_price_eur"]) == ("Exempleville", 85000.0)
     return row
 
 
 def test_recompute_repairs_a_row_stored_with_the_first_lots_values() -> None:
-    sale = _recomputed_sale_from_storage_row(_stored_first_lot_row(LE_CANNET, _cards(LE_CANNET)))
+    sale = _recomputed_sale_from_storage_row(_stored_first_lot_row(SECOND, _cards(SECOND)))
 
-    assert (sale.city, int(sale.starting_price_eur), float(sale.surface_m2)) == ("Le Cannet", 80000, 70.78)
-    assert sale.address == "Les Cèdres, 4, av. Dolce Farniente, Le Cannet"
-    assert sale.description == EXPECTED[LE_CANNET]["description"]
-    assert sale.visit_dates == EXPECTED[LE_CANNET]["visit_dates"]
-    # Le point et le géocodage étaient ceux de l'adresse de Cannes : retirés, à refaire.
+    assert (sale.city, int(sale.starting_price_eur), float(sale.surface_m2)) == ("Le Fictif", 75000, 66.15)
+    assert sale.address == "Les Érables, 4, av. des Exemples, Le Fictif"
+    assert sale.description == EXPECTED[SECOND]["description"]
+    assert sale.visit_dates == EXPECTED[SECOND]["visit_dates"]
+    # Le point et le géocodage étaient ceux de l'adresse du lot 1 : retirés, à refaire.
     assert sale.latitude is None and "geocode" not in sale.raw_payload
     assert quarantine_reason(sale) is None
 
 
 def test_recompute_keeps_the_first_lot_row_and_its_position() -> None:
-    sale = _recomputed_sale_from_storage_row(_stored_first_lot_row(CANNES, _cards(CANNES)))
+    sale = _recomputed_sale_from_storage_row(_stored_first_lot_row(FIRST, _cards(FIRST)))
 
-    assert (sale.city, int(sale.starting_price_eur), sale.rooms_count) == ("Cannes", 90000, None)
-    assert sale.raw_payload["geocode"]["citycode"] == "06029"
+    assert (sale.city, int(sale.starting_price_eur), sale.rooms_count) == ("Exempleville", 85000, None)
+    assert sale.raw_payload["geocode"]["citycode"] == "06999"
 
 
 def test_recompute_keeps_an_uncertain_lot_in_quarantine() -> None:
-    row = _stored_first_lot_row(CANNES, _cards(CANNES, LE_CANNET))
+    row = _stored_first_lot_row(FIRST, _cards(FIRST, SECOND))
     row["raw_payload"]["source_blocks"]["page_text"] = row["raw_payload"]["source_blocks"]["page_text"].replace(
-        "Le Cannet", "Cannes"
+        "Le Fictif", "Exempleville"
     )
 
     sale = _recomputed_sale_from_storage_row(row)
@@ -205,25 +206,27 @@ def test_recompute_keeps_an_uncertain_lot_in_quarantine() -> None:
 
 
 def test_reading_the_url_lot_is_not_an_identity_conflict_with_the_old_first_lot_reading() -> None:
-    old_row = _stored_first_lot_row(LE_CANNET, _cards(LE_CANNET))
+    old_row = _stored_first_lot_row(SECOND, _cards(SECOND))
     existing = normalize_sale({**old_row["raw_payload"], **{k: v for k, v in old_row.items() if k != "raw_payload"}})
-    incoming = normalize_sale(parse_licitor_detail_html(_html(), LE_CANNET, _cards(LE_CANNET)))
+    incoming = normalize_sale(parse_licitor_detail_html(_html(), SECOND, _cards(SECOND)))
 
     assert not conflicting_identity(existing, incoming)
     # Une ligne déjà lue lot par lot garde la règle ordinaire : une autre adresse est un conflit.
     relabelled = incoming.model_copy(deep=True)
-    relabelled.address = "37, rue du Docteur Calmette, Cannes"
+    relabelled.address = "12, rue de l'Exemple, Exempleville"
     assert conflicting_identity(relabelled, incoming)
 
 
 def test_a_known_geocode_of_another_commune_is_not_carried_over() -> None:
-    known_payload = {"geocode": {"query": "37, rue du Docteur Calmette, Cannes", "citycode": "06029"}}
-    sale = {"source_url": LE_CANNET, "city": "Le Cannet", "source_detail_status": "complete"}
-    known_enrichment.preserve_known_enrichment_payloads([sale], {LE_CANNET: {"city": "Cannes", "raw_payload": known_payload}})
+    known_payload = {"geocode": {"query": "12, rue de l'Exemple, Exempleville", "citycode": "06999"}}
+    sale = {"source_url": SECOND, "city": "Le Fictif", "source_detail_status": "complete"}
+    known_enrichment.preserve_known_enrichment_payloads([sale], {SECOND: {"city": "Exempleville", "raw_payload": known_payload}})
     assert "geocode" not in sale
 
-    same_commune = {"source_url": CANNES, "city": "Cannes", "source_detail_status": "complete"}
-    known_enrichment.preserve_known_enrichment_payloads([same_commune], {CANNES: {"city": "Cannes", "raw_payload": known_payload}})
+    same_commune = {"source_url": FIRST, "city": "Exempleville", "source_detail_status": "complete"}
+    known_enrichment.preserve_known_enrichment_payloads(
+        [same_commune], {FIRST: {"city": "Exempleville", "raw_payload": known_payload}}
+    )
     assert same_commune["geocode"] == known_payload["geocode"]
 
 

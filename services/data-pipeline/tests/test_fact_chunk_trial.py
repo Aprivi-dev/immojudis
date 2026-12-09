@@ -297,6 +297,7 @@ def test_metered_claude_client_follows_the_provider_setting_caps_calls_and_captu
 def test_main_opens_a_read_only_connection_and_writes_the_step_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://example.invalid/db")
     monkeypatch.setenv("LLM_PROVIDER", "replicate")
     monkeypatch.setenv("REPLICATE_API_TOKEN", "token")

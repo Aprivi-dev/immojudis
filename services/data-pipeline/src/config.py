@@ -49,9 +49,23 @@ DEFAULT_ANTHROPIC_TEXT_MODEL = "claude-haiku-5-5"
 DEFAULT_ANTHROPIC_MAX_CALLS_PER_HOUR = 120
 
 
+# Replicate ne reçoit aucune donnée sans accord de sous-traitance signé (art. 28 et 44 RGPD, audit du 07/12/2026) :
+# le retour arrière exige que le propriétaire, accord signé, pose cette variable à « true ». Absente par défaut.
+REPLICATE_DPA_SIGNED_ENV = "REPLICATE_DPA_SIGNED"
+REPLICATE_DPA_MISSING_MESSAGE = (
+    "Replicate refusé : aucun accord de sous-traitance signé avec Replicate (REPLICATE_DPA_SIGNED absent ou faux). "
+    "Garder LLM_PROVIDER=anthropic, ou signer l'accord puis poser REPLICATE_DPA_SIGNED=true."
+)
+
+
 def llm_provider() -> str:
     """Fournisseur configuré (``LLM_PROVIDER``) ; une valeur hors de :data:`LLM_PROVIDERS` est rendue telle quelle."""
     return (os.getenv(LLM_PROVIDER_ENV) or "").strip().lower() or DEFAULT_LLM_PROVIDER
+
+
+def replicate_dpa_signed() -> bool:
+    """L'accord de sous-traitance avec Replicate est déclaré signé (``REPLICATE_DPA_SIGNED`` vrai)."""
+    return env_flag(REPLICATE_DPA_SIGNED_ENV, False)
 
 
 def fact_fingerprint_model(settings: Mapping[str, object]) -> str:

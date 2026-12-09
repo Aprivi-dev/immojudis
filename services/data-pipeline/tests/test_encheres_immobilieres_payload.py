@@ -82,7 +82,11 @@ def _push(text: str) -> str:
     return f"<script>self.__next_f.push([1,{json.dumps(text)}])</script>"
 
 
-def _page(vente: dict | None = VENTE) -> str:
+def _page(
+    vente: dict | None = VENTE,
+    title: str = "APPARTEMENT 3P de 70,00 m² et Cave à EXEMPLEVILLE (06)",
+    extra_html: str = "",
+) -> str:
     chunks = []
     if vente is not None:
         chunks.append(_push('5:["$","div",null,{"vente":' + json.dumps(vente, ensure_ascii=False) + "}]\n"))
@@ -91,7 +95,7 @@ def _page(vente: dict | None = VENTE) -> str:
         chunks.append(_push(DESCRIPTION_HTML))
     return f"""<!DOCTYPE html><html><head><title>Fiche fictive</title></head><body>
     <a href="/"><img src="/_next/image?url=%2F_next%2Fstatic%2Fmedia%2Flogo.webp&amp;w=3840&amp;q=75" alt=""/></a>
-    <h1>APPARTEMENT 3P de 70,00 m² et Cave à EXEMPLEVILLE (06)</h1>
+    <h1>{title}</h1>{extra_html}
     <p>Annonce n°</p><p>9901</p>
     <p>Adresse de la vente :</p><p>Tribunal Judiciaire de Grasse</p>
     <p>Date de la vente :</p><p>jeudi 19 novembre 2026 à 09h00</p>
@@ -231,3 +235,49 @@ def test_refresh_removes_department_visual_and_other_sale_photos_from_stored_ima
     assert stored["source_images"] == ["https://encheresimmobilieres.fr/images/photos/2026/10/9901-0.webp?t=1"]
     assert stored["raw_image_url"] == "https://encheresimmobilieres.fr/images/photos/2026/10/9901-0.webp?t=1"
     assert refresh_encheres_immobilieres_raw_sale(stored) is False
+
+
+# En-tête de l'avocat tel que certaines fiches l'impriment : « Maison » n'y parle pas du bien.
+LAWYER_HEADER_HTML = "<p>Avocat poursuivant</p><p>Maître Claire TEST, Maison de l'Avocat, 2 rue Exemple</p>"
+
+
+def _vente(title: str, natures: tuple[str, ...] = ()) -> dict:
+    return {
+        **VENTE,
+        "titre": title,
+        "entete": "Maître Claire TEST\nMaison de l'Avocat\n",
+        "typesBiens": [
+            {"venteId": 9901, "typeId": index, "type": {"id": index, "label": label}}
+            for index, label in enumerate(natures, start=1)
+        ],
+    }
+
+
+def test_detail_type_comes_from_the_title_not_from_the_lawyer_header() -> None:
+    title = "Chambre d'hôtel 23 m² à EXEMPLEVILLE (06)"
+    detail = parse_encheres_immobilieres_detail_html(_page(_vente(title), title, LAWYER_HEADER_HTML), URL)
+
+    assert detail["property_type"] == "chambre d'hotel"
+    assert normalize_sale(detail).property_type == "commercial"
+
+
+def test_detail_title_wins_over_a_description_naming_another_type() -> None:
+    title = "Maison T6 134 m² à EXEMPLEVILLE (06)"
+    description = "<p>Descriptif du bien</p><p>Maison comprenant un appartement indépendant au premier étage.</p>"
+    detail = parse_encheres_immobilieres_detail_html(
+        _page(_vente(title, ("Appartement",)), title, LAWYER_HEADER_HTML + description), URL
+    )
+
+    assert detail["property_type"] == "maison"
+    assert normalize_sale(detail).property_type == "house"
+
+
+def test_detail_type_falls_back_on_the_source_nature_then_stays_absent() -> None:
+    title = "Lot n° 12 à EXEMPLEVILLE (06)"
+    with_nature = parse_encheres_immobilieres_detail_html(
+        _page(_vente(title, ("Local commercial",)), title, LAWYER_HEADER_HTML), URL
+    )
+    without_nature = parse_encheres_immobilieres_detail_html(_page(_vente(title), title, LAWYER_HEADER_HTML), URL)
+
+    assert with_nature["property_type"] == "magasin"
+    assert without_nature["property_type"] is None

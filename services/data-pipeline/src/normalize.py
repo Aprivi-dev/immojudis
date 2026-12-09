@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
@@ -60,6 +60,10 @@ FRENCH_WEEKDAYS = (
 )
 
 PROPERTY_TYPE_MAP = {
+    # Lot d'une résidence hôtelière, classé « local commercial » par les DVF ; avant « appartement » ou « immeuble »
+    # que le même libellé peut citer.
+    "chambre d'hotel": "commercial", "chambre d’hotel": "commercial",
+    "chambres d'hotel": "commercial", "chambres d’hotel": "commercial",
     "apartment": "apartment",
     "appartement": "apartment",
     "studio": "apartment",
@@ -436,6 +440,10 @@ def _is_plausible_adjudication_price(price: Decimal, starting_price: Decimal | N
     return starting_price is None or price >= starting_price * _ADJUDICATION_MIN_RATIO
 
 
+# Un exposant au-delà ne décrit aucune surface : la valeur est rejetée plutôt que lue.
+_SURFACE_MAX_EXPONENT = 6
+
+
 def parse_surface(value: object | None) -> Decimal | None:
     text = clean_text(value)
     if not text:
@@ -444,8 +452,15 @@ def parse_surface(value: object | None) -> Decimal | None:
     if not match:
         return None
     number = _normalize_numeric_token(match.group(1))
+    # « 1,4E+2 » (export tableur) vaut 140 m², pas 1,4 : l'exposant collé au nombre est lu.
+    exponent = re.match(r"[eE]([+-]?\d+)(?![0-9.,])", text[match.end():])
     try:
-        return Decimal(number)
+        surface = Decimal(number)
+        if exponent is None:
+            return surface
+        if abs(int(exponent.group(1))) > _SURFACE_MAX_EXPONENT:
+            return None
+        return Decimal(format(surface.scaleb(int(exponent.group(1))), "f"))
     except InvalidOperation:
         return None
 
@@ -658,21 +673,26 @@ def normalize_sale_property_type(raw_sale: dict[str, object]) -> str:
     if property_type not in {"other", "unknown"}:
         return property_type
 
-    fallback_text = " ".join(
-        filter(
-            None,
-            (
-                clean_text(raw_sale.get("title")),
-                clean_text(raw_sale.get("description")),
-                clean_text(raw_sale.get("raw_text")),
-                _source_blocks_text(raw_sale),
-            ),
-        )
-    )
-    fallback_type = normalize_property_type(fallback_text)
-    if fallback_type not in {"other", "unknown"}:
-        return fallback_type
+    for text in _property_type_fallback_texts(raw_sale):
+        fallback_type = normalize_property_type(text)
+        if fallback_type not in {"other", "unknown"}:
+            return fallback_type
     return property_type
+
+
+def _property_type_fallback_texts(raw_sale: dict[str, object]) -> Iterator[object | None]:
+    """Textes où la source nomme le bien, du plus sûr au moins sûr, lus chacun à part.
+
+    Ni le texte entier de la page, ni l'en-tête de l'avocat (« Maison de l'Avocat »), ni les ventes voisines
+    ou les mutations DVF citées : 6 chambres d'hôtel y étaient devenues des maisons, et une « Maison T6 » un
+    appartement parce que les textes étaient lus d'un bloc. Sans titre ni description qui le nomme, le type
+    reste celui de la source.
+    """
+    yield raw_sale.get("title")
+    yield _source_block_lookup(raw_sale, "titre_detail", "detail_titre", "asset_title", "titre", "title")
+    # Titre affiché quand celui de la source est générique (« Autres ») : la désignation du bien en tête d'annonce.
+    yield _extract_asset_title_from_text(_normalization_text(raw_sale))
+    yield _field_or_source_block(raw_sale, "description", "description", "detail_description")
 
 
 def normalize_occupancy_status(value: object | None) -> str | None:

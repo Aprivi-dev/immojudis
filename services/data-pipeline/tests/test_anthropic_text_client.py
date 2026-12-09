@@ -372,6 +372,7 @@ def test_anthropic_is_the_default_provider_and_the_model_comes_from_its_setting(
 
 
 def test_replicate_rollback_keeps_the_replicate_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     monkeypatch.setenv("LLM_PROVIDER", " Replicate ")
     monkeypatch.delenv("REPLICATE_MODEL", raising=False)
 

@@ -565,6 +565,7 @@ def test_replicate_client_formats_qwen2_7b_instruct_payload() -> None:
 
 
 def test_replicate_client_uses_pinned_predictions_endpoint_for_qwen2_7b(monkeypatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     model = (
         "zsxkib/qwen2-7b-instruct:"
         "5324178307f5ec0239326b429d6b64ae338cd6b51fbe234402a55537a9998ac4"

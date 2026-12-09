@@ -256,7 +256,9 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
         "city": city,
         "address": address,
         "postal_code": postal_code,
-        "property_type": _property_type_from_text(title, description, compact_text),
+        # Le titre, puis la nature publiée par la source ; jamais le texte de la page (en-tête de l'avocat,
+        # « Maison de l'Avocat », mentions légales) : sans l'un ni l'autre, le type reste absent.
+        "property_type": _property_type_from_text(title, *(read.get("property_types") or ())),
         "title": title,
         "description": description,
         "surface_m2": surface,
@@ -805,20 +807,25 @@ def _extract_email(text: str | None) -> str | None:
     return clean_text(match.group(0)) if match else None
 
 
+# Dans un même texte, le premier type de la liste l'emporte.
+_PROPERTY_TYPE_PATTERNS = (
+    ("chambre d'hotel", r"\bchambres?\s+d['’]\s*hotels?\b"),
+    ("appartement", r"\b(?:appartements?|studios?)\b"),
+    ("maison", r"\b(?:maisons?|maisonnettes?|villas?)\b"),
+    ("terrain", r"\b(?:terrains?|parcelles?|boisee?s?)\b"),
+    ("immeuble", r"\bimmeubles?\b"),
+    ("magasin", r"\b(?:magasins?|local|locaux|commerces?)\b"),
+    ("parking", r"\b(?:parkings?|stationnements?|garages?)\b"),
+)
+
+
 def _property_type_from_text(*values: object) -> str | None:
-    text = _normalize_text(" ".join(str(value) for value in values if value))
-    if re.search(r"\bappartement|studio\b", text):
-        return "appartement"
-    if re.search(r"\bmaison|villa\b", text):
-        return "maison"
-    if re.search(r"\bterrain|parcelle|boisee?s?\b", text):
-        return "terrain"
-    if re.search(r"\bimmeuble\b", text):
-        return "immeuble"
-    if re.search(r"\bmagasin|local|commerce\b", text):
-        return "magasin"
-    if re.search(r"\bparking|stationnement|garage\b", text):
-        return "parking"
+    """Type nommé par le premier texte qui en nomme un (le titre avant le reste)."""
+    for value in values:
+        text = _normalize_text(value)
+        for label, pattern in _PROPERTY_TYPE_PATTERNS:
+            if re.search(pattern, text):
+                return label
     return None
 
 

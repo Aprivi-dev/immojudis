@@ -33,7 +33,7 @@ from src.pdf_fact_scope import _clear_pdf_fact_projections, pdf_record_fact_proj
 from src.recompute_scoring import _recomputed_sale_from_storage_row
 from src.sources import licitor_lots
 from src.sources.licitor import parse_licitor_detail_html
-from tests.test_licitor_multi_lot_selection import CANNES, CARDS, LE_CANNET
+from tests.test_licitor_multi_lot_selection import CARDS, FIRST, SECOND
 from tests.test_licitor_multi_lot_selection import FIXTURE as TWO_LOT_PAGE
 from tests.test_source_parser_matrix import CASES as PARSER_CASES
 
@@ -70,8 +70,8 @@ def _two_lot_raw(url: str) -> dict[str, Any]:
 
 
 LICITOR_LOT_RAWS = {
-    "fiche-deux-lots-cannes": lambda: _two_lot_raw(CANNES),
-    "fiche-deux-lots-le-cannet": lambda: _two_lot_raw(LE_CANNET),
+    "fiche-deux-lots-lot-1": lambda: _two_lot_raw(FIRST),
+    "fiche-deux-lots-lot-2": lambda: _two_lot_raw(SECOND),
     **{f"ligne-stockee-{place}": (lambda place=place: _stored_raw(place)) for place in (GARDEN, STUDIO, OUTBUILDINGS, UNCERTAIN)},
 }
 RAW_SALES = {**{case.name: case.parse for case in PARSER_CASES}, **LICITOR_LOT_RAWS}
@@ -268,10 +268,10 @@ def test_a_value_left_by_an_older_whole_page_reading_is_not_restored_without_the
     # du premier lot. Avec le lot désigné, la collecte recalcule le sien ; sans lui, rien ne dit de quel lot il est.
     assert "surface_evidence" in main.KNOWN_UNCHANGED_BACKFILL_FIELDS
     with RECOMPUTE_DAY:
-        raw = _two_lot_raw(LE_CANNET)
-        raw["surface_evidence"] = "de 63,05 m², au 1er étage, de trois pièces"  # le lot de Cannes
+        raw = _two_lot_raw(SECOND)
+        raw["surface_evidence"] = "de 58,40 m², au 1er étage, de trois pièces"  # le lot 1
         sale, reference = _published(raw)
-        assert "70,78" in reference.surface_evidence
+        assert "66,15" in reference.surface_evidence
 
         assert _restore(sale.model_copy(deep=True), "surface_evidence") == reference.surface_evidence
         sale.raw_payload.pop("source_lot_selection")
