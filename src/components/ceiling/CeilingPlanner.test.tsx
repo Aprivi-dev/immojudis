@@ -602,6 +602,16 @@ describe("CeilingPlanner : ventes notariales", () => {
   });
 });
 
+describe("CeilingPlanner : coût d'un dépassement du plafond", () => {
+  it("écrit sous le plafond le coût de 10 000 € d'enchère en plus (bloc chargé à part)", async () => {
+    renderPlanner();
+    const block = await screen.findByTestId("ceiling-overrun");
+    expect(block.textContent).toMatch(
+      /^10\s000\s€ d’enchère au-dessus de votre limite = [\d\s]+€ une fois les frais comptés/u,
+    );
+  });
+});
+
 describe("CeilingPlanner : rendement d'un loyer ANIL", () => {
   // 2 EUR/m2 : le loyer est le seul à limiter le plafond du projet « louer ».
   const lowAnil = {

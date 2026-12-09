@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import Info from "lucide-react/dist/esm/icons/info.js";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw.js";
@@ -40,6 +41,12 @@ import { Terme, type TermeKey } from "@/components/ceiling/Terme";
 import { useCeilingViewEvent } from "@/components/sale-detail/use-ceiling-view-event";
 
 type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
+
+// Chargé à part : ce fichier est dans le plus gros chunk partagé, à quelques centaines d'octets de
+// son budget (`check-build-budgets.mjs`).
+const CeilingOverrunCost = dynamic(() =>
+  import("@/components/ceiling/CeilingOverrunCost").then((module) => module.CeilingOverrunCost),
+);
 
 export function CeilingPlanner({
   hypotheses,
@@ -196,6 +203,7 @@ export function CeilingPlanner({
               ) : null}
             </div>
           ) : null}
+          {marketLoading ? null : <CeilingOverrunCost hypotheses={hypotheses} plan={plan} />}
           {gap == null && !marketLoading && plan.available && plan.reachable ? (
             <CashSummary hypotheses={hypotheses} plan={plan} />
           ) : null}
