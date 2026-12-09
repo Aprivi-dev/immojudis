@@ -6,7 +6,21 @@ const mocks = vi.hoisted(() => ({
   analytics: vi.fn(),
   speedInsights: vi.fn(),
   idle: [] as Array<() => void>,
+  googleTagModuleLoaded: false,
+  beforeSendModuleLoaded: false,
 }));
+
+// Le module de la balise Google (`google-analytics.ts`) ne doit jamais entrer dans le JavaScript
+// initial par la mise en page racine : seul `DeferredGoogleAnalytics` le charge, à la demande.
+vi.mock("@/lib/google-analytics", () => {
+  mocks.googleTagModuleLoaded = true;
+  return {};
+});
+// Le filtre des envois à Vercel arrive avec les scripts de Vercel, pas avant (même budget).
+vi.mock("@/lib/audience-before-send", async (importOriginal) => {
+  mocks.beforeSendModuleLoaded = true;
+  return importOriginal();
+});
 
 vi.mock("@/lib/when-idle", () => ({
   whenIdle: (callback: () => void) => {
@@ -50,6 +64,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AudienceMeasurement", () => {
+  // Premier test du fichier : aucun rendu précédent n'a encore chargé les modules à la demande.
+  it("ne charge ni la balise Google ni le filtre de Vercel dans le JavaScript initial", async () => {
+    render(<AudienceMeasurement />);
+    expect(mocks.beforeSendModuleLoaded).toBe(false);
+    await act(async () => mocks.idle.splice(0).forEach((callback) => callback()));
+    expect(await screen.findByTestId("analytics")).toBeTruthy();
+    expect(mocks.beforeSendModuleLoaded).toBe(true);
+    expect(mocks.googleTagModuleLoaded).toBe(false);
+  });
+
   it("charge Vercel Analytics et Speed Insights tant que le visiteur ne s'y oppose pas", async () => {
     await renderMeasured();
     expect(await screen.findByTestId("analytics")).toBeTruthy();

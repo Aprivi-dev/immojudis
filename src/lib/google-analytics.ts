@@ -29,6 +29,8 @@
  * peuvent porter un jeton d'accès).
  */
 
+import { maskAnalyticsTokenPath } from "@/lib/analytics-token-paths";
+
 export const GTM_CONTAINER_ID = "GTM-M2MWWPJQ";
 export const GTM_SCRIPT_URL = `https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`;
 /** Flux Google Analytics 4 relié au conteneur. */
@@ -49,24 +51,6 @@ const CAMPAIGN_PARAMS = [
   "utm_content",
   "utm_id",
 ];
-
-/**
- * Chemins dont un segment est un jeton ou un identifiant d'accès (lien de partage, lien personnel
- * de dépôt d'informations) : il n'est jamais transmis. `/contribuer` est de plus exclu de la mesure
- * (`ANALYTICS_EXCLUDED_PATHS`) ; ce masque est la seconde ligne de défense.
- */
-const TOKEN_PATHS = [
-  /^(\/reports\/shared\/)[^/]+/,
-  /^(\/comparaisons\/)[^/]+/,
-  /^(\/contribuer\/)[^/]+/,
-];
-
-/** Chemin dont chaque jeton de `TOKEN_PATHS` est remplacé par `[jeton]` (aussi pour Vercel Analytics). */
-export function maskAnalyticsTokenPath(pathname: string): string {
-  let path = pathname;
-  for (const pattern of TOKEN_PATHS) path = path.replace(pattern, "$1[jeton]");
-  return path;
-}
 
 /**
  * Adresse transmise à Google Analytics : sans fragment, sans jeton de partage et sans autre
