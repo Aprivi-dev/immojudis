@@ -1688,46 +1688,204 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
   });
 });
 
+// Liste admise de l'invariant migrations-no-top-level-data-changes, figée : un ajout ou un retrait fait échouer
+// ce test, qui se met à jour avec la raison relue.
+const DATA_CHANGE_MIGRATIONS_ALLOWED = [
+  "20260527160000_scoring_evidence.sql",
+  "20260612100158_user_profiles_b2c_b2b.sql",
+  "20260612103301_publication_requests.sql",
+  "20260706155000_normalized_properties_judicial_sales.sql",
+  "20260710083858_discovery_analysis_offer_access.sql",
+  "20260710141413_user_access_tier_and_role.sql",
+  "20260713144540_precomputed_sale_market_estimates.sql",
+  "20260714182305_phase_4_5_safety_net_and_operations.sql",
+  "20260727185139_phase_3_data_operations.sql",
+  "20260730141957_outcome_source_ingestion.sql",
+  "20260819105011_add_structured_surface_reasoning_queue.sql",
+  "20260819164516_harden_market_valuation_pipeline.sql",
+  "20260820091401_sale_procedure_verification.sql",
+  "20260820144541_use_qwen2_7b_scan_descriptions.sql",
+  "20260820153650_activate_judilibre_source_policy.sql",
+  "20260824160007_justice_jurisdiction_activity.sql",
+  "20260824163134_catalogue_court_label_and_judicial_regions.sql",
+  "20260825103748_centralize_information_agent_cases.sql",
+  "20260825131944_analyze_information_agent_evidence.sql",
+  "20260825131959_information_agent_email_templates.sql",
+  "20260909192720_verified_licitor_court_references.sql",
+  "20260910160206_enforce_manual_collection_and_enrichment.sql",
+  "20260912110654_pipeline_autonomy_evidence.sql",
+  "20260912112441_pipeline_scheduler_control.sql",
+  "20260912194309_enrich_unknown_active_listings.sql",
+  "20260916135700_compact_auction_sale_history.sql",
+  "20260919123000_premium_catalogue_readiness.sql",
+  "20260928230000_optimize_pipeline_health_and_retention.sql",
+  "20260929124000_source_detail_exclusion_guard.sql",
+  "20260929200000_information_agent_portal_upload_quota.sql",
+  "20260929201000_information_agent_inbound_lease_fencing.sql",
+  "20260929210000_materialize_sale_retention_deadline.sql",
+  "20260929235000_materialize_source_checks.sql",
+  "20261001070853_scheduler_claimable_queue_metrics.sql",
+  "20261003130000_catalogue_expiry_retention_tombstones.sql",
+  "20261008102328_health_source_check_links.sql",
+  "20261008102630_materialize_source_presence.sql",
+  "20261009180000_catalogue_search_materialized_projection.sql",
+  "20261009182000_repair_stale_upcoming_sales.sql",
+  "20261009183000_alert_reevaluate_on_change.sql",
+  "20261010001000_property_report_share_token_hash.sql",
+  "20261010002000_admin_mfa_switch.sql",
+  "20261010005000_private_approved_evidence_bucket.sql",
+  "20261014100000_tribunal_history_outcome_graph.sql",
+  "20261016110000_remove_state_point_parcels.sql",
+  "20261016120000_clear_petites_affiches_news_surface.sql",
+  "20261017110000_discovery_weekly_alert_email.sql",
+  "20261018100000_sale_passages_timeline.sql",
+  "20261019110000_licitor_history_automatic.sql",
+  "20261020120021_document_readings_attempt_count.sql",
+  "20261023120000_information_agent_legal_safeguards.sql",
+  "20261026100000_sale_photo_mirrors.sql",
+  "20261027100100_catalogue_visibility_projection.sql",
+  "20261028110100_withdraw_sales_missing_from_source.sql",
+  "20261028110200_catalogue_quarantine_payload_keys.sql",
+  "20261028120000_launch_offer.sql",
+  "20261028180000_account_product_events.sql",
+  "20261031100800_auction_scenario_observation_snapshot.sql",
+  "20261104100000_sale_pepites.sql",
+  "20261105100000_sale_pepites_open.sql",
+  "20261106100100_auction_sale_communes_backfill.sql",
+  "20261106100500_sale_flood_risk_lease.sql",
+  "20261107100200_register_rent_and_tension_sources.sql",
+  "20261108110000_cron_lease.sql",
+  "20261108120100_auction_sale_communes_backfill_lookup_name.sql",
+  "20261108130100_launch_offer_close_keeps_running_trials.sql",
+  "20261108190000_subscription_grant_notes_out_of_row.sql",
+  "20261108204100_rejected_listings_reset_after_lieu_dit_fix.sql",
+  "20261109100000_dedupe_merged_sources.sql",
+  "20261109140000_light_history_trigger_and_projection_payloads.sql",
+  "20261110120000_hide_catalogue_raw_columns.sql",
+  "20261110190000_court_registry_contacts.sql",
+  "20261110190200_rejected_listings_reset_for_court_sales.sql",
+  "20261110220000_information_agent_work_queue.sql",
+  "20261110230000_information_agent_autopilot.sql",
+  "20261111013457_clear_unlocated_pdf_room_counts.sql",
+  "20261111020814_restore_lost_pdf_sale_dates.sql",
+  "20261111030117_sale_document_photos_gallery.sql",
+  "20261111040000_keep_drupal_default_folder_photos.sql",
+  "20261111080000_requeue_pdf_reads_quality_audit.sql",
+  "20261111090000_requeue_pdf_reads_page_reading.sql",
+  "20261111110000_withdraw_absent_cessions_sales.sql",
+  "20261115100000_information_agent_auto_publication_simulation.sql",
+  "20261116100000_fact_registry_tables.sql",
+  "20261118100100_fact_claim_decision_rpcs.sql",
+  "20261118100300_fact_registry_check_pages_and_reprojection.sql",
+  "20261119100100_fact_decision_limits_switch_and_author_lock.sql",
+  "20261120100000_free_account_single_sale_unlock.sql",
+  "20261201100000_operational_alerts_recalibration.sql",
+  "20261206100000_requeue_evidence_refused_for_page_limit.sql",
+  "20261209100900_information_agent_autopilot_live_allowed.sql",
+  "20261209101000_information_agent_autopilot_restore_simulation.sql",
+  "20261211100000_information_agent_auto_publication_live.sql",
+  "20261212100500_requeue_cahiers_for_page_filter.sql",
+  "20261212100600_requeue_evidence_for_unrecorded_footer.sql",
+];
+
 describe("invariants de sécurité : pas de réparation de données dans une nouvelle migration", () => {
-  it("refuse un update, un delete derrière un with et un insert de premier niveau", () => {
-    for (const [file, sql, start] of [
-      [
-        "99990101000000_repair_update.sql",
+  it("refuse toute écriture de premier niveau, un bloc do qui écrit et l'appel d'une fonction du fichier qui écrit", () => {
+    const refused = {
+      "99990101000001_repair_update.sql": [
         "-- Réparation\nupdate public.auction_sales set city = btrim(city) where city <> btrim(city);\n",
         "update public.auction_sales set city = btrim(city)",
       ],
-      [
-        "99990101000000_repair_with_delete.sql",
+      "99990101000002_repair_with_delete.sql": [
         "with stale as (select id from public.user_alerts where false)\ndelete from public.user_alerts where id in (select id from stale);\n",
         "with stale as (select id from public.user_alerts where false",
       ],
-      [
-        "99990101000000_repair_insert.sql",
+      "99990101000003_repair_insert.sql": [
         "create table public.zz_values (id integer);\nINSERT INTO public.zz_values (id) values (1);\n",
-        "INSERT INTO public.zz_values (id) values (1)",
+        "insert into public.zz_values (id) values (1)",
       ],
-    ]) {
-      const result = runInvariants({ [file]: sql });
-      expect(result.status, file).toBe(1);
-      expect(result.stderr, file).toContain(`${file} changes rows at its top level (${start}`);
-      expect(result.stderr, file).toContain("a data repair goes to supabase/repairs/");
+      "99990101000004_repair_truncate.sql": [
+        "truncate table public.user_alerts;",
+        "truncate table public.user_alerts",
+      ],
+      "99990101000005_repair_merge.sql": [
+        "merge into public.user_alerts target using public.user_alerts source on target.id = source.id when matched then update set updated_at = now();",
+        "merge into public.user_alerts target",
+      ],
+      "99990101000006_repair_call.sql": ["call app_private.zz_fix();", "call app_private.zz_fix()"],
+      "99990101000007_repair_copy.sql": [
+        "copy public.user_alerts from stdin;",
+        "copy public.user_alerts from stdin",
+      ],
+      "99990101000008_repair_explain.sql": [
+        "explain analyze update public.user_alerts set updated_at = now();",
+        "explain analyze update public.user_alerts",
+      ],
+      "99990101000009_repair_quoted.sql": [
+        'update"public"."user_alerts" set updated_at = now();',
+        'update"public"."user_alerts" set',
+      ],
+      "99990101000010_repair_after_escape.sql": [
+        "select E'\\''; update public.user_alerts set updated_at = now(); select 'x';",
+        "update public.user_alerts set updated_at = now()",
+      ],
+      "99990101000011_repair_dollar_identifier.sql": [
+        "alter table public.zz_values add column zz$q$ integer; update public.zz_values set id = 1; alter table public.zz_values drop column zz$q$;",
+        "update public.zz_values set id = 1",
+      ],
+      "99990101000012_repair_do.sql": [
+        "do $$ begin update public.user_alerts set updated_at = now() where false; end $$;",
+        "do $$ begin update public.user_alerts",
+      ],
+      "99990101000013_repair_called_function.sql": [
+        "create or replace function app_private.zz_repair() returns void language plpgsql set search_path = '' as $f1$ begin delete from public.user_alerts where false; end; $f1$;\nselect app_private.zz_repair();",
+        "select app_private.zz_repair()",
+      ],
+      "99990101000014_repair_performed_function.sql": [
+        "create function app_private.zz_requeue() returns integer language sql set search_path = '' as 'update public.user_alerts set updated_at = now() where false returning 1';\ndo $$ begin perform app_private.zz_requeue(); end $$;",
+        "do $$ begin perform app_private.zz_requeue()",
+      ],
+    };
+    const result = runInvariants(
+      Object.fromEntries(Object.entries(refused).map(([file, [sql]]) => [file, sql])),
+    );
+    expect(result.status).toBe(1);
+    for (const [file, [, start]] of Object.entries(refused)) {
+      // La sortie est du JSON : les guillemets d'un identifiant y sont échappés.
+      const escaped = JSON.stringify(start).slice(1, -1);
+      expect(result.stderr, file).toContain(`${file} changes rows at its top level (${escaped}`);
     }
+    expect(result.stderr).toContain("a data repair goes to supabase/repairs/");
   });
 
-  it("accepte l'écriture dans un corps de fonction, un commentaire, une chaîne ou une demande d'index", () => {
+  it("accepte l'écriture dans un corps de fonction non appelé, un commentaire, une chaîne, un garde ou une demande d'index", () => {
     const result = runInvariants({
       "99990101000000_schema_only.sql": `
 -- update public.auction_sales set city = null;
 /* delete from public.user_alerts; */
 create or replace function app_private.zz_touch_alerts()
-returns void
-language sql
+returns trigger
+language plpgsql
 set search_path = ''
-as $function$
+as $f1$
+begin
   update public.user_alerts set updated_at = now() where false;
   delete from public.user_alerts where false;
-$function$;
+  return new;
+end;
+$f1$;
 comment on function app_private.zz_touch_alerts() is 'insert into; update x set y; delete from z';
+revoke all on function app_private.zz_touch_alerts() from public;
+create trigger zz_touch after update on public.user_alerts for each row execute function app_private.zz_touch_alerts();
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_class where relname = 'user_alerts') then
+    raise exception 'update public.user_alerts set x = 1';
+  end if;
+  drop function if exists app_private.zz_touch_alerts();
+  insert into app_private.concurrent_index_operations (operation_key) values ('zz_do_index');
+end;
+$$;
+select E'\\'' as escaped, 'delete from public.user_alerts' as text;
 insert into app_private.concurrent_index_operations (operation_key) values ('zz_index');
 `,
     });
@@ -1735,15 +1893,14 @@ insert into app_private.concurrent_index_operations (operation_key) values ('zz_
     expect(result.status).toBe(0);
   });
 
-  it("ne dispense que des migrations déjà écrites : un ajout à la liste se voit ici", () => {
+  it("ne dispense que les migrations déjà écrites, nommées une par une", () => {
     const script = readFileSync(join(repo, "scripts/check-security-invariants.mjs"), "utf8");
     const allowed = script
       .slice(script.indexOf("DATA_CHANGE_MIGRATIONS_ALLOWED = new Set(["))
       .split("]);")[0]
-      .match(/"\d{14}_[a-z0-9_]+\.sql"/g);
-    expect(allowed).toContain('"20261111020814_restore_lost_pdf_sale_dates.sql"');
-    // Toutes antérieures au 13/12/2026 : une migration plus récente ajoutée à la liste fait échouer ce test,
-    // qui se met à jour avec la raison relue.
-    expect(allowed.every((entry) => entry.slice(1, 15) < "20261213000000")).toBe(true);
+      .match(/"[^"]+"/g)
+      .map((entry) => entry.slice(1, -1));
+    expect(allowed).toHaveLength(95);
+    expect(allowed).toEqual(DATA_CHANGE_MIGRATIONS_ALLOWED);
   });
 });

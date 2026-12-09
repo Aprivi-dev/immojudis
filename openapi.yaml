@@ -203,7 +203,10 @@ paths:
         ou recoupées, et rattachées par code exact à un tribunal actif du
         référentiel Justice. Les ventes notariales, les annonces en attente ou en
         conflit, les dates aberrantes et les rattachements approximatifs sont
-        exclus. Les médianes sont masquées sous cinq observations. Cet agrégat
+        exclus. Les médianes et les fourchettes interquartiles sont masquées sous
+        dix observations ; de cinq à neuf, seuls le minimum et le maximum observés
+        sont donnés (`range_only`) ; la médiane des lots par jour d'audience
+        utilise trois jours distincts. Cet agrégat
         mesure la couverture Immojudis et ne prétend pas être un registre exhaustif
         de l'activité du greffe. Répond 404 quand `saleId` ne désigne aucune
         annonce visible et 422 `COURT_UNRESOLVED` quand le rattachement exact au
@@ -344,7 +347,7 @@ paths:
                       limitations:
                         - Cet agrégat mesure la couverture Immojudis et ne prétend pas être un registre exhaustif de l'activité du greffe.
                     provenance:
-                      builderVersion: tribunal_judicial_activity_v1
+                      builderVersion: tribunal_judicial_activity_v4
                       generatedAt: 2026-10-31T09:00:00.000Z
                       courtReferenceSource: justice_open_data
                       includedVerificationStatuses:
@@ -554,7 +557,7 @@ paths:
                           limitations:
                             - Cet agrégat mesure la couverture Immojudis et ne prétend pas être un registre exhaustif de l'activité du greffe.
                         provenance:
-                          builderVersion: tribunal_judicial_activity_v1
+                          builderVersion: tribunal_judicial_activity_v4
                           generatedAt: 2026-10-31T09:00:00.000Z
                           courtReferenceSource: justice_open_data
                           includedVerificationStatuses:
@@ -2779,6 +2782,7 @@ components:
             sampleSize:
               type: integer
               minimum: 5
+              maximum: 9
         - type: object
           additionalProperties: false
           required: [status, p25, p50, p75, sampleSize]
@@ -2795,6 +2799,7 @@ components:
             sampleSize:
               type: integer
               minimum: 0
+              maximum: 4
       description: >-
         Fourchette interquartile avec médiane, publiée à partir de dix
         observations et ordonnée P25 ≤ P50 ≤ P75. De cinq à neuf observations,
@@ -2952,7 +2957,7 @@ components:
           properties:
             builderVersion:
               type: string
-              const: tribunal_judicial_activity_v1
+              const: tribunal_judicial_activity_v4
             generatedAt:
               type: string
               format: date-time

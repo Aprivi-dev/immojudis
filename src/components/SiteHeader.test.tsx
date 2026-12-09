@@ -98,6 +98,15 @@ describe("SiteHeader", () => {
     expect(loginLinks.every((link) => link.prefetch === false)).toBe(true);
   });
 
+  it("ne précharge /login depuis aucun lien de l'en-tête, « S’inscrire » mobile compris", () => {
+    render(<SiteHeader />);
+    const loginLinks = linkProps.filter(
+      (link) => typeof link.href === "string" && link.href.startsWith("/login"),
+    );
+    expect(loginLinks.some((link) => link.children === "S’inscrire")).toBe(true);
+    expect(loginLinks.filter((link) => link.prefetch !== false)).toEqual([]);
+  });
+
   it("garde le bouton du menu dans la pilule à 320 px : « S’inscrire » se replie dans le menu sous 360 px", () => {
     render(<SiteHeader />);
     const signup = screen.getByRole("link", { name: "S’inscrire" });

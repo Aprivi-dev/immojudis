@@ -31,7 +31,8 @@ export class TribunalCourtUnresolvedError extends PublicApiError {
   }
 }
 
-const TRIBUNAL_JUDICIAL_ACTIVITY_BUILDER_VERSION = "tribunal_judicial_activity_v3" as const;
+// v4 : quartiles à partir de dix observations, minimum et maximum seuls (`range_only`) de cinq à neuf.
+const TRIBUNAL_JUDICIAL_ACTIVITY_BUILDER_VERSION = "tribunal_judicial_activity_v4" as const;
 const TRIBUNAL_JUDICIAL_ACTIVITY_MIN_SAMPLE = TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE;
 
 const isoDateTimeSchema = z.string().check(z.iso.datetime({ offset: true }));
@@ -98,7 +99,7 @@ const publishedRangeMetricSchema = z
     p25: z.number().check(z.nonnegative()),
     p50: z.number().check(z.nonnegative()),
     p75: z.number().check(z.nonnegative()),
-    sampleSize: countSchema(),
+    sampleSize: z.number().check(z.int(), z.gte(TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE)),
   })
   .check(
     z.superRefine((metric, context) => {
@@ -124,7 +125,13 @@ const rangeOnlyRangeMetricSchema = z
     p75: z.null(),
     min: z.number().check(z.nonnegative()),
     max: z.number().check(z.nonnegative()),
-    sampleSize: countSchema(),
+    sampleSize: z
+      .number()
+      .check(
+        z.int(),
+        z.gte(TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE),
+        z.lt(TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE),
+      ),
   })
   .check(
     z.refine((metric) => metric.min <= metric.max, {
@@ -137,7 +144,9 @@ const suppressedRangeMetricSchema = z.strictObject({
   p25: z.null(),
   p50: z.null(),
   p75: z.null(),
-  sampleSize: countSchema(),
+  sampleSize: z
+    .number()
+    .check(z.int(), z.nonnegative(), z.lt(TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE)),
 });
 
 export const tribunalJudicialActivityRangeMetricSchema = z.union([

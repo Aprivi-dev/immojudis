@@ -80,10 +80,19 @@ export function MenuBars({
   );
 }
 
-/** « S'inscrire », dans la pilule sous « lg » (en-tête et menu mobile ouvert). */
+/**
+ * « S'inscrire », dans la pilule sous « lg » (en-tête et menu mobile ouvert). Sans préchargement,
+ * comme les liens du bandeau visiteur : `/login` charge le client Supabase, inutile tant que le
+ * visiteur ne clique pas.
+ */
 export function SignupLink({ onClick }: { onClick?: () => void }) {
   return (
-    <Link href="/login?mode=investor" onClick={onClick} className={cn(buttonBase, primaryButton)}>
+    <Link
+      href="/login?mode=investor"
+      prefetch={false}
+      onClick={onClick}
+      className={cn(buttonBase, primaryButton)}
+    >
       S’inscrire
     </Link>
   );

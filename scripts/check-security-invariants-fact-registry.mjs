@@ -463,7 +463,7 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Le code, hors des chaînes, est rendu en minuscules : une instruction écrite en majuscules se lit comme les
  * autres. Les chaînes gardent leur casse (messages, valeurs comparées).
  */
-function stripSqlComments(text) {
+export function stripSqlComments(text) {
   const token = /'|--|\/\*|\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/g;
   let out = "";
   let index = 0;
@@ -539,7 +539,7 @@ const stripSql = (text) =>
  * sont gardées) : un mot-clé cherché dans ce texte est du code, pas une valeur. Un corps entre dollars est du
  * code, lu de la même façon.
  */
-function maskSqlStrings(text) {
+export function maskSqlStrings(text) {
   const token = /'|\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/g;
   let out = "";
   let index = 0;
@@ -626,7 +626,7 @@ function hasCodedEscapeString(text) {
  * « begin atomic … end », « return … ; ». Une routine dont le corps ne se lit pas est rendue dans `unreadable` :
  * l'appelant échoue, il ne l'ignore pas.
  */
-function functionDefinitions(sql) {
+export function functionDefinitions(sql) {
   const definitions = [];
   const unreadable = [];
   const masked = maskSqlStrings(sql);

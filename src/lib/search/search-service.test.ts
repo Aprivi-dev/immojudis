@@ -28,7 +28,9 @@ vi.mock("@/lib/queries", () => ({
   getSaleMapPoints,
 }));
 
+import { buildMapboxSaleFeatureCollection, isUnverifiedPrecision } from "@/lib/mapbox-sales";
 import { forgetRememberedPhotoMirrors } from "@/lib/photo-mirror";
+import { SEARCH_SCAN_COLUMNS } from "@/lib/sale-views";
 import { retryUnlessRefused } from "@/lib/query-retry";
 import {
   OUT_OF_RANGE_MESSAGE,
@@ -578,6 +580,24 @@ describe("complete scan for advanced filters", () => {
     expect(getSales).toHaveBeenCalledWith(expect.anything(), 100, expect.anything(), 300, {
       discovery: false,
     });
+  });
+
+  it("ne dessine pas en pointillé les points d'un balayage, dont la vue n'expose pas la précision", async () => {
+    // Les vues de recherche (`v_auction_sales_app_search`, `…_discovery_search`) n'ont pas
+    // `location_precision` : la colonne n'est pas lue (`undefined`), ce qui n'affirme rien.
+    expect(SEARCH_SCAN_COLUMNS.split(",")).not.toContain("location_precision");
+    const scanned = { id: "sale-scan", starting_price_eur: 1000, app_surface_m2: 50 };
+    getSales.mockImplementation(async (_filters, limit: number, _sort, offset: number) =>
+      offset === 0 ? [{ ...scanned, latitude: 44.84, longitude: -0.58 }].slice(0, limit) : [],
+    );
+    getSalesCount.mockResolvedValue(1);
+
+    const points = await fetchSearchMapResults(search);
+
+    expect(points.map((sale) => sale.id)).toEqual(["sale-scan"]);
+    expect(points[0]).not.toHaveProperty("location_precision");
+    expect(isUnverifiedPrecision(points[0])).toBe(false);
+    expect(buildMapboxSaleFeatureCollection(points).features[0].properties.approx).toBe(0);
   });
 
   it("still refuses a search of 10 000 sales or more", async () => {

@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildTribunalJudicialActivity,
+  tribunalJudicialActivityRangeMetricSchema,
   judicialActivityPeriod,
   tribunalJudicialActivityQuerySchema,
   tribunalJudicialActivityResponseSchema,
@@ -271,6 +274,56 @@ describe("tribunal judicial activity", () => {
       sampleSize: 10,
     });
     expect(ten.upcomingStartingPriceRangeEur).not.toHaveProperty("min");
+  });
+
+  it("borne l'échantillon de chaque forme de fourchette, comme le contrat de l'API", () => {
+    const published = (sampleSize: number) => ({
+      status: "published",
+      p25: 1,
+      p50: 2,
+      p75: 3,
+      sampleSize,
+    });
+    const rangeOnly = (sampleSize: number) => ({
+      status: "range_only",
+      p25: null,
+      p50: null,
+      p75: null,
+      min: 1,
+      max: 3,
+      sampleSize,
+    });
+    const insufficient = (sampleSize: number) => ({
+      status: "insufficient_data",
+      p25: null,
+      p50: null,
+      p75: null,
+      sampleSize,
+    });
+    const accepts = (metric: unknown) =>
+      tribunalJudicialActivityRangeMetricSchema.safeParse(metric).success;
+    expect(accepts(published(10))).toBe(true);
+    expect(accepts(published(9))).toBe(false);
+    expect(accepts(rangeOnly(5))).toBe(true);
+    expect(accepts(rangeOnly(9))).toBe(true);
+    expect(accepts(rangeOnly(4))).toBe(false);
+    expect(accepts(rangeOnly(10))).toBe(false);
+    expect(accepts(insufficient(0))).toBe(true);
+    expect(accepts(insufficient(4))).toBe(true);
+    expect(accepts(insufficient(5))).toBe(false);
+  });
+
+  it("annonce la version du calcul que déclare le contrat de l'API", () => {
+    const contract = readFileSync(join(process.cwd(), "openapi.yaml"), "utf8");
+    const declared = /const: (tribunal_judicial_activity_v\d+)/.exec(contract)?.[1];
+    const { provenance } = buildTribunalJudicialActivity({
+      court: COURT,
+      sales: [],
+      asOf: AS_OF,
+      historyMonths: 36,
+    });
+    expect(provenance.builderVersion).toBe("tribunal_judicial_activity_v4");
+    expect(provenance.builderVersion).toBe(declared);
   });
 
   it("refuse les doublons pour ne jamais compter deux fois une vente", () => {

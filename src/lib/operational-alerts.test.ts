@@ -97,6 +97,9 @@ describe("operational alert delivery", () => {
         severity: "critical",
       },
     });
+    // Le diagnostic (identifiants Stripe, de comptes…) ne part pas vers le workflow du dépôt public.
+    expect(JSON.parse(String(request?.body)).inputs).not.toHaveProperty("details");
+    expect(String(request?.body)).not.toContain("sale-change-monitor");
     expect(client.rpc).toHaveBeenLastCalledWith(
       "complete_operational_alert_notification",
       expect.objectContaining({
@@ -337,6 +340,15 @@ describe("operational alert workflow", () => {
     expect(steps).not.toMatch(/inputs\.details/);
     expect(steps).not.toMatch(/ALERT_DETAILS/);
     expect(steps).not.toMatch(/Diagnostic/);
+  });
+
+  it("n'exige plus details, que l'application n'envoie plus", () => {
+    const input = workflow.slice(
+      workflow.indexOf("      details:"),
+      workflow.indexOf("first_seen_at:"),
+    );
+    expect(input).toMatch(/required: false/);
+    expect(input).not.toMatch(/required: true/);
   });
 
   it("garde la clé, la gravité, le type d'événement et les dates dans le résumé", () => {

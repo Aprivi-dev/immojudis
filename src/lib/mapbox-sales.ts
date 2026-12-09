@@ -47,20 +47,22 @@ function normalizedPrecision(sale: Partial<Pick<AuctionSale, "location_precision
 }
 
 /**
- * Vrai si la précision de la position est absente ou inconnue (`null`, valeur non reconnue, ou vue
- * qui ne l'expose pas) : rien ne dit que le point est celui du bien. Le contrôle d'inondation la
- * classe aussi « approximative » (`classifyFloodPosition`).
+ * Vrai si la précision de la position est nulle ou inconnue (`null`, valeur non reconnue) : rien ne
+ * dit que le point est celui du bien. Le contrôle d'inondation la classe aussi « approximative »
+ * (`classifyFloodPosition`). Une colonne non lue (`undefined` : vues de recherche et d'aperçu, qui
+ * n'exposent pas `location_precision`) n'affirme rien : ni pointillé ni mention.
  */
 export function isUnverifiedPrecision(
   sale: Partial<Pick<AuctionSale, "location_precision">>,
 ): boolean {
+  if (sale.location_precision === undefined) return false;
   const precision = normalizedPrecision(sale);
   return precision !== "municipality" && !VERIFIED_POSITION_PRECISIONS.includes(precision);
 }
 
 /**
  * Vrai si le point n'est pas une adresse : centre de la commune (précision `municipality`),
- * précision absente ou inconnue (`isUnverifiedPrecision`) ou coordonnées de la source non
+ * précision nulle ou inconnue (`isUnverifiedPrecision`) ou coordonnées de la source non
  * vérifiées. La carte le dessine en pointillé plutôt que comme une adresse. Seule une précision
  * d'adresse, de parcelle ou de rue, sans signalement, est dessinée en trait plein.
  */

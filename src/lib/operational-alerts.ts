@@ -373,7 +373,8 @@ async function dispatchOperationalAlert(
                   category: payload.category.slice(0, 40),
                   severity: payload.severity,
                   event_type: payload.event,
-                  details: JSON.stringify(payload.details).slice(0, 8_000),
+                  // Pas de `details` (identifiants Stripe, de comptes…) : le workflow ne s'en sert plus
+                  // et les entrées d'un déclenchement ne doivent rien porter de personnel.
                   first_seen_at: payload.firstSeenAt,
                   last_seen_at: payload.lastSeenAt,
                   resolved_at: payload.resolvedAt ?? "",

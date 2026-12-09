@@ -130,6 +130,46 @@ describe("report export from the listing", () => {
     );
   });
 
+  it("does not ask before replacing an expired link, which already stopped working", async () => {
+    mocks.fetchReports.mockResolvedValue({
+      reports: [
+        { id: "report-expired", share_enabled: true, share_expires_at: "2020-01-01T00:00:00Z" },
+      ],
+      plan: null,
+    });
+    mocks.share.mockResolvedValue({
+      report: { id: "report-expired", share_enabled: true },
+      plan: null,
+      share: { url: "https://example.test/reports/shared/fresh" },
+    });
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
+    const confirm = vi.spyOn(window, "confirm");
+    renderActions({ compact: false });
+    // Le rapport est chargé (son état de partage s'affiche) : le lien échu n'est pas « nouveau ».
+    await screen.findByText("Actif");
+    expect(screen.queryByRole("button", { name: "Générer un nouveau lien" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Partager" }));
+    await waitFor(() => expect(mocks.share).toHaveBeenCalledWith({ reportId: "report-expired" }));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("writes the new link in the message when the clipboard refuses it", async () => {
+    mocks.share.mockResolvedValue({
+      report: { id: "report-new", share_enabled: true },
+      plan: null,
+      share: { url: "https://example.test/reports/shared/manual", expiresAt: null },
+    });
+    mocks.copy.mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
+    renderActions();
+    fireEvent.click(await screen.findByRole("button", { name: "Partager le rapport" }));
+    await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+    const [message, options] = mocks.success.mock.calls.at(-1)!;
+    expect(message).not.toContain("depuis le rapport");
+    expect(options.description).toContain("https://example.test/reports/shared/manual");
+    expect(options).toMatchObject({ duration: Infinity, closeButton: true });
+  });
+
   it("creates the first link without asking", async () => {
     mocks.share.mockResolvedValue({
       report: { id: "report-new", share_enabled: true },

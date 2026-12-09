@@ -220,19 +220,16 @@ export function describePreviousPassage(
   const date = formatPassageDate(passage.saleDate) ?? "Date inconnue";
   const price = formatEuro(passage.startingPriceEur);
   // Mise à prix actuelle inconnue, à 0 ou masquée (`null`) : aucune comparaison, pas même « même
-  // mise à prix ».
-  const pct =
-    passage.startingPriceEur && currentStartingPrice != null && currentStartingPrice > 0
-      ? Math.round(
-          ((currentStartingPrice - passage.startingPriceEur) / passage.startingPriceEur) * 100,
-        )
-      : null;
-  const comparison =
-    pct == null
-      ? ""
-      : pct
-        ? ` · aujourd’hui ${formatSignedPercent(pct)}`
-        : " · même mise à prix qu’aujourd’hui";
+  // mise à prix ». « Même mise à prix » seulement à montant égal : un écart arrondi à 0 % reste un écart.
+  const previous = passage.startingPriceEur;
+  let comparison = "";
+  if (previous && currentStartingPrice != null && currentStartingPrice > 0) {
+    const pct = Math.round(((currentStartingPrice - previous) / previous) * 100);
+    if (currentStartingPrice === previous) comparison = " · même mise à prix qu’aujourd’hui";
+    else if (pct) comparison = ` · aujourd’hui ${formatSignedPercent(pct)}`;
+    else
+      comparison = ` · aujourd’hui en ${currentStartingPrice > previous ? "hausse" : "baisse"} de moins de 1 %`;
+  }
   return {
     title: `Audience du ${date}`,
     detail: price ? `Mise à prix ${price}${comparison}` : null,

@@ -97,17 +97,21 @@ describe("mapbox sale features", () => {
     expect(approx({ location_precision: "address", quality_flags: ["probable_duplicate"] })).toBe(
       0,
     );
-    // Précision nulle, absente de la vue ou inconnue : rien ne dit que le point est celui du bien.
+    // Précision nulle ou inconnue : rien ne dit que le point est celui du bien.
     expect(approx({ location_precision: null, quality_flags: ["probable_duplicate"] })).toBe(1);
-    expect(approx({})).toBe(1);
+    // Colonne non lue par la vue : rien n'est affirmé.
+    expect(approx({})).toBe(0);
     expect(approx({ location_precision: "unknown" })).toBe(1);
     expect(approx({ location_precision: " " })).toBe(1);
   });
 
   it("dit qu'une précision est non vérifiée seulement quand elle est absente ou inconnue", () => {
-    for (const location_precision of [null, undefined, "", "unknown", "département"]) {
+    for (const location_precision of [null, "", "unknown", "département"]) {
       expect(isUnverifiedPrecision({ location_precision }), String(location_precision)).toBe(true);
     }
+    // Colonne non lue (vues de recherche et d'aperçu) : ni pointillé ni mention.
+    expect(isUnverifiedPrecision({})).toBe(false);
+    expect(isUnverifiedPrecision({ location_precision: undefined })).toBe(false);
     for (const location_precision of ["address", "parcel", "street", " Street ", "municipality"]) {
       expect(isUnverifiedPrecision({ location_precision }), location_precision).toBe(false);
     }
