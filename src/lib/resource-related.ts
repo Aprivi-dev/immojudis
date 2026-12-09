@@ -58,6 +58,9 @@ export const RESOURCE_TOPICS: Readonly<Record<string, readonly ResourceTopic[]>>
   "ventes-domaniales-etat-biens-immobiliers-mobiliers": ["types-de-vente"],
   "encheres-immobilieres-en-ligne-distance": ["types-de-vente", "audience", "avocat"],
   "ou-trouver-ventes-encheres-judiciaires-immobilieres": ["procedure", "documents", "audience"],
+  "cahier-des-conditions-de-vente": ["documents", "occupation", "budget"],
+  "ou-trouver-cahier-des-conditions-de-vente": ["documents", "procedure", "audience"],
+  "clauses-cahier-conditions-vente-a-lire-en-premier": ["documents", "occupation", "budget"],
 };
 
 /** Nombre d'articles liés affichés au bas d'un article (deux rangées de trois cartes). */
