@@ -61,7 +61,11 @@ describe("home page", () => {
       const metadata = generateMetadata();
       const { text, absolute } = titleText(metadata);
       expect(absolute).toBe(true);
-      expect(text).toBe("Enchères immobilières : tribunal et notaire - Immojudis");
+      // La question de l'accueil, après l'expression la plus cherchée ; un calcul à faire, jamais
+      // un avis sur ce qu'il faut enchérir (article 8 des conditions générales).
+      expect(text).toBe("Enchères immobilières : jusqu’où enchérir\u00a0? - Immojudis");
+      expect(String(metadata.description)).toContain("Faites le calcul avant l’audience");
+      expect(String(metadata.description)).not.toMatch(/vous dit jusqu|conseil|recommand/i);
       expect(text.length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
       const description = String(metadata.description);
       expect(description.length).toBeGreaterThanOrEqual(120);

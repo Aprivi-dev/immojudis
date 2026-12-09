@@ -1,6 +1,7 @@
 /*
  * Accueil, refonte du 24/11/2026 : peintures vivantes, sur la palette et la typographie du site. Cette feuille porte la palette, la typographie, les boutons
- * et les sections de contenu (chiffres, guides, offres, questions) ; les sections peintes
+ * et les sections de contenu (chiffres, démonstration, observatoire, profils, guides, offres,
+ * questions) ; les sections peintes
  * et leurs scènes sont dans `HomeScenes.module.css`. Apparitions au défilement des blocs
  * `data-reveal` : `HomeMotion`. Rien ne bouge quand le visiteur réduit les animations.
  */
@@ -139,6 +140,11 @@
   border-color: var(--home-line-strong);
   background: transparent;
   color: var(--home-ink);
+}
+
+/* Au premier écran, le bouton secondaire peut passer sur la peinture : un fond clair le garde lisible. */
+.ctaRow .buttonGhost {
+  background: var(--background);
 }
 
 .button:hover,
@@ -597,6 +603,373 @@
   color: var(--home-soft);
   font-size: 16px;
   line-height: 24px;
+}
+
+/* Démonstration : trois curseurs sur l'exemple fictif ------------------------------------------- */
+
+.demoSection {
+  background: var(--home-surface);
+}
+
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 32px 48px;
+}
+
+/* Grand écran : les curseurs restent à côté de la carte pendant qu'on la lit, sous l'en-tête flottant. */
+.demoAside {
+  position: sticky;
+  top: 104px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.demoPeek {
+  display: none;
+}
+
+.demoControls {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.demoLegend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.demoControl {
+  display: grid;
+  gap: 4px;
+}
+
+.demoControlHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.demoControlHead label {
+  font-weight: 600;
+}
+
+.demoValue {
+  color: var(--home-accent);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Curseur natif aux couleurs de la page ; 44 px de hauteur pour le doigt. */
+.demoControl input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--home-ink);
+  cursor: pointer;
+}
+
+.demoControl input:focus-visible {
+  outline: 2px solid var(--home-accent-fill);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.demoControls:disabled input {
+  cursor: default;
+}
+
+.demoScale {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--home-soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.demoScale span:last-child {
+  text-align: right;
+}
+
+.demoCard {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(20px, 2.4vw, 32px);
+  border: 1px solid var(--home-line-strong);
+  border-radius: 4px;
+  background: var(--background);
+}
+
+/* La mention reste sur la carte elle-même : une capture de la carte seule la montre. */
+.demoBadge {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: var(--warning-tint);
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.demoLimit {
+  display: grid;
+  gap: 4px;
+}
+
+.demoLimit h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-size-adjust: none;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.demoLimitValue {
+  font-family: var(--home-display);
+  font-size: clamp(36px, 4vw, 52px);
+  font-size-adjust: var(--font-display-adjust);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.demoSummary {
+  font-weight: 600;
+}
+
+.demoDetail {
+  color: var(--home-soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.demoLines {
+  display: grid;
+  border-top: 1px solid var(--home-line);
+}
+
+.demoLines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--home-line);
+}
+
+.demoLines li .demoDetail {
+  grid-column: 1 / -1;
+}
+
+.demoLines li[data-kind="start"],
+.demoLines li[data-kind="subtotal"] {
+  font-weight: 600;
+}
+
+.demoLines li[data-kind="subtotal"] {
+  border-top: 1px solid var(--home-ink);
+}
+
+.demoLineAmount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.demoDisclaimer {
+  color: var(--home-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.demoActions {
+  margin-top: 32px;
+}
+
+/* L'observatoire : la dispersion des prix adjugés ------------------------------------------------ */
+
+.spreadGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 32px 64px;
+}
+
+.spreadGrid > .head {
+  margin-bottom: 0;
+}
+
+.spreadCaveat {
+  max-width: 680px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.spread table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.spread caption {
+  margin-bottom: 8px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.spread th,
+.spread td {
+  padding: 6px 8px 6px 0;
+  border-bottom: 1px solid var(--home-line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.spread thead th {
+  color: var(--home-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.spread tbody th {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.spread td:last-child {
+  padding-right: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spread td:nth-child(2) {
+  width: 100%;
+}
+
+/* Une piste de 0 à 100 % du prix de la commune : la bande va du 1er au 3e quartile, le trait marque
+   la médiane. */
+.spreadBar {
+  position: relative;
+  display: block;
+  height: 10px;
+  margin-bottom: 2px;
+  border-radius: 9999px;
+  background: var(--home-surface-2);
+}
+
+.spreadBar::before,
+.spreadBar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.spreadBar::before {
+  left: var(--q1);
+  right: calc(100% - var(--q3));
+  border-radius: 9999px;
+  background: var(--home-olive);
+}
+
+.spreadBar::after {
+  left: var(--median);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--home-ink);
+}
+
+.spreadRange {
+  color: var(--home-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spread figcaption {
+  margin-top: 12px;
+  color: var(--home-soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Trois profils ---------------------------------------------------------------------------------- */
+
+.profiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.profile {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 12px;
+  min-width: 0;
+  padding: 28px;
+  border-radius: 4px;
+  background: var(--home-surface);
+}
+
+.profile h3 {
+  font-size: 24px;
+  line-height: 28px;
+}
+
+.profile > p:not(.eyebrow):not(.sourceLinks) {
+  color: var(--home-soft);
+}
+
+@media (max-width: 960px) {
+  .demo,
+  .spreadGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .demoAside {
+    position: static;
+  }
+
+  .demoPeek {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 12px 16px;
+    border-radius: 4px;
+    background: var(--home-surface-2);
+    font-weight: 600;
+  }
+
+  .demoPeek strong {
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .profiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .profile {
+    padding: 22px;
+  }
 }
 
 /* Mouvement ------------------------------------------------------------------------------------- */

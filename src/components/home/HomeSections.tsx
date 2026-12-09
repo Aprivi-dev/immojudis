@@ -1,11 +1,17 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
 import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatNumber, formatPrice } from "@/lib/format";
 import type { HomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
-import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
+import {
+  OBSERVATORY_EDITION,
+  OBSERVATORY_PATH,
+  OBSERVATORY_PDF_PATH,
+  OBSERVATORY_TITLE,
+} from "@/lib/observatory";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
 import { ArrowRight } from "./HomeIcons";
 import styles from "./HomePage.module.css";
@@ -95,6 +101,195 @@ export function HomeStats({
 }
 
 /**
+ * Prix au m² d'un logement adjugé rapporté au prix médian au m² des ventes de logements de la
+ * commune, par année : 1er quartile, médiane, 3e quartile, en %. Recopiés du tableau « écart de
+ * prix » de l'observatoire (étude, section 9.4) ; `HomeSections.test.tsx` vérifie qu'ils restent ceux
+ * que la page de l'observatoire publie. Aucun chiffre ici n'est calculé pour l'accueil.
+ */
+export const HOME_PRICE_SPREAD: ReadonlyArray<
+  readonly [year: string, q1: number, median: number, q3: number]
+> = [
+  ["2014", 44, 60, 79],
+  ["2015", 44, 60, 77],
+  ["2016", 43, 60, 77],
+  ["2017", 42, 59, 77],
+  ["2018", 44, 61, 79],
+  ["2019", 45, 62, 80],
+  ["2020", 44, 62, 81],
+  ["2021", 47, 64, 83],
+  ["2022", 44, 62, 81],
+  ["2023", 44, 60, 78],
+  ["2024", 45, 62, 78],
+];
+
+const pct = (value: number) => `${formatNumber(value)}\u00a0%`;
+
+/**
+ * L'observatoire comme preuve du besoin : d'une vente à l'autre, le prix adjugé s'écarte beaucoup
+ * de la médiane, d'où un calcul vente par vente. Une bande par année (du 1er au 3e quartile, trait à
+ * la médiane), lisible en tableau ; la source et les limites sont dites en clair.
+ */
+export function HomeObservatory() {
+  const [latestYear, latestQ1, , latestQ3] = HOME_PRICE_SPREAD[HOME_PRICE_SPREAD.length - 1]!;
+  return (
+    <section id="observatoire" className={styles.section} aria-labelledby="observatory-title">
+      <div className={`${styles.container} ${styles.spreadGrid}`}>
+        <div className={styles.head} data-reveal="">
+          <p className={styles.eyebrow}>Pourquoi un calcul vente par vente</p>
+          <h2 id="observatory-title" className={styles.h2}>
+            Une médiane ne dit pas le prix de votre vente.
+          </h2>
+          <p className={styles.lead}>
+            Chaque année depuis 2014, le prix au m² des logements adjugés s’étale largement autour
+            de la médiane. En {latestYear}, un quart est parti sous {pct(latestQ1)} du prix médian
+            au m² de sa commune, un quart au-dessus de {pct(latestQ3)}, hors frais. C’est pourquoi
+            la limite se calcule pour chaque vente, avec ses pièces, ses frais et vos travaux.
+          </p>
+          <p className={styles.spreadCaveat}>
+            Cet écart compare des biens différents : un logement adjugé est souvent occupé, parfois
+            dégradé, vendu sans visite libre. Il ne dit pas ce que vous paierez.
+          </p>
+          <p className={styles.sourceLinks}>
+            <Link href={OBSERVATORY_PATH} className={styles.textLink}>
+              Lire l’observatoire <ArrowRight aria-hidden size={16} />
+            </Link>
+            <Link href="/ventes-encheres-immobilieres" className={styles.textLink}>
+              Les ventes de votre département <ArrowRight aria-hidden size={16} />
+            </Link>
+          </p>
+        </div>
+        <figure className={styles.spread} data-reveal="">
+          <table>
+            <caption>
+              Prix au m² adjugé, en % du prix médian au m² de la commune, de 2014 à 2024
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Année</th>
+                <th scope="col">Moitié centrale (1er au 3e quartile)</th>
+                <th scope="col">Médiane</th>
+              </tr>
+            </thead>
+            <tbody>
+              {HOME_PRICE_SPREAD.map(([year, q1, median, q3]) => (
+                <tr key={year}>
+                  <th scope="row">{year}</th>
+                  <td>
+                    <span
+                      className={styles.spreadBar}
+                      aria-hidden
+                      style={
+                        {
+                          "--q1": `${q1}%`,
+                          "--q3": `${q3}%`,
+                          "--median": `${median}%`,
+                        } as CSSProperties
+                      }
+                    />
+                    <span className={styles.spreadRange}>
+                      {formatNumber(q1)} à {pct(q3)}
+                    </span>
+                  </td>
+                  <td>{pct(median)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <figcaption>
+            Source : Immojudis, {OBSERVATORY_TITLE}, {OBSERVATORY_EDITION}, calcul d’après DVF+ open
+            data (Cerema). Adjudications d’un seul logement ; au moins dix ventes de référence par
+            commune, type de bien et année ; prix hors frais ; {latestYear} provisoire.{" "}
+            <a href={OBSERVATORY_PDF_PATH} className={styles.noteLink}>
+              L’étude (PDF)
+            </a>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Trois entrées par profil, vers des pages qui existent : le guide et le simulateur pour une
+ * première enchère, le catalogue et les départements pour qui étudie des ventes chaque mois, la
+ * publication d'une vente et l'annuaire pour un avocat.
+ */
+const PROFILES: ReadonlyArray<{
+  eyebrow: string;
+  title: string;
+  text: string;
+  links: ReadonlyArray<{ href: string; label: string }>;
+}> = [
+  {
+    eyebrow: "Première enchère",
+    title: "Vous préparez votre première enchère.",
+    text: "Les règles de la vente au tribunal en quelques repères, les frais calculés pour votre prix, puis l’exemple chiffré ligne par ligne avant une vraie vente.",
+    links: [
+      { href: "/ventes-immobilieres-judiciaires", label: "Lire le guide" },
+      { href: "/simulateur-frais-encheres", label: "Simuler les frais" },
+    ],
+  },
+  {
+    eyebrow: "Investisseur régulier",
+    title: "Vous étudiez des ventes chaque mois.",
+    text: "Les ventes à venir sur la carte ou en liste, une alerte par email pour les nouvelles ventes que nous collectons dans vos secteurs, et l’offre Analyse, qui ouvre l’analyse complète de chaque vente.",
+    links: [
+      { href: "/sales", label: "Voir les ventes" },
+      { href: "/offres", label: "Voir les offres" },
+    ],
+  },
+  {
+    eyebrow: "Avocat",
+    title: "Vous poursuivez une vente.",
+    text: "Déposez une vente à publier, vérifiée par l’équipe Immojudis avant sa mise en ligne, ou signalez une erreur sur la fiche d’une vente que vous poursuivez.",
+    links: [
+      { href: "/publish", label: "Publier une vente" },
+      { href: "/avocats", label: "L’espace avocats" },
+    ],
+  },
+];
+
+export function HomeProfiles() {
+  return (
+    <section
+      id="profils"
+      className={`${styles.section} ${styles.sectionFlush}`}
+      aria-labelledby="profiles-title"
+    >
+      <div className={styles.container}>
+        <div className={styles.head} data-reveal="">
+          <p className={styles.eyebrow}>Pour qui</p>
+          <h2 id="profiles-title" className={styles.h2}>
+            Trois façons d’utiliser Immojudis.
+          </h2>
+        </div>
+        <ul className={styles.profiles}>
+          {PROFILES.map((profile) => (
+            <li key={profile.eyebrow} className={styles.profile} data-reveal="">
+              <p className={styles.eyebrow}>{profile.eyebrow}</p>
+              <h3>{profile.title}</h3>
+              <p>{profile.text}</p>
+              <p className={styles.sourceLinks}>
+                {profile.links.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    prefetch={false}
+                    className={styles.textLink}
+                  >
+                    {link.label} <ArrowRight aria-hidden size={16} />
+                  </Link>
+                ))}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/**
  * Les deux questions sur l'essai gratuit, selon l'état de l'essai à l'inscription lu par le serveur :
  * ouvert (`true`), fermé (`false`, elles disparaissent : ni la FAQ visible ni les données structurées
  * n'annoncent un essai qui n'existe plus) ou non lu (`undefined`, réponses vraies dans les deux états).
@@ -170,21 +365,6 @@ export function HomeGuides() {
             </li>
           ))}
         </ul>
-        <div className={styles.pepite} data-reveal="">
-          <p className={styles.pepiteLine}>
-            En médiane, un logement adjugé part environ un tiers sous le prix au mètre carré des
-            ventes voisines, hors frais. C’est ce que mesure notre observatoire, sur onze ans de
-            données publiques ; ce n’est ni une prévision ni une garantie pour une vente donnée.
-          </p>
-          <p className={styles.sourceLinks}>
-            <Link href={OBSERVATORY_PATH} className={styles.textLink}>
-              Lire l’observatoire des enchères <ArrowRight aria-hidden size={16} />
-            </Link>
-            <a href={OBSERVATORY_PDF_PATH} className={styles.textLink}>
-              Télécharger l’étude (PDF) <ArrowRight aria-hidden size={16} />
-            </a>
-          </p>
-        </div>
         <div className={styles.pepite} data-reveal="">
           <p className={styles.pepiteLine}>
             Le repère « Pépite » signale les ventes qui remplissent deux conditions chiffrées et
