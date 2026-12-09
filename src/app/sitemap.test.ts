@@ -237,6 +237,12 @@ describe("sitemap.xml (static pages)", () => {
     expect(urls).toContain("https://immojudis.com/tribunaux");
   });
 
+  it("lists the « Préparer une enchère » page with the date of its publication", async () => {
+    mocks.loadSitemapSales.mockResolvedValue([]);
+    const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    expect(byUrl.get("https://immojudis.com/preparer-une-enchere")).toBe("2026-12-09");
+  });
+
   it("lists the market-gap method page with its real last change", async () => {
     mocks.loadSitemapSales.mockResolvedValue([]);
     const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));

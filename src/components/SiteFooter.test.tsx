@@ -6,6 +6,7 @@ import { SiteFooterFrieze } from "./SiteFooterFrieze";
 import { SiteFooterSaleTypes } from "./SiteFooterSaleTypes";
 import { SALE_LANDING_KEYS, SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
 import { CONTENT_PAGES } from "@/lib/page-content";
+import { PREPARATION_PATH } from "@/lib/auction-preparation";
 
 const pathname = vi.hoisted(() => ({ current: "/sales" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
@@ -111,6 +112,14 @@ it("renvoie vers l'index des ventes par département, et non vers chaque départ
   );
   expect(main.getAllByRole("link").map((link) => link.getAttribute("href"))).not.toContain(
     "/ventes-encheres-immobilieres/gironde",
+  );
+});
+
+it("renvoie vers la page « Préparer une enchère », à son adresse", () => {
+  renderFooter();
+  const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
+  expect(main.getByRole("link", { name: "Préparer une enchère" }).getAttribute("href")).toBe(
+    PREPARATION_PATH,
   );
 });
 

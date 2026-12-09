@@ -14,6 +14,9 @@ const MAIN_LINKS = [
   { href: "/ventes-encheres-immobilieres", label: "Par département" },
   { href: "/avocats", label: "Avocats" },
   { href: "/ressources", label: "Ressources" },
+  // En clair : `PREPARATION_PATH` (`auction-preparation.ts`) chargerait les articles dans le
+  // JavaScript client de chaque page. `SiteFooter.test.tsx` vérifie que les deux sont égaux.
+  { href: "/preparer-une-enchere", label: "Préparer une enchère" },
   { href: "/comment-ca-marche", label: "Comment ça marche" },
   { href: "/offres", label: "Offres" },
   { href: "/contact", label: "Contact" },

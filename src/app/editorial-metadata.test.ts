@@ -40,6 +40,7 @@ describe("titles with the site suffix fit in 60 characters", () => {
     ],
     ["/comment-ca-marche", () => import("./comment-ca-marche/page")],
     ["/annonce-exemple", () => import("./annonce-exemple/page")],
+    ["/preparer-une-enchere", () => import("./preparer-une-enchere/page")],
   ])(
     "%s",
     async (_path, importPage) => {
@@ -119,6 +120,7 @@ describe("legal and institutional pages", () => {
     ["methode-pepites", () => import("./methode-pepites/page")],
     ["couverture", () => import("./couverture/page")],
     ["nouveautes", () => import("./nouveautes/page")],
+    ["preparer-une-enchere", () => import("./preparer-une-enchere/page")],
   ])("%s has a descriptive, sober description", async (_name, importPage) => {
     const { metadata } = await importPage();
     const description = String(metadata.description);
