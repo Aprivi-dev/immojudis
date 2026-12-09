@@ -7,9 +7,10 @@ import {
   OBSERVATORY_EDITION,
   OBSERVATORY_PATH,
   OBSERVATORY_PDF_PATH,
+  OBSERVATORY_PRICE_GAP,
   OBSERVATORY_TITLE,
 } from "@/lib/observatory";
-import { HOME_PRICE_SPREAD, HomeObservatory, HomeProfiles } from "./HomeSections";
+import { HomeObservatory, HomeProfiles } from "./HomeSections";
 
 afterEach(cleanup);
 
@@ -17,26 +18,42 @@ const cells = (row: HTMLElement) =>
   [...row.querySelectorAll("th, td")].map((cell) => cell.textContent?.replace(/\s/g, " "));
 
 describe("accueil : l'observatoire comme preuve du besoin", () => {
-  it("ne publie que les quartiles de la page de l'observatoire, année par année", () => {
+  it("lit les quartiles de l'observatoire dans la même source que sa page, année par année", () => {
+    // Une seule source (`OBSERVATORY_PRICE_GAP`) : la page de l'observatoire la met en forme...
     render(<ObservatoryPage />);
-    const table = screen.getByRole("table", {
-      name: "Prix au mètre carré adjugé rapporté au prix médian de la commune, par année",
-    });
-    const published = within(table)
+    const published = within(
+      screen.getByRole("table", {
+        name: "Prix au mètre carré adjugé rapporté au prix médian de la commune, par année",
+      }),
+    )
       .getAllByRole("row")
       .slice(1)
       .map((row) => {
         const [year, , q1, median, q3] = cells(row);
         return [year, q1, median, q3];
       });
-    expect(published).toEqual(
-      HOME_PRICE_SPREAD.map(([year, q1, median, q3]) => [
-        year,
-        `${q1} %`,
-        `${median} %`,
-        `${q3} %`,
-      ]),
+    const expected = OBSERVATORY_PRICE_GAP.map(({ year, q1, median, q3 }) => [
+      String(year),
+      `${q1} %`,
+      `${median} %`,
+      `${q3} %`,
+    ]);
+    expect(published).toEqual(expected);
+    cleanup();
+    // ... et l'accueil la lit telle quelle, une ligne par année.
+    render(<HomeObservatory />);
+    const home = within(screen.getByRole("table")).getAllByRole("row").slice(1).map(cells);
+    expect(home).toEqual(
+      expected.map(([year, q1, median, q3]) => [year, `${q1!.replace(" %", "")} à ${q3}`, median]),
     );
+    // Des quartiles dans l'ordre, sur onze années consécutives.
+    expect(OBSERVATORY_PRICE_GAP.map(({ year }) => year)).toEqual(
+      Array.from({ length: 11 }, (_, index) => 2014 + index),
+    );
+    for (const { q1, median, q3 } of OBSERVATORY_PRICE_GAP) {
+      expect(q1).toBeLessThanOrEqual(median);
+      expect(median).toBeLessThanOrEqual(q3);
+    }
   });
 
   it("cite la source et renvoie vers l'observatoire et les ventes", () => {
@@ -52,11 +69,16 @@ describe("accueil : l'observatoire comme preuve du besoin", () => {
     expect(text).toContain(`Source : Immojudis, ${OBSERVATORY_TITLE}, ${OBSERVATORY_EDITION}`);
     expect(text).toContain("En 2024, un quart est parti sous 45 % du prix médian");
     expect(text).toContain("un quart au-dessus de 78 %, hors frais");
+    // La limite de l'étude, avec les mots de la page de l'observatoire.
+    expect(text).toContain("judiciaires et notariales confondues");
+    expect(text).toContain(
+      "les fichiers fonciers ne distinguent pas les adjudications judiciaires des adjudications volontaires devant notaire",
+    );
     // L'écart n'est ni une promesse ni un gain : il est dit en clair, pas en petit.
     expect(text).toContain("Il ne dit pas ce que vous paierez.");
     expect(text).not.toMatch(/économie|décote|garanti|bonne affaire/i);
     // Un tableau lisible sans le dessin : une ligne par année.
-    expect(within(section).getAllByRole("rowheader")).toHaveLength(HOME_PRICE_SPREAD.length);
+    expect(within(section).getAllByRole("rowheader")).toHaveLength(OBSERVATORY_PRICE_GAP.length);
   });
 });
 
@@ -79,5 +101,7 @@ describe("accueil : trois entrées par profil", () => {
       ["/sales", "/offres"],
       ["/publish", "/avocats"],
     ]);
+    // `/avocats` est l'annuaire des avocats : le lien le dit.
+    expect(within(items[2]!).getByRole("link", { name: "L’annuaire des avocats" })).toBeTruthy();
   });
 });

@@ -10,6 +10,7 @@ import {
   OBSERVATORY_EDITION,
   OBSERVATORY_PATH,
   OBSERVATORY_PDF_PATH,
+  OBSERVATORY_PRICE_GAP,
   OBSERVATORY_TITLE,
 } from "@/lib/observatory";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
@@ -100,28 +101,6 @@ export function HomeStats({
   );
 }
 
-/**
- * Prix au m² d'un logement adjugé rapporté au prix médian au m² des ventes de logements de la
- * commune, par année : 1er quartile, médiane, 3e quartile, en %. Recopiés du tableau « écart de
- * prix » de l'observatoire (étude, section 9.4) ; `HomeSections.test.tsx` vérifie qu'ils restent ceux
- * que la page de l'observatoire publie. Aucun chiffre ici n'est calculé pour l'accueil.
- */
-export const HOME_PRICE_SPREAD: ReadonlyArray<
-  readonly [year: string, q1: number, median: number, q3: number]
-> = [
-  ["2014", 44, 60, 79],
-  ["2015", 44, 60, 77],
-  ["2016", 43, 60, 77],
-  ["2017", 42, 59, 77],
-  ["2018", 44, 61, 79],
-  ["2019", 45, 62, 80],
-  ["2020", 44, 62, 81],
-  ["2021", 47, 64, 83],
-  ["2022", 44, 62, 81],
-  ["2023", 44, 60, 78],
-  ["2024", 45, 62, 78],
-];
-
 const pct = (value: number) => `${formatNumber(value)}\u00a0%`;
 
 /**
@@ -130,7 +109,9 @@ const pct = (value: number) => `${formatNumber(value)}\u00a0%`;
  * la médiane), lisible en tableau ; la source et les limites sont dites en clair.
  */
 export function HomeObservatory() {
-  const [latestYear, latestQ1, , latestQ3] = HOME_PRICE_SPREAD[HOME_PRICE_SPREAD.length - 1]!;
+  const latest = OBSERVATORY_PRICE_GAP.at(-1);
+  const first = OBSERVATORY_PRICE_GAP[0];
+  if (!latest || !first) throw new Error("Accueil : écart de prix de l’observatoire manquant.");
   return (
     <section id="observatoire" className={styles.section} aria-labelledby="observatory-title">
       <div className={`${styles.container} ${styles.spreadGrid}`}>
@@ -140,10 +121,11 @@ export function HomeObservatory() {
             Une médiane ne dit pas le prix de votre vente.
           </h2>
           <p className={styles.lead}>
-            Chaque année depuis 2014, le prix au m² des logements adjugés s’étale largement autour
-            de la médiane. En {latestYear}, un quart est parti sous {pct(latestQ1)} du prix médian
-            au m² de sa commune, un quart au-dessus de {pct(latestQ3)}, hors frais. C’est pourquoi
-            la limite se calcule pour chaque vente, avec ses pièces, ses frais et vos travaux.
+            Chaque année depuis {first.year}, le prix au m² des logements adjugés s’étale largement
+            autour de la médiane. En {latest.year}, un quart est parti sous {pct(latest.q1)} du prix
+            médian au m² de sa commune, un quart au-dessus de {pct(latest.q3)}, hors frais. C’est
+            pourquoi la limite se calcule pour chaque vente, avec ses pièces, ses frais et vos
+            travaux.
           </p>
           <p className={styles.spreadCaveat}>
             Cet écart compare des biens différents : un logement adjugé est souvent occupé, parfois
@@ -161,7 +143,8 @@ export function HomeObservatory() {
         <figure className={styles.spread} data-reveal="">
           <table>
             <caption>
-              Prix au m² adjugé, en % du prix médian au m² de la commune, de 2014 à 2024
+              Prix au m² adjugé, en % du prix médian au m² de la commune, de {first.year} à{" "}
+              {latest.year}
             </caption>
             <thead>
               <tr>
@@ -171,7 +154,7 @@ export function HomeObservatory() {
               </tr>
             </thead>
             <tbody>
-              {HOME_PRICE_SPREAD.map(([year, q1, median, q3]) => (
+              {OBSERVATORY_PRICE_GAP.map(({ year, q1, median, q3 }) => (
                 <tr key={year}>
                   <th scope="row">{year}</th>
                   <td>
@@ -197,8 +180,10 @@ export function HomeObservatory() {
           </table>
           <figcaption>
             Source : Immojudis, {OBSERVATORY_TITLE}, {OBSERVATORY_EDITION}, calcul d’après DVF+ open
-            data (Cerema). Adjudications d’un seul logement ; au moins dix ventes de référence par
-            commune, type de bien et année ; prix hors frais ; {latestYear} provisoire.{" "}
+            data (Cerema). Adjudications d’un seul logement, judiciaires et notariales confondues :
+            les fichiers fonciers ne distinguent pas les adjudications judiciaires des adjudications
+            volontaires devant notaire. Au moins dix ventes de référence par commune, type de bien
+            et année ; prix hors frais ; {latest.year} provisoire.{" "}
             <a href={OBSERVATORY_PDF_PATH} className={styles.noteLink}>
               L’étude (PDF)
             </a>
@@ -244,7 +229,7 @@ const PROFILES: ReadonlyArray<{
     text: "Déposez une vente à publier, vérifiée par l’équipe Immojudis avant sa mise en ligne, ou signalez une erreur sur la fiche d’une vente que vous poursuivez.",
     links: [
       { href: "/publish", label: "Publier une vente" },
-      { href: "/avocats", label: "L’espace avocats" },
+      { href: "/avocats", label: "L’annuaire des avocats" },
     ],
   },
 ];

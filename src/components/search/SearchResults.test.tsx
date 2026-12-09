@@ -307,7 +307,11 @@ describe("useful public discovery", () => {
       expect(container.textContent).not.toContain(text);
     }
     expect(container.querySelector('[class*="blur-"]')).toBeNull();
-    expect(screen.getByText("Gratuit, sans carte bancaire · une vente à débloquer")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez",
+      ),
+    ).toBeTruthy();
   });
 
   it("titles the card with the sale page's short heading, with a clean fallback", () => {
@@ -380,7 +384,7 @@ describe("useful public discovery", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Fiche complète avec un compte gratuit")).toBeTruthy();
-    expect(screen.queryByText(/une vente à débloquer/)).toBeNull();
+    expect(screen.queryByText(/première fiche que vous ouvrez|une vente à débloquer/)).toBeNull();
   });
 
   it("montre « Annonce bien renseignée » sur la carte, liste publique comprise", async () => {

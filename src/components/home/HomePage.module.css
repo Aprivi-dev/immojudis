@@ -646,6 +646,13 @@
   font-weight: 600;
 }
 
+.demoNoScript {
+  margin: 0;
+  color: var(--home-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .demoControl {
   display: grid;
   gap: 4px;

@@ -33,7 +33,8 @@ afterEach(() => {
   testState.user = null;
 });
 
-const FREE_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
+const FREE_LINE =
+  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez";
 
 function sale(id: string, extra: Record<string, unknown> = {}): AuctionSale {
   return {
@@ -87,6 +88,7 @@ describe("compte en cours de vérification", () => {
     expect(cards).toHaveLength(2);
     for (const card of cards) {
       expect(card.textContent).not.toContain(FREE_LINE);
+      expect(card.textContent).not.toContain("Gratuit, sans carte bancaire");
       expect(card.textContent).not.toContain("Fiche complète avec un compte gratuit");
       // Ligne neutre : rien n'est écrit en bas de carte (la carte entière mène à la fiche).
       expect(card.textContent).not.toContain("Voir le détail");

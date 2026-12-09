@@ -24,9 +24,12 @@ export function HomeDemoControls({ data }: { data: HomeDemoData }) {
   const id = useId();
   useEffect(() => setReady(true), []);
 
-  const current = scenarios[homeDemoScenarioIndex(settings, positions)] ?? scenarios[0];
-  const result = current?.lines.find(([kind]) => kind === "result");
-  const steps = current?.lines.filter(([kind]) => kind !== "result") ?? [];
+  const current = scenarios[homeDemoScenarioIndex(settings, positions)];
+  // Les calculs viennent du serveur avec les curseurs : un rang sans calcul est une erreur, pas un
+  // autre réglage affiché à la place.
+  if (!current) throw new Error("Démonstration de l'accueil : réglage sans calcul.");
+  const result = current.lines.find(([kind]) => kind === "result");
+  const steps = current.lines.filter(([kind]) => kind !== "result");
 
   const move = (rank: number, value: number) => {
     if (!used.current) {
@@ -43,6 +46,12 @@ export function HomeDemoControls({ data }: { data: HomeDemoData }) {
       <div className={styles.demoAside}>
         <fieldset className={styles.demoControls} disabled={!ready}>
           <legend className={styles.demoLegend}>Vos hypothèses sur l’exemple</legend>
+          <noscript>
+            <p className={styles.demoNoScript}>
+              Les curseurs demandent JavaScript : sans lui, la page montre le calcul de départ de
+              l’exemple.
+            </p>
+          </noscript>
           {settings.map((setting, rank) => {
             const inputId = `${id}-${setting.id}`;
             const position = positions[rank] ?? setting.initial;
@@ -74,7 +83,7 @@ export function HomeDemoControls({ data }: { data: HomeDemoData }) {
           })}
         </fieldset>
         {/* Écran étroit : le plafond reste en vue sous les curseurs ; la carte, plus bas, l'annonce. */}
-        {result && current ? (
+        {result ? (
           <p className={styles.demoPeek} aria-hidden>
             {texts[result[1]]} de l’exemple <strong>{texts[current.limit]}</strong>
           </p>
@@ -87,16 +96,14 @@ export function HomeDemoControls({ data }: { data: HomeDemoData }) {
           <div className={styles.demoLimit}>
             <h3 id={`${id}-limit`}>
               {texts[result[1]]} de l’exemple{" "}
-              <strong className={styles.demoLimitValue}>{texts[current?.limit ?? 0]}</strong>
+              <strong className={styles.demoLimitValue}>{texts[current.limit]}</strong>
             </h3>
             <p className={styles.demoDetail}>{texts[result[3]]}</p>
           </div>
         ) : null}
-        {current ? (
-          <p role="status" className={styles.demoSummary}>
-            {texts[current.summary]}
-          </p>
-        ) : null}
+        <p role="status" className={styles.demoSummary}>
+          {texts[current.summary]}
+        </p>
         <ol className={styles.demoLines} aria-label="Le calcul, ligne par ligne">
           {steps.map(([kind, label, amount, detail]) => (
             <li key={label} data-kind={kind}>

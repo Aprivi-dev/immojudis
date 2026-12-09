@@ -3,11 +3,13 @@ import Link from "next/link";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { MethodSection as Section } from "@/components/MethodSection";
 import { Card, PageShell } from "@/components/ui/primitives";
+import { formatNumber, formatPercent } from "@/lib/format";
 import {
   OBSERVATORY_DATA_PATH,
   OBSERVATORY_EDITION,
   OBSERVATORY_PATH,
   OBSERVATORY_PDF_PATH,
+  OBSERVATORY_PRICE_GAP,
   OBSERVATORY_TITLE,
 } from "@/lib/observatory";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -20,9 +22,9 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /**
- * Les chiffres ci-dessous sont recopiés de l'étude (`OBSERVATORY_PDF_PATH`) : sections 5.3 (volumes)
- * et 9.4 (écart de prix). Ils ne se recalculent pas dans le site ; une nouvelle édition les remplace
- * avec le PDF (voir `src/lib/observatory.ts`).
+ * Les chiffres ci-dessous sont recopiés de l'étude (`OBSERVATORY_PDF_PATH`) : section 5.3 (volumes) ;
+ * l'écart de prix (section 9.4) est dans `src/lib/observatory.ts`, que l'accueil lit aussi. Ils ne se
+ * recalculent pas dans le site ; une nouvelle édition les remplace avec le PDF.
  */
 const KEY_FIGURES = [
   {
@@ -61,20 +63,14 @@ const VOLUMES = [
   ["2024", "3 039", "0,25 %", "92 000 €"],
 ] as const;
 
-/** Année, adjudications comparées, 1er quartile, médiane, 3e quartile du rapport au prix communal (section 9.4). */
-const PRICE_GAP = [
-  ["2014", "2 781", "44 %", "60 %", "79 %"],
-  ["2015", "2 949", "44 %", "60 %", "77 %"],
-  ["2016", "3 300", "43 %", "60 %", "77 %"],
-  ["2017", "3 313", "42 %", "59 %", "77 %"],
-  ["2018", "3 171", "44 %", "61 %", "79 %"],
-  ["2019", "3 130", "45 %", "62 %", "80 %"],
-  ["2020", "2 080", "44 %", "62 %", "81 %"],
-  ["2021", "2 725", "47 %", "64 %", "83 %"],
-  ["2022", "2 346", "44 %", "62 %", "81 %"],
-  ["2023", "2 082", "44 %", "60 %", "78 %"],
-  ["2024", "1 817", "45 %", "62 %", "78 %"],
-] as const;
+/** Le tableau de l'écart de prix, mis en forme depuis `OBSERVATORY_PRICE_GAP` (section 9.4). */
+const PRICE_GAP = OBSERVATORY_PRICE_GAP.map((row) => [
+  String(row.year),
+  formatNumber(row.compared),
+  formatPercent(row.q1),
+  formatPercent(row.median),
+  formatPercent(row.q3),
+]);
 
 const LIMITS = [
   "Les fichiers fonciers ne distinguent pas les adjudications judiciaires des adjudications volontaires devant notaire : les nombres donnés ici sont un maximum pour les ventes judiciaires.",

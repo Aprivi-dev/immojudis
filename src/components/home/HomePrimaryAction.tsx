@@ -93,14 +93,6 @@ export function HomePrimaryAction() {
 }
 
 /**
- * Ce que le compte gratuit donne, dit sous la démonstration : le déblocage s'applique de lui-même à
- * la première fiche ouverte (décision du propriétaire du 04/12/2026, article 2 des conditions
- * générales), pas à une vente choisie.
- */
-const HOME_DEMO_FREE_ACCOUNT_LINE =
-  "Compte gratuit, sans carte bancaire : l’analyse complète de la première fiche que vous ouvrez, plafond compris quand la vente en a un.";
-
-/**
  * Sous la démonstration : le même calcul sur une vraie vente (le catalogue, clic mesuré comme
  * `example`), l'analyse complète de l'exemple, et pour un visiteur ce que donne le compte gratuit
  * (ou l'essai, quand il est ouvert). Le rendu serveur est celui du visiteur.
@@ -126,7 +118,7 @@ export function HomeDemoActions() {
       {user ? null : (
         <p className={styles.ctaNote}>
           <ShieldCheck aria-hidden size={16} />
-          <span>{trialOpen ? HOME_TRIAL_NOTE : HOME_DEMO_FREE_ACCOUNT_LINE}</span>
+          <span>{trialOpen ? HOME_TRIAL_NOTE : FREE_ACCESS_LINE}</span>
         </p>
       )}
     </div>

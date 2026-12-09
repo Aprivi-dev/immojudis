@@ -3,10 +3,14 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildCeilingHypotheses } from "@/lib/bid-ceiling-defaults";
-import { computeCeilingPlan } from "@/lib/bid-ceiling-engine";
-import { EXAMPLE_SALE_RECORDS, exampleHeadlineFigures } from "@/lib/example-sale";
+import { CEILING_PROFILES, computeCeilingPlan, marginPctFor } from "@/lib/bid-ceiling-engine";
+import {
+  EXAMPLE_SALE_RECORDS,
+  exampleCeilingChoices,
+  exampleHeadlineFigures,
+} from "@/lib/example-sale";
 import { formatPrice } from "@/lib/format";
-import { estimateWorksBudget } from "@/lib/profitability";
+import { WORKS_SCENARIOS } from "@/lib/profitability";
 
 const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
@@ -16,73 +20,110 @@ vi.mock("@/hooks/use-launch-offer", () => ({
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
 import { HOME_DEMO_DISCLAIMER, homeDemoScenarioIndex } from "./home-demo";
-import { HomeDemo, homeDemoData } from "./HomeDemo";
+import { HomeDemo, homeDemoCalculations, homeDemoSummary } from "./HomeDemo";
 import { HomeDemoControls } from "./HomeDemoControls";
 
 beforeEach(() => mocks.track.mockClear());
 afterEach(cleanup);
 
-const data = homeDemoData();
+const { data, choices } = homeDemoCalculations();
 const text = (rank: number) => data.texts[rank];
 const initial = data.settings.map((setting) => setting.initial);
 const scenarioAt = (positions: number[]) =>
   data.scenarios[homeDemoScenarioIndex(data.settings, positions)]!;
+const { sale, marketEstimate } = EXAMPLE_SALE_RECORDS.bordeaux;
+/** Le plan du moteur pour un réglage, posé sur les choix de départ de l'exemple. */
+const engine = (setting: object = {}) =>
+  computeCeilingPlan(
+    buildCeilingHypotheses(sale, marketEstimate, {
+      ...exampleCeilingChoices("bordeaux"),
+      ...setting,
+    }),
+  );
+
+/** Signe écrit devant le montant d'une ligne, suivi d'une espace insécable. */
+const SIGN = { minus: "−\u00a0", add: "+\u00a0", start: "", subtotal: "", result: "" } as const;
+
+/** Mots de promesse ou de conseil (avis juridique du 09/12/2026). */
+const FORBIDDEN =
+  /vous dit jusqu|bonne limite|juste prix|n’enchérissez pas|nous vous conseillons|recommand|sans risque|assurance(?!\s\d)|économie|décote|garanti|conseil|vous pouvez enchérir/i;
 
 describe("démonstration de l'accueil : les calculs", () => {
   it("part du plafond de /annonce-exemple, calculé par le moteur", () => {
+    expect(text(scenarioAt(initial).limit)).toBe(formatPrice(engine().maxBid));
     expect(text(scenarioAt(initial).limit)).toBe(formatPrice(exampleHeadlineFigures().ceiling));
   });
 
-  it("donne pour chaque réglage le plafond du moteur, sans autre formule", () => {
-    const { sale, marketEstimate } = EXAMPLE_SALE_RECORDS.bordeaux;
-    const works = ["aucun", "rafraichissement", "confort", "premium"] as const;
-    const margins = [5, 10, 15];
-    const occupations = [
-      { occupation: "libre" as const, releaseMonths: null },
-      { occupation: "occupe" as const, releaseMonths: 6 },
-      { occupation: "occupe" as const, releaseMonths: 12 },
-      { occupation: "occupe" as const, releaseMonths: 18 },
-    ];
-    expect(data.scenarios).toHaveLength(works.length * margins.length * occupations.length);
-    works.forEach((key, w) =>
-      margins.forEach((margin, m) =>
-        occupations.forEach((level, o) => {
-          const plan = computeCeilingPlan(
-            buildCeilingHypotheses(sale, marketEstimate, {
-              works: {
-                key,
-                amount: key === "aucun" ? 0 : estimateWorksBudget(sale.app_surface_m2, key),
-              },
-              customMarginPct: margin,
-              ...level,
-            }),
-          );
-          const scenario = scenarioAt([w, m, o]);
-          expect(text(scenario.limit)).toBe(
-            plan.reachable ? formatPrice(plan.maxBid) : "Aucune enchère",
-          );
-          expect(scenario.lines.map(([, label]) => text(label))).toEqual(
-            plan.steps.map((step) => step.label),
-          );
-        }),
-      ),
+  it("propose les niveaux de travaux et les profils du moteur", () => {
+    const [works, margin, occupation] = data.settings;
+    expect(works!.options).toHaveLength(1 + WORKS_SCENARIOS.length);
+    expect(margin!.options.map(text)).toEqual(
+      CEILING_PROFILES.map((profile) => {
+        const pct = marginPctFor(
+          buildCeilingHypotheses(sale, marketEstimate, { profile: profile.key }),
+        );
+        return `${profile.label} · ${pct}\u00a0% sous la valeur`;
+      }),
     );
+    // Libre, puis trois délais de libération autour de celui que le moteur retient par défaut.
+    const release = buildCeilingHypotheses(sale, marketEstimate).occupation.releaseMonths;
+    expect(occupation!.options.map(text)).toContain(`Occupé, libéré en ${release} mois`);
+    expect(choices).toHaveLength(data.scenarios.length);
+    expect(data.scenarios).toHaveLength(
+      data.settings.reduce((count, setting) => count * setting.options.length, 1),
+    );
+  });
+
+  it("donne pour chaque réglage le plan du moteur, ligne par ligne, sans autre formule", () => {
+    choices.forEach((setting, index) => {
+      const plan = engine(setting);
+      const scenario = data.scenarios[index]!;
+      expect(text(scenario.limit)).toBe(
+        plan.reachable ? formatPrice(plan.maxBid) : "Aucune enchère",
+      );
+      expect(text(scenario.summary)).toBe(homeDemoSummary(plan));
+      expect(
+        scenario.lines.map(([kind, label, amount, detail]) => [
+          kind,
+          text(label),
+          text(amount),
+          text(detail),
+        ]),
+      ).toEqual(
+        plan.steps.map((step) => [
+          step.kind,
+          step.label,
+          `${SIGN[step.kind]}${formatPrice(Math.abs(step.amount))}`,
+          step.detail,
+        ]),
+      );
+    });
   });
 
   it("fait bouger le plafond avec chaque curseur", () => {
     const limitAt = (positions: number[]) => text(scenarioAt(positions).limit);
     const base = limitAt(initial);
-    expect(limitAt([3, initial[1]!, initial[2]!])).not.toBe(base);
-    expect(limitAt([initial[0]!, 2, initial[2]!])).not.toBe(base);
-    expect(limitAt([initial[0]!, initial[1]!, 0])).not.toBe(base);
+    data.settings.forEach((setting, rank) => {
+      const moved = initial.map((position, index) =>
+        index === rank ? (position === 0 ? setting.options.length - 1 : 0) : position,
+      );
+      expect(limitAt(moved), setting.id).not.toBe(base);
+    });
+  });
+
+  it("dit le plafond calculé, jamais ce que le visiteur peut enchérir", () => {
+    const plan = engine();
+    expect(homeDemoSummary(plan)).toBe(
+      `Avec ces hypothèses, le plafond calculé est de ${formatPrice(plan.maxBid)}. C’est ${formatPrice(plan.startingPriceGap!)} au-dessus de la mise à prix.`,
+    );
+    expect(homeDemoSummary({ reachable: true, maxBid: 90_000, startingPriceGap: -5_000 })).toBe(
+      `Avec ces hypothèses, le plafond calculé est de ${formatPrice(90_000)}. C’est ${formatPrice(5_000)} sous la mise à prix.`,
+    );
   });
 
   // « assurance 15 €/mois » est un poste du portage (l'assurance du logement), pas une promesse.
-  it("n'emploie aucun mot de promesse ou de conseil", () => {
-    const all = data.texts.join(" ");
-    expect(all).not.toMatch(
-      /vous dit jusqu|bonne limite|juste prix|nous vous conseillons|recommandé|sans risque|assurance(?!\s\d)|économie|décote|garanti/i,
-    );
+  it("n'emploie aucun mot de promesse ou de conseil dans les calculs", () => {
+    expect(data.texts.join(" ")).not.toMatch(FORBIDDEN);
   });
 });
 
@@ -93,13 +134,26 @@ describe("démonstration de l'accueil : la page", () => {
     expect(markup).toContain("Exemple fictif : un appartement de 68");
     expect(markup).toContain(formatPrice(exampleHeadlineFigures().ceiling));
     expect(markup).toContain(HOME_DEMO_DISCLAIMER);
-    // Sans script, les curseurs ne changeraient rien : ils sont inactifs au rendu serveur.
+    // Sans script, les curseurs ne changeraient rien : ils sont inactifs au rendu serveur, et une
+    // phrase le dit.
     expect(markup).toMatch(/<fieldset[^>]*disabled/);
+    expect(markup).toMatch(/<noscript>[^]*Les curseurs demandent JavaScript/);
     expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Faire ce calcul sur une vraie vente/);
     expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Voir l’analyse complète/);
     // Le compte gratuit débloque de lui-même la première fiche ouverte.
     expect(markup).toContain("la première fiche que vous ouvrez");
-    expect(markup).not.toMatch(/que vous choisissez|de votre choix/);
+    expect(markup).not.toMatch(/que vous choisissez|de votre choix|que vous débloquez/);
+  });
+
+  it("n'emploie aucun mot de promesse ou de conseil, hors l'avertissement admis tel quel", () => {
+    const markup = renderToStaticMarkup(<HomeDemo />);
+    // L'avertissement nie justement le conseil, la recommandation et la garantie : seul admis.
+    expect(markup.split(HOME_DEMO_DISCLAIMER)).toHaveLength(2);
+    const visible = markup
+      .replace(HOME_DEMO_DISCLAIMER, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&#x27;|&#39;/g, "'");
+    expect(visible).not.toMatch(FORBIDDEN);
   });
 
   it("porte la mention « Exemple fictif » sur la carte du calcul elle-même", () => {
@@ -107,6 +161,13 @@ describe("démonstration de l'accueil : la page", () => {
     const card = screen.getByRole("article");
     expect(within(card).getByText("Exemple fictif")).toBeTruthy();
     expect(within(card).getByText(HOME_DEMO_DISCLAIMER)).toBeTruthy();
+  });
+
+  it("refuse un réglage sans calcul au lieu d'en afficher un autre", () => {
+    const broken = { ...data, scenarios: data.scenarios.slice(0, 1) };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => render(<HomeDemoControls data={broken} />)).toThrow(/réglage sans calcul/);
+    vi.mocked(console.error).mockRestore();
   });
 });
 
@@ -122,7 +183,7 @@ describe("démonstration de l'accueil : les curseurs", () => {
     expect(screen.getByRole("slider", { name: "Occupation" })).toBeTruthy();
 
     fireEvent.change(works, { target: { value: "0" } });
-    expect(works.getAttribute("aria-valuetext")).toBe("Aucuns travaux");
+    expect(works.getAttribute("aria-valuetext")).toBe("Sans travaux");
     const expected = scenarioAt([0, initial[1]!, initial[2]!]);
     expect(screen.getByRole("status").textContent).toBe(text(expected.summary));
     expect(screen.getByRole("heading", { level: 3 }).textContent).toContain(text(expected.limit));

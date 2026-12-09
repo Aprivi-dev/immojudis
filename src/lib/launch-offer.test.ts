@@ -107,7 +107,9 @@ describe("ligne d'accès commune (FREE_ACCESS_LINE)", () => {
   it("bascule sur les textes de l'offre quand elle est active", () => {
     expect(freeAccessLine({ launchOffer: true })).toBe(LAUNCH_OFFER_VISITOR_TEXT);
     expect(freeAccessLine({ launchOffer: true, signedIn: true })).toBe(LAUNCH_OFFER_ACCOUNT_TEXT);
-    expect(freeAccessLine({ launchOffer: true })).not.toContain("une vente à débloquer");
+    expect(freeAccessLine({ launchOffer: true })).not.toContain(
+      "la première fiche que vous ouvrez",
+    );
   });
 });
 

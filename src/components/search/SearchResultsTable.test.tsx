@@ -5,6 +5,7 @@ import { FeeRegimesProvider } from "@/components/FeeRegimesProvider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { formatStartingPrice } from "@/lib/format";
+import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCard, SearchResultsList } from "./SearchResults";
@@ -409,8 +410,12 @@ describe("vue « tableau » des résultats", () => {
     const notarial = makeSale("sale-b", { sale_venue_type: "notary" });
     const open = { locked: false, analysisLocked: false, unlocked: false };
     expect(listingAccessLine(tribunal, open)).toBe("Voir le détail");
-    expect(listingAccessLine(notarial, { ...open, analysisLocked: true })).toBe(FREE_ACCESS_LINE);
-    expect(listingAccessLine(tribunal, { ...open, analysisLocked: true })).toBe(FREE_ACCESS_LINE);
+    expect(listingAccessLine(notarial, { ...open, analysisLocked: true })).toBe(
+      ACCOUNT_ACCESS_LINE,
+    );
+    expect(listingAccessLine(tribunal, { ...open, analysisLocked: true })).toBe(
+      ACCOUNT_ACCESS_LINE,
+    );
     expect(listingAccessLine(tribunal, { ...open, analysisLocked: true, unlocked: true })).toBe(
       "Voir le détail",
     );
@@ -451,8 +456,8 @@ describe("vue « tableau » des résultats", () => {
     expect(await screen.findAllByText("Débloquée")).toHaveLength(1);
     const [rowA, rowB] = screen.getAllByRole("row").slice(1);
     expect(rowB.textContent).toContain("Débloquée");
-    expect(rowB.textContent).not.toContain(FREE_ACCESS_LINE);
-    expect(rowA.textContent).toContain(FREE_ACCESS_LINE);
+    expect(rowB.textContent).not.toContain(ACCOUNT_ACCESS_LINE);
+    expect(rowA.textContent).toContain(ACCOUNT_ACCESS_LINE);
   });
 
   it("garde les favoris des cartes : une seule lecture, état par ligne, bascule", async () => {
