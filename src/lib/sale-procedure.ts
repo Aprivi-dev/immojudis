@@ -150,8 +150,7 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
     procedure?.verification.status ??
     parseVerificationStatus(sale.sale_verification_status) ??
     "pending";
-  const venueIsConfirmed =
-    verificationStatus === "verified" || verificationStatus === "cross_checked";
+  const venueIsConfirmed = saleProcedureIsConfirmed({ verificationStatus });
   const rules = procedure?.rules;
   const organizerName =
     cleanOrganizerName(procedure?.organizer_name) ?? cleanOrganizerName(sale.lawyer_name);
@@ -218,6 +217,28 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
       : [],
     issues: procedure?.verification.issues ?? ["Qualification détaillée en cours de vérification."],
   };
+}
+
+/**
+ * Ce que la fiche publique lit de la procédure : seuls ces champs sont envoyés au navigateur avec
+ * l'aperçu (`SalePublicPreview`, `SalePublicChecks`, `SaleProcedureBadge`, `SalePublicSaleSteps`).
+ */
+export type SalePublicProcedure = Pick<
+  SaleProcedurePresentation,
+  "venueType" | "verificationStatus" | "legalFramework" | "lawyerRequired"
+>;
+
+/** Aperçu public d'une vente avec sa procédure déjà lue et validée. */
+export type SalePublicPreviewData = { sale: AuctionSale; procedure: SalePublicProcedure };
+
+/**
+ * L'aperçu public, construit une seule fois là où la vente arrive : par le serveur pour la page qu'il
+ * rend (`src/app/sales/[id]/page.tsx`), par le navigateur, chargé à la demande, quand il lit lui-même
+ * l'aperçu. La fiche publique reçoit le résultat : son JavaScript ne charge pas ce module (zod).
+ */
+export function salePublicPreview(sale: AuctionSale): SalePublicPreviewData {
+  const { venueType, verificationStatus, legalFramework, lawyerRequired } = getSaleProcedure(sale);
+  return { sale, procedure: { venueType, verificationStatus, legalFramework, lawyerRequired } };
 }
 
 export function saleIsTribunalVenue(sale: AuctionSale): boolean {

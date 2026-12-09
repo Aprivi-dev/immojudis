@@ -6,8 +6,10 @@ import {
   CONTENT_PAGES,
   COVERAGE_PAGE,
   readPageContent,
+  SOURCES_BLOCK_ID,
   type PageContent,
 } from "./page-content";
+import { parisDateKey } from "./paris-time";
 import { RESOURCE_ARTICLES } from "./resource-articles";
 
 const PAGES_DIR = join(process.cwd(), "src/content/pages");
@@ -62,6 +64,19 @@ describe("fichiers de src/content/pages/", () => {
     },
   );
 
+  // Ici et non dans le lecteur : la page est lue au build, une date future y passerait inaperçue
+  // jusqu'au jour dit, alors que le test la refuse dès qu'elle est écrite.
+  it.each(CONTENT_PAGES.map((page) => [page.path, page] as const))(
+    "%s n'annonce ni mise à jour ni nouveauté postérieure à aujourd'hui (heure de Paris)",
+    (path, page) => {
+      const today = parisDateKey(new Date());
+      expect(page.updatedAt <= today, `${path} updatedAt ${page.updatedAt}`).toBe(true);
+      for (const entry of page.entries ?? []) {
+        expect(entry.date <= today, `${path} ${entry.date} ${entry.title}`).toBe(true);
+      }
+    },
+  );
+
   it("garde le titre de l'onglet sous 60 caractères avec le suffixe du site", () => {
     for (const page of CONTENT_PAGES) {
       expect(page.title.length + " - Immojudis".length, page.path).toBeLessThanOrEqual(60);
@@ -93,6 +108,94 @@ describe("readPageContent refuse une forme inattendue", () => {
   });
 
   it.each([
+    ["une racine qui n'est pas un objet", ["pas", "un", "objet"], "page : objet attendu"],
+    [
+      "une liste de sections vide",
+      { ...VALID, sections: [] },
+      "sections : liste non vide attendue",
+    ],
+    [
+      "un identifiant de section mal formé",
+      { ...VALID, sections: [{ ...VALID.sections![0], id: "Une Section" }] },
+      "identifiant en minuscules et tirets attendu",
+    ],
+    [
+      "un identifiant de section pris au bloc des sources",
+      { ...VALID, sections: [{ ...VALID.sections![0], id: SOURCES_BLOCK_ID }] },
+      "réservé au bloc des sources",
+    ],
+    [
+      "un paragraphe vide",
+      { ...VALID, sections: [{ ...VALID.sections![0], paragraphs: ["Un texte.", "  "] }] },
+      "paragraphs[1] : texte non vide attendu",
+    ],
+    [
+      "un paragraphe en double dans une section",
+      { ...VALID, sections: [{ ...VALID.sections![0], paragraphs: ["Un texte.", "Un texte."] }] },
+      "paragraphs[1] : « Un texte. » en double",
+    ],
+    ["un paragraphe en double dans l'introduction", { ...VALID, intro: ["A.", "A."] }, "intro[1]"],
+    [
+      "une puce en double",
+      { ...VALID, sections: [{ ...VALID.sections![0], bullets: ["Un point.", "Un point."] }] },
+      "bullets[1] : « Un point. » en double",
+    ],
+    [
+      "un lien en double dans une section",
+      {
+        ...VALID,
+        sections: [
+          {
+            ...VALID.sections![0],
+            links: [
+              { label: "Contact", href: "/contact" },
+              { label: "Nous écrire", href: "/contact" },
+            ],
+          },
+        ],
+      },
+      "links[1] : « /contact » en double",
+    ],
+    [
+      "une source en double",
+      {
+        ...VALID,
+        sources: [
+          { label: "Contact", url: "/contact" },
+          { label: "Nous écrire", url: "/contact" },
+        ],
+      },
+      "sources[1] : « /contact » en double",
+    ],
+    [
+      "un lien d'entrée qui n'est pas une page du site",
+      {
+        ...VALID,
+        entries: [{ date: "2026-12-01", title: "Ailleurs", text: "Texte.", href: "ailleurs" }],
+      },
+      "entries[0].href",
+    ],
+    [
+      "un lien vers //hôte",
+      {
+        ...VALID,
+        sections: [{ ...VALID.sections![0], links: [{ label: "Hôte", href: "//example.org" }] }],
+      },
+      "links[0].href",
+    ],
+    [
+      "un lien avec une barre oblique inverse",
+      {
+        ...VALID,
+        sections: [{ ...VALID.sections![0], links: [{ label: "Hôte", href: "/\\example.org" }] }],
+      },
+      "links[0].href",
+    ],
+    [
+      "une source javascript:",
+      { ...VALID, sources: [{ label: "Script", url: "javascript:alert(1)" }] },
+      "sources[0].url",
+    ],
     ["un champ obligatoire manquant", { ...VALID, title: undefined }, "champ « title » manquant"],
     ["un champ inconnu (faute de frappe)", { ...VALID, intros: [] }, "champ « intros » inconnu"],
     ["une date mal écrite", { ...VALID, updatedAt: "09/12/2026" }, "updatedAt"],

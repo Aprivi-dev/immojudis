@@ -15,7 +15,7 @@ import {
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
 import { rotatingResources } from "@/lib/resource-related";
-import { getSaleProcedure } from "@/lib/sale-procedure";
+import { getSaleProcedure, salePublicPreview } from "@/lib/sale-procedure";
 import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
 import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
@@ -140,7 +140,7 @@ export default async function Page({ params }: PageProps) {
   const sale = lookup.status === "found" ? lookup.sale : null;
   // La procédure de la vente est lue et validée ici, une fois : la fiche publique la reçoit toute prête et
   // son JavaScript ne charge pas le schéma (budget de JavaScript client, voir `check-build-budgets.mjs`).
-  const preview = sale ? { sale, procedure: getSaleProcedure(sale) } : null;
+  const preview = sale ? salePublicPreview(sale) : null;
   // Loyer de référence de la commune (carte ANIL), lu côté serveur : le navigateur ne lit jamais la
   // table. Le rapport enregistré lit la même référence, pour que les deux plafonds restent égaux.
   // Le zonage « zone tendue » de la commune (fait neutre du bloc « Marché locatif ») se lit au même endroit.

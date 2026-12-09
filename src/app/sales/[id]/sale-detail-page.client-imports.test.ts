@@ -5,27 +5,26 @@ import { describe, expect, it } from "vitest";
 
 /**
  * La fiche publique reçoit la procédure de la vente déjà lue et validée là où la vente arrive
- * (`SalePublicPreviewData`) : aucun code que le navigateur charge pour l'afficher n'importe le module
- * de validation (`sale-procedure.ts`, avec zod) ni un schéma zod/mini. Il pesait environ 64 000 octets
- * dans le JavaScript initial de la fiche (`check-build-budgets.mjs`).
+ * (`salePublicPreview`) : aucun code que le navigateur charge pour l'afficher n'importe zod, ni le
+ * module de validation (`sale-procedure.ts`), ni `plans.ts`. Ils pesaient dans le JavaScript initial
+ * de la fiche (`check-build-budgets.mjs`) ; zod seul, environ 64 000 octets.
  *
  * Le parcours suit, comme le bundler, les seules déclarations utilisées de chaque module (un composant
  * qui n'importe qu'un libellé d'un module n'en charge pas le reste), par les imports statiques et les
- * imports à la demande, sauf ceux qui ne servent qu'aux comptes ou à une vente lue par le navigateur
- * lui-même : ils valident la donnée qu'ils lisent, à l'endroit où elle arrive.
+ * imports à la demande, sauf ceux de deux déclarations nommées, qui ne servent qu'aux comptes ou à une
+ * vente lue par le navigateur lui-même : elles valident la donnée qu'elles lisent, là où elle arrive.
  */
 const ROOT = process.cwd();
 const ENTRY = "src/app/sales/[id]/sale-detail-page.tsx";
-const VALIDATION_MODULE = "src/lib/sale-procedure.ts";
+const FORBIDDEN_MODULES = ["src/lib/sale-procedure.ts", "src/lib/plans.ts"];
+/** `fichier#déclaration` -> imports à la demande que le parcours ne suit pas dans cette déclaration. */
 const ON_DEMAND_FOR_BROWSER_READS: Record<string, readonly string[]> = {
-  [ENTRY]: [
-    // Fiches des comptes connectés : la vente y est lue par le navigateur.
-    "@/components/SimplifiedSaleDetailView",
-    // Aperçu lu par le navigateur quand le serveur n'en a pas envoyé (`readSalePublicPreview`).
-    "@/lib/sale-procedure",
-  ],
+  // Fiches des comptes connectés : la vente y est lue par le navigateur.
+  [`${ENTRY}#loadSaleViews`]: ["@/components/SimplifiedSaleDetailView"],
+  // Aperçu lu par le navigateur quand le serveur n'en a pas envoyé.
+  [`${ENTRY}#readSalePublicPreview`]: ["@/lib/sale-procedure"],
 };
-const ZOD_MINI = /^zod\/(?:v4\/)?mini$/;
+const ZOD = /^zod(?:\/|$)/;
 
 /** Ce qu'un module importe : le nom exporté par l'autre module, `*` pour tout le module. */
 type ImportedBinding = { specifier: string; name: string };
@@ -171,17 +170,17 @@ function resolveImport(from: string, specifier: string): string | null {
 
 /**
  * Ce que le navigateur charge pour la fiche publique : chaque module atteint avec le chemin qui y mène,
- * et les modules qui y utilisent un schéma zod/mini.
+ * et les chemins qui y utilisent zod.
  */
-function publicSaleCode(): { modules: Map<string, string[]>; zodMini: Set<string> } {
+function publicSaleCode(): { modules: Map<string, string[]>; zod: Set<string> } {
   const modules = new Map<string, string[]>([[ENTRY, [ENTRY]]]);
-  const zodMini = new Set<string>();
+  const zod = new Set<string>();
   const done = new Set<string>();
   const queue: Array<{ file: string; name: string }> = [{ file: ENTRY, name: "*" }];
 
   const request = (from: string, specifier: string, name: string) => {
-    if (ZOD_MINI.test(specifier)) {
-      zodMini.add([...(modules.get(from) as string[]), specifier].join(" -> "));
+    if (ZOD.test(specifier)) {
+      zod.add([...(modules.get(from) as string[]), specifier].join(" -> "));
       return;
     }
     const target = resolveImport(from, specifier);
@@ -229,15 +228,16 @@ function publicSaleCode(): { modules: Map<string, string[]>; zodMini: Set<string
         else if (shape.declarations.has(used)) locals.push(used);
       }
       for (const specifier of onDemand) {
-        if (!ON_DEMAND_FOR_BROWSER_READS[file]?.includes(specifier)) request(file, specifier, "*");
+        const skipped = ON_DEMAND_FOR_BROWSER_READS[`${file}#${local}`] ?? [];
+        if (!skipped.includes(specifier)) request(file, specifier, "*");
       }
     }
   }
-  return { modules, zodMini };
+  return { modules, zod };
 }
 
 describe("JavaScript de la fiche publique", () => {
-  const { modules, zodMini } = publicSaleCode();
+  const { modules, zod } = publicSaleCode();
 
   it("parcourt bien les composants de la fiche publique", () => {
     expect(modules.has("src/components/SalePublicPreview.tsx")).toBe(true);
@@ -247,11 +247,11 @@ describe("JavaScript de la fiche publique", () => {
     expect(modules.has("src/lib/sale-procedure-labels.ts")).toBe(true);
   });
 
-  it("n'importe pas le module de validation de la procédure", () => {
-    expect(modules.get(VALIDATION_MODULE)?.join(" -> ")).toBeUndefined();
+  it.each(FORBIDDEN_MODULES)("n'importe pas %s", (forbidden) => {
+    expect(modules.get(forbidden)?.join(" -> ")).toBeUndefined();
   });
 
-  it("n'utilise aucun schéma zod/mini", () => {
-    expect([...zodMini]).toEqual([]);
+  it("n'utilise pas zod", () => {
+    expect([...zod]).toEqual([]);
   });
 });

@@ -43,7 +43,7 @@ import {
   listingVisits,
   positiveListingNumber,
 } from "@/lib/sale-listing";
-import { getSaleProcedure, saleIsTribunalVenue } from "@/lib/sale-procedure";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import { participationModeLabel, stateSaleMethodLabel } from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { saleKeyFacts } from "@/lib/sale-key-facts";
@@ -600,7 +600,7 @@ export function ListingPracticalDetails({
   const schedule = window ?? session;
   const timeConflict = saleTimeConflict(sale);
   const procedure = getSaleProcedure(sale);
-  const tribunal = saleIsTribunalVenue(sale);
+  const tribunal = procedure.venueType === "tribunal";
   const notary = procedure.venueType === "notary";
   const state = procedure.venueType === "state";
   // « Ajouter à mon agenda » only for a plain announced hearing: the server re-checks the date.

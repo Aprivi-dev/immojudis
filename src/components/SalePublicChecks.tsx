@@ -3,9 +3,10 @@ import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { SalePointsToVerify } from "@/components/sale-detail/SalePointsToVerify";
 import { Badge } from "@/components/ui/primitives";
-import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
+import type { SalePublicProcedure } from "@/lib/sale-procedure";
 import {
   cahierConsultationLine,
+  saleProcedureIsConfirmed,
   saleVerificationExplanation,
   saleVerificationLabel,
 } from "@/lib/sale-procedure-labels";
@@ -26,13 +27,13 @@ export function SalePublicChecks({
   unlockOffered,
 }: {
   preview: AuctionSale;
-  /** La procédure de la vente, déjà lue là où la vente est arrivée (`SalePublicPreviewData`). */
-  procedure: SaleProcedurePresentation;
+  /** La procédure de la vente, déjà lue là où la vente est arrivée (`salePublicPreview`). */
+  procedure: SalePublicProcedure;
   saleId: string;
   /** Le déblocage du compte gratuit est proposé pour cette vente (régime de frais ouvert). */
   unlockOffered: boolean;
 }) {
-  const verified = ["verified", "cross_checked"].includes(procedure.verificationStatus);
+  const verified = saleProcedureIsConfirmed(procedure);
   const points = pointsToVerify(preview, { occupancyVisible: false });
   const documentCount = Math.max(0, preview.document_count ?? 0);
   const cahier = cahierConsultationLine(procedure);

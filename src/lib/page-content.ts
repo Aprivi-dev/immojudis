@@ -52,6 +52,9 @@ export interface PageContent {
   sources?: PageSource[];
 }
 
+/** Ancre du bloc « Sources et repères utiles » (`PageContentView`) : aucune section ne peut la prendre. */
+export const SOURCES_BLOCK_ID = "sources-et-reperes";
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const PATH_PATTERN = /^(\/[a-z0-9]+(-[a-z0-9]+)*)+$/;
@@ -73,8 +76,14 @@ function isDate(value: unknown): value is string {
   return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(value);
 }
 
+/** Une page du site : `/…`, jamais `//hôte` ni `/\hôte` (les navigateurs lisent `\` comme `/`). */
 function isSitePath(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//");
+  return (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.includes("\\")
+  );
 }
 
 /** Collects the problems of one object: missing or unexpected keys, wrong values. */
@@ -102,13 +111,26 @@ class ShapeErrors {
     return true;
   }
 
+  /** Liste de textes non vides, sans doublon : chaque texte sert de clé React à la page. */
   texts(where: string, value: unknown) {
     if (!Array.isArray(value) || value.length === 0) {
       this.add(where, "liste de textes non vide attendue");
       return;
     }
+    this.unique(where, value, (item) => item);
     value.forEach((item, index) => {
       if (!isText(item)) this.add(`${where}[${index}]`, "texte non vide attendu");
+    });
+  }
+
+  /** Signale chaque élément dont la clé (`keyOf`) répète celle d'un élément précédent du bloc. */
+  unique(where: string, value: unknown[], keyOf: (item: unknown) => unknown) {
+    const seen = new Set<unknown>();
+    value.forEach((item, index) => {
+      const key = keyOf(item);
+      if (typeof key !== "string") return;
+      if (seen.has(key)) this.add(`${where}[${index}]`, `« ${key} » en double dans le bloc`);
+      seen.add(key);
     });
   }
 
@@ -137,6 +159,8 @@ function checkSections(errors: ShapeErrors, sections: unknown) {
       errors.add(`${where}.id`, "identifiant en minuscules et tirets attendu");
     } else if (ids.has(id)) {
       errors.add(`${where}.id`, `identifiant « ${id} » en double`);
+    } else if (id === SOURCES_BLOCK_ID) {
+      errors.add(`${where}.id`, `identifiant « ${id} » réservé au bloc des sources`);
     } else {
       ids.add(id);
     }
@@ -145,6 +169,9 @@ function checkSections(errors: ShapeErrors, sections: unknown) {
     if (bullets !== undefined) errors.texts(`${where}.bullets`, bullets);
     if (links !== undefined) {
       errors.list(`${where}.links`, links, (link, at) => checkLink(errors, link, at));
+      if (Array.isArray(links)) {
+        errors.unique(`${where}.links`, links, (link) => (isRecord(link) ? link.href : undefined));
+      }
     }
   });
 }
@@ -174,6 +201,9 @@ function checkEntries(errors: ShapeErrors, entries: unknown, updatedAt: unknown)
 }
 
 function checkSources(errors: ShapeErrors, sources: unknown) {
+  if (Array.isArray(sources)) {
+    errors.unique("sources", sources, (source) => (isRecord(source) ? source.url : undefined));
+  }
   errors.list("sources", sources, (source, where) => {
     if (!errors.keys(where, source, ["label", "url"])) return;
     const { label, url } = source as JsonObject;

@@ -17,12 +17,12 @@ import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import { publicSaleVenueCopy, SalePublicPreview as PublicPreview } from "./SalePublicPreview";
 import { pepiteCriteriaPayload, pepiteCriteriaViews } from "@/lib/sale-pepite-view";
-import { getSaleProcedure } from "@/lib/sale-procedure";
+import { salePublicPreview } from "@/lib/sale-procedure";
 import type { ComponentProps } from "react";
 
-/** La page passe la procédure lue là où la vente arrive (`SalePublicPreviewData`) : même lecture ici. */
+/** La page passe la procédure lue là où la vente arrive (`salePublicPreview`) : même lecture ici. */
 function SalePublicPreview(props: Omit<ComponentProps<typeof PublicPreview>, "procedure">) {
-  return <PublicPreview {...props} procedure={getSaleProcedure(props.preview)} />;
+  return <PublicPreview {...props} procedure={salePublicPreview(props.preview).procedure} />;
 }
 
 const pepiteMocks = vi.hoisted(() => ({ pepite: vi.fn(), status: null as string | null }));

@@ -38,7 +38,9 @@ export function saleVerificationExplanation(status: SaleVerificationStatus): str
   }[status];
 }
 
-export function saleProcedureIsConfirmed(procedure: SaleProcedurePresentation): boolean {
+export function saleProcedureIsConfirmed(
+  procedure: Pick<SaleProcedurePresentation, "verificationStatus">,
+): boolean {
   return (
     procedure.verificationStatus === "verified" || procedure.verificationStatus === "cross_checked"
   );
@@ -60,9 +62,8 @@ export const SEIZURE_CAHIER_CONSULTATION_PLACE =
 export function cahierConsultationLine(
   procedure: Pick<SaleProcedurePresentation, "venueType" | "legalFramework" | "verificationStatus">,
 ): string | null {
-  const confirmed =
-    procedure.verificationStatus === "verified" || procedure.verificationStatus === "cross_checked";
-  if (!confirmed) return "Le lieu de consultation figure dans l’avis de vente.";
+  if (!saleProcedureIsConfirmed(procedure))
+    return "Le lieu de consultation figure dans l’avis de vente.";
   if (procedure.venueType !== "tribunal") return null;
   return procedure.legalFramework === "judicial_seizure"
     ? `Consultable ${SEIZURE_CAHIER_CONSULTATION_PLACE}`
@@ -102,7 +103,9 @@ export function participationModeLabel(
   }[value];
 }
 
-export function lawyerRequirementLabel(procedure: SaleProcedurePresentation): string {
+export function lawyerRequirementLabel(
+  procedure: Pick<SaleProcedurePresentation, "lawyerRequired">,
+): string {
   if (procedure.lawyerRequired === true) return "Avocat obligatoire pour enchérir";
   if (procedure.lawyerRequired === false) return "Avocat non obligatoire en principe";
   return "Représentation à confirmer";

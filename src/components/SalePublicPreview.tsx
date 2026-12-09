@@ -68,7 +68,7 @@ import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
-import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
+import type { SalePublicProcedure } from "@/lib/sale-procedure";
 import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
 import {
   saleHeadline,
@@ -351,9 +351,9 @@ export function SalePublicPreview({
   preview: AuctionSale;
   /**
    * La procédure de la vente, lue et validée une fois là où la vente arrive (serveur, ou lecture du
-   * navigateur : `SalePublicPreviewData`) : la fiche publique ne charge pas le schéma (zod).
+   * navigateur : `salePublicPreview`) : la fiche publique ne charge pas le schéma (zod).
    */
-  procedure: SaleProcedurePresentation;
+  procedure: SalePublicProcedure;
   returnTo: string;
   requestedHash?: string;
   /** The statistics of the tribunal are only announced while their flag is open. */

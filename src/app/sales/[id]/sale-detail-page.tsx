@@ -33,7 +33,7 @@ import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/
 import { saleAutoUnlockDue } from "@/lib/sale-auto-unlock";
 import { trackProductEvent } from "@/lib/product-events";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
-import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
+import type { SalePublicPreviewData } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -75,16 +75,6 @@ function preloadSaleViews() {
   void loadSaleViews().catch(() => undefined);
 }
 
-/**
- * Aperçu public d'une vente et sa procédure (`getSaleProcedure`), lue et validée une seule fois là où la
- * vente arrive : par le serveur pour la page qu'il rend (`page.tsx`), par le navigateur quand il lit
- * lui-même l'aperçu. La fiche publique reçoit ce résultat : son JavaScript ne charge pas le schéma (zod).
- */
-export type SalePublicPreviewData = {
-  sale: AuctionSale;
-  procedure: SaleProcedurePresentation;
-};
-
 type SaleDetailRouteData = {
   sale: AuctionSale | null;
   preview: SalePublicPreviewData | null;
@@ -109,8 +99,8 @@ async function readSalePublicPreview(id: string): Promise<SalePublicPreviewData 
   if (!sale) return null;
   // Aperçu lu par le navigateur (le serveur n'en avait pas, ou le compte n'ouvre pas la fiche complète) :
   // la procédure est validée ici, et son schéma n'est chargé qu'à ce moment.
-  const { getSaleProcedure } = await import("@/lib/sale-procedure");
-  return { sale, procedure: getSaleProcedure(sale) };
+  const { salePublicPreview } = await import("@/lib/sale-procedure");
+  return salePublicPreview(sale);
 }
 
 type SaleDetailPageProps = {

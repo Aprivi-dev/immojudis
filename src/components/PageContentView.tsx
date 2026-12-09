@@ -3,7 +3,7 @@ import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { MethodSection as Section } from "@/components/MethodSection";
 import { Card, PageShell } from "@/components/ui/primitives";
 import { formatDate } from "@/lib/format/dates";
-import type { PageContent } from "@/lib/page-content";
+import { SOURCES_BLOCK_ID, type PageContent } from "@/lib/page-content";
 
 const LINK_CLASS = "font-semibold text-gold-text underline";
 
@@ -83,8 +83,8 @@ export function PageContentView({ content, eyebrow }: { content: PageContent; ey
           ))}
 
           {content.sources && (
-            <Card as="section" aria-labelledby="sources-et-reperes" className="bg-surface-muted">
-              <h2 id="sources-et-reperes" className="font-display text-2xl font-semibold">
+            <Card as="section" aria-labelledby={SOURCES_BLOCK_ID} className="bg-surface-muted">
+              <h2 id={SOURCES_BLOCK_ID} className="font-display text-2xl font-semibold">
                 Sources et repères utiles
               </h2>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-soft">

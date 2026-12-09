@@ -8,12 +8,11 @@ import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { markSaleViewed } from "@/hooks/use-viewed-sales";
 import * as queryKeys from "@/lib/query-keys";
 import { rememberedSaleForSignup } from "@/lib/signup-return-sale";
-import { getSaleProcedure } from "@/lib/sale-procedure";
+import { salePublicPreview } from "@/lib/sale-procedure";
 
 /** Aperçu que le serveur envoie : la vente et sa procédure, déjà lue par lui (`page.tsx`). */
 function serverPreview(id: string) {
-  const sale = { ...EXAMPLE_SALE, id };
-  return { sale, procedure: getSaleProcedure(sale) };
+  return salePublicPreview({ ...EXAMPLE_SALE, id });
 }
 
 const mocks = vi.hoisted(() => ({
@@ -150,12 +149,11 @@ vi.mock("@/components/SalePublicPreview", () => ({
   }: {
     returnTo: string;
     verifyingAccount?: boolean;
-    procedure: { venueType: string; lawyerNote: string };
+    procedure: unknown;
   }) => (
     <div>
       Aperçu public <span data-testid="return-to">{returnTo}</span>
-      <span data-testid="preview-venue">{procedure.venueType}</span>
-      <span data-testid="preview-lawyer-note">{procedure.lawyerNote}</span>
+      <span data-testid="preview-procedure">{JSON.stringify(procedure)}</span>
       {verifyingAccount ? (
         <span>Vérification de votre compte…</span>
       ) : (
@@ -326,15 +324,16 @@ describe("listing access resolution", () => {
             sale: null,
             preview: {
               ...preview,
-              procedure: { ...preview.procedure, lawyerNote: "Lu par le serveur" },
+              procedure: { ...preview.procedure, verificationStatus: "conflict" },
             },
           }}
         />
       </QueryClientProvider>,
     );
-    expect((await screen.findByTestId("preview-lawyer-note")).textContent).toBe(
-      "Lu par le serveur",
-    );
+    expect(JSON.parse((await screen.findByTestId("preview-procedure")).textContent!)).toEqual({
+      ...preview.procedure,
+      verificationStatus: "conflict",
+    });
     expect(mocks.preview).not.toHaveBeenCalled();
   });
 
@@ -355,10 +354,9 @@ describe("listing access resolution", () => {
         <SaleDetailPage id="sale" />
       </QueryClientProvider>,
     );
-    expect((await screen.findByTestId("preview-venue")).textContent).toBe("notary");
-    expect(screen.getByTestId("preview-lawyer-note").textContent).toBe(
-      getSaleProcedure(sale).lawyerNote,
-    );
+    const procedure = JSON.parse((await screen.findByTestId("preview-procedure")).textContent!);
+    expect(procedure.venueType).toBe("notary");
+    expect(procedure).toEqual(salePublicPreview(sale).procedure);
   });
 
   it("does not reuse a preview belonging to another listing", async () => {
