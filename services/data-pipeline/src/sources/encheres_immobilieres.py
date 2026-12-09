@@ -16,7 +16,7 @@ from src.enrichment.surface_reasoning import extract_surface_facts_from_text
 from src.french_dates import MONTH_NUMBERS, PARIS
 from src.listing_location import extract_adresse_du_bien
 from src.models import add_quality_flag
-from src.normalize import clean_text
+from src.normalize import clean_text, normalize_property_type
 from src.occupancy_statements import occupancy_status_from_text
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
@@ -256,9 +256,9 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
         "city": city,
         "address": address,
         "postal_code": postal_code,
-        # Le titre, puis la nature publiée par la source ; jamais le texte de la page (en-tête de l'avocat,
-        # « Maison de l'Avocat », mentions légales) : sans l'un ni l'autre, le type reste absent.
-        "property_type": _property_type_from_text(title, *(read.get("property_types") or ())),
+        # Le titre, la nature publiée par la source, puis la description du bien ; jamais le texte de la page
+        # (en-tête de l'avocat, « Maison de l'Avocat », ventes voisines) : sans eux, le type reste absent.
+        "property_type": _property_type_from_text(title, *(read.get("property_types") or ()), description),
         "title": title,
         "description": description,
         "surface_m2": surface,
@@ -807,25 +807,15 @@ def _extract_email(text: str | None) -> str | None:
     return clean_text(match.group(0)) if match else None
 
 
-# Dans un même texte, le premier type de la liste l'emporte.
-_PROPERTY_TYPE_PATTERNS = (
-    ("chambre d'hotel", r"\bchambres?\s+d['’]\s*hotels?\b"),
-    ("appartement", r"\b(?:appartements?|studios?)\b"),
-    ("maison", r"\b(?:maisons?|maisonnettes?|villas?)\b"),
-    ("terrain", r"\b(?:terrains?|parcelles?|boisee?s?)\b"),
-    ("immeuble", r"\bimmeubles?\b"),
-    ("magasin", r"\b(?:magasins?|local|locaux|commerces?)\b"),
-    ("parking", r"\b(?:parkings?|stationnements?|garages?)\b"),
-)
-
-
 def _property_type_from_text(*values: object) -> str | None:
-    """Type nommé par le premier texte qui en nomme un (le titre avant le reste)."""
+    """Type (``apartment``, ``house``…) nommé par le premier texte qui en nomme un, le titre avant le reste.
+
+    La table des types est celle de la normalisation (``normalize_property_type``), seule à les lire.
+    """
     for value in values:
-        text = _normalize_text(value)
-        for label, pattern in _PROPERTY_TYPE_PATTERNS:
-            if re.search(pattern, text):
-                return label
+        property_type = normalize_property_type(value)
+        if property_type not in {"other", "unknown"}:
+            return property_type
     return None
 
 

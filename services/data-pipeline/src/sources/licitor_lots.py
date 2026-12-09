@@ -4,11 +4,13 @@ Licitor publie certaines ventes comme une seule page à plusieurs lots (« 1er l
 chacun avec sa désignation, sa mise à prix et sa situation (commune, rue, plan, visites). La page est
 joignable par une URL par lot, qui ne diffèrent que par leur « slug » (nature et commune du lot) :
 
-    /annonce/11/04/62/vente-aux-encheres/un-appartement/cannes/alpes-maritimes/110462.html
-    /annonce/11/04/62/vente-aux-encheres/un-appartement/le-cannet/alpes-maritimes/110462.html
+    /annonce/99/04/62/vente-aux-encheres/un-appartement/exempleville/alpes-maritimes/990462.html
+    /annonce/99/04/62/vente-aux-encheres/un-appartement/le-fictif/alpes-maritimes/990462.html
 
-La lecture de la fiche prenait les valeurs du premier lot pour toutes les URL : la ligne du Cannet
-affichait la commune, la mise à prix et la désignation de Cannes (03/11/2026). Ce module choisit le lot
+(URL fictives, de la forme de celles du site.)
+
+La lecture de la fiche prenait les valeurs du premier lot pour toutes les URL : la ligne du second lot
+affichait la commune, la mise à prix et la désignation du premier (03/11/2026). Ce module choisit le lot
 de l'URL (commune et nature du slug, puis carte de la liste publique quand il en reste plusieurs) et en
 tire les champs propres au lot. Si le lot ne peut pas être identifié avec certitude, les champs propres
 au lot restent vides plutôt que de reprendre ceux d'un autre lot (« mieux vaut une case vide qu'une

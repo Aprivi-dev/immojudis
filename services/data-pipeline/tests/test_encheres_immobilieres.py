@@ -246,7 +246,9 @@ def test_property_type_patterns_are_whole_words() -> None:
     # « \bmaison|villa\b » lisait « maison » dans « maisonnée » et « villa » au bout de « Grandvilla ».
     assert _property_type_from_text("Lot à Grandvilla, une maisonnée") is None
     assert _property_type_from_text("Localisation du bien") is None
-    assert _property_type_from_text("Deux maisonnettes") == "maison"
-    assert _property_type_from_text("Chambres d’hôtel") == "chambre d'hotel"
+    assert _property_type_from_text("Deux maisonnettes") == "house"
+    assert _property_type_from_text("Chambres d’hôtel") == "commercial"
     # Le premier texte qui nomme un type l'emporte.
-    assert _property_type_from_text("Maison T6 134 m²", "un appartement indépendant") == "maison"
+    assert _property_type_from_text("Maison T6 134 m²", "un appartement indépendant") == "house"
+    # Le titre qui ne nomme rien laisse la description décider (« Localisation », « copropriété » ne nomment rien).
+    assert _property_type_from_text("Lot n° 12", "Localisation : centre-ville. Maison de 4 pièces.") == "house"

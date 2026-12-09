@@ -772,8 +772,58 @@ def test_a_replicate_client_built_directly_sends_nothing_without_the_agreement(m
         client.generate_json_with_images("system", "user", ["data:image/png;base64,AAAA"])
 
 
-def test_the_workflow_rollback_comment_names_the_agreement_flag() -> None:
-    text = (WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8")
-    rollback = text[text.index("# Retour arrière") : text.index("LLM_PROVIDER: ${{ vars.LLM_PROVIDER")]
+FLAG_ENV = "REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}"
+PROVIDER_ENV = "LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}"
+WORKFLOWS_WITH_PROVIDER = sorted(path.name for path in WORKFLOWS.glob("*.yml") if PROVIDER_ENV in path.read_text("utf-8"))
 
-    assert "REPLICATE_DPA_SIGNED" in rollback
+
+def _env_block(lines: list[str], index: int) -> set[str]:
+    """Clés (texte) du bloc ``env`` YAML qui contient la ligne ``index`` : même indentation, commentaires sautés."""
+    indent = len(lines[index]) - len(lines[index].lstrip())
+
+    def inside(line: str) -> bool:
+        stripped = line.lstrip()
+        return not stripped or stripped.startswith("#") or len(line) - len(stripped) >= indent
+
+    start = index
+    while start > 0 and inside(lines[start - 1]):
+        start -= 1
+    end = index
+    while end + 1 < len(lines) and inside(lines[end + 1]):
+        end += 1
+    return {line.strip() for line in lines[start : end + 1] if len(line) - len(line.lstrip()) == indent}
+
+
+def test_the_provider_workflows_are_found() -> None:
+    assert len(WORKFLOWS_WITH_PROVIDER) >= 6 and "data-pipeline.yml" in WORKFLOWS_WITH_PROVIDER
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS_WITH_PROVIDER)
+def test_every_workflow_that_sets_the_provider_passes_the_agreement_flag(workflow: str) -> None:
+    # Le retour arrière reste un changement de variable de dépôt : chaque bloc ``env`` qui reçoit LLM_PROVIDER reçoit
+    # aussi REPLICATE_DPA_SIGNED, faux par défaut.
+    lines = (WORKFLOWS / workflow).read_text(encoding="utf-8").splitlines()
+    blocks = [_env_block(lines, index) for index, line in enumerate(lines) if line.strip() == PROVIDER_ENV]
+
+    assert blocks
+    for block in blocks:
+        assert FLAG_ENV in block
+
+
+def test_the_replicate_benchmark_job_passes_the_agreement_flag() -> None:
+    lines = (WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8").splitlines()
+    job = lines.index("  model-benchmark:")
+    env = next(index for index in range(job, len(lines)) if lines[index] == "    env:")
+
+    assert FLAG_ENV in _env_block(lines, env + 1)
+
+
+def test_the_replicate_client_is_unavailable_without_the_agreement(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.enrichment.llm_client import ReplicateClient
+
+    monkeypatch.delenv("REPLICATE_DPA_SIGNED", raising=False)
+    client = ReplicateClient(api_token="token", model="owner/model")
+    assert not client.is_available()
+
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")
+    assert client.is_available()

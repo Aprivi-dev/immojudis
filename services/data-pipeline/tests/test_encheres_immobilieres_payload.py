@@ -257,7 +257,7 @@ def test_detail_type_comes_from_the_title_not_from_the_lawyer_header() -> None:
     title = "Chambre d'hôtel 23 m² à EXEMPLEVILLE (06)"
     detail = parse_encheres_immobilieres_detail_html(_page(_vente(title), title, LAWYER_HEADER_HTML), URL)
 
-    assert detail["property_type"] == "chambre d'hotel"
+    assert detail["property_type"] == "commercial"
     assert normalize_sale(detail).property_type == "commercial"
 
 
@@ -268,16 +268,28 @@ def test_detail_title_wins_over_a_description_naming_another_type() -> None:
         _page(_vente(title, ("Appartement",)), title, LAWYER_HEADER_HTML + description), URL
     )
 
-    assert detail["property_type"] == "maison"
+    assert detail["property_type"] == "house"
     assert normalize_sale(detail).property_type == "house"
 
 
-def test_detail_type_falls_back_on_the_source_nature_then_stays_absent() -> None:
+def test_detail_type_falls_back_on_the_source_nature_then_the_description_then_stays_absent() -> None:
     title = "Lot n° 12 à EXEMPLEVILLE (06)"
     with_nature = parse_encheres_immobilieres_detail_html(
         _page(_vente(title, ("Local commercial",)), title, LAWYER_HEADER_HTML), URL
     )
-    without_nature = parse_encheres_immobilieres_detail_html(_page(_vente(title), title, LAWYER_HEADER_HTML), URL)
+    house = "<p>Descriptif du bien</p><p>Une maison d'habitation de 4 pièces avec jardin.</p>"
+    with_description = parse_encheres_immobilieres_detail_html(
+        _page(_vente(title), title, LAWYER_HEADER_HTML + house), URL
+    )
+    nothing = "<p>Descriptif du bien</p><p>Localisation : centre-ville. Lot de copropriété comprenant 2 pièces.</p>"
+    without_any = parse_encheres_immobilieres_detail_html(_page(_vente(title), title, LAWYER_HEADER_HTML + nothing), URL)
+    no_payload = parse_encheres_immobilieres_detail_html(
+        _page(None, title, LAWYER_HEADER_HTML + "<p>Descriptif du bien</p><p>Un appartement de 3 pièces.</p>"), URL
+    )
 
-    assert with_nature["property_type"] == "magasin"
-    assert without_nature["property_type"] is None
+    assert with_nature["property_type"] == "commercial"
+    assert with_description["property_type"] == "house"
+    # « Localisation » n'est pas un local, « copropriété » pas une propriété, « Maison de l'Avocat » pas le bien.
+    assert without_any["property_type"] is None
+    assert normalize_sale(without_any).property_type == "other"
+    assert no_payload["property_type"] == "apartment"

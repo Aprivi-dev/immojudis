@@ -60,14 +60,17 @@ ADDRESS_MIN_SCORE = 0.6
 ADDRESS_RESULT_TYPES = frozenset({"housenumber", "street"})
 RATE_LIMIT_BACKOFF_SECONDS = (1, 2, 4)
 # Communes déléguées (ou associées) que la BAN ne connaît pas comme commune : nom de recherche -> commune actuelle.
-# Annecy-le-Vieux, Cran-Gevrier, Meythet, Pringy et Seynod sont des communes déléguées d'Annecy depuis 2017. Au-delà
-# de cette liste, le code postal qui désigne une seule commune de ``reference_communes`` sert de repli.
+# Annecy-le-Vieux, Cran-Gevrier, Meythet, Pringy et Seynod sont des communes déléguées d'Annecy depuis 2017,
+# Cherbourg-Octeville de Cherbourg-en-Cotentin depuis 2016. Au-delà de cette liste, le code postal qui désigne une
+# seule commune de ``reference_communes`` sert de repli. Sert à la recherche du centre de la commune
+# (``_geocode_commune_fallback``) et à la commune déduite du seul nom (``_fill_location_from_city``).
 DELEGATED_COMMUNE_ALIASES = {
     "annecy le vieux": "Annecy",
     "cran gevrier": "Annecy",
     "meythet": "Annecy",
     "pringy": "Annecy",
     "seynod": "Annecy",
+    "cherbourg octeville": "Cherbourg-en-Cotentin",
 }
 # Paris, Lyon et Marseille : la BAN renvoie la ville puis ses arrondissements (limit=3 suffit à les atteindre).
 ARRONDISSEMENT_SEARCH_LIMIT = 3
@@ -611,10 +614,12 @@ def _fill_location_from_city(sale: AuctionSale, settings: dict) -> None:
         return
     if not results:
         return
-    # Seules comptent les communes qui portent le nom de la vente : le meilleur résultat de la BAN pour « Ste Foy »
-    # est Sainte-Foy-la-Grande (33), qui n'est pas « Sainte-Foy ». Aucune commune de ce nom, ou plusieurs
-    # départements : ambigu.
-    wanted = commune_lookup_name(sale.city)
+    # Seules comptent les communes qui portent le nom de la vente (ou de la commune actuelle d'une commune déléguée) :
+    # le meilleur résultat de la BAN pour « Ste Foy » est Sainte-Foy-la-Grande (33), qui n'est pas « Sainte-Foy ».
+    # Aucune commune de ce nom, ou ce nom dans plusieurs départements parmi les résultats : ambigu. Limite : seuls
+    # les résultats de la BAN (5 au plus) sont vus ; un homonyme absent de ces résultats n'est pas détecté.
+    lookup = commune_lookup_name(sale.city)
+    wanted = commune_lookup_name(DELEGATED_COMMUNE_ALIASES.get(lookup, lookup))
     homonyms = [result for result in results if commune_lookup_name(result.city) == wanted]
     departments = {_department_of_result(result) for result in homonyms}
     if len(departments) != 1 or None in departments:

@@ -26,9 +26,9 @@ BASE = "https://www.licitor.com/annonce/99/04/62/vente-aux-encheres/un-apparteme
 FIRST, SECOND = BASE.format("exempleville"), BASE.format("le-fictif")
 # Cartes de la liste publique, telles que stockées dans raw_payload.source_lots.
 CARDS = {
-    FIRST: "06\nExempleville\nUn appartement\nde 58,40 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au "
-    "4ème étage Occupé\nMise à prix :\n85 000 €",
-    SECOND: "06\nLe Fictif\nUn appartement\nde 66,15 m², de quatre pièces Cave au sous-sol Occupé\nMise à prix :\n75 000 €",
+    FIRST: "06\nExempleville\nUn appartement\nde 58,40 m², au 2ème étage, de trois pièces Cellier Débarras au "
+    "5ème étage Occupé\nMise à prix :\n85 000 €",
+    SECOND: "06\nLe Fictif\nUn appartement\nde 66,15 m², de quatre pièces Grenier Occupé\nMise à prix :\n75 000 €",
 }
 EXPECTED = {
     FIRST: {
@@ -36,9 +36,9 @@ EXPECTED = {
         "starting_price_eur": "85 000 €",
         "surface_m2": "58.40",
         "address": "12, rue de l'Exemple, Exempleville",
-        "description": "Un appartement. de 58,40 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au 4ème "
+        "description": "Un appartement. de 58,40 m², au 2ème étage, de trois pièces Cellier Débarras au 5ème "
         "étage Occupé",
-        "visit_dates": ["Visites sur place mercredi 25 novembre 2026 de 9h30 à 10h30 et lundi 30 novembre 2026 de 14h à 15h"],
+        "visit_dates": ["Visites sur place mercredi 2 décembre 2026 de 10h à 11h et vendredi 4 décembre 2026 de 14h30 à 15h30"],
         "latitude": "43.7000100",
         "longitude": "7.1000100",
         "lot_number": 1,
@@ -48,8 +48,8 @@ EXPECTED = {
         "starting_price_eur": "75 000 €",
         "surface_m2": "66.15",
         "address": "Les Érables, 4, av. des Exemples, Le Fictif",
-        "description": "Un appartement. de 66,15 m², de quatre pièces Cave au sous-sol Occupé",
-        "visit_dates": ["Visites sur place mercredi 25 novembre 2026 de 11h à 12h et lundi 30 novembre 2026 de 15h30 à 16h30"],
+        "description": "Un appartement. de 66,15 m², de quatre pièces Grenier Occupé",
+        "visit_dates": ["Visites sur place mercredi 2 décembre 2026 de 11h30 à 12h30 et vendredi 4 décembre 2026 de 16h à 17h"],
         "latitude": "43.7100200",
         "longitude": "7.1200200",
         "lot_number": 2,
@@ -77,8 +77,8 @@ def test_each_lot_url_of_the_two_lot_page_reads_its_own_lot(url: str, with_listi
     assert raw["title"] == "Un appartement"
     assert raw["occupancy_status"] == "occupied"
     # Champs communes aux lots : la page entière.
-    assert raw["sale_date"] == "jeudi 10 décembre 2026 à 9h"
-    assert raw["tribunal"].startswith("Tribunal Judiciaire de Grasse")
+    assert raw["sale_date"] == "mardi 15 décembre 2026 à 14h"
+    assert raw["tribunal"].startswith("Tribunal Judiciaire de Nice")
     assert raw["lawyer_name"] == "Maître Claire Exemple, Avocat"
     assert raw["source_blocks"]["mise_a_prix"] == expected["starting_price_eur"]
     selection = raw["source_lot_selection"]

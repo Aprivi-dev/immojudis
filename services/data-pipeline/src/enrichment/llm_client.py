@@ -219,7 +219,8 @@ class ReplicateClient:
         )
 
     def is_available(self) -> bool:
-        return bool(self.api_token and self.model)
+        # Sans accord de sous-traitance signé, Replicate est indisponible, pas en échec (src.config).
+        return bool(self.api_token and self.model and replicate_dpa_signed())
 
     def generate_json(
         self,

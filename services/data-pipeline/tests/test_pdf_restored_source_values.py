@@ -269,7 +269,7 @@ def test_a_value_left_by_an_older_whole_page_reading_is_not_restored_without_the
     assert "surface_evidence" in main.KNOWN_UNCHANGED_BACKFILL_FIELDS
     with RECOMPUTE_DAY:
         raw = _two_lot_raw(SECOND)
-        raw["surface_evidence"] = "de 58,40 m², au 1er étage, de trois pièces"  # le lot 1
+        raw["surface_evidence"] = "de 58,40 m², au 2ème étage, de trois pièces"  # le lot 1
         sale, reference = _published(raw)
         assert "66,15" in reference.surface_evidence
 

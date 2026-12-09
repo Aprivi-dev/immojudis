@@ -41,8 +41,12 @@ jobs:
       INFORMATION_AGENT_EVIDENCE_VISION_ENABLED: "true"
       LLM_ENABLED: "true"
       # Fournisseur de la lecture des réponses (Claude Haiku 5.5 depuis le 22/11/2026) ; retour arrière sans commit :
-      # variable de dépôt LLM_PROVIDER=replicate, la même que celle du pipeline et de Vercel (pied des messages).
+      # variable de dépôt LLM_PROVIDER=replicate, la même que celle du pipeline et de Vercel (pied des messages),
+      # avec REPLICATE_DPA_SIGNED=true une fois l'accord de sous-traitance avec Replicate signé.
       LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
+      # Accord de sous-traitance avec Replicate (src/config.py) : variable de dépôt REPLICATE_DPA_SIGNED=true, à poser
+      # seulement une fois l'accord signé ; sans elle, le code refuse Replicate.
+      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
       REPLICATE_MODEL: qwen/qwen3-7-plus
       REPLICATE_MIN_INTERVAL_SECONDS: 11
       REPLICATE_MAX_RETRIES: 0
@@ -124,7 +128,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate).
+          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
+          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
           REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
           # Le worker ouvre lui-même les pièces reçues (type, pages et images avec PyMuPDF) avec cette clé dans son
           # environnement. Seuls la lecture du texte des PDF, l'OCR (Tesseract) et la conversion HEIF tournent dans

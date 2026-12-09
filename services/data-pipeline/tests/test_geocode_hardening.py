@@ -317,13 +317,16 @@ def test_a_best_result_with_another_name_is_not_taken_for_the_sale_commune(monke
     assert "location_inferred_from_city" not in sale.raw_payload
 
 
-def test_the_commune_named_by_the_sale_wins_over_the_best_result(monkeypatch):
+def test_a_name_borne_by_several_communes_gives_no_department(monkeypatch):
+    # « Sainte-Foy » existe dans plusieurs départements : aucun n'est choisi, même derrière un meilleur résultat
+    # d'un autre nom.
     monkeypatch.setattr("src.geocode.load_settings", _settings)
     monkeypatch.setattr(
         "src.geocode.search_municipalities",
         lambda city, **kwargs: [
             _result("municipality", city="Sainte-Foy-la-Grande", citycode="33402", postcode="33220"),
             _result("municipality", city="Sainte-Foy", citycode="85214", postcode="85150"),
+            _result("municipality", city="Sainte-Foy", citycode="40999", postcode="40190"),
         ],
     )
     monkeypatch.setattr("src.geocode.geocode_address", lambda **kwargs: None)
@@ -331,9 +334,50 @@ def test_the_commune_named_by_the_sale_wins_over_the_best_result(monkeypatch):
 
     geocode_sale(sale)
 
-    assert sale.department == "85"
-    assert sale.postal_code == "85150"
-    assert sale.raw_payload["location_inferred_from_city"]["citycode"] == "85214"
+    assert sale.department is None
+    assert sale.postal_code is None
+    assert "location_inferred_from_city" not in sale.raw_payload
+
+
+def test_the_commune_named_by_the_sale_wins_over_the_best_result(monkeypatch):
+    monkeypatch.setattr("src.geocode.load_settings", _settings)
+    monkeypatch.setattr(
+        "src.geocode.search_municipalities",
+        lambda city, **kwargs: [
+            _result("municipality", city="Sainte-Foy-la-Grande", citycode="33402", postcode="33220"),
+            _result("municipality", city="Sainte-Foy-Tarentaise", citycode="73257", postcode="73640"),
+        ],
+    )
+    monkeypatch.setattr("src.geocode.geocode_address", lambda **kwargs: None)
+    sale = _sale(city="Ste Foy Tarentaise")
+
+    geocode_sale(sale)
+
+    assert sale.department == "73"
+    assert sale.postal_code == "73640"
+    assert sale.raw_payload["location_inferred_from_city"]["citycode"] == "73257"
+
+
+@pytest.mark.parametrize(
+    ("city", "current", "citycode", "postcode"),
+    [
+        ("Annecy-le-Vieux", "Annecy", "74010", "74000"),
+        ("Cherbourg-Octeville", "Cherbourg-en-Cotentin", "50129", "50100"),
+    ],
+)
+def test_a_delegated_commune_keeps_the_department_of_its_current_commune(monkeypatch, city, current, citycode, postcode):
+    monkeypatch.setattr("src.geocode.load_settings", _settings)
+    monkeypatch.setattr(
+        "src.geocode.search_municipalities",
+        lambda _city, **kwargs: [_result("municipality", city=current, citycode=citycode, postcode=postcode)],
+    )
+    monkeypatch.setattr("src.geocode.geocode_address", lambda **kwargs: None)
+    sale = _sale(city=city)
+
+    geocode_sale(sale)
+
+    assert sale.department == citycode[:2]
+    assert sale.postal_code == postcode
 
 
 def test_commune_lookup_is_skipped_when_the_department_is_known(monkeypatch):
