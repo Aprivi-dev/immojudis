@@ -5,6 +5,7 @@ import { SiteFooter, showsSiteFooter } from "./SiteFooter";
 import { SiteFooterFrieze } from "./SiteFooterFrieze";
 import { SiteFooterSaleTypes } from "./SiteFooterSaleTypes";
 import { SALE_LANDING_KEYS, SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
+import { CONTENT_PAGES } from "@/lib/page-content";
 
 const pathname = vi.hoisted(() => ({ current: "/sales" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
@@ -121,7 +122,7 @@ it("renvoie vers les audiences à venir", () => {
   );
 });
 
-it("groupe les pages de transparence : à propos, guide, simulateur et méthodes", () => {
+it("groupe les pages de transparence : à propos, guide, simulateur, méthodes, couverture et nouveautés", () => {
   renderFooter();
   const transparency = within(screen.getByRole("navigation", { name: "Transparence" }));
   expect(
@@ -133,7 +134,16 @@ it("groupe les pages de transparence : à propos, guide, simulateur et méthodes
     ["Observatoire des enchères", "/observatoire-encheres-immobilieres"],
     ["Méthode de l’écart avec le marché", "/methode-ecart-marche"],
     ["Méthode Pépite", "/methode-pepites"],
+    ["Couverture des données", "/couverture"],
+    ["Nouveautés", "/nouveautes"],
   ]);
+});
+
+it("renvoie vers chaque page de src/content/pages/ (le pied de page, client, n'importe pas leur JSON)", () => {
+  renderFooter();
+  const transparency = within(screen.getByRole("navigation", { name: "Transparence" }));
+  const hrefs = transparency.getAllByRole("link").map((link) => link.getAttribute("href"));
+  for (const page of CONTENT_PAGES) expect(hrefs, page.path).toContain(page.path);
 });
 
 it("renvoie vers les pages par type de bien ou de vente, celles du registre, dans son ordre", () => {

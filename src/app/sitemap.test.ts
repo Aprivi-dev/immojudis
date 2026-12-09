@@ -52,6 +52,7 @@ import {
   type DepartmentSaleInput,
 } from "@/lib/department-pages";
 import { SALE_LANDING_KEYS, SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
+import { CHANGELOG_PAGE, CONTENT_PAGES, COVERAGE_PAGE } from "@/lib/page-content";
 
 function departmentSales(department: string, count: number): DepartmentSaleInput[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -258,6 +259,18 @@ describe("sitemap.xml (static pages)", () => {
     expect(byUrl.get("https://immojudis.com/a-propos")).toBe("2026-10-26");
     expect(byUrl.get("https://immojudis.com/legal")).toBe("2026-10-26");
     expect(byUrl.get("https://immojudis.com/conditions-generales")).toBe("2026-10-26");
+  });
+
+  it("lists the pages of src/content/pages/, dated by the updatedAt of their file", async () => {
+    mocks.loadSitemapSales.mockResolvedValue([]);
+    const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    expect(byUrl.get("https://immojudis.com/couverture")).toBe(COVERAGE_PAGE.updatedAt);
+    expect(byUrl.get("https://immojudis.com/nouveautes")).toBe(CHANGELOG_PAGE.updatedAt);
+    for (const page of CONTENT_PAGES) {
+      expect(byUrl.get(`https://immojudis.com${page.path}`), page.path).toMatch(
+        /^\d{4}-\d{2}-\d{2}$/,
+      );
+    }
   });
 
   describe("department pages", () => {

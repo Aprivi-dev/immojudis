@@ -8,6 +8,7 @@ import {
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
 import { OBSERVATORY_LAST_UPDATED, OBSERVATORY_PATH } from "@/lib/observatory";
+import { CONTENT_PAGES } from "@/lib/page-content";
 import { loadIndexableSaleLandingPaths } from "@/lib/sale-landing-pages.server";
 import { siteOrigin } from "@/lib/site-url";
 import { loadTribunalAndHearingPaths } from "@/lib/sitemap-tribunal-hearing-pages.server";
@@ -59,6 +60,8 @@ const PUBLIC_ROUTES = [
   ["/conditions-generales", "2026-10-26"],
   ["/privacy", "2026-10-21"],
   ["/accessibilite", "2026-12-09"],
+  // Pages of `src/content/pages/`: path and date of their JSON file.
+  ...CONTENT_PAGES.map((page) => [page.path, page.updatedAt] as const),
 ] as const;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

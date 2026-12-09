@@ -1,0 +1,99 @@
+{
+  "path": "/couverture",
+  "updatedAt": "2026-12-09",
+  "title": "Couverture et fraîcheur des données",
+  "description": "D’où viennent les ventes affichées sur Immojudis, à quel rythme elles sont vérifiées, ce que le catalogue ne couvre pas et comment signaler une erreur.",
+  "intro": [
+    "Immojudis rassemble des annonces de ventes immobilières aux enchères publiées par d’autres : avocats, sites d’annonces, notaires, État. Cette page explique d’où viennent ces annonces, à quel rythme elles sont relues, ce que le catalogue ne contient pas, et comment nous signaler une erreur.",
+    "Le catalogue n’est pas exhaustif. Une recherche sans résultat ne prouve pas qu’aucune vente n’est prévue dans un secteur, et l’annonce d’origine, comme les pièces officielles, fait toujours foi."
+  ],
+  "sections": [
+    {
+      "id": "sources",
+      "title": "D’où viennent les annonces",
+      "paragraphs": [
+        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de cessions immobilières de l’État.",
+        "Chaque fiche indique sa source et, quand c’est possible, donne un lien vers l’annonce d’origine. Quand une même vente est publiée à plusieurs endroits, les annonces sont regroupées sur une seule fiche si le rapprochement est possible ; un doublon peut toutefois subsister.",
+        "Les annonces sont collectées automatiquement, dans le respect des règles d’accès publiées par chaque site (fichier robots.txt). Un contenu réservé aux abonnés d’un site n’est pas collecté, et un refus d’accès n’est jamais contourné."
+      ]
+    },
+    {
+      "id": "donnees-complementaires",
+      "title": "Les données ajoutées aux annonces",
+      "paragraphs": [
+        "Pour situer et comparer les biens, les fiches s’appuient aussi sur des données publiques."
+      ],
+      "bullets": [
+        "Prix des ventes passées : la base Demandes de valeurs foncières (DVF) de la direction générale des Finances publiques, publiée sur data.gouv.fr. L’administration la met à jour deux fois par an, en avril et en octobre. Elle ne couvre ni l’Alsace, ni la Moselle, ni Mayotte.",
+        "Performance énergétique : les diagnostics publiés par l’ADEME, quand un diagnostic peut être rattaché au bien.",
+        "Parcelles : le cadastre.",
+        "Risques naturels et technologiques : Géorisques."
+      ]
+    },
+    {
+      "id": "tribunaux",
+      "title": "Quels tribunaux",
+      "paragraphs": [
+        "Le catalogue porte sur la France entière, mais la couverture varie d’un secteur à l’autre : elle dépend de ce que les sources publient pour chaque tribunal. Le tribunal d’une vente est repris de l’annonce quand elle l’indique ; sinon, il est déduit de la commune du bien, quand c’est possible.",
+        "La page « Tribunaux » liste les tribunaux judiciaires et leurs ventes à venir. Le calendrier des prochaines audiences est sur la page « Audiences à venir »."
+      ],
+      "links": [
+        { "label": "Tribunaux", "href": "/tribunaux" },
+        { "label": "Audiences à venir", "href": "/audiences-a-venir" }
+      ]
+    },
+    {
+      "id": "frequence",
+      "title": "À quel rythme les données sont vérifiées",
+      "paragraphs": [
+        "Ces rythmes sont ceux que le système vise. Ils ne sont pas garantis : une source indisponible, qui refuse l’accès ou qui change de présentation peut retarder une mise à jour."
+      ],
+      "bullets": [
+        "Recherche de nouvelles annonces : un passage sur chaque source toutes les 12 heures.",
+        "Relecture d’une annonce déjà connue : sa page est relue quand la dernière vérification date de plus de 72 heures, et de plus de 6 heures quand l’audience a lieu dans les sept jours. Certaines sources sont relues plus souvent.",
+        "Pièces jointes (PDF) : elles sont revérifiées chaque jour ; une pièce remplacée par la source est relue."
+      ]
+    },
+    {
+      "id": "non-couvert",
+      "title": "Ce que le catalogue ne couvre pas",
+      "bullets": [
+        "Les ventes qui ne sont annoncées sur aucune des sources en ligne que nous lisons, par exemple une vente annoncée seulement par affichage au tribunal ou dans la presse papier.",
+        "Les informations qu’une source ne publie pas : une date de visite, une surface ou des pièces absentes de l’annonce restent absentes de la fiche.",
+        "Les pièces qui ne peuvent pas être lues automatiquement, comme certains documents numérisés : la fiche le signale et renvoie aux pièces elles-mêmes.",
+        "Les ventes passées : une fois l’audience passée, la vente est retirée du catalogue.",
+        "Les prix DVF pour l’Alsace, la Moselle et Mayotte, absents de la base publique."
+      ],
+      "paragraphs": [
+        "Une donnée absente ne signifie pas l’absence de risque. Les informations d’une fiche sont des aides à vérifier dans les pièces officielles : le cahier des conditions de vente, consultable au greffe ou chez l’avocat poursuivant, fait foi."
+      ],
+      "links": [
+        {
+          "label": "Où trouver le cahier des conditions de vente",
+          "href": "/ressources/ou-trouver-cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Où trouver les annonces de ventes judiciaires",
+          "href": "/ressources/ou-trouver-ventes-encheres-judiciaires-immobilieres"
+        }
+      ]
+    },
+    {
+      "id": "signaler",
+      "title": "Signaler une erreur ou une vente manquante",
+      "paragraphs": [
+        "Sur chaque fiche, le lien « Signaler une erreur sur cette fiche » ouvre un formulaire déjà rattaché à la vente. Pour une vente absente du catalogue ou une remarque générale, la page Contact est le bon endroit."
+      ],
+      "links": [{ "label": "Contact", "href": "/contact" }]
+    }
+  ],
+  "sources": [
+    { "label": "À propos d’Immojudis : d’où viennent les données", "url": "/a-propos" },
+    { "label": "Comment ça marche : couverture et limites", "url": "/comment-ca-marche" },
+    { "label": "Méthode : écart avec le marché", "url": "/methode-ecart-marche" },
+    {
+      "label": "data.gouv.fr — Demandes de valeurs foncières géolocalisées",
+      "url": "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees"
+    }
+  ]
+}

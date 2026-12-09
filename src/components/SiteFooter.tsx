@@ -19,7 +19,10 @@ const MAIN_LINKS = [
   { href: "/contact", label: "Contact" },
 ] as const;
 
-/** Groupe « Transparence » : qui nous sommes, le guide, le simulateur et les méthodes de calcul. */
+/**
+ * Groupe « Transparence » : qui nous sommes, le guide, le simulateur, les méthodes de calcul, la
+ * couverture des données et le journal des nouveautés.
+ */
 const TRANSPARENCY_LINKS = [
   { href: "/a-propos", label: "À propos" },
   { href: "/ventes-immobilieres-judiciaires", label: "Guide des ventes judiciaires" },
@@ -27,6 +30,8 @@ const TRANSPARENCY_LINKS = [
   { href: OBSERVATORY_PATH, label: "Observatoire des enchères" },
   { href: "/methode-ecart-marche", label: "Méthode de l’écart avec le marché" },
   { href: "/methode-pepites", label: "Méthode Pépite" },
+  { href: "/couverture", label: "Couverture des données" },
+  { href: "/nouveautes", label: "Nouveautés" },
 ] as const;
 
 const LEGAL_LINKS = [
