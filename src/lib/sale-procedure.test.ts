@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   getSaleProcedure,
+  saleHasVerifiedTribunal,
+  saleIsTribunalVenue,
+} from "@/lib/sale-procedure";
+import {
   guaranteeLabel,
   lawyerRequirementLabel,
   overbidLabel,
-  saleHasVerifiedTribunal,
-  saleIsTribunalVenue,
   saleVerificationLabel,
   saleVenueLabel,
   stateSaleMethodLabel,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 
 function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {

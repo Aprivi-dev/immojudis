@@ -15,6 +15,7 @@ import {
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
 import { rotatingResources } from "@/lib/resource-related";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
 import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
@@ -111,8 +112,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   // The root layout template appends " - Immojudis": the title must not repeat it.
-  const title = saleSeoTitle(lookup.sale);
-  const description = saleSeoDescription(lookup.sale);
+  const { venueType } = getSaleProcedure(lookup.sale);
+  const title = saleSeoTitle(lookup.sale, venueType);
+  const description = saleSeoDescription(lookup.sale, venueType);
   // The identifier of the URL is case-insensitive: the address announced to search engines is
   // always the lower-case one of the sale itself.
   const path = salePath(lookup.sale.id);
@@ -136,6 +138,9 @@ export default async function Page({ params }: PageProps) {
   if (lookup.status === "merged") permanentRedirect(salePath(lookup.targetId));
 
   const sale = lookup.status === "found" ? lookup.sale : null;
+  // La procédure de la vente est lue et validée ici, une fois : la fiche publique la reçoit toute prête et
+  // son JavaScript ne charge pas le schéma (budget de JavaScript client, voir `check-build-budgets.mjs`).
+  const preview = sale ? { sale, procedure: getSaleProcedure(sale) } : null;
   // Loyer de référence de la commune (carte ANIL), lu côté serveur : le navigateur ne lit jamais la
   // table. Le rapport enregistré lit la même référence, pour que les deux plafonds restent égaux.
   // Le zonage « zone tendue » de la commune (fait neutre du bloc « Marché locatif ») se lit au même endroit.
@@ -160,8 +165,12 @@ export default async function Page({ params }: PageProps) {
     label: article.title,
     hint: `${article.category} · ${article.readingMinutes} min de lecture`,
   }));
-  const structuredData = sale
-    ? saleStructuredData({ ...sale, id: sale.id.toLowerCase() }, { origin: siteOrigin() })
+  const structuredData = preview
+    ? saleStructuredData(
+        { ...preview.sale, id: preview.sale.id.toLowerCase() },
+        preview.procedure.venueType,
+        { origin: siteOrigin() },
+      )
     : null;
 
   return (
@@ -178,7 +187,7 @@ export default async function Page({ params }: PageProps) {
         // Minuscules, comme l'adresse canonique : les appels de la fiche et la comparaison avec les
         // favoris ou les ventes débloquées sont sensibles à la casse (adresse saisie en majuscules).
         id={id.toLowerCase()}
-        initialData={{ sale: null, preview: sale }}
+        initialData={{ sale: null, preview }}
         adjudicationStatisticsEnabled={serverEnv().adjudicationPriceStatisticsEnabled}
         openFeeRegimes={openFeeRegimesFromEnv()}
         rentReference={rentReference}

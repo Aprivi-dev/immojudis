@@ -68,7 +68,8 @@ import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
-import { getSaleProcedure, lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure";
+import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
+import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
 import {
   saleHeadline,
   saleHearingTime,
@@ -334,6 +335,7 @@ function NumberedSection({
 export function SalePublicPreview({
   saleId,
   preview,
+  procedure,
   returnTo,
   requestedHash = "",
   adjudicationStatisticsEnabled = false,
@@ -347,6 +349,11 @@ export function SalePublicPreview({
 }: {
   saleId: string;
   preview: AuctionSale;
+  /**
+   * La procédure de la vente, lue et validée une fois là où la vente arrive (serveur, ou lecture du
+   * navigateur : `SalePublicPreviewData`) : la fiche publique ne charge pas le schéma (zod).
+   */
+  procedure: SaleProcedurePresentation;
   returnTo: string;
   requestedHash?: string;
   /** The statistics of the tribunal are only announced while their flag is open. */
@@ -371,7 +378,6 @@ export function SalePublicPreview({
   // Le bloc « Pourquoi cette pépite » existe-t-il ? La pastille du haut ne propose « Pourquoi ? » (ancre
   // `#pepite`) qu'à ce moment, sinon elle renvoie à la méthode.
   const [pepiteBlockLoaded, setPepiteBlockLoaded] = useState(false);
-  const procedure = getSaleProcedure(preview);
   // The ceiling is promised only when the fee regime of the sale is open (the tribunal for now). Only
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.
   const ceilingTerms = ceilingTermsFor(feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes));
@@ -381,7 +387,7 @@ export function SalePublicPreview({
   const price = preview.starting_price_eur != null && preview.starting_price_eur > 0;
   // Titre long : nom des données structurées et texte alternatif de la photo ; titre court : h1 et
   // fil d'Ariane (avis SEO du 24/10/2026, docs/design/fondations.md).
-  const headline = saleHeadline(preview);
+  const headline = saleHeadline(preview, procedure.venueType);
   // « 114 m² » ne se coupe pas en fin de ligne (repasse n° 24), comme le titre de la fiche abonné.
   const shortHeading = nonBreakingUnits(saleShortHeading(preview));
   const photo = preview.media?.find((item) => item?.url && (item.type ?? "image") === "image");
@@ -691,7 +697,7 @@ export function SalePublicPreview({
       )}
     </div>
   );
-  const venueSentence = saleVenueSentence(preview);
+  const venueSentence = saleVenueSentence(procedure.venueType);
   // Ligne sous le titre : lieu · type de vente · date et heure (la référence est dans le titre).
   const headingLine = [
     department
@@ -786,7 +792,7 @@ export function SalePublicPreview({
 
           <header className={styles.head}>
             <div className={styles.tags}>
-              <SaleProcedureBadge sale={preview} />
+              <SaleProcedureBadge procedure={procedure} />
               <SalePublicDeadlineLazy sale={preview} />
               {preview.pepite ? <PepiteHeroBadge blockLoaded={pepiteBlockLoaded} /> : null}
             </div>
@@ -991,6 +997,7 @@ export function SalePublicPreview({
             >
               <SalePublicChecksLazy
                 preview={preview}
+                procedure={procedure}
                 saleId={saleId}
                 unlockOffered={Boolean(ceilingTerms)}
               />

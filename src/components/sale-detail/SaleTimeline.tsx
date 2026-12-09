@@ -3,7 +3,8 @@
 import { Terme } from "@/components/ceiling/Terme";
 import { listingSaleStatus, saleTimeConflict } from "@/lib/listing-evidence";
 import { formatDayMonth, formatPrice } from "@/lib/format";
-import { getSaleProcedure, paymentDeadlineLabel, saleIsTribunalVenue } from "@/lib/sale-procedure";
+import { getSaleProcedure, saleIsTribunalVenue } from "@/lib/sale-procedure";
+import { paymentDeadlineLabel } from "@/lib/sale-procedure-labels";
 import { saleKeyFacts } from "@/lib/sale-key-facts";
 import { saleHearingTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";

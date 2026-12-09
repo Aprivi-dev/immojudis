@@ -8,6 +8,13 @@ import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { markSaleViewed } from "@/hooks/use-viewed-sales";
 import * as queryKeys from "@/lib/query-keys";
 import { rememberedSaleForSignup } from "@/lib/signup-return-sale";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+
+/** Aperçu que le serveur envoie : la vente et sa procédure, déjà lue par lui (`page.tsx`). */
+function serverPreview(id: string) {
+  const sale = { ...EXAMPLE_SALE, id };
+  return { sale, procedure: getSaleProcedure(sale) };
+}
 
 const mocks = vi.hoisted(() => ({
   scroll: vi.fn(),
@@ -139,12 +146,16 @@ vi.mock("@/components/SalePublicPreview", () => ({
   SalePublicPreview: ({
     returnTo,
     verifyingAccount,
+    procedure,
   }: {
     returnTo: string;
     verifyingAccount?: boolean;
+    procedure: { venueType: string; lawyerNote: string };
   }) => (
     <div>
       Aperçu public <span data-testid="return-to">{returnTo}</span>
+      <span data-testid="preview-venue">{procedure.venueType}</span>
+      <span data-testid="preview-lawyer-note">{procedure.lawyerNote}</span>
       {verifyingAccount ? (
         <span>Vérification de votre compte…</span>
       ) : (
@@ -189,7 +200,7 @@ describe("listing access resolution", () => {
 
   it("reuses the server preview for visitors, then fetches authorized data after login", async () => {
     mocks.authenticated = false;
-    const initialData = { sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } };
+    const initialData = { sale: null, preview: serverPreview("sale") };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const content = () => (
       <QueryClientProvider client={client}>
@@ -296,15 +307,58 @@ describe("listing access resolution", () => {
 
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("sale") }} />
       </QueryClientProvider>,
     );
     await screen.findByText("Aperçu public");
     expect(mocks.lawyerReads).toEqual([]);
     expect(mocks.documentReads).toEqual([]);
+  });
+
+  it("shows the procedure the server read with its preview, without reading it again", async () => {
+    mocks.authenticated = false;
+    const preview = serverPreview("sale");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SaleDetailPage
+          id="sale"
+          initialData={{
+            sale: null,
+            preview: {
+              ...preview,
+              procedure: { ...preview.procedure, lawyerNote: "Lu par le serveur" },
+            },
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByTestId("preview-lawyer-note")).textContent).toBe(
+      "Lu par le serveur",
+    );
+    expect(mocks.preview).not.toHaveBeenCalled();
+  });
+
+  it("reads the procedure of a preview the browser fetched itself", async () => {
+    mocks.authenticated = false;
+    const sale = {
+      ...EXAMPLE_SALE,
+      id: "sale",
+      sale_venue_type: "notary" as const,
+      sale_procedure: null,
+      source_blocks: null,
+    };
+    mocks.preview.mockResolvedValue(sale);
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <SaleDetailPage id="sale" />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByTestId("preview-venue")).textContent).toBe("notary");
+    expect(screen.getByTestId("preview-lawyer-note").textContent).toBe(
+      getSaleProcedure(sale).lawyerNote,
+    );
   });
 
   it("does not reuse a preview belonging to another listing", async () => {
@@ -313,10 +367,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "other" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("other") }} />
       </QueryClientProvider>,
     );
     await screen.findByText("Aperçu public");
@@ -398,10 +449,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("sale") }} />
       </QueryClientProvider>,
     );
     expect(screen.getByText(/Aperçu public/)).toBeTruthy();
@@ -418,10 +466,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("sale") }} />
       </QueryClientProvider>,
     );
     expect(screen.getByText("Créer mon compte")).toBeTruthy();
@@ -429,10 +474,7 @@ describe("listing access resolution", () => {
     mocks.hint = true;
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("sale") }} />
       </QueryClientProvider>,
     );
     expect(screen.getByText("Vérification de votre compte…")).toBeTruthy();
@@ -477,10 +519,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("sale") }} />
       </QueryClientProvider>,
     );
     // Synchronously available: this is what the server-rendered HTML contains.
@@ -496,10 +535,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "other" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("other") }} />
       </QueryClientProvider>,
     );
     expect(screen.queryByText(/Aperçu public/)).toBeNull();
@@ -511,10 +547,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage
-          id="sale"
-          initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id: "sale" } }}
-        />
+        <SaleDetailPage id="sale" initialData={{ sale: null, preview: serverPreview("sale") }} />
       </QueryClientProvider>,
     );
     await waitFor(() =>
@@ -530,7 +563,7 @@ describe("listing access resolution", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage id={id} initialData={{ sale: null, preview: { ...EXAMPLE_SALE, id } }} />
+        <SaleDetailPage id={id} initialData={{ sale: null, preview: serverPreview(id) }} />
       </QueryClientProvider>,
     );
     // L'adresse de la fiche seule : ni l'origine (`?from=`), ni l'ancre (minimisation, lien de confirmation).

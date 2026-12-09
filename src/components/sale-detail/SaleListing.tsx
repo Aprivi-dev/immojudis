@@ -43,12 +43,8 @@ import {
   listingVisits,
   positiveListingNumber,
 } from "@/lib/sale-listing";
-import {
-  getSaleProcedure,
-  participationModeLabel,
-  saleIsTribunalVenue,
-  stateSaleMethodLabel,
-} from "@/lib/sale-procedure";
+import { getSaleProcedure, saleIsTribunalVenue } from "@/lib/sale-procedure";
+import { participationModeLabel, stateSaleMethodLabel } from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
@@ -503,6 +499,7 @@ export function SaleDetailHeading({
   /** Pépite dont le bien est dans le périmètre d'un PPRi : mention courte à côté de la pastille. */
   pepiteFloodExposed?: boolean;
 }) {
+  const procedure = getSaleProcedure(sale);
   const review = (field: Parameters<typeof getAiReviewFieldResult>[1]) =>
     getAiReviewFieldResult(aiReviewProjections, field, aiReviewStatus).blocked;
   const typeBlocked = review("property.property_type") || Boolean(listingValuationConflict(sale));
@@ -524,7 +521,9 @@ export function SaleDetailHeading({
       ? "Type de bien à confirmer"
       : `Type de bien à confirmer à ${sale.city}`
     : nonBreakingUnits(saleShortHeading(shown));
-  const subtitle = saleHeadingSubtitle(shown, { withDate: !review("sale.sale_date") });
+  const subtitle = saleHeadingSubtitle(shown, procedure.venueType, {
+    withDate: !review("sale.sale_date"),
+  });
   // Le titre montre le type de bien et la surface des colonnes de la vente : leur origine « avocat
   // poursuivant » est dite sous le titre (la date de la ligne l'est dans la synthèse, sans l'heure).
   const lawyerHeadingItems = publicDemo
@@ -560,7 +559,7 @@ export function SaleDetailHeading({
   return (
     <header className={styles.pageHeading}>
       <div className={styles.headingBadges}>
-        <SaleProcedureBadge sale={sale} />
+        <SaleProcedureBadge procedure={procedure} />
         {pepite ? <PepiteHeroBadge floodExposed={pepiteFloodExposed} /> : null}
         {publicDemo ? (
           <span className={styles.demoNote}>Annonce exemple · données fictives</span>

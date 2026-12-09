@@ -1,0 +1,257 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+/**
+ * La fiche publique reçoit la procédure de la vente déjà lue et validée là où la vente arrive
+ * (`SalePublicPreviewData`) : aucun code que le navigateur charge pour l'afficher n'importe le module
+ * de validation (`sale-procedure.ts`, avec zod) ni un schéma zod/mini. Il pesait environ 64 000 octets
+ * dans le JavaScript initial de la fiche (`check-build-budgets.mjs`).
+ *
+ * Le parcours suit, comme le bundler, les seules déclarations utilisées de chaque module (un composant
+ * qui n'importe qu'un libellé d'un module n'en charge pas le reste), par les imports statiques et les
+ * imports à la demande, sauf ceux qui ne servent qu'aux comptes ou à une vente lue par le navigateur
+ * lui-même : ils valident la donnée qu'ils lisent, à l'endroit où elle arrive.
+ */
+const ROOT = process.cwd();
+const ENTRY = "src/app/sales/[id]/sale-detail-page.tsx";
+const VALIDATION_MODULE = "src/lib/sale-procedure.ts";
+const ON_DEMAND_FOR_BROWSER_READS: Record<string, readonly string[]> = {
+  [ENTRY]: [
+    // Fiches des comptes connectés : la vente y est lue par le navigateur.
+    "@/components/SimplifiedSaleDetailView",
+    // Aperçu lu par le navigateur quand le serveur n'en a pas envoyé (`readSalePublicPreview`).
+    "@/lib/sale-procedure",
+  ],
+};
+const ZOD_MINI = /^zod\/(?:v4\/)?mini$/;
+
+/** Ce qu'un module importe : le nom exporté par l'autre module, `*` pour tout le module. */
+type ImportedBinding = { specifier: string; name: string };
+
+type ModuleShape = {
+  imports: Map<string, ImportedBinding>;
+  declarations: Map<string, ts.Node>;
+  /** Nom exporté -> nom local, ou import transmis tel quel (`export { x } from`). */
+  exports: Map<string, string | ImportedBinding>;
+  starExports: string[];
+  /** Instructions exécutées au chargement du module, quoi qu'on en importe. */
+  sideEffects: ts.Node[];
+  sideEffectImports: string[];
+};
+
+const shapes = new Map<string, ModuleShape>();
+
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
+  return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
+}
+
+function shapeOf(file: string): ModuleShape {
+  const cached = shapes.get(file);
+  if (cached) return cached;
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(join(ROOT, file), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const shape: ModuleShape = {
+    imports: new Map(),
+    declarations: new Map(),
+    exports: new Map(),
+    starExports: [],
+    sideEffects: [],
+    sideEffectImports: [],
+  };
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      const specifier = (statement.moduleSpecifier as ts.StringLiteral).text;
+      const clause = statement.importClause;
+      if (!clause) shape.sideEffectImports.push(specifier);
+      if (!clause || clause.isTypeOnly) continue;
+      if (clause.name) shape.imports.set(clause.name.text, { specifier, name: "default" });
+      const bindings = clause.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) {
+        shape.imports.set(bindings.name.text, { specifier, name: "*" });
+      } else if (bindings) {
+        for (const element of bindings.elements) {
+          if (element.isTypeOnly) continue;
+          const name = (element.propertyName ?? element.name).text;
+          shape.imports.set(element.name.text, { specifier, name });
+        }
+      }
+    } else if (ts.isExportDeclaration(statement)) {
+      if (statement.isTypeOnly) continue;
+      const specifier = statement.moduleSpecifier
+        ? (statement.moduleSpecifier as ts.StringLiteral).text
+        : null;
+      const clause = statement.exportClause;
+      if (!clause && specifier) shape.starExports.push(specifier);
+      else if (clause && ts.isNamespaceExport(clause) && specifier) {
+        shape.exports.set(clause.name.text, { specifier, name: "*" });
+      } else if (clause && ts.isNamedExports(clause)) {
+        for (const element of clause.elements) {
+          if (element.isTypeOnly) continue;
+          const local = (element.propertyName ?? element.name).text;
+          shape.exports.set(element.name.text, specifier ? { specifier, name: local } : local);
+        }
+      }
+    } else if (ts.isExportAssignment(statement)) {
+      shape.declarations.set("default", statement.expression);
+      shape.exports.set("default", "default");
+    } else if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
+      const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
+      const isDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword);
+      const name = statement.name?.text ?? "default";
+      shape.declarations.set(name, statement);
+      if (exported) shape.exports.set(isDefault ? "default" : name, name);
+    } else if (ts.isVariableStatement(statement) || ts.isEnumDeclaration(statement)) {
+      const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
+      const names = ts.isEnumDeclaration(statement)
+        ? [statement.name.text]
+        : statement.declarationList.declarations.flatMap((declaration) =>
+            ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+          );
+      for (const name of names) {
+        shape.declarations.set(name, statement);
+        if (exported) shape.exports.set(name, name);
+      }
+    } else if (!ts.isInterfaceDeclaration(statement) && !ts.isTypeAliasDeclaration(statement)) {
+      shape.sideEffects.push(statement);
+    }
+  }
+  shapes.set(file, shape);
+  return shape;
+}
+
+/** Noms de valeurs et imports à la demande qu'une déclaration utilise (les types sont ignorés). */
+function usesOf(node: ts.Node): { names: Set<string>; onDemand: string[] } {
+  const names = new Set<string>();
+  const onDemand: string[] = [];
+  const visit = (child: ts.Node) => {
+    if (
+      ts.isTypeNode(child) ||
+      ts.isInterfaceDeclaration(child) ||
+      ts.isTypeAliasDeclaration(child)
+    )
+      return;
+    if (ts.isIdentifier(child)) names.add(child.text);
+    if (
+      ts.isCallExpression(child) &&
+      child.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      child.arguments[0] &&
+      ts.isStringLiteral(child.arguments[0])
+    ) {
+      onDemand.push(child.arguments[0].text);
+    }
+    ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return { names, onDemand };
+}
+
+/** Fichier TypeScript du dépôt désigné par l'import, ou `null` (paquet, feuille de style…). */
+function resolveImport(from: string, specifier: string): string | null {
+  const base = specifier.startsWith("@/")
+    ? join(ROOT, "src", specifier.slice(2))
+    : specifier.startsWith(".")
+      ? resolve(ROOT, dirname(from), specifier)
+      : null;
+  if (!base) return null;
+  const candidate = [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}/index.ts`,
+    `${base}/index.tsx`,
+  ].find((path) => /\.tsx?$/.test(path) && existsSync(path) && statSync(path).isFile());
+  return candidate ? relative(ROOT, candidate).replaceAll("\\", "/") : null;
+}
+
+/**
+ * Ce que le navigateur charge pour la fiche publique : chaque module atteint avec le chemin qui y mène,
+ * et les modules qui y utilisent un schéma zod/mini.
+ */
+function publicSaleCode(): { modules: Map<string, string[]>; zodMini: Set<string> } {
+  const modules = new Map<string, string[]>([[ENTRY, [ENTRY]]]);
+  const zodMini = new Set<string>();
+  const done = new Set<string>();
+  const queue: Array<{ file: string; name: string }> = [{ file: ENTRY, name: "*" }];
+
+  const request = (from: string, specifier: string, name: string) => {
+    if (ZOD_MINI.test(specifier)) {
+      zodMini.add([...(modules.get(from) as string[]), specifier].join(" -> "));
+      return;
+    }
+    const target = resolveImport(from, specifier);
+    if (!target) return;
+    if (!modules.has(target)) modules.set(target, [...(modules.get(from) as string[]), target]);
+    queue.push({ file: target, name });
+  };
+
+  while (queue.length > 0) {
+    const { file, name } = queue.shift() as { file: string; name: string };
+    const shape = shapeOf(file);
+    const locals: string[] = [];
+    if (!done.has(`${file}#load`)) {
+      done.add(`${file}#load`);
+      for (const specifier of shape.sideEffectImports) request(file, specifier, "*");
+      shape.sideEffects.forEach((_, index) => locals.push(`#${index}`));
+    }
+    const key = `${file}#${name}`;
+    if (!done.has(key)) {
+      done.add(key);
+      const exported = name === "*" ? [...shape.exports.keys()] : [name];
+      for (const exportedName of exported) {
+        const target = shape.exports.get(exportedName);
+        if (typeof target === "string") locals.push(target);
+        else if (target) request(file, target.specifier, target.name);
+        else if (name !== "*") {
+          for (const specifier of shape.starExports) request(file, specifier, exportedName);
+        }
+      }
+      if (name === "*") for (const specifier of shape.starExports) request(file, specifier, "*");
+    }
+    while (locals.length > 0) {
+      const local = locals.pop() as string;
+      const localKey = `${file}#local:${local}`;
+      if (done.has(localKey)) continue;
+      done.add(localKey);
+      const node = local.startsWith("#")
+        ? shape.sideEffects[Number(local.slice(1))]
+        : shape.declarations.get(local);
+      if (!node) continue;
+      const { names, onDemand } = usesOf(node);
+      for (const used of names) {
+        const binding = shape.imports.get(used);
+        if (binding) request(file, binding.specifier, binding.name);
+        else if (shape.declarations.has(used)) locals.push(used);
+      }
+      for (const specifier of onDemand) {
+        if (!ON_DEMAND_FOR_BROWSER_READS[file]?.includes(specifier)) request(file, specifier, "*");
+      }
+    }
+  }
+  return { modules, zodMini };
+}
+
+describe("JavaScript de la fiche publique", () => {
+  const { modules, zodMini } = publicSaleCode();
+
+  it("parcourt bien les composants de la fiche publique", () => {
+    expect(modules.has("src/components/SalePublicPreview.tsx")).toBe(true);
+    expect(modules.has("src/components/SaleProcedureBadge.tsx")).toBe(true);
+    expect(modules.has("src/components/SalePublicChecks.tsx")).toBe(true);
+    expect(modules.has("src/lib/seo.ts")).toBe(true);
+    expect(modules.has("src/lib/sale-procedure-labels.ts")).toBe(true);
+  });
+
+  it("n'importe pas le module de validation de la procédure", () => {
+    expect(modules.get(VALIDATION_MODULE)?.join(" -> ")).toBeUndefined();
+  });
+
+  it("n'utilise aucun schéma zod/mini", () => {
+    expect([...zodMini]).toEqual([]);
+  });
+});

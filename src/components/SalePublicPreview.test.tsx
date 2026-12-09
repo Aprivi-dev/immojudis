@@ -15,8 +15,15 @@ import { LAUNCH_OFFER_SHORT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
-import { publicSaleVenueCopy, SalePublicPreview } from "./SalePublicPreview";
+import { publicSaleVenueCopy, SalePublicPreview as PublicPreview } from "./SalePublicPreview";
 import { pepiteCriteriaPayload, pepiteCriteriaViews } from "@/lib/sale-pepite-view";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+import type { ComponentProps } from "react";
+
+/** La page passe la procédure lue là où la vente arrive (`SalePublicPreviewData`) : même lecture ici. */
+function SalePublicPreview(props: Omit<ComponentProps<typeof PublicPreview>, "procedure">) {
+  return <PublicPreview {...props} procedure={getSaleProcedure(props.preview)} />;
+}
 
 const pepiteMocks = vi.hoisted(() => ({ pepite: vi.fn(), status: null as string | null }));
 const dynamicLoads = vi.hoisted((): Promise<unknown>[] => []);

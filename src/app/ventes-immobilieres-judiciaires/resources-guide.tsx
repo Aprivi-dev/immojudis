@@ -9,7 +9,7 @@ import {
   type DepartmentRef,
 } from "@/lib/department-pages";
 import { formatNumericDate } from "@/lib/format/dates";
-import { SEIZURE_CAHIER_CONSULTATION_PLACE } from "@/lib/sale-procedure";
+import { SEIZURE_CAHIER_CONSULTATION_PLACE } from "@/lib/sale-procedure-labels";
 import { jsonLdString } from "@/lib/json-ld";
 import { GUIDE_LAST_UPDATED, GUIDE_READING_MINUTES } from "@/lib/guide-dates";
 import { getResourceArticle } from "@/lib/resource-articles";
