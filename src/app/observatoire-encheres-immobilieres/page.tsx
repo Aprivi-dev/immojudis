@@ -31,17 +31,18 @@ const KEY_FIGURES = [
   },
   {
     value: "−42 %",
-    label: "d’adjudications en dix ans, alors que l’ensemble des ventes progressait de 14 %",
+    label:
+      "d’adjudications en dix ans (2024 provisoire), alors que l’ensemble des ventes progressait de 14 %",
   },
   {
-    value: "60 à 66 %",
+    value: "64 %",
     label:
-      "du prix au m² des ventes voisines, de 2021 à 2024 : le prix médian d’un logement adjugé, hors frais, selon la méthode",
+      "du prix au m² des ventes de surface proche à moins d’un kilomètre, de 2021 à 2024 : c’est le rapport médian pour un logement adjugé, hors frais. Il varie beaucoup d’une vente à l’autre.",
   },
   {
     value: "11 ans",
     label:
-      "de stabilité : rapporté au prix du marché de la commune, le prix adjugé est resté entre 59 % et 64 % chaque année de 2014 à 2024",
+      "de stabilité : le prix au m² adjugé médian est resté entre 59 % et 64 % du prix médian au m² des ventes de logements de la même commune, chaque année de 2014 à 2024",
   },
 ] as const;
 
@@ -173,9 +174,17 @@ export default function Page() {
                 </div>
               ))}
             </dl>
+            <p>
+              Ces rapports comparent des biens différents : ils ne disent rien du prix d’une vente
+              donnée, et l’écart n’est pas une économie pour l’acheteur (voir « Ce que ces chiffres
+              ne disent pas »).
+            </p>
           </Section>
 
-          <Section id="volumes" title="42 % de ventes en moins de 2014 à 2024">
+          <Section
+            id="volumes"
+            title="42 % d’adjudications en moins de 2014 à 2024 (2024 provisoire)"
+          >
             <p>
               De 2014 à 2019, les fichiers fonciers enregistrent entre 5 000 et 5 800 adjudications
               immobilières par an. Les audiences s’arrêtent presque complètement au printemps 2020,
@@ -197,7 +206,7 @@ export default function Page() {
 
           <Section
             id="ecart-de-prix"
-            title="Un prix inférieur d’environ un tiers, stable depuis 2014"
+            title="Un prix au m² adjugé autour de 60 % du prix de la commune, stable depuis 2014"
           >
             <p>
               Le prix au mètre carré d’un logement adjugé est comparé au prix médian des ventes

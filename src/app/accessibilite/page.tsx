@@ -90,9 +90,9 @@ function PageContent() {
           </p>
           <p className="mt-3 leading-relaxed text-ink-soft">
             Quelques vérifications existent déjà : la langue de la page est déclarée, un lien permet
-            de passer directement au contenu, et les fenêtres et les onglets suivent les modèles
-            d’interaction recommandés (WAI-ARIA). Elles ne remplacent pas un audit : elles ne
-            couvrent qu’une partie des critères.
+            de passer directement au contenu, et la plupart des fenêtres et des onglets suivent les
+            modèles d’interaction recommandés (WAI-ARIA). Elles ne remplacent pas un audit : elles
+            ne couvrent qu’une partie des critères.
           </p>
         </Card>
 

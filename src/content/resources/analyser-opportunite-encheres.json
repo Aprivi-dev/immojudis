@@ -71,7 +71,7 @@
       "id": "scenarios-et-plafond",
       "title": "Comparer des scénarios plutôt qu’un chiffre unique",
       "paragraphs": [
-        "Dans Immojudis, comparez les trois niveaux de prudence : Prudent, Équilibré et Offensif. Vous pouvez aussi saisir votre propre marge de sécurité. Regardez le coût complet au plafond : enchère, frais estimés, travaux, portage (les coûts supportés tant que le bien ne sert pas ou ne rapporte rien) et autres postes renseignés. Le chiffre doit rester accompagné de sa référence de marché et de sa marge de sécurité.",
+        "Dans Immojudis, comparez les trois niveaux de prudence : Prudent, Équilibré et Offensif. Vous pouvez aussi saisir votre propre marge de sécurité. Regardez le coût complet au plafond : enchère, frais estimés, travaux, portage (les coûts supportés tant que le bien ne sert pas ou ne rapporte rien) et autres postes renseignés. Le chiffre doit rester accompagné de sa référence de marché et de sa marge de sécurité. Aucun de ces niveaux n’est une recommandation : ils montrent comment le plafond change selon la marge de sécurité que vous acceptez.",
         "Commencez par le scénario documenté, puis testez un marché plus conservateur et un budget travaux différent. Si le plafond passe sous la mise à prix, si l’enveloppe travaux tombe à zéro ou si le marché est inexploitable, collectez une preuve ou arrêtez l’analyse."
       ],
       "table": {
