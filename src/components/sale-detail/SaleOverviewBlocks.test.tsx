@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterEach, describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import type { ValuePreview } from "@/lib/value-preview";
 import { FirstAuctionGuide, useFirstAuctionGuide } from "./FirstAuctionGuide";
 import { MarketReference, marketReferenceScale } from "./MarketReference";
@@ -14,6 +15,9 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
 });
+
+/** L'invitation d'un visiteur : aucun geste après l'inscription (`VisitorSignupInvite`). */
+const SIGNUP_INVITE = `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`;
 
 const preview = (values: Partial<ValuePreview> = {}): ValuePreview => ({
   available: true,
@@ -86,6 +90,9 @@ describe("MarketReference", () => {
     expect(screen.getByRole("link", { name: "Créez un compte gratuit" }).getAttribute("href")).toBe(
       "/login?reason=fiche",
     );
+    const note = screen.getByText(/réservée à l’offre Analyse/);
+    expect(note.textContent?.replace(/\s+/g, " ")).toContain(`${SIGNUP_INVITE}.`);
+    expect(note.textContent).not.toMatch(/débloquez/);
     expect(screen.queryByText(/215/)).toBeNull();
   });
 
@@ -292,7 +299,8 @@ describe("PriceSummaryCard", () => {
       />,
     );
 
-    expect(screen.getByRole("link", { name: "Créez un compte gratuit" })).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Créez un compte gratuit" });
+    expect(link.parentElement?.textContent?.replace(/\s+/g, " ")).toBe(SIGNUP_INVITE);
     expect(screen.getByText("Avec l’offre Analyse")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Voir le détail" }).getAttribute("href")).toBe(
       "#summary",

@@ -51,7 +51,7 @@
       "bullets": [
         "Recherche de nouvelles annonces : un passage sur chaque source toutes les 12 heures.",
         "Relecture d’une annonce déjà connue : sa page est relue quand la dernière vérification date de plus de 72 heures, et de plus de 6 heures quand l’audience a lieu dans les sept jours. Certaines sources sont relues plus souvent.",
-        "Pièces jointes (PDF) : elles sont revérifiées chaque jour ; une pièce remplacée par la source est relue."
+        "Pièces jointes (PDF) : la vérification d’une pièce est refaite au plus tôt 24 heures après la précédente, et pas forcément chaque jour pour chaque vente ; une pièce remplacée par la source est relue."
       ]
     },
     {
@@ -61,7 +61,7 @@
         "Les ventes qui ne sont annoncées sur aucune des sources en ligne que nous lisons, par exemple une vente annoncée seulement par affichage au tribunal ou dans la presse papier.",
         "Les informations qu’une source ne publie pas : une date de visite, une surface ou des pièces absentes de l’annonce restent absentes de la fiche.",
         "Les pièces qui ne peuvent pas être lues automatiquement, comme certains documents numérisés : la fiche le signale et renvoie aux pièces elles-mêmes.",
-        "Les ventes passées : une fois l’audience passée, la vente est retirée du catalogue.",
+        "Les ventes passées : une vente dont l’audience est passée sort du catalogue, en général dans les heures qui suivent et au plus tard 24 heures après. Une vente reportée, ou dont la date diffère d’une source à l’autre, peut y rester, marquée « Vente passée ». Une vente suivie reste résumée dans le compte de la personne qui la suit.",
         "Les prix DVF pour l’Alsace, la Moselle et Mayotte, absents de la base publique."
       ],
       "paragraphs": [

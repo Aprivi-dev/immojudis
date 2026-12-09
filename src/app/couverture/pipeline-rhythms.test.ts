@@ -62,8 +62,7 @@ describe("page Couverture : rythmes du pipeline", () => {
     expect(reread).toContain(`dans les ${DAYS_IN_WORDS[NEAR_SALE_HORIZON_DAYS]} jours`);
   });
 
-  it("annonce une revérification quotidienne des pièces tant que leur fenêtre est de 24 heures", () => {
-    expect(DOCUMENT_REVALIDATION_HOURS).toBe(24);
-    expect(bullet("Pièces jointes")).toContain("revérifiées chaque jour");
+  it("annonce le délai minimal entre deux vérifications d'une pièce", () => {
+    expect(bullet("Pièces jointes")).toContain(`${DOCUMENT_REVALIDATION_HOURS} heures`);
   });
 });

@@ -13,6 +13,7 @@ import {
 } from "@/lib/market-gap-band";
 import type { ValuePreview } from "@/lib/value-preview";
 import styles from "./SaleOverview.module.css";
+import { VisitorSignupInvite } from "./VisitorSignupInvite";
 
 /**
  * Où la mise à prix se place par rapport à la fourchette de valeur : 0 à 100 sur une échelle qui part
@@ -62,8 +63,7 @@ export function MarketReference({
         <p className={styles.eyebrow}>Repère marché</p>
         <p className={styles.lockNote}>
           La fourchette de valeur estimée du bien est réservée à l’offre Analyse et aux ventes
-          débloquées. <Link href={signupHref}>Créez un compte gratuit</Link>, puis débloquez la
-          vente.
+          débloquées. <VisitorSignupInvite href={signupHref} />.
         </p>
       </div>
     );

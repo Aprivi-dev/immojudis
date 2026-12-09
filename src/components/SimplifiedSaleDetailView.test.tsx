@@ -21,6 +21,7 @@ import type { AuctionSale } from "@/lib/types";
 import type { MarketEstimate } from "@/lib/market.server";
 import { AI_REVIEW_FIELD_KEYS, type AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import {
   AnalysisSaleDetailView,
   FreeSaleDetailView,
@@ -368,20 +369,21 @@ const PEPITE_OPEN = pepiteDetailPayload(
 describe("plafond verrouillé d'un visiteur (garde d'ouverture du paiement)", () => {
   const lockedText = (container: HTMLElement) => (container.textContent ?? "").replace(/\s+/g, " ");
 
+  // Le déblocage s'applique de lui-même à la première fiche ouverte : aucun geste après l'inscription.
+  const invite = `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`;
+
   it("ne propose l’offre Analyse que si elle s’achète vraiment", () => {
     mocks.checkoutOpen = true;
     const open = renderDetail("discovery");
-    expect(lockedText(open.container)).toContain(
-      "Créez un compte gratuit, puis débloquez la vente ou choisissez l’offre Analyse",
-    );
+    expect(lockedText(open.container)).toContain(`${invite}. Ou choisissez l’offre Analyse`);
+    expect(lockedText(open.container)).not.toMatch(/débloquez/);
     open.unmount();
 
     for (const state of [false, null]) {
       mocks.checkoutOpen = state;
       const closed = renderDetail("discovery");
-      expect(lockedText(closed.container)).toContain(
-        "Créez un compte gratuit, puis débloquez la vente",
-      );
+      expect(lockedText(closed.container)).toContain(invite);
+      expect(lockedText(closed.container)).not.toMatch(/débloquez/);
       expect(lockedText(closed.container)).not.toContain("choisissez l’offre Analyse");
       expect(closed.queryByTestId("visitor-next-sale")).toBeNull();
       closed.unmount();
