@@ -22,8 +22,11 @@ REASONS = ("opposition", "correction", "autre")
 
 def _sale_has_url_sql(url: str) -> str:
     """Condition SQL vraie quand la vente ``sale`` est désignée par ``url`` (expression SQL) : c'est son URL source,
-    ou une URL qu'elle a reprise en absorbant un doublon. Seule écriture de cette correspondance."""
-    return f"(sale.source_url = {url} or coalesce(sale.source_urls, '[]'::jsonb) ? {url})"
+    ou un élément de ``source_urls`` quand c'est un tableau (URL reprise en absorbant un doublon). Seule écriture de
+    cette correspondance côté collecte ; la base l'écrit à l'identique dans ``app_private.sale_has_opposition`` et
+    dans la recherche par URL de ``app_private.erase_sale_market_estimate_snapshots`` (migration
+    ``supabase/migrations/20261213100000_sale_snapshot_cadastre_before_removal.sql``) : à changer ensemble."""
+    return f"(sale.source_url = {url} or (jsonb_typeof(sale.source_urls) = 'array' and sale.source_urls ? {url}))"
 
 
 # Condition SQL vraie quand la vente ``sale`` (public.auction_sales) est exclue.

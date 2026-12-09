@@ -304,3 +304,38 @@ def test_the_rule_runs_on_postgres_for_a_sale_and_for_the_url_it_absorbed() -> N
             assert kept == [("https://example.test/autre",), ("https://example.test/sans-liste",)]
         finally:
             db.rollback()
+
+
+def test_the_rule_reads_source_urls_only_when_it_is_an_array_like_the_database() -> None:
+    # Même correspondance que app_private.sale_has_opposition (migration 20261213100000).
+    assert "jsonb_typeof(sale.source_urls) = 'array' and sale.source_urls ?" in EXCLUDED_SALE_SQL
+    assert "jsonb_typeof(sale.source_urls) = 'array' and sale.source_urls ?" in SALES_OF_URL_SQL
+
+
+def test_the_rule_ignores_a_source_urls_value_that_is_not_an_array_on_postgres() -> None:
+    text = MIGRATION.read_text()
+    start = text.index("create table if not exists public.document_reading_exclusions")
+    table = text[start : text.index(");", start) + 2]
+    with _connect() as db:
+        try:
+            db.execute("create table if not exists public.data_subject_requests (id uuid primary key)")
+            db.execute(table)
+            db.execute("create table public.auction_sales (source_url text primary key, source_urls jsonb)")
+            db.execute(
+                "insert into public.auction_sales values (%s, %s), (%s, %s), (%s, %s)",
+                (
+                    "https://example.test/tableau",
+                    Jsonb(["https://example.test/exclue"]),
+                    "https://example.test/texte",
+                    Jsonb("https://example.test/exclue"),
+                    "https://example.test/objet",
+                    Jsonb({"https://example.test/exclue": True}),
+                ),
+            )
+            assert exclude_sale_from_document_reading(db, "https://example.test/exclue", reason="opposition")
+            excluded = db.execute(
+                f"select source_url from public.auction_sales sale where {EXCLUDED_SALE_SQL} order by 1"
+            ).fetchall()
+            assert excluded == [("https://example.test/tableau",)]
+        finally:
+            db.rollback()

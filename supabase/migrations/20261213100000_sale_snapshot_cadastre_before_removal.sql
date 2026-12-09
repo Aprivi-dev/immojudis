@@ -43,8 +43,9 @@ set local lock_timeout = '5s';
 --    journalisée en avertissement et ne bloque pas la suppression, comme l'instantané lui-même.
 -- 3. Opposition. Il n'existe pas de chemin dédié qui retire une vente pour opposition ; la trace d'opposition
 --    rattachée à une vente est public.document_reading_exclusions (motif « opposition », 20261208100000). Règle
---    unique : app_private.sale_has_opposition (l'URL de la vente ou une URL qu'elle a reprise d'un doublon ; même
---    correspondance que EXCLUDED_SALE_SQL de services/data-pipeline/src/document_reading_exclusions.py).
+--    unique en base : app_private.sale_has_opposition (l'URL de la vente ou une URL qu'elle a reprise d'un
+--    doublon ; même correspondance que _sale_has_url_sql dans services/data-pipeline/src/
+--    document_reading_exclusions.py).
 --      * l'instantané n'est pas écrit pour une vente sous opposition (app_private.snapshot_sale_market_estimate,
 --        redéfinie à l'identique de 20261108140000 plus ce contrôle) ;
 --      * à la suppression, l'instantané d'une vente sous opposition est supprimé, hors du bloc qui avale les
@@ -54,17 +55,34 @@ set local lock_timeout = '5s';
 --        document_reading_exclusions_erase_sale_snapshot efface l'instantané, retrouvé par l'URL même après la
 --        suppression de la vente (pont public.auction_sale_outcome_bridges : URL et identifiant de la vente à la
 --        création du pont, lus seulement) ;
+--      * chaque semaine, la purge (app_private.purge_market_estimate_snapshots) rejoue l'effacement pour toutes
+--        les exclusions au motif « opposition » : elle rattrape les oppositions inscrites avant cette migration
+--        (sans script de réparation) et celle inscrite pendant qu'une autre transaction écrivait l'instantané
+--        (aucune des deux ne voit l'écriture de l'autre), au plus 7 jours après ;
 --      * à la demande : app_private.erase_sale_market_estimate_snapshots par l'URL, ou par un identifiant de
 --        parcelle.
+--    LIMITE. Le pont est unique par URL et garde l'identifiant de la PREMIÈRE vente qui l'a créé. Si une autre
+--    vente reprend ensuite la même URL et est supprimée à son tour, une opposition inscrite après cette suppression
+--    n'efface par l'URL que l'instantané de la première vente : celui de la seconde reste (jusqu'à 36 mois).
+--    Recours : l'effacement par identifiant de parcelle. Le test 932 décrit ce cas tel qu'il se comporte.
 -- 4. Conservation en deux temps. Parcelles et surface : effacées dès que le rapprochement DVF est fait ou
 --    constaté impossible (app_private.release_sale_market_estimate_snapshot_parcels, pour le rapprochement), et
 --    24 mois après l'audience (app_private.market_estimate_snapshot_parcel_retention, seul endroit de la durée ;
 --    purge hebdomadaire, donc au plus 24 mois et 7 jours, comme les 36 mois existants). Le reste de l'instantané :
 --    36 mois après l'audience, inchangé (app_private.market_estimate_snapshot_retention). Les deux passent par
 --    app_private.purge_market_estimate_snapshots, onzième purge de public.run_data_retention, qui n'est pas
---    redéfinie.
+--    redéfinie ; son résultat gagne deux clés : sale_market_estimate_snapshot_parcels (instantanés dont parcelles
+--    et surface ont été effacées) et sale_market_estimate_snapshots_erased_on_opposition (instantanés effacés sur
+--    opposition par le balayage hebdomadaire).
 -- 5. Accès inchangé : RLS, aucun droit pour anon ni authenticated, lecture seule pour service_role ; les écritures
 --    passent par les fonctions SECURITY DEFINER ci-dessous. Aucune lecture par l'application.
+--
+-- DÉPENDANCE NOUVELLE. La suppression d'une vente ET sa sortie de statut (UPDATE de status : l'instantané s'écrit
+-- à ce moment) lisent public.document_reading_exclusions par app_private.sale_has_opposition, hors des blocs qui
+-- avalent les erreurs. Si ce contrôle échoue, la suppression comme la mise à jour de la vente échouent. Donc
+-- public.document_reading_exclusions ne peut plus être supprimée ni renommée, et ne doit pas être verrouillée
+-- longtemps : un verrou exclusif sur elle bloque, pour sa durée, la purge et les sorties de statut des ventes.
+-- Consigne reprise dans supabase/repairs/README.md.
 --
 -- Lecteur prévu : le rapprochement DVF des adjudications (services/data-pipeline/src/outcome_ingestion), dans un
 -- lot suivant ; il appellera release_sale_market_estimate_snapshot_parcels pour chaque instantané traité.
@@ -78,10 +96,46 @@ set local lock_timeout = '5s';
 -- création d'un déclencheur sur public.document_reading_exclusions ; aucun verrou de structure sur
 -- public.auction_sales (remplacement de fonctions seulement).
 --
--- Retour arrière : supprimer le déclencheur de public.document_reading_exclusions et les fonctions créées ici ;
--- restaurer app_private.snapshot_market_estimate_before_delete et app_private.purge_market_estimate_snapshots
--- telles que définies par 20261102110100, app_private.snapshot_sale_market_estimate telle que définie par
--- 20261108140000 ; puis supprimer la contrainte et les quatre colonnes (les parcelles gardées disparaissent).
+-- MISE EN LIGNE, dans cet ordre : (1) cette migration ; (2) seulement ensuite le code du pipeline qui appelle
+-- app_private.record_document_reading_opposition (record_opposition_on_existing_exclusion dans
+-- services/data-pipeline/src/document_reading_exclusions.py, appelée par
+-- services/data-pipeline/scripts/exclude_sale_from_document_reading.py). Avant la migration, ce code échouerait
+-- sur une opposition visant une URL déjà exclue.
+--
+-- RETOUR ARRIÈRE, dans cet ordre :
+--   (1) retirer d'abord le code du pipeline ci-dessus (il appelle une fonction supprimée en (2)) ;
+--   (2) puis, en une seule transaction :
+--         begin;
+--         -- Restaurer les trois fonctions redéfinies ici, et leurs commentaires, en exécutant leurs blocs
+--         -- « create or replace function » et « comment on function » d'origine :
+--         --   app_private.snapshot_market_estimate_before_delete()          : 20261102110100 ;
+--         --   app_private.snapshot_sale_market_estimate(public.auction_sales) : 20261108140000 (fonction, revoke,
+--         --                                                                    commentaire) ;
+--         --   app_private.purge_market_estimate_snapshots(timestamptz)       : 20261102110100 (fonction, revoke,
+--         --                                                                    grant à service_role).
+--         comment on function app_private.purge_market_estimate_snapshots(timestamptz) is null;
+--         -- Commentaire de la table : le texte de 20261108170000.
+--         drop trigger if exists document_reading_exclusions_erase_sale_snapshot
+--           on public.document_reading_exclusions;
+--         alter table app_private.sale_market_estimate_snapshots
+--           drop constraint if exists sale_market_estimate_snapshots_cadastre_check;
+--         drop function if exists app_private.complete_sale_snapshot_before_removal(public.auction_sales);
+--         drop function if exists app_private.erase_sale_snapshot_on_opposition();
+--         drop function if exists app_private.record_document_reading_opposition(text, uuid);
+--         drop function if exists app_private.erase_sale_market_estimate_snapshots(text, text);
+--         drop function if exists app_private.release_sale_market_estimate_snapshot_parcels(text[], timestamptz);
+--         drop function if exists app_private.sale_has_opposition(public.auction_sales);
+--         drop function if exists app_private.sale_market_estimate_snapshot_key(uuid);
+--         drop function if exists app_private.market_estimate_snapshot_parcel_retention();
+--         drop function if exists app_private.are_dgfip_parcel_ids(text[]);
+--         drop function if exists app_private.is_dgfip_parcel_id(text);
+--         alter table app_private.sale_market_estimate_snapshots
+--           drop column if exists cadastre_parcel_ids,
+--           drop column if exists surface_m2,
+--           drop column if exists listing_removed_at,
+--           drop column if exists parcels_released_at;
+--         commit;
+--       Les parcelles gardées disparaissent avec leurs colonnes.
 
 -- 1. Format, colonnes ---------------------------------------------------------------------------------------
 create or replace function app_private.is_dgfip_parcel_id(p_parcel_id text)
@@ -96,8 +150,9 @@ as $$
   select p_parcel_id ~ '^[0-9][0-9AB][0-9]{6}[0-9A-Z]{2}[0-9]{4}$';
 $$;
 
-revoke all on function app_private.is_dgfip_parcel_id(text) from public, anon, authenticated;
-grant execute on function app_private.is_dgfip_parcel_id(text) to service_role;
+-- Aucun droit pour service_role : seuls la contrainte de la table et les fonctions SECURITY DEFINER ci-dessous
+-- l'appellent (de même pour are_dgfip_parcel_ids et sale_market_estimate_snapshot_key).
+revoke all on function app_private.is_dgfip_parcel_id(text) from public, anon, authenticated, service_role;
 
 comment on function app_private.is_dgfip_parcel_id(text) is
   'Vrai pour un identifiant de parcelle DGFiP sur 14 caractères (INSEE sur 5, préfixe sur 3, section sur 2, numéro sur 4), le format id_parcelle de DVF. Seule écriture de ce format.';
@@ -118,8 +173,7 @@ as $$
     );
 $$;
 
-revoke all on function app_private.are_dgfip_parcel_ids(text[]) from public, anon, authenticated;
-grant execute on function app_private.are_dgfip_parcel_ids(text[]) to service_role;
+revoke all on function app_private.are_dgfip_parcel_ids(text[]) from public, anon, authenticated, service_role;
 
 alter table app_private.sale_market_estimate_snapshots
   add column if not exists cadastre_parcel_ids text[],
@@ -185,14 +239,16 @@ as $$
 $$;
 
 revoke all on function app_private.sale_market_estimate_snapshot_key(uuid)
-  from public, anon, authenticated;
-grant execute on function app_private.sale_market_estimate_snapshot_key(uuid) to service_role;
+  from public, anon, authenticated, service_role;
 
 comment on function app_private.sale_market_estimate_snapshot_key(uuid) is
   'Clé de l''instantané d''estimation d''une vente (empreinte SHA-256 non salée de son identifiant), la même que celle écrite par app_private.snapshot_sale_market_estimate.';
 
 -- La vente est sous opposition : son URL, ou une URL qu'elle a reprise d'un doublon, est exclue de la lecture des
--- pièces pour le motif « opposition ». Recherche par la clé primaire des exclusions.
+-- pièces pour le motif « opposition ». Recherche par la clé primaire des exclusions. Correspondance URL <-> vente
+-- (source_url, ou élément de source_urls quand c'est un tableau) : la même que _sale_has_url_sql dans
+-- services/data-pipeline/src/document_reading_exclusions.py et que la recherche par URL de
+-- app_private.erase_sale_market_estimate_snapshots ci-dessous ; à changer ensemble.
 create or replace function app_private.sale_has_opposition(p_sale public.auction_sales)
 returns boolean
 language sql
@@ -220,12 +276,17 @@ revoke all on function app_private.sale_has_opposition(public.auction_sales)
   from public, anon, authenticated;
 
 comment on function app_private.sale_has_opposition(public.auction_sales) is
-  'Vrai quand l''URL de la vente, ou une URL qu''elle a reprise d''un doublon, est exclue de la lecture des pièces pour le motif opposition. Seule règle de la base pour l''instantané d''estimation (même correspondance que EXCLUDED_SALE_SQL de la collecte).';
+  'Vrai quand l''URL de la vente, ou une URL qu''elle a reprise d''un doublon, est exclue de la lecture des pièces pour le motif opposition. Seule règle de la base pour l''instantané d''estimation (même correspondance que _sale_has_url_sql dans services/data-pipeline/src/document_reading_exclusions.py).';
 
 -- 3. Effacement (opposition, effacement) --------------------------------------------------------------------
--- Par l'URL de l'annonce : vente en base (URL principale ou reprise), ancienne URL d'un doublon fusionné, ou vente
--- déjà supprimée retrouvée par le pont du graphe des issues (clé source_key, unique : recherche indexée). Ou par
--- un identifiant de parcelle DGFiP. Rend le nombre d'instantanés supprimés.
+-- Par l'URL de l'annonce : vente en base (URL principale ou reprise : même correspondance que
+-- app_private.sale_has_opposition et que _sale_has_url_sql dans services/data-pipeline/src/
+-- document_reading_exclusions.py), ancienne URL d'un doublon fusionné, ou vente déjà supprimée retrouvée par le
+-- pont du graphe des issues (clé source_key, unique : recherche indexée). Ou par un identifiant de parcelle DGFiP.
+-- Rend le nombre d'instantanés supprimés.
+-- LIMITE : le pont est unique par URL et garde l'identifiant de la première vente qui l'a créé. Une vente qui a
+-- repris la même URL plus tard puis a été supprimée n'est pas retrouvée par l'URL : son instantané reste.
+-- Recours : l'identifiant de parcelle.
 create or replace function app_private.erase_sale_market_estimate_snapshots(
   p_source_url text,
   p_cadastre_parcel_id text default null
@@ -295,7 +356,7 @@ revoke all on function app_private.erase_sale_market_estimate_snapshots(text, te
 grant execute on function app_private.erase_sale_market_estimate_snapshots(text, text) to service_role;
 
 comment on function app_private.erase_sale_market_estimate_snapshots(text, text) is
-  'Opposition ou effacement : supprime l''instantané d''estimation d''une vente, trouvé par l''URL de l''annonce (vente en base, ancienne URL d''un doublon fusionné, ou vente supprimée retrouvée par le pont du graphe des issues), ou par un identifiant de parcelle DGFiP (14 caractères ; toutes les ventes de la parcelle). Rend le nombre de lignes supprimées. service_role seul.';
+  'Opposition ou effacement : supprime l''instantané d''estimation d''une vente, trouvé par l''URL de l''annonce (vente en base, ancienne URL d''un doublon fusionné, ou vente supprimée retrouvée par le pont du graphe des issues), ou par un identifiant de parcelle DGFiP (14 caractères ; toutes les ventes de la parcelle). Rend le nombre de lignes supprimées. service_role seul. Limite : le pont garde l''identifiant de la première vente qui a porté l''URL ; une vente supprimée qui avait repris la même URL plus tard n''est pas retrouvée par l''URL et son instantané reste : l''effacer par l''identifiant de parcelle.';
 
 -- Une opposition inscrite, ou une exclusion existante passée au motif « opposition », efface l'instantané. Une
 -- erreur fait échouer l'écriture de l'exclusion (la commande opérateur se relance) plutôt que de laisser
@@ -529,7 +590,8 @@ begin
     return;
   end if;
 
-  -- Opposition : rien ne reste. Hors du bloc protégé : si l'effacement échoue, la suppression de la vente échoue.
+  -- Opposition : l'instantané est supprimé, hors du bloc protégé : si l'effacement échoue, la suppression de la
+  -- vente échoue.
   if app_private.sale_has_opposition(p_sale) then
     delete from app_private.sale_market_estimate_snapshots snapshot where snapshot.snapshot_key = v_key;
     return;
@@ -645,8 +707,9 @@ grant execute on function app_private.release_sale_market_estimate_snapshot_parc
 comment on function app_private.release_sale_market_estimate_snapshot_parcels(text[], timestamptz) is
   'Efface parcelles et surface des instantanés donnés (rapprochement DVF fait ou constaté impossible, ou échéance de 24 mois) ; l''estimation reste jusqu''à 36 mois. Rend le nombre d''instantanés effacés. service_role seul.';
 
--- Même corps que 20261102110100, plus l'effacement des parcelles et de la surface 24 mois après l'audience.
--- Même signature, mêmes droits ; la clé sale_market_estimate_snapshots du résultat est inchangée.
+-- Même corps que 20261102110100, plus deux étapes : le balayage des oppositions (d'abord) et l'effacement des
+-- parcelles et de la surface 24 mois après l'audience. Même signature, mêmes droits ; la clé
+-- sale_market_estimate_snapshots du résultat est inchangée.
 create or replace function app_private.purge_market_estimate_snapshots(
   p_now timestamptz default statement_timestamp()
 )
@@ -656,9 +719,20 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_erased_on_opposition integer := 0;
   v_deleted integer := 0;
   v_released integer := 0;
 begin
+  -- Oppositions : l'effacement est rejoué pour chacune. Il rattrape celles inscrites avant 20261213100000 et celle
+  -- inscrite pendant qu'une autre transaction écrivait l'instantané (aucune ne voit l'écriture de l'autre).
+  select coalesce(
+      pg_catalog.sum(app_private.erase_sale_market_estimate_snapshots(exclusion.source_url, null)),
+      0
+    )::integer
+    into v_erased_on_opposition
+  from public.document_reading_exclusions exclusion
+  where exclusion.reason = 'opposition';
+
   delete from app_private.sale_market_estimate_snapshots
   where sale_date < (p_now - app_private.market_estimate_snapshot_retention())::date;
   get diagnostics v_deleted = row_count;
@@ -675,7 +749,8 @@ begin
 
   return pg_catalog.jsonb_build_object(
     'sale_market_estimate_snapshots', v_deleted,
-    'sale_market_estimate_snapshot_parcels', v_released
+    'sale_market_estimate_snapshot_parcels', v_released,
+    'sale_market_estimate_snapshots_erased_on_opposition', v_erased_on_opposition
   );
 end;
 $$;
@@ -683,6 +758,9 @@ $$;
 revoke all on function app_private.purge_market_estimate_snapshots(timestamptz)
   from public, anon, authenticated;
 grant execute on function app_private.purge_market_estimate_snapshots(timestamptz) to service_role;
+
+comment on function app_private.purge_market_estimate_snapshots(timestamptz) is
+  'Purge hebdomadaire des instantanés d''estimation (onzième partie de run_data_retention) : rejoue l''effacement pour chaque exclusion au motif opposition (clé sale_market_estimate_snapshots_erased_on_opposition), supprime les instantanés de plus de 36 mois après l''audience (sale_market_estimate_snapshots), efface parcelles et surface 24 mois après l''audience (sale_market_estimate_snapshot_parcels).';
 
 notify pgrst, 'reload schema';
 

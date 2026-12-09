@@ -134,3 +134,18 @@ fichier de ce dossier écrit depuis le lot R2a (migration `20261117100100_fact_r
 L'invariant `hold-trigger-present-early` (`scripts/check-security-invariants-fact-registry.mjs`) le
 vérifie. Remise en état d'une base dont un déclencheur est sorti du mode `always` :
 `supabase/maintenance/20261117100600_restore_fact_registry_trigger_modes.sql`.
+
+## `document_reading_exclusions` : la suppression et la sortie de statut des ventes en dépendent
+
+Depuis la migration `20261213100000_sale_snapshot_cadastre_before_removal.sql`, la suppression d'une vente et sa
+sortie de statut (`update … set status`) lisent `public.document_reading_exclusions` par
+`app_private.sale_has_opposition`, sans avaler l'erreur. Pour tout fichier de ce dossier, et pour toute
+intervention à la main :
+
+- ne jamais supprimer ni renommer `public.document_reading_exclusions` : la purge de rétention et les
+  sorties de statut échoueraient ;
+- ne pas la verrouiller longtemps (`lock table`, `alter table`, réécriture) : pour la durée du verrou, la
+  purge et les mises à jour de statut des ventes attendent ;
+- ne pas couper le déclencheur `document_reading_exclusions_erase_sale_snapshot`. S'il l'a été, la purge
+  hebdomadaire (`app_private.purge_market_estimate_snapshots`) rattrape l'effacement des instantanés sous
+  opposition, au plus 7 jours après.

@@ -3,10 +3,11 @@
 -- identifiants de parcelle, complément à la suppression directe et par la purge de rétention, fusion de doublons
 -- produite par le déclencheur réel, panne du complément, opposition (avant la sortie de statut, à la suppression,
 -- après la suppression, passage d'une exclusion existante au motif opposition), effacement par URL et par parcelle,
--- effacement des parcelles après rapprochement et 24 mois après l'audience, conservation du reste jusqu'à 36 mois.
+-- effacement des parcelles après rapprochement et 24 mois après l'audience, conservation du reste jusqu'à 36 mois,
+-- balayage hebdomadaire des oppositions, limite de l'URL reprise par une autre vente.
 begin;
 
-select plan(64);
+select plan(74);
 
 insert into public.tribunals (code, canonical_name, department, city, aliases)
 values ('pgtap_932_tj', 'TJ pgTAP 932', '33', 'Bordeaux', '[]'::jsonb);
@@ -17,7 +18,7 @@ values ('pgtap_932_tj', 'TJ pgTAP 932', '33', 'Bordeaux', '[]'::jsonb);
 --   b : purge de rétention alors qu'elle est encore « upcoming » (seule vente du 2000-01-02)
 --   c : doublon de h, fusionné par le déclencheur réel à sa suppression
 --   d : opposition inscrite après la suppression de la vente
---   e : opposition inscrite sur son URL secondaire avant toute écriture, vente encore « upcoming » à la suppression
+--   e : opposition inscrite sur son URL secondaire avant la sortie de statut
 --   f : sans parcelle
 --   g : estimation restée « pending » (aucun instantané)
 --   h : fiche conservée de la fusion, effacée par son URL
@@ -26,7 +27,10 @@ values ('pgtap_932_tj', 'TJ pgTAP 932', '33', 'Bordeaux', '[]'::jsonb);
 --   m : opposition présente à la suppression sans effacement préalable
 --   n : exclusion pour correction, passée ensuite au motif opposition
 --   p : panne forcée du complément des parcelles
---   q : panne forcée du contrôle d'opposition, puis de l'effacement de son instantané
+--   q : panne forcée du contrôle d'opposition du complément, puis de l'effacement de son instantané
+--   r : panne forcée du contrôle d'opposition à la sortie de statut
+--   t : opposition inscrite sans effacement (déclencheur coupé), rattrapée par la purge hebdomadaire
+--   u : première vente de l'URL « reused » ; v : vente qui reprend la même URL après la suppression de u
 insert into public.auction_sales (
   id, source_name, source_url, source_urls, title, status, sale_date, starting_price_eur, tribunal_code,
   department, property_type, sale_venue_type, surface_m2
@@ -59,7 +63,17 @@ insert into public.auction_sales (
   ('c9320000-1000-4000-8000-000000000016', 'pgtap-932', 'https://example.test/932/p', '[]'::jsonb, 'Maison P',
    'upcoming', '2000-01-03 12:00:00Z', 49000, 'pgtap_932_tj', '33', 'house', 'tribunal', 54),
   ('c9320000-1000-4000-8000-000000000017', 'pgtap-932', 'https://example.test/932/q', '[]'::jsonb, 'Maison Q',
-   'upcoming', '2000-01-03 12:00:00Z', 51000, 'pgtap_932_tj', '33', 'house', 'tribunal', 56);
+   'upcoming', '2000-01-03 12:00:00Z', 51000, 'pgtap_932_tj', '33', 'house', 'tribunal', 56),
+  ('c9320000-1000-4000-8000-000000000018', 'pgtap-932', 'https://example.test/932/r', '[]'::jsonb, 'Maison R',
+   'upcoming', '2000-01-03 12:00:00Z', 52000, 'pgtap_932_tj', '33', 'house', 'tribunal', 57),
+  ('c9320000-1000-4000-8000-000000000019', 'pgtap-932', 'https://example.test/932/t', '[]'::jsonb, 'Maison T',
+   'upcoming', '2000-01-03 12:00:00Z', 53000, 'pgtap_932_tj', '33', 'house', 'tribunal', 58),
+  ('c9320000-1000-4000-8000-00000000001a', 'pgtap-932', 'https://example.test/932/reused', '[]'::jsonb, 'Maison U',
+   'upcoming', '2000-01-03 12:00:00Z', 54000, 'pgtap_932_tj', '33', 'house', 'tribunal', 59);
+
+insert into public.data_subject_requests (id, requester_email, request_type) values
+  ('c9320000-2000-4000-8000-000000000001', 'pgtap-932-a@example.test', 'objection'),
+  ('c9320000-2000-4000-8000-000000000002', 'pgtap-932-b@example.test', 'objection');
 
 update public.auction_sale_market_estimates
    set status = 'ready',
@@ -87,7 +101,8 @@ insert into public.auction_cadastre_parcels (
   ('https://example.test/932/g', '33063000AG0001', '33063000AG0001', '33063', 'AG', '1', '{}'::jsonb),
   ('https://example.test/932/i', '33063000AI0001', '33063000AI0001', '33063', 'AI', '1', '{}'::jsonb),
   ('https://example.test/932/m', '33063000AM0001', '33063000AM0001', '33063', 'AM', '1', '{}'::jsonb),
-  ('https://example.test/932/p', '33063000AP0001', '33063000AP0001', '33063', 'AP', '1', '{}'::jsonb);
+  ('https://example.test/932/p', '33063000AP0001', '33063000AP0001', '33063', 'AP', '1', '{}'::jsonb),
+  ('https://example.test/932/reused', '33063000AU0001', '33063000AU0001', '33063', 'AU', '1', '{}'::jsonb);
 
 -- Pont Outcome Graph exigé avant toute suppression d'une vente (garde de 20260730163756), comme les autres tests.
 -- Il garde l'URL et l'identifiant de chaque vente après sa suppression.
@@ -144,11 +159,14 @@ select ok(
   and not has_function_privilege('authenticated', 'app_private.sale_has_opposition(public.auction_sales)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'app_private.sale_market_estimate_snapshot_key(uuid)', 'EXECUTE')
   and not has_function_privilege('service_role', 'app_private.complete_sale_snapshot_before_removal(public.auction_sales)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'app_private.is_dgfip_parcel_id(text)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'app_private.are_dgfip_parcel_ids(text[])', 'EXECUTE')
+  and not has_function_privilege('service_role', 'app_private.sale_market_estimate_snapshot_key(uuid)', 'EXECUTE')
   and has_function_privilege('service_role', 'app_private.erase_sale_market_estimate_snapshots(text,text)', 'EXECUTE')
   and has_function_privilege('service_role', 'app_private.record_document_reading_opposition(text,uuid)', 'EXECUTE')
   and has_function_privilege('service_role', 'app_private.release_sale_market_estimate_snapshot_parcels(text[],timestamptz)', 'EXECUTE')
   and has_function_privilege('service_role', 'app_private.purge_market_estimate_snapshots(timestamptz)', 'EXECUTE'),
-  'only the server erases, records an opposition, releases and purges; the completion is internal'
+  'only the server erases, records an opposition, releases and purges; the completion and the helpers are internal'
 );
 select is(
   app_private.market_estimate_snapshot_parcel_retention(),
@@ -237,8 +255,9 @@ select throws_ok(
 );
 
 -- Opposition avant la sortie de statut : rien n'est écrit ---------------------------------------------------
+-- k par son URL principale, e par son URL secondaire.
 insert into public.document_reading_exclusions (source_url, reason)
-values ('https://example.test/932/k', 'opposition');
+values ('https://example.test/932/k', 'opposition'), ('https://example.test/932/e-bis', 'opposition');
 
 -- Suppression d'une vente sortie de statut -------------------------------------------------------------------
 update public.auction_sales set status = 'adjudicated'
@@ -248,7 +267,8 @@ update public.auction_sales set status = 'adjudicated'
    'c9320000-1000-4000-8000-000000000011', 'c9320000-1000-4000-8000-000000000012',
    'c9320000-1000-4000-8000-000000000013', 'c9320000-1000-4000-8000-000000000014',
    'c9320000-1000-4000-8000-000000000015', 'c9320000-1000-4000-8000-000000000016',
-   'c9320000-1000-4000-8000-000000000017'
+   'c9320000-1000-4000-8000-000000000017', 'c9320000-1000-4000-8000-00000000000e',
+   'c9320000-1000-4000-8000-000000000019', 'c9320000-1000-4000-8000-00000000001a'
  );
 select is(
   (select count(*) from app_private.sale_market_estimate_snapshots
@@ -262,16 +282,24 @@ select is(
       app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000014'),
       app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000015'),
       app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000016'),
-      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000017')
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000017'),
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000019'),
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-00000000001a')
     )),
-  10::bigint,
-  'the key function finds the ten snapshots written at the status exit (same formula)'
+  12::bigint,
+  'the key function finds the twelve snapshots written at the status exit (same formula)'
 );
 select is(
   (select count(*) from app_private.sale_market_estimate_snapshots
     where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000013')),
   0::bigint,
   'a sale already under opposition gets no snapshot at its status exit'
+);
+select is(
+  (select count(*) from app_private.sale_market_estimate_snapshots
+    where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-00000000000e')),
+  0::bigint,
+  'nor a sale opposed under an URL it took over (source_urls)'
 );
 select ok(
   (select bool_and(cadastre_parcel_ids is null and surface_m2 is null and listing_removed_at is null)
@@ -389,7 +417,10 @@ as $$
   select p_parcel_id ~ '^[0-9][0-9AB][0-9]{6}[0-9A-Z]{2}[0-9]{4}$';
 $$;
 
--- Panne du contrôle d'opposition : la suppression échoue -------------------------------------------------------
+-- Panne du contrôle d'opposition : la sortie de statut et la suppression échouent -----------------------------
+-- q passe d'abord à « withdrawn » : la garde de l'instantané s'arrête alors avant le contrôle d'opposition, et
+-- seul le contrôle propre au complément est éprouvé à la suppression.
+update public.auction_sales set status = 'withdrawn' where id = 'c9320000-1000-4000-8000-000000000017';
 create or replace function app_private.sale_has_opposition(p_sale public.auction_sales)
 returns boolean
 language plpgsql
@@ -402,15 +433,25 @@ begin
 end;
 $$;
 select throws_ok(
+  $$update public.auction_sales set status = 'adjudicated' where id = 'c9320000-1000-4000-8000-000000000018'$$,
+  'P0001',
+  'pgtap forced failure of the opposition check',
+  'when the opposition cannot be checked, the status exit of the sale fails (new dependency)'
+);
+select throws_ok(
   $$delete from public.auction_sales where id = 'c9320000-1000-4000-8000-000000000017'$$,
   'P0001',
   'pgtap forced failure of the opposition check',
-  'when the opposition cannot be checked, the deletion of the sale fails instead of keeping a snapshot'
+  'the completion checks the opposition itself, outside its protected block: the deletion fails'
 );
-select is(
-  (select count(*) from public.auction_sales where id = 'c9320000-1000-4000-8000-000000000017'),
-  1::bigint,
-  'the sale q is still there'
+select ok(
+  (select status = 'upcoming' from public.auction_sales where id = 'c9320000-1000-4000-8000-000000000018')
+  and exists (select 1 from public.auction_sales where id = 'c9320000-1000-4000-8000-000000000017')
+  and exists (
+    select 1 from app_private.sale_market_estimate_snapshots
+    where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000017')
+  ),
+  'the sale r keeps its status, the sale q and its snapshot are still there'
 );
 create or replace function app_private.sale_has_opposition(p_sale public.auction_sales)
 returns boolean
@@ -436,20 +477,25 @@ as $$
 $$;
 
 -- Opposition à la suppression ------------------------------------------------------------------------------------
--- m et q : l'opposition est présente quand la vente est supprimée, sans que son inscription ait effacé quoi que ce
--- soit (déclencheur d'inscription coupé le temps de l'insertion).
+-- m, q et t : l'opposition est présente sans que son inscription ait effacé quoi que ce soit (déclencheur
+-- d'inscription coupé le temps de l'insertion : opposition antérieure à la migration, ou inscrite pendant
+-- l'écriture de l'instantané par une autre transaction).
 alter table public.document_reading_exclusions disable trigger document_reading_exclusions_erase_sale_snapshot;
 insert into public.document_reading_exclusions (source_url, reason)
-values ('https://example.test/932/m', 'opposition'), ('https://example.test/932/q', 'opposition');
+values
+  ('https://example.test/932/m', 'opposition'),
+  ('https://example.test/932/q', 'opposition'),
+  ('https://example.test/932/t', 'opposition');
 alter table public.document_reading_exclusions enable trigger document_reading_exclusions_erase_sale_snapshot;
 select is(
   (select count(*) from app_private.sale_market_estimate_snapshots
     where snapshot_key in (
       app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000014'),
-      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000017')
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000017'),
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000019')
     )),
-  2::bigint,
-  'the snapshots of m and q are still there when their deletion starts'
+  3::bigint,
+  'the snapshots of m, q and t are still there'
 );
 -- q : l'effacement de l'instantané échoue ; la suppression de la vente doit échouer avec lui.
 create function app_private.pgtap_932_refuse_snapshot_delete()
@@ -487,14 +533,11 @@ select is(
     where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000014')
        or cadastre_parcel_ids @> array['33063000AM0001']),
   0::bigint,
-  'an opposed sale leaves nothing: the deletion removes its snapshot (primary URL)'
+  'the deletion of an opposed sale removes its snapshot (primary URL)'
 );
--- e : opposition sur l'URL secondaire, vente encore « upcoming » (aucun instantané avant la suppression).
-insert into public.document_reading_exclusions (source_url, reason)
-values ('https://example.test/932/e-bis', 'opposition');
 select lives_ok(
   $$delete from public.auction_sales where id = 'c9320000-1000-4000-8000-00000000000e'$$,
-  'the sale e, opposed under its secondary URL, is deleted while still upcoming'
+  'the sale e, opposed under its secondary URL, is deleted'
 );
 select is(
   (select count(*) from app_private.sale_market_estimate_snapshots
@@ -535,12 +578,16 @@ select is(
 );
 set local role service_role;
 select is(
-  app_private.record_document_reading_opposition('https://example.test/932/n'),
+  app_private.record_document_reading_opposition(
+    'https://example.test/932/n', 'c9320000-2000-4000-8000-000000000001'
+  ),
   1,
   'recording the opposition on the existing exclusion erases the snapshot and counts it'
 );
 select is(
-  app_private.record_document_reading_opposition('https://example.test/932/n'),
+  app_private.record_document_reading_opposition(
+    'https://example.test/932/n', 'c9320000-2000-4000-8000-000000000002'
+  ),
   0,
   'recording it again erases nothing more'
 );
@@ -552,13 +599,15 @@ select throws_ok(
 );
 reset role;
 select ok(
-  (select reason = 'opposition' from public.document_reading_exclusions
+  (select reason = 'opposition'
+          and data_subject_request_id = 'c9320000-2000-4000-8000-000000000001'::uuid
+     from public.document_reading_exclusions
     where source_url = 'https://example.test/932/n')
   and not exists (
     select 1 from app_private.sale_market_estimate_snapshots
     where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000015')
   ),
-  'the exclusion now carries the opposition reason and the snapshot is gone'
+  'the exclusion now carries the opposition reason and the first request (never replaced); the snapshot is gone'
 );
 select lives_ok(
   $$delete from public.auction_sales where id = 'c9320000-1000-4000-8000-000000000015'$$,
@@ -569,6 +618,85 @@ select is(
     where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000015')),
   0::bigint,
   'and leaves nothing'
+);
+
+-- Balayage hebdomadaire des oppositions ---------------------------------------------------------------------------
+select is(
+  app_private.purge_market_estimate_snapshots('2001-01-01T00:00:00Z'::timestamptz),
+  '{"sale_market_estimate_snapshots": 0, "sale_market_estimate_snapshot_parcels": 0,
+    "sale_market_estimate_snapshots_erased_on_opposition": 2}'::jsonb,
+  'the weekly purge replays the erasure for every opposition and reports it under its own key'
+);
+select is(
+  (select count(*) from app_private.sale_market_estimate_snapshots
+    where snapshot_key in (
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000017'),
+      app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-000000000019')
+    )),
+  0::bigint,
+  'the snapshots of q and t, left in place by their registration, are erased'
+);
+
+-- URL reprise par une autre vente : limite de la recherche par le pont -------------------------------------------
+-- Comportement réel, documenté : le pont est unique par URL et garde l'identifiant de la première vente.
+select lives_ok(
+  $$delete from public.auction_sales where id = 'c9320000-1000-4000-8000-00000000001a'$$,
+  'the first sale u of the URL is deleted'
+);
+insert into public.auction_sales (
+  id, source_name, source_url, source_urls, title, status, sale_date, starting_price_eur, tribunal_code,
+  department, property_type, sale_venue_type, surface_m2
+) values
+  ('c9320000-1000-4000-8000-00000000001b', 'pgtap-932', 'https://example.test/932/reused', '[]'::jsonb, 'Maison V',
+   'upcoming', '2000-02-03 12:00:00Z', 55000, 'pgtap_932_tj', '33', 'house', 'tribunal', 61);
+update public.auction_sale_market_estimates
+   set status = 'ready', estimate = '{}'::jsonb, value_p50_eur = 210000, actionable = true, comparable_count = 9
+ where auction_sale_id = 'c9320000-1000-4000-8000-00000000001b';
+insert into public.auction_cadastre_parcels (
+  source_url, parcel_key, parcel_id, code_insee, section, parcel_number, raw_payload
+) values
+  ('https://example.test/932/reused', '33063000AV0001', '33063000AV0001', '33063', 'AV', '1', '{}'::jsonb);
+select count(*) from public.bridge_auction_sales_to_outcome_graph();
+update public.auction_sales set status = 'adjudicated' where id = 'c9320000-1000-4000-8000-00000000001b';
+select lives_ok(
+  $$delete from public.auction_sales where id = 'c9320000-1000-4000-8000-00000000001b'$$,
+  'the later sale v, which took over the same URL, is deleted in turn'
+);
+select ok(
+  (select source_snapshot ->> 'auction_sale_id_at_bridge' = 'c9320000-1000-4000-8000-00000000001a'
+     from public.auction_sale_outcome_bridges
+    where source_url_snapshot = 'https://example.test/932/reused')
+  and (select cadastre_parcel_ids = array['33063000AU0001']::text[]
+         from app_private.sale_market_estimate_snapshots
+        where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-00000000001a'))
+  and (select cadastre_parcel_ids = array['33063000AV0001']::text[]
+         from app_private.sale_market_estimate_snapshots
+        where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-00000000001b')),
+  'the bridge of the URL still names the first sale; both snapshots exist, each with its parcels'
+);
+insert into public.document_reading_exclusions (source_url, reason)
+values ('https://example.test/932/reused', 'opposition');
+select ok(
+  not exists (
+    select 1 from app_private.sale_market_estimate_snapshots
+    where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-00000000001a')
+  )
+  and exists (
+    select 1 from app_private.sale_market_estimate_snapshots
+    where snapshot_key = app_private.sale_market_estimate_snapshot_key('c9320000-1000-4000-8000-00000000001b')
+  ),
+  'LIMIT: an opposition registered after both deletions erases by the URL only the snapshot of the first sale'
+);
+select is(
+  (app_private.purge_market_estimate_snapshots('2001-01-01T00:00:00Z'::timestamptz)
+    ->> 'sale_market_estimate_snapshots_erased_on_opposition')::integer,
+  0,
+  'the weekly purge does not find it either'
+);
+select is(
+  app_private.erase_sale_market_estimate_snapshots(null, '33063000AV0001'),
+  1,
+  'the recourse: the parcel identifier erases the snapshot of the later sale'
 );
 
 -- Effacement à la demande ---------------------------------------------------------------------------------------
@@ -662,12 +790,14 @@ insert into app_private.sale_market_estimate_snapshots (
    array['33063000AB0013'], 80, '2001-06-03 12:00Z');
 select is(
   app_private.purge_market_estimate_snapshots('2001-12-31T00:00:00Z'::timestamptz),
-  '{"sale_market_estimate_snapshots": 0, "sale_market_estimate_snapshot_parcels": 0}'::jsonb,
+  '{"sale_market_estimate_snapshots": 0, "sale_market_estimate_snapshot_parcels": 0,
+    "sale_market_estimate_snapshots_erased_on_opposition": 0}'::jsonb,
   'within 24 months of the hearing, nothing is released or purged'
 );
 select is(
   app_private.purge_market_estimate_snapshots('2002-01-04T00:00:00Z'::timestamptz),
-  '{"sale_market_estimate_snapshots": 0, "sale_market_estimate_snapshot_parcels": 1}'::jsonb,
+  '{"sale_market_estimate_snapshots": 0, "sale_market_estimate_snapshot_parcels": 1,
+    "sale_market_estimate_snapshots_erased_on_opposition": 0}'::jsonb,
   'after 24 months, the parcels and the surface of the older snapshot are released'
 );
 select ok(
