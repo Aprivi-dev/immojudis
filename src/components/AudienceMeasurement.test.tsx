@@ -134,4 +134,70 @@ describe("AudienceMeasurement", () => {
       expect(speedInsights.beforeSend(event), url).toBe(event);
     }
   });
+
+  it("laisse partir un événement de parcours d'une page exclue, avec le seul chemin", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const [url, expected] of [
+      [
+        "https://immojudis.test/login?mode=investor&redirect=%2Fsales",
+        "https://immojudis.test/login",
+      ],
+      [
+        "https://immojudis.test/auth/confirmer?token_hash=abcdef123456&type=signup#x",
+        "https://immojudis.test/auth/confirmer",
+      ],
+      ["https://immojudis.test/compte?checkout=success", "https://immojudis.test/compte"],
+      [
+        "https://immojudis.test/contribuer/abcdef123456",
+        "https://immojudis.test/contribuer/[jeton]",
+      ],
+    ]) {
+      expect(analytics.beforeSend({ type: "event", url }), url).toEqual({
+        type: "event",
+        url: expected,
+      });
+      expect(analytics.beforeSend({ type: "pageview", url }), url).toBeNull();
+      expect(speedInsights.beforeSend({ type: "vital", url }), url).toBeNull();
+    }
+
+    setAudienceOptOut(true);
+    expect(analytics.beforeSend({ type: "event", url: "https://immojudis.test/login" })).toBeNull();
+  });
+
+  it("masque le jeton des rapports et des comparaisons partagés", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const [url, expected] of [
+      [
+        "https://immojudis.test/reports/shared/s3cr3t-t0ken",
+        "https://immojudis.test/reports/shared/[jeton]",
+      ],
+      [
+        "https://immojudis.test/comparaisons/s3cr3t-t0ken",
+        "https://immojudis.test/comparaisons/[jeton]",
+      ],
+    ]) {
+      for (const type of ["pageview", "event"]) {
+        expect(analytics.beforeSend({ type, url }), url).toEqual({ type, url: expected });
+      }
+      expect(speedInsights.beforeSend({ type: "vital", url, route: "/x" }), url).toEqual({
+        type: "vital",
+        url: expected,
+        route: "/x",
+      });
+    }
+  });
 });

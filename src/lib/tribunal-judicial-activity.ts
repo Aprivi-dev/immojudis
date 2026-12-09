@@ -7,7 +7,10 @@ import { median, quantile } from "@/lib/stats";
 import { addUtcCalendarMonths } from "@/lib/calendar-months";
 import { assertValidDate, hasVisitDate, hearingCalendar } from "@/lib/tribunal-statistics-dates";
 import { propertyFamily } from "@/lib/property-type-family";
-import { TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE } from "@/lib/tribunal-publication-thresholds";
+import {
+  TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE,
+  TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE,
+} from "@/lib/tribunal-publication-thresholds";
 import { labelFingerprint } from "@/lib/label-fingerprint";
 import { parisDateKey } from "@/lib/paris-time";
 import { mergeDuplicateJudicialAnnouncements } from "@/lib/tribunal-judicial-activity-dedup";
@@ -108,6 +111,27 @@ const publishedRangeMetricSchema = z
     }),
   );
 
+/**
+ * De `TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE` à `TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE - 1`
+ * observations : la fourchette observée (minimum et maximum), jamais un point
+ * (`tribunal-publication-thresholds.ts`).
+ */
+const rangeOnlyRangeMetricSchema = z
+  .strictObject({
+    status: z.literal("range_only"),
+    p25: z.null(),
+    p50: z.null(),
+    p75: z.null(),
+    min: z.number().check(z.nonnegative()),
+    max: z.number().check(z.nonnegative()),
+    sampleSize: countSchema(),
+  })
+  .check(
+    z.refine((metric) => metric.min <= metric.max, {
+      message: "Le minimum doit être inférieur ou égal au maximum.",
+    }),
+  );
+
 const suppressedRangeMetricSchema = z.strictObject({
   status: z.literal("insufficient_data"),
   p25: z.null(),
@@ -118,6 +142,7 @@ const suppressedRangeMetricSchema = z.strictObject({
 
 export const tribunalJudicialActivityRangeMetricSchema = z.union([
   publishedRangeMetricSchema,
+  rangeOnlyRangeMetricSchema,
   suppressedRangeMetricSchema,
 ]);
 
@@ -606,10 +631,11 @@ function upcomingPropertyTypeBenchmarks(sales: ParsedTribunalJudicialActivitySal
     }));
 }
 
+/** Une médiane ou un taux : un point, publié seulement à partir de `TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE`. */
 function sampleMetric(
   sample: unknown[],
   value: number | null,
-  minimum = TRIBUNAL_JUDICIAL_ACTIVITY_MIN_SAMPLE,
+  minimum = TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE,
 ): TribunalJudicialActivityMetric {
   if (sample.length < minimum || value == null || !Number.isFinite(value)) {
     return { status: "insufficient_data", value: null, sampleSize: sample.length };
@@ -617,14 +643,29 @@ function sampleMetric(
   return { status: "published", value: round(value, 2), sampleSize: sample.length };
 }
 
+/**
+ * Quartiles et médiane à partir de `TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE` observations ; en deçà,
+ * à partir de `TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE`, le minimum et le maximum seuls ; sinon rien.
+ */
 function rangeMetric(values: number[]): TribunalJudicialActivityRangeMetric {
   const sample = values.filter((value) => Number.isFinite(value) && value >= 0);
-  if (sample.length < TRIBUNAL_JUDICIAL_ACTIVITY_MIN_SAMPLE) {
+  if (sample.length < TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE) {
     return {
       status: "insufficient_data",
       p25: null,
       p50: null,
       p75: null,
+      sampleSize: sample.length,
+    };
+  }
+  if (sample.length < TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE) {
+    return {
+      status: "range_only",
+      p25: null,
+      p50: null,
+      p75: null,
+      min: round(Math.min(...sample), 2),
+      max: round(Math.max(...sample), 2),
       sampleSize: sample.length,
     };
   }

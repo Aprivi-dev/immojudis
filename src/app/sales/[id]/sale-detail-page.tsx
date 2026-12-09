@@ -31,6 +31,7 @@ import { fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
 import { saleAutoUnlockDue } from "@/lib/sale-auto-unlock";
+import { trackProductEvent } from "@/lib/product-events";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
 import type { AuctionSale } from "@/lib/types";
 import * as queryKeys from "@/lib/query-keys";
@@ -238,6 +239,7 @@ function SaleDetailContent({
       (result) => {
         handleSaleUnlocked(result);
         setAutoUnlock({ key: autoUnlockKey, consumed: result.consumed });
+        if (result.consumed) trackProductEvent("sale_auto_unlocked");
       },
       () => {
         // Déblocage utilisé entre-temps, vente plus débloquable, panne : la fiche gratuite s'affiche

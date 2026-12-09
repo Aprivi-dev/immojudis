@@ -26,8 +26,25 @@ vi.mock("@/hooks/use-has-analysis-access", () => ({
 vi.mock("next/dynamic", () => ({
   default: () => () => null,
 }));
+// Le préchargement ne se voit pas dans le DOM : on relève les props passées à `Link`.
+const linkProps = vi.hoisted(
+  () => [] as Array<{ href: unknown; prefetch: unknown; children: unknown }>,
+);
+vi.mock("next/link", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/link")>();
+  const { createElement } = await import("react");
+  const Link = actual.default;
+  return {
+    ...actual,
+    default: function RecordingLink(props: React.ComponentProps<typeof Link>) {
+      linkProps.push({ href: props.href, prefetch: props.prefetch, children: props.children });
+      return createElement(Link, props);
+    },
+  };
+});
 
 beforeEach(() => {
+  linkProps.length = 0;
   state.pathname = "/avocats";
   state.user = null;
   state.profile = null;
@@ -70,6 +87,15 @@ describe("SiteHeader", () => {
     render(<SiteHeader />);
     expect(screen.getByRole("button", { name: /Mon compte/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Connexion" })).toBeNull();
+  });
+
+  it("ne précharge pas /login depuis Connexion et Créer un compte (supabase-js sur chaque page)", () => {
+    render(<SiteHeader />);
+    const loginLinks = linkProps.filter(
+      (link) => link.children === "Connexion" || link.children === "Créer un compte",
+    );
+    expect(loginLinks.map((link) => link.href).sort()).toEqual(["/login", "/login?mode=investor"]);
+    expect(loginLinks.every((link) => link.prefetch === false)).toBe(true);
   });
 
   it("garde le bouton du menu dans la pilule à 320 px : « S’inscrire » se replie dans le menu sous 360 px", () => {

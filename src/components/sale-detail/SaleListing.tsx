@@ -32,6 +32,7 @@ import { isPersistedSale } from "@/lib/example-sale-identity";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { saleSourceLinks } from "@/lib/sale-source-links";
 import { formatPrice } from "@/lib/format";
+import { isMunicipalityCenter, isUnverifiedPrecision } from "@/lib/mapbox-sales";
 import type { CeilingStartGapTerms } from "@/lib/ceiling-start-gap";
 import { buildStructuredDescription } from "@/lib/sale-description";
 import {
@@ -895,16 +896,16 @@ export function ListingDescription({
 
 /**
  * Ce que dit la position du bien sur la carte : un point au centre de la commune (précision
- * `municipality`) ne désigne pas le bien ; un point que le pipeline n'a pas pu recouper avec la source
- * (`unverified_source_coordinates`) est à vérifier. Rien à dire pour une position à l'adresse.
+ * `municipality`) ne désigne pas le bien ; une précision absente ou inconnue n'est pas vérifiée ; un
+ * point que le pipeline n'a pas pu recouper avec la source (`unverified_source_coordinates`) est à
+ * vérifier. Rien à dire pour une position à l'adresse, à la parcelle ou à la rue.
  */
 function locationPositionNotes(
   sale: Pick<AuctionSale, "location_precision" | "quality_flags">,
 ): string[] {
   const notes: string[] = [];
-  const precision =
-    typeof sale.location_precision === "string" ? sale.location_precision.trim().toLowerCase() : "";
-  if (precision === "municipality") notes.push("Centre de la commune");
+  if (isMunicipalityCenter(sale)) notes.push("Centre de la commune");
+  else if (isUnverifiedPrecision(sale)) notes.push("Précision non vérifiée");
   const flags = Array.isArray(sale.quality_flags) ? sale.quality_flags : [];
   if (flags.includes("unverified_source_coordinates")) notes.push("Position à vérifier");
   return notes;

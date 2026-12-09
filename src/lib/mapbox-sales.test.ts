@@ -3,6 +3,7 @@ import {
   buildMapboxSaleFeatureCollection,
   formatMapboxMarkerPrice,
   isApproximatePosition,
+  isUnverifiedPrecision,
   isMunicipalityCenter,
 } from "@/lib/mapbox-sales";
 import type { AuctionSale } from "@/lib/types";
@@ -21,6 +22,7 @@ describe("mapbox sale features", () => {
         starting_price_eur: 180_000,
         latitude: 44.837789,
         longitude: -0.57918,
+        location_precision: "address",
         source_blocks: { dpe_classe: "D" },
       }),
       sale({
@@ -80,7 +82,7 @@ describe("mapbox sale features", () => {
     ]);
   });
 
-  it("marque approx un centre de commune ou un point de source non vérifié", () => {
+  it("marque approx un centre de commune, une précision inconnue ou un point de source non vérifié", () => {
     const at = { latitude: 44.8, longitude: -0.5 };
     const approx = (overrides: Partial<AuctionSale>) =>
       buildMapboxSaleFeatureCollection([sale({ id: "x", ...at, ...overrides })]).features[0]
@@ -90,9 +92,25 @@ describe("mapbox sale features", () => {
     expect(approx({ location_precision: " Municipality " })).toBe(1);
     expect(approx({ quality_flags: ["unverified_source_coordinates"] })).toBe(1);
     expect(approx({ location_precision: "address" })).toBe(0);
+    expect(approx({ location_precision: "parcel" })).toBe(0);
     expect(approx({ location_precision: "street" })).toBe(0);
-    expect(approx({ location_precision: null, quality_flags: ["probable_duplicate"] })).toBe(0);
-    expect(approx({})).toBe(0);
+    expect(approx({ location_precision: "address", quality_flags: ["probable_duplicate"] })).toBe(
+      0,
+    );
+    // Précision nulle, absente de la vue ou inconnue : rien ne dit que le point est celui du bien.
+    expect(approx({ location_precision: null, quality_flags: ["probable_duplicate"] })).toBe(1);
+    expect(approx({})).toBe(1);
+    expect(approx({ location_precision: "unknown" })).toBe(1);
+    expect(approx({ location_precision: " " })).toBe(1);
+  });
+
+  it("dit qu'une précision est non vérifiée seulement quand elle est absente ou inconnue", () => {
+    for (const location_precision of [null, undefined, "", "unknown", "département"]) {
+      expect(isUnverifiedPrecision({ location_precision }), String(location_precision)).toBe(true);
+    }
+    for (const location_precision of ["address", "parcel", "street", " Street ", "municipality"]) {
+      expect(isUnverifiedPrecision({ location_precision }), location_precision).toBe(false);
+    }
   });
 
   it("distingue le centre de commune d'un simple point douteux", () => {

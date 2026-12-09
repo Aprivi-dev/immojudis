@@ -162,6 +162,32 @@ describe("TribunalJudicialActivityExplorer", () => {
     ]);
   });
 
+  it("de 5 à 9 audiences passées, donne le minimum et le maximum, jamais une médiane", () => {
+    const data = buildTribunalJudicialActivityDirectory({
+      courts: [{ code: "marseille", name: "TJ Marseille", judicialRegion: "Aix" }],
+      sales: Array.from({ length: 6 }, (_, index) => ({
+        ...sale("marseille", `past-${index}`, -40 - index, 40_000 + index * 10_000),
+        status: "past" as const,
+      })),
+      asOf: AS_OF,
+      historyMonths: 36,
+    });
+    mocks.useQuery.mockImplementation((options: { queryKey?: unknown[] }) =>
+      isQuery(options, queryKeys.featureEntitlementsPlan("premium-user"))
+        ? { data: { plan: { hasAnalysisAccess: true } }, isLoading: false, isError: false }
+        : { data, isLoading: false, isError: false, refetch: vi.fn() },
+    );
+
+    render(<TribunalJudicialActivityExplorer />);
+
+    const profile = screen.getByRole("heading", { name: "TJ Marseille" }).closest("article")!;
+    const text = profile.textContent!.replace(/[\u202f\u00a0]/g, " ");
+    expect(text).toContain("De 40 000 € à 90 000 € · 6 annonces, médiane à partir de 10");
+    expect(text).toContain("De 30 à 30 jours · 6 délais, médiane à partir de 10");
+    expect(text).not.toContain("Fourchette centrale");
+    expect(text).not.toContain("65 000 €");
+  });
+
   it("ne charge pas l’annuaire pour un visiteur", () => {
     mocks.useAuth.mockReturnValue({ session: null, loading: false });
     mocks.useQuery.mockImplementation((options: { queryKey?: unknown[] }) => {

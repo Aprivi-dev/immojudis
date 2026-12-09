@@ -219,18 +219,22 @@ export function describePreviousPassage(
 ): { title: string; detail: string | null } {
   const date = formatPassageDate(passage.saleDate) ?? "Date inconnue";
   const price = formatEuro(passage.startingPriceEur);
+  // Mise à prix actuelle inconnue, à 0 ou masquée (`null`) : aucune comparaison, pas même « même
+  // mise à prix ».
   const pct =
-    passage.startingPriceEur && currentStartingPrice
+    passage.startingPriceEur && currentStartingPrice != null && currentStartingPrice > 0
       ? Math.round(
           ((currentStartingPrice - passage.startingPriceEur) / passage.startingPriceEur) * 100,
         )
       : null;
+  const comparison =
+    pct == null
+      ? ""
+      : pct
+        ? ` · aujourd’hui ${formatSignedPercent(pct)}`
+        : " · même mise à prix qu’aujourd’hui";
   return {
     title: `Audience du ${date}`,
-    detail: price
-      ? `Mise à prix ${price}${
-          pct ? ` · aujourd’hui ${formatSignedPercent(pct)}` : " · même mise à prix qu’aujourd’hui"
-        }`
-      : null,
+    detail: price ? `Mise à prix ${price}${comparison}` : null,
   };
 }

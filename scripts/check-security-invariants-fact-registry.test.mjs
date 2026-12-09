@@ -1915,8 +1915,6 @@ $$;`;
         [migration("accepted_dropped_and_recreated_guard")]:
           `drop trigger if exists auction_fact_claims_no_truncate on public.auction_fact_claims; create trigger auction_fact_claims_no_truncate before truncate on public.auction_fact_claims for each statement execute function app_private.refuse_auction_fact_claims_truncate(); ${always("auction_fact_claims", "auction_fact_claims_no_truncate")}`,
         [migration("accepted_recreated_hold")]: holdTrigger(heldColumns, holdWhen),
-        [migration("accepted_detach")]:
-          "update public.auction_fact_claims set auction_sale_id = null where auction_sale_id = '00000000-0000-4000-8000-000000000001';",
         [migration("accepted_later_trigger")]:
           "create trigger zzzz_auction_sales_other before update on public.auction_sales for each row execute function app_private.stamp_auction_sale_content_changed_at();",
         [migration("accepted_registry_read")]:
@@ -1935,6 +1933,10 @@ $$;`;
       {
         "supabase/repairs/99990101000000_accepted_repair.sql":
           "select app_private.project_sale_fields(sale.id, null, false) from public.auction_sales sale where false;",
+        // Détacher une observation change des lignes : un rattrapage, plus une migration (invariant
+        // migrations-no-top-level-data-changes).
+        "supabase/repairs/99990101000002_accepted_detach.sql":
+          "update public.auction_fact_claims set auction_sale_id = null where auction_sale_id = '00000000-0000-4000-8000-000000000001';",
         // Un rattrapage qui écrit les ventes : déclencheurs ordinaires hors registre coupés par leur nom,
         // puis le contrôle du mode des déclencheurs en dernière instruction avant le commit.
         "supabase/repairs/99990101000001_accepted_writing_repair.sql":

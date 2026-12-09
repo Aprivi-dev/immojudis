@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/format/numbers";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { buildReleaseCalendar, formatReleaseDate, monthsBetween } from "@/lib/release-calendar";
@@ -108,7 +109,7 @@ export function ReleaseCalendarSection({
               Votre coût mensuel pendant l’attente (crédit, charges, taxe foncière, assurance), en
               euros
             </label>
-            <input
+            <Input
               id={costId}
               type="text"
               inputMode="decimal"

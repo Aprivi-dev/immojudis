@@ -2734,7 +2734,7 @@ components:
               type: integer
               minimum: 0
       description: >-
-        Médiane ou taux accompagné de son échantillon. Le seuil usuel est cinq;
+        Médiane ou taux accompagné de son échantillon. Le seuil usuel est dix;
         la médiane des lots par jour d'audience utilise trois jours distincts.
     TribunalJudicialActivityRangeMetric:
       oneOf:
@@ -2752,6 +2752,28 @@ components:
               type: number
               minimum: 0
             p75:
+              type: number
+              minimum: 0
+            sampleSize:
+              type: integer
+              minimum: 10
+        - type: object
+          additionalProperties: false
+          required: [status, p25, p50, p75, min, max, sampleSize]
+          properties:
+            status:
+              type: string
+              const: range_only
+            p25:
+              type: "null"
+            p50:
+              type: "null"
+            p75:
+              type: "null"
+            min:
+              type: number
+              minimum: 0
+            max:
               type: number
               minimum: 0
             sampleSize:
@@ -2774,8 +2796,10 @@ components:
               type: integer
               minimum: 0
       description: >-
-        Fourchette interquartile avec médiane. Publiée à partir de cinq
-        observations et ordonnée P25 ≤ P50 ≤ P75.
+        Fourchette interquartile avec médiane, publiée à partir de dix
+        observations et ordonnée P25 ≤ P50 ≤ P75. De cinq à neuf observations,
+        `range_only` donne seulement le minimum et le maximum observés (min ≤ max),
+        jamais un point.
     TribunalJudicialActivityResponse:
       type: object
       additionalProperties: false

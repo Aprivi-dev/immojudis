@@ -77,6 +77,16 @@ describe("CeilingHypothesesPanel number fields", () => {
     expect(input("Frais préalables").value).toBe("5000");
   });
 
+  it("montre le focus d'un champ par un contour de 2 px autour de son cadre", () => {
+    render(<Harness />);
+
+    const frame = input("Frais préalables").parentElement!;
+    expect(frame.className).toContain("focus-within:outline-2");
+    expect(frame.className).toContain("focus-within:outline-offset-2");
+    expect(frame.className).toContain("focus-within:outline-gold-soft");
+    expect(frame.className).not.toContain("ring-1");
+  });
+
   it("keeps a cleared field empty while typing, with the default as placeholder", () => {
     render(<Harness />);
     const field = input("Frais préalables");

@@ -357,7 +357,7 @@ function NumberField({
         <span className="sr-only"> ({suffix})</span>
       </label>
       <div
-        className={`flex items-center gap-2 rounded-lg border bg-white px-3 focus-within:border-gold-soft focus-within:ring-1 focus-within:ring-gold-soft ${
+        className={`flex items-center gap-2 rounded-lg border bg-white px-3 focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft ${
           negative ? "border-danger" : "border-brand-navy/55"
         }`}
       >

@@ -451,6 +451,17 @@ describe("public map resilience", () => {
     });
     act(() => mocks.handlers.get("load")?.());
     expect(mocks.setHtml.mock.calls.at(-1)?.[0]).not.toContain("approximative");
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).not.toContain("Précision non vérifiée");
+    cleanup();
+
+    const unknown = { ...base, id: "unknown", location_precision: null, quality_flags: [] };
+    await showMap({
+      sales: [unknown as unknown as AuctionSale],
+      preview: false,
+      selectedSaleId: "unknown",
+    });
+    act(() => mocks.handlers.get("load")?.());
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Précision non vérifiée");
   });
   it("starts Mapbox without label fades or repeated world copies", async () => {
     await showMap();

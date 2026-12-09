@@ -77,8 +77,10 @@ describe("tribunal judicial activity directory", () => {
     expect(
       result.regions.find((region) => region.name === "Aix")?.upcomingStartingPriceRangeEur,
     ).toMatchObject({
-      status: "published",
-      p50: 60_000,
+      status: "range_only",
+      p50: null,
+      min: 40_000,
+      max: 80_000,
       sampleSize: 5,
     });
   });

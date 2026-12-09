@@ -29,6 +29,11 @@ const mocks = vi.hoisted(() => ({
   documentReads: [] as string[],
   lawyerPieces: { pieces: [] as unknown[], facts: [] as unknown[] },
   lawyerPieceReads: [] as string[],
+  track: vi.fn(),
+}));
+vi.mock("@/lib/product-events", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/product-events")>()),
+  trackProductEvent: mocks.track,
 }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({
@@ -941,6 +946,8 @@ describe("déblocage automatique de la première vente ouverte", () => {
     await screen.findByText("Vente débloquée");
     expect(mocks.unlock).toHaveBeenCalledTimes(1);
     expect(mocks.unlock).toHaveBeenCalledWith("sale");
+    // Compté à part du déblocage choisi (`sale_unlock_confirmed`), une seule fois.
+    await waitFor(() => expect(mocks.track.mock.calls).toEqual([["sale_auto_unlocked"]]));
     expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: false, unlocked: true });
     // Le bandeau est chargé à la demande.
     const notice = await screen.findByRole("status");
@@ -973,6 +980,7 @@ describe("déblocage automatique de la première vente ouverte", () => {
     expect(screen.getByTestId("remaining").textContent).toBe("1");
     expect(mocks.unlock).not.toHaveBeenCalled();
     expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
+    expect(mocks.track).not.toHaveBeenCalledWith("sale_auto_unlocked");
   });
 
   it("ne débloque rien quand le déblocage du compte a déjà servi ailleurs", async () => {
@@ -998,6 +1006,7 @@ describe("déblocage automatique de la première vente ouverte", () => {
     await waitFor(() => expect(mocks.unlockStatus).toHaveBeenCalledTimes(2));
     expect(mocks.unlock).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
+    expect(mocks.track).not.toHaveBeenCalledWith("sale_auto_unlocked");
   });
 
   it("ne dit pas qu'un déblocage vient d'être utilisé quand la vente était déjà débloquée", async () => {
@@ -1009,5 +1018,6 @@ describe("déblocage automatique de la première vente ouverte", () => {
 
     await screen.findByText("Vente débloquée");
     expect(screen.queryByText("L’analyse complète de cette vente est ouverte")).toBeNull();
+    expect(mocks.track).not.toHaveBeenCalledWith("sale_auto_unlocked");
   });
 });

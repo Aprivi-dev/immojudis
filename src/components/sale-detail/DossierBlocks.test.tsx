@@ -385,7 +385,10 @@ describe("ReleaseCalendarSection", () => {
     expect(section.textContent).toContain("trêve hivernale");
     expect(section.textContent).not.toMatch(/\d\s€/);
 
-    fireEvent.change(screen.getByLabelText(/Votre coût mensuel/), { target: { value: "900" } });
+    const cost = screen.getByLabelText(/Votre coût mensuel/);
+    // Champ visible du design system (bordure, fond, hauteur, focus) : `Input`, classe `form-input`.
+    expect(cost.className).toContain("form-input");
+    fireEvent.change(cost, { target: { value: "900" } });
     expect(section.textContent).toMatch(/5 mois après l’audience · 4\s500\s€/);
   });
 

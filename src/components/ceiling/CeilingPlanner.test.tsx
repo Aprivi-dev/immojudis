@@ -231,6 +231,15 @@ describe("CeilingPlanner headline", () => {
     ]);
   });
 
+  it("montre le focus du montant simulé par un contour de 2 px, pas une bordure de 1 px", () => {
+    renderPlanner();
+    const input = screen.getByRole("spinbutton", { name: /Montant de l’enchère simulée/ });
+    const field = input.closest("label")!;
+    expect(field.className).toContain("focus-within:outline-2");
+    expect(field.className).toContain("focus-within:outline-offset-2");
+    expect(field.className).toContain("focus-within:outline-gold-soft");
+  });
+
   it("follows the ceiling when it crosses the starting price, instead of staying frozen", () => {
     const maxBid = computeCeilingPlan(buildCeilingHypotheses(sale, estimate)).maxBid;
     const planner = (startingPrice: number) => {

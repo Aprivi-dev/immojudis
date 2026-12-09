@@ -1687,3 +1687,63 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
     );
   });
 });
+
+describe("invariants de sécurité : pas de réparation de données dans une nouvelle migration", () => {
+  it("refuse un update, un delete derrière un with et un insert de premier niveau", () => {
+    for (const [file, sql, start] of [
+      [
+        "99990101000000_repair_update.sql",
+        "-- Réparation\nupdate public.auction_sales set city = btrim(city) where city <> btrim(city);\n",
+        "update public.auction_sales set city = btrim(city)",
+      ],
+      [
+        "99990101000000_repair_with_delete.sql",
+        "with stale as (select id from public.user_alerts where false)\ndelete from public.user_alerts where id in (select id from stale);\n",
+        "with stale as (select id from public.user_alerts where false",
+      ],
+      [
+        "99990101000000_repair_insert.sql",
+        "create table public.zz_values (id integer);\nINSERT INTO public.zz_values (id) values (1);\n",
+        "INSERT INTO public.zz_values (id) values (1)",
+      ],
+    ]) {
+      const result = runInvariants({ [file]: sql });
+      expect(result.status, file).toBe(1);
+      expect(result.stderr, file).toContain(`${file} changes rows at its top level (${start}`);
+      expect(result.stderr, file).toContain("a data repair goes to supabase/repairs/");
+    }
+  });
+
+  it("accepte l'écriture dans un corps de fonction, un commentaire, une chaîne ou une demande d'index", () => {
+    const result = runInvariants({
+      "99990101000000_schema_only.sql": `
+-- update public.auction_sales set city = null;
+/* delete from public.user_alerts; */
+create or replace function app_private.zz_touch_alerts()
+returns void
+language sql
+set search_path = ''
+as $function$
+  update public.user_alerts set updated_at = now() where false;
+  delete from public.user_alerts where false;
+$function$;
+comment on function app_private.zz_touch_alerts() is 'insert into; update x set y; delete from z';
+insert into app_private.concurrent_index_operations (operation_key) values ('zz_index');
+`,
+    });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("ne dispense que des migrations déjà écrites : un ajout à la liste se voit ici", () => {
+    const script = readFileSync(join(repo, "scripts/check-security-invariants.mjs"), "utf8");
+    const allowed = script
+      .slice(script.indexOf("DATA_CHANGE_MIGRATIONS_ALLOWED = new Set(["))
+      .split("]);")[0]
+      .match(/"\d{14}_[a-z0-9_]+\.sql"/g);
+    expect(allowed).toContain('"20261111020814_restore_lost_pdf_sale_dates.sql"');
+    // Toutes antérieures au 13/12/2026 : une migration plus récente ajoutée à la liste fait échouer ce test,
+    // qui se met à jour avec la raison relue.
+    expect(allowed.every((entry) => entry.slice(1, 15) < "20261213000000")).toBe(true);
+  });
+});

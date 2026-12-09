@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { isAudienceOptedOut, subscribeAudienceOptOut } from "@/lib/audience-opt-out";
+import { maskAnalyticsTokenPath } from "@/lib/google-analytics";
 import { isAnalyticsExcludedPath } from "@/lib/google-analytics-state";
 import { whenIdle } from "@/lib/when-idle";
 
@@ -25,20 +26,29 @@ function getServerSnapshot(): MeasurementState {
 }
 
 /**
- * Dernier filtre avant l'envoi : rien ne part si le visiteur s'est opposé à la mesure, ni depuis une
+ * Dernier filtre avant l'envoi : rien ne part si le visiteur s'est opposé à la mesure. Depuis une
  * page de `ANALYTICS_EXCLUDED_PATHS` (la même liste que Google Analytics : espaces connectés,
  * administration, dépôt privé, droits, et `/auth/confirmer` dont l'adresse porte un jeton à usage
- * unique). Une adresse illisible n'est pas envoyée.
+ * unique), ni page vue ni mesure de performance ; un événement de parcours (`type: "event"`, par
+ * exemple l'inscription envoyée depuis `/login`) part avec le seul chemin, sans paramètre. Le jeton
+ * des liens partagés (`maskAnalyticsTokenPath`) n'est jamais transmis. Une adresse illisible n'est
+ * pas envoyée.
  */
-function beforeSend<T extends { url: string }>(event: T): T | null {
+function beforeSend<T extends { type: string; url: string }>(event: T): T | null {
   if (isAudienceOptedOut()) return null;
+  let url: URL;
   try {
-    return isAnalyticsExcludedPath(new URL(event.url, "https://immojudis.invalid").pathname)
-      ? null
-      : event;
+    url = new URL(event.url, "https://immojudis.invalid");
   } catch {
     return null;
   }
+  const path = maskAnalyticsTokenPath(url.pathname);
+  if (isAnalyticsExcludedPath(url.pathname)) {
+    return event.type === "event" ? { ...event, url: `${url.origin}${path}` } : null;
+  }
+  if (path === url.pathname) return event;
+  url.pathname = path;
+  return { ...event, url: url.href };
 }
 
 /**

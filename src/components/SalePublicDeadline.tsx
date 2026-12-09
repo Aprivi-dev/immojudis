@@ -3,9 +3,11 @@
 import Clock from "lucide-react/dist/esm/icons/clock.js";
 import { useSyncExternalStore } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/primitives";
-import { calendarDaysBetween } from "@/lib/calendar-day";
-import { parisDateKey } from "@/lib/paris-time";
-import { resolveSaleCountdownTarget } from "@/lib/sale-countdown";
+import {
+  resolveSaleCountdownTarget,
+  saleDeadlineCalendarDays,
+  saleDeadlineTone,
+} from "@/lib/sale-countdown";
 import { saleHearingTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
@@ -22,14 +24,12 @@ export function saleDeadline(sale: AuctionSale, now: Date): SaleDeadline | null 
   const resolved = resolveSaleCountdownTarget(sale);
   if (!resolved?.target || !Number.isFinite(resolved.target.getTime())) return null;
   if (resolved.kind === "day" && resolved.deadlineKnown === false) return null;
-  // Jour seul : la cible est le minuit qui suit ce jour ; le jour lui-même est `dateOnly`.
-  const day = resolved.dateOnly ?? parisDateKey(resolved.target);
-  const days = calendarDaysBetween(parisDateKey(now), day);
+  const days = saleDeadlineCalendarDays(resolved, now);
   if (days == null || days < 0) return null;
   if (resolved.kind === "window" && resolved.target.getTime() <= now.getTime()) return null;
 
   const time = resolved.kind === "instant" ? saleHearingTime(sale.sale_date) : null;
-  const tone: BadgeTone = days === 0 ? "danger" : days <= 7 ? "warning" : "neutral";
+  const tone: BadgeTone = saleDeadlineTone(days);
   if (resolved.kind === "window") {
     const label =
       days === 0

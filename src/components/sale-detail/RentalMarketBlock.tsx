@@ -14,7 +14,11 @@ import { formatRentSourceDate, isAnilRentReference } from "@/lib/rent-source-not
 import type { RentReference, RentSegment } from "@/lib/rent-reference";
 import type { AuctionSale } from "@/lib/types";
 import { rentNature } from "@/lib/rent-nature";
-import { PUBLIC_YIELD_LABEL, publicYieldText } from "@/lib/public-rental-yield";
+import {
+  PUBLIC_YIELD_LABEL,
+  publicYieldText,
+  rentalYieldWithheld,
+} from "@/lib/public-rental-yield";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
 import type { SaleSurface } from "@/lib/surface";
 
@@ -51,8 +55,11 @@ export function RentalMarketBlock({
   tension,
   className = "mx-auto w-full max-w-[1380px] px-4 sm:px-6 lg:px-8",
 }: {
-  /** La vente (type, département, conditions) : détermine les frais d’acquisition du rendement. */
-  sale: MarketSale;
+  /**
+   * La vente (type, département, conditions) : détermine les frais d’acquisition du rendement ; un
+   * bien occupé n’en a pas (`rentalYieldWithheld`).
+   */
+  sale: MarketSale & { occupancy_status?: string | null };
   /** Mise à prix lisible par ce compte ; `null` : non lisible, aucun rendement. */
   startingPriceEur: number | null;
   /** Surface de la vente (`getSaleSurface`) : présumée, le rendement le dit. */
@@ -68,7 +75,11 @@ export function RentalMarketBlock({
   // seraient ceux d’un autre type de vente.
   const regimeKnown = feeRegimeKeyForSale(sale as AuctionSale) != null;
   const range =
-    anil && regimeKnown && startingPriceEur != null && startingPriceEur > 0
+    anil &&
+    regimeKnown &&
+    !rentalYieldWithheld(sale.occupancy_status) &&
+    startingPriceEur != null &&
+    startingPriceEur > 0
       ? estimateSaleGrossYieldRange(
           { ...sale, starting_price_eur: startingPriceEur },
           surface.value,

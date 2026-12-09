@@ -217,6 +217,14 @@ function PropertyReportWorkspace({
     return false;
   };
 
+  // Seule l'empreinte du jeton est gardée : un lien actif ne peut pas être réaffiché, seulement
+  // remplacé. On le dit avant, puisque le lien déjà envoyé cessera de fonctionner.
+  const share = () => {
+    if (!requireUser()) return;
+    if (report?.share_enabled && !window.confirm(NEW_SHARE_LINK_CONFIRMATION)) return;
+    shareMutation.mutate();
+  };
+
   const awaitingSimulation = requireSimulation && !simulation;
   const saving =
     loading || awaitingSimulation || saveMutation.isPending || updateMutation.isPending;
@@ -263,9 +271,7 @@ function PropertyReportWorkspace({
         {unlockedSale ? null : (
           <button
             type="button"
-            onClick={() => {
-              if (requireUser()) shareMutation.mutate();
-            }}
+            onClick={share}
             disabled={sharing}
             className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
           >
@@ -273,7 +279,7 @@ function PropertyReportWorkspace({
             {sharing
               ? "Création du lien…"
               : report?.share_enabled
-                ? "Copier le lien du rapport"
+                ? "Générer un nouveau lien"
                 : "Partager le rapport"}
           </button>
         )}
@@ -385,14 +391,12 @@ function PropertyReportWorkspace({
         {unlockedSale ? null : (
           <button
             type="button"
-            onClick={() => {
-              if (requireUser()) shareMutation.mutate();
-            }}
+            onClick={share}
             disabled={sharing}
             className={actionClassName("secondary")}
           >
             <Share2 className="h-4 w-4" />
-            {sharing ? "Lien..." : report?.share_enabled ? "Copier le lien" : "Partager"}
+            {sharing ? "Lien..." : report?.share_enabled ? "Générer un nouveau lien" : "Partager"}
           </button>
         )}
       </div>
@@ -429,6 +433,9 @@ function PropertyReportWorkspace({
     </div>
   );
 }
+
+const NEW_SHARE_LINK_CONFIRMATION =
+  "Générer un nouveau lien ? L’ancien lien de ce rapport cessera de fonctionner.";
 
 function ReportMeta({ label, value }: { label: string; value: string }) {
   return (

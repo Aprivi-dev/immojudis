@@ -526,9 +526,19 @@ describe("tribunal judicial activity repository", () => {
     expect(result.activity.observedPastSales).toBe(6);
     expect(result.provenance.archivedPastSales).toBe(5);
     expect(result.provenance.mergedDuplicateAnnouncements).toBe(2);
+    // Six lots : moins que le seuil de la médiane (10), la fourchette observée seule.
     expect(result.activity.medianStartingPriceEur).toEqual({
-      status: "published",
-      value: 45_500,
+      status: "insufficient_data",
+      value: null,
+      sampleSize: 6,
+    });
+    expect(result.activity.startingPriceRangeEur).toEqual({
+      status: "range_only",
+      p25: null,
+      p50: null,
+      p75: null,
+      min: 43_000,
+      max: 80_000,
       sampleSize: 6,
     });
     // Archived rows keep no visit dates: only the live row is a visit observation.

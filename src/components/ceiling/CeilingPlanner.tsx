@@ -753,7 +753,7 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
       title={labels.simulatorTitle}
       meta="Le coût total de l’opération à un prix donné"
     >
-      <label className="flex max-w-xs items-center gap-2 rounded-lg border border-brand-navy/55 px-3 focus-within:border-gold-soft">
+      <label className="flex max-w-xs items-center gap-2 rounded-lg border border-brand-navy/55 px-3 focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
         <span className="sr-only">{labels.simulatorInputLabel}</span>
         <input
           type="number"

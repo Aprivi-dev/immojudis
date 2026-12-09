@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildOperationalAlertEmail,
@@ -320,5 +322,33 @@ describe("operational alert email (second channel)", () => {
     );
     expect(resolved.subject).toBe("[Immojudis] Incident résolu · warning · cron.stale");
     expect(resolved.text).toContain("Résolution : 2026-07-27T11:00:00.000Z");
+  });
+});
+
+describe("operational alert workflow", () => {
+  // Le dépôt est public : le résumé du job ne doit jamais recopier `details` (identifiants Stripe, comptes).
+  const workflow = readFileSync(
+    join(process.cwd(), ".github/workflows/operational-alert.yml"),
+    "utf8",
+  );
+  const steps = workflow.slice(workflow.indexOf("jobs:"));
+
+  it("n'écrit pas le JSON details dans le résumé du job ni dans les journaux", () => {
+    expect(steps).not.toMatch(/inputs\.details/);
+    expect(steps).not.toMatch(/ALERT_DETAILS/);
+    expect(steps).not.toMatch(/Diagnostic/);
+  });
+
+  it("garde la clé, la gravité, le type d'événement et les dates dans le résumé", () => {
+    for (const variable of [
+      "ALERT_KEY",
+      "ALERT_SEVERITY",
+      "ALERT_EVENT",
+      "ALERT_FIRST_SEEN_AT",
+      "ALERT_LAST_SEEN_AT",
+      "ALERT_RESOLVED_AT",
+    ]) {
+      expect(steps).toContain(`"$${variable}"`);
+    }
   });
 });

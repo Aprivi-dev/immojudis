@@ -1368,7 +1368,7 @@ function SaleDetailWorkspace({
                 >
                   <SalePassagesSection
                     saleId={sale.id}
-                    startingPrice={displaySale.starting_price_eur ?? null}
+                    startingPrice={startingPrice}
                     enabled={!publicDemo && !authLoading && Boolean(user)}
                     access={access}
                     userKey={user?.id}

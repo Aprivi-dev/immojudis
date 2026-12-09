@@ -61,6 +61,13 @@ const TOKEN_PATHS = [
   /^(\/contribuer\/)[^/]+/,
 ];
 
+/** Chemin dont chaque jeton de `TOKEN_PATHS` est remplacé par `[jeton]` (aussi pour Vercel Analytics). */
+export function maskAnalyticsTokenPath(pathname: string): string {
+  let path = pathname;
+  for (const pattern of TOKEN_PATHS) path = path.replace(pattern, "$1[jeton]");
+  return path;
+}
+
 /**
  * Adresse transmise à Google Analytics : sans fragment, sans jeton de partage et sans autre
  * paramètre que ceux de campagne. Une adresse d'un autre site est réduite à son origine.
@@ -75,8 +82,7 @@ export function sanitizeAnalyticsUrl(href: string, origin: string): string | nul
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.origin !== origin) return `${url.origin}/`;
 
-  let path = url.pathname;
-  for (const pattern of TOKEN_PATHS) path = path.replace(pattern, "$1[jeton]");
+  const path = maskAnalyticsTokenPath(url.pathname);
   const kept = new URLSearchParams();
   for (const name of CAMPAIGN_PARAMS) {
     const value = url.searchParams.get(name);

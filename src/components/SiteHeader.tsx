@@ -248,13 +248,15 @@ function SitePill({
   );
 }
 
+// `prefetch={false}` : ces liens sont sur toutes les pages, et précharger `/login` chargerait
+// supabase-js (environ 65 Ko compressés) pour chaque visiteur.
 function VisitorActions() {
   return (
     <>
-      <Link href="/login" className={cn(buttonBase, quietButton)}>
+      <Link href="/login" prefetch={false} className={cn(buttonBase, quietButton)}>
         Connexion
       </Link>
-      <Link href="/login?mode=investor" className={cn(buttonBase, primaryButton)}>
+      <Link href="/login?mode=investor" prefetch={false} className={cn(buttonBase, primaryButton)}>
         Créer un compte
       </Link>
     </>

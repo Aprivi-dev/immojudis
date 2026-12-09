@@ -102,4 +102,13 @@ describe("sale passages", () => {
     });
     expect(describePreviousPassage(passage, 170000).detail).toContain("même mise à prix");
   });
+
+  it("says nothing about today when the current starting price is unknown, zero or withheld", () => {
+    const passage = { saleDate: "2026-09-16T07:00:00Z", startingPriceEur: 170000, status: null };
+    for (const current of [null, 0]) {
+      const detail = describePreviousPassage(passage, current).detail;
+      expect(detail).toMatch(/^Mise à prix 170\s000\s€$/);
+      expect(detail).not.toContain("aujourd’hui");
+    }
+  });
 });
