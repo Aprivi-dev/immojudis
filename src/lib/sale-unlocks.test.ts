@@ -6,6 +6,7 @@ import { parseSaleUnlockResult, parseSaleUnlockStatus } from "@/lib/sale-unlocks
 import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
 import { AUTO_UNLOCK_MIN_TERMS_VERSION } from "@/lib/sale-auto-unlock";
 import { ACCOUNT_ACCESS_LINE, ACCOUNT_UNLOCK_TEXT } from "@/lib/sale-unlock-account-texts";
+import * as visitorTexts from "@/lib/sale-unlock-visitor-texts";
 import {
   FIRST_OPENED_SALE_TEXT,
   FREE_ACCESS_LINE,
@@ -69,6 +70,21 @@ describe("single source of the free unlock", () => {
     // plus ancien garde le choix de sa vente, d'où une formule à part pour les comptes.
     expect(AUTO_UNLOCK_MIN_TERMS_VERSION).toBe("2026-12-04.1");
     expect(ACCOUNT_UNLOCK_TEXT).not.toContain(FIRST_OPENED_SALE_TEXT);
+  });
+
+  it("keeps the visitor formula in a module without imports, the only one the sale page loads", () => {
+    // `sale-unlocks.ts` reprend ces textes tels quels : un seul endroit les écrit.
+    expect(FIRST_OPENED_SALE_TEXT).toBe(visitorTexts.FIRST_OPENED_SALE_TEXT);
+    expect(FREE_UNLOCK_TEXT).toBe(visitorTexts.FREE_UNLOCK_TEXT);
+    expect(FREE_UNLOCK_LABEL).toBe(visitorTexts.FREE_UNLOCK_LABEL);
+    expect(FREE_ACCESS_LINE).toBe(visitorTexts.FREE_ACCESS_LINE);
+    // La fiche publique d'une vente lit la ligne d'accès sans `sale-unlocks.ts` ni `plans.ts`
+    // (budget de JavaScript client de la fiche, `scripts/check-build-budgets.mjs`).
+    const texts = readFileSync(resolve("src/lib/sale-unlock-visitor-texts.ts"), "utf8");
+    expect(texts).not.toMatch(/^import /m);
+    const preview = readFileSync(resolve("src/components/SalePublicPreview.tsx"), "utf8");
+    expect(preview).toContain('from "@/lib/sale-unlock-visitor-texts"');
+    expect(preview).not.toContain('from "@/lib/sale-unlocks"');
   });
 
   it("matches the limit of the database migration", () => {

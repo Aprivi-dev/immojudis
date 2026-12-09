@@ -2,6 +2,7 @@ import { ceilingTermText, ceilingTermWithScopeText } from "@/lib/fee-regime-labe
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { launchOfferText } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plans";
+import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 
 /**
  * Le déblocage du compte gratuit (offre Découverte) : une vente en tout, sans remise à zéro. Types
@@ -16,25 +17,16 @@ import { PLAN_LIMITS } from "@/lib/plans";
 export const FREE_SALE_UNLOCKS = PLAN_LIMITS.decouverte.saleUnlocks;
 
 /**
- * La vente que le compte gratuit débloque : pour un compte créé sous les conditions générales
- * actuelles, le déblocage s'applique de lui-même à la première fiche ouverte (article 2,
- * `sale-auto-unlock.ts`). Une seule formule (décision du propriétaire du 09/12/2026) : jamais l'idée
- * d'une vente choisie. Textes adressés à qui n'a pas encore de compte ; à un compte déjà créé :
- * `sale-unlock-account-texts.ts`.
+ * La formule du compte gratuit adressée à qui n'a pas encore de compte (« la première fiche que vous
+ * ouvrez ») : écrite dans `sale-unlock-visitor-texts.ts`, que la fiche d'une vente lit seul. À un
+ * compte déjà créé : `sale-unlock-account-texts.ts`.
  */
-export const FIRST_OPENED_SALE_TEXT = "la première fiche que vous ouvrez";
-
-/** Ce que le compte gratuit permet de débloquer, en quelques mots. */
-export const FREE_UNLOCK_TEXT = `le déblocage de ${FIRST_OPENED_SALE_TEXT}`;
-
-/** La même chose en tête d'une liste (« Le déblocage de la première fiche que vous ouvrez : … »). */
-export const FREE_UNLOCK_LABEL = `${FREE_UNLOCK_TEXT.charAt(0).toUpperCase()}${FREE_UNLOCK_TEXT.slice(1)}`;
-
-/**
- * Ce que le compte gratuit coûte et donne, en une ligne (accueil, cartes de résultats d'un
- * visiteur). Les offres expliquent ce que le déblocage ouvre.
- */
-export const FREE_ACCESS_LINE = `Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`;
+export {
+  FIRST_OPENED_SALE_TEXT,
+  FREE_ACCESS_LINE,
+  FREE_UNLOCK_LABEL,
+  FREE_UNLOCK_TEXT,
+} from "@/lib/sale-unlock-visitor-texts";
 
 /**
  * `FREE_ACCESS_LINE`, ou la mention de l'offre de lancement quand elle est active : un compte

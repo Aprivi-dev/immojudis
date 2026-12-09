@@ -708,6 +708,11 @@ describe("useful public discovery", () => {
         .getByRole("link", { name: "Essayer une analyse complète sans compte" })
         .getAttribute("href"),
     ).toBe("/annonce-exemple");
+    // Formule du compte gratuit pour un visiteur (décision du propriétaire du 09/12/2026).
+    expect(container.textContent).toContain(
+      "et le détail de la première fiche que vous ouvrez. Analyse ouvre toutes les ventes",
+    );
+    expect(container.textContent).not.toContain("que vous débloquez");
     expect(container.textContent).not.toContain("148 000");
     expect(container.textContent).not.toContain("76/100");
     expect(container.querySelector('[class*="blur-"]')).toBeNull();

@@ -61,10 +61,13 @@ import Link from "next/link";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer";
+// Les modules légers des textes affichés, pas `launch-offer.ts` ni `sale-unlocks.ts` : la fiche n'a
+// besoin d'aucun autre de leurs textes, ni de `plans.ts` (budget de JavaScript client, voir
+// `check-build-budgets.mjs`).
+import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
-import { freeAccessLine } from "@/lib/sale-unlocks";
+import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 import { getSaleProcedure, lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure";
 import {
   saleHeadline,
@@ -256,7 +259,7 @@ function SignupAccessLine() {
           </Link>
         </>
       ) : (
-        freeAccessLine({ launchOffer: false })
+        FREE_ACCESS_LINE
       )}
     </p>
   );

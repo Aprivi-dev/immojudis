@@ -21,7 +21,7 @@ export type OfferCell = {
   included: boolean;
   text: string;
   /**
-   * Droit fermé dans l'offre mais ouvert pour la vente choisie par le déblocage du compte gratuit :
+   * Droit fermé dans l'offre mais ouvert pour la vente débloquée par le compte gratuit :
    * jamais présenté comme « Non inclus ».
    */
   limited?: boolean;
@@ -73,7 +73,7 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
     {
       id: "unlocks",
       label: `Déblocage d’une vente : l’analyse complète de la vente (${CEILING_TERM}, estimation détaillée et ventes comparables, pièces, historique, urbanisme, rapport PDF)`,
-      hint: "Ouvre tout ce que l’offre Analyse donne sur la vente choisie, tant qu’elle est en ligne (24 mois au plus) ; les autres ventes, l’export CSV, les alertes avancées et le partage d’un rapport restent avec Analyse",
+      hint: "Ouvre tout ce que l’offre Analyse donne sur la vente débloquée, tant qu’elle est en ligne (24 mois au plus) ; les autres ventes, l’export CSV, les alertes avancées et le partage d’un rapport restent avec Analyse",
       features: ["sales.filters"],
       custom: {
         decouverte: UNLOCK_CELL_TEXT,
@@ -88,7 +88,7 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
       label: `${CEILING_TERM_CAPITALIZED} chiffrée`,
       // Le montant plafond n'existe que pour les ventes dont un régime de frais est ouvert (voir
       // unlockedItemsText).
-      hint: `Pour toutes les ventes concernées avec Analyse : ${CEILING_WITH_SCOPE} ; pour la vente choisie avec un déblocage`,
+      hint: `Pour toutes les ventes concernées avec Analyse : ${CEILING_WITH_SCOPE} ; pour la vente débloquée`,
       features: ["property.bidCeiling"],
     },
     {
@@ -130,7 +130,7 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
     {
       id: "estimate",
       label: "Estimation détaillée et ventes comparables",
-      hint: "Fourchette de valeur, écart chiffré avec la mise à prix et ventes comparables : pour toutes les ventes avec Analyse, pour la vente choisie avec un déblocage",
+      hint: "Fourchette de valeur, écart chiffré avec la mise à prix et ventes comparables : pour toutes les ventes avec Analyse, pour la vente débloquée",
       features: ["property.valueEstimate", "property.soldComparables"],
     },
     {

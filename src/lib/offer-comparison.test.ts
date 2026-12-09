@@ -128,7 +128,7 @@ describe("offerComparisonRows", () => {
       });
     }
     expect(row("estimate").hint).toBe(
-      "Fourchette de valeur, écart chiffré avec la mise à prix et ventes comparables : pour toutes les ventes avec Analyse, pour la vente choisie avec un déblocage",
+      "Fourchette de valeur, écart chiffré avec la mise à prix et ventes comparables : pour toutes les ventes avec Analyse, pour la vente débloquée",
     );
   });
 
@@ -143,8 +143,15 @@ describe("offerComparisonRows", () => {
       "Déblocage d’une vente : l’analyse complète de la vente (enchère plafond ou offre plafond, estimation détaillée et ventes comparables, pièces, historique, urbanisme, rapport PDF)",
     );
     expect(row("unlocks").hint).toBe(
-      "Ouvre tout ce que l’offre Analyse donne sur la vente choisie, tant qu’elle est en ligne (24 mois au plus) ; les autres ventes, l’export CSV, les alertes avancées et le partage d’un rapport restent avec Analyse",
+      "Ouvre tout ce que l’offre Analyse donne sur la vente débloquée, tant qu’elle est en ligne (24 mois au plus) ; les autres ventes, l’export CSV, les alertes avancées et le partage d’un rapport restent avec Analyse",
     );
+    // Décision du propriétaire du 09/12/2026 : le compte gratuit débloque la première fiche ouverte,
+    // jamais une vente choisie.
+    for (const offer of offerComparisonRows()) {
+      expect(`${offer.label} ${offer.hint ?? ""}`, offer.id).not.toMatch(
+        /choisie|de votre choix|que vous débloquez/,
+      );
+    }
   });
 
   it("ne présente plus la fourchette de valeur comme gratuite", () => {
