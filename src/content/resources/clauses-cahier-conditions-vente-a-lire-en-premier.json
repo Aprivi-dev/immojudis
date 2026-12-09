@@ -14,17 +14,17 @@
   "takeaways": [
     "L’occupation passe en premier : un bail opposable, c’est-à-dire qui s’impose à l’acheteur, ou le maintien du saisi dans les lieux prévu par le cahier change le calendrier (art. R. 322-64).",
     "La désignation dit ce qui est vendu : lots, surfaces, annexes, à comparer avec l’annonce.",
-    "Dans une vente par autorité de justice, la garantie des vices cachés ne s’applique pas (art. 1649 du Code civil) : l’état du bien se lit dans le procès-verbal de description et les diagnostics.",
+    "La garantie des vices cachés ne s’applique pas aux ventes faites par autorité de justice (art. 1649 du Code civil) ; d’autres recours ne sont pas exclus dans tous les cas, et seul un avocat peut les apprécier. L’état du bien se lit dans le procès-verbal de description et les diagnostics.",
     "Pour un lot de copropriété, les documents de l’immeuble sont annexés au cahier en cas de vente publique (art. L. 721-2 du Code de la construction et de l’habitation).",
-    "Garantie, paiement dans les deux mois et frais taxés sont encadrés par le Code (art. R. 322-41, R. 322-42, R. 322-56 et R. 322-58)."
+    "Garantie, frais taxés et délai de deux mois pour consigner le prix et justifier du paiement des frais sont encadrés par le Code (art. R. 322-41, R. 322-42, R. 322-56 et R. 322-58) ; à défaut, le bien est remis aux enchères."
   ],
   "sections": [
     {
       "id": "occupation",
       "title": "1. L’occupation : baux, procès-verbal de description, entrée dans les lieux",
       "paragraphs": [
-        "Le procès-verbal de description, dressé par un commissaire de justice, décrit les lieux, leur superficie, les occupants et les droits dont ils se prévalent (art. R. 322-2 du Code des procédures civiles d’exécution). La rubrique des baux dit si le bien est loué, et à quelles conditions.",
-        "Le jugement d’adjudication sert de titre d’expulsion contre le débiteur saisi et contre l’occupant sans droit opposable, mais pas contre un locataire dont le bail s’impose à l’acheteur (art. L. 322-10, L. 322-13 et R. 322-64). Il ne peut être mis à exécution qu’après le versement du prix ou sa consignation et le paiement des frais taxés, sauf si le cahier prévoit le maintien dans les lieux du saisi (art. R. 322-64). C’est la clause à repérer en premier."
+        "Le procès-verbal de description, dressé par un commissaire de justice, décrit les lieux, leur superficie, les occupants et les droits dont ils se prévalent (art. R. 322-2 du Code des procédures civiles d’exécution). La rubrique des baux dit si le bien est loué, et à quelles conditions. Un bail consenti après la saisie ne s’impose pas à l’acheteur (art. L. 321-4).",
+        "Le jugement d’adjudication est un titre d’expulsion contre le saisi (art. L. 322-13). Sauf si le cahier prévoit le maintien du saisi dans les lieux, l’adjudicataire peut le mettre à exécution contre le saisi et tout occupant de son chef sans droit opposable, une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64). Il ne vaut pas contre un locataire dont le bail s’impose à l’acheteur. L’expulsion suit ensuite les règles communes : commandement de quitter les lieux, délais, trêve hivernale. Une clause de maintien dans les lieux est donc la première à repérer."
       ],
       "links": [
         {
@@ -69,8 +69,8 @@
       "id": "droits-des-tiers",
       "title": "4. Les droits des tiers : servitudes, origine de propriété, préemption",
       "paragraphs": [
-        "Une servitude est un droit qu’un tiers ou un voisin exerce sur le bien : passage, vue, canalisation. Elle peut limiter l’usage du bien ou des travaux. L’origine de propriété retrace les propriétaires successifs ; un historique incomplet est un point à faire expliquer.",
-        "Le cahier peut aussi mentionner un droit de préemption, qui permet à une collectivité de se substituer à l’adjudicataire dans certains cas. L’article consacré à la préemption détaille le mécanisme."
+        "Une servitude est une charge qui pèse sur le bien au profit d’un terrain voisin (passage, vue, canalisation) ou de l’intérêt public. Elle peut limiter l’usage du bien ou des travaux. L’origine de propriété retrace les propriétaires successifs ; un historique incomplet est un point à faire expliquer.",
+        "Le cahier peut aussi mentionner un droit de préemption, qui permet à une commune ou à un autre organisme public de se substituer à l’adjudicataire dans certains cas. L’article consacré à la préemption détaille le mécanisme."
       ],
       "links": [
         {
@@ -101,7 +101,7 @@
       "id": "argent",
       "title": "6. Garantie, paiement et frais",
       "paragraphs": [
-        "Avant l’audience, l’enchérisseur remet à son avocat une garantie : un chèque de banque ou une caution bancaire irrévocable de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-41). Le prix et les frais sont ensuite réglés dans les deux mois qui suivent l’adjudication définitive (art. R. 322-56 et R. 322-58) ; le paiement des frais taxés et des droits de mutation est justifié au greffe dans ce même délai (art. R. 322-58).",
+        "Avant l’audience, l’enchérisseur remet à son avocat une garantie : un chèque de banque ou une caution bancaire irrévocable de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-41). Le Code fixe ensuite un délai de deux mois à compter de l’adjudication définitive pour consigner le prix (art. R. 322-56) et pour justifier au greffe du paiement des frais taxés et des droits de mutation (art. R. 322-58). À défaut, le bien est remis aux enchères et l’acheteur défaillant peut devoir la différence de prix. Le cahier précise à qui et comment payer les frais : lisez la clause.",
         "Les frais de poursuite, que le juge a taxés, c’est-à-dire vérifiés et fixés, sont annoncés publiquement avant l’ouverture des enchères ; il ne peut rien être exigé au-delà (art. R. 322-42). Le cahier dit qui reçoit le prix : un séquestre ou la Caisse des dépôts et consignations (art. R. 322-10)."
       ],
       "links": [
@@ -187,7 +187,7 @@
     },
     {
       "question": "Peut-on se retourner contre le vendeur si le bien a un défaut caché ?",
-      "answer": "Pas dans une vente faite par autorité de justice : l’article 1649 du Code civil y écarte la garantie des vices cachés. La visite, le procès-verbal de description et les diagnostics annexés sont donc les principales sources sur l’état du bien."
+      "answer": "La garantie des vices cachés ne s’applique pas aux ventes faites par autorité de justice (art. 1649 du Code civil). D’autres recours ne sont pas exclus dans tous les cas, par exemple contre l’auteur d’un diagnostic erroné : seul un avocat peut les apprécier. La visite, le procès-verbal de description et les diagnostics annexés restent les principales sources sur l’état du bien."
     }
   ],
   "sources": [

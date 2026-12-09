@@ -12,9 +12,9 @@
       "id": "sources",
       "title": "D’où viennent les annonces",
       "paragraphs": [
-        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de cessions immobilières de l’État.",
+        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de cessions immobilières de l’État. S’y ajoutent les ventes déposées directement par l’avocat qui les poursuit, vérifiées par l’équipe avant leur mise en ligne.",
         "Chaque fiche indique sa source et, quand c’est possible, donne un lien vers l’annonce d’origine. Quand une même vente est publiée à plusieurs endroits, les annonces sont regroupées sur une seule fiche si le rapprochement est possible ; un doublon peut toutefois subsister.",
-        "Les annonces sont collectées automatiquement, dans le respect des règles d’accès publiées par chaque site (fichier robots.txt). Un contenu réservé aux abonnés d’un site n’est pas collecté, et un refus d’accès n’est jamais contourné."
+        "Les annonces sont collectées automatiquement, dans le respect des règles d’accès publiées par chaque site (fichier robots.txt). Un contenu réservé aux abonnés d’un site n’est pas collecté, et nous ne cherchons pas à contourner un refus d’accès."
       ]
     },
     {
@@ -49,7 +49,7 @@
         "Ces rythmes sont ceux que le système vise. Ils ne sont pas garantis : une source indisponible, qui refuse l’accès ou qui change de présentation peut retarder une mise à jour."
       ],
       "bullets": [
-        "Recherche de nouvelles annonces : un passage sur chaque source toutes les 12 heures.",
+        "Recherche de nouvelles annonces : un passage sur chaque source toutes les 12 heures. Une source injoignable plusieurs jours peut être suspendue une semaine ; ses ventes restent affichées.",
         "Relecture d’une annonce déjà connue : sa page est relue quand la dernière vérification date de plus de 72 heures, et de plus de 6 heures quand l’audience a lieu dans les sept jours. Certaines sources sont relues plus souvent.",
         "Pièces jointes (PDF) : la vérification d’une pièce est refaite au plus tôt 24 heures après la précédente, et pas forcément chaque jour pour chaque vente ; une pièce remplacée par la source est relue."
       ]
@@ -61,7 +61,7 @@
         "Les ventes qui ne sont annoncées sur aucune des sources en ligne que nous lisons, par exemple une vente annoncée seulement par affichage au tribunal ou dans la presse papier.",
         "Les informations qu’une source ne publie pas : une date de visite, une surface ou des pièces absentes de l’annonce restent absentes de la fiche.",
         "Les pièces qui ne peuvent pas être lues automatiquement, comme certains documents numérisés : la fiche le signale et renvoie aux pièces elles-mêmes.",
-        "Les ventes passées : une vente dont l’audience est passée sort du catalogue, en général dans les heures qui suivent et au plus tard 24 heures après. Une vente reportée, ou dont la date diffère d’une source à l’autre, peut y rester, marquée « Vente passée ». Une vente suivie reste résumée dans le compte de la personne qui la suit.",
+        "Les ventes passées : une vente dont l’audience est passée sort du catalogue, en général dans les heures qui suivent et en principe au plus tard 24 heures après. Une vente reportée, ou dont la date diffère d’une source à l’autre, peut y rester, marquée « Vente passée ». Une vente suivie reste résumée dans le compte de la personne qui la suit.",
         "Les prix DVF pour l’Alsace, la Moselle et Mayotte, absents de la base publique."
       ],
       "paragraphs": [

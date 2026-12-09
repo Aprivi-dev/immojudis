@@ -35,8 +35,8 @@
       "id": "contenu",
       "title": "Ce que le Code impose d’y trouver",
       "paragraphs": [
-        "L’article R. 322-10 du Code des procédures civiles d’exécution fixe le contenu minimal du cahier en saisie immobilière. Le tableau ci-dessous traduit ces rubriques en langage courant. Le cahier rappelle aussi la procédure : le titre qui fonde la poursuite (un jugement ou un acte notarié, par exemple) et le commandement de payer valant saisie, l’acte qui a ouvert la saisie.",
-        "Trois mots reviennent souvent. Une servitude est un droit qu’un tiers ou un voisin exerce sur le bien : passage, vue, canalisation. L’origine de propriété retrace les propriétaires successifs. Le procès-verbal de description est le constat dressé sur place par un commissaire de justice, l’officier chargé de constater les faits."
+        "L’article R. 322-10 du Code des procédures civiles d’exécution fixe le contenu minimal du cahier en saisie immobilière. Le tableau ci-dessous traduit ces rubriques en langage courant. Le Code impose aussi d’y énoncer le titre qui fonde la poursuite (un jugement ou un acte notarié, par exemple) et le commandement de payer valant saisie, l’acte qui a ouvert la saisie.",
+        "Trois mots reviennent souvent. Une servitude est une charge qui pèse sur le bien au profit d’un terrain voisin (passage, vue, canalisation) ou de l’intérêt public. L’origine de propriété retrace les propriétaires successifs. Le procès-verbal de description est le constat dressé sur place par un commissaire de justice, l’officier chargé de constater les faits."
       ],
       "table": {
         "headers": ["Rubrique", "Ce que c’est", "Ce qu’elle peut changer pour l’acheteur"],
@@ -209,7 +209,7 @@
       "id": "sur-immojudis",
       "title": "Ce que montre une fiche Immojudis",
       "paragraphs": [
-        "Sur une fiche de vente Immojudis, la rubrique « Pièces du dossier » indique où consulter le cahier et rassemble les pièces que la source publie, quand il y en a. Certaines pièces sont lues automatiquement pour en relever des points à vérifier, avec le passage cité. Ces relevés aident à lire plus vite : ils peuvent être incomplets, et les pièces elles-mêmes font foi.",
+        "Sur une fiche de vente Immojudis, la rubrique « Pièces du dossier » indique où consulter le cahier et rassemble les pièces que la source publie, quand il y en a. Certaines pièces sont lues automatiquement pour en relever des points à vérifier, avec le passage cité. Ces relevés aident à lire plus vite : ils peuvent être incomplets ou inexacts, et les pièces elles-mêmes font foi.",
         "Quand les pièces d’un dossier sont des documents numérisés que la lecture automatique ne peut pas traiter, la fiche le dit. Dans tous les cas, la version du greffe ou de l’avocat poursuivant reste la référence."
       ],
       "links": [
@@ -266,7 +266,7 @@
     },
     {
       "question": "Le cahier des conditions de vente contient-il les diagnostics ?",
-      "answer": "En cas de vente publique, le dossier de diagnostic technique est annexé au cahier (art. L. 271-4 du Code de la construction et de l’habitation). Selon le bien, il comprend notamment le DPE et les états relatifs à l’amiante, au plomb, à l’électricité, au gaz, aux risques ou aux termites."
+      "answer": "En cas de vente publique, le dossier de diagnostic technique doit être annexé au cahier (art. L. 271-4 du Code de la construction et de l’habitation) ; vérifiez qu’il est complet et daté. Selon le bien, il comprend notamment le DPE et les états relatifs à l’amiante, au plomb, à l’électricité, au gaz, aux risques ou aux termites."
     },
     {
       "question": "Qui peut répondre à une question sur une clause ?",

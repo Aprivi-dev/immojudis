@@ -4,7 +4,7 @@
   "title": "Nouveautés",
   "description": "Le journal daté des évolutions visibles d’Immojudis : nouvelles pages, nouveaux guides et changements sur les fiches de vente.",
   "intro": [
-    "Cette page liste, de la plus récente à la plus ancienne, les évolutions du site déjà en ligne. Elle ne contient ni projet ni annonce : seulement ce que vous pouvez voir aujourd’hui."
+    "Cette page liste, de la plus récente à la plus ancienne, les évolutions du site déjà en ligne. Elle ne contient ni projet ni annonce : seulement des évolutions mises en ligne, à leur date."
   ],
   "entries": [
     {
@@ -15,8 +15,8 @@
     },
     {
       "date": "2026-12-04",
-      "title": "Compte gratuit : la première fiche ouverte est débloquée automatiquement",
-      "text": "Pour un nouveau compte gratuit, le déblocage compris dans le compte s’applique de lui-même à la première fiche de vente ouverte. Un bandeau sur la fiche l’indique."
+      "title": "Compte gratuit : le déblocage compris s’applique automatiquement",
+      "text": "Pour un compte gratuit créé depuis le 4 décembre 2026, le déblocage compris dans le compte s’applique de lui-même à la première vente débloquable dont il ouvre la fiche. Les comptes plus anciens gardent le choix de la vente. Un bandeau sur la fiche l’indique."
     },
     {
       "date": "2026-12-03",
