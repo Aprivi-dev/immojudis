@@ -28,3 +28,11 @@ ef03f7697beb655f2e56241991d7f19aefee8aa6:services/data-pipeline/src/commune_inse
 # Faux positif (accord du propriétaire, 25/11/2026) : le premier commentaire écrit pour les deux
 # exceptions ci-dessus recopiait la ligne de test et déclenchait lui-même la règle. Reformulé depuis.
 003bafcc94fa161924b8b1d1062e388f2d8d900b:.gitleaksignore:generic-api-key:23
+
+# Faux positifs (accord du propriétaire, 10/12/2026) : noms de fichiers de migration dans la liste admise
+# d'un test d'invariant ; la règle générique lit chacun avec le nom de la ligne précédente. Le commit est sur
+# la branche de la PR 618 ; le scan parcourt toutes les branches et faisait échouer la CI de chaque PR.
+174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1698
+174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1734
+174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1748
+174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1780
