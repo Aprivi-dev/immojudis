@@ -5,6 +5,7 @@ import {
   monthsBetween,
   releaseSituation,
 } from "./release-calendar";
+import { PAYMENT_DEADLINE_TEXTS, SURENCHERE_DEADLINE_TEXTS } from "./sale-deadlines";
 
 describe("releaseSituation", () => {
   it("opens no calendar for a vacant or unknown property", () => {
@@ -37,12 +38,33 @@ describe("buildReleaseCalendar", () => {
     expect(calendar?.window).toEqual({ earliest: "2027-05-24", prefectAnswerBy: "2027-07-24" });
     expect(calendar?.steps.map((step) => step.dateLabel)).toEqual([
       "Le",
-      "Le",
+      "Date indicative, sans report éventuel : le",
       "Au plus tard le",
       "Au plus tôt le",
       expect.stringContaining("réponse du préfet au plus tard le"),
     ]);
     expect(calendar?.steps.some((step) => step.title === "Trêve hivernale")).toBe(false);
+  });
+
+  it("takes the surenchère and payment texts from the deadlines module: payment is « au plus tard »", () => {
+    const calendar = buildReleaseCalendar({
+      occupancyStatus: "owner_occupied",
+      saleDate: "2027-01-14T08:30:00Z",
+    });
+    const [, surenchere, payment] = calendar?.steps ?? [];
+    expect(surenchere.detail).toBe(SURENCHERE_DEADLINE_TEXTS.step.detail);
+    expect(surenchere.source?.label).toBe(
+      "Code des procédures civiles d’exécution, art. R. 322-50 et R. 322-51 ; Code de procédure civile, art. 641 et 642",
+    );
+    expect(payment.detail).toBe(PAYMENT_DEADLINE_TEXTS.step.detail);
+    expect([payment.dateLabel, payment.dateNote]).toEqual(["Au plus tard le", "(date indicative)"]);
+    expect(payment.source?.label).toBe(
+      "Code des procédures civiles d’exécution, art. R. 322-56, R. 322-58 et R. 322-64",
+    );
+    expect(JSON.stringify(payment)).not.toMatch(/au plus tôt/i);
+    expect(calendar?.cautions).toContain(
+      "Les dates sont calculées pour un prix payé à la dernière date possible. Si le prix est payé plus tôt, elles peuvent avancer : votre avocat vous dira à partir de quand le titre peut être exécuté.",
+    );
   });
 
   it("pushes a release that falls in the winter truce to 1 April, and says so", () => {

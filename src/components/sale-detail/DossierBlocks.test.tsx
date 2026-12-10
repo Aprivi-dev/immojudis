@@ -379,7 +379,11 @@ describe("ReleaseCalendarSection", () => {
     expect(section.textContent).toContain(
       "réponse du préfet attendue au plus tard le24 juillet 2027",
     );
-    expect(section.textContent).toContain("Au plus tard le 24 mars 2027");
+    expect(section.textContent).toContain("Au plus tard le 24 mars 2027 (date indicative)");
+    expect(section.textContent).toContain(
+      "Date indicative, sans report éventuel : le 24 janvier 2027",
+    );
+    expect(section.textContent).not.toMatch(/au plus tôt le 24 mars/i);
     expect(section.textContent).toContain("Aucune de ces dates n’est une date de libération");
     expect(section.textContent).not.toContain("2028");
     expect(section.textContent).toContain("trêve hivernale");

@@ -26,7 +26,11 @@ import type {
 } from "@/lib/followed-sale-snapshots-shared";
 import { tribunalBarAssociation } from "@/lib/lawyer-bar";
 import * as queryKeys from "@/lib/query-keys";
-import { DEADLINES_CONFIRM_NOTICE, saleDeadlines } from "@/lib/sale-deadlines";
+import {
+  DEADLINES_CONFIRM_NOTICE,
+  SURENCHERE_DEADLINE_TEXTS,
+  saleDeadlines,
+} from "@/lib/sale-deadlines";
 import {
   buildSnapshotBalance,
   gapWithCeiling,
@@ -209,7 +213,8 @@ export function resultText(result: FollowedSaleSnapshotResult): string {
 /**
  * Surenchère : formulation prudente (texte de la relecture juridique du 20/10/2026, à faire valider
  * par un avocat). La date est indicative (dix jours après l'audience connue d'Immojudis) ; le report
- * au premier jour ouvrable n'est pas calculé, le texte le dit et demande de ne pas compter dessus.
+ * au premier jour ouvrable n'est pas calculé, le texte le dit (`SURENCHERE_DEADLINE_TEXTS`, de
+ * `sale-deadlines.ts`) et renvoie à un avocat.
  * Jamais « fenêtre échue », « il reste N jours » ni « dernier jour » : une fois la date passée, le
  * délai a pu expirer ou être prolongé, et la personne concernée est renvoyée sans attendre à un
  * avocat. Les mêmes phrases sont dans `surenchereLines` (`sale-result-emails.ts`) ; un test vérifie
@@ -236,10 +241,9 @@ function SurenchereBlock({
             {info.adjudicationConfirmed
               ? null
               : "Le résultat n’est pas connu : la surenchère n’existe que si le bien a été adjugé. "}
-            Date indicative : le {formatDate(info.deadline)}. Si ce jour tombe un samedi, un
-            dimanche ou un jour férié, le délai peut être prolongé jusqu’au premier jour ouvrable
-            suivant ; ne comptez pas dessus sans l’avis d’un avocat. Elle est calculée à partir de
-            la date d’audience connue d’Immojudis, qui peut avoir changé.
+            Date indicative : le {formatDate(info.deadline)}.{" "}
+            {SURENCHERE_DEADLINE_TEXTS.postponement} Elle est calculée à partir de la date
+            d’audience connue d’Immojudis, qui peut avoir changé.
           </p>
           {info.expired ? (
             <p className="mt-1 font-semibold text-brand-navy">

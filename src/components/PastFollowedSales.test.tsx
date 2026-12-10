@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FollowedSaleSnapshot } from "@/lib/followed-sale-snapshots-shared";
+import { PAYMENT_DEADLINE_TEXTS, SURENCHERE_DEADLINE_TEXTS } from "@/lib/sale-deadlines";
 import { PastFollowedSales, averageGapText, gapText, resultText } from "./PastFollowedSales";
 
 const mocks = vi.hoisted(() => ({
@@ -134,8 +135,10 @@ describe("PastFollowedSales (ventes passées)", () => {
     const surenchere = screen.getByTestId("snapshot-surenchere").textContent ?? "";
     expect(surenchere).toContain("Le résultat n’est pas connu");
     expect(surenchere).toContain(
-      "Date indicative : le 24 octobre 2026. Si ce jour tombe un samedi, un dimanche ou un jour férié, le délai peut être prolongé jusqu’au premier jour ouvrable suivant ; ne comptez pas dessus sans l’avis d’un avocat. Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.",
+      "Date indicative : le 24 octobre 2026. Si ce jour tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici. Faites confirmer la date par un avocat. Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.",
     );
+    // La phrase du report vient du module des délais, comme dans l'email de résultat.
+    expect(surenchere).toContain(SURENCHERE_DEADLINE_TEXTS.postponement);
     expect(surenchere).toContain(
       "par acte d’avocat déposé au greffe du juge de l’exécution, avec une garantie d’un dixième du prix principal (chèque de banque ou caution bancaire irrévocable, art. R. 322-51 du CPCE)",
     );
@@ -438,11 +441,21 @@ describe("PastFollowedSales : bilan après adjudication", () => {
 
     const block = await screen.findByTestId("snapshot-deadlines");
     const text = block.textContent ?? "";
-    // Audience le 14 octobre 2026 : surenchère au plus tôt le 24 octobre, paiement le 24 décembre.
-    expect(text).toContain("Fin du délai de surenchère, au plus tôt : 24 octobre 2026");
-    expect(text).toContain("art. R. 322-50 du CPCE");
-    expect(text).toContain("Paiement du prix, au plus tôt : 24 décembre 2026");
-    expect(text).toContain("art. R. 322-56 du CPCE");
+    // Audience le 14 octobre 2026 : fin de la surenchère le 24 octobre, paiement au plus tard le
+    // 24 décembre, tous deux indicatifs.
+    expect(text).toContain("Fin du délai de surenchère (date indicative) : 24 octobre 2026");
+    expect(text).toContain("art. R. 322-51 du CPCE");
+    expect(text).toContain(
+      "Paiement du prix et justificatif des frais : au plus tard (date indicative) : 24 décembre 2026",
+    );
+    expect(text).toContain("art. R. 322-56 et R. 322-58 du CPCE");
+    expect(text).not.toMatch(/au plus tôt/i);
+    // Textes tirés du module des délais, comme la fiche, l'email et le `.ics`.
+    for (const texts of [SURENCHERE_DEADLINE_TEXTS, PAYMENT_DEADLINE_TEXTS]) {
+      expect(text).toContain(texts.label);
+      expect(text).toContain(texts.source);
+      expect(text).toContain(texts.caveat);
+    }
     expect(text).toContain("À confirmer avec votre avocat.");
     expect(text).not.toMatch(/Il reste|dernier jour|échue/);
   });

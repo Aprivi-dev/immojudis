@@ -4,6 +4,7 @@ import { emailClickUrl, isEmailClickSaleId } from "@/lib/email-click-token";
 import { createUnsubscribeToken } from "@/lib/email-unsubscribe-token";
 import { formatDate } from "@/lib/format";
 import { escapeHtml } from "@/lib/guards";
+import { SURENCHERE_DEADLINE_TEXTS } from "@/lib/sale-deadlines";
 import { SALE_REMINDER_DISCLAIMER } from "@/lib/sale-reminder-emails";
 import type { SurenchereWindow } from "@/lib/surenchere-window";
 import { emailLayout, emailNoReplyText, emailParagraph, emailSaleCard } from "@/lib/email-layout";
@@ -79,7 +80,8 @@ export const SALE_RESULT_DETAILS: Record<SaleResultKind, { sale: string; favorit
  * Les lignes de la mention de surenchère, d'après la formulation prudente de
  * `src/components/PastFollowedSales.tsx` (texte de la relecture juridique du 20/10/2026, à faire
  * valider par un avocat) : date INDICATIVE (dix jours après l'audience connue d'Immojudis, sans
- * report éventuel), jamais « fenêtre échue », « il reste N jours » ni « dernier jour », et renvoi à
+ * report éventuel, phrase du report tirée de `SURENCHERE_DEADLINE_TEXTS`), jamais « fenêtre
+ * échue », « il reste N jours » ni « dernier jour », et renvoi à
  * un avocat. Aucun montant en euros (la garantie est dite « un dixième du prix principal »). `null` quand la vente n'est pas
  * judiciaire : rien n'est dit.
  */
@@ -94,7 +96,7 @@ export function surenchereLines(info: SurenchereWindow): string[] | null {
     ...(info.adjudicationConfirmed
       ? []
       : ["Le résultat n’est pas connu : la surenchère n’existe que si le bien a été adjugé."]),
-    `Surenchère, date indicative : le ${formatDate(info.deadline)}. Si ce jour tombe un samedi, un dimanche ou un jour férié, le délai peut être prolongé jusqu’au premier jour ouvrable suivant ; ne comptez pas dessus sans l’avis d’un avocat. Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.`,
+    `Surenchère, date indicative : le ${formatDate(info.deadline)}. ${SURENCHERE_DEADLINE_TEXTS.postponement} Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.`,
     ...(info.expired
       ? [
           "Cette date indicative est passée : le délai a pu expirer, ou être prolongé. Si vous êtes concerné, consultez sans attendre un avocat, seul à pouvoir le confirmer.",

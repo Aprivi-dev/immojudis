@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { SURENCHERE_WINDOW_DAYS, surenchereWindow } from "@/lib/surenchere-window";
+import {
+  SURENCHERE_WINDOW_DAYS,
+  surenchereEndDay,
+  surenchereWindow,
+} from "@/lib/surenchere-window";
 
 const judicial = { venueType: "tribunal", adjudicationConfirmed: true } as const;
 
 describe("surenchereWindow", () => {
   it("fixe le délai à dix jours après l'audience", () => {
     expect(SURENCHERE_WINDOW_DAYS).toBe(10);
+  });
+
+  it("ne compte pas le jour de l'audience : le dixième jour suivant, même en changeant d'année", () => {
+    expect(surenchereEndDay("2026-10-14")).toBe("2026-10-24");
+    expect(surenchereEndDay("2026-12-31")).toBe("2027-01-10");
+    expect(surenchereEndDay("2028-02-19")).toBe("2028-02-29");
   });
 
   it("calcule la date indicative à dix jours du jour d'audience, sans compter de jours restants", () => {

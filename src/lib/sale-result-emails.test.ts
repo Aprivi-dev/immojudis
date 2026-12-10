@@ -12,6 +12,7 @@ import {
   type SaleResultItem,
   type SaleResultKind,
 } from "@/lib/sale-result-emails";
+import { SURENCHERE_DEADLINE_TEXTS } from "@/lib/sale-deadlines";
 import { surenchereWindow } from "@/lib/surenchere-window";
 
 const env = { SUPABASE_SERVICE_ROLE_KEY: "service-role-test-key" };
@@ -59,8 +60,9 @@ describe("surenchereLines", () => {
     const text = (surenchereLines(window()) ?? []).join(" ");
     expect(text).toContain("date indicative : le 13 novembre 2026. Si ce jour tombe");
     expect(text).toContain(
-      "Si ce jour tombe un samedi, un dimanche ou un jour férié, le délai peut être prolongé jusqu’au premier jour ouvrable suivant ; ne comptez pas dessus sans l’avis d’un avocat.",
+      "Si ce jour tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici. Faites confirmer la date par un avocat.",
     );
+    expect(text).toContain(SURENCHERE_DEADLINE_TEXTS.postponement);
     expect(text).toContain(
       "calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé",
     );
@@ -120,8 +122,12 @@ describe("surenchereLines", () => {
     const screen = readFileSync(join(process.cwd(), "src/components/PastFollowedSales.tsx"), "utf8")
       .replace(/\s+/g, " ")
       .replace(/\{" "\}/g, " ");
+    // La phrase du report est une seule constante, que l'écran et l'email reprennent.
+    expect(screen).toContain("{SURENCHERE_DEADLINE_TEXTS.postponement}");
+    expect((surenchereLines(window()) ?? []).join(" ")).toContain(
+      SURENCHERE_DEADLINE_TEXTS.postponement,
+    );
     for (const phrase of [
-      "Si ce jour tombe un samedi, un dimanche ou un jour férié, le délai peut être prolongé jusqu’au premier jour ouvrable suivant ; ne comptez pas dessus sans l’avis d’un avocat.",
       "Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.",
       "Cette date indicative est passée : le délai a pu expirer, ou être prolongé. Si vous êtes concerné, consultez sans attendre un avocat, seul à pouvoir le confirmer.",
       "la surenchère n’existe que si le bien a été adjugé",
