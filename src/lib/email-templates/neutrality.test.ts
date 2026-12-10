@@ -127,12 +127,26 @@ import { EMAIL_TEMPLATES } from "./registry";
  * d'une vente, le bouton « … » l'utilise. » devient « Il s'applique de lui-même à la première vente dont vous
  * ouvrez la fiche une fois connecté ; si la fiche affiche le bouton « … », c'est lui qui l'utilise. » (vrai pour
  * un compte créé sous les CGU 2026-12-04.1 comme pour un compte plus ancien).
+ *
+ * Mise à jour explicite du 10/12/2026 (délais après l'adjudication, n° 27, textes validés par le chef
+ * d'orchestre après relecture juridique-rgpd) : l'empreinte de sale_result a changé, et SEULEMENT
+ * celle-là. Comparé au rendu d'avant le commit 357d36b, une seule phrase diffère, en HTML et en
+ * texte : « Surenchère, date indicative : le … . Si ce jour tombe un samedi, un dimanche ou un jour
+ * férié, le délai peut être prolongé jusqu’au premier jour ouvrable suivant ; ne comptez pas dessus
+ * sans l’avis d’un avocat. Elle est calculée à partir de la date d’audience connue d’Immojudis, qui
+ * peut avoir changé. » devient « Surenchère, date indicative : le …, calculée à partir de la date
+ * d’audience connue d’Immojudis, qui peut avoir changé. Si la fin du délai tombe un samedi, un
+ * dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant
+ * (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici. » Le paragraphe « La
+ * surenchère se forme par acte d’avocat… », seule autre phrase de surenchère de l'aperçu, rend les
+ * mêmes octets ; comme les autres, il vient désormais de `SURENCHERE_WINDOW_TEXTS`
+ * (`sale-deadlines.ts`), partagé avec l'écran des ventes suivies.
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
   sale_reminder: "31b3ff3fbdcd57b166e9a8db80843e7f34e98a54f7cfc8aa5891d7581935f2b6",
   weekly_digest: "730825c8af442b9fd51d93fd6bbd0800289ba21a917f4f679baf9d7fd63a3eaa",
-  sale_result: "25d1c25ad625792e26567276b9fa9ff004aae736edf6061cc401d69bc2679a56",
+  sale_result: "bc17fc9d910798692684c8b74c9fae18b3b07e3ce10b576fa5037dc57e4c2b1c",
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
   onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",

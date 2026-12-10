@@ -28,7 +28,8 @@ import { tribunalBarAssociation } from "@/lib/lawyer-bar";
 import * as queryKeys from "@/lib/query-keys";
 import {
   DEADLINES_CONFIRM_NOTICE,
-  SURENCHERE_DEADLINE_TEXTS,
+  NO_SALE_DEADLINES_NOTICE,
+  SURENCHERE_WINDOW_TEXTS,
   saleDeadlines,
 } from "@/lib/sale-deadlines";
 import {
@@ -213,12 +214,11 @@ export function resultText(result: FollowedSaleSnapshotResult): string {
 /**
  * Surenchère : formulation prudente (texte de la relecture juridique du 20/10/2026, à faire valider
  * par un avocat). La date est indicative (dix jours après l'audience connue d'Immojudis) ; le report
- * au premier jour ouvrable n'est pas calculé, le texte le dit (`SURENCHERE_DEADLINE_TEXTS`, de
- * `sale-deadlines.ts`) et renvoie à un avocat.
+ * au premier jour ouvrable n'est pas calculé, le texte le dit et renvoie à un avocat.
  * Jamais « fenêtre échue », « il reste N jours » ni « dernier jour » : une fois la date passée, le
  * délai a pu expirer ou être prolongé, et la personne concernée est renvoyée sans attendre à un
- * avocat. Les mêmes phrases sont dans `surenchereLines` (`sale-result-emails.ts`) ; un test vérifie
- * qu'elles restent identiques. Le lien de l'annuaire est filtré sur le barreau du tribunal quand
+ * avocat. Les phrases viennent de `SURENCHERE_WINDOW_TEXTS` (`sale-deadlines.ts`), que l'email de
+ * résultat (`surenchereLines`) reprend aussi. Le lien de l'annuaire est filtré sur le barreau du tribunal quand
  * son nom le permet (`?bar=`), sinon il mène à l'annuaire entier.
  */
 function SurenchereBlock({
@@ -238,29 +238,18 @@ function SurenchereBlock({
       {info.kind === "window" ? (
         <>
           <p className="mt-1">
-            {info.adjudicationConfirmed
-              ? null
-              : "Le résultat n’est pas connu : la surenchère n’existe que si le bien a été adjugé. "}
-            Date indicative : le {formatDate(info.deadline)}.{" "}
-            {SURENCHERE_DEADLINE_TEXTS.postponement} Elle est calculée à partir de la date
-            d’audience connue d’Immojudis, qui peut avoir changé.
+            {info.adjudicationConfirmed ? null : `${SURENCHERE_WINDOW_TEXTS.unconfirmed} `}
+            {`Date indicative : ${SURENCHERE_WINDOW_TEXTS.dated(formatDate(info.deadline))}`}
           </p>
           {info.expired ? (
-            <p className="mt-1 font-semibold text-brand-navy">
-              Cette date indicative est passée : le délai a pu expirer, ou être prolongé. Si vous
-              êtes concerné, consultez sans attendre un avocat, seul à pouvoir le confirmer.
-            </p>
+            <p className="mt-1 font-semibold text-brand-navy">{SURENCHERE_WINDOW_TEXTS.passed}</p>
           ) : null}
           <p className="mt-1 text-ink-soft">
-            La surenchère se forme par acte d’avocat déposé au greffe du juge de l’exécution, avec
-            une garantie d’un dixième du prix principal (chèque de banque ou caution bancaire
-            irrévocable, art. R. 322-51 du CPCE). Faites confirmer la date et les conditions par un
-            avocat, de préférence inscrit au barreau du tribunal concerné ; le choix vous appartient
-            (
+            {SURENCHERE_WINDOW_TEXTS.procedure} (
             <Link href={directoryHref} className="font-semibold text-gold-text underline">
-              l’annuaire d’Immojudis
+              {SURENCHERE_WINDOW_TEXTS.directoryLink}
             </Link>{" "}
-            signale les profils mis en avant contre rémunération).
+            {SURENCHERE_WINDOW_TEXTS.directoryNote}).
           </p>
         </>
       ) : info.kind === "no_date" ? (
@@ -522,11 +511,7 @@ function DeadlinesBlock({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
           </Button>
         </>
       ) : (
-        <p className="mt-1 text-ink-soft">
-          Nous ne calculons pas d’échéancier pour cette vente : il ne vise que les saisies
-          immobilières au tribunal, et d’autres délais peuvent s’appliquer.{" "}
-          {DEADLINES_CONFIRM_NOTICE}
-        </p>
+        <p className="mt-1 text-ink-soft">{NO_SALE_DEADLINES_NOTICE}</p>
       )}
     </div>
   );

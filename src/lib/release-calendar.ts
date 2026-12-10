@@ -4,6 +4,7 @@ import {
   SURENCHERE_DEADLINE_TEXTS,
   adjudicationDeadlineDays,
 } from "@/lib/sale-deadlines";
+import { hearingDayOf } from "@/lib/surenchere-window";
 
 /**
  * « Calendrier de libération » d'un bien vendu occupé, au tribunal. À partir de la date de l'audience
@@ -92,8 +93,6 @@ export type ReleaseStep = {
   /** Date (AAAA-MM-JJ), quand elle se calcule, et ce qu'elle est : « Le », « Au plus tard le »… */
   date: string | null;
   dateLabel: string | null;
-  /** Ce qui suit la date, quand la phrase le demande : « (date indicative) ». */
-  dateNote?: string;
   source: ReleaseSource | null;
 };
 
@@ -128,7 +127,7 @@ function toIso({ y, m, d }: Ymd): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-/** Un jour `AAAA-MM-JJ` déjà valide (produit par un calcul de date). */
+/** Un jour `AAAA-MM-JJ` déjà valide (lu par `hearingDayOf` ou produit par un calcul de date). */
 function fromIso(value: string): Ymd {
   const [y, m, d] = value.split("-").map(Number);
   return { y, m, d };
@@ -148,19 +147,6 @@ export function afterWinterTruce(date: Ymd): Ymd {
   if (date.m >= TRUCE_FIRST_MONTH) return { y: date.y + 1, m: TRUCE_LAST_MONTH + 1, d: 1 };
   if (date.m <= TRUCE_LAST_MONTH) return { y: date.y, m: TRUCE_LAST_MONTH + 1, d: 1 };
   return date;
-}
-
-/** La date de l'audience telle qu'elle se lit à Paris (une audience à 9 h 30 ne recule pas d'un jour). */
-function parisDay(saleDate: string): Ymd | null {
-  const instant = new Date(saleDate);
-  if (Number.isNaN(instant.getTime())) return parseYmd(saleDate);
-  const parts = new Intl.DateTimeFormat("fr-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
-  return parseYmd(parts);
 }
 
 /** Régime d'occupation que l'annonce ouvre, ou `null` pour un bien libre ou d'occupation inconnue. */
@@ -186,9 +172,9 @@ const EVICTION_CAUTIONS = [
 
 function evictionCalendar(
   situation: "owner" | "occupied",
-  hearing: Ymd,
+  hearingDay: string,
 ): Pick<ReleaseCalendar, "steps" | "window" | "cautions"> {
-  const deadlines = adjudicationDeadlineDays(toIso(hearing));
+  const deadlines = adjudicationDeadlineDays(hearingDay);
   const paid = fromIso(deadlines.paiement);
   const noticeEnd = addMonths(paid, QUIT_NOTICE_MONTHS);
   const earliest = afterWinterTruce(noticeEnd);
@@ -200,7 +186,7 @@ function evictionCalendar(
         title: "Audience d’adjudication",
         detail:
           "Vous êtes déclaré adjudicataire. Le jugement d’adjudication vaut titre d’expulsion contre l’ancien propriétaire.",
-        date: toIso(hearing),
+        date: hearingDay,
         dateLabel: "Le",
         source: RELEASE_CALENDAR_SOURCES.titre,
       },
@@ -216,7 +202,6 @@ function evictionCalendar(
         detail: PAYMENT_DEADLINE_TEXTS.step.detail,
         date: deadlines.paiement,
         dateLabel: PAYMENT_DEADLINE_TEXTS.step.dateLabel,
-        dateNote: PAYMENT_DEADLINE_TEXTS.step.dateNote,
         source: RELEASE_CALENDAR_SOURCES.paiement,
       },
       {
@@ -261,7 +246,7 @@ function evictionCalendar(
 }
 
 /** Date sans portée : elle ne sert qu'à produire les étapes, dont `withoutDates` retire les dates. */
-const STEPS_ONLY_HEARING: Ymd = { y: 2001, m: 6, d: 1 };
+const STEPS_ONLY_HEARING = "2001-06-01";
 
 /**
  * Hors saisie immobilière, le jugement d'adjudication n'est pas le titre d'expulsion que décrit le
@@ -405,7 +390,7 @@ export function buildReleaseCalendar({
       ...withoutDates(evictionCalendar(situation, STEPS_ONLY_HEARING)),
     };
   }
-  const hearing = saleDate ? parisDay(saleDate) : null;
+  const hearing = hearingDayOf(saleDate);
   if (!hearing) return null;
   return {
     situation,

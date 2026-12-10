@@ -1,3 +1,4 @@
+import { PAYMENT_LATE, PAYMENT_RULE } from "@/lib/sale-deadlines";
 import type { SalePassagesResponse } from "@/lib/sale-passages";
 import type { SaleLegalFramework } from "@/lib/types";
 
@@ -368,7 +369,8 @@ export function feesRules(framework: SaleLegalFramework | null | undefined): Out
   rules.push(
     framework === "judicial_seizure"
       ? {
-          text: "L’adjudicataire les paie en plus du prix, avec les droits de mutation, et en justifie au greffe dans les deux mois de l’adjudication définitive, faute de quoi le bien est remis en vente (réitération des enchères).",
+          // Délai et suite d'un défaut de paiement : les phrases de l'échéancier (`sale-deadlines.ts`).
+          text: `L’adjudicataire les paie en plus du prix. ${PAYMENT_RULE}. ${PAYMENT_LATE}`,
           source: OUTLOOK_SOURCES.paiementFrais,
         }
       : {

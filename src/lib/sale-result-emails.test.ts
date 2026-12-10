@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { emailClickPath, readEmailClickToken } from "@/lib/email-click-token";
 import { verifyUnsubscribeToken } from "@/lib/email-unsubscribe-token";
@@ -12,7 +10,6 @@ import {
   type SaleResultItem,
   type SaleResultKind,
 } from "@/lib/sale-result-emails";
-import { SURENCHERE_DEADLINE_TEXTS } from "@/lib/sale-deadlines";
 import { surenchereWindow } from "@/lib/surenchere-window";
 
 const env = { SUPABASE_SERVICE_ROLE_KEY: "service-role-test-key" };
@@ -58,13 +55,8 @@ const window = (overrides: { adjudicationConfirmed?: boolean; now?: Date } = {})
 describe("surenchereLines", () => {
   it("reprend la formulation prudente : date indicative, report possible, avocat, garantie", () => {
     const text = (surenchereLines(window()) ?? []).join(" ");
-    expect(text).toContain("date indicative : le 13 novembre 2026. Si ce jour tombe");
     expect(text).toContain(
-      "Si ce jour tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici. Faites confirmer la date par un avocat.",
-    );
-    expect(text).toContain(SURENCHERE_DEADLINE_TEXTS.postponement);
-    expect(text).toContain(
-      "calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé",
+      "Surenchère, date indicative : le 13 novembre 2026, calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé. Si la fin du délai tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici.",
     );
     expect(text).toContain(
       "par acte d’avocat déposé au greffe du juge de l’exécution, avec une garantie d’un dixième du prix principal (chèque de banque ou caution bancaire irrévocable, art. R. 322-51 du CPCE)",
@@ -119,23 +111,22 @@ describe("surenchereLines", () => {
   });
 
   it("garde les mêmes phrases que l'écran « Ventes passées » (formulation validée)", () => {
-    const screen = readFileSync(join(process.cwd(), "src/components/PastFollowedSales.tsx"), "utf8")
-      .replace(/\s+/g, " ")
-      .replace(/\{" "\}/g, " ");
-    // La phrase du report est une seule constante, que l'écran et l'email reprennent.
-    expect(screen).toContain("{SURENCHERE_DEADLINE_TEXTS.postponement}");
-    expect((surenchereLines(window()) ?? []).join(" ")).toContain(
-      SURENCHERE_DEADLINE_TEXTS.postponement,
-    );
+    // Les phrases validées, en clair ; `PastFollowedSales.test.tsx` compare en plus le rendu de
+    // l'écran à ces lignes.
+    const text = [
+      ...(surenchereLines(
+        window({ adjudicationConfirmed: false, now: new Date("2026-12-20T10:00:00Z") }),
+      ) ?? []),
+    ].join(" ");
     for (const phrase of [
-      "Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.",
+      "calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.",
+      "Si la fin du délai tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici.",
       "Cette date indicative est passée : le délai a pu expirer, ou être prolongé. Si vous êtes concerné, consultez sans attendre un avocat, seul à pouvoir le confirmer.",
       "la surenchère n’existe que si le bien a été adjugé",
       "La surenchère se forme par acte d’avocat déposé au greffe du juge de l’exécution, avec une garantie d’un dixième du prix principal (chèque de banque ou caution bancaire irrévocable, art. R. 322-51 du CPCE).",
-      "Faites confirmer la date et les conditions par un avocat, de préférence inscrit au barreau du tribunal concerné ; le choix vous appartient (",
-      "signale les profils mis en avant contre rémunération).",
+      "Faites confirmer la date et les conditions par un avocat, de préférence inscrit au barreau du tribunal concerné ; le choix vous appartient (l’annuaire d’Immojudis signale les profils mis en avant contre rémunération).",
     ]) {
-      expect(screen, phrase).toContain(phrase);
+      expect(text, phrase).toContain(phrase);
     }
   });
 });

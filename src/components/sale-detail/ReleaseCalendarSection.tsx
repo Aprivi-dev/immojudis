@@ -135,7 +135,6 @@ export function ReleaseCalendarSection({
             {step.date ? (
               <p className={styles.stepWhen}>
                 {step.dateLabel ?? "Le"} {formatReleaseDate(step.date)}
-                {step.dateNote ? ` ${step.dateNote}` : null}
               </p>
             ) : null}
             <p className={styles.itemDetail}>{step.detail}</p>

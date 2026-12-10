@@ -379,9 +379,9 @@ describe("ReleaseCalendarSection", () => {
     expect(section.textContent).toContain(
       "réponse du préfet attendue au plus tard le24 juillet 2027",
     );
-    expect(section.textContent).toContain("Au plus tard le 24 mars 2027 (date indicative)");
+    expect(section.textContent).toContain("Date indicative, au plus tard le 24 mars 2027");
     expect(section.textContent).toContain(
-      "Date indicative, sans report éventuel : le 24 janvier 2027",
+      "Date indicative, hors report éventuel : le 24 janvier 2027",
     );
     expect(section.textContent).not.toMatch(/au plus tôt le 24 mars/i);
     expect(section.textContent).toContain("Aucune de ces dates n’est une date de libération");
@@ -417,7 +417,7 @@ describe("ReleaseCalendarSection", () => {
     );
     const section = screen.getByRole("region", { name: "Le calendrier de libération" });
     expect(section.textContent).toContain("ne vaut pas titre d’expulsion");
-    expect(section.textContent).not.toMatch(/(Le|Au plus tôt le|Au plus tard le) \d/);
+    expect(section.textContent).not.toMatch(/(Le|Au plus tôt le|Au plus tard le) \d/i);
     expect(section.textContent).not.toContain("2027");
     expect(screen.queryByLabelText(/Votre coût mensuel/)).toBeNull();
   });
