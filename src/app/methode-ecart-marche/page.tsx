@@ -211,8 +211,8 @@ function PageContent() {
             </li>
           </ul>
           <p>
-            La fourchette de valeur reste affichée. Le prix au m² n’est donné que si la surface de
-            référence de l’estimation est connue.
+            La fourchette de valeur reste affichée. Dans le rapport PDF, le prix au m² n’est donné
+            que si la surface de référence de l’estimation est connue.
           </p>
           <p>
             La même plage s’applique dans les <strong>alertes</strong> : une vente dont l’écart la

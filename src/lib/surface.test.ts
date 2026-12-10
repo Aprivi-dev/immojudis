@@ -1,6 +1,42 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { STUDIO_ESTIMATED_SURFACE_M2 } from "./presumed-surface";
-import { getDisplaySurface, getMarketValuationSurfaces, getSaleSurface } from "./surface";
+import {
+  getDisplaySurface,
+  getMarketValuationSurfaces,
+  getSaleSurface,
+  MIN_DWELLING_SURFACE_M2,
+} from "./surface";
+
+describe("MIN_DWELLING_SURFACE_M2", () => {
+  it("est la borne du pipeline sous laquelle un bien n'est pas un logement", () => {
+    const pipeline = readFileSync(
+      join(process.cwd(), "services/data-pipeline/src/normalize.py"),
+      "utf8",
+    );
+    const match = pipeline.match(/^MIN_DWELLING_SURFACE_M2 = Decimal\("([0-9.]+)"\)$/m);
+    expect(match).not.toBeNull();
+    expect(Number(match![1])).toBe(MIN_DWELLING_SURFACE_M2);
+  });
+
+  it("écarte de l'estimation une surface enregistrée sous la borne, pas à la borne", () => {
+    const below = getMarketValuationSurfaces({
+      property_type: "apartment",
+      rooms_count: 1,
+      app_surface_m2: MIN_DWELLING_SURFACE_M2 - 0.1,
+    });
+    expect(below.builtSurfaceEstimated).toBe(true);
+    const at = getMarketValuationSurfaces({
+      property_type: "apartment",
+      app_surface_m2: MIN_DWELLING_SURFACE_M2,
+    });
+    expect(at).toMatchObject({
+      builtSurfaceM2: MIN_DWELLING_SURFACE_M2,
+      builtSurfaceEstimated: false,
+    });
+  });
+});
 
 describe("getSaleSurface", () => {
   it("prefers app surface over habitable and carrez surfaces", () => {

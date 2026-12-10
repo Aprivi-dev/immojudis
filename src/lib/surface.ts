@@ -34,6 +34,14 @@ export type SaleSurface = {
   helperText: string | null;
 };
 
+/**
+ * Surface sous laquelle un bien n'est pas un logement (cave, parking, annexe) : la même borne que le
+ * pipeline (`MIN_DWELLING_SURFACE_M2`, `services/data-pipeline/src/normalize.py`), qui reclasse en
+ * annexe un « appartement » plus petit. C'est aussi la surface exigée pour la pièce principale d'un
+ * logement décent (décret n° 2002-120, art. 4).
+ */
+export const MIN_DWELLING_SURFACE_M2 = 9;
+
 function positiveSurface(value: number | null | undefined): number | null {
   return value != null && Number.isFinite(value) && value > 0 ? value : null;
 }
@@ -108,7 +116,7 @@ export function getMarketValuationSurfaces(sale: SurfaceSaleLike): MarketValuati
   const landOnly = isLandOnlySurface(sale);
   const rawRecordedBuiltSurface = landOnly ? null : getRecordedSurface(sale);
   const recordedBuiltSurface =
-    rawRecordedBuiltSurface != null && rawRecordedBuiltSurface >= 9
+    rawRecordedBuiltSurface != null && rawRecordedBuiltSurface >= MIN_DWELLING_SURFACE_M2
       ? rawRecordedBuiltSurface
       : null;
   const estimatedBuiltSurface =

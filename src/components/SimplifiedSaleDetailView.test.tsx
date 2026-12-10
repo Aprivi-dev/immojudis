@@ -1425,14 +1425,17 @@ describe("integrated listing", () => {
 
   it("lists what to check in the listing for an implausible gap (N25)", async () => {
     mocks.authUser = { id: "user-1" };
+    // Ce que `buildValuePreview` peut rendre pour cette vente : sous 9 m², la surface enregistrée
+    // n'est pas celle de l'estimation, qui en présume une (4 pièces) ; d'où aucun prix au m². Une
+    // mise à prix de 95 000 € pour une valeur de 330 000 à 380 000 € est un écart de plus de 70 %.
     mocks.fetchValuePreview.mockResolvedValue({
       access: "full",
       available: true,
-      lowEur: 215_000,
-      highEur: 247_000,
+      lowEur: 330_000,
+      highEur: 380_000,
       discountPct: null,
       discountNotSignificant: true,
-      startingPricePerM2: 67_857,
+      startingPricePerM2: null,
       reliability: "forte",
       gapWithheld: null,
     });
@@ -1464,6 +1467,57 @@ describe("integrated listing", () => {
     expect(screen.getByTestId("market-reference").textContent).not.toMatch(
       /non significatif|€\/m²/,
     );
+  });
+
+  it("drops the plausibility notice while the occupancy shown is not a known vacant property", async () => {
+    mocks.authUser = { id: "user-1" };
+    // Le serveur juge l'écart aberrant sur l'occupation brute (« libre ») ; la relecture IA la bloque,
+    // et la fiche retient l'écart (`use-sale-price-summary`) : ni notice ni liste.
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "full",
+      available: true,
+      lowEur: 330_000,
+      highEur: 380_000,
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: null,
+      reliability: "forte",
+      gapWithheld: null,
+    });
+    renderDetail(
+      "analysis",
+      {
+        ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+        occupancy_status: "vacant",
+        property_type: "apartment",
+        rooms_count: 4,
+        app_surface_m2: 1.4,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      },
+      false,
+      false,
+      undefined,
+      {
+        projections: [
+          {
+            auction_sale_id: EXAMPLE_SALE_RECORDS.bordeaux.sale.id,
+            field_key: "property.occupancy_status",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "AGRASC",
+            source_url: "https://example.test/source/1",
+          },
+        ],
+      },
+    );
+
+    const reference = await screen.findByTestId("market-reference");
+    await waitFor(() => expect(reference.textContent).toMatch(/330.000/));
+    expect(reference.textContent).toContain("Occupation du bien non précisée");
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
+    expect(reference.textContent).not.toMatch(/Écart inhabituel|sous réserve/);
   });
 
   it.each([

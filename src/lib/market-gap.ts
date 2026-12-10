@@ -28,7 +28,11 @@ export const MARKET_GAP_MIN_DISCOUNT_PCT = -50;
 /** Page publique qui explique le calcul de l'écart et ses limites. */
 export const MARKET_GAP_METHOD_PATH = "/methode-ecart-marche";
 
-/** Mention affichée à la place du pourcentage d'un écart aberrant. */
+/**
+ * Mention à la place du pourcentage d'un écart aberrant : dans le rapport PDF (`describeMarketGap`)
+ * et dans le facteur « Décote de départ » de la prévision. La fiche dit un écart inhabituel à la
+ * place (`MarketGapPlausibilityNotice`).
+ */
 export const MARKET_GAP_NOT_SIGNIFICANT_LABEL = "écart non significatif";
 
 /**
@@ -97,7 +101,8 @@ export function resolveMarketGap(input: {
 }
 
 /**
- * Phrase d'écart de la fiche, ou `null` sans écart. Pour un écart aberrant : la mention
+ * Phrase d'écart, ou `null` sans écart : celle de la fiche et du rapport PDF. Pour un écart aberrant,
+ * le rapport PDF seul l'utilise (la fiche affiche `MarketGapPlausibilityNotice`) : la mention
  * « écart non significatif » et le prix au m² seulement, jamais le pourcentage.
  */
 export function describeMarketGap(gap: {
