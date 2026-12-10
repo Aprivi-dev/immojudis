@@ -23,6 +23,16 @@ export async function evaluateOperationalHealth(
     // Demandes de droits : alertes d'échéance (`compliance.privacy_requests.*`) et reprise des emails de
     // suivi en attente. Avant la migration 20261202100000, l'évaluation est sautée sans erreur.
     followUpPrivacyRequests(now).then((data) => ({ data, error: null })),
+    // Pannes des lectures par IA de la fiche (`dossier_ai.calls.failing`, migration 20261213100200).
+    // Avant la migration, l'évaluation est sautée sans erreur (`migration_pending`) ; toute autre erreur
+    // remonte.
+    supabaseAdmin
+      .rpc("evaluate_dossier_ai_health", args)
+      .then(({ data, error }) =>
+        error?.code === "PGRST202"
+          ? { data: "migration_pending" as const, error: null }
+          : { data, error },
+      ),
   ]);
   // Deliver incidents even when an independent evaluator fails.
   const delivery = await deliverOperationalAlertNotifications();
@@ -50,6 +60,7 @@ export async function evaluateOperationalHealth(
     informationAgent: data[3],
     informationAgentAutopilot: data[4],
     privacyRequests: data[5],
+    dossierAi: data[6],
     externalAlerts: delivery,
   };
 }

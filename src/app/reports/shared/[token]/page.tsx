@@ -260,10 +260,16 @@ export default async function SharedReportPage({ params }: PageParams) {
                 : "À compléter"
             }
           />
-          <SharedMetric
-            label="Échantillon DVF"
-            value={`${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`}
-          />
+          {/* Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans échantillon de
+              ventes comparables (n° 50). */}
+          {typeof valueEstimate.aggregateMedianNote === "string" ? (
+            <SharedMetric label="Médiane DVF agrégée" value={valueEstimate.aggregateMedianNote} />
+          ) : (
+            <SharedMetric
+              label="Échantillon DVF"
+              value={`${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`}
+            />
+          )}
           <SharedMetric
             label={stringOrNumberValue(ceiling.label, wording.ceilingLabel)}
             value={
@@ -519,13 +525,29 @@ export default async function SharedReportPage({ params }: PageParams) {
                 : "À compléter"
             }
           />
+          {/* Comme le PDF : sans pourcentage, la phrase qui dit pourquoi (estimation non fiable, bien
+              occupé, écart non significatif). */}
           <SharedMetric
             label="Décote apparente"
-            value={formatReportPercent(opportunity.apparentDiscountPct)}
+            value={
+              numberValue(opportunity.apparentDiscountPct) != null
+                ? formatReportPercent(opportunity.apparentDiscountPct)
+                : stringOrNumberValue(
+                    opportunity.apparentDiscountNote,
+                    formatReportPercent(opportunity.apparentDiscountPct),
+                  )
+            }
           />
           <SharedMetric
             label="Valeur médiane estimée"
-            value={formatPrice(numberValue(opportunity.estimatedMarketValue))}
+            value={
+              numberValue(opportunity.estimatedMarketValue) != null
+                ? formatPrice(numberValue(opportunity.estimatedMarketValue))
+                : stringOrNumberValue(
+                    opportunity.estimatedMarketValueNote,
+                    formatPrice(numberValue(opportunity.estimatedMarketValue)),
+                  )
+            }
           />
           <SharedMetric
             label={
@@ -667,6 +689,10 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric label="Source" value={dpeSourceLabel(dpe.source)} />
             </div>
+            {/* DPE ADEME rapproché par adresse, ou écart avec l'annonce (`extractDpe`). */}
+            {typeof dpe.notice === "string" && dpe.notice ? (
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{dpe.notice}</p>
+            ) : null}
             <SharedList items={dpeEvidence} limit={4} />
             <SharedList items={dpeActions} limit={3} muted />
           </section>

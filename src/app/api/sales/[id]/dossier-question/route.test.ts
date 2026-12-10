@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   documents: vi.fn(),
   answer: vi.fn(),
   refund: vi.fn(),
+  insert: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -38,6 +39,10 @@ vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
     dossierAiConfigured: mocks.configured,
   };
 });
+// Issue de l'appel au modèle (`dossier_ai_call_outcomes`) : aucune écriture réelle.
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: () => ({ insert: mocks.insert }) },
+}));
 vi.mock("@/lib/dossier-question.server", () => ({
   getDossierDocuments: mocks.documents,
   answerDossierQuestion: mocks.answer,
@@ -240,9 +245,11 @@ describe("/api/sales/[id]/dossier-question", () => {
               ),
           ),
         );
+        mocks.insert.mockResolvedValue({ error: null });
         const question = "Mme Claire Martin occupe-t-elle encore le bien ?";
         mocks.answer.mockImplementation(() =>
           askDossierAi({
+            operation: "dossier_question",
             instructions: "Consigne",
             stable: "Bail consenti à Mme Claire Martin",
             question,
@@ -261,6 +268,13 @@ describe("/api/sales/[id]/dossier-question", () => {
           aiErrorType: "invalid_request_error",
         });
         expect(line).not.toContain("Martin");
+        // L'issue gardée pour l'alerte d'exploitation : la catégorie et le statut, rien de la question.
+        expect(mocks.insert).toHaveBeenCalledWith({
+          operation: "dossier_question",
+          outcome: "provider_error",
+          provider_status: 400,
+        });
+        expect(JSON.stringify(mocks.insert.mock.calls)).not.toContain("Martin");
         // Un refus du contenu envoyé, qu'une question peut provoquer, reste compté.
         expect(mocks.refund).not.toHaveBeenCalled();
       });

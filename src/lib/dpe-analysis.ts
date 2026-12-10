@@ -29,6 +29,8 @@ export type DpeAnalysis = {
   confidence: "high" | "medium" | "low";
   confidenceLabel: string;
   diagnostic: StructuredDpeDiagnostic | null;
+  /** Phrase de `extractDpe` : DPE ADEME rapproché par adresse, ou écart avec l'annonce. */
+  notice: string | null;
   impactLevel: DpeImpactLevel;
   impactLabel: string;
   renovationPriority: "low" | "medium" | "high" | "unknown";
@@ -70,6 +72,7 @@ export function buildDpeAnalysis(
     source,
     status,
     diagnostic: extracted.diagnostic,
+    notice: extracted.notice,
     confidence: confidenceForStatus({ status, source, dpeClass }),
     confidenceLabel: confidenceLabel({ status, source, dpeClass }),
     impactLevel,
@@ -105,7 +108,6 @@ function confidenceForStatus({
   source: DpeAnalysis["source"];
   dpeClass: DpeClass | null;
 }): DpeAnalysis["confidence"] {
-  if (status === "known" && source === "ademe") return "high";
   if (status === "known" && source === "source_blocks") return "high";
   if (status === "known") return "medium";
   if (status === "document_to_read" || status === "risk_evidence") return "low";
@@ -120,7 +122,6 @@ function confidenceLabel({
   source: DpeAnalysis["source"];
   dpeClass: DpeClass | null;
 }): string {
-  if (status === "known" && source === "ademe") return "DPE ADEME rattaché";
   if (status === "known" && source === "source_blocks") return "Classe DPE structurée";
   if (status === "known") return "Classe DPE détectée à confirmer";
   if (status === "document_to_read") return "Diagnostic repéré, classe à lire";
@@ -233,7 +234,7 @@ function collectEvidence({
             ? "Données source"
             : "Pièces du dossier",
       excerpt:
-        extracted.diagnostic?.diagnosticNumber && extracted.class
+        extracted.source === "ademe" && extracted.diagnostic?.diagnosticNumber
           ? `Diagnostic ${extracted.diagnostic.diagnosticNumber} · DPE ${extracted.class}`
           : (extracted.label ?? "Diagnostic énergétique à confirmer"),
     });

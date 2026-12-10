@@ -194,6 +194,7 @@ export async function answerDossierQuestion(
 ): Promise<DossierAnswer> {
   const selection = selectDossierPages(documents, question);
   const raw = await askDossierAi({
+    operation: "dossier_question",
     instructions: INSTRUCTIONS,
     stable: `<pieces>\n${dossierDocumentsPrompt(selection.documents)}\n</pieces>`,
     question: `<question>\n${question.replace(/</g, "‹").replace(/>/g, "›")}\n</question>`,

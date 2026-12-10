@@ -31,8 +31,11 @@ export type SaleReminderItem = {
   detail: string | null;
 };
 
-export const SALE_REMINDER_DISCLAIMER =
-  "Ces informations viennent des annonces collectées et peuvent évoluer ; elles ne constituent pas un conseil juridique. Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.";
+/** Début commun des mentions des emails de ventes suivies (rappels, résultats). */
+export const FOLLOWED_SALE_EMAIL_DISCLAIMER =
+  "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller.";
+
+export const SALE_REMINDER_DISCLAIMER = `${FOLLOWED_SALE_EMAIL_DISCLAIMER} Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.`;
 
 const AUDIENCE_KINDS: ReadonlySet<SaleReminderKind> = new Set(["audience_j7", "audience_j1"]);
 

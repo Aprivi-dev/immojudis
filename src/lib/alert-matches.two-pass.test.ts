@@ -124,7 +124,9 @@ vi.mock("@/lib/entitlements.server", () => ({
 vi.mock("@/lib/queries", () => ({
   getSalesForAlertEvaluation: async (_filters: unknown, limit: number, offset: number) =>
     db.sales.slice(offset, offset + limit).map((sale) => ({ ...sale })),
-  getSaleAlertDetails: async (ids: string[]) => ids.map((id) => ({ id })),
+  // Colonnes lourdes (blocs des sources) relues par identifiant : celles de la vente en base.
+  getSaleAlertDetails: async (ids: string[]) =>
+    ids.map((id) => ({ ...(db.sales.find((sale) => sale.id === id) ?? { id }) })),
 }));
 vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: async () => null }));
 vi.mock("@/lib/notification-preferences", () => ({
@@ -253,5 +255,51 @@ describe("base silencieuse : deux passages successifs sur les mêmes ventes", ()
     expect(statusesFor("sale-new")).toEqual(["email:cancelled", "in_app:cancelled"]);
     await runSmartAlertEvaluationBatch();
     expect(queuedFor("sale-new")).toEqual([]);
+  });
+});
+
+describe("passe silencieuse de la clé DPE d'Avoventes : deux passages successifs", () => {
+  beforeEach(() => {
+    db.alerts = [
+      {
+        id: "alert-1",
+        user_id: "user-1",
+        name: "DPE E",
+        is_active: true,
+        alert_frequency: "daily",
+        last_evaluated_at: hoursAgo(5),
+        dpe_classes: ["E"],
+        advanced_criteria: {},
+      },
+    ];
+    // Ventes déjà en base : l'une n'a sa classe que par `dpe_class` (Avoventes), l'autre par `dpe_classe`.
+    db.sales = [
+      { ...home("sale-avoventes", "33"), source_blocks: { dpe_class: "E" } },
+      { ...home("sale-old", "33"), source_blocks: { dpe_classe: "E" } },
+    ];
+    db.matches = [];
+    db.notifications = [];
+    db.emailConsent = true;
+    db.rentUnavailable = false;
+    delete process.env.ALERT_RENT_BASIS_SWITCH_AT;
+    process.env.ALERT_DPE_CLASS_SWITCH_AT = hoursAgo(1);
+    resetPepiteSaleIdsForAlertsCache();
+  });
+
+  it("tait la vente ancienne au premier passage et pour la suite, notifie une vente Avoventes nouvelle", async () => {
+    await runSmartAlertEvaluationBatch();
+
+    expect(db.matches.map((match) => match.sale_id).sort()).toEqual(["sale-avoventes", "sale-old"]);
+    expect(statusesFor("sale-avoventes")).toEqual(["email:cancelled", "in_app:cancelled"]);
+    expect(statusesFor("sale-old")).toEqual(["email:queued", "in_app:queued"]);
+
+    // Second passage : une vente Avoventes apparaît, classée par la seule clé `dpe_class`. L'alerte a été évaluée
+    // après la bascule : plus de passe silencieuse, la nouvelle vente est notifiée, l'ancienne reste tue.
+    db.sales.push({ ...home("sale-fresh", "33"), source_blocks: { dpe_class: "E" } });
+    await runSmartAlertEvaluationBatch();
+
+    expect(statusesFor("sale-fresh")).toEqual(["email:queued", "in_app:queued"]);
+    expect(queuedFor("sale-avoventes")).toEqual([]);
+    expect(statusesFor("sale-avoventes")).toEqual(["email:cancelled", "in_app:cancelled"]);
   });
 });

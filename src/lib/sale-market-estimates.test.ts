@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarketEstimate } from "@/lib/market.server";
+import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import {
   marketContextFromStoredRow,
   saleValuationFingerprint,
@@ -94,6 +95,108 @@ describe("sale market estimates", () => {
       status: "refreshing",
       code: null,
     });
+  });
+
+  it("serves a stored aggregate fallback without the fixed margin it was saved with (n° 50)", () => {
+    const context = marketContextFromStoredRow(
+      storedRow({
+        status: "ready",
+        computed_at: "2026-07-13T11:00:00Z",
+        value_p10_eur: 95_000,
+        value_p90_eur: 185_000,
+        estimate: {
+          source: "Statistiques DVF data.gouv",
+          comparableMode: "geographic_aggregate",
+          geographyLevel: "commune",
+          sampleSize: 18,
+          qualityScore: 44,
+          medianPricePerM2: 2_000,
+          estimatedValueEur: 140_000,
+          estimatedValueLowEur: 95_000,
+          estimatedValueHighEur: 185_000,
+          p10PricePerM2: 1_360,
+          p25PricePerM2: 1_630,
+          p75PricePerM2: 2_370,
+          p90PricePerM2: 2_640,
+          minPricePerM2: 1_360,
+          maxPricePerM2: 2_640,
+          predictionInterval: { method: "geographic_aggregate_fallback" },
+        },
+      }),
+    );
+
+    expect(context.estimate).toMatchObject({
+      medianPricePerM2: 2_000,
+      estimatedValueEur: 140_000,
+      estimatedValueLowEur: null,
+      estimatedValueHighEur: null,
+      p10PricePerM2: null,
+      p25PricePerM2: null,
+      p75PricePerM2: null,
+      p90PricePerM2: null,
+      minPricePerM2: null,
+      maxPricePerM2: null,
+    });
+    expect(context.estimate?.predictionInterval).toBeUndefined();
+  });
+
+  /** Une ligne de repli stockée avant la règle du 10/12/2026 (commune ou intercommunalité, 6 ventes). */
+  function legacyFallbackRow(estimate: Record<string, unknown>) {
+    return storedRow({
+      status: "ready",
+      computed_at: "2026-07-13T11:00:00Z",
+      next_refresh_at: "2026-07-20T11:00:00Z",
+      estimate: {
+        source: "Statistiques DVF data.gouv",
+        comparableMode: "geographic_aggregate",
+        qualityScore: 30,
+        medianPricePerM2: 2_000,
+        estimatedValueEur: 140_000,
+        ...estimate,
+      },
+    });
+  }
+
+  it.each([1, 2, 5])(
+    "ne sert plus la médiane d'une ancienne ligne de repli à %i vente(s)",
+    (sampleSize) => {
+      const context = marketContextFromStoredRow(
+        legacyFallbackRow({ geographyLevel: "commune", sampleSize }),
+      );
+      expect(context).toMatchObject({
+        ok: false,
+        estimate: null,
+        status: "insufficient_data",
+        code: "NO_COMPARABLES",
+        error: NO_MARKET_PRICE_SENTENCE,
+      });
+    },
+  );
+
+  it("ne sert plus la médiane d'une ancienne ligne de repli départementale", () => {
+    for (const estimate of [
+      { geographyLevel: "department", sampleSize: 4_812 },
+      // Reconnue par sa seule cellule de marché, sans mode ni échelle.
+      {
+        source: "DVF Cerema",
+        comparableMode: "same_type_expanded",
+        marketCell: "department:65",
+        sampleSize: 4_812,
+      },
+    ]) {
+      expect(marketContextFromStoredRow(legacyFallbackRow(estimate))).toMatchObject({
+        estimate: null,
+        status: "insufficient_data",
+        error: NO_MARKET_PRICE_SENTENCE,
+      });
+    }
+  });
+
+  it("sert encore une ancienne ligne de repli de l'intercommunalité à 6 ventes", () => {
+    expect(
+      marketContextFromStoredRow(legacyFallbackRow({ geographyLevel: "epci", sampleSize: 6 }))
+        .estimate,
+    ).toMatchObject({ comparableMode: "geographic_aggregate", medianPricePerM2: 2_000 });
   });
 
   it("reports a pending precompute without calculating on demand", () => {

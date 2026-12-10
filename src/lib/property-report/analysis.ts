@@ -6,13 +6,19 @@ import { buildAuctionCostAnalysis } from "@/lib/auction-cost-analysis";
 import { buildCadastralAnalysis, type StructuredCadastralParcel } from "@/lib/cadastre-analysis";
 import { buildDemographicAnalysis } from "@/lib/demographic-analysis";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
-import { type StructuredDpeDiagnostic } from "@/lib/dpe";
+import { extractDpe, type StructuredDpeDiagnostic } from "@/lib/dpe";
 import { propertyTypeLabel } from "@/lib/format";
 import { type EnvironmentalContext } from "@/lib/environmental-context";
 import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
 import { buildLegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { MarketEstimate } from "@/lib/market.server";
 import { describeMarketGap, resolveMarketGap } from "@/lib/market-gap";
+import {
+  aggregateMedianSentence,
+  isReliableMarketEstimate,
+  unreliableEstimateReason,
+} from "@/lib/market-estimate-display";
+import { unreliableEstimateNotes } from "./market-snapshot-reading";
 import { marketGapWithheldReason } from "@/lib/market-gap-band";
 import { buildMarketComparablesAnalysis } from "@/lib/market-comparables-analysis";
 import { buildNearbyServicesAnalysis } from "@/lib/nearby-services";
@@ -51,7 +57,6 @@ import type { SaleFeatureDoor } from "@/lib/entitlements.server";
 import type { FeatureKey, PlanEntitlements } from "@/lib/plans";
 import { listingAddress } from "../sale-listing";
 import {
-  dpeFromSourceBlocks,
   normalizeRisks,
   normalizeScoreFactors,
   opportunityScoreLabel,
@@ -89,8 +94,15 @@ export function buildOpportunityAnalysis({
   const medianPricePerM2 = positiveNumber(marketEstimate?.medianPricePerM2);
   const p25PricePerM2 = positiveNumber(marketEstimate?.p25PricePerM2);
   const p75PricePerM2 = positiveNumber(marketEstimate?.p75PricePerM2);
+  // Même règle que la fiche (`buildValuePreview`) : ni valeur du bien ni écart tirés d'une estimation
+  // non fiable (repli agrégé, ventes comparables trop peu nombreuses ou incertaines). La raison est
+  // dite à leur place.
+  const unreliableReason = medianPricePerM2 ? unreliableEstimateReason(marketEstimate) : null;
+  const unreliableNotes = unreliableReason ? unreliableEstimateNotes(unreliableReason) : null;
   const estimatedMarketValue =
-    surface && medianPricePerM2 ? Math.round(surface * medianPricePerM2) : null;
+    surface && medianPricePerM2 && isReliableMarketEstimate(marketEstimate)
+      ? Math.round(surface * medianPricePerM2)
+      : null;
   const valuationLow = positiveNumber(marketEstimate?.estimatedValueLowEur);
   const valuationHigh = positiveNumber(marketEstimate?.estimatedValueHighEur);
   const hasValuationRange =
@@ -116,8 +128,9 @@ export function buildOpportunityAnalysis({
   const apparentDiscountPct =
     !gapWithheld && marketGap.status === "gap" ? marketGap.discountPct : null;
   // Phrase à la place du pourcentage, pour le dire au lieu de laisser un trou dans le rapport.
-  const apparentDiscountNote =
-    apparentDiscountPct == null && marketGap.status !== "unavailable"
+  const apparentDiscountNote = unreliableNotes
+    ? unreliableNotes.gap
+    : apparentDiscountPct == null && marketGap.status !== "unavailable"
       ? describeMarketGap({
           discountPct: null,
           discountNotSignificant: !gapWithheld && marketGap.status === "not_significant",
@@ -170,6 +183,7 @@ export function buildOpportunityAnalysis({
     }),
     startingPricePerM2,
     estimatedMarketValue,
+    estimatedMarketValueNote: unreliableNotes?.value ?? null,
     estimatedMarketLow,
     estimatedMarketHigh,
     estimatedMarketRangeLabel: hasValuationRange
@@ -267,7 +281,9 @@ export function buildReportSnapshot({
     environmentalContext,
     generatedAt,
   });
-  const dpeClass = dpeFromSourceBlocks(sale.source_blocks);
+  // Classe donnée par l'annonce, lue par la règle unique (`extractDpe`, sans la base ADEME rapprochée par
+  // adresse) : une valeur hors classe A à G (« Vierge ») ne compte pas comme un diagnostic fourni.
+  const listingDpeClass = extractDpe(sale).class;
   const dpeAnalysis = buildDpeAnalysis(sale, dpeDiagnostics);
   const cadastralAnalysis = buildCadastralAnalysis(sale, cadastreParcels);
   const nearbyServices = buildNearbyServicesAnalysis(sale);
@@ -310,7 +326,7 @@ export function buildReportSnapshot({
       })
     : lockedUrbanPlanningAnalysis();
   const hasDiagnostics =
-    Boolean(dpeClass) ||
+    listingDpeClass != null ||
     documents.some((doc) =>
       /diagnostic|dpe|amiante|plomb|termite/i.test(`${doc.type} ${doc.label}`),
     );
@@ -375,6 +391,8 @@ export function buildReportSnapshot({
             medianPricePerM2: marketEstimate.medianPricePerM2,
             p25PricePerM2: marketEstimate.p25PricePerM2,
             p75PricePerM2: marketEstimate.p75PricePerM2,
+            // Repli sur la médiane DVF agrégée : la phrase à la place de l'intervalle (n° 50).
+            aggregateMedianNote: aggregateMedianSentence(marketEstimate),
             sampleSize: marketEstimate.sampleSize,
             qualityLabel: marketEstimate.qualityLabel,
             radiusM: marketEstimate.radiusM,
@@ -387,7 +405,6 @@ export function buildReportSnapshot({
       dpe: {
         ...dpeAnalysis,
         available: dpeAnalysis.available || hasDiagnostics,
-        class: dpeAnalysis.class ?? dpeClass,
       },
       auctionCostAnalysis,
       demographicAnalysis,

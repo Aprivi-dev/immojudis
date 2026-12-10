@@ -1,4 +1,5 @@
 import type { MarketEstimate } from "@/lib/market.server";
+import { aggregateScopeLabel, isAggregateFallbackEstimate } from "@/lib/market-estimate-display";
 
 type MarketComparableRow = {
   kind: "retained_comparable" | "address_history";
@@ -186,10 +187,16 @@ function priceRangeLabel(estimate: MarketEstimate): string | null {
 }
 
 function summary(estimate: MarketEstimate): string {
+  // Un repli agrégé n'a pas de rayon : son échelle (commune ou intercommunalité).
+  const scope = isAggregateFallbackEstimate(estimate) ? aggregateScopeLabel(estimate) : null;
   const parts = [
     `${estimate.sampleSize} vente(s) retenue(s)`,
     `${estimate.totalNearbySampleSize} transaction(s) proche(s)`,
-    `rayon ${estimate.radiusM} m`,
+    ...(isAggregateFallbackEstimate(estimate)
+      ? scope
+        ? [`échelle ${scope}`]
+        : []
+      : [`rayon ${estimate.radiusM} m`]),
     comparableModeLabel(estimate.comparableMode).toLowerCase(),
   ];
   if (estimate.outliersRemoved > 0) parts.push(`${estimate.outliersRemoved} valeur(s) écartée(s)`);

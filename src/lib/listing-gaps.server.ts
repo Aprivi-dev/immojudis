@@ -159,6 +159,7 @@ export async function computeListingGaps(
 ): Promise<ListingGapsResult> {
   const key = cacheKey(listingText, points);
   const raw = await askDossierAi({
+    operation: "listing_gaps",
     instructions: INSTRUCTIONS,
     stable: `<annonce>\n${listingText.replace(/</g, "‹")}\n</annonce>\n<points>\n${pointsPrompt(points)}\n</points>`,
     question: "Relève les écarts entre l'annonce et les points des pièces.",

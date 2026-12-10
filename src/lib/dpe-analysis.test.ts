@@ -40,7 +40,7 @@ describe("DPE analysis", () => {
     expect(analysis.evidence.every((item) => item.label === "Indice diagnostic")).toBe(true);
   });
 
-  it("uses ADEME structured diagnostics as high-confidence DPE evidence", () => {
+  it("presents an ADEME-only diagnostic as matched by address, not as the property's own", () => {
     const analysis = buildDpeAnalysis(
       {
         ...EXAMPLE_SALE,
@@ -77,8 +77,10 @@ describe("DPE analysis", () => {
       class: "E",
       gesClass: "C",
       status: "known",
-      confidence: "high",
-      confidenceLabel: "DPE ADEME rattaché",
+      confidence: "medium",
+      confidenceLabel: "Classe DPE détectée à confirmer",
+      notice:
+        "DPE rapproché par adresse (base ADEME) : il peut concerner un autre logement de l’immeuble.",
       source: "ademe",
       diagnostic: {
         diagnosticNumber: "2133E0178774F",
@@ -88,6 +90,45 @@ describe("DPE analysis", () => {
       source: "ADEME DPE Open Data",
       excerpt: "Diagnostic 2133E0178774F · DPE E",
     });
+  });
+
+  it("keeps the listing class when ADEME disagrees, and states the gap", () => {
+    const analysis = buildDpeAnalysis(
+      { ...EXAMPLE_SALE, source_blocks: { dpe_classe: "F" }, risks: [] },
+      [
+        {
+          diagnosticNumber: "2133E0178774F",
+          dpeClass: "C",
+          gesClass: "B",
+          establishedAt: "2025-05-10",
+          validUntil: "2035-05-09",
+          propertyType: "appartement",
+          address: "10 Rue Exemple 33000 Bordeaux",
+          city: "Bordeaux",
+          postalCode: "33000",
+          inseeCode: "33063",
+          department: "33",
+          surfaceM2: 41,
+          energyConsumptionKwhM2Year: 120,
+          emissionsKgCo2M2Year: 12,
+          latitude: 44.8378,
+          longitude: -0.5792,
+          matchKind: "address",
+          confidence: 0.95,
+          sourceApi: "ADEME DPE Open Data",
+        },
+      ],
+    );
+
+    expect(analysis).toMatchObject({
+      class: "F",
+      gesClass: null,
+      source: "source_blocks",
+      confidenceLabel: "Classe DPE structurée",
+      diagnostic: null,
+      notice: "L’annonce indique DPE F ; la base ADEME indique DPE C pour cette adresse.",
+    });
+    expect(analysis.evidence[0]).toMatchObject({ source: "Données source", excerpt: "DPE F" });
   });
 
   it("builds a high-confidence analysis from structured DPE source data", () => {

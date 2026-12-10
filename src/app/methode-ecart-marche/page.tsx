@@ -22,6 +22,8 @@ import {
   MARKET_WIDEN_UNTIL_COMPARABLES,
   VALUATION_MODEL_MIN_COVERAGE_PCT,
 } from "@/lib/market-comparable-minimums";
+import { DVF_STATISTICS_MIN_SALES } from "@/lib/dvf-fallback-scope";
+import { aggregateMedianSentence, NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import { pageMetadata } from "@/lib/page-metadata";
 import { MethodSection as Section } from "@/components/MethodSection";
 
@@ -41,14 +43,21 @@ export const metadata: Metadata = pageMetadata({
  * Les chiffres ne viennent pas tous d'une constante importée. Seuls ceux qui existent sous forme
  * de constante exportée ou de fonction exportée du moteur sont lus ou vérifiés par
  * `page.test.tsx` : les seuils du garde-fou (importés ici), le seuil urbain de 10 000 habitants
- * (`URBAN_POPULATION_THRESHOLD`) et les seuils de 5 et 12 ventes du repli
- * (`selectStatisticScope`). Le seuil de 30 ventes du département n'est pas observable : à défaut,
- * l'échelle la mieux fournie est retenue.
+ * (`URBAN_POPULATION_THRESHOLD`) et le minimum de ventes du repli, à la commune comme à
+ * l'intercommunalité (`DVF_STATISTICS_MIN_SALES`, importé ici, vérifié par `selectStatisticScope`).
  * Les autres (4 ventes, 60 mois, rayons, tolérances de surface, plage 300 à 50 000 €/m², 24 mois,
  * 12 % par an…) sont recopiés à la main depuis des constantes privées du moteur : quand l'une
  * change, cette page doit changer avec elle.
  */
 const FORMULA = "écart = (valeur estimée − mise à prix) ÷ valeur estimée × 100";
+
+/** La phrase de la fiche et du rapport pour un repli, sur un exemple. */
+const AGGREGATE_MEDIAN_EXAMPLE = aggregateMedianSentence({
+  comparableMode: "geographic_aggregate",
+  geographyLevel: "commune",
+  medianPricePerM2: 2_250,
+  sampleSize: 18,
+});
 
 const COMPARABLE_STEPS = [
   "On retient les ventes du même type de bien que le vôtre (appartement, maison, immeuble, local commercial ou terrain), dans un rayon autour de l’adresse : de 150 m pour un appartement en ville à 10 km pour un terrain à la campagne. Une commune de 10 000 habitants ou plus est considérée comme urbaine.",
@@ -138,15 +147,17 @@ function PageContent() {
             la qualité des comparables.
           </p>
           <p>
-            La fourchette est construite pour contenir environ 8 prix de vente sur 10 : c’est un
-            objectif de construction, pas une garantie. Elle situe des ventes comparables ; elle ne
-            dit pas à quel prix ce bien se vendra. Cette proportion n’est pas encore vérifiée, sur
-            des ventes mises de côté, pour la fourchette tirée des seules ventes comparables. Pour
-            le modèle statistique, une porte d’activation mesure, sur les ventes les plus récentes
-            mises de côté, la part qui tombe dans l’intervalle du modèle seul, avant combinaison
-            avec les ventes comparables. Un modèle dont cette mesure manque ou reste sous{" "}
-            {VALUATION_MODEL_MIN_COVERAGE_PCT} % n’est pas utilisé pour l’estimation. La fourchette
-            combinée n’est pas encore vérifiée.
+            Quand l’estimation est jugée fiable, repose sur au moins{" "}
+            {MARKET_JACKKNIFE_MIN_COMPARABLES} ventes comparables et ne combine aucun modèle
+            statistique, la fourchette est construite pour contenir environ 8 prix de vente sur 10 :
+            c’est un objectif de construction, pas une garantie. Elle situe des ventes comparables ;
+            elle ne dit pas à quel prix ce bien se vendra. Cette proportion n’est pas encore
+            vérifiée, sur des ventes mises de côté, pour la fourchette tirée des seules ventes
+            comparables. Pour le modèle statistique, une porte d’activation mesure, sur les ventes
+            les plus récentes mises de côté, la part qui tombe dans l’intervalle du modèle seul,
+            avant combinaison avec les ventes comparables. Un modèle dont cette mesure manque ou
+            reste sous {VALUATION_MODEL_MIN_COVERAGE_PCT} % n’est pas utilisé pour l’estimation. La
+            fourchette combinée n’est pas encore vérifiée.
           </p>
         </Section>
 
@@ -174,18 +185,35 @@ function PageContent() {
           <p>
             Si, même avec le rayon le plus large, il n’y a pas assez de ventes comparables,
             Immojudis se replie sur des statistiques DVF agrégées : celles de la commune si elles
-            reposent sur au moins 5 ventes, sinon celles de l’intercommunalité (au moins 12 ventes),
-            sinon celles du département (au moins 30 ventes). À défaut, l’échelle la mieux fournie
-            est retenue, dès une vente. Ces statistiques doivent avoir été mises à jour il y a 24
-            mois au plus. Il n’y a pas de repli pour un terrain.
+            reposent sur au moins {DVF_STATISTICS_MIN_SALES} ventes, sinon celles de
+            l’intercommunalité si elles reposent sur au moins {DVF_STATISTICS_MIN_SALES} ventes.
+            Celles du département ne sont jamais retenues. Quand la date de mise à jour de ces
+            statistiques est connue, elle doit remonter à 24 mois au plus ; des statistiques sans
+            date sont retenues. Il n’y a pas de repli pour un terrain.
           </p>
           <p>
-            Cette valeur de repli est présentée comme <strong>indicative et fragile</strong>, avec
-            une fourchette volontairement large. Cette fourchette n’est pas celle des ventes
-            comparables : c’est une marge fixe autour de la valeur (au moins 28 %, davantage si la
-            surface est incertaine). Elle n’est pas jugée fiable :{" "}
-            <strong>aucun écart en pourcentage n’en est tiré</strong>, ni sur la fiche ni dans les
-            alertes sur la décote.
+            Ces statistiques ne donnent qu’une médiane, sans dispersion des prix : la fiche et le
+            rapport PDF affichent cette médiane seule, avec son échelle et le nombre de ventes qui
+            la fondent, et <strong>aucune fourchette</strong>. Par exemple : «{" "}
+            {AGGREGATE_MEDIAN_EXAMPLE} »
+          </p>
+          <p>
+            Si ni la commune ni l’intercommunalité n’atteint {DVF_STATISTICS_MIN_SALES} ventes, ces
+            statistiques ne servent pas. Sans vente comparable ni statistique utilisable, aucun prix
+            de marché n’est donné, et la fiche le dit : « {NO_MARKET_PRICE_SENTENCE} »
+          </p>
+          <p>
+            Quand ces statistiques ne servent pas mais qu’il existe quelques ventes comparables,
+            trop peu pour une estimation fiable, la valeur estimée en reste tirée, avec une
+            fourchette qui s’étend d’au moins 28 % de part et d’autre de cette valeur, davantage
+            quand la surface du bien est incertaine. La même fourchette d’au moins 28 % s’applique à
+            toute estimation par ventes comparables qui n’est pas jugée fiable.
+          </p>
+          <p>
+            Ces valeurs, de repli ou par ventes comparables non fiables, sont présentées comme{" "}
+            <strong>indicatives et fragiles</strong>. Elles ne sont pas jugées fiables :{" "}
+            <strong>aucun écart en pourcentage n’en est tiré</strong>, ni sur la fiche, ni dans les
+            alertes, ni dans le rapport.
           </p>
         </Section>
 

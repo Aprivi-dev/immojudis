@@ -1,7 +1,7 @@
 import "server-only";
-import { after } from "next/server";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { runAfterResponse } from "@/lib/after-response.server";
 import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { parisMonthWindow } from "@/lib/paris-month";
 import type { PlanLimits } from "@/lib/plans";
@@ -149,12 +149,7 @@ export function recordFeatureUsageEvent(event: FeatureUsageEvent): void {
         }),
       );
     });
-  try {
-    after(write);
-  } catch {
-    // Outside a request scope `after()` throws: the insert runs now, still without being awaited.
-    void write();
-  }
+  runAfterResponse(write);
 }
 
 async function insertFeatureUsageEvent({

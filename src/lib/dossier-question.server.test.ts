@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 vi.mock("@/lib/dossier-ai.server", () => ({ askDossierAi: vi.fn() }));
 
+import { askDossierAi } from "@/lib/dossier-ai.server";
 import { DOSSIER_NOT_FOUND_ANSWER, type DossierDocument } from "./dossier-question";
-import { groundDossierAnswer } from "./dossier-question.server";
+import { answerDossierQuestion, groundDossierAnswer } from "./dossier-question.server";
 
 const long = (text: string) => `${text} ${"lorem ipsum dolor sit amet ".repeat(3)}`;
 
@@ -32,6 +33,18 @@ const documents: DossierDocument[] = [
     ],
   },
 ];
+
+describe("answerDossierQuestion", () => {
+  it("names its call dossier_question, for the outage alert", async () => {
+    vi.mocked(askDossierAi).mockRejectedValueOnce(new Error("fin du test"));
+    await expect(answerDossierQuestion(documents, "Le bien est-il occupé ?")).rejects.toThrow(
+      "fin du test",
+    );
+    expect(askDossierAi).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: "dossier_question" }),
+    );
+  });
+});
 
 describe("groundDossierAnswer", () => {
   it("keeps a quote found word for word on the cited page", () => {

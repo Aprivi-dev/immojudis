@@ -3,6 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { ErrorDetails } from "@anthropic-ai/sdk/resources/shared";
 import type { z } from "zod";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { runAfterResponse } from "@/lib/after-response.server";
 import { ServiceUnavailableError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
 import { type DailyOperationCharge, refundDailyOperation } from "@/lib/rate-limit";
@@ -177,6 +179,11 @@ export class DossierAiUnavailableError extends ServiceUnavailableError {
     return dossierAiLogFields(this.reason, this.provider, this.unreadable);
   }
 
+  /** Statut HTTP de la réponse d'erreur du fournisseur, quand il y en a une. */
+  get providerStatus(): number | undefined {
+    return this.provider.status;
+  }
+
   /**
    * Rien n'est parti, ou le fournisseur a refusé l'appel par un statut HTTP qui ne dépend pas de ce
    * qu'on lui envoie : clé absente, clé refusée (401, 403), sa limite (429), sa panne ou sa surcharge
@@ -244,21 +251,71 @@ export async function chargedDossierAiCall<T>(
 }
 
 /**
+ * Les deux lectures par IA de la fiche, sous le nom qu'elles portent dans `dossier_ai_call_outcomes`
+ * (contrainte de la migration 20261213100200 : les deux listes vont ensemble).
+ */
+export type DossierAiOperation = "listing_gaps" | "dossier_question";
+
+/**
+ * Garde l'issue d'un appel au modèle dans `dossier_ai_call_outcomes`, que lit l'alerte d'exploitation
+ * `dossier_ai.calls.failing` (`evaluate_dossier_ai_health`, migration 20261213100200). Rien de la
+ * personne ni du dossier : l'opération, l'issue (`succeeded` ou la catégorie de panne, liste qui va avec
+ * la contrainte de la table) et le statut HTTP du fournisseur.
+ *
+ * L'écriture ne retarde ni ne fait échouer la réponse au compte : dans une requête, elle part une fois
+ * la réponse envoyée (`after()`) ; ailleurs (scripts, tests), elle part aussitôt, sans être attendue.
+ * Une écriture refusée, ou qui lève, va au journal (code de la base seulement) et s'arrête là :
+ * l'alerte perd un appel, le compte garde sa réponse.
+ */
+function recordDossierAiCall(
+  operation: DossierAiOperation,
+  outcome: "succeeded" | DossierAiFailure,
+  providerStatus?: number,
+): void {
+  const write = async () => {
+    let failure: { reason: "insert_error" | "exception"; code: string | null };
+    try {
+      const { error } = await supabaseAdmin.from("dossier_ai_call_outcomes").insert({
+        operation,
+        outcome,
+        provider_status: providerStatus ?? null,
+      });
+      if (!error) return;
+      failure = { reason: "insert_error", code: error.code || null };
+    } catch {
+      failure = { reason: "exception", code: null };
+    }
+    console.warn(
+      JSON.stringify({
+        scope: "dossier-ai",
+        event: "call_outcome_write_failed",
+        operation,
+        outcome,
+        ...failure,
+      }),
+    );
+  };
+  runAfterResponse(write);
+}
+
+/**
  * Une demande, une réponse au format `schema`. `stable` est la partie de la demande qui ne change
  * pas d'une question à l'autre sur le même dossier (consigne, puis texte des pièces) : elle est mise
  * en cache chez le fournisseur, une deuxième question sur le même dossier coûte une fraction de la
  * première. `question` vient après.
  *
- * La réponse est lue ici, pas par `messages.parse` (qui envoie la même requête, puis l'analyse avant
- * de rendre la raison d'arrêt) : une réponse coupée ou refusée est rangée sous sa vraie cause.
+ * L'issue de l'appel (réponse lue, ou panne rangée) est gardée sous `operation` pour l'alerte
+ * d'exploitation (`recordDossierAiCall`) ; une erreur de notre code ne l'est pas.
  */
 export async function askDossierAi<Schema extends z.ZodType>({
+  operation,
   instructions,
   stable,
   question,
   schema,
   maxTokens = 6_000,
 }: {
+  operation: DossierAiOperation;
   instructions: string;
   stable: string;
   question: string;
@@ -267,6 +324,33 @@ export async function askDossierAi<Schema extends z.ZodType>({
 }): Promise<z.infer<Schema>> {
   // Hors du `try` : un schéma que le SDK ne sait pas traduire est un bogue (500), pas une panne.
   const format = zodOutputFormat(schema);
+  try {
+    const answer = await readDossierAiAnswer(format, { instructions, stable, question, maxTokens });
+    recordDossierAiCall(operation, "succeeded");
+    return answer;
+  } catch (error) {
+    if (error instanceof DossierAiUnavailableError) {
+      recordDossierAiCall(operation, error.reason, error.providerStatus);
+    }
+    throw error;
+  }
+}
+
+/**
+ * L'appel au fournisseur et la lecture de sa réponse ; une panne est levée rangée
+ * (`DossierAiUnavailableError`). La réponse est lue ici, pas par `messages.parse` (qui envoie la même
+ * requête, puis l'analyse avant de rendre la raison d'arrêt) : une réponse coupée ou refusée est rangée
+ * sous sa vraie cause.
+ */
+async function readDossierAiAnswer<Schema extends z.ZodType>(
+  format: ReturnType<typeof zodOutputFormat<Schema>>,
+  {
+    instructions,
+    stable,
+    question,
+    maxTokens,
+  }: { instructions: string; stable: string; question: string; maxTokens: number },
+): Promise<z.infer<Schema>> {
   let response;
   try {
     response = await anthropicClient().messages.create({

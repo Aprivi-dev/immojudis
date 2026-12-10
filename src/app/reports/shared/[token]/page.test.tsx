@@ -430,3 +430,48 @@ describe("shared report built on a presumed surface", () => {
     }
   });
 });
+
+describe("shared report DPE saved before the DPE notice", () => {
+  async function dpeMarkup(dpe: Record<string, unknown>) {
+    mocks.report.mockResolvedValue({
+      title: "Rapport DPE",
+      updatedAt: "2026-11-01T10:00:00.000Z",
+      sharedAt: null,
+      viewCount: 1,
+      sale: {},
+      analysis: { dpe },
+      sourceTrace: [],
+      limitations: [],
+      ceiling: {},
+    });
+    return renderToStaticMarkup(
+      await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
+    );
+  }
+  // `analysis.dpe` d'un rapport enregistré avant le champ `notice` (n° 47).
+  const savedDpe = {
+    available: true,
+    class: "F",
+    label: "DPE F",
+    source: "source_blocks",
+    status: "known",
+    confidenceLabel: "Classe DPE structurée",
+    impactLabel: "Point de vigilance énergétique à chiffrer.",
+    renovationPriority: "high",
+    evidence: [],
+    nextActions: [],
+  };
+
+  it("renders the DPE section of a report saved without `notice`, with no stray value", async () => {
+    const html = await dpeMarkup(savedDpe);
+    expect(html).toContain("DPE et diagnostics");
+    expect(html).toContain("Classe DPE structurée");
+    expect(html).not.toContain("ADEME");
+    expect(html).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it("still shows the notice of a report saved with it", async () => {
+    const notice = "L’annonce indique DPE F ; la base ADEME indique DPE C pour cette adresse.";
+    expect(await dpeMarkup({ ...savedDpe, notice })).toContain(notice);
+  });
+});

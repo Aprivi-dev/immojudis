@@ -130,6 +130,12 @@ describe("computeListingGaps", () => {
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
 
+  it("names its call listing_gaps, for the outage alert", async () => {
+    mocks.ask.mockResolvedValue({ gaps: [] });
+    await computeListingGaps(listing, points);
+    expect(mocks.ask).toHaveBeenCalledWith(expect.objectContaining({ operation: "listing_gaps" }));
+  });
+
   it("still keeps a comparison where the model found no gap", async () => {
     mocks.ask.mockResolvedValue({ gaps: [] });
 

@@ -35,12 +35,13 @@ Si l'une échoue, son erreur est journalisée (nom, SQLSTATE, message) et rendue
 les dix-sept autres s'exécutent et sont validées, et le cron `data-retention` échoue pour que le moniteur le
 signale. La purge en échec est retentée au passage suivant.
 
-Trois purges sont appelées par la tâche `data-retention` elle-même, après `run_data_retention`
+Quatre purges sont appelées par la tâche `data-retention` elle-même, après `run_data_retention`
 (`src/lib/data-retention-job.ts`) : `purge_launch_offer_end_notices` (journal du préavis de fin d'offre),
-`purge_onboarding_email_notices` (journal de l'email de prise en main, migration `20261210100200`) et
+`purge_onboarding_email_notices` (journal de l'email de prise en main, migration `20261210100200`),
 `purge_information_agent_autopilot` (pilote automatique de l'agent d'information : journal 5 ans, identités exclues
-24 mois, attestations de l'aller-retour 5 ans ; migration `20261110230000`, lignes 626-650). Leur échec fait aussi
-échouer la tâche.
+24 mois, attestations de l'aller-retour 5 ans ; migration `20261110230000`, lignes 626-650) et
+`purge_dossier_ai_call_outcomes` (issues des appels au modèle des lectures par IA de la fiche, sans donnée
+personnelle : 7 jours ; migration `20261213100200`). Leur échec fait aussi échouer la tâche.
 
 Un autre mécanisme, hors de `run_data_retention`, est décrit dans la matrice : la purge des ventes
 échues (`/api/cron/sale-retention`, tick de `pg_cron` toutes les 5 minutes, passage toutes les 15 minutes quand il ne reste rien à purger), qui met aussi en file les dépôts

@@ -238,39 +238,76 @@ type AlertEvaluationEntry = {
   matches: AlertMatchSummary[];
   rows: Database["public"]["Tables"]["user_alert_matches"]["Insert"][];
   notificationCount?: number;
-  /** Ventes enregistrées sans notification (base silencieuse du changement de loyers de référence). */
+  /** Ventes enregistrées sans notification (passe silencieuse, voir `isSilentPass`). */
   silentSaleIds?: Set<string>;
 };
 
-// `ALERT_RENT_BASIS_SWITCH_AT` : variable d'environnement posée AU DÉPLOIEMENT du passage à la carte des
-// loyers de l'ANIL (date ISO), lue par `serverEnv().alertRentBasis.switchAt`. Absente : aucune base silencieuse.
-/** La base silencieuse ne dure que 48 heures après le changement. */
-export const RENT_BASIS_SILENT_WINDOW_MS = 48 * 60 * 60 * 1000;
+/** Une passe silencieuse ne dure que 48 heures après sa date de bascule. */
+export const SILENT_PASS_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 /**
- * Base silencieuse. Le passage à la carte des loyers de l'ANIL fait entrer des ventes dans les alertes à
- * critère de rendement sans qu'elles aient changé : sans précaution, le premier passage enverrait d'un
- * coup toutes ces « nouvelles » correspondances. Les mailles de déduplication (correspondance unique par
- * alerte et vente, notification unique par correspondance) n'y suffisent pas : le pipeline réécrit
- * `updated_at` à chaque collecte, donc la fenêtre incrémentale relit presque tout le catalogue.
+ * Passe silencieuse : une seule règle, deux déclencheurs (`isRentBasisSilentPass`, `isDpeClassSilentPass`).
+ * Un changement de lecture fait entrer dans des alertes des ventes qui n'ont pas changé : sans précaution, le
+ * premier passage enverrait d'un coup toutes ces « nouvelles » correspondances. Les mailles de déduplication
+ * (correspondance unique par alerte et vente, notification unique par correspondance) n'y suffisent pas : le
+ * pipeline réécrit `updated_at` à chaque collecte, donc la fenêtre incrémentale relit presque tout le catalogue.
  *
- * Pour une alerte à critère de rendement évaluée avant le changement (`last_evaluated_at` renseigné et
- * antérieur à `ALERT_RENT_BASIS_SWITCH_AT`), pendant les 48 heures qui suivent, les correspondances qui
- * n'existaient pas avec le loyer départemental sont enregistrées SANS notification. Les ventes qui
- * correspondaient déjà, et toute alerte créée ou modifiée depuis (`last_evaluated_at` nul), gardent le
- * comportement normal.
+ * Pour une alerte évaluée avant la bascule (`last_evaluated_at` renseigné et antérieur à `switchAt`), pendant les
+ * 48 heures qui suivent, les correspondances qui n'existaient pas avec l'ancienne lecture sont enregistrées SANS
+ * notification. Les ventes qui correspondaient déjà, et toute alerte créée ou modifiée depuis
+ * (`last_evaluated_at` nul), gardent le comportement normal. Date absente ou illisible : aucune passe silencieuse.
+ */
+function isSilentPass(
+  switchAtValue: string | undefined,
+  lastEvaluatedAt: string | null,
+  evaluatedAt: string,
+): boolean {
+  if (!lastEvaluatedAt) return false;
+  const switchAt = Date.parse(switchAtValue ?? "");
+  const now = Date.parse(evaluatedAt);
+  const last = Date.parse(lastEvaluatedAt);
+  if (![switchAt, now, last].every(Number.isFinite)) return false;
+  return now >= switchAt && now < switchAt + SILENT_PASS_WINDOW_MS && last < switchAt;
+}
+
+/**
+ * Passage à la carte des loyers de l'ANIL, pour les alertes à critère de rendement. Date de bascule :
+ * `ALERT_RENT_BASIS_SWITCH_AT` (`serverEnv().alertRentBasis.switchAt`), posée à l'IMPORT des loyers. Ancienne
+ * lecture : le loyer départemental.
  */
 export function isRentBasisSilentPass(
   alert: Pick<UserAlert, "min_yield_pct" | "last_evaluated_at">,
   evaluatedAt: string,
   env?: EnvSource,
 ): boolean {
-  if (alert.min_yield_pct == null || !alert.last_evaluated_at) return false;
-  const switchAt = Date.parse(serverEnv(env).alertRentBasis.switchAt ?? "");
-  const now = Date.parse(evaluatedAt);
-  const last = Date.parse(alert.last_evaluated_at);
-  if (![switchAt, now, last].every(Number.isFinite)) return false;
-  return now >= switchAt && now < switchAt + RENT_BASIS_SILENT_WINDOW_MS && last < switchAt;
+  return (
+    alert.min_yield_pct != null &&
+    isSilentPass(serverEnv(env).alertRentBasis.switchAt, alert.last_evaluated_at, evaluatedAt)
+  );
+}
+
+/**
+ * Lecture de la clé `dpe_class` des blocs Avoventes (`LISTING_DPE_CLASS_KEYS`), pour les alertes à critère DPE.
+ * Date de bascule : `ALERT_DPE_CLASS_SWITCH_AT` (`serverEnv().alertDpeClass.switchAt`), posée à la MISE EN
+ * LIGNE du code qui lit cette clé. Ancienne lecture : la vente sans cette clé (`withoutDpeClassKey`).
+ */
+export function isDpeClassSilentPass(
+  alert: Pick<UserAlert, "dpe_classes" | "last_evaluated_at">,
+  evaluatedAt: string,
+  env?: EnvSource,
+): boolean {
+  return (
+    Boolean(alert.dpe_classes?.length) &&
+    isSilentPass(serverEnv(env).alertDpeClass.switchAt, alert.last_evaluated_at, evaluatedAt)
+  );
+}
+
+/** La vente telle que la lisaient les alertes avant `ALERT_DPE_CLASS_SWITCH_AT` : sans la clé `dpe_class`. */
+function withoutDpeClassKey(sale: AuctionSale): AuctionSale {
+  if (!sale.source_blocks || !("dpe_class" in sale.source_blocks)) return sale;
+  const sourceBlocks = { ...sale.source_blocks };
+  delete sourceBlocks.dpe_class;
+  return { ...sale, source_blocks: sourceBlocks };
 }
 
 /** Les loyers de la carte de l'ANIL n'ont pas pu être lus : une alerte à critère de rendement n'avance pas. */
@@ -454,8 +491,9 @@ async function collectAlertMatches({
     // échoue donc (elle garde sa date d'évaluation) et sera reprise au prochain passage.
     if (rentSession.unavailable(candidates)) throw new RentReferenceUnavailableError();
   }
-  // Base silencieuse du changement de loyers de référence (voir `isRentBasisSilentPass`).
-  const silentPass = !discovery && isRentBasisSilentPass(alert, evaluatedAt);
+  // Passes silencieuses (voir `isSilentPass`) : loyers de référence, clé DPE d'Avoventes.
+  const silentRentBasis = !discovery && isRentBasisSilentPass(alert, evaluatedAt);
+  const silentDpeClass = !discovery && isDpeClassSilentPass(alert, evaluatedAt);
   const matched: Array<{ sale: AuctionSale; summary: AlertMatchSummary }> = [];
   for (const sale of sales) {
     if (!isPepiteAlert(alert) && pepiteOnlySaleIds.has(sale.id)) continue;
@@ -478,10 +516,15 @@ async function collectAlertMatches({
     };
     const result = alertMatchesSale(alert, sale, baseContext);
     if (!result.matches) continue;
-    // Correspondance qui n'existait pas avec le loyer départemental : due au changement de loyers.
+    // Correspondance qui n'existait pas avec l'ancienne lecture (loyer départemental, vente sans `dpe_class`) :
+    // due au seul changement de lecture.
     if (
-      silentPass &&
-      !alertMatchesSale(alert, sale, { ...baseContext, rents: undefined }).matches
+      (silentRentBasis || silentDpeClass) &&
+      !alertMatchesSale(
+        alert,
+        silentDpeClass ? withoutDpeClassKey(sale) : sale,
+        silentRentBasis ? { ...baseContext, rents: undefined } : baseContext,
+      ).matches
     ) {
       (entry.silentSaleIds ??= new Set()).add(sale.id);
     }
@@ -598,7 +641,7 @@ async function persistAlertEvaluation({
     }
   }
 
-  // Correspondances tues par la base silencieuse : leurs notifications sont créées au statut « cancelled », pour que
+  // Correspondances tues par une passe silencieuse : leurs notifications sont créées au statut « cancelled », pour que
   // la clé d'unicité bloque toute notification au passage suivant (la vente relue correspondrait de nouveau, hors
   // fenêtre silencieuse). Écrit AVANT que `last_evaluated_at` n'avance : en cas d'échec, l'alerte est rejouée.
   const silentMatches = matches.filter(

@@ -129,7 +129,7 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     FINANCING_DOSSIER_TITLE,
     `Synthèse à remettre à votre banque ou à votre courtier${
       input.generatedAt ? `, établie le ${formatDate(input.generatedAt)}` : ""
-    }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation, ni conseil.`,
+    }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.`,
     "",
     "Le bien et la vente",
     `Bien: ${text(input.title)}`,

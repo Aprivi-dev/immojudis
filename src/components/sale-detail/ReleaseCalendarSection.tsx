@@ -159,12 +159,12 @@ export function ReleaseCalendarSection({
       </ul>
 
       <p className={styles.note}>
-        Calcul indicatif à partir de la date d’audience et de l’occupation annoncée, d’après les
-        textes en vigueur au 4 décembre 2026, pour un prix payé à l’échéance. Information générale,
-        pas un conseil juridique. Ce sont des délais légaux, pas une prévision : le juge, le préfet
-        et le cahier des conditions de vente décident du reste. Aucun barème officiel ne fixe le
-        coût d’une expulsion ni l’indemnité d’occupation : demandez-les à votre avocat et à un
-        commissaire de justice.
+        Calcul indicatif à partir de la date d’audience et de l’occupation annoncée, d’après notre
+        lecture des textes, à confirmer avec votre avocat, pour un prix payé à l’échéance.
+        Information générale : seul un avocat peut vous conseiller. Ce sont des délais légaux, pas
+        une prévision : le juge, le préfet et le cahier des conditions de vente décident du reste.
+        Aucun barème officiel ne fixe le coût d’une expulsion ni l’indemnité d’occupation :
+        demandez-les à votre avocat et à un commissaire de justice.
       </p>
     </section>
   );

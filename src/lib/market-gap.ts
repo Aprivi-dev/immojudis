@@ -8,11 +8,11 @@ import { formatPricePerM2 } from "@/lib/format/numbers";
  * marché » (mise à prix / valeur - 1), les seuils ci-dessous sont -70 % et +50 %.
  *
  * Seuils, et pourquoi :
- * - Décote au-delà de 70 % (mise à prix sous 30 % de la valeur estimée). La plus large des
- *   incertitudes que le moteur d'estimation admet pour une estimation de repli est de 65 %
- *   (`Math.min(0.65, …)` dans `dvf-market-statistics.ts`, soit un p10 à 35 % de la valeur) : en
- *   deçà, l'écart sort de ce que l'estimation peut distinguer d'une erreur de surface, de lot ou
- *   de type de bien.
+ * - Décote au-delà de 70 % (mise à prix sous 30 % de la valeur estimée). Au moment de ce choix, la
+ *   plus large des incertitudes que le moteur d'estimation admettait pour une estimation de repli
+ *   était de 65 % (soit un p10 à 35 % de la valeur ; marge fixe supprimée de
+ *   `dvf-market-statistics.ts` par le n° 50) : en deçà, l'écart sort de ce que l'estimation peut
+ *   distinguer d'une erreur de surface, de lot ou de type de bien.
  * - Décote inférieure à -50 % (mise à prix au-dessus de 150 % de la valeur estimée). Une mise à
  *   prix est un prix de départ : la dépasser d'une fois et demie signale une estimation fausse
  *   (surface, type, droits partiels) bien plus qu'un bien cher.

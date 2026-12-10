@@ -6487,6 +6487,30 @@ export type Database = {
           },
         ];
       };
+      dossier_ai_call_outcomes: {
+        Row: {
+          id: number;
+          occurred_at: string;
+          operation: string;
+          outcome: string;
+          provider_status: number | null;
+        };
+        Insert: {
+          id?: never;
+          occurred_at?: string;
+          operation: string;
+          outcome: string;
+          provider_status?: number | null;
+        };
+        Update: {
+          id?: never;
+          occurred_at?: string;
+          operation?: string;
+          outcome?: string;
+          provider_status?: number | null;
+        };
+        Relationships: [];
+      };
       dvf_court_adjudications: {
         Row: {
           built_surface_m2: number | null;
@@ -16491,6 +16515,10 @@ export type Database = {
         Returns: number;
       };
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean };
+      evaluate_dossier_ai_health: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
       evaluate_information_agent_health: {
         Args: { p_now?: string };
         Returns: Json;
@@ -17069,6 +17097,10 @@ export type Database = {
           p_policy_version: string;
         };
         Returns: Json;
+      };
+      purge_dossier_ai_call_outcomes: {
+        Args: { p_now?: string };
+        Returns: number;
       };
       purge_expired_auction_sales: {
         Args: { p_limit?: number; p_now?: string };

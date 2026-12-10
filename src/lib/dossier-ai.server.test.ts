@@ -1,10 +1,31 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const mocks = vi.hoisted(() => ({ env: vi.fn(), fetch: vi.fn(), refund: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  env: vi.fn(),
+  fetch: vi.fn(),
+  refund: vi.fn(),
+  after: vi.fn(),
+  from: vi.fn(),
+  insert: vi.fn(),
+}));
 
 vi.mock("@/lib/env", () => ({ serverEnv: mocks.env }));
 vi.mock("@/lib/rate-limit", () => ({ refundDailyOperation: mocks.refund }));
+// `after()` simulé : ses rappels ne partent que quand un test les lance (`sentResponse`).
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: mocks.after,
+}));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    from: (table: string) => {
+      mocks.from(table);
+      return { insert: mocks.insert };
+    },
+  },
+}));
 
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
@@ -17,6 +38,8 @@ import {
   dossierAiFailure,
   dossierAiModel,
   DOSSIER_AI_DEFAULT_MODEL,
+  type DossierAiFailure,
+  type DossierAiOperation,
   DossierAiUnavailableError,
 } from "./dossier-ai.server";
 
@@ -34,7 +57,13 @@ const useKey = (extra: Record<string, unknown> = {}) => {
 
 const schema = z.object({ found: z.boolean() });
 const ask = () =>
-  askDossierAi({ instructions: "Consigne", stable: "Pièces", question: "Question", schema });
+  askDossierAi({
+    operation: "dossier_question",
+    instructions: "Consigne",
+    stable: "Pièces",
+    question: "Question",
+    schema,
+  });
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -290,6 +319,7 @@ describe("askDossierAi", () => {
   it("lets an error of our own through, as a bug and not as a provider failure", async () => {
     const error = await caught(
       askDossierAi({
+        operation: "dossier_question",
         instructions: "Consigne",
         stable: "Pièces",
         question: "Question",
@@ -416,7 +446,13 @@ describe("journal d'un échec", () => {
       "listing-gaps",
     );
     const error = await caught(
-      askDossierAi({ instructions: "Consigne", stable: listing, question: "Question", schema }),
+      askDossierAi({
+        operation: "listing_gaps",
+        instructions: "Consigne",
+        stable: listing,
+        question: "Question",
+        schema,
+      }),
     );
     const response = apiError(error, api, { fallbackMessage: "Comparaison indisponible." });
 
@@ -437,5 +473,197 @@ describe("journal d'un échec", () => {
     expect(line).not.toContain("Martin");
     expect(line).not.toContain("Lilas");
     expect(line).not.toContain("bad text");
+  });
+});
+
+describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
+  /** Lance les rappels reçus par `after()`, comme une fois la réponse envoyée au compte. */
+  const sentResponse = async () => {
+    for (const [callback] of mocks.after.mock.calls) await (callback as () => Promise<void>)();
+  };
+  /** La seule ligne écrite dans `dossier_ai_call_outcomes` depuis le dernier `mockClear`. */
+  const written = () => {
+    expect(mocks.from).toHaveBeenCalledWith("dossier_ai_call_outcomes");
+    expect(mocks.insert).toHaveBeenCalledTimes(1);
+    return mocks.insert.mock.calls[0]?.[0] as Record<string, unknown>;
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("fetch", mocks.fetch);
+    useKey();
+    mocks.insert.mockResolvedValue({ error: null });
+  });
+
+  it("writes a success once the response is sent, never before", async () => {
+    mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
+    expect(await ask()).toEqual({ found: true });
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.insert).not.toHaveBeenCalled();
+
+    await sentResponse();
+    expect(written()).toEqual({
+      operation: "dossier_question",
+      outcome: "succeeded",
+      provider_status: null,
+    });
+  });
+
+  it("writes the failure category and the provider's status, never the request or the answer", async () => {
+    const cases: [() => Promise<Response>, Record<string, unknown>][] = [
+      [
+        async () => providerError(529, "overloaded_error", "Overloaded: Jean Dupont"),
+        { outcome: "provider_error", provider_status: 529 },
+      ],
+      [
+        async () => providerError(429, "rate_limit_error", "slow down"),
+        { outcome: "rate_limited", provider_status: 429 },
+      ],
+      [
+        async () => {
+          throw new DOMException("This operation was aborted", "AbortError");
+        },
+        { outcome: "timeout", provider_status: null },
+      ],
+      [
+        async () => message("end_turn", text("Le bien appartient à M. Jean Dupont.")),
+        { outcome: "unreadable", provider_status: null },
+      ],
+    ];
+    for (const [answer, outcome] of cases) {
+      mocks.after.mockClear();
+      mocks.from.mockClear();
+      mocks.insert.mockClear();
+      mocks.fetch.mockImplementation(answer);
+      expect(await caught(ask())).toBeInstanceOf(DossierAiUnavailableError);
+      await sentResponse();
+      const row = written();
+      expect(row).toEqual({ operation: "dossier_question", ...outcome });
+      expect(JSON.stringify(row)).not.toMatch(/Dupont|Pièces|Question|Consigne/);
+    }
+  });
+
+  it("writes a missing key as not_configured", async () => {
+    mocks.env.mockReturnValue({ dossierAi: { apiKey: " ", model: undefined } });
+    await caught(ask());
+    await sentResponse();
+    expect(written()).toEqual({
+      operation: "dossier_question",
+      outcome: "not_configured",
+      provider_status: null,
+    });
+  });
+
+  it("writes nothing for an error of our own: it is not an outcome of the call", async () => {
+    await caught(
+      askDossierAi({
+        operation: "listing_gaps",
+        instructions: "Consigne",
+        stable: "Pièces",
+        question: "Question",
+        schema: z.object({ when: z.date() }),
+      }),
+    );
+    expect(mocks.after).not.toHaveBeenCalled();
+  });
+
+  it("keeps the answer when the write is refused, and logs the database code only", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.insert.mockResolvedValue({
+      error: {
+        code: "23514",
+        message: 'new row for relation "dossier_ai_call_outcomes" violates check constraint',
+        details: "Failing row contains (Jean Dupont).",
+      },
+    });
+    mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
+    expect(await ask()).toEqual({ found: true });
+
+    await expect(sentResponse()).resolves.toBeUndefined();
+    expect(warned).toHaveBeenCalledTimes(1);
+    const line = String(warned.mock.calls[0]?.[0]);
+    expect(JSON.parse(line)).toEqual({
+      scope: "dossier-ai",
+      event: "call_outcome_write_failed",
+      operation: "dossier_question",
+      outcome: "succeeded",
+      reason: "insert_error",
+      code: "23514",
+    });
+    expect(line).not.toMatch(/Dupont|violates/);
+  });
+
+  it("keeps the answer when the write throws, without its message in the log", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.insert.mockRejectedValue(new Error("fetch failed for Jean Dupont"));
+    mocks.fetch.mockImplementation(async () =>
+      providerError(529, "overloaded_error", "Overloaded"),
+    );
+    expect(await failure(ask())).toMatchObject({ aiFailure: "provider_error" });
+
+    await expect(sentResponse()).resolves.toBeUndefined();
+    const line = String(warned.mock.calls[0]?.[0]);
+    expect(JSON.parse(line)).toEqual({
+      scope: "dossier-ai",
+      event: "call_outcome_write_failed",
+      operation: "dossier_question",
+      outcome: "provider_error",
+      reason: "exception",
+      code: null,
+    });
+    expect(line).not.toContain("Dupont");
+  });
+
+  it("writes at once outside a request, still without making the call wait", async () => {
+    mocks.after.mockImplementation(() => {
+      throw new Error("`after` was called outside a request scope.");
+    });
+    let finishWrite: (value: { error: null }) => void = () => undefined;
+    mocks.insert.mockReturnValue(new Promise((resolve) => (finishWrite = resolve)));
+    mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
+
+    // L'écriture reste en suspens : la réponse arrive quand même.
+    expect(await ask()).toEqual({ found: true });
+    expect(written()).toEqual({
+      operation: "dossier_question",
+      outcome: "succeeded",
+      provider_status: null,
+    });
+    finishWrite({ error: null });
+  });
+});
+
+describe("listes fermées de dossier_ai_call_outcomes dans la base", () => {
+  /** Toutes les issues et opérations que le code peut écrire : un oubli ici ne compile pas. */
+  const OUTCOMES = {
+    succeeded: true,
+    not_configured: true,
+    timeout: true,
+    rate_limited: true,
+    provider_error: true,
+    unreadable: true,
+  } satisfies Record<"succeeded" | DossierAiFailure, true>;
+  const OPERATIONS = {
+    listing_gaps: true,
+    dossier_question: true,
+  } satisfies Record<DossierAiOperation, true>;
+
+  const sql = readFileSync(
+    "supabase/migrations/20261213100200_dossier_ai_call_outcomes.sql",
+    "utf8",
+  ).replace(/--.*$/gm, "");
+  /** Les valeurs de la contrainte `<colonne> in (…)` de la table. */
+  const constraintValues = (column: string) => {
+    const list = new RegExp(`\\b${column} in \\(([^)]*)\\)`).exec(sql)?.[1];
+    expect(list, `contrainte ${column} in (…)`).toBeDefined();
+    return [...(list ?? "").matchAll(/'([^']*)'/g)].map(([, value]) => value).sort();
+  };
+
+  it("lists exactly the outcomes the code can record (migration 20261213100200)", () => {
+    expect(constraintValues("outcome")).toEqual(Object.keys(OUTCOMES).sort());
+  });
+
+  it("lists exactly the operations the code can record (migration 20261213100200)", () => {
+    expect(constraintValues("operation")).toEqual(Object.keys(OPERATIONS).sort());
   });
 });

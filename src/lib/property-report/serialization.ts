@@ -141,12 +141,6 @@ export function opportunitySummary({
   return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
 }
 
-export function dpeFromSourceBlocks(blocks: AuctionSale["source_blocks"]): string | null {
-  if (!blocks || typeof blocks !== "object") return null;
-  const value = blocks.dpe_classe ?? blocks.dpe ?? blocks.diagnostic_dpe;
-  return typeof value === "string" && value.trim() ? value.trim().toUpperCase() : null;
-}
-
 export function defaultReportTitle(sale: AuctionSale): string {
   const place = [sale.city, sale.department].filter(Boolean).join(" ");
   return `Rapport ${propertyTypeLabel(sale.property_type)}${place ? ` - ${place}` : ""}`;

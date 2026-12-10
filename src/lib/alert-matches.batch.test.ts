@@ -243,8 +243,9 @@ vi.mock("@/lib/alert-notifications", () => ({
 }));
 
 import {
-  RENT_BASIS_SILENT_WINDOW_MS,
+  SILENT_PASS_WINDOW_MS,
   assertSmartAlertBatchComplete,
+  isDpeClassSilentPass,
   isRentBasisSilentPass,
   resetPepiteSaleIdsForAlertsCache,
   runSmartAlertEvaluationBatch,
@@ -294,6 +295,7 @@ describe("smart alert batch", () => {
     notified.frequencies = [];
     rents.unavailable = false;
     delete process.env.ALERT_RENT_BASIS_SWITCH_AT;
+    delete process.env.ALERT_DPE_CLASS_SWITCH_AT;
     resetPepiteSaleIdsForAlertsCache();
   });
 
@@ -937,6 +939,94 @@ describe("smart alert batch", () => {
     });
   });
 
+  describe("passe silencieuse de la clé DPE d'Avoventes (`dpe_class`)", () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    // Trois ventes classées E : l'une par la seule clé `dpe_class` (Avoventes, lue depuis la bascule), une autre
+    // par `dpe_classe` (lue avant), la dernière apparue après la bascule avec `dpe`.
+    const arrange = (alert: Row) => {
+      state.userAlerts = [alert];
+      state.salesPool = [
+        { id: "sale-avoventes" },
+        { id: "sale-old" },
+        { id: "sale-fresh", created_at: hoursAgo(0.5) },
+      ];
+      state.salesDetails = {
+        "sale-avoventes": { source_blocks: { dpe_class: "E" } },
+        "sale-old": { source_blocks: { dpe_classe: "E" } },
+        "sale-fresh": { source_blocks: { dpe: "E" } },
+      };
+    };
+
+    it("enregistre sans notifier la vente classée par `dpe_class` seule, notifie les autres", async () => {
+      process.env.ALERT_DPE_CLASS_SWITCH_AT = hoursAgo(1);
+      arrange(alertRow(1, { dpe_classes: ["E"], last_evaluated_at: hoursAgo(5) }));
+
+      await runSmartAlertEvaluationBatch();
+
+      expect(
+        state.upserts
+          .flat()
+          .map((row) => row.sale_id)
+          .sort(),
+      ).toEqual(["sale-avoventes", "sale-fresh", "sale-old"]);
+      // La correspondance qui existait avec l'ancienne lecture et la vente apparue depuis restent notifiées.
+      expect([...notified.saleIds].sort()).toEqual(["sale-fresh", "sale-old"]);
+      // Celle qui n'existe que par `dpe_class` est consignée « cancelled », jamais notifiée ensuite.
+      expect(notified.suppressedSaleIds).toEqual(["sale-avoventes"]);
+    });
+
+    it("notifie la vente classée par `dpe_class` hors des 48 heures", async () => {
+      process.env.ALERT_DPE_CLASS_SWITCH_AT = hoursAgo(60);
+      arrange(alertRow(1, { dpe_classes: ["E"], last_evaluated_at: hoursAgo(70) }));
+
+      await runSmartAlertEvaluationBatch();
+
+      expect([...notified.saleIds].sort()).toEqual(["sale-avoventes", "sale-fresh", "sale-old"]);
+      expect(notified.suppressedSaleIds).toEqual([]);
+    });
+
+    it("ne tait rien sans le marqueur, pour une alerte évaluée depuis, jamais évaluée, ou sans critère DPE", async () => {
+      const cases: Array<[string, string | null, Row]> = [
+        ["sans marqueur", null, { dpe_classes: ["E"], last_evaluated_at: hoursAgo(5) }],
+        [
+          "alerte évaluée après la bascule",
+          hoursAgo(2),
+          { dpe_classes: ["E"], last_evaluated_at: hoursAgo(1) },
+        ],
+        [
+          "alerte jamais évaluée (créée ou modifiée)",
+          hoursAgo(1),
+          { dpe_classes: ["E"], last_evaluated_at: null },
+        ],
+        ["alerte sans critère DPE", hoursAgo(1), { last_evaluated_at: hoursAgo(5) }],
+      ];
+      for (const [label, switchAt, alert] of cases) {
+        if (switchAt) process.env.ALERT_DPE_CLASS_SWITCH_AT = switchAt;
+        else delete process.env.ALERT_DPE_CLASS_SWITCH_AT;
+        notified.saleIds = [];
+        notified.suppressedSaleIds = [];
+        arrange(alertRow(1, alert));
+
+        await runSmartAlertEvaluationBatch();
+
+        expect([...notified.saleIds].sort(), label).toEqual([
+          "sale-avoventes",
+          "sale-fresh",
+          "sale-old",
+        ]);
+        expect(notified.suppressedSaleIds, label).toEqual([]);
+      }
+    });
+
+    it("la bascule des loyers ne tait pas une correspondance d'une alerte DPE sans rendement", async () => {
+      // Seule la passe des loyers est ouverte : l'alerte DPE (sans rendement) notifie normalement.
+      process.env.ALERT_RENT_BASIS_SWITCH_AT = hoursAgo(1);
+      arrange(alertRow(1, { dpe_classes: ["E"], last_evaluated_at: hoursAgo(5) }));
+      await runSmartAlertEvaluationBatch();
+      expect(notified.suppressedSaleIds).toEqual([]);
+    });
+  });
+
   it("écrit les correspondances par lots de 200", async () => {
     state.userAlerts = [alertRow(1)];
     state.salesPool = Array.from({ length: 450 }, (_, index) => ({ id: `sale-${index}` }));
@@ -1247,6 +1337,58 @@ describe("alertes « Seulement les pépites »", () => {
   });
 });
 
+describe("isDpeClassSilentPass", () => {
+  const switchAt = "2026-12-11T08:00:00.000Z";
+  const env = { ALERT_DPE_CLASS_SWITCH_AT: switchAt };
+  const dpeAlert = { dpe_classes: ["E"], last_evaluated_at: "2026-12-11T06:00:00.000Z" };
+
+  it("suit la règle commune : première évaluation d'une alerte à critère DPE, dans les 48 heures", () => {
+    expect(isDpeClassSilentPass(dpeAlert, "2026-12-11T09:00:00.000Z", env)).toBe(true);
+    expect(isDpeClassSilentPass(dpeAlert, "2026-12-13T07:59:00.000Z", env)).toBe(true);
+    expect(
+      isDpeClassSilentPass(
+        dpeAlert,
+        new Date(Date.parse(switchAt) + SILENT_PASS_WINDOW_MS).toISOString(),
+        env,
+      ),
+    ).toBe(false);
+    expect(isDpeClassSilentPass(dpeAlert, "2026-12-11T07:00:00.000Z", env)).toBe(false);
+    expect(isDpeClassSilentPass(dpeAlert, "2026-12-11T09:00:00.000Z", {})).toBe(false);
+    expect(
+      isDpeClassSilentPass(dpeAlert, "2026-12-11T09:00:00.000Z", {
+        ALERT_DPE_CLASS_SWITCH_AT: "à la mise en ligne",
+      }),
+    ).toBe(false);
+  });
+
+  it("exclut une alerte sans critère DPE, jamais évaluée, ou déjà évaluée après la bascule", () => {
+    const now = "2026-12-11T09:00:00.000Z";
+    expect(isDpeClassSilentPass({ ...dpeAlert, dpe_classes: [] }, now, env)).toBe(false);
+    expect(isDpeClassSilentPass({ ...dpeAlert, last_evaluated_at: null }, now, env)).toBe(false);
+    expect(
+      isDpeClassSilentPass(
+        { ...dpeAlert, last_evaluated_at: "2026-12-11T08:30:00.000Z" },
+        now,
+        env,
+      ),
+    ).toBe(false);
+  });
+
+  it("ne lit pas la date de bascule des loyers, et inversement", () => {
+    const now = "2026-12-11T09:00:00.000Z";
+    expect(isDpeClassSilentPass(dpeAlert, now, { ALERT_RENT_BASIS_SWITCH_AT: switchAt })).toBe(
+      false,
+    );
+    expect(
+      isRentBasisSilentPass(
+        { min_yield_pct: 6, last_evaluated_at: dpeAlert.last_evaluated_at },
+        now,
+        env,
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("isRentBasisSilentPass", () => {
   const switchAt = "2026-11-10T08:00:00.000Z";
   const env = { ALERT_RENT_BASIS_SWITCH_AT: switchAt };
@@ -1259,7 +1401,7 @@ describe("isRentBasisSilentPass", () => {
     expect(
       isRentBasisSilentPass(
         yieldAlert,
-        new Date(Date.parse(switchAt) + RENT_BASIS_SILENT_WINDOW_MS).toISOString(),
+        new Date(Date.parse(switchAt) + SILENT_PASS_WINDOW_MS).toISOString(),
         env,
       ),
     ).toBe(false);

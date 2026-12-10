@@ -10,6 +10,8 @@ import {
 import { PROPERTY_TAX_NOT_COUNTED } from "@/lib/bid-ceiling-engine";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./ceiling-switch";
+import { analysisForMarketSnapshot } from "./market-snapshot-reading";
+import { aggregateScopeLabel, isAggregateFallbackEstimate } from "@/lib/market-estimate-display";
 import { featureOpenFor, sanitizeReportSnapshotForPlan } from "./entitlements";
 import { reportWording } from "./report-wording";
 import { RENT_SOURCE_URL, rentSourceNotice } from "@/lib/rent-source-notice";
@@ -145,6 +147,7 @@ export function reportToPdfLines(
     REPORT_COMPLIANCE_NOTICE,
   );
   const market = asRecord(report.market_snapshot);
+  const aggregateScope = aggregateScopeLabel(market);
   const savedCeiling = asRecord(report.ceiling_snapshot);
   // Régime fermé depuis l'enregistrement du rapport : plafond indisponible, montants masqués.
   const ceiling = ceilingForOpenRegimes(savedCeiling, regimes);
@@ -154,7 +157,12 @@ export function reportToPdfLines(
   // « Enchère plafond (simulation) » ou « Offre plafond (simulation) » (vente notariale interactive).
   const ceilingLabel = stringOrNumberValue(ceiling.label, wording.ceilingLabel);
   const sale = asRecord(snapshot.sale);
-  const analysis = analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes);
+  // Lue avec l'estimation figée : un rapport ancien ne garde ni écart ni fourchette d'une estimation
+  // non fiable.
+  const analysis = analysisForMarketSnapshot(
+    analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes),
+    market,
+  );
   const valueEstimate = asRecord(analysis.valueEstimate);
   const marketComparables = asRecord(analysis.marketComparablesAnalysis);
   const retainedComparables = normalizeMarketComparableRows(marketComparables.retainedComparables);
@@ -295,14 +303,23 @@ export function reportToPdfLines(
     valueEstimate.medianPricePerM2
       ? `Référence médiane: ${formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))}`
       : "Référence médiane: à compléter",
-    valueEstimate.p25PricePerM2 && valueEstimate.p75PricePerM2
-      ? `Prix des comparables, intervalle P25-P75: ${formatPricePerM2(numberValue(valueEstimate.p25PricePerM2))} - ${formatPricePerM2(
-          numberValue(valueEstimate.p75PricePerM2),
-        )}`
-      : "Prix des comparables, intervalle P25-P75: à compléter",
-    `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+    // Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans intervalle (n° 50).
+    ...(typeof valueEstimate.aggregateMedianNote === "string"
+      ? [valueEstimate.aggregateMedianNote]
+      : [
+          valueEstimate.p25PricePerM2 && valueEstimate.p75PricePerM2
+            ? `Prix des comparables, intervalle P25-P75: ${formatPricePerM2(numberValue(valueEstimate.p25PricePerM2))} - ${formatPricePerM2(
+                numberValue(valueEstimate.p75PricePerM2),
+              )}`
+            : "Prix des comparables, intervalle P25-P75: à compléter",
+          `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+        ]),
     `Qualité: ${stringOrNumberValue(valueEstimate.qualityLabel, "fragile")}`,
-    market.radiusM ? `Rayon DVF: ${market.radiusM} m` : "Rayon DVF: à compléter",
+    // Un repli agrégé n'a pas de rayon : son échelle, et aucune ligne pour une ancienne médiane
+    // départementale, qui n'est plus retenue.
+    ...(isAggregateFallbackEstimate(market)
+      ? lineIfProvided("Échelle DVF", aggregateScope && `ventes ${aggregateScope}`)
+      : [market.radiusM ? `Rayon DVF: ${market.radiusM} m` : "Rayon DVF: à compléter"]),
     `Confiance DVF: ${stringOrNumberValue(marketComparables.confidenceLabel, "à vérifier")}`,
     `Audit estimation: ${stringOrNumberValue(valuationAudit.summary, "audit estimation à construire")}`,
     `Score audit: ${formatCount(valuationAudit.score, "/100")}`,
@@ -399,7 +416,7 @@ export function reportToPdfLines(
     }`,
     opportunity.estimatedMarketValue
       ? `Valeur médiane estimée: ${formatPrice(numberValue(opportunity.estimatedMarketValue))}`
-      : "Valeur médiane estimée: à compléter",
+      : `Valeur médiane estimée: ${stringOrNumberValue(opportunity.estimatedMarketValueNote, "à compléter")}`,
     opportunity.estimatedMarketLow && opportunity.estimatedMarketHigh
       ? `${stringOrNumberValue(opportunity.estimatedMarketRangeLabel, "Fourchette de valeur")}: ${formatPrice(numberValue(opportunity.estimatedMarketLow))} - ${formatPrice(
           numberValue(opportunity.estimatedMarketHigh),
@@ -554,6 +571,8 @@ export function reportToPdfLines(
       dpe.available ? stringOrNumberValue(dpe.class, "diagnostic repéré") : "à rechercher",
     )}`,
     `Confiance DPE: ${stringOrNumberValue(dpe.confidenceLabel, "à confirmer")}`,
+    // DPE ADEME rapproché par adresse, ou écart avec l'annonce (`extractDpe`).
+    ...(typeof dpe.notice === "string" && dpe.notice ? [dpe.notice] : []),
     dpeDiagnostic.diagnosticNumber
       ? `Numéro DPE: ${stringOrNumberValue(dpeDiagnostic.diagnosticNumber, "")}`
       : "Numéro DPE: à confirmer",

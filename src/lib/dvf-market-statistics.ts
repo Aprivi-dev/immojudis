@@ -1,30 +1,30 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import {
+  DVF_STATISTICS_MIN_SALES,
+  isDvfFallbackLevel,
+  type DvfFallbackLevel,
+} from "@/lib/dvf-fallback-scope";
 import type { MarketPropertySegment } from "@/lib/market-estimation-engine";
 
 type StatisticRow = Database["public"]["Tables"]["dvf_market_statistics"]["Row"];
 type StatisticSegment = StatisticRow["segment"];
-type DvfGeographyLevel = "department" | "epci" | "commune";
 
 export type DvfMarketStatisticLocation = {
   code: string;
   name: string;
-  departmentCode: string | null;
 };
 
 export type DvfMarketStatisticsFallback = {
-  geographyLevel: DvfGeographyLevel;
+  geographyLevel: DvfFallbackLevel;
   geographyCode: string;
   geographyLabel: string;
   salesCount: number;
   sourceUrl: string;
   sourceUpdatedAt: string | null;
+  /** Seule valeur de prix : la source ne donne aucune dispersion, donc aucune fourchette (n° 50). */
   medianPricePerM2: number;
-  p10PricePerM2: number;
-  p25PricePerM2: number;
-  p75PricePerM2: number;
-  p90PricePerM2: number;
   qualityScore: number;
   qualityWarnings: string[];
 };
@@ -33,84 +33,56 @@ export async function getDvfMarketStatisticsFallback(input: {
   location: DvfMarketStatisticLocation;
   segment: Exclude<MarketPropertySegment, "unsupported">;
   surfaceEstimated: boolean;
-  surfaceUncertaintyPct: number | null;
 }): Promise<DvfMarketStatisticsFallback | null> {
   const statisticsSegment = segmentForStatistics(input.segment);
   if (!statisticsSegment) return null;
 
-  const [commune, department] = await Promise.all([
-    fetchStatistic("commune", input.location.code, statisticsSegment),
-    input.location.departmentCode
-      ? fetchStatistic("department", input.location.departmentCode, statisticsSegment)
-      : Promise.resolve(null),
-  ]);
-  const epci = commune?.parent_code
-    ? await fetchStatistic("epci", commune.parent_code, statisticsSegment)
-    : null;
-  const selected = selectStatisticScope({ commune, epci, department });
+  const commune = await fetchStatistic("commune", input.location.code, statisticsSegment);
+  const epciCode = commune ? commune.parent_code : await fetchCommuneEpciCode(input.location.code);
+  const epci = epciCode ? await fetchStatistic("epci", epciCode, statisticsSegment) : null;
+  const selected = selectStatisticScope({ commune, epci });
   if (!selected || !isRecentStatistic(selected)) return null;
 
   return buildDvfMarketStatisticsFallback({
     row: selected,
     sourceSegment: input.segment,
     surfaceEstimated: input.surfaceEstimated,
-    surfaceUncertaintyPct: input.surfaceUncertaintyPct,
   });
 }
 
+/** La commune si elle a assez de ventes, sinon l'intercommunalité, sinon aucune (`dvf-fallback-scope.ts`). */
 export function selectStatisticScope(input: {
   commune: StatisticRow | null;
   epci: StatisticRow | null;
-  department: StatisticRow | null;
 }): StatisticRow | null {
-  if (usable(input.commune, 5)) return input.commune;
-  if (usable(input.epci, 12)) return input.epci;
-  if (usable(input.department, 30)) return input.department;
-  const usableRows: StatisticRow[] = [];
-  for (const row of [input.commune, input.epci, input.department]) {
-    if (usable(row, 1)) usableRows.push(row);
-  }
-  return usableRows.sort((a, b) => b.sales_count - a.sales_count)[0] ?? null;
+  if (usable(input.commune)) return input.commune;
+  if (usable(input.epci)) return input.epci;
+  return null;
 }
 
+/**
+ * La médiane agrégée seule, avec son échelle et son nombre de ventes. La source (statistiques DVF de
+ * data.gouv.fr) ne publie ni quartile ni centile : aucune fourchette n'en est tirée, et aucune marge
+ * fixe n'est appliquée autour de la médiane (n° 50).
+ */
 export function buildDvfMarketStatisticsFallback(input: {
   row: StatisticRow;
   sourceSegment: Exclude<MarketPropertySegment, "unsupported">;
   surfaceEstimated: boolean;
-  surfaceUncertaintyPct: number | null;
 }): DvfMarketStatisticsFallback | null {
+  const level = input.row.geography_level;
   const median = finitePositive(input.row.median_price_per_m2);
-  if (!median || input.row.sales_count <= 0) return null;
+  if (!isDvfFallbackLevel(level) || !median || input.row.sales_count < DVF_STATISTICS_MIN_SALES) {
+    return null;
+  }
 
-  const scopeUncertainty =
-    input.row.geography_level === "commune"
-      ? 0.24
-      : input.row.geography_level === "epci"
-        ? 0.32
-        : 0.4;
-  const segmentUncertainty =
-    input.sourceSegment === "building" ? 0.12 : input.sourceSegment === "commercial" ? 0.08 : 0;
-  const surfaceUncertainty = input.surfaceEstimated
-    ? Math.max(0.1, (input.surfaceUncertaintyPct ?? 25) / 100)
-    : 0;
-  const uncertainty = Math.min(
-    0.65,
-    Math.max(scopeUncertainty, segmentUncertainty + scopeUncertainty, surfaceUncertainty),
-  );
-  const innerUncertainty = Math.max(0.12, uncertainty * 0.58);
-  const scopeScore =
-    input.row.geography_level === "commune" ? 42 : input.row.geography_level === "epci" ? 32 : 22;
+  const scopeScore = level === "commune" ? 42 : 32;
   const sampleScore = Math.min(12, Math.round(Math.log10(input.row.sales_count + 1) * 6));
   const qualityScore = Math.max(
     12,
     Math.min(54, scopeScore + sampleScore - (input.sourceSegment === "building" ? 8 : 0)),
   );
-  const scopeLabel =
-    input.row.geography_level === "commune"
-      ? "la commune"
-      : input.row.geography_level === "epci"
-        ? "l’intercommunalité"
-        : "le département";
+  const scopeLabel = level === "commune" ? "la commune" : "l’intercommunalité";
   const warnings = [
     `estimation indicative de repli fondée sur la médiane de ${input.row.sales_count} ventes à l’échelle de ${scopeLabel}`,
     "absence d’un échantillon suffisant de ventes détaillées autour du bien",
@@ -121,28 +93,26 @@ export function buildDvfMarketStatisticsFallback(input: {
     );
   }
   if (input.surfaceEstimated) {
-    warnings.unshift("surface du bien estimée : fourchette de valeur volontairement élargie");
+    warnings.unshift(
+      "surface du bien estimée : la valeur qui en découle est d’autant plus incertaine",
+    );
   }
 
   return {
-    geographyLevel: input.row.geography_level as DvfGeographyLevel,
+    geographyLevel: level,
     geographyCode: input.row.geography_code,
     geographyLabel: input.row.geography_label,
     salesCount: input.row.sales_count,
     sourceUrl: input.row.source_url,
     sourceUpdatedAt: input.row.source_updated_at,
     medianPricePerM2: roundedPrice(median),
-    p10PricePerM2: roundedPrice(median * (1 - uncertainty)),
-    p25PricePerM2: roundedPrice(median * (1 - innerUncertainty)),
-    p75PricePerM2: roundedPrice(median * (1 + innerUncertainty)),
-    p90PricePerM2: roundedPrice(median * (1 + uncertainty)),
     qualityScore,
     qualityWarnings: warnings,
   };
 }
 
 async function fetchStatistic(
-  geographyLevel: DvfGeographyLevel,
+  geographyLevel: DvfFallbackLevel,
   geographyCode: string,
   segment: StatisticSegment,
 ): Promise<StatisticRow | null> {
@@ -160,6 +130,27 @@ async function fetchStatistic(
   return data;
 }
 
+/**
+ * Le code de l'intercommunalité d'une commune sans ligne pour le segment demandé : l'import n'écrit
+ * aucune ligne pour un segment sans vente, mais toutes les lignes d'une commune portent le même
+ * `parent_code` (même ligne de la source), donc une ligne d'un autre segment suffit.
+ */
+async function fetchCommuneEpciCode(communeCode: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("dvf_market_statistics")
+    .select("parent_code")
+    .eq("geography_level", "commune")
+    .eq("geography_code", communeCode)
+    .not("parent_code", "is", null)
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.warn(`[dvf-stats] commune ${communeCode} parent_code: ${error.message}`);
+    return null;
+  }
+  return data?.parent_code ?? null;
+}
+
 function segmentForStatistics(
   segment: Exclude<MarketPropertySegment, "unsupported">,
 ): StatisticSegment | null {
@@ -168,9 +159,11 @@ function segmentForStatistics(
   return segment;
 }
 
-function usable(row: StatisticRow | null, minimumSales: number): row is StatisticRow {
+function usable(row: StatisticRow | null): row is StatisticRow {
   return Boolean(
-    row && row.sales_count >= minimumSales && finitePositive(row.median_price_per_m2) != null,
+    row &&
+    row.sales_count >= DVF_STATISTICS_MIN_SALES &&
+    finitePositive(row.median_price_per_m2) != null,
   );
 }
 

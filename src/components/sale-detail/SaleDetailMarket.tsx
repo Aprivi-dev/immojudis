@@ -13,7 +13,10 @@ import { formatDate, formatPrice, formatPricePerM2 } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
 import { marketReferenceConfidence } from "@/lib/market-comparables-analysis";
 import {
+  aggregateMedianSentence,
+  aggregateScopeLabel,
   estimateSourceNote,
+  NO_PRICE_RANGE_SENTENCE,
   observedMedianPricePerM2,
   passesPublicEstimateGate,
 } from "@/lib/market-estimate-display";
@@ -116,9 +119,11 @@ export function MarketSnapshot({
           <strong>
             {hasRange
               ? `${formatPrice(estimate.estimatedValueLowEur!)} – ${formatPrice(estimate.estimatedValueHighEur!)}`
-              : loading
-                ? "Calcul en cours…"
-                : "Références à compléter"}
+              : aggregate
+                ? NO_PRICE_RANGE_SENTENCE
+                : loading
+                  ? "Calcul en cours…"
+                  : "Références à compléter"}
           </strong>
           <p>
             {estimate?.source ?? "DVF"}
@@ -136,7 +141,7 @@ export function MarketSnapshot({
                 ? `vente${count > 1 ? "s" : ""} de référence`
                 : `vente${count > 1 ? "s" : ""} comparable${count > 1 ? "s" : ""}`}
             {estimate
-              ? ` · ${aggregate ? `Échelle ${aggregateScopeLabel(estimate.geographyLevel)}` : history ? "Lots potentiellement différents" : `Rayon ${estimate.radiusM} m`}`
+              ? ` · ${aggregate ? `Échelle ${aggregateScopeLabel(estimate) ?? ""}` : history ? "Lots potentiellement différents" : `Rayon ${estimate.radiusM} m`}`
               : ""}
           </p>
         </div>
@@ -191,9 +196,11 @@ export function MarketEvidence({
               ? formatPrice(Math.round(marketEstimate.estimatedValueEur / 1000) * 1000)
               : marketEstimate?.estimatedValueLowEur && marketEstimate.estimatedValueHighEur
                 ? `${formatPrice(marketEstimate.estimatedValueLowEur)} – ${formatPrice(marketEstimate.estimatedValueHighEur)}`
-                : marketLoading
-                  ? "Calcul…"
-                  : "À compléter"
+                : usesAggregateStatistics
+                  ? NO_PRICE_RANGE_SENTENCE
+                  : marketLoading
+                    ? "Calcul…"
+                    : "À compléter"
           }
         />
         <MarketFact
@@ -217,11 +224,16 @@ export function MarketEvidence({
       {marketEstimate && (
         <div className="mt-5 space-y-2 text-sm leading-relaxed text-brand-navy/75">
           <p>
-            Source : {marketEstimate.source} · Période de recherche : {marketEstimate.yearsBack} ans
+            Source : {marketEstimate.source}
+            {/* Un repli agrégé n'a pas de période de recherche connue : la période de ses
+                statistiques n'est pas gardée. */}
+            {usesAggregateStatistics
+              ? ""
+              : ` · Période de recherche : ${marketEstimate.yearsBack} ans`}
             {usesAddressHistory
               ? " · Historique de la parcelle à cette adresse"
               : usesAggregateStatistics
-                ? ` · Échelle ${aggregateScopeLabel(marketEstimate.geographyLevel)}`
+                ? ` · Échelle ${aggregateScopeLabel(marketEstimate) ?? ""}`
                 : ` · Rayon de recherche : ${marketEstimate.radiusM} m`}
             .
           </p>
@@ -298,20 +310,14 @@ export function MarketEvidence({
         </div>
       ) : (
         <p className="mt-7 border-y border-brand-navy/12 py-5 text-sm leading-relaxed text-ink-soft">
-          {usesAggregateStatistics
-            ? `Estimation indicative fondée sur la médiane DVF à l’échelle ${aggregateScopeLabel(marketEstimate?.geographyLevel)}. Les ventes détaillées apparaîtront dès qu’un échantillon local homogène sera disponible.`
+          {usesAggregateStatistics && marketEstimate
+            ? `${aggregateMedianSentence(marketEstimate) ?? ""} Les ventes détaillées apparaîtront dès qu’un échantillon local homogène sera disponible.`.trim()
             : "Les ventes comparables seront affichées ici dès qu'un échantillon homogène est disponible."}
         </p>
       )}
       {marketEstimate ? <MarketPriceDistribution estimate={marketEstimate} /> : null}
     </div>
   );
-}
-
-function aggregateScopeLabel(level: MarketEstimate["geographyLevel"]): string {
-  if (level === "commune") return "de la commune";
-  if (level === "epci") return "de l’intercommunalité";
-  return "du département";
 }
 
 function MarketFact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {

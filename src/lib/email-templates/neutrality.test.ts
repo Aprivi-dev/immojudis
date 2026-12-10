@@ -141,12 +141,25 @@ import { EMAIL_TEMPLATES } from "./registry";
  * surenchère se forme par acte d’avocat… », seule autre phrase de surenchère de l'aperçu, rend les
  * mêmes octets ; comme les autres, il vient désormais de `SURENCHERE_WINDOW_TEXTS`
  * (`sale-deadlines.ts`), partagé avec l'écran des ventes suivies.
+ *
+ * Mise à jour explicite du 10/12/2026 (mot « conseil ») : les empreintes de sale_reminder,
+ * weekly_digest et sale_result ont changé, et SEULEMENT celles-là. Seule la mention de bas d'email
+ * diffère, en HTML et en texte (les deux variantes de sale_reminder, l'unique variante des deux
+ * autres) : « Ces informations viennent des annonces collectées et peuvent évoluer ; elles ne
+ * constituent pas un conseil juridique. Vérifiez la date et le statut de la vente auprès de l’avocat
+ * poursuivant avant tout déplacement. » devient, pour sale_reminder et weekly_digest
+ * (`SALE_REMINDER_DISCLAIMER`), « Ces informations viennent des annonces collectées et peuvent
+ * évoluer. Seul un avocat peut vous conseiller. Vérifiez la date et le statut de la vente auprès de
+ * l’avocat poursuivant avant tout déplacement. », et pour sale_result (`SALE_RESULT_DISCLAIMER`,
+ * sans la dernière phrase, hors de propos après l'audience) « Ces informations viennent des annonces
+ * collectées et peuvent évoluer. Seul un avocat peut vous conseiller. » Rendus comparés variante par
+ * variante avant et après : aucune autre ligne ne diffère (vérifié).
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
-  sale_reminder: "31b3ff3fbdcd57b166e9a8db80843e7f34e98a54f7cfc8aa5891d7581935f2b6",
-  weekly_digest: "730825c8af442b9fd51d93fd6bbd0800289ba21a917f4f679baf9d7fd63a3eaa",
-  sale_result: "bc17fc9d910798692684c8b74c9fae18b3b07e3ce10b576fa5037dc57e4c2b1c",
+  sale_reminder: "22f4c77f81437dd81cd3e47cce98b6d59a38990de74c7f49f5076b9dca30835e",
+  weekly_digest: "bb81d1fb70de6f9c9923ea88ebe9aebe4f3796a2dcb68524dfff578d4f3194e8",
+  sale_result: "6e59feec579c7e609dab8c4c209a36c5c56bef554bb0fe924f77b3b0abb84c57",
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
   onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",

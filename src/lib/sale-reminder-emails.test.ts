@@ -122,6 +122,15 @@ describe("email des rappels d'audience", () => {
     expect(message.text).toContain("avocat poursuivant");
   });
 
+  it("renvoie à un avocat dans la mention de bas d'email, sans parler de « conseil »", () => {
+    const disclaimer =
+      "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller. Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.";
+    const message = build([week, moved]);
+    expect(message.text).toContain(disclaimer);
+    expect(message.html).toContain(disclaimer);
+    expect(`${message.text}\n${message.html}`).not.toMatch(/\bconseil\b/i);
+  });
+
   it("signe le lien de désinscription pour la portée « rappels » et l'annonce en un clic", () => {
     const message = build([week, moved]);
     const url = new URL(message.unsubscribeUrl);

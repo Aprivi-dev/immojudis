@@ -180,8 +180,9 @@ describe("page « Dossier de financement » d'un rapport complet", () => {
   it("reste prudente : indicative, sans promesse ni prescription", () => {
     const text = lines.join("\n");
     expect(text).toContain(
-      "Document indicatif d’Immojudis : ni offre de prêt, ni attestation, ni conseil",
+      "Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.",
     );
+    expect(text).not.toMatch(/\bconseil\b/i);
     expect(text).toContain("à vérifier avec votre avocat");
     expect(text.toLowerCase()).not.toMatch(
       /garanti(?!e)|vous obtiendrez|accord assuré|financement acquis/,

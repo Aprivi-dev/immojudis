@@ -13,7 +13,8 @@ import type { SaleLegalFramework } from "@/lib/types";
  *   des montants publiés sur d'autres ventes, avec le nombre de ventes observées. En dessous de
  *   `OBSERVED_FEES_MIN_SAMPLE` ventes, aucune fourchette n'est donnée.
  *
- * Textes relus sur Légifrance le 04/12/2026. Module pur, sans import serveur.
+ * Textes non relus sur Légifrance à ce jour (site inaccessible aux outils lors des relectures des 07,
+ * 09 et 10/12/2026) : à faire relire par un avocat. Module pur, sans import serveur.
  */
 
 const LEGIFRANCE = "https://www.legifrance.gouv.fr/codes/section_lc";

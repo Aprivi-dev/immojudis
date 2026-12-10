@@ -87,6 +87,10 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Pilote de l’Agent IA : test d’aller-retour de réception à refaire (échéance de 30 jours)",
     "agentPilot",
   ],
+  // Migration 20261213100200 : appels au modèle de « Ce que l'annonce ne dit pas » et « Interroger le
+  // dossier » en échec ; les catégories de panne sont dans le détail de l'alerte. Procédure :
+  // `docs/runbooks/dossier-ai-calls-failing.md`.
+  "dossier_ai.calls.failing": ["Lectures par IA des fiches en panne", "operations"],
   "billing.reconciliation.mismatch": ["Écart entre Stripe et les abonnements", "clients"],
   "stripe.webhook.unhealthy": ["Notifications de paiement Stripe en échec", "clients"],
   "cron.stale": ["Tâches planifiées en retard", "settings"],
