@@ -78,7 +78,9 @@ describe("page Préparer une enchère", () => {
     // Bloc par bloc : `textContent` du tout colle un titre au paragraphe qui le suit.
     const text = [...container.querySelectorAll("h1, h2, h3, p, a")]
       .map((element) => element.textContent)
-      .join(" ");
+      .join(" ")
+      // Seule exception (relecture juridique du 09/12/2026) : le renvoi vers l'avocat.
+      .replace("pour une vente précise, seul un avocat peut vous conseiller.", "");
     expect(text).not.toMatch(/conseil|recommand|il faut|vous devez|gratuit/i);
     expect(text).not.toMatch(/garanti(?!e\b)/i);
   });

@@ -309,7 +309,7 @@ describe("useful public discovery", () => {
     expect(container.querySelector('[class*="blur-"]')).toBeNull();
     expect(
       screen.getByText(
-        "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez",
+        "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
       ),
     ).toBeTruthy();
   });
@@ -710,7 +710,7 @@ describe("useful public discovery", () => {
     ).toBe("/annonce-exemple");
     // Formule du compte gratuit pour un visiteur (décision du propriétaire du 09/12/2026).
     expect(container.textContent).toContain(
-      "et le détail de la première fiche que vous ouvrez. Analyse ouvre toutes les ventes",
+      "et le détail de la première fiche que vous ouvrez une fois connecté. Analyse ouvre toutes les ventes",
     );
     expect(container.textContent).not.toContain("que vous débloquez");
     expect(container.textContent).not.toContain("148 000");

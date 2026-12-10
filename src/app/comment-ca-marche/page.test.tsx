@@ -32,7 +32,7 @@ describe("page Comment ça marche", () => {
     expect(text).not.toContain("fourchette de valeur");
     expect(text).toContain("niveau d’écart avec le marché");
     expect(text).toContain(
-      "L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente avec le compte gratuit (la première fiche que vous ouvrez) et pour toutes les ventes avec l’offre Analyse.",
+      "L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente avec le compte gratuit (la première fiche que vous ouvrez une fois connecté) et pour toutes les ventes avec l’offre Analyse.",
     );
     // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
     expect(text).not.toMatch(/que vous débloquez|de votre choix/);
@@ -93,7 +93,7 @@ describe("page Comment ça marche", () => {
     )[2]!;
     const text = step.textContent ?? "";
     expect(text).toContain(
-      "Le compte gratuit l’ouvre sur la première fiche que vous ouvrez, si c’est une vente au tribunal ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal.",
+      "Le compte gratuit l’ouvre sur la première fiche que vous ouvrez une fois connecté, si c’est une vente au tribunal ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal.",
     );
     expect(text).not.toMatch(/que vous débloquez|de votre choix/);
     expect(text).not.toContain("Avec l’offre Analyse, le simulateur chiffre");

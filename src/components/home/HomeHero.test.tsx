@@ -48,9 +48,12 @@ describe("home hero", () => {
     expect(text).toContain("Une limite calculée avec vos hypothèses, justifiée ligne par ligne");
     expect(text).not.toMatch(/vous dit jusqu|la bonne limite|juste prix|conseil|recommand/i);
     expect(text).toMatch(
-      /1.753 ventes à venir · 88 départements · données vérifiées le 15\/10\/2026/,
+      /1.753 ventes à venir · 88 départements · données collectées le 15\/10\/2026/,
     );
-    expect(text).not.toContain("mises à jour le");
+    // Ni « vérifiées » (la collecte ne vérifie pas les ventes) ni « mises à jour » (ce n'est pas la
+    // date de modification d'une annonce).
+    expect(text).not.toContain("vérifiées");
+    expect(text).not.toContain("mises à jour");
     expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>.*1.753/);
     // Rendu serveur : celui du visiteur, l'essai pas encore lu (ligne du compte gratuit).
     expect(markup).toMatch(/<a[^>]*href="\/login\?mode=investor"[^>]*>Créer mon compte gratuit/);
@@ -69,6 +72,8 @@ describe("home hero", () => {
     ]) {
       expect(markup).not.toContain("ventes à venir");
       expect(markup).not.toContain("vérifiées");
+      expect(markup).not.toContain("mises à jour");
+      expect(markup).not.toContain("collectées");
       expect(markup).toContain("Créer mon compte gratuit");
     }
   });

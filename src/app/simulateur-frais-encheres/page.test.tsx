@@ -50,7 +50,7 @@ describe("page /simulateur-frais-encheres", () => {
   it("dit ce que le compte gratuit et Analyse ouvrent, sans réserver l'enchère plafond à Analyse", () => {
     const html = renderToString(<Page />).replaceAll("<!-- -->", "");
     expect(html).toContain(
-      "L’enchère plafond s’ouvre avec le compte gratuit sur la première fiche que vous ouvrez, si c’est une vente au tribunal",
+      "L’enchère plafond s’ouvre avec le compte gratuit sur la première fiche que vous ouvrez une fois connecté, si c’est une vente au tribunal",
     );
     // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
     expect(html).not.toMatch(/que vous débloquez|de votre choix/);
@@ -63,7 +63,7 @@ describe("page /simulateur-frais-encheres", () => {
       .replaceAll("<!-- -->", "")
       .replace(/\s+/g, " ");
     expect(html).toContain(
-      "Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à ne pas dépasser. L’enchère plafond s’ouvre avec le compte gratuit sur la première fiche que vous ouvrez",
+      "Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à ne pas dépasser. L’enchère plafond s’ouvre avec le compte gratuit sur la première fiche que vous ouvrez une fois connecté",
     );
     expect(html).not.toContain("Ce simulateur chiffre les frais, pas votre limite d’enchère.");
   });

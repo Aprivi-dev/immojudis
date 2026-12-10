@@ -117,7 +117,7 @@ export default function Page() {
         <Card as="aside" className="mt-8 bg-surface-muted" aria-label="Portée de cette page">
           <p className="text-ink-soft">
             Ces étapes décrivent la démarche en général : seules les pièces officielles de chaque
-            vente font foi.
+            vente font foi ; pour une vente précise, seul un avocat peut vous conseiller.
           </p>
         </Card>
       </PageShell>

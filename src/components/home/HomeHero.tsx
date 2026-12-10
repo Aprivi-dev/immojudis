@@ -9,14 +9,15 @@ import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
 
 /**
- * « 1 753 ventes à venir · données vérifiées le 15/10/2026 » ; la date seule peut manquer. C'est la
- * date de la dernière collecte réussie, pas celle d'une modification d'annonce : la ligne ne dit pas
- * que les ventes ont « été mises à jour ».
+ * « 1 753 ventes à venir · données collectées le 15/10/2026 » ; la date seule peut manquer. C'est la
+ * date de la dernière collecte réussie. Ni « vérifiées » (la collecte ne vérifie pas les ventes,
+ * relecture juridique du 09/12/2026) ni « mises à jour » (ce n'est pas la date de modification d'une
+ * annonce).
  */
 export function catalogueSummaryLine({ count, verifiedAt }: HomeCatalogueSummary): string {
   const sales = `${formatNumber(count)} vente${count > 1 ? "s" : ""} à venir`;
   const date = formatNumericDate(verifiedAt, "");
-  return date ? `${sales} · données vérifiées le ${date}` : sales;
+  return date ? `${sales} · données collectées le ${date}` : sales;
 }
 
 /**
@@ -88,7 +89,7 @@ export function HomeHero({
                   <span className={styles.proofSep} aria-hidden>
                     ·
                   </span>{" "}
-                  <span>données vérifiées le {formatNumericDate(summary.verifiedAt, "")}</span>
+                  <span>données collectées le {formatNumericDate(summary.verifiedAt, "")}</span>
                 </>
               ) : null}
             </Link>

@@ -30,6 +30,7 @@ import {
   UNPROFITABLE_EXPLANATION,
   UNPROFITABLE_HEADLINE,
 } from "@/lib/bid-ceiling-gaps";
+import { overrunCostShown } from "@/lib/ceiling-overrun-cost";
 import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
 import { labelsOf, type FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
@@ -43,9 +44,11 @@ import { useCeilingViewEvent } from "@/components/sale-detail/use-ceiling-view-e
 type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
 
 // Chargé à part : ce fichier est dans le plus gros chunk partagé, à quelques centaines d'octets de
-// son budget (`check-build-budgets.mjs`).
-const CeilingOverrunCost = dynamic(() =>
-  import("@/components/ceiling/CeilingOverrunCost").then((module) => module.CeilingOverrunCost),
+// son budget (`check-build-budgets.mjs`). Pendant le chargement, la place de la ligne repliée.
+const CeilingOverrunCost = dynamic(
+  () =>
+    import("@/components/ceiling/CeilingOverrunCost").then((module) => module.CeilingOverrunCost),
+  { loading: () => <div aria-hidden className="mt-3 min-h-11" /> },
 );
 
 export function CeilingPlanner({
@@ -87,6 +90,8 @@ export function CeilingPlanner({
   const regimeLabels = labelsOf(hypotheses);
   const labels = regimeLabels.planner;
   const gap = ceilingGap(plan, valueReason);
+  // Un plafond chiffré et à jour : le coût d'un dépassement et la trésorerie s'y rapportent.
+  const ceilingShown = gap == null && !marketLoading && plan.available && plan.reachable;
   const startGap = describeCeilingStartGap(
     plan,
     positiveAmount(hypotheses.startingPrice),
@@ -203,10 +208,10 @@ export function CeilingPlanner({
               ) : null}
             </div>
           ) : null}
-          {marketLoading ? null : <CeilingOverrunCost hypotheses={hypotheses} plan={plan} />}
-          {gap == null && !marketLoading && plan.available && plan.reachable ? (
-            <CashSummary hypotheses={hypotheses} plan={plan} />
+          {ceilingShown && overrunCostShown(plan) ? (
+            <CeilingOverrunCost hypotheses={hypotheses} plan={plan} />
           ) : null}
+          {ceilingShown ? <CashSummary hypotheses={hypotheses} plan={plan} /> : null}
         </div>
 
         {/* Juste sous le résultat du plafond. Sans plan, les hypothèses restent ouvertes (il faut les

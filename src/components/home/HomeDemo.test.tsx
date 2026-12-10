@@ -141,7 +141,7 @@ describe("démonstration de l'accueil : la page", () => {
     expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Faire ce calcul sur une vraie vente/);
     expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Voir l’analyse complète/);
     // Le compte gratuit débloque de lui-même la première fiche ouverte.
-    expect(markup).toContain("la première fiche que vous ouvrez");
+    expect(markup).toContain("la première fiche que vous ouvrez une fois connecté");
     expect(markup).not.toMatch(/que vous choisissez|de votre choix|que vous débloquez/);
   });
 

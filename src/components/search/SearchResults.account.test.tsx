@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 const FREE_LINE =
-  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez";
+  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté";
 
 function sale(id: string, extra: Record<string, unknown> = {}): AuctionSale {
   return {

@@ -217,7 +217,7 @@ const PROFILES: ReadonlyArray<{
   {
     eyebrow: "Investisseur régulier",
     title: "Vous étudiez des ventes chaque mois.",
-    text: "Les ventes à venir sur la carte ou en liste, une alerte par email pour les nouvelles ventes que nous collectons dans vos secteurs, et l’offre Analyse, qui ouvre l’analyse complète de chaque vente.",
+    text: "Les ventes à venir sur la carte ou en liste, une alerte par email pour les nouvelles ventes que nous collectons dans vos secteurs, et l’offre Analyse, qui ouvre l’analyse de chaque vente, selon les données et les pièces disponibles.",
     links: [
       { href: "/sales", label: "Voir les ventes" },
       { href: "/offres", label: "Voir les offres" },
@@ -402,8 +402,8 @@ export function homeFaqItems({
     {
       question: "D’où viennent les ventes ?",
       answer: notaryAndStatePilotsEnabled()
-        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière vérification des données est affichée en haut de cette page."
-        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière vérification des données est affichée en haut de cette page.",
+        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière collecte des données est affichée en haut de cette page, quand elle est connue."
+        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière collecte des données est affichée en haut de cette page, quand elle est connue.",
     },
     {
       question: `Comment est calculée ${ceilingTermWithArticleText(openFeeRegimes)} ?`,
@@ -444,7 +444,7 @@ export function homeFaqItems({
     {
       question: "Y a-t-il une condition suspensive de prêt ?",
       answer:
-        "En principe non, pour une vente au tribunal : la procédure ne prévoit pas de sortie en cas de refus de prêt. Le prix et les frais se paient dans les deux mois de l’adjudication définitive, sinon le bien est remis en vente. Le financement se prépare donc avant l’audience.",
+        "En principe non, pour une vente au tribunal : la procédure ne prévoit pas de sortie en cas de refus de prêt. Le prix et les frais se paient dans les deux mois de l’adjudication définitive, sinon le bien peut être remis aux enchères, et l’acheteur défaillant reste tenu de la différence si le nouveau prix est plus bas. Le financement se prépare donc avant l’audience.",
       guide: {
         href: "/ressources/financer-achat-encheres-pret-delais",
         label: "Lire le guide du financement",
@@ -453,7 +453,7 @@ export function homeFaqItems({
     {
       question: "Qu’est-ce que la surenchère du dixième ?",
       answer:
-        "Pendant dix jours après l’adjudication au tribunal, toute personne peut faire une offre supérieure d’au moins un dixième du prix principal, par l’intermédiaire d’un avocat (art. R. 322-50 et R. 322-51). Si elle est valable, le bien est remis aux enchères : l’achat n’est donc définitif qu’à l’issue de ce délai.",
+        "Pendant dix jours après l’adjudication au tribunal, toute personne autorisée à enchérir peut, par l’intermédiaire d’un avocat, faire une offre supérieure d’au moins un dixième du prix principal (art. R. 322-50 et R. 322-51). Si elle est valable, le bien est remis aux enchères : l’achat n’est donc définitif qu’à l’issue de ce délai.",
       guide: {
         href: "/ressources/apres-adjudication-surenchere-paiement-titre-vente",
         label: "Lire le guide après l’adjudication",

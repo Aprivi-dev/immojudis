@@ -12,7 +12,7 @@
       "id": "sources",
       "title": "D’où viennent les annonces",
       "paragraphs": [
-        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de cessions immobilières de l’État. S’y ajoutent les ventes déposées directement par l’avocat qui les poursuit, vérifiées par l’équipe avant leur mise en ligne.",
+        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de cessions immobilières de l’État. S’y ajoutent les ventes déposées directement par un professionnel habilité (avocat, notaire, commissaire de justice ou tribunal), vérifiées par l’équipe avant leur mise en ligne.",
         "Chaque fiche indique sa source et, quand c’est possible, donne un lien vers l’annonce d’origine. Quand une même vente est publiée à plusieurs endroits, les annonces sont regroupées sur une seule fiche si le rapprochement est possible ; un doublon peut toutefois subsister.",
         "Les annonces sont collectées automatiquement, dans le respect des règles d’accès publiées par chaque site (fichier robots.txt). Un contenu réservé aux abonnés d’un site n’est pas collecté, et nous ne cherchons pas à contourner un refus d’accès."
       ]

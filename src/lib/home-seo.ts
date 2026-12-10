@@ -14,6 +14,6 @@ export const HOME_TITLE = "Enchères immobilières : jusqu’où enchérir\u00a0
 
 export function homeDescription(withNotaryAndState: boolean): string {
   return withNotaryAndState
-    ? "Jusqu’où enchérir\u00a0? Faites le calcul avant l’audience : ventes aux enchères des tribunaux, des notaires et de l’État, pièces, frais et limite justifiée."
-    : "Jusqu’où enchérir\u00a0? Faites le calcul avant l’audience : ventes immobilières aux enchères des tribunaux, points clés des pièces, frais et limite justifiée.";
+    ? "Jusqu’où enchérir\u00a0? Faites le calcul avant l’audience : ventes aux enchères des tribunaux, des notaires et de l’État, pièces, frais et limite détaillée."
+    : "Jusqu’où enchérir\u00a0? Faites le calcul avant l’audience : ventes immobilières aux enchères des tribunaux, points clés des pièces, frais et limite détaillée.";
 }

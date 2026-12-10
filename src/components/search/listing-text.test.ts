@@ -18,7 +18,7 @@ const unknownVenue = { id: "d", sale_venue_type: "unknown" } as unknown as Aucti
 // Visiteur : la formule du compte créé aujourd'hui ; compte déjà créé : l'ancienne, vraie pour les
 // comptes antérieurs au déblocage automatique (`ACCOUNT_ACCESS_LINE`).
 const FREE_LINE =
-  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez";
+  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté";
 const ACCOUNT_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
 
 describe("listingAccessLine", () => {

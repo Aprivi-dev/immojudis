@@ -75,7 +75,7 @@ function ExampleFictionNotice() {
  */
 function exampleNextStepsText(trialOpen: boolean, open?: readonly FeeRegimeKey[]): string {
   return trialOpen
-    ? `Avec un compte gratuit, ce calcul sur les ventes réelles (${ceilingVenueScopeText(open)}) : sur toutes pendant ${ANALYSIS_TRIAL_DAYS} jours, puis sur ${FIRST_OPENED_SALE_TEXT} ensuite. Sans carte bancaire.`
+    ? `Avec un compte gratuit, ce calcul sur les ventes réelles (${ceilingVenueScopeText(open)}) : sur toutes pendant ${ANALYSIS_TRIAL_DAYS} jours, puis sur ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`
     : `Avec un compte gratuit, ce calcul sur une vente réelle : ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`;
 }
 

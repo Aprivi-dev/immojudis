@@ -103,7 +103,8 @@ export const WORKS_CONTINGENCY_PCT = 10;
 /** Consignation exigée pour enchérir (art. R322-41 CPCE) : 10 % de la mise à prix, 3 000 € minimum. */
 export const CONSIGNATION_RATE = TRIBUNAL_CONSIGNATION_RULE.rate;
 export const CONSIGNATION_MINIMUM = TRIBUNAL_CONSIGNATION_RULE.minimum;
-const BID_STEP = 500;
+/** Arrondi de l'enchère plafond (vers le bas) : le plafond en est toujours un multiple. */
+export const BID_STEP = 500;
 
 export type CeilingHypotheses = {
   /**

@@ -34,7 +34,7 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     title: "Repérer une vente",
     paragraphs: [
       "Une vente immobilière aux enchères est organisée par un tribunal, par un notaire ou par l’État. Le type de vente change la procédure, les documents à lire et la façon d’enchérir.",
-      "Le catalogue d’Immojudis rassemble les ventes à venir, filtrables par lieu, type de bien, mise à prix et date.",
+      "Le catalogue d’Immojudis rassemble des ventes à venir publiées en ligne, filtrables par lieu, type de bien, mise à prix et date. Il n’est pas exhaustif.",
     ],
     tools: [{ href: "/sales", label: "Rechercher une vente" }],
   },
@@ -42,7 +42,7 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     id: "lire",
     title: "Lire l’annonce et le cahier des conditions de vente",
     paragraphs: [
-      "L’annonce résume la vente. Au tribunal, le cahier des conditions de vente fixe les règles de la vente et décrit le bien, son occupation et les diagnostics ; chez le notaire ou pour l’État, ce document s’appelle le cahier des charges.",
+      "L’annonce résume la vente. Au tribunal, le cahier des conditions de vente fixe les règles de la vente et décrit le bien, son occupation et les diagnostics ; chez le notaire ou pour l’État, ce document est souvent appelé cahier des charges.",
       "Les guides de cette étape indiquent où trouver le cahier, quelles clauses lire en premier et comment situer le bien : cadastre, urbanisme, risques, copropriété, occupation.",
     ],
     tools: [{ href: "/annonce-exemple", label: "Voir une fiche exemple" }],
@@ -81,7 +81,7 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     id: "audience",
     title: "Le jour de l’audience",
     paragraphs: [
-      "L’adjudication attribue le bien au meilleur enchérisseur à l’issue de l’audience. Une vente peut aussi être reportée, retirée ou annulée.",
+      "Au tribunal, l’adjudication attribue le bien au dernier et plus offrant enchérisseur à l’issue de l’audience ; une vente notariale en ligne suit ses propres règles. Une vente peut aussi être reportée, retirée ou annulée.",
       "Les guides de cette étape décrivent le déroulé des enchères, le rôle de l’avocat et ce qui se fait ou non à distance.",
     ],
     tools: [{ href: "/audiences-a-venir", label: "Audiences à venir" }],

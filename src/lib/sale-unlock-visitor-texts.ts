@@ -12,12 +12,12 @@
  * `sale-auto-unlock.ts`). Une seule formule (décision du propriétaire du 09/12/2026) : jamais l'idée
  * d'une vente choisie.
  */
-export const FIRST_OPENED_SALE_TEXT = "la première fiche que vous ouvrez";
+export const FIRST_OPENED_SALE_TEXT = "la première fiche que vous ouvrez une fois connecté";
 
 /** Ce que le compte gratuit permet de débloquer, en quelques mots. */
 export const FREE_UNLOCK_TEXT = `le déblocage de ${FIRST_OPENED_SALE_TEXT}`;
 
-/** La même chose en tête d'une liste (« Le déblocage de la première fiche que vous ouvrez : … »). */
+/** La même chose en tête d'une liste (« Le déblocage de la première fiche que vous ouvrez une fois connecté : … »). */
 export const FREE_UNLOCK_LABEL = `${FREE_UNLOCK_TEXT.charAt(0).toUpperCase()}${FREE_UNLOCK_TEXT.slice(1)}`;
 
 /**

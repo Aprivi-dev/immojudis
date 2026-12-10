@@ -5,9 +5,9 @@ import { labelsOf } from "@/lib/fee-regime-definitions";
 import { formatPrice } from "@/lib/format";
 
 /**
- * « 10 000 € d'enchère au-dessus de votre limite = X € une fois les frais comptés », sous le
- * plafond, avec le détail des X € à déplier. Rien sans plafond chiffré. Le texte décrit un calcul :
- * il ne dit pas quoi enchérir.
+ * « 10 000 € d'enchère au-dessus de votre enchère plafond = X € de coût total en plus, frais et
+ * portage compris », sous le plafond, avec le détail des X € à déplier. Rien quand
+ * `overrunCostShown` est faux. Le texte décrit un calcul : il ne dit pas quoi enchérir.
  */
 export function CeilingOverrunCost({
   hypotheses,
@@ -19,6 +19,7 @@ export function CeilingOverrunCost({
   const cost = ceilingOverrunCost(hypotheses, plan);
   if (!cost) return null;
   const labels = labelsOf(hypotheses);
+  const bid = labels.byOffers ? "offre" : "enchère";
   const rows: Array<[label: string, amount: number]> = [
     [`${labels.planner.priceLabel} en plus`, cost.step],
     [`${labels.feesStepLabel} en plus`, cost.fees],
@@ -32,8 +33,9 @@ export function CeilingOverrunCost({
           className="mt-0.5 h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
         />
         <strong className="min-w-0 text-foreground">
-          {formatPrice(cost.step)} {labels.byOffers ? "d’offre" : "d’enchère"} au-dessus de votre
-          limite = {formatPrice(cost.total)} une fois les frais comptés
+          {formatPrice(cost.step)} d’{bid} au-dessus de votre {labels.ceilingTerm} ={" "}
+          {formatPrice(cost.total)} de coût total en plus,{" "}
+          {cost.financing > 0 ? "frais et portage compris" : "frais compris"}
         </strong>
       </summary>
       <dl className="mt-1 grid max-w-md gap-1 pl-6">
@@ -51,9 +53,9 @@ export function CeilingOverrunCost({
         </div>
       </dl>
       <p className="mt-2 pl-6 text-xs text-ink-soft">
-        Calcul fait avec les hypothèses saisies : coût total de l’opération à{" "}
-        {formatPrice(cost.ceiling)}, puis à {formatPrice(cost.ceiling + cost.step)}, par le même
-        calcul que le plafond.
+        Calcul avec vos hypothèses : coût total de l’opération pour une {bid} de{" "}
+        {formatPrice(plan.maxBid)}, puis de {formatPrice(plan.maxBid + cost.step)} (même calcul que
+        le plafond).
       </p>
     </details>
   );

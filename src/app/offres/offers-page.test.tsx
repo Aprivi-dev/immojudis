@@ -234,7 +234,7 @@ describe("page Offres", () => {
 
     expect(
       screen.getByText(
-        /^Le déblocage de la première fiche que vous ouvrez : l’analyse complète de la vente \(l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables, la lecture des pièces/,
+        /^Le déblocage de la première fiche que vous ouvrez une fois connecté : l’analyse complète de la vente \(l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables, la lecture des pièces/,
       ),
     ).toBeTruthy();
     expect(text).toContain(

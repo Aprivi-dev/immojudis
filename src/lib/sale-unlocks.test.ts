@@ -49,23 +49,31 @@ describe("single source of the free unlock", () => {
   it("writes « une vente » in full words only while the free account unlocks one sale", () => {
     // The visible texts say « une vente », « le déblocage compris » : a new number needs new texts.
     expect(FREE_SALE_UNLOCKS).toBe(1);
-    expect(FREE_UNLOCK_TEXT).toBe("le déblocage de la première fiche que vous ouvrez");
-    expect(FREE_UNLOCK_LABEL).toBe("Le déblocage de la première fiche que vous ouvrez");
+    expect(FREE_UNLOCK_TEXT).toBe(
+      "le déblocage de la première fiche que vous ouvrez une fois connecté",
+    );
+    expect(FREE_UNLOCK_LABEL).toBe(
+      "Le déblocage de la première fiche que vous ouvrez une fois connecté",
+    );
     expect(ACCOUNT_UNLOCK_TEXT).toBe("une vente à débloquer");
   });
 
   it("builds the free-access line from the same words", () => {
     expect(FREE_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`);
     expect(FREE_ACCESS_LINE).toBe(
-      "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez",
+      "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
     );
     expect(ACCOUNT_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${ACCOUNT_UNLOCK_TEXT}`);
   });
 
-  it("says « la première fiche que vous ouvrez » to visitors only, never a chosen sale", () => {
+  it("says « la première fiche que vous ouvrez une fois connecté » to visitors only, never a chosen sale", () => {
     // Décision du propriétaire du 09/12/2026 : une seule formule, celle du déblocage automatique.
     expect(FREE_UNLOCK_TEXT).toContain(FIRST_OPENED_SALE_TEXT);
     expect(FREE_ACCESS_LINE).not.toMatch(/choisi|que vous débloquez/);
+    // Relecture juridique du 09/12/2026 : la fiche débloquée est celle ouverte une fois connecté,
+    // jamais « cette fiche » (la vente regardée n'est pas forcément la première ouverte).
+    expect(FIRST_OPENED_SALE_TEXT).toBe("la première fiche que vous ouvrez une fois connecté");
+    expect(FIRST_OPENED_SALE_TEXT).not.toMatch(/cette fiche/);
     // Le déblocage automatique ne vaut que pour les comptes créés sous ces conditions : un compte
     // plus ancien garde le choix de sa vente, d'où une formule à part pour les comptes.
     expect(AUTO_UNLOCK_MIN_TERMS_VERSION).toBe("2026-12-04.1");
