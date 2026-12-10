@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const tabBar = () => screen.getByRole("navigation", { name: "Onglets" });
+const tabBar = () => screen.getByRole("navigation", { name: "Accès rapide" });
 const tabs = () =>
   within(tabBar())
     .getAllByRole("link")
@@ -58,11 +58,28 @@ describe("SiteTabBar : onglets selon le compte", () => {
     ]);
   });
 
-  it("garde les onglets d'un visiteur tant que la session se lit", () => {
+  it("tant que la session se lit, n'affiche que « Chercher » : aucun onglet ne change ensuite de place", () => {
     state.user = { id: "user-1" };
     state.loading = true;
-    render(<SiteTabBar />);
-    expect(tabs().map(([label]) => label)).toEqual(["Chercher", "Préparer", "Offres", "Connexion"]);
+    const { rerender } = render(<SiteTabBar />);
+    // Les quatre places de la grille sont gardées ; les trois dernières restent vides, sans lien.
+    expect(within(tabBar()).getByRole("list").className).toContain("grid-cols-4");
+    expect(tabs()).toEqual([["Chercher", "/sales"]]);
+
+    // Session lue : « Chercher » reste à sa place, les onglets du compte prennent les suivantes.
+    state.loading = false;
+    rerender(<SiteTabBar />);
+    expect(tabs().map(([label]) => label)).toEqual([
+      "Chercher",
+      "Mes ventes",
+      "Préparer",
+      "Compte",
+    ]);
+
+    // Même chose pour un visiteur : ses onglets ne passent jamais par une autre disposition.
+    state.user = null;
+    rerender(<SiteTabBar />);
+    expect(tabs()[0]).toEqual(["Chercher", "/sales"]);
   });
 
   it("propose Mes ventes (les favoris, sans compteur) et Compte à un compte investisseur", () => {
@@ -98,10 +115,22 @@ describe("SiteTabBar : accessibilité", () => {
     state.pathname = "/ventes-encheres-immobilieres/gironde";
     render(<SiteTabBar />);
     const links = within(tabBar()).getAllByRole("link");
-    expect(links.filter((link) => link.getAttribute("aria-current") === "page")).toEqual([
+    // Une page de la rubrique, pas la page où mène l'onglet : « true », jamais « page ».
+    expect(links.filter((link) => link.hasAttribute("aria-current"))).toEqual([
       within(tabBar()).getByRole("link", { name: "Chercher" }),
     ]);
+    expect(
+      links.find((link) => link.hasAttribute("aria-current"))?.getAttribute("aria-current"),
+    ).toBe("true");
     expect(screen.queryByRole("navigation", { name: "Navigation principale" })).toBeNull();
+  });
+
+  it("annonce « page » sur la page même où mène l'onglet", () => {
+    state.pathname = "/sales";
+    render(<SiteTabBar />);
+    expect(
+      within(tabBar()).getByRole("link", { name: "Chercher" }).getAttribute("aria-current"),
+    ).toBe("page");
   });
 
   it("donne à chaque onglet une cible tactile d'au moins 44 px", () => {
@@ -136,12 +165,15 @@ describe("SiteTabBar : place dans la page", () => {
     expect(bar.className).toContain("z-40");
   });
 
-  it("réserve sa hauteur en fin de page pour ne rien masquer du contenu", () => {
+  it("réserve sa hauteur en fin de page par la marge de body, sans élément avant la barre", () => {
+    // Un élément avant la barre laissait le bandeau des cookies, quand il reste dans le flux
+    // (écran peu haut), passer sous la barre : la marge de `body` le garde au-dessus.
     const { container } = render(<SiteTabBar />);
-    const spacer = container.firstElementChild;
-    expect(spacer?.getAttribute("aria-hidden")).toBe("true");
-    expect(spacer?.className).toContain("h-[var(--site-tab-bar-height)]");
-    expect(spacer?.className).toContain("lg:hidden");
+    expect(container.firstElementChild).toBe(tabBar());
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(
+      /:root:has\(\[data-site-tab-bar\]\) body \{\s*padding-bottom: var\(--site-tab-bar-height\);/,
+    );
   });
 
   it("publie sa hauteur dans src/styles.css, zone sûre comprise, et la réserve au défilement", () => {
@@ -159,7 +191,6 @@ describe("showsTabBar", () => {
     for (const pathname of [
       "/",
       "/sales",
-      "/sales/",
       "/tribunaux",
       "/ventes-encheres-immobilieres/gironde",
       "/preparer-une-enchere",

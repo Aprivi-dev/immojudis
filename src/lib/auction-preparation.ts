@@ -1,4 +1,4 @@
-import type { SiteLink } from "@/lib/navigation";
+import { PREPARATION_HREF, type SiteLink } from "@/lib/navigation";
 import { getResourceArticle, type ResourceArticle } from "@/lib/resource-articles";
 
 /**
@@ -9,7 +9,7 @@ import { getResourceArticle, type ResourceArticle } from "@/lib/resource-article
  * Les textes des étapes décrivent sans prescrire et n'affirment aucun fait juridique qui ne soit
  * déjà dans un guide du site : un délai, un montant ou un pourcentage se lit dans le guide lié.
  */
-export const PREPARATION_PATH = "/preparer-une-enchere";
+export const PREPARATION_PATH = PREPARATION_HREF;
 
 export type PreparationStepId =
   | "reperer"

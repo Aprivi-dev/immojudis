@@ -40,6 +40,7 @@ import { OffersPage } from "./offres/offers-page";
 import { LawyerDirectoryPage } from "./avocats/lawyer-directory-page";
 import HousePage from "./maison-aux-encheres/page";
 import ApartmentPage from "./appartement-aux-encheres/page";
+import { SiteHeader } from "@/components/SiteHeader";
 import NotaryPage from "./encheres-notariales/page";
 import StatePage from "./ventes-immobilieres-etat/page";
 
@@ -55,6 +56,15 @@ describe("pages that crawlers must read", () => {
     expect(output.match(/<h1/g)).toHaveLength(1);
     expect(output).toContain("Préparez votre limite avant l’enchère");
     expect(mocks.useSearchParams).not.toHaveBeenCalled();
+  });
+
+  it("the site header writes the pages of each section, panels closed, into the HTML", () => {
+    const output = html(<SiteHeader />);
+    for (const href of ["/tribunaux", "/avocats", "/ressources"]) {
+      expect(output).toContain(`href="${href}"`);
+    }
+    // Closed: hidden, so neither shown, nor reachable with the keyboard, nor prefetched.
+    expect(output.match(/<ul[^>]* hidden=""/g)).toHaveLength(3);
   });
 
   it("/avocats prerenders its heading, explanation and search form, whatever the URL says", () => {

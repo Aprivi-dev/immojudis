@@ -52,7 +52,8 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     // La barre d'onglets du site, quand il y en a une, s'élève au-dessus du bandeau.
     expect(root.style.scrollPaddingBottom).toBe("calc(213px + var(--site-tab-bar-height, 0px))");
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("213px");
-    expect(document.body.style.paddingBottom).toBe("213px");
+    // Sur `body` aussi : la marge de la barre d'onglets (`src/styles.css`) s'y ajoute.
+    expect(document.body.style.paddingBottom).toBe("calc(213px + var(--site-tab-bar-height, 0px))");
 
     // Le bandeau change de taille (texte replié, autre largeur) : la réserve suit.
     vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({
@@ -60,6 +61,7 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     } as DOMRect);
     act(() => resizeCallbacks.forEach((callback) => callback()));
     expect(root.style.scrollPaddingBottom).toBe("calc(140px + var(--site-tab-bar-height, 0px))");
+    expect(document.body.style.paddingBottom).toBe("calc(140px + var(--site-tab-bar-height, 0px))");
 
     fireEvent.click(screen.getByRole("button", { name: "Refuser" }));
     expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();

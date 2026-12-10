@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCOUNT_LINKS,
   accountLinksFor,
+  ariaCurrent,
+  currentItem,
+  isAdminPath,
+  isCurrentPath,
   loginPathWithRedirect,
   linkPrefetch,
   loginReason,
@@ -10,9 +15,10 @@ import {
   salesCompareHref,
   salesReturnHref,
   salesReturnLabel,
+  personalTab,
   searchParamsToRecord,
-  PREPARATION_HREF,
   SITE_SECTIONS,
+  sectionPaths,
 } from "./navigation";
 import { PREPARATION_PATH } from "./auction-preparation";
 import { OBSERVATORY_PATH } from "./observatory";
@@ -301,10 +307,6 @@ describe("SITE_SECTIONS", () => {
     ]);
   });
 
-  it("écrit en clair la même adresse que PREPARATION_PATH (sans charger les articles)", () => {
-    expect(PREPARATION_HREF).toBe(PREPARATION_PATH);
-  });
-
   it("garde l'accès à chaque page de l'ancien en-tête et du menu « Aide »", () => {
     const hrefs = SITE_SECTIONS.flatMap((section) => section.links.map((link) => link.href));
     for (const href of [
@@ -376,5 +378,99 @@ describe("linkPrefetch", () => {
     expect(linkPrefetch("/legal")).toBeUndefined();
     expect(linkPrefetch("/conditions-generales")).toBeUndefined();
     expect(linkPrefetch("/privacy#cookies")).toBeUndefined();
+  });
+});
+
+// Déplacé depuis `src/components/site-header-shared.test.ts` (aucun cas retiré).
+/** Rubrique de l'en-tête marquée comme courante sur `pathname` (`SectionNav`). */
+function currentSection(pathname: string | null): string | undefined {
+  return currentItem(pathname, SITE_SECTIONS, sectionPaths)?.label;
+}
+
+describe("isCurrentPath (page marquée comme courante)", () => {
+  it("marque l'entrée sur sa page et sur ses sous-pages", () => {
+    expect(isCurrentPath("/sales", "/sales")).toBe(true);
+    expect(isCurrentPath("/sales/abc", "/sales")).toBe(true);
+    expect(isCurrentPath("/tribunaux/tribunal-judiciaire-bobigny", "/tribunaux")).toBe(true);
+    expect(isCurrentPath("/salesx", "/sales")).toBe(false);
+    expect(isCurrentPath(null, "/sales")).toBe(false);
+  });
+});
+
+describe("rubrique de l'en-tête marquée comme courante", () => {
+  it("marque « Chercher » sur les ventes, les pages par département, les tribunaux et les audiences", () => {
+    for (const pathname of [
+      "/sales",
+      "/sales/abc",
+      "/ventes-encheres-immobilieres",
+      "/ventes-encheres-immobilieres/gironde",
+      "/tribunaux/tribunal-judiciaire-bobigny",
+      "/audiences-a-venir",
+    ]) {
+      expect(currentSection(pathname), pathname).toBe("Chercher");
+    }
+  });
+
+  it("marque « Préparer une enchère » sur ses guides, l'annuaire des avocats et les ressources", () => {
+    for (const pathname of [
+      "/preparer-une-enchere",
+      "/ressources/lire-le-cahier-des-conditions-de-vente",
+      "/avocats",
+      "/simulateur-frais-encheres",
+      "/comment-ca-marche",
+    ]) {
+      expect(currentSection(pathname), pathname).toBe("Préparer une enchère");
+    }
+  });
+
+  it("marque « Marché » sur l'observatoire et les méthodes, « Offres » sur les offres", () => {
+    expect(currentSection("/observatoire-encheres-immobilieres")).toBe("Marché");
+    expect(currentSection("/methode-pepites")).toBe("Marché");
+    expect(currentSection("/offres")).toBe("Offres");
+  });
+
+  it("ne marque aucune rubrique hors de leurs pages", () => {
+    for (const pathname of ["/", "/a-propos", "/compte", "/legal", null]) {
+      expect(currentSection(pathname), String(pathname)).toBeUndefined();
+    }
+  });
+});
+
+describe("ariaCurrent", () => {
+  it("annonce « page » sur la page exacte du lien, « true » sur une page qu'il contient", () => {
+    expect(ariaCurrent("/sales", "/sales", true)).toBe("page");
+    expect(ariaCurrent("/tribunaux/tj-lyon", "/tribunaux", true)).toBe("true");
+    // L'annuaire est rangé dans « Préparer une enchère », qui mène à une autre page.
+    expect(ariaCurrent("/avocats", "/preparer-une-enchere", true)).toBe("true");
+  });
+
+  it("n'annonce rien pour un lien que `currentItem` n'a pas désigné", () => {
+    expect(ariaCurrent("/sales", "/sales", false)).toBeUndefined();
+    expect(ariaCurrent(null, "/sales", false)).toBeUndefined();
+  });
+});
+
+describe("isAdminPath", () => {
+  it("reconnaît la console d'administration et ses pages, pas les adresses qui lui ressemblent", () => {
+    expect(isAdminPath("/admin")).toBe(true);
+    expect(isAdminPath("/admin/quality")).toBe(true);
+    expect(isAdminPath("/administration-publique")).toBe(false);
+    expect(isAdminPath("/")).toBe(false);
+  });
+});
+
+describe("personalTab", () => {
+  it("couvre avec « Mes ventes » toutes les pages de l'espace personnel sauf « Mon compte »", () => {
+    const tab = personalTab("investor");
+    expect(tab.href).toBe("/favoris");
+    expect(tab.paths).toEqual(
+      ACCOUNT_LINKS.filter((link) => link.label !== "Mon compte").map((link) => link.href),
+    );
+    expect(tab.paths).toEqual([
+      "/favoris",
+      "/alertes",
+      "/compte/ventes-debloquees",
+      "/comparaisons",
+    ]);
   });
 });

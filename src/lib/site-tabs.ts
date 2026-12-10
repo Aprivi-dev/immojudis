@@ -1,4 +1,6 @@
 import {
+  ACCOUNT_PAGE_LINK,
+  LAWYERS_LINK,
   OFFERS_SECTION,
   PREPARATION_SECTION,
   SEARCH_SECTION,
@@ -23,7 +25,19 @@ function sectionTab(section: SiteSection): SiteTab {
   };
 }
 
-const ACCOUNT_TAB: SiteTab = { id: "compte", href: "/compte", label: "Compte", paths: ["/compte"] };
+const ACCOUNT_TAB: SiteTab = {
+  id: "compte",
+  href: ACCOUNT_PAGE_LINK.href,
+  label: "Compte",
+  paths: [ACCOUNT_PAGE_LINK.href],
+};
+
+const LAWYERS_TAB: SiteTab = {
+  id: "annuaire",
+  href: LAWYERS_LINK.href,
+  label: "Annuaire",
+  paths: [LAWYERS_LINK.href],
+};
 
 /** Les quatre onglets de la barre mobile, selon le compte. */
 export function siteTabs(audience: NavigationAudience): SiteTab[] {
@@ -36,12 +50,7 @@ export function siteTabs(audience: NavigationAudience): SiteTab[] {
     ];
   }
   if (audience === "professional") {
-    return [
-      sectionTab(SEARCH_SECTION),
-      personalTab(audience),
-      { id: "annuaire", href: "/avocats", label: "Annuaire", paths: ["/avocats"] },
-      ACCOUNT_TAB,
-    ];
+    return [sectionTab(SEARCH_SECTION), personalTab(audience), LAWYERS_TAB, ACCOUNT_TAB];
   }
   return [
     sectionTab(SEARCH_SECTION),

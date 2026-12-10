@@ -24,7 +24,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { getAccountType, isAdminAccount } from "@/lib/account";
 import {
   ACCOUNT_LINKS,
-  isCurrentPath,
+  ariaCurrent,
+  currentItem,
   linkPrefetch,
   navigationAudience,
   personalTab,
@@ -131,7 +132,7 @@ export function SiteHeader({
     ...(admin ? [{ href: "/admin", label: "Administration" }] : []),
   ];
 
-  const sectionNav = <SectionNav pathname={pathname} />;
+  const sectionNav = <SectionNav pathname={pathname} panels />;
   const accountActions =
     audience === "visitor" ? (
       <VisitorActions />
@@ -263,6 +264,9 @@ function VisitorActions() {
 /**
  * Actions d'une personne connectée, à partir de « lg » : son raccourci personnel (« Mes ventes »,
  * ou « Mes publications » pour un compte professionnel), la cloche et le menu « Mon compte ».
+ * Le raccourci n'apparaît qu'à partir de « xl » : à 1024 px, la pilule n'a pas la place de
+ * l'afficher avec les quatre rubriques (mesuré : 1 045 px de contenu pour 992 disponibles) ; ses
+ * pages restent dans le menu « Mon compte ».
  */
 function SignedInActions({
   personal,
@@ -277,7 +281,8 @@ function SignedInActions({
     <>
       <HeaderNavLink
         link={personal}
-        active={personal.paths.some((path) => isCurrentPath(pathname, path))}
+        pathname={pathname}
+        active={currentItem(pathname, [personal], (tab) => tab.paths) === personal}
       />
       <AlertNotificationCenter />
       <Suspense fallback={<AccountMenuPlaceholder />}>
@@ -328,7 +333,7 @@ function MenuButton({
 export function SitePillFallback() {
   return (
     <SitePill
-      nav={<SectionNav pathname={null} />}
+      nav={<SectionNav pathname={null} panels={false} />}
       actions={<VisitorActions />}
       signup
       menu={
@@ -340,14 +345,23 @@ export function SitePillFallback() {
   );
 }
 
-function HeaderNavLink({ link, active }: { link: SiteLink; active: boolean }) {
+/** Le raccourci personnel (seul emploi), visible à partir de « xl » : voir `SignedInActions`. */
+function HeaderNavLink({
+  link,
+  pathname,
+  active,
+}: {
+  link: SiteLink;
+  pathname: string | null;
+  active: boolean;
+}) {
   return (
     <Link
       href={link.href}
       prefetch={linkPrefetch(link.href)}
-      aria-current={active ? "page" : undefined}
+      aria-current={ariaCurrent(pathname, link.href, active)}
       className={cn(
-        "rounded-full px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft",
+        "hidden rounded-full px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft xl:inline",
         active
           ? "bg-gold/10 text-gold-text"
           : "text-foreground hover:bg-gold/10 hover:text-gold-text",

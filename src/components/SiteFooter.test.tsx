@@ -138,6 +138,20 @@ it("reprend les quatre rubriques de l'en-tête, avec toutes leurs pages", () => 
   }
 });
 
+it("nomme chaque liste de rubrique par son titre", () => {
+  renderFooter();
+  const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
+  for (const section of SITE_SECTIONS) {
+    const list = main.getByRole("list", { name: section.label });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+      section.label,
+    ).toEqual(section.links.map((link) => link.href));
+  }
+});
+
 it("renvoie vers les audiences à venir", () => {
   renderFooter();
   const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));

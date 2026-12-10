@@ -81,8 +81,11 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
           >
             {SITE_SECTIONS.map((section) => (
               <div key={section.id}>
-                <p className="font-semibold text-foreground">{section.label}</p>
-                <ul>
+                {/* Le titre nomme la liste : un lecteur d'écran annonce la rubrique de ses liens. */}
+                <p id={`site-footer-${section.id}`} className="font-semibold text-foreground">
+                  {section.label}
+                </p>
+                <ul aria-labelledby={`site-footer-${section.id}`}>
                   {section.links.map((link) => (
                     <li key={link.href}>
                       <Link

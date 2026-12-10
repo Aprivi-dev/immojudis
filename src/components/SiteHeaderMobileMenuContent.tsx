@@ -18,7 +18,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { getSupabase } from "@/integrations/supabase/lazy";
 import {
-  isCurrentPath,
+  ariaCurrent,
+  currentItem,
   SITE_INFO_LINKS,
   SITE_LEGAL_LINKS,
   SITE_SECTIONS,
@@ -52,6 +53,17 @@ export function MobileMenu({
 }) {
   const { user } = useAuth();
   const shownAccountLinks = visibleAccountLinks(accountLinks, useHasAnalysisAccess(user?.id));
+  // Un seul lien marqué courant dans tout le menu, le plus précis (même règle que l'en-tête).
+  const current = currentItem(
+    pathname,
+    [
+      ...SITE_SECTIONS.flatMap((section) => section.links),
+      ...(signedIn ? shownAccountLinks : []),
+      ...SITE_INFO_LINKS,
+      ...SITE_LEGAL_LINKS,
+    ],
+    (link) => [link.href],
+  );
   // Rang d'arrivée de chaque lien, dans l'ordre de lecture (les derniers arrivent ensemble).
   let index = 0;
   const next = () => Math.min(index++, 12);
@@ -86,6 +98,7 @@ export function MobileMenu({
             title={section.label}
             links={section.links}
             pathname={pathname}
+            current={current}
             onNavigate={onNavigate}
             next={next}
           />
@@ -95,6 +108,7 @@ export function MobileMenu({
             title="Mon espace"
             links={shownAccountLinks}
             pathname={pathname}
+            current={current}
             onNavigate={onNavigate}
             next={next}
           />
@@ -103,6 +117,7 @@ export function MobileMenu({
           title="Aide"
           links={SITE_INFO_LINKS}
           pathname={pathname}
+          current={current}
           onNavigate={onNavigate}
           next={next}
         />
@@ -110,6 +125,7 @@ export function MobileMenu({
           title="Informations légales"
           links={SITE_LEGAL_LINKS}
           pathname={pathname}
+          current={current}
           onNavigate={onNavigate}
           next={next}
           subtle
@@ -166,6 +182,7 @@ function MobileSection({
   title,
   links,
   pathname,
+  current,
   onNavigate,
   next,
   subtle = false,
@@ -173,6 +190,7 @@ function MobileSection({
   title: string;
   links: readonly SiteLink[];
   pathname: string | null;
+  current: SiteLink | undefined;
   onNavigate: () => void;
   next: () => number;
   subtle?: boolean;
@@ -182,14 +200,14 @@ function MobileSection({
       <p className="pb-1 text-xs font-semibold text-muted-foreground">{title}</p>
       <ul>
         {links.map((link) => {
-          const active = isCurrentPath(pathname, link.href);
+          const active = link === current;
           return (
             <li key={link.href}>
               <Link
                 href={link.href}
                 prefetch={linkPrefetch(link.href)}
                 onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
+                aria-current={ariaCurrent(pathname, link.href, active)}
                 className={cn(
                   "flex min-h-11 items-center rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft",
                   subtle ? "text-sm font-medium text-muted-foreground" : "text-lg",

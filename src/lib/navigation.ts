@@ -5,13 +5,16 @@ export const RESOURCES_PATH = "/ressources";
 export const OFFERS_PATH = "/offres";
 
 /**
- * Adresse de « Préparer une enchère », écrite en clair : importer `PREPARATION_PATH`
- * (`auction-preparation.ts`) chargerait les articles dans le JavaScript de chaque page.
- * `navigation.test.ts` vérifie que les deux sont égales.
+ * Adresse de « Préparer une enchère », seule valeur : `PREPARATION_PATH` (`auction-preparation.ts`)
+ * la reprend. Elle est ici et non là-bas : importer ce module-là chargerait les articles dans le
+ * JavaScript de chaque page.
  */
 export const PREPARATION_HREF = "/preparer-une-enchere";
 
 export type SiteLink = { readonly href: string; readonly label: string };
+
+/** Annuaire des avocats : page de la rubrique « Préparer une enchère » et onglet d'un compte pro. */
+export const LAWYERS_LINK: SiteLink = { href: "/avocats", label: "Annuaire des avocats" };
 
 /**
  * Pages que les liens globaux (en-tête, onglets, menu, pied de page, accueil) ne préchargent pas.
@@ -64,7 +67,7 @@ export const PREPARATION_SECTION: SiteSection = {
     { href: RESOURCES_PATH, label: "Ressources" },
     { href: "/ventes-immobilieres-judiciaires", label: "Guide des ventes judiciaires" },
     { href: "/simulateur-frais-encheres", label: "Simulateur de frais" },
-    { href: "/avocats", label: "Annuaire des avocats" },
+    LAWYERS_LINK,
     { href: "/comment-ca-marche", label: "Comment ça marche" },
   ],
 };
@@ -130,6 +133,25 @@ export function currentItem<T>(
   return best;
 }
 
+/**
+ * `aria-current` du lien vers `href`, quand `currentItem` l'a désigné (`current`) : « page » sur
+ * cette page même, « true » sur une page qu'il contient (sa rubrique, une sous-page). Une page
+ * n'est ainsi annoncée « page » que par les liens qui y mènent exactement.
+ */
+export function ariaCurrent(
+  pathname: string | null,
+  href: string,
+  current: boolean,
+): "page" | "true" | undefined {
+  if (!current) return undefined;
+  return pathname === href ? "page" : "true";
+}
+
+/** Console d'administration : elle a sa propre barre latérale, sans en-tête ni onglets du site. */
+export function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 /** Qui navigue : les onglets mobiles et le raccourci personnel de l'en-tête en dépendent. */
 export type NavigationAudience = "visitor" | "investor" | "professional";
 
@@ -156,16 +178,17 @@ export const UNLOCKED_SALES_PATH = "/compte/ventes-debloquees";
 
 /**
  * Raccourci personnel d'une personne connectée (onglet mobile et lien de l'en-tête). « Mes ventes »
- * mène aux favoris, la page qui réunit aujourd'hui les ventes suivies ; aucun compteur.
+ * mène aux favoris, la page qui réunit aujourd'hui les ventes suivies, et couvre toutes les pages
+ * de `MY_SALES_LINKS` ; aucun compteur.
  */
 export function personalTab(audience: Exclude<NavigationAudience, "visitor">): SiteTab {
   return audience === "professional"
     ? { id: "publications", href: "/espace-pro", label: "Mes publications", paths: ["/espace-pro"] }
     : {
         id: "mes-ventes",
-        href: "/favoris",
+        href: MY_SALES_LINKS[0].href,
         label: "Mes ventes",
-        paths: ["/favoris", "/alertes", "/comparaisons", UNLOCKED_SALES_PATH],
+        paths: MY_SALES_LINKS.map((link) => link.href),
       };
 }
 
@@ -186,13 +209,18 @@ export const SITE_LEGAL_LINKS: readonly SiteLink[] = [
 /** `hideForAnalysis` : l'entrée n'a de sens que pour un compte qui débloque ses ventes une à une. */
 export type AccountLink = SiteLink & { readonly hideForAnalysis?: boolean };
 
-export const ACCOUNT_LINKS: readonly AccountLink[] = [
+/** Pages de l'espace personnel qui suivent des ventes : « Mes ventes » les couvre toutes. */
+const MY_SALES_LINKS: readonly [AccountLink, ...AccountLink[]] = [
   { href: "/favoris", label: "Mes favoris" },
   { href: "/alertes", label: "Mes alertes" },
   { href: UNLOCKED_SALES_PATH, label: "Mes ventes débloquées", hideForAnalysis: true },
   { href: "/comparaisons", label: "Mes comparaisons" },
-  { href: "/compte", label: "Mon compte" },
 ];
+
+/** Page du compte : entrée « Mon compte » du menu et onglet « Compte » de la barre mobile. */
+export const ACCOUNT_PAGE_LINK: SiteLink = { href: "/compte", label: "Mon compte" };
+
+export const ACCOUNT_LINKS: readonly AccountLink[] = [...MY_SALES_LINKS, ACCOUNT_PAGE_LINK];
 
 /**
  * Les entrées du menu « Mon compte » à afficher. « Mes ventes débloquées » n'apparaît que pour un
