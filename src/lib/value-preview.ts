@@ -25,7 +25,8 @@ export type ValuePreview = {
   discountNotSignificant: boolean;
   /**
    * Starting price per m² of the estimate's reference surface, filled with the flag above (`null`
-   * for a presumed surface). The sale page does not display it.
+   * for a presumed surface). That surface is the one recorded on the sale page (built, or land for a
+   * plot of land): the sale page lists this price first in `MarketGapPlausibilityNotice`.
    */
   startingPricePerM2: number | null;
   reliability: "forte" | "correcte" | "fragile" | null;

@@ -196,9 +196,10 @@ function PageContent() {
             alors <strong>aucun pourcentage</strong>. La fiche signale un écart inhabituel et, quand
             elle en relève, liste des incohérences à vérifier dans les pièces de la vente (surface
             du titre, surface par pièce, surface impossible pour un logement) ; cette liste n’est
-            pas exhaustive. Le rapport PDF donne seulement le prix au m² de la mise à prix, avec la
-            mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les suivants, par
-            rapport à la valeur estimée :
+            pas exhaustive. La fiche donne aussi le prix au m² de la mise à prix quand la surface de
+            référence de l’estimation est connue. Le rapport PDF donne seulement le prix au m² de la
+            mise à prix, avec la mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les
+            suivants, par rapport à la valeur estimée :
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>

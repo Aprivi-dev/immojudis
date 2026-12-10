@@ -1469,10 +1469,9 @@ describe("integrated listing", () => {
     );
   });
 
-  it("drops the plausibility notice while the occupancy shown is not a known vacant property", async () => {
+  it("lists the starting price per m² sent by the server first, for a commercial premises without any finding", async () => {
     mocks.authUser = { id: "user-1" };
-    // Le serveur juge l'écart aberrant sur l'occupation brute (« libre ») ; la relecture IA la bloque,
-    // et la fiche retient l'écart (`use-sale-price-summary`) : ni notice ni liste.
+    // 95 000 € sur les 120 m² enregistrés : le prix au m² que `buildValuePreview` renvoie.
     mocks.fetchValuePreview.mockResolvedValue({
       access: "full",
       available: true,
@@ -1480,7 +1479,51 @@ describe("integrated listing", () => {
       highEur: 380_000,
       discountPct: null,
       discountNotSignificant: true,
-      startingPricePerM2: null,
+      startingPricePerM2: 792,
+      reliability: "forte",
+      gapWithheld: null,
+    });
+    renderDetail(
+      "analysis",
+      {
+        ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+        occupancy_status: "vacant",
+        title: "Local commercial",
+        property_type: "commercial",
+        rooms_count: null,
+        app_surface_m2: 120,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      },
+      false,
+    );
+
+    const notice = await screen.findByTestId("market-gap-plausibility");
+    const list = within(notice).getByRole("list", {
+      name: /^Incohérences relevées automatiquement/,
+    });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent?.replace(/\s/g, " ")),
+    ).toEqual(["mise à prix de 792 €/m², rapportée à la surface enregistrée sur la fiche"]);
+    expect(screen.getByTestId("market-reference").textContent).not.toMatch(
+      /non significatif|\d+ %/,
+    );
+  });
+
+  it("drops the plausibility notice while the occupancy shown is not a known vacant property", async () => {
+    mocks.authUser = { id: "user-1" };
+    // Le serveur juge l'écart aberrant sur l'occupation brute (« libre ») ; la relecture IA la bloque,
+    // et la fiche retient l'écart (`use-sale-price-summary`) : ni notice ni liste, ni prix au m².
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "full",
+      available: true,
+      lowEur: 330_000,
+      highEur: 380_000,
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: 14_286,
       reliability: "forte",
       gapWithheld: null,
     });
@@ -1517,7 +1560,7 @@ describe("integrated listing", () => {
     await waitFor(() => expect(reference.textContent).toMatch(/330.000/));
     expect(reference.textContent).toContain("Occupation du bien non précisée");
     expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
-    expect(reference.textContent).not.toMatch(/Écart inhabituel|sous réserve/);
+    expect(reference.textContent).not.toMatch(/Écart inhabituel|sous réserve|€\/m²/);
   });
 
   it.each([
@@ -1622,6 +1665,7 @@ describe("integrated listing", () => {
     );
     expect(text).not.toMatch(/€ – \d/);
     expect(text).not.toContain("Fourchette indicative");
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Les comparables et les travaux/ })).toBeNull();
 
     selectTab("Travaux");

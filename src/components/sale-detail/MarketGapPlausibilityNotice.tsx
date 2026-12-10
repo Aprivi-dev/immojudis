@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { formatPricePerM2 } from "@/lib/format";
 import {
   salePlausibilityFindings,
   type SalePlausibilityFinding,
@@ -34,20 +35,38 @@ function plausibilityFindingText(finding: SalePlausibilityFinding): string {
 
 /**
  * À la place d'un pourcentage d'écart hors de la plage plausible (`isSignificantMarketGap`) : dire
- * que l'écart est inhabituel et qu'une donnée mal lue peut l'expliquer, lister les incohérences que
- * les champs de CETTE vente laissent voir (liste non exhaustive), puis renvoyer aux pièces de la
- * vente dans tous les cas. Aucun montant : la fourchette affichée au-dessus suffit.
+ * que l'écart est inhabituel et qu'une donnée mal lue peut l'expliquer, lister le prix au m² de la
+ * mise à prix puis les incohérences que les champs de CETTE vente laissent voir (liste non
+ * exhaustive), puis renvoyer aux pièces de la vente dans tous les cas. Aucun autre montant : la
+ * fourchette affichée au-dessus suffit.
  */
 export function MarketGapPlausibilityNotice({
   sale,
   startLabel,
+  startingPricePerM2,
 }: {
   sale: SalePlausibilityInput | null;
   /** Le nom du prix de départ en début de phrase (« La mise à prix », « La première offre possible »). */
   startLabel: string;
+  /**
+   * `ValuePreview.startingPricePerM2`, calculé par le serveur sur la surface de référence de
+   * l'estimation (la surface enregistrée sur la fiche) ; `null` : pas de ligne.
+   */
+  startingPricePerM2: number | null;
 }) {
   const listLabelId = useId();
   const findings = sale ? salePlausibilityFindings(sale) : [];
+  const items = [
+    ...(startingPricePerM2 != null
+      ? [
+          {
+            key: "starting_price_per_m2",
+            text: `mise à prix de ${formatPricePerM2(startingPricePerM2)}, rapportée à la surface enregistrée sur la fiche`,
+          },
+        ]
+      : []),
+    ...findings.map((finding) => ({ key: finding.kind, text: plausibilityFindingText(finding) })),
+  ];
   const start = `${startLabel.charAt(0).toLocaleLowerCase("fr-FR")}${startLabel.slice(1)}`;
   return (
     <div className="grid gap-1" data-testid="market-gap-plausibility">
@@ -55,14 +74,14 @@ export function MarketGapPlausibilityNotice({
         Écart inhabituel entre {start} et la valeur estimée : l’une ou l’autre peut reposer sur une
         donnée mal lue dans l’annonce (surface, lot ou type de bien).
       </p>
-      {findings.length ? (
+      {items.length ? (
         <>
           <p id={listLabelId} className={styles.muted}>
             Incohérences relevées automatiquement (liste non exhaustive) :
           </p>
           <ul aria-labelledby={listLabelId} className={`${styles.muted} list-disc space-y-1 pl-5`}>
-            {findings.map((finding) => (
-              <li key={finding.kind}>{plausibilityFindingText(finding)}</li>
+            {items.map((item) => (
+              <li key={item.key}>{item.text}</li>
             ))}
           </ul>
         </>

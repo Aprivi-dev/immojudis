@@ -122,7 +122,47 @@ describe("MarketReference", () => {
     ]);
     expect(within(block).queryByRole("list")).toBeNull();
     expect(screen.queryByText(/non significatif|Cause la plus fréquente/)).toBeNull();
+    // Sans prix au m² (surface présumée ou inconnue) : aucune ligne de prix au m².
+    expect(container.textContent).not.toContain("€/m²");
   });
+
+  it.each([
+    [
+      "un local commercial",
+      { title: "Local commercial", property_type: "commercial", app_surface_m2: 120 },
+    ],
+    ["un immeuble", { title: "Immeuble", property_type: "building", app_surface_m2: 300 }],
+    [
+      "un terrain",
+      { title: "Terrain", property_type: "land", land_surface_m2: 2_000, app_surface_kind: "land" },
+    ],
+  ] as const)(
+    "lists the starting price per m² for %s, even without any finding",
+    (_label, fields) => {
+      render(
+        <MarketReference
+          startingPrice={20_000}
+          preview={preview({
+            discountPct: null,
+            discountNotSignificant: true,
+            startingPricePerM2: 1_667,
+          })}
+          sale={{ ...NO_SURFACE_SALE, ...fields }}
+        />,
+      );
+      const block = screen.getByTestId("market-gap-plausibility");
+      const list = within(block).getByRole("list", {
+        name: /^Incohérences relevées automatiquement/,
+      });
+      expect(
+        within(list)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent?.replace(/\s/g, " ")),
+      ).toEqual(["mise à prix de 1 667 €/m², rapportée à la surface enregistrée sur la fiche"]);
+      expect(list.getAttribute("aria-labelledby")).toBe(list.previousElementSibling?.id);
+      expect(block.textContent).not.toMatch(/non significatif|\d+ %/);
+    },
+  );
 
   it("lists what to check in this sale for an implausible gap, without any percentage", () => {
     const { container } = render(
@@ -161,6 +201,8 @@ describe("MarketReference", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent?.replace(/\s/g, " ")),
     ).toEqual([
+      // Le prix au m² de la mise à prix en premier, puis les constats de vraisemblance.
+      "mise à prix de 14 286 €/m², rapportée à la surface enregistrée sur la fiche",
       "le titre de la fiche indique 140 m², la surface enregistrée sur la fiche est de 1,4 m²",
       "surface de 1,4 m² pour un appartement de 4 pièces",
     ]);
@@ -169,7 +211,7 @@ describe("MarketReference", () => {
     expect(list.getAttribute("aria-labelledby")).toBe(list.previousElementSibling?.id);
     expect(screen.queryByText("À vérifier :")).toBeNull();
     const text = container.textContent ?? "";
-    expect(text).not.toMatch(/non significatif|\d+ %|€\/m²/);
+    expect(text).not.toMatch(/non significatif|\d+ %/);
   });
 
   it("cites the title surface as it is read, up to two decimals", () => {
@@ -223,6 +265,28 @@ describe("MarketReference", () => {
     );
     expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
     expect(screen.queryByText(/À vérifier/)).toBeNull();
+  });
+
+  it("keeps the notice and its price per m² away from a visitor and a free account", () => {
+    const implausible = preview({
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: 1_667,
+    });
+    const visitor = render(
+      <MarketReference
+        startingPrice={20_000}
+        preview={implausible}
+        signupHref="/login?reason=fiche"
+      />,
+    );
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
+    expect(visitor.container.textContent).not.toContain("€/m²");
+    cleanup();
+    // Compte gratuit, vente non débloquée : le serveur ne rend que le niveau d'écart.
+    const free = render(<MarketReference startingPrice={20_000} preview={null} band="under" />);
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
+    expect(free.container.textContent).not.toContain("€/m²");
   });
 
   it("invites a visitor to create an account instead of showing the range", () => {

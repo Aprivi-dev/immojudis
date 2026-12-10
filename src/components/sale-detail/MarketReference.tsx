@@ -141,7 +141,11 @@ export function MarketReference({
         )}
       </p>
       {preview.discountNotSignificant ? (
-        <MarketGapPlausibilityNotice sale={sale} startLabel={startLabel} />
+        <MarketGapPlausibilityNotice
+          sale={sale}
+          startLabel={startLabel}
+          startingPricePerM2={preview.startingPricePerM2}
+        />
       ) : (
         <p className={styles.muted}>
           {showScale

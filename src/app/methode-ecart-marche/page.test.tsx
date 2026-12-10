@@ -144,6 +144,9 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
       "La fiche signale un écart inhabituel et, quand elle en relève, liste des incohérences à vérifier dans les pièces de la vente",
     );
     expect(flat).toContain("cette liste n’est pas exhaustive");
+    expect(flat).toContain(
+      "La fiche donne aussi le prix au m² de la mise à prix quand la surface de référence de l’estimation est connue.",
+    );
     expect(flat).not.toMatch(/affaire exceptionnelle|plus souvent/);
     expect(within(guard).getAllByRole("listitem")).toHaveLength(2);
     expect(text).toContain(`de plus de ${MARKET_GAP_MAX_DISCOUNT_PCT} %`);
