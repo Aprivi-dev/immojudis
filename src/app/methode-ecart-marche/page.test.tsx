@@ -137,6 +137,8 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     const guard = section("Quand l’écart n’est pas affiché");
     const text = guard.textContent ?? "";
     expect(text).toContain(MARKET_GAP_NOT_SIGNIFICANT_LABEL);
+    // N25 : la fiche dit l'écart inhabituel et ce qui est à vérifier ; le rapport PDF garde la mention.
+    expect(text.replace(/\s+/g, " ")).toContain("La fiche signale un écart inhabituel");
     expect(within(guard).getAllByRole("listitem")).toHaveLength(2);
     expect(text).toContain(`de plus de ${MARKET_GAP_MAX_DISCOUNT_PCT} %`);
     expect(text).toContain(`de plus de ${-MARKET_GAP_MIN_DISCOUNT_PCT} %`);

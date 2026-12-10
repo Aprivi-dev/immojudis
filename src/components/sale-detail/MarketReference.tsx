@@ -11,7 +11,9 @@ import {
   type MarketGapBand,
   type PublicMarketGapBand,
 } from "@/lib/market-gap-band";
+import type { SalePlausibilityInput } from "@/lib/sale-plausibility";
 import type { ValuePreview } from "@/lib/value-preview";
+import { MarketGapPlausibilityNotice } from "./MarketGapPlausibilityNotice";
 import styles from "./SaleOverview.module.css";
 import { VisitorSignupInvite } from "./VisitorSignupInvite";
 
@@ -35,7 +37,8 @@ export function isMarketGapPosition(band: PublicMarketGapBand): band is MarketGa
  * comparables DVF), lue sur le même aperçu de valeur que le panneau de prix (`/api/value-preview`). La barre qui place la
  * mise à prix n'apparaît que quand l'écart est montrable : jamais pour un bien occupé ou
  * d'occupation inconnue (la valeur s'appuie sur des ventes de biens libres), ni pour un écart
- * aberrant. Ces cas gardent la phrase de `describeMarketGap`. Un compte gratuit, sur une vente qu'il
+ * aberrant. Ces cas gardent la phrase de `describeMarketGap`, sauf l'écart aberrant : il dit ce qui
+ * est à vérifier dans l'annonce (`MarketGapPlausibilityNotice`). Un compte gratuit, sur une vente qu'il
  * n'a pas débloquée, ne lit que le niveau d'écart (`band`), sans montant. Un visiteur voit
  * l'invitation à créer un compte, comme dans le panneau de prix.
  */
@@ -46,8 +49,11 @@ export function MarketReference({
   loading = false,
   signupHref = null,
   startLabel = "La mise à prix",
+  sale = null,
 }: {
   startingPrice: number | null;
+  /** Champs de la vente affichés sur la fiche, lus pour un écart aberrant seulement. */
+  sale?: SalePlausibilityInput | null;
   /** Le nom du prix de départ en début de phrase (« La première offre possible »…). */
   startLabel?: string;
   preview: ValuePreview | null;
@@ -128,11 +134,15 @@ export function MarketReference({
       <p className={styles.marketRange}>
         Fourchette indicative de la valeur du bien : <strong>{range}</strong>
       </p>
-      <p className={styles.muted}>
-        {showScale
-          ? `${startLabel} n’est pas le prix d’achat probable : c’est un point de départ.`
-          : gapSentence}
-      </p>
+      {preview.discountNotSignificant ? (
+        <MarketGapPlausibilityNotice sale={sale} startLabel={startLabel} />
+      ) : (
+        <p className={styles.muted}>
+          {showScale
+            ? `${startLabel} n’est pas le prix d’achat probable : c’est un point de départ.`
+            : gapSentence}
+        </p>
+      )}
     </div>
   );
 }

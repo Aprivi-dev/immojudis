@@ -832,6 +832,7 @@ function SaleDetailWorkspace({
                         band={marketGapBand}
                         loading={Boolean(user) && !publicDemo && valuePreviewLoading}
                         signupHref={signupHref}
+                        sale={displaySale}
                         startLabel={
                           ceilingWording?.byOffers ? "La première offre possible" : "La mise à prix"
                         }

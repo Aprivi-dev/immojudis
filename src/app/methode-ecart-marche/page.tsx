@@ -194,9 +194,11 @@ function PageContent() {
             Un écart très éloigné de zéro vient plus souvent d’une estimation fausse (surface
             erronée, vente d’une part seulement, type de bien mal qualifié) que d’une affaire
             exceptionnelle. Par prudence, Immojudis n’affiche alors{" "}
-            <strong>aucun pourcentage</strong> : seulement le prix au m² de la mise à prix, avec la
-            mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les suivants, par
-            rapport à la valeur estimée :
+            <strong>aucun pourcentage</strong>. La fiche signale un écart inhabituel et liste les
+            points de l’annonce à vérifier qu’elle relève (surface du titre, surface par pièce,
+            surface impossible pour un logement). Le rapport PDF donne seulement le prix au m² de la
+            mise à prix, avec la mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les
+            suivants, par rapport à la valeur estimée :
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>

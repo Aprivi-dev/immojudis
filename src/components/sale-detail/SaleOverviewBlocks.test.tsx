@@ -80,7 +80,71 @@ describe("MarketReference", () => {
       />,
     );
     expect(screen.queryByRole("img")).toBeNull();
-    expect(screen.getByText(/Écart non significatif/)).toBeTruthy();
+    // N25 : l'ancienne mention « Écart non significatif » cède la place au contrôle de vraisemblance.
+    const block = screen.getByTestId("market-gap-plausibility");
+    expect(block.textContent).toBe(
+      "Écart inhabituel entre la mise à prix et la valeur estimée. Cause la plus fréquente : surface, lot ou type de bien mal lus dans l’annonce.",
+    );
+    expect(screen.queryByText(/non significatif/)).toBeNull();
+    expect(screen.queryByText("À vérifier :")).toBeNull();
+  });
+
+  it("lists what to check in this sale for an implausible gap, without any percentage", () => {
+    const { container } = render(
+      <MarketReference
+        startingPrice={20_000}
+        preview={preview({
+          discountPct: null,
+          discountNotSignificant: true,
+          startingPricePerM2: 14_286,
+        })}
+        startLabel="La première offre possible"
+        sale={{
+          title: "Duplex 1,4E+2 m²",
+          property_type: "apartment",
+          rooms_count: 4,
+          app_surface_m2: 1.4,
+          habitable_surface_m2: null,
+          carrez_surface_m2: null,
+        }}
+      />,
+    );
+    const block = screen.getByTestId("market-gap-plausibility");
+    expect(block.textContent).toContain(
+      "Écart inhabituel entre la première offre possible et la valeur estimée.",
+    );
+    expect(screen.getByText("À vérifier :")).toBeTruthy();
+    expect(
+      screen.getAllByRole("listitem").map((item) => item.textContent?.replace(/\s/g, " ")),
+    ).toEqual([
+      "le titre de l’annonce indique 140 m², la surface retenue est de 1,4 m²",
+      "surface de 1,4 m² pour un appartement de 4 pièces",
+    ]);
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/non significatif|\d+ %|€\/m²/);
+  });
+
+  it("keeps the plausibility notice away from a meaningful or withheld gap", () => {
+    const duplex = {
+      title: null,
+      property_type: "apartment",
+      rooms_count: 4,
+      app_surface_m2: 1.4,
+      habitable_surface_m2: null,
+      carrez_surface_m2: null,
+    };
+    render(<MarketReference startingPrice={95_000} preview={preview()} sale={duplex} />);
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
+    cleanup();
+    render(
+      <MarketReference
+        startingPrice={95_000}
+        preview={preview({ discountPct: null, gapWithheld: "occupied" })}
+        sale={duplex}
+      />,
+    );
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
+    expect(screen.queryByText(/À vérifier/)).toBeNull();
   });
 
   it("invites a visitor to create an account instead of showing the range", () => {

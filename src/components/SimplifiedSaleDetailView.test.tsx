@@ -1415,6 +1415,46 @@ describe("integrated listing", () => {
     expect(reference.textContent).toContain("Occupation du bien non précisée");
   });
 
+  it("lists what to check in the listing for an implausible gap (N25)", async () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "full",
+      available: true,
+      lowEur: 215_000,
+      highEur: 247_000,
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: 67_857,
+      reliability: "forte",
+      gapWithheld: null,
+    });
+    renderDetail(
+      "analysis",
+      {
+        ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+        occupancy_status: "vacant",
+        property_type: "apartment",
+        rooms_count: 4,
+        app_surface_m2: 1.4,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      },
+      false,
+    );
+
+    const notice = await screen.findByTestId("market-gap-plausibility");
+    expect(notice.textContent).toContain(
+      "Écart inhabituel entre la mise à prix et la valeur estimée. Cause la plus fréquente : surface, lot ou type de bien mal lus dans l’annonce.",
+    );
+    expect(notice.textContent).toContain("À vérifier :");
+    expect(notice.textContent?.replace(/\s/g, " ")).toContain(
+      "surface de 1,4 m² pour un appartement de 4 pièces",
+    );
+    expect(screen.getByTestId("market-reference").textContent).not.toMatch(
+      /non significatif|€\/m²/,
+    );
+  });
+
   it.each([
     ["occupied", "Bien occupé"],
     [null, "Occupation non précisée"],
@@ -1513,7 +1553,7 @@ describe("integrated listing", () => {
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
     // (The percentages of the deposit and of the overbid are rules of the sale, not a gap.)
     expect(text).not.toMatch(
-      /\d+ % (sous|au-dessus)|sous la valeur estimée|Écart non significatif/,
+      /\d+ % (sous|au-dessus)|sous la valeur estimée|Écart non significatif|Écart inhabituel/,
     );
     expect(text).not.toMatch(/€ – \d/);
     expect(text).not.toContain("Fourchette indicative");
