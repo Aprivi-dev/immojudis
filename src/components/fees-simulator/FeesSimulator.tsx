@@ -166,7 +166,7 @@ function CostMode({
       <div
         data-testid="simulateur-total-collant"
         aria-hidden="true"
-        className="sticky bottom-[var(--cookie-banner-height,0px)] z-20 -mx-4 border-t border-line bg-white/95 px-4 py-3 text-sm shadow-[0_-10px_28px_rgba(19,34,56,0.1)] backdrop-blur sm:mx-0 sm:rounded-lg sm:border md:col-span-2 lg:hidden"
+        className="sticky bottom-[calc(var(--cookie-banner-height,0px)+var(--site-tab-bar-height,0px))] z-20 -mx-4 border-t border-line bg-white/95 px-4 py-3 text-sm shadow-[0_-10px_28px_rgba(19,34,56,0.1)] backdrop-blur sm:mx-0 sm:rounded-lg sm:border md:col-span-2 lg:hidden"
       >
         <span className="font-semibold">Coût total</span>{" "}
         <span className="font-semibold tabular-nums">{formatPrice(costs.totalCost)}</span>

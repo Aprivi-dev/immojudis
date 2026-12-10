@@ -1,36 +1,176 @@
+import type { AccountType } from "@/lib/account";
+import { OBSERVATORY_PATH } from "@/lib/observatory";
+
 export const RESOURCES_PATH = "/ressources";
 export const OFFERS_PATH = "/offres";
+
+/**
+ * Adresse de « Préparer une enchère », écrite en clair : importer `PREPARATION_PATH`
+ * (`auction-preparation.ts`) chargerait les articles dans le JavaScript de chaque page.
+ * `navigation.test.ts` vérifie que les deux sont égales.
+ */
+export const PREPARATION_HREF = "/preparer-une-enchere";
 
 export type SiteLink = { readonly href: string; readonly label: string };
 
 /**
- * Pages rendues à la demande (elles lisent les paramètres de la requête ou la date du jour) :
- * les liens globaux (en-tête, menu, pied de page, accueil) qui y mènent ne les préchargent pas,
- * sinon chaque page vue déclenche autant d'appels serveur que de liens à l'écran. La page se
- * charge au clic, comme avant.
+ * Pages que les liens globaux (en-tête, onglets, menu, pied de page, accueil) ne préchargent pas.
+ * `/sales` et `/annonce-exemple` sont rendues à la demande (elles lisent les paramètres de la
+ * requête ou la date du jour) : sinon chaque page vue déclenche autant d'appels serveur que de
+ * liens à l'écran. `/login` chargerait le client Supabase (environ 65 Ko compressés) pour chaque
+ * visiteur. La page se charge au clic.
  */
-const DYNAMIC_PAGE_PATHS: ReadonlySet<string> = new Set(["/sales", "/annonce-exemple"]);
+const DYNAMIC_PAGE_PATHS: ReadonlySet<string> = new Set(["/sales", "/annonce-exemple", "/login"]);
 
 /**
- * Valeur de la propriété `prefetch` de `<Link>` : `false` pour une page dynamique (l'ancre `#…`
- * d'un lien n'entre pas en compte), sinon le défaut.
+ * Valeur de la propriété `prefetch` de `<Link>` : `false` pour une page de la liste ci-dessus
+ * (l'ancre `#…` d'un lien n'entre pas en compte), sinon le défaut.
  */
 export function linkPrefetch(href: string): false | undefined {
   return DYNAMIC_PAGE_PATHS.has(href.split("#")[0]) ? false : undefined;
 }
 
-/** Les cinq entrées de l'en-tête, identiques sur toutes les pages. */
-export const SITE_NAV_LINKS: readonly SiteLink[] = [
-  { href: "/sales", label: "Ventes" },
-  { href: "/tribunaux", label: "Tribunaux" },
-  { href: "/avocats", label: "Avocats" },
-  { href: RESOURCES_PATH, label: "Ressources" },
-  { href: OFFERS_PATH, label: "Offres" },
+export type SiteSectionId = "chercher" | "preparer" | "marche" | "offres";
+
+/**
+ * Rubrique du site : `label` dans l'en-tête et le pied de page, `tabLabel` dans la barre d'onglets
+ * mobile. `links` : ses pages, la première étant celle où mène la rubrique.
+ */
+export interface SiteSection {
+  readonly id: SiteSectionId;
+  readonly label: string;
+  readonly tabLabel: string;
+  readonly links: readonly [SiteLink, ...SiteLink[]];
+}
+
+export const SEARCH_SECTION: SiteSection = {
+  id: "chercher",
+  label: "Chercher",
+  tabLabel: "Chercher",
+  links: [
+    { href: "/sales", label: "Toutes les ventes" },
+    { href: "/ventes-encheres-immobilieres", label: "Par département" },
+    { href: "/audiences-a-venir", label: "Audiences à venir" },
+    { href: "/tribunaux", label: "Tribunaux" },
+  ],
+};
+
+export const PREPARATION_SECTION: SiteSection = {
+  id: "preparer",
+  label: "Préparer une enchère",
+  tabLabel: "Préparer",
+  links: [
+    { href: PREPARATION_HREF, label: "Les étapes d’une enchère" },
+    { href: RESOURCES_PATH, label: "Ressources" },
+    { href: "/ventes-immobilieres-judiciaires", label: "Guide des ventes judiciaires" },
+    { href: "/simulateur-frais-encheres", label: "Simulateur de frais" },
+    { href: "/avocats", label: "Annuaire des avocats" },
+    { href: "/comment-ca-marche", label: "Comment ça marche" },
+  ],
+};
+
+const MARKET_SECTION: SiteSection = {
+  id: "marche",
+  label: "Marché",
+  tabLabel: "Marché",
+  links: [
+    { href: OBSERVATORY_PATH, label: "Observatoire des enchères" },
+    { href: "/methode-ecart-marche", label: "Méthode de l’écart avec le marché" },
+    { href: "/methode-pepites", label: "Méthode Pépite" },
+  ],
+};
+
+export const OFFERS_SECTION: SiteSection = {
+  id: "offres",
+  label: "Offres",
+  tabLabel: "Offres",
+  links: [{ href: OFFERS_PATH, label: "Offres" }],
+};
+
+/**
+ * Les quatre rubriques du site, seule liste de leurs pages : l'en-tête (et ses sous-menus), le
+ * menu mobile, la barre d'onglets et le pied de page la reprennent.
+ */
+export const SITE_SECTIONS: readonly SiteSection[] = [
+  SEARCH_SECTION,
+  PREPARATION_SECTION,
+  MARKET_SECTION,
+  OFFERS_SECTION,
 ];
 
-/** Pages d'information, reprises dans le menu mobile. */
+export function sectionPaths(section: SiteSection): string[] {
+  return section.links.map((link) => link.href);
+}
+
+/** Vrai quand `pathname` est la page `href` ou une page en dessous. */
+export function isCurrentPath(pathname: string | null, href: string): boolean {
+  return pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
+}
+
+/**
+ * L'entrée de `items` qui couvre `pathname` au plus près (chemin couvrant le plus long) : une
+ * seule rubrique ou un seul onglet est marqué courant, même quand deux chemins se recouvrent
+ * (`/compte` et `/compte/ventes-debloquees`).
+ */
+export function currentItem<T>(
+  pathname: string | null,
+  items: readonly T[],
+  pathsOf: (item: T) => readonly string[],
+): T | undefined {
+  let best: T | undefined;
+  let bestLength = 0;
+  for (const item of items) {
+    for (const path of pathsOf(item)) {
+      if (path.length > bestLength && isCurrentPath(pathname, path)) {
+        best = item;
+        bestLength = path.length;
+      }
+    }
+  }
+  return best;
+}
+
+/** Qui navigue : les onglets mobiles et le raccourci personnel de l'en-tête en dépendent. */
+export type NavigationAudience = "visitor" | "investor" | "professional";
+
+export function navigationAudience(
+  signedIn: boolean,
+  accountType: AccountType,
+): NavigationAudience {
+  if (!signedIn) return "visitor";
+  return accountType === "b2b" ? "professional" : "investor";
+}
+
+/**
+ * Onglet de la barre mobile (la liste par compte est dans `site-tabs.ts`, chargée avec la barre
+ * seulement) : `paths`, les pages où il est marqué courant.
+ */
+export interface SiteTab {
+  readonly id: SiteSectionId | "mes-ventes" | "publications" | "annuaire" | "compte" | "connexion";
+  readonly href: string;
+  readonly label: string;
+  readonly paths: readonly string[];
+}
+
+export const UNLOCKED_SALES_PATH = "/compte/ventes-debloquees";
+
+/**
+ * Raccourci personnel d'une personne connectée (onglet mobile et lien de l'en-tête). « Mes ventes »
+ * mène aux favoris, la page qui réunit aujourd'hui les ventes suivies ; aucun compteur.
+ */
+export function personalTab(audience: Exclude<NavigationAudience, "visitor">): SiteTab {
+  return audience === "professional"
+    ? { id: "publications", href: "/espace-pro", label: "Mes publications", paths: ["/espace-pro"] }
+    : {
+        id: "mes-ventes",
+        href: "/favoris",
+        label: "Mes ventes",
+        paths: ["/favoris", "/alertes", "/comparaisons", UNLOCKED_SALES_PATH],
+      };
+}
+
+/** Pages d'information, reprises dans le menu mobile et le pied de page. */
 export const SITE_INFO_LINKS: readonly SiteLink[] = [
-  { href: "/comment-ca-marche", label: "Comment ça marche" },
   { href: "/a-propos", label: "À propos" },
   { href: "/contact", label: "Contact" },
 ];
@@ -42,8 +182,6 @@ export const SITE_LEGAL_LINKS: readonly SiteLink[] = [
   { href: "/classement-des-annonces", label: "Classement des annonces" },
   { href: "/mes-droits", label: "Mes droits" },
 ];
-
-export const UNLOCKED_SALES_PATH = "/compte/ventes-debloquees";
 
 /** `hideForAnalysis` : l'entrée n'a de sens que pour un compte qui débloque ses ventes une à une. */
 export type AccountLink = SiteLink & { readonly hideForAnalysis?: boolean };

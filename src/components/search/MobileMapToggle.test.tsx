@@ -100,7 +100,10 @@ describe("MobileMapToggle : pas de décalage à l'arrivée du bandeau de cookies
     const bar = screen.getByRole("button", { name: "Voir sur la carte" }).parentElement!;
     expect(bar.className).toContain("bottom-0");
     expect(bar.className).not.toContain("cookie-banner-height");
-    expect(bar.style.transform).toBe("translateY(calc(var(--cookie-banner-height, 0px) * -1))");
+    // Au-dessus du bandeau des cookies et de la barre d'onglets du site.
+    expect(bar.style.transform).toBe(
+      "translateY(calc((var(--cookie-banner-height, 0px) + var(--site-tab-bar-height, 0px)) * -1))",
+    );
   });
 });
 

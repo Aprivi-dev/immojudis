@@ -11,8 +11,11 @@ import {
   salesReturnHref,
   salesReturnLabel,
   searchParamsToRecord,
-  SITE_NAV_LINKS,
+  PREPARATION_HREF,
+  SITE_SECTIONS,
 } from "./navigation";
+import { PREPARATION_PATH } from "./auction-preparation";
+import { OBSERVATORY_PATH } from "./observatory";
 import { HOSTILE_LOCAL_LOOKING_PATHS } from "@/test/open-redirect-cases";
 import { COMPARE_SALE_PARAM } from "./search/sale-comparison";
 import { validateSalesSearch } from "./search/search-url-state";
@@ -288,15 +291,34 @@ describe("accountLinksFor", () => {
   });
 });
 
-describe("SITE_NAV_LINKS", () => {
-  it("garde les cinq libellés uniques de l'en-tête", () => {
-    expect(SITE_NAV_LINKS.map((link) => link.label)).toEqual([
-      "Ventes",
-      "Tribunaux",
-      "Avocats",
-      "Ressources",
-      "Offres",
+describe("SITE_SECTIONS", () => {
+  it("garde les quatre rubriques de l'en-tête, dans l'ordre, chacune vers sa page", () => {
+    expect(SITE_SECTIONS.map((section) => [section.label, section.links[0].href])).toEqual([
+      ["Chercher", "/sales"],
+      ["Préparer une enchère", PREPARATION_PATH],
+      ["Marché", OBSERVATORY_PATH],
+      ["Offres", "/offres"],
     ]);
+  });
+
+  it("écrit en clair la même adresse que PREPARATION_PATH (sans charger les articles)", () => {
+    expect(PREPARATION_HREF).toBe(PREPARATION_PATH);
+  });
+
+  it("garde l'accès à chaque page de l'ancien en-tête et du menu « Aide »", () => {
+    const hrefs = SITE_SECTIONS.flatMap((section) => section.links.map((link) => link.href));
+    for (const href of [
+      "/sales",
+      "/tribunaux",
+      "/avocats",
+      "/ressources",
+      "/offres",
+      "/comment-ca-marche",
+    ]) {
+      expect(hrefs, href).toContain(href);
+    }
+    // Une page n'appartient qu'à une rubrique.
+    expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 });
 
@@ -340,6 +362,10 @@ describe("linkPrefetch", () => {
     expect(linkPrefetch("/sales")).toBe(false);
     expect(linkPrefetch("/annonce-exemple")).toBe(false);
     expect(linkPrefetch("/sales#carte")).toBe(false);
+  });
+
+  it("ne précharge pas /login, qui chargerait le client Supabase sur chaque page", () => {
+    expect(linkPrefetch("/login")).toBe(false);
   });
 
   it("laisse le comportement par défaut aux pages préfabriquées, juridiques comprises, et aux fiches", () => {

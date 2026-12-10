@@ -7,6 +7,7 @@ import { SiteFooterSaleTypes } from "./SiteFooterSaleTypes";
 import { SALE_LANDING_KEYS, SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
 import { CONTENT_PAGES } from "@/lib/page-content";
 import { PREPARATION_PATH } from "@/lib/auction-preparation";
+import { SITE_SECTIONS } from "@/lib/navigation";
 
 const pathname = vi.hoisted(() => ({ current: "/sales" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
@@ -118,9 +119,23 @@ it("renvoie vers l'index des ventes par département, et non vers chaque départ
 it("renvoie vers la page « Préparer une enchère », à son adresse", () => {
   renderFooter();
   const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
-  expect(main.getByRole("link", { name: "Préparer une enchère" }).getAttribute("href")).toBe(
+  expect(main.getByRole("link", { name: "Les étapes d’une enchère" }).getAttribute("href")).toBe(
     PREPARATION_PATH,
   );
+});
+
+it("reprend les quatre rubriques de l'en-tête, avec toutes leurs pages", () => {
+  renderFooter();
+  const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
+  for (const section of SITE_SECTIONS) {
+    expect(main.getByText(section.label, { selector: "p" })).toBeTruthy();
+    for (const link of section.links) {
+      expect(
+        main.getAllByRole("link", { name: link.label }).map((found) => found.getAttribute("href")),
+        link.label,
+      ).toContain(link.href);
+    }
+  }
 });
 
 it("renvoie vers les audiences à venir", () => {
@@ -131,21 +146,30 @@ it("renvoie vers les audiences à venir", () => {
   );
 });
 
-it("groupe les pages de transparence : à propos, guide, simulateur, méthodes, couverture et nouveautés", () => {
+it("groupe les pages de transparence : à propos, contact, couverture et nouveautés (le guide, le simulateur, l'observatoire et les méthodes sont dans leur rubrique)", () => {
   renderFooter();
   const transparency = within(screen.getByRole("navigation", { name: "Transparence" }));
   expect(
     transparency.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
   ).toEqual([
     ["À propos", "/a-propos"],
-    ["Guide des ventes judiciaires", "/ventes-immobilieres-judiciaires"],
-    ["Simulateur de frais", "/simulateur-frais-encheres"],
-    ["Observatoire des enchères", "/observatoire-encheres-immobilieres"],
-    ["Méthode de l’écart avec le marché", "/methode-ecart-marche"],
-    ["Méthode Pépite", "/methode-pepites"],
+    ["Contact", "/contact"],
     ["Couverture des données", "/couverture"],
     ["Nouveautés", "/nouveautes"],
   ]);
+  const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
+  for (const href of [
+    "/ventes-immobilieres-judiciaires",
+    "/simulateur-frais-encheres",
+    "/observatoire-encheres-immobilieres",
+    "/methode-ecart-marche",
+    "/methode-pepites",
+  ]) {
+    expect(
+      main.getAllByRole("link").map((link) => link.getAttribute("href")),
+      href,
+    ).toContain(href);
+  }
 });
 
 it("renvoie vers chaque page de src/content/pages/ (le pied de page, client, n'importe pas leur JSON)", () => {

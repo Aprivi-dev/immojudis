@@ -2,13 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Barre de navigation en pilule : bascule entre le menu (1023 px) et la navigation du bureau
- * (1024 px), page courante annoncée, et usage au clavier du menu (focus piégé, Échap).
+ * (1024 px), page courante annoncée, et usage au clavier du menu (focus piégé, Échap). Barre
+ * d'onglets mobile : présente sur les listes et les pages de rubrique, jamais sur une fiche.
  */
 
 const mainNavigation = (page: Page) =>
   page.getByRole("navigation", { name: "Navigation principale" });
 // Sélecteur direct : le dialogue ouvert rend le reste de la page inerte, donc absent de l'arbre d'accessibilité.
 const menuButton = (page: Page) => page.locator('button[aria-label="Ouvrir le menu"]');
+const tabBar = (page: Page) => page.getByRole("navigation", { name: "Onglets" });
 
 test.describe("à 1024 px : la navigation du bureau", () => {
   test.use({ viewport: { width: 1024, height: 720 } });
@@ -92,5 +94,75 @@ test.describe("à 1023 px : le menu", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/offres/);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test.describe("à 1024 px : les sous-pages d'une rubrique", () => {
+  test.use({ viewport: { width: 1024, height: 720 } });
+
+  test("s'ouvrent depuis le bouton de la rubrique et se ferment à Échap", async ({ page }) => {
+    await page.goto("/offres");
+    const toggle = mainNavigation(page).getByRole("button", {
+      name: "Pages de la rubrique Chercher",
+    });
+    // Relancé tant que la page n'est pas hydratée (le premier clic peut la précéder).
+    await expect(async () => {
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1500 });
+    }).toPass();
+    await expect(mainNavigation(page).getByRole("link", { name: "Tribunaux" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(mainNavigation(page).getByRole("link", { name: "Tribunaux" })).toHaveCount(0);
+  });
+
+  test("n'affiche pas la barre d'onglets", async ({ page }) => {
+    await page.goto("/offres");
+    await expect(mainNavigation(page)).toBeVisible();
+    await expect(tabBar(page)).toBeHidden();
+  });
+});
+
+test.describe("à 390 px : la barre d'onglets", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const path of ["/", "/sales", "/preparer-une-enchere"]) {
+    test(`reste en bas de l'écran sur ${path}, sans défilement horizontal`, async ({ page }) => {
+      await page.goto(path);
+      await expect(tabBar(page)).toBeVisible();
+      const box = await tabBar(page).boundingBox();
+      expect(box).not.toBeNull();
+      expect(Math.round(box!.y + box!.height)).toBe(844);
+      for (const link of await tabBar(page).getByRole("link").all()) {
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    });
+  }
+
+  test("marque l'onglet de la page courante", async ({ page }) => {
+    await page.goto("/preparer-une-enchere");
+    const current = tabBar(page).locator("a[aria-current=page]");
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveText("Préparer");
+  });
+
+  test("ne masque pas la fin de la page : le pied de page se lit au-dessus de la barre", async ({
+    page,
+  }) => {
+    await page.goto("/offres");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const legal = page.getByRole("navigation", { name: "Informations légales" });
+    const legalBox = await legal.boundingBox();
+    const barBox = await tabBar(page).boundingBox();
+    expect(legalBox!.y + legalBox!.height).toBeLessThanOrEqual(barBox!.y + 1);
+  });
+
+  test("n'apparaît pas sur l'annonce exemple, qui a sa propre barre", async ({ page }) => {
+    await page.goto("/annonce-exemple");
+    await expect(page.locator("h1").first()).toBeVisible();
+    await expect(page.locator("[data-site-tab-bar]")).toHaveCount(0);
   });
 });

@@ -50,9 +50,13 @@ export function MobileMapToggle({
   return (
     // Remontée par `transform`, non par `bottom` : la hauteur du bandeau de cookies est posée après
     // l'hydratation, et changer `bottom` d'une barre fixe décale la page (CLS 0,09 mesuré sur mobile) ;
-    // une transformation ne déclenche aucune mise en page.
+    // une transformation ne déclenche aucune mise en page. Elle passe aussi au-dessus de la barre
+    // d'onglets du site.
     <div
-      style={{ transform: "translateY(calc(var(--cookie-banner-height, 0px) * -1))" }}
+      style={{
+        transform:
+          "translateY(calc((var(--cookie-banner-height, 0px) + var(--site-tab-bar-height, 0px)) * -1))",
+      }}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center gap-2 px-4 pb-4 lg:hidden"
     >
       <button

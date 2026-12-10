@@ -26,8 +26,9 @@ const MOBILE_TEXT =
  * Tant qu'il est affiché en bas de l'écran, il ne doit pas masquer l'élément qui a le focus
  * (WCAG 2.4.11) ni les barres fixes du bas : sa hauteur est mesurée et publiée dans
  * `--cookie-banner-height` (les barres fixes s'élèvent d'autant), `scroll-padding-bottom` de `html`
- * et le `padding-bottom` de `body` la réservent. Sur un écran très peu haut (moins de 30 rem), il
- * reste dans le flux, en fin de page, au lieu de recouvrir le contenu. Après le choix, le focus
+ * (avec la barre d'onglets du site) et le `padding-bottom` de `body` la réservent. Sur un écran
+ * très peu haut (moins de 30 rem), il reste dans le flux, en fin de page, au lieu de recouvrir le
+ * contenu. Après le choix, le focus
  * qui était sur un bouton du bandeau passe au contenu principal au lieu de retomber sur `body`.
  */
 export function CookieConsentBanner() {
@@ -51,7 +52,11 @@ export function CookieConsentBanner() {
           ? Math.ceil(section.getBoundingClientRect().height)
           : 0;
       root.style.setProperty("--cookie-banner-height", `${height}px`);
-      root.style.scrollPaddingBottom = height ? `${height}px` : "";
+      // La barre d'onglets du site, s'il y en a une, s'élève au-dessus du bandeau : sa hauteur
+      // s'ajoute à la réserve (cette valeur remplace celle de `src/styles.css` tant qu'il est là).
+      root.style.scrollPaddingBottom = height
+        ? `calc(${height}px + var(--site-tab-bar-height, 0px))`
+        : "";
       document.body.style.paddingBottom = height ? `${height}px` : "";
     };
     reserve();

@@ -5,6 +5,13 @@ import { Toaster, toast } from "sonner";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { registerToaster } from "@/lib/toast";
 
+/** Au-dessus de la barre d'onglets du site, nulle sur les pages qui n'en ont pas. */
+const MOBILE_OFFSET = {
+  bottom: "calc(5rem + var(--site-tab-bar-height, 0px))",
+  left: "1rem",
+  right: "1rem",
+};
+
 /**
  * Sur téléphone, les notifications s'affichent en bas et au centre, au-dessus de
  * la barre « Filtres / Carte » du catalogue ; à partir de 640 px, en haut à droite.
@@ -27,8 +34,8 @@ export function AppToaster() {
     <Toaster
       richColors
       position={compact ? "bottom-center" : "top-right"}
-      offset={compact ? { bottom: "5rem", left: "1rem", right: "1rem" } : undefined}
-      mobileOffset={{ bottom: "5rem", left: "1rem", right: "1rem" }}
+      offset={compact ? MOBILE_OFFSET : undefined}
+      mobileOffset={MOBILE_OFFSET}
     />
   );
 }

@@ -201,6 +201,17 @@ test("écran ordinaire : le bandeau est fixé en bas et sa hauteur est réservé
     scrollPadding: document.documentElement.style.scrollPaddingBottom,
     height: document.documentElement.style.getPropertyValue("--cookie-banner-height"),
   }));
-  expect(reserved.scrollPadding).toMatch(/^\d+px$/);
-  expect(reserved.height).toBe(reserved.scrollPadding);
+  expect(reserved.height).toMatch(/^\d+px$/);
+  // La barre d'onglets du site s'élève au-dessus du bandeau : sa hauteur s'ajoute à la réserve.
+  expect(reserved.scrollPadding).toBe(`calc(${reserved.height} + var(--site-tab-bar-height, 0px))`);
+
+  // La barre d'onglets ne recouvre pas le bandeau : elle se pose juste au-dessus.
+  const tabBar = page.getByRole("navigation", { name: "Onglets" });
+  await expect(tabBar).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [bar, cookies] = await Promise.all([tabBar.boundingBox(), banner(page).boundingBox()]);
+      return Math.round(bar!.y + bar!.height) <= Math.round(cookies!.y);
+    })
+    .toBe(true);
 });

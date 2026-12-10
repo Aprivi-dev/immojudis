@@ -5,22 +5,6 @@ import { cn } from "@/lib/utils";
 /** Éléments communs à l'en-tête et aux menus qu'il charge à la demande. */
 
 /**
- * Rubriques de l'en-tête qui couvrent d'autres adresses que la leur : les pages par département
- * sont des pages de ventes, les audiences à venir une page des tribunaux.
- */
-const SECTION_PATHS: Readonly<Record<string, readonly string[]>> = {
-  "/sales": ["/ventes-encheres-immobilieres"],
-  "/tribunaux": ["/audiences-a-venir"],
-};
-
-export function isActive(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
-  return [href, ...(SECTION_PATHS[href] ?? [])].some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
-  );
-}
-
-/**
  * Barre flottante en pilule des autres pages (décision du 25/10/2026) : fixée à 24 px du haut,
  * centrée, à la largeur de son contenu, en verre dépoli. Partagée avec l'en-tête de secours
  * (`NavigationFallback` de `providers.tsx`) et le menu mobile, qui la reproduisent à la même place.

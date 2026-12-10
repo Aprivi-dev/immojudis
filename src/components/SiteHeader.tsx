@@ -8,7 +8,6 @@ import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import {
   buttonBase,
   HeaderLogo,
-  isActive,
   lightGhost,
   MenuBars,
   primaryButton,
@@ -19,15 +18,19 @@ import {
   SITE_HEADER_PILL_SPACER_CLASSES,
 } from "@/components/site-header-shared";
 import { MobileMenuDialog } from "@/components/SiteHeaderMobileMenu";
+import { SectionNav } from "@/components/SiteHeaderSectionNav";
 import { MOBILE_MENU_UNREAD_ID } from "@/components/mobile-menu-unread";
 import { useAuth } from "@/hooks/use-auth";
 import { getAccountType, isAdminAccount } from "@/lib/account";
 import {
   ACCOUNT_LINKS,
+  isCurrentPath,
   linkPrefetch,
-  SITE_NAV_LINKS,
+  navigationAudience,
+  personalTab,
   type AccountLink,
   type SiteLink,
+  type SiteTab,
 } from "@/lib/navigation";
 import { isDesktopHeader, onOpenNotificationsRequest } from "@/lib/notification-center-events";
 import { cn } from "@/lib/utils";
@@ -97,7 +100,9 @@ export function SiteHeader({
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const signedIn = !loading && Boolean(user);
   const admin = isAdminAccount(user, profile);
-  const professional = admin || getAccountType(user, profile) === "b2b";
+  const accountType = getAccountType(user, profile);
+  const professional = admin || accountType === "b2b";
+  const audience = navigationAudience(signedIn, accountType);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -126,19 +131,17 @@ export function SiteHeader({
     ...(admin ? [{ href: "/admin", label: "Administration" }] : []),
   ];
 
-  const navLinks = SITE_NAV_LINKS.map((link) => (
-    <HeaderNavLink key={link.href} link={link} active={isActive(pathname, link.href)} />
-  ));
-  const accountActions = signedIn ? (
-    <>
-      <AlertNotificationCenter />
-      <Suspense fallback={<AccountMenuPlaceholder />}>
-        <AccountMenu links={accountLinks} />
-      </Suspense>
-    </>
-  ) : (
-    <VisitorActions />
-  );
+  const sectionNav = <SectionNav pathname={pathname} />;
+  const accountActions =
+    audience === "visitor" ? (
+      <VisitorActions />
+    ) : (
+      <SignedInActions
+        personal={personalTab(audience)}
+        pathname={pathname}
+        accountLinks={accountLinks}
+      />
+    );
   const menuButton = (
     <>
       <MenuButton
@@ -171,9 +174,7 @@ export function SiteHeader({
           <div className={SITE_HEADER_BAR_CLASSES}>
             <HeaderLogo />
             {center ? <div className="hidden min-w-0 max-w-md flex-1 lg:flex">{center}</div> : null}
-            <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
-              {navLinks}
-            </nav>
+            {sectionNav}
             <div className="ml-auto hidden items-center gap-2 lg:flex">{accountActions}</div>
             <div className="ml-auto lg:hidden">{menuButton}</div>
           </div>
@@ -188,7 +189,7 @@ export function SiteHeader({
     <SitePill
       headerRef={headerRef}
       className={className}
-      pathname={pathname}
+      nav={sectionNav}
       actions={accountActions}
       signup={!signedIn}
       menu={menuButton}
@@ -203,14 +204,14 @@ export function SiteHeader({
 function SitePill({
   headerRef,
   className,
-  pathname,
+  nav,
   actions,
   signup,
   menu,
 }: {
   headerRef?: Ref<HTMLElement>;
   className?: string;
-  pathname: string | null;
+  nav: ReactNode;
   actions: ReactNode;
   signup: boolean;
   menu: ReactNode;
@@ -224,11 +225,7 @@ function SitePill({
       >
         <div className={SITE_HEADER_PILL_CLASSES}>
           <HeaderLogo />
-          <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
-            {SITE_NAV_LINKS.map((link) => (
-              <HeaderNavLink key={link.href} link={link} active={isActive(pathname, link.href)} />
-            ))}
-          </nav>
+          {nav}
           <div className="hidden items-center gap-2 lg:flex">{actions}</div>
           <div className="flex items-center gap-2 lg:hidden">
             {/* Sous 360 px (320 px : agrandissement de 400 %), « S’inscrire » ferait sortir le bouton du
@@ -259,6 +256,33 @@ function VisitorActions() {
       <Link href="/login?mode=investor" prefetch={false} className={cn(buttonBase, primaryButton)}>
         Créer un compte
       </Link>
+    </>
+  );
+}
+
+/**
+ * Actions d'une personne connectée, à partir de « lg » : son raccourci personnel (« Mes ventes »,
+ * ou « Mes publications » pour un compte professionnel), la cloche et le menu « Mon compte ».
+ */
+function SignedInActions({
+  personal,
+  pathname,
+  accountLinks,
+}: {
+  personal: SiteTab;
+  pathname: string | null;
+  accountLinks: AccountLink[];
+}) {
+  return (
+    <>
+      <HeaderNavLink
+        link={personal}
+        active={personal.paths.some((path) => isCurrentPath(pathname, path))}
+      />
+      <AlertNotificationCenter />
+      <Suspense fallback={<AccountMenuPlaceholder />}>
+        <AccountMenu links={accountLinks} />
+      </Suspense>
     </>
   );
 }
@@ -304,7 +328,7 @@ function MenuButton({
 export function SitePillFallback() {
   return (
     <SitePill
-      pathname={null}
+      nav={<SectionNav pathname={null} />}
       actions={<VisitorActions />}
       signup
       menu={
