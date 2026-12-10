@@ -1,7 +1,8 @@
 import { ceilingTermText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { launchOfferText } from "@/lib/launch-offer";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
+import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 
 /**
  * Le déblocage du compte gratuit (offre Découverte) : une vente en tout, sans remise à zéro. Types
@@ -15,17 +16,17 @@ import { PLAN_LIMITS } from "@/lib/plans";
 
 export const FREE_SALE_UNLOCKS = PLAN_LIMITS.decouverte.saleUnlocks;
 
-/** Ce que le compte gratuit permet de débloquer, en quelques mots. */
-export const FREE_UNLOCK_TEXT = "une vente à débloquer";
-
-/** La même chose en tête d'une liste (« Une vente à débloquer : … »). */
-export const FREE_UNLOCK_LABEL = `${FREE_UNLOCK_TEXT.charAt(0).toUpperCase()}${FREE_UNLOCK_TEXT.slice(1)}`;
-
 /**
- * Ce que le compte gratuit coûte et donne, en une ligne (accueil, cartes de résultats). Les offres
- * expliquent ce que le déblocage ouvre.
+ * La formule du compte gratuit adressée à qui n'a pas encore de compte (« la première fiche que vous
+ * ouvrez ») : écrite dans `sale-unlock-visitor-texts.ts`, que la fiche d'une vente lit seul. À un
+ * compte déjà créé : `sale-unlock-account-texts.ts`.
  */
-export const FREE_ACCESS_LINE = `Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`;
+export {
+  FIRST_OPENED_SALE_TEXT,
+  FREE_ACCESS_LINE,
+  FREE_UNLOCK_LABEL,
+  FREE_UNLOCK_TEXT,
+} from "@/lib/sale-unlock-visitor-texts";
 
 /**
  * `FREE_ACCESS_LINE`, ou la mention de l'offre de lancement quand elle est active : un compte

@@ -26,7 +26,6 @@ import {
   autopilotQuery,
 } from "@/components/admin/information-agent-queries";
 import { useInformationAgentReplies } from "@/components/admin/use-information-agent-summary";
-import { useAuth } from "@/hooks/use-auth";
 import {
   DASHBOARD_QUERY_KEY,
   DASHBOARD_RUNS_QUERY_KEY,
@@ -60,7 +59,6 @@ const SHOWN_PRIVACY_REQUESTS = 3;
  * n'est ouverte ET que la surveillance tourne (tâche planifiée active, dernière mesure récente).
  */
 export function AdminHomePage() {
-  const { user } = useAuth();
   const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: DASHBOARD_RUNS_QUERY_KEY,
     queryFn: fetchAdminDashboardRuns,
@@ -105,10 +103,8 @@ export function AdminHomePage() {
 
   return (
     <AdminShell
-      activeSection="overview"
       title="Vue d’ensemble"
       description="À traiter : alertes, Agent IA, demandes RGPD et collectes."
-      adminEmail={data?.adminEmail ?? user?.email}
       onRefresh={() => void refresh()}
       isRefreshing={isRefreshing}
       primaryAction={

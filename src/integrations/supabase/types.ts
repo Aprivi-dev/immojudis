@@ -6458,6 +6458,35 @@ export type Database = {
         };
         Relationships: [];
       };
+      document_reading_exclusions: {
+        Row: {
+          created_at: string;
+          data_subject_request_id: string | null;
+          reason: string;
+          source_url: string;
+        };
+        Insert: {
+          created_at?: string;
+          data_subject_request_id?: string | null;
+          reason: string;
+          source_url: string;
+        };
+        Update: {
+          created_at?: string;
+          data_subject_request_id?: string | null;
+          reason?: string;
+          source_url?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "document_reading_exclusions_data_subject_request_id_fkey";
+            columns: ["data_subject_request_id"];
+            isOneToOne: false;
+            referencedRelation: "data_subject_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       dvf_court_adjudications: {
         Row: {
           built_surface_m2: number | null;
@@ -16680,10 +16709,6 @@ export type Database = {
           photo_count: number;
         }[];
       };
-      get_public_sale_indexability: {
-        Args: { p_sale_id: string };
-        Returns: boolean;
-      };
       get_public_sale_document_fact_sources: {
         Args: { p_sale_id: string };
         Returns: {
@@ -16692,6 +16717,10 @@ export type Database = {
           fact_key: string;
           page_number: number;
         }[];
+      };
+      get_public_sale_indexability: {
+        Args: { p_sale_id: string };
+        Returns: boolean;
       };
       get_public_sale_lawyer_fact_sources: {
         Args: { p_sale_id: string };
@@ -17009,15 +17038,6 @@ export type Database = {
       };
       postgis_version: { Args: never; Returns: string };
       postgis_wagyu_version: { Args: never; Returns: string };
-      publish_information_agent_fact_auto: {
-        Args: {
-          p_arbiter_version: string;
-          p_fact_id: string;
-          p_fact_key: string;
-          p_policy_version: string;
-        };
-        Returns: Json;
-      };
       publish_information_agent_email_template: {
         Args: { p_admin_id: string; p_template_id: string };
         Returns: {
@@ -17040,6 +17060,15 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      publish_information_agent_fact_auto: {
+        Args: {
+          p_arbiter_version: string;
+          p_fact_id: string;
+          p_fact_key: string;
+          p_policy_version: string;
+        };
+        Returns: Json;
       };
       purge_expired_auction_sales: {
         Args: { p_limit?: number; p_now?: string };
@@ -17237,6 +17266,16 @@ export type Database = {
         Returns: string;
       };
       redeem_sale_unlock_credit: { Args: { p_sale_id: string }; Returns: Json };
+      refund_rate_limit_unit: {
+        Args: {
+          p_bucket_key: string;
+          p_ip_hash?: string;
+          p_user_id?: string;
+          p_window_seconds: number;
+          p_window_started_at: string;
+        };
+        Returns: boolean;
+      };
       reject_auction_fact_claim: {
         Args: { p_claim_id: string; p_reason_code: string };
         Returns: Json;

@@ -52,6 +52,7 @@ describe("/llms.txt (site ouvert)", () => {
       "https://immojudis.com/ventes-immobilieres-judiciaires",
       "https://immojudis.com/ressources",
       "https://immojudis.com/comment-ca-marche",
+      "https://immojudis.com/preparer-une-enchere",
       "https://immojudis.com/a-propos",
       "https://immojudis.com/offres",
       "https://immojudis.com/observatoire-encheres-immobilieres",

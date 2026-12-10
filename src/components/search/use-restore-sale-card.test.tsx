@@ -44,6 +44,27 @@ describe("useRestoreSaleCard", () => {
     expect(mocks.scroll).toHaveBeenCalledTimes(1);
   });
 
+  it("arrivée sur la fin de la liste (#sales-pagination) : défile jusqu'à sa dernière vente, une fois", () => {
+    window.history.replaceState(null, "", "/sales?page=2#sales-pagination");
+    const results = document.createElement("section");
+    results.id = "sales-results";
+    results.innerHTML = '<a id="sale-card-first"></a><a id="sale-card-last"></a>';
+    document.body.appendChild(results);
+    try {
+      const { rerender } = renderHook(({ ready }) => useRestoreSaleCard(ready), {
+        initialProps: { ready: false },
+      });
+      expect(mocks.scroll).not.toHaveBeenCalled();
+      rerender({ ready: true });
+      expect(mocks.scroll).toHaveBeenCalledWith("last", { behavior: "instant" });
+      rerender({ ready: false });
+      rerender({ ready: true });
+      expect(mocks.scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      results.remove();
+    }
+  });
+
   it("ne fait rien sans ancre de carte dans l'adresse", () => {
     window.history.replaceState(null, "", "/sales?city=Lyon");
     renderHook(() => useRestoreSaleCard(true));

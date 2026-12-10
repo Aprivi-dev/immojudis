@@ -1,0 +1,163 @@
+{
+  "slug": "ou-trouver-cahier-des-conditions-de-vente",
+  "publishedAt": "2026-12-09",
+  "title": "Où trouver le cahier des conditions de vente",
+  "category": "Méthode",
+  "description": "Greffe du juge de l’exécution, cabinet de l’avocat poursuivant, copies en ligne : où consulter le cahier des conditions de vente d’une vente aux enchères, quand le demander et quoi vérifier sur la copie reçue.",
+  "seoDescription": "Greffe, avocat poursuivant, copies en ligne : où consulter le cahier des conditions de vente d’une vente aux enchères, quand le demander, quoi vérifier.",
+  "directAnswer": "En saisie immobilière, le cahier des conditions de vente se consulte au greffe du juge de l’exécution du tribunal où a lieu la vente, ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11 du Code des procédures civiles d’exécution). L’avis de vente, publié entre un et deux mois avant l’audience, rappelle où le consulter (art. R. 322-31). Les copies publiées sur des sites d’annonces sont pratiques, mais la version du greffe ou de l’avocat reste la référence.",
+  "intro": [
+    "Le cahier des conditions de vente est le document qui décrit le bien et fixe les règles d’une vente aux enchères au tribunal. Il n’est pas affiché avec l’annonce : il faut aller le chercher, ou le demander.",
+    "Cet article dit où il se trouve, comment le repérer dans l’avis de vente, ce qu’il est utile de demander et ce qu’il faut vérifier sur la copie reçue. Pour la lecture elle-même, voir « Lire un cahier des conditions de vente »."
+  ],
+  "takeaways": [
+    "Deux lieux officiels de consultation en saisie immobilière : le greffe du juge de l’exécution et le cabinet de l’avocat du créancier poursuivant (art. R. 322-11).",
+    "Le cahier est déposé au greffe au plus tard le cinquième jour ouvrable suivant l’assignation du débiteur (art. R. 322-10) : il existe avant la publicité de la vente.",
+    "L’avis de vente indique où consulter le cahier et, le cas échéant, les dates de visite (art. R. 322-31).",
+    "Une copie trouvée en ligne est une aide : sa date et sa complétude sont à vérifier.",
+    "Chez le notaire, pour un bien de l’État ou en licitation, le document se demande à l’organisateur de la vente ou à l’avocat qui la poursuit."
+  ],
+  "sections": [
+    {
+      "id": "greffe-avocat",
+      "title": "Au greffe ou chez l’avocat poursuivant",
+      "paragraphs": [
+        "En saisie immobilière, le Code prévoit deux lieux de consultation : le greffe du juge de l’exécution et le cabinet de l’avocat du créancier poursuivant (art. R. 322-11 du Code des procédures civiles d’exécution). Le greffe est le service du tribunal qui tient les dossiers ; le juge de l’exécution est le juge du tribunal judiciaire chargé de la saisie. Le créancier poursuivant est la personne qui fait vendre le bien pour être payée, représentée par son avocat.",
+        "Le cahier est déposé au greffe au plus tard le cinquième jour ouvrable qui suit l’assignation du débiteur (art. R. 322-10). Il est donc disponible bien avant l’audience de vente.",
+        "Les modalités pratiques, comme l’envoi d’une copie ou une consultation sur place, varient selon le greffe et le cabinet. L’un et l’autre peuvent aussi renseigner sur les dates de visite."
+      ]
+    },
+    {
+      "id": "avis-de-vente",
+      "title": "Lire l’avis de vente pour savoir où le demander",
+      "paragraphs": [
+        "L’avis de vente est l’annonce que le Code impose avant chaque vente forcée. Il est publié entre un et deux mois avant l’audience et ses mentions sont fixées par le Code (art. R. 322-31). Parmi elles : le nom de l’avocat du créancier poursuivant, les dates et heures de visite quand une visite est prévue, et l’indication que le cahier peut être consulté au greffe ou au cabinet de cet avocat."
+      ],
+      "callout": {
+        "title": "Exemple fictif de mention",
+        "text": "« Le cahier des conditions de vente peut être consulté au greffe du juge de l’exécution du tribunal judiciaire de [ville] ou au cabinet de Maître [nom], avocat poursuivant. » Cette formulation est inventée pour l’exemple ; elle ne reprend aucune vente réelle."
+      },
+      "links": [
+        {
+          "label": "Où trouver les annonces de ventes judiciaires",
+          "href": "/ressources/ou-trouver-ventes-encheres-judiciaires-immobilieres"
+        }
+      ]
+    },
+    {
+      "id": "demander-copie",
+      "title": "Ce qu’il est utile de demander",
+      "paragraphs": [
+        "Une demande précise évite les allers-retours. Elle part des références de la vente telles qu’elles figurent sur l’avis : tribunal, date de l’audience, adresse du bien."
+      ],
+      "bullets": [
+        "Le cahier complet, avec ses annexes : procès-verbal de description, diagnostics, documents de copropriété le cas échéant.",
+        "La date de la version transmise, et l’existence éventuelle de pièces ajoutées depuis.",
+        "Les dates et les modalités de visite.",
+        "Le montant des frais de poursuite connu à ce stade, sachant que les frais taxés sont annoncés publiquement avant l’ouverture des enchères (art. R. 322-42)."
+      ]
+    },
+    {
+      "id": "en-ligne",
+      "title": "Les copies publiées en ligne",
+      "paragraphs": [
+        "Des avocats et des sites d’annonces publient parfois le cahier ou certaines de ses pièces avec l’annonce. Ces copies sont utiles pour une première lecture. Elles peuvent être partielles, anciennes ou sans annexes : leur date et leur complétude sont à vérifier.",
+        "Sur une fiche Immojudis, la rubrique « Pièces du dossier » indique où consulter le cahier et rassemble les pièces publiées par la source, quand il y en a. Un lien mène aussi à l’annonce d’origine. La version du greffe ou de l’avocat poursuivant reste la référence."
+      ],
+      "links": [
+        {
+          "label": "Voir une fiche de vente exemple",
+          "href": "/annonce-exemple"
+        },
+        {
+          "label": "Voir les ventes à venir",
+          "href": "/sales"
+        }
+      ]
+    },
+    {
+      "id": "autres-ventes",
+      "title": "Chez le notaire, pour un bien de l’État, en licitation",
+      "paragraphs": [
+        "Une vente aux enchères chez un notaire ou une vente domaniale a son propre document, souvent appelé « cahier des charges ». Il se demande au notaire ou au service qui organise la vente, et ses règles ne sont pas celles de la saisie immobilière.",
+        "En licitation, la vente aux enchères d’un bien en indivision, le document se demande à l’avocat qui poursuit la vente, ou au notaire si la vente a lieu devant lui. Les articles consacrés à ces ventes détaillent ce qui change."
+      ],
+      "links": [
+        {
+          "label": "Ventes notariales et ventes domaniales",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        },
+        {
+          "label": "La licitation",
+          "href": "/ressources/licitation-vente-bien-indivis-encheres-acheteur"
+        }
+      ]
+    },
+    {
+      "id": "quand",
+      "title": "Quand le demander",
+      "paragraphs": [
+        "Entre la parution de l’avis et l’audience, il s’écoule d’un à deux mois. C’est le temps disponible pour lire le cahier, visiter, chiffrer, réunir la garantie pour enchérir et mandater un avocat inscrit au barreau du tribunal (art. R. 322-40 et R. 322-41). Plus le cahier est obtenu tôt, plus il reste de temps pour poser des questions avant la visite.",
+        "La date d’audience peut changer. Quand la vente est renvoyée, une nouvelle publicité est faite dans les formes et délais de la première (art. R. 322-29). Il est alors utile de vérifier que la version du cahier en main est toujours la bonne."
+      ],
+      "links": [
+        {
+          "label": "Lire un cahier des conditions de vente",
+          "href": "/ressources/cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Les clauses à lire en premier",
+          "href": "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier"
+        },
+        {
+          "label": "Vente reportée, retirée ou annulée",
+          "href": "/ressources/vente-encheres-immobiliere-reportee-retiree-annulee"
+        }
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "question": "Où consulter le cahier des conditions de vente d’une saisie immobilière ?",
+      "answer": "Au greffe du juge de l’exécution du tribunal où a lieu la vente, ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11 du Code des procédures civiles d’exécution). L’avis de vente rappelle ces deux lieux."
+    },
+    {
+      "question": "Une copie trouvée sur internet suffit-elle ?",
+      "answer": "Elle permet une première lecture, mais elle peut être incomplète ou ancienne. La version du greffe ou de l’avocat poursuivant, annexes comprises, reste la référence."
+    },
+    {
+      "question": "Le cahier est-il disponible dès la publication de l’annonce ?",
+      "answer": "En saisie immobilière, oui : il est déposé au greffe au plus tard le cinquième jour ouvrable suivant l’assignation du débiteur (art. R. 322-10), donc avant la publicité de la vente, qui intervient un à deux mois avant l’audience."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-10 (contenu et dépôt du cahier des conditions de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939072"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-11 (consultation du cahier des conditions de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939074"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-29 (renvoi de la vente et nouvelle publicité)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939121"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-31 (avis de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000039343494"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, enchères portées par avocat et garantie (articles R. 322-40 et R. 322-41)",
+      "url": "https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000025024948/LEGISCTA000025939147"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-42 (frais de poursuite taxés)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939159"
+    },
+    {
+      "label": "Service-Public — Saisie immobilière",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F16987"
+    }
+  ]
+}

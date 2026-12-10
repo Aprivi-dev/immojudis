@@ -12,19 +12,9 @@ vi.mock("@/lib/client-api", () => ({
   fetchValuationAdminOverview: mocks.valuation,
 }));
 vi.mock("@/lib/queries", () => ({ getSales: mocks.sales }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { email: "admin@example.test" } }) }));
 vi.mock("@/components/admin/AdminShell", () => ({
-  AdminShell: ({
-    children,
-    onRefresh,
-    adminEmail,
-  }: {
-    children: ReactNode;
-    onRefresh: () => void;
-    adminEmail?: string;
-  }) => (
+  AdminShell: ({ children, onRefresh }: { children: ReactNode; onRefresh: () => void }) => (
     <main>
-      <p>Adresse : {adminEmail}</p>
       <button onClick={onRefresh}>Actualiser</button>
       {children}
     </main>
@@ -66,8 +56,7 @@ describe("AdminQualityPage onglets", () => {
     renderPage();
 
     expect(await screen.findByText("Panneau des pépites")).toBeTruthy();
-    // L'adresse de l'administrateur reste affichée, comme sur l'ancienne page des pépites.
-    expect(screen.getByText("Adresse : admin@example.test")).toBeTruthy();
+    // L'adresse de l'administrateur reste affichée par le cadre du layout : AdminShell.test.tsx.
     const tabs = screen.getByRole("tablist", { name: "Rubriques de la qualité" });
     expect(tabs).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Pépites" }).getAttribute("aria-selected")).toBe("true");

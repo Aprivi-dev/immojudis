@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plans";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({
@@ -27,7 +28,19 @@ vi.mock("@/components/BillingActions", () => ({
     return <button>Démarrer l’essai Analyse</button>;
   },
 }));
-import { OffersPage } from "./offers-page";
+import type { FeeRegimeKey } from "@/lib/fee-regime-open";
+import { offersFixedContent } from "./offers-fixed-content";
+import { OffersPage as OffersPageView } from "./offers-page";
+
+/** Comme `page.tsx` : les contenus fixes et les régimes ouverts, calculés par le serveur. */
+function OffersPage({
+  openFeeRegimes,
+  ...props
+}: Omit<ComponentProps<typeof OffersPageView>, "content"> & {
+  openFeeRegimes?: readonly FeeRegimeKey[];
+}) {
+  return <OffersPageView {...props} content={offersFixedContent(openFeeRegimes)} />;
+}
 
 beforeEach(() => {
   mocks.launch.mockReturnValue({ active: false, pending: false });
@@ -234,7 +247,7 @@ describe("page Offres", () => {
 
     expect(
       screen.getByText(
-        /^Une vente à débloquer : l’analyse complète de la vente \(l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables, la lecture des pièces/,
+        /^Le déblocage de la première fiche que vous ouvrez une fois connecté : l’analyse complète de la vente \(l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables, la lecture des pièces/,
       ),
     ).toBeTruthy();
     expect(text).toContain(

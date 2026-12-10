@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   getSaleProcedure,
+  saleHasVerifiedTribunal,
+  saleIsTribunalVenue,
+  salePublicPreview,
+} from "@/lib/sale-procedure";
+import {
   guaranteeLabel,
   lawyerRequirementLabel,
   overbidLabel,
-  saleHasVerifiedTribunal,
-  saleIsTribunalVenue,
   saleVerificationLabel,
   saleVenueLabel,
   stateSaleMethodLabel,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 
 function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {
@@ -81,6 +84,23 @@ function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {
     ...overrides,
   };
 }
+
+describe("public preview of a sale", () => {
+  it("sends only the fields the public page reads, as the procedure reads them", () => {
+    const listing = sale({ sale_venue_type: "notary", sale_verification_status: "conflict" });
+    const read = getSaleProcedure(listing);
+    expect(salePublicPreview(listing)).toEqual({
+      sale: listing,
+      procedure: {
+        venueType: read.venueType,
+        verificationStatus: read.verificationStatus,
+        legalFramework: read.legalFramework,
+        lawyerRequired: read.lawyerRequired,
+      },
+    });
+    expect(salePublicPreview(listing).procedure.verificationStatus).toBe("conflict");
+  });
+});
 
 describe("sale procedure presentation", () => {
   it("reads a verified procedure embedded in source blocks", () => {

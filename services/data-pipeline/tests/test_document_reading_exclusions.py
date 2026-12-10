@@ -20,6 +20,7 @@ from src.document_reading_exclusions import (
     exclude_sale_from_document_reading,
     forget_readings_of_excluded_sales,
     is_sale_excluded_from_document_reading,
+    record_opposition_on_existing_exclusion,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -169,6 +170,76 @@ def test_command_keeps_the_exclusion_and_fails_when_values_are_left(
     assert json.loads(output)["sales_not_withdrawn"] == 1 and URL not in output
 
 
+class ScriptedConnection(FakeConnection):
+    """Connexion où l'exclusion existe déjà (l'inscription ne rend aucune ligne) et où la base efface des instantanés."""
+
+    def __init__(self, snapshots_erased: int) -> None:
+        super().__init__(None, rowcount=0)
+        self.snapshots_erased = snapshots_erased
+
+    def execute(self, sql: str, parameters: tuple[Any, ...] = ()) -> Any:
+        cursor = super().execute(sql, parameters)
+        if "record_document_reading_opposition" in sql:
+            erased = (self.snapshots_erased,)
+            cursor.fetchone = lambda: erased
+        return cursor
+
+
+def test_an_opposition_on_an_existing_exclusion_changes_its_reason_and_counts_the_erased_snapshots() -> None:
+    connection = FakeConnection((2,))
+    assert record_opposition_on_existing_exclusion(connection, URL, request_id=REQUEST) == 2
+    sql, parameters = connection.calls[0]
+    assert "app_private.record_document_reading_opposition" in sql and parameters == (URL, str(REQUEST))
+    connection = FakeConnection((0,))
+    assert record_opposition_on_existing_exclusion(connection, URL) == 0
+    assert connection.calls[0][1] == (URL, None)
+
+
+def _run_command_on_an_existing_exclusion(
+    monkeypatch: pytest.MonkeyPatch, connection: FakeConnection, reason: str
+) -> int:
+    from src.storage import supabase_client
+
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://example.test/db")
+    monkeypatch.setattr(supabase_client, "_postgres_connect", lambda url, **options: connection)
+    monkeypatch.setattr(
+        command,
+        "withdraw",
+        lambda db_url, *, source_url=None: {"sales": 0, "cleared": 0, "preserved": 0, "not_recorded": 0},
+    )
+    return command.main(["--source-url", URL, "--reason", reason, "--request-id", str(REQUEST)])
+
+
+def test_command_records_an_opposition_on_an_url_already_excluded_and_prints_the_erased_snapshots(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    connection = ScriptedConnection(snapshots_erased=1)
+
+    assert _run_command_on_an_existing_exclusion(monkeypatch, connection, "opposition") == 0
+
+    # Inscription (sans effet), puis passage au motif opposition dans la même transaction, puis les lectures servies.
+    assert "insert into public.document_reading_exclusions" in connection.calls[0][0]
+    assert "record_document_reading_opposition" in connection.calls[1][0]
+    assert connection.calls[1][1] == (URL, str(REQUEST))
+    assert "delete from public.auction_document_readings" in connection.calls[2][0]
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    assert report["already_excluded"] is True and report["snapshots_erased"] == 1
+    assert URL not in output
+
+
+def test_command_leaves_an_existing_exclusion_alone_for_another_reason(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    connection = ScriptedConnection(snapshots_erased=1)
+
+    assert _run_command_on_an_existing_exclusion(monkeypatch, connection, "correction") == 0
+
+    assert not any("record_document_reading_opposition" in sql for sql, _ in connection.calls)
+    report = json.loads(capsys.readouterr().out)
+    assert report["already_excluded"] is True and "snapshots_erased" not in report
+
+
 # --- Exécution réelle (PIPELINE_TEST_DB_URL, base jetable, sinon ignoré) ------------------------------------------
 
 
@@ -231,5 +302,40 @@ def test_the_rule_runs_on_postgres_for_a_sale_and_for_the_url_it_absorbed() -> N
                 " join public.auction_sales sale on sale.id = reading.sale_id order by 1"
             ).fetchall()
             assert kept == [("https://example.test/autre",), ("https://example.test/sans-liste",)]
+        finally:
+            db.rollback()
+
+
+def test_the_rule_reads_source_urls_only_when_it_is_an_array_like_the_database() -> None:
+    # Même correspondance que app_private.sale_has_opposition (migration 20261213100000).
+    assert "jsonb_typeof(sale.source_urls) = 'array' and sale.source_urls ?" in EXCLUDED_SALE_SQL
+    assert "jsonb_typeof(sale.source_urls) = 'array' and sale.source_urls ?" in SALES_OF_URL_SQL
+
+
+def test_the_rule_ignores_a_source_urls_value_that_is_not_an_array_on_postgres() -> None:
+    text = MIGRATION.read_text()
+    start = text.index("create table if not exists public.document_reading_exclusions")
+    table = text[start : text.index(");", start) + 2]
+    with _connect() as db:
+        try:
+            db.execute("create table if not exists public.data_subject_requests (id uuid primary key)")
+            db.execute(table)
+            db.execute("create table public.auction_sales (source_url text primary key, source_urls jsonb)")
+            db.execute(
+                "insert into public.auction_sales values (%s, %s), (%s, %s), (%s, %s)",
+                (
+                    "https://example.test/tableau",
+                    Jsonb(["https://example.test/exclue"]),
+                    "https://example.test/texte",
+                    Jsonb("https://example.test/exclue"),
+                    "https://example.test/objet",
+                    Jsonb({"https://example.test/exclue": True}),
+                ),
+            )
+            assert exclude_sale_from_document_reading(db, "https://example.test/exclue", reason="opposition")
+            excluded = db.execute(
+                f"select source_url from public.auction_sales sale where {EXCLUDED_SALE_SQL} order by 1"
+            ).fetchall()
+            assert excluded == [("https://example.test/tableau",)]
         finally:
             db.rollback()

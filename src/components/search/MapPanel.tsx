@@ -27,6 +27,7 @@ import {
   buildMapboxSaleFeatureCollection,
   isApproximatePosition,
   isMunicipalityCenter,
+  isUnverifiedPrecision,
 } from "@/lib/mapbox-sales";
 import { MAP_PALETTE } from "@/lib/map-palette";
 import {
@@ -59,7 +60,7 @@ import {
 import { escapeHtml } from "@/lib/guards";
 import { PEPITE_LABEL } from "@/lib/pepite-copy";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
-import { safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import { SALES_MAP_PARAM, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
 import { MapFallback } from "./MapFallback";
 import { MapLegend } from "./MapLegend";
 
@@ -1025,7 +1026,7 @@ function showSalePopup(
 function popupDetailUrl(saleId: string): string {
   if (typeof window === "undefined") return saleDetailPath(saleId);
   const search = new URLSearchParams(window.location.search);
-  search.set("map", "true");
+  search.set(SALES_MAP_PARAM, "true");
   const from = safeSalesReturnTo(`${window.location.pathname}?${search.toString()}`);
   return saleDetailPath(saleId, from);
 }
@@ -1067,9 +1068,11 @@ function buildPopupHtml(
   const detailUrl = popupDetailUrl(sale.id);
   const positionNote = isMunicipalityCenter(sale)
     ? "Centre de la commune, position approximative"
-    : isApproximatePosition(sale)
-      ? "Position approximative"
-      : "";
+    : isUnverifiedPrecision(sale)
+      ? "Précision non vérifiée"
+      : isApproximatePosition(sale)
+        ? "Position approximative"
+        : "";
   const location = [sale.city, sale.tribunal_city ?? sale.tribunal_name]
     .filter(Boolean)
     .join(" · ");

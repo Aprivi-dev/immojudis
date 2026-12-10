@@ -18,9 +18,13 @@
  */
 
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
+import { LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 
-/** Nom court de l'essai, pour les badges et les titres. */
-export const LAUNCH_OFFER_LABEL = `Essai gratuit de ${ANALYSIS_TRIAL_DAYS} jours`;
+/**
+ * `LAUNCH_OFFER_LABEL` (nom court de l'essai) et `LAUNCH_OFFER_SHORT_TEXT` (résumé d'une ligne pour un
+ * visiteur) : écrits dans `launch-offer-labels.ts`, que la fiche d'une vente lit seul.
+ */
+export { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 
 /**
  * Sous le bouton d'inscription de l'accueil et de l'annonce exemple, pendant l'essai. « Toutes les
@@ -28,12 +32,6 @@ export const LAUNCH_OFFER_LABEL = `Essai gratuit de ${ANALYSIS_TRIAL_DAYS} jours
  * (`PLAN_LIMITS.analyse.saleUnlocks`, vérifié par `launch-offer.test.ts`).
  */
 export const HOME_TRIAL_NOTE = `${ANALYSIS_TRIAL_DAYS} jours d’offre Analyse, sans carte bancaire : toutes les ventes ouvertes, puis retour au compte gratuit.`;
-
-/**
- * Résumé d'une ligne pour un visiteur, toujours accompagné du texte complet sur la même page ou d'un
- * lien (bannière repliable de /sales, premier écran de l'accueil).
- */
-export const LAUNCH_OFFER_SHORT_TEXT = `Inscription gratuite : ${ANALYSIS_TRIAL_DAYS} jours d’accès à l’offre Analyse, sans carte bancaire`;
 
 /**
  * La ligne visible en tête du formulaire d'inscription sur téléphone, à la place du texte complet

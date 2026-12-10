@@ -3,7 +3,6 @@
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { AdminPanel, AdminShell } from "@/components/admin/AdminShell";
-import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizeTotpCode, pickVerifiedTotpFactor, type MfaFactorSummary } from "@/lib/admin-mfa";
 
@@ -15,7 +14,6 @@ type Enrollment = { factorId: string; qrCode: string; secret: string };
  * « Sécurité du compte » link under the administrator's address in the admin menu.
  */
 export function AdminSecurityPage() {
-  const { user } = useAuth();
   const [factors, setFactors] = useState<MfaFactorSummary[] | null>(null);
   const [level, setLevel] = useState<string | null>(null);
   // Reading the factors failed (thrown or returned error): say so instead of loading forever, and
@@ -109,10 +107,8 @@ export function AdminSecurityPage() {
 
   return (
     <AdminShell
-      activeSection="security"
       title="Sécurité du compte"
       description="Double authentification du compte administrateur."
-      adminEmail={user?.email}
     >
       <AdminPanel className="max-w-2xl p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-brand-navy">Application d’authentification</h2>

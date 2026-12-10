@@ -47,7 +47,7 @@ import {
 import { postAuthDestination } from "@/lib/onboarding";
 import { sameSitePath } from "@/lib/same-site-path";
 import { forgetSaleForSignup, rememberedSaleForSignup } from "@/lib/signup-return-sale";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { FREE_UNLOCK_TEXT, UNLOCK_HIGHLIGHTS_INLINE_TEXT } from "@/lib/sale-unlocks";
 import { trackProductEvent } from "@/lib/product-events";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";

@@ -22,10 +22,6 @@ vi.mock("@/components/admin/AdminShell", () => ({
   AdminShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 
-vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { email: "admin@example.test" } }),
-}));
-
 vi.mock("@/lib/client-api", () => ({
   fetchAdminPublicationRequests: mocks.publicationResult,
   reviewAdminPublicationRequest: vi.fn(),

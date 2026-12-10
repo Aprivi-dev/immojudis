@@ -239,8 +239,10 @@ puis `npm run build` dans l'étape de compilation.
 
 À chaque push / PR sur `main` ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) :
 
-Les travaux tournent en parallèle ; le travail agrégé « Web (typecheck + lint) » échoue si l'un des travaux web
-échoue ou est annulé.
+Les travaux tournent en parallèle. Le travail agrégé « Web (typecheck + lint) » échoue si l'un des travaux web
+échoue ou est annulé ; « CI gate (all jobs) » dépend de tous les autres travaux et échoue si l'un d'eux n'a pas
+réussi (seule « Dependency review » peut être sautée, hors pull request). C'est ce contrôle que la protection
+de la branche `main` doit exiger.
 
 - **Collecte unique** : `npm run check:manual-collection` (aucune planification concurrente de la collecte)
 - **Web (Node 24)** :

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from src.config import require_encheres_publiques_access
 from src.sources.cessions_etat import cessions_tls_context
-from src.sources.common import PoliteHttpClient, is_allowed_origin_url
+from src.sources.common import PoliteHttpClient, RobotsRules, is_allowed_origin_url
 
 
 def fetch_public_detail(source: str, source_url: str, settings: dict, clients: dict):
@@ -91,7 +91,7 @@ def fetch_public_detail(source: str, source_url: str, settings: dict, clients: d
             client_kwargs["allowed_redirect_origins"] = redirect_origins
         clients[base] = PoliteHttpClient(**client_kwargs)
         if source == 'licitor':
-            rules = module.RobotsRules.parse(clients[base].get(base + '/robots.txt'), str(settings['user_agent']))
+            rules = RobotsRules.parse(clients[base].get(base + '/robots.txt'), str(settings['user_agent']))
             clients[base].audit_robots = rules
     client = clients[base]
     if source == 'licitor' and not client.audit_robots.can_fetch(endpoint):

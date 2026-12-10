@@ -191,12 +191,15 @@ function PageContent() {
 
         <Section id="garde-fou" title="Quand l’écart n’est pas affiché">
           <p>
-            Un écart très éloigné de zéro vient plus souvent d’une estimation fausse (surface
-            erronée, vente d’une part seulement, type de bien mal qualifié) que d’une affaire
-            exceptionnelle. Par prudence, Immojudis n’affiche alors{" "}
-            <strong>aucun pourcentage</strong> : seulement le prix au m² de la mise à prix, avec la
-            mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les suivants, par
-            rapport à la valeur estimée :
+            Un écart très éloigné de zéro peut venir d’une estimation fausse (surface erronée, vente
+            d’une part seulement, type de bien mal qualifié). Par prudence, Immojudis n’affiche
+            alors <strong>aucun pourcentage</strong>. La fiche signale un écart inhabituel et, quand
+            elle en relève, liste des incohérences à vérifier dans les pièces de la vente (surface
+            du titre, surface par pièce, surface impossible pour un logement) ; cette liste n’est
+            pas exhaustive. La fiche donne aussi le prix au m² de la mise à prix quand la surface de
+            référence de l’estimation est connue. Le rapport PDF donne seulement le prix au m² de la
+            mise à prix, avec la mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les
+            suivants, par rapport à la valeur estimée :
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>
@@ -209,8 +212,8 @@ function PageContent() {
             </li>
           </ul>
           <p>
-            La fourchette de valeur reste affichée. Le prix au m² n’est donné que si la surface de
-            référence de l’estimation est connue.
+            La fourchette de valeur reste affichée. Dans le rapport PDF, le prix au m² n’est donné
+            que si la surface de référence de l’estimation est connue.
           </p>
           <p>
             La même plage s’applique dans les <strong>alertes</strong> : une vente dont l’écart la

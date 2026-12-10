@@ -390,7 +390,8 @@ export function reportToPdfLines(
     // Valeur estimée, écart et rendement calculés sur une surface présumée : dit avant les chiffres.
     ...(presumedSurfaceNote ? [presumedSurfaceNote] : []),
     `Score du dossier, distinct du scénario personnel: ${opportunityScore != null ? `${opportunityScore}/100 - ${opportunityScoreLabel(opportunityScore)}` : "à compléter"}`,
-    // Écart absent : la phrase de la fiche (bien occupé, écart non significatif) plutôt qu'un tiret.
+    // Écart absent : la phrase de `describeMarketGap` (bien occupé, écart non significatif) plutôt
+    // qu'un tiret.
     `Décote apparente: ${
       numberValue(opportunity.apparentDiscountPct) != null
         ? formatPercent(opportunity.apparentDiscountPct)

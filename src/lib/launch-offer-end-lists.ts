@@ -1,5 +1,5 @@
-import { PLAN_LIMITS } from "@/lib/plans";
-import { FREE_UNLOCK_TEXT } from "@/lib/sale-unlocks";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
+import { ACCOUNT_UNLOCK_TEXT } from "@/lib/sale-unlock-account-texts";
 
 /**
  * Ce que devient un compte gratuit quand l'essai gratuit se termine : une seule liste, lue par
@@ -12,7 +12,7 @@ const analysis = PLAN_LIMITS.analyse;
 export const LAUNCH_OFFER_END_STAYS: readonly string[] = [
   `${free.favoriteSales} favoris`,
   `${free.watchedZones} alerte avec un email récapitulatif par semaine`,
-  FREE_UNLOCK_TEXT,
+  ACCOUNT_UNLOCK_TEXT,
   "« Mon dossier » : le statut et l’enchère plafond enregistrés sur vos favoris",
 ];
 

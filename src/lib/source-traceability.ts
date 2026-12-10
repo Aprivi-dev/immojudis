@@ -8,12 +8,12 @@ import {
   isPrimaryUrbanPlanningSignal,
   type StructuredUrbanPlanningSignal,
 } from "@/lib/urban-planning-analysis";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
-  getSaleProcedure,
   lawyerRequirementLabel,
   saleVerificationLabel,
   saleVenueLabel,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 
 type SourceTraceKind =
   | "judicial_listing"

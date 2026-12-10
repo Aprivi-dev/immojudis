@@ -23,7 +23,7 @@ describe("page Comment ça marche", () => {
     );
   });
 
-  it("décrit la fiche gratuite sans la fourchette de valeur, et l'analyse complète d'une vente débloquée", () => {
+  it("décrit la fiche gratuite sans la fourchette de valeur, et l'analyse complète de la première fiche ouverte", () => {
     render(<Page />);
     const step = within(screen.getByRole("list", { name: "Les trois étapes" })).getAllByRole(
       "listitem",
@@ -32,8 +32,10 @@ describe("page Comment ça marche", () => {
     expect(text).not.toContain("fourchette de valeur");
     expect(text).toContain("niveau d’écart avec le marché");
     expect(text).toContain(
-      "L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente, celle que vous débloquez avec le compte gratuit",
+      "L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente avec le compte gratuit (la première fiche que vous ouvrez une fois connecté) et pour toutes les ventes avec l’offre Analyse.",
     );
+    // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
+    expect(text).not.toMatch(/que vous débloquez|de votre choix/);
   });
 
   it("renvoie l'étape du plafond vers le simulateur de frais", () => {
@@ -84,15 +86,16 @@ describe("page Comment ça marche", () => {
     expect(document.body.textContent).not.toMatch(/sponsoris/i);
   });
 
-  it("ne dit plus que l'enchère plafond est réservée à Analyse : le compte gratuit l'ouvre sur une vente au tribunal", () => {
+  it("ne dit plus que l'enchère plafond est réservée à Analyse : le compte gratuit l'ouvre sur la première fiche ouverte, si c'est une vente au tribunal", () => {
     const { container } = render(<Page />);
     const step = within(screen.getByRole("list", { name: "Les trois étapes" })).getAllByRole(
       "listitem",
     )[2]!;
     const text = step.textContent ?? "";
     expect(text).toContain(
-      "Le compte gratuit l’ouvre sur une vente au tribunal, celle que vous débloquez ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal.",
+      "Le compte gratuit l’ouvre sur la première fiche que vous ouvrez une fois connecté, si c’est une vente au tribunal ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal.",
     );
+    expect(text).not.toMatch(/que vous débloquez|de votre choix/);
     expect(text).not.toContain("Avec l’offre Analyse, le simulateur chiffre");
     expect(container.textContent).not.toMatch(/se fixe avec l’offre Analyse/);
   });

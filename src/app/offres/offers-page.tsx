@@ -2,20 +2,13 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import BadgeEuro from "lucide-react/dist/esm/icons/badge-euro.js";
-import Bell from "lucide-react/dist/esm/icons/bell.js";
-import Building2 from "lucide-react/dist/esm/icons/building-2.js";
 import Check from "lucide-react/dist/esm/icons/check.js";
 import Gift from "lucide-react/dist/esm/icons/gift.js";
 import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import Minus from "lucide-react/dist/esm/icons/minus.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import Wrench from "lucide-react/dist/esm/icons/wrench.js";
 import { BillingActions } from "@/components/BillingActions";
-import { Terme, type TermeKey } from "@/components/ceiling/Terme";
+import { Terme } from "@/components/ceiling/Terme";
 import { Badge, Card, Eyebrow, buttonClasses } from "@/components/ui/primitives";
 import {
   analysisOfferLabelAmountsCents,
@@ -39,50 +32,20 @@ import {
   type OfferCell,
   type OfferRow,
 } from "@/lib/offer-comparison";
-import { PLAN_LIMITS } from "@/lib/plans";
-import {
-  ceilingTermIndefiniteText,
-  ceilingTermWithArticleText,
-  ceilingTermWithScopeText,
-} from "@/lib/fee-regime-labels";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
+import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
-import { FREE_UNLOCK_LABEL, unlockedItemsText } from "@/lib/sale-unlocks";
 import { salePurchaseOfferLine, salePurchaseOffersNote } from "@/lib/sale-unlock-offer-texts";
 import Link from "next/link";
 import { pathWithSearch } from "@/lib/navigation";
 import { trackProductEvent } from "@/lib/product-events";
+import type { OffersFixedContent } from "./offers-fixed-content";
 
 // Le montant plafond s'appelle « enchère plafond » (tribunal, vente notariale à la bougie) ou
 // « offre plafond » (vente notariale interactive) : les textes de la page reflètent les régimes
-// ouverts (`openFeeRegimes`, lus côté serveur dans `CEILING_FEE_REGIMES_OPEN`).
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
-type Benefit = {
-  icon: ReactNode;
-  title: string;
-  text: string;
-  /** Terme du titre à définir : la bulle « ? » suit le titre. */
-  term?: TermeKey;
-};
-
-const benefits = (open?: readonly FeeRegimeKey[]): readonly Benefit[] => [
-  {
-    icon: <BadgeEuro className="size-6" aria-hidden />,
-    title: `${capitalized(ceilingTermIndefiniteText(open))} chiffrée`,
-    term: "enchere-plafond",
-    text: "Valeur estimée, frais, travaux et marge de sécurité : vous voyez d’où vient votre limite et vous l’ajustez selon votre projet.",
-  },
-  {
-    icon: <Bell className="size-6" aria-hidden />,
-    title: "Des alertes sur les nouvelles ventes",
-    text: "Fixez vos critères une fois : un email récapitulatif quotidien vous signale les ventes qui correspondent (hebdomadaire avec le compte gratuit).",
-  },
-  {
-    icon: <Building2 className="size-6" aria-hidden />,
-    title: "Des comparables de ventes réelles",
-    text: "L’estimation du bien s’appuie sur des ventes comparables réellement conclues autour du bien, avec leur source.",
-  },
-];
+// ouverts (`content.openFeeRegimes`, lus côté serveur dans `CEILING_FEE_REGIMES_OPEN`). Les
+// contenus fixes (avantages, fonctions des deux offres, schéma, notes) sont rendus par le serveur
+// (`offers-fixed-content.tsx`) et reçus dans `content`, avec les régimes qui les ont fixés.
 
 /**
  * Pendant les 7 jours d'essai qui suivent l'inscription, le compte gratuit a l'offre Analyse : la
@@ -103,29 +66,6 @@ const OFFER_SIGNUP_PATH = pathWithSearch("/login", {
  * ouvertes » : Analyse n'a pas de quota de déblocages (`PLAN_LIMITS.analyse.saleUnlocks`).
  */
 const HEAVY_USE_NOTE = `Vous étudiez plusieurs ventes, ou vous suivez plusieurs secteurs ? C’est l’usage pour lequel l’offre Analyse est faite : toutes les ventes ouvertes, jusqu’à ${PLAN_LIMITS.analyse.watchedZones} alertes, export CSV.`;
-
-const unlockedItems = (open?: readonly FeeRegimeKey[]) =>
-  unlockedItemsText({ ceiling: ceilingTermWithArticleText(open), statistics: true });
-
-const discoveryFeatures = (open?: readonly FeeRegimeKey[]) => [
-  `${FREE_UNLOCK_LABEL} : ${unlockedItems(open)}`,
-  "Fiches complètes : adresse, photos, description, occupation, visites et contact",
-  // La fourchette et l'écart chiffré ne sont plus gratuits (décision du 15/11/2026).
-  "Niveau d’écart avec le marché et aperçu chiffré de l’analyse (nombre de ventes comparables, de points relevés dans les pièces, de passages)",
-  `Une alerte avec un email récapitulatif par semaine, ${PLAN_LIMITS.decouverte.favoriteSales} favoris`,
-  "Simulateur de financement, risques de la commune et annuaire des avocats",
-];
-
-const analysisFeatures = (open?: readonly FeeRegimeKey[]) =>
-  [
-    `${capitalized(ceilingTermWithScopeText(open))} chiffrée : travaux, libération, portage et tous les frais`,
-    "Pièces du dossier et leur lecture, pour les ventes qui en comportent : points clés cités avec la page",
-    "Historique de la vente, quand il existe : passages précédents, baisses de mise à prix, reports",
-    "Estimation détaillée et ventes comparables",
-    "Jusqu’à 25 alertes avec email quotidien, favoris illimités",
-    "Suivi des changements de vos favoris (date, mise à prix, statut, documents), consultable dans Mes favoris",
-    "Statistiques des tribunaux : prix d’adjudication, quand l’historique du tribunal est suffisant ; rapport PDF et export des résultats",
-  ] as const;
 
 /**
  * `subscriptionOpen` : la souscription est ouverte pour de bon (état lu). Faux dans tous les autres
@@ -259,17 +199,17 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
 ];
 
 export function OffersPage({
-  openFeeRegimes,
+  content,
   initialSubscriptionOpen,
 }: {
-  /** Régimes de frais ouverts (`openFeeRegimesFromEnv`) ; absent : tous ceux dont les règles sont définies. */
-  openFeeRegimes?: readonly FeeRegimeKey[];
+  /** Contenus fixes et régimes de frais ouverts, calculés par le serveur (`offersFixedContent`). */
+  content: OffersFixedContent;
   /**
    * La souscription est-elle ouverte, telle que le serveur le sait (`analysisCheckoutReadiness`) ?
    * Sert au rendu serveur et au premier rendu, avant la lecture de l'offre par le navigateur.
    */
   initialSubscriptionOpen?: boolean;
-} = {}) {
+}) {
   useEffect(() => {
     trackProductEvent("offers_viewed");
   }, []);
@@ -365,7 +305,7 @@ export function OffersPage({
               )}
             </div>
           </div>
-          <DecisionEquation />
+          {content.decisionEquation}
         </div>
       </section>
 
@@ -377,7 +317,7 @@ export function OffersPage({
           Ce que l’offre Analyse apporte
         </h2>
         <ul className="grid gap-4 md:grid-cols-3">
-          {benefits(openFeeRegimes).map((benefit) => (
+          {content.benefits.map((benefit) => (
             <li key={benefit.title}>
               <Card className="h-full">
                 <span className="text-gold-text">{benefit.icon}</span>
@@ -409,7 +349,7 @@ export function OffersPage({
         </h2>
         <p className="mt-2 max-w-3xl text-ink-soft">
           Découverte est gratuite, sans limite de durée ; elle comprend le déblocage d’une vente,
-          qui ouvre pour cette vente {unlockedItems(openFeeRegimes)}.{" "}
+          qui ouvre pour cette vente {content.unlockedItems}.{" "}
           {subscriptionKnownOpen === false
             ? `Analyse : tarif prévu ${price}, pas encore souscriptible.`
             : offerKnown
@@ -433,7 +373,7 @@ export function OffersPage({
             name="Découverte"
             price="0 €"
             description="Pour repérer les ventes et chiffrer celle qui vous intéresse le plus."
-            features={discoveryFeatures(openFeeRegimes)}
+            features={content.discoveryFeatures}
           >
             {salePurchase ? (
               <p data-testid="offers-sale-purchase-line" className="mb-4 text-sm font-medium">
@@ -458,8 +398,8 @@ export function OffersPage({
           <PlanPanel
             name="Analyse"
             price={price}
-            description={analysisOfferDescription(openFeeRegimes)}
-            features={analysisFeatures(openFeeRegimes)}
+            description={analysisOfferDescription(content.openFeeRegimes)}
+            features={content.analysisFeatures}
             priceNote={priceNote}
             highlighted
             recommended={subscriptionOpen}
@@ -507,19 +447,11 @@ export function OffersPage({
             </p>
           ) : null}
           <ComparisonTable
-            open={openFeeRegimes}
+            open={content.openFeeRegimes}
             analysisOpen={subscriptionOpen}
             salePurchaseLabel={salePurchase?.label ?? null}
           />
-          <p className="mt-4 text-sm text-ink-soft">
-            Les scénarios d’enchères s’appuient sur les adjudications des trois dernières années
-            publiées par Licitor (source tierce, non officielle) et sur les prix DVF ; les
-            statistiques de prix d’adjudication portent sur la période publiée indiquée sur la
-            fiche. Ils ne sont affichés que pour les tribunaux disposant d’assez de ventes
-            comparables ; la fiche indique quand ce n’est pas le cas. Ils décrivent le passé et ne
-            prédisent pas le prix final. Les analyses dépendent aussi des informations et des pièces
-            disponibles pour chaque vente. Vérifiez le contenu de la fiche avant de décider.
-          </p>
+          {content.comparisonNote}
         </div>
       </section>
 
@@ -543,17 +475,13 @@ export function OffersPage({
                   launchActive,
                   launchPending: launch.pending,
                   subscriptionOpen,
-                  ceilingWithArticle: ceilingTermWithArticleText(openFeeRegimes),
+                  ceilingWithArticle: ceilingTermWithArticleText(content.openFeeRegimes),
                 })}
               </div>
             </details>
           ))}
         </div>
-        <p className="mt-8 flex items-start gap-3 text-sm text-ink-soft">
-          <Scale className="mt-0.5 size-4 shrink-0 text-gold-text" aria-hidden />
-          Les estimations et simulations sont des aides à la décision : elles ne constituent ni une
-          expertise, ni un conseil juridique ou financier.
-        </p>
+        {content.disclaimer}
       </section>
     </main>
   );
@@ -776,62 +704,6 @@ function LaunchOfferPanel({ trialLine }: { trialLine: string | null }) {
       >
         Commencer l’essai gratuit
       </Link>
-    </div>
-  );
-}
-
-function DecisionEquation() {
-  const items = [
-    { icon: <Building2 className="size-7" />, label: "Valeur estimée", sign: "−" },
-    { icon: <ShieldCheck className="size-7" />, label: "Marge de sécurité", sign: "−" },
-    { icon: <FileText className="size-7" />, label: "Frais", sign: "−" },
-    {
-      icon: <Wrench className="size-7" />,
-      label: "Travaux inclus par défaut",
-      sign: "=",
-      accent: true,
-    },
-    { icon: <BadgeEuro className="size-8" />, label: "Enchère plafond (simulation)", result: true },
-  ];
-
-  return (
-    <div>
-      <p className="sr-only">
-        Enchère plafond = valeur estimée moins marge de sécurité moins frais et travaux.
-      </p>
-      <div className="grid grid-cols-5 items-start gap-2" aria-hidden>
-        {items.map((item) => (
-          <div key={item.label} className="relative text-center">
-            <span
-              className={`mx-auto grid size-12 place-items-center rounded-full border min-[400px]:size-14 sm:size-16 ${
-                item.result
-                  ? "border-brand-navy bg-brand-navy text-white"
-                  : "border-white bg-white text-brand-navy shadow-sm"
-              }`}
-            >
-              {item.icon}
-            </span>
-            <p
-              className={`mt-3 hyphens-auto break-words text-xs font-semibold leading-tight sm:text-sm ${
-                item.accent ? "text-gold-text" : "text-brand-navy"
-              }`}
-            >
-              {item.label}
-            </p>
-            {item.sign ? (
-              <span className="absolute -right-2 top-4 text-2xl font-semibold text-gold-text">
-                {item.sign}
-              </span>
-            ) : null}
-          </div>
-        ))}
-      </div>
-      <div className="mt-7 border-t border-gold pt-6 text-center">
-        <p className="text-sm font-medium leading-relaxed sm:text-base">
-          Schéma indicatif : ajustez les frais et les travaux selon les pièces disponibles et la
-          visite du bien.
-        </p>
-      </div>
     </div>
   );
 }

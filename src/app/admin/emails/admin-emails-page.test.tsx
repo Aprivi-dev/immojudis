@@ -6,11 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/admin/AdminShell", () => ({
   AdminPanel: ({ children }: { children: ReactNode }) => <section>{children}</section>,
-  AdminShell: ({ children, activeSection }: { children: ReactNode; activeSection: string }) => (
-    <main data-section={activeSection}>{children}</main>
-  ),
+  AdminShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/components/admin/emails/AdminEmailDesignsTab", () => ({
   AdminEmailDesignsTab: () => <div>onglet des designs</div>,
 }));
@@ -31,9 +28,9 @@ beforeEach(() => window.history.replaceState(null, "", "/admin/emails"));
 afterEach(cleanup);
 
 describe("AdminEmailsPage", () => {
-  it("s'ouvre sur Designs et active la rubrique Emails de la navigation", () => {
+  // La rubrique active de la navigation suit l'adresse dans le cadre du layout : AdminShell.test.tsx.
+  it("s'ouvre sur Designs", () => {
     render(<AdminEmailsPage />);
-    expect(document.querySelector("main")?.getAttribute("data-section")).toBe("emails");
     expect(screen.getByRole("tab", { name: "Designs" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Designs",

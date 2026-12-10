@@ -7,14 +7,15 @@ import { HOME_TRIAL_NOTE } from "@/lib/launch-offer";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { trackProductEvent } from "@/lib/product-events";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import { HOME_DEMO_ANCHOR } from "./home-demo";
 import { ArrowRight, ShieldCheck } from "./HomeIcons";
 import styles from "./HomePage.module.css";
 
 /**
- * Premier écran (refonte du 24/11/2026) : le catalogue d'abord, l'analyse exemple à côté. On fait
- * goûter le produit avant de demander un compte ; pour un visiteur, l'inscription reste proposée
- * sur la ligne du dessous, avec l'essai de 7 jours (ou, l'essai fermé, la ligne du compte gratuit).
- * Le rendu serveur est celui du visiteur.
+ * Premier écran : l'exemple chiffré d'abord (la démonstration, plus bas sur la page), le catalogue
+ * à côté. On fait goûter le produit avant de demander un compte ; pour un visiteur, l'inscription
+ * reste proposée sur la ligne du dessous, avec l'essai de 7 jours (ou, l'essai fermé, la ligne du
+ * compte gratuit). Le rendu serveur est celui du visiteur.
  */
 export function HomeHeroActions() {
   const { user } = useAuth();
@@ -22,16 +23,16 @@ export function HomeHeroActions() {
   return (
     <div className={styles.ctaBlock}>
       <div className={styles.ctaRow}>
+        <a href={`#${HOME_DEMO_ANCHOR}`} className={styles.button}>
+          Essayer sur l’exemple <ArrowRight aria-hidden size={20} />
+        </a>
         <Link
           href="/sales"
           prefetch={false}
-          className={styles.button}
+          className={styles.buttonGhost}
           onClick={() => trackProductEvent("home_cta_clicked", { target: "browse" })}
         >
-          Voir les ventes <ArrowRight aria-hidden size={20} />
-        </Link>
-        <Link href="/annonce-exemple" prefetch={false} className={styles.buttonGhost}>
-          Une analyse exemple
+          Voir les ventes
         </Link>
       </div>
       {user ? null : (
@@ -87,6 +88,39 @@ export function HomePrimaryAction() {
         <ShieldCheck aria-hidden size={16} />
         {trialOpen ? HOME_TRIAL_NOTE : FREE_ACCESS_LINE}
       </p>
+    </div>
+  );
+}
+
+/**
+ * Sous la démonstration : le même calcul sur une vraie vente (le catalogue, clic mesuré comme
+ * `example`), l'analyse complète de l'exemple, et pour un visiteur ce que donne le compte gratuit
+ * (ou l'essai, quand il est ouvert). Le rendu serveur est celui du visiteur.
+ */
+export function HomeDemoActions() {
+  const { user } = useAuth();
+  const trialOpen = useLaunchOffer().active;
+  return (
+    <div className={styles.ctaBlock}>
+      <div className={styles.ctaRow}>
+        <Link
+          href="/sales"
+          prefetch={false}
+          className={styles.button}
+          onClick={() => trackProductEvent("home_cta_clicked", { target: "example" })}
+        >
+          Faire ce calcul sur une vraie vente <ArrowRight aria-hidden size={20} />
+        </Link>
+        <Link href="/annonce-exemple" prefetch={false} className={styles.textLink}>
+          Voir l’analyse complète de l’exemple
+        </Link>
+      </div>
+      {user ? null : (
+        <p className={styles.ctaNote}>
+          <ShieldCheck aria-hidden size={16} />
+          <span>{trialOpen ? HOME_TRIAL_NOTE : FREE_ACCESS_LINE}</span>
+        </p>
+      )}
     </div>
   );
 }

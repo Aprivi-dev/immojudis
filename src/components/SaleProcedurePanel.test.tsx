@@ -6,6 +6,7 @@ import { SaleProcedureBadge } from "./SaleProcedureBadge";
 import { SaleProcedurePanel, SaleProcedureSummary } from "./SaleProcedurePanel";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 
 describe("sale procedure identity", () => {
@@ -14,13 +15,11 @@ describe("sale procedure identity", () => {
   it("shows the public family without disclosing contacts or participation rules", () => {
     const { container } = render(
       <SaleProcedureBadge
-        sale={
-          {
-            sale_venue_type: "notary",
-            sale_verification_status: "pending",
-            lawyer_contact: "confidential@example.test",
-          } as AuctionSale
-        }
+        procedure={getSaleProcedure({
+          sale_venue_type: "notary",
+          sale_verification_status: "pending",
+          lawyer_contact: "confidential@example.test",
+        } as AuctionSale)}
       />,
     );
     expect(screen.getByText("Vente notariale").title).toContain("En cours de vérification");

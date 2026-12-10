@@ -421,38 +421,38 @@ def test_text_states_built_surface_needs_a_label_on_the_number() -> None:
     assert not text_states_built_surface(["surface habitable 90 m², terrain de 500 m²"], Decimal("500"))
 
 
-# --- 7. 24d214e0 / 077acb2a : deux lots Licitor sur une même page --------------------------------------------
+# --- 7. Deux lots Licitor sur une même page (annonce fictive, valeurs inventées) ---------------------------
 
-_CANNES_PAGE = (
-    "Annonce n°110462 : un appartement à Cannes (Alpes-Maritimes), mise à prix : 90 000 €\n"
-    "Tribunal Judiciaire de Grasse (Alpes maritimes)\nVente aux enchères publiques en deux lots\n"
-    "jeudi 3 décembre 2026 à 9h\n1er lot\nUn appartement\nde 63,05 m², au 1er étage, de trois pièces\nCave au sous-sol\n"
-    "Mansarde au 4ème étage\nOccupé\nMise à prix : 90 000 €\nCannes\n37, rue du Docteur Calmette\n2ème lot\nUn appartement\n"
-    "de 70,78 m², de quatre pièces\nCave au sous-sol\nOccupé\nMise à prix : 80 000 €\nLe Cannet\nLes Cèdres\n"
-    "4, av. Dolce Farniente\nMaître Laurence Sportes, Avocat"
+_TWO_LOT_PAGE = (
+    "Annonce n°990462 : un appartement à Exempleville (Alpes-Maritimes), mise à prix : 85 000 €\n"
+    "Tribunal Judiciaire de Nice (Alpes maritimes)\nVente aux enchères publiques en deux lots\n"
+    "mardi 15 décembre 2026 à 14h\n1er lot\nUn appartement\nde 58,40 m², au 2ème étage, de trois pièces\nCellier\n"
+    "Débarras au 5ème étage\nOccupé\nMise à prix : 85 000 €\nExempleville\n12, rue de l'Exemple\n2ème lot\n"
+    "Un appartement\nde 66,15 m², de quatre pièces\nGrenier\nOccupé\nMise à prix : 75 000 €\nLe Fictif\n"
+    "Les Érables\n4, av. des Exemples\nMaître Claire Exemple, Avocat"
 )
 
 
-def test_077acb2a_two_lot_page_keeps_abstaining() -> None:
-    # La vente du 2e lot (Le Cannet, 70,78 m²) a stocké la description du 1er lot : lire la surface dans la
-    # description afficherait 63,05 m² pour le mauvais appartement. Tant que le lot de la vente n'est pas
+def test_two_lot_page_keeps_abstaining() -> None:
+    # La vente du 2e lot (Le Fictif, 66,15 m²) a stocké la description du 1er lot : lire la surface dans la
+    # description afficherait 58,40 m² pour le mauvais appartement. Tant que le lot de la vente n'est pas
     # rattaché de façon sûre, la surface reste vide.
     row = _row(
-        "077acb2a",
+        "fictif-2",
         "licitor",
-        "https://www.licitor.com/annonce/11/04/62/vente-aux-encheres/un-appartement/le-cannet/alpes-maritimes/110462.html",
+        "https://www.licitor.com/annonce/99/04/62/vente-aux-encheres/un-appartement/le-fictif/alpes-maritimes/990462.html",
         "apartment",
         "Un appartement",
-        "Un appartement. de 63,05 m², au 1er étage, de trois pièces Cave au sous-sol Mansarde au 4ème étage Occupé",
-        raw_text=_CANNES_PAGE,
-        page_text=_CANNES_PAGE,
+        "Un appartement. de 58,40 m², au 2ème étage, de trois pièces Cellier Débarras au 5ème étage Occupé",
+        raw_text=_TWO_LOT_PAGE,
+        page_text=_TWO_LOT_PAGE,
         payload={
-            "external_id": "110462",
+            "external_id": "990462",
             "source_lots": [
                 {
                     "title": "Un appartement",
-                    "raw_text": "06\nLe Cannet\nUn appartement\nde 70,78 m², de quatre pièces Cave au sous-sol Occupé",
-                    "starting_price_eur": "80 000 €",
+                    "raw_text": "06\nLe Fictif\nUn appartement\nde 66,15 m², de quatre pièces Grenier Occupé",
+                    "starting_price_eur": "75 000 €",
                 }
             ],
         },
@@ -460,4 +460,4 @@ def test_077acb2a_two_lot_page_keeps_abstaining() -> None:
     sale = _recomputed_sale_from_storage_row(row)
 
     assert sale.app_surface_m2 is None
-    assert sale.surface_m2 != Decimal("63.05")
+    assert sale.surface_m2 != Decimal("58.40")

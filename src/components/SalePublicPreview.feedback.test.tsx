@@ -2,8 +2,15 @@
 
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { salePublicPreview } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
-import { SalePublicPreview } from "./SalePublicPreview";
+import { SalePublicPreview as PublicPreview } from "./SalePublicPreview";
+
+/** La page passe la procédure lue là où la vente arrive (`salePublicPreview`) : même lecture ici. */
+function SalePublicPreview(props: Omit<ComponentProps<typeof PublicPreview>, "procedure">) {
+  return <PublicPreview {...props} procedure={salePublicPreview(props.preview).procedure} />;
+}
 
 const mocks = vi.hoisted(() => ({
   auth: { user: null as { id: string } | null, loading: false },

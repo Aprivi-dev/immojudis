@@ -138,9 +138,13 @@ jobs:
       PIPELINE_ENRICHMENT_QUEUE_BATCH_SIZE: 4
       LLM_ENABLED: true
       # Fournisseur des appels de texte et d'image (décision du 22/11/2026 : Claude Haiku 5.5, API d'Anthropic).
-      # Retour arrière sans commit : variable de dépôt LLM_PROVIDER=replicate (réglages REPLICATE_* ci-dessus gardés).
+      # Retour arrière sans commit : variables de dépôt LLM_PROVIDER=replicate (réglages REPLICATE_* ci-dessus gardés)
+      # et REPLICATE_DPA_SIGNED=true, cette dernière seulement une fois signé l'accord de sous-traitance avec Replicate.
       # Sur Vercel, LLM_PROVIDER absent ou de même valeur : le pied des messages de l'agent nomme ce fournisseur.
       LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
+      # Accord de sous-traitance avec Replicate (src/config.py) : variable de dépôt REPLICATE_DPA_SIGNED=true, à poser
+      # seulement une fois l'accord signé ; sans elle, le code refuse Replicate.
+      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
       INFORMATION_AGENT_EVIDENCE_OCR_ENABLED: "true"
       INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED: "true"
       INFORMATION_AGENT_EVIDENCE_VISION_ENABLED: "true"
@@ -299,7 +303,8 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SOURCE_FETCH_RELAY_TOKEN: ${{ secrets.SOURCE_FETCH_RELAY_TOKEN }}
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate).
+          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
+          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
           REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
           REQUESTED_AUTOMATIC: ${{ inputs.automatic }}
           REQUESTED_PUBLICATION_CHECK: ${{ github.event.inputs.publication_check }}
@@ -535,7 +540,8 @@ jobs:
         working-directory: services/data-pipeline
     env:
       # Banc propre à Replicate : scripts/benchmark_replicate_models.py appelle Replicate directement et ne lit pas
-      # LLM_PROVIDER.
+      # LLM_PROVIDER. Le code le refuse sans accord de sous-traitance signé (variable de dépôt REPLICATE_DPA_SIGNED).
+      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
       LLM_ENABLED: true
       APP_ENV: benchmark
       PYTHONUNBUFFERED: "1"
@@ -555,7 +561,8 @@ jobs:
 
       - name: Compare existing and candidate models
         env:
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate).
+          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
+          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
           REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
         run: python -m scripts.benchmark_replicate_models --output model-benchmark.json
 

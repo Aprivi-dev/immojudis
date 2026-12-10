@@ -12,6 +12,7 @@ vi.mock("@/lib/client-billing", () => ({
 vi.mock("@/components/BillingActions", () => ({ BillingActions: () => <button>Actions</button> }));
 
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
+import { offersFixedContent } from "./offers-fixed-content";
 import { OffersPage } from "./offers-page";
 
 /** Texte hors balises, entités courantes décodées. */
@@ -40,7 +41,7 @@ function render({
   const markup = renderToString(
     <QueryClientProvider client={new QueryClient()}>
       <LaunchOfferProvider initialActive={trialOpen}>
-        <OffersPage initialSubscriptionOpen={subscriptionOpen} />
+        <OffersPage content={offersFixedContent()} initialSubscriptionOpen={subscriptionOpen} />
       </LaunchOfferProvider>
     </QueryClientProvider>,
   );

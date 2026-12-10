@@ -38,7 +38,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useAuth } from "@/hooks/use-auth";
 import {
   DASHBOARD_QUERY_KEY,
   DASHBOARD_RUNS_QUERY_KEY,
@@ -67,7 +66,6 @@ type OperationsTab = (typeof TABS)[number]["id"];
  * alertes ouvertes (onglet Alertes seulement).
  */
 export function AdminOperationsPage() {
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [source, setSource] = useState<AdminScrollSource>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -126,10 +124,8 @@ export function AdminOperationsPage() {
 
   return (
     <AdminShell
-      activeSection="operations"
       title="Opérations"
       description="Collecte, enrichissement et suivi des traitements."
-      adminEmail={data?.adminEmail ?? user?.email}
       searchValue={searchQuery}
       searchPlaceholder="Rechercher une collecte…"
       onSearchChange={setSearchQuery}

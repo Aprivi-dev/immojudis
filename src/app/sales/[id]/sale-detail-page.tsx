@@ -29,9 +29,16 @@ import { withDocumentFactSources } from "@/lib/document-fact-sources";
 import { withLawyerPieces } from "@/lib/lawyer-pieces";
 import { fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
-import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import {
+  SALE_RETURN_PARAM,
+  loginPathWithRedirect,
+  safeSalesReturnTo,
+  saleDetailPath,
+} from "@/lib/navigation";
 import { saleAutoUnlockDue } from "@/lib/sale-auto-unlock";
+import { trackProductEvent } from "@/lib/product-events";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
+import type { SalePublicPreviewData } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -75,7 +82,7 @@ function preloadSaleViews() {
 
 type SaleDetailRouteData = {
   sale: AuctionSale | null;
-  preview: AuctionSale | null;
+  preview: SalePublicPreviewData | null;
 };
 
 async function loadSaleDetailRouteData(
@@ -89,7 +96,16 @@ async function loadSaleDetailRouteData(
   // by the full view: fall back to the free one rather than to a missing page.
   if (!sale && options.unlocked) sale = await getSaleById(id, { discovery: true });
   if (sale) return { sale, preview: null };
-  return { sale: null, preview: await getSalePreviewById(id) };
+  return { sale: null, preview: await readSalePublicPreview(id) };
+}
+
+async function readSalePublicPreview(id: string): Promise<SalePublicPreviewData | null> {
+  const sale = await getSalePreviewById(id);
+  if (!sale) return null;
+  // Aperçu lu par le navigateur (le serveur n'en avait pas, ou le compte n'ouvre pas la fiche complète) :
+  // la procédure est validée ici, et son schéma n'est chargé qu'à ce moment.
+  const { salePublicPreview } = await import("@/lib/sale-procedure");
+  return salePublicPreview(sale);
 }
 
 type SaleDetailPageProps = {
@@ -147,7 +163,7 @@ function SaleDetailContent({
   const [from, setFrom] = useState<string | null>(null);
   const [requestedHash, setRequestedHash] = useState("");
   useEffect(() => {
-    setFrom(new URLSearchParams(window.location.search).get("from"));
+    setFrom(new URLSearchParams(window.location.search).get(SALE_RETURN_PARAM));
     // « S'inscrire » de l'en-tête ne porte pas la vente : `/login` la retrouve dans l'onglet (adresse
     // de la fiche seule, sans origine : elle part dans le lien de confirmation par e-mail).
     rememberSaleForSignup(saleDetailPath(id));
@@ -238,6 +254,7 @@ function SaleDetailContent({
       (result) => {
         handleSaleUnlocked(result);
         setAutoUnlock({ key: autoUnlockKey, consumed: result.consumed });
+        if (result.consumed) trackProductEvent("sale_auto_unlocked");
       },
       () => {
         // Déblocage utilisé entre-temps, vente plus débloquable, panne : la fiche gratuite s'affiche
@@ -275,7 +292,7 @@ function SaleDetailContent({
     });
   }, [signedIn, entitlementsKnown, queryClient, id, sessionKey]);
   const canUseServerInitialData =
-    initialData?.sale?.id === id || (!session && initialData?.preview?.id === id);
+    initialData?.sale?.id === id || (!session && initialData?.preview?.sale.id === id);
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.saleDetail(id, sessionKey, accessMode),
     queryFn: () =>
@@ -303,10 +320,10 @@ function SaleDetailContent({
   // (pas une de plus pendant que les droits sont vérifiés), seulement pour une vente trouvée. La fiche
   // publique rendue par le serveur les porte déjà. Une lecture en échec reste une erreur de la requête
   // (relue plus tard), jamais un « aucune mention » gardé en cache ; la fiche s'affiche sans mention.
-  const loadedListing = loadedSale ?? loadedPreview;
+  const loadedListing = loadedSale ?? loadedPreview?.sale ?? null;
   const readFactSources =
     loadedListing != null &&
-    loadedListing !== initialData?.preview &&
+    loadedListing !== initialData?.preview?.sale &&
     loadedListing !== initialData?.sale;
   const lawyerSourcesQuery = useQuery({
     queryKey: ["sale-lawyer-fact-sources", id],
@@ -351,10 +368,16 @@ function SaleDetailContent({
       ),
     [loadedSale, lawyerSources, documentSources, lawyerPieces],
   );
+  // Les mentions ajoutées ne touchent aucun champ lu par la procédure : elle reste celle de l'aperçu.
   const preview = useMemo(
     () =>
-      loadedPreview &&
-      withDocumentFactSources(withLawyerFactSources(loadedPreview, lawyerSources), documentSources),
+      loadedPreview && {
+        ...loadedPreview,
+        sale: withDocumentFactSources(
+          withLawyerFactSources(loadedPreview.sale, lawyerSources),
+          documentSources,
+        ),
+      },
     [loadedPreview, lawyerSources, documentSources],
   );
   // The listing may already be in the cache (read while the rights were being checked): it only
@@ -428,12 +451,13 @@ function SaleDetailContent({
   // The server already rendered the public page of this sale. Keep it on screen
   // while the session is being restored: crawlers and signed-out visitors see
   // the real content immediately instead of a skeleton.
-  const serverPreview = initialData?.preview?.id === id ? initialData.preview : null;
+  const serverPreview = initialData?.preview?.sale.id === id ? initialData.preview : null;
   if (authLoading && serverPreview && !initialData?.sale) {
     return (
       <SalePublicPreview
         saleId={id}
-        preview={serverPreview}
+        preview={serverPreview.sale}
+        procedure={serverPreview.procedure}
         returnTo={returnTo}
         requestedHash={requestedHash}
         adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
@@ -504,7 +528,8 @@ function SaleDetailContent({
     return (
       <SalePublicPreview
         saleId={id}
-        preview={serverPreview}
+        preview={serverPreview.sale}
+        procedure={serverPreview.procedure}
         returnTo={returnTo}
         requestedHash={requestedHash}
         adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
@@ -526,7 +551,8 @@ function SaleDetailContent({
     return (
       <SalePublicPreview
         saleId={id}
-        preview={preview}
+        preview={preview.sale}
+        procedure={preview.procedure}
         returnTo={returnTo}
         requestedHash={requestedHash}
         adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
@@ -576,7 +602,7 @@ function SaleDetailContent({
           housingTension={housingTension}
           unlockStatus={unlockQuery.data ?? null}
           justUnlocked={justUnlocked}
-          pepiteKnown={serverPreview?.pepite}
+          pepiteKnown={serverPreview?.sale.pepite}
         />
       </>
     );
@@ -610,7 +636,7 @@ function SaleDetailContent({
         onSaleUnlocked={handleSaleUnlocked}
         onUnlockStatusStale={refreshUnlockStatus}
         purchaseReturn={purchaseReturn}
-        pepiteKnown={serverPreview?.pepite}
+        pepiteKnown={serverPreview?.sale.pepite}
       />
     </>
   ) : (
@@ -621,7 +647,7 @@ function SaleDetailContent({
       openFeeRegimes={openFeeRegimes}
       rentReference={rentReference}
       housingTension={housingTension}
-      pepiteKnown={serverPreview?.pepite}
+      pepiteKnown={serverPreview?.sale.pepite}
     />
   );
 }

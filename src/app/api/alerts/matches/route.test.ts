@@ -7,9 +7,12 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
   requireSupabaseAuthContext: mocks.auth,
 }));
 vi.mock("@/lib/alert-matches", () => ({
+  DEFAULT_ALERT_EVALUATION_SALE_LIMIT: 6_000,
   evaluateUserAlertMatches: mocks.evaluate,
   listUserAlertMatches: mocks.list,
 }));
+// La limite de débit est testée par `costly-routes-rate-limit.test.ts` : ici, toujours sous le plafond.
+vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: vi.fn() }));
 
 import { POST } from "./route";
 
@@ -95,6 +98,20 @@ describe("POST /api/alerts/matches", () => {
       await withBody(JSON.stringify({ saleLimit: 500, persist: false }));
       expect(mocks.evaluate).toHaveBeenCalledWith(
         expect.objectContaining({ saleLimit: 500, persist: false }),
+      );
+    });
+
+    it("plafonne saleLimit à 6 000 pour un compte non administrateur, pas pour l'administration", async () => {
+      mocks.evaluate.mockResolvedValue(evaluation());
+      await withBody(JSON.stringify({ saleLimit: 20_000 }));
+      expect(mocks.evaluate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saleLimit: 6_000 }),
+      );
+
+      mocks.auth.mockResolvedValue({ userId: "admin-1", isAdmin: true });
+      await withBody(JSON.stringify({ saleLimit: 20_000 }));
+      expect(mocks.evaluate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saleLimit: 20_000 }),
       );
     });
   });

@@ -146,6 +146,12 @@ def postal_code_belongs_to_commune(postal_code: object, code_insee: object) -> b
     return postal in _index().postal_codes_by_insee.get(str(code_insee or "").strip().upper(), set())
 
 
+def postal_code_is_known(postal_code: object) -> bool:
+    """Au moins une commune de ``reference_communes`` porte ce code postal (faux sans table lisible)."""
+    postal = str(postal_code or "").strip()
+    return re.fullmatch(r"\d{5}", postal) is not None and bool(_index().by_postal_code.get(postal))
+
+
 def is_municipality_point(sale: AuctionSale) -> bool:
     """Le point de la vente est un centre de commune (``geo_precision = municipality``), pas une adresse."""
     return (

@@ -19,9 +19,11 @@ on:
         description: "opened, updated or resolved"
         required: true
         type: string
+      # Plus envoyé par l'application (dépôt public) ; gardé facultatif pour qu'un déploiement encore
+      # ancien, qui l'envoie, ne soit pas refusé (« Unexpected inputs provided »).
       details:
-        description: "Bounded JSON diagnostic payload"
-        required: true
+        description: "Deprecated, no longer sent; ignored"
+        required: false
         type: string
       first_seen_at:
         description: "First occurrence timestamp"
@@ -57,12 +59,13 @@ jobs:
       ALERT_CATEGORY: ${{ inputs.category }}
       ALERT_SEVERITY: ${{ inputs.severity }}
       ALERT_EVENT: ${{ inputs.event_type }}
-      ALERT_DETAILS: ${{ inputs.details }}
       ALERT_FIRST_SEEN_AT: ${{ inputs.first_seen_at }}
       ALERT_LAST_SEEN_AT: ${{ inputs.last_seen_at }}
       ALERT_RESOLVED_AT: ${{ inputs.resolved_at }}
       ALERT_ENVIRONMENT: ${{ inputs.environment }}
     steps:
+      # Le dépôt est public : le résumé ne garde que la clé, la gravité, le type d'événement et les dates.
+      # `details` (identifiants Stripe, de comptes…) reste dans l'entrée, sans être recopié ni journalisé.
       - name: Publish incident summary
         run: |
           set -euo pipefail
@@ -78,7 +81,6 @@ jobs:
             if [ -n "$ALERT_RESOLVED_AT" ]; then
               printf '| Résolution | `%s` |\n' "$ALERT_RESOLVED_AT"
             fi
-            printf '\n### Diagnostic\n\n```json\n%s\n```\n' "$ALERT_DETAILS"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Raise external incident signal

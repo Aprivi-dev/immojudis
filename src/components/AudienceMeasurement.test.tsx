@@ -6,7 +6,21 @@ const mocks = vi.hoisted(() => ({
   analytics: vi.fn(),
   speedInsights: vi.fn(),
   idle: [] as Array<() => void>,
+  googleTagModuleLoaded: false,
+  beforeSendModuleLoaded: false,
 }));
+
+// Le module de la balise Google (`google-analytics.ts`) ne doit jamais entrer dans le JavaScript
+// initial par la mise en page racine : seul `DeferredGoogleAnalytics` le charge, à la demande.
+vi.mock("@/lib/google-analytics", () => {
+  mocks.googleTagModuleLoaded = true;
+  return {};
+});
+// Le filtre des envois à Vercel arrive avec les scripts de Vercel, pas avant (même budget).
+vi.mock("@/lib/audience-before-send", async (importOriginal) => {
+  mocks.beforeSendModuleLoaded = true;
+  return importOriginal();
+});
 
 vi.mock("@/lib/when-idle", () => ({
   whenIdle: (callback: () => void) => {
@@ -50,6 +64,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AudienceMeasurement", () => {
+  // Premier test du fichier : aucun rendu précédent n'a encore chargé les modules à la demande.
+  it("ne charge ni la balise Google ni le filtre de Vercel dans le JavaScript initial", async () => {
+    render(<AudienceMeasurement />);
+    expect(mocks.beforeSendModuleLoaded).toBe(false);
+    await act(async () => mocks.idle.splice(0).forEach((callback) => callback()));
+    expect(await screen.findByTestId("analytics")).toBeTruthy();
+    expect(mocks.beforeSendModuleLoaded).toBe(true);
+    expect(mocks.googleTagModuleLoaded).toBe(false);
+  });
+
   it("charge Vercel Analytics et Speed Insights tant que le visiteur ne s'y oppose pas", async () => {
     await renderMeasured();
     expect(await screen.findByTestId("analytics")).toBeTruthy();
@@ -132,6 +156,72 @@ describe("AudienceMeasurement", () => {
       const event = { type: "pageview", url };
       expect(analytics.beforeSend(event), url).toBe(event);
       expect(speedInsights.beforeSend(event), url).toBe(event);
+    }
+  });
+
+  it("laisse partir un événement de parcours d'une page exclue, avec le seul chemin", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const [url, expected] of [
+      [
+        "https://immojudis.test/login?mode=investor&redirect=%2Fsales",
+        "https://immojudis.test/login",
+      ],
+      [
+        "https://immojudis.test/auth/confirmer?token_hash=abcdef123456&type=signup#x",
+        "https://immojudis.test/auth/confirmer",
+      ],
+      ["https://immojudis.test/compte?checkout=success", "https://immojudis.test/compte"],
+      [
+        "https://immojudis.test/contribuer/abcdef123456",
+        "https://immojudis.test/contribuer/[jeton]",
+      ],
+    ]) {
+      expect(analytics.beforeSend({ type: "event", url }), url).toEqual({
+        type: "event",
+        url: expected,
+      });
+      expect(analytics.beforeSend({ type: "pageview", url }), url).toBeNull();
+      expect(speedInsights.beforeSend({ type: "vital", url }), url).toBeNull();
+    }
+
+    setAudienceOptOut(true);
+    expect(analytics.beforeSend({ type: "event", url: "https://immojudis.test/login" })).toBeNull();
+  });
+
+  it("masque le jeton des rapports et des comparaisons partagés", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const [url, expected] of [
+      [
+        "https://immojudis.test/reports/shared/s3cr3t-t0ken",
+        "https://immojudis.test/reports/shared/[jeton]",
+      ],
+      [
+        "https://immojudis.test/comparaisons/s3cr3t-t0ken",
+        "https://immojudis.test/comparaisons/[jeton]",
+      ],
+    ]) {
+      for (const type of ["pageview", "event"]) {
+        expect(analytics.beforeSend({ type, url }), url).toEqual({ type, url: expected });
+      }
+      expect(speedInsights.beforeSend({ type: "vital", url, route: "/x" }), url).toEqual({
+        type: "vital",
+        url: expected,
+        route: "/x",
+      });
     }
   });
 });

@@ -69,10 +69,14 @@ const pvDocument = { label: "Procès-verbal descriptif", url: PV_URL, documentTy
 
 type Access = "analyse" | "decouverte";
 
-/** Compte connecté sur la fiche : offre Analyse (tout est ouvert) ou Découverte sans déblocage (aperçus). */
-async function setup(page: Page, access: Access) {
+/**
+ * Compte connecté sur la fiche : offre Analyse (tout est ouvert) ou Découverte sans déblocage
+ * (aperçus). `gapsOutage` : la première comparaison de l'annonce répond 503 (panne du modèle).
+ */
+async function setup(page: Page, access: Access, { gapsOutage = false } = {}) {
   const full = access === "analyse";
   const questions: string[] = [];
+  let gapsCalls = 0;
   await page.route("https://ci.supabase.co/**", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: { user } });
@@ -157,8 +161,15 @@ async function setup(page: Page, access: Access) {
     route.fulfill({ json: { projections: [] } }),
   );
 
-  await page.route(`**/api/sales/${SALE_ID}/listing-gaps`, (route) =>
-    route.fulfill({
+  await page.route(`**/api/sales/${SALE_ID}/listing-gaps`, (route) => {
+    gapsCalls += 1;
+    if (gapsOutage && gapsCalls === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { ok: false, error: "Comparaison de l’annonce et des pièces indisponible." },
+      });
+    }
+    return route.fulfill({
       json: full
         ? {
             access: "full",
@@ -176,8 +187,8 @@ async function setup(page: Page, access: Access) {
             ],
           }
         : { access: "teaser" },
-    }),
-  );
+    });
+  });
   await page.route(`**/api/sales/${SALE_ID}/dossier-question`, async (route) => {
     if (route.request().method() === "GET") {
       return route.fulfill({
@@ -228,7 +239,7 @@ async function setup(page: Page, access: Access) {
         : { access: "teaser", signalCount: 1, feesPublished: true },
     }),
   );
-  return { questions };
+  return { questions, gapsCalls: () => gapsCalls };
 }
 
 const section = (page: Page, id: string) => page.locator(`#${id}`);
@@ -313,6 +324,26 @@ test("offre Analyse : une question reçoit une réponse citée, une panne se dit
     "La lecture des pièces est momentanément indisponible.",
   );
   await expect(block.getByText("Le procès-verbal indique que le logement est loué.")).toBeVisible();
+});
+
+test("offre Analyse : une panne de la comparaison se dit, « Réessayer » la relance une fois", async ({
+  page,
+}) => {
+  const { gapsCalls } = await setup(page, "analyse", { gapsOutage: true });
+  await page.goto(`/sales/${SALE_ID}`);
+
+  await reachPieces(page);
+  const gaps = section(page, "ecarts-annonce");
+  await gaps.scrollIntoViewIfNeeded();
+  await expect(gaps.getByRole("alert")).toHaveText(
+    "Cette analyse automatique est momentanément indisponible. Les informations de l’annonce et les pièces restent consultables.",
+  );
+  await gaps.getByRole("button", { name: "Réessayer" }).click();
+
+  await expect(gaps.getByText("Annoncé libre, un bail est cité")).toBeVisible();
+  await expect(gaps.getByRole("alert")).toHaveCount(0);
+  await expect(gaps.getByRole("heading", { name: "Ce que l’annonce ne dit pas" })).toBeFocused();
+  expect(gapsCalls()).toBe(2);
 });
 
 test("compte Découverte sans déblocage : chaque bloc annonce ce qu'il contient, sans le détail", async ({

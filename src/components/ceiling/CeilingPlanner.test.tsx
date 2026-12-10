@@ -231,6 +231,15 @@ describe("CeilingPlanner headline", () => {
     ]);
   });
 
+  it("montre le focus du montant simulé par un contour de 2 px, pas une bordure de 1 px", () => {
+    renderPlanner();
+    const input = screen.getByRole("spinbutton", { name: /Montant de l’enchère simulée/ });
+    const field = input.closest("label")!;
+    expect(field.className).toContain("focus-within:outline-2");
+    expect(field.className).toContain("focus-within:outline-offset-2");
+    expect(field.className).toContain("focus-within:outline-gold-soft");
+  });
+
   it("follows the ceiling when it crosses the starting price, instead of staying frozen", () => {
     const maxBid = computeCeilingPlan(buildCeilingHypotheses(sale, estimate)).maxBid;
     const planner = (startingPrice: number) => {
@@ -590,6 +599,42 @@ describe("CeilingPlanner : ventes notariales", () => {
     expect(screen.getByTestId("fee-sensitivity").textContent).toMatch(
       /^\+1 000 € de frais = −[\d\s\u202f\u00a0]+€ d’offre plafond/,
     );
+  });
+});
+
+describe("CeilingPlanner : coût d'un dépassement du plafond", () => {
+  it("écrit sous le plafond le coût de 10 000 € d'enchère en plus (bloc chargé à part)", async () => {
+    renderPlanner();
+    const block = await screen.findByTestId("ceiling-overrun");
+    expect(block.textContent).toMatch(
+      /^10\s000\s€ d’enchère au-dessus de votre enchère plafond = [\d\s]+€ de coût total en plus, frais (et portage )?compris/u,
+    );
+    // Même garde que la trésorerie : les deux blocs se rapportent au même plafond.
+    expect(screen.getByTestId("cash-summary")).toBeTruthy();
+  });
+
+  it("ne réserve aucune place au bloc quand le plafond est sous la mise à prix", () => {
+    renderPlanner({ saleOverride: { ...sale, starting_price_eur: 400_000 } as AuctionSale });
+    expect(screen.getByText(/sous la mise à prix/)).toBeTruthy();
+    expect(screen.queryByTestId("ceiling-overrun")).toBeNull();
+    // Pas de place réservée pendant le chargement (`loading`) : rien n'apparaît puis ne disparaît.
+    const result = screen.getByTestId("cash-summary").parentElement!;
+    expect(result.querySelector("div[aria-hidden].min-h-11")).toBeNull();
+  });
+
+  it("n'écrit ni le coût d'un dépassement ni la trésorerie pendant l'estimation", () => {
+    render(
+      <CeilingPlanner
+        hypotheses={buildCeilingHypotheses(sale, estimate, {})}
+        plan={computeCeilingPlan(buildCeilingHypotheses(sale, estimate, {}))}
+        choices={{}}
+        onChoicesChange={() => undefined}
+        onReset={() => undefined}
+        marketLoading
+      />,
+    );
+    expect(screen.queryByTestId("ceiling-overrun")).toBeNull();
+    expect(screen.queryByTestId("cash-summary")).toBeNull();
   });
 });
 

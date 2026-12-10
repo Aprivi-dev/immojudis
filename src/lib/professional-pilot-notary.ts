@@ -2,15 +2,15 @@ import { formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { safeDocumentUrl } from "@/lib/documents";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { listingDate, listingVisits } from "@/lib/sale-listing";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
-  getSaleProcedure,
   guaranteeLabel,
   overbidLabel,
   participationModeLabel,
   paymentDeadlineLabel,
   saleLegalFrameworkLabel,
   saleVerificationLabel,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 import { saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 import type {

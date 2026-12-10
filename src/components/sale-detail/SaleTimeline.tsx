@@ -3,7 +3,8 @@
 import { Terme } from "@/components/ceiling/Terme";
 import { listingSaleStatus, saleTimeConflict } from "@/lib/listing-evidence";
 import { formatDayMonth, formatPrice } from "@/lib/format";
-import { getSaleProcedure, paymentDeadlineLabel, saleIsTribunalVenue } from "@/lib/sale-procedure";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+import { paymentDeadlineLabel } from "@/lib/sale-procedure-labels";
 import { saleKeyFacts } from "@/lib/sale-key-facts";
 import { saleHearingTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
@@ -35,11 +36,11 @@ export function SaleTimeline({
   /** La mise à prix est en cours de vérification : la garantie, qui en dépend, n'est pas chiffrée. */
   priceBlocked?: boolean;
 }) {
-  if (!saleIsTribunalVenue(sale) || dateBlocked || listingSaleStatus(sale)) return null;
+  const procedure = getSaleProcedure(sale);
+  if (procedure.venueType !== "tribunal" || dateBlocked || listingSaleStatus(sale)) return null;
   if (!sale.sale_date || saleTimeConflict(sale)) return null;
   const hearing = shortDate(sale.sale_date);
   if (!hearing) return null;
-  const procedure = getSaleProcedure(sale);
   const keyFacts = saleKeyFacts(sale);
   const guarantee = priceBlocked ? null : procedure.guaranteeAmountEur;
   const overbidDays = procedure.overbidAllowed === false ? null : procedure.overbidWindowDays;

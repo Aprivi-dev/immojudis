@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildTribunalJudicialActivity,
+  tribunalJudicialActivityRangeMetricSchema,
   judicialActivityPeriod,
   tribunalJudicialActivityQuerySchema,
   tribunalJudicialActivityResponseSchema,
@@ -54,15 +57,18 @@ describe("tribunal judicial activity", () => {
         p75: null,
         sampleSize: 1,
       },
-      upcomingMedianStartingPriceEur: { status: "published", value: 40_000, sampleSize: 5 },
+      // Cinq annonces : la fourchette observée seule, ni médiane ni quartiles ni taux (seuil : 10).
+      upcomingMedianStartingPriceEur: { status: "insufficient_data", value: null, sampleSize: 5 },
       upcomingStartingPriceRangeEur: {
-        status: "published",
-        p25: 30_000,
-        p50: 40_000,
-        p75: 50_000,
+        status: "range_only",
+        p25: null,
+        p50: null,
+        p75: null,
+        min: 20_000,
+        max: 60_000,
         sampleSize: 5,
       },
-      visitCoverage: { status: "published", value: 0.8, sampleSize: 5 },
+      visitCoverage: { status: "insufficient_data", value: null, sampleSize: 5 },
       observedVisitCoverage: {
         status: "insufficient_data",
         value: null,
@@ -88,12 +94,14 @@ describe("tribunal judicial activity", () => {
         p75: null,
         sampleSize: 1,
       },
-      upcomingMedianDiscoveryLeadDays: { status: "published", value: 30, sampleSize: 5 },
+      upcomingMedianDiscoveryLeadDays: { status: "insufficient_data", value: null, sampleSize: 5 },
       upcomingDiscoveryLeadRangeDays: {
-        status: "published",
-        p25: 20,
-        p50: 30,
-        p75: 40,
+        status: "range_only",
+        p25: null,
+        p50: null,
+        p75: null,
+        min: 10,
+        max: 50,
         sampleSize: 5,
       },
       medianLotsPerHearingDay: { status: "published", value: 1, sampleSize: 5 },
@@ -112,7 +120,7 @@ describe("tribunal judicial activity", () => {
     expect(result.period.historyStart).toBe("2023-08-01T00:00:00.000Z");
   });
 
-  it("masque les médianes sous cinq annonces tout en conservant le volume observé", () => {
+  it("masque les médianes et les fourchettes sous cinq annonces tout en conservant le volume observé", () => {
     const result = buildTribunalJudicialActivity({
       court: COURT,
       sales: [
@@ -192,21 +200,130 @@ describe("tribunal judicial activity", () => {
         propertyType: "apartment",
         upcomingSales: 5,
         startingPriceRangeEur: {
-          status: "published",
-          p25: 20_000,
-          p50: 30_000,
-          p75: 40_000,
+          status: "range_only",
+          p25: null,
+          p50: null,
+          p75: null,
+          min: 10_000,
+          max: 50_000,
           sampleSize: 5,
         },
         discoveryLeadRangeDays: {
-          status: "published",
-          p25: 20,
-          p50: 30,
-          p75: 40,
+          status: "range_only",
+          p25: null,
+          p50: null,
+          p75: null,
+          min: 10,
+          max: 50,
           sampleSize: 5,
         },
       },
     ]);
+  });
+
+  it("ne publie médiane, quartiles et taux qu'à partir de dix observations, min et max seuls de 5 à 9", () => {
+    const upcoming = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        sale(
+          `lot-${index}`,
+          `2026-09-${String(index + 1).padStart(2, "0")}T09:00:00.000Z`,
+          10_000 * (index + 1),
+          "apartment",
+          index % 2 === 0,
+          10 * (index + 1),
+        ),
+      );
+    const build = (count: number) =>
+      buildTribunalJudicialActivity({
+        court: COURT,
+        sales: upcoming(count),
+        asOf: AS_OF,
+        historyMonths: 36,
+      }).activity;
+
+    const four = build(4);
+    expect(four.upcomingStartingPriceRangeEur.status).toBe("insufficient_data");
+
+    const nine = build(9);
+    expect(nine.upcomingMedianStartingPriceEur).toEqual({
+      status: "insufficient_data",
+      value: null,
+      sampleSize: 9,
+    });
+    expect(nine.visitCoverage).toEqual({ status: "insufficient_data", value: null, sampleSize: 9 });
+    expect(nine.upcomingStartingPriceRangeEur).toEqual({
+      status: "range_only",
+      p25: null,
+      p50: null,
+      p75: null,
+      min: 10_000,
+      max: 90_000,
+      sampleSize: 9,
+    });
+
+    const ten = build(10);
+    expect(ten.upcomingMedianStartingPriceEur).toEqual({
+      status: "published",
+      value: 55_000,
+      sampleSize: 10,
+    });
+    expect(ten.visitCoverage).toEqual({ status: "published", value: 0.5, sampleSize: 10 });
+    expect(ten.upcomingStartingPriceRangeEur).toMatchObject({
+      status: "published",
+      p50: 55_000,
+      sampleSize: 10,
+    });
+    expect(ten.upcomingStartingPriceRangeEur).not.toHaveProperty("min");
+  });
+
+  it("borne l'échantillon de chaque forme de fourchette, comme le contrat de l'API", () => {
+    const published = (sampleSize: number) => ({
+      status: "published",
+      p25: 1,
+      p50: 2,
+      p75: 3,
+      sampleSize,
+    });
+    const rangeOnly = (sampleSize: number) => ({
+      status: "range_only",
+      p25: null,
+      p50: null,
+      p75: null,
+      min: 1,
+      max: 3,
+      sampleSize,
+    });
+    const insufficient = (sampleSize: number) => ({
+      status: "insufficient_data",
+      p25: null,
+      p50: null,
+      p75: null,
+      sampleSize,
+    });
+    const accepts = (metric: unknown) =>
+      tribunalJudicialActivityRangeMetricSchema.safeParse(metric).success;
+    expect(accepts(published(10))).toBe(true);
+    expect(accepts(published(9))).toBe(false);
+    expect(accepts(rangeOnly(5))).toBe(true);
+    expect(accepts(rangeOnly(9))).toBe(true);
+    expect(accepts(rangeOnly(4))).toBe(false);
+    expect(accepts(rangeOnly(10))).toBe(false);
+    expect(accepts(insufficient(0))).toBe(true);
+    expect(accepts(insufficient(4))).toBe(true);
+    expect(accepts(insufficient(5))).toBe(false);
+  });
+
+  it("annonce la version du calcul que déclare le contrat de l'API", () => {
+    const contract = readFileSync(join(process.cwd(), "openapi.yaml"), "utf8");
+    const declared = /const: (tribunal_judicial_activity_v\d+)/.exec(contract)?.[1];
+    const { provenance } = buildTribunalJudicialActivity({
+      court: COURT,
+      sales: [],
+      asOf: AS_OF,
+      historyMonths: 36,
+    });
+    expect(provenance.builderVersion).toBe("tribunal_judicial_activity_v4");
+    expect(provenance.builderVersion).toBe(declared);
   });
 
   it("refuse les doublons pour ne jamais compter deux fois une vente", () => {
@@ -290,10 +407,30 @@ describe("tribunal judicial activity", () => {
       historyMonths: 12,
     });
 
+    // Cinq audiences : un taux n'est publié qu'à partir de dix.
     expect(result.activity.observedVisitCoverage).toEqual({
+      status: "insufficient_data",
+      value: null,
+      sampleSize: 5,
+    });
+    // Les mêmes audiences, une seconde fois sous un autre identifiant et un autre prix : dix.
+    const doubled = buildTribunalJudicialActivity({
+      court: COURT,
+      sales: [
+        ...pastSales,
+        ...pastSales.map((item) => ({
+          ...item,
+          id: `${item.id}-bis`,
+          startingPriceEur: (item.startingPriceEur ?? 0) + 1,
+        })),
+      ],
+      asOf: AS_OF,
+      historyMonths: 12,
+    });
+    expect(doubled.activity.observedVisitCoverage).toEqual({
       status: "published",
       value: 0.6,
-      sampleSize: 5,
+      sampleSize: 10,
     });
     expect(result.activity.occupation).toEqual({
       knownSales: 4,
@@ -383,6 +520,18 @@ describe("tribunal judicial activity", () => {
           status: "past",
           visitDates: ["02/09/2026"],
         },
+        // Quatre audiences de plus, sans visite, pour atteindre le seuil de publication d'un taux (10).
+        ...[1, 2, 3, 4].map((index) => ({
+          ...sale(
+            `no-visit-${index}`,
+            `2026-07-0${index}T09:00:00.000Z`,
+            80_000,
+            "house",
+            false,
+            10,
+          ),
+          status: "past",
+        })),
       ],
       asOf: AS_OF,
       historyMonths: 12,
@@ -390,8 +539,8 @@ describe("tribunal judicial activity", () => {
 
     expect(result.activity.observedVisitCoverage).toEqual({
       status: "published",
-      value: 0.5,
-      sampleSize: 6,
+      value: 0.3,
+      sampleSize: 10,
     });
   });
 
@@ -569,10 +718,12 @@ describe("tribunal judicial activity: corrections de calcul", () => {
     expect(result.activity.observedPastSales).toBe(5);
     // Earliest detection (Vench) is exactly 31 days before each hearing.
     expect(result.activity.discoveryLeadRangeDays).toEqual({
-      status: "published",
-      p25: 31,
-      p50: 31,
-      p75: 31,
+      status: "range_only",
+      p25: null,
+      p50: null,
+      p75: null,
+      min: 31,
+      max: 31,
       sampleSize: 5,
     });
   });
@@ -619,10 +770,15 @@ describe("tribunal judicial activity: corrections de calcul", () => {
         occupationStatus: index % 2 ? "tenant_occupied" : "occupied_other",
       }),
     );
-    const live = [1, 2, 3, 4, 5].map((index) =>
-      past(`live-${index}`, `2026-07-0${index}T09:00:00.000Z`, 1_000 * index, {
-        visitDates: index <= 2 ? ["2026-06-20T09:00:00.000Z"] : [],
-      }),
+    const live = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((index) =>
+      past(
+        `live-${index}`,
+        `2026-07-${String(index).padStart(2, "0")}T09:00:00.000Z`,
+        1_000 * index,
+        {
+          visitDates: index <= 4 ? ["2026-06-20T09:00:00.000Z"] : [],
+        },
+      ),
     );
 
     const result = buildTribunalJudicialActivity({
@@ -632,16 +788,16 @@ describe("tribunal judicial activity: corrections de calcul", () => {
       historyMonths: 36,
     });
 
-    expect(result.activity.observedPastSales).toBe(11);
+    expect(result.activity.observedPastSales).toBe(16);
     expect(result.provenance.archivedPastSales).toBe(6);
     expect(result.activity.observedVisitCoverage).toEqual({
       status: "published",
       value: 0.4,
-      sampleSize: 5,
+      sampleSize: 10,
     });
     expect(result.activity.occupation).toEqual({
       knownSales: 6,
-      unknownSales: 5,
+      unknownSales: 10,
       distribution: [
         { status: "occupied", count: 3, share: 0.5 },
         { status: "rented", count: 3, share: 0.5 },

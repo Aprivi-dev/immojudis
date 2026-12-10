@@ -1,6 +1,7 @@
 "use client";
 
-import { Component, Suspense, lazy, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, lazy, useState, type ComponentType } from "react";
+import { LoadBoundary } from "@/components/ui/load-boundary";
 import { MapFallback } from "./MapFallback";
 import type { MapPanelProps } from "./MapPanel";
 import { loadMapPanelModule } from "./preload-map";
@@ -21,21 +22,6 @@ function createLazyPanels(): ComponentType<MapPanelProps>[] {
   );
 }
 
-class MapLoadBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
-
 /**
  * La carte de /sales, chargée à la demande (Mapbox GL pèse 513 Ko). Si son module ne se télécharge
  * pas (réseau coupé), la page reste utilisable : un message, « Réessayer » (trois essais) et
@@ -46,7 +32,7 @@ export function LazyMapPanel(props: MapPanelProps) {
   const [panels] = useState(createLazyPanels);
   const Panel = panels[attempt];
   return (
-    <MapLoadBoundary
+    <LoadBoundary
       // Un nouvel essai repart d'une frontière saine.
       key={attempt}
       fallback={
@@ -62,6 +48,6 @@ export function LazyMapPanel(props: MapPanelProps) {
       <Suspense fallback={<MapPanelSkeleton />}>
         <Panel {...props} />
       </Suspense>
-    </MapLoadBoundary>
+    </LoadBoundary>
   );
 }

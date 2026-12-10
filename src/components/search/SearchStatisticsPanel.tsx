@@ -9,6 +9,7 @@ import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { DPE_CLASSES, dpeColor } from "@/lib/dpe";
 import type { DpeExplorerResponse } from "@/lib/dpe-explorer";
 import { formatPrice, formatPricePerM2, propertyTypeLabel } from "@/lib/format";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
 import Link from "next/link";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import type { SearchStatistics } from "./search-page-state";
@@ -46,7 +47,7 @@ export function SearchStatisticsPanel({
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">
           {signedIn
             ? "Votre compte ouvre les fiches complètes et la fourchette de valeur, et le détail d’une vente que vous débloquez. Analyse ouvre toutes les ventes et ajoute les comparables et les exports."
-            : "Le compte gratuit ouvre les fiches complètes et la fourchette de valeur, et le détail d’une vente que vous débloquez. Analyse ouvre toutes les ventes et ajoute les comparables et les exports."}
+            : `Le compte gratuit ouvre les fiches complètes et la fourchette de valeur, et le détail de ${FIRST_OPENED_SALE_TEXT}. Analyse ouvre toutes les ventes et ajoute les comparables et les exports.`}
         </p>
         <Link
           href={signedIn ? "/offres" : "/annonce-exemple"}

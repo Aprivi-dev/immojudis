@@ -14,9 +14,17 @@ import {
 import { LAUNCH_OFFER_SHORT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
-import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
-import { publicSaleVenueCopy, SalePublicPreview } from "./SalePublicPreview";
+import { FIRST_OPENED_SALE_TEXT, FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import { publicSaleVenueCopy, SalePublicPreview as PublicPreview } from "./SalePublicPreview";
 import { pepiteCriteriaPayload, pepiteCriteriaViews } from "@/lib/sale-pepite-view";
+import { salePublicPreview } from "@/lib/sale-procedure";
+import { rememberSearchTrail } from "@/lib/search/search-trail";
+import type { ComponentProps } from "react";
+
+/** La page passe la procédure lue là où la vente arrive (`salePublicPreview`) : même lecture ici. */
+function SalePublicPreview(props: Omit<ComponentProps<typeof PublicPreview>, "procedure">) {
+  return <PublicPreview {...props} procedure={salePublicPreview(props.preview).procedure} />;
+}
 
 const pepiteMocks = vi.hoisted(() => ({ pepite: vi.fn(), status: null as string | null }));
 const dynamicLoads = vi.hoisted((): Promise<unknown>[] => []);
@@ -27,6 +35,11 @@ vi.mock("@/hooks/use-sale-pepite", () => ({
     const payload = pepiteMocks.pepite(args);
     return { payload, status: payload ? "ready" : (pepiteMocks.status ?? "idle") };
   },
+}));
+// Comme Next : `useSearchParams` donne l'adresse de la fiche affichée (son `?from=`).
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock("next/dynamic", () => ({
   default: (loader: () => Promise<React.ComponentType<Record<string, unknown>>>) => {
@@ -739,6 +752,46 @@ describe("SalePublicPreview", () => {
     );
   });
 
+  it("ouverte depuis la recherche : vente précédente et suivante, absentes du HTML du serveur", async () => {
+    const returnTo = "/sales?city=Lyon&page=2";
+    const [previousId, id, nextId] = [1, 2, 3].map(
+      (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    );
+    rememberSearchTrail({ returnTo, saleIds: [previousId, id, nextId], offset: 24, total: 60 });
+    window.history.replaceState(null, "", `/sales/${id}?from=${encodeURIComponent(returnTo)}`);
+    const recoverable: unknown[] = [];
+    try {
+      const element = (
+        <SalePublicPreview saleId={id} returnTo={returnTo} preview={{ id } as AuctionSale} />
+      );
+      const html = renderToString(element);
+      expect(html).not.toContain("votre recherche");
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      container.innerHTML = html;
+      await act(async () => {
+        hydrateRoot(container, element, { onRecoverableError: (error) => recoverable.push(error) });
+      });
+      expect(recoverable).toEqual([]);
+      const nav = within(container).getByRole("navigation", { name: "Ventes de votre recherche" });
+      expect(nav.textContent).toContain("26 sur 60 dans votre recherche");
+      expect(
+        within(nav)
+          .getByRole("link", { name: "Vente précédente de votre recherche" })
+          .getAttribute("href"),
+      ).toBe(`/sales/${previousId}?from=%2Fsales%3Fcity%3DLyon%26page%3D2`);
+      container.remove();
+    } finally {
+      window.sessionStorage.clear();
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("arrivée directe sur la fiche : aucune navigation dans la recherche", () => {
+    renderPreview({ id: "sale-1" }, "sale-1", false, "/sales?city=Lyon");
+    expect(screen.queryByRole("navigation", { name: "Ventes de votre recherche" })).toBeNull();
+  });
+
   it("nomme la page d'origine dans le lien de retour (tribunal, audiences, carte)", () => {
     const cases = [
       ["/tribunaux/justice-tj-1-93", "Retour au tribunal", "/tribunaux/justice-tj-1-93"],
@@ -1231,13 +1284,17 @@ describe("SalePublicPreview : repère « Pépite »", () => {
     const block = screen.getByRole("region", {
       name: "Pépite : critère rempli",
     });
-    expect(block.textContent).toContain("Montant et détail réservés aux comptes");
+    expect(block.textContent).toContain(
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
+    );
     expect(block.textContent).not.toContain("débloquez cette vente");
-    // Le visiteur sans compte lit ce que le compte gratuit lui ouvre, pas un déblocage qu'il n'a pas.
+    // Le visiteur sans compte lit l'invitation commune au compte gratuit (`VisitorSignupInvite`).
+    expect(block.textContent).toContain(
+      `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`,
+    );
+    expect(block.textContent).not.toContain("pour voir le détail du calcul");
     expect(
-      within(block)
-        .getByRole("link", { name: "Créez un compte gratuit pour voir le détail du calcul" })
-        .getAttribute("href"),
+      within(block).getByRole("link", { name: "Créez un compte gratuit" }).getAttribute("href"),
     ).toMatch(/^\/login\?/);
     expect(block.textContent).not.toMatch(/€|Prix de référence|fourchette/);
     expect(block.innerHTML).not.toMatch(/blur/);

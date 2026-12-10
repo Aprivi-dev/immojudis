@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   HOME_TRIAL_NOTE,
   LAUNCH_OFFER_ACCOUNT_TEXT,
+  LAUNCH_OFFER_LABEL,
   LAUNCH_OFFER_DATA_TEXT,
   LAUNCH_OFFER_DURATION_TEXT,
   LAUNCH_OFFER_SHORT_TEXT,
@@ -16,12 +17,29 @@ import {
 import { formatDateTime } from "@/lib/format/dates";
 import { parseLaunchOfferResponse } from "@/lib/launch-offer-response";
 import { FREE_ACCESS_LINE, freeAccessLine } from "@/lib/sale-unlocks";
+import * as launchOfferLabels from "@/lib/launch-offer-labels";
 import { PLAN_LIMITS } from "@/lib/plans";
 
 const END_RULES =
   "À son terme, votre compte revient à l’offre Découverte, gratuite et sans limite de durée : rien ne devient payant automatiquement. L’offre Analyse est ensuite proposée sur abonnement payant ; son tarif figure sur la page Offres. L’essai peut être retiré plus tôt, sans préavis, en cas d’abus ou d’impératif technique ou juridique.";
 
 describe("textes de l'essai gratuit à l'inscription", () => {
+  it("écrivent les deux libellés courts dans un module à part, le seul que la fiche d'une vente charge", () => {
+    // `launch-offer.ts` reprend ces libellés tels quels : un seul endroit les écrit.
+    expect(LAUNCH_OFFER_LABEL).toBe(launchOfferLabels.LAUNCH_OFFER_LABEL);
+    expect(LAUNCH_OFFER_SHORT_TEXT).toBe(launchOfferLabels.LAUNCH_OFFER_SHORT_TEXT);
+    expect(LAUNCH_OFFER_LABEL).toBe("Essai gratuit de 7 jours");
+    // La fiche publique d'une vente les lit sans les autres textes de l'essai (budget de JavaScript
+    // client de la fiche, `scripts/check-build-budgets.mjs`).
+    const labels = readFileSync(resolve("src/lib/launch-offer-labels.ts"), "utf8");
+    expect([...labels.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1])).toEqual([
+      "@/lib/analysis-offer",
+    ]);
+    const preview = readFileSync(resolve("src/components/SalePublicPreview.tsx"), "utf8");
+    expect(preview).toContain('from "@/lib/launch-offer-labels"');
+    expect(preview).not.toContain('from "@/lib/launch-offer"');
+  });
+
   it("disent les règles : début à la confirmation, 7 jours, une fois par personne, retour à Découverte", () => {
     expect(LAUNCH_OFFER_DURATION_TEXT).toBe(
       `L’essai commence à la confirmation de votre adresse email, dure 7 jours et n’est proposé qu’une fois par personne. ${END_RULES}`,
@@ -107,7 +125,9 @@ describe("ligne d'accès commune (FREE_ACCESS_LINE)", () => {
   it("bascule sur les textes de l'offre quand elle est active", () => {
     expect(freeAccessLine({ launchOffer: true })).toBe(LAUNCH_OFFER_VISITOR_TEXT);
     expect(freeAccessLine({ launchOffer: true, signedIn: true })).toBe(LAUNCH_OFFER_ACCOUNT_TEXT);
-    expect(freeAccessLine({ launchOffer: true })).not.toContain("une vente à débloquer");
+    expect(freeAccessLine({ launchOffer: true })).not.toContain(
+      "la première fiche que vous ouvrez",
+    );
   });
 });
 

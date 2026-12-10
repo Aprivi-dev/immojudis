@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_HYPOTHESES } from "@/components/fees-simulator/hypotheses";
 import { toAmount } from "@/components/fees-simulator/fields";
-import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
@@ -11,10 +10,11 @@ vi.mock("@/hooks/use-launch-offer", () => ({
 }));
 
 import { HomeHero, catalogueSummaryLine } from "./HomeHero";
-import { HomeAnswers, HomeClosing } from "./HomeScenes";
+import { HomeClosing, HomeRules } from "./HomeScenes";
 import {
   HomeFaq,
   HomeGuides,
+  HomeProfiles,
   HomeStats,
   HOME_FEES_EXAMPLE_PCT,
   HOME_FEES_EXAMPLE_PRICE,
@@ -34,7 +34,7 @@ function visibleText(markup: string): string {
 }
 
 describe("home hero", () => {
-  it("keeps the promise, the catalogue action, the sign-up link and the real figures", () => {
+  it("keeps the promise, the example and catalogue actions, the sign-up link and the real figures", () => {
     const markup = renderToStaticMarkup(
       <HomeHero
         summary={{ count: 1753, verifiedAt: "2026-10-15T07:30:00.000Z" }}
@@ -43,16 +43,23 @@ describe("home hero", () => {
     );
     const text = visibleText(markup);
 
-    expect(text).toContain("Le prix se décide avant l’audience.");
+    // La question de l'acheteur et un calcul à faire, jamais un avis (article 8 des CGU).
+    expect(text).toContain("Jusqu’où enchérir ? Faites le calcul avant l’audience.");
+    expect(text).toContain("Une limite calculée avec vos hypothèses, justifiée ligne par ligne");
+    expect(text).not.toMatch(/vous dit jusqu|la bonne limite|juste prix|conseil|recommand/i);
     expect(text).toMatch(
-      /1.753 ventes à venir · 88 départements · données vérifiées le 15\/10\/2026/,
+      /1.753 ventes à venir · 88 départements · données collectées le 15\/10\/2026/,
     );
-    expect(text).not.toContain("mises à jour le");
+    // Ni « vérifiées » (la collecte ne vérifie pas les ventes) ni « mises à jour » (ce n'est pas la
+    // date de modification d'une annonce).
+    expect(text).not.toContain("vérifiées");
+    expect(text).not.toContain("mises à jour");
     expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>.*1.753/);
     // Rendu serveur : celui du visiteur, l'essai pas encore lu (ligne du compte gratuit).
     expect(markup).toMatch(/<a[^>]*href="\/login\?mode=investor"[^>]*>Créer mon compte gratuit/);
     expect(text).toContain("Gratuit, sans carte bancaire");
-    // L'action principale du premier écran : le catalogue, sans compte.
+    // L'action principale du premier écran : la démonstration ; le catalogue, sans compte, à côté.
+    expect(markup).toMatch(/<a[^>]*href="#exemple"[^>]*>Essayer sur l’exemple/);
     expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Voir les ventes/);
     // Pas d'italique : l'accent du titre est une couleur.
     expect(markup).not.toContain("<em");
@@ -65,6 +72,8 @@ describe("home hero", () => {
     ]) {
       expect(markup).not.toContain("ventes à venir");
       expect(markup).not.toContain("vérifiées");
+      expect(markup).not.toContain("mises à jour");
+      expect(markup).not.toContain("collectées");
       expect(markup).toContain("Créer mon compte gratuit");
     }
   });
@@ -91,14 +100,14 @@ describe("home texts", () => {
   it("annonce d'abord le bénéfice, pour le tribunal et le notaire, sans promettre l'État", () => {
     const text = visibleText(renderToStaticMarkup(<HomeHero />));
     expect(text).toContain(
-      "Pour chaque vente au tribunal et chez le notaire : ce que disent les pièces quand elles sont publiées, la valeur du quartier et l’enchère à ne pas dépasser selon votre projet. Les ventes des tribunaux, des notaires et de l’État sur une carte.",
+      "Une limite calculée avec vos hypothèses, justifiée ligne par ligne, pour les ventes au tribunal ou chez le notaire. Les ventes des tribunaux, des notaires et de l’État sur une carte.",
     );
     // Régimes notariaux fermés : le tribunal seul.
     const tribunalOnly = visibleText(
       renderToStaticMarkup(<HomeHero openFeeRegimes={["tribunal"]} />),
     );
     expect(tribunalOnly).toContain(
-      "Pour chaque vente au tribunal : ce que disent les pièces quand elles sont publiées",
+      "Une limite calculée avec vos hypothèses, justifiée ligne par ligne, pour les ventes au tribunal.",
     );
     expect(tribunalOnly).not.toContain("chez le notaire");
   });
@@ -108,7 +117,7 @@ describe("home texts", () => {
     try {
       const text = visibleText(renderToStaticMarkup(<HomeHero openFeeRegimes={["tribunal"]} />));
       expect(text).toContain(
-        "Pour chaque vente au tribunal : ce que disent les pièces quand elles sont publiées, la valeur du quartier et l’enchère à ne pas dépasser selon votre projet. Les ventes des tribunaux sur une carte.",
+        "Une limite calculée avec vos hypothèses, justifiée ligne par ligne, pour les ventes au tribunal. Les ventes des tribunaux sur une carte.",
       );
       expect(text).not.toContain("l’État");
     } finally {
@@ -116,9 +125,9 @@ describe("home texts", () => {
     }
   });
 
-  it("mène à l'analyse exemple depuis le premier écran", () => {
+  it("mène à l'exemple chiffré depuis le premier écran (la démonstration de la page)", () => {
     const markup = renderToStaticMarkup(<HomeHero />);
-    expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Une analyse exemple/);
+    expect(markup).toMatch(/<a[^>]*href="#exemple"[^>]*>Essayer sur l’exemple/);
   });
 
   it("renvoie vers les pages piliers et vers le repère Pépite, sans chiffre", () => {
@@ -132,8 +141,6 @@ describe("home texts", () => {
       "/methode-ecart-marche",
       "/methode-pepites",
       "/sales?pepite=true",
-      OBSERVATORY_PATH,
-      OBSERVATORY_PDF_PATH,
     ]) {
       expect(markup).toContain(`href="${href}"`);
     }
@@ -165,7 +172,7 @@ describe("home texts", () => {
   });
 
   it("suit les nouvelles ventes sans promesse d’exhaustivité", () => {
-    const text = visibleText(renderToStaticMarkup(<HomeAnswers />));
+    const text = visibleText(renderToStaticMarkup(<HomeProfiles />));
     expect(text).toContain("les nouvelles ventes que nous collectons");
     expect(text).not.toContain("Ne ratez plus");
     expect(text).not.toMatch(/toutes les (nouvelles )?ventes/i);
@@ -242,6 +249,16 @@ describe("home closing and questions", () => {
       renderToStaticMarkup(<HomeClosing summary={null} departments={null} />),
     );
     expect(without).not.toContain("ventes à venir");
+  });
+
+  it("dit les quatre gestes jusqu'à l'audience, qui porte les enchères, et les règles sourcées", () => {
+    const text = visibleText(renderToStaticMarkup(<HomeRules />));
+    expect(text).toContain("Repérez. Lisez. Chiffrez. Confiez votre limite à l’avocat.");
+    expect(text).toContain("Immojudis ne porte pas d’enchères");
+    expect(text).toContain("art. R. 322-41");
+    expect(renderToStaticMarkup(<HomeRules />)).toContain(
+      'href="/ventes-immobilieres-judiciaires"',
+    );
   });
 
   it("answers the trial questions without a price, and never with a hyphenated phrase", () => {

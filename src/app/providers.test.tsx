@@ -53,7 +53,7 @@ describe("en-tête de secours : même place que le vrai en-tête (pas de décala
       expect(
         [...container.querySelectorAll("nav a")].map((link) => link.textContent),
         path,
-      ).toEqual(["Ventes", "Tribunaux", "Avocats", "Ressources", "Offres"]);
+      ).toEqual(["Chercher", "Préparer une enchère", "Marché", "Offres"]);
       cleanup();
     }
   });

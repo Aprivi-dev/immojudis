@@ -28,7 +28,6 @@ vi.mock("@/lib/client-api/admin", () => ({
   fetchAdminPilotage: mocks.fetchPilotage,
   fetchAdminOfferOpeningInterviewees: mocks.fetchInterviewees,
 }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { email: "admin@example.test" } }) }));
 vi.mock("@/components/admin/AdminShell", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/admin/AdminShell")>()),
   AdminShell: ({ children, title }: { children: ReactNode; title: string }) => (

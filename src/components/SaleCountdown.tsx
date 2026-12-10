@@ -1,8 +1,10 @@
 import Clock from "lucide-react/dist/esm/icons/clock.js";
 import { useEffect, useState } from "react";
-import { calendarDaysBetween } from "@/lib/calendar-day";
-import { parisDateKey } from "@/lib/paris-time";
-import { resolveSaleCountdownTarget } from "@/lib/sale-countdown";
+import {
+  resolveSaleCountdownTarget,
+  saleDeadlineCalendarDays,
+  saleDeadlineTone,
+} from "@/lib/sale-countdown";
 import type { AuctionSale } from "@/lib/types";
 
 function diffParts(target: number, now: number) {
@@ -15,16 +17,21 @@ function diffParts(target: number, now: number) {
   return { days, hours, minutes, ms };
 }
 
-/** Jetons de la charte (docs/design/fondations.md) : l'urgent en `danger`, l'échéance proche en `warning`. */
-function tone(days: number | null): {
-  bg: string;
-  text: string;
-  ring: string;
-} {
-  if (days == null) return { bg: "bg-muted", text: "text-muted-foreground", ring: "ring-border" };
-  if (days < 7) return { bg: "bg-danger-tint", text: "text-danger", ring: "ring-danger/25" };
-  if (days < 30) return { bg: "bg-warning-tint", text: "text-warning", ring: "ring-warning/25" };
-  return { bg: "bg-success-tint", text: "text-success", ring: "ring-success/25" };
+/**
+ * Couleurs de la pastille : la règle de la fiche (`saleDeadlineTone`, jours civils de Paris), avec
+ * les jetons de la charte (docs/design/fondations.md) et ceux de `Badge` pour le neutre.
+ */
+const TONE_CLASSES = {
+  danger: { bg: "bg-danger-tint", text: "text-danger", ring: "ring-danger/25" },
+  warning: { bg: "bg-warning-tint", text: "text-warning", ring: "ring-warning/25" },
+  neutral: { bg: "bg-white", text: "text-brand-navy", ring: "ring-line" },
+} as const;
+
+function tone(days: number | null): { bg: string; text: string; ring: string } {
+  if (days == null || days < 0) {
+    return { bg: "bg-muted", text: "text-muted-foreground", ring: "ring-border" };
+  }
+  return TONE_CLASSES[saleDeadlineTone(days)];
 }
 
 export function SaleCountdown({
@@ -78,10 +85,8 @@ export function SaleCountdown({
   }
 
   const parts = diffParts(targetMs, now);
-  const dayRemaining =
-    resolved?.kind === "day" && resolved.dateOnly
-      ? calendarDaysBetween(parisDateKey(new Date(now)), resolved.dateOnly)
-      : null;
+  const calendarDays = resolved ? saleDeadlineCalendarDays(resolved, new Date(now)) : null;
+  const dayRemaining = resolved?.kind === "day" && resolved.dateOnly ? calendarDays : null;
 
   if (resolved?.kind === "day" && dayRemaining != null) {
     if (dayRemaining < 0 || !parts) {
@@ -118,7 +123,7 @@ export function SaleCountdown({
     );
   }
 
-  const t = tone(parts ? parts.days : null);
+  const t = tone(parts ? calendarDays : null);
 
   if (!parts) {
     return omitPast && variant === "chip" ? null : <PastSale variant={variant} />;

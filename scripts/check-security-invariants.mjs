@@ -2,6 +2,9 @@ import { readdir, readFile } from "node:fs/promises";
 import {
   checkFactRegistryInvariants,
   factRegistryInvariantNames,
+  functionDefinitions,
+  maskSqlStrings,
+  stripSqlComments,
 } from "./check-security-invariants-fact-registry.mjs";
 
 // Lectures partagées des arborescences de code (src/, pipeline) : chacune n'est parcourue qu'une fois et ses
@@ -2424,6 +2427,186 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
+// Pas de changement de données dans une migration (règle 2 de `supabase/README.md`, audit du 07/12/2026,
+// T-D20) : une réparation s'écrit dans `supabase/repairs/`. Une migration ne fait donc, à son premier
+// niveau, ni `insert`, ni `update`, ni `delete`, ni `merge`, ni `truncate`, ni `copy … from`, ni `call`, y
+// compris derrière un `with` ou un `explain analyze` ; ni bloc `do` qui écrit ; ni appel (`select`,
+// `perform`, bloc `do`) d'une fonction créée dans le même fichier dont le corps écrit. Un corps de fonction
+// qui écrit sans être appelé, ou un bloc `do` qui ne fait que vérifier (`raise`), reste permis.
+// Seule exception de conception : l'insertion dans `app_private.concurrent_index_operations`, le canal par
+// lequel une migration demande un index `concurrently` (`scripts/apply-supabase-concurrent-index-operations.mjs`).
+// La lecture du SQL (commentaires, chaînes `E'…'`, corps entre dollars, corps de fonctions) est celle du
+// registre des pièces. Hors de portée : le SQL dynamique (`execute '…'`), une fonction d'un autre fichier
+// appelée par un `select`, une fonction qui écrit en appelant une autre ; la relecture les couvre.
+// Les migrations déjà écrites qui changent des données sont listées une par une (état du 09/12/2026) : la
+// liste ne s'allonge qu'après relecture, avec sa raison en commentaire, et son test fige son contenu.
+{
+  const DATA_CHANGE_MIGRATIONS_ALLOWED = new Set([
+    "20260527160000_scoring_evidence.sql",
+    "20260612100158_user_profiles_b2c_b2b.sql",
+    "20260612103301_publication_requests.sql",
+    "20260706155000_normalized_properties_judicial_sales.sql",
+    "20260710083858_discovery_analysis_offer_access.sql",
+    "20260710141413_user_access_tier_and_role.sql",
+    "20260713144540_precomputed_sale_market_estimates.sql",
+    "20260714182305_phase_4_5_safety_net_and_operations.sql",
+    "20260727185139_phase_3_data_operations.sql",
+    "20260730141957_outcome_source_ingestion.sql",
+    "20260819105011_add_structured_surface_reasoning_queue.sql",
+    "20260819164516_harden_market_valuation_pipeline.sql",
+    "20260820091401_sale_procedure_verification.sql",
+    "20260820144541_use_qwen2_7b_scan_descriptions.sql",
+    "20260820153650_activate_judilibre_source_policy.sql",
+    "20260824160007_justice_jurisdiction_activity.sql",
+    "20260824163134_catalogue_court_label_and_judicial_regions.sql",
+    "20260825103748_centralize_information_agent_cases.sql",
+    "20260825131944_analyze_information_agent_evidence.sql",
+    "20260825131959_information_agent_email_templates.sql",
+    "20260909192720_verified_licitor_court_references.sql",
+    "20260910160206_enforce_manual_collection_and_enrichment.sql",
+    "20260912110654_pipeline_autonomy_evidence.sql",
+    "20260912112441_pipeline_scheduler_control.sql",
+    "20260912194309_enrich_unknown_active_listings.sql",
+    "20260916135700_compact_auction_sale_history.sql",
+    "20260919123000_premium_catalogue_readiness.sql",
+    "20260928230000_optimize_pipeline_health_and_retention.sql",
+    "20260929124000_source_detail_exclusion_guard.sql",
+    "20260929200000_information_agent_portal_upload_quota.sql",
+    "20260929201000_information_agent_inbound_lease_fencing.sql",
+    "20260929210000_materialize_sale_retention_deadline.sql",
+    "20260929235000_materialize_source_checks.sql",
+    "20261001070853_scheduler_claimable_queue_metrics.sql",
+    "20261003130000_catalogue_expiry_retention_tombstones.sql",
+    "20261008102328_health_source_check_links.sql",
+    "20261008102630_materialize_source_presence.sql",
+    "20261009180000_catalogue_search_materialized_projection.sql",
+    "20261009182000_repair_stale_upcoming_sales.sql",
+    "20261009183000_alert_reevaluate_on_change.sql",
+    "20261010001000_property_report_share_token_hash.sql",
+    "20261010002000_admin_mfa_switch.sql",
+    "20261010005000_private_approved_evidence_bucket.sql",
+    "20261014100000_tribunal_history_outcome_graph.sql",
+    "20261016110000_remove_state_point_parcels.sql",
+    "20261016120000_clear_petites_affiches_news_surface.sql",
+    "20261017110000_discovery_weekly_alert_email.sql",
+    "20261018100000_sale_passages_timeline.sql",
+    "20261019110000_licitor_history_automatic.sql",
+    "20261020120021_document_readings_attempt_count.sql",
+    "20261023120000_information_agent_legal_safeguards.sql",
+    "20261026100000_sale_photo_mirrors.sql",
+    "20261027100100_catalogue_visibility_projection.sql",
+    "20261028110100_withdraw_sales_missing_from_source.sql",
+    "20261028110200_catalogue_quarantine_payload_keys.sql",
+    "20261028120000_launch_offer.sql",
+    "20261028180000_account_product_events.sql",
+    "20261031100800_auction_scenario_observation_snapshot.sql",
+    "20261104100000_sale_pepites.sql",
+    "20261105100000_sale_pepites_open.sql",
+    "20261106100100_auction_sale_communes_backfill.sql",
+    "20261106100500_sale_flood_risk_lease.sql",
+    "20261107100200_register_rent_and_tension_sources.sql",
+    "20261108110000_cron_lease.sql",
+    "20261108120100_auction_sale_communes_backfill_lookup_name.sql",
+    "20261108130100_launch_offer_close_keeps_running_trials.sql",
+    "20261108190000_subscription_grant_notes_out_of_row.sql",
+    "20261108204100_rejected_listings_reset_after_lieu_dit_fix.sql",
+    "20261109100000_dedupe_merged_sources.sql",
+    "20261109140000_light_history_trigger_and_projection_payloads.sql",
+    "20261110120000_hide_catalogue_raw_columns.sql",
+    "20261110190000_court_registry_contacts.sql",
+    "20261110190200_rejected_listings_reset_for_court_sales.sql",
+    "20261110220000_information_agent_work_queue.sql",
+    "20261110230000_information_agent_autopilot.sql",
+    "20261111013457_clear_unlocated_pdf_room_counts.sql",
+    "20261111020814_restore_lost_pdf_sale_dates.sql",
+    "20261111030117_sale_document_photos_gallery.sql",
+    "20261111040000_keep_drupal_default_folder_photos.sql",
+    "20261111080000_requeue_pdf_reads_quality_audit.sql",
+    "20261111090000_requeue_pdf_reads_page_reading.sql",
+    "20261111110000_withdraw_absent_cessions_sales.sql",
+    "20261115100000_information_agent_auto_publication_simulation.sql",
+    "20261116100000_fact_registry_tables.sql",
+    "20261118100100_fact_claim_decision_rpcs.sql",
+    "20261118100300_fact_registry_check_pages_and_reprojection.sql",
+    "20261119100100_fact_decision_limits_switch_and_author_lock.sql",
+    "20261120100000_free_account_single_sale_unlock.sql",
+    "20261201100000_operational_alerts_recalibration.sql",
+    "20261206100000_requeue_evidence_refused_for_page_limit.sql",
+    "20261209100900_information_agent_autopilot_live_allowed.sql",
+    "20261209101000_information_agent_autopilot_restore_simulation.sql",
+    "20261211100000_information_agent_auto_publication_live.sql",
+    "20261212100500_requeue_cahiers_for_page_filter.sql",
+    "20261212100600_requeue_evidence_for_unrecorded_footer.sql",
+  ]);
+  const IDENTIFIER = String.raw`(?:"[^"]*"|[a-z_][a-z0-9_$]*)`;
+  const TABLE = String.raw`${IDENTIFIER}(?:\s*\.\s*${IDENTIFIER})?`;
+  const DATA_CHANGE = new RegExp(
+    String.raw`(?:^|[^a-z0-9_$])(?:insert\s+into(?!\s+app_private\s*\.\s*concurrent_index_operations\b)|update\s*(?:only\s+)?${TABLE}(?:\s+(?:as\s+)?[a-z_][a-z0-9_$]*)?\s+set\b|delete\s+from|merge\s+into|truncate\b)`,
+  );
+  const writes = (code) => DATA_CHANGE.test(code);
+  // Instructions de premier niveau : le texte est déjà sans commentaires, chaînes vidées et corps de
+  // fonctions effacés ; un corps entre dollars (bloc `do`) est gardé dans son instruction.
+  const topLevelStatements = (code) => {
+    const statements = [];
+    const token = /\$(?:[a-z_][a-z0-9_]*)?\$|;/g;
+    let start = 0;
+    for (let match = token.exec(code); match; match = token.exec(code)) {
+      if (match[0] === ";") {
+        statements.push(code.slice(start, match.index).trim());
+        start = match.index + 1;
+      } else if (!/[a-z0-9_$]/.test(code[match.index - 1] ?? "")) {
+        const close = code.indexOf(match[0], match.index + match[0].length);
+        token.lastIndex = close < 0 ? code.length : close + match[0].length;
+      }
+    }
+    statements.push(code.slice(start).trim());
+    return statements.filter(Boolean);
+  };
+  const changesData = (statement, writers) => {
+    if (/^(?:update|delete|truncate|merge|call)\b/.test(statement)) return true;
+    if (/^insert\b/.test(statement) || /^with\b/.test(statement)) return writes(statement);
+    if (/^copy\b/.test(statement)) return /\bfrom\b/.test(statement);
+    if (/^explain\b/.test(statement)) return /\banaly[sz]e\b/.test(statement) && writes(statement);
+    if (/^do\b/.test(statement) && writes(statement)) return true;
+    // Un `grant`, `revoke`, `comment` ou `create trigger` nomme une fonction sans l'exécuter.
+    if (!/^(?:select|perform|do|with|values)\b/.test(statement)) return false;
+    // `function x(…)` nomme x sans l'appeler, même dans un bloc `do` (`create trigger … execute function
+    // x()`, `drop function x(…)`, `grant … on function x(…)`).
+    const calls = statement.replace(
+      /\b(?:function|procedure)\s+(?:if\s+exists\s+)?[^\s(;]+\s*\(/g,
+      " (",
+    );
+    return writers.some((writer) => writer.test(calls));
+  };
+  for (const [name, source] of migrationSources) {
+    if (DATA_CHANGE_MIGRATIONS_ALLOWED.has(name)) continue;
+    const code = stripSqlComments(source);
+    const { definitions } = functionDefinitions(code);
+    // Une fonction de ce fichier dont le corps écrit : l'appeler ici, c'est changer des données.
+    const writers = definitions
+      .filter((definition) => writes(maskSqlStrings(definition.body)))
+      .map((definition) => {
+        const routine = definition.name.split(".").at(-1);
+        return new RegExp(
+          String.raw`(?:^|[^a-z0-9_$])(?:${IDENTIFIER}\s*\.\s*)?"?${routine}"?\s*\(`,
+        );
+      });
+    let masked = maskSqlStrings(code);
+    for (const definition of definitions) {
+      masked =
+        masked.slice(0, definition.start) +
+        " ".repeat(definition.end - definition.start) +
+        masked.slice(definition.end);
+    }
+    const statement = topLevelStatements(masked).find((entry) => changesData(entry, writers));
+    if (statement) {
+      failures.push(
+        `${name} changes rows at its top level (${statement.slice(0, 60).replace(/\s+/g, " ")}…): a data repair goes to supabase/repairs/, not into a migration`,
+      );
+    }
+  }
+}
+
 // Invariants génériques sur les surfaces ajoutées après le 03/11/2026 (revue de sécurité du 27/10) :
 // 1. toute table `public.*` créée par une migration 20261104 ou postérieure active la RLS et ne reçoit
 //    aucun droit pour anon, authenticated ni public (accès par le rôle de service seulement) ;
@@ -3967,6 +4150,7 @@ console.log(
       "invoker-functions-callees-granted-to-service-role",
       "private-reference-tables-only-in-server-module",
       "new-public-tables-rls-and-no-client-grants",
+      "migrations-no-top-level-data-changes",
       "cron-routes-authenticated",
       "admin-routes-guarded-before-any-read",
       "admin-signups-asserts-admin-first",

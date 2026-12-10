@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestOpenNotifications } from "@/lib/notification-center-events";
 import { Navbar } from "./Navbar";
-import { SiteHeader } from "./SiteHeader";
+import { SiteHeader, SitePillFallback } from "./SiteHeader";
 
 const state = vi.hoisted(() => ({
   pathname: "/avocats",
@@ -26,8 +26,25 @@ vi.mock("@/hooks/use-has-analysis-access", () => ({
 vi.mock("next/dynamic", () => ({
   default: () => () => null,
 }));
+// Le préchargement ne se voit pas dans le DOM : on relève les props passées à `Link`.
+const linkProps = vi.hoisted(
+  () => [] as Array<{ href: unknown; prefetch: unknown; children: unknown }>,
+);
+vi.mock("next/link", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/link")>();
+  const { createElement } = await import("react");
+  const Link = actual.default;
+  return {
+    ...actual,
+    default: function RecordingLink(props: React.ComponentProps<typeof Link>) {
+      linkProps.push({ href: props.href, prefetch: props.prefetch, children: props.children });
+      return createElement(Link, props);
+    },
+  };
+});
 
 beforeEach(() => {
+  linkProps.length = 0;
   state.pathname = "/avocats";
   state.user = null;
   state.profile = null;
@@ -39,11 +56,137 @@ afterEach(() => {
 });
 
 describe("SiteHeader", () => {
-  it("expose les cinq entrées de la navigation principale", () => {
-    const labels = ["Ventes", "Tribunaux", "Avocats", "Ressources", "Offres"];
+  it("expose les quatre rubriques de la navigation principale", () => {
+    const labels = ["Chercher", "Préparer une enchère", "Marché", "Offres"];
     render(<SiteHeader />);
     const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(labels);
+    expect(nav.getByRole("link", { name: "Préparer une enchère" }).getAttribute("href")).toBe(
+      "/preparer-une-enchere",
+    );
+    expect(nav.getByRole("link", { name: "Marché" }).getAttribute("href")).toBe(
+      "/observatoire-encheres-immobilieres",
+    );
+  });
+
+  it("ouvre la liste des pages d'une rubrique, puis la ferme à Échap en rendant le focus", () => {
+    render(<SiteHeader />);
+    const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
+    // « Offres » n'a qu'une page : pas de bouton.
+    expect(nav.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Pages de la rubrique Chercher",
+      "Pages de la rubrique Préparer une enchère",
+      "Pages de la rubrique Marché",
+    ]);
+    const toggle = nav.getByRole("button", { name: "Pages de la rubrique Chercher" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // Fermé, le volet est dans la page (pour les moteurs) mais masqué : hors de portée du clavier.
+    const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(panel?.hidden).toBe(true);
+    expect(nav.queryByRole("link", { name: "Tribunaux" })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel?.hidden).toBe(false);
+    expect(
+      within(panel!)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Toutes les ventes", "/sales"],
+      ["Par département", "/ventes-encheres-immobilieres"],
+      ["Audiences à venir", "/audiences-a-venir"],
+      ["Tribunaux", "/tribunaux"],
+    ]);
+
+    within(panel!).getByRole("link", { name: "Tribunaux" }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+    expect(panel?.hidden).toBe(true);
+    expect(nav.queryByRole("link", { name: "Tribunaux" })).toBeNull();
+  });
+
+  it("ferme la liste à Échap même quand le focus n'est pas dans la rubrique (clic sous Safari)", () => {
+    render(<SiteHeader />);
+    const toggle = screen.getByRole("button", { name: "Pages de la rubrique Marché" });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    // Safari ne donne pas le focus au bouton cliqué : il reste sur la page.
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("écrit dans la page les volets de chaque rubrique, fermés, reliés à leur bouton", () => {
+    render(<SiteHeader />);
+    for (const name of ["Chercher", "Préparer une enchère", "Marché"]) {
+      const toggle = screen.getByRole("button", { name: `Pages de la rubrique ${name}` });
+      const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+      expect(panel?.tagName, name).toBe("UL");
+      expect(panel?.hidden, name).toBe(true);
+    }
+    const hrefs = [...document.querySelectorAll("header a")].map((link) =>
+      link.getAttribute("href"),
+    );
+    for (const href of ["/tribunaux", "/avocats", "/ressources"]) expect(hrefs).toContain(href);
+  });
+
+  it("n'écrit pas les volets dans l'en-tête de secours : le HTML ne les porte qu'une fois", () => {
+    const { container } = render(<SitePillFallback />);
+    const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
+    expect(nav.getAllByRole("button")).toHaveLength(3);
+    for (const button of nav.getAllByRole("button")) {
+      expect(button.hasAttribute("aria-controls")).toBe(false);
+    }
+    expect(container.querySelector('a[href="/tribunaux"]')).toBeNull();
+  });
+
+  it("donne aux rubriques et à leurs boutons 44 px de haut (32 px de large : 44 ne tient pas à 1024 px)", () => {
+    render(<SiteHeader />);
+    const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
+    for (const link of nav.getAllByRole("link")) {
+      expect(link.className, link.textContent ?? "").toContain("min-h-11");
+    }
+    for (const button of nav.getAllByRole("button")) {
+      const classes = button.className.split(" ");
+      expect(classes, button.getAttribute("aria-label") ?? "").toEqual(
+        expect.arrayContaining(["h-11", "w-8"]),
+      );
+    }
+  });
+
+  it("n'affiche le raccourci personnel qu'à partir de « xl » : à 1024 px, il ne tient pas", () => {
+    state.user = { id: "user-1" };
+    render(<SiteHeader />);
+    const shortcut = screen.getByRole("link", { name: "Mes ventes" });
+    expect(shortcut.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "xl:inline"]));
+  });
+
+  it("ferme la liste d'une rubrique au toucher ailleurs et au choix d'une page", () => {
+    render(<SiteHeader />);
+    const toggle = screen.getByRole("button", { name: "Pages de la rubrique Marché" });
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(document.body);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("link", { name: "Méthode Pépite" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("donne « Mes ventes » (les favoris) à une personne connectée, « Mes publications » à un compte pro", () => {
+    state.user = { id: "user-1" };
+    const { unmount } = render(<SiteHeader />);
+    expect(screen.getByRole("link", { name: "Mes ventes" }).getAttribute("href")).toBe("/favoris");
+    unmount();
+
+    state.profile = { account_type: "b2b" };
+    render(<SiteHeader />);
+    expect(screen.getByRole("link", { name: "Mes publications" }).getAttribute("href")).toBe(
+      "/espace-pro",
+    );
+    expect(screen.queryByRole("link", { name: "Mes ventes" })).toBeNull();
   });
 
   it("écrit Immojudis d'une seule façon", () => {
@@ -53,11 +196,38 @@ describe("SiteHeader", () => {
     ).toContain("Immojudis");
   });
 
-  it("marque la page courante", () => {
+  it("marque la rubrique de la page courante, et elle seule", () => {
     render(<SiteHeader />);
     const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
-    expect(nav.getByRole("link", { name: "Avocats" }).getAttribute("aria-current")).toBe("page");
+    // L'annuaire des avocats est rangé dans « Préparer une enchère », qui mène à une autre page :
+    // la rubrique est « true », pas « page ».
+    expect(
+      nav.getByRole("link", { name: "Préparer une enchère" }).getAttribute("aria-current"),
+    ).toBe("true");
     expect(nav.getByRole("link", { name: "Offres" }).getAttribute("aria-current")).toBeNull();
+    expect(
+      screen.getAllByRole("link").filter((link) => link.hasAttribute("aria-current")),
+    ).toHaveLength(1);
+  });
+
+  it("annonce « page » sur un seul lien, celui de la page même, volet ouvert", () => {
+    render(<SiteHeader />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pages de la rubrique Préparer une enchère" }),
+    );
+    const current = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["Annuaire des avocats"]);
+    expect(
+      screen.getByRole("link", { name: "Préparer une enchère" }).getAttribute("aria-current"),
+    ).toBe("true");
+  });
+
+  it("annonce « page » sur la rubrique quand on est sur la page où elle mène", () => {
+    state.pathname = "/offres";
+    render(<SiteHeader />);
+    expect(screen.getByRole("link", { name: "Offres" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("propose Connexion à un visiteur et Mon compte à une personne connectée", () => {
@@ -70,6 +240,24 @@ describe("SiteHeader", () => {
     render(<SiteHeader />);
     expect(screen.getByRole("button", { name: /Mon compte/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Connexion" })).toBeNull();
+  });
+
+  it("ne précharge pas /login depuis Connexion et Créer un compte (supabase-js sur chaque page)", () => {
+    render(<SiteHeader />);
+    const loginLinks = linkProps.filter(
+      (link) => link.children === "Connexion" || link.children === "Créer un compte",
+    );
+    expect(loginLinks.map((link) => link.href).sort()).toEqual(["/login", "/login?mode=investor"]);
+    expect(loginLinks.every((link) => link.prefetch === false)).toBe(true);
+  });
+
+  it("ne précharge /login depuis aucun lien de l'en-tête, « S’inscrire » mobile compris", () => {
+    render(<SiteHeader />);
+    const loginLinks = linkProps.filter(
+      (link) => typeof link.href === "string" && link.href.startsWith("/login"),
+    );
+    expect(loginLinks.some((link) => link.children === "S’inscrire")).toBe(true);
+    expect(loginLinks.filter((link) => link.prefetch !== false)).toEqual([]);
   });
 
   it("garde le bouton du menu dans la pilule à 320 px : « S’inscrire » se replie dans le menu sous 360 px", () => {
@@ -124,6 +312,22 @@ describe("SiteHeader", () => {
 
     const menu = within(await screen.findByRole("navigation", { name: "Navigation mobile" }));
     expect(menu.getByRole("link", { name: "Ressources" }).getAttribute("href")).toBe("/ressources");
+    // Chaque rubrique, avec toutes ses pages (l'observatoire n'a pas d'onglet mobile).
+    for (const [label, href] of [
+      ["Toutes les ventes", "/sales"],
+      ["Tribunaux", "/tribunaux"],
+      ["Annuaire des avocats", "/avocats"],
+      ["Comment ça marche", "/comment-ca-marche"],
+      ["Observatoire des enchères", "/observatoire-encheres-immobilieres"],
+      ["Offres", "/offres"],
+      ["À propos", "/a-propos"],
+      ["Contact", "/contact"],
+    ]) {
+      expect(menu.getByRole("link", { name: label }).getAttribute("href"), label).toBe(href);
+    }
+    expect(menu.getByRole("link", { name: "Toutes les ventes" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
     expect(menu.getByRole("link", { name: "Mentions légales" }).getAttribute("href")).toBe(
       "/legal",
     );
@@ -144,6 +348,38 @@ describe("SiteHeader", () => {
     }
     // L'offre n'est pas encore connue : aucune entrée propre à un compte sans Analyse.
     expect(menu.queryByRole("link", { name: "Mes ventes débloquées" })).toBeNull();
+  });
+
+  it("ne marque dans le menu mobile que le lien le plus précis, « page » sur sa page exacte", async () => {
+    state.user = { id: "user-1" };
+    state.hasAnalysisAccess = false;
+    state.pathname = "/compte/ventes-debloquees";
+    render(<SiteHeader />);
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
+    const menu = within(await screen.findByRole("navigation", { name: "Navigation mobile" }));
+    // « Mon compte » (/compte) couvre aussi cette page : il n'est pas marqué.
+    expect(
+      menu
+        .getAllByRole("link")
+        .filter((link) => link.hasAttribute("aria-current"))
+        .map((link) => [link.textContent, link.getAttribute("aria-current")]),
+    ).toEqual([["Mes ventes débloquées", "page"]]);
+  });
+
+  it("marque le raccourci « Mes ventes » sur ses pages : « page » sur les favoris, « true » ailleurs", () => {
+    state.user = { id: "user-1" };
+    state.pathname = "/favoris";
+    const { unmount } = render(<SiteHeader />);
+    expect(screen.getByRole("link", { name: "Mes ventes" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    unmount();
+
+    state.pathname = "/alertes";
+    render(<SiteHeader />);
+    expect(screen.getByRole("link", { name: "Mes ventes" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
   });
 
   it("propose « Mes ventes débloquées » aux comptes sans l'offre Analyse seulement", async () => {

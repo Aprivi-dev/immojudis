@@ -1,15 +1,19 @@
 import CircleAlert from "lucide-react/dist/esm/icons/circle-alert.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
+import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
 import {
-  getSaleProcedure,
+  saleProcedureIsConfirmed,
   saleVenueLabel,
   saleVerificationExplanation,
-} from "@/lib/sale-procedure";
-import type { AuctionSale } from "@/lib/types";
+} from "@/lib/sale-procedure-labels";
 
-export function SaleProcedureBadge({ sale }: { sale: AuctionSale }) {
-  const procedure = getSaleProcedure(sale);
-  const verified = ["verified", "cross_checked"].includes(procedure.verificationStatus);
+/** La procédure arrive déjà lue (`getSaleProcedure`) : la fiche publique ne charge pas son schéma. */
+export function SaleProcedureBadge({
+  procedure,
+}: {
+  procedure: Pick<SaleProcedurePresentation, "venueType" | "verificationStatus">;
+}) {
+  const verified = saleProcedureIsConfirmed(procedure);
 
   // Fondations (docs/design/fondations.md) : le type de vente est une information, en ton neutre ;
   // la couleur ne marque que ce qui demande l'attention (sources en conflit, vente non vérifiée).

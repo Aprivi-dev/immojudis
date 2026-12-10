@@ -838,6 +838,7 @@ def test_the_reading_sends_its_prediction_within_its_own_90_second_budget(monkey
 
     La lecture se donne 90 s : chacune échouait (LLMTaskDeadlineExceeded) avant le moindre envoi.
     """
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     import httpx
 
     from src.enrichment import llm_client

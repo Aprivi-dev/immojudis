@@ -493,6 +493,20 @@ describe("readable listing sections", () => {
     render(<ListingLocation sale={item({ location_precision: "municipality" })} />);
     expect(screen.getByTestId("location-position-note").textContent).toBe("Centre de la commune");
   });
+  it("dit « Précision non vérifiée » quand la précision de la position est nulle ou inconnue", () => {
+    for (const location_precision of [null, "unknown"]) {
+      const view = render(<ListingLocation sale={item({ location_precision })} />);
+      expect(screen.getByTestId("location-position-note").textContent).toBe(
+        "Précision non vérifiée",
+      );
+      view.unmount();
+    }
+    for (const location_precision of ["parcel", "street"]) {
+      const view = render(<ListingLocation sale={item({ location_precision })} />);
+      expect(screen.queryByTestId("location-position-note")).toBeNull();
+      view.unmount();
+    }
+  });
   it("dit « Position à vérifier » quand la position n'a pas pu être recoupée avec la source", () => {
     render(<ListingLocation sale={item({ quality_flags: ["unverified_source_coordinates"] })} />);
     expect(screen.getByTestId("location-position-note").textContent).toBe("Position à vérifier");

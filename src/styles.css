@@ -1087,6 +1087,33 @@ html:has([data-sale-tabs]) {
 }
 
 /*
+ * Hauteur de la barre d'onglets mobile (`SiteTabBar`), seule source : la barre et la marge qui la
+ * réserve en fin de page la prennent, et les barres du bas qui doivent passer au-dessus (bouton de
+ * la carte du catalogue, résultat du simulateur, notifications) l'ajoutent à leur décalage. Nulle
+ * sur les pages sans barre et à partir de « lg » (64 rem), où la barre n'existe pas.
+ *
+ * La réserve est le `padding-bottom` de `body`, et non un élément avant la barre : le bandeau des
+ * cookies, dernier élément de `body` quand il reste dans le flux (écran peu haut), passe ainsi
+ * au-dessus de la barre. Fixé, il remplace cette valeur par sa hauteur plus celle de la barre
+ * (`CookieConsentBanner`).
+ */
+:root {
+  --site-tab-bar-height: 0px;
+}
+
+@media (width < 64rem) {
+  :root:has([data-site-tab-bar]) {
+    --site-tab-bar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+    /* L'élément qui reçoit le focus n'est jamais caché sous la barre (WCAG 2.4.11). */
+    scroll-padding-bottom: var(--site-tab-bar-height);
+  }
+
+  :root:has([data-site-tab-bar]) body {
+    padding-bottom: var(--site-tab-bar-height);
+  }
+}
+
+/*
  * Espace sous la pilule de l'en-tête : porté par le `<main>` de la page quand il suit (bordure
  * transparente, que le fond du `<main>` remplit, sans toucher à ses marges internes), sinon par
  * l'élément `[data-site-pill-spacer]` lui-même.

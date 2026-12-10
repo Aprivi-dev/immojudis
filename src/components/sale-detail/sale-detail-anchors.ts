@@ -151,11 +151,10 @@ export function sectionForAnchor(anchor: string, allowStatistics = true): SaleDe
 }
 
 /**
- * Fait défiler jusqu'à l'ancre, ouvre les blocs repliés qui la contiennent. Une ancre dont le bloc
- * n'existe pas pour ce compte (ou n'est pas encore chargé) mène au bloc le plus proche, sinon au
- * début de sa section.
+ * La cible d'une ancre : son bloc ; un bloc qui n'existe pas pour ce compte (ou n'est pas encore
+ * chargé) mène au bloc le plus proche, sinon au début de sa section.
  */
-export function revealAnchor(anchor: string, budgetTarget: string, allowStatistics = true) {
+function anchorTarget(anchor: string, budgetTarget: string, allowStatistics: boolean) {
   const fallback = ["budget", "budget-analysis", "calculation"].includes(anchor)
     ? budgetTarget
     : anchor === "professional-pilot"
@@ -164,15 +163,187 @@ export function revealAnchor(anchor: string, budgetTarget: string, allowStatisti
         ? "summary"
         : null;
   const section = sectionForAnchor(anchor, allowStatistics);
-  const target =
+  return (
     document.getElementById(anchor) ??
     (fallback ? document.getElementById(fallback) : null) ??
-    (section ? document.getElementById(section) : null);
+    (section ? document.getElementById(section) : null)
+  );
+}
+
+/** Ce que fait le lecteur pour lire ailleurs : dès l'un de ces gestes, l'ancre n'est plus tenue. */
+const READER_GESTURES = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+
+/**
+ * Durée au-delà de laquelle l'ancre n'est plus tenue, geste ou non. Les blocs chargés à la demande
+ * arrivent en quelques secondes ; passé ce délai, le lecteur peut lire ailleurs sans qu'aucun geste
+ * ne l'ait dit (barre de défilement, lecteur d'écran), et un changement de taille tardif ne doit
+ * plus le ramener à l'ancre.
+ */
+const PENDING_ANCHOR_MS = 10_000;
+
+/**
+ * Écart de défilement (px) qui dit que le lecteur a quitté la place où la fiche l'a mené, sans
+ * geste vu (barre de défilement, lecteur d'écran) : assez large pour les arrondis du navigateur.
+ */
+const READER_SCROLL_PX = 64;
+
+/**
+ * L'ancre en attente : celle où la fiche vient de mener, tenue jusqu'au premier geste du lecteur.
+ * Les blocs chargés à la demande (« Mon dossier », ceux des démarches, les questions pour l'avocat)
+ * arrivent après la navigation : au-dessus de la cible, ils la repoussent hors de l'écran, et le
+ * navigateur ne compense pas (ce qu'il garde en haut de l'écran est au-dessus d'eux) ; cible
+ * eux-mêmes, ils n'existaient pas quand il a cherché l'ancre.
+ * Une seule à la fois, comme l'adresse dont elle vient.
+ */
+let pendingAnchor: {
+  anchor: string;
+  /** La page de l'ancre : une autre page n'a plus rien à y faire. */
+  pathname: string;
+  budgetTarget: string;
+  allowStatistics: boolean;
+  /** La cible atteinte en dernier et sa place dans la page : ce qui dit qu'elle a bougé depuis. */
+  reached: HTMLElement | null;
+  top: number;
+  /** La position de défilement à l'arrivée, tant qu'aucune cible n'a été atteinte. */
+  arrival: number;
+  /**
+   * Le plus petit écart vu entre le défilement et la place où l'ancre mène. Notre propre retour à
+   * l'ancre, même animé, ne fait que le réduire ; le lecteur qui part l'agrandit.
+   */
+  nearest: number;
+  timeout: ReturnType<typeof setTimeout>;
+} | null = null;
+
+function pageTop(element: HTMLElement) {
+  return element.getBoundingClientRect().top + window.scrollY;
+}
+
+/**
+ * La position de défilement où `scrollIntoView({ block: "start" })` mène la cible : en haut de
+ * l'écran, sous ses marges de défilement, sans dépasser le bas de la page. Recalculée à chaque fois :
+ * un contenu inséré au-dessus déplace la cible et cette place avec elle.
+ */
+function scrollDestination(target: HTMLElement) {
+  const root = document.documentElement;
+  const offset =
+    (parseFloat(getComputedStyle(target).scrollMarginTop) || 0) +
+    (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0);
+  const bottom = Math.max(root.scrollHeight - window.innerHeight, 0);
+  return Math.min(Math.max(pageTop(target) - offset, 0), bottom);
+}
+
+function releasePendingAnchor() {
+  if (!pendingAnchor) return;
+  clearTimeout(pendingAnchor.timeout);
+  pendingAnchor = null;
+  for (const gesture of READER_GESTURES) {
+    window.removeEventListener(gesture, releasePendingAnchor, true);
+  }
+  window.removeEventListener("scroll", releaseWhenReaderScrolls);
+  document.removeEventListener("visibilitychange", releaseWhenHidden);
+}
+
+/** Page masquée (autre onglet, autre application) : le lecteur a quitté la fiche. */
+function releaseWhenHidden() {
+  if (document.visibilityState === "hidden") releasePendingAnchor();
+}
+
+/**
+ * Un défilement qui s'écarte nettement de la place où la fiche a mené le lecteur vient de lui :
+ * l'ancre n'est plus tenue. Le nôtre, qui s'en rapproche, ne la libère pas.
+ */
+function releaseWhenReaderScrolls() {
+  if (!pendingAnchor) return;
+  const place = pendingAnchor.reached
+    ? scrollDestination(pendingAnchor.reached)
+    : pendingAnchor.arrival;
+  const distance = Math.abs(window.scrollY - place);
+  if (distance > pendingAnchor.nearest + READER_SCROLL_PX) return releasePendingAnchor();
+  pendingAnchor.nearest = Math.min(pendingAnchor.nearest, distance);
+}
+
+/**
+ * Va à la cible de l'ancre en attente quand elle vient d'apparaître ou qu'elle a bougé dans la page
+ * depuis qu'on l'a atteinte ; rien sinon. Les blocs repliés qui la contiennent s'ouvrent.
+ */
+function keepPendingAnchor() {
+  if (!pendingAnchor) return;
+  // L'adresse a changé sans passer par la fiche (autre page, autre ancre) : l'ancre n'est plus
+  // celle du lecteur.
+  if (
+    window.location.pathname !== pendingAnchor.pathname ||
+    window.location.hash !== `#${pendingAnchor.anchor}`
+  ) {
+    return releasePendingAnchor();
+  }
+  const target = anchorTarget(
+    pendingAnchor.anchor,
+    pendingAnchor.budgetTarget,
+    pendingAnchor.allowStatistics,
+  );
   if (!target) return;
+  if (target === pendingAnchor.reached && Math.abs(pageTop(target) - pendingAnchor.top) < 1) return;
   let parent = target.closest("details");
   while (parent) {
     parent.open = true;
     parent = parent.parentElement?.closest("details") ?? null;
   }
   target.scrollIntoView?.({ block: "start" });
+  pendingAnchor.reached = target;
+  pendingAnchor.top = pageTop(target);
+  pendingAnchor.nearest = Math.abs(window.scrollY - scrollDestination(target));
+}
+
+/**
+ * Fait défiler jusqu'à l'ancre (voir `anchorTarget`) et ouvre les blocs repliés qui la contiennent.
+ * L'ancre reste en attente jusqu'au premier geste du lecteur, au plus `PENDING_ANCHOR_MS` : les
+ * blocs chargés à la demande y ramènent (`keepAnchorAfterLateContent`), y compris quand la cible
+ * n'existe pas encore. Elle est libérée plus tôt si la page est masquée, si le lecteur fait défiler
+ * la page sans geste vu, ou si l'adresse change.
+ */
+export function revealAnchor(anchor: string, budgetTarget: string, allowStatistics = true) {
+  releasePendingAnchor();
+  pendingAnchor = {
+    anchor,
+    pathname: window.location.pathname,
+    budgetTarget,
+    allowStatistics,
+    reached: null,
+    top: 0,
+    arrival: window.scrollY,
+    nearest: 0,
+    timeout: setTimeout(releasePendingAnchor, PENDING_ANCHOR_MS),
+  };
+  for (const gesture of READER_GESTURES) {
+    window.addEventListener(gesture, releasePendingAnchor, { capture: true, passive: true });
+  }
+  window.addEventListener("scroll", releaseWhenReaderScrolls, { passive: true });
+  document.addEventListener("visibilitychange", releaseWhenHidden);
+  keepPendingAnchor();
+}
+
+/**
+ * Ce dont dépend la cible a changé sans visite d'ancre (le plafond s'ouvre après coup, par
+ * exemple) : l'ancre encore en attente suit sa nouvelle cible. Rien si le lecteur l'a quittée.
+ */
+export function retargetPendingAnchor(budgetTarget: string, allowStatistics = true) {
+  if (!pendingAnchor) return;
+  pendingAnchor.budgetTarget = budgetTarget;
+  pendingAnchor.allowStatistics = allowStatistics;
+  keepPendingAnchor();
+}
+
+/**
+ * À poser en `ref` sur l'élément qui enveloppe un bloc chargé à la demande : à son arrivée, puis
+ * chaque fois que sa taille change (une réponse reçue après lui), la fiche revient à l'ancre en
+ * attente si ce bloc l'a déplacée ou en est la cible. Rien ne bouge si le lecteur a fait un geste
+ * depuis, ni si rien n'a été inséré au-dessus de la cible.
+ */
+export function keepAnchorAfterLateContent(element: HTMLElement | null) {
+  if (!element) return;
+  keepPendingAnchor();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(keepPendingAnchor);
+  observer.observe(element);
+  return () => observer.disconnect();
 }

@@ -1251,7 +1251,9 @@ Depuis le 22/11/2026, les appels de texte et d'image du pipeline (faits, lecture
 d'information) passent par l'API d'Anthropic, modèle `ANTHROPIC_TEXT_MODEL` (défaut `claude-haiku-5-5`),
 derrière l'interface `generate_json*` de `src/enrichment/llm_client.py` (`create_llm_client`, adaptateur
 `AnthropicTextClient` de `src/enrichment/anthropic_reader.py`). `LLM_PROVIDER=replicate` rend le
-comportement d'avant, sans autre changement. `REPLICATE_MODEL` reste le modèle nommé dans les empreintes des
+comportement d'avant, à une condition depuis le 09/12/2026 : `REPLICATE_DPA_SIGNED=true`, à poser une fois signé
+l'accord de sous-traitance avec Replicate. Sans elle (absente par défaut), `create_llm_client` et tout envoi d'une
+prédiction, bancs et canaris compris, lèvent `LLMClientUnavailable` avec ce motif. `REPLICATE_MODEL` reste le modèle nommé dans les empreintes des
 faits (`config.fact_fingerprint_model`) : changer de fournisseur ne relance aucune extraction déjà faite.
 
 Avec `LLM_PROVIDER=replicate`, le module `src/enrichment/` utilise Replicate pour extraire les faits des annonces

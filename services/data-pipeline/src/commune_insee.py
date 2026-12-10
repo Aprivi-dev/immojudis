@@ -18,8 +18,9 @@ Forme posée (``raw_payload["commune"]``) :
 * ``source`` : ``geocode`` (code du résultat de géocodage accepté, ``raw_payload["geocode"]["citycode"]``) ou
   ``reference_communes`` (repli : commune retrouvée par code postal et nom, ou centre de commune posé sans réseau).
 
-* ``mismatch`` (seulement s'il est vrai) : le code du géocodage n'était ni du département ni de la ville de la vente ;
-  il a été écarté et le code vient de ``reference_communes``.
+* ``mismatch`` (seulement s'il est vrai) : la preuve du géocodage ne valait pas pour la vente (code d'un autre
+  département ou d'une autre commune, point hors du département : ``geocode_rejection_reason``) ; son code a été
+  écarté et le code vient de ``reference_communes``.
 
 Aucun appel réseau ici : le repli lit ``public.reference_communes`` par le même index mémoire que
 ``src.municipality_location`` (une commune sans ambiguïté, jamais une supposition).
@@ -31,13 +32,16 @@ import logging
 import re
 from typing import Any
 
+from src.department_bounds import coordinates_in_department
 from src.models import AuctionSale
 from src.municipality_location import PROVIDER as MUNICIPALITY_PROVIDER
 from src.municipality_location import (
     find_commune,
     postal_code_belongs_to_commune,
+    postal_code_is_known,
     unique_postal_code_for_commune,
 )
+from src.normalize import extract_department
 from src.reference_data.names import arrondissement_number, commune_lookup_name, department_from_insee
 
 LOGGER = logging.getLogger(__name__)
@@ -128,18 +132,67 @@ def _same_department(code: str, declared: object) -> bool:
     return actual == department or (department == "20" and actual in ("2A", "2B"))
 
 
-def _geocode_agrees_with_sale(codes: tuple[str, str | None], sale: AuctionSale) -> bool:
-    """Le code du géocodage accepté est celui du département de la vente et, quand elle est sans ambiguïté, de sa ville.
+def geocode_rejection_reason(
+    sale: AuctionSale,
+    *,
+    citycode: object,
+    latitude: object = None,
+    longitude: object = None,
+    postcode: object = None,
+) -> str | None:
+    """Pourquoi un résultat de géocodage ne vaut pas pour la vente ; ``None`` s'il vaut ou si rien n'en décide.
 
-    La BAN peut répondre sans code postal, ou avec une rue homonyme : un code d'un autre département ou d'une autre
-    commune que celle de la vente est écarté (la vente retombe sur la table de référence).
+    * ``outside_department`` : le point est hors de la boîte du département de la vente (de la France entière sans
+      département : (0, 0), coordonnées inversées), ou le code commune est d'un autre département que celui déclaré
+      par la vente (les boîtes se chevauchent : un point de l'Ain tient dans celle de la Haute-Savoie). Sauf si ce
+      code est une commune du code postal de la vente (``reference_communes``) : certaines communes ont un code postal
+      d'un autre département (Saint-Martin 97801 et Saint-Barthélemy 97701 ont le 971 de leur 97150 et 97133) ; leur
+      propre département, celui du code, décide alors de la boîte. Quand la table ne permet pas de le savoir
+      (table vide ou illisible, code postal qu'elle ne connaît pas), ce motif ne conclut rien : seule la boîte du
+      département de la vente juge le point. Sans code postal, le département de la vente ne vient pas de lui et
+      le motif s'applique ;
+    * ``commune_mismatch`` : le code commune n'est pas celui de la commune de la vente, quand celle-ci est certaine
+      (``reference_communes``, nom sans ambiguïté). Les arrondissements de Paris, Lyon et Marseille comptent pour leur
+      commune.
+
+    Une seule règle pour un résultat BAN neuf (``src.geocode``) et pour une preuve déjà stockée
+    (``stored_geocode_rejection_reason``) : la position, le code commune de la vente (ici) et le tribunal compétent
+    (``src.court_competence``) acceptent ou refusent la même preuve.
     """
-    commune, arrondissement = codes
-    if not _same_department(commune, sale.department):
-        return False
+    found = commune_codes(citycode)
+    other_department = found is not None and not _same_department(found[0], sale.department)
+    postal_commune = other_department and postal_code_belongs_to_commune(sale.postal_code, found[0])
+    # Code postal présent mais inconnu de la table (ou table vide) : rien ne dit si le code est une de ses communes.
+    undecided = (
+        other_department and clean_postal_code(sale.postal_code) is not None and not postal_code_is_known(sale.postal_code)
+    )
+    if latitude is not None and longitude is not None:
+        postal = str(postcode or "").strip() or None
+        box = (
+            department_from_insee(found[0])
+            if postal_commune and found is not None
+            else sale.department or extract_department(sale.postal_code) or extract_department(postal)
+        )
+        if not coordinates_in_department(latitude, longitude, box or ""):
+            return "outside_department"
+    if found is None:
+        return None
+    if other_department and not postal_commune and not undecided:
+        return "outside_department"
     declared = find_commune(sale.city, sale.postal_code, sale.department)
-    declared_codes = commune_codes(declared.get("code_insee")) if declared else None
-    return declared_codes is None or declared_codes[0] == commune
+    expected = commune_codes(declared.get("code_insee")) if declared else None
+    return "commune_mismatch" if expected is not None and expected[0] != found[0] else None
+
+
+def stored_geocode_rejection_reason(sale: AuctionSale, evidence: dict[str, Any]) -> str | None:
+    """Le motif de ``geocode_rejection_reason`` pour une preuve stockée (``raw_payload["geocode"]``), sans réseau."""
+    return geocode_rejection_reason(
+        sale,
+        citycode=evidence.get("citycode"),
+        latitude=evidence.get("latitude"),
+        longitude=evidence.get("longitude"),
+        postcode=evidence.get("postcode"),
+    )
 
 
 def _accepted_evidence(sale: AuctionSale) -> dict[str, Any] | None:
@@ -160,7 +213,9 @@ def resolve_sale_commune(sale: AuctionSale) -> dict[str, Any] | None:
     mismatch = False
     if evidence is not None:
         codes = commune_codes(evidence.get("citycode"))
-        if codes is not None and _geocode_agrees_with_sale(codes, sale):
+        # La BAN peut répondre sans code postal, ou avec une rue homonyme : un code d'un autre département ou d'une
+        # autre commune que celle de la vente est écarté (la vente retombe sur la table de référence).
+        if codes is not None and stored_geocode_rejection_reason(sale, evidence) is None:
             commune, arrondissement = codes
             source = "reference_communes" if evidence.get("provider") == MUNICIPALITY_PROVIDER else "geocode"
             return {

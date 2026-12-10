@@ -191,7 +191,10 @@ describe("FeesSimulator", () => {
 
     const bar = screen.getByTestId("simulateur-total-collant");
     expect(bar.className).toContain("sticky");
-    expect(bar.className).toContain("bottom-[var(--cookie-banner-height,0px)]");
+    // Au-dessus du bandeau des cookies et de la barre d'onglets du site.
+    expect(bar.className).toContain(
+      "bottom-[calc(var(--cookie-banner-height,0px)+var(--site-tab-bar-height,0px))]",
+    );
     expect(bar.className).toContain("lg:hidden");
     expect(bar.textContent).toContain(`Coût total ${live.textContent}`);
     expect(bar.textContent).toMatch(/dont \d+(,\d)? % de frais/);

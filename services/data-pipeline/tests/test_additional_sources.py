@@ -1077,12 +1077,12 @@ def test_parse_encheres_immobilieres_rendered_listing_fallback(monkeypatch) -> N
     assert sales[0]["external_id"] == "9162"
     assert sales[0]["department"] == "74"
     assert sales[0]["city"] == "Bonne"
-    assert sales[0]["property_type"] == "maison"
+    assert sales[0]["property_type"] == "house"
     assert sales[0]["title"] == "UNE MAISON D'HABITATION à BONNE (74)"
     assert sales[0]["starting_price_eur"] == "120 000"
     assert sales[0]["tribunal"] == "Tribunal Judiciaire de Thonon les Bains"
     assert sales[0]["sale_date"].endswith("août 2026")
-    assert sales[1]["property_type"] == "terrain"
+    assert sales[1]["property_type"] == "land"
     assert sales[1]["tribunal"] is None
     assert "OFFICE NOTARIAL DE LA MANDA" in sales[1]["raw_text"]
 
@@ -1232,7 +1232,7 @@ def test_parse_encheres_immobilieres_detail_html_converts_are_centiare_land_surf
         "https://encheresimmobilieres.fr/ventes/9160-parcelles-boisees-a-gattieres-06",
     )
 
-    assert detail["property_type"] == "terrain"
+    assert detail["property_type"] == "land"
     assert detail["land_surface_m2"] == "11520"
     assert detail["starting_price_eur"] == "25 000"
     assert detail["tribunal"] is None

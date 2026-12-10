@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FollowedSaleSnapshot } from "@/lib/followed-sale-snapshots-shared";
+import { surenchereLines } from "@/lib/sale-result-emails";
+import type { SurenchereWindow } from "@/lib/surenchere-window";
 import { PastFollowedSales, averageGapText, gapText, resultText } from "./PastFollowedSales";
 
 const mocks = vi.hoisted(() => ({
@@ -132,9 +134,8 @@ describe("PastFollowedSales (ventes passées)", () => {
     expect(screen.getByTestId("snapshot-result").textContent).toBe("Résultat non connu.");
 
     const surenchere = screen.getByTestId("snapshot-surenchere").textContent ?? "";
-    expect(surenchere).toContain("Le résultat n’est pas connu");
     expect(surenchere).toContain(
-      "Date indicative : le 24 octobre 2026. Si ce jour tombe un samedi, un dimanche ou un jour férié, le délai peut être prolongé jusqu’au premier jour ouvrable suivant ; ne comptez pas dessus sans l’avis d’un avocat. Elle est calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé.",
+      "Le résultat n’est pas connu : la surenchère n’existe que si le bien a été adjugé. Date indicative : le 24 octobre 2026, calculée à partir de la date d’audience connue d’Immojudis, qui peut avoir changé. Si la fin du délai tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici.",
     );
     expect(surenchere).toContain(
       "par acte d’avocat déposé au greffe du juge de l’exécution, avec une garantie d’un dixième du prix principal (chèque de banque ou caution bancaire irrévocable, art. R. 322-51 du CPCE)",
@@ -183,9 +184,8 @@ describe("PastFollowedSales (ventes passées)", () => {
     expect((screen.getByLabelText("Mon résultat") as HTMLSelectElement).value).toBe("bidding");
     expect(screen.getByText(/180\s000\s€/)).toBeTruthy();
     const surenchere = screen.getByTestId("snapshot-surenchere").textContent ?? "";
-    expect(surenchere).toContain(
-      "Date indicative : le 24 octobre 2026. Si ce jour tombe un samedi",
-    );
+    expect(surenchere).toContain("Date indicative : le 24 octobre 2026, calculée à partir");
+    expect(surenchere).not.toContain("Le résultat n’est pas connu");
     expect(surenchere).not.toMatch(/Il reste|dernier jour|échue/);
     expect(surenchere).not.toContain("passée");
   });
@@ -245,6 +245,27 @@ describe("PastFollowedSales (ventes passées)", () => {
     );
     expect(blocks[1]).toContain("Date indicative : le 11 septembre 2026");
     expect(blocks[1]).not.toMatch(/Il reste|dernier jour|échue/);
+  });
+
+  it("dit la surenchère avec les mêmes phrases que l'email de résultat", async () => {
+    const info: SurenchereWindow = {
+      kind: "window",
+      hearingDay: "2026-09-01",
+      deadline: "2026-09-11",
+      adjudicationConfirmed: false,
+      expired: true,
+    };
+    mocks.fetchSnapshots.mockResolvedValue({ snapshots: [snapshot({ surenchere: info })] });
+    renderSection();
+
+    await screen.findByRole("heading", { name: "Maison de ville" });
+    const text = screen.getByTestId("snapshot-surenchere").textContent ?? "";
+    const lines = surenchereLines(info) ?? [];
+    expect(lines).toHaveLength(4);
+    for (const line of lines) {
+      // Seul le début diffère : « Surenchère, date indicative » dans l'email, sous un titre ici.
+      expect(text, line).toContain(line.replace("Surenchère, date indicative", "Date indicative"));
+    }
   });
 
   it("retire un instantané à la demande de la personne", async () => {
@@ -438,11 +459,17 @@ describe("PastFollowedSales : bilan après adjudication", () => {
 
     const block = await screen.findByTestId("snapshot-deadlines");
     const text = block.textContent ?? "";
-    // Audience le 14 octobre 2026 : surenchère au plus tôt le 24 octobre, paiement le 24 décembre.
-    expect(text).toContain("Fin du délai de surenchère, au plus tôt : 24 octobre 2026");
-    expect(text).toContain("art. R. 322-50 du CPCE");
-    expect(text).toContain("Paiement du prix, au plus tôt : 24 décembre 2026");
-    expect(text).toContain("art. R. 322-56 du CPCE");
+    // Audience le 14 octobre 2026 : fin de la surenchère le 24 octobre, paiement au plus tard le
+    // 24 décembre, tous deux indicatifs.
+    expect(text).toContain(
+      "Fin du délai de surenchère (date indicative) : 24 octobre 2026Dix jours après l’audience, sans compter le jour de l’audience (art. R. 322-51 du CPCE ; art. 641 du Code de procédure civile).Si la fin du délai tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici. Une surenchère entraîne une nouvelle audience.",
+    );
+    expect(text).toContain(
+      "Paiement du prix et justificatif des frais, au plus tard (date indicative) : 24 décembre 2026Le prix doit être versé au séquestre ou consigné, et le paiement des frais taxés et des droits de mutation justifié au greffe, dans les deux mois de l’adjudication définitive (art. R. 322-56 et R. 322-58 du CPCE). Nous retenons comme point de départ la fin du délai de surenchère ; ce point de départ reste à confirmer.Si le délai de surenchère est prorogé",
+    );
+    expect(text).not.toMatch(/au plus tôt/i);
+    // Un seul renvoi à l'avocat : la ligne générale sous les deux dates.
+    expect(text.match(/avocat/g)).toEqual(["avocat"]);
     expect(text).toContain("À confirmer avec votre avocat.");
     expect(text).not.toMatch(/Il reste|dernier jour|échue/);
   });
@@ -454,7 +481,9 @@ describe("PastFollowedSales : bilan après adjudication", () => {
     renderSection();
 
     const text = (await screen.findByTestId("snapshot-deadlines")).textContent ?? "";
-    expect(text).toContain("Nous ne calculons pas d’échéancier pour cette vente");
+    expect(text).toContain(
+      "Nous ne calculons pas d’échéancier pour cette vente : il ne vise que les saisies immobilières au tribunal, et d’autres délais peuvent s’appliquer. Demandez-les à votre avocat.",
+    );
     expect(screen.queryByRole("button", { name: /Ajouter l’échéancier/ })).toBeNull();
   });
 

@@ -12,6 +12,7 @@ import {
   publicRentalYield,
   publicRentalYieldFromRange,
   publicYieldText,
+  rentalYieldWithheld,
 } from "./public-rental-yield";
 
 /** Espaces insécables du format français remplacées par des espaces simples. */
@@ -66,6 +67,24 @@ describe("rendement brut de la fiche publique (calculé par le serveur)", () => 
     expect(publicRentalYield({ ...SALE, starting_price_eur: null }, RELIABLE)).toBeNull();
     expect(publicRentalYield({ ...SALE, app_surface_m2: null }, RELIABLE)).toBeNull();
     expect(publicRentalYield({ ...SALE, sale_venue_type: "notary" }, RELIABLE)).toBeNull();
+  });
+
+  it("ne donne ni rendement ni loyer pour un bien occupé, occupé par son propriétaire ou squatté", () => {
+    for (const occupancy_status of ["occupied", "owner_occupied", "squatted", "Bien occupé"]) {
+      expect(
+        publicRentalYield({ ...SALE, occupancy_status }, RELIABLE),
+        occupancy_status,
+      ).toBeNull();
+      expect(
+        publicRentalYield({ ...SALE, occupancy_status, starting_price_eur: 10_000 }, RELIABLE),
+        occupancy_status,
+      ).toBeNull();
+      expect(rentalYieldWithheld(occupancy_status)).toBe(true);
+    }
+    for (const occupancy_status of ["vacant", "rented", "unknown", null]) {
+      expect(publicRentalYield({ ...SALE, occupancy_status }, RELIABLE)?.kind).toBe("yield");
+      expect(rentalYieldWithheld(occupancy_status)).toBe(false);
+    }
   });
 });
 

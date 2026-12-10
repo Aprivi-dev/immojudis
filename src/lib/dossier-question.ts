@@ -1,8 +1,9 @@
 /**
  * « Interroger le dossier » : une question libre sur les pièces d'une vente, une réponse qui cite la
- * page. Ce module tient ce qui se vérifie sans appeler de modèle : les types de la réponse, le choix
- * des pages envoyées quand le dossier dépasse la taille admise, et le contrôle des citations (un
- * extrait n'est gardé que s'il figure mot pour mot dans la page citée).
+ * page. Ce module tient ce qui se prépare sans appeler de modèle : les types de la réponse, la
+ * lecture des pièces enregistrées et le choix des pages envoyées quand le dossier dépasse la taille
+ * admise. Le contrôle de la réponse du modèle est côté serveur (`groundDossierAnswer`,
+ * `dossier-question.server.ts`).
  *
  * Module pur, sans import serveur : la fiche en importe les types et les limites.
  */
@@ -71,9 +72,19 @@ export type RawDossierAnswer = {
   citations: { document: string; page: number; quote: string }[];
 };
 
-/** Question nettoyée (espaces), ou `null` quand elle est trop courte ou trop longue. */
+/**
+ * Moitié de paire de substitution isolée : la chaîne n'est pas de l'Unicode bien formé. Équivaut à
+ * `!String.prototype.isWellFormed()`, absent de Firefox 111 à 118, que le site vise encore (la
+ * fonction tourne aussi dans le navigateur).
+ */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Question nettoyée (espaces), ou `null` quand elle est trop courte, trop longue, ou mal formée en
+ * Unicode (le fournisseur la refuserait, et ce refus resterait compté).
+ */
 export function normalizeDossierQuestion(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || LONE_SURROGATE.test(value)) return null;
   const question = value.replace(/\s+/g, " ").trim();
   if (question.length < DOSSIER_QUESTION_MIN_CHARS || question.length > DOSSIER_QUESTION_MAX_CHARS)
     return null;
@@ -238,58 +249,6 @@ export function dossierDocumentsPrompt(documents: readonly DossierDocument[]): s
     .join("\n");
 }
 
-/** Comparaison d'un extrait à une page : espaces réduits, apostrophes et casse unifiées. */
-function comparable(text: string): string {
-  return text
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/[‘’ʼ]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
-
-/**
- * Réponse rendue au compte à partir de celle du modèle. Une citation n'est gardée que si la pièce et
- * la page existent parmi les pages envoyées et que l'extrait s'y trouve mot pour mot (aux espaces et
- * à la casse près) : un extrait recomposé, ou attribué à une autre page, est écarté. Sans citation
- * gardée, une réponse reste lisible mais marquée `unverified`.
- */
-export function groundDossierAnswer(
-  raw: RawDossierAnswer,
-  documents: readonly DossierDocument[],
-  partial: boolean,
-): DossierAnswer {
-  const answer = cleanText(raw.answer).slice(0, DOSSIER_ANSWER_MAX_CHARS);
-  const citations: DossierCitation[] = [];
-  const seen = new Set<string>();
-  for (const citation of Array.isArray(raw.citations) ? raw.citations : []) {
-    if (citations.length >= DOSSIER_MAX_CITATIONS) break;
-    const index = Number(/^D(\d+)$/i.exec(String(citation?.document ?? "").trim())?.[1]);
-    const document = documents.find((candidate) => candidate.index === index);
-    const page = document?.pages.find((candidate) => candidate.page === Number(citation?.page));
-    const quote = cleanText(citation?.quote).slice(0, DOSSIER_QUOTE_MAX_CHARS);
-    if (!document || !page || quote.length < DOSSIER_QUOTE_MIN_CHARS) continue;
-    if (!comparable(page.text).includes(comparable(quote))) continue;
-    const key = `${document.index}|${page.page}|${comparable(quote)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    citations.push({
-      quote,
-      page: page.page,
-      document: { label: document.label, url: document.url, documentType: document.documentType },
-    });
-  }
-  if (!raw.found || !answer) {
-    return {
-      status: "not_found",
-      answer:
-        answer ||
-        "Les pièces publiées avec cette vente ne permettent pas de répondre à cette question.",
-      citations: [],
-      partial,
-    };
-  }
-  return { status: citations.length ? "answered" : "unverified", answer, citations, partial };
-}
+/** Réponse affichée quand les pièces ne disent pas, ou que la réponse du modèle ne peut pas être montrée. */
+export const DOSSIER_NOT_FOUND_ANSWER =
+  "Les pièces publiées avec cette vente ne permettent pas de répondre à cette question.";

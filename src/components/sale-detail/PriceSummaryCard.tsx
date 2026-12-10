@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatPrice } from "@/lib/format";
 import { MARKET_GAP_BAND_LABELS, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import styles from "./PriceTrio.module.css";
+import { VisitorSignupInvite } from "./VisitorSignupInvite";
 
 export type PriceSummaryValue =
   | {
@@ -158,7 +158,7 @@ export function PriceSummaryCard({
                 <span className={styles.note}>{MARKET_GAP_BAND_LABELS[value.band]}</span>
               ) : value.kind === "signup" ? (
                 <span className={styles.note}>
-                  <Link href={value.href}>Créez un compte gratuit</Link>, puis débloquez la vente
+                  <VisitorSignupInvite href={value.href} />
                 </span>
               ) : (
                 <span className={styles.note}>Calcul…</span>

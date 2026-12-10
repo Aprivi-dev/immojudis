@@ -520,9 +520,7 @@ export function normalizeShareExpiresAt(value: string | null | undefined): strin
   return date.toISOString();
 }
 
-export function shareIsExpired(value: string | null): boolean {
-  return Boolean(value && new Date(value).getTime() <= Date.now());
-}
+export { shareIsExpired } from "./share-notice";
 
 function reportStatusLabel(status: string): string {
   const labels: Record<string, string> = {

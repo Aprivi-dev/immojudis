@@ -18,7 +18,7 @@ import {
 import { displayCityName, withDisplayCity } from "@/lib/search/city-name";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { saleIsTribunalVenue } from "@/lib/sale-procedure";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import {
@@ -252,7 +252,8 @@ const ListingRow = memo(function ListingRow({
     [sale, premiumLocked],
   );
   const displaySurface = getDisplaySurface(sale);
-  const tribunal = saleIsTribunalVenue(sale);
+  const procedure = getSaleProcedure(sale);
+  const tribunal = procedure.venueType === "tribunal";
   // Nom de la commune mis en forme pour l'affichage (« Aix-en-Provence », jamais « Aix-En-Provence »).
   const title = listingTitle(withDisplayCity(sale), {
     locked,
@@ -409,7 +410,7 @@ const ListingRow = memo(function ListingRow({
             variant="chip"
             omitPast={!stateListing && listingDateLabel(sale) === PAST_SALE_LABEL}
           />
-          <SaleProcedureBadge sale={sale} />
+          <SaleProcedureBadge procedure={procedure} />
           {/* Pas la place d'un libellé en tableau : une icône, au nom accessible « N points à vérifier ». */}
           <PointsToVerifyBadge
             variant="icon"

@@ -16,6 +16,7 @@ import { parisDateKey } from "@/lib/paris-time";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import type { AuctionSale } from "@/lib/types";
 
@@ -139,8 +140,9 @@ export function listingAccessLine(
       : "Fiche complète avec un compte gratuit";
   }
   // Le déblocage n'est proposé que pour les ventes dont le plafond est ouvert (régime de frais).
+  // Compte déjà créé : sa formule (`ACCOUNT_ACCESS_LINE`), pas celle d'un visiteur.
   if (access.analysisLocked && !access.unlocked && ceilingOpenFor(sale, access.openFeeRegimes)) {
-    return FREE_ACCESS_LINE;
+    return ACCOUNT_ACCESS_LINE;
   }
   return LISTING_DETAIL_LINE;
 }

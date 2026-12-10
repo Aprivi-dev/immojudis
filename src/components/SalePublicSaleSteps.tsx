@@ -10,11 +10,14 @@ import { unlockedItemsText } from "@/lib/sale-unlocks";
 import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
 import styles from "./SalePublicPreview.module.css";
 
+/** Ce que la frise lit de la procédure (la fiche publique n'en reçoit qu'une partie). */
+type SaleStepsProcedure = Pick<SaleProcedurePresentation, "venueType" | "lawyerRequired">;
+
 /**
  * Frise « La vente » : avant, le jour même, après. Des étapes de procédure, propres au type de vente,
  * jamais une donnée de la vente qui n'est pas publiée.
  */
-function timelineSteps(procedure: SaleProcedurePresentation): { before: string; after: string } {
+function timelineSteps(procedure: SaleStepsProcedure): { before: string; after: string } {
   switch (procedure.venueType) {
     case "tribunal":
       return {
@@ -71,7 +74,7 @@ export function SalePublicSaleSteps({
   ceilingTerms,
   adjudicationStatisticsEnabled,
 }: {
-  procedure: SaleProcedurePresentation;
+  procedure: SaleStepsProcedure;
   /** Date et heure de la vente, ou « Date à confirmer ». */
   hearingLabel: string;
   /** « Vente au tribunal », « Vente chez le notaire »… */

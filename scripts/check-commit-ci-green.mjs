@@ -24,6 +24,7 @@ export const REQUIRED_CI_CHECKS = [
   "Data pipeline (Python 3.12)",
   "Supabase migrations + pgTAP",
   "Investor journey (Playwright)",
+  "CI gate (all jobs)",
 ];
 
 const GITHUB_ACTIONS_APP = "github-actions";

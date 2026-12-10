@@ -2,8 +2,8 @@ from decimal import Decimal
 
 from src.normalize import normalize_sale
 from src.sources import licitor
+from src.sources.common import RobotsRules
 from src.sources.licitor import (
-    RobotsRules,
     parse_licitor_detail_html,
     parse_licitor_list_html,
     parse_licitor_list_sales,

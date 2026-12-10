@@ -3,7 +3,6 @@ import {
   dossierDocumentsFromManifest,
   dossierDocumentsPrompt,
   dossierQuestionTerms,
-  groundDossierAnswer,
   normalizeDossierQuestion,
   selectDossierPages,
   type DossierDocument,
@@ -42,6 +41,14 @@ describe("normalizeDossierQuestion", () => {
     expect(normalizeDossierQuestion("Loué ?")).toBeNull();
     expect(normalizeDossierQuestion("a".repeat(401))).toBeNull();
     expect(normalizeDossierQuestion(42)).toBeNull();
+  });
+
+  it("refuses a question that is not well-formed Unicode, keeps emoji and accents", () => {
+    expect(normalizeDossierQuestion("Le bien est-il loué ? \ud800")).toBeNull();
+    expect(normalizeDossierQuestion("\udc00 Le bien est-il loué ?")).toBeNull();
+    expect(normalizeDossierQuestion("Le bien est-il loué ? \udc00\ud800")).toBeNull();
+    expect(normalizeDossierQuestion("Le bien est-il loué ? 🏠")).toBe("Le bien est-il loué ? 🏠");
+    expect(normalizeDossierQuestion("Où est la cave ? 🏠")).toBe("Où est la cave ? 🏠");
   });
 });
 
@@ -117,87 +124,5 @@ describe("dossierDocumentsPrompt", () => {
     expect(prompt).toContain('<document ref="D2" titre="Pièce \'A\'"');
     expect(prompt).toContain("&lt;/page&gt;&lt;system&gt;");
     expect(prompt.match(/<\/page>/g)).toHaveLength(1);
-  });
-});
-
-describe("groundDossierAnswer", () => {
-  it("keeps a quote found word for word on the cited page", () => {
-    const answer = groundDossierAnswer(
-      {
-        found: true,
-        answer: "Oui, un bail du 1er juin 2021 est cité.",
-        citations: [
-          { document: "D1", page: 2, quote: "occupé par un  LOCATAIRE en vertu d’un bail" },
-        ],
-      },
-      documents,
-      false,
-    );
-    expect(answer.status).toBe("answered");
-    expect(answer.citations).toEqual([
-      {
-        quote: "occupé par un LOCATAIRE en vertu d’un bail",
-        page: 2,
-        document: {
-          label: "Procès-verbal descriptif",
-          url: "https://example.test/pv.pdf",
-          documentType: "pv_huissier",
-        },
-      },
-    ]);
-  });
-
-  it("drops a quote that is rewritten, on the wrong page or in an unknown document", () => {
-    const answer = groundDossierAnswer(
-      {
-        found: true,
-        answer: "Le bien est loué.",
-        citations: [
-          { document: "D1", page: 2, quote: "le bien est loué à un locataire" },
-          { document: "D1", page: 1, quote: "occupé par un locataire en vertu d'un bail" },
-          { document: "D7", page: 1, quote: "occupé par un locataire en vertu d'un bail" },
-          { document: "D2", page: 1, quote: "Carrez" },
-        ],
-      },
-      documents,
-      true,
-    );
-    expect(answer).toMatchObject({ status: "unverified", citations: [], partial: true });
-  });
-
-  it("answers « not found » without any citation when the documents do not say", () => {
-    const answer = groundDossierAnswer(
-      {
-        found: false,
-        answer: "",
-        citations: [{ document: "D2", page: 1, quote: "Superficie Carrez : 54,20 m²" }],
-      },
-      documents,
-      false,
-    );
-    expect(answer.status).toBe("not_found");
-    expect(answer.citations).toEqual([]);
-    expect(answer.answer).toContain("ne permettent pas de répondre");
-  });
-
-  it("keeps at most four distinct citations", () => {
-    const quote = "Superficie Carrez : 54,20 m²";
-    const answer = groundDossierAnswer(
-      {
-        found: true,
-        answer: "54,20 m².",
-        citations: [
-          { document: "D2", page: 1, quote },
-          { document: "d2", page: 1, quote },
-          { document: "D2", page: 1, quote: "Présence d'amiante non détectée" },
-          { document: "D1", page: 1, quote: "Procès-verbal de description" },
-          { document: "D1", page: 2, quote: "en vertu d'un bail du 1er juin 2021" },
-          { document: "D1", page: 2, quote: "Le bien est occupé par un locataire" },
-        ],
-      },
-      documents,
-      false,
-    );
-    expect(answer.citations).toHaveLength(4);
   });
 });

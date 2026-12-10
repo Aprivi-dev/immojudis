@@ -31,6 +31,7 @@ export const PRODUCT_EVENT_NAMES = [
   "pepite_block_viewed",
   "pepite_filter_used",
   "sale_unlock_confirmed",
+  "sale_auto_unlocked",
   "prices_viewed",
   "buy_clicked",
   "home_cta_clicked",
@@ -56,8 +57,9 @@ export const ALERT_SURFACES = ["department", "tribunal", "hearings", "sale", "se
 export type AlertSurface = (typeof ALERT_SURFACES)[number];
 
 /**
- * Le bouton ou le lien cliqué sur l'accueil : créer un compte, explorer sans compte, ou « Voir le
- * plafond d'une vraie vente de mon secteur » sous le verdict de l'exemple (`example`).
+ * Le bouton ou le lien cliqué sur l'accueil : créer un compte (`signup`), « Voir les ventes » au
+ * premier écran (`browse`), ou « Faire ce calcul sur une vraie vente » sous la démonstration de
+ * l'exemple (`example`).
  */
 export const HOME_CTA_TARGETS = ["signup", "browse", "example"] as const;
 export type HomeCtaTarget = (typeof HOME_CTA_TARGETS)[number];
@@ -88,6 +90,12 @@ export type ProductEventProperties = {
   pepite_filter_used: undefined;
   /** Le déblocage d'une vente est confirmé (second clic du panneau), avant la réponse du serveur. */
   sale_unlock_confirmed: undefined;
+  /**
+   * L'unique déblocage du compte gratuit s'est appliqué de lui-même à la fiche ouverte
+   * (`sale-auto-unlock.ts`), confirmé par le serveur : à compter à part du déblocage choisi
+   * (`sale_unlock_confirmed`).
+   */
+  sale_auto_unlocked: undefined;
   /**
    * Les prix sont affichés sur la carte de déblocage d'une fiche (une fois par affichage) : déblocage
    * gratuit encore disponible (`spent: false`, prix de la suite) ou dépensé (`spent: true`, les deux

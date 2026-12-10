@@ -1,11 +1,15 @@
 from decimal import Decimal
 
+import pytest
+
 from src.normalize import (
     normalize_documents,
     normalize_lawyer_contact,
     normalize_listing_address,
     normalize_occupancy_status,
+    normalize_property_type,
     normalize_sale,
+    normalize_sale_property_type,
     normalize_source_urls,
     parse_confidence,
     parse_french_datetime,
@@ -29,6 +33,38 @@ def test_parse_surface_preserves_decimal_point() -> None:
     assert parse_surface("91.78") == Decimal("91.78")
     assert parse_surface("91,78 m²") == Decimal("91.78")
     assert parse_surface("Surface terrain : 2.464 m²") == Decimal("2464")
+
+
+def test_parse_surface_reads_scientific_notation_instead_of_the_mantissa() -> None:
+    # Un duplex de 140 m² exporté « 1,4E+2 » était lu 1,4 m².
+    assert parse_surface("1,4E+2") == Decimal("140")
+    assert str(parse_surface("1,4E+2")) == "140"
+    assert parse_surface("1.4e2 m²") == Decimal("140")
+    assert parse_surface("Surface : 9,15E+1 m²") == Decimal("91.5")
+    # Mantisse d'une notation scientifique : « . » y est le séparateur décimal, jamais celui des milliers.
+    assert parse_surface("1.400E2") == Decimal("140")
+    # Un exposant hors d'échelle, négatif ou signé et détaché est rejeté, jamais réduit à sa mantisse.
+    assert parse_surface("1,4E+12") is None
+    assert parse_surface("1,4E-2") is None
+    assert parse_surface("5E-6 m²") is None
+    assert parse_surface("1,4 E+2") is None
+    # Un « E » détaché du nombre n'est pas un exposant : le premier nombre est lu comme avant.
+    assert parse_surface("45 E2 m²") == Decimal("45")
+    assert parse_surface("Lot 3 E1 : 45 m²") == Decimal("3")
+
+
+def test_normalize_sale_reads_a_scientific_source_surface() -> None:
+    sale = normalize_sale(
+        {
+            "source_name": "avoventes",
+            "source_url": "https://avoventes.fr/enchere/synthetic-scientific-surface",
+            "property_type": "Appartement",
+            "title": "Duplex",
+            "surface_m2": "1,4E+2",
+        }
+    )
+
+    assert sale.surface_m2 == Decimal("140")
 
 
 def test_normalize_sale_keeps_decimal_before_superficie_suffix() -> None:
@@ -1002,3 +1038,75 @@ def test_completeness_projection_does_not_reenter_source_normalization():
     assert _source_blocks_text(raw) == "Description originale sans surface."
     assert sale.habitable_surface_m2 is None
     assert sale.surface_m2 is None
+
+
+def _encheres_card(title: str, **extra: object) -> dict[str, object]:
+    # Carte de liste : la source donne « judiciaire » comme type, l'en-tête de l'avocat et une vente voisine
+    # se trouvent dans le texte brut et les blocs.
+    return {
+        "source_name": "encheres_immobilieres",
+        "source_url": "https://encheresimmobilieres.fr/ventes/9902-synthetic",
+        "property_type": "judiciaire",
+        "title": title,
+        "raw_text": f"{title}\nMaître Claire TEST\nMaison de l'Avocat, 2 rue Exemple",
+        "source_blocks": {
+            "entete_avocat": "Maître Claire TEST Maison de l'Avocat",
+            "page_text": "Consultez d'autres ventes : Maison 90 m² à EXEMPLEVILLE",
+        },
+        **extra,
+    }
+
+
+def test_property_type_fallback_reads_the_title_not_the_lawyer_header() -> None:
+    assert normalize_sale(_encheres_card("Chambre d'hôtel 23 m²")).property_type == "commercial"
+    # Sans titre qui nomme le bien, le type reste absent : « Maison de l'Avocat » ne fait pas une maison.
+    assert normalize_sale(_encheres_card("Lot n° 12")).property_type == "other"
+
+
+def test_property_type_fallback_reads_the_title_before_the_description() -> None:
+    sale = normalize_sale(
+        _encheres_card("Maison T6 134 m²", description="Maison comprenant un appartement indépendant.")
+    )
+
+    assert sale.property_type == "house"
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("Localisation du bien", "other"),
+        ("Lot de copropriété n° 12", "other"),
+        ("Vente à Maisons-Alfort", "other"),
+        ("Vente à Villard-Bonnot", "other"),
+        ("Une maisonnette", "house"),
+        ("Studios et locaux", "apartment"),
+        ("Surface commerciale", "commercial"),
+        ("Chambre d' hôtel près de la gare", "commercial"),
+        ("Local à usage d’habitation", "apartment"),
+    ],
+)
+def test_property_type_words_are_whole_words(label: str, expected: str) -> None:
+    # Une sous-chaîne lisait « local » dans « Localisation », « propriété » dans « copropriété », « maison » dans
+    # « Maisons-Alfort » et « villa » dans « Villard ».
+    assert normalize_property_type(label) == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "expected"),
+    [
+        ("Lot de copropriété n° 12", "Un appartement de 3 pièces au 2e étage.", "apartment"),
+        ("Bien situé à Maisons-Alfort (94)", "Un appartement de 3 pièces.", "apartment"),
+        ("Localisation : centre-ville", "Maison de 4 pièces avec jardin.", "house"),
+        ("Vente à Villard-Bonnot", "Un appartement de 2 pièces.", "apartment"),
+    ],
+)
+def test_a_title_naming_no_type_leaves_the_description_decide(title: str, description: str, expected: str) -> None:
+    raw = {
+        "source_name": "avoventes",
+        "source_url": "https://avoventes.fr/enchere/synthetic-title-without-type",
+        "property_type": "Autres",
+        "title": title,
+        "description": description,
+    }
+
+    assert normalize_sale_property_type(raw) == expected

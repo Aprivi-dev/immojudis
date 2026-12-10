@@ -1,7 +1,7 @@
 import { occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { collectSaleDocuments } from "@/lib/sale-documents";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
-  getSaleProcedure,
   lawyerRequirementLabel,
   overbidLabel,
   participationModeLabel,
@@ -9,7 +9,7 @@ import {
   saleLegalFrameworkLabel,
   saleProcedureIsConfirmed,
   saleVerificationLabel,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 import { safeDocumentUrl } from "@/lib/documents";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
 import type {

@@ -14,6 +14,7 @@ import {
   SALE_UNLOCK_FEATURES,
   isSaleUnlockFeature,
 } from "@/lib/plans";
+import { PLAN_LIMITS as LIGHT_PLAN_LIMITS } from "@/lib/plan-limits";
 
 describe("plan matrix", () => {
   it("exposes exactly Découverte and Analyse while folding legacy plans into Analyse", () => {
@@ -51,6 +52,11 @@ describe("plan matrix", () => {
     expect(PLAN_LIMITS.decouverte.favoriteSales).toBe(10);
     expect(PLAN_LIMITS.decouverte.saleAnalysisSets).toBe(1);
     expect(PLAN_LIMITS.decouverte.saleAnalysisItems).toBe(3);
+  });
+
+  it("lit les chiffres des offres à une seule source, ré-exportée par plans.ts", () => {
+    expect(PLAN_LIMITS).toBe(LIGHT_PLAN_LIMITS);
+    expect(Object.keys(LIGHT_PLAN_LIMITS)).toEqual(Object.keys(PLAN_LABELS));
   });
 
   it("grants a single sale unlock in all to Découverte, none to count for Analyse", () => {

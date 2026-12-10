@@ -122,6 +122,19 @@ describe("barre du bas alignée sur la fiche visiteur (repasse n° 43)", () => {
   });
 });
 
+describe("montants de la barre du bas (P-D13)", () => {
+  it("ne coupe jamais un montant en deux à 320 px", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/components/sale-detail/SaleOverview.module.css", "utf8");
+    for (const selector of [".mobileBarPrice strong {", ".mobileBarDossier strong {"]) {
+      const rule = css.slice(css.indexOf(selector));
+      const body = rule.slice(0, rule.indexOf("}"));
+      expect(body, selector).toContain("white-space: nowrap;");
+      expect(body, selector).toContain("overflow-wrap: normal;");
+    }
+  });
+});
+
 describe("barres du bas et bandeau des cookies (P3)", () => {
   it("posent les deux barres sur le bandeau des cookies, pas dessous", async () => {
     const { readFileSync } = await import("node:fs");

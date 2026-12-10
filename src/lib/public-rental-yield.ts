@@ -2,6 +2,7 @@ import { feeRegimeKeyForSale } from "@/lib/fee-regime-key";
 import { formatPercent, formatPrice } from "@/lib/format/numbers";
 import { estimateSaleGrossYieldRange, type GrossYieldRange } from "@/lib/geo";
 import type { RentReference } from "@/lib/rent-reference";
+import { occupancyClass } from "@/lib/occupancy-status";
 import { isAnilRentReference } from "@/lib/rent-source-notice";
 import type { AuctionSale } from "@/lib/types";
 
@@ -14,6 +15,15 @@ import type { AuctionSale } from "@/lib/types";
 export const PUBLIC_YIELD_LABEL = "Rendement brut à la mise à prix (charges comprises)";
 
 const percent = (value: number) => formatPercent(value, 1, 1);
+
+/**
+ * Bien occupé, occupé par son propriétaire ou squatté : ni rendement ni loyer estimé. Le loyer de la
+ * carte de l'ANIL est celui d'un bien libre mis en location ; celui d'un bien occupé dépend du bail
+ * en cours ou de la libération. Même règle pour la fiche publique et le bloc des comptes.
+ */
+export function rentalYieldWithheld(occupancyStatus: string | null | undefined): boolean {
+  return occupancyClass(occupancyStatus) === "occupied";
+}
 
 /**
  * Une référence fiable donne la valeur centrale et sa fourchette ; une référence indicative ne donne
@@ -112,14 +122,16 @@ export function publicRentalYieldFromRange(
 }
 
 /**
- * Le rendement brut à la mise à prix, ou `null` : pas de loyer de la carte de l'ANIL, pas de mise à
- * prix, régime de frais inconnu (vente notariale aux conditions illisibles, vente domaniale) ou
- * surface absente. Au-delà de `PUBLIC_YIELD_SIGNIFICANCE_MAX_PCT`, le loyer mensuel estimé à la place.
+ * Le rendement brut à la mise à prix, ou `null` : bien occupé (`rentalYieldWithheld`), pas de loyer
+ * de la carte de l'ANIL, pas de mise à prix, régime de frais inconnu (vente notariale aux conditions
+ * illisibles, vente domaniale) ou surface absente. Au-delà de `PUBLIC_YIELD_SIGNIFICANCE_MAX_PCT`, le
+ * loyer mensuel estimé à la place.
  */
 export function publicRentalYield(
   sale: AuctionSale,
   reference: RentReference | null | undefined,
 ): PublicRentalYield | null {
+  if (rentalYieldWithheld(sale.occupancy_status)) return null;
   const anil = isAnilRentReference(reference) ? reference : null;
   const price = sale.starting_price_eur;
   if (!anil || price == null || price <= 0 || feeRegimeKeyForSale(sale) == null) return null;

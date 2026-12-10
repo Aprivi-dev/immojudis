@@ -32,6 +32,7 @@ import { isPersistedSale } from "@/lib/example-sale-identity";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { saleSourceLinks } from "@/lib/sale-source-links";
 import { formatPrice } from "@/lib/format";
+import { isMunicipalityCenter, isUnverifiedPrecision } from "@/lib/mapbox-sales";
 import type { CeilingStartGapTerms } from "@/lib/ceiling-start-gap";
 import { buildStructuredDescription } from "@/lib/sale-description";
 import {
@@ -42,12 +43,8 @@ import {
   listingVisits,
   positiveListingNumber,
 } from "@/lib/sale-listing";
-import {
-  getSaleProcedure,
-  participationModeLabel,
-  saleIsTribunalVenue,
-  stateSaleMethodLabel,
-} from "@/lib/sale-procedure";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+import { participationModeLabel, stateSaleMethodLabel } from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
@@ -502,6 +499,7 @@ export function SaleDetailHeading({
   /** Pépite dont le bien est dans le périmètre d'un PPRi : mention courte à côté de la pastille. */
   pepiteFloodExposed?: boolean;
 }) {
+  const procedure = getSaleProcedure(sale);
   const review = (field: Parameters<typeof getAiReviewFieldResult>[1]) =>
     getAiReviewFieldResult(aiReviewProjections, field, aiReviewStatus).blocked;
   const typeBlocked = review("property.property_type") || Boolean(listingValuationConflict(sale));
@@ -523,7 +521,9 @@ export function SaleDetailHeading({
       ? "Type de bien à confirmer"
       : `Type de bien à confirmer à ${sale.city}`
     : nonBreakingUnits(saleShortHeading(shown));
-  const subtitle = saleHeadingSubtitle(shown, { withDate: !review("sale.sale_date") });
+  const subtitle = saleHeadingSubtitle(shown, procedure.venueType, {
+    withDate: !review("sale.sale_date"),
+  });
   // Le titre montre le type de bien et la surface des colonnes de la vente : leur origine « avocat
   // poursuivant » est dite sous le titre (la date de la ligne l'est dans la synthèse, sans l'heure).
   const lawyerHeadingItems = publicDemo
@@ -559,7 +559,7 @@ export function SaleDetailHeading({
   return (
     <header className={styles.pageHeading}>
       <div className={styles.headingBadges}>
-        <SaleProcedureBadge sale={sale} />
+        <SaleProcedureBadge procedure={procedure} />
         {pepite ? <PepiteHeroBadge floodExposed={pepiteFloodExposed} /> : null}
         {publicDemo ? (
           <span className={styles.demoNote}>Annonce exemple · données fictives</span>
@@ -600,7 +600,7 @@ export function ListingPracticalDetails({
   const schedule = window ?? session;
   const timeConflict = saleTimeConflict(sale);
   const procedure = getSaleProcedure(sale);
-  const tribunal = saleIsTribunalVenue(sale);
+  const tribunal = procedure.venueType === "tribunal";
   const notary = procedure.venueType === "notary";
   const state = procedure.venueType === "state";
   // « Ajouter à mon agenda » only for a plain announced hearing: the server re-checks the date.
@@ -895,16 +895,16 @@ export function ListingDescription({
 
 /**
  * Ce que dit la position du bien sur la carte : un point au centre de la commune (précision
- * `municipality`) ne désigne pas le bien ; un point que le pipeline n'a pas pu recouper avec la source
- * (`unverified_source_coordinates`) est à vérifier. Rien à dire pour une position à l'adresse.
+ * `municipality`) ne désigne pas le bien ; une précision absente ou inconnue n'est pas vérifiée ; un
+ * point que le pipeline n'a pas pu recouper avec la source (`unverified_source_coordinates`) est à
+ * vérifier. Rien à dire pour une position à l'adresse, à la parcelle ou à la rue.
  */
 function locationPositionNotes(
   sale: Pick<AuctionSale, "location_precision" | "quality_flags">,
 ): string[] {
   const notes: string[] = [];
-  const precision =
-    typeof sale.location_precision === "string" ? sale.location_precision.trim().toLowerCase() : "";
-  if (precision === "municipality") notes.push("Centre de la commune");
+  if (isMunicipalityCenter(sale)) notes.push("Centre de la commune");
+  else if (isUnverifiedPrecision(sale)) notes.push("Précision non vérifiée");
   const flags = Array.isArray(sale.quality_flags) ? sale.quality_flags : [];
   if (flags.includes("unverified_source_coordinates")) notes.push("Position à vérifier");
   return notes;

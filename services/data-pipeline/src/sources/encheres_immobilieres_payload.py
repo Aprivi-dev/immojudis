@@ -311,6 +311,7 @@ def vente_fields(vente: dict[str, Any]) -> dict[str, Any]:
         "documents": documents,
         "source_images": photos,
         "description_html_text": description,
+        "property_types": kinds,
     }
     items = [
         ("numero_vente", "Vente n°", vente.get("id"), "identification"),

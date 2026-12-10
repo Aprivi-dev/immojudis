@@ -11,10 +11,9 @@ from typing import Any
 import httpx
 
 from src.admission import catalogue_write_rejection, closes_expired_offer_deadline
-from src.cadastre_references import resolve_sale_cadastre
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.config import load_settings, require_encheres_publiques_access
-from src.geocode import geocode_sale, restore_accepted_geocode, verify_source_coordinates
+from src.geocode import geocode_sale, locate_sale_by_cadastre
 from src.insufficient_sales import drop_insufficient_sales
 from src.sale_finalization import derive_sale_facts
 from src.sale_procedure import SALE_PROCEDURE_SCHEMA_VERSION
@@ -495,12 +494,10 @@ def _recomputed_sale_from_storage_row(row: dict[str, Any], *, geocode: bool = Fa
     if geocode:
         geocode_sale(sale)
     else:
-        # Reprend la localisation cadastrale déjà résolue, sans requête.
-        resolve_sale_cadastre(sale, network=False)
-        # Et le géocodage déjà accepté (centre de commune compris) qui n'avait pas été recopié.
-        restore_accepted_geocode(sale)
-        # Les coordonnées de la source n'ont jamais été vérifiées : contrôle de cohérence, sans réseau.
-        verify_source_coordinates(sale)
+        # Sans aucune requête : la localisation cadastrale déjà résolue, le géocodage déjà accepté et relu, le contrôle
+        # des coordonnées de la source, sinon le centre de la commune ; le code commune suit. Le chemin de la collecte
+        # sans géocodage (``finalize_sale_for_app``), réseau du cadastre en moins.
+        locate_sale_by_cadastre(sale, network=False)
     # Le reste de la collecte (``finalize_sale_for_app``) n'est pas refait : la description de la source et
     # l'échéance lue sur la page restent celles de la ligne stockée, l'image n'est pas revérifiée (requête réseau)
     # et la préparation au catalogue se refait à l'écriture (``upsert_sales_to_supabase``).

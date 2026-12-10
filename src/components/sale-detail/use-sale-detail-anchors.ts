@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useSectionSpy } from "@/components/sale-detail/SaleDetailToc";
 import { focusUnlockPanel, UNLOCK_PANEL_ID } from "@/components/sale-detail/UnlockCallToAction";
 import {
   type LegacyDetail,
   legacyDetailForAnchor,
+  retargetPendingAnchor,
   revealAnchor,
   type SaleDetailSection,
   sectionForAnchor,
@@ -29,7 +30,12 @@ export function useSaleDetailAnchors({
   const [forcedSections, setForcedSections] = useState<ReadonlySet<SaleDetailSection>>(
     () => new Set(),
   );
-  const [anchorVisit, setAnchorVisit] = useState(0);
+  // Relu après chaque passage sur l'adresse, une fois rendus la section et les blocs qu'il ouvre.
+  const [anchorSync, setAnchorSync] = useState(0);
+  // Une visite d'ancre (arrivée sur la fiche, `hashchange`, lien interne) mène à l'ancre. Un
+  // changement de `budgetTarget` ou de `statisticsAvailable` n'en est pas une : il ne fait que
+  // recibler l'ancre encore en attente, sans ramener un lecteur parti lire ailleurs.
+  const anchorVisited = useRef(true);
   const [expandedDetails, setExpandedDetails] = useState<Partial<Record<LegacyDetail, boolean>>>(
     {},
   );
@@ -58,18 +64,27 @@ export function useSaleDetailAnchors({
       }
       const detail = legacyDetailForAnchor(anchor, budgetTarget);
       if (detail) setDetailOpen(detail, true);
-      setAnchorVisit((current) => current + 1);
+      setAnchorSync((current) => current + 1);
+    };
+    const visitHash = () => {
+      anchorVisited.current = true;
+      syncWithHash();
     };
     syncWithHash();
-    window.addEventListener("hashchange", syncWithHash);
-    return () => window.removeEventListener("hashchange", syncWithHash);
+    window.addEventListener("hashchange", visitHash);
+    return () => window.removeEventListener("hashchange", visitHash);
   }, [budgetTarget, statisticsAvailable]);
 
-  useEffect(() => {
+  const followAnchor = useEffectEvent(() => {
     const anchor = window.location.hash.slice(1);
-    if (!anchorVisit || !anchor) return;
+    if (!anchor) return;
+    if (!anchorVisited.current) return retargetPendingAnchor(budgetTarget, statisticsAvailable);
+    anchorVisited.current = false;
     revealAnchor(anchor, budgetTarget, statisticsAvailable);
-  }, [anchorVisit, budgetTarget, statisticsAvailable]);
+  });
+  useEffect(() => {
+    if (anchorSync) followAnchor();
+  }, [anchorSync]);
 
   // Va à une ancre de la fiche : l'adresse la garde (la fiche débloquée, montée à la place de la
   // fiche gratuite, la relit), sa section est montée et mise en avant dans le sommaire.
@@ -82,7 +97,8 @@ export function useSaleDetailAnchors({
     }
     const detail = legacyDetailForAnchor(anchor, budgetTarget);
     if (detail) setDetailOpen(detail, true);
-    setAnchorVisit((current) => current + 1);
+    anchorVisited.current = true;
+    setAnchorSync((current) => current + 1);
   };
 
   const handleSectionLink = (event: ReactMouseEvent<HTMLElement>) => {

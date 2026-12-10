@@ -37,15 +37,39 @@ export type MapboxSaleFeatureCollection = {
 /** Signalement du pipeline : la source place la vente à plus de 12 km du centre de sa commune. */
 const UNVERIFIED_SOURCE_COORDINATES_FLAG = "unverified_source_coordinates";
 
+/** Précisions vérifiées par le pipeline (`app_private.sale_location_precision`), hors centre de commune. */
+const VERIFIED_POSITION_PRECISIONS: readonly string[] = ["address", "parcel", "street"];
+
+function normalizedPrecision(sale: Partial<Pick<AuctionSale, "location_precision">>): string {
+  return typeof sale.location_precision === "string"
+    ? sale.location_precision.trim().toLowerCase()
+    : "";
+}
+
 /**
- * Vrai si le point n'est pas une adresse : centre de la commune (précision `municipality`) ou
- * coordonnées de la source non vérifiées. La carte le dessine en pointillé plutôt que comme une
- * adresse. Une précision de rue, de parcelle, d'adresse ou inconnue ne le rend pas approximatif.
+ * Vrai si la précision de la position est nulle ou inconnue (`null`, valeur non reconnue) : rien ne
+ * dit que le point est celui du bien. Le contrôle d'inondation la classe aussi « approximative »
+ * (`classifyFloodPosition`). Une colonne non lue (`undefined` : vues de recherche et d'aperçu, qui
+ * n'exposent pas `location_precision`) n'affirme rien : ni pointillé ni mention.
+ */
+export function isUnverifiedPrecision(
+  sale: Partial<Pick<AuctionSale, "location_precision">>,
+): boolean {
+  if (sale.location_precision === undefined) return false;
+  const precision = normalizedPrecision(sale);
+  return precision !== "municipality" && !VERIFIED_POSITION_PRECISIONS.includes(precision);
+}
+
+/**
+ * Vrai si le point n'est pas une adresse : centre de la commune (précision `municipality`),
+ * précision nulle ou inconnue (`isUnverifiedPrecision`) ou coordonnées de la source non
+ * vérifiées. La carte le dessine en pointillé plutôt que comme une adresse. Seule une précision
+ * d'adresse, de parcelle ou de rue, sans signalement, est dessinée en trait plein.
  */
 export function isApproximatePosition(
   sale: Pick<AuctionSale, "quality_flags"> & Partial<Pick<AuctionSale, "location_precision">>,
 ): boolean {
-  if (isMunicipalityCenter(sale)) return true;
+  if (isMunicipalityCenter(sale) || isUnverifiedPrecision(sale)) return true;
   return (
     Array.isArray(sale.quality_flags) &&
     sale.quality_flags.includes(UNVERIFIED_SOURCE_COORDINATES_FLAG)
@@ -54,10 +78,7 @@ export function isApproximatePosition(
 
 /** Vrai si le point est celui du centre de la commune (texte de la fenêtre de la carte). */
 export function isMunicipalityCenter(sale: Partial<Pick<AuctionSale, "location_precision">>) {
-  return (
-    typeof sale.location_precision === "string" &&
-    sale.location_precision.trim().toLowerCase() === "municipality"
-  );
+  return normalizedPrecision(sale) === "municipality";
 }
 
 /**

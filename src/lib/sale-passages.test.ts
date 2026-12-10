@@ -102,4 +102,23 @@ describe("sale passages", () => {
     });
     expect(describePreviousPassage(passage, 170000).detail).toContain("même mise à prix");
   });
+
+  it("ne dit « même mise à prix » qu'à montant égal, même pour un écart arrondi à 0 %", () => {
+    const passage = { saleDate: "2026-09-16T07:00:00Z", startingPriceEur: 170000, status: null };
+    const higher = describePreviousPassage(passage, 170500).detail;
+    expect(higher).not.toContain("même mise à prix");
+    expect(higher).toMatch(/· aujourd’hui en hausse de moins de 1 %$/);
+    const lower = describePreviousPassage(passage, 169500).detail;
+    expect(lower).not.toContain("même mise à prix");
+    expect(lower).toMatch(/· aujourd’hui en baisse de moins de 1 %$/);
+  });
+
+  it("says nothing about today when the current starting price is unknown, zero or withheld", () => {
+    const passage = { saleDate: "2026-09-16T07:00:00Z", startingPriceEur: 170000, status: null };
+    for (const current of [null, 0]) {
+      const detail = describePreviousPassage(passage, current).detail;
+      expect(detail).toMatch(/^Mise à prix 170\s000\s€$/);
+      expect(detail).not.toContain("aujourd’hui");
+    }
+  });
 });

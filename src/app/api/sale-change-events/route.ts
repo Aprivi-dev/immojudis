@@ -10,6 +10,8 @@ import {
   saleChangeEventActionSchema,
   updateSaleChangeEventState,
 } from "@/lib/sale-change-monitor";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 
 export const GET = apiRoute(
   { scope: "sale-change-events", fallbackMessage: "Changements indisponibles" },
@@ -31,8 +33,14 @@ export const GET = apiRoute(
 
 export const POST = apiRoute(
   { scope: "sale-change-events", fallbackMessage: "Monitoring des changements impossible" },
-  async (request) => {
+  async (request, { api }) => {
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "sale-change-events.monitor",
+      ...RATE_LIMIT_POLICIES.compute,
+      context: api,
+    });
     return monitorUserSaleChanges({ auth });
   },
 );

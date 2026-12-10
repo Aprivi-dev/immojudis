@@ -504,3 +504,46 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+
+  ci-gate:
+    # Single aggregate gate over every job of this workflow, database (migrations + pgTAP), e2e,
+    # data pipeline and dependency review included: the only check branch protection (and the
+    # Dependabot auto-merge it guards) needs to require. `web` and `pipeline-py311` above stay for
+    # the historical check names until the repository settings require this one instead.
+    name: CI gate (all jobs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs:
+      - manual-collection
+      - typecheck
+      - lint
+      - unit
+      - audit
+      - build
+      - web
+      - pipeline-py311
+      - pipeline
+      - database
+      - e2e
+      - dependency-review
+    # `always()`: without it a failed or cancelled dependency leaves this job "skipped", and a
+    # skipped required check is treated as passing by branch protection.
+    if: always()
+    steps:
+      - name: Fail unless every CI job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # Dependency review runs on pull requests only: "skipped" is its normal result on a push.
+          failed="$(jq -r --arg event "$EVENT_NAME" '
+            to_entries[]
+            | select(.value.result != "success")
+            | select(.key != "dependency-review" or $event == "pull_request" or .value.result != "skipped")
+            | "\(.key): \(.value.result)"' <<<"$NEEDS")"
+          if [ -n "$failed" ]; then
+            echo "::error::Some CI jobs did not succeed:"
+            echo "$failed"
+            exit 1
+          fi
+          echo "Every CI job passed."

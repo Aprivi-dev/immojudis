@@ -232,7 +232,7 @@ export function PepiteBlock({
               <span className="inline-flex items-center gap-2">
                 <Lock className="size-4 shrink-0" aria-hidden />
                 {visitor
-                  ? "Montant et détail réservés aux comptes"
+                  ? "Montant et détail réservés à l’offre Analyse ou à une vente débloquée"
                   : "Montant et détail : débloquez cette vente"}
               </span>
               {lockedAction}

@@ -114,7 +114,9 @@ test("la navigation mobile s’ouvre, reçoit le focus et se referme", async ({ 
 
   const navigation = page.getByRole("dialog");
   await expect(navigation).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Ventes", exact: true })).toBeVisible();
+  await expect(
+    navigation.getByRole("link", { name: "Toutes les ventes", exact: true }),
+  ).toBeVisible();
 
   await page
     .locator("#site-mobile-navigation")

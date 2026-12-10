@@ -240,6 +240,7 @@ describe("product events", () => {
       "pepite_block_viewed",
       "pepite_filter_used",
       "sale_unlock_confirmed",
+      "sale_auto_unlocked",
       "prices_viewed",
       "buy_clicked",
       "home_cta_clicked",

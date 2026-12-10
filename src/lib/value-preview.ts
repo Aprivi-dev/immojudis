@@ -18,12 +18,16 @@ export type ValuePreview = {
    */
   discountPct: number | null;
   /**
-   * The gap is outside the range where a percentage means something (`src/lib/market-gap.ts`):
-   * show « écart non significatif » and the price per m² instead of `discountPct`
-   * (`describeMarketGap` builds the sentence).
+   * The gap is outside the range where a percentage means something (`src/lib/market-gap.ts`): the
+   * sale page shows no percentage but says the gap is unusual and lists what to check
+   * (`MarketGapPlausibilityNotice`).
    */
   discountNotSignificant: boolean;
-  /** Starting price per m² of the estimate's reference surface, filled with the notice above. */
+  /**
+   * Starting price per m² of the estimate's reference surface, filled with the flag above (`null`
+   * for a presumed surface). That surface is the one recorded on the sale page (built, or land for a
+   * plot of land): the sale page lists this price first in `MarketGapPlausibilityNotice`.
+   */
   startingPricePerM2: number | null;
   reliability: "forte" | "correcte" | "fragile" | null;
   /**

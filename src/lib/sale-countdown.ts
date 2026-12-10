@@ -1,5 +1,5 @@
 import type { AuctionSale } from "./types";
-import { addDays, isCalendarDay } from "@/lib/calendar-day";
+import { addDays, calendarDaysBetween, isCalendarDay } from "@/lib/calendar-day";
 import { parseSaleWindow } from "./sale-window";
 import { asRecordOrNull } from "@/lib/guards";
 import { parisDateKey, parisMidnightUtc } from "@/lib/paris-time";
@@ -68,4 +68,22 @@ export function resolveSaleCountdownTarget(
 /** Following Paris midnight, including DST transitions. */
 export function nextParisMidnight(dateOnly: string): Date {
   return parisMidnightUtc(addDays(dateOnly, 1));
+}
+
+/**
+ * Jours civils (Paris) de `now` au jour de l'échéance : le jour d'une date seule est `dateOnly` (sa
+ * cible est le minuit qui suit) ; `null` sans cible lisible.
+ */
+export function saleDeadlineCalendarDays(resolved: SaleCountdownTarget, now: Date): number | null {
+  if (!resolved.target || !Number.isFinite(resolved.target.getTime())) return null;
+  return calendarDaysBetween(parisDateKey(now), resolved.dateOnly ?? parisDateKey(resolved.target));
+}
+
+/**
+ * Ton de l'échéance, le même sur la fiche (`saleDeadline`), les cartes et le tableau
+ * (`SaleCountdown`), avec les jetons des fondations (docs/design/fondations.md) : `danger` le jour
+ * même, `warning` à sept jours ou moins, neutre au-delà. Pas de fausse urgence à trois semaines.
+ */
+export function saleDeadlineTone(days: number): "danger" | "warning" | "neutral" {
+  return days === 0 ? "danger" : days <= 7 ? "warning" : "neutral";
 }

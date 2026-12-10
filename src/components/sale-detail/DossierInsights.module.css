@@ -290,7 +290,7 @@
   cursor: pointer;
 }
 
-.stateAction:disabled {
+.stateAction[aria-disabled="true"] {
   cursor: progress;
   opacity: 0.6;
 }

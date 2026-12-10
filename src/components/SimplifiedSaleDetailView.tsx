@@ -6,20 +6,12 @@ import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import { useAuth } from "@/hooks/use-auth";
-import { PepiteViewTracker } from "@/components/sale-detail/PepiteViewTracker";
 import { SaleUnlockPanel } from "@/components/sale-detail/SaleUnlockPanel";
 export { SaleAutoUnlockNotice } from "@/components/sale-detail/SaleAutoUnlockNotice"; // pour `sale-detail-page.tsx`
-import { VisitorCeilingSignupAction } from "@/components/sale-detail/VisitorCeilingSignupAction";
 import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
-import { DocumentReadingHighlights } from "@/components/sale-detail/DocumentReadingSection";
-import { pointsToVerify } from "@/lib/search/points-to-verify";
-import {
-  SaleUnlockOfferProvider,
-  UnlockCallToAction,
-} from "@/components/sale-detail/UnlockCallToAction";
+import { SaleUnlockOfferProvider } from "@/components/sale-detail/UnlockCallToAction";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { useSalePepite } from "@/hooks/use-sale-pepite";
-import { adjudicationVersusCeilingLine } from "@/lib/adjudication-vs-ceiling";
 import { type SaleUnlockResult, type SaleUnlockStatus } from "@/lib/sale-unlocks";
 import { UNLOCK_CREDIT_CALL_TO_ACTION_LABEL } from "@/lib/sale-unlock-purchase-texts";
 import { isPersistedSale } from "@/lib/example-sale-identity";
@@ -31,51 +23,32 @@ import {
   type CeilingWording,
   type OverviewAction,
   SaleDetailHeading,
-  ListingDescription,
-  ListingLocation,
 } from "@/components/sale-detail/SaleListing";
 import { FavoriteButton } from "@/components/FavoriteButton";
-import { isMarketGapPosition, MarketReference } from "@/components/sale-detail/MarketReference";
+import { MarketReference } from "@/components/sale-detail/MarketReference";
 import {
-  FIRST_AUCTION_GUIDE_TITLE_ID,
   FirstAuctionGuide,
   useFirstAuctionGuide,
 } from "@/components/sale-detail/FirstAuctionGuide";
-import {
-  PriceSummaryCard,
-  type PriceSummaryCeiling,
-  type PriceSummaryValue,
-} from "@/components/sale-detail/PriceSummaryCard";
 import { MobileActionBar } from "@/components/sale-detail/MobileActionBar";
-import overviewStyles from "@/components/sale-detail/SaleOverview.module.css";
 import { Terme } from "@/components/ceiling/Terme";
-import { buildValuePreview, type ValuePreview } from "@/lib/value-preview";
-import { marketGapWithheldReason, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import { loginPathWithRedirect, saleDetailPath } from "@/lib/navigation";
 import { UNLOCK_PANEL_ID } from "@/components/sale-detail/UnlockCallToAction";
-import { ListingBudget } from "@/components/sale-detail/ListingBudget";
-import { ListingCharacteristics } from "@/components/sale-detail/ListingCharacteristics";
-import { ListingChecks, ListingPreparation } from "@/components/sale-detail/ListingPreparation";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/FinancingSimulator";
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
-import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import { SaleDetailToc } from "@/components/sale-detail/SaleDetailToc";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
-import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
 import {
   fetchFavoriteDossier,
   fetchPrecomputedMarketEstimate,
   fetchSaleAiReviewProjections,
   fetchSaleFactReliabilities,
-  fetchValuePreview,
 } from "@/lib/client-api";
 import type { MarketEstimate } from "@/lib/market.server";
-import { isDetailedMarketEstimate, showsPointEstimate } from "@/lib/market-estimate-ceiling";
-import { estimateSourceNote } from "@/lib/market-estimate-display";
+import { isDetailedMarketEstimate } from "@/lib/market-estimate-ceiling";
 import { computeAcquisitionCosts } from "@/lib/profitability";
-import { ceilingConfidence } from "@/lib/bid-ceiling-engine";
 import { ceilingTermsFor, feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime";
 import {
   assessSaleCeilingInputs,
@@ -83,26 +56,14 @@ import {
   withEnteredSurface,
 } from "@/lib/sale-ceiling";
 import { investorProfileFinancingDraft, investorProfileToChoices } from "@/lib/investor-profile";
-import {
-  acceptsEnteredBuiltSurface,
-  getMarketValuationSurfaces,
-  getSaleSurface,
-} from "@/lib/surface";
-import { CourtPriceScale } from "@/components/sale-detail/CourtPriceScale";
+import { acceptsEnteredBuiltSurface, getSaleSurface } from "@/lib/surface";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
 import { SaleVerdict } from "@/components/sale-detail/SaleVerdict";
 import { AnalysisLead, hypothesesSummary } from "@/components/sale-detail/SaleAnalysisPanel";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import {
-  ceilingGap,
-  UNPROFITABLE_HEADLINE,
-  unlockCeilingGap,
-  valueGapReason,
-} from "@/lib/bid-ceiling-gaps";
-import { buildDpeAnalysis } from "@/lib/dpe-analysis";
-import { LaunchOfferIncludedTag } from "@/components/LaunchOfferIncludedTag";
+import { ceilingGap, unlockCeilingGap, valueGapReason } from "@/lib/bid-ceiling-gaps";
 import {
   choicesWithoutWorksBreakdown,
   useCeilingChoices,
@@ -120,36 +81,26 @@ import {
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
+import { formatDate } from "@/lib/format";
 import { userMessage } from "@/lib/user-messages";
-import { formatDate, formatSurface } from "@/lib/format";
 import * as queryKeys from "@/lib/query-keys";
 import { PropertyIdentity } from "@/components/sale-detail/SaleDetailPropertyIdentity";
-import {
-  DiscoveryDecisionPanel,
-  NonJudicialDecisionPanel,
-} from "@/components/sale-detail/SaleDetailDecisionPanels";
-import { TribunalEstimationEvidence } from "@/components/sale-detail/SaleDetailMarket";
-import { AuctionScenariosSection } from "@/components/sale-detail/AuctionScenariosSection";
-import { CeilingPlanner } from "@/components/ceiling/CeilingPlanner";
 import { ProfessionalPilotLauncher } from "@/components/ProfessionalPilotLauncher";
-import { SalePassagesSection } from "@/components/sale-detail/SalePassagesSection";
 import { financingReference } from "@/components/sale-detail/FinancingReference";
 import { SaleDetailLandSection } from "@/components/sale-detail/SaleDetailLandSection";
 import { SaleDetailMarketSection } from "@/components/sale-detail/SaleDetailMarketSection";
 import { SaleDetailPiecesSection } from "@/components/sale-detail/SaleDetailPiecesSection";
+import { SaleDetailPriceSection } from "@/components/sale-detail/SaleDetailPriceSection";
+import { SaleDetailPropertySection } from "@/components/sale-detail/SaleDetailPropertySection";
 import { SaleDetailStepsSection } from "@/components/sale-detail/SaleDetailStepsSection";
 import { SaleDetailTopbar } from "@/components/sale-detail/SaleDetailTopbar";
 import { SaleDetailWorksFinancingSection } from "@/components/sale-detail/SaleDetailWorksFinancingSection";
 import { useSaleDetailAnchors } from "@/components/sale-detail/use-sale-detail-anchors";
+import { useSalePriceSummary } from "@/components/sale-detail/use-sale-price-summary";
 
 // « Mon dossier » gratuit (point 68) : chargé à la demande, hors du JavaScript initial de la fiche.
 const SaleFileCard = dynamic(
   () => import("@/components/sale-detail/SaleFileCard").then((module) => module.SaleFileCard),
-  { loading: () => null },
-);
-// « Mon plafond face au tribunal » (n° 92) : chargé à la demande, hors du JavaScript initial de la fiche.
-const CeilingVsCourt = dynamic(
-  () => import("@/components/sale-detail/CeilingVsCourt").then((module) => module.CeilingVsCourt),
   { loading: () => null },
 );
 // Dossier du panneau « Votre analyse », changements de la vente et « Enregistrer ce plafond » (offre
@@ -164,11 +115,6 @@ const SaleFollowChanges = dynamic(
 );
 const SaveCeilingButton = dynamic(
   () => import("@/components/sale-detail/SaleFileCard").then((module) => module.SaveCeilingButton),
-  { loading: () => null },
-);
-// Bloc « Pourquoi cette pépite » : chargé à la demande, seule une pépite l'affiche.
-const PepiteBlock = dynamic(
-  () => import("@/components/sale-detail/PepiteBlock").then((module) => module.PepiteBlock),
   { loading: () => null },
 );
 
@@ -456,6 +402,12 @@ function SaleDetailWorkspace({
   const priceBlocked = ceilingInputs.blocked.price;
   const propertyTypeBlocked = ceilingInputs.blocked.propertyType;
   const criticalAnalysisInputsBlocked = ceilingInputs.blocked.critical;
+  // Mise à prix affichée (en-tête, « Le bien », case « Le prix », réglette, historique) : aucune
+  // pendant la vérification du prix.
+  const startingPrice =
+    priceBlocked || !((displaySale.starting_price_eur ?? 0) > 0)
+      ? null
+      : displaySale.starting_price_eur!;
   const factReliabilityQuery = useQuery({
     queryKey: queryKeys.saleFactReliability(sale.id, user?.id ?? "anonymous"),
     queryFn: () => fetchSaleFactReliabilities(sale.id),
@@ -588,6 +540,17 @@ function SaleDetailWorkspace({
       ? { label: venueCeilingTerms.ceilingSimulationLabel }
       : null;
   const marketPending = ceilingMarketQuery.isLoading && marketEstimate == null;
+  const marketLoading = marketQuery.isLoading && marketEstimate == null;
+  // Estimation de l'annonce en échec, sans estimation de remplacement : la section du prix propose
+  // de la relancer.
+  const marketError =
+    fullData &&
+    marketEstimateOverride == null &&
+    !marketEstimate &&
+    (marketQuery.data?.error || marketQuery.error)
+      ? (marketQuery.data?.error ??
+        userMessage(marketQuery.error, "L’estimation est momentanément indisponible."))
+      : null;
   const valueReason = marketPending
     ? "estimation en cours"
     : valueGapReason({ surface, marketStatus: ceilingMarketQuery.data?.status });
@@ -604,7 +567,6 @@ function SaleDetailWorkspace({
           pending: !fullData || marketPending || aiReviewStatus === "loading",
         })
       : null;
-  const dpeClass = useMemo(() => buildDpeAnalysis(displaySale).class, [displaySale]);
   // Aucun travaux n'est supposé tant que l'utilisateur n'en a pas chiffré.
   const retainedWorks =
     !fullData || valuationConflict || criticalAnalysisInputsBlocked
@@ -678,62 +640,45 @@ function SaleDetailWorkspace({
     ceilingEnabled && ceilingPlan.available && ceilingPlan.reachable ? ceilingPlan.maxBid : null;
   // Calculé mais inatteignable : le hero le dit au lieu de rester vide.
   const heroCeilingUnreachable = ceilingEnabled && ceilingPlan.available && !ceilingPlan.reachable;
-  // Après la vente : le prix d'adjudication connu, placé par rapport au plafond du compte (neutre).
-  const adjudicationLine = adjudicationVersusCeilingLine({
-    adjudicationEur: displaySale.adjudication_price_eur,
-    ceilingEur: criticalAnalysisInputsBlocked ? null : heroCeiling,
-    saleDate: displaySale.sale_date,
-    ceilingTerm: feeRegime?.labels.ceilingTerm,
-    byOffers: feeRegime?.labels.byOffers,
-  });
-  // Repère marché et carte « Le prix » : la fourchette de valeur du même aperçu que le panneau de
-  // prix (clé de requête partagée), ou son seul niveau d'écart pour une vente que le compte gratuit
-  // n'a pas débloquée. Un visiteur n'y a pas droit ; l'annonce exemple la calcule sur son
-  // estimation fictive. Rien tant que la valeur ou le prix sont en cours de vérification.
-  const valuePreviewQuery = useQuery({
-    queryKey: queryKeys.valuePreview(sale.id, access),
-    queryFn: () => fetchValuePreview(sale.id),
-    enabled: Boolean(user) && !publicDemo,
-    staleTime: 60 * 60_000,
-    retry: false,
-  });
-  const valueGuarded = Boolean(valuationConflict || criticalAnalysisInputsBlocked || priceBlocked);
-  const startingPrice =
-    priceBlocked || !((displaySale.starting_price_eur ?? 0) > 0)
-      ? null
-      : displaySale.starting_price_eur!;
-  const valuePreviewResponse = user && !valueGuarded ? valuePreviewQuery.data : undefined;
-  const rawValuePreview = valueGuarded
-    ? null
-    : publicDemo
-      ? marketEstimateOverride
-        ? buildValuePreview(marketEstimateOverride, startingPrice, displaySale.occupancy_status)
-        : null
-      : valuePreviewResponse?.access === "full" && valuePreviewResponse.available
-        ? valuePreviewResponse
-        : null;
-  // Le serveur retient l'écart sur l'occupation brute ; la fiche le retient aussi quand l'occupation
-  // affichée n'est pas un bien libre connu (relecture IA en cours : `displaySale` la met à `null`).
-  const occupancyGapWithheld = marketGapWithheldReason(displaySale.occupancy_status);
-  const teaserBand = valuePreviewResponse?.access === "teaser" ? valuePreviewResponse.band : null;
-  const marketGapBand: PublicMarketGapBand | null =
-    teaserBand && occupancyGapWithheld && isMarketGapPosition(teaserBand)
-      ? occupancyGapWithheld
-      : teaserBand;
-  const valuePreview: ValuePreview | null =
-    rawValuePreview && occupancyGapWithheld && !rawValuePreview.gapWithheld
-      ? {
-          ...rawValuePreview,
-          gapWithheld: occupancyGapWithheld,
-          discountPct: null,
-          discountNotSignificant: false,
-          startingPricePerM2: null,
-        }
-      : rawValuePreview;
   const signupHref =
     !user && !publicDemo && !authLoading
       ? loginPathWithRedirect(saleDetailPath(sale.id), { reason: "fiche" })
       : null;
+  const {
+    valuePreviewLoading,
+    valueGuarded,
+    occupancyGapWithheld,
+    marketGapBand,
+    valuePreview,
+    marketRange,
+    priceSummaryValue,
+    comparedValue,
+    priceSummaryCeiling,
+  } = useSalePriceSummary({
+    saleId: sale.id,
+    access,
+    signedIn: Boolean(user),
+    publicDemo,
+    displaySale,
+    startingPrice,
+    fullData,
+    valuationConflict,
+    criticalAnalysisInputsBlocked,
+    priceBlocked,
+    marketEstimateOverride,
+    marketEstimate,
+    detailedMarketEstimate,
+    marketPending,
+    signupHref,
+    ceilingPromised,
+    ceilingEnabled,
+    heroCeiling,
+    heroCeilingUnreachable,
+    ceilingMissing,
+    ceilingHypotheses,
+    ceilingPlan,
+    feeRegime,
+  });
   // Action principale du haut de page et de la barre mobile : créer un compte (visiteur), débloquer
   // le plafond (compte Découverte qui peut débloquer cette vente), sinon préparer l'enchère.
   const heroAction: OverviewAction = signupHref
@@ -760,84 +705,9 @@ function SaleDetailWorkspace({
         : preparation;
   const ceilingSummaryLabel =
     ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)";
-  // Fourchette de l'estimation détaillée (offre Analyse) : case « Valeur estimée » et réglette.
-  const marketRange =
-    detailedMarketEstimate?.actionable &&
-    (detailedMarketEstimate.estimatedValueLowEur ?? 0) > 0 &&
-    (detailedMarketEstimate.estimatedValueHighEur ?? 0) > 0
-      ? {
-          low: detailedMarketEstimate.estimatedValueLowEur!,
-          high: detailedMarketEstimate.estimatedValueHighEur!,
-        }
-      : null;
-  const priceSummaryValue: PriceSummaryValue | null = valueGuarded
-    ? null
-    : fullData && marketEstimate && showsPointEstimate(marketEstimate)
-      ? {
-          kind: "amount",
-          amount: Math.round((marketEstimate.estimatedValueEur ?? 0) / 1000) * 1000,
-          note: estimateSourceNote(marketEstimate),
-          range: marketRange,
-        }
-      : valuePreview?.lowEur != null && valuePreview.highEur != null
-        ? { kind: "range", low: valuePreview.lowEur, high: valuePreview.highEur }
-        : marketGapBand
-          ? { kind: "band", band: marketGapBand }
-          : signupHref
-            ? { kind: "signup", href: signupHref }
-            : (user && valuePreviewQuery.isLoading) || marketPending
-              ? { kind: "pending" }
-              : null;
-  // Valeur d'un bien libre : jamais placée face à la mise à prix d'un bien occupé ou d'occupation
-  // inconnue (réglette, tête « Votre analyse ») ; la case « Le prix » la libelle comme telle.
-  const comparedValue =
-    !occupancyGapWithheld && priceSummaryValue?.kind === "amount" ? priceSummaryValue.amount : null;
-  const priceSummaryCeiling: PriceSummaryCeiling | null = !ceilingPromised
-    ? null
-    : fullData
-      ? valuationConflict || criticalAnalysisInputsBlocked
-        ? { kind: "note", note: "En cours de vérification" }
-        : heroCeiling != null
-          ? {
-              kind: "amount",
-              amount: heroCeiling,
-              note: "selon vos hypothèses",
-              reliability: ceilingConfidence(ceilingHypotheses).label,
-              startGap: startingPrice != null ? ceilingPlan.startingPriceGap : null,
-              startTerm: feeRegime?.labels.referencePriceTerm,
-            }
-          : heroCeilingUnreachable
-            ? { kind: "note", note: UNPROFITABLE_HEADLINE }
-            : ceilingEnabled && marketPending
-              ? { kind: "note", note: "Calcul…" }
-              : ceilingMissing
-                ? { kind: "note", note: `À compléter : ${ceilingMissing.reason}` }
-                : null
-      : signupHref
-        ? {
-            kind: "locked",
-            action: <VisitorCeilingSignupAction signupHref={signupHref} />,
-          }
-        : {
-            kind: "locked",
-            action: (
-              <>
-                Avec l’offre Analyse ou en débloquant cette vente{" "}
-                <UnlockCallToAction offerLabel="Découvrir l’offre Analyse" />
-              </>
-            ),
-          };
   const guide = useFirstAuctionGuide();
   const ceilingDetailHref =
     fullData && ceilingOpen && !valuationConflict ? "#calculation" : "#summary";
-  const startingPriceSignal =
-    isTribunalSale && startingPrice != null && !listingSaleStatus(displaySale)
-      ? {
-          title: "La mise à prix est un prix de départ",
-          text: "Les enchères partent de ce montant : le prix final dépendra des enchères.",
-          todo: "fixez votre plafond avant l’audience.",
-        }
-      : null;
 
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const { activeSection, forced, expandedDetails, setDetailOpen, goToAnchor, handleSectionLink } =
@@ -960,8 +830,9 @@ function SaleDetailWorkspace({
                         startingPrice={startingPrice}
                         preview={valuePreview}
                         band={marketGapBand}
-                        loading={Boolean(user) && !publicDemo && valuePreviewQuery.isLoading}
+                        loading={Boolean(user) && !publicDemo && valuePreviewLoading}
                         signupHref={signupHref}
+                        sale={displaySale}
                         startLabel={
                           ceilingWording?.byOffers ? "La première offre possible" : "La mise à prix"
                         }
@@ -1081,300 +952,85 @@ function SaleDetailWorkspace({
 
               <SaleDetailToc active={activeSection} />
 
-              <DetailSection id="bien">
-                {pepite ? (
-                  <div>
-                    <PepiteViewTracker payload={pepite} saleId={sale.id} />
-                    <PepiteBlock
-                      className="w-full"
-                      payload={pepite}
-                      saleId={sale.id}
-                      userCeilingEur={heroCeiling}
-                      lockedAction={
-                        <UnlockCallToAction
-                          offerLabel="Découvrir l’offre Analyse"
-                          primaryClassName="font-semibold text-gold-text underline underline-offset-4"
-                        />
-                      }
-                    />
-                  </div>
-                ) : null}
-                <ListingCharacteristics sale={displaySale} />
-                <ListingDescription
-                  sale={displaySale}
-                  aiReviewProjections={resolvedAiReviewProjections}
-                  aiReviewStatus={aiReviewStatus}
-                />
-                <DocumentReadingHighlights
-                  saleId={sale.id}
-                  enabled={!publicDemo && !authLoading && Boolean(user)}
-                  access={access}
-                  userKey={user?.id}
-                />
-                <ListingChecks
-                  sale={displaySale}
-                  points={pointsToVerify(displaySale, { occupancyVisible: true })}
-                  showRisks={fullData}
-                  saleId={sale.id}
-                  ownerId={user?.id ?? "guest-demo"}
-                  preparation={preparation}
-                  startingPriceSignal={startingPriceSignal}
-                  factReliabilities={factReliabilities}
-                  aiReviewProjections={resolvedAiReviewProjections}
-                  aiReviewStatus={aiReviewStatus}
-                />
-                <ListingPreparation
-                  sale={displaySale}
-                  publicDemo={publicDemo}
-                  factReliabilities={factReliabilities}
-                  aiReviewProjections={resolvedAiReviewProjections}
-                  aiReviewStatus={aiReviewStatus}
-                  compactSources
-                />
-                <ListingLocation
-                  sale={displaySale}
-                  aiReviewProjections={resolvedAiReviewProjections}
-                  aiReviewStatus={aiReviewStatus}
-                />
-                <p className={overviewStyles.footLine}>
-                  <a
-                    href="#quartier"
-                    className="font-semibold text-gold-text underline underline-offset-4"
-                  >
-                    Marché locatif
-                  </a>
-                  {" · "}
-                  <a
-                    href="#urbanisme-risques"
-                    className="font-semibold text-gold-text underline underline-offset-4"
-                  >
-                    Urbanisme et risques de la commune
-                  </a>
-                  {isTribunalSale && guide.hidden ? (
-                    <>
-                      {" · "}
-                      <button
-                        type="button"
-                        className={overviewStyles.reshow}
-                        onClick={() => {
-                          guide.show();
-                          window.requestAnimationFrame(() => {
-                            const title = document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID);
-                            title?.scrollIntoView?.({ block: "center" });
-                            title?.focus({ preventScroll: true });
-                          });
-                        }}
-                      >
-                        Réafficher le guide de première vente
-                      </button>
-                    </>
-                  ) : null}
-                </p>
-              </DetailSection>
+              <SaleDetailPropertySection
+                saleId={sale.id}
+                displaySale={displaySale}
+                access={access}
+                fullData={fullData}
+                publicDemo={publicDemo}
+                userId={user?.id}
+                authLoading={authLoading}
+                pepite={pepite}
+                signupHref={signupHref}
+                heroCeiling={heroCeiling}
+                startingPrice={startingPrice}
+                isTribunalSale={isTribunalSale}
+                preparation={preparation}
+                factReliabilities={factReliabilities}
+                aiReviewProjections={resolvedAiReviewProjections}
+                aiReviewStatus={aiReviewStatus}
+                guide={guide}
+              />
 
-              <DetailSection
-                id="prix"
-                title={ceilingOpen ? `Prix et ${feeRegime.labels.ceilingTerm}` : "Prix et marché"}
-              >
-                {fullData &&
-                marketEstimateOverride == null &&
-                !marketEstimate &&
-                (marketQuery.data?.error || marketQuery.error) ? (
-                  <div className={panelStyles.warning} role="status" aria-live="polite">
-                    <div>
-                      <strong>Estimation de marché à compléter</strong>
-                      <p>
-                        {marketQuery.data?.error ??
-                          userMessage(
-                            marketQuery.error,
-                            "L’estimation est momentanément indisponible.",
-                          )}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void marketQuery.refetch()}
-                      disabled={marketQuery.isFetching}
-                    >
-                      {marketQuery.isFetching ? "Calcul en cours…" : "Relancer l’estimation"}
-                    </button>
-                  </div>
-                ) : null}
-                {adjudicationLine ? (
-                  <p
-                    data-testid="adjudication-vs-ceiling"
-                    className="text-sm font-medium text-foreground"
-                  >
-                    {adjudicationLine}
-                  </p>
-                ) : null}
-                {startingPrice != null || priceSummaryValue || priceSummaryCeiling ? (
-                  // Le panneau « Votre analyse » porte déjà ces montants : collant, il les garde à l'écran.
-                  <div className={analysisPanel ? layoutStyles.repeatedInSide : undefined}>
-                    <PriceSummaryCard
-                      startLabel={
-                        getSaleProcedure(displaySale).venueType === "state" ? (
-                          "Prix publié"
-                        ) : ceilingWording?.byOffers ? (
-                          <Terme terme="premiere-offre">Première offre possible</Terme>
-                        ) : (
-                          <Terme terme="mise-a-prix">Mise à prix</Terme>
-                        )
-                      }
-                      startingPrice={startingPrice}
-                      value={priceSummaryValue}
-                      valueWithheld={occupancyGapWithheld}
-                      ceilingLabel={
-                        <Terme
-                          terme={ceilingWording?.byOffers ? "offre-plafond" : "enchere-plafond"}
-                        >
-                          {ceilingSummaryLabel}
-                        </Terme>
-                      }
-                      ceiling={priceSummaryCeiling}
-                      // Dans la section du prix, le calcul (ou le panneau de prix) suit juste en dessous.
-                      detailHref={null}
-                    />
-                  </div>
-                ) : null}
-                <div id="summary" className="scroll-mt-2">
-                  {valuationConflict ? (
-                    <div role="alert" className={panelStyles.warning}>
-                      <div>
-                        <h3>Estimation suspendue : données contradictoires</h3>
-                        <p>{valuationConflict}</p>
-                        {fullData ? (
-                          <p>
-                            Les caractéristiques seront vérifiées par Immojudis avant toute mise à
-                            jour.
-                          </p>
-                        ) : (
-                          <a href="#rendez-vous">Consulter les coordonnées du dossier</a>
-                        )}
-                      </div>
-                    </div>
-                  ) : fullData && ceilingOpen ? (
-                    <>
-                      <CourtPriceScale
-                        saleId={sale.id}
-                        access={access}
-                        userKey={user?.id}
-                        courtEnabled={statisticsAvailable && Boolean(user) && !publicDemo}
-                        startingPrice={startingPrice}
-                        startLabel={startLabelText}
-                        ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
-                        value={comparedValue}
-                        range={occupancyGapWithheld ? null : marketRange}
-                      />
-                      {surfaceEnteredByUser ? (
-                        <p className={panelStyles.surfaceCaution}>
-                          Surface saisie par vous : {formatSurface(surface ?? 0)}, lue dans les
-                          pièces. Elle sert à votre seul calcul ; l’annonce n’est pas modifiée.
-                        </p>
-                      ) : getMarketValuationSurfaces(displaySale).builtSurfaceEstimated ? (
-                        <p className={panelStyles.surfaceCaution}>
-                          Surface provisoire :{" "}
-                          {getMarketValuationSurfaces(displaySale).builtSurfaceAssumption}. À
-                          confirmer avant de retenir ce plafond.
-                        </p>
-                      ) : null}
-                    </>
-                  ) : fullData ? (
-                    <NonJudicialDecisionPanel
-                      sale={displaySale}
-                      marketEstimate={detailedMarketEstimate}
-                      marketLoading={marketQuery.isLoading && marketEstimate == null}
-                      priceBlocked={priceBlocked}
-                    />
-                  ) : access === "discovery" ? (
-                    <DiscoveryDecisionPanel sale={displaySale} openFeeRegimes={openFeeRegimes} />
-                  ) : null}
-                </div>
-                {fullData && ceilingOpen && !valuationConflict ? (
-                  <div id="calculation" className="scroll-mt-2">
-                    <LaunchOfferIncludedTag className="mb-2" />
-                    <CeilingPlanner
-                      hypotheses={ceilingHypotheses}
-                      plan={ceilingPlan}
-                      choices={ceilingChoices.choices}
-                      onChoicesChange={ceilingChoices.update}
-                      onReset={ceilingChoices.reset}
-                      onEditWorks={editWorks}
-                      marketLoading={marketPending}
-                      valueReason={valueReason}
-                      dpeClass={dpeClass}
-                      surfaceEntryHref={surfaceEntryOpen && user ? "#mon-dossier" : null}
-                      saveAction={
-                        access === "analysis" && user && !publicDemo ? (
-                          <SaveCeilingButton
-                            saleId={sale.id}
-                            ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
-                          />
-                        ) : null
-                      }
-                    />
-                    {statisticsAvailable && heroCeiling != null && user && !publicDemo ? (
-                      <CeilingVsCourt
-                        saleId={sale.id}
-                        ceiling={heroCeiling}
-                        access={access}
-                        userKey={user.id}
-                      />
-                    ) : null}
-                  </div>
-                ) : fullData ? (
-                  <details
-                    className={panelStyles.disclosure}
-                    open={Boolean(expandedDetails.budget)}
-                  >
-                    <summary
-                      onClick={(event) => {
-                        event.preventDefault();
-                        setDetailOpen("budget", !expandedDetails.budget);
-                      }}
-                    >
-                      Frais et hypothèses
-                    </summary>
-                    <ListingBudget
-                      sale={displaySale}
-                      aiReviewProjections={resolvedAiReviewProjections}
-                      aiReviewStatus={aiReviewStatus}
-                    />
-                  </details>
-                ) : null}
-                {statisticsAvailable && fullData ? (
-                  <WhenNear force={forced("prix")} placeholder="Scénarios d’enchères…">
-                    <AuctionScenariosSection
+              <SaleDetailPriceSection
+                saleId={sale.id}
+                displaySale={displaySale}
+                access={access}
+                fullData={fullData}
+                publicDemo={publicDemo}
+                userId={user?.id}
+                authLoading={authLoading}
+                feeRegime={feeRegime}
+                ceilingOpen={ceilingOpen}
+                openFeeRegimes={openFeeRegimes}
+                valuationConflict={valuationConflict}
+                criticalAnalysisInputsBlocked={criticalAnalysisInputsBlocked}
+                priceBlocked={priceBlocked}
+                detailedMarketEstimate={detailedMarketEstimate}
+                marketError={marketError}
+                marketRetrying={marketQuery.isFetching}
+                onRetryMarket={() => void marketQuery.refetch()}
+                marketLoading={marketLoading}
+                marketPending={marketPending}
+                marketRange={marketRange}
+                valueReason={valueReason}
+                startingPrice={startingPrice}
+                startLabelText={startLabelText}
+                priceSummaryValue={priceSummaryValue}
+                priceSummaryCeiling={priceSummaryCeiling}
+                comparedValue={comparedValue}
+                occupancyGapWithheld={occupancyGapWithheld}
+                ceilingWording={ceilingWording}
+                ceilingSummaryLabel={ceilingSummaryLabel}
+                aiReviewProjections={resolvedAiReviewProjections}
+                aiReviewStatus={aiReviewStatus}
+                analysisPanel={analysisPanel}
+                heroCeiling={heroCeiling}
+                ceilingHypotheses={ceilingHypotheses}
+                ceilingPlan={ceilingPlan}
+                ceilingChoices={ceilingChoices}
+                onEditWorks={editWorks}
+                surface={surface}
+                surfaceEnteredByUser={surfaceEnteredByUser}
+                surfaceEntryOpen={surfaceEntryOpen}
+                saveAction={
+                  access === "analysis" && user && !publicDemo ? (
+                    <SaveCeilingButton
                       saleId={sale.id}
-                      enabled={!publicDemo}
-                      access={access}
-                      userKey={user?.id}
+                      ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
                     />
-                  </WhenNear>
-                ) : null}
-                {fullData && !publicDemo && hasVerifiedTribunal ? (
-                  <TribunalEstimationEvidence
-                    sale={displaySale}
-                    valuationConflict={Boolean(valuationConflict)}
-                    statisticsAvailable={statisticsAvailable}
-                    open={Boolean(expandedDetails["tribunal-perspective"])}
-                    onOpenChange={(open) => setDetailOpen("tribunal-perspective", open)}
-                  />
-                ) : null}
-                <WhenNear
-                  force={forced("prix")}
-                  placeholder="Historique de la vente…"
-                  minHeight={120}
-                >
-                  <SalePassagesSection
-                    saleId={sale.id}
-                    startingPrice={displaySale.starting_price_eur ?? null}
-                    enabled={!publicDemo && !authLoading && Boolean(user)}
-                    access={access}
-                    userKey={user?.id}
-                  />
-                </WhenNear>
-              </DetailSection>
+                  ) : null
+                }
+                statisticsAvailable={statisticsAvailable}
+                hasVerifiedTribunal={hasVerifiedTribunal}
+                force={forced("prix")}
+                budgetOpen={Boolean(expandedDetails.budget)}
+                onBudgetOpenChange={(open) => setDetailOpen("budget", open)}
+                tribunalPerspectiveOpen={Boolean(expandedDetails["tribunal-perspective"])}
+                onTribunalPerspectiveOpenChange={(open) =>
+                  setDetailOpen("tribunal-perspective", open)
+                }
+              />
 
               <SaleDetailPiecesSection
                 saleId={sale.id}
@@ -1398,7 +1054,7 @@ function SaleDetailWorkspace({
                 force={forced("marche")}
                 detailedMarketEstimate={detailedMarketEstimate}
                 marketComputedAt={marketQuery.data?.computedAt ?? null}
-                marketLoading={marketQuery.isLoading && marketEstimate == null}
+                marketLoading={marketLoading}
                 marketActionable={marketEstimate?.actionable === true}
                 ceilingOpen={ceilingOpen}
                 startingPrice={startingPrice}

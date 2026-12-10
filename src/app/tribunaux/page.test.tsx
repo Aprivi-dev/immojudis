@@ -58,7 +58,7 @@ const DIRECTORY = buildTribunalJudicialActivityDirectory({
     { code: "marseille", name: "TJ Marseille", judicialRegion: "Aix-en-Provence" },
     { code: "paris", name: "TJ Paris", judicialRegion: "Paris" },
   ],
-  sales: [...courtSales("marseille", 6, 20_000), ...courtSales("paris", 5, 80_000)],
+  sales: [...courtSales("marseille", 10, 20_000), ...courtSales("paris", 5, 80_000)],
   asOf: AS_OF,
   historyMonths: 36,
 });
@@ -85,8 +85,8 @@ describe("/tribunaux", () => {
     await renderPage();
 
     expect(await screen.findByRole("heading", { name: "TJ Marseille" })).toBeTruthy();
-    expect(screen.getByText(/Fourchette centrale 21 250 € – 23 750 €/i)).toBeTruthy();
-    expect(screen.getByText(/Fourchette centrale 23 – 28 jours/i)).toBeTruthy();
+    expect(screen.getByText(/Fourchette centrale 22 250 € – 26 750 €/i)).toBeTruthy();
+    expect(screen.getByText(/Fourchette centrale 25 – 34 jours/i)).toBeTruthy();
     expect(screen.getByRole("region", { name: "Résultats premium Licitor" })).toBeTruthy();
     expect(screen.getByText(/Issues définitives et délais de décision non publiés/i)).toBeTruthy();
     expect(mocks.fetchDirectory).toHaveBeenCalledWith(36);

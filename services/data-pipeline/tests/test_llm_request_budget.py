@@ -286,6 +286,7 @@ def test_post_transport_error_is_ambiguous_and_not_retried(monkeypatch) -> None:
 
 
 def test_successful_2xx_malformed_body_does_not_trigger_json_retry(monkeypatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     client = ReplicateClient(
         api_token="token",
         model="owner/model:v1",
@@ -322,6 +323,7 @@ def test_successful_2xx_malformed_body_does_not_trigger_json_retry(monkeypatch) 
 
 
 def test_successful_2xx_missing_polling_identity_does_not_trigger_retry(monkeypatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     client = ReplicateClient(
         api_token="token",
         model="owner/model:v1",
@@ -358,6 +360,7 @@ def test_successful_2xx_missing_polling_identity_does_not_trigger_retry(monkeypa
 
 
 def test_polling_timeout_keeps_running_prediction_ambiguous(monkeypatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     client = ReplicateClient(
         api_token="token",
         model="owner/model:v1",
@@ -410,6 +413,7 @@ def test_polling_timeout_keeps_running_prediction_ambiguous(monkeypatch) -> None
 
 
 def test_terminal_prediction_failure_is_finalized_as_failed(monkeypatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     client = ReplicateClient(
         api_token="token",
         model="owner/model:v1",
@@ -441,6 +445,7 @@ def test_terminal_prediction_failure_is_finalized_as_failed(monkeypatch) -> None
 
 
 def test_provider_output_refusal_is_typed_and_does_not_retry(monkeypatch) -> None:
+    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     client = ReplicateClient(
         api_token="token",
         model="owner/model:v1",

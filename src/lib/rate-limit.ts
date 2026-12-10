@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { recordAccountProductEvent } from "@/lib/account-product-events.server";
-import { RateLimitError } from "@/lib/api-errors";
+import { RateLimitError, ServiceUnavailableError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
 import {
   DAILY_LIMIT_MESSAGE,
@@ -53,7 +53,8 @@ export async function enforceUserRateLimit({
       if (context) context.rateLimit = { limit, remaining: 0 };
       throw new RateLimitError(undefined, secondsUntilWindowEnds(windowSeconds));
     }
-    throw new Error(error.message || "Contrôle de débit indisponible.");
+    // Une panne du limiteur est une indisponibilité (503), jamais une erreur de l'appelant.
+    throw new ServiceUnavailableError(error.message || "Contrôle de débit indisponible.");
   }
 
   const count = Number(data ?? 0);
@@ -214,6 +215,9 @@ function logUnidentifiedClient(bucketKey: string): void {
   );
 }
 
+/** Un seau de `api_ip_rate_limit_buckets` où un appel a été compté (adresse, ou compteur global). */
+type CountedBucket = { ipHash: string; bucketKey: string };
+
 /**
  * Per-IP fixed-window limiter for anonymous or public proxy routes. Only a salted
  * hash of the address is stored, and rows expire after two days. A failure of the
@@ -224,17 +228,27 @@ function logUnidentifiedClient(bucketKey: string): void {
  * Une requête sans adresse exploitable ne partage pas un seau « unknown » avec toutes les autres :
  * voir `UNKNOWN_CLIENT_LIMIT`.
  */
-export async function enforceIpRateLimit({
-  request,
-  bucketKey,
-  limit,
-  windowSeconds,
-}: {
+export async function enforceIpRateLimit(input: IpRateLimitInput): Promise<void> {
+  await consumeIpBucket(input);
+}
+
+type IpRateLimitInput = {
   request: Request;
   bucketKey: string;
   limit: number;
   windowSeconds: number;
-}): Promise<void> {
+};
+
+/**
+ * `enforceIpRateLimit`, qui rend en plus le seau où l'appel a été compté (`refundDailyOperation`),
+ * `null` quand le limiteur a échoué ouvert (rien n'a été compté).
+ */
+async function consumeIpBucket({
+  request,
+  bucketKey,
+  limit,
+  windowSeconds,
+}: IpRateLimitInput): Promise<CountedBucket | null> {
   limiterStats.calls += 1;
   const target = ipRateLimitTarget(request, bucketKey, limit);
   if (target.unknown) logUnidentifiedClient(bucketKey);
@@ -249,7 +263,7 @@ export async function enforceIpRateLimit({
     });
   } catch (error) {
     logLimiterFailure(bucketKey, "exception", error instanceof Error ? error.message : error);
-    return;
+    return null;
   }
 
   if (result.error) {
@@ -257,7 +271,9 @@ export async function enforceIpRateLimit({
       throw new RateLimitError(undefined, secondsUntilWindowEnds(windowSeconds));
     }
     logLimiterFailure(bucketKey, "rpc_error", result.error.message);
+    return null;
   }
+  return { ipHash: target.ipHash, bucketKey: target.bucketKey };
 }
 
 /** Empreinte fixe du compteur global : `consume_ip_rate_limit` exige 64 caractères hexadécimaux. */
@@ -269,6 +285,10 @@ const GLOBAL_BUCKET_HASH = createHash("sha256").update("immojudis|global-rate-li
  * celle d'une adresse. Contrairement au limiteur par adresse, il échoue fermé : un plafond de coût qui
  * se désactive en silence ne protège de rien, et la base est de toute façon nécessaire à l'opération.
  */
+function globalBucket(bucketKey: string): CountedBucket {
+  return { ipHash: GLOBAL_BUCKET_HASH, bucketKey: `global.${bucketKey}` };
+}
+
 export async function enforceGlobalRateLimit({
   bucketKey,
   limit,
@@ -278,9 +298,10 @@ export async function enforceGlobalRateLimit({
   limit: number;
   windowSeconds: number;
 }): Promise<void> {
+  const bucket = globalBucket(bucketKey);
   const { error } = await supabaseAdmin.rpc("consume_ip_rate_limit", {
-    p_bucket_key: `global.${bucketKey}`,
-    p_ip_hash: GLOBAL_BUCKET_HASH,
+    p_bucket_key: bucket.bucketKey,
+    p_ip_hash: bucket.ipHash,
     p_limit: limit,
     p_window_seconds: windowSeconds,
   });
@@ -300,7 +321,8 @@ export async function enforceGlobalRateLimit({
  * Dépassement : `RateLimitError` (429) dont le message public est « Limite quotidienne atteinte,
  * réessayez demain. », avec `Retry-After` jusqu'à minuit UTC.
  *
- * À appeler APRÈS le contrôle du droit d'accès, avec `launchOffer: plan.launchOffer === true`.
+ * À appeler APRÈS le contrôle du droit d'accès, avec `launchOffer: plan.launchOffer === true`. Rend
+ * ce qui a été compté (`DailyOperationCharge`), que `refundDailyOperation` peut rendre.
  */
 export async function enforceDailyOperationLimits({
   request,
@@ -313,25 +335,39 @@ export async function enforceDailyOperationLimits({
   operation: DailyOperation;
   /** Le droit vient de l'offre de lancement (`PlanEntitlements.launchOffer`), non d'un abonnement. */
   launchOffer?: boolean;
-}): Promise<void> {
+}): Promise<DailyOperationCharge> {
   const limits = DAILY_OPERATION_LIMITS[operation];
   const bucketKey = `daily.${operation}`;
   const windowSeconds = DAILY_WINDOW_SECONDS;
+  const charge: DailyOperationCharge = {
+    windowStartedAt: windowStart(windowSeconds),
+    user: { userId, bucketKey },
+    buckets: [],
+  };
   // Quel plafond arrête l'appel : celui du compte, ou (adresse, puis global) un plafond partagé. Les
   // deux ne se lisent pas pareil : le premier dit qu'un compte a épuisé son quota.
   let stage: "daily_account" | "daily_shared" = "daily_account";
   try {
     await enforceUserRateLimit({ userId, bucketKey, limit: limits.perUser, windowSeconds });
     stage = "daily_shared";
-    await enforceIpRateLimit({ request, bucketKey, limit: limits.perIp, windowSeconds });
+    const ipBucket = await consumeIpBucket({
+      request,
+      bucketKey,
+      limit: limits.perIp,
+      windowSeconds,
+    });
+    if (ipBucket) charge.buckets.push(ipBucket);
     if (launchOffer) {
+      const launchOfferKey = `${bucketKey}.launch-offer`;
       await enforceGlobalRateLimit({
-        bucketKey: `${bucketKey}.launch-offer`,
+        bucketKey: launchOfferKey,
         limit: limits.launchOfferGlobal,
         windowSeconds,
       });
+      charge.buckets.push(globalBucket(launchOfferKey));
     }
     await enforceGlobalRateLimit({ bucketKey, limit: limits.global, windowSeconds });
+    charge.buckets.push(globalBucket(bucketKey));
   } catch (error) {
     if (error instanceof RateLimitError) {
       // Mesure par compte : le plafond journalier est atteint, par compte ou par adresse / global.
@@ -340,4 +376,85 @@ export async function enforceDailyOperationLimits({
     }
     throw error;
   }
+  return charge;
+}
+
+/** Début (ISO) de la fenêtre fixe qui contient `now`, calculé comme les fonctions SQL du limiteur. */
+function windowStart(windowSeconds: number, now: Date = new Date()): string {
+  const seconds = Math.floor(now.getTime() / 1000 / windowSeconds) * windowSeconds;
+  return new Date(seconds * 1000).toISOString();
+}
+
+/**
+ * Ce que `enforceDailyOperationLimits` a compté pour un appel : un appel dans le seau du compte et
+ * dans chaque seau partagé franchi (adresse, sauf limiteur ouvert ; part de l'offre de lancement ;
+ * global), dans la fenêtre du jour. `refundDailyOperation` le rend.
+ */
+export type DailyOperationCharge = {
+  windowStartedAt: string;
+  user: { userId: string; bucketKey: string };
+  buckets: CountedBucket[];
+};
+
+/** Seau qui n'a pas été rendu : lequel, pourquoi, et code d'erreur de la base s'il y en a un. */
+type RefundFailure = {
+  counter: "account" | "shared";
+  reason: "rpc_error" | "exception" | "nothing_to_refund";
+  code: string | null;
+};
+
+/** Rend une unité d'un seau par `refund_rate_limit_unit` ; `null` quand elle a été rendue. */
+async function refundBucket(
+  counter: RefundFailure["counter"],
+  args: { p_bucket_key: string; p_user_id: string } | { p_bucket_key: string; p_ip_hash: string },
+  windowStartedAt: string,
+): Promise<RefundFailure | null> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc("refund_rate_limit_unit", {
+      ...args,
+      p_window_seconds: DAILY_WINDOW_SECONDS,
+      p_window_started_at: windowStartedAt,
+    });
+    if (error) return { counter, reason: "rpc_error", code: error.code || null };
+    return data === true ? null : { counter, reason: "nothing_to_refund", code: null };
+  } catch {
+    return { counter, reason: "exception", code: null };
+  }
+}
+
+/**
+ * Rend l'appel compté par `enforceDailyOperationLimits` quand l'opération n'a rien coûté (c'est à
+ * l'appelant d'en juger). Chaque seau compté est rendu à part par la fonction SQL
+ * `refund_rate_limit_unit` (même verrou que le décompte ; un compteur à 1 est supprimé). Un seau qui ne
+ * peut pas être rendu (fonction absente, erreur, rien à rendre) reste compté, jamais l'inverse, sans
+ * faire échouer l'appelant, qui répond déjà une panne. Les échecs d'un rendu font une ligne de journal,
+ * qui ne porte que la clé de base de l'opération (`daily.<op>`) et les codes d'erreur : ni le compte,
+ * ni la ligne, ni l'empreinte d'un navigateur.
+ */
+export async function refundDailyOperation(charge: DailyOperationCharge): Promise<void> {
+  const { userId, bucketKey } = charge.user;
+  const failures: RefundFailure[] = [];
+  const account = await refundBucket(
+    "account",
+    { p_bucket_key: bucketKey, p_user_id: userId },
+    charge.windowStartedAt,
+  );
+  if (account) failures.push(account);
+  for (const bucket of charge.buckets) {
+    const shared = await refundBucket(
+      "shared",
+      { p_bucket_key: bucket.bucketKey, p_ip_hash: bucket.ipHash },
+      charge.windowStartedAt,
+    );
+    if (shared) failures.push(shared);
+  }
+  if (failures.length === 0) return;
+  console.error(
+    JSON.stringify({
+      scope: "rate-limit",
+      event: "daily_refund_failure",
+      bucket: bucketKey,
+      failures,
+    }),
+  );
 }

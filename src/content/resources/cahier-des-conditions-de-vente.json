@@ -1,0 +1,326 @@
+{
+  "slug": "cahier-des-conditions-de-vente",
+  "publishedAt": "2026-12-09",
+  "title": "Lire un cahier des conditions de vente",
+  "category": "Méthode",
+  "description": "Ce que contient le cahier des conditions de vente d’une vente aux enchères au tribunal, dans quel ordre le lire, ce qu’il faut y chercher (désignation, occupation, servitudes, charges, visite, frais, clauses particulières) et où le consulter.",
+  "seoDescription": "Cahier des conditions de vente : ce qu’il contient, dans quel ordre le lire, les rubriques à vérifier et où le consulter avant une vente au tribunal.",
+  "directAnswer": "Le cahier des conditions de vente est le document qui décrit le bien et fixe les règles d’une vente aux enchères au tribunal : en saisie immobilière, le Code y impose notamment la désignation du bien, l’origine de propriété, les servitudes, les baux, le procès-verbal de description, les conditions de la vente, la mise à prix et la désignation d’un séquestre ou de la Caisse des dépôts (art. R. 322-10 du Code des procédures civiles d’exécution). Il se consulte au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11). Une lecture utile suit un ordre : l’identité du bien, son occupation, les droits des tiers, le coût, le calendrier, puis les clauses propres à la vente.",
+  "intro": [
+    "Une annonce de vente aux enchères tient en quelques lignes. Le cahier des conditions de vente, lui, peut compter de nombreuses pages, annexes comprises. C’est pourtant lui qui fait foi : il dit ce qui est vendu, dans quel état juridique, à quelles conditions et à quel prix de départ. Ce prix de départ s’appelle la mise à prix. La personne qui remporte les enchères, l’adjudicataire, achète aux conditions écrites dans ce document.",
+    "Cet article est la porte d’entrée de notre centre consacré au cahier des conditions de vente. Il explique ce que contient le document, propose un ordre de lecture et liste, rubrique par rubrique, ce qu’il faut y chercher. Deux articles courts le complètent : « Où trouver le cahier des conditions de vente » et « Cahier des conditions de vente : les clauses à lire en premier ». Il s’agit d’informations générales : pour une vente précise, seul un avocat peut analyser le dossier et répondre à vos questions."
+  ],
+  "takeaways": [
+    "En saisie immobilière, le cahier est déposé au greffe du juge de l’exécution par le créancier poursuivant, au plus tard le cinquième jour ouvrable suivant l’assignation du débiteur (art. R. 322-10).",
+    "Son contenu minimal est fixé par le Code : désignation du bien, origine de propriété, servitudes, baux, procès-verbal de description, conditions de la vente, mise à prix, séquestre ou Caisse des dépôts (art. R. 322-10).",
+    "Il se consulte au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11) ; l’avis de vente rappelle où (art. R. 322-31).",
+    "Le dossier de diagnostic technique doit être annexé au cahier en cas de vente publique (art. L. 271-4 du Code de la construction et de l’habitation).",
+    "Une lecture dans l’ordre (identité, occupation, droits des tiers, coût, calendrier, clauses particulières) permet de repérer tôt ce qui change un dossier, et de préparer les questions pour l’avocat."
+  ],
+  "sections": [
+    {
+      "id": "definition",
+      "title": "Ce qu’est le cahier des conditions de vente",
+      "paragraphs": [
+        "Dans une saisie immobilière, le créancier poursuivant est la personne à qui le propriétaire doit de l’argent et qui fait vendre le bien pour être payée. Il est représenté par un avocat, appelé avocat poursuivant. Le créancier poursuivant dépose le cahier au greffe du juge de l’exécution, le juge du tribunal judiciaire chargé de la saisie, au plus tard le cinquième jour ouvrable qui suit l’assignation du débiteur (art. R. 322-10 du Code des procédures civiles d’exécution). Le document existe donc bien avant la publicité de la vente.",
+        "Le cahier a deux rôles. Il décrit le bien, avec les pièces qui le documentent. Et il fixe les conditions de la vente : la mise à prix, la façon d’enchérir, le paiement, les frais, l’entrée dans les lieux. Ces conditions sont celles auxquelles l’adjudicataire achète.",
+        "La profession d’avocat a adopté des modèles de cahier, publiés par le Conseil national des barreaux en annexe de son règlement intérieur national : l’un pour la saisie immobilière, l’autre pour la licitation, c’est-à-dire la vente aux enchères d’un bien en indivision. Le cahier d’une vente précise peut être organisé autrement. Ce qui compte, ce sont les rubriques, pas leur numéro."
+      ],
+      "callout": {
+        "title": "Chez le notaire ou pour un bien de l’État",
+        "text": "Une vente aux enchères chez un notaire ou une vente domaniale a aussi son document de référence, souvent appelé « cahier des charges ». Ses règles ne sont pas celles du Code des procédures civiles d’exécution : la garantie à remettre, les délais et les frais peuvent être différents. L’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal » fait le point."
+      }
+    },
+    {
+      "id": "contenu",
+      "title": "Ce que le Code impose d’y trouver",
+      "paragraphs": [
+        "L’article R. 322-10 du Code des procédures civiles d’exécution fixe le contenu minimal du cahier en saisie immobilière. Le tableau ci-dessous traduit ces rubriques en langage courant. Le Code impose aussi d’y énoncer le titre qui fonde la poursuite (un jugement ou un acte notarié, par exemple) et le commandement de payer valant saisie, l’acte qui a ouvert la saisie.",
+        "Trois mots reviennent souvent. Une servitude est une charge qui pèse sur le bien au profit d’un terrain voisin (passage, vue, canalisation) ou de l’intérêt public. L’origine de propriété retrace les propriétaires successifs. Le procès-verbal de description est le constat dressé sur place par un commissaire de justice, l’officier chargé de constater les faits."
+      ],
+      "table": {
+        "headers": ["Rubrique", "Ce que c’est", "Ce qu’elle peut changer pour l’acheteur"],
+        "rows": [
+          [
+            "Désignation de l’immeuble",
+            "Adresse, références cadastrales, nature du bien, lots de copropriété et annexes (cave, parking).",
+            "Ce qui est réellement vendu, à comparer avec l’annonce et avec ce que l’on voit à la visite."
+          ],
+          [
+            "Origine de propriété",
+            "Les titres par lesquels le bien est arrivé au propriétaire actuel.",
+            "Un point à faire expliquer par l’avocat si l’historique est incomplet ou inhabituel."
+          ],
+          [
+            "Servitudes",
+            "Les droits de tiers qui grèvent le bien.",
+            "L’usage du bien, sa valeur, des travaux possibles."
+          ],
+          [
+            "Baux",
+            "Les locations consenties sur le bien.",
+            "Un bail en cours peut s’imposer à l’acheteur : revenus d’un côté, délai avant de disposer du bien de l’autre."
+          ],
+          [
+            "Procès-verbal de description",
+            "Les lieux, leur superficie, les occupants et les droits dont ils se prévalent (art. R. 322-2).",
+            "La source la plus directe sur l’occupation et sur l’état apparent du bien à la date du constat."
+          ],
+          [
+            "Conditions de la vente et mise à prix",
+            "Les règles de la vente et le montant de départ des enchères.",
+            "Le cadre de l’audience, du paiement et des frais."
+          ],
+          [
+            "Séquestre ou Caisse des dépôts et consignations",
+            "La personne ou l’organisme qui recevra le prix.",
+            "À qui et comment payer après l’adjudication."
+          ]
+        ]
+      },
+      "bullets": [
+        "Annexe prévue par la loi : le dossier de diagnostic technique (DPE, amiante, plomb, électricité, gaz, état des risques, termites selon le bien), qui doit être annexé au cahier en cas de vente publique (art. L. 271-4 du Code de la construction et de l’habitation).",
+        "Pour un lot de copropriété à usage d’habitation, les documents sur l’organisation et les finances de l’immeuble sont annexés au cahier des charges en cas de vente publique (art. L. 721-2 du même code)."
+      ]
+    },
+    {
+      "id": "ordre-de-lecture",
+      "title": "Dans quel ordre le lire",
+      "paragraphs": [
+        "Lire un cahier de la première à la dernière page n’est pas le plus efficace. Un ordre de lecture par questions permet d’écarter tôt un dossier qui ne correspond pas à votre projet, et de garder le temps pour ceux qui le méritent. Celui-ci part de ce qui est vendu, puis de qui l’occupe, avant de chiffrer.",
+        "À chaque étape, notez la page, l’information trouvée et ce qui reste à confirmer. Une information absente du cahier n’est pas une information favorable : c’est une question à poser à l’avocat poursuivant ou à votre propre avocat."
+      ],
+      "bullets": [
+        "1. La page de garde et la date : tribunal, date de l’audience, mise à prix, version du document que vous lisez.",
+        "2. Le bien : désignation, lots, surfaces, annexes. Correspond-il à l’annonce ?",
+        "3. L’occupation : baux, procès-verbal de description, clauses sur l’entrée dans les lieux. Qui occupe le bien, à quel titre, depuis quand ?",
+        "4. Les droits des tiers : servitudes, origine de propriété, droits de préemption mentionnés.",
+        "5. Le coût : garantie pour enchérir, frais de poursuite, droits de mutation, charges de copropriété, diagnostics et travaux.",
+        "6. Le calendrier : visites, audience, délai de paiement, délai de surenchère.",
+        "7. Les clauses particulières : tout ce qui s’écarte du cadre habituel ou ajoute une condition."
+      ],
+      "links": [
+        {
+          "label": "Les clauses à lire en premier",
+          "href": "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier"
+        },
+        {
+          "label": "Voir une fiche de vente exemple",
+          "href": "/annonce-exemple"
+        }
+      ]
+    },
+    {
+      "id": "quoi-chercher",
+      "title": "Ce qu’il faut y chercher, rubrique par rubrique",
+      "paragraphs": [
+        "Le tableau suivant reprend les sept points qui pèsent le plus sur une décision. La dernière colonne dit vers qui se tourner quand le cahier ne répond pas."
+      ],
+      "table": {
+        "headers": ["Point", "Ce qu’on y cherche", "Si l’information manque"],
+        "rows": [
+          [
+            "Désignation",
+            "Les lots exacts, les surfaces et leur source (mesurage, diagnostic, simple déclaration), les annexes vendues avec le bien.",
+            "Demander à l’avocat poursuivant d’où viennent les surfaces ; comparer avec le cadastre."
+          ],
+          [
+            "Occupation",
+            "Bail écrit, montant du loyer, date d’entrée, occupant sans titre, maintien éventuel du propriétaire saisi dans les lieux.",
+            "Faire analyser la situation par votre avocat : elle conditionne le délai avant de disposer du bien."
+          ],
+          [
+            "Servitudes",
+            "Passage, vue, réseaux, mitoyenneté.",
+            "Interroger l’avocat ; consulter le plan local d’urbanisme et le cadastre."
+          ],
+          [
+            "Charges",
+            "Charges de copropriété, travaux votés, fonds de travaux, taxe foncière, et la date à partir de laquelle elles reviennent à l’acheteur.",
+            "Demander les documents de copropriété annexés et les derniers appels de fonds."
+          ],
+          [
+            "Conditions de visite",
+            "Dates, heures, organisateur, parties visitables (caves, parties communes).",
+            "L’avis de vente et l’avocat poursuivant précisent les modalités ; le juge les fixe quand il ordonne la vente (art. R. 322-26)."
+          ],
+          [
+            "Frais",
+            "Frais de poursuite taxés, émoluments, droits de mutation, et ce qui s’ajoute au prix.",
+            "Les frais taxés sont annoncés publiquement avant l’ouverture des enchères (art. R. 322-42) ; demander un ordre de grandeur à l’avocat avant."
+          ],
+          [
+            "Clauses particulières",
+            "Toute clause propre à cette vente : entrée en jouissance, paiement, travaux, conditions ajoutées.",
+            "Faire lire la clause par votre avocat avant de fixer votre enchère plafond."
+          ]
+        ]
+      },
+      "links": [
+        {
+          "label": "Acheter un bien occupé aux enchères",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        },
+        {
+          "label": "Copropriété aux enchères : charges et assemblées",
+          "href": "/ressources/copropriete-encheres-charges-assemblees"
+        },
+        {
+          "label": "Frais d’une vente aux enchères judiciaire",
+          "href": "/ressources/frais-vente-encheres-judiciaire"
+        },
+        {
+          "label": "Simulateur de frais d’enchères",
+          "href": "/simulateur-frais-encheres"
+        }
+      ]
+    },
+    {
+      "id": "clauses-particulieres",
+      "title": "Les clauses propres à la vente",
+      "paragraphs": [
+        "Au-delà des rubriques imposées, le cahier contient des clauses qui organisent la vente. Certaines suivent le modèle de la profession, d’autres sont propres au dossier. Ce sont souvent elles qui changent le calendrier ou le coût.",
+        "Un exemple prévu par le Code : le jugement d’adjudication permet d’expulser le propriétaire saisi et tout occupant de son chef qui n’a aucun droit opposable à l’acheteur, une fois le prix versé ou consigné et les frais taxés payés, sauf si le cahier prévoit le maintien dans les lieux du saisi (art. R. 322-64). Une telle clause modifie directement le délai avant de pouvoir disposer du bien."
+      ],
+      "callout": {
+        "title": "Exemple fictif de clause à faire expliquer",
+        "text": "« L’adjudicataire prendra l’immeuble dans l’état où il se trouvera au jour de l’adjudication, sans recours contre quiconque pour quelque cause que ce soit. » Cette phrase est inventée pour l’exemple. Une clause de ce type rappelle que l’acheteur supporte l’état du bien : dans une vente faite par autorité de justice, la garantie des vices cachés ne s’applique pas (art. 1649 du Code civil). D’où l’importance de la visite et des diagnostics."
+      }
+    },
+    {
+      "id": "ou-consulter",
+      "title": "Où et quand le consulter",
+      "paragraphs": [
+        "En saisie immobilière, le cahier se consulte au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11). L’avis de vente, publié entre un et deux mois avant l’audience, indique où le consulter et, le cas échéant, les dates de visite (art. R. 322-31). Des copies circulent aussi sur des sites d’annonces : utiles pour une première lecture, elles ne remplacent pas la version du greffe ou de l’avocat.",
+        "L’article « Où trouver le cahier des conditions de vente » détaille les démarches, les vérifications à faire sur la copie reçue et le cas des ventes chez le notaire ou en licitation."
+      ],
+      "links": [
+        {
+          "label": "Où trouver le cahier des conditions de vente",
+          "href": "/ressources/ou-trouver-cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Prochaines audiences",
+          "href": "/audiences-a-venir"
+        }
+      ]
+    },
+    {
+      "id": "sur-immojudis",
+      "title": "Ce que montre une fiche Immojudis",
+      "paragraphs": [
+        "Sur une fiche de vente Immojudis, la rubrique « Pièces du dossier » indique où consulter le cahier et rassemble les pièces que la source publie, quand il y en a. Certaines pièces sont lues automatiquement pour en relever des points à vérifier, avec le passage cité. Ces relevés aident à lire plus vite : ils peuvent être incomplets ou inexacts, et les pièces elles-mêmes font foi.",
+        "Quand les pièces d’un dossier sont des documents numérisés que la lecture automatique ne peut pas traiter, la fiche le dit. Dans tous les cas, la version du greffe ou de l’avocat poursuivant reste la référence."
+      ],
+      "links": [
+        {
+          "label": "Voir une fiche de vente exemple",
+          "href": "/annonce-exemple"
+        },
+        {
+          "label": "Voir les ventes à venir",
+          "href": "/sales"
+        }
+      ]
+    },
+    {
+      "id": "liste-de-controle",
+      "title": "Liste de contrôle à garder sous la main",
+      "paragraphs": [
+        "Cette liste résume la lecture. Elle sert à préparer l’échange avec l’avocat, pas à le remplacer."
+      ],
+      "bullets": [
+        "J’ai la version complète du cahier, annexes comprises, et je connais sa date.",
+        "Le bien décrit correspond à l’annonce : lots, surfaces, annexes.",
+        "Je sais qui occupe le bien, à quel titre, et ce que prévoit le cahier pour l’entrée dans les lieux.",
+        "J’ai relevé les servitudes et les droits de tiers mentionnés.",
+        "J’ai les documents de copropriété et une estimation des charges et des travaux votés.",
+        "Je connais le montant de la garantie, le délai de paiement et l’ordre de grandeur des frais.",
+        "J’ai noté les dates de visite.",
+        "J’ai listé les clauses que je ne comprends pas, pour les poser à l’avocat."
+      ],
+      "links": [
+        {
+          "label": "Fixer son enchère plafond",
+          "href": "/ressources/prix-plafond-encheres-immobilieres"
+        },
+        {
+          "label": "Enchérir au tribunal : le rôle de l’avocat",
+          "href": "/ressources/avocat-obligatoire-encherir-tribunal-choisir-mandat-cout"
+        },
+        {
+          "label": "Lire le cahier et préparer la visite",
+          "href": "/ressources/lire-cahier-conditions-vente-preparer-visite"
+        }
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "question": "Qu’est-ce qu’un cahier des conditions de vente ?",
+      "answer": "C’est le document qui décrit le bien et fixe les règles d’une vente aux enchères au tribunal. En saisie immobilière, il est établi pour le créancier poursuivant et déposé au greffe du juge de l’exécution ; son contenu minimal est fixé par l’article R. 322-10 du Code des procédures civiles d’exécution."
+    },
+    {
+      "question": "Que faut-il lire en premier dans un cahier des conditions de vente ?",
+      "answer": "La désignation du bien, pour vérifier qu’il correspond à l’annonce, puis l’occupation : baux, procès-verbal de description et clauses sur l’entrée dans les lieux. Viennent ensuite les servitudes, le coût (garantie, frais, charges) et le calendrier."
+    },
+    {
+      "question": "Le cahier des conditions de vente contient-il les diagnostics ?",
+      "answer": "En cas de vente publique, le dossier de diagnostic technique doit être annexé au cahier (art. L. 271-4 du Code de la construction et de l’habitation) ; vérifiez qu’il est complet et daté. Selon le bien, il comprend notamment le DPE et les états relatifs à l’amiante, au plomb, à l’électricité, au gaz, aux risques ou aux termites."
+    },
+    {
+      "question": "Qui peut répondre à une question sur une clause ?",
+      "answer": "L’avocat poursuivant peut donner des informations sur le dossier. Pour savoir ce qu’une clause change dans votre situation, c’est votre propre avocat, celui qui portera vos enchères, qui peut vous conseiller."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-10 (contenu et dépôt du cahier des conditions de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939072"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-11 (consultation du cahier des conditions de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939074"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-2 (procès-verbal de description)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939046"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-26 (audience fixée dans un délai de deux à quatre mois, modalités de visite)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939115"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-31 (avis de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000039343494"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-42 (frais de poursuite taxés)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939159"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-64 (mise à exécution du titre d’expulsion après paiement du prix et des frais taxés)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939222"
+    },
+    {
+      "label": "Légifrance — Code de la construction et de l’habitation, article L. 271-4 (dossier de diagnostic technique)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000049398848"
+    },
+    {
+      "label": "Légifrance — Code de la construction et de l’habitation, article L. 721-2 (documents remis à l’acquéreur d’un lot, vente publique)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000043977384"
+    },
+    {
+      "label": "Légifrance — Code civil, article 1649 (vices cachés et ventes par autorité de justice)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006442022"
+    },
+    {
+      "label": "Conseil national des barreaux — Annexes du règlement intérieur national (modèles de cahier des conditions de vente en saisie immobilière et en licitation)",
+      "url": "https://cnb.avocat.fr/rin/annexes"
+    },
+    {
+      "label": "Service-Public — Saisie immobilière",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F16987"
+    }
+  ]
+}

@@ -34,7 +34,7 @@
         "Le Code fixe une seule condition : l’inscription au barreau du tribunal. Pour le reste, voici des critères pratiques. Ce sont des repères d’Immojudis, pas des règles."
       ],
       "bullets": [
-        "Le barreau : vérifiez qu’il correspond au tribunal judiciaire qui juge la vente. L’annuaire d’Immojudis (rubrique « Avocats », page /avocats) permet de chercher par barreau ou à partir d’une vente.",
+        "Le barreau : vérifiez qu’il correspond au tribunal judiciaire qui juge la vente. L’annuaire des avocats d’Immojudis, en lien à la fin de cette section, liste des avocats par barreau : on y saisit un barreau ou la ville d’un tribunal judiciaire, et depuis la fiche d’une vente il s’ouvre sur le barreau du tribunal qui juge la vente.",
         "L’indépendance : l’avocat poursuivant agit pour le créancier. Par prudence, l’annuaire ne le propose pas pour la vente concernée. Le Code interdit aux auxiliaires de justice intervenus dans la procédure de se porter enchérisseurs, par eux-mêmes ou par personne interposée (art. R. 322-39) ; il ne dit pas expressément si l’avocat poursuivant peut porter les enchères d’un tiers. Demandez à l’avocat que vous contactez s’il intervient déjà dans le dossier et, si oui, s’il accepte de porter vos enchères.",
         "L’expérience : demandez combien d’audiences d’adjudication il suit chaque année et s’il connaît les usages de ce tribunal.",
         "La disponibilité : il doit pouvoir lire le cahier des conditions de vente, recevoir votre garantie avant la date limite qu’il vous donnera et être présent à l’audience.",
@@ -43,7 +43,8 @@
       "callout": {
         "title": "À propos de l’annuaire",
         "text": "Certains avocats de l’annuaire Immojudis bénéficient d’une mise en avant payante ou en période d’essai de cette offre, signalée comme telle et affichée à part. Ce n’est ni une notation ni une recommandation : le choix de votre avocat vous appartient."
-      }
+      },
+      "links": [{ "label": "L’annuaire des avocats par barreau", "href": "/avocats" }]
     },
     {
       "id": "mandat",

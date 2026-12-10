@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { NotFoundError, RateLimitError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   configured: vi.fn(),
   documents: vi.fn(),
   answer: vi.fn(),
+  refund: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -20,17 +22,22 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 vi.mock("@/lib/rate-limit", () => ({
   enforceUserRateLimit: mocks.enforce,
   enforceDailyOperationLimits: mocks.daily,
+  refundDailyOperation: mocks.refund,
 }));
 vi.mock("@/lib/entitlements.server", () => ({
   saleFeatureDoor: mocks.saleFeatureDoor,
   readSaleThroughDoor: mocks.readSale,
   resolvePlanEntitlements: mocks.plan,
 }));
-vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
-  DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
-    .DossierAiUnavailableError,
-  dossierAiConfigured: mocks.configured,
-}));
+vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/dossier-ai.server")>();
+  return {
+    DossierAiUnavailableError: original.DossierAiUnavailableError,
+    chargedDossierAiCall: original.chargedDossierAiCall,
+    dossierAiLogFields: original.dossierAiLogFields,
+    dossierAiConfigured: mocks.configured,
+  };
+});
 vi.mock("@/lib/dossier-question.server", () => ({
   getDossierDocuments: mocks.documents,
   answerDossierQuestion: mocks.answer,
@@ -44,6 +51,12 @@ const url = `https://example.test/api/sales/${saleId}/dossier-question`;
 const context = { params: Promise.resolve({ id: saleId }) };
 const documents = [{ index: 1, label: "PV", url: null, documentType: "pv_huissier", pages: [] }];
 const result = { status: "answered", answer: "Oui.", citations: [], partial: false };
+/** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
+const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
+
+/** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
+const logLine = (level: "info" | "error") =>
+  JSON.parse(String(vi.mocked(console[level]).mock.lastCall?.[0])) as Record<string, unknown>;
 
 const ask = (body: unknown) =>
   POST(
@@ -60,9 +73,11 @@ describe("/api/sales/[id]/dossier-question", () => {
     vi.resetAllMocks();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
     mocks.auth.mockResolvedValue({ userId: "user-1" });
     mocks.enforce.mockResolvedValue(1);
-    mocks.daily.mockResolvedValue(undefined);
+    mocks.daily.mockResolvedValue(charge);
+    mocks.refund.mockResolvedValue(undefined);
     mocks.readSale.mockResolvedValue({ id: saleId });
     mocks.plan.mockResolvedValue({ launchOffer: false });
     mocks.configured.mockReturnValue(true);
@@ -139,6 +154,16 @@ describe("/api/sales/[id]/dossier-question", () => {
       expect(mocks.answer).not.toHaveBeenCalled();
     });
 
+    it("refuses a question that is not well-formed Unicode, before the daily cap and the model", async () => {
+      const response = await ask({ question: "Le bien est-il loué ? \ud800" });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: "Écrivez une question de 8 à 400 caractères.",
+      });
+      expect(mocks.daily).not.toHaveBeenCalled();
+      expect(mocks.answer).not.toHaveBeenCalled();
+    });
+
     it("refuses an account without the right, without reading the documents or calling the model", async () => {
       mocks.saleFeatureDoor.mockResolvedValue(null);
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(403);
@@ -163,12 +188,103 @@ describe("/api/sales/[id]/dossier-question", () => {
       mocks.configured.mockReturnValue(false);
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
       expect(mocks.answer).not.toHaveBeenCalled();
+      expect(logLine("error")).toMatchObject({ status: 503, aiFailure: "not_configured" });
 
       mocks.configured.mockReturnValue(true);
-      mocks.answer.mockRejectedValue(new DossierAiUnavailableError("refused"));
-      const response = await ask({ question: "Le bien est-il loué ?" });
-      expect(response.status).toBe(503);
-      expect(JSON.stringify(await response.json())).not.toContain("refused");
+      for (const reason of ["timeout", "rate_limited", "provider_error", "unreadable"] as const) {
+        mocks.answer.mockRejectedValue(new DossierAiUnavailableError(reason));
+        const response = await ask({ question: "Le bien est-il loué ?" });
+        expect(response.status).toBe(503);
+        const body = await response.json();
+        expect(body).toMatchObject({
+          error:
+            "La réponse n’a pas pu être préparée. Réessayez dans un instant, ou lisez la pièce directement.",
+        });
+        expect(JSON.stringify(body)).not.toContain(reason);
+        expect(logLine("error")).toMatchObject({
+          scope: "dossier-question",
+          requestId: response.headers.get("x-request-id"),
+          status: 503,
+          durationMs: expect.any(Number),
+          aiFailure: reason,
+        });
+      }
+    });
+
+    describe("with the real call to the model (simulated provider, no network)", () => {
+      afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      });
+
+      it("never writes the question, the documents or the provider's message in the log line", async () => {
+        const { askDossierAi } =
+          await vi.importActual<typeof import("@/lib/dossier-ai.server")>(
+            "@/lib/dossier-ai.server",
+          );
+        vi.stubEnv("ANTHROPIC_API_KEY", "sk-route-test");
+        // Le fournisseur reprend le texte envoyé dans son message d'erreur : un nom y figure.
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(
+            async () =>
+              new Response(
+                JSON.stringify({
+                  type: "error",
+                  error: {
+                    type: "invalid_request_error",
+                    message: "messages.0.content: « Mme Claire Martin occupe-t-elle le bien ? »",
+                  },
+                }),
+                { status: 400, headers: { "content-type": "application/json" } },
+              ),
+          ),
+        );
+        const question = "Mme Claire Martin occupe-t-elle encore le bien ?";
+        mocks.answer.mockImplementation(() =>
+          askDossierAi({
+            instructions: "Consigne",
+            stable: "Bail consenti à Mme Claire Martin",
+            question,
+            schema: z.object({ found: z.boolean() }),
+          }),
+        );
+
+        const response = await ask({ question });
+        expect(response.status).toBe(503);
+        const line = String(vi.mocked(console.error).mock.lastCall?.[0]);
+        expect(JSON.parse(line)).toMatchObject({
+          scope: "dossier-question",
+          status: 503,
+          aiFailure: "provider_error",
+          providerStatus: 400,
+          aiErrorType: "invalid_request_error",
+        });
+        expect(line).not.toContain("Martin");
+        // Un refus du contenu envoyé, qu'une question peut provoquer, reste compté.
+        expect(mocks.refund).not.toHaveBeenCalled();
+      });
+    });
+
+    it("never writes the answer in the log line", async () => {
+      mocks.answer.mockResolvedValue({ ...result, answer: "Oui, Mme Claire Martin." });
+      await ask({ question: "Le bien est-il occupé ?" });
+      const line = String(vi.mocked(console.info).mock.lastCall?.[0]);
+      expect(JSON.parse(line)).toMatchObject({ scope: "dossier-question", status: 200 });
+      expect(line).not.toContain("Martin");
+      expect(mocks.refund).not.toHaveBeenCalled();
+    });
+
+    it("keeps the daily count of an unreadable answer, gives back a provider's refusal", async () => {
+      mocks.answer.mockRejectedValue(new DossierAiUnavailableError("unreadable", {}, "refusal"));
+      expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
+      expect(mocks.refund).not.toHaveBeenCalled();
+
+      mocks.answer.mockRejectedValue(
+        new DossierAiUnavailableError("rate_limited", { status: 429 }),
+      );
+      expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
+      expect(mocks.refund).toHaveBeenCalledWith(charge);
     });
 
     it("does not call the model once the daily cap is reached", async () => {

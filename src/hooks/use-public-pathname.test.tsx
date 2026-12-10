@@ -118,6 +118,8 @@ describe("pathname reads on /sales", () => {
     ["src/hooks/use-public-pathname.ts", ["usePathname"]],
     ["src/app/login/login-page.tsx", ["usePathname"]],
     ["src/components/AuthGate.tsx", ["usePathname"]],
+    // Cadre de la console, rendu par le seul layout /admin : le proxy ne réécrit aucune adresse /admin.
+    ["src/components/admin/AdminShell.tsx", ["usePathname"]],
   ]);
 
   function sourceFiles(directory: string): string[] {

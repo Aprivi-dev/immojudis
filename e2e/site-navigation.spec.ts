@@ -2,13 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Barre de navigation en pilule : bascule entre le menu (1023 px) et la navigation du bureau
- * (1024 px), page courante annoncée, et usage au clavier du menu (focus piégé, Échap).
+ * (1024 px), page courante annoncée, et usage au clavier du menu (focus piégé, Échap). Barre
+ * d'onglets mobile : présente sur les listes et les pages de rubrique, jamais sur une fiche.
  */
 
 const mainNavigation = (page: Page) =>
   page.getByRole("navigation", { name: "Navigation principale" });
 // Sélecteur direct : le dialogue ouvert rend le reste de la page inerte, donc absent de l'arbre d'accessibilité.
 const menuButton = (page: Page) => page.locator('button[aria-label="Ouvrir le menu"]');
+const tabBar = (page: Page) => page.getByRole("navigation", { name: "Accès rapide" });
 
 test.describe("à 1024 px : la navigation du bureau", () => {
   test.use({ viewport: { width: 1024, height: 720 } });
@@ -40,6 +42,123 @@ test.describe("à 1024 px : la navigation du bureau", () => {
     }
     expect(ring.style).not.toBe("none");
     expect(ring.width).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/** Simule une session (investisseur `b2c` ou professionnel `b2b`) sans joindre Supabase. */
+async function signIn(page: Page, accountType: "b2c" | "b2b") {
+  const user = {
+    id: "76000000-0000-4000-8000-000000000003",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "navigation.e2e@example.test",
+    email_confirmed_at: new Date().toISOString(),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: { account_type: accountType, full_name: "Navigation E2E" },
+  };
+  await page.addInitScript((storedUser) => {
+    window.localStorage.setItem(
+      "encheres-immo-auth",
+      JSON.stringify({
+        access_token: "e2e-access-token",
+        refresh_token: "e2e-refresh-token",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: storedUser,
+      }),
+    );
+  }, user);
+  await page.route("https://ci.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/auth/v1/user") {
+      await route.fulfill({ status: 200, json: user });
+      return;
+    }
+    if (url.pathname === "/rest/v1/user_profiles") {
+      await route.fulfill({
+        status: 200,
+        headers: { "content-type": "application/json", "content-range": "0-0/1" },
+        json: [{ user_id: user.id, email: user.email, account_type: accountType }],
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, json: [] });
+  });
+}
+
+/** Libellés de la pilule qui passent à la ligne, faute de place (un texte sur deux lignes). */
+const wrappedPillLabels = (page: Page) =>
+  page.evaluate(() => {
+    // L'en-tête visible : le HTML porte aussi celui de secours, ou le vrai dans un bloc masqué.
+    const pill = [...document.querySelectorAll("header[data-site-header]")].find((header) =>
+      header.checkVisibility(),
+    )!;
+    const walker = document.createTreeWalker(pill, NodeFilter.SHOW_TEXT);
+    const wrapped: string[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim();
+      if (!text || node.parentElement?.closest(".sr-only")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+      if (new Set(rects.map((rect) => Math.round(rect.top))).size > 1) wrapped.push(text);
+    }
+    return wrapped;
+  });
+
+test.describe("à 1024 px : l'en-tête tient sur une ligne", () => {
+  test.use({ viewport: { width: 1024, height: 720 } });
+
+  for (const [label, accountType] of [
+    ["visiteur", null],
+    ["investisseur", "b2c"],
+    ["professionnel", "b2b"],
+  ] as const) {
+    test(`pour un ${label}, sans libellé replié ni défilement horizontal`, async ({ page }) => {
+      if (accountType) await signIn(page, accountType);
+      await page.goto("/offres");
+      if (accountType) {
+        await expect(page.getByRole("button", { name: /Mon compte/ })).toBeVisible({
+          timeout: 15_000,
+        });
+        // Le raccourci personnel n'a pas la place à 1024 px : ses pages sont dans « Mon compte ».
+        await expect(
+          page.getByRole("link", {
+            name: accountType === "b2b" ? "Mes publications" : "Mes ventes",
+          }),
+        ).toBeHidden();
+      } else {
+        await expect(page.getByRole("link", { name: "Créer un compte" })).toBeVisible();
+      }
+      // Le vrai en-tête a remplacé celui de secours : seul le vrai relie ses boutons à leur volet.
+      await expect(
+        mainNavigation(page).getByRole("button", { name: "Pages de la rubrique Chercher" }),
+      ).toHaveAttribute("aria-controls", /.+/);
+      expect(await wrappedPillLabels(page)).toEqual([]);
+      const pill = await page.locator("header[data-site-header]:visible > div").boundingBox();
+      expect(pill!.x).toBeGreaterThanOrEqual(0);
+      expect(pill!.x + pill!.width).toBeLessThanOrEqual(1024);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      // Rubriques et boutons des volets : 44 px de haut.
+      for (const target of await mainNavigation(page).locator("a:visible, button:visible").all()) {
+        expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+  }
+
+  test("à 1280 px, le raccourci personnel s'ajoute, toujours sur une ligne", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await signIn(page, "b2b");
+    await page.goto("/offres");
+    await expect(page.getByRole("link", { name: "Mes publications" })).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(await wrappedPillLabels(page)).toEqual([]);
   });
 });
 
@@ -92,5 +211,104 @@ test.describe("à 1023 px : le menu", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/offres/);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test.describe("à 1024 px : les sous-pages d'une rubrique", () => {
+  test.use({ viewport: { width: 1024, height: 720 } });
+
+  test("s'ouvrent depuis le bouton de la rubrique et se ferment à Échap", async ({ page }) => {
+    await page.goto("/offres");
+    const toggle = mainNavigation(page).getByRole("button", {
+      name: "Pages de la rubrique Chercher",
+    });
+    // Relancé tant que la page n'est pas hydratée (le premier clic peut la précéder).
+    await expect(async () => {
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1500 });
+    }).toPass();
+    await expect(mainNavigation(page).getByRole("link", { name: "Tribunaux" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // Fermé, le volet reste dans la page, masqué.
+    await expect(mainNavigation(page).locator('a[href="/tribunaux"]')).toBeHidden();
+  });
+
+  test("écrit les pages des rubriques dans le HTML, sans les précharger tant que le volet est fermé", async ({
+    page,
+  }) => {
+    const prefetched: string[] = [];
+    page.on("request", (request) => {
+      const headers = request.headers();
+      if (headers["next-router-prefetch"] || headers.rsc) prefetched.push(request.url());
+    });
+    const response = await page.goto("/offres");
+    const served = await response!.text();
+    for (const href of ["/tribunaux", "/avocats", "/ressources"]) {
+      expect(served, href).toContain(`href="${href}"`);
+    }
+    await expect(mainNavigation(page)).toBeVisible();
+    // Les liens visibles de l'en-tête, eux, sont préchargés : la mesure voit bien les requêtes.
+    await expect
+      .poll(() => prefetched.some((url) => new URL(url).pathname === "/preparer-une-enchere"), {
+        timeout: 10_000,
+      })
+      .toBe(true);
+    for (const path of ["/tribunaux", "/avocats", "/ressources"]) {
+      expect(
+        prefetched.filter((url) => new URL(url).pathname === path),
+        path,
+      ).toEqual([]);
+    }
+  });
+
+  test("n'affiche pas la barre d'onglets", async ({ page }) => {
+    await page.goto("/offres");
+    await expect(mainNavigation(page)).toBeVisible();
+    await expect(tabBar(page)).toBeHidden();
+  });
+});
+
+test.describe("à 390 px : la barre d'onglets", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const path of ["/", "/sales", "/preparer-une-enchere"]) {
+    test(`reste en bas de l'écran sur ${path}, sans défilement horizontal`, async ({ page }) => {
+      await page.goto(path);
+      await expect(tabBar(page)).toBeVisible();
+      const box = await tabBar(page).boundingBox();
+      expect(box).not.toBeNull();
+      expect(Math.round(box!.y + box!.height)).toBe(844);
+      for (const link of await tabBar(page).getByRole("link").all()) {
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    });
+  }
+
+  test("marque l'onglet de la page courante", async ({ page }) => {
+    await page.goto("/preparer-une-enchere");
+    const current = tabBar(page).locator("a[aria-current=page]");
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveText("Préparer");
+  });
+
+  test("ne masque pas la fin de la page : le pied de page se lit au-dessus de la barre", async ({
+    page,
+  }) => {
+    await page.goto("/offres");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const legal = page.getByRole("navigation", { name: "Informations légales" });
+    const legalBox = await legal.boundingBox();
+    const barBox = await tabBar(page).boundingBox();
+    expect(legalBox!.y + legalBox!.height).toBeLessThanOrEqual(barBox!.y + 1);
+  });
+
+  test("n'apparaît pas sur l'annonce exemple, qui a sa propre barre", async ({ page }) => {
+    await page.goto("/annonce-exemple");
+    await expect(page.locator("h1").first()).toBeVisible();
+    await expect(page.locator("[data-site-tab-bar]")).toHaveCount(0);
   });
 });

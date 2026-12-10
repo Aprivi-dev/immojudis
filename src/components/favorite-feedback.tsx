@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { fetchFavoriteSales } from "@/lib/client-api";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import * as queryKeys from "@/lib/query-keys";
 
 export const FAVORITE_ADD_LABEL = "Ajouter aux favoris";

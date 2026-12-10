@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -1281,7 +1282,8 @@ $$;`,
       expect(result.status, label).toBe(1);
       expect(result.stderr, label).toContain(message);
     }
-  });
+    // Un dépôt factice par cas de la boucle : 20 s ne suffisaient pas toujours sous charge.
+  }, 60_000);
 
   it("refuse un module autre que le moteur qui appelle la RPC de publication automatique", () => {
     const result = runInvariants({}, [], {
@@ -1685,5 +1687,129 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
     expect(result.stderr).toContain(
       "app_private.apply_information_agent_fact writes public.auction_documents",
     );
+  });
+});
+
+// Liste admise de l'invariant migrations-no-top-level-data-changes, figée par son empreinte : un ajout ou un
+// retrait fait échouer ce test, qui se met à jour avec la raison relue. Une empreinte plutôt qu'une copie de la
+// liste, car le détecteur de secrets prend deux noms de fichiers consécutifs pour une clé ; pour la mettre à
+// jour, recalculer le SHA-256 (hex) des entrées du script jointes par "\n" et ajuster le nombre d'entrées.
+const ALLOWED_LIST_DIGEST = "58cdd5315f27f9e064eaecabe18b5c7b09fc895805b38a5c983267b4d49437f8";
+
+describe("invariants de sécurité : pas de réparation de données dans une nouvelle migration", () => {
+  it("refuse toute écriture de premier niveau, un bloc do qui écrit et l'appel d'une fonction du fichier qui écrit", () => {
+    const refused = {
+      "99990101000001_repair_update.sql": [
+        "-- Réparation\nupdate public.auction_sales set city = btrim(city) where city <> btrim(city);\n",
+        "update public.auction_sales set city = btrim(city)",
+      ],
+      "99990101000002_repair_with_delete.sql": [
+        "with stale as (select id from public.user_alerts where false)\ndelete from public.user_alerts where id in (select id from stale);\n",
+        "with stale as (select id from public.user_alerts where false",
+      ],
+      "99990101000003_repair_insert.sql": [
+        "create table public.zz_values (id integer);\nINSERT INTO public.zz_values (id) values (1);\n",
+        "insert into public.zz_values (id) values (1)",
+      ],
+      "99990101000004_repair_truncate.sql": [
+        "truncate table public.user_alerts;",
+        "truncate table public.user_alerts",
+      ],
+      "99990101000005_repair_merge.sql": [
+        "merge into public.user_alerts target using public.user_alerts source on target.id = source.id when matched then update set updated_at = now();",
+        "merge into public.user_alerts target",
+      ],
+      "99990101000006_repair_call.sql": ["call app_private.zz_fix();", "call app_private.zz_fix()"],
+      "99990101000007_repair_copy.sql": [
+        "copy public.user_alerts from stdin;",
+        "copy public.user_alerts from stdin",
+      ],
+      "99990101000008_repair_explain.sql": [
+        "explain analyze update public.user_alerts set updated_at = now();",
+        "explain analyze update public.user_alerts",
+      ],
+      "99990101000009_repair_quoted.sql": [
+        'update"public"."user_alerts" set updated_at = now();',
+        'update"public"."user_alerts" set',
+      ],
+      "99990101000010_repair_after_escape.sql": [
+        "select E'\\''; update public.user_alerts set updated_at = now(); select 'x';",
+        "update public.user_alerts set updated_at = now()",
+      ],
+      "99990101000011_repair_dollar_identifier.sql": [
+        "alter table public.zz_values add column zz$q$ integer; update public.zz_values set id = 1; alter table public.zz_values drop column zz$q$;",
+        "update public.zz_values set id = 1",
+      ],
+      "99990101000012_repair_do.sql": [
+        "do $$ begin update public.user_alerts set updated_at = now() where false; end $$;",
+        "do $$ begin update public.user_alerts",
+      ],
+      "99990101000013_repair_called_function.sql": [
+        "create or replace function app_private.zz_repair() returns void language plpgsql set search_path = '' as $f1$ begin delete from public.user_alerts where false; end; $f1$;\nselect app_private.zz_repair();",
+        "select app_private.zz_repair()",
+      ],
+      "99990101000014_repair_performed_function.sql": [
+        "create function app_private.zz_requeue() returns integer language sql set search_path = '' as 'update public.user_alerts set updated_at = now() where false returning 1';\ndo $$ begin perform app_private.zz_requeue(); end $$;",
+        "do $$ begin perform app_private.zz_requeue()",
+      ],
+    };
+    const result = runInvariants(
+      Object.fromEntries(Object.entries(refused).map(([file, [sql]]) => [file, sql])),
+    );
+    expect(result.status).toBe(1);
+    for (const [file, [, start]] of Object.entries(refused)) {
+      // La sortie est du JSON : les guillemets d'un identifiant y sont échappés.
+      const escaped = JSON.stringify(start).slice(1, -1);
+      expect(result.stderr, file).toContain(`${file} changes rows at its top level (${escaped}`);
+    }
+    expect(result.stderr).toContain("a data repair goes to supabase/repairs/");
+  });
+
+  it("accepte l'écriture dans un corps de fonction non appelé, un commentaire, une chaîne, un garde ou une demande d'index", () => {
+    const result = runInvariants({
+      "99990101000000_schema_only.sql": `
+-- update public.auction_sales set city = null;
+/* delete from public.user_alerts; */
+create or replace function app_private.zz_touch_alerts()
+returns trigger
+language plpgsql
+set search_path = ''
+as $f1$
+begin
+  update public.user_alerts set updated_at = now() where false;
+  delete from public.user_alerts where false;
+  return new;
+end;
+$f1$;
+comment on function app_private.zz_touch_alerts() is 'insert into; update x set y; delete from z';
+revoke all on function app_private.zz_touch_alerts() from public;
+create trigger zz_touch after update on public.user_alerts for each row execute function app_private.zz_touch_alerts();
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_class where relname = 'user_alerts') then
+    raise exception 'update public.user_alerts set x = 1';
+  end if;
+  drop function if exists app_private.zz_touch_alerts();
+  insert into app_private.concurrent_index_operations (operation_key) values ('zz_do_index');
+end;
+$$;
+select E'\\'' as escaped, 'delete from public.user_alerts' as text;
+insert into app_private.concurrent_index_operations (operation_key) values ('zz_index');
+`,
+    });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("ne dispense que les migrations déjà écrites, nommées une par une", () => {
+    const script = readFileSync(join(repo, "scripts/check-security-invariants.mjs"), "utf8");
+    const allowed = script
+      .slice(script.indexOf("DATA_CHANGE_MIGRATIONS_ALLOWED = new Set(["))
+      .split("]);")[0]
+      .match(/"[^"]+"/g)
+      .map((entry) => entry.slice(1, -1));
+    expect(allowed).toHaveLength(95);
+    expect(allowed).toEqual([...new Set(allowed)].sort());
+    expect(createHash("sha256").update(allowed.join("\n")).digest("hex")).toBe(ALLOWED_LIST_DIGEST);
   });
 });

@@ -201,6 +201,51 @@ test("écran ordinaire : le bandeau est fixé en bas et sa hauteur est réservé
     scrollPadding: document.documentElement.style.scrollPaddingBottom,
     height: document.documentElement.style.getPropertyValue("--cookie-banner-height"),
   }));
-  expect(reserved.scrollPadding).toMatch(/^\d+px$/);
-  expect(reserved.height).toBe(reserved.scrollPadding);
+  expect(reserved.height).toMatch(/^\d+px$/);
+  // La barre d'onglets du site s'élève au-dessus du bandeau : sa hauteur s'ajoute à la réserve.
+  expect(reserved.scrollPadding).toBe(`calc(${reserved.height} + var(--site-tab-bar-height, 0px))`);
+
+  // La barre d'onglets ne recouvre pas le bandeau : elle se pose juste au-dessus.
+  const tabBar = page.getByRole("navigation", { name: "Accès rapide" });
+  await expect(tabBar).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [bar, cookies] = await Promise.all([tabBar.boundingBox(), banner(page).boundingBox()]);
+      return Math.round(bar!.y + bar!.height) <= Math.round(cookies!.y);
+    })
+    .toBe(true);
+});
+
+test("écran bas en paysage (844 × 390) : la barre d'onglets ne recouvre pas les boutons du bandeau", async ({
+  page,
+}) => {
+  await trackGoogle(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/offres");
+  await expect(banner(page)).toBeVisible({ timeout: 15_000 });
+  // Moins de 30 rem de haut : le bandeau reste dans le flux, en fin de page.
+  expect(await banner(page).evaluate((element) => getComputedStyle(element).position)).toBe(
+    "static",
+  );
+  const tabBar = page.getByRole("navigation", { name: "Accès rapide" });
+  await expect(tabBar).toBeVisible();
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const barTop = (await tabBar.boundingBox())!.y;
+  for (const name of ["Refuser", "Accepter"]) {
+    const button = banner(page).getByRole("button", { name });
+    const box = (await button.boundingBox())!;
+    expect(box.y + box.height, name).toBeLessThanOrEqual(barTop);
+    // Rien ne le recouvre : le point au centre du bouton est le bouton lui-même.
+    expect(
+      await button.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return element.contains(hit);
+      }),
+      name,
+    ).toBe(true);
+  }
+  await banner(page).getByRole("button", { name: "Accepter" }).click();
+  await expect(banner(page)).toHaveCount(0);
 });

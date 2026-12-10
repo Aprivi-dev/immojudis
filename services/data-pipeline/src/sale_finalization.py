@@ -19,6 +19,7 @@ from src.image_validation import filter_raw_image_url
 from src.lot_scope import surface_reasoning_context
 from src.models import AuctionSale
 from src.pdf_offer_deadline import apply_page_offer_deadline
+from src.property_rights import record_property_rights
 from src.sale_procedure import classify_sale_procedure
 from src.tribunal import fill_tribunal
 
@@ -37,7 +38,8 @@ def finalize_sale_for_app(sale: AuctionSale, *, geocode: bool = True) -> None:
 
 
 def derive_sale_facts(sale: AuctionSale) -> None:
-    """Tribunal, procédure, surfaces et caractéristiques : ce que la collecte, la file et les recalculs refont tous.
+    """Tribunal, procédure, surfaces, caractéristiques et droits vendus : ce que la collecte, la file et les recalculs
+    refont tous.
 
     L'ordre compte : la procédure lit le tribunal, et le contexte des surfaces se lit après la procédure, qui
     ajoute son bloc à ``source_blocks``.
@@ -49,3 +51,5 @@ def derive_sale_facts(sale: AuctionSale) -> None:
         extract_and_apply_deterministic_surface_reasoning(sale, context)
     normalize_asset_features(sale)
     attach_source_property_features(sale.raw_payload, property_type=sale.property_type)
+    # Nue-propriété, usufruit, quote-part indivise : l'écart avec la valeur estimée ne vaut pas pour ces droits.
+    record_property_rights(sale)

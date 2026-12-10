@@ -100,6 +100,90 @@ describe("report export from the listing", () => {
     await screen.findByRole("button", { name: "Partager le rapport" });
   });
 
+  it("asks before replacing an active link, since the link already sent stops working", async () => {
+    mocks.fetchReports.mockResolvedValue({
+      reports: [{ id: "report-existing", share_enabled: true }],
+      plan: null,
+    });
+    mocks.share.mockResolvedValue({
+      report: { id: "report-existing", share_enabled: true },
+      plan: null,
+      share: { url: "https://example.test/reports/shared/new" },
+    });
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderActions();
+    const regenerate = await screen.findByRole("button", { name: "Générer un nouveau lien" });
+    expect(screen.queryByRole("button", { name: /Copier le lien/ })).toBeNull();
+
+    fireEvent.click(regenerate);
+    expect(confirm).toHaveBeenCalledWith(
+      "Générer un nouveau lien ? L’ancien lien de ce rapport cessera de fonctionner.",
+    );
+    expect(mocks.share).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(regenerate);
+    await waitFor(() => expect(mocks.share).toHaveBeenCalledWith({ reportId: "report-existing" }));
+    await waitFor(() =>
+      expect(mocks.copy).toHaveBeenCalledWith("https://example.test/reports/shared/new"),
+    );
+  });
+
+  it("does not ask before replacing an expired link, which already stopped working", async () => {
+    mocks.fetchReports.mockResolvedValue({
+      reports: [
+        { id: "report-expired", share_enabled: true, share_expires_at: "2020-01-01T00:00:00Z" },
+      ],
+      plan: null,
+    });
+    mocks.share.mockResolvedValue({
+      report: { id: "report-expired", share_enabled: true },
+      plan: null,
+      share: { url: "https://example.test/reports/shared/fresh" },
+    });
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
+    const confirm = vi.spyOn(window, "confirm");
+    renderActions({ compact: false });
+    // Le rapport est chargé (son état de partage s'affiche) : le lien échu n'est pas « nouveau ».
+    await screen.findByText("Actif");
+    expect(screen.queryByRole("button", { name: "Générer un nouveau lien" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Partager" }));
+    await waitFor(() => expect(mocks.share).toHaveBeenCalledWith({ reportId: "report-expired" }));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("writes the new link in the message when the clipboard refuses it", async () => {
+    mocks.share.mockResolvedValue({
+      report: { id: "report-new", share_enabled: true },
+      plan: null,
+      share: { url: "https://example.test/reports/shared/manual", expiresAt: null },
+    });
+    mocks.copy.mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
+    renderActions();
+    fireEvent.click(await screen.findByRole("button", { name: "Partager le rapport" }));
+    await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+    const [message, options] = mocks.success.mock.calls.at(-1)!;
+    expect(message).not.toContain("depuis le rapport");
+    expect(options.description).toContain("https://example.test/reports/shared/manual");
+    expect(options).toMatchObject({ duration: Infinity, closeButton: true });
+  });
+
+  it("creates the first link without asking", async () => {
+    mocks.share.mockResolvedValue({
+      report: { id: "report-new", share_enabled: true },
+      plan: null,
+      share: { url: "https://example.test/reports/shared/test" },
+    });
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
+    const confirm = vi.spyOn(window, "confirm");
+    renderActions({ compact: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Partager" }));
+    await waitFor(() => expect(mocks.share).toHaveBeenCalledWith({ reportId: "report-new" }));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it("keeps actions disabled until session verification finishes", async () => {
     mocks.loading = true;
     const view = renderActions();
@@ -213,7 +297,9 @@ describe("report of a sale unlocked by the free account", () => {
 
     expect(await screen.findByRole("button", { name: "Export PDF" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Export PDF \(/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Partager|Copier le lien/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Partager|Copier le lien|nouveau lien/ }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Désactiver" })).toBeNull();
     expect(document.body.textContent).not.toContain("Partage");
   });
@@ -225,7 +311,9 @@ describe("report of a sale unlocked by the free account", () => {
     await waitFor(() => expect(mocks.fetchReports).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Export PDF" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Sauvegarder|Rapport sauvegardé/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Partager le rapport|Copier le lien/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Partager le rapport|Copier le lien|nouveau lien/ }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Désactiver le lien du rapport" })).toBeNull();
   });
 

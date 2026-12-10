@@ -24,7 +24,10 @@ import type {
   TribunalJudicialActivityResponse,
 } from "@/lib/tribunal-judicial-activity";
 import * as queryKeys from "@/lib/query-keys";
-import { TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE } from "@/lib/tribunal-publication-thresholds";
+import {
+  TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE,
+  TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE,
+} from "@/lib/tribunal-publication-thresholds";
 import { formatDate } from "@/lib/format/dates";
 import { formatNumber, formatPrice, formatShareAsPercent } from "@/lib/format/numbers";
 import { propertyTypeLabel } from "@/lib/format/property-labels";
@@ -663,9 +666,13 @@ function formatCurrencyMedian(metric: TribunalJudicialActivityRangeMetric): stri
 }
 
 function formatCurrencyRange(metric: TribunalJudicialActivityRangeMetric): string {
-  return metric.status === "published"
-    ? `Fourchette centrale ${formatPrice(metric.p25)} – ${formatPrice(metric.p75)}`
-    : `${metric.sampleSize} annonces · minimum requis : ${TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE}`;
+  if (metric.status === "published") {
+    return `Fourchette centrale ${formatPrice(metric.p25)} – ${formatPrice(metric.p75)}`;
+  }
+  if (metric.status === "range_only") {
+    return `De ${formatPrice(metric.min)} à ${formatPrice(metric.max)} · ${metric.sampleSize} annonces, médiane à partir de ${TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE}`;
+  }
+  return `${metric.sampleSize} annonces · minimum requis : ${TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE}`;
 }
 
 function formatDaysMedian(metric: TribunalJudicialActivityRangeMetric): string {
@@ -673,9 +680,13 @@ function formatDaysMedian(metric: TribunalJudicialActivityRangeMetric): string {
 }
 
 function formatDaysRange(metric: TribunalJudicialActivityRangeMetric): string {
-  return metric.status === "published"
-    ? `Fourchette centrale ${formatNumber(metric.p25)} – ${formatNumber(metric.p75)} jours`
-    : `${metric.sampleSize} délais · minimum requis : ${TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE}`;
+  if (metric.status === "published") {
+    return `Fourchette centrale ${formatNumber(metric.p25)} – ${formatNumber(metric.p75)} jours`;
+  }
+  if (metric.status === "range_only") {
+    return `De ${formatNumber(metric.min)} à ${formatNumber(metric.max)} jours · ${metric.sampleSize} délais, médiane à partir de ${TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE}`;
+  }
+  return `${metric.sampleSize} délais · minimum requis : ${TRIBUNAL_STATISTICS_RANGE_MIN_SAMPLE}`;
 }
 
 function formatPercentMetric(

@@ -112,6 +112,62 @@ def test_crawl_delay_only_group_is_still_selected() -> None:
     assert parsed.can_fetch("https://example.test/a")
 
 
+# --- groupes robots.txt (RFC 9309 §2.2.1) --------------------------------------
+
+
+def test_a_group_for_another_bot_whose_name_is_inside_ours_does_not_apply() -> None:
+    robots = "User-agent: bot\nDisallow: /\n\nUser-agent: *\nDisallow: /private\n"
+
+    rules = RobotsRules.parse(robots, BOT)
+
+    assert rules.can_fetch("https://example.test/page")
+    assert not rules.can_fetch("https://example.test/private/x")
+
+
+def test_our_group_is_found_by_product_token_in_any_case_and_with_a_version() -> None:
+    for agent in ("immojudisbot", "IMMOJUDISBOT", "ImmojudisBot/1.0"):
+        robots = f"User-agent: *\nDisallow: /a\n\nUser-agent: {agent}\nDisallow: /b\n"
+        rules = RobotsRules.parse(robots, BOT)
+        assert rules.can_fetch("https://example.test/a"), agent
+        assert not rules.can_fetch("https://example.test/b"), agent
+    # « immojudis » n'est pas le jeton « immojudisbot » : le groupe * s'applique.
+    rules = RobotsRules.parse("User-agent: immojudis\nDisallow: /\n\nUser-agent: *\nDisallow: /a\n", BOT)
+    assert rules.can_fetch("https://example.test/page")
+
+
+def test_groups_of_the_same_agent_are_merged() -> None:
+    robots = (
+        "User-agent: ImmojudisBot\nDisallow: /a\nCrawl-delay: 3\n\n"
+        "User-agent: *\nDisallow: /star\n\n"
+        "User-agent: immojudisbot\nDisallow: /b\nCrawl-delay: 5\n"
+    )
+
+    rules = RobotsRules.parse(robots, BOT)
+
+    assert not rules.can_fetch("https://example.test/a")
+    assert not rules.can_fetch("https://example.test/b")
+    assert rules.can_fetch("https://example.test/star")
+    assert rules.crawl_delay == 5.0
+
+
+def test_star_groups_are_merged_when_no_group_names_us() -> None:
+    robots = "User-agent: *\nDisallow: /a\n\nUser-agent: OtherBot\nDisallow: /\n\nUser-agent: *\nDisallow: /b\n"
+
+    rules = RobotsRules.parse(robots, BOT)
+
+    assert not rules.can_fetch("https://example.test/a")
+    assert not rules.can_fetch("https://example.test/b")
+    assert rules.can_fetch("https://example.test/c")
+
+
+def test_agents_listed_together_share_their_rules_and_blank_lines_do_not_end_a_group() -> None:
+    robots = "User-agent: OtherBot\n\nUser-agent: ImmojudisBot\n\nDisallow: /shared\n"
+
+    rules = RobotsRules.parse(robots, BOT)
+
+    assert not rules.can_fetch("https://example.test/shared/x")
+
+
 class _Response:
     def __init__(self, status_code: int, text: str = "") -> None:
         self.status_code = status_code

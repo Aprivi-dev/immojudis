@@ -67,6 +67,8 @@ export function DossierQuestionSection({
   });
 
   const data = availability.data;
+  // Une erreur de la disponibilité (qui n'appelle pas le modèle) ne montre rien : une panne de la
+  // lecture par IA se dit à l'échec d'une question.
   if (!enabled || !data) return null;
 
   if (data.access === "teaser") {

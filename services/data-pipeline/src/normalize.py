@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
@@ -59,12 +59,20 @@ FRENCH_WEEKDAYS = (
     "dimanche",
 )
 
+# Mots du libellé qui nomment le type, lus en mots entiers (un « s » final admis), sans accent, apostrophes
+# unifiées ; le premier de la table l'emporte. « Localisation », « copropriété » ou « Maisons-Alfort » ne nomment
+# aucun type.
 PROPERTY_TYPE_MAP = {
+    # Lot d'une résidence hôtelière, classé « local commercial » par les DVF ; avant « appartement » ou « immeuble »
+    # que le même libellé peut citer.
+    "chambre d'hotel": "commercial",
+    "chambres d'hotel": "commercial",
     "apartment": "apartment",
     "appartement": "apartment",
     "studio": "apartment",
     "house": "house",
     "maison": "house",
+    "maisonnette": "house",
     "villa": "house",
     "chalet": "house", "pavillon": "house",  # « un CHALET de 180m2 », « Un pavillon … à usage de laboratoire »
     "building": "building",
@@ -73,9 +81,11 @@ PROPERTY_TYPE_MAP = {
     "land": "land",
     "terrain": "land",
     "commercial": "commercial",
+    "commerciale": "commercial",
     "magasin": "commercial",
-    "local a usage d'habitation": "apartment", "local a usage d’habitation": "apartment",  # logement, pas un commerce
+    "local a usage d'habitation": "apartment",  # logement, pas un commerce
     "local": "commercial",
+    "locaux": "commercial",
     "commerce": "commercial",
     "parking": "parking",
     "stationnement": "parking",
@@ -88,6 +98,11 @@ PROPERTY_TYPE_MAP = {
     "other": "other",
     "unknown": "unknown",
 }
+
+_PROPERTY_TYPE_WORDS = tuple(
+    (re.compile(rf"(?<![\w-]){re.escape(needle)}s?(?![\w-])"), normalized)
+    for needle, normalized in PROPERTY_TYPE_MAP.items()
+)
 
 PROPERTY_TYPE_CODE_MAP = {
     "app": "apartment",
@@ -436,6 +451,10 @@ def _is_plausible_adjudication_price(price: Decimal, starting_price: Decimal | N
     return starting_price is None or price >= starting_price * _ADJUDICATION_MIN_RATIO
 
 
+# Un exposant au-delà ne décrit aucune surface : la valeur est rejetée plutôt que lue.
+_SURFACE_MAX_EXPONENT = 6
+
+
 def parse_surface(value: object | None) -> Decimal | None:
     text = clean_text(value)
     if not text:
@@ -443,9 +462,22 @@ def parse_surface(value: object | None) -> Decimal | None:
     match = re.search(r"([0-9][0-9\s.,]*)", text)
     if not match:
         return None
-    number = _normalize_numeric_token(match.group(1))
+    token = match.group(1).rstrip()
+    # « 1,4E+2 » (export tableur) vaut 140 m², pas 1,4 : un exposant collé au nombre est lu, la mantisse avec « , »
+    # ou « . » comme séparateur décimal (« 1.400E2 » vaut 140). Un exposant négatif ou trop grand, ou une mantisse
+    # qui n'en est pas une, fait rejeter la valeur, comme un exposant signé détaché (« 1,4 E+2 ») ; « 45 E2 » n'en
+    # est pas un.
+    rest = text[match.start(1) + len(token):]
+    if re.match(r"\s+[eE][+-]\d", rest):
+        return None
+    exponent = re.match(r"[eE]([+-]?)(\d+)(?![0-9.,])", rest)
     try:
-        return Decimal(number)
+        if exponent is None:
+            return Decimal(_normalize_numeric_token(match.group(1)))
+        power = int(exponent.group(2))
+        if exponent.group(1) == "-" or power > _SURFACE_MAX_EXPONENT or not re.fullmatch(r"\d+(?:[.,]\d+)?", token):
+            return None
+        return Decimal(format(Decimal(token.replace(",", ".")).scaleb(power), "f"))
     except InvalidOperation:
         return None
 
@@ -601,7 +633,7 @@ def is_parking_label(value: object | None) -> bool:
 
 
 def normalize_property_type(value: object | None) -> str:
-    text = strip_accents(clean_text(value) or "").lower()
+    text = re.sub(r"\s*['’]\s*", "'", strip_accents(clean_text(value) or "").lower())
     if text in PROPERTY_TYPE_CODE_MAP:
         return PROPERTY_TYPE_CODE_MAP[text]
     if is_parking_label(text):
@@ -613,14 +645,14 @@ def normalize_property_type(value: object | None) -> str:
     if re.search(r"\b(?:exploitation\s+agricole|batiments?\s+agricoles?|hangars?|stabulation|salle\s+de\s+traite)\b", text):
         return "commercial"
     if re.search(r"\b(?:terrains?|parcelles?|pres?)\b", text) and not re.search(
-        r"\b(?:appartement|maison|villa|studio|immeuble|commerce|commercial|local)\b", text
+        r"\b(?:appartement|maison|villa|studio|immeuble|commerce|commercial|local|hotels?)\b", text
     ):
         return "land"
     if is_multi_unit_building_text(text):
         # « Immeuble de 4 appartements » : un immeuble, pas un appartement.
         return "building"
-    for needle, normalized in PROPERTY_TYPE_MAP.items():
-        if needle in text:
+    for pattern, normalized in _PROPERTY_TYPE_WORDS:
+        if pattern.search(text):
             return normalized
     return "other"
 
@@ -658,21 +690,27 @@ def normalize_sale_property_type(raw_sale: dict[str, object]) -> str:
     if property_type not in {"other", "unknown"}:
         return property_type
 
-    fallback_text = " ".join(
-        filter(
-            None,
-            (
-                clean_text(raw_sale.get("title")),
-                clean_text(raw_sale.get("description")),
-                clean_text(raw_sale.get("raw_text")),
-                _source_blocks_text(raw_sale),
-            ),
-        )
-    )
-    fallback_type = normalize_property_type(fallback_text)
-    if fallback_type not in {"other", "unknown"}:
-        return fallback_type
+    for text in _property_type_fallback_texts(raw_sale):
+        fallback_type = normalize_property_type(text)
+        if fallback_type not in {"other", "unknown"}:
+            return fallback_type
     return property_type
+
+
+def _property_type_fallback_texts(raw_sale: dict[str, object]) -> Iterator[object | None]:
+    """Textes où la source nomme le bien, du plus sûr au moins sûr, lus chacun à part.
+
+    Ni le texte entier de la page, ni l'en-tête de l'avocat (« Maison de l'Avocat »), ni les ventes voisines
+    ou les mutations DVF citées : 6 chambres d'hôtel y étaient devenues des maisons, et une « Maison T6 » un
+    appartement parce que les textes étaient lus d'un bloc. Seule exception : la désignation en tête d'annonce
+    (« Vente aux enchères Autres … »), cherchée dans le texte de la page mais bornée par ce motif. Sans titre ni
+    description qui le nomme, le type reste celui de la source.
+    """
+    yield raw_sale.get("title")
+    yield _source_block_lookup(raw_sale, "titre_detail", "detail_titre", "asset_title", "titre", "title")
+    # Titre affiché quand celui de la source est générique (« Autres ») : la désignation du bien en tête d'annonce.
+    yield _extract_asset_title_from_text(_normalization_text(raw_sale))
+    yield _field_or_source_block(raw_sale, "description", "description", "detail_description")
 
 
 def normalize_occupancy_status(value: object | None) -> str | None:

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { useAuth } from "@/hooks/use-auth";
 // Imports statiques, sans `dynamic()` par onglet : mesuré le 01/11/2026, trois chargements différés
 // faisaient passer le JavaScript client total de +19 Ko à +124 Ko (les modules communs sont recopiés
 // dans chaque groupe de chargement). Le code des onglets pèse moins de 15 Ko.
@@ -25,7 +24,6 @@ type TabId = (typeof TABS)[number]["id"];
  * `useSearchParams` sortirait la page du HTML préfabriqué (voir `AuthGate`).
  */
 export function AdminEmailsPage() {
-  const { user } = useAuth();
   const [tab, setTab] = useState<TabId>("designs");
 
   useEffect(() => {
@@ -43,10 +41,8 @@ export function AdminEmailsPage() {
 
   return (
     <AdminShell
-      activeSection="emails"
       title="Emails"
       description="Aperçus, adresses d’envoi et domaines des emails d’Immojudis."
-      adminEmail={user?.email}
     >
       <div className="space-y-5">
         <div role="tablist" aria-label="Rubriques des emails" className="flex flex-wrap gap-2">

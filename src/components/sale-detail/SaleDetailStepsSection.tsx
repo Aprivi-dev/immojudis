@@ -3,13 +3,13 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
-import { AudienceOutlookSection } from "@/components/sale-detail/AudienceOutlookSection";
-import { ReleaseCalendarSection } from "@/components/sale-detail/ReleaseCalendarSection";
+import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SaleTimeline } from "@/components/sale-detail/SaleTimeline";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
+import { hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -30,6 +30,22 @@ const LawyerQuestions = dynamic(
   () => import("@/components/sale-detail/LawyerQuestions").then((module) => module.LawyerQuestions),
   { loading: () => null },
 );
+// Calendrier de libération, tenue de la vente et frais préalables : un compte connecté seulement,
+// chargés à la demande. Rien n'est réservé pendant le chargement : ces blocs ne s'affichent souvent
+// pas (bien libre ou d'occupation inconnue, réponse de la tenue de la vente pas encore reçue), une
+// place réservée ferait bouger la page dans ce cas.
+const loadTribunalSaleSignedInBlocks = () =>
+  import("@/components/sale-detail/TribunalSaleSignedInBlocks");
+const TribunalSaleSignedInBlocks = dynamic(
+  () => loadTribunalSaleSignedInBlocks().then((module) => module.TribunalSaleSignedInBlocks),
+  { loading: () => null },
+);
+// Une session est stockée dans le navigateur : leur morceau se télécharge dès l'arrivée de celui
+// des vues (préchargé pendant la lecture des droits), sans attendre l'affichage de la section. Un
+// échec ici est sans conséquence : l'affichage refait la demande et a sa propre limite d'erreur.
+if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => undefined);
+
+const REPORT_TITLE = "Conserver votre analyse";
 
 /**
  * Section 07 de la fiche, « Démarches » : déroulé de la vente, prochaines étapes, informations
@@ -105,26 +121,29 @@ export function SaleDetailStepsSection({
         />
       </div>
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <>
-          <ReleaseCalendarSection
+        <BlockLoadBoundary
+          titles={[
+            "Le calendrier de libération",
+            "La vente aura-t-elle vraiment lieu ?",
+            "Les frais préalables",
+          ]}
+        >
+          <TribunalSaleSignedInBlocks
+            saleId={saleId}
             occupancyStatus={displaySale.occupancy_status}
             saleDate={dateBlocked ? null : displaySale.sale_date}
-            seizure={legalFramework === "judicial_seizure"}
-            access={access}
-          />
-          <AudienceOutlookSection
-            saleId={saleId}
-            enabled
             legalFramework={legalFramework}
             access={access}
-            userKey={userId}
+            userId={userId}
           />
-        </>
+        </BlockLoadBoundary>
       ) : null}
       {fileCard}
       <LawyerSection sale={displaySale} />
       {fullData && isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
+        <BlockLoadBoundary titles={["Mes questions pour l’avocat"]}>
+          <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
+        </BlockLoadBoundary>
       ) : null}
       <details className={panelStyles.disclosure} open={participationOpen}>
         <summary
@@ -143,7 +162,7 @@ export function SaleDetailStepsSection({
           aria-label="Sauvegarde et export du rapport"
           className={panelStyles.reportActions}
         >
-          <h3>Conserver votre analyse</h3>
+          <h3>{REPORT_TITLE}</h3>
           <p>Sauvegardez le dossier ou exportez le rapport avec le scénario courant.</p>
           {surfaceEnteredByUser ? (
             <p data-testid="report-entered-surface">
@@ -151,13 +170,15 @@ export function SaleDetailStepsSection({
               surface saisie par vous n’y figure pas.
             </p>
           ) : null}
-          <PropertyReportActions
-            saleId={saleId}
-            compact
-            simulation={reportSimulation}
-            requireSimulation
-            unlockedSale={access !== "analysis"}
-          />
+          <BlockLoadBoundary titles={[REPORT_TITLE]}>
+            <PropertyReportActions
+              saleId={saleId}
+              compact
+              simulation={reportSimulation}
+              requireSimulation
+              unlockedSale={access !== "analysis"}
+            />
+          </BlockLoadBoundary>
         </section>
       ) : null}
     </DetailSection>

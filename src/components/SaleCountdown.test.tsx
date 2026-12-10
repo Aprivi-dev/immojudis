@@ -100,6 +100,39 @@ describe("sale countdown deadline", () => {
     expect(container.querySelector("span.text-xs")).toBeTruthy();
   });
 
+  it("suit la règle de la fiche : rouge le jour même, orange à 7 jours ou moins, neutre au-delà", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-03T08:00:00Z"));
+    const chip = (saleDate: string, extra: Partial<AuctionSale> = {}) => {
+      const { container, unmount } = render(
+        <SaleCountdown sale={sale({ sale_date: saleDate, ...extra })} />,
+      );
+      const element = container.querySelector("span")!;
+      const result = { text: element.textContent?.trim(), className: element.className };
+      unmount();
+      return result;
+    };
+    const today = chip("2026-10-03T14:00:00Z");
+    expect(today.text).toBe("6h 0m");
+    expect(today.className).toContain("text-danger");
+    // Demain matin, à moins de 24 h : rouge sur les cartes avant, orange comme sur la fiche.
+    const tomorrow = chip("2026-10-04T07:00:00Z");
+    expect(tomorrow.className).toContain("text-warning");
+    for (const saleDate of ["2026-10-06T09:00:00Z", "2026-10-10T09:00:00Z"]) {
+      const soon = chip(saleDate);
+      expect(soon.text).toMatch(/^J-\d$/);
+      expect(soon.className, saleDate).toContain("text-warning");
+    }
+    const later = chip("2026-10-20T09:00:00Z");
+    expect(later.text).toBe("J-17");
+    expect(later.className).toContain("text-brand-navy");
+    expect(later.className).not.toMatch(/text-(warning|danger|success)/);
+    // Date seule : libellé court gardé, même ton.
+    const dayOnly = chip("2026-10-08T00:00:00Z", { raw_payload: { date_precision: "day" } });
+    expect(dayOnly.text).toBe("5 jours · heure à confirmer");
+    expect(dayOnly.className).toContain("text-warning");
+  });
+
   it("labels the countdown to the closing time of a bidding window", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-03T12:00:00Z"));

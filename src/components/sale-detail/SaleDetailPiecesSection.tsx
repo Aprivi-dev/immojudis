@@ -7,7 +7,8 @@ import { DossierQuestionSection } from "@/components/sale-detail/DossierQuestion
 import { ListingGapsSection } from "@/components/sale-detail/ListingGapsSection";
 import { SaleDocumentsSection } from "@/components/sale-detail/SaleDetailSections";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import { cahierConsultationLine, getSaleProcedure } from "@/lib/sale-procedure";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+import { cahierConsultationLine } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 
 /**

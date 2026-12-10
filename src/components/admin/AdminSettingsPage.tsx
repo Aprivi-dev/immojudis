@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { toast } from "@/lib/toast";
 import { AdminPanel, AdminShell } from "@/components/admin/AdminShell";
-import { useAuth } from "@/hooks/use-auth";
 import { DASHBOARD_QUERY_KEY, PIPELINE_QUERY_KEY } from "@/lib/admin-query-keys";
 import { fetchPipelineStatus, updatePipelineControl } from "@/lib/client-api";
 import type { PipelineControlSettings, PipelineStatus } from "@/lib/pipeline-status";
@@ -23,7 +22,6 @@ const tabs = [
 ] as const;
 
 export function AdminSettingsPage() {
-  const { user } = useAuth();
   const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("automation");
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
@@ -57,10 +55,8 @@ export function AdminSettingsPage() {
   }, [dirty]);
   return (
     <AdminShell
-      activeSection="settings"
       title="Configuration"
       description="Réglez les automatismes et vérifiez les services connectés."
-      adminEmail={user?.email}
     >
       <div className="space-y-6">
         <AdminPanel className="p-5 sm:p-6">

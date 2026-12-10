@@ -15,7 +15,14 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from src.config import ANTHROPIC_PROVIDER, LLM_PROVIDERS, REPLICATE_PROVIDER, load_settings
+from src.config import (
+    ANTHROPIC_PROVIDER,
+    LLM_PROVIDERS,
+    REPLICATE_DPA_MISSING_MESSAGE,
+    REPLICATE_PROVIDER,
+    load_settings,
+    replicate_dpa_signed,
+)
 from src.host_turn import HostTurnWaitExceeded, host_turn
 from src.llm_requests import (
     RESERVATION_KEY,
@@ -212,7 +219,8 @@ class ReplicateClient:
         )
 
     def is_available(self) -> bool:
-        return bool(self.api_token and self.model)
+        # Sans accord de sous-traitance signé, Replicate est indisponible, pas en échec (src.config).
+        return bool(self.api_token and self.model and replicate_dpa_signed())
 
     def generate_json(
         self,
@@ -435,6 +443,9 @@ class ReplicateClient:
         *,
         image_inputs: Sequence[str] | None = None,
     ) -> dict[str, Any]:
+        # Seul chemin par lequel une donnée part chez Replicate (pipeline, bancs et canaris compris).
+        if not replicate_dpa_signed():
+            raise LLMClientUnavailable(REPLICATE_DPA_MISSING_MESSAGE)
         ensure_llm_task_deadline("preparing Replicate prediction")
         owner, model_name = _split_replicate_model(str(self.model))
         model_reference = str(self.model)
@@ -872,7 +883,8 @@ class ReplicateClient:
 
 
 def create_llm_client() -> ReplicateClient | AnthropicTextClient:
-    """Le client du fournisseur ``LLM_PROVIDER`` (``anthropic`` par défaut, ``replicate`` pour le retour arrière).
+    """Le client du fournisseur ``LLM_PROVIDER`` (``anthropic`` par défaut, ``replicate`` pour le retour arrière,
+    refusé sans ``REPLICATE_DPA_SIGNED``).
 
     Les deux exposent la même interface (``is_available``, ``generate_json``, ``generate_json_once``,
     ``generate_json_with_images``, ``model``) : les appelants ne savent pas qui lit.
@@ -887,6 +899,8 @@ def create_llm_client() -> ReplicateClient | AnthropicTextClient:
             max_calls_per_hour=int(settings["anthropic_max_calls_per_hour"]),
         )
     if provider == REPLICATE_PROVIDER:
+        if not replicate_dpa_signed():
+            raise LLMClientUnavailable(REPLICATE_DPA_MISSING_MESSAGE)
         return ReplicateClient()
     raise LLMClientUnavailable(f"Unknown LLM provider {provider!r}; expected one of {', '.join(LLM_PROVIDERS)}")
 

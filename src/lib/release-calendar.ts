@@ -1,4 +1,10 @@
 import { occupancyClass, occupancyDetail } from "@/lib/occupancy-status";
+import {
+  PAYMENT_DEADLINE_TEXTS,
+  SURENCHERE_DEADLINE_TEXTS,
+  adjudicationDeadlineDays,
+} from "@/lib/sale-deadlines";
+import { hearingDayOf } from "@/lib/surenchere-window";
 
 /**
  * « Calendrier de libération » d'un bien vendu occupé, au tribunal. À partir de la date de l'audience
@@ -11,7 +17,8 @@ import { occupancyClass, occupancyDetail } from "@/lib/occupancy-status";
  * barème officiel ne donne le prix d'une expulsion ni le montant d'une indemnité d'occupation.
  *
  * Textes relus sur Légifrance le 04/12/2026 (versions en vigueur). Un délai qui change dans la loi se
- * corrige ici, dans les constantes ci-dessous. Module pur, sans import serveur.
+ * corrige ici, dans les constantes ci-dessous, sauf la fin du délai de surenchère et le paiement du
+ * prix : leurs dates et leurs textes sont dans `sale-deadlines.ts`. Module pur, sans import serveur.
  */
 
 const LEGIFRANCE = "https://www.legifrance.gouv.fr";
@@ -19,11 +26,11 @@ const CPCE = "LEGITEXT000025024948";
 
 export const RELEASE_CALENDAR_SOURCES = {
   surenchere: {
-    label: "Code des procédures civiles d’exécution, art. R. 322-51",
+    label: SURENCHERE_DEADLINE_TEXTS.step.reference,
     url: `${LEGIFRANCE}/codes/section_lc/${CPCE}/LEGISCTA000025939111/`,
   },
   paiement: {
-    label: "Code des procédures civiles d’exécution, art. R. 322-56",
+    label: PAYMENT_DEADLINE_TEXTS.step.reference,
     url: `${LEGIFRANCE}/codes/section_lc/${CPCE}/LEGISCTA000025939111/`,
   },
   titre: {
@@ -64,8 +71,6 @@ export type ReleaseSource =
   (typeof RELEASE_CALENDAR_SOURCES)[keyof typeof RELEASE_CALENDAR_SOURCES];
 
 /** Délais légaux, en vigueur au 04/12/2026. */
-export const SURENCHERE_DAYS = 10; // R. 322-51
-export const PAYMENT_MONTHS = 2; // R. 322-56 : deux mois après l'adjudication définitive
 export const QUIT_NOTICE_MONTHS = 2; // L. 412-1 : deux mois après le commandement de quitter les lieux
 export const PREFECT_SILENCE_MONTHS = 2; // silence du préfet sur le concours de la force publique
 /** Trêve hivernale (L. 412-6) : du 1er novembre au 31 mars. */
@@ -122,12 +127,10 @@ function toIso({ y, m, d }: Ymd): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-function fromUtc(date: Date): Ymd {
-  return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() };
-}
-
-function addDays(date: Ymd, days: number): Ymd {
-  return fromUtc(new Date(Date.UTC(date.y, date.m - 1, date.d + days)));
+/** Un jour `AAAA-MM-JJ` déjà valide (lu par `hearingDayOf` ou produit par un calcul de date). */
+function fromIso(value: string): Ymd {
+  const [y, m, d] = value.split("-").map(Number);
+  return { y, m, d };
 }
 
 /** Mois calendaires : le 31 janvier plus un mois donne le dernier jour de février. */
@@ -144,19 +147,6 @@ export function afterWinterTruce(date: Ymd): Ymd {
   if (date.m >= TRUCE_FIRST_MONTH) return { y: date.y + 1, m: TRUCE_LAST_MONTH + 1, d: 1 };
   if (date.m <= TRUCE_LAST_MONTH) return { y: date.y, m: TRUCE_LAST_MONTH + 1, d: 1 };
   return date;
-}
-
-/** La date de l'audience telle qu'elle se lit à Paris (une audience à 9 h 30 ne recule pas d'un jour). */
-function parisDay(saleDate: string): Ymd | null {
-  const instant = new Date(saleDate);
-  if (Number.isNaN(instant.getTime())) return parseYmd(saleDate);
-  const parts = new Intl.DateTimeFormat("fr-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
-  return parseYmd(parts);
 }
 
 /** Régime d'occupation que l'annonce ouvre, ou `null` pour un bien libre ou d'occupation inconnue. */
@@ -176,16 +166,16 @@ const EVICTION_CAUTIONS = [
   "Aucune expulsion n’a lieu du 1er novembre au 31 mars (trêve hivernale) : une date qui y tombe est repoussée au 1er avril, sauf si le relogement de l’occupant est assuré.",
   "Le juge peut aussi réduire ou supprimer le délai de deux mois.",
   "Le cahier des conditions de vente peut prévoir le maintien de l’ancien propriétaire dans les lieux : lisez sa clause d’entrée en jouissance.",
-  "Les dates sont calculées pour un prix payé à l’échéance. Payer plus tôt les avance d’autant, mais pas avant la fin du délai de surenchère.",
+  "Les dates sont calculées pour un prix payé à la dernière date possible. Si le prix est payé plus tôt, elles peuvent avancer : votre avocat vous dira à partir de quand le titre peut être exécuté.",
   "Un occupant peut partir de lui-même à tout moment, y compris pendant la trêve hivernale.",
 ];
 
 function evictionCalendar(
   situation: "owner" | "occupied",
-  hearing: Ymd,
+  hearingDay: string,
 ): Pick<ReleaseCalendar, "steps" | "window" | "cautions"> {
-  const surenchere = addDays(hearing, SURENCHERE_DAYS);
-  const paid = addMonths(surenchere, PAYMENT_MONTHS);
+  const deadlines = adjudicationDeadlineDays(hearingDay);
+  const paid = fromIso(deadlines.paiement);
   const noticeEnd = addMonths(paid, QUIT_NOTICE_MONTHS);
   const earliest = afterWinterTruce(noticeEnd);
   const prefectAnswerBy = addMonths(earliest, PREFECT_SILENCE_MONTHS);
@@ -196,23 +186,22 @@ function evictionCalendar(
         title: "Audience d’adjudication",
         detail:
           "Vous êtes déclaré adjudicataire. Le jugement d’adjudication vaut titre d’expulsion contre l’ancien propriétaire.",
-        date: toIso(hearing),
+        date: hearingDay,
         dateLabel: "Le",
         source: RELEASE_CALENDAR_SOURCES.titre,
       },
       {
         title: "Fin du délai de surenchère",
-        detail: `Pendant ${SURENCHERE_DAYS} jours, toute personne peut surenchérir d’un dixième : une nouvelle audience remet alors la vente en jeu.`,
-        date: toIso(surenchere),
-        dateLabel: "Le",
+        detail: SURENCHERE_DEADLINE_TEXTS.step.detail,
+        date: deadlines.surenchere,
+        dateLabel: SURENCHERE_DEADLINE_TEXTS.step.dateLabel,
         source: RELEASE_CALENDAR_SOURCES.surenchere,
       },
       {
         title: "Prix et frais payés",
-        detail:
-          "Le prix se paie au plus tard deux mois après l’adjudication définitive, faute de quoi le bien est remis en vente (réitération des enchères). Le titre d’expulsion ne s’exécute qu’une fois le prix versé ou consigné et les frais taxés payés.",
-        date: toIso(paid),
-        dateLabel: "Au plus tard le",
+        detail: PAYMENT_DEADLINE_TEXTS.step.detail,
+        date: deadlines.paiement,
+        dateLabel: PAYMENT_DEADLINE_TEXTS.step.dateLabel,
         source: RELEASE_CALENDAR_SOURCES.paiement,
       },
       {
@@ -257,7 +246,7 @@ function evictionCalendar(
 }
 
 /** Date sans portée : elle ne sert qu'à produire les étapes, dont `withoutDates` retire les dates. */
-const STEPS_ONLY_HEARING: Ymd = { y: 2001, m: 6, d: 1 };
+const STEPS_ONLY_HEARING = "2001-06-01";
 
 /**
  * Hors saisie immobilière, le jugement d'adjudication n'est pas le titre d'expulsion que décrit le
@@ -401,7 +390,7 @@ export function buildReleaseCalendar({
       ...withoutDates(evictionCalendar(situation, STEPS_ONLY_HEARING)),
     };
   }
-  const hearing = saleDate ? parisDay(saleDate) : null;
+  const hearing = hearingDayOf(saleDate);
   if (!hearing) return null;
   return {
     situation,

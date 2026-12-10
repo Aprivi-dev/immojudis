@@ -9,8 +9,8 @@ import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import WalletCards from "lucide-react/dist/esm/icons/wallet-cards.js";
 import { formatDateTime } from "@/lib/format";
 import { safeExternalHttpUrl } from "@/lib/external-url";
+import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import {
-  getSaleProcedure,
   guaranteeLabel,
   lawyerRequirementLabel,
   overbidLabel,
@@ -22,8 +22,7 @@ import {
   saleVerificationLabel,
   saleVenueLabel,
   stateSaleMethodLabel,
-  type SaleProcedurePresentation,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 import type { AuctionSale, SaleVerificationStatus } from "@/lib/types";
 import type { ReactNode } from "react";
 import { Terme } from "@/components/ceiling/Terme";
@@ -44,7 +43,7 @@ export function SaleProcedureSummary({
       <div className={listingStyles.card}>
         {showBadge ? (
           <div className="mb-4">
-            <SaleProcedureBadge sale={sale} />
+            <SaleProcedureBadge procedure={procedure} />
           </div>
         ) : null}
         <dl className={listingStyles.rows}>

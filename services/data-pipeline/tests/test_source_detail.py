@@ -261,6 +261,40 @@ def test_robots_refusal_prevents_detail_request(monkeypatch):
     assert len(requests) == 1
 
 
+@pytest.mark.parametrize(
+    ('robots', 'allowed'),
+    [
+        # Un groupe « bot » ne vise pas ImmojudisBot (le parseur propre à Licitor le croyait).
+        ('User-agent: bot\nDisallow: /\n\nUser-agent: *\nDisallow: /private', True),
+        # Le groupe d'ImmojudisBot, séparé de ses règles par une ligne vide, s'applique (RFC 9309).
+        ('User-agent: ImmojudisBot\n\nDisallow: /annonce\n\nUser-agent: *\nAllow: /', False),
+    ],
+)
+def test_the_licitor_detail_check_reads_robots_txt_like_the_client(monkeypatch, robots, allowed):
+    requests = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def get(self, url):
+            requests.append(url)
+            if url.endswith('/robots.txt'):
+                return robots
+            return '<h1>Une maison</h1><p>jeudi 10 septembre 2026 à 14h</p>'
+
+    monkeypatch.setattr(source_detail, 'PoliteHttpClient', Client)
+    url = 'https://www.licitor.com/annonce/109001.html'
+    settings = {**SETTINGS, 'user_agent': 'ImmojudisBot/1.0 (+https://immojudis.com/contact)'}
+    if allowed:
+        source_detail.fetch_public_detail('licitor', url, settings, {})
+        assert requests == ['https://www.licitor.com/robots.txt', url]
+    else:
+        with pytest.raises(ValueError, match='Robots access refused'):
+            source_detail.fetch_public_detail('licitor', url, settings, {})
+        assert requests == ['https://www.licitor.com/robots.txt']
+
+
 def test_changed_detail_invalidates_analysis_and_preserves_catalogue_identity(monkeypatch):
     from datetime import UTC, datetime
 

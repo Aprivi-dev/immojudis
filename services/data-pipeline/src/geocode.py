@@ -10,7 +10,12 @@ import httpx
 
 from src.cadastre_references import PROVIDER as CADASTRE_PROVIDER
 from src.cadastre_references import resolve_sale_cadastre
-from src.commune_insee import commune_codes, record_sale_commune, sale_arrondissement_code
+from src.commune_insee import (
+    geocode_rejection_reason,
+    record_sale_commune,
+    sale_arrondissement_code,
+    stored_geocode_rejection_reason,
+)
 from src.config import load_settings
 from src.department_bounds import coordinates_in_department
 from src.geocode_query import (
@@ -51,7 +56,6 @@ from src.source_coordinates import (
     promote_source_coordinates,
     reset_source_promotion,
 )
-from src.text_folding import strip_accents
 from src.timestamps import assumed_utc_timestamp
 
 LOGGER = logging.getLogger(__name__)
@@ -61,14 +65,17 @@ ADDRESS_MIN_SCORE = 0.6
 ADDRESS_RESULT_TYPES = frozenset({"housenumber", "street"})
 RATE_LIMIT_BACKOFF_SECONDS = (1, 2, 4)
 # Communes déléguées (ou associées) que la BAN ne connaît pas comme commune : nom de recherche -> commune actuelle.
-# Annecy-le-Vieux, Cran-Gevrier, Meythet, Pringy et Seynod sont des communes déléguées d'Annecy depuis 2017. Au-delà
-# de cette liste, le code postal qui désigne une seule commune de ``reference_communes`` sert de repli.
+# Annecy-le-Vieux, Cran-Gevrier, Meythet, Pringy et Seynod sont des communes déléguées d'Annecy depuis 2017,
+# Cherbourg-Octeville de Cherbourg-en-Cotentin depuis 2016. Au-delà de cette liste, le code postal qui désigne une
+# seule commune de ``reference_communes`` sert de repli. Sert à la recherche du centre de la commune
+# (``_geocode_commune_fallback``) et à la commune déduite du seul nom (``_fill_location_from_city``).
 DELEGATED_COMMUNE_ALIASES = {
     "annecy le vieux": "Annecy",
     "cran gevrier": "Annecy",
     "meythet": "Annecy",
     "pringy": "Annecy",
     "seynod": "Annecy",
+    "cherbourg octeville": "Cherbourg-en-Cotentin",
 }
 # Paris, Lyon et Marseille : la BAN renvoie la ville puis ses arrondissements (limit=3 suffit à les atteindre).
 ARRONDISSEMENT_SEARCH_LIMIT = 3
@@ -101,18 +108,15 @@ def restore_accepted_geocode(sale: AuctionSale) -> bool:
     A commune-level result (``type`` municipality) used to stay in the evidence while
     ``latitude``/``longitude`` were empty. The point keeps its precision in ``geo_precision``
     (``municipality`` for a commune centroid) so the app can show it as approximate.
+
+    A result that no longer holds for the department or commune of the sale is never copied; refusing it (flag,
+    ``accepted`` false) is the job of ``reject_incoherent_stored_geocode``, which the callers run first.
     """
     if sale.latitude is not None and sale.longitude is not None:
         return False
-    evidence = sale.raw_payload.get("geocode") if isinstance(sale.raw_payload, dict) else None
-    if not isinstance(evidence, dict):
-        return False
-    if evidence.get("provider") != "ban_geoplateforme" or evidence.get("accepted") is not True:
-        return False
-    try:
-        latitude = Decimal(str(evidence["latitude"]))
-        longitude = Decimal(str(evidence["longitude"]))
-    except (KeyError, ArithmeticError, ValueError):
+    evidence = _accepted_ban_evidence(sale)
+    point = _stored_point(evidence) if evidence is not None else None
+    if evidence is None or point is None or stored_geocode_rejection_reason(sale, evidence) is not None:
         return False
     if GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")) != "municipality" and sale.raw_payload.get(
         "invalid_address_evidence"
@@ -122,17 +126,59 @@ def restore_accepted_geocode(sale: AuctionSale) -> bool:
     if _municipality_result_has_richer_query(sale, evidence):
         # Un centre de commune trouvé avec une requête sans la rue ne vaut plus : le géocodage est à refaire.
         return False
-    department = sale.department or extract_department(sale.postal_code)
-    if not (Decimal(-90) <= latitude <= Decimal(90) and Decimal(-180) <= longitude <= Decimal(180)):
-        return False
-    if not _coordinates_in_department(latitude, longitude, department or ""):
-        return False
-    sale.latitude = latitude
-    sale.longitude = longitude
+    sale.latitude, sale.longitude = point
     precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
     if precision:
         sale.raw_payload["geo_precision"] = precision
     return True
+
+
+def reject_incoherent_stored_geocode(sale: AuctionSale) -> bool:
+    """Relit un résultat BAN accepté et stocké avec la règle d'un résultat neuf, sans réseau ; vrai s'il est refusé.
+
+    Pourquoi : une preuve acceptée avant le contrôle de commune et de département (ou avant une correction de la ville
+    ou du code postal de la vente) restait servie telle quelle, rien ne la relisait (audit du 07/12/2026, N-D10). Elle
+    est refusée comme un résultat neuf (``src.commune_insee.stored_geocode_rejection_reason``) : ``accepted`` faux avec
+    son motif, journal sans adresse. La requête et la date de la tentative BAN restent celles d'origine (le cache
+    négatif de 14 jours en part). Si le point affiché était le sien, il est retiré avec sa précision et le drapeau de
+    position est posé : l'appelant reprend la suite habituelle (nouvelle requête BAN, sinon centre de la commune),
+    jamais un point d'adresse dans une autre commune. Un point qui ne vient pas de cette preuve reste, sans drapeau.
+    """
+    evidence = _accepted_ban_evidence(sale)
+    reason = stored_geocode_rejection_reason(sale, evidence) if evidence is not None else None
+    if evidence is None or reason is None:
+        return False
+    LOGGER.warning(
+        "Stored BAN result refused on re-check (%s) for %s: %s", reason, sale.source_url, evidence.get("citycode")
+    )
+    served = coordinates_are_verified(sale)
+    evidence.update(accepted=False, rejection_reason=reason)
+    if served:
+        _doubt_position(sale, reason)
+        sale.latitude = None
+        sale.longitude = None
+        sale.raw_payload.pop("geo_precision", None)
+    return True
+
+
+def _accepted_ban_evidence(sale: AuctionSale) -> dict | None:
+    evidence = sale.raw_payload.get("geocode") if isinstance(sale.raw_payload, dict) else None
+    if not isinstance(evidence, dict):
+        return None
+    if evidence.get("provider") != "ban_geoplateforme" or evidence.get("accepted") is not True:
+        return None
+    return evidence
+
+
+def _stored_point(evidence: dict) -> tuple[Decimal, Decimal] | None:
+    """Les coordonnées d'un résultat BAN stocké ; ``None`` si elles sont absentes, illisibles ou hors du globe."""
+    try:
+        latitude = Decimal(str(evidence["latitude"]))
+        longitude = Decimal(str(evidence["longitude"]))
+        on_globe = Decimal(-90) <= latitude <= Decimal(90) and Decimal(-180) <= longitude <= Decimal(180)
+    except (KeyError, ArithmeticError, ValueError):
+        return None
+    return (latitude, longitude) if on_globe else None
 
 
 def geocode_sale(sale: AuctionSale) -> AuctionSale:
@@ -140,13 +186,34 @@ def geocode_sale(sale: AuctionSale) -> AuctionSale:
     # Le centre de commune posé sans réseau (src.municipality_location) n'est pas une coordonnée de la source :
     # la BAN le remplace si elle trouve mieux, et la vente le garde si elle ne trouve rien.
     placeholder = take_municipality_placeholder(sale)
+    refused = reject_incoherent_stored_geocode(sale)
     try:
         return _geocode_sale(sale)
     finally:
         if placeholder is not None:
             restore_municipality_placeholder(sale, placeholder)
+        if refused:
+            # La BAN n'a rien donné de mieux (nouveau refus, cache négatif, géocodage coupé) : le centre de la commune.
+            _locate_by_municipality_keeping_ban_attempt(sale)
         # Code commune (INSEE) de la vente, pour le contrôle d'inondation et les loyers : jamais bloquant.
         record_sale_commune(sale)
+
+
+def _locate_by_municipality_keeping_ban_attempt(sale: AuctionSale) -> None:
+    """Centre de la commune pour une vente sans point ; une tentative BAN sans succès reste la preuve stockée.
+
+    Cette trace (résultat refusé ou sans résultat, avec la date de sa tentative) est le cache négatif de 14 jours :
+    une preuve ``reference_communes`` la remplacerait, ``take_municipality_placeholder`` la retirerait au passage
+    suivant et la BAN serait rappelée. C'est l'état que laisse ``restore_municipality_placeholder`` après un échec de
+    la BAN. Le seul repli sur le centre de commune de ce module : géocodage (``geocode_sale``) et chemin sans
+    géocodage (``locate_sale_by_cadastre``, recalcul compris).
+    """
+    attempt = sale.raw_payload.get("geocode")
+    failed_ban_attempt = (
+        isinstance(attempt, dict) and attempt.get("provider") == "ban_geoplateforme" and attempt.get("accepted") is False
+    )
+    if locate_sale_by_municipality(sale) and failed_ban_attempt:
+        sale.raw_payload["geocode"] = attempt
 
 
 def _geocode_sale(sale: AuctionSale) -> AuctionSale:
@@ -191,7 +258,7 @@ def _geocode_sale(sale: AuctionSale) -> AuctionSale:
             # as long as the sale keeps saying it is approximate.
             result = _geocode_commune_fallback(sale, api_url=api_url, min_score=min_score)
             if result is not None and not _result_matches_department(result, sale):
-                _reject_outside_department(sale, query=query, result=result)
+                _reject_result(sale, query=query, result=result, reason="outside_department")
                 return sale
     except Exception as exc:
         LOGGER.warning("Geocoding failed for %s: %s", sale.source_url, exc)
@@ -210,13 +277,11 @@ def _geocode_sale(sale: AuctionSale) -> AuctionSale:
 
 def _accept_result(sale: AuctionSale, *, query: str, result: GeocodeResult) -> bool:
     """Pose le point d'un résultat BAN déjà jugé acceptable (score, rue) ; refuse un point hors du département."""
-    department = sale.department or extract_department(sale.postal_code) or extract_department(result.postcode)
-    # La boîte de la France entière s'applique même sans département : (0, 0) ou des coordonnées inversées.
-    if not _coordinates_in_department(result.latitude, result.longitude, department or ""):
-        _reject_outside_department(sale, query=query, result=result)
-        return False
-    if _result_commune_mismatch(sale, result):
-        _reject_commune_mismatch(sale, query=query, result=result)
+    reason = geocode_rejection_reason(
+        sale, citycode=result.citycode, latitude=result.latitude, longitude=result.longitude, postcode=result.postcode
+    )
+    if reason is not None:
+        _reject_result(sale, query=query, result=result, reason=reason)
         return False
 
     sale.latitude = result.latitude
@@ -251,16 +316,21 @@ def apply_address_result(sale: AuctionSale, *, query: str, result: GeocodeResult
     return _accept_result(sale, query=query, result=result)
 
 
-def locate_sale_by_cadastre(sale: AuctionSale) -> AuctionSale:
-    """Parcel location only (runs without BAN geocoding, e.g. in autonomous runs)."""
+def locate_sale_by_cadastre(sale: AuctionSale, *, network: bool = True) -> AuctionSale:
+    """Parcel location only (runs without BAN geocoding, e.g. in autonomous runs).
+
+    ``network`` faux : aucune requête au cadastre, même quand le géocodage est actif (recalcul sans géocodage,
+    ``src.recompute_scoring``) ; seule une résolution déjà stockée sert.
+    """
     settings = load_settings()
-    if resolve_sale_cadastre(sale, settings=settings, network=bool(settings["geocode_enabled"])):
+    reject_incoherent_stored_geocode(sale)
+    if resolve_sale_cadastre(sale, settings=settings, network=network and bool(settings["geocode_enabled"])):
         clear_position_flags(sale)
     elif not restore_accepted_geocode(sale):
         # Les coordonnées de la source ne sont jamais passées par la BAN : au moins un contrôle de cohérence.
         verify_source_coordinates(sale)
         # Sans parcelle ni résultat BAN déjà accepté : au moins le centre de la commune, sans réseau.
-        locate_sale_by_municipality(sale)
+        _locate_by_municipality_keeping_ban_attempt(sale)
     else:
         verify_source_coordinates(sale)
     record_sale_commune(sale)
@@ -412,49 +482,24 @@ def _geocode_commune_fallback(sale: AuctionSale, *, api_url: str, min_score: flo
     )
 
 
-def _result_commune_mismatch(sale: AuctionSale, result: GeocodeResult) -> bool:
-    """Le code commune du résultat BAN n'est pas celui de la commune de la vente (quand celle-ci est certaine).
-
-    Les arrondissements de Paris, Lyon et Marseille comptent pour leur commune. Sans commune certaine
-    (``reference_communes`` absente, ville ambiguë) ou sans code dans le résultat, rien n'est refusé.
-    """
-    found = commune_codes(result.citycode)
-    if found is None:
-        return False
-    try:
-        declared = find_commune(sale.city, sale.postal_code, sale.department)
-    except Exception as exc:  # noqa: BLE001 - une table de référence illisible ne bloque pas le géocodage
-        LOGGER.warning("Commune check skipped for %s: %s", sale.source_url, type(exc).__name__)
-        return False
-    expected = commune_codes(declared.get("code_insee")) if declared else None
-    return expected is not None and expected[0] != found[0]
+# Motif de refus d'un résultat BAN -> drapeau de position posé sur la vente.
+_REJECTION_FLAGS = {
+    "outside_department": GEOCODE_OUTSIDE_DEPARTMENT,
+    "commune_mismatch": GEOCODE_COMMUNE_MISMATCH,
+}
 
 
-def _reject_commune_mismatch(sale: AuctionSale, *, query: str, result: GeocodeResult) -> None:
-    LOGGER.warning("Ignoring BAN result in another commune for %s: %s", sale.source_url, result.citycode)
-    reset_source_promotion(sale)
-    add_quality_flag(sale.quality_flags, GEOCODE_COMMUNE_MISMATCH)
-    _store_geocode_evidence(
-        sale,
-        query=query,
-        result=result,
-        accepted=False,
-        rejection_reason="commune_mismatch",
-    )
+def _reject_result(sale: AuctionSale, *, query: str, result: GeocodeResult, reason: str) -> None:
+    """Refuse un résultat BAN neuf : il est gardé comme preuve refusée, avec son motif."""
+    LOGGER.warning("Ignoring BAN result (%s) for %s: %s", reason, sale.source_url, result.citycode)
+    _doubt_position(sale, reason)
+    _store_geocode_evidence(sale, query=query, result=result, accepted=False, rejection_reason=reason)
 
 
-def _reject_outside_department(sale: AuctionSale, *, query: str, result: GeocodeResult) -> None:
-    LOGGER.warning("Ignoring BAN result outside department for %s", sale.source_url)
+def _doubt_position(sale: AuctionSale, reason: str) -> None:
     # Le drapeau pose un doute sur la position : la précision d'un point de la source ne tient plus.
     reset_source_promotion(sale)
-    add_quality_flag(sale.quality_flags, GEOCODE_OUTSIDE_DEPARTMENT)
-    _store_geocode_evidence(
-        sale,
-        query=query,
-        result=result,
-        accepted=False,
-        rejection_reason="outside_department",
-    )
+    add_quality_flag(sale.quality_flags, _REJECTION_FLAGS[reason])
 
 
 def coordinates_are_verified(sale: AuctionSale) -> bool:
@@ -612,14 +657,19 @@ def _fill_location_from_city(sale: AuctionSale, settings: dict) -> None:
         return
     if not results:
         return
-    best = results[0]
-    wanted = strip_accents(best.city or "").lower()
-    homonyms = [result for result in results if strip_accents(result.city or "").lower() == wanted]
+    # Seules comptent les communes qui portent le nom de la vente (ou de la commune actuelle d'une commune déléguée) :
+    # le meilleur résultat de la BAN pour « Ste Foy » est Sainte-Foy-la-Grande (33), qui n'est pas « Sainte-Foy ».
+    # Aucune commune de ce nom, ou ce nom dans plusieurs départements parmi les résultats : ambigu. Limite : seuls
+    # les résultats de la BAN (5 au plus) sont vus ; un homonyme absent de ces résultats n'est pas détecté.
+    lookup = commune_lookup_name(sale.city)
+    wanted = commune_lookup_name(DELEGATED_COMMUNE_ALIASES.get(lookup, lookup))
+    homonyms = [result for result in results if commune_lookup_name(result.city) == wanted]
     departments = {_department_of_result(result) for result in homonyms}
     if len(departments) != 1 or None in departments:
         # Saint-Denis, Beaulieu… without a postal code there is no way to pick one.
         LOGGER.info("Ambiguous commune %r for %s", sale.city, sale.source_url)
         return
+    best = homonyms[0]
     sale.department = departments.pop()
     sale.postal_code = best.postcode
     sale.raw_payload["location_inferred_from_city"] = {

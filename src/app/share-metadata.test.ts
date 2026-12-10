@@ -39,7 +39,10 @@ const PAGES: Array<
   ],
   ["/methode-pepites", "methode-pepites", () => import("./methode-pepites/page")],
   ["/annonce-exemple", "annonce-exemple", () => import("./annonce-exemple/page")],
+  ["/couverture", "couverture", () => import("./couverture/page")],
+  ["/nouveautes", "nouveautes", () => import("./nouveautes/page")],
   ["/ressources", "ressources", () => import("./ressources/page")],
+  ["/preparer-une-enchere", "preparer-une-enchere", () => import("./preparer-une-enchere/page")],
   [
     "/ventes-immobilieres-judiciaires",
     "ventes-immobilieres-judiciaires",

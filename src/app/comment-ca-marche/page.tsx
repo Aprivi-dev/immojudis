@@ -9,6 +9,7 @@ import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { LaunchOfferNote } from "@/components/LaunchOfferNote";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
 
 export const metadata: Metadata = pageMetadata({
   path: "/comment-ca-marche",
@@ -21,7 +22,7 @@ const STEPS = [
   {
     icon: UserPlus,
     title: "Créez votre compte gratuit",
-    text: `Le compte Découverte est gratuit et ne demande pas de carte bancaire. Il ouvre la fiche de chaque vente (adresse, photos, description, occupation, visites, risques de la commune et niveau d’écart avec le marché) et les alertes par email : un récapitulatif hebdomadaire avec le compte gratuit, quotidien avec l’offre Analyse. L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente, celle que vous débloquez avec le compte gratuit, et pour toutes les ventes avec l’offre Analyse.`,
+    text: `Le compte Découverte est gratuit et ne demande pas de carte bancaire. Il ouvre la fiche de chaque vente (adresse, photos, description, occupation, visites, risques de la commune et niveau d’écart avec le marché) et les alertes par email : un récapitulatif hebdomadaire avec le compte gratuit, quotidien avec l’offre Analyse. L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente avec le compte gratuit (${FIRST_OPENED_SALE_TEXT}) et pour toutes les ventes avec l’offre Analyse.`,
     links: [
       { href: loginPathWithRedirect(undefined), label: "Créer mon compte gratuit" },
       { href: "/offres", label: "Voir les offres" },
@@ -43,7 +44,7 @@ const STEPS = [
   {
     icon: BadgeEuro,
     title: "Fixez votre plafond",
-    text: `Le simulateur chiffre votre enchère plafond : valeur estimée, marge, travaux, libération du bien, portage (les coûts supportés tant que le bien ne rapporte rien) et tous les frais de la vente, que vous ajustez selon votre projet. Le compte gratuit l’ouvre sur une vente au tribunal, celle que vous débloquez ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal. Fixez la limite avant l’audience, puis tenez-vous-y. Pour une vente au tribunal, un avocat du barreau compétent porte vos enchères ; pour une vente notariale ou domaniale, l’organisateur précise les conditions. Si vous gagnez, le prix et les frais se règlent dans des délais fixés par le Code ou le cahier de vente.`,
+    text: `Le simulateur chiffre votre enchère plafond : valeur estimée, marge, travaux, libération du bien, portage (les coûts supportés tant que le bien ne rapporte rien) et tous les frais de la vente, que vous ajustez selon votre projet. Le compte gratuit l’ouvre sur ${FIRST_OPENED_SALE_TEXT}, si c’est une vente au tribunal ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal. Fixez la limite avant l’audience, puis tenez-vous-y. Pour une vente au tribunal, un avocat du barreau compétent porte vos enchères ; pour une vente notariale ou domaniale, l’organisateur précise les conditions. Si vous gagnez, le prix et les frais se règlent dans des délais fixés par le Code ou le cahier de vente.`,
     links: [
       { href: "/annonce-exemple", label: "Essayer le simulateur" },
       { href: "/simulateur-frais-encheres", label: "Simuler les frais" },

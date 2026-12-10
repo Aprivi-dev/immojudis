@@ -9,15 +9,17 @@ import { HomeHero } from "@/components/home/HomeHero";
 import { HomeIntro } from "@/components/home/HomeIntro";
 import { HomeMotion } from "@/components/home/HomeMotion";
 import { HomeOffers } from "@/components/home/HomeOffers";
-import {
-  HomeAnswers,
-  HomeClosing,
-  HomeDossier,
-  HomePath,
-  HomeRules,
-} from "@/components/home/HomeScenes";
+import { HomeDemo } from "@/components/home/HomeDemo";
+import { HomeClosing, HomeRules } from "@/components/home/HomeScenes";
 import { HomeScrollScenes } from "@/components/home/HomeScrollScenes";
-import { HomeFaq, homeFaqItems, HomeGuides, HomeStats } from "@/components/home/HomeSections";
+import {
+  HomeFaq,
+  homeFaqItems,
+  HomeGuides,
+  HomeObservatory,
+  HomeProfiles,
+  HomeStats,
+} from "@/components/home/HomeSections";
 import homeStyles from "@/components/home/HomePage.module.css";
 import { loadHomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { loadHomeDepartmentCount } from "@/lib/home-departments.server";
@@ -92,10 +94,13 @@ export default async function Page() {
           <HomeIntro />
           <HomeHero summary={summary} departments={departments} openFeeRegimes={openFeeRegimes} />
           <HomeStats summary={summary} departments={departments} />
-          <HomeDossier />
-          <HomeAnswers />
-          <HomePath />
+          {/* Accueil du 09/12/2026 : la promesse, la démonstration, la preuve du besoin (observatoire),
+              le chemin jusqu'à l'audience, les trois profils, puis les guides, les offres, les
+              questions et le dernier écran. */}
+          <HomeDemo />
+          <HomeObservatory />
           <HomeRules />
+          <HomeProfiles />
           <HomeGuides />
           <HomeOffers
             unlockHighlights={unlockHighlightsText(openFeeRegimes)}

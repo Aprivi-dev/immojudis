@@ -19,7 +19,37 @@ export type ApiRequestContext = {
   startedAt: number;
   /** Quota du compte après cet appel (`enforceUserRateLimit` avec ce contexte) : `RateLimit-*`. */
   rateLimit?: { limit: number; remaining: number };
+  /** Champs ajoutés à la ligne de fin de requête d'une réponse réussie (`addApiLogFields`). */
+  logFields?: LogFields;
 };
+
+/**
+ * Champs ajoutés à une ligne de journal de requête : des codes seulement, jamais un texte venu d'un
+ * compte, d'une annonce ou d'un fournisseur. Ils ne remplacent aucun champ de base de la ligne.
+ */
+export type LogFields = Record<string, string | number>;
+
+/**
+ * Ajoute des champs à la ligne de fin de requête, pour un résultat qui répond 200 mais qu'il faut
+ * pouvoir compter (lecture par IA sans clé, réponse refusée par nos contrôles). Une erreur porte les
+ * siens (`logFields`), que `apiError` reprend.
+ */
+export function addApiLogFields(context: ApiRequestContext, fields: LogFields): void {
+  context.logFields = { ...context.logFields, ...fields };
+}
+
+/** Les champs de journal qu'une erreur porte (`logFields`), réduits à des chaînes et des nombres. */
+function errorLogFields(error: unknown): LogFields {
+  const fields: unknown =
+    error !== null && typeof error === "object" && "logFields" in error ? error.logFields : null;
+  if (fields === null || typeof fields !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      (entry): entry is [string, string | number] =>
+        typeof entry[1] === "string" || typeof entry[1] === "number",
+    ),
+  );
+}
 
 const completedRequests = new WeakSet<ApiRequestContext>();
 
@@ -83,10 +113,12 @@ export function apiJson<T>(
 
 export function apiError(error: unknown, context: ApiRequestContext, options: ApiErrorOptions) {
   const classified = classifyApiError(error, options);
-  logApiCompletion(context, classified.status, {
-    code: classified.code,
-    error: error instanceof Error ? error.message : String(error),
-  });
+  logApiCompletion(
+    context,
+    classified.status,
+    { code: classified.code, error: error instanceof Error ? error.message : String(error) },
+    errorLogFields(error),
+  );
 
   const headers = new Headers(classified.status === 429 ? options.headers : undefined);
   if (options.exposeBusinessMessages) {
@@ -222,11 +254,15 @@ function logApiCompletion(
   context: ApiRequestContext,
   status: number,
   fields: Record<string, unknown> = {},
+  errorFields: LogFields = {},
 ): void {
   if (completedRequests.has(context)) return;
   completedRequests.add(context);
 
+  // Les champs ajoutés d'abord : un champ de base les remplace, jamais l'inverse.
   const line = JSON.stringify({
+    ...context.logFields,
+    ...errorFields,
     scope: context.scope,
     requestId: context.requestId,
     timestamp: new Date().toISOString(),

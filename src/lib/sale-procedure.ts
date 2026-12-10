@@ -1,7 +1,10 @@
-// zod/mini : `getSaleProcedure` lit la procédure dans le navigateur (fiches, favoris). Mêmes règles
-// que l'écriture chaînée de zod, avec bien moins de code envoyé au navigateur.
-import { z } from "zod/mini";
-import { formatPercent, formatPrice } from "@/lib/format";
+// La procédure d'une vente est lue dans le navigateur (catalogue, fiches des comptes, favoris) : elle
+// est validée ici à la main, sans zod, aux règles du schéma de référence `sale-procedure-schema.ts`
+// (zod/mini, importé par les seuls tests). `sale-procedure-validation.test.ts` vérifie que les deux
+// acceptent, refusent et rendent la même chose, et que le type `SaleProcedure` écrit ici est celui
+// que le schéma déduit : toute règle changée ici se change là-bas. La fiche publique reçoit la
+// procédure déjà lue par le serveur ; ses textes sont dans `sale-procedure-labels.ts`.
+import { saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
 import type {
   AuctionSale,
   SaleLegalFramework,
@@ -14,96 +17,280 @@ import {
   cleanOrganizerName,
 } from "./listing-data-cleanup";
 
-const venueTypeSchema = z.enum(["tribunal", "notary", "state", "online", "unknown"]);
-const stateSaleMethodSchema = z.enum([
+export const SALE_VENUE_TYPES = ["tribunal", "notary", "state", "online", "unknown"] as const;
+export const STATE_SALE_METHODS = [
   "adjudication",
   "appel_offres",
   "cession_amiable",
   "unknown",
-]);
-const legalFrameworkSchema = z.enum([
+] as const;
+export const SALE_LEGAL_FRAMEWORKS = [
   "judicial_seizure",
   "judicial_partition",
   "insolvency",
   "voluntary_notarial",
   "state_sale",
   "unknown",
-]);
-const verificationStatusSchema = z.enum(["verified", "cross_checked", "pending", "conflict"]);
-// Nombre fini (zod 4 refuse déjà l'infini) et positif ou nul.
-const nullableNumber = z.nullable(z.number().check(z.nonnegative()));
+] as const;
+export const SALE_VERIFICATION_STATUSES = [
+  "verified",
+  "cross_checked",
+  "pending",
+  "conflict",
+] as const;
+export const PARTICIPATION_MODES = ["in_person", "online", "hybrid", "unknown"] as const;
 
-// Les objets « passthrough » de zod sont les `looseObject` de zod/mini : les clés inconnues sont
-// conservées.
-const sourceSchema = z.looseObject({
-  kind: z.optional(z.string()),
-  label: z.optional(z.string()),
-  source_name: z.optional(z.string()),
-  url: z.optional(z.nullable(z.string())),
-  checked_at: z.optional(z.nullable(z.string())),
-  document_type: z.optional(z.nullable(z.string())),
+export type StateSaleMethod = (typeof STATE_SALE_METHODS)[number];
+type VerificationStatus = (typeof SALE_VERIFICATION_STATUSES)[number];
+
+// La procédure telle que la rend `parseSaleProcedure`. Chaque objet garde ses clés inconnues
+// (`[key: string]: unknown`) ; une clé facultative (`?`) peut manquer.
+
+/** Pièce de la vente (`case_sources`) ou texte réglementaire (`regulatory_sources`). */
+export type SaleProcedureSource = {
+  kind?: string;
+  label?: string;
+  source_name?: string;
+  url?: string | null;
+  checked_at?: string | null;
+  document_type?: string | null;
+  [key: string]: unknown;
+};
+
+type SaleProcedureFact = {
+  key: string;
+  value?: unknown;
+  status: VerificationStatus;
+  evidence: string[];
+  source_url?: string | null;
+  [key: string]: unknown;
+};
+
+export type SaleProcedure = {
+  schema_version: "sale_procedure_v1";
+  ruleset_version: string;
+  venue_type: (typeof SALE_VENUE_TYPES)[number];
+  state_sale_method: StateSaleMethod;
+  legal_framework: (typeof SALE_LEGAL_FRAMEWORKS)[number];
+  venue_name: string | null;
+  venue_address: string | null;
+  participation_mode: (typeof PARTICIPATION_MODES)[number];
+  organizer_name: string | null;
+  organizer_type: string;
+  organizer_contact: string | null;
+  eligible_bar: string | null;
+  rules: {
+    lawyer_required: boolean | null;
+    lawyer_note: string;
+    bid_method: string;
+    guarantee: {
+      amount_eur: number | null;
+      rate_pct: number | null;
+      minimum_eur: number | null;
+      status: string;
+      note: string;
+      [key: string]: unknown;
+    };
+    financing_condition: boolean | null;
+    cooling_off_period: boolean | null;
+    payment_deadline_days: number | null;
+    overbid: {
+      allowed: boolean | null;
+      minimum_increase_pct: number | null;
+      window_days: number | null;
+      note: string;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+  verification: {
+    status: VerificationStatus;
+    verified_at: string | null;
+    case_source_count: number;
+    case_sources: SaleProcedureSource[];
+    regulatory_sources: SaleProcedureSource[];
+    facts: SaleProcedureFact[];
+    issues: string[];
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+};
+
+// Validateur écrit à la main. Chaque lecteur rend la valeur lue, ou `INVALID` pour un refus. Les
+// règles suivent celles de zod 4 (`node_modules/zod/v4/core/schemas.js`) :
+// - un objet est tout `object` non nul qui n'est pas un tableau ; le résultat est un objet neuf, les
+//   clés connues dans l'ordre du schéma, puis les clés inconnues (`for…in`, sans `__proto__`) ;
+// - une clé facultative absente n'apparaît pas dans le résultat ; présente avec `undefined`, elle y
+//   reste ;
+// - un nombre est fini ; un entier est un entier « sûr » (`Number.isSafeInteger`) ;
+// - la liste par défaut (`evidence`) est neuve à chaque lecture.
+// Chaque lecteur est typé par ce qu'il rend : le type du résultat de `readProcedure` est vérifié
+// contre `SaleProcedure` par le compilateur.
+const INVALID = Symbol("invalid");
+type Reader<T> = (value: unknown) => T | typeof INVALID;
+type Presence = "required" | "optional" | "always";
+type Field<T, P extends Presence = Presence> = { presence: P; read: Reader<T> };
+
+const required = <T>(read: Reader<T>): Field<T, "required"> => ({ presence: "required", read });
+// `z.optional` : une clé absente est omise, `undefined` est accepté.
+const optional = <T>(read: Reader<T>): Field<T | undefined, "optional"> => ({
+  presence: "optional",
+  read: (value) => (value === undefined ? undefined : read(value)),
+});
+// `z._default` ou `z.preprocess` : la clé est lue même absente, et toujours écrite.
+const always = <T>(read: Reader<T>): Field<T, "always"> => ({ presence: "always", read });
+
+const readString: Reader<string> = (value) => (typeof value === "string" ? value : INVALID);
+const readBoolean: Reader<boolean> = (value) => (typeof value === "boolean" ? value : INVALID);
+const readUnknown: Reader<unknown> = (value) => value;
+const readNonNegativeNumber: Reader<number> = (value) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : INVALID;
+const readPositiveInteger: Reader<number> = (value) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : INVALID;
+const readNonNegativeInteger: Reader<number> = (value) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : INVALID;
+const readNullable =
+  <T>(read: Reader<T>): Reader<T | null> =>
+  (value) =>
+    value === null ? null : read(value);
+const readOneOf =
+  <const V extends string>(values: readonly V[]): Reader<V> =>
+  (value) =>
+    values.find((allowed) => allowed === value) ?? INVALID;
+const readArray =
+  <T>(read: Reader<T>): Reader<T[]> =>
+  (value) => {
+    if (!Array.isArray(value)) return INVALID;
+    const output = new Array<T>(value.length);
+    for (let index = 0; index < value.length; index += 1) {
+      const item = read(value[index]);
+      if (item === INVALID) return INVALID;
+      output[index] = item;
+    }
+    return output;
+  };
+
+type FieldValue<F extends Field<unknown>> = Exclude<ReturnType<F["read"]>, typeof INVALID>;
+/** Ce que rend `z.looseObject` : clés facultatives marquées `?`, clés inconnues conservées. */
+type LooseObject<F extends Record<string, Field<unknown>>> = {
+  [K in keyof F as F[K]["presence"] extends "optional" ? never : K]: FieldValue<F[K]>;
+} & {
+  [K in keyof F as F[K]["presence"] extends "optional" ? K : never]?: FieldValue<F[K]>;
+} & { [key: string]: unknown };
+
+// `z.looseObject` : les clés inconnues sont conservées.
+const readLooseObject = <F extends Record<string, Field<unknown>>>(
+  fields: F,
+): Reader<LooseObject<F>> => {
+  const known = new Set(Object.keys(fields));
+  return (value) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return INVALID;
+    const input = value as Record<string, unknown>;
+    const output: Record<string, unknown> = {};
+    for (const [key, field] of Object.entries(fields)) {
+      const present = key in input;
+      if (!present && field.presence === "required") return INVALID;
+      if (!present && field.presence === "optional") continue;
+      const read = field.read(input[key]);
+      if (read === INVALID) return INVALID;
+      output[key] = read;
+    }
+    for (const key in input) {
+      if (known.has(key) || key === "__proto__") continue;
+      output[key] = input[key];
+    }
+    // Seule conversion d'un résultat : l'objet est écrit clé par clé, chaque clé déclarée par la
+    // valeur qu'a rendue son lecteur, ce que le type ne peut pas suivre dans la boucle.
+    return output as LooseObject<F>;
+  };
+};
+
+const readVenueType = readOneOf(SALE_VENUE_TYPES);
+const readStateSaleMethod = readOneOf(STATE_SALE_METHODS);
+const readLegalFramework = readOneOf(SALE_LEGAL_FRAMEWORKS);
+const readVerificationStatus = readOneOf(SALE_VERIFICATION_STATUSES);
+const readNullableString = readNullable(readString);
+const readNullableBoolean = readNullable(readBoolean);
+const readNullableNumber = readNullable(readNonNegativeNumber);
+
+const readSource = readLooseObject({
+  kind: optional(readString),
+  label: optional(readString),
+  source_name: optional(readString),
+  url: optional(readNullableString),
+  checked_at: optional(readNullableString),
+  document_type: optional(readNullableString),
 });
 
-const factSchema = z.looseObject({
-  key: z.string(),
-  value: z.optional(z.unknown()),
-  status: verificationStatusSchema,
-  evidence: z._default(z.array(z.string()), []),
-  source_url: z.optional(z.nullable(z.string())),
+const readFact = readLooseObject({
+  key: required(readString),
+  value: optional(readUnknown),
+  status: required(readVerificationStatus),
+  evidence: always((value) => (value === undefined ? [] : readArray(readString)(value))),
+  source_url: optional(readNullableString),
 });
 
-export const saleProcedureSchema = z.looseObject({
-  schema_version: z.literal("sale_procedure_v1"),
-  ruleset_version: z.string().check(z.minLength(1)),
-  venue_type: venueTypeSchema,
-  // `z.preprocess(fn, schema)` de zod est le tuyau `transform(fn)` puis `schema`.
-  state_sale_method: z.pipe(
-    z.transform((value: unknown) => (value == null ? "unknown" : value)),
-    stateSaleMethodSchema,
+const readProcedure = readLooseObject({
+  schema_version: required(readOneOf(["sale_procedure_v1"])),
+  ruleset_version: required((value) =>
+    typeof value === "string" && value.length >= 1 ? value : INVALID,
   ),
-  legal_framework: legalFrameworkSchema,
-  venue_name: z.nullable(z.string()),
-  venue_address: z.nullable(z.string()),
-  participation_mode: z.enum(["in_person", "online", "hybrid", "unknown"]),
-  organizer_name: z.nullable(z.string()),
-  organizer_type: z.string(),
-  organizer_contact: z.nullable(z.string()),
-  eligible_bar: z.nullable(z.string()),
-  rules: z.looseObject({
-    lawyer_required: z.nullable(z.boolean()),
-    lawyer_note: z.string(),
-    bid_method: z.string(),
-    guarantee: z.looseObject({
-      amount_eur: nullableNumber,
-      rate_pct: nullableNumber,
-      minimum_eur: nullableNumber,
-      status: z.string(),
-      note: z.string(),
+  venue_type: required(readVenueType),
+  state_sale_method: always((value) => readStateSaleMethod(value == null ? "unknown" : value)),
+  legal_framework: required(readLegalFramework),
+  venue_name: required(readNullableString),
+  venue_address: required(readNullableString),
+  participation_mode: required(readOneOf(PARTICIPATION_MODES)),
+  organizer_name: required(readNullableString),
+  organizer_type: required(readString),
+  organizer_contact: required(readNullableString),
+  eligible_bar: required(readNullableString),
+  rules: required(
+    readLooseObject({
+      lawyer_required: required(readNullableBoolean),
+      lawyer_note: required(readString),
+      bid_method: required(readString),
+      guarantee: required(
+        readLooseObject({
+          amount_eur: required(readNullableNumber),
+          rate_pct: required(readNullableNumber),
+          minimum_eur: required(readNullableNumber),
+          status: required(readString),
+          note: required(readString),
+        }),
+      ),
+      financing_condition: required(readNullableBoolean),
+      cooling_off_period: required(readNullableBoolean),
+      payment_deadline_days: required(readNullable(readPositiveInteger)),
+      overbid: required(
+        readLooseObject({
+          allowed: required(readNullableBoolean),
+          minimum_increase_pct: required(readNullableNumber),
+          window_days: required(readNullable(readPositiveInteger)),
+          note: required(readString),
+        }),
+      ),
     }),
-    financing_condition: z.nullable(z.boolean()),
-    cooling_off_period: z.nullable(z.boolean()),
-    payment_deadline_days: z.nullable(z.number().check(z.int(), z.positive())),
-    overbid: z.looseObject({
-      allowed: z.nullable(z.boolean()),
-      minimum_increase_pct: nullableNumber,
-      window_days: z.nullable(z.number().check(z.int(), z.positive())),
-      note: z.string(),
+  ),
+  verification: required(
+    readLooseObject({
+      status: required(readVerificationStatus),
+      verified_at: required(readNullableString),
+      case_source_count: required(readNonNegativeInteger),
+      case_sources: required(readArray(readSource)),
+      regulatory_sources: required(readArray(readSource)),
+      facts: required(readArray(readFact)),
+      issues: required(readArray(readString)),
     }),
-  }),
-  verification: z.looseObject({
-    status: verificationStatusSchema,
-    verified_at: z.nullable(z.string()),
-    case_source_count: z.number().check(z.int(), z.nonnegative()),
-    case_sources: z.array(sourceSchema),
-    regulatory_sources: z.array(sourceSchema),
-    facts: z.array(factSchema),
-    issues: z.array(z.string()),
-  }),
+  ),
 });
 
-type SaleProcedure = z.infer<typeof saleProcedureSchema>;
-type SaleProcedureSource = z.infer<typeof sourceSchema>;
-type StateSaleMethod = z.infer<typeof stateSaleMethodSchema>;
+/** La procédure lue et validée, ou `null` si elle ne suit pas le schéma `sale_procedure_v1`. */
+export function parseSaleProcedure(value: unknown): SaleProcedure | null {
+  const procedure = readProcedure(value);
+  // Le lecteur ne rend une valeur que si toutes les règles du schéma sont tenues.
+  return procedure === INVALID ? null : procedure;
+}
 
 export type SaleProcedurePresentation = {
   procedure: SaleProcedure | null;
@@ -138,9 +325,7 @@ export type SaleProcedurePresentation = {
 };
 
 export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
-  const embedded = embeddedProcedure(sale);
-  const parsed = saleProcedureSchema.safeParse(embedded);
-  const procedure = parsed.success ? parsed.data : null;
+  const procedure = parseSaleProcedure(embeddedProcedure(sale));
   const venueType =
     procedure?.venue_type ?? parseVenueType(sale.sale_venue_type) ?? legacyVenueType(sale);
   const legalFramework =
@@ -149,8 +334,7 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
     procedure?.verification.status ??
     parseVerificationStatus(sale.sale_verification_status) ??
     "pending";
-  const venueIsConfirmed =
-    verificationStatus === "verified" || verificationStatus === "cross_checked";
+  const venueIsConfirmed = saleProcedureIsConfirmed({ verificationStatus });
   const rules = procedure?.rules;
   const organizerName =
     cleanOrganizerName(procedure?.organizer_name) ?? cleanOrganizerName(sale.lawyer_name);
@@ -219,68 +403,26 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
   };
 }
 
-export function saleVenueLabel(venueType: SaleVenueType): string {
-  return {
-    tribunal: "Vente au tribunal",
-    notary: "Vente notariale",
-    state: "Vente domaniale",
-    online: "Organisateur à confirmer",
-    unknown: "Type de vente à confirmer",
-  }[venueType];
-}
+/**
+ * Ce que la fiche publique lit de la procédure : seuls ces champs sont envoyés au navigateur avec
+ * l'aperçu (`SalePublicPreview`, `SalePublicChecks`, `SaleProcedureBadge`, `SalePublicSaleSteps`).
+ */
+export type SalePublicProcedure = Pick<
+  SaleProcedurePresentation,
+  "venueType" | "verificationStatus" | "legalFramework" | "lawyerRequired"
+>;
 
-export function saleVerificationLabel(status: SaleVerificationStatus): string {
-  return {
-    verified: "Vérifié",
-    cross_checked: "Recoupé",
-    pending: "En cours de vérification",
-    conflict: "Contrôle requis",
-  }[status];
-}
-
-/** Ce que signifie chaque niveau de vérification : une phrase différente par badge. */
-export function saleVerificationExplanation(status: SaleVerificationStatus): string {
-  return {
-    verified:
-      "Vérifié : le type de vente et l’organisateur sont mentionnés explicitement par une source de la vente.",
-    cross_checked:
-      "Recoupé : l’annonce ou la pièce de la vente l’indique, et une seconde référence officielle le confirme.",
-    pending:
-      "En cours de vérification : l’information est partielle, par exemple un tribunal déduit seulement de l’adresse. Les règles à suivre restent à confirmer.",
-    conflict:
-      "Contrôle requis : des indices incompatibles ont été relevés. Vérifiez auprès du tribunal ou de l’organisateur avant toute démarche.",
-  }[status];
-}
-
-export function saleProcedureIsConfirmed(procedure: SaleProcedurePresentation): boolean {
-  return (
-    procedure.verificationStatus === "verified" || procedure.verificationStatus === "cross_checked"
-  );
-}
+/** Aperçu public d'une vente avec sa procédure déjà lue et validée. */
+export type SalePublicPreviewData = { sale: AuctionSale; procedure: SalePublicProcedure };
 
 /**
- * Où se consulte le cahier des conditions de vente d'une saisie immobilière (art. R. 322-11 CPCE). Seule copie :
- * guide des ventes judiciaires, section « Pièces et vérifications » de la fiche publique, section « Pièces du
- * dossier » de la fiche des comptes.
+ * L'aperçu public, construit une seule fois là où la vente arrive : par le serveur pour la page qu'il
+ * rend (`src/app/sales/[id]/page.tsx`), par le navigateur, chargé à la demande, quand il lit lui-même
+ * l'aperçu. La fiche publique reçoit le résultat : son JavaScript ne charge pas ce module.
  */
-export const SEIZURE_CAHIER_CONSULTATION_PLACE =
-  "au greffe du juge de l’exécution du tribunal judiciaire ou au cabinet de l’avocat du créancier poursuivant";
-
-/**
- * Ligne « Cahier des conditions de vente » des fiches (relecture juridique-rgpd du 14/11/2026) : saisie
- * immobilière confirmée, autre vente au tribunal confirmée, type de vente non confirmé. Nulle pour une vente
- * confirmée hors tribunal (notaire, État : le cahier des charges est demandé à l'organisateur).
- */
-export function cahierConsultationLine(
-  procedure: Pick<SaleProcedurePresentation, "venueType" | "legalFramework" | "verificationStatus">,
-): string | null {
-  const confirmed =
-    procedure.verificationStatus === "verified" || procedure.verificationStatus === "cross_checked";
-  if (!confirmed) return "Le lieu de consultation figure dans l’avis de vente.";
-  if (procedure.venueType !== "tribunal") return null;
-  return procedure.legalFramework === "judicial_seizure"
-    ? `Consultable ${SEIZURE_CAHIER_CONSULTATION_PLACE}`
-    : "Consultable au greffe du tribunal judiciaire ou auprès de l’avocat poursuivant ; l’avis de vente indique où.";
+export function salePublicPreview(sale: AuctionSale): SalePublicPreviewData {
+  const { venueType, verificationStatus, legalFramework, lawyerRequired } = getSaleProcedure(sale);
+  return { sale, procedure: { venueType, verificationStatus, legalFramework, lawyerRequired } };
 }
 
 export function saleIsTribunalVenue(sale: AuctionSale): boolean {
@@ -337,83 +479,6 @@ export function saleHasVerifiedTribunal(sale: AuctionSale): boolean {
   return !hasCourtConflict;
 }
 
-export function stateSaleMethodLabel(
-  procedure: Pick<SaleProcedurePresentation, "stateSaleMethod">,
-): string {
-  return {
-    adjudication: "Adjudication",
-    appel_offres: "Appel d’offres",
-    cession_amiable: "Cession amiable",
-    unknown: "Mode de cession à confirmer",
-  }[procedure.stateSaleMethod];
-}
-
-export function saleLegalFrameworkLabel(framework: SaleLegalFramework): string {
-  return {
-    judicial_seizure: "Saisie immobilière",
-    judicial_partition: "Licitation ou partage judiciaire",
-    insolvency: "Liquidation ou procédure collective",
-    voluntary_notarial: "Vente notariale volontaire",
-    state_sale: "Vente domaniale",
-    unknown: "Cadre juridique à confirmer",
-  }[framework];
-}
-
-export function participationModeLabel(
-  value: SaleProcedurePresentation["participationMode"],
-): string {
-  return {
-    in_person: "Sur place",
-    online: "En ligne",
-    hybrid: "Sur place et en ligne",
-    unknown: "À confirmer",
-  }[value];
-}
-
-export function lawyerRequirementLabel(procedure: SaleProcedurePresentation): string {
-  if (procedure.lawyerRequired === true) return "Avocat obligatoire pour enchérir";
-  if (procedure.lawyerRequired === false) return "Avocat non obligatoire en principe";
-  return "Représentation à confirmer";
-}
-
-export function guaranteeLabel(procedure: SaleProcedurePresentation): string {
-  const amount = procedure.guaranteeAmountEur;
-  const rate = procedure.guaranteeRatePct;
-  const minimum = procedure.guaranteeMinimumEur;
-  if (amount != null) {
-    const suffix = rate != null ? ` · ${formatPercent(rate, 1)} de la mise à prix` : "";
-    return `${formatPrice(amount)}${suffix}`;
-  }
-  if (rate != null) {
-    return `${formatPercent(rate, 1)} de la mise à prix${
-      minimum != null ? ` · minimum ${formatPrice(minimum)}` : ""
-    }`;
-  }
-  return "Montant à confirmer";
-}
-
-export function paymentDeadlineLabel(days: number | null): string {
-  if (days == null) return "À confirmer dans les conditions de vente";
-  if (days === 60) return "2 mois après l’adjudication définitive";
-  return `${days} jours après l’adjudication`;
-}
-
-export function overbidLabel(procedure: SaleProcedurePresentation): string {
-  if (procedure.overbidAllowed === false) return "Non prévue";
-  if (procedure.overbidAllowed !== true) return "À confirmer dans les conditions de vente";
-  const parts = [
-    procedure.overbidMinimumIncreasePct != null
-      ? `+${formatPercent(procedure.overbidMinimumIncreasePct, 1)} minimum`
-      : null,
-    procedure.overbidWindowDays != null ? `dans les ${procedure.overbidWindowDays} jours` : null,
-  ].filter(Boolean);
-  return parts.join(" · ") || "Possible";
-}
-
-export function saleEventLabel(venueType: SaleVenueType): string {
-  return venueType === "tribunal" ? "Audience" : "Vente";
-}
-
 function embeddedProcedure(sale: AuctionSale): unknown {
   if (sale.sale_procedure) return sale.sale_procedure;
   const sourceBlocks = sale.source_blocks;
@@ -432,18 +497,18 @@ function legacyVenueType(sale: AuctionSale): SaleVenueType {
 }
 
 function parseVenueType(value: unknown): SaleVenueType | null {
-  const parsed = venueTypeSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  const parsed = readVenueType(value);
+  return parsed === INVALID ? null : parsed;
 }
 
 function parseLegalFramework(value: unknown): SaleLegalFramework | null {
-  const parsed = legalFrameworkSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  const parsed = readLegalFramework(value);
+  return parsed === INVALID ? null : parsed;
 }
 
 function parseVerificationStatus(value: unknown): SaleVerificationStatus | null {
-  const parsed = verificationStatusSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  const parsed = readVerificationStatus(value);
+  return parsed === INVALID ? null : parsed;
 }
 
 function legacyEligibleBar(sale: AuctionSale): string | null {

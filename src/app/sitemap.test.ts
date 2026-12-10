@@ -52,6 +52,7 @@ import {
   type DepartmentSaleInput,
 } from "@/lib/department-pages";
 import { SALE_LANDING_KEYS, SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
+import { CHANGELOG_PAGE, CONTENT_PAGES, COVERAGE_PAGE } from "@/lib/page-content";
 
 function departmentSales(department: string, count: number): DepartmentSaleInput[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -236,6 +237,12 @@ describe("sitemap.xml (static pages)", () => {
     expect(urls).toContain("https://immojudis.com/tribunaux");
   });
 
+  it("lists the « Préparer une enchère » page with the date of its publication", async () => {
+    mocks.loadSitemapSales.mockResolvedValue([]);
+    const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    expect(byUrl.get("https://immojudis.com/preparer-une-enchere")).toBe("2026-12-09");
+  });
+
   it("lists the market-gap method page with its real last change", async () => {
     mocks.loadSitemapSales.mockResolvedValue([]);
     const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
@@ -258,6 +265,18 @@ describe("sitemap.xml (static pages)", () => {
     expect(byUrl.get("https://immojudis.com/a-propos")).toBe("2026-10-26");
     expect(byUrl.get("https://immojudis.com/legal")).toBe("2026-10-26");
     expect(byUrl.get("https://immojudis.com/conditions-generales")).toBe("2026-10-26");
+  });
+
+  it("lists the pages of src/content/pages/, dated by the updatedAt of their file", async () => {
+    mocks.loadSitemapSales.mockResolvedValue([]);
+    const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    expect(byUrl.get("https://immojudis.com/couverture")).toBe(COVERAGE_PAGE.updatedAt);
+    expect(byUrl.get("https://immojudis.com/nouveautes")).toBe(CHANGELOG_PAGE.updatedAt);
+    for (const page of CONTENT_PAGES) {
+      expect(byUrl.get(`https://immojudis.com${page.path}`), page.path).toMatch(
+        /^\d{4}-\d{2}-\d{2}$/,
+      );
+    }
   });
 
   describe("department pages", () => {
@@ -424,9 +443,9 @@ describe("/ressources/sitemap.xml (articles)", () => {
     expect(byUrl.get("https://immojudis.com/ressources/prix-plafond-encheres-immobilieres")).toBe(
       "2026-11-14",
     );
-    // Published on 13/10, updated on 31/10 (temporary 6.32 % rate, complete example, FAQ).
+    // Published on 13/10, updated on 09/12 (FAQ aligned on the eleven collectivities at 4.50 %).
     expect(byUrl.get("https://immojudis.com/ressources/frais-vente-encheres-judiciaire")).toBe(
-      "2026-10-31",
+      "2026-12-09",
     );
   });
 });

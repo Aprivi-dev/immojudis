@@ -14,7 +14,6 @@ import { AdminSubscriptionsPanel } from "@/components/admin/AdminSubscriptionsPa
 import { AdminTabPanel, AdminTabs } from "@/components/admin/AdminTabs";
 import { useAdminTabParam } from "@/components/admin/use-admin-tab-param";
 import { AdminQueryErrorNotice, useAdminRefresh } from "@/components/admin/admin-ui";
-import { useAuth } from "@/hooks/use-auth";
 import { useBillingOffer, type BillingOfferSource } from "@/hooks/use-billing-offer";
 import { SUBSCRIPTIONS_QUERY_KEY } from "@/lib/admin-query-keys";
 
@@ -28,7 +27,6 @@ const TABS = [
  * /admin/inscriptions et /admin/clients redirigent vers l'onglet correspondant.
  */
 export function AdminAccountsPage() {
-  const { user } = useAuth();
   const [tab, select] = useAdminTabParam(TABS, "inscriptions");
   const { isRefreshing, refresh } = useAdminRefresh([
     SIGNUPS_QUERY_KEY[0],
@@ -41,10 +39,8 @@ export function AdminAccountsPage() {
   const billing = useBillingOffer(tab === "clients");
   return (
     <AdminShell
-      activeSection="accounts"
       title="Comptes"
       description="Suivez les inscriptions, l’essai gratuit et les accès payants."
-      adminEmail={user?.email}
       onRefresh={() => {
         void refresh();
         if (tab === "clients") billing.reload();

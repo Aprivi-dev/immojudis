@@ -222,8 +222,15 @@
   min-width: 0;
 }
 
+/* Des blocs d'une section enveloppés ensemble (chargés à la demande) : même écart entre eux qu'entre
+   les blocs de la section. */
+.sectionGroup {
+  gap: inherit;
+}
+
 /* Les blocs repris des anciens onglets gardent leur largeur : la section fixe la mise en page. */
-.sectionContent > * {
+.sectionContent > *,
+.sectionGroup > * {
   min-width: 0;
 }
 

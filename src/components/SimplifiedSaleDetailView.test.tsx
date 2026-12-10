@@ -14,6 +14,7 @@ import {
   getExampleSaleRecords,
 } from "@/lib/example-sale";
 import { formatPrice } from "@/lib/format";
+import { userMessage } from "@/lib/user-messages";
 
 // Dated relative to today, like /annonce-exemple: the frozen records would turn into a past sale.
 const EXAMPLE_SALE_RECORDS = getExampleSaleRecords();
@@ -21,6 +22,9 @@ import type { AuctionSale } from "@/lib/types";
 import type { MarketEstimate } from "@/lib/market.server";
 import { AI_REVIEW_FIELD_KEYS, type AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
+import { rememberSearchTrail } from "@/lib/search/search-trail";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
+import { loginPathWithRedirect, saleDetailPath } from "@/lib/navigation";
 import {
   AnalysisSaleDetailView,
   FreeSaleDetailView,
@@ -60,6 +64,7 @@ const mocks = vi.hoisted(() => ({
   forecast: vi.fn(),
   pepite: vi.fn(),
   authUser: null as { id: string } | null,
+  authLoading: false,
   checkoutOpen: null as boolean | null,
   unitPurchase: null as { label: string; amountCents: number } | null,
 }));
@@ -87,7 +92,7 @@ vi.mock("@/hooks/use-sale-pepite", () => ({
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: mocks.authUser, loading: false }),
+  useAuth: () => ({ user: mocks.authUser, loading: mocks.authLoading }),
 }));
 vi.mock("@/lib/client-api", () => ({
   fetchPrecomputedMarketEstimate: mocks.fetchMarket,
@@ -128,32 +133,14 @@ vi.mock("@/components/LawyerReferralButton", () => ({
 vi.mock("@/hooks/use-outcome-graph-forecast", () => ({
   useOutcomeGraphForecast: (id: string, enabled: boolean) => mocks.forecast(id, enabled) ?? {},
 }));
+// Comme Next : `useSearchParams` donne l'adresse de la fiche affichée (son `?from=`).
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("next/dynamic", () => ({
   default: () =>
-    function LazyDetail({
-      images,
-      onClose,
-      saleId,
-      calculatedCeiling,
-      sale,
-      marketEstimateOverride,
-      forecastQuery,
-      premium,
-      showUpcomingListings,
-      propertyTypeVerified,
-      onOpenWorkspace,
-      requireSimulation,
-      initialInsuranceRate,
-      ceiling,
-      userKey,
-      payload,
-      userCeilingEur,
-      lockedAction,
-      mapLocation,
-      loadStructuredUrbanism,
-      officialLandRefresh,
-      enabled,
-    }: {
+    function LazyDetail(props: {
       mapLocation?: Pick<
         AuctionSale,
         "address" | "postal_code" | "city" | "latitude" | "longitude"
@@ -162,8 +149,6 @@ vi.mock("next/dynamic", () => ({
       officialLandRefresh?: boolean;
       enabled?: boolean;
       payload?: PepitePayload;
-      userCeilingEur?: number | null;
-      lockedAction?: React.ReactNode;
       ceiling?: number;
       userKey?: string;
       images?: unknown[];
@@ -180,6 +165,28 @@ vi.mock("next/dynamic", () => ({
       requireSimulation?: boolean;
       initialInsuranceRate?: number;
     }) {
+      const {
+        images,
+        onClose,
+        saleId,
+        calculatedCeiling,
+        sale,
+        marketEstimateOverride,
+        forecastQuery,
+        premium,
+        showUpcomingListings,
+        propertyTypeVerified,
+        onOpenWorkspace,
+        requireSimulation,
+        initialInsuranceRate,
+        ceiling,
+        userKey,
+        payload,
+        mapLocation,
+        loadStructuredUrbanism,
+        officialLandRefresh,
+        enabled,
+      } = props;
       // Onglet Quartier : le vrai bloc urbanisme et cadastre ; les risques de la commune, rien.
       if (mapLocation !== undefined && sale) {
         return (
@@ -197,16 +204,9 @@ vi.mock("next/dynamic", () => ({
         );
       }
       if (enabled !== undefined) return null;
-      // Bloc « Pourquoi cette pépite » (chargé à la demande) : le vrai composant.
+      // Bloc « Pourquoi cette pépite » (chargé à la demande) : le vrai composant, avec les props de la fiche.
       if (payload !== undefined) {
-        return (
-          <PepiteBlock
-            payload={payload}
-            saleId={saleId ?? ""}
-            userCeilingEur={userCeilingEur}
-            lockedAction={lockedAction}
-          />
-        );
+        return <PepiteBlock {...(props as React.ComponentProps<typeof PepiteBlock>)} />;
       }
       if (forecastQuery) return <section>Prévision de l’audience chargée</section>;
       // n° 92 : « Mon plafond face au tribunal » (reçoit `ceiling`) et « Mes questions pour l'avocat ».
@@ -261,6 +261,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   mocks.authUser = null;
+  mocks.authLoading = false;
   mocks.checkoutOpen = null;
   mocks.unitPurchase = null;
   window.history.replaceState(null, "", "/");
@@ -368,20 +369,21 @@ const PEPITE_OPEN = pepiteDetailPayload(
 describe("plafond verrouillé d'un visiteur (garde d'ouverture du paiement)", () => {
   const lockedText = (container: HTMLElement) => (container.textContent ?? "").replace(/\s+/g, " ");
 
+  // Le déblocage s'applique de lui-même à la première fiche ouverte : aucun geste après l'inscription.
+  const invite = `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`;
+
   it("ne propose l’offre Analyse que si elle s’achète vraiment", () => {
     mocks.checkoutOpen = true;
     const open = renderDetail("discovery");
-    expect(lockedText(open.container)).toContain(
-      "Créez un compte gratuit, puis débloquez la vente ou choisissez l’offre Analyse",
-    );
+    expect(lockedText(open.container)).toContain(`${invite}. Ou choisissez l’offre Analyse`);
+    expect(lockedText(open.container)).not.toMatch(/débloquez/);
     open.unmount();
 
     for (const state of [false, null]) {
       mocks.checkoutOpen = state;
       const closed = renderDetail("discovery");
-      expect(lockedText(closed.container)).toContain(
-        "Créez un compte gratuit, puis débloquez la vente",
-      );
+      expect(lockedText(closed.container)).toContain(invite);
+      expect(lockedText(closed.container)).not.toMatch(/débloquez/);
       expect(lockedText(closed.container)).not.toContain("choisissez l’offre Analyse");
       expect(closed.queryByTestId("visitor-next-sale")).toBeNull();
       closed.unmount();
@@ -448,10 +450,64 @@ describe("repère « Pépite » de la fiche", () => {
     expect(mocks.pepite).toHaveBeenCalledWith(expect.objectContaining({ view: "criteria" }));
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
     expect(block.textContent).toContain("Montant et détail : débloquez cette vente");
+    expect(block.textContent).not.toContain(
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
+    );
     expect(block.textContent).not.toMatch(/Prix de référence|fourchette|Voir avec mes hypothèses/);
     expect(block.textContent).not.toMatch(/\b\d{2,3}[\s\u00a0\u202f]\d{3}\s€/u);
     expect(within(block).queryByRole("button", { name: "Utile" })).toBeNull();
     expect(block.innerHTML).not.toMatch(/blur/);
+  });
+
+  it("visiteur non connecté : la ligne verrouillée dit que le détail est réservé à l’offre Analyse ou à une vente débloquée", () => {
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    expect(block.textContent).toContain(
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
+    );
+    expect(block.textContent).not.toContain("débloquez cette vente");
+  });
+
+  it("visiteur non connecté : l'action du bloc mène à l'inscription, pas à l'offre Analyse", () => {
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
+    renderDetail("discovery", sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    // L'invitation commune au compte gratuit (`VisitorSignupInvite`), sans promesse sur cette vente.
+    expect(block.textContent).toContain(
+      `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`,
+    );
+    expect(block.textContent).not.toContain("pour voir le détail du calcul");
+    const signup = within(block).getByRole("link", { name: "Créez un compte gratuit" });
+    expect(signup.getAttribute("href")).toBe(
+      loginPathWithRedirect(saleDetailPath(sale.id), { reason: "fiche" }),
+    );
+    expect(signup.getAttribute("href")).toMatch(/^\/login\?/);
+    expect(within(block).queryByRole("link", { name: "Découvrir l’offre Analyse" })).toBeNull();
+  });
+
+  it("compte connecté (pas de lien d'inscription) : l'action du bloc reste celle du déblocage", () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    expect(within(block).queryByRole("link", { name: /Créez un compte gratuit/ })).toBeNull();
+    expect(
+      within(block).getByRole("link", { name: "Découvrir l’offre Analyse" }).getAttribute("href"),
+    ).toBe("/offres");
+  });
+
+  it("session en cours de lecture : la ligne verrouillée ne traite pas encore le lecteur en visiteur", () => {
+    mocks.authLoading = true;
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    expect(block.textContent).not.toContain("réservés à l’offre Analyse");
   });
 
   it("vente débloquée : le détail est demandé (la route vérifie le droit pour cette vente)", () => {
@@ -538,6 +594,62 @@ describe("après la vente : prix d'adjudication et plafond estimé", () => {
   });
 });
 
+describe("estimation de marché à compléter", () => {
+  const FALLBACK = "L’estimation est momentanément indisponible.";
+
+  function renderWithoutOverride() {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(null);
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <AnalysisSaleDetailView sale={EXAMPLE_SALE_RECORDS.bordeaux.sale} publicDemo={false} />
+      </QueryClientProvider>,
+    );
+  }
+
+  async function findBanner(): Promise<HTMLElement> {
+    const title = await screen.findByText("Estimation de marché à compléter");
+    const banner = title.closest<HTMLElement>('[role="status"]');
+    expect(banner).not.toBeNull();
+    return banner!;
+  }
+
+  it("dit l'erreur renvoyée par le serveur et relance l'estimation", async () => {
+    mocks.fetchMarket.mockResolvedValue({
+      ok: false,
+      error: "Surface habitable introuvable.",
+      estimate: null,
+      status: "failed",
+    });
+    renderWithoutOverride();
+
+    const banner = await findBanner();
+    expect(banner.textContent).toContain("Surface habitable introuvable.");
+    expect(banner.textContent).not.toContain(FALLBACK);
+    fireEvent.click(within(banner).getByRole("button", { name: "Relancer l’estimation" }));
+    await waitFor(() => expect(mocks.fetchMarket).toHaveBeenCalledTimes(2));
+  });
+
+  it("sans réponse du serveur, dit l'échec de la requête", async () => {
+    const failure = new Error("Failed to fetch");
+    mocks.fetchMarket.mockRejectedValue(failure);
+    renderWithoutOverride();
+
+    const banner = await findBanner();
+    expect(banner.textContent).toContain(userMessage(failure, FALLBACK));
+  });
+
+  it("n'apparaît pas quand la fiche reçoit son estimation (annonce exemple)", () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(null);
+    renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
+    expect(screen.queryByText("Estimation de marché à compléter")).toBeNull();
+    expect(mocks.fetchMarket).not.toHaveBeenCalled();
+  });
+});
+
 describe("example page ceiling", () => {
   it("starts from the example's works level, so it shows the home page ceiling", () => {
     window.localStorage.clear();
@@ -614,6 +726,48 @@ describe("integrated listing", () => {
     );
     rerender(view("/annonce-exemple", "Retour aux exemples"));
     expect(screen.getByRole("link", { name: /Retour aux exemples/ })).toBeTruthy();
+  });
+
+  it("ouverte depuis la recherche : vente précédente et suivante sous le haut de la fiche", () => {
+    // Identifiants de vente réels (UUID), seule forme que la liste gardée accepte.
+    const [before, id, after] = [1, 2, 3].map(
+      (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    );
+    const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, id };
+    const returnTo = "/sales?city=Bordeaux";
+    rememberSearchTrail({ returnTo, saleIds: [before, id, after], offset: 0, total: 24 });
+    window.history.replaceState(null, "", `/sales/${id}?from=${encodeURIComponent(returnTo)}`);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <AnalysisSaleDetailView
+            sale={sale}
+            marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+            returnTo={returnTo}
+          />
+        </QueryClientProvider>,
+      );
+      const nav = screen.getByRole("navigation", { name: "Ventes de votre recherche" });
+      expect(nav.textContent).toContain("2 sur 24 dans votre recherche");
+      expect(
+        within(nav)
+          .getByRole("link", { name: "Vente suivante de votre recherche" })
+          .getAttribute("href"),
+      ).toBe(`/sales/${after}?from=%2Fsales%3Fcity%3DBordeaux`);
+      // Après « Retour » et avant le titre de la vente ; « Retour » ne change pas.
+      const back = screen.getByRole("link", { name: /Retour aux ventes/ });
+      expect(back.getAttribute("href")).toBe(
+        `/sales?city=Bordeaux#sale-card-${encodeURIComponent(sale.id)}`,
+      );
+      expect(back.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const title = screen.getByRole("heading", { level: 1 });
+      expect(nav.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      window.sessionStorage.clear();
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   it("reprend sur la fiche les points à vérifier de la pastille, sous #points-a-verifier", () => {
@@ -1269,6 +1423,146 @@ describe("integrated listing", () => {
     expect(reference.textContent).toContain("Occupation du bien non précisée");
   });
 
+  it("lists what to check in the listing for an implausible gap (N25)", async () => {
+    mocks.authUser = { id: "user-1" };
+    // Ce que `buildValuePreview` peut rendre pour cette vente : sous 9 m², la surface enregistrée
+    // n'est pas celle de l'estimation, qui en présume une (4 pièces) ; d'où aucun prix au m². Une
+    // mise à prix de 95 000 € pour une valeur de 330 000 à 380 000 € est un écart de plus de 70 %.
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "full",
+      available: true,
+      lowEur: 330_000,
+      highEur: 380_000,
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: null,
+      reliability: "forte",
+      gapWithheld: null,
+    });
+    renderDetail(
+      "analysis",
+      {
+        ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+        occupancy_status: "vacant",
+        property_type: "apartment",
+        rooms_count: 4,
+        app_surface_m2: 1.4,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      },
+      false,
+    );
+
+    const notice = await screen.findByTestId("market-gap-plausibility");
+    expect(notice.textContent).toContain(
+      "Écart inhabituel entre la mise à prix et la valeur estimée : l’une ou l’autre peut reposer sur une donnée mal lue dans l’annonce (surface, lot ou type de bien).",
+    );
+    expect(notice.textContent).toContain(
+      "Incohérences relevées automatiquement (liste non exhaustive) :",
+    );
+    expect(notice.textContent).toContain("Vérifiez ces données dans les pièces de la vente.");
+    expect(notice.textContent?.replace(/\s/g, " ")).toContain(
+      "surface de 1,4 m² pour un appartement de 4 pièces",
+    );
+    expect(screen.getByTestId("market-reference").textContent).not.toMatch(
+      /non significatif|€\/m²/,
+    );
+  });
+
+  it("lists the starting price per m² sent by the server first, for a commercial premises without any finding", async () => {
+    mocks.authUser = { id: "user-1" };
+    // 95 000 € sur les 120 m² enregistrés : le prix au m² que `buildValuePreview` renvoie.
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "full",
+      available: true,
+      lowEur: 330_000,
+      highEur: 380_000,
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: 792,
+      reliability: "forte",
+      gapWithheld: null,
+    });
+    renderDetail(
+      "analysis",
+      {
+        ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+        occupancy_status: "vacant",
+        title: "Local commercial",
+        property_type: "commercial",
+        rooms_count: null,
+        app_surface_m2: 120,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      },
+      false,
+    );
+
+    const notice = await screen.findByTestId("market-gap-plausibility");
+    const list = within(notice).getByRole("list", {
+      name: /^Incohérences relevées automatiquement/,
+    });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent?.replace(/\s/g, " ")),
+    ).toEqual(["mise à prix de 792 €/m², rapportée à la surface enregistrée sur la fiche"]);
+    expect(screen.getByTestId("market-reference").textContent).not.toMatch(
+      /non significatif|\d+ %/,
+    );
+  });
+
+  it("drops the plausibility notice while the occupancy shown is not a known vacant property", async () => {
+    mocks.authUser = { id: "user-1" };
+    // Le serveur juge l'écart aberrant sur l'occupation brute (« libre ») ; la relecture IA la bloque,
+    // et la fiche retient l'écart (`use-sale-price-summary`) : ni notice ni liste, ni prix au m².
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "full",
+      available: true,
+      lowEur: 330_000,
+      highEur: 380_000,
+      discountPct: null,
+      discountNotSignificant: true,
+      startingPricePerM2: 14_286,
+      reliability: "forte",
+      gapWithheld: null,
+    });
+    renderDetail(
+      "analysis",
+      {
+        ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+        occupancy_status: "vacant",
+        property_type: "apartment",
+        rooms_count: 4,
+        app_surface_m2: 1.4,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      },
+      false,
+      false,
+      undefined,
+      {
+        projections: [
+          {
+            auction_sale_id: EXAMPLE_SALE_RECORDS.bordeaux.sale.id,
+            field_key: "property.occupancy_status",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "AGRASC",
+            source_url: "https://example.test/source/1",
+          },
+        ],
+      },
+    );
+
+    const reference = await screen.findByTestId("market-reference");
+    await waitFor(() => expect(reference.textContent).toMatch(/330.000/));
+    expect(reference.textContent).toContain("Occupation du bien non précisée");
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
+    expect(reference.textContent).not.toMatch(/Écart inhabituel|sous réserve|€\/m²/);
+  });
+
   it.each([
     ["occupied", "Bien occupé"],
     [null, "Occupation non précisée"],
@@ -1367,10 +1661,11 @@ describe("integrated listing", () => {
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
     // (The percentages of the deposit and of the overbid are rules of the sale, not a gap.)
     expect(text).not.toMatch(
-      /\d+ % (sous|au-dessus)|sous la valeur estimée|Écart non significatif/,
+      /\d+ % (sous|au-dessus)|sous la valeur estimée|Écart non significatif|Écart inhabituel/,
     );
     expect(text).not.toMatch(/€ – \d/);
     expect(text).not.toContain("Fourchette indicative");
+    expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Les comparables et les travaux/ })).toBeNull();
 
     selectTab("Travaux");

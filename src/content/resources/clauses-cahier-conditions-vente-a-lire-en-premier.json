@@ -1,0 +1,247 @@
+{
+  "slug": "clauses-cahier-conditions-vente-a-lire-en-premier",
+  "publishedAt": "2026-12-09",
+  "title": "Cahier des conditions de vente : les clauses à lire en premier",
+  "seoTitle": "Cahier des conditions de vente : clauses clés",
+  "category": "Méthode",
+  "description": "Occupation, désignation, état du bien, droits des tiers, copropriété, argent, clauses particulières : les passages du cahier des conditions de vente qui changent le plus un dossier, et les questions à poser à l’avocat.",
+  "seoDescription": "Occupation, état du bien, servitudes, copropriété, garantie, frais : les clauses du cahier des conditions de vente à lire d’abord, et les questions à poser.",
+  "directAnswer": "Dans un cahier des conditions de vente, les passages qui changent le plus un dossier sont l’occupation (baux, procès-verbal de description, maintien éventuel du saisi dans les lieux), la désignation du bien, son état, les droits des tiers, la copropriété et tout ce qui touche à l’argent : garantie, paiement et frais. Le Code fixe une partie de ces règles, par exemple la garantie de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-41 du Code des procédures civiles d’exécution), et le cahier précise le reste. Chaque clause mal comprise est une question à poser à l’avocat avant l’audience.",
+  "intro": [
+    "Un cahier des conditions de vente, annexes comprises, se lit rarement en une fois. Cet article classe ses passages par effet sur le dossier : d’abord ce qui change le délai avant de disposer du bien, ensuite ce qui change ce qui est vendu, enfin ce qui change le coût.",
+    "Pour la structure complète du document et un ordre de lecture, voir « Lire un cahier des conditions de vente ». Rien ici ne remplace l’analyse d’un avocat sur une vente précise."
+  ],
+  "takeaways": [
+    "L’occupation passe en premier : un bail opposable, c’est-à-dire qui s’impose à l’acheteur, ou le maintien du saisi dans les lieux prévu par le cahier change le calendrier (art. R. 322-64).",
+    "La désignation dit ce qui est vendu : lots, surfaces, annexes, à comparer avec l’annonce.",
+    "La garantie des vices cachés ne s’applique pas aux ventes faites par autorité de justice (art. 1649 du Code civil) ; d’autres recours ne sont pas exclus dans tous les cas, et seul un avocat peut les apprécier. L’état du bien se lit dans le procès-verbal de description et les diagnostics.",
+    "Pour un lot de copropriété, les documents de l’immeuble sont annexés au cahier en cas de vente publique (art. L. 721-2 du Code de la construction et de l’habitation).",
+    "Garantie, frais taxés et délai de deux mois pour consigner le prix et justifier du paiement des frais sont encadrés par le Code (art. R. 322-41, R. 322-42, R. 322-56 et R. 322-58) ; à défaut, le bien est remis aux enchères."
+  ],
+  "sections": [
+    {
+      "id": "occupation",
+      "title": "1. L’occupation : baux, procès-verbal de description, entrée dans les lieux",
+      "paragraphs": [
+        "Le procès-verbal de description, dressé par un commissaire de justice, décrit les lieux, leur superficie, les occupants et les droits dont ils se prévalent (art. R. 322-2 du Code des procédures civiles d’exécution). La rubrique des baux dit si le bien est loué, et à quelles conditions. Un bail consenti après la saisie ne s’impose pas à l’acheteur (art. L. 321-4).",
+        "Le jugement d’adjudication est un titre d’expulsion contre le saisi (art. L. 322-13). Sauf si le cahier prévoit le maintien du saisi dans les lieux, l’adjudicataire peut le mettre à exécution contre le saisi et tout occupant de son chef sans droit opposable, une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64). Il ne vaut pas contre un locataire dont le bail s’impose à l’acheteur. L’expulsion suit ensuite les règles communes : commandement de quitter les lieux, délais, trêve hivernale. Une clause de maintien dans les lieux est donc la première à repérer."
+      ],
+      "links": [
+        {
+          "label": "Acheter un bien occupé aux enchères",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        }
+      ]
+    },
+    {
+      "id": "designation",
+      "title": "2. La désignation : ce qui est réellement vendu",
+      "paragraphs": [
+        "La désignation donne l’adresse, les références cadastrales, les lots de copropriété et les annexes vendues avec le bien. C’est elle qui dit ce que l’adjudicataire achète, pas l’annonce.",
+        "Trois points méritent une comparaison attentive : les numéros de lots, les surfaces et leur source (mesurage, diagnostic ou simple déclaration), et la présence d’une cave, d’un parking ou d’un terrain annoncés ailleurs."
+      ],
+      "links": [
+        {
+          "label": "Adresse, parcelle et cadastre",
+          "href": "/ressources/adresse-parcelle-cadastre-encheres"
+        }
+      ]
+    },
+    {
+      "id": "etat-du-bien",
+      "title": "3. L’état du bien et les diagnostics",
+      "paragraphs": [
+        "Dans une vente faite par autorité de justice, la garantie des vices cachés ne s’applique pas (art. 1649 du Code civil). Ce qui n’a pas été vu ou fait vérifier risque d’être découvert après l’achat.",
+        "En cas de vente publique, le dossier de diagnostic technique doit être annexé au cahier (art. L. 271-4 du Code de la construction et de l’habitation). Le DPE, l’amiante, le plomb, l’électricité, le gaz et l’état des risques donnent des indices sur les travaux possibles."
+      ],
+      "callout": {
+        "title": "Exemple fictif",
+        "text": "« Le bien est vendu dans l’état où il se trouve, sans garantie de contenance ni de l’état des constructions. » Cette clause est inventée pour l’exemple. Une clause de ce type vise à écarter les recours liés à la surface ou à l’état du bien. Sa portée exacte se vérifie avec l’avocat, sur le texte réel du cahier."
+      },
+      "links": [
+        {
+          "label": "DPE, diagnostics et travaux",
+          "href": "/ressources/dpe-diagnostics-travaux-bien-energivore-plafond"
+        }
+      ]
+    },
+    {
+      "id": "droits-des-tiers",
+      "title": "4. Les droits des tiers : servitudes, origine de propriété, préemption",
+      "paragraphs": [
+        "Une servitude est une charge qui pèse sur le bien au profit d’un terrain voisin (passage, vue, canalisation) ou de l’intérêt public. Elle peut limiter l’usage du bien ou des travaux. L’origine de propriété retrace les propriétaires successifs ; un historique incomplet est un point à faire expliquer.",
+        "Le cahier peut aussi mentionner un droit de préemption, qui permet à une commune ou à un autre organisme public de se substituer à l’adjudicataire dans certains cas. L’article consacré à la préemption détaille le mécanisme."
+      ],
+      "links": [
+        {
+          "label": "Préemption : la commune peut-elle vous évincer ?",
+          "href": "/ressources/droit-de-preemption-encheres-commune-acheteur"
+        },
+        {
+          "label": "Lire le PLU d’un bien vendu aux enchères",
+          "href": "/ressources/lire-plu-bien-vendu-encheres"
+        }
+      ]
+    },
+    {
+      "id": "copropriete",
+      "title": "5. La copropriété et les charges",
+      "paragraphs": [
+        "Pour un lot d’habitation en copropriété, les documents sur l’organisation et les finances de l’immeuble sont annexés au cahier en cas de vente publique (art. L. 721-2 du Code de la construction et de l’habitation). Ils permettent d’estimer les charges courantes et les travaux à venir.",
+        "Un point demande de l’attention : les provisions pour des dépenses hors budget, comme des travaux votés, incombent à celui qui est copropriétaire au moment où elles deviennent exigibles (art. 6-2 du décret du 17 mars 1967). Des travaux votés avant l’adjudication peuvent donc être appelés après."
+      ],
+      "links": [
+        {
+          "label": "Copropriété aux enchères : charges et assemblées",
+          "href": "/ressources/copropriete-encheres-charges-assemblees"
+        }
+      ]
+    },
+    {
+      "id": "argent",
+      "title": "6. Garantie, paiement et frais",
+      "paragraphs": [
+        "Avant l’audience, l’enchérisseur remet à son avocat une garantie : un chèque de banque ou une caution bancaire irrévocable de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-41). Le Code fixe ensuite un délai de deux mois à compter de l’adjudication définitive pour consigner le prix (art. R. 322-56) et pour justifier au greffe du paiement des frais taxés et des droits de mutation (art. R. 322-58). À défaut, le bien est remis aux enchères et l’acheteur défaillant peut devoir la différence de prix. Le cahier précise à qui et comment payer les frais : lisez la clause.",
+        "Les frais de poursuite, que le juge a taxés, c’est-à-dire vérifiés et fixés, sont annoncés publiquement avant l’ouverture des enchères ; il ne peut rien être exigé au-delà (art. R. 322-42). Le cahier dit qui reçoit le prix : un séquestre ou la Caisse des dépôts et consignations (art. R. 322-10)."
+      ],
+      "links": [
+        {
+          "label": "Garantie de 10 % : chèque de banque ou caution ?",
+          "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
+        },
+        {
+          "label": "Frais d’une vente aux enchères judiciaire",
+          "href": "/ressources/frais-vente-encheres-judiciaire"
+        },
+        {
+          "label": "Simulateur de frais d’enchères",
+          "href": "/simulateur-frais-encheres"
+        }
+      ]
+    },
+    {
+      "id": "clauses-particulieres",
+      "title": "7. Les clauses particulières",
+      "paragraphs": [
+        "Une clause particulière est une règle propre à la vente, ajoutée au cadre habituel. Elle peut toucher à l’entrée en jouissance, c’est-à-dire le moment où l’acheteur peut utiliser le bien ou en percevoir les loyers, au paiement, aux charges ou à une situation propre au bien. Toute clause qui surprend mérite d’être lue par votre avocat avant de fixer une enchère plafond."
+      ],
+      "table": {
+        "headers": ["Passage", "Ce qu’il peut changer", "Question à poser à l’avocat"],
+        "rows": [
+          [
+            "Baux et procès-verbal de description",
+            "Le délai avant de disposer du bien, les revenus.",
+            "Le bail est-il opposable à l’acheteur ? Quel est le loyer et depuis quand ?"
+          ],
+          [
+            "Maintien du saisi dans les lieux",
+            "Le calendrier de libération.",
+            "Le cahier prévoit-il un maintien, et jusqu’à quand ?"
+          ],
+          [
+            "Désignation",
+            "Ce qui est vendu.",
+            "Les lots et surfaces correspondent-ils à l’annonce et aux diagnostics ?"
+          ],
+          [
+            "Servitudes et origine de propriété",
+            "L’usage du bien, sa revente.",
+            "Une servitude ou un point de l’historique pose-t-il difficulté ?"
+          ],
+          [
+            "Copropriété",
+            "Les charges et les travaux à financer.",
+            "Des travaux sont-ils votés ou à prévoir ? Quels documents sont annexés ?"
+          ],
+          [
+            "Garantie, paiement, frais",
+            "Le budget et le calendrier de financement.",
+            "Quel est l’ordre de grandeur des frais à ajouter au prix ?"
+          ]
+        ]
+      },
+      "links": [
+        {
+          "label": "Lire un cahier des conditions de vente",
+          "href": "/ressources/cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Où trouver le cahier des conditions de vente",
+          "href": "/ressources/ou-trouver-cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Fixer son enchère plafond",
+          "href": "/ressources/prix-plafond-encheres-immobilieres"
+        }
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "question": "Quelle clause du cahier des conditions de vente lire en premier ?",
+      "answer": "L’occupation : la rubrique des baux, le procès-verbal de description et toute clause qui prévoit le maintien du saisi dans les lieux (art. R. 322-64 du Code des procédures civiles d’exécution). Elles déterminent le délai avant de pouvoir disposer du bien."
+    },
+    {
+      "question": "Le cahier peut-il prévoir que le propriétaire saisi reste dans le logement ?",
+      "answer": "Oui : le Code réserve le cas où le cahier prévoit le maintien dans les lieux du saisi (art. R. 322-64). Les conditions d’un tel maintien se lisent dans la clause elle-même et se font expliquer par l’avocat."
+    },
+    {
+      "question": "Peut-on se retourner contre le vendeur si le bien a un défaut caché ?",
+      "answer": "La garantie des vices cachés ne s’applique pas aux ventes faites par autorité de justice (art. 1649 du Code civil). D’autres recours ne sont pas exclus dans tous les cas, par exemple contre l’auteur d’un diagnostic erroné : seul un avocat peut les apprécier. La visite, le procès-verbal de description et les diagnostics annexés restent les principales sources sur l’état du bien."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-2 (procès-verbal de description)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939046"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-10 (contenu et dépôt du cahier des conditions de vente)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939072"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article L. 322-10 (effets de l’adjudication)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025025985"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article L. 322-13 (titre d’expulsion contre le saisi)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025025991"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-41 (garantie remise à l’avocat avant les enchères)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939157"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-42 (frais de poursuite taxés)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939159"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-56 (paiement du prix)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939193"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-58 (frais et droits de mutation)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939198"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-64 (mise à exécution du titre d’expulsion après paiement du prix et des frais taxés)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939222"
+    },
+    {
+      "label": "Légifrance — Code civil, article 1649 (vices cachés et ventes par autorité de justice)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006442022"
+    },
+    {
+      "label": "Légifrance — Code de la construction et de l’habitation, article L. 271-4 (dossier de diagnostic technique)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000049398848"
+    },
+    {
+      "label": "Légifrance — Code de la construction et de l’habitation, article L. 721-2 (documents remis à l’acquéreur d’un lot, vente publique)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000043977384"
+    },
+    {
+      "label": "Légifrance — Décret n° 67-223 du 17 mars 1967, articles 6-2 et 6-3 (charges lors d’une mutation à titre onéreux)",
+      "url": "https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000053191265"
+    }
+  ]
+}

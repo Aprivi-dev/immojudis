@@ -11,3 +11,11 @@ export function reportShareNotice(expiresAt: string | null | undefined): string 
     : "Le lien fonctionne tant que vous gardez l’accès aux rapports.";
   return `${lifetime} Toute personne qui a le lien voit le titre du rapport et vos choix de scénario.`;
 }
+
+/**
+ * Lien de partage échu (`share_expires_at` passé). Ici, et non dans `serialization.ts`, parce que la
+ * page du rapport (`PropertyReportActions`) en a aussi besoin sans charger la sérialisation.
+ */
+export function shareIsExpired(value: string | null): boolean {
+  return Boolean(value && new Date(value).getTime() <= Date.now());
+}

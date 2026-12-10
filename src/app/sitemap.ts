@@ -6,8 +6,10 @@ import {
   PUBLIC_ADJUDICATION_PRICES_PATH,
 } from "@/lib/public-adjudication-prices";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
+import { PREPARATION_PATH } from "@/lib/auction-preparation";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
 import { OBSERVATORY_LAST_UPDATED, OBSERVATORY_PATH } from "@/lib/observatory";
+import { CONTENT_PAGES } from "@/lib/page-content";
 import { loadIndexableSaleLandingPaths } from "@/lib/sale-landing-pages.server";
 import { siteOrigin } from "@/lib/site-url";
 import { loadTribunalAndHearingPaths } from "@/lib/sitemap-tribunal-hearing-pages.server";
@@ -43,6 +45,7 @@ const PUBLIC_ROUTES = [
   ["/avocats", "2026-10-08"],
   ["/offres", "2026-10-28"],
   ["/comment-ca-marche", "2026-10-13"],
+  [PREPARATION_PATH, "2026-12-09"],
   ["/ressources", "2026-10-28"],
   ["/tribunaux", "2026-10-19"],
   ["/annonce-exemple", "2026-10-28"],
@@ -58,7 +61,9 @@ const PUBLIC_ROUTES = [
   ["/legal", "2026-10-26"],
   ["/conditions-generales", "2026-10-26"],
   ["/privacy", "2026-10-21"],
-  ["/accessibilite", "2026-10-31"],
+  ["/accessibilite", "2026-12-09"],
+  // Pages of `src/content/pages/`: path and date of their JSON file.
+  ...CONTENT_PAGES.map((page) => [page.path, page.updatedAt] as const),
 ] as const;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

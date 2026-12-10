@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { adjudicationDistributionSchema } from "@/lib/adjudication-distributions";
 import { parseLawyerStatement } from "@/lib/lawyer-statement";
 import { emptyPilotDraft, pilotDraftSchema } from "@/lib/professional-pilots";
 import { reportRentalScenarioSchema, reportSimulationSchema } from "@/lib/report-simulation";
-import { saleProcedureSchema } from "@/lib/sale-procedure";
+import { saleProcedureSchema } from "@/lib/sale-procedure-schema";
 import { tribunalJudicialActivityQuerySchema } from "@/lib/tribunal-judicial-activity";
 import { tribunalJudicialActivityDirectoryQuerySchema } from "@/lib/tribunal-judicial-activity-directory";
 import { tribunalListingStatisticsQuerySchema } from "@/lib/tribunal-listing-statistics";
@@ -29,7 +29,6 @@ describe("modules du navigateur", () => {
       "lawyer-statement",
       "professional-pilots",
       "report-simulation",
-      "sale-procedure",
       "tribunal-judicial-activity",
       "tribunal-judicial-activity-directory",
       "tribunal-listing-statistics",
@@ -39,6 +38,8 @@ describe("modules du navigateur", () => {
       "favorite-dossier-shared",
       "sale-signal-feedback",
       "information-agent-email-template-token",
+      // Validée à la main pour le navigateur ; le schéma zod de référence est dans `sale-procedure-schema`.
+      "sale-procedure",
     ];
     const source = (name: string) =>
       readFileSync(join(process.cwd(), "src", "lib", `${name}.ts`), "utf8");
@@ -49,6 +50,30 @@ describe("modules du navigateur", () => {
     for (const name of zodFreeModules) {
       expect(source(name), name).not.toMatch(/from "zod(\/mini)?";/);
     }
+  });
+});
+
+describe("schéma de référence de la procédure de vente", () => {
+  // Il n'est pas un module du navigateur : seuls les tests l'importent, pour comparer le validateur
+  // écrit à la main (`sale-procedure.ts`) aux règles de zod/mini.
+  it("est écrit en zod/mini, pas en zod complet", () => {
+    const source = readFileSync(join(process.cwd(), "src/lib/sale-procedure-schema.ts"), "utf8");
+    expect(source).toMatch(/from "zod\/mini";/);
+    expect(source).not.toMatch(/from "zod";/);
+  });
+
+  it("n'est importé par aucun module de l'application, seulement par des tests", () => {
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) return files(path);
+        return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+      });
+    const src = join(process.cwd(), "src");
+    const importers = files(src)
+      .filter((file) => /["'][^"']*sale-procedure-schema["']/.test(readFileSync(file, "utf8")))
+      .map((file) => relative(src, file));
+    expect(importers).toEqual([]);
   });
 });
 

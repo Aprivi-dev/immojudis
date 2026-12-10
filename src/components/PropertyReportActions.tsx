@@ -8,7 +8,7 @@ import Save from "lucide-react/dist/esm/icons/save.js";
 import Share2 from "lucide-react/dist/esm/icons/share-2.js";
 import { formatNumericDate } from "@/lib/format/dates";
 import { toast } from "@/lib/toast";
-import { reportShareNotice } from "@/lib/property-report/share-notice";
+import { reportShareNotice, shareIsExpired } from "@/lib/property-report/share-notice";
 import { useRouter } from "next/navigation";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import {
@@ -167,9 +167,12 @@ function PropertyReportWorkspace({
             duration: 12_000,
           });
         } catch {
-          toast.success("Lien de partage créé. Copiez-le depuis le rapport.", {
-            description: reportShareNotice(response.share.expiresAt),
-            duration: 12_000,
+          // Le lien n'est montré qu'ici (seule son empreinte est gardée) : il est donc écrit dans le
+          // message, à copier à la main, et le message reste jusqu'à sa fermeture.
+          toast.success("Lien de partage créé. Copiez-le ci-dessous, il ne sera plus affiché.", {
+            description: `${response.share.url} — ${reportShareNotice(response.share.expiresAt)}`,
+            duration: Infinity,
+            closeButton: true,
           });
         }
       } else {
@@ -215,6 +218,18 @@ function PropertyReportWorkspace({
         : "/sales";
     router.push(loginPathWithRedirect(redirect, { reason: "offre" }));
     return false;
+  };
+
+  // Seule l'empreinte du jeton est gardée : un lien actif ne peut pas être réaffiché, seulement
+  // remplacé. On le dit avant, puisque le lien déjà envoyé cessera de fonctionner ; un lien échu ne
+  // fonctionne déjà plus, rien à confirmer.
+  const shareLinkActive = Boolean(
+    report?.share_enabled && !shareIsExpired(report.share_expires_at ?? null),
+  );
+  const share = () => {
+    if (!requireUser()) return;
+    if (shareLinkActive && !window.confirm(NEW_SHARE_LINK_CONFIRMATION)) return;
+    shareMutation.mutate();
   };
 
   const awaitingSimulation = requireSimulation && !simulation;
@@ -263,17 +278,15 @@ function PropertyReportWorkspace({
         {unlockedSale ? null : (
           <button
             type="button"
-            onClick={() => {
-              if (requireUser()) shareMutation.mutate();
-            }}
+            onClick={share}
             disabled={sharing}
             className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
           >
             <Share2 className="h-4 w-4" aria-hidden />
             {sharing
               ? "Création du lien…"
-              : report?.share_enabled
-                ? "Copier le lien du rapport"
+              : shareLinkActive
+                ? "Générer un nouveau lien"
                 : "Partager le rapport"}
           </button>
         )}
@@ -385,14 +398,12 @@ function PropertyReportWorkspace({
         {unlockedSale ? null : (
           <button
             type="button"
-            onClick={() => {
-              if (requireUser()) shareMutation.mutate();
-            }}
+            onClick={share}
             disabled={sharing}
             className={actionClassName("secondary")}
           >
             <Share2 className="h-4 w-4" />
-            {sharing ? "Lien..." : report?.share_enabled ? "Copier le lien" : "Partager"}
+            {sharing ? "Lien..." : shareLinkActive ? "Générer un nouveau lien" : "Partager"}
           </button>
         )}
       </div>
@@ -429,6 +440,9 @@ function PropertyReportWorkspace({
     </div>
   );
 }
+
+const NEW_SHARE_LINK_CONFIRMATION =
+  "Générer un nouveau lien ? L’ancien lien de ce rapport cessera de fonctionner.";
 
 function ReportMeta({ label, value }: { label: string; value: string }) {
   return (

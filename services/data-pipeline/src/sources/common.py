@@ -371,6 +371,15 @@ class ScrapeResult:
             self.coverage["stop_reason"] = "source_errors"
 
 
+def _robots_agent_token(value: str) -> str | None:
+    """Jeton produit, en minuscules : ``*``, ou les lettres, « - » et « _ » de tête (RFC 9309 §2.2.1)."""
+    text = value.strip().lower()
+    if text.startswith("*"):
+        return "*"
+    match = re.match(r"[a-z_-]+", text)
+    return match.group(0) if match else None
+
+
 @dataclass
 class RobotsRules:
     rules: tuple[tuple[str, str], ...] = ()
@@ -379,48 +388,44 @@ class RobotsRules:
 
     @classmethod
     def parse(cls, text: str, user_agent: str) -> RobotsRules:
-        groups: list[tuple[list[str], list[tuple[str, str]], float | None]] = []
-        agents: list[str] = []
-        rules: list[tuple[str, str]] = []
-        delay: float | None = None
+        """Règles du groupe qui vise notre robot, selon la RFC 9309 (§2.2.1).
+
+        Un groupe est une suite de lignes ``User-agent`` suivie de ses règles ; il se termine à la ligne
+        ``User-agent`` qui suit une règle, pas à une ligne vide. Le groupe retenu est celui dont l'agent égale,
+        sans distinction de casse, le jeton produit de notre User-Agent (``ImmojudisBot`` dans
+        ``ImmojudisBot/1.0 (+https://…)``) : ``User-agent: bot`` ne vise pas ``immojudisbot``. Les groupes d'un
+        même agent sont fusionnés ; à défaut, ceux de ``*``, fusionnés aussi. Crawl-delay, hors RFC, suit les
+        mêmes groupes ; entre plusieurs valeurs, la plus longue.
+        """
+        groups: list[tuple[set[str], list[tuple[str, str]], list[float]]] = []
         for raw_line in text.splitlines():
             line = raw_line.split("#", 1)[0].strip()
-            if not line:
-                if agents or rules:
-                    groups.append((agents, rules, delay))
-                    agents, rules, delay = [], [], None
-                continue
             if ":" not in line:
                 continue
             key, value = [part.strip() for part in line.split(":", 1)]
             key = key.lower()
             if key == "user-agent":
-                if rules or delay is not None:
-                    groups.append((agents, rules, delay))
-                    agents, rules, delay = [], [], None
-                agents.append(value.lower())
-            elif key in {"allow", "disallow"} and agents:
-                rules.append((key, value))
-            elif key == "crawl-delay" and agents:
+                if not groups or groups[-1][1] or groups[-1][2]:
+                    groups.append((set(), [], []))
+                if agent := _robots_agent_token(value):
+                    groups[-1][0].add(agent)
+            elif key in {"allow", "disallow"} and groups:
+                groups[-1][1].append((key, value))
+            elif key == "crawl-delay" and groups:
                 try:
                     parsed_delay = float(value)
                 except ValueError:
                     continue
                 if math.isfinite(parsed_delay) and parsed_delay >= 0:
-                    delay = parsed_delay
-        if agents or rules:
-            groups.append((agents, rules, delay))
+                    groups[-1][2].append(parsed_delay)
 
-        ua = user_agent.lower()
-        selected: list[tuple[str, str]] = []
-        selected_delay: float | None = None
-        for group_agents, group_rules, group_delay in groups:
-            if any(agent != "*" and agent in ua for agent in group_agents):
-                selected, selected_delay = group_rules, group_delay
-                break
-            if not selected and selected_delay is None and "*" in group_agents:
-                selected, selected_delay = group_rules, group_delay
-        return cls(tuple(selected), selected_delay)
+        product = _robots_agent_token(user_agent)
+        selected = [group for group in groups if product and product in group[0]] or [
+            group for group in groups if "*" in group[0]
+        ]
+        rules = tuple(rule for _, group_rules, _ in selected for rule in group_rules)
+        delays = [delay for _, _, group_delays in selected for delay in group_delays]
+        return cls(rules, max(delays) if delays else None)
 
     def can_fetch(self, url: str) -> bool:
         parsed = urlparse(url)

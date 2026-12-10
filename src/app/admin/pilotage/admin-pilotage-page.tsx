@@ -5,7 +5,6 @@ import { useState } from "react";
 import { AdminPanel, AdminSectionHeading, AdminShell } from "@/components/admin/AdminShell";
 import { formatInteger, queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui";
-import { useAuth } from "@/hooks/use-auth";
 import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } from "@/lib/format";
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
@@ -221,7 +220,6 @@ export function formatReminderRate(accuracy: SaleReminderAccuracy | null): strin
 }
 
 export function AdminPilotagePage() {
-  const { user } = useAuth();
   const { isRefreshing, refresh } = useAdminRefresh(PILOTAGE_QUERY_KEY);
   const query = useQuery({
     queryKey: PILOTAGE_QUERY_KEY,
@@ -231,10 +229,8 @@ export function AdminPilotagePage() {
 
   return (
     <AdminShell
-      activeSection="pilotage"
       title="Pilotage"
       description="Chiffres exacts des 7 et 30 derniers jours. Aucune liste de personnes, sauf, à la demande, celles qui ont accepté un entretien."
-      adminEmail={user?.email}
       onRefresh={() => void refresh()}
       isRefreshing={isRefreshing}
     >

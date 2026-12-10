@@ -2,24 +2,37 @@ import { describe, expect, it } from "vitest";
 import { formatDate } from "@/lib/format/dates";
 import type { AuctionSale } from "@/lib/types";
 import { resetWithdrawnSources, setWithdrawnSources } from "@/lib/withdrawn-sources";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   atTribunal,
   breadcrumbStructuredData,
   GENERIC_SALE_SEO_TITLE,
   organizationStructuredData,
   SALE_TITLE_MAX_LENGTH,
-  saleHeadline,
+  saleHeadline as headlineFor,
   saleHearingStartDate,
   saleHearingTime,
   saleReference,
-  saleSeoDescription,
-  saleSeoTitle,
+  saleSeoDescription as seoDescriptionFor,
+  saleSeoTitle as seoTitleFor,
   saleShortHeading,
-  saleStructuredData,
-  saleVenueSentence,
+  saleStructuredData as structuredDataFor,
+  saleVenueSentence as venueSentenceFor,
   tribunalCityName,
   tribunalDisplayName,
 } from "./seo";
+
+// Le type de vente vient de la procédure lue une fois là où la vente arrive, comme sur la page
+// (`src/app/sales/[id]/page.tsx`) : les cas ci-dessous restent décrits par les colonnes de la vente.
+// Sans vente, le type n'est pas lu (« unknown » n'y sert pas).
+const venueOf = (value: AuctionSale | null) =>
+  value ? getSaleProcedure(value).venueType : "unknown";
+const saleHeadline = (value: AuctionSale | null) => headlineFor(value, venueOf(value));
+const saleVenueSentence = (value: AuctionSale) => venueSentenceFor(venueOf(value));
+const saleSeoTitle = (value: AuctionSale | null) => seoTitleFor(value, venueOf(value));
+const saleSeoDescription = (value: AuctionSale | null) => seoDescriptionFor(value, venueOf(value));
+const saleStructuredData = (value: AuctionSale, context: Parameters<typeof structuredDataFor>[2]) =>
+  structuredDataFor(value, venueOf(value), context);
 
 const NOW = new Date("2026-10-09T10:00:00Z");
 

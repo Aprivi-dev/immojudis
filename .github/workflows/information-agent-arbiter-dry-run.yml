@@ -38,6 +38,9 @@ jobs:
       # Mêmes réglages du modèle que .github/workflows/information-agent-evidence.yml (test de concordance).
       LLM_ENABLED: "true"
       LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
+      # Accord de sous-traitance avec Replicate (src/config.py) : variable de dépôt REPLICATE_DPA_SIGNED=true, à poser
+      # seulement une fois l'accord signé ; sans elle, le code refuse Replicate.
+      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
       REPLICATE_MODEL: qwen/qwen3-7-plus
       REPLICATE_MIN_INTERVAL_SECONDS: 11
       REPLICATE_MAX_RETRIES: 0
@@ -85,7 +88,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate).
+          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
+          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
           REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
           # Clé Anthropic seulement quand Claude lit (pas avec LLM_PROVIDER=replicate).
           ANTHROPIC_API_KEY: ${{ vars.LLM_PROVIDER != 'replicate' && secrets.ANTHROPIC_API_KEY || '' }}

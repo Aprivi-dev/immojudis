@@ -1,6 +1,7 @@
 import type { AuctionSale } from "@/lib/types";
 import { atTribunal } from "@/lib/seo";
-import { getSaleProcedure, saleVenueLabel } from "./sale-procedure";
+import { getSaleProcedure } from "./sale-procedure";
+import { saleVenueLabel } from "./sale-procedure-labels";
 import { formatDate, formatPrice, formatSurface, propertyTypeLabel } from "./format";
 import {
   INTERRUPTED_SALE_STATUSES,

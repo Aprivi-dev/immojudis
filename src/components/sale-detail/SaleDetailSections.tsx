@@ -9,12 +9,12 @@ import { collectSaleDocuments } from "@/lib/sale-documents";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import { LawyerReferralButton } from "@/components/LawyerReferralButton";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
-  getSaleProcedure,
   lawyerRequirementLabel,
   participationModeLabel,
   saleProcedureIsConfirmed,
-} from "@/lib/sale-procedure";
+} from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 
 export function SaleDocumentsSection({

@@ -16,7 +16,7 @@ from src.enrichment.surface_reasoning import extract_surface_facts_from_text
 from src.french_dates import MONTH_NUMBERS, PARIS
 from src.listing_location import extract_adresse_du_bien
 from src.models import add_quality_flag
-from src.normalize import clean_text
+from src.normalize import clean_text, normalize_property_type
 from src.occupancy_statements import occupancy_status_from_text
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
@@ -256,7 +256,9 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
         "city": city,
         "address": address,
         "postal_code": postal_code,
-        "property_type": _property_type_from_text(title, description, compact_text),
+        # Le titre, la nature publiée par la source, puis la description du bien ; jamais le texte de la page
+        # (en-tête de l'avocat, « Maison de l'Avocat », ventes voisines) : sans eux, le type reste absent.
+        "property_type": _property_type_from_text(title, *(read.get("property_types") or ()), description),
         "title": title,
         "description": description,
         "surface_m2": surface,
@@ -806,19 +808,14 @@ def _extract_email(text: str | None) -> str | None:
 
 
 def _property_type_from_text(*values: object) -> str | None:
-    text = _normalize_text(" ".join(str(value) for value in values if value))
-    if re.search(r"\bappartement|studio\b", text):
-        return "appartement"
-    if re.search(r"\bmaison|villa\b", text):
-        return "maison"
-    if re.search(r"\bterrain|parcelle|boisee?s?\b", text):
-        return "terrain"
-    if re.search(r"\bimmeuble\b", text):
-        return "immeuble"
-    if re.search(r"\bmagasin|local|commerce\b", text):
-        return "magasin"
-    if re.search(r"\bparking|stationnement|garage\b", text):
-        return "parking"
+    """Type (``apartment``, ``house``…) nommé par le premier texte qui en nomme un, le titre avant le reste.
+
+    La table des types est celle de la normalisation (``normalize_property_type``), seule à les lire.
+    """
+    for value in values:
+        property_type = normalize_property_type(value)
+        if property_type not in {"other", "unknown"}:
+            return property_type
     return None
 
 

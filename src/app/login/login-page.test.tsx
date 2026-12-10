@@ -328,12 +328,12 @@ describe("login page", () => {
     expect(formText).toContain("sans carte bancaire");
   });
 
-  it("dit ce qui reste après les 7 jours d'essai : une vente à débloquer, 1 alerte, 10 favoris", () => {
+  it("dit ce qui reste après les 7 jours d'essai : le déblocage de la première fiche ouverte, 1 alerte, 10 favoris", () => {
     mocks.search = { mode: "investor" };
     mocks.launch = { active: true, pending: false };
     render(<LoginPage />);
     expect(screen.getByTestId("login-after-trial").textContent).toBe(
-      "Après les 7 jours, votre compte reste gratuit en Découverte : une vente à débloquer, 1 alerte et 10 favoris.",
+      "Après les 7 jours, votre compte reste gratuit en Découverte : le déblocage de la première fiche que vous ouvrez une fois connecté, 1 alerte et 10 favoris.",
     );
   });
 
@@ -777,7 +777,7 @@ describe("login page", () => {
     const { unmount } = render(<LoginPage />);
     const promise = screen.getByTestId("login-free-promise");
     expect(promise.textContent).toBe(
-      "Gratuit : une vente à débloquer (l’analyse complète de la vente : enchère plafond ou offre plafond, estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente), sans carte bancaire",
+      "Gratuit : le déblocage de la première fiche que vous ouvrez une fois connecté (l’analyse complète de la vente : enchère plafond ou offre plafond, estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente), sans carte bancaire",
     );
     // Visible sous le point de rupture « lg », où la colonne d'explication prend le relais.
     expect(promise.className).toContain("lg:hidden");

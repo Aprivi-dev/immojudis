@@ -4,7 +4,6 @@ import logging
 import os
 import re
 from collections import deque
-from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -121,58 +120,6 @@ class LicitorClient(PoliteHttpClient):
         super().__init__(base_url=BASE_URL, user_agent=user_agent,
                          delay_seconds=delay_seconds, timeout_seconds=timeout_seconds,
                          allowed_redirect_origins=ALLOWED_ORIGINS)
-
-
-@dataclass
-class RobotsRules:
-    disallow: tuple[str, ...] = ()
-    allow: tuple[str, ...] = ()
-
-    @classmethod
-    def parse(cls, text: str, user_agent: str) -> RobotsRules:
-        groups: list[tuple[list[str], list[tuple[str, str]]]] = []
-        agents: list[str] = []
-        rules: list[tuple[str, str]] = []
-        for raw_line in text.splitlines():
-            line = raw_line.split("#", 1)[0].strip()
-            if not line:
-                if agents or rules:
-                    groups.append((agents, rules))
-                    agents, rules = [], []
-                continue
-            if ":" not in line:
-                continue
-            key, value = [part.strip() for part in line.split(":", 1)]
-            key = key.lower()
-            if key == "user-agent":
-                if rules:
-                    groups.append((agents, rules))
-                    agents, rules = [], []
-                agents.append(value.lower())
-            elif key in {"allow", "disallow"} and agents:
-                rules.append((key, value))
-        if agents or rules:
-            groups.append((agents, rules))
-
-        ua = user_agent.lower()
-        selected = []
-        for group_agents, group_rules in groups:
-            if any(agent != "*" and agent in ua for agent in group_agents):
-                selected = group_rules
-                break
-            if not selected and "*" in group_agents:
-                selected = group_rules
-
-        return cls(
-            disallow=tuple(value for key, value in selected if key == "disallow" and value),
-            allow=tuple(value for key, value in selected if key == "allow" and value),
-        )
-
-    def can_fetch(self, url: str) -> bool:
-        path = urlparse(url).path or "/"
-        matched_allow = max((rule for rule in self.allow if path.startswith(rule)), key=len, default="")
-        matched_disallow = max((rule for rule in self.disallow if path.startswith(rule)), key=len, default="")
-        return len(matched_allow) >= len(matched_disallow)
 
 
 def _nearest_sales_first(detail_urls: list[str], listing_by_url: dict[str, dict[str, Any]]) -> list[str]:

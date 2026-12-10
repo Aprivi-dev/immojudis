@@ -75,9 +75,12 @@ jobs:
       LLM_PROMPT_VERSION: auction_llm_v10_structured_display
       LLM_FACT_PROMPT_VERSION: auction_facts_v1
       LLM_ENABLED: true
-      # Fournisseur des appels, comme data-pipeline.yml : Claude par défaut, variable de dépôt LLM_PROVIDER=replicate
-      # pour le retour arrière. REPLICATE_MODEL reste le modèle des empreintes des faits (comparées aux faits stockés).
+      # Fournisseur des appels, comme data-pipeline.yml : Claude par défaut, variables de dépôt LLM_PROVIDER=replicate
+      # et REPLICATE_DPA_SIGNED=true (accord signé) pour le retour arrière. REPLICATE_MODEL reste le modèle des empreintes des faits (comparées aux faits stockés).
       LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
+      # Accord de sous-traitance avec Replicate (src/config.py) : variable de dépôt REPLICATE_DPA_SIGNED=true, à poser
+      # seulement une fois l'accord signé ; sans elle, le code refuse Replicate.
+      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
       # Same Encheres Publiques gate as the pipeline: its sales are skipped unless both variables allow them.
       ENABLE_ENCHERES_PUBLIQUES_BENCHMARK: ${{ vars.ENCHERES_PUBLIQUES_BENCHMARK_ENABLED || 'false' }}
       ENCHERES_PUBLIQUES_ACCESS_AUTHORIZED: ${{ vars.ENCHERES_PUBLIQUES_ACCESS_AUTHORIZED || 'false' }}
@@ -100,7 +103,8 @@ jobs:
       - name: Run the read-only chunk trial
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate).
+          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
+          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
           REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
           # Clé Anthropic seulement quand Claude lit (pas avec LLM_PROVIDER=replicate).
           ANTHROPIC_API_KEY: ${{ vars.LLM_PROVIDER != 'replicate' && secrets.ANTHROPIC_API_KEY || '' }}

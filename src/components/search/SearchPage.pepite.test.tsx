@@ -108,7 +108,11 @@ describe("/sales : repère « Pépite » tant que le mode n'est pas « on » (li
     expect(screen.queryByTestId("pepite-badge")).toBeNull();
     expect(screen.queryByRole("button", { name: "Pépites seulement" })).toBeNull();
     fireEvent.click(screen.getByText("Comment sont classées les annonces ?"));
-    expect(document.body.textContent).not.toMatch(/pépite/i);
+    // Les volets fermés de l'en-tête (`hidden`) sont dans la page mais ne s'affichent pas : celui de
+    // « Marché » porte le lien « Méthode Pépite », comme le pied de page de chaque page.
+    const shown = document.body.cloneNode(true) as HTMLElement;
+    shown.querySelectorAll("[hidden]").forEach((element) => element.remove());
+    expect(shown.textContent).not.toMatch(/pépite/i);
   });
 
   it("ne lit la liste qu'une fois pour toute la page, pas une fois par carte", async () => {

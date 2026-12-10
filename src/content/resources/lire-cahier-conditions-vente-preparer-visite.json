@@ -81,7 +81,17 @@
             "Alimente les frais de votre budget (voir « Frais d’une vente aux enchères judiciaire »)."
           ]
         ]
-      }
+      },
+      "links": [
+        {
+          "label": "Lire un cahier des conditions de vente, rubrique par rubrique",
+          "href": "/ressources/cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Les clauses à lire en premier",
+          "href": "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier"
+        }
+      ]
     },
     {
       "id": "methode-lecture",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseSaleType, saleVenueMatchesType, SALE_FAMILIES } from "./sale-types";
-import { getSaleProcedure, saleEventLabel, saleVenueLabel } from "./sale-procedure";
+import { getSaleProcedure } from "./sale-procedure";
+import { saleEventLabel, saleVenueLabel } from "./sale-procedure-labels";
 import type { AuctionSale } from "./types";
 
 describe("sale family vocabulary", () => {

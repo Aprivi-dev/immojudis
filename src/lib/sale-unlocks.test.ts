@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { parseSaleUnlockResult, parseSaleUnlockStatus } from "@/lib/sale-unlocks.server";
 import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
+import { AUTO_UNLOCK_MIN_TERMS_VERSION } from "@/lib/sale-auto-unlock";
+import { ACCOUNT_ACCESS_LINE, ACCOUNT_UNLOCK_TEXT } from "@/lib/sale-unlock-account-texts";
+import * as visitorTexts from "@/lib/sale-unlock-visitor-texts";
 import {
+  FIRST_OPENED_SALE_TEXT,
   FREE_ACCESS_LINE,
   FREE_SALE_UNLOCKS,
   FREE_UNLOCK_LABEL,
@@ -45,13 +49,50 @@ describe("single source of the free unlock", () => {
   it("writes « une vente » in full words only while the free account unlocks one sale", () => {
     // The visible texts say « une vente », « le déblocage compris » : a new number needs new texts.
     expect(FREE_SALE_UNLOCKS).toBe(1);
-    expect(FREE_UNLOCK_TEXT).toBe("une vente à débloquer");
-    expect(FREE_UNLOCK_LABEL).toBe("Une vente à débloquer");
+    expect(FREE_UNLOCK_TEXT).toBe(
+      "le déblocage de la première fiche que vous ouvrez une fois connecté",
+    );
+    expect(FREE_UNLOCK_LABEL).toBe(
+      "Le déblocage de la première fiche que vous ouvrez une fois connecté",
+    );
+    expect(ACCOUNT_UNLOCK_TEXT).toBe("une vente à débloquer");
   });
 
   it("builds the free-access line from the same words", () => {
     expect(FREE_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`);
-    expect(FREE_ACCESS_LINE).toBe("Gratuit, sans carte bancaire · une vente à débloquer");
+    expect(FREE_ACCESS_LINE).toBe(
+      "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
+    );
+    expect(ACCOUNT_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${ACCOUNT_UNLOCK_TEXT}`);
+  });
+
+  it("says « la première fiche que vous ouvrez une fois connecté » to visitors only, never a chosen sale", () => {
+    // Décision du propriétaire du 09/12/2026 : une seule formule, celle du déblocage automatique.
+    expect(FREE_UNLOCK_TEXT).toContain(FIRST_OPENED_SALE_TEXT);
+    expect(FREE_ACCESS_LINE).not.toMatch(/choisi|que vous débloquez/);
+    // Relecture juridique du 09/12/2026 : la fiche débloquée est celle ouverte une fois connecté,
+    // jamais « cette fiche » (la vente regardée n'est pas forcément la première ouverte).
+    expect(FIRST_OPENED_SALE_TEXT).toBe("la première fiche que vous ouvrez une fois connecté");
+    expect(FIRST_OPENED_SALE_TEXT).not.toMatch(/cette fiche/);
+    // Le déblocage automatique ne vaut que pour les comptes créés sous ces conditions : un compte
+    // plus ancien garde le choix de sa vente, d'où une formule à part pour les comptes.
+    expect(AUTO_UNLOCK_MIN_TERMS_VERSION).toBe("2026-12-04.1");
+    expect(ACCOUNT_UNLOCK_TEXT).not.toContain(FIRST_OPENED_SALE_TEXT);
+  });
+
+  it("keeps the visitor formula in a module without imports, the only one the sale page loads", () => {
+    // `sale-unlocks.ts` reprend ces textes tels quels : un seul endroit les écrit.
+    expect(FIRST_OPENED_SALE_TEXT).toBe(visitorTexts.FIRST_OPENED_SALE_TEXT);
+    expect(FREE_UNLOCK_TEXT).toBe(visitorTexts.FREE_UNLOCK_TEXT);
+    expect(FREE_UNLOCK_LABEL).toBe(visitorTexts.FREE_UNLOCK_LABEL);
+    expect(FREE_ACCESS_LINE).toBe(visitorTexts.FREE_ACCESS_LINE);
+    // La fiche publique d'une vente lit la ligne d'accès sans `sale-unlocks.ts` ni `plans.ts`
+    // (budget de JavaScript client de la fiche, `scripts/check-build-budgets.mjs`).
+    const texts = readFileSync(resolve("src/lib/sale-unlock-visitor-texts.ts"), "utf8");
+    expect(texts).not.toMatch(/^import /m);
+    const preview = readFileSync(resolve("src/components/SalePublicPreview.tsx"), "utf8");
+    expect(preview).toContain('from "@/lib/sale-unlock-visitor-texts"');
+    expect(preview).not.toContain('from "@/lib/sale-unlocks"');
   });
 
   it("matches the limit of the database migration", () => {

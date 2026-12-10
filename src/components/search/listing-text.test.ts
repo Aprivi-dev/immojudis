@@ -15,7 +15,11 @@ const tribunal = { id: "a", sale_venue_type: "tribunal" } as unknown as AuctionS
 const notary = { id: "b", sale_venue_type: "notary" } as unknown as AuctionSale;
 const state = { id: "c", sale_venue_type: "state" } as unknown as AuctionSale;
 const unknownVenue = { id: "d", sale_venue_type: "unknown" } as unknown as AuctionSale;
-const FREE_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
+// Visiteur : la formule du compte créé aujourd'hui ; compte déjà créé : l'ancienne, vraie pour les
+// comptes antérieurs au déblocage automatique (`ACCOUNT_ACCESS_LINE`).
+const FREE_LINE =
+  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté";
+const ACCOUNT_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
 
 describe("listingAccessLine", () => {
   it("promet un compte gratuit au visiteur sans compte", () => {
@@ -30,7 +34,7 @@ describe("listingAccessLine", () => {
 
   it("propose le déblocage d'une vente notariale à un compte gratuit, pas d'une vente domaniale", () => {
     const access = { locked: false, analysisLocked: true, unlocked: false };
-    expect(listingAccessLine(notary, access)).toBe(FREE_LINE);
+    expect(listingAccessLine(notary, access)).toBe(ACCOUNT_LINE);
     expect(listingAccessLine(state, access)).toBe(LISTING_DETAIL_LINE);
     expect(listingAccessLine(notary, { ...access, unlocked: true })).toBe(LISTING_DETAIL_LINE);
   });
@@ -47,11 +51,11 @@ describe("listingAccessLine", () => {
     );
     // Le tribunal reste ouvert, et une seule de ses deux formes notariales suffit.
     expect(listingAccessLine(tribunal, { ...freeAccount, openFeeRegimes: tribunalOnly })).toBe(
-      FREE_LINE,
+      ACCOUNT_LINE,
     );
     expect(
       listingAccessLine(notary, { ...freeAccount, openFeeRegimes: ["tribunal", "notary_online"] }),
-    ).toBe(FREE_LINE);
+    ).toBe(ACCOUNT_LINE);
   });
 
   it("reste neutre pour un compte reconnu dont les droits sont en cours de vérification", () => {
@@ -85,7 +89,7 @@ describe("listingAccessLine", () => {
   it("garde les lignes d'un compte dont les droits sont connus", () => {
     expect(
       listingAccessLine(tribunal, { locked: false, analysisLocked: true, unlocked: false }),
-    ).toBe(FREE_LINE);
+    ).toBe(ACCOUNT_LINE);
     expect(
       listingAccessLine(tribunal, { locked: false, analysisLocked: true, unlocked: true }),
     ).toBe(LISTING_DETAIL_LINE);

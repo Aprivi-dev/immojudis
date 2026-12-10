@@ -307,7 +307,11 @@ describe("useful public discovery", () => {
       expect(container.textContent).not.toContain(text);
     }
     expect(container.querySelector('[class*="blur-"]')).toBeNull();
-    expect(screen.getByText("Gratuit, sans carte bancaire · une vente à débloquer")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
+      ),
+    ).toBeTruthy();
   });
 
   it("titles the card with the sale page's short heading, with a clean fallback", () => {
@@ -380,7 +384,7 @@ describe("useful public discovery", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Fiche complète avec un compte gratuit")).toBeTruthy();
-    expect(screen.queryByText(/une vente à débloquer/)).toBeNull();
+    expect(screen.queryByText(/première fiche que vous ouvrez|une vente à débloquer/)).toBeNull();
   });
 
   it("montre « Annonce bien renseignée » sur la carte, liste publique comprise", async () => {
@@ -704,6 +708,11 @@ describe("useful public discovery", () => {
         .getByRole("link", { name: "Essayer une analyse complète sans compte" })
         .getAttribute("href"),
     ).toBe("/annonce-exemple");
+    // Formule du compte gratuit pour un visiteur (décision du propriétaire du 09/12/2026).
+    expect(container.textContent).toContain(
+      "et le détail de la première fiche que vous ouvrez une fois connecté. Analyse ouvre toutes les ventes",
+    );
+    expect(container.textContent).not.toContain("que vous débloquez");
     expect(container.textContent).not.toContain("148 000");
     expect(container.textContent).not.toContain("76/100");
     expect(container.querySelector('[class*="blur-"]')).toBeNull();

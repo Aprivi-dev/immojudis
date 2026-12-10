@@ -8,7 +8,6 @@ import LogOut from "lucide-react/dist/esm/icons/log-out.js";
 import {
   buttonBase,
   HeaderLogo,
-  isActive,
   lightGhost,
   MenuBars,
   primaryButton,
@@ -19,9 +18,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { getSupabase } from "@/integrations/supabase/lazy";
 import {
+  ariaCurrent,
+  currentItem,
   SITE_INFO_LINKS,
   SITE_LEGAL_LINKS,
-  SITE_NAV_LINKS,
+  SITE_SECTIONS,
   linkPrefetch,
   visibleAccountLinks,
   type AccountLink,
@@ -52,6 +53,17 @@ export function MobileMenu({
 }) {
   const { user } = useAuth();
   const shownAccountLinks = visibleAccountLinks(accountLinks, useHasAnalysisAccess(user?.id));
+  // Un seul lien marqué courant dans tout le menu, le plus précis (même règle que l'en-tête).
+  const current = currentItem(
+    pathname,
+    [
+      ...SITE_SECTIONS.flatMap((section) => section.links),
+      ...(signedIn ? shownAccountLinks : []),
+      ...SITE_INFO_LINKS,
+      ...SITE_LEGAL_LINKS,
+    ],
+    (link) => [link.href],
+  );
   // Rang d'arrivée de chaque lien, dans l'ordre de lecture (les derniers arrivent ensemble).
   let index = 0;
   const next = () => Math.min(index++, 12);
@@ -80,32 +92,23 @@ export function MobileMenu({
         aria-label="Navigation mobile"
         className="mx-auto flex w-full max-w-md flex-col gap-8 px-6 pb-8 pt-10"
       >
-        <ul className="grid gap-2">
-          {SITE_NAV_LINKS.map((link) => {
-            const active = isActive(pathname, link.href);
-            return (
-              <li key={link.href} className="menu-reveal" style={revealStyle(next())}>
-                <Link
-                  href={link.href}
-                  prefetch={linkPrefetch(link.href)}
-                  onClick={onNavigate}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-11 items-center rounded-md text-3xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft",
-                    active ? "text-gold-text" : "hover:text-gold-text",
-                  )}
-                >
-                  {link.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        {SITE_SECTIONS.map((section) => (
+          <MobileSection
+            key={section.id}
+            title={section.label}
+            links={section.links}
+            pathname={pathname}
+            current={current}
+            onNavigate={onNavigate}
+            next={next}
+          />
+        ))}
         {signedIn ? (
           <MobileSection
             title="Mon espace"
             links={shownAccountLinks}
             pathname={pathname}
+            current={current}
             onNavigate={onNavigate}
             next={next}
           />
@@ -114,6 +117,7 @@ export function MobileMenu({
           title="Aide"
           links={SITE_INFO_LINKS}
           pathname={pathname}
+          current={current}
           onNavigate={onNavigate}
           next={next}
         />
@@ -121,6 +125,7 @@ export function MobileMenu({
           title="Informations légales"
           links={SITE_LEGAL_LINKS}
           pathname={pathname}
+          current={current}
           onNavigate={onNavigate}
           next={next}
           subtle
@@ -177,6 +182,7 @@ function MobileSection({
   title,
   links,
   pathname,
+  current,
   onNavigate,
   next,
   subtle = false,
@@ -184,6 +190,7 @@ function MobileSection({
   title: string;
   links: readonly SiteLink[];
   pathname: string | null;
+  current: SiteLink | undefined;
   onNavigate: () => void;
   next: () => number;
   subtle?: boolean;
@@ -193,14 +200,14 @@ function MobileSection({
       <p className="pb-1 text-xs font-semibold text-muted-foreground">{title}</p>
       <ul>
         {links.map((link) => {
-          const active = isActive(pathname, link.href);
+          const active = link === current;
           return (
             <li key={link.href}>
               <Link
                 href={link.href}
                 prefetch={linkPrefetch(link.href)}
                 onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
+                aria-current={ariaCurrent(pathname, link.href, active)}
                 className={cn(
                   "flex min-h-11 items-center rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft",
                   subtle ? "text-sm font-medium text-muted-foreground" : "text-lg",

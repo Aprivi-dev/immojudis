@@ -37,12 +37,37 @@ describe("buildReleaseCalendar", () => {
     expect(calendar?.window).toEqual({ earliest: "2027-05-24", prefectAnswerBy: "2027-07-24" });
     expect(calendar?.steps.map((step) => step.dateLabel)).toEqual([
       "Le",
-      "Le",
-      "Au plus tard le",
+      "Date indicative, hors report éventuel : le",
+      "Date indicative, au plus tard le",
       "Au plus tôt le",
       expect.stringContaining("réponse du préfet au plus tard le"),
     ]);
     expect(calendar?.steps.some((step) => step.title === "Trêve hivernale")).toBe(false);
+  });
+
+  it("gives the validated surenchère and payment texts: payment is « au plus tard »", () => {
+    const calendar = buildReleaseCalendar({
+      occupancyStatus: "owner_occupied",
+      saleDate: "2027-01-14T08:30:00Z",
+    });
+    const [, surenchere, payment] = calendar?.steps ?? [];
+    expect(surenchere.detail).toBe(
+      "Pendant dix jours après l’audience, sans compter le jour de l’audience, toute personne peut former par acte d’avocat une surenchère d’au moins un dixième du prix principal ; une nouvelle audience remet alors le bien aux enchères. Si la fin du délai tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici.",
+    );
+    expect(surenchere.source?.label).toBe(
+      "Code des procédures civiles d’exécution, art. R. 322-50 et R. 322-51 ; Code de procédure civile, art. 641 et 642",
+    );
+    expect(payment.detail).toBe(
+      "Le prix doit être versé au séquestre ou consigné, et le paiement des frais taxés et des droits de mutation justifié au greffe, dans les deux mois de l’adjudication définitive. Passé ce délai, le prix porte intérêts au taux légal et la remise en vente du bien (réitération des enchères) peut être demandée. Le titre d’expulsion ne s’exécute qu’une fois le prix versé ou consigné et les frais taxés payés.",
+    );
+    expect(payment.dateLabel).toBe("Date indicative, au plus tard le");
+    expect(payment.source?.label).toBe(
+      "Code des procédures civiles d’exécution, art. R. 322-56 et R. 322-58 (délai de paiement et frais) ; art. R. 322-64 (exécution du titre d’expulsion)",
+    );
+    expect(JSON.stringify(payment)).not.toMatch(/au plus tôt/i);
+    expect(calendar?.cautions).toContain(
+      "Les dates sont calculées pour un prix payé à la dernière date possible. Si le prix est payé plus tôt, elles peuvent avancer : votre avocat vous dira à partir de quand le titre peut être exécuté.",
+    );
   });
 
   it("pushes a release that falls in the winter truce to 1 April, and says so", () => {

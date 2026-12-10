@@ -1,12 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ readiness: vi.fn() }));
+const mocks = vi.hoisted(() => ({ readiness: vi.fn(), offersPage: vi.fn(() => null) }));
 vi.mock("@/lib/analysis-checkout-readiness", () => ({
   analysisCheckoutReadiness: mocks.readiness,
 }));
-vi.mock("./offers-page", () => ({ OffersPage: () => null }));
+vi.mock("@/lib/launch-offer.server", () => ({
+  readLaunchOfferState: async () => ({ active: true, degraded: false }),
+}));
+vi.mock("./offers-page", () => ({ OffersPage: mocks.offersPage }));
 
-import { generateMetadata } from "./page";
+import { isValidElement, type ReactNode } from "react";
+import Page, { generateMetadata } from "./page";
+
+/** Les props de l'élément `OffersPage` dans l'arbre rendu par la page. */
+function offersPageProps(node: ReactNode): Record<string, unknown> | null {
+  if (!isValidElement<{ children?: ReactNode }>(node)) {
+    if (!Array.isArray(node)) return null;
+    for (const child of node) {
+      const found = offersPageProps(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (node.type === mocks.offersPage) return node.props as Record<string, unknown>;
+  return offersPageProps(node.props.children);
+}
 
 const readiness = (open: boolean, missing: string[] = []) => ({
   open,
@@ -52,6 +70,22 @@ describe("métadonnées de /offres", () => {
     vi.stubEnv("CEILING_FEE_REGIMES_OPEN", "tribunal,notary_online");
     expect(String(generateMetadata().description)).toContain("(enchère ou offre plafond, alertes");
     vi.unstubAllEnvs();
+  });
+
+  it("passe les contenus fixes calculés pour les régimes qu'elle transmet à la page", async () => {
+    mocks.readiness.mockReturnValue(readiness(false));
+    vi.stubEnv("CEILING_FEE_REGIMES_OPEN", "tribunal");
+    const props = offersPageProps(await Page());
+    vi.unstubAllEnvs();
+    const content = props?.content as {
+      openFeeRegimes: readonly string[];
+      benefits: { title: string }[];
+      unlockedItems: string;
+    };
+    expect(content.openFeeRegimes).toEqual(["tribunal"]);
+    expect(content.benefits[0]?.title).toBe("Une enchère plafond chiffrée");
+    expect(content.unlockedItems).toContain("l’enchère plafond");
+    expect(content.unlockedItems).not.toContain("offre plafond");
   });
 
   it("garde le canonical et le titre", () => {

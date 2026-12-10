@@ -2,6 +2,7 @@
 
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { SiteHeader } from "@/components/SiteHeader";
+import { isAdminPath } from "@/lib/navigation";
 
 /**
  * En-tête commun du site. La console d'administration apporte sa propre barre latérale ; le
@@ -17,7 +18,6 @@ export function Navbar() {
  * secours (`providers.tsx`).
  */
 export function showsNavbar(pathname: string): boolean {
-  const isAdminArea = pathname === "/admin" || pathname.startsWith("/admin/");
   const isSalesListing = pathname === "/sales" || pathname === "/sales/";
-  return !isAdminArea && !isSalesListing;
+  return !isAdminPath(pathname) && !isSalesListing;
 }

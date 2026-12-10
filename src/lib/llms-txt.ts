@@ -1,3 +1,4 @@
+import { PREPARATION_PATH } from "@/lib/auction-preparation";
 import { COMPANY_DESCRIPTION } from "@/lib/company-description";
 import { DEPARTMENT_PAGES_PATH } from "@/lib/department-pages";
 import { MARKET_GAP_METHOD_PATH } from "@/lib/market-gap";
@@ -59,6 +60,12 @@ const LLMS_TXT_MAIN_PAGES: readonly LlmsTxtPage[] = [
     path: "/comment-ca-marche",
     description:
       "Les étapes pour préparer une vente aux enchères : repérer une vente, comprendre le bien, fixer son enchère plafond, se faire accompagner.",
+  },
+  {
+    title: "Préparer une enchère",
+    path: PREPARATION_PATH,
+    description:
+      "Les étapes d’un achat aux enchères, de la recherche d’une vente à l’après-adjudication, et les guides et outils qui détaillent chacune.",
   },
   {
     title: "À propos",

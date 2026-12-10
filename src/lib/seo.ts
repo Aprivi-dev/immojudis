@@ -2,7 +2,6 @@ import { isQualifiedPropertyType, propertyTypeLabel } from "@/lib/format";
 import { COMPANY_DESCRIPTION, COMPANY_NAME } from "@/lib/company-description";
 import { departmentFromCode } from "@/lib/department-pages";
 import { propertyImages } from "@/lib/sale-media";
-import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
 
@@ -16,6 +15,10 @@ import { parseDateOrNull as parseDate } from "@/lib/parse-date";
  *
  * The root layout appends " - Immojudis" to every title (`title.template`),
  * so titles produced here must NOT contain the site name.
+ *
+ * The sale type (`venueType`) is given by the caller, from the procedure read once by
+ * `getSaleProcedure` where the sale arrives: the public sale page imports this module in the
+ * browser, which must not load the procedure schema (zod).
  */
 export const GENERIC_SALE_SEO_TITLE = "Vente aux enchères immobilière";
 
@@ -184,10 +187,6 @@ export function atTribunal(name: string): string {
   return /^tribunal/i.test(display) ? `au ${lowerFirst(display)}` : `auprès de ${display}`;
 }
 
-function venueType(sale: SaleFacts): SaleVenueType {
-  return getSaleProcedure(sale as AuctionSale).venueType;
-}
-
 /** Phrase used in the page heading: "vente au tribunal", "vente chez le notaire"… */
 function venuePhrase(type: SaleVenueType): string {
   return {
@@ -236,10 +235,10 @@ function propertyLine(sale: SaleFacts, options: { surface?: boolean; department?
  * Visible page heading: "Appartement 50 m² à Romainville (93) – vente au tribunal
  * le 20 octobre 2026". The short reference printed next to it is added by the page.
  */
-export function saleHeadline(sale: SaleFacts | null | undefined): string {
+export function saleHeadline(sale: SaleFacts | null | undefined, venueType: SaleVenueType): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
   const date = seoLongDate(sale.sale_date);
-  return `${propertyLine(sale)} – ${venuePhrase(venueType(sale))}${date ? ` le ${date}` : ""}`;
+  return `${propertyLine(sale)} – ${venuePhrase(venueType)}${date ? ` le ${date}` : ""}`;
 }
 
 /**
@@ -262,8 +261,8 @@ export function saleShortHeading(sale: SaleFacts | null | undefined): string {
 }
 
 /** « Vente au tribunal », « Vente chez le notaire »… : le type de vente en tête du sous-titre. */
-export function saleVenueSentence(sale: SaleFacts): string {
-  const phrase = venuePhrase(venueType(sale));
+export function saleVenueSentence(venueType: SaleVenueType): string {
+  const phrase = venuePhrase(venueType);
   return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
@@ -274,20 +273,21 @@ export function saleVenueSentence(sale: SaleFacts): string {
  */
 export function saleHeadingSubtitle(
   sale: SaleFacts,
+  venueType: SaleVenueType,
   { withDate = true }: { withDate?: boolean } = {},
 ): string {
   const department = departmentFromCode(sale.department);
   const date = withDate ? seoLongDate(sale.sale_date) : null;
   const time = date ? saleHearingTime(sale.sale_date) : null;
   return [
-    saleVenueSentence(sale),
+    saleVenueSentence(venueType),
     department
       ? `${department.name} (${department.code})`
       : sale.department
         ? `Département ${sale.department}`
         : null,
     date
-      ? `${venueType(sale) === "tribunal" ? "audience le" : "le"} ${date}${time ? ` à ${time}` : ""}`
+      ? `${venueType === "tribunal" ? "audience le" : "le"} ${date}${time ? ` à ${time}` : ""}`
       : null,
   ]
     .filter(Boolean)
@@ -306,9 +306,9 @@ export function saleReference(id: string): string {
  * Document title WITHOUT the site name (added by the layout template).
  * The longest variant that fits the 60-character budget is used.
  */
-export function saleSeoTitle(sale: SaleFacts | null | undefined): string {
+export function saleSeoTitle(sale: SaleFacts | null | undefined, venueType: SaleVenueType): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
-  const token = venueTitleToken(venueType(sale));
+  const token = venueTitleToken(venueType);
   const bare = propertyLine(sale, { surface: false, department: false });
   const candidates = [
     `${propertyLine(sale)} – ${token}`,
@@ -334,12 +334,14 @@ function truncateDescription(value: string): string {
 }
 
 /** Meta description: starts with a capital, written from the same public facts. */
-export function saleSeoDescription(sale: SaleFacts | null | undefined): string {
+export function saleSeoDescription(
+  sale: SaleFacts | null | undefined,
+  venueType: SaleVenueType,
+): string {
   if (!sale) {
     return "Vente aux enchères immobilière : organisation de la vente et règles de participation vérifiées par Immojudis.";
   }
-  const type = venueType(sale);
-  const tribunal = type === "tribunal" ? tribunalDisplayName(sale) : null;
+  const tribunal = venueType === "tribunal" ? tribunalDisplayName(sale) : null;
   const date = seoLongDate(sale.sale_date);
   const place = [
     {
@@ -348,7 +350,7 @@ export function saleSeoDescription(sale: SaleFacts | null | undefined): string {
       state: "par l’État",
       online: "aux enchères en ligne",
       unknown: "aux enchères",
-    }[type],
+    }[venueType],
     date ? `le ${date}` : null,
   ]
     .filter(Boolean)
@@ -452,14 +454,14 @@ function thumbnail(sale: SaleFacts): string | null {
  */
 export function saleStructuredData(
   sale: SaleFacts,
+  venueType: SaleVenueType,
   { origin }: StructuredDataContext,
 ): Record<string, unknown> {
   const url = `${origin}/sales/${encodeURIComponent(sale.id)}`;
   const image = thumbnail(sale);
-  const type = venueType(sale);
   const city = cleanText(sale.city);
-  const headline = saleHeadline(sale);
-  const description = saleSeoDescription(sale);
+  const headline = saleHeadline(sale, venueType);
+  const description = saleSeoDescription(sale, venueType);
   const hasPrice = sale.starting_price_eur != null && sale.starting_price_eur > 0;
   // Date of the last VISIBLE change (price, date, status, address, surface, rooms, photo), or nothing:
   // the technical `updated_at` of the row moves with every collection run and is never published.
@@ -508,7 +510,7 @@ export function saleStructuredData(
   };
 
   const startDate = saleHearingStartDate(sale.sale_date);
-  const tribunal = type === "tribunal" ? tribunalDisplayName(sale) : null;
+  const tribunal = venueType === "tribunal" ? tribunalDisplayName(sale) : null;
   const tribunalCity =
     tribunalCityName(sale.tribunal_name ?? sale.tribunal) ?? cleanText(sale.tribunal_city);
   const graph: Record<string, unknown>[] = [listing];

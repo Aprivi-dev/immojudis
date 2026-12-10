@@ -29,6 +29,8 @@
  * peuvent porter un jeton d'accès).
  */
 
+import { maskAnalyticsTokenPath } from "@/lib/analytics-token-paths";
+
 export const GTM_CONTAINER_ID = "GTM-M2MWWPJQ";
 export const GTM_SCRIPT_URL = `https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`;
 /** Flux Google Analytics 4 relié au conteneur. */
@@ -51,17 +53,6 @@ const CAMPAIGN_PARAMS = [
 ];
 
 /**
- * Chemins dont un segment est un jeton ou un identifiant d'accès (lien de partage, lien personnel
- * de dépôt d'informations) : il n'est jamais transmis. `/contribuer` est de plus exclu de la mesure
- * (`ANALYTICS_EXCLUDED_PATHS`) ; ce masque est la seconde ligne de défense.
- */
-const TOKEN_PATHS = [
-  /^(\/reports\/shared\/)[^/]+/,
-  /^(\/comparaisons\/)[^/]+/,
-  /^(\/contribuer\/)[^/]+/,
-];
-
-/**
  * Adresse transmise à Google Analytics : sans fragment, sans jeton de partage et sans autre
  * paramètre que ceux de campagne. Une adresse d'un autre site est réduite à son origine.
  */
@@ -75,8 +66,7 @@ export function sanitizeAnalyticsUrl(href: string, origin: string): string | nul
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.origin !== origin) return `${url.origin}/`;
 
-  let path = url.pathname;
-  for (const pattern of TOKEN_PATHS) path = path.replace(pattern, "$1[jeton]");
+  const path = maskAnalyticsTokenPath(url.pathname);
   const kept = new URLSearchParams();
   for (const name of CAMPAIGN_PARAMS) {
     const value = url.searchParams.get(name);

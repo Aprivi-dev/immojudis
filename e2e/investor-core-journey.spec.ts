@@ -171,7 +171,7 @@ test("inscription → recherche → rapport → paiement → partage", async ({ 
   // l’offre plafond » (ventes notariales interactives).
   await expect(
     page.getByText(
-      /^Une vente à débloquer : l[’']analyse complète de la vente \(l[’']enchère plafond ou l[’']offre plafond/,
+      /^Le déblocage de la première fiche que vous ouvrez une fois connecté : l[’']analyse complète de la vente \(l[’']enchère plafond ou l[’']offre plafond/,
     ),
   ).toBeVisible();
   // Tableau au-delà de 640 px, liste en dessous : seule la forme visible est trouvée.

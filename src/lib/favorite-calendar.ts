@@ -9,7 +9,7 @@ import {
 import { PLANNING_CALENDAR_MAX_SALES } from "@/lib/favorite-planning";
 import { assertSaleFavoritesAvailable } from "@/lib/favorites";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
-import { saleDeadlines } from "@/lib/sale-deadlines";
+import { NO_SALE_DEADLINES_NOTICE, saleDeadlines } from "@/lib/sale-deadlines";
 import { DETAIL_VIEW } from "@/lib/sale-views";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 import { visitSlots, type VisitSlot } from "@/lib/visit-slots";
@@ -186,17 +186,13 @@ export async function exportSnapshotDeadlines({
     saleDate: row.sale_date,
     venueType: row.sale_venue_type,
     legalFramework: row.sale_legal_framework,
-    now,
   });
   const file = buildSaleDeadlinesCalendarFile(
     { saleId: row.sale_id, deadlines, propertyType: row.property_type, city: row.city },
     { origin, now },
   );
   if (!file) {
-    throw new PublicApiError(
-      "Nous ne calculons pas d’échéancier pour cette vente : il ne vise que les saisies immobilières au tribunal, et d’autres délais peuvent s’appliquer. Demandez-les à votre avocat.",
-      409,
-    );
+    throw new PublicApiError(NO_SALE_DEADLINES_NOTICE, 409);
   }
   return file;
 }

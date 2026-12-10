@@ -130,10 +130,11 @@ test.describe("repère « Pépite » de la fiche publique", () => {
     await expect(block).toBeVisible();
     const why = page.getByRole("link", { name: "Pourquoi ?" });
     await expect(why).toHaveAttribute("href", "#pepite");
-    // Un visiteur lit ce que le compte gratuit lui ouvre, jamais un montant.
-    await expect(
-      block.getByRole("link", { name: "Créez un compte gratuit pour voir le détail du calcul" }),
-    ).toBeVisible();
+    // Un visiteur lit l'invitation commune au compte gratuit, jamais un montant.
+    await expect(block.getByRole("link", { name: "Créez un compte gratuit" })).toBeVisible();
+    await expect(block).toContainText(
+      "Créez un compte gratuit : il débloque la première fiche que vous ouvrez une fois connecté",
+    );
     await expect(block).not.toContainText("€");
   });
 

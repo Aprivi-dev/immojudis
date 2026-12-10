@@ -5,7 +5,7 @@ import { ConfigurationError } from "@/lib/api-errors";
 import { withTimeout } from "@/lib/with-timeout";
 
 /**
- * Les deux éléments de la ligne « N ventes à venir · données vérifiées le … » de l'accueil, calculés
+ * Les deux éléments de la ligne « N ventes à venir · données collectées le … » de l'accueil, calculés
  * sur nos données :
  * - `count` : le total que /sales affiche pour une recherche sans filtre (même fonction, même
  *   cache de 5 minutes que la première page du catalogue) ;

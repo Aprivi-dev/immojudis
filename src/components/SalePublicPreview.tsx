@@ -10,6 +10,7 @@ import dynamic from "next/dynamic";
 import { Terme } from "@/components/ceiling/Terme";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import { PepiteBlockLazy } from "@/components/sale-detail/PepiteBlockLazy";
+import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
 import { ListingPhoto } from "@/components/ListingPhoto";
 import { PhotoCredit } from "@/components/PhotoCredit";
 import { SalePublicMobileBar } from "@/components/SalePublicMobileBar";
@@ -59,13 +60,18 @@ import {
 } from "@/lib/navigation";
 import Link from "next/link";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
+import { SaleSearchTrailNav } from "@/components/sale-detail/SaleSearchTrailNav";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer";
+// Les modules légers des textes affichés, pas `launch-offer.ts` ni `sale-unlocks.ts` : la fiche n'a
+// besoin d'aucun autre de leurs textes, ni de `plans.ts` (budget de JavaScript client, voir
+// `check-build-budgets.mjs`).
+import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
-import { freeAccessLine } from "@/lib/sale-unlocks";
-import { getSaleProcedure, lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure";
+import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
+import type { SalePublicProcedure } from "@/lib/sale-procedure";
+import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
 import {
   saleHeadline,
   saleHearingTime,
@@ -256,7 +262,7 @@ function SignupAccessLine() {
           </Link>
         </>
       ) : (
-        freeAccessLine({ launchOffer: false })
+        FREE_ACCESS_LINE
       )}
     </p>
   );
@@ -331,6 +337,7 @@ function NumberedSection({
 export function SalePublicPreview({
   saleId,
   preview,
+  procedure,
   returnTo,
   requestedHash = "",
   adjudicationStatisticsEnabled = false,
@@ -344,6 +351,11 @@ export function SalePublicPreview({
 }: {
   saleId: string;
   preview: AuctionSale;
+  /**
+   * La procédure de la vente, lue et validée une fois là où la vente arrive (serveur, ou lecture du
+   * navigateur : `salePublicPreview`) : la fiche publique ne charge pas le schéma (zod).
+   */
+  procedure: SalePublicProcedure;
   returnTo: string;
   requestedHash?: string;
   /** The statistics of the tribunal are only announced while their flag is open. */
@@ -368,7 +380,6 @@ export function SalePublicPreview({
   // Le bloc « Pourquoi cette pépite » existe-t-il ? La pastille du haut ne propose « Pourquoi ? » (ancre
   // `#pepite`) qu'à ce moment, sinon elle renvoie à la méthode.
   const [pepiteBlockLoaded, setPepiteBlockLoaded] = useState(false);
-  const procedure = getSaleProcedure(preview);
   // The ceiling is promised only when the fee regime of the sale is open (the tribunal for now). Only
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.
   const ceilingTerms = ceilingTermsFor(feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes));
@@ -378,7 +389,7 @@ export function SalePublicPreview({
   const price = preview.starting_price_eur != null && preview.starting_price_eur > 0;
   // Titre long : nom des données structurées et texte alternatif de la photo ; titre court : h1 et
   // fil d'Ariane (avis SEO du 24/10/2026, docs/design/fondations.md).
-  const headline = saleHeadline(preview);
+  const headline = saleHeadline(preview, procedure.venueType);
   // « 114 m² » ne se coupe pas en fin de ligne (repasse n° 24), comme le titre de la fiche abonné.
   const shortHeading = nonBreakingUnits(saleShortHeading(preview));
   const photo = preview.media?.find((item) => item?.url && (item.type ?? "image") === "image");
@@ -688,7 +699,7 @@ export function SalePublicPreview({
       )}
     </div>
   );
-  const venueSentence = saleVenueSentence(preview);
+  const venueSentence = saleVenueSentence(procedure.venueType);
   // Ligne sous le titre : lieu · type de vente · date et heure (la référence est dans le titre).
   const headingLine = [
     department
@@ -778,12 +789,13 @@ export function SalePublicPreview({
                 </li>
               </ol>
             </nav>
+            <SaleSearchTrailNav saleId={saleId} className="mt-2 w-full lg:mb-4" />
             <SaleHearingSlot className="mt-2 w-full" />
           </div>
 
           <header className={styles.head}>
             <div className={styles.tags}>
-              <SaleProcedureBadge sale={preview} />
+              <SaleProcedureBadge procedure={procedure} />
               <SalePublicDeadlineLazy sale={preview} />
               {preview.pepite ? <PepiteHeroBadge blockLoaded={pepiteBlockLoaded} /> : null}
             </div>
@@ -909,14 +921,7 @@ export function SalePublicPreview({
                     saleId={saleId}
                     known
                     onLoadedChange={setPepiteBlockLoaded}
-                    lockedAction={
-                      <Link
-                        href={accountLink}
-                        className="font-semibold text-gold-text underline underline-offset-4"
-                      >
-                        Créez un compte gratuit pour voir le détail du calcul
-                      </Link>
-                    }
+                    lockedAction={<PepiteSignupLink href={accountLink} />}
                   />
                 ) : null}
                 <section className={styles.lock} aria-labelledby="public-teaser-title">
@@ -988,6 +993,7 @@ export function SalePublicPreview({
             >
               <SalePublicChecksLazy
                 preview={preview}
+                procedure={procedure}
                 saleId={saleId}
                 unlockOffered={Boolean(ceilingTerms)}
               />

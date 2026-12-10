@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   cached: vi.fn(),
   compute: vi.fn(),
   source: vi.fn(),
+  refund: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 vi.mock("@/lib/rate-limit", () => ({
   enforceUserRateLimit: mocks.enforce,
   enforceDailyOperationLimits: mocks.daily,
+  refundDailyOperation: mocks.refund,
 }));
 vi.mock("@/lib/entitlements.server", () => ({
   saleFeatureDoor: mocks.saleFeatureDoor,
@@ -31,11 +33,15 @@ vi.mock("@/lib/entitlements.server", () => ({
   getSaleForDoor: mocks.getSale,
   resolvePlanEntitlements: mocks.plan,
 }));
-vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
-  DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
-    .DossierAiUnavailableError,
-  dossierAiConfigured: mocks.configured,
-}));
+vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/dossier-ai.server")>();
+  return {
+    DossierAiUnavailableError: original.DossierAiUnavailableError,
+    chargedDossierAiCall: original.chargedDossierAiCall,
+    dossierAiLogFields: original.dossierAiLogFields,
+    dossierAiConfigured: mocks.configured,
+  };
+});
 vi.mock("@/lib/document-reading.server", () => ({ getDocumentReading: mocks.reading }));
 vi.mock("@/lib/dossier-question.server", () => ({ saleReadingSource: mocks.source }));
 vi.mock("@/lib/listing-gaps.server", () => ({
@@ -50,6 +56,13 @@ import { GET } from "./route";
 const saleId = "11111111-1111-4111-8111-111111111111";
 const points = [{ title: "Bail en cours", quote: "loué selon bail", page: 4 }];
 const gaps = [{ kind: "omission", title: "Bail non annoncé", quote: "loué selon bail", page: 4 }];
+const ready = { status: "ready", gaps };
+/** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
+const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
+
+/** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
+const logLine = (level: "info" | "error") =>
+  JSON.parse(String(vi.mocked(console[level]).mock.lastCall?.[0])) as Record<string, unknown>;
 
 const call = () =>
   GET(new Request(`https://example.test/api/sales/${saleId}/listing-gaps`), {
@@ -61,9 +74,11 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     vi.resetAllMocks();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
     mocks.auth.mockResolvedValue({ userId: "user-1" });
     mocks.enforce.mockResolvedValue(1);
-    mocks.daily.mockResolvedValue(undefined);
+    mocks.daily.mockResolvedValue(charge);
+    mocks.refund.mockResolvedValue(undefined);
     mocks.saleFeatureDoor.mockResolvedValue("plan");
     mocks.readSale.mockResolvedValue({ id: saleId });
     mocks.getSale.mockResolvedValue({ sale: { id: saleId }, enrichmentKey: null });
@@ -72,7 +87,7 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     mocks.reading.mockResolvedValue({ status: "completed", points });
     mocks.listingText.mockReturnValue("Texte de l'annonce");
     mocks.cached.mockResolvedValue(null);
-    mocks.compute.mockResolvedValue(gaps);
+    mocks.compute.mockResolvedValue(ready);
     mocks.source.mockResolvedValue({ sourceUrl: "https://example.test/vente", excluded: false });
   });
 
@@ -93,7 +108,7 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
 
   it("reads nothing for a sale excluded from automatic reading, even from a stored comparison", async () => {
     mocks.source.mockResolvedValue({ sourceUrl: "https://example.test/vente", excluded: true });
-    mocks.cached.mockResolvedValue(gaps);
+    mocks.cached.mockResolvedValue(ready);
 
     expect(await (await call()).json()).toEqual({
       access: "full",
@@ -105,7 +120,7 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
   });
 
   it("serves a stored comparison without calling the model or counting against the daily cap", async () => {
-    mocks.cached.mockResolvedValue(gaps);
+    mocks.cached.mockResolvedValue(ready);
 
     expect(await (await call()).json()).toEqual({ access: "full", status: "ready", gaps });
     expect(mocks.daily).not.toHaveBeenCalled();
@@ -132,15 +147,96 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     expect(mocks.compute).not.toHaveBeenCalled();
   });
 
-  it("says unavailable without a key, and when the model gives nothing usable", async () => {
+  it("says unavailable without a key, and notes the missing configuration in the log", async () => {
     mocks.configured.mockReturnValue(false);
     expect(await (await call()).json()).toMatchObject({ status: "unavailable" });
     expect(mocks.compute).not.toHaveBeenCalled();
+    expect(logLine("info")).toMatchObject({
+      scope: "listing-gaps",
+      status: 200,
+      aiFailure: "not_configured",
+    });
+  });
 
-    mocks.configured.mockReturnValue(true);
-    mocks.compute.mockRejectedValue(new DossierAiUnavailableError("truncated"));
-    const body = await (await call()).json();
-    expect(body).toEqual({ access: "full", status: "unavailable", gaps: [] });
+  it("answers 503 when the model fails, with its category in the log line", async () => {
+    mocks.compute.mockRejectedValue(
+      new DossierAiUnavailableError("provider_error", { status: 529, type: "overloaded_error" }),
+    );
+    const response = await call();
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toMatchObject({ error: "Comparaison de l’annonce et des pièces indisponible." });
+    expect(JSON.stringify(body)).not.toContain("provider_error");
+    expect(logLine("error")).toMatchObject({
+      scope: "listing-gaps",
+      requestId: response.headers.get("x-request-id"),
+      status: 503,
+      durationMs: expect.any(Number),
+      aiFailure: "provider_error",
+      providerStatus: 529,
+      aiErrorType: "overloaded_error",
+    });
+
+    for (const reason of ["timeout", "rate_limited", "unreadable", "not_configured"] as const) {
+      mocks.compute.mockRejectedValue(new DossierAiUnavailableError(reason));
+      expect((await call()).status).toBe(503);
+      expect(logLine("error")).toMatchObject({ aiFailure: reason, status: 503 });
+    }
+  });
+
+  it("gives the daily count back when the provider produced nothing, and only then", async () => {
+    mocks.compute.mockRejectedValue(
+      new DossierAiUnavailableError("provider_error", { status: 529, type: "overloaded_error" }),
+    );
+    expect((await call()).status).toBe(503);
+    expect(mocks.daily).toHaveBeenCalledTimes(1);
+    expect(mocks.refund).toHaveBeenCalledWith(charge);
+
+    mocks.refund.mockClear();
+    mocks.compute.mockRejectedValue(new DossierAiUnavailableError("unreadable", {}, "max_tokens"));
+    expect((await call()).status).toBe(503);
+    expect(mocks.refund).not.toHaveBeenCalled();
+
+    // Refus du contenu envoyé, ou coupure sans statut HTTP : l'appel a pu être facturé.
+    for (const provider of [{ status: 400, type: "invalid_request_error" }, {}]) {
+      mocks.compute.mockRejectedValue(new DossierAiUnavailableError("provider_error", provider));
+      expect((await call()).status).toBe(503);
+    }
+    expect(mocks.refund).not.toHaveBeenCalled();
+
+    mocks.compute.mockResolvedValue(ready);
+    expect((await call()).status).toBe(200);
+    expect(mocks.daily).toHaveBeenCalledTimes(5);
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+
+  it("keeps the block hidden when our checks withheld the answer, and logs it", async () => {
+    mocks.compute.mockResolvedValue({ status: "withheld" });
+    expect(await (await call()).json()).toEqual({
+      access: "full",
+      status: "unavailable",
+      gaps: [],
+    });
+    expect(logLine("info")).toMatchObject({ status: 200, aiFailure: "withheld" });
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+
+  it("reads a withheld answer already kept before the daily cap: the visit costs nothing", async () => {
+    mocks.cached.mockResolvedValue({ status: "withheld" });
+    expect(await (await call()).json()).toEqual({
+      access: "full",
+      status: "unavailable",
+      gaps: [],
+    });
+    expect(mocks.daily).not.toHaveBeenCalled();
+    expect(mocks.compute).not.toHaveBeenCalled();
+    expect(logLine("info")).toMatchObject({ status: 200, aiFailure: "withheld" });
+  });
+
+  it("lets an error that is not the model's through, without an AI category", async () => {
+    mocks.compute.mockRejectedValue(new Error("Connection terminated unexpectedly"));
+    expect((await call()).status).toBe(500);
+    expect(logLine("error")).not.toHaveProperty("aiFailure");
   });
 
   it("does not call the model once the daily cap is reached", async () => {

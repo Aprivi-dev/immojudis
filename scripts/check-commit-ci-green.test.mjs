@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { REQUIRED_CI_CHECKS, evaluateCiChecks, main } from "./check-commit-ci-green.mjs";
@@ -112,5 +113,33 @@ describe("main", () => {
       });
     expect(await main(env, fetchImpl)).toBe(0);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ci.yml aggregate gate", () => {
+  const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const body = ci.split("\njobs:\n")[1];
+  const jobs = [...body.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)].map((match) => match[1]);
+  const gate = body.slice(body.indexOf("\n  ci-gate:\n"));
+
+  it("waits for every other job of the workflow, database, e2e and dependency review included", () => {
+    const needs = [...gate.split(/^ {4}needs:\n/m)[1].matchAll(/^ {6}- ([A-Za-z0-9_-]+)$/gm)].map(
+      (match) => match[1],
+    );
+    expect(needs.sort()).toEqual(jobs.filter((job) => job !== "ci-gate").sort());
+    expect(needs).toEqual(
+      expect.arrayContaining(["database", "e2e", "pipeline", "dependency-review"]),
+    );
+  });
+
+  it("runs even when a dependency fails, so that a failure is never a skipped (passing) check", () => {
+    expect(gate).toMatch(/^ {4}if: always\(\)$/m);
+    expect(gate).toContain("exit 1");
+  });
+
+  it("keeps the historical web gate and is required before a migration is applied", () => {
+    expect(jobs).toContain("web");
+    expect(REQUIRED_CI_CHECKS).toContain("Web (typecheck + lint)");
+    expect(REQUIRED_CI_CHECKS).toContain(gate.match(/^ {4}name: (.+)$/m)[1]);
   });
 });

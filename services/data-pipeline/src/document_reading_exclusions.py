@@ -22,8 +22,11 @@ REASONS = ("opposition", "correction", "autre")
 
 def _sale_has_url_sql(url: str) -> str:
     """Condition SQL vraie quand la vente ``sale`` est désignée par ``url`` (expression SQL) : c'est son URL source,
-    ou une URL qu'elle a reprise en absorbant un doublon. Seule écriture de cette correspondance."""
-    return f"(sale.source_url = {url} or coalesce(sale.source_urls, '[]'::jsonb) ? {url})"
+    ou un élément de ``source_urls`` quand c'est un tableau (URL reprise en absorbant un doublon). Seule écriture de
+    cette correspondance côté collecte ; la base l'écrit à l'identique dans ``app_private.sale_has_opposition`` et
+    dans la recherche par URL de ``app_private.erase_sale_market_estimate_snapshots`` (migration
+    ``supabase/migrations/20261213100000_sale_snapshot_cadastre_before_removal.sql``) : à changer ensemble."""
+    return f"(sale.source_url = {url} or (jsonb_typeof(sale.source_urls) = 'array' and sale.source_urls ? {url}))"
 
 
 # Condition SQL vraie quand la vente ``sale`` (public.auction_sales) est exclue.
@@ -53,6 +56,10 @@ values (%s, %s, %s)
 on conflict (source_url) do nothing
 returning source_url
 """
+
+# Migration 20261213100000 : passe au motif « opposition » une exclusion existante, ce qui efface l'instantané
+# d'estimation de la vente (app_private.sale_market_estimate_snapshots) ; rend le nombre d'instantanés effacés.
+_RECORD_OPPOSITION_SQL = "select app_private.record_document_reading_opposition(%s, %s)"
 
 
 # La lecture des pièces servie aux abonnés Analyse (``public.auction_document_readings``, écrite par
@@ -85,6 +92,18 @@ def exclude_sale_from_document_reading(
         raise ValueError(f"motif hors liste : attendu l'un de {', '.join(REASONS)}")
     row = conn.execute(_EXCLUDE_SQL, (source_url, reason, str(request_id) if request_id else None)).fetchone()
     return row is not None
+
+
+def record_opposition_on_existing_exclusion(conn: Any, source_url: str, *, request_id: UUID | None = None) -> int:
+    """L'URL est déjà exclue (``exclude_sale_from_document_reading`` a rendu False) et l'opposition doit quand même
+    produire ses effets : le motif passe à « opposition » (la demande est rattachée si l'exclusion n'en avait pas),
+    ce qui efface l'instantané d'estimation de la vente. Rend le nombre d'instantanés effacés.
+
+    Sans ce passage, une URL déjà exclue pour correction ou autre motif garderait l'instantané, que la base n'efface
+    que pour le motif « opposition ».
+    """
+    row = conn.execute(_RECORD_OPPOSITION_SQL, (source_url, str(request_id) if request_id else None)).fetchone()
+    return int(row[0]) if row and row[0] is not None else 0
 
 
 def forget_readings_of_excluded_sales(conn: Any) -> int:

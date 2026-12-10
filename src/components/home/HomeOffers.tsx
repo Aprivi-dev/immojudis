@@ -8,7 +8,7 @@ import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { launchOfferText } from "@/lib/launch-offer";
 import { loginPathWithRedirect } from "@/lib/navigation";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { FREE_UNLOCK_LABEL, UNLOCK_HIGHLIGHTS_TEXT } from "@/lib/sale-unlocks";
 import { ArrowRight, Check } from "./HomeIcons";
 import styles from "./HomePage.module.css";

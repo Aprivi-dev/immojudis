@@ -159,6 +159,24 @@ describe("bloc « Marché locatif (estimation) »", () => {
     expect(screen.getByTestId("rental-market-block").textContent).not.toContain(PUBLIC_YIELD_LABEL);
   });
 
+  it("bien occupé ou squatté : aucun rendement, le loyer de la commune reste affiché", () => {
+    for (const occupancy_status of ["occupied", "squatted", "owner_occupied"]) {
+      renderBlock({ sale: { ...(SALE as object), occupancy_status } as never });
+      const block = screen.getByTestId("rental-market-block");
+      expect(block.textContent, occupancy_status).not.toContain(PUBLIC_YIELD_LABEL);
+      expect(block.textContent).toContain("16,0 €/m² par mois");
+      cleanup();
+    }
+    for (const occupancy_status of ["vacant", "rented", "unknown", null]) {
+      renderBlock({ sale: { ...(SALE as object), occupancy_status } as never });
+      expect(
+        screen.getByTestId("rental-market-block").textContent,
+        String(occupancy_status),
+      ).toContain(`${PUBLIC_YIELD_LABEL} :`);
+      cleanup();
+    }
+  });
+
   it("rendement sur une surface présumée : il dit la surface provisoire et pourquoi", () => {
     renderBlock({ surface: { value: 20, kind: "estimated" } });
     const block = screen.getByTestId("rental-market-block");

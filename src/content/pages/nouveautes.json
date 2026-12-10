@@ -1,0 +1,79 @@
+{
+  "path": "/nouveautes",
+  "updatedAt": "2026-12-09",
+  "title": "Nouveautés",
+  "description": "Le journal daté des évolutions visibles d’Immojudis : nouvelles pages, nouveaux guides et changements sur les fiches de vente.",
+  "intro": [
+    "Cette page liste, de la plus récente à la plus ancienne, les évolutions du site déjà en ligne. Elle ne contient ni projet ni annonce : seulement des évolutions mises en ligne, à leur date."
+  ],
+  "entries": [
+    {
+      "date": "2026-12-04",
+      "title": "Observatoire des ventes aux enchères immobilières",
+      "text": "Une nouvelle page publique présente les ventes aux enchères immobilières de 2014 à 2024 à partir des données publiques : volumes, écart de prix, limites et méthode. L’étude et les données sont téléchargeables.",
+      "href": "/observatoire-encheres-immobilieres"
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Compte gratuit : le déblocage compris s’applique automatiquement",
+      "text": "Pour un compte gratuit créé depuis le 4 décembre 2026, le déblocage compris dans le compte s’applique de lui-même à la première vente débloquable dont il ouvre la fiche. Les comptes plus anciens gardent le choix de la vente. Un bandeau sur la fiche l’indique."
+    },
+    {
+      "date": "2026-12-03",
+      "title": "Pages des tribunaux : « Prochaines ventes aux enchères à… »",
+      "text": "Le titre de chaque page de tribunal, dans l’onglet du navigateur et dans les résultats de recherche, devient « Prochaines ventes aux enchères à » suivi du nom de la ville.",
+      "href": "/tribunaux"
+    },
+    {
+      "date": "2026-11-29",
+      "title": "Où trouver les annonces de ventes judiciaires",
+      "text": "Un nouvel article fait le tour des endroits où paraissent les annonces de ventes aux enchères judiciaires immobilières, de leur calendrier et d’une méthode de veille. Le guide des ventes judiciaires a été enrichi en parallèle.",
+      "href": "/ressources/ou-trouver-ventes-encheres-judiciaires-immobilieres"
+    },
+    {
+      "date": "2026-11-27",
+      "title": "Fiche de vente : une preuve par point à vérifier",
+      "text": "Pour chaque point à vérifier relevé dans les pièces, la fiche affiche un seul passage justificatif ; les autres restent disponibles, repliés."
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Fiche de vente raccourcie et réorganisée",
+      "text": "La fiche de vente est plus courte, mieux ordonnée, et ne saute plus pendant le défilement."
+    },
+    {
+      "date": "2026-11-24",
+      "title": "Nouvelle identité visuelle",
+      "text": "Nouvel accueil, nouveau logo et nouvelle palette de couleurs sur tout le site."
+    },
+    {
+      "date": "2026-11-14",
+      "title": "Cinq nouveaux guides",
+      "text": "Adjudication immobilière, maison aux enchères, ventes domaniales, biens vendus par un notaire et enchères en ligne : cinq articles rejoignent la bibliothèque.",
+      "href": "/ressources"
+    },
+    {
+      "date": "2026-10-31",
+      "title": "Fiscalité, glossaire et DPE",
+      "text": "Trois articles : la fiscalité d’un achat aux enchères, un glossaire des termes des enchères immobilières, et ce qu’un bien énergivore change au budget.",
+      "href": "/ressources/glossaire-encheres-immobilieres"
+    },
+    {
+      "date": "2026-10-23",
+      "title": "PLU, risques naturels et cadastre",
+      "text": "Trois articles pour situer un bien vendu aux enchères : lire le PLU, consulter Géorisques, retrouver la parcelle au cadastre.",
+      "href": "/ressources/lire-plu-bien-vendu-encheres"
+    },
+    {
+      "date": "2026-10-20",
+      "title": "Liquidation judiciaire, vente reportée, mise à prix",
+      "text": "Trois articles : l’immeuble d’une entreprise en liquidation, la vente reportée, retirée ou annulée, et la lecture de l’écart entre mise à prix et valeur de marché.",
+      "href": "/ressources/vente-encheres-immobiliere-reportee-retiree-annulee"
+    },
+    {
+      "date": "2026-10-19",
+      "title": "Préemption, garantie de 10 % et copropriété",
+      "text": "Trois articles : le droit de préemption de la commune, la garantie à remettre pour enchérir, et les charges de copropriété.",
+      "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
+    }
+  ]
+}

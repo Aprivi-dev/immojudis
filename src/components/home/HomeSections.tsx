@@ -1,11 +1,18 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
 import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatNumber, formatPrice } from "@/lib/format";
 import type { HomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
-import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
+import {
+  OBSERVATORY_EDITION,
+  OBSERVATORY_PATH,
+  OBSERVATORY_PDF_PATH,
+  OBSERVATORY_PRICE_GAP,
+  OBSERVATORY_TITLE,
+} from "@/lib/observatory";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
 import { ArrowRight } from "./HomeIcons";
 import styles from "./HomePage.module.css";
@@ -94,6 +101,179 @@ export function HomeStats({
   );
 }
 
+const pct = (value: number) => `${formatNumber(value)}\u00a0%`;
+
+/**
+ * L'observatoire comme preuve du besoin : d'une vente à l'autre, le prix adjugé s'écarte beaucoup
+ * de la médiane, d'où un calcul vente par vente. Une bande par année (du 1er au 3e quartile, trait à
+ * la médiane), lisible en tableau ; la source et les limites sont dites en clair.
+ */
+export function HomeObservatory() {
+  const latest = OBSERVATORY_PRICE_GAP.at(-1);
+  const first = OBSERVATORY_PRICE_GAP[0];
+  if (!latest || !first) throw new Error("Accueil : écart de prix de l’observatoire manquant.");
+  return (
+    <section id="observatoire" className={styles.section} aria-labelledby="observatory-title">
+      <div className={`${styles.container} ${styles.spreadGrid}`}>
+        <div className={styles.head} data-reveal="">
+          <p className={styles.eyebrow}>Pourquoi un calcul vente par vente</p>
+          <h2 id="observatory-title" className={styles.h2}>
+            Une médiane ne dit pas le prix de votre vente.
+          </h2>
+          <p className={styles.lead}>
+            Chaque année depuis {first.year}, le prix au m² des logements adjugés s’étale largement
+            autour de la médiane. En {latest.year}, un quart est parti sous {pct(latest.q1)} du prix
+            médian au m² de sa commune, un quart au-dessus de {pct(latest.q3)}, hors frais. C’est
+            pourquoi la limite se calcule pour chaque vente, avec ses pièces, ses frais et vos
+            travaux.
+          </p>
+          <p className={styles.spreadCaveat}>
+            Cet écart compare des biens différents : un logement adjugé est souvent occupé, parfois
+            dégradé, vendu sans visite libre. Il ne dit pas ce que vous paierez.
+          </p>
+          <p className={styles.sourceLinks}>
+            <Link href={OBSERVATORY_PATH} className={styles.textLink}>
+              Lire l’observatoire <ArrowRight aria-hidden size={16} />
+            </Link>
+            <Link href="/ventes-encheres-immobilieres" className={styles.textLink}>
+              Les ventes de votre département <ArrowRight aria-hidden size={16} />
+            </Link>
+          </p>
+        </div>
+        <figure className={styles.spread} data-reveal="">
+          <table>
+            <caption>
+              Prix au m² adjugé, en % du prix médian au m² de la commune, de {first.year} à{" "}
+              {latest.year}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Année</th>
+                <th scope="col">Moitié centrale (1er au 3e quartile)</th>
+                <th scope="col">Médiane</th>
+              </tr>
+            </thead>
+            <tbody>
+              {OBSERVATORY_PRICE_GAP.map(({ year, q1, median, q3 }) => (
+                <tr key={year}>
+                  <th scope="row">{year}</th>
+                  <td>
+                    <span
+                      className={styles.spreadBar}
+                      aria-hidden
+                      style={
+                        {
+                          "--q1": `${q1}%`,
+                          "--q3": `${q3}%`,
+                          "--median": `${median}%`,
+                        } as CSSProperties
+                      }
+                    />
+                    <span className={styles.spreadRange}>
+                      {formatNumber(q1)} à {pct(q3)}
+                    </span>
+                  </td>
+                  <td>{pct(median)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <figcaption>
+            Source : Immojudis, {OBSERVATORY_TITLE}, {OBSERVATORY_EDITION}, calcul d’après DVF+ open
+            data (Cerema). Adjudications d’un seul logement, judiciaires et notariales confondues :
+            les fichiers fonciers ne distinguent pas les adjudications judiciaires des adjudications
+            volontaires devant notaire. Au moins dix ventes de référence par commune, type de bien
+            et année ; prix hors frais ; {latest.year} provisoire.{" "}
+            <a href={OBSERVATORY_PDF_PATH} className={styles.noteLink}>
+              L’étude (PDF)
+            </a>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Trois entrées par profil, vers des pages qui existent : le guide et le simulateur pour une
+ * première enchère, le catalogue et les départements pour qui étudie des ventes chaque mois, la
+ * publication d'une vente et l'annuaire pour un avocat.
+ */
+const PROFILES: ReadonlyArray<{
+  eyebrow: string;
+  title: string;
+  text: string;
+  links: ReadonlyArray<{ href: string; label: string }>;
+}> = [
+  {
+    eyebrow: "Première enchère",
+    title: "Vous préparez votre première enchère.",
+    text: "Les règles de la vente au tribunal en quelques repères, les frais calculés pour votre prix, puis l’exemple chiffré ligne par ligne avant une vraie vente.",
+    links: [
+      { href: "/ventes-immobilieres-judiciaires", label: "Lire le guide" },
+      { href: "/simulateur-frais-encheres", label: "Simuler les frais" },
+    ],
+  },
+  {
+    eyebrow: "Investisseur régulier",
+    title: "Vous étudiez des ventes chaque mois.",
+    text: "Les ventes à venir sur la carte ou en liste, une alerte par email pour les nouvelles ventes que nous collectons dans vos secteurs, et l’offre Analyse, qui ouvre l’analyse de chaque vente, selon les données et les pièces disponibles.",
+    links: [
+      { href: "/sales", label: "Voir les ventes" },
+      { href: "/offres", label: "Voir les offres" },
+    ],
+  },
+  {
+    eyebrow: "Avocat",
+    title: "Vous poursuivez une vente.",
+    text: "Déposez une vente à publier, vérifiée par l’équipe Immojudis avant sa mise en ligne, ou signalez une erreur sur la fiche d’une vente que vous poursuivez.",
+    links: [
+      { href: "/publish", label: "Publier une vente" },
+      { href: "/avocats", label: "L’annuaire des avocats" },
+    ],
+  },
+];
+
+export function HomeProfiles() {
+  return (
+    <section
+      id="profils"
+      className={`${styles.section} ${styles.sectionFlush}`}
+      aria-labelledby="profiles-title"
+    >
+      <div className={styles.container}>
+        <div className={styles.head} data-reveal="">
+          <p className={styles.eyebrow}>Pour qui</p>
+          <h2 id="profiles-title" className={styles.h2}>
+            Trois façons d’utiliser Immojudis.
+          </h2>
+        </div>
+        <ul className={styles.profiles}>
+          {PROFILES.map((profile) => (
+            <li key={profile.eyebrow} className={styles.profile} data-reveal="">
+              <p className={styles.eyebrow}>{profile.eyebrow}</p>
+              <h3>{profile.title}</h3>
+              <p>{profile.text}</p>
+              <p className={styles.sourceLinks}>
+                {profile.links.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    prefetch={false}
+                    className={styles.textLink}
+                  >
+                    {link.label} <ArrowRight aria-hidden size={16} />
+                  </Link>
+                ))}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Les deux questions sur l'essai gratuit, selon l'état de l'essai à l'inscription lu par le serveur :
  * ouvert (`true`), fermé (`false`, elles disparaissent : ni la FAQ visible ni les données structurées
@@ -172,21 +352,6 @@ export function HomeGuides() {
         </ul>
         <div className={styles.pepite} data-reveal="">
           <p className={styles.pepiteLine}>
-            En médiane, un logement adjugé part environ un tiers sous le prix au mètre carré des
-            ventes voisines, hors frais. C’est ce que mesure notre observatoire, sur onze ans de
-            données publiques ; ce n’est ni une prévision ni une garantie pour une vente donnée.
-          </p>
-          <p className={styles.sourceLinks}>
-            <Link href={OBSERVATORY_PATH} className={styles.textLink}>
-              Lire l’observatoire des enchères <ArrowRight aria-hidden size={16} />
-            </Link>
-            <a href={OBSERVATORY_PDF_PATH} className={styles.textLink}>
-              Télécharger l’étude (PDF) <ArrowRight aria-hidden size={16} />
-            </a>
-          </p>
-        </div>
-        <div className={styles.pepite} data-reveal="">
-          <p className={styles.pepiteLine}>
             Le repère « Pépite » signale les ventes qui remplissent deux conditions chiffrées et
             publiques. Il n’est ni un conseil, ni une prévision de prix, ni une garantie.
           </p>
@@ -237,8 +402,8 @@ export function homeFaqItems({
     {
       question: "D’où viennent les ventes ?",
       answer: notaryAndStatePilotsEnabled()
-        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière vérification des données est affichée en haut de cette page."
-        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière vérification des données est affichée en haut de cette page.",
+        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière collecte des données est affichée en haut de cette page, quand elle est connue."
+        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière collecte des données est affichée en haut de cette page, quand elle est connue.",
     },
     {
       question: `Comment est calculée ${ceilingTermWithArticleText(openFeeRegimes)} ?`,
@@ -279,7 +444,7 @@ export function homeFaqItems({
     {
       question: "Y a-t-il une condition suspensive de prêt ?",
       answer:
-        "En principe non, pour une vente au tribunal : la procédure ne prévoit pas de sortie en cas de refus de prêt. Le prix et les frais se paient dans les deux mois de l’adjudication définitive, sinon le bien est remis en vente. Le financement se prépare donc avant l’audience.",
+        "En principe non, pour une vente au tribunal : la procédure ne prévoit pas de sortie en cas de refus de prêt. Le prix et les frais se paient dans les deux mois de l’adjudication définitive, sinon le bien peut être remis aux enchères, et l’acheteur défaillant reste tenu de la différence si le nouveau prix est plus bas. Le financement se prépare donc avant l’audience.",
       guide: {
         href: "/ressources/financer-achat-encheres-pret-delais",
         label: "Lire le guide du financement",
@@ -288,7 +453,7 @@ export function homeFaqItems({
     {
       question: "Qu’est-ce que la surenchère du dixième ?",
       answer:
-        "Pendant dix jours après l’adjudication au tribunal, toute personne peut faire une offre supérieure d’au moins un dixième du prix principal, par l’intermédiaire d’un avocat (art. R. 322-50 et R. 322-51). Si elle est valable, le bien est remis aux enchères : l’achat n’est donc définitif qu’à l’issue de ce délai.",
+        "Pendant dix jours après l’adjudication au tribunal, toute personne autorisée à enchérir peut, par l’intermédiaire d’un avocat, faire une offre supérieure d’au moins un dixième du prix principal (art. R. 322-50 et R. 322-51). Si elle est valable, le bien est remis aux enchères : l’achat n’est donc définitif qu’à l’issue de ce délai.",
       guide: {
         href: "/ressources/apres-adjudication-surenchere-paiement-titre-vente",
         label: "Lire le guide après l’adjudication",

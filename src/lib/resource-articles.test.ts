@@ -263,9 +263,9 @@ describe("article sur l'enchère plafond", () => {
 describe("article sur les frais d'une vente judiciaire", () => {
   const article = getResourceArticle("frais-vente-encheres-judiciaire")!;
 
-  it("est daté de sa mise à jour du 31/10/2026 (droits de mutation à 6,32 % temporaires, exemple complet)", () => {
+  it("est daté de sa mise à jour du 09/12/2026 (FAQ alignée sur les onze collectivités à 4,50 %)", () => {
     expect(article.publishedAt).toBe("2026-10-13");
-    expect(article.updatedAt).toBe("2026-10-31");
+    expect(article.updatedAt).toBe("2026-12-09");
   });
 
   it("n'a plus de « à vérifier » ni d'avertissement sur des barèmes non validés", () => {
@@ -285,9 +285,9 @@ describe("article sur les frais d'une vente judiciaire", () => {
     expect(text).toContain("6,3185 %");
   });
 
-  it("nomme les dix départements restés à 4,50 % et l'Indre à 3,80 % (fiche DGFiP au 1er juin 2026)", () => {
+  it("nomme les onze collectivités restées à 4,50 % et l'Indre à 3,80 % (fiche DGFiP au 1er juin 2026)", () => {
     const text = visibleText(article);
-    for (const code of ["05", "06", "07", "16", "26", "48", "60", "65", "71", "971"]) {
+    for (const code of ["05", "06", "07", "16", "26", "48", "60", "65", "71", "971", "976"]) {
       expect(text, code).toContain(`(${code})`);
     }
     expect(text).toContain("L’Indre est le seul département au taux de 3,80 %");
@@ -525,7 +525,7 @@ describe("trois articles du 23/10/2026 : PLU, risques, cadastre", () => {
 describe("contenus de visibilité du 28/10/2026 : repère, TRI et crue fréquente", () => {
   it("l'article d'analyse dit ce qu'un repère automatique ne mesure pas, sans promesse, avec un renvoi", () => {
     const article = getResourceArticle("analyser-opportunite-encheres")!;
-    expect(article.updatedAt).toBe("2026-10-28");
+    expect(article.updatedAt).toBe("2026-12-09");
     const market = article.sections.find((section) => section.id === "lire-le-marche")!;
     const text = market.paragraphs.join(" ");
     expect(text).toContain("Un repère automatique, comme le repère « Pépite » d’Immojudis");
