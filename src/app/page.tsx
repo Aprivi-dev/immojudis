@@ -32,11 +32,18 @@ import { unlockHighlightsText } from "@/lib/sale-unlocks";
 // Titre et description propres à l'accueil (voir `home-seo.ts`) ; calculés au rendu, comme la page,
 // pour que les notaires et l'État ne soient cités que lorsque ces ventes sont au catalogue.
 export function generateMetadata(): Metadata {
-  return pageMetadata({
-    path: "/",
-    title: { absolute: HOME_TITLE },
-    description: homeDescription(notaryAndStatePilotsEnabled()),
-  });
+  return {
+    ...pageMetadata({
+      path: "/",
+      title: { absolute: HOME_TITLE },
+      description: homeDescription(notaryAndStatePilotsEnabled()),
+    }),
+    // Balise de vérification de la fiche d'établissement, lue par le service de vérification sur
+    // l'accueil seulement ; invisible à l'écran (balise <meta> du <head>).
+    other: {
+      "business-profile-verification": "Dr3s7mnf96xf2M1qOcJIm3CL4hjYUITe7uBFaQZuxQ4",
+    },
+  };
 }
 
 // La page est générée à l'avance puis rafraîchie par Next.js : sans valeur explicite, un rendu fait
