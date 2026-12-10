@@ -26,10 +26,12 @@ export function dvfPeriodLabel(estimate: DvfMarketEstimate): string {
 
 export function MarketPriceDistribution({ estimate }: { estimate: DvfMarketEstimate }) {
   // Les quartiles suffisent à montrer la zone observée ; la médiane manquante est alors dite telle quelle.
+  // Une médiane seule (repli sur la médiane DVF agrégée) n'a pas de zone : pas de réglette, plutôt
+  // qu'une réglette de 0 à 0 (n° 50).
   const hasRange = Boolean(
-    estimate.medianPricePerM2 ||
     estimate.medianUnitPriceEur ||
-    (estimate.p25PricePerM2 && estimate.p75PricePerM2),
+    (estimate.p25PricePerM2 && estimate.p75PricePerM2) ||
+    (estimate.minPricePerM2 && estimate.maxPricePerM2),
   );
   return (
     <div className="mt-7 rounded-lg border border-slate-200 bg-white p-5 sm:p-6">

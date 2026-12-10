@@ -22,6 +22,7 @@ import {
   MARKET_WIDEN_UNTIL_COMPARABLES,
   VALUATION_MODEL_MIN_COVERAGE_PCT,
 } from "@/lib/market-comparable-minimums";
+import { aggregateMedianSentence, NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import { pageMetadata } from "@/lib/page-metadata";
 import { MethodSection as Section } from "@/components/MethodSection";
 
@@ -41,14 +42,22 @@ export const metadata: Metadata = pageMetadata({
  * Les chiffres ne viennent pas tous d'une constante importée. Seuls ceux qui existent sous forme
  * de constante exportée ou de fonction exportée du moteur sont lus ou vérifiés par
  * `page.test.tsx` : les seuils du garde-fou (importés ici), le seuil urbain de 10 000 habitants
- * (`URBAN_POPULATION_THRESHOLD`) et les seuils de 5 et 12 ventes du repli
- * (`selectStatisticScope`). Le seuil de 30 ventes du département n'est pas observable : à défaut,
- * l'échelle la mieux fournie est retenue.
+ * (`URBAN_POPULATION_THRESHOLD`), les seuils de 5 et 12 ventes du repli
+ * (`selectStatisticScope`) et son minimum de 3 ventes (`DVF_STATISTICS_MIN_SALES`). Le seuil de
+ * 30 ventes du département n'est pas observable : à défaut, l'échelle la mieux fournie est retenue.
  * Les autres (4 ventes, 60 mois, rayons, tolérances de surface, plage 300 à 50 000 €/m², 24 mois,
  * 12 % par an…) sont recopiés à la main depuis des constantes privées du moteur : quand l'une
  * change, cette page doit changer avec elle.
  */
 const FORMULA = "écart = (valeur estimée − mise à prix) ÷ valeur estimée × 100";
+
+/** La phrase de la fiche et du rapport pour un repli, sur un exemple. */
+const AGGREGATE_MEDIAN_EXAMPLE = aggregateMedianSentence({
+  comparableMode: "geographic_aggregate",
+  geographyLevel: "commune",
+  medianPricePerM2: 2_250,
+  sampleSize: 18,
+});
 
 const COMPARABLE_STEPS = [
   "On retient les ventes du même type de bien que le vôtre (appartement, maison, immeuble, local commercial ou terrain), dans un rayon autour de l’adresse : de 150 m pour un appartement en ville à 10 km pour un terrain à la campagne. Une commune de 10 000 habitants ou plus est considérée comme urbaine.",
@@ -176,16 +185,24 @@ function PageContent() {
             Immojudis se replie sur des statistiques DVF agrégées : celles de la commune si elles
             reposent sur au moins 5 ventes, sinon celles de l’intercommunalité (au moins 12 ventes),
             sinon celles du département (au moins 30 ventes). À défaut, l’échelle la mieux fournie
-            est retenue, dès une vente. Ces statistiques doivent avoir été mises à jour il y a 24
-            mois au plus. Il n’y a pas de repli pour un terrain.
+            est retenue, à partir de 3 ventes. Ces statistiques doivent avoir été mises à jour il y
+            a 24 mois au plus. Il n’y a pas de repli pour un terrain.
           </p>
           <p>
-            Cette valeur de repli est présentée comme <strong>indicative et fragile</strong>, avec
-            une fourchette volontairement large. Cette fourchette n’est pas celle des ventes
-            comparables : c’est une marge fixe autour de la valeur (au moins 28 %, davantage si la
-            surface est incertaine). Elle n’est pas jugée fiable :{" "}
-            <strong>aucun écart en pourcentage n’en est tiré</strong>, ni sur la fiche ni dans les
-            alertes sur la décote.
+            Ces statistiques ne donnent qu’une médiane, sans dispersion des prix : la fiche et le
+            rapport PDF affichent cette médiane seule, avec son échelle et le nombre de ventes qui
+            la fondent, et <strong>aucune fourchette</strong>. Par exemple : «{" "}
+            {AGGREGATE_MEDIAN_EXAMPLE} »
+          </p>
+          <p>
+            Si aucune échelle n’atteint 3 ventes, ces statistiques ne servent pas. Sans vente
+            comparable ni statistique utilisable, aucun prix de marché n’est donné, et la fiche le
+            dit : « {NO_MARKET_PRICE_SENTENCE} »
+          </p>
+          <p>
+            Cette valeur de repli est présentée comme <strong>indicative et fragile</strong>. Elle
+            n’est pas jugée fiable : <strong>aucun écart en pourcentage n’en est tiré</strong>, ni
+            sur la fiche ni dans les alertes.
           </p>
         </Section>
 

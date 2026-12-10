@@ -8,7 +8,10 @@ export type DpeSummary = {
   class: DpeClass | null;
   label: string | null;
   source: DpeSource | null;
+  /** Diagnostic ADEME retenu (seul DPE connu) ou de même classe que l'annonce ; nul sinon. */
   diagnostic: StructuredDpeDiagnostic | null;
+  /** Phrase à afficher avec la classe : DPE ADEME rapproché par adresse, ou écart avec l'annonce. */
+  notice: string | null;
 };
 
 export type DpeSource = "ademe" | "source_blocks" | "documents";
@@ -45,27 +48,49 @@ const DPE_COLORS: Record<DpeClass, { background: string; foreground: string; bor
   G: { background: "#7f1d1d", foreground: "#ffffff", border: "#7f1d1d" },
 };
 
+const ADEME_DPE_NOTICE =
+  "DPE rapproché par adresse (base ADEME) : il peut concerner un autre logement de l’immeuble.";
+
+function ademeDisagreementNotice(listingClass: DpeClass, ademeClass: DpeClass): string {
+  return `L’annonce indique DPE ${listingClass} ; la base ADEME indique DPE ${ademeClass} pour cette adresse.`;
+}
+
+/**
+ * Le DPE d'une vente : seule règle de priorité du site (fiche, liste, carte, filtres, alertes,
+ * exports, rapport, explorateur DPE). La classe donnée par l'annonce passe avant le diagnostic
+ * ADEME, rapproché par adresse : il peut décrire un autre logement de l'immeuble ou une adresse
+ * voisine. L'ADEME ne sert que si l'annonce n'en donne pas, et la phrase `notice` le dit. Quand
+ * les deux se contredisent, la classe de l'annonce est retenue et `notice` signale l'écart.
+ * Seule exception : la règle pépite (`pepite-energy.ts`), qui garde son ordre décidé à part.
+ */
 export function extractDpe(
   sale: Pick<AuctionSale, "source_blocks" | "documents_rich">,
   diagnostics: StructuredDpeDiagnostic[] = [],
 ): DpeSummary {
-  const structured = bestStructuredDpe(diagnostics);
-  if (structured?.dpeClass) {
+  const listingClass = dpeFromSourceBlocks(sale.source_blocks);
+  const ademe = bestStructuredDpe(diagnostics);
+  const ademeClass = ademe?.dpeClass ?? null;
+
+  if (listingClass) {
+    const ademeAgrees = ademeClass === listingClass;
     return {
-      class: structured.dpeClass,
-      label: `DPE ${structured.dpeClass}`,
-      source: "ademe",
-      diagnostic: structured,
+      class: listingClass,
+      label: `DPE ${listingClass}`,
+      source: "source_blocks",
+      // De classe différente, le diagnostic ADEME décrit sans doute un autre logement : ni son
+      // numéro ni sa classe GES ne sont rattachés au bien.
+      diagnostic: ademeAgrees ? (ademe ?? null) : null,
+      notice: ademeClass && !ademeAgrees ? ademeDisagreementNotice(listingClass, ademeClass) : null,
     };
   }
 
-  const fromBlocks = dpeFromSourceBlocks(sale.source_blocks);
-  if (fromBlocks) {
+  if (ademe && ademeClass) {
     return {
-      class: fromBlocks,
-      label: `DPE ${fromBlocks}`,
-      source: "source_blocks",
-      diagnostic: null,
+      class: ademeClass,
+      label: `DPE ${ademeClass}`,
+      source: "ademe",
+      diagnostic: ademe,
+      notice: ADEME_DPE_NOTICE,
     };
   }
 
@@ -78,6 +103,7 @@ export function extractDpe(
     label: fromDocuments ? "DPE à lire" : null,
     source: fromDocuments ? "documents" : null,
     diagnostic: null,
+    notice: null,
   };
 }
 
@@ -157,10 +183,12 @@ export function dpeClassFromText(value: string): DpeClass | null {
   return classes.size === 1 ? [...classes][0] : null;
 }
 
+/** Classe publiée par l'annonce. `dpe_class` : clé écrite par le pipeline pour Avoventes. */
 function dpeFromSourceBlocks(blocks: AuctionSale["source_blocks"]): DpeClass | null {
   if (!blocks || typeof blocks !== "object") return null;
   return (
     normalizeDpeClass(blocks.dpe_classe) ??
+    normalizeDpeClass(blocks.dpe_class) ??
     normalizeDpeClass(blocks.dpe) ??
     normalizeDpeClass(blocks.diagnostic_dpe) ??
     normalizeDpeClass(blocks.classe_energie)

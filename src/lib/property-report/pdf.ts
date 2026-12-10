@@ -295,12 +295,17 @@ export function reportToPdfLines(
     valueEstimate.medianPricePerM2
       ? `Référence médiane: ${formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))}`
       : "Référence médiane: à compléter",
-    valueEstimate.p25PricePerM2 && valueEstimate.p75PricePerM2
-      ? `Prix des comparables, intervalle P25-P75: ${formatPricePerM2(numberValue(valueEstimate.p25PricePerM2))} - ${formatPricePerM2(
-          numberValue(valueEstimate.p75PricePerM2),
-        )}`
-      : "Prix des comparables, intervalle P25-P75: à compléter",
-    `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+    // Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans intervalle (n° 50).
+    ...(typeof valueEstimate.aggregateMedianNote === "string"
+      ? [valueEstimate.aggregateMedianNote]
+      : [
+          valueEstimate.p25PricePerM2 && valueEstimate.p75PricePerM2
+            ? `Prix des comparables, intervalle P25-P75: ${formatPricePerM2(numberValue(valueEstimate.p25PricePerM2))} - ${formatPricePerM2(
+                numberValue(valueEstimate.p75PricePerM2),
+              )}`
+            : "Prix des comparables, intervalle P25-P75: à compléter",
+          `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+        ]),
     `Qualité: ${stringOrNumberValue(valueEstimate.qualityLabel, "fragile")}`,
     market.radiusM ? `Rayon DVF: ${market.radiusM} m` : "Rayon DVF: à compléter",
     `Confiance DVF: ${stringOrNumberValue(marketComparables.confidenceLabel, "à vérifier")}`,
@@ -554,6 +559,8 @@ export function reportToPdfLines(
       dpe.available ? stringOrNumberValue(dpe.class, "diagnostic repéré") : "à rechercher",
     )}`,
     `Confiance DPE: ${stringOrNumberValue(dpe.confidenceLabel, "à confirmer")}`,
+    // DPE ADEME rapproché par adresse, ou écart avec l'annonce (`extractDpe`).
+    ...(typeof dpe.notice === "string" && dpe.notice ? [dpe.notice] : []),
     dpeDiagnostic.diagnosticNumber
       ? `Numéro DPE: ${stringOrNumberValue(dpeDiagnostic.diagnosticNumber, "")}`
       : "Numéro DPE: à confirmer",

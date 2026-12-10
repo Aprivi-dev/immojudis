@@ -172,6 +172,9 @@ export function SearchStatisticsPanel({
                             .filter(Boolean)
                             .join(" · ")}
                         </div>
+                        {item.dpeNotice ? (
+                          <div className="mt-0.5 text-ink-soft">{item.dpeNotice}</div>
+                        ) : null}
                       </div>
                       <span className="font-semibold text-brand-navy">
                         {item.dpeLabel ?? "DPE repéré"}

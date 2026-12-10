@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { EXAMPLE_MARKET_ESTIMATE } from "@/lib/example-sale";
 import type { MarketEstimate } from "@/lib/market-server/types";
 import {
+  aggregateMedianSentence,
   estimateSourceNote,
+  NO_MARKET_PRICE_SENTENCE,
   observedMedianPricePerM2,
   passesPublicEstimateGate,
 } from "@/lib/market-estimate-display";
@@ -63,5 +65,39 @@ describe("observedMedianPricePerM2 (D2)", () => {
   it("gives no median for an older hybrid estimate, and the plain one otherwise", () => {
     expect(observedMedianPricePerM2({ ...estimate, engineKind: "hybrid_lightgbm" })).toBeNull();
     expect(observedMedianPricePerM2(estimate)).toBe(3_382);
+  });
+});
+
+describe("aggregateMedianSentence (n° 50)", () => {
+  const plain = (text: string | null) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
+  const aggregate = {
+    comparableMode: "geographic_aggregate" as const,
+    geographyLevel: "commune" as const,
+    medianPricePerM2: 2_250,
+    sampleSize: 18,
+  };
+
+  it("gives the median, its scope and its number of sales, and says there is no range", () => {
+    expect(plain(aggregateMedianSentence(aggregate))).toBe(
+      "Médiane des ventes de la commune : 2 250 €/m² (18 ventes). Trop peu de ventes comparables pour donner une fourchette.",
+    );
+    expect(plain(aggregateMedianSentence({ ...aggregate, geographyLevel: "epci" }))).toContain(
+      "Médiane des ventes de l’intercommunalité : ",
+    );
+    expect(
+      plain(aggregateMedianSentence({ ...aggregate, geographyLevel: "department", sampleSize: 1 })),
+    ).toContain("Médiane des ventes du département : 2 250 €/m² (1 vente).");
+  });
+
+  it("says nothing for comparable sales or without a median", () => {
+    expect(aggregateMedianSentence({ ...aggregate, comparableMode: "surface_matched" })).toBeNull();
+    expect(aggregateMedianSentence({ ...aggregate, medianPricePerM2: null })).toBeNull();
+    expect(aggregateMedianSentence({ ...aggregate, medianPricePerM2: 0 })).toBeNull();
+  });
+
+  it("words the absence of any figure", () => {
+    expect(NO_MARKET_PRICE_SENTENCE).toBe(
+      "Trop peu de ventes comparables pour donner un prix de marché.",
+    );
   });
 });

@@ -96,6 +96,49 @@ describe("sale market estimates", () => {
     });
   });
 
+  it("serves a stored aggregate fallback without the fixed margin it was saved with (n° 50)", () => {
+    const context = marketContextFromStoredRow(
+      storedRow({
+        status: "ready",
+        computed_at: "2026-07-13T11:00:00Z",
+        value_p10_eur: 95_000,
+        value_p90_eur: 185_000,
+        estimate: {
+          source: "Statistiques DVF data.gouv",
+          comparableMode: "geographic_aggregate",
+          geographyLevel: "commune",
+          sampleSize: 18,
+          qualityScore: 44,
+          medianPricePerM2: 2_000,
+          estimatedValueEur: 140_000,
+          estimatedValueLowEur: 95_000,
+          estimatedValueHighEur: 185_000,
+          p10PricePerM2: 1_360,
+          p25PricePerM2: 1_630,
+          p75PricePerM2: 2_370,
+          p90PricePerM2: 2_640,
+          minPricePerM2: 1_360,
+          maxPricePerM2: 2_640,
+          predictionInterval: { method: "geographic_aggregate_fallback" },
+        },
+      }),
+    );
+
+    expect(context.estimate).toMatchObject({
+      medianPricePerM2: 2_000,
+      estimatedValueEur: 140_000,
+      estimatedValueLowEur: null,
+      estimatedValueHighEur: null,
+      p10PricePerM2: null,
+      p25PricePerM2: null,
+      p75PricePerM2: null,
+      p90PricePerM2: null,
+      minPricePerM2: null,
+      maxPricePerM2: null,
+    });
+    expect(context.estimate?.predictionInterval).toBeUndefined();
+  });
+
   it("reports a pending precompute without calculating on demand", () => {
     const context = marketContextFromStoredRow(storedRow({ status: "pending", estimate: null }));
 

@@ -1221,10 +1221,23 @@ describe("integrated listing", () => {
   });
 
   it("keeps aggregate market scope explicit inside the Estimation detail", () => {
+    // Repli tel que le moteur le produit depuis le n° 50 : la médiane, sans aucune fourchette.
     const estimate = {
       ...EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate,
       comparableMode: "geographic_aggregate" as const,
       geographyLevel: "department" as const,
+      actionable: false,
+      estimatedValueLowEur: null,
+      estimatedValueHighEur: null,
+      p10PricePerM2: null,
+      p25PricePerM2: null,
+      p75PricePerM2: null,
+      p90PricePerM2: null,
+      observedP25PricePerM2: null,
+      observedP75PricePerM2: null,
+      minPricePerM2: null,
+      maxPricePerM2: null,
+      predictionInterval: undefined,
       recentTransactions: [],
     };
     const { container } = renderDetail(
@@ -1241,6 +1254,11 @@ describe("integrated listing", () => {
     expect(market.textContent).toContain("Échelle du département");
     expect(market.textContent).not.toContain("Rayon de recherche");
     expect(market.querySelector('[aria-label="Comparables de marché"]')).toBeNull();
+    const text = (market.textContent ?? "").replace(/[\u00a0\u202f]/g, " ");
+    expect(text).toMatch(
+      /Médiane des ventes du département : [\d ]+ €\/m² \(12 ventes\)\. Trop peu de ventes comparables pour donner une fourchette\./,
+    );
+    expect(text).not.toMatch(/€ – |zone retenue|la moitié des ventes/);
   });
 
   it("puts the date, venue and contact in Démarches", () => {

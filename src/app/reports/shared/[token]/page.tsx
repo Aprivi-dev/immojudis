@@ -667,6 +667,10 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric label="Source" value={dpeSourceLabel(dpe.source)} />
             </div>
+            {/* DPE ADEME rapproché par adresse, ou écart avec l'annonce (`extractDpe`). */}
+            {typeof dpe.notice === "string" && dpe.notice ? (
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{dpe.notice}</p>
+            ) : null}
             <SharedList items={dpeEvidence} limit={4} />
             <SharedList items={dpeActions} limit={3} muted />
           </section>

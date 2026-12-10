@@ -13,6 +13,7 @@ import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
 import { buildLegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { MarketEstimate } from "@/lib/market.server";
 import { describeMarketGap, resolveMarketGap } from "@/lib/market-gap";
+import { aggregateMedianSentence } from "@/lib/market-estimate-display";
 import { marketGapWithheldReason } from "@/lib/market-gap-band";
 import { buildMarketComparablesAnalysis } from "@/lib/market-comparables-analysis";
 import { buildNearbyServicesAnalysis } from "@/lib/nearby-services";
@@ -375,6 +376,8 @@ export function buildReportSnapshot({
             medianPricePerM2: marketEstimate.medianPricePerM2,
             p25PricePerM2: marketEstimate.p25PricePerM2,
             p75PricePerM2: marketEstimate.p75PricePerM2,
+            // Repli sur la médiane DVF agrégée : la phrase à la place de l'intervalle (n° 50).
+            aggregateMedianNote: aggregateMedianSentence(marketEstimate),
             sampleSize: marketEstimate.sampleSize,
             qualityLabel: marketEstimate.qualityLabel,
             radiusM: marketEstimate.radiusM,
@@ -387,7 +390,6 @@ export function buildReportSnapshot({
       dpe: {
         ...dpeAnalysis,
         available: dpeAnalysis.available || hasDiagnostics,
-        class: dpeAnalysis.class ?? dpeClass,
       },
       auctionCostAnalysis,
       demographicAnalysis,

@@ -13,6 +13,13 @@ export type DvfMarketStatisticLocation = {
   departmentCode: string | null;
 };
 
+/**
+ * Nombre minimal de ventes pour qu'une médiane agrégée (commune, intercommunalité, département) soit
+ * retenue. En dessous, aucun prix de marché n'est donné. Seuil provisoire (n° 50), à valider par le
+ * propriétaire : avant lui, une seule vente suffisait quand aucune échelle n'atteignait son seuil.
+ */
+export const DVF_STATISTICS_MIN_SALES = 3;
+
 export type DvfMarketStatisticsFallback = {
   geographyLevel: DvfGeographyLevel;
   geographyCode: string;
@@ -20,11 +27,8 @@ export type DvfMarketStatisticsFallback = {
   salesCount: number;
   sourceUrl: string;
   sourceUpdatedAt: string | null;
+  /** Seule valeur de prix : la source ne donne aucune dispersion, donc aucune fourchette (n° 50). */
   medianPricePerM2: number;
-  p10PricePerM2: number;
-  p25PricePerM2: number;
-  p75PricePerM2: number;
-  p90PricePerM2: number;
   qualityScore: number;
   qualityWarnings: string[];
 };
@@ -33,7 +37,6 @@ export async function getDvfMarketStatisticsFallback(input: {
   location: DvfMarketStatisticLocation;
   segment: Exclude<MarketPropertySegment, "unsupported">;
   surfaceEstimated: boolean;
-  surfaceUncertaintyPct: number | null;
 }): Promise<DvfMarketStatisticsFallback | null> {
   const statisticsSegment = segmentForStatistics(input.segment);
   if (!statisticsSegment) return null;
@@ -54,7 +57,6 @@ export async function getDvfMarketStatisticsFallback(input: {
     row: selected,
     sourceSegment: input.segment,
     surfaceEstimated: input.surfaceEstimated,
-    surfaceUncertaintyPct: input.surfaceUncertaintyPct,
   });
 }
 
@@ -68,36 +70,24 @@ export function selectStatisticScope(input: {
   if (usable(input.department, 30)) return input.department;
   const usableRows: StatisticRow[] = [];
   for (const row of [input.commune, input.epci, input.department]) {
-    if (usable(row, 1)) usableRows.push(row);
+    if (usable(row, DVF_STATISTICS_MIN_SALES)) usableRows.push(row);
   }
   return usableRows.sort((a, b) => b.sales_count - a.sales_count)[0] ?? null;
 }
 
+/**
+ * La médiane agrégée seule, avec son échelle et son nombre de ventes. La source (statistiques DVF de
+ * data.gouv.fr) ne publie ni quartile ni centile : aucune fourchette n'en est tirée, et aucune marge
+ * fixe n'est appliquée autour de la médiane (n° 50).
+ */
 export function buildDvfMarketStatisticsFallback(input: {
   row: StatisticRow;
   sourceSegment: Exclude<MarketPropertySegment, "unsupported">;
   surfaceEstimated: boolean;
-  surfaceUncertaintyPct: number | null;
 }): DvfMarketStatisticsFallback | null {
   const median = finitePositive(input.row.median_price_per_m2);
-  if (!median || input.row.sales_count <= 0) return null;
+  if (!median || input.row.sales_count < DVF_STATISTICS_MIN_SALES) return null;
 
-  const scopeUncertainty =
-    input.row.geography_level === "commune"
-      ? 0.24
-      : input.row.geography_level === "epci"
-        ? 0.32
-        : 0.4;
-  const segmentUncertainty =
-    input.sourceSegment === "building" ? 0.12 : input.sourceSegment === "commercial" ? 0.08 : 0;
-  const surfaceUncertainty = input.surfaceEstimated
-    ? Math.max(0.1, (input.surfaceUncertaintyPct ?? 25) / 100)
-    : 0;
-  const uncertainty = Math.min(
-    0.65,
-    Math.max(scopeUncertainty, segmentUncertainty + scopeUncertainty, surfaceUncertainty),
-  );
-  const innerUncertainty = Math.max(0.12, uncertainty * 0.58);
   const scopeScore =
     input.row.geography_level === "commune" ? 42 : input.row.geography_level === "epci" ? 32 : 22;
   const sampleScore = Math.min(12, Math.round(Math.log10(input.row.sales_count + 1) * 6));
@@ -121,7 +111,9 @@ export function buildDvfMarketStatisticsFallback(input: {
     );
   }
   if (input.surfaceEstimated) {
-    warnings.unshift("surface du bien estimée : fourchette de valeur volontairement élargie");
+    warnings.unshift(
+      "surface du bien estimée : la valeur qui en découle est d’autant plus incertaine",
+    );
   }
 
   return {
@@ -132,10 +124,6 @@ export function buildDvfMarketStatisticsFallback(input: {
     sourceUrl: input.row.source_url,
     sourceUpdatedAt: input.row.source_updated_at,
     medianPricePerM2: roundedPrice(median),
-    p10PricePerM2: roundedPrice(median * (1 - uncertainty)),
-    p25PricePerM2: roundedPrice(median * (1 - innerUncertainty)),
-    p75PricePerM2: roundedPrice(median * (1 + innerUncertainty)),
-    p90PricePerM2: roundedPrice(median * (1 + uncertainty)),
     qualityScore,
     qualityWarnings: warnings,
   };

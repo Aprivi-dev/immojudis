@@ -150,4 +150,25 @@ describe("MarketPriceDistribution (n° 24)", () => {
     );
     expect(legacyText).toContain("médiane non disponible");
   });
+
+  it("ne dessine aucune réglette pour une médiane agrégée seule, sans fourchette (n° 50)", () => {
+    const { container } = render(
+      <MarketPriceDistribution
+        estimate={estimate({
+          comparableMode: "geographic_aggregate",
+          geographyLevel: "commune",
+          medianPricePerM2: 2_250,
+          p25PricePerM2: null,
+          p75PricePerM2: null,
+          minPricePerM2: null,
+          maxPricePerM2: null,
+          recentTransactions: [],
+        })}
+      />,
+    );
+    const text = plain(container.textContent);
+    expect(text).not.toContain("Prix au m² observé");
+    expect(text).not.toMatch(/min 0|zone retenue|la moitié des ventes/);
+    expect(text).toContain("Historique de l'adresse");
+  });
 });

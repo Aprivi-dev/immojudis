@@ -13,6 +13,8 @@ import { formatDate, formatPrice, formatPricePerM2 } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
 import { marketReferenceConfidence } from "@/lib/market-comparables-analysis";
 import {
+  aggregateMedianSentence,
+  aggregateScopeLabel,
   estimateSourceNote,
   observedMedianPricePerM2,
   passesPublicEstimateGate,
@@ -298,20 +300,14 @@ export function MarketEvidence({
         </div>
       ) : (
         <p className="mt-7 border-y border-brand-navy/12 py-5 text-sm leading-relaxed text-ink-soft">
-          {usesAggregateStatistics
-            ? `Estimation indicative fondée sur la médiane DVF à l’échelle ${aggregateScopeLabel(marketEstimate?.geographyLevel)}. Les ventes détaillées apparaîtront dès qu’un échantillon local homogène sera disponible.`
+          {usesAggregateStatistics && marketEstimate
+            ? `${aggregateMedianSentence(marketEstimate) ?? ""} Les ventes détaillées apparaîtront dès qu’un échantillon local homogène sera disponible.`.trim()
             : "Les ventes comparables seront affichées ici dès qu'un échantillon homogène est disponible."}
         </p>
       )}
       {marketEstimate ? <MarketPriceDistribution estimate={marketEstimate} /> : null}
     </div>
   );
-}
-
-function aggregateScopeLabel(level: MarketEstimate["geographyLevel"]): string {
-  if (level === "commune") return "de la commune";
-  if (level === "epci") return "de l’intercommunalité";
-  return "du département";
 }
 
 function MarketFact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {

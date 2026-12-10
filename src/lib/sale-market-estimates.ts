@@ -9,11 +9,13 @@ import {
   type MarketContext,
   type MarketEstimate,
   type MarketEstimateErrorCode,
+  withoutAggregateFallbackRange,
 } from "@/lib/market.server";
 import {
   isMarketEstimateErrorCode,
   isTransientMarketEstimateFailure,
 } from "@/lib/market-server/errors";
+import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import { assertPublicationVisibleSaleRow } from "@/lib/sale-publication-guard";
 import {
   acceptsEnteredBuiltSurface,
@@ -415,9 +417,9 @@ async function processClaimedValuations(
           input_fingerprint: fingerprint,
           source_updated_at: sale.updated_at,
           estimate: null,
-          error_message:
-            estimate.qualityWarnings[0] ||
-            "Les données disponibles ne permettent pas encore de calculer une valeur.",
+          // Aucune médiane, ni des ventes comparables ni des statistiques agrégées : la fiche le dit
+          // (n° 50). Le détail reste dans le journal des tentatives.
+          error_message: NO_MARKET_PRICE_SENTENCE,
           last_error_code: code,
           last_finished_at: new Date().toISOString(),
           priority: retryPriority(code),
@@ -539,7 +541,7 @@ export async function publishStoredEstimateForClaim(
 function storedEstimate(value: Json | null): MarketEstimate | null {
   if (!value || Array.isArray(value) || typeof value !== "object") return null;
   const parsed = storedEstimateSchema.safeParse(value);
-  return parsed.success ? (parsed.data as MarketEstimate) : null;
+  return parsed.success ? withoutAggregateFallbackRange(parsed.data as MarketEstimate) : null;
 }
 
 function emptyBatchResult(): SaleValuationPrecomputeResult {

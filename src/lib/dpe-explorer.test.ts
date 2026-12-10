@@ -22,6 +22,7 @@ function makeItem(overrides: Partial<DpeExplorerItem> = {}): DpeExplorerItem {
     gesClass: "B",
     dpeLabel: "DPE C",
     dpeSource: "source_blocks",
+    dpeNotice: null,
     diagnosticNumber: null,
     dpeConfidence: null,
     latitude: 44.84,

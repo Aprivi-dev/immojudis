@@ -14,7 +14,8 @@ import {
   MARKET_GAP_BAND_MAX_RADIUS_URBAN_APARTMENT_M,
   MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE,
 } from "@/lib/market-gap-band";
-import { selectStatisticScope } from "@/lib/dvf-market-statistics";
+import { DVF_STATISTICS_MIN_SALES, selectStatisticScope } from "@/lib/dvf-market-statistics";
+import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import {
   MARKET_JACKKNIFE_MIN_COMPARABLES,
   MARKET_NON_JACKKNIFE_MIN_COMPARABLES,
@@ -233,15 +234,21 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     );
   });
 
-  it("ne présente pas le repli fixe comme une fourchette de ventes comparables", () => {
+  it("dit que le repli ne donne que la médiane, sans fourchette ni marge fixe (n° 50)", () => {
     render(<Page />);
     const repli = (section("Quand il y a trop peu de ventes").textContent ?? "").replace(
       /\s/g,
       " ",
     );
-    expect(repli).toContain("Cette fourchette n’est pas celle des ventes comparables");
-    expect(repli).toContain("marge fixe");
-    expect(repli).not.toMatch(/P10|P90|centile/);
+    expect(repli).toContain("aucune fourchette");
+    expect(repli).toContain(
+      "Médiane des ventes de la commune : 2 250 €/m² (18 ventes). Trop peu de ventes comparables pour donner une fourchette.",
+    );
+    expect(repli).toContain(`à partir de ${DVF_STATISTICS_MIN_SALES} ventes`);
+    expect(repli).toContain(`n’atteint ${DVF_STATISTICS_MIN_SALES} ventes`);
+    expect(repli).toContain(NO_MARKET_PRICE_SENTENCE);
+    expect(repli).not.toMatch(/marge fixe|dès une vente|28 %|P10|P90|centile/);
+    expect(repli).not.toMatch(/conseil|recommand|garanti|décote|bonne affaire/i);
     const comparables = (
       section("Les ventes comparables : périmètre et période").textContent ?? ""
     ).replace(/\s/g, " ");

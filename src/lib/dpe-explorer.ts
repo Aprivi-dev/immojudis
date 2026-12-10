@@ -67,6 +67,8 @@ export type DpeExplorerItem = {
   gesClass: DpeClass | null;
   dpeLabel: string | null;
   dpeSource: DpeSource;
+  /** Phrase de `extractDpe` : DPE ADEME rapproché par adresse, ou écart avec l'annonce. */
+  dpeNotice: string | null;
   diagnosticNumber: string | null;
   dpeConfidence: number | null;
   latitude: number | null;
@@ -294,6 +296,7 @@ function rowToDpeItem(
     gesClass: dpe.diagnostic?.gesClass ?? null,
     dpeLabel: dpe.label,
     dpeSource: dpe.source,
+    dpeNotice: dpe.notice,
     diagnosticNumber: dpe.diagnostic?.diagnosticNumber ?? null,
     dpeConfidence: dpe.diagnostic?.confidence ?? null,
     latitude: finiteNumber(row.latitude),

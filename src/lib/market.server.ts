@@ -144,7 +144,6 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
       },
       segment,
       surfaceEstimated: input.surfaceEstimated,
-      surfaceUncertaintyPct: input.surfaceUncertaintyPct,
     });
     if (statisticsFallback) {
       return buildStatisticsMarketEstimate({
@@ -342,6 +341,36 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
   };
 }
 
+/**
+ * Les champs de fourchette d'une estimation, tous vides : ceux du repli sur la médiane DVF agrégée,
+ * dont la source ne donne aucune dispersion (n° 50). Ni bornes de valeur, ni quantiles, ni extrêmes,
+ * ni intervalle de prédiction : aucune marge fixe n'est appliquée autour de la médiane.
+ */
+const NO_PRICE_RANGE = {
+  estimatedValueLowEur: null,
+  estimatedValueHighEur: null,
+  p10PricePerM2: null,
+  p25PricePerM2: null,
+  p75PricePerM2: null,
+  p90PricePerM2: null,
+  observedP25PricePerM2: null,
+  observedP75PricePerM2: null,
+  minPricePerM2: null,
+  maxPricePerM2: null,
+  predictionInterval: undefined,
+} satisfies Partial<MarketEstimate>;
+
+/**
+ * Une estimation de repli agrégé (`geographic_aggregate`) sans sa fourchette. Celles calculées avant
+ * le n° 50 et encore stockées portent une marge fixe autour de la médiane (24 à 65 %) : la lecture la
+ * retire, en attendant leur recalcul hebdomadaire.
+ */
+export function withoutAggregateFallbackRange(estimate: MarketEstimate): MarketEstimate {
+  return estimate.comparableMode === "geographic_aggregate"
+    ? { ...estimate, ...NO_PRICE_RANGE }
+    : estimate;
+}
+
 function buildStatisticsMarketEstimate(input: {
   fallback: DvfMarketStatisticsFallback;
   segment: Exclude<MarketPropertySegment, "unsupported">;
@@ -360,10 +389,6 @@ function buildStatisticsMarketEstimate(input: {
 }): MarketEstimate {
   const median = input.fallback.medianPricePerM2;
   const estimatedValueEur = Math.round((median * input.subjectSurface) / 1_000) * 1_000;
-  const estimatedValueLowEur =
-    Math.round((input.fallback.p10PricePerM2 * input.subjectSurface) / 1_000) * 1_000;
-  const estimatedValueHighEur =
-    Math.round((input.fallback.p90PricePerM2 * input.subjectSurface) / 1_000) * 1_000;
   const qualityWarnings = [...input.fallback.qualityWarnings];
   if (input.subjectSurfaceEstimated && input.subjectSurfaceAssumption) {
     qualityWarnings.unshift(input.subjectSurfaceAssumption);
@@ -398,8 +423,6 @@ function buildStatisticsMarketEstimate(input: {
     locationSource: input.locationSource,
     locationApproximate: input.locationApproximate,
     estimatedValueEur,
-    estimatedValueLowEur,
-    estimatedValueHighEur,
     actionable: false,
     collectionComplete: true,
     missingYears: [],
@@ -423,23 +446,10 @@ function buildStatisticsMarketEstimate(input: {
     landSurfaceMinM2: input.segment === "land" ? input.subjectLandSurface : null,
     landSurfaceMaxM2: input.segment === "land" ? input.subjectLandSurface : null,
     medianPricePerM2: median,
-    p10PricePerM2: input.fallback.p10PricePerM2,
-    p25PricePerM2: input.fallback.p25PricePerM2,
-    p75PricePerM2: input.fallback.p75PricePerM2,
-    p90PricePerM2: input.fallback.p90PricePerM2,
-    minPricePerM2: input.fallback.p10PricePerM2,
-    maxPricePerM2: input.fallback.p90PricePerM2,
+    ...NO_PRICE_RANGE,
     deviationPct,
     annualMarketTrendPct: 0,
     marketCell: `${input.fallback.geographyLevel}:${input.fallback.geographyCode}`,
-    predictionInterval: {
-      coverageTarget: 0.8,
-      method: "geographic_aggregate_fallback",
-      p10PricePerM2: input.fallback.p10PricePerM2,
-      p50PricePerM2: median,
-      p90PricePerM2: input.fallback.p90PricePerM2,
-      conformalExpansionPct: Math.round((input.fallback.p90PricePerM2 / median - 1) * 1_000) / 10,
-    },
     modelDiagnostics: null,
     addressHistory: [],
     recentTransactions: [],

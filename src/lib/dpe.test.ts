@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dpeClassFromText, dpeMatches, extractDpe, normalizeDpeClass } from "@/lib/dpe";
+import {
+  dpeClassFromText,
+  dpeMatches,
+  extractDpe,
+  normalizeDpeClass,
+  type DpeClass,
+  type StructuredDpeDiagnostic,
+} from "@/lib/dpe";
 
 describe("DPE helpers", () => {
   it.each([
@@ -32,44 +39,88 @@ describe("DPE helpers", () => {
     ).toBe("E");
   });
 
-  it("uses structured ADEME diagnostics before source blocks", () => {
-    const dpe = extractDpe(
-      {
-        source_blocks: { dpe_classe: "E" },
-        documents_rich: [],
-      },
-      [
-        {
-          diagnosticNumber: "2133E0178774F",
-          dpeClass: "C",
-          gesClass: "B",
-          establishedAt: "2025-05-10",
-          validUntil: "2035-05-09",
-          propertyType: "maison",
-          address: "10 Rue Exemple 33000 Bordeaux",
-          city: "Bordeaux",
-          postalCode: "33000",
-          inseeCode: "33063",
-          department: "33",
-          surfaceM2: 82.4,
-          energyConsumptionKwhM2Year: 142,
-          emissionsKgCo2M2Year: 18,
-          latitude: 44.8378,
-          longitude: -0.5792,
-          matchKind: "geo_distance",
-          confidence: 0.91,
-          sourceApi: "ADEME DPE Open Data",
-        },
-      ],
-    );
+  it("reads the class Avoventes writes under `dpe_class`", () => {
+    expect(extractDpe({ source_blocks: { dpe_class: "E" }, documents_rich: [] })).toMatchObject({
+      class: "E",
+      source: "source_blocks",
+    });
+  });
 
-    expect(dpe).toMatchObject({
-      class: "C",
-      source: "ademe",
-      diagnostic: {
-        diagnosticNumber: "2133E0178774F",
-        gesClass: "B",
-      },
+  describe("priorité de l’annonce sur le DPE ADEME rapproché par adresse", () => {
+    const ademeDiagnostic = (dpeClass: DpeClass): StructuredDpeDiagnostic => ({
+      diagnosticNumber: "2133E0178774F",
+      dpeClass,
+      gesClass: "B",
+      establishedAt: "2025-05-10",
+      validUntil: "2035-05-09",
+      propertyType: "maison",
+      address: "10 Rue Exemple 33000 Bordeaux",
+      city: "Bordeaux",
+      postalCode: "33000",
+      inseeCode: "33063",
+      department: "33",
+      surfaceM2: 82.4,
+      energyConsumptionKwhM2Year: 142,
+      emissionsKgCo2M2Year: 18,
+      latitude: 44.8378,
+      longitude: -0.5792,
+      matchKind: "geo_distance",
+      confidence: 0.91,
+      sourceApi: "ADEME DPE Open Data",
+    });
+    const listing = (dpeClass: string | null) => ({
+      source_blocks: dpeClass ? { dpe_classe: dpeClass } : null,
+      documents_rich: [],
+    });
+
+    it("annonce seule : la classe de l’annonce, sans phrase", () => {
+      expect(extractDpe(listing("E"))).toEqual({
+        class: "E",
+        label: "DPE E",
+        source: "source_blocks",
+        diagnostic: null,
+        notice: null,
+      });
+    });
+
+    it("ADEME seule : la classe ADEME, présentée comme un rapprochement par adresse", () => {
+      expect(extractDpe(listing(null), [ademeDiagnostic("C")])).toMatchObject({
+        class: "C",
+        label: "DPE C",
+        source: "ademe",
+        diagnostic: { diagnosticNumber: "2133E0178774F", gesClass: "B" },
+        notice:
+          "DPE rapproché par adresse (base ADEME) : il peut concerner un autre logement de l’immeuble.",
+      });
+    });
+
+    it("concordants : la classe de l’annonce, complétée par le diagnostic ADEME", () => {
+      expect(extractDpe(listing("C"), [ademeDiagnostic("C")])).toMatchObject({
+        class: "C",
+        source: "source_blocks",
+        diagnostic: { diagnosticNumber: "2133E0178774F", gesClass: "B" },
+        notice: null,
+      });
+    });
+
+    it("contradictoires : la classe de l’annonce, l’écart signalé, le diagnostic ADEME écarté", () => {
+      expect(extractDpe(listing("E"), [ademeDiagnostic("C")])).toEqual({
+        class: "E",
+        label: "DPE E",
+        source: "source_blocks",
+        diagnostic: null,
+        notice: "L’annonce indique DPE E ; la base ADEME indique DPE C pour cette adresse.",
+      });
+    });
+
+    it("aucun : ni classe ni phrase", () => {
+      expect(extractDpe(listing(null), [])).toEqual({
+        class: null,
+        label: null,
+        source: null,
+        diagnostic: null,
+        notice: null,
+      });
     });
   });
 

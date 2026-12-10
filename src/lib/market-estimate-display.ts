@@ -1,3 +1,4 @@
+import { formatPricePerM2 } from "@/lib/format/numbers";
 import { passesPublicMarketGapGate } from "@/lib/market-gap-band";
 import type { MarketEstimate } from "@/lib/market-server/types";
 
@@ -50,4 +51,34 @@ export function estimateSourceNote(estimate: {
 export function observedMedianPricePerM2(estimate: MarketEstimate): number | null {
   if (estimate.comparableMedianPricePerM2 != null) return estimate.comparableMedianPricePerM2;
   return estimate.engineKind === "hybrid_lightgbm" ? null : estimate.medianPricePerM2;
+}
+
+/** Sans aucun chiffre : trop peu de ventes, ni comparables ni agrégées, pour une médiane qui ait un sens. */
+export const NO_MARKET_PRICE_SENTENCE =
+  "Trop peu de ventes comparables pour donner un prix de marché.";
+
+/** L'échelle d'une médiane agrégée, après « des ventes » ou « Échelle ». */
+export function aggregateScopeLabel(level: MarketEstimate["geographyLevel"]): string {
+  if (level === "commune") return "de la commune";
+  if (level === "epci") return "de l’intercommunalité";
+  return "du département";
+}
+
+/**
+ * Ce qui se dit d'un repli sur la médiane DVF agrégée (`geographic_aggregate`) : la médiane, son échelle
+ * et le nombre de ventes qui la fondent, sans fourchette (n° 50). `null` pour une autre estimation ou
+ * sans médiane.
+ */
+export function aggregateMedianSentence(
+  estimate: Pick<
+    MarketEstimate,
+    "comparableMode" | "geographyLevel" | "medianPricePerM2" | "sampleSize"
+  >,
+): string | null {
+  const median = estimate.medianPricePerM2;
+  if (estimate.comparableMode !== "geographic_aggregate" || median == null || !(median > 0)) {
+    return null;
+  }
+  const count = estimate.sampleSize;
+  return `Médiane des ventes ${aggregateScopeLabel(estimate.geographyLevel)} : ${formatPricePerM2(median)} (${count} vente${count > 1 ? "s" : ""}). Trop peu de ventes comparables pour donner une fourchette.`;
 }
