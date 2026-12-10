@@ -59,6 +59,7 @@ import {
 } from "@/lib/navigation";
 import Link from "next/link";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
+import { SaleSearchTrailNav } from "@/components/sale-detail/SaleSearchTrailNav";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 // Les modules légers des textes affichés, pas `launch-offer.ts` ni `sale-unlocks.ts` : la fiche n'a
@@ -787,6 +788,11 @@ export function SalePublicPreview({
                 </li>
               </ol>
             </nav>
+            <SaleSearchTrailNav
+              saleId={saleId}
+              returnTo={returnTo}
+              className="mt-2 w-full lg:mb-4"
+            />
             <SaleHearingSlot className="mt-2 w-full" />
           </div>
 

@@ -56,6 +56,7 @@ import {
 } from "@/lib/search/search-url-state";
 import { parisDateKey } from "@/lib/paris-time";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
+import { rememberSearchTrail } from "@/lib/search/search-trail";
 import { isOutOfRangeSearchError } from "@/lib/search/search-errors";
 import {
   fetchPepiteFloodExposedIds,
@@ -760,6 +761,17 @@ export function SearchPage({
   const listHasError = Boolean(error) && !pageOutOfRange && rawSales.length === 0;
   const titleTotal = listCountLoading || listHasError ? null : (totalCount ?? null);
   const totalPages = searchTotalPages(totalCount, pageSize);
+  // « 3 sur 24 dans votre recherche » sur la fiche : la page affichée, dans son ordre, avec le total
+  // du titre. Jamais pendant un chargement (les lignes à l'écran seraient celles d'avant).
+  useEffect(() => {
+    if (isInitialLoading || listBusy) return;
+    rememberSearchTrail({
+      returnTo: currentHref,
+      saleIds: displayedSales.map((sale) => sale.id),
+      offset: pageOffset,
+      total: titleTotal,
+    });
+  }, [currentHref, displayedSales, isInitialLoading, listBusy, pageOffset, titleTotal]);
   const statisticsLocked =
     isPreview || entitlementsData?.plan.features.salesStatistics !== "included";
   const dpeLocked = isPreview || entitlementsData?.plan.features.dpeExplorer !== "included";

@@ -127,6 +127,56 @@ test.describe("« Retour » sur /sales", () => {
   });
 });
 
+test.describe("fiche ouverte depuis la recherche : vente précédente et suivante", () => {
+  test("dit « 35 sur 60 dans votre recherche » et mène aux voisines de la page", async ({
+    page,
+  }) => {
+    await mockCatalogue(page);
+    await page.goto("/sales?page=2");
+    const saleLink = page.locator(`a[href^="/sales/${KNOWN_SALE}"]`).first();
+    await expect(saleLink).toBeAttached();
+    await saleLink.evaluate((link) => {
+      window.scrollTo({
+        top: link.getBoundingClientRect().top + window.scrollY - 80,
+        behavior: "instant",
+      });
+    });
+    await saleLink.click();
+    await expect(page).toHaveURL(new RegExp(`/sales/${KNOWN_SALE}`));
+
+    const nav = page.getByRole("navigation", { name: "Ventes de votre recherche" });
+    await expect(nav).toContainText("35 sur 60 dans votre recherche");
+    const from = encodeURIComponent("/sales?page=2");
+    await expect(
+      nav.getByRole("link", { name: "Vente précédente de votre recherche" }),
+    ).toHaveAttribute("href", `/sales/${previewRow(KNOWN_SALE_INDEX - 1).id}?from=${from}`);
+    await expect(
+      nav.getByRole("link", { name: "Vente suivante de votre recherche" }),
+    ).toHaveAttribute("href", `/sales/${previewRow(KNOWN_SALE_INDEX + 1).id}?from=${from}`);
+    // « Retour » ne change pas, et la page ne déborde pas.
+    await expect(page.getByRole("link", { name: /Retour aux ventes/ })).toHaveAttribute(
+      "href",
+      `/sales?page=2#sale-card-${KNOWN_SALE}`,
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  });
+
+  test("arrivée directe : aucune navigation, ni dans le HTML du serveur", async ({ page }) => {
+    const address = `/sales/${KNOWN_SALE}?from=${encodeURIComponent("/sales?page=2")}`;
+    const html = await (await page.request.get(address)).text();
+    expect(html).not.toContain("Ventes de votre recherche");
+
+    await mockCatalogue(page);
+    await page.goto(address);
+    await expect(page.getByRole("link", { name: /Retour aux ventes/ })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Ventes de votre recherche" })).toHaveCount(
+      0,
+    );
+  });
+});
+
 test.describe("liens d'évitement de /sales", () => {
   test("mènent aux résultats, à la pagination et à la carte, dans cet ordre au clavier", async ({
     page,

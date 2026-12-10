@@ -18,6 +18,7 @@ import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import { publicSaleVenueCopy, SalePublicPreview as PublicPreview } from "./SalePublicPreview";
 import { pepiteCriteriaPayload, pepiteCriteriaViews } from "@/lib/sale-pepite-view";
 import { salePublicPreview } from "@/lib/sale-procedure";
+import { rememberSearchTrail } from "@/lib/search/search-trail";
 import type { ComponentProps } from "react";
 
 /** La page passe la procédure lue là où la vente arrive (`salePublicPreview`) : même lecture ici. */
@@ -744,6 +745,45 @@ describe("SalePublicPreview", () => {
     expect(screen.getByRole("link", { name: /Retour aux ventes/ }).getAttribute("href")).toBe(
       "/sales?city=Lyon&page=2#sale-card-7c1e22ab-563c-427b-88a4-740cbf851afb",
     );
+  });
+
+  it("ouverte depuis la recherche : vente précédente et suivante, absentes du HTML du serveur", async () => {
+    const returnTo = "/sales?city=Lyon&page=2";
+    rememberSearchTrail({ returnTo, saleIds: ["a", "sale-1", "c"], offset: 24, total: 60 });
+    const recoverable: unknown[] = [];
+    try {
+      const element = (
+        <SalePublicPreview
+          saleId="sale-1"
+          returnTo={returnTo}
+          preview={{ id: "sale-1" } as AuctionSale}
+        />
+      );
+      const html = renderToString(element);
+      expect(html).not.toContain("votre recherche");
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      container.innerHTML = html;
+      await act(async () => {
+        hydrateRoot(container, element, { onRecoverableError: (error) => recoverable.push(error) });
+      });
+      expect(recoverable).toEqual([]);
+      const nav = within(container).getByRole("navigation", { name: "Ventes de votre recherche" });
+      expect(nav.textContent).toContain("26 sur 60 dans votre recherche");
+      expect(
+        within(nav)
+          .getByRole("link", { name: "Vente précédente de votre recherche" })
+          .getAttribute("href"),
+      ).toBe("/sales/a?from=%2Fsales%3Fcity%3DLyon%26page%3D2");
+      container.remove();
+    } finally {
+      window.sessionStorage.clear();
+    }
+  });
+
+  it("arrivée directe sur la fiche : aucune navigation dans la recherche", () => {
+    renderPreview({ id: "sale-1" }, "sale-1", false, "/sales?city=Lyon");
+    expect(screen.queryByRole("navigation", { name: "Ventes de votre recherche" })).toBeNull();
   });
 
   it("nomme la page d'origine dans le lien de retour (tribunal, audiences, carte)", () => {

@@ -71,6 +71,7 @@ import {
 } from "@/lib/search/catalog-placeholder";
 import { retryUnlessRefused } from "@/lib/query-retry";
 import { SearchRejectedError } from "@/lib/search/search-errors";
+import { readSearchTrail, searchTrailStep } from "@/lib/search/search-trail";
 
 const sales = Array.from({ length: 24 }, (_, index) => ({
   id: `sale-${index + 1}`,
@@ -385,5 +386,34 @@ describe("/sales : page hors bornes", () => {
     // Refusée une fois, jamais rejouée.
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(state.fetchSearchResults).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("/sales : liste gardée pour « 3 sur 24 dans votre recherche » de la fiche", () => {
+  afterEach(() => window.sessionStorage.clear());
+
+  it("garde la page affichée, dans son ordre, avec le total du titre", async () => {
+    renderSales("/sales");
+    await screen.findAllByRole("link", { name: /Ville 1\b/ });
+    await waitFor(() => expect(readSearchTrail()).not.toBeNull());
+    expect(searchTrailStep(readSearchTrail(), "sale-3", undefined)).toEqual({
+      position: 3,
+      total: 100,
+      previousHref: "/sales/sale-2",
+      nextHref: "/sales/sale-4",
+    });
+  });
+
+  it("page 2 : le rang suit les pages précédentes, et la recherche est celle de l'adresse", async () => {
+    renderSales("/sales?city=Pau&page=2");
+    await waitFor(() =>
+      expect(searchTrailStep(readSearchTrail(), "sale-1", "/sales?city=Pau&page=2")).toMatchObject({
+        position: 25,
+        total: 100,
+        previousHref: undefined,
+      }),
+    );
+    // Une fiche venue d'une autre recherche n'y trouve pas sa place.
+    expect(searchTrailStep(readSearchTrail(), "sale-1", "/sales?city=Pau")).toBeNull();
   });
 });

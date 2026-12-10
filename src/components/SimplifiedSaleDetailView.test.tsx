@@ -22,6 +22,7 @@ import type { AuctionSale } from "@/lib/types";
 import type { MarketEstimate } from "@/lib/market.server";
 import { AI_REVIEW_FIELD_KEYS, type AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
+import { rememberSearchTrail } from "@/lib/search/search-trail";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import {
   AnalysisSaleDetailView,
@@ -683,6 +684,42 @@ describe("integrated listing", () => {
     );
     rerender(view("/annonce-exemple", "Retour aux exemples"));
     expect(screen.getByRole("link", { name: /Retour aux exemples/ })).toBeTruthy();
+  });
+
+  it("ouverte depuis la recherche : vente précédente et suivante sous le haut de la fiche", () => {
+    const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
+    const returnTo = "/sales?city=Bordeaux";
+    rememberSearchTrail({ returnTo, saleIds: ["avant", sale.id, "apres"], offset: 0, total: 24 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <AnalysisSaleDetailView
+            sale={sale}
+            marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+            returnTo={returnTo}
+          />
+        </QueryClientProvider>,
+      );
+      const nav = screen.getByRole("navigation", { name: "Ventes de votre recherche" });
+      expect(nav.textContent).toContain("2 sur 24 dans votre recherche");
+      expect(
+        within(nav)
+          .getByRole("link", { name: "Vente suivante de votre recherche" })
+          .getAttribute("href"),
+      ).toBe("/sales/apres?from=%2Fsales%3Fcity%3DBordeaux");
+      // Après « Retour » et avant le titre de la vente ; « Retour » ne change pas.
+      const back = screen.getByRole("link", { name: /Retour aux ventes/ });
+      expect(back.getAttribute("href")).toBe(
+        `/sales?city=Bordeaux#sale-card-${encodeURIComponent(sale.id)}`,
+      );
+      expect(back.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const title = screen.getByRole("heading", { level: 1 });
+      expect(nav.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      window.sessionStorage.clear();
+    }
   });
 
   it("reprend sur la fiche les points à vérifier de la pastille, sous #points-a-verifier", () => {
