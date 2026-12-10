@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -37,6 +38,8 @@ import {
   dossierAiFailure,
   dossierAiModel,
   DOSSIER_AI_DEFAULT_MODEL,
+  type DossierAiFailure,
+  type DossierAiOperation,
   DossierAiUnavailableError,
 } from "./dossier-ai.server";
 
@@ -627,5 +630,40 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
       provider_status: null,
     });
     finishWrite({ error: null });
+  });
+});
+
+describe("listes fermées de dossier_ai_call_outcomes dans la base", () => {
+  /** Toutes les issues et opérations que le code peut écrire : un oubli ici ne compile pas. */
+  const OUTCOMES = {
+    succeeded: true,
+    not_configured: true,
+    timeout: true,
+    rate_limited: true,
+    provider_error: true,
+    unreadable: true,
+  } satisfies Record<"succeeded" | DossierAiFailure, true>;
+  const OPERATIONS = {
+    listing_gaps: true,
+    dossier_question: true,
+  } satisfies Record<DossierAiOperation, true>;
+
+  const sql = readFileSync(
+    "supabase/migrations/20261213100200_dossier_ai_call_outcomes.sql",
+    "utf8",
+  ).replace(/--.*$/gm, "");
+  /** Les valeurs de la contrainte `<colonne> in (…)` de la table. */
+  const constraintValues = (column: string) => {
+    const list = new RegExp(`\\b${column} in \\(([^)]*)\\)`).exec(sql)?.[1];
+    expect(list, `contrainte ${column} in (…)`).toBeDefined();
+    return [...(list ?? "").matchAll(/'([^']*)'/g)].map(([, value]) => value).sort();
+  };
+
+  it("lists exactly the outcomes the code can record (migration 20261213100200)", () => {
+    expect(constraintValues("outcome")).toEqual(Object.keys(OUTCOMES).sort());
+  });
+
+  it("lists exactly the operations the code can record (migration 20261213100200)", () => {
+    expect(constraintValues("operation")).toEqual(Object.keys(OPERATIONS).sort());
   });
 });

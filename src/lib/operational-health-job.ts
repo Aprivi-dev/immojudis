@@ -24,7 +24,15 @@ export async function evaluateOperationalHealth(
     // suivi en attente. Avant la migration 20261202100000, l'évaluation est sautée sans erreur.
     followUpPrivacyRequests(now).then((data) => ({ data, error: null })),
     // Pannes des lectures par IA de la fiche (`dossier_ai.calls.failing`, migration 20261213100200).
-    supabaseAdmin.rpc("evaluate_dossier_ai_health", args),
+    // Avant la migration, l'évaluation est sautée sans erreur (`migration_pending`) ; toute autre erreur
+    // remonte.
+    supabaseAdmin
+      .rpc("evaluate_dossier_ai_health", args)
+      .then(({ data, error }) =>
+        error?.code === "PGRST202"
+          ? { data: "migration_pending" as const, error: null }
+          : { data, error },
+      ),
   ]);
   // Deliver incidents even when an independent evaluator fails.
   const delivery = await deliverOperationalAlertNotifications();

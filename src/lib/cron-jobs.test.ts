@@ -164,7 +164,7 @@ describe("operational cron errors", () => {
     expect(mocks.deliverOperationalAlertNotifications).toHaveBeenCalledTimes(1);
   });
 
-  it("fails when any evaluation fails, the information-agent and dossier AI ones included", async () => {
+  it("fails when any evaluation fails, but not before the dossier AI migration", async () => {
     mocks.deliverOperationalAlertNotifications.mockResolvedValue({
       channel: "github_actions",
       configured: true,
@@ -199,8 +199,28 @@ describe("operational cron errors", () => {
           }
         : { data: { ok: true }, error: null },
     );
+    await expect(
+      evaluateOperationalHealth(new Date("2026-10-09T10:00:00.000Z")),
+    ).resolves.toMatchObject({ dossierAi: "migration_pending" });
+    expect(mocks.deliverOperationalAlertNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails when the dossier AI evaluation fails for any reason other than a pending migration", async () => {
+    mocks.deliverOperationalAlertNotifications.mockResolvedValue({
+      channel: "github_actions",
+      configured: true,
+      claimed: 0,
+      delivered: 0,
+      failed: 0,
+    });
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === "evaluate_dossier_ai_health"
+        ? { data: null, error: { code: "42501", message: "permission denied" } }
+        : { data: { ok: true }, error: null },
+    );
+
     await expect(evaluateOperationalHealth(new Date("2026-10-09T10:00:00.000Z"))).rejects.toThrow(
-      "Could not find evaluate_dossier_ai_health",
+      "permission denied",
     );
     expect(mocks.deliverOperationalAlertNotifications).toHaveBeenCalledTimes(1);
   });

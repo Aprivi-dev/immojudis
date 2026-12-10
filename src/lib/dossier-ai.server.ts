@@ -2,9 +2,9 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { ErrorDetails } from "@anthropic-ai/sdk/resources/shared";
-import { after } from "next/server";
 import type { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { runAfterResponse } from "@/lib/after-response.server";
 import { ServiceUnavailableError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
 import { type DailyOperationCharge, refundDailyOperation } from "@/lib/rate-limit";
@@ -295,12 +295,7 @@ function recordDossierAiCall(
       }),
     );
   };
-  try {
-    after(write);
-  } catch {
-    // Hors d'une requête, `after()` lève : l'écriture part tout de suite, toujours sans être attendue.
-    void write();
-  }
+  runAfterResponse(write);
 }
 
 /**

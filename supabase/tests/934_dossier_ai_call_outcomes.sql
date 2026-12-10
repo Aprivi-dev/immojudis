@@ -1,10 +1,11 @@
 -- Pannes des lectures par IA de la fiche (migration 20261213100200) : table public.dossier_ai_call_outcomes
 -- (colonnes sans donnée personnelle, RLS, droits du service_role seul), règle d'alerte dossier_ai.calls.failing
 -- (public.evaluate_dossier_ai_health : au moins 3 pannes et au moins 50 % des appels sur 60 minutes ; ouverture,
--- non-ouverture sous chaque seuil, fenêtre glissante, résolution après deux heures saines) et purge à 7 jours.
+-- non-ouverture sous chaque seuil, fenêtre glissante et ses bornes, résolution après deux heures saines et un appel
+-- réussi, alerte laissée en l'état par une fenêtre sans appel), purge à 7 jours et écriture par le service_role.
 begin;
 
-select plan(26);
+select plan(31);
 
 -- 1. Table et droits -----------------------------------------------------------------------------------------------
 
@@ -176,22 +177,39 @@ select results_eq(
   'the alert stays open while the window has been healthy for less than two hours'
 );
 
+-- Deux heures plus tard, aucun appel dans la fenêtre : rien ne dit que la lecture remarche.
 select is(
-  (public.evaluate_dossier_ai_health('2026-12-10T15:00:00Z'::timestamptz))->>'failing',
+  (public.evaluate_dossier_ai_health('2026-12-10T15:00:00Z'::timestamptz))->'failing',
+  'null'::jsonb,
+  'a window without any call says nothing about the reading'
+);
+
+select results_eq(
+  $$select status, inactive_since from public.operational_alerts where alert_key = 'dossier_ai.calls.failing'$$,
+  $$values ('open'::text, '2026-12-10T13:00:00Z'::timestamptz)$$,
+  'no call in the window: the open alert stays open, inactive_since unchanged'
+);
+
+-- Un appel réussi entre dans la fenêtre.
+insert into public.dossier_ai_call_outcomes (occurred_at, operation, outcome) values
+  ('2026-12-10T15:05:00Z', 'dossier_question', 'succeeded');
+
+select is(
+  (public.evaluate_dossier_ai_health('2026-12-10T15:10:00Z'::timestamptz))->>'failing',
   'false',
-  'two hours later the window is still healthy'
+  'more than two hours later a successful call shows the window healthy'
 );
 
 select results_eq(
   $$select status, notification_event, notification_status, resolved_at
     from public.operational_alerts where alert_key = 'dossier_ai.calls.failing'$$,
-  $$values ('resolved'::text, 'resolved'::text, 'pending'::text, '2026-12-10T15:00:00Z'::timestamptz)$$,
-  'the alert resolves after two healthy hours, and its resolution is notified'
+  $$values ('resolved'::text, 'resolved'::text, 'pending'::text, '2026-12-10T15:10:00Z'::timestamptz)$$,
+  'the alert resolves after two healthy hours and a successful call, and its resolution is notified'
 );
 
--- Une nouvelle panne franche rouvre l'alerte.
+-- Une nouvelle panne franche rouvre l'alerte : trois pannes sur quatre appels de la fenêtre.
 insert into public.dossier_ai_call_outcomes (occurred_at, operation, outcome, provider_status) values
-  ('2026-12-10T15:10:00Z', 'dossier_question', 'provider_error', 401),
+  ('2026-12-10T15:15:00Z', 'dossier_question', 'provider_error', 401),
   ('2026-12-10T15:20:00Z', 'dossier_question', 'provider_error', 401),
   ('2026-12-10T15:30:00Z', 'listing_gaps', 'provider_error', 401);
 
@@ -230,7 +248,7 @@ select is(
 select is(
   (select count(*)::integer from public.dossier_ai_call_outcomes
     where occurred_at >= '2026-12-03T15:00:00Z'),
-  13,
+  14,
   'the rows of the last 7 days are kept'
 );
 
@@ -238,6 +256,43 @@ select is(
   public.purge_dossier_ai_call_outcomes('2026-12-10T15:00:00Z'::timestamptz),
   0,
   'a second purge finds nothing left to delete'
+);
+
+-- 5. Bornes de la fenêtre ------------------------------------------------------------------------------------------
+-- Un appel daté d'exactement 60 minutes avant l'évaluation en sort ; un appel daté de l'évaluation y entre.
+delete from public.dossier_ai_call_outcomes;
+insert into public.dossier_ai_call_outcomes (occurred_at, operation, outcome) values
+  ('2026-12-10T19:00:00Z', 'listing_gaps', 'timeout'),
+  ('2026-12-10T19:00:00.000001Z', 'listing_gaps', 'timeout'),
+  ('2026-12-10T20:00:00Z', 'dossier_question', 'succeeded'),
+  ('2026-12-10T20:00:00.000001Z', 'dossier_question', 'timeout');
+
+select is(
+  (
+    select jsonb_build_object('calls', evaluation.result->'calls', 'failures', evaluation.result->'failures')
+    from (select public.evaluate_dossier_ai_health('2026-12-10T20:00:00Z'::timestamptz) as result) evaluation
+  ),
+  '{"calls": 2, "failures": 1}'::jsonb,
+  'the window is the last 60 minutes: a call exactly 60 minutes old is out, a call at the evaluation time is in'
+);
+
+-- 6. Écriture par le site ------------------------------------------------------------------------------------------
+-- Le site écrit avec le rôle service_role : identifiant et date par défaut compris, sans autre droit.
+set local role service_role;
+
+select lives_ok(
+  $$insert into public.dossier_ai_call_outcomes (operation, outcome, provider_status)
+    values ('dossier_question', 'rate_limited', 429)$$,
+  'the service role records the outcome of a call'
+);
+
+reset role;
+
+select results_eq(
+  $$select operation, outcome, provider_status, occurred_at from public.dossier_ai_call_outcomes
+    where occurred_at = now()$$,
+  $$values ('dossier_question'::text, 'rate_limited'::text, 429::smallint, now())$$,
+  'the recorded row carries the operation, the outcome, the provider status and the date of the call'
 );
 
 select * from finish();

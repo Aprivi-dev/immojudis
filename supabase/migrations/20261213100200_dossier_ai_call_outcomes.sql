@@ -24,10 +24,13 @@ set local lock_timeout = '5s';
 -- est écrit « succeeded ». Sans clé (ANTHROPIC_API_KEY), les routes n'appellent pas le modèle et n'écrivent rien :
 -- c'est l'état « fonction coupée » voulu (docs/vercel_setup.md), pas une panne.
 --
--- ORDRE DE DÉPLOIEMENT : la migration avant le code. Code d'abord : l'écriture échoue (ligne
--- « call_outcome_write_failed » au journal, la réponse au compte ne change pas), la tâche operational-health échoue
--- sur la fonction introuvable (les autres évaluations et la remise des alertes ont lieu), la tâche data-retention
--- aussi si elle passe entre-temps.
+-- ORDRE DE DÉPLOIEMENT : code d'abord ; l'évaluation rend `migration_pending` tant que la migration n'est pas
+-- appliquée (la tâche operational-health ne tombe pas en échec). Dans l'intervalle, l'écriture des issues échoue
+-- (ligne « call_outcome_write_failed » au journal, la réponse au compte ne change pas) et la purge de la tâche
+-- data-retention échoue si elle passe, comme les autres purges.
+--
+-- Une fenêtre sans aucun appel ne dit rien de l'état de la lecture : l'alerte garde alors son état (ni ouverture,
+-- ni compte à rebours de résolution). Seul un appel réussi peut la refermer.
 --
 -- Verrous : création d'une table vide, de son index et de fonctions. Aucune table existante n'est touchée.
 --
@@ -139,6 +142,12 @@ begin
     'failure_percent_threshold', failure_percent_threshold
   );
 
+  -- Aucun appel dans la fenêtre : rien ne dit si la lecture marche. L'alerte garde son état (ni ouverture,
+  -- ni compte à rebours de résolution) : seul un appel réussi peut la refermer.
+  if call_count = 0 then
+    return details || jsonb_build_object('failing', null);
+  end if;
+
   -- Catégorie « cron » : déjà permise par operational_alerts_category_check, comme les alertes de l'agent
   -- d'information ; la contrainte n'est pas touchée.
   perform app_private.sync_operational_alert(
@@ -158,7 +167,7 @@ revoke all on function public.evaluate_dossier_ai_health(timestamptz) from publi
 grant execute on function public.evaluate_dossier_ai_health(timestamptz) to service_role;
 
 comment on function public.evaluate_dossier_ai_health(timestamptz) is
-  'Alerte dossier_ai.calls.failing : sur les 60 dernières minutes, au moins 3 appels au modèle en panne et au moins 50 % des appels. Appelée par la tâche operational-health ; séparée d''evaluate_operational_health. Réservée au service_role.';
+  'Alerte dossier_ai.calls.failing : sur les 60 dernières minutes, au moins 3 appels au modèle en panne et au moins 50 % des appels ; une fenêtre sans appel laisse l''alerte en l''état. Appelée par la tâche operational-health ; séparée d''evaluate_operational_health. Réservée au service_role.';
 
 -- 3. Purge ----------------------------------------------------------------------------------------------------------
 create or replace function public.purge_dossier_ai_call_outcomes(
