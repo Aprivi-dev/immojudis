@@ -178,17 +178,18 @@ export class DossierAiUnavailableError extends ServiceUnavailableError {
   }
 
   /**
-   * Le fournisseur n'a rien produit : pas de clé, ou appel refusé (limite, surcharge, erreur) ou
-   * fournisseur injoignable. Un compte ne peut pas provoquer ces cas. Un délai dépassé ou une réponse
-   * illisible ont pu être produits, donc facturés, et une question peut les provoquer : ils ne le sont
-   * pas.
+   * Rien n'est parti, ou le fournisseur a refusé l'appel par un statut HTTP qui ne dépend pas de ce
+   * qu'on lui envoie : clé absente, clé refusée (401, 403), sa limite (429), sa panne ou sa surcharge
+   * (5xx, dont 529). Restent comptés : un refus du contenu (400 `invalid_request_error`, 413
+   * `request_too_large`), qu'une question peut provoquer ; une coupure sans statut HTTP, partie
+   * peut-être et facturée ; un délai dépassé ou une réponse illisible, qui ont pu être produits.
    */
   get unspent(): boolean {
-    return (
-      this.reason === "not_configured" ||
-      this.reason === "rate_limited" ||
-      this.reason === "provider_error"
-    );
+    if (this.reason === "not_configured") return true;
+    if (this.reason !== "rate_limited" && this.reason !== "provider_error") return false;
+    const status = this.provider.status;
+    if (status === undefined) return false;
+    return status === 401 || status === 403 || status === 429 || status >= 500;
   }
 }
 

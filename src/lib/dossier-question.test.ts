@@ -42,6 +42,14 @@ describe("normalizeDossierQuestion", () => {
     expect(normalizeDossierQuestion("a".repeat(401))).toBeNull();
     expect(normalizeDossierQuestion(42)).toBeNull();
   });
+
+  it("refuses a question that is not well-formed Unicode, keeps emoji and accents", () => {
+    expect(normalizeDossierQuestion("Le bien est-il loué ? \ud800")).toBeNull();
+    expect(normalizeDossierQuestion("\udc00 Le bien est-il loué ?")).toBeNull();
+    expect(normalizeDossierQuestion("Le bien est-il loué ? \udc00\ud800")).toBeNull();
+    expect(normalizeDossierQuestion("Le bien est-il loué ? 🏠")).toBe("Le bien est-il loué ? 🏠");
+    expect(normalizeDossierQuestion("Où est la cave ? 🏠")).toBe("Où est la cave ? 🏠");
+  });
 });
 
 describe("dossierDocumentsFromManifest", () => {

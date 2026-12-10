@@ -185,7 +185,9 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
   });
 
   it("gives the daily count back when the provider produced nothing, and only then", async () => {
-    mocks.compute.mockRejectedValue(new DossierAiUnavailableError("provider_error"));
+    mocks.compute.mockRejectedValue(
+      new DossierAiUnavailableError("provider_error", { status: 529, type: "overloaded_error" }),
+    );
     expect((await call()).status).toBe(503);
     expect(mocks.daily).toHaveBeenCalledTimes(1);
     expect(mocks.refund).toHaveBeenCalledWith(charge);
@@ -195,9 +197,16 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     expect((await call()).status).toBe(503);
     expect(mocks.refund).not.toHaveBeenCalled();
 
+    // Refus du contenu envoyé, ou coupure sans statut HTTP : l'appel a pu être facturé.
+    for (const provider of [{ status: 400, type: "invalid_request_error" }, {}]) {
+      mocks.compute.mockRejectedValue(new DossierAiUnavailableError("provider_error", provider));
+      expect((await call()).status).toBe(503);
+    }
+    expect(mocks.refund).not.toHaveBeenCalled();
+
     mocks.compute.mockResolvedValue(ready);
     expect((await call()).status).toBe(200);
-    expect(mocks.daily).toHaveBeenCalledTimes(3);
+    expect(mocks.daily).toHaveBeenCalledTimes(5);
     expect(mocks.refund).not.toHaveBeenCalled();
   });
 

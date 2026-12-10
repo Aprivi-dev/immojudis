@@ -72,9 +72,19 @@ export type RawDossierAnswer = {
   citations: { document: string; page: number; quote: string }[];
 };
 
-/** Question nettoyée (espaces), ou `null` quand elle est trop courte ou trop longue. */
+/**
+ * Moitié de paire de substitution isolée : la chaîne n'est pas de l'Unicode bien formé. Équivaut à
+ * `!String.prototype.isWellFormed()`, absent de Firefox 111 à 118, que le site vise encore (la
+ * fonction tourne aussi dans le navigateur).
+ */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Question nettoyée (espaces), ou `null` quand elle est trop courte, trop longue, ou mal formée en
+ * Unicode (le fournisseur la refuserait, et ce refus resterait compté).
+ */
 export function normalizeDossierQuestion(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || LONE_SURROGATE.test(value)) return null;
   const question = value.replace(/\s+/g, " ").trim();
   if (question.length < DOSSIER_QUESTION_MIN_CHARS || question.length > DOSSIER_QUESTION_MAX_CHARS)
     return null;

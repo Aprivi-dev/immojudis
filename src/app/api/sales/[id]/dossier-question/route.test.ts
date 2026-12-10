@@ -154,6 +154,16 @@ describe("/api/sales/[id]/dossier-question", () => {
       expect(mocks.answer).not.toHaveBeenCalled();
     });
 
+    it("refuses a question that is not well-formed Unicode, before the daily cap and the model", async () => {
+      const response = await ask({ question: "Le bien est-il loué ? \ud800" });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: "Écrivez une question de 8 à 400 caractères.",
+      });
+      expect(mocks.daily).not.toHaveBeenCalled();
+      expect(mocks.answer).not.toHaveBeenCalled();
+    });
+
     it("refuses an account without the right, without reading the documents or calling the model", async () => {
       mocks.saleFeatureDoor.mockResolvedValue(null);
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(403);
@@ -251,7 +261,8 @@ describe("/api/sales/[id]/dossier-question", () => {
           aiErrorType: "invalid_request_error",
         });
         expect(line).not.toContain("Martin");
-        expect(mocks.refund).toHaveBeenCalledWith(charge);
+        // Un refus du contenu envoyé, qu'une question peut provoquer, reste compté.
+        expect(mocks.refund).not.toHaveBeenCalled();
       });
     });
 
@@ -269,7 +280,9 @@ describe("/api/sales/[id]/dossier-question", () => {
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
       expect(mocks.refund).not.toHaveBeenCalled();
 
-      mocks.answer.mockRejectedValue(new DossierAiUnavailableError("rate_limited"));
+      mocks.answer.mockRejectedValue(
+        new DossierAiUnavailableError("rate_limited", { status: 429 }),
+      );
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
       expect(mocks.refund).toHaveBeenCalledWith(charge);
     });

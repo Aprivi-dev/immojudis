@@ -17266,6 +17266,16 @@ export type Database = {
         Returns: string;
       };
       redeem_sale_unlock_credit: { Args: { p_sale_id: string }; Returns: Json };
+      refund_rate_limit_unit: {
+        Args: {
+          p_bucket_key: string;
+          p_ip_hash?: string;
+          p_user_id?: string;
+          p_window_seconds: number;
+          p_window_started_at: string;
+        };
+        Returns: boolean;
+      };
       reject_auction_fact_claim: {
         Args: { p_claim_id: string; p_reason_code: string };
         Returns: Json;

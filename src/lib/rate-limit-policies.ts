@@ -102,17 +102,19 @@ export const DAILY_OPERATION_LIMITS = {
    * Question libre sur les pièces d'une vente (« Interroger le dossier ») : chaque question est un
    * appel payant à un modèle d'IA, avec le texte du dossier. Un acheteur en pose une dizaine sur une
    * vente qu'il prépare ; le plafond global borne la dépense d'une journée pour tout le site. Chaque
-   * appel est compté avant de partir ; le décompte est rendu quand le fournisseur l'a refusé sans rien
-   * produire (limite, surcharge, erreur, injoignable : `chargedDossierAiCall`). Un délai dépassé ou une
-   * réponse illisible restent comptés.
+   * appel est compté avant de partir ; le décompte est rendu quand rien n'est parti ou que le
+   * fournisseur l'a refusé pour une raison de son côté (clé, limite, panne : `unspent` de
+   * `DossierAiUnavailableError`). Un refus du contenu, une coupure, un délai dépassé ou une réponse
+   * illisible restent comptés.
    */
   dossierQuestion: { perUser: 30, perIp: 75, global: 400, launchOfferGlobal: 150 },
   /**
    * « Ce que l'annonce ne dit pas » : un appel à un modèle d'IA par vente et par état du dossier, puis
    * le résultat est gardé, refus par nos contrôles compris. Un résultat gardé ne compte pas : il est lu
    * avant le plafond. Chaque appel au modèle est compté avant de partir ; le décompte est rendu quand
-   * le fournisseur l'a refusé sans rien produire (limite, surcharge, erreur, injoignable :
-   * `chargedDossierAiCall`). Un délai dépassé ou une réponse illisible restent comptés.
+   * rien n'est parti ou que le fournisseur l'a refusé pour une raison de son côté (clé, limite, panne :
+   * `unspent` de `DossierAiUnavailableError`). Un refus du contenu, une coupure, un délai dépassé ou
+   * une réponse illisible restent comptés.
    */
   listingGaps: { perUser: 40, perIp: 100, global: 400, launchOfferGlobal: 150 },
 } as const;

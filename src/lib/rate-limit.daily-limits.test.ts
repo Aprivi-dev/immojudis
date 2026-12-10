@@ -25,71 +25,62 @@ import {
   DATA_REFRESH_LAUNCH_OFFER_DAILY_LIMIT,
 } from "./rate-limit-policies";
 
-/** Compteur à fenêtre fixe commun aux trois RPC, comme les fonctions SQL. */
+/** Début (ISO) de la fenêtre du jour, calculé comme les fonctions SQL du limiteur. */
+const today = () =>
+  new Date(
+    Math.floor(Date.now() / 1000 / DAILY_WINDOW_SECONDS) * DAILY_WINDOW_SECONDS * 1000,
+  ).toISOString();
+
+type RpcArgs = {
+  p_bucket_key: string;
+  p_limit?: number;
+  p_user_id?: string;
+  p_ip_hash?: string;
+  p_window_seconds: number;
+  p_window_started_at?: string;
+};
+
+/**
+ * Compteurs à fenêtre fixe des RPC du limiteur, comme les fonctions SQL : `consume_*` ajoute un appel
+ * (la ligne naît à 1) ; `refund_rate_limit_unit` en rend un, supprime la ligne à 1 (la base refuse un
+ * compteur à 0), et rend `false` sans ligne. Aucune table n'est lue ni écrite directement.
+ */
 function installCounter() {
   const counts = new Map<string, number>();
-  installTables(counts);
-  mocks.rpc.mockImplementation(
-    async (
-      name: string,
-      args: { p_bucket_key: string; p_limit: number; p_user_id?: string; p_ip_hash?: string },
-    ) => {
-      const key = `${name}:${args.p_user_id ?? args.p_ip_hash}:${args.p_bucket_key}`;
-      const next = (counts.get(key) ?? 0) + 1;
-      if (next > args.p_limit) return { data: null, error: { message: "Rate limit exceeded." } };
-      counts.set(key, next);
-      return { data: next, error: null };
-    },
-  );
+  mocks.rpc.mockImplementation(async (name: string, args: RpcArgs) => {
+    const table = args.p_user_id ? "consume_api_rate_limit" : "consume_ip_rate_limit";
+    const key = `${table}:${args.p_user_id ?? args.p_ip_hash}:${args.p_bucket_key}`;
+    if (name === "refund_rate_limit_unit") {
+      expect(args.p_window_started_at).toBe(today());
+      expect(args.p_window_seconds).toBe(DAILY_WINDOW_SECONDS);
+      const count = counts.get(key);
+      if (count === undefined) return { data: false, error: null };
+      if (count === 1) counts.delete(key);
+      else counts.set(key, count - 1);
+      return { data: true, error: null };
+    }
+    const next = (counts.get(key) ?? 0) + 1;
+    if (next > (args.p_limit ?? 0)) {
+      return { data: null, error: { message: "Rate limit exceeded." } };
+    }
+    counts.set(key, next);
+    return { data: next, error: null };
+  });
   return counts;
 }
 
-/**
- * Les deux tables des compteurs, lues et écrites par `refundDailyOperation`, sur les mêmes compteurs
- * que les RPC. `beforeWrite` simule un appel compté entre la lecture et l'écriture.
- */
-function installTables(counts: Map<string, number>, beforeWrite: () => void = () => undefined) {
-  const today = new Date(
-    Math.floor(Date.now() / 1000 / DAILY_WINDOW_SECONDS) * DAILY_WINDOW_SECONDS * 1000,
-  ).toISOString();
-  mocks.from.mockImplementation((table: string) => {
-    const rpc =
-      table === "api_rate_limit_buckets" ? "consume_api_rate_limit" : "consume_ip_rate_limit";
-    const keyOf = (row: Record<string, unknown>) => {
-      expect(row.window_started_at).toBe(today);
-      return `${rpc}:${String(row.user_id ?? row.ip_hash)}:${String(row.bucket_key)}`;
-    };
-    let update: { request_count: number } | null = null;
-    const query = {
-      select: () => query,
-      update: (values: { request_count: number }) => {
-        update = values;
-        return query;
-      },
-      match: (row: Record<string, unknown>) => {
-        const key = keyOf(row);
-        if (!update) {
-          return {
-            maybeSingle: async () => ({
-              data: counts.has(key) ? { request_count: counts.get(key) } : null,
-              error: null,
-            }),
-          };
-        }
-        const values = update;
-        return {
-          select: async () => {
-            beforeWrite();
-            if (counts.get(key) !== row.request_count) return { data: [], error: null };
-            counts.set(key, values.request_count);
-            return { data: [values], error: null };
-          },
-        };
-      },
-    };
-    return query;
-  });
-}
+/** Arguments des appels à `refund_rate_limit_unit`. */
+const refundCalls = () =>
+  mocks.rpc.mock.calls
+    .filter(([name]) => name === "refund_rate_limit_unit")
+    .map(([, args]) => args as RpcArgs);
+
+/** Lignes `daily_refund_failure` écrites au journal. */
+const refundFailureLogs = () =>
+  vi
+    .mocked(console.error)
+    .mock.calls.map(([line]) => String(line))
+    .filter((line) => line.includes('"daily_refund_failure"'));
 
 const requestFrom = (ip: string) =>
   new Request("https://immojudis.com/api/x", { headers: { "x-real-ip": ip } });
@@ -347,6 +338,20 @@ describe("rendu d'un appel compté (refundDailyOperation)", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it("rend un compteur à 1 en supprimant sa ligne, et le décompte suivant la recrée à 1", async () => {
+    // Le premier appel du jour : la base refuse un compteur à 0 (check request_count > 0).
+    const counts = installCounter();
+    const charge = await call();
+    expect([...counts.values()]).toEqual([1, 1, 1]);
+
+    await refundDailyOperation(charge);
+    expect(counts.size).toBe(0);
+    expect(console.error).not.toHaveBeenCalled();
+
+    await call();
+    expect([...counts.values()]).toEqual([1, 1, 1]);
+  });
+
   it("un appel qui aboutit reste compté : le plafond arrête toujours au même nombre d'appels", async () => {
     installCounter();
     const { perUser } = DAILY_OPERATION_LIMITS.listingGaps;
@@ -357,40 +362,130 @@ describe("rendu d'un appel compté (refundDailyOperation)", () => {
     await expect(call()).rejects.toBeInstanceOf(RateLimitError);
   });
 
-  it("n'efface jamais un appel compté entre la lecture et l'écriture", async () => {
-    const counts = installCounter();
-    const charge = await call();
-    let concurrent = 0;
-    installTables(counts, () => {
-      // Un autre appel du même compte est compté juste avant l'écriture du rendu, une seule fois.
-      if (concurrent++ === 0) {
-        for (const key of counts.keys()) counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-    });
+  it("rend chaque seau par la fonction SQL atomique, sur la fenêtre du décompte, sans écrire dans les tables", async () => {
+    // La fonction prend le verrou du décompte : un appel compté entre-temps n'est jamais effacé
+    // (supabase/tests/933_rate_limit_refund.sql).
+    installCounter();
+    const charge = await call(true);
+    mocks.rpc.mockClear();
 
     await refundDailyOperation(charge);
-    // 1 (cet appel) + 1 (l'autre) - 1 (rendu) : l'autre appel reste compté.
-    expect([...counts.values()]).toEqual([1, 1, 1]);
+    const window = { p_window_seconds: DAILY_WINDOW_SECONDS, p_window_started_at: today() };
+    expect(refundCalls()).toEqual([
+      { p_bucket_key: "daily.listingGaps", p_user_id: "user-1", ...window },
+      {
+        p_bucket_key: "daily.listingGaps",
+        p_ip_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        ...window,
+      },
+      {
+        p_bucket_key: "global.daily.listingGaps.launch-offer",
+        p_ip_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        ...window,
+      },
+      {
+        p_bucket_key: "global.daily.listingGaps",
+        p_ip_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        ...window,
+      },
+    ]);
+    expect(mocks.rpc).toHaveBeenCalledTimes(4);
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 
-  it("ne descend pas sous zéro, et laisse compté ce qu'il ne peut pas rendre, sans lever", async () => {
+  it("laisse compté ce qu'il n'y a pas à rendre, ou ce qu'il ne peut pas rendre, sans lever", async () => {
+    // Sans ligne (purgée, ou déjà rendue), la fonction rend faux et n'écrit rien. La base n'a jamais
+    // de compteur à 0 (check request_count > 0) : la base simulée non plus.
     const counts = installCounter();
     const charge = await call();
-    for (const key of counts.keys()) counts.set(key, 0);
+    counts.clear();
     await refundDailyOperation(charge);
-    expect([...counts.values()]).toEqual([0, 0, 0]);
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"daily_refund_failure"'));
-
-    mocks.from.mockImplementation(() => {
-      throw new Error("connection refused");
+    expect(counts.size).toBe(0);
+    expect(refundFailureLogs()).toHaveLength(1);
+    expect(JSON.parse(refundFailureLogs()[0])).toMatchObject({
+      bucket: "daily.listingGaps",
+      failures: [
+        { counter: "account", reason: "nothing_to_refund", code: null },
+        { counter: "shared", reason: "nothing_to_refund", code: null },
+        { counter: "shared", reason: "nothing_to_refund", code: null },
+      ],
     });
+
+    vi.mocked(console.error).mockClear();
+    mocks.rpc.mockRejectedValue(new Error("connection refused"));
     await expect(refundDailyOperation(charge)).resolves.toBeUndefined();
+    expect(refundFailureLogs()).toHaveLength(1);
+    expect(refundFailureLogs()[0]).toContain('"reason":"exception"');
+    expect(refundFailureLogs()[0]).not.toContain("connection refused");
+  });
+
+  it("migration non appliquée : la fonction est absente, l'appel reste compté, une ligne de journal", async () => {
+    const counts = installCounter();
+    const charge = await call();
+    const consume = mocks.rpc.getMockImplementation();
+    mocks.rpc.mockImplementation(async (name: string, args: RpcArgs) =>
+      name === "refund_rate_limit_unit"
+        ? {
+            data: null,
+            error: {
+              code: "PGRST202",
+              message: "Could not find the function public.refund_rate_limit_unit",
+              details: "Searched for the function with parameter p_user_id = user-1",
+              hint: "Perhaps you meant to call public.consume_api_rate_limit",
+            },
+          }
+        : consume?.(name, args),
+    );
+
+    await expect(refundDailyOperation(charge)).resolves.toBeUndefined();
+    expect([...counts.values()]).toEqual([1, 1, 1]);
+    expect(refundFailureLogs()).toHaveLength(1);
+    expect(JSON.parse(refundFailureLogs()[0])).toEqual({
+      scope: "rate-limit",
+      event: "daily_refund_failure",
+      bucket: "daily.listingGaps",
+      failures: [
+        { counter: "account", reason: "rpc_error", code: "PGRST202" },
+        { counter: "shared", reason: "rpc_error", code: "PGRST202" },
+        { counter: "shared", reason: "rpc_error", code: "PGRST202" },
+      ],
+    });
+  });
+
+  it("le journal d'un rendu manqué ne porte ni le compte, ni le détail de la base, ni l'empreinte du navigateur", async () => {
+    installCounter();
+    // Requête sans adresse : son seau porte l'empreinte des en-têtes du navigateur.
+    const charge = await enforceDailyOperationLimits({
+      request: new Request("https://immojudis.com/api/x", { headers: { "user-agent": "probe" } }),
+      userId: "user-1",
+      operation: "listingGaps",
+    });
+    expect(charge.buckets[0].bucketKey).toMatch(/^daily\.listingGaps\.unknown\.[0-9a-f]{16}$/);
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: 'new row violates check constraint "request_count_positive"',
+        details: "Failing row contains (user-1, daily.listingGaps, 0).",
+        hint: "user-1",
+      },
+    });
+
+    await refundDailyOperation(charge);
+    const [line] = refundFailureLogs();
+    expect(line).toContain('"code":"23514"');
+    expect(line).not.toContain("user-1");
+    expect(line).not.toContain("Failing row");
+    expect(line).not.toContain("check constraint");
+    expect(line).not.toContain(".unknown.");
+    expect(line).not.toContain("global.");
+    expect(line).not.toContain("[object Object]");
   });
 
   it("ne rend rien à l'adresse quand son limiteur a échoué ouvert (rien n'y a été compté)", async () => {
     const counts = installCounter();
     const rpc = mocks.rpc.getMockImplementation();
-    mocks.rpc.mockImplementation(async (name: string, args: { p_bucket_key: string }) =>
+    mocks.rpc.mockImplementation(async (name: string, args: RpcArgs) =>
       name === "consume_ip_rate_limit" && args.p_bucket_key === "daily.listingGaps"
         ? { data: null, error: { message: "database unavailable" } }
         : rpc?.(name, args),
@@ -398,7 +493,11 @@ describe("rendu d'un appel compté (refundDailyOperation)", () => {
     const charge = await call();
     expect(charge.buckets.map((bucket) => bucket.bucketKey)).toEqual(["global.daily.listingGaps"]);
     await refundDailyOperation(charge);
-    expect([...counts.values()]).toEqual([0, 0]);
+    expect(counts.size).toBe(0);
+    expect(refundCalls().map((args) => args.p_bucket_key)).toEqual([
+      "daily.listingGaps",
+      "global.daily.listingGaps",
+    ]);
   });
 });
 

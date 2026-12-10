@@ -396,112 +396,65 @@ export type DailyOperationCharge = {
   buckets: CountedBucket[];
 };
 
-/**
- * Nombre d'essais d'un rendu quand un autre appel change le même compteur entre la lecture et
- * l'écriture : au-delà, l'appel reste compté.
- */
-const REFUND_ATTEMPTS = 3;
+/** Seau qui n'a pas été rendu : lequel, pourquoi, et code d'erreur de la base s'il y en a un. */
+type RefundFailure = {
+  counter: "account" | "shared";
+  reason: "rpc_error" | "exception" | "nothing_to_refund";
+  code: string | null;
+};
 
-/**
- * Baisse d'un le compteur lu par `read`, par comparaison-échange : `write(n)` n'écrit `n - 1` que si
- * le compteur vaut encore `n`. Un appel compté entre-temps par la fonction SQL n'est donc jamais
- * effacé, et le compteur ne descend pas sous zéro. Vrai quand le compteur a été baissé.
- */
-async function giveBackOne(
-  read: () => Promise<number>,
-  write: (count: number) => Promise<boolean>,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < REFUND_ATTEMPTS; attempt += 1) {
-    const count = await read();
-    if (count < 1) return false;
-    if (await write(count)) return true;
-  }
-  return false;
-}
-
-async function refundUserBucket(charge: DailyOperationCharge): Promise<boolean> {
-  const { userId, bucketKey } = charge.user;
-  const row = { user_id: userId, bucket_key: bucketKey, window_started_at: charge.windowStartedAt };
-  return giveBackOne(
-    async () => {
-      const { data, error } = await supabaseAdmin
-        .from("api_rate_limit_buckets")
-        .select("request_count")
-        .match(row)
-        .maybeSingle();
-      if (error) throw error;
-      return data?.request_count ?? 0;
-    },
-    async (count) => {
-      const { data, error } = await supabaseAdmin
-        .from("api_rate_limit_buckets")
-        .update({ request_count: count - 1, updated_at: new Date().toISOString() })
-        .match({ ...row, request_count: count })
-        .select("request_count");
-      if (error) throw error;
-      return (data ?? []).length > 0;
-    },
-  );
-}
-
-async function refundSharedBucket(
-  bucket: CountedBucket,
+/** Rend une unité d'un seau par `refund_rate_limit_unit` ; `null` quand elle a été rendue. */
+async function refundBucket(
+  counter: RefundFailure["counter"],
+  args: { p_bucket_key: string; p_user_id: string } | { p_bucket_key: string; p_ip_hash: string },
   windowStartedAt: string,
-): Promise<boolean> {
-  const row = {
-    ip_hash: bucket.ipHash,
-    bucket_key: bucket.bucketKey,
-    window_started_at: windowStartedAt,
-  };
-  return giveBackOne(
-    async () => {
-      const { data, error } = await supabaseAdmin
-        .from("api_ip_rate_limit_buckets")
-        .select("request_count")
-        .match(row)
-        .maybeSingle();
-      if (error) throw error;
-      return data?.request_count ?? 0;
-    },
-    async (count) => {
-      const { data, error } = await supabaseAdmin
-        .from("api_ip_rate_limit_buckets")
-        .update({ request_count: count - 1, updated_at: new Date().toISOString() })
-        .match({ ...row, request_count: count })
-        .select("request_count");
-      if (error) throw error;
-      return (data ?? []).length > 0;
-    },
-  );
+): Promise<RefundFailure | null> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc("refund_rate_limit_unit", {
+      ...args,
+      p_window_seconds: DAILY_WINDOW_SECONDS,
+      p_window_started_at: windowStartedAt,
+    });
+    if (error) return { counter, reason: "rpc_error", code: error.code || null };
+    return data === true ? null : { counter, reason: "nothing_to_refund", code: null };
+  } catch {
+    return { counter, reason: "exception", code: null };
+  }
 }
 
 /**
  * Rend l'appel compté par `enforceDailyOperationLimits` quand l'opération n'a rien coûté (c'est à
- * l'appelant d'en juger). Chaque seau est rendu à part ; un seau qui ne peut pas l'être reste compté
- * (jamais l'inverse) et s'écrit au journal, sans faire échouer l'appelant, qui répond déjà une panne.
+ * l'appelant d'en juger). Chaque seau compté est rendu à part par la fonction SQL
+ * `refund_rate_limit_unit` (même verrou que le décompte ; un compteur à 1 est supprimé). Un seau qui ne
+ * peut pas être rendu (fonction absente, erreur, rien à rendre) reste compté, jamais l'inverse, sans
+ * faire échouer l'appelant, qui répond déjà une panne. Les échecs d'un rendu font une ligne de journal,
+ * qui ne porte que la clé de base de l'opération (`daily.<op>`) et les codes d'erreur : ni le compte,
+ * ni la ligne, ni l'empreinte d'un navigateur.
  */
 export async function refundDailyOperation(charge: DailyOperationCharge): Promise<void> {
-  const refunds: [string, () => Promise<boolean>][] = [
-    [charge.user.bucketKey, () => refundUserBucket(charge)],
-    ...charge.buckets.map((bucket): [string, () => Promise<boolean>] => [
-      bucket.bucketKey,
-      () => refundSharedBucket(bucket, charge.windowStartedAt),
-    ]),
-  ];
-  for (const [bucketKey, refund] of refunds) {
-    const outcome = await refund().then(
-      (refunded) => (refunded ? null : "unchanged"),
-      (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 200),
+  const { userId, bucketKey } = charge.user;
+  const failures: RefundFailure[] = [];
+  const account = await refundBucket(
+    "account",
+    { p_bucket_key: bucketKey, p_user_id: userId },
+    charge.windowStartedAt,
+  );
+  if (account) failures.push(account);
+  for (const bucket of charge.buckets) {
+    const shared = await refundBucket(
+      "shared",
+      { p_bucket_key: bucket.bucketKey, p_ip_hash: bucket.ipHash },
+      charge.windowStartedAt,
     );
-    if (outcome) {
-      console.error(
-        JSON.stringify({
-          scope: "rate-limit",
-          event: "daily_refund_failure",
-          bucket: bucketKey,
-          reason: outcome,
-        }),
-      );
-    }
+    if (shared) failures.push(shared);
   }
+  if (failures.length === 0) return;
+  console.error(
+    JSON.stringify({
+      scope: "rate-limit",
+      event: "daily_refund_failure",
+      bucket: bucketKey,
+      failures,
+    }),
+  );
 }

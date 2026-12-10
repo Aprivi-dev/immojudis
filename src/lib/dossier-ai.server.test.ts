@@ -322,13 +322,65 @@ describe("chargedDossierAiCall", () => {
     mocks.refund.mockResolvedValue(undefined);
   });
 
-  it("gives the daily count back when the provider produced nothing", async () => {
-    for (const reason of ["provider_error", "rate_limited", "not_configured"] as const) {
+  it("gives the daily count back when nothing left, or the provider refused it on its side", async () => {
+    const refunded = [
+      new DossierAiUnavailableError("not_configured"),
+      new DossierAiUnavailableError("rate_limited", { status: 429 }),
+      ...[401, 403, 500, 503, 529].map(
+        (status) => new DossierAiUnavailableError("provider_error", { status }),
+      ),
+    ];
+    for (const error of refunded) {
       mocks.refund.mockClear();
-      const error = new DossierAiUnavailableError(reason);
       await expect(chargedDossierAiCall(charge, () => Promise.reject(error))).rejects.toBe(error);
       expect(mocks.refund).toHaveBeenCalledWith(charge);
     }
+  });
+
+  it("keeps the count of what the question can provoke, and of a cut connection", async () => {
+    const counted = [
+      // Le contenu envoyé est refusé : une question trop longue ou mal formée peut le provoquer.
+      new DossierAiUnavailableError("provider_error", {
+        status: 400,
+        type: "invalid_request_error",
+      }),
+      new DossierAiUnavailableError("provider_error", { status: 413, type: "request_too_large" }),
+      new DossierAiUnavailableError("provider_error", { status: 404, type: "not_found_error" }),
+      // Pas de statut HTTP : la requête a pu partir, et être facturée.
+      new DossierAiUnavailableError("provider_error"),
+      new DossierAiUnavailableError("rate_limited"),
+    ];
+    for (const error of counted) {
+      await expect(chargedDossierAiCall(charge, () => Promise.reject(error))).rejects.toBe(error);
+    }
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+
+  it("decides from the provider's real answer: 529 given back, 400 and a cut connection counted", async () => {
+    vi.stubGlobal("fetch", mocks.fetch);
+    useKey();
+    const charged = () => chargedDossierAiCall(charge, ask).catch(() => undefined);
+
+    mocks.fetch.mockImplementation(async () =>
+      providerError(529, "overloaded_error", "Overloaded"),
+    );
+    await charged();
+    expect(mocks.refund).toHaveBeenCalledTimes(1);
+
+    mocks.refund.mockClear();
+    mocks.fetch.mockImplementation(async () =>
+      providerError(400, "invalid_request_error", "prompt is too long"),
+    );
+    await charged();
+    mocks.fetch.mockImplementation(async () =>
+      providerError(413, "request_too_large", "too large"),
+    );
+    await charged();
+    mocks.fetch.mockImplementation(async () => {
+      throw new TypeError("fetch failed");
+    });
+    await charged();
+    expect(mocks.refund).not.toHaveBeenCalled();
   });
 
   it("keeps the count of a call that succeeded, timed out or was answered unreadably", async () => {
