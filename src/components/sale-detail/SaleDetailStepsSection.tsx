@@ -45,6 +45,8 @@ const TribunalSaleSignedInBlocks = dynamic(
 // échec ici est sans conséquence : l'affichage refait la demande et a sa propre limite d'erreur.
 if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => undefined);
 
+const REPORT_TITLE = "Conserver votre analyse";
+
 /**
  * Section 07 de la fiche, « Démarches » : déroulé de la vente, prochaines étapes, informations
  * pratiques, calendrier de libération, tenue de la vente et frais préalables (ventes au tribunal),
@@ -119,7 +121,13 @@ export function SaleDetailStepsSection({
         />
       </div>
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <BlockLoadBoundary>
+        <BlockLoadBoundary
+          titles={[
+            "Le calendrier de libération",
+            "La vente aura-t-elle vraiment lieu ?",
+            "Les frais préalables",
+          ]}
+        >
           <TribunalSaleSignedInBlocks
             saleId={saleId}
             occupancyStatus={displaySale.occupancy_status}
@@ -133,7 +141,7 @@ export function SaleDetailStepsSection({
       {fileCard}
       <LawyerSection sale={displaySale} />
       {fullData && isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <BlockLoadBoundary>
+        <BlockLoadBoundary titles={["Mes questions pour l’avocat"]}>
           <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
         </BlockLoadBoundary>
       ) : null}
@@ -154,7 +162,7 @@ export function SaleDetailStepsSection({
           aria-label="Sauvegarde et export du rapport"
           className={panelStyles.reportActions}
         >
-          <h3>Conserver votre analyse</h3>
+          <h3>{REPORT_TITLE}</h3>
           <p>Sauvegardez le dossier ou exportez le rapport avec le scénario courant.</p>
           {surfaceEnteredByUser ? (
             <p data-testid="report-entered-surface">
@@ -162,7 +170,7 @@ export function SaleDetailStepsSection({
               surface saisie par vous n’y figure pas.
             </p>
           ) : null}
-          <BlockLoadBoundary>
+          <BlockLoadBoundary titles={[REPORT_TITLE]}>
             <PropertyReportActions
               saleId={saleId}
               compact

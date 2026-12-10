@@ -2,6 +2,7 @@
 
 import { AudienceOutlookSection } from "@/components/sale-detail/AudienceOutlookSection";
 import { ReleaseCalendarSection } from "@/components/sale-detail/ReleaseCalendarSection";
+import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleLegalFramework } from "@/lib/types";
@@ -40,7 +41,7 @@ export function TribunalSaleSignedInBlocks({
     // encore reçue).
     <div
       ref={keepAnchorAfterLateContent}
-      className="grid min-w-0 [gap:inherit] empty:hidden [&>*]:min-w-0"
+      className={`grid min-w-0 empty:hidden ${layoutStyles.sectionGroup}`}
     >
       <ReleaseCalendarSection
         occupancyStatus={occupancyStatus}

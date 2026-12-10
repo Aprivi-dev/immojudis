@@ -74,6 +74,8 @@ describe("TribunalSaleSignedInBlocks", () => {
 
   describe("ancre de l'adresse atteinte avant l'arrivée des blocs", () => {
     afterEach(() => {
+      // Un geste du lecteur libère l'ancre laissée en attente par le test.
+      fireEvent.pointerDown(window);
       window.history.replaceState(null, "", "/");
       vi.unstubAllGlobals();
     });

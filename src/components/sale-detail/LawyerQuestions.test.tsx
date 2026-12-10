@@ -44,6 +44,8 @@ function answer(questions: LawyerQuestion[]) {
 }
 
 afterEach(() => {
+  // Un geste du lecteur libère l'ancre laissée en attente (`revealAnchor`) par un test.
+  fireEvent.pointerDown(window);
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

@@ -108,15 +108,24 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
     expect(screen.queryByTestId("lawyer-questions")).toBeNull();
   });
 
-  it.each(["tribunal-blocks", "lawyer-questions", "report-actions"])(
-    "%s qui ne se charge pas : une ligne à sa place, le reste de la fiche demeure",
-    async (failing) => {
+  it.each([
+    [
+      "tribunal-blocks",
+      "Les blocs « Le calendrier de libération », « La vente aura-t-elle vraiment lieu ? » et « Les frais préalables » n’ont pas pu être chargés.",
+    ],
+    ["lawyer-questions", "Le bloc « Mes questions pour l’avocat » n’a pas pu être chargé."],
+    ["report-actions", "Le bloc « Conserver votre analyse » n’a pas pu être chargé."],
+  ])(
+    "%s qui ne se charge pas : une ligne qui le nomme à sa place, le reste de la fiche demeure",
+    async (failing, message) => {
       // React signale l'erreur rattrapée dans la console.
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       mocks.failing.add(failing);
       renderSection();
 
-      expect(await screen.findByText("Ce bloc n’a pas pu être chargé.")).toBeTruthy();
+      expect((await screen.findByRole("status")).textContent).toBe(message);
+      // Un seul bouton pour recharger la page, celui du bloc en échec.
+      expect(screen.getAllByRole("button", { name: "Recharger la page" })).toHaveLength(1);
       expect(screen.getByText("Vos prochaines étapes")).toBeTruthy();
       expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
       for (const other of ["tribunal-blocks", "lawyer-questions", "report-actions"]) {
