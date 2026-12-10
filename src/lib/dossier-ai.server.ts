@@ -52,7 +52,10 @@ function anthropicClient(): Anthropic {
   return client;
 }
 
-/** L'appel n'a rien rendu d'exploitable ; `reason` va aux journaux, jamais au navigateur. */
+/**
+ * L'appel n'a rien rendu d'exploitable ; `reason` va aux journaux, jamais au navigateur. `withheld` :
+ * la réponse a été lue, mais aucun de ses éléments ne passe les contrôles de ce qui s'affiche.
+ */
 export class DossierAiUnavailableError extends Error {
   constructor(
     public readonly reason:
@@ -61,7 +64,8 @@ export class DossierAiUnavailableError extends Error {
       | "truncated"
       | "unparsed"
       | "rate_limited"
-      | "provider_error",
+      | "provider_error"
+      | "withheld",
     /**
      * Ce que le fournisseur a répondu quand il a refusé l'appel : code HTTP, type d'erreur et début
      * de son message (clé invalide, modèle inconnu, crédit épuisé, champ refusé…). Le message nomme

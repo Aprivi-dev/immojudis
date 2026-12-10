@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DOSSIER_NOT_FOUND_ANSWER,
   dossierDocumentsFromManifest,
   dossierDocumentsPrompt,
   dossierQuestionTerms,
@@ -127,7 +128,11 @@ describe("groundDossierAnswer", () => {
         found: true,
         answer: "Oui, un bail du 1er juin 2021 est cité.",
         citations: [
-          { document: "D1", page: 2, quote: "occupé par un  LOCATAIRE en vertu d’un bail" },
+          {
+            document: "D1",
+            page: 2,
+            quote: "occupé par un  LOCATAIRE en vertu d’un bail du 1er juin 2021",
+          },
         ],
       },
       documents,
@@ -136,7 +141,7 @@ describe("groundDossierAnswer", () => {
     expect(answer.status).toBe("answered");
     expect(answer.citations).toEqual([
       {
-        quote: "occupé par un LOCATAIRE en vertu d’un bail",
+        quote: "occupé par un LOCATAIRE en vertu d’un bail du 1er juin 2021",
         page: 2,
         document: {
           label: "Procès-verbal descriptif",
@@ -199,5 +204,105 @@ describe("groundDossierAnswer", () => {
       false,
     );
     expect(answer.citations).toHaveLength(4);
+  });
+});
+
+describe("groundDossierAnswer: figures of the answer", () => {
+  const lease: DossierDocument[] = [
+    {
+      index: 1,
+      label: "Bail",
+      url: null,
+      documentType: "bail",
+      pages: [
+        {
+          page: 3,
+          text: long(
+            "Le loyer mensuel est de 1.200 € charges comprises. Le dépôt de garantie s'élève à 1.200 €. L'occupant a déclaré quitter les lieux au 30 septembre 2027.",
+          ),
+        },
+      ],
+    },
+  ];
+  const rent = {
+    document: "D1",
+    page: 3,
+    quote: "Le loyer mensuel est de 1.200 € charges comprises",
+  };
+  const ask = (answer: string, citations = [rent]) =>
+    groundDossierAnswer({ found: true, answer, citations }, lease, false);
+
+  it("shows an answer whose every figure is in a kept quote", () => {
+    const answer = ask("Le loyer est de 1 200 € par mois, charges comprises (page 3).");
+    expect(answer).toMatchObject({
+      status: "answered",
+      answer: "Le loyer est de 1 200 € par mois, charges comprises (page 3).",
+    });
+    expect(answer.citations).toHaveLength(1);
+  });
+
+  it("does not show an answer with a figure that no kept quote writes, even beside a valid quote", () => {
+    const answer = ask("Le loyer est de 1 200 € et les charges de 150 € par mois.");
+    expect(answer).toEqual({
+      status: "not_found",
+      answer: DOSSIER_NOT_FOUND_ANSWER,
+      citations: [],
+      partial: false,
+    });
+    // Sans citation gardée, un chiffre n'est pas prouvé non plus.
+    expect(ask("Le loyer est de 1 200 €.", [])).toMatchObject({
+      status: "not_found",
+      answer: DOSSIER_NOT_FOUND_ANSWER,
+    });
+  });
+
+  it("accepts the same amount written another way", () => {
+    expect(ask("Le loyer mensuel est de 1200 euros.").status).toBe("answered");
+    expect(ask("Le loyer mensuel est de 1\u202f200,00 €.").status).toBe("answered");
+  });
+
+  it("refuses two close but different amounts", () => {
+    expect(ask("Le loyer mensuel est de 1 250 €.")).toMatchObject({
+      status: "not_found",
+      answer: DOSSIER_NOT_FOUND_ANSWER,
+    });
+    expect(ask("Le loyer mensuel est de 120 €.").status).toBe("not_found");
+  });
+
+  it("finds a quote written with HTML entities and shows it decoded", () => {
+    const answer = ask("L&#39;occupant a d&eacute;clar&eacute; partir le 30/09/2027.", [
+      {
+        document: "D1",
+        page: 3,
+        quote: "L&#39;occupant a d&eacute;clar&eacute; quitter les lieux au 30&nbsp;septembre 2027",
+      },
+    ]);
+    expect(answer.status).toBe("answered");
+    expect(answer.answer).toBe("L'occupant a déclaré partir le 30/09/2027.");
+    expect(answer.citations[0].quote).toBe(
+      "L'occupant a déclaré quitter les lieux au 30 septembre 2027",
+    );
+  });
+
+  it("leaves an answer without any figure as before", () => {
+    expect(ask("Le loyer comprend les charges.")).toMatchObject({
+      status: "answered",
+      answer: "Le loyer comprend les charges.",
+    });
+    expect(ask("Le loyer comprend les charges.", [])).toMatchObject({
+      status: "unverified",
+      answer: "Le loyer comprend les charges.",
+    });
+  });
+
+  it("keeps the model's « not found » sentence only when it carries no figure", () => {
+    const notFound = (answer: string) =>
+      groundDossierAnswer({ found: false, answer, citations: [] }, lease, false);
+    expect(notFound("Les pièces ne donnent pas le montant des charges.").answer).toBe(
+      "Les pièces ne donnent pas le montant des charges.",
+    );
+    expect(notFound("Les pièces ne confirment pas les 55 m² annoncés.").answer).toBe(
+      DOSSIER_NOT_FOUND_ANSWER,
+    );
   });
 });

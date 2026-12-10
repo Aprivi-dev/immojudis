@@ -2,10 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { askDossierAi, dossierAiModel } from "@/lib/dossier-ai.server";
+import { DossierAiUnavailableError, askDossierAi, dossierAiModel } from "@/lib/dossier-ai.server";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { DOCUMENT_READING_THEMES } from "@/lib/document-reading";
 import { occupancyLabel } from "@/lib/format/property-labels";
+import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
 import {
   LISTING_GAPS_MAX,
   LISTING_GAPS_STAGE,
@@ -126,7 +127,13 @@ export async function readCachedListingGaps(
   return data ? listingGapsFromCache(data.result) : null;
 }
 
-/** Compare l'annonce aux points (appel au modèle), contrôle la réponse et la garde. */
+/**
+ * Compare l'annonce aux points (appel au modèle), contrôle la réponse et la garde. Un écart dont le
+ * titre ou l'explication contient une consigne adressée à un modèle est écarté, comme ceux que
+ * `groundListingGaps` refuse. Quand le modèle a relevé des écarts et qu'aucun ne passe les
+ * contrôles, rien n'est gardé ni montré (`DossierAiUnavailableError`, raison `withheld`) : « aucun
+ * écart relevé » serait faux.
+ */
 export async function computeListingGaps(
   listingText: string,
   points: readonly DocumentReadingPoint[],
@@ -140,11 +147,18 @@ export async function computeListingGaps(
   });
   // Le titre et l'explication sont écrits par le modèle : même filtre des noms que les textes envoyés.
   // La phrase d'annonce citée est un extrait du texte déjà filtré.
-  const gaps = groundListingGaps(raw, points, listingText).map((gap) => ({
-    ...gap,
-    title: redactPersonalText(gap.title) || gap.title,
-    explanation: redactPersonalText(gap.explanation) || gap.explanation,
-  }));
+  const gaps = groundListingGaps(raw, points, listingText)
+    .filter(
+      (gap) =>
+        !detectPossiblePromptInjection(gap.title) &&
+        !detectPossiblePromptInjection(gap.explanation),
+    )
+    .map((gap) => ({
+      ...gap,
+      title: redactPersonalText(gap.title) || gap.title,
+      explanation: redactPersonalText(gap.explanation) || gap.explanation,
+    }));
+  if (raw.gaps.length > 0 && gaps.length === 0) throw new DossierAiUnavailableError("withheld");
   // Une écriture qui échoue ne retire pas la réponse au compte : elle sera recalculée.
   const { error } = await supabaseAdmin.from("llm_analysis_cache").upsert(
     {

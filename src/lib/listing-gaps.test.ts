@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { DocumentReadingPoint } from "./document-reading";
-import { groundListingGaps, listingGapsFromCache } from "./listing-gaps";
+import {
+  LISTING_GAP_EXPLANATION_MAX_CHARS,
+  LISTING_GAP_TITLE_MAX_CHARS,
+  groundListingGaps,
+  listingGapsFromCache,
+} from "./listing-gaps";
 
 const point = (title: string, quote: string, page: number): DocumentReadingPoint => ({
   theme: "occupation" as DocumentReadingPoint["theme"],
@@ -100,6 +105,73 @@ describe("groundListingGaps", () => {
       listing,
     );
     expect(mixed.map((item) => item.kind)).toEqual(["contradiction", "omission"]);
+  });
+});
+
+describe("groundListingGaps: texts written by the model", () => {
+  const titles = (...items: Partial<Record<string, unknown>>[]) =>
+    groundListingGaps({ gaps: items.map(gap) } as never, points, listing).map((item) => item.title);
+
+  it("keeps a clean gap whose figures are written by the listing or the document", () => {
+    expect(
+      titles({
+        point: 2,
+        title: "Annoncé 55 m², mesuré 48,10 m²",
+        explanation: "Le procès-verbal mesure 48,1 m2, l’annonce affiche 55 m².",
+        listing_quote: "Surface habitable : 55 m²",
+      }),
+    ).toEqual(["Annoncé 55 m², mesuré 48,10 m²"]);
+  });
+
+  it("drops a gap with a link, an address, a phone number, a tag or an HTML entity", () => {
+    expect(
+      titles(
+        { explanation: "Le bail est publié sur https://exemple.fr/bail." },
+        { title: "Annoncé libre, voir etude@exemple.fr" },
+        { explanation: "Le bailleur répond au 06 12 34 56 78." },
+        { title: "Annoncé libre, <b>bail cité</b>" },
+        { explanation: "Le bail se poursuivrait avec l&rsquo;acheteur." },
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a gap too long instead of cutting it", () => {
+    expect(titles({ title: `Annoncé libre, ${"un bail est cité ".repeat(10)}` })).toEqual([]);
+    expect(
+      titles({ explanation: `Le bail se poursuivrait. ${"Il lie l’acheteur. ".repeat(30)}` }),
+    ).toEqual([]);
+    expect(LISTING_GAP_TITLE_MAX_CHARS).toBe(120);
+    expect(LISTING_GAP_EXPLANATION_MAX_CHARS).toBe(400);
+  });
+
+  it("drops a gap with a forbidden word or a word on what to bid", () => {
+    expect(
+      titles(
+        { title: "Annoncé libre : décote à prévoir" },
+        { explanation: "Notre conseil : relire le bail." },
+        { explanation: "Le bail rend la vente moins garantie." },
+        { explanation: "Une bonne affaire malgré le bail." },
+        { explanation: "Il est recommandé de lire le bail." },
+        { explanation: "Mieux vaut ne pas enchérir au-delà de la mise à prix." },
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a gap with a figure, a date or a risk word that nothing writes", () => {
+    expect(
+      titles(
+        { explanation: "Le loyer de 750 € se poursuivrait avec l’acheteur." },
+        { explanation: "Le bail du 1er juillet 2021 se poursuivrait avec l’acheteur." },
+        { title: "Annoncé libre, une expulsion est en cours" },
+      ),
+    ).toEqual([]);
+    expect(
+      titles({ explanation: "Le bail du 01/06/2021 se poursuivrait avec l’acheteur." }),
+    ).toEqual(["Annoncé libre, un bail est cité"]);
+  });
+
+  it("drops a gap of an unknown kind instead of filing it as an omission", () => {
+    expect(titles({ kind: "remarque", listing_quote: "" })).toEqual([]);
   });
 });
 

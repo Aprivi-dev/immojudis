@@ -1,11 +1,14 @@
 /**
  * « Interroger le dossier » : une question libre sur les pièces d'une vente, une réponse qui cite la
  * page. Ce module tient ce qui se vérifie sans appeler de modèle : les types de la réponse, le choix
- * des pages envoyées quand le dossier dépasse la taille admise, et le contrôle des citations (un
- * extrait n'est gardé que s'il figure mot pour mot dans la page citée).
+ * des pages envoyées quand le dossier dépasse la taille admise, et le contrôle de la réponse (un
+ * extrait n'est gardé que s'il figure mot pour mot dans la page citée, un chiffre de la réponse que
+ * s'il figure dans un extrait gardé).
  *
  * Module pur, sans import serveur : la fiche en importe les types et les limites.
  */
+
+import { decodeHtmlEntities, unprovenFigures } from "@/lib/model-text-checks";
 
 /** Longueur d'une question : assez pour une phrase précise, trop court pour y glisser un texte entier. */
 export const DOSSIER_QUESTION_MIN_CHARS = 8;
@@ -238,30 +241,45 @@ export function dossierDocumentsPrompt(documents: readonly DossierDocument[]): s
     .join("\n");
 }
 
-/** Comparaison d'un extrait à une page : espaces réduits, apostrophes et casse unifiées. */
+/** Comparaison d'un extrait à une page : entités HTML décodées, espaces réduits, apostrophes et casse unifiées. */
 function comparable(text: string): string {
-  return text
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/[‘’ʼ]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+  return decodeHtmlEntities(text).replace(/[‘’ʼ]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** Réponse affichée quand les pièces ne disent pas, ou que la réponse du modèle ne peut pas être montrée. */
+export const DOSSIER_NOT_FOUND_ANSWER =
+  "Les pièces publiées avec cette vente ne permettent pas de répondre à cette question.";
+
+/** Texte du modèle, entités HTML décodées (« &#39; », « &nbsp; », « &amp; ») ; autre chose qu'un texte est vide. */
+function decodedText(value: unknown): string {
+  return typeof value === "string" ? decodeHtmlEntities(value) : "";
+}
+
+/** « page 3 » d'une page citée : le numéro est celui de la citation, déjà vérifié. */
+function withoutCitedPages(answer: string, pages: ReadonlySet<number>): string {
+  return answer.replace(/\bpages?\s+(\d+)\b/gi, (written, page: string) =>
+    pages.has(Number(page)) ? " " : written,
+  );
 }
 
 /**
  * Réponse rendue au compte à partir de celle du modèle. Une citation n'est gardée que si la pièce et
- * la page existent parmi les pages envoyées et que l'extrait s'y trouve mot pour mot (aux espaces et
- * à la casse près) : un extrait recomposé, ou attribué à une autre page, est écarté. Sans citation
- * gardée, une réponse reste lisible mais marquée `unverified`.
+ * la page existent parmi les pages envoyées et que l'extrait s'y trouve mot pour mot (aux entités
+ * HTML, aux espaces et à la casse près) : un extrait recomposé, ou attribué à une autre page, est
+ * écarté. Sans citation gardée, une réponse reste lisible mais marquée `unverified`.
+ *
+ * Chaque chiffre de la réponse (montant, date, surface, pourcentage, numéro) doit figurer dans un
+ * extrait gardé (`unprovenFigures`). Sinon la réponse n'est pas montrée, même en partie : le compte
+ * reçoit la réponse « les pièces ne permettent pas de répondre », sans citation. Couper la phrase
+ * fautive changerait le sens d'une réponse de quatre phrases au plus, dont les citations appuient
+ * l'ensemble.
  */
 export function groundDossierAnswer(
   raw: RawDossierAnswer,
   documents: readonly DossierDocument[],
   partial: boolean,
 ): DossierAnswer {
-  const answer = cleanText(raw.answer).slice(0, DOSSIER_ANSWER_MAX_CHARS);
+  const answer = cleanText(decodedText(raw.answer)).slice(0, DOSSIER_ANSWER_MAX_CHARS);
   const citations: DossierCitation[] = [];
   const seen = new Set<string>();
   for (const citation of Array.isArray(raw.citations) ? raw.citations : []) {
@@ -269,7 +287,7 @@ export function groundDossierAnswer(
     const index = Number(/^D(\d+)$/i.exec(String(citation?.document ?? "").trim())?.[1]);
     const document = documents.find((candidate) => candidate.index === index);
     const page = document?.pages.find((candidate) => candidate.page === Number(citation?.page));
-    const quote = cleanText(citation?.quote).slice(0, DOSSIER_QUOTE_MAX_CHARS);
+    const quote = cleanText(decodedText(citation?.quote)).slice(0, DOSSIER_QUOTE_MAX_CHARS);
     if (!document || !page || quote.length < DOSSIER_QUOTE_MIN_CHARS) continue;
     if (!comparable(page.text).includes(comparable(quote))) continue;
     const key = `${document.index}|${page.page}|${comparable(quote)}`;
@@ -281,15 +299,18 @@ export function groundDossierAnswer(
       document: { label: document.label, url: document.url, documentType: document.documentType },
     });
   }
+  const notFound: DossierAnswer = {
+    status: "not_found",
+    answer: DOSSIER_NOT_FOUND_ANSWER,
+    citations: [],
+    partial,
+  };
   if (!raw.found || !answer) {
-    return {
-      status: "not_found",
-      answer:
-        answer ||
-        "Les pièces publiées avec cette vente ne permettent pas de répondre à cette question.",
-      citations: [],
-      partial,
-    };
+    // La phrase du modèle sur ce qui manque n'a pas de citation : un chiffre n'y est pas prouvé.
+    return answer && !unprovenFigures(answer, []).length ? { ...notFound, answer } : notFound;
   }
+  const cited = withoutCitedPages(answer, new Set(citations.map((citation) => citation.page)));
+  const quotes = citations.map((citation) => citation.quote);
+  if (unprovenFigures(cited, quotes).length) return notFound;
   return { status: citations.length ? "answered" : "unverified", answer, citations, partial };
 }
