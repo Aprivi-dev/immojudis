@@ -19,7 +19,8 @@ describe("arborescence /admin", () => {
   it("protège toutes les vues par une seule barrière d’accès (connexion, rôle, TOTP)", () => {
     const layout = readFileSync(join(ADMIN_DIR, "layout.tsx"), "utf8");
     expect(layout).toMatch(/import \{ AuthGate \} from "@\/components\/AuthGate"/);
-    expect(layout).toMatch(/<AuthGate>\{children\}<\/AuthGate>/);
+    // Le cadre de la console est rendu SOUS la barrière : rien de la console avant l'accès accordé.
+    expect(layout).toMatch(/<AuthGate>\s*<AdminFrame>\{children\}<\/AdminFrame>\s*<\/AuthGate>/);
     // Une seconde barrière dans une page rejouerait le contrôle TOTP à chaque navigation.
     for (const page of adminPages) {
       expect(readFileSync(page, "utf8"), relative(ADMIN_DIR, page)).not.toContain("AuthGate");

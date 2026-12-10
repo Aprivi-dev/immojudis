@@ -2,9 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AdminFrame } from "./AdminShell";
 import { AdminSettingsPage } from "./AdminSettingsPage";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/admin/settings" }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { email: "admin@example.test" } }) }));
 vi.mock("@/lib/client-api", () => ({
   fetchPipelineStatus: mocks.read,
@@ -37,9 +39,12 @@ function setup() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  // Le menu de la console vient du cadre que pose le layout /admin.
   render(
     <QueryClientProvider client={client}>
-      <AdminSettingsPage />
+      <AdminFrame>
+        <AdminSettingsPage />
+      </AdminFrame>
     </QueryClientProvider>,
   );
   return client;

@@ -1,7 +1,7 @@
 import { ceilingTermText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { launchOfferText } from "@/lib/launch-offer";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 
 /**

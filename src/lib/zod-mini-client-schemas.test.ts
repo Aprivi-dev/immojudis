@@ -5,7 +5,7 @@ import { adjudicationDistributionSchema } from "@/lib/adjudication-distributions
 import { parseLawyerStatement } from "@/lib/lawyer-statement";
 import { emptyPilotDraft, pilotDraftSchema } from "@/lib/professional-pilots";
 import { reportRentalScenarioSchema, reportSimulationSchema } from "@/lib/report-simulation";
-import { saleProcedureSchema } from "@/lib/sale-procedure";
+import { saleProcedureSchema } from "@/lib/sale-procedure-schema";
 import { tribunalJudicialActivityQuerySchema } from "@/lib/tribunal-judicial-activity";
 import { tribunalJudicialActivityDirectoryQuerySchema } from "@/lib/tribunal-judicial-activity-directory";
 import { tribunalListingStatisticsQuerySchema } from "@/lib/tribunal-listing-statistics";
@@ -29,7 +29,7 @@ describe("modules du navigateur", () => {
       "lawyer-statement",
       "professional-pilots",
       "report-simulation",
-      "sale-procedure",
+      "sale-procedure-schema",
       "tribunal-judicial-activity",
       "tribunal-judicial-activity-directory",
       "tribunal-listing-statistics",
@@ -39,6 +39,8 @@ describe("modules du navigateur", () => {
       "favorite-dossier-shared",
       "sale-signal-feedback",
       "information-agent-email-template-token",
+      // Validée à la main pour le navigateur ; le schéma zod de référence est dans `sale-procedure-schema`.
+      "sale-procedure",
     ];
     const source = (name: string) =>
       readFileSync(join(process.cwd(), "src", "lib", `${name}.ts`), "utf8");

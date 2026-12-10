@@ -1,4 +1,4 @@
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { ACCOUNT_UNLOCK_TEXT } from "@/lib/sale-unlock-account-texts";
 
 /**

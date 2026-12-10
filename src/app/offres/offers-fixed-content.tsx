@@ -14,7 +14,7 @@ import {
   ceilingTermWithScopeText,
 } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { FREE_UNLOCK_LABEL, unlockedItemsText } from "@/lib/sale-unlocks";
 
 /*

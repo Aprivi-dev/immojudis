@@ -11,7 +11,6 @@ import { queryErrorMessage } from "@/components/admin/admin-format";
 import { formatShortDateTime } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 import { EmptyState, useAdminRefresh } from "@/components/admin/admin-ui";
-import { useAuth } from "@/hooks/use-auth";
 import { PUBLICATION_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
@@ -37,7 +36,6 @@ const PUBLICATION_DOCUMENT_BUCKET = "listing-request-documents";
 const PUBLICATION_PAGE_SIZE = 30;
 
 export function AdminPublicationsPage() {
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
   const [publicationStatus, setPublicationStatus] = useState<PublicationFilter>("all");
@@ -88,10 +86,8 @@ export function AdminPublicationsPage() {
 
   return (
     <AdminShell
-      activeSection="publications"
       title="Publications"
       description="Contrôlez les annonces professionnelles avant leur mise en ligne."
-      adminEmail={user?.email}
       searchValue={searchQuery}
       searchPlaceholder="Titre, ville, tribunal…"
       onSearchChange={setSearchQuery}

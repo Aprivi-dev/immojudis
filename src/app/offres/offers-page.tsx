@@ -32,7 +32,7 @@ import {
   type OfferCell,
   type OfferRow,
 } from "@/lib/offer-comparison";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { salePurchaseOfferLine, salePurchaseOffersNote } from "@/lib/sale-unlock-offer-texts";

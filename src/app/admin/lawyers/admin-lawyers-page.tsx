@@ -14,7 +14,6 @@ import {
   REFERENCED_LAWYERS_QUERY_KEY,
 } from "@/components/admin/admin-lawyers-query-keys";
 import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui";
-import { useAuth } from "@/hooks/use-auth";
 import { fetchAdminReferencedLawyers } from "@/lib/client-api";
 
 // « Réseau référencé » et « Relevé mensuel » sont repliés tant qu'aucun avocat n'est référencé :
@@ -42,7 +41,6 @@ const TABS = [
 type LawyerTab = (typeof TABS)[number]["id"];
 
 export function AdminLawyersPage() {
-  const { user } = useAuth();
   const [lawyerTab, setLawyerTab] = useState<LawyerTab>("referrals");
   const { isRefreshing, refresh } = useAdminRefresh([
     LAWYER_REFERRAL_REQUESTS_QUERY_KEY[0],
@@ -64,10 +62,8 @@ export function AdminLawyersPage() {
 
   return (
     <AdminShell
-      activeSection="lawyers"
       title="Avocats"
       description="Pilotez le réseau référencé et les mises en relation."
-      adminEmail={user?.email}
       onRefresh={() => void refresh()}
       isRefreshing={isRefreshing}
     >

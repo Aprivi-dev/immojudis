@@ -18,7 +18,7 @@ import {
   HOME_TYPE_OPTIONS,
   SORT_OPTIONS,
 } from "@/lib/search/search-filters";
-import { PLAN_LIMITS } from "@/lib/plans";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import type { ResultsView } from "@/lib/search/results-view";
 import type { SearchSortKey } from "@/lib/search/search-url-state";

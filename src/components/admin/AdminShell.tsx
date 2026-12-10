@@ -19,49 +19,54 @@ import X from "lucide-react/dist/esm/icons/x.js";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/hooks/use-auth";
+import { usePublicPathname } from "@/hooks/use-public-pathname";
 
 /**
- * Vue affichée. « publications » et « security » n'ont pas d'entrée de menu : Publications reste
- * joignable par son adresse (aucune demande à ce jour, l'accueil la signalera), la sécurité du compte
- * par le lien sous l'adresse de l'administrateur.
+ * Entrées du menu. Publications n'en a pas : elle reste joignable par son adresse (aucune demande à
+ * ce jour, l'accueil la signalera). La sécurité du compte est le lien sous l'adresse de
+ * l'administrateur. L'entrée active est celle de l'adresse affichée.
  */
-export type AdminSection =
-  | "settings"
-  | "overview"
-  | "operations"
-  | "agent"
-  | "emails"
-  | "quality"
-  | "publications"
-  | "accounts"
-  | "pilotage"
-  | "lawyers"
-  | "compliance"
-  | "security";
-
 const ADMIN_NAV_ITEMS: Array<{
-  section: AdminSection;
   href: string;
   label: string;
   icon: typeof Activity;
 }> = [
-  { section: "overview", href: "/admin", label: "Vue d’ensemble", icon: LayoutDashboard },
-  { section: "operations", href: "/admin/operations", label: "Opérations", icon: Database },
-  { section: "agent", href: "/admin/agent-ia", label: "Agent IA", icon: Bot },
-  { section: "emails", href: "/admin/emails", label: "Emails", icon: Mail },
-  { section: "quality", href: "/admin/quality", label: "Qualité des données", icon: BarChart3 },
-  { section: "accounts", href: "/admin/comptes", label: "Comptes", icon: Users },
-  { section: "pilotage", href: "/admin/pilotage", label: "Pilotage", icon: Gauge },
-  { section: "lawyers", href: "/admin/lawyers", label: "Avocats", icon: Scale },
-  { section: "compliance", href: "/admin/compliance", label: "Conformité", icon: ShieldCheck },
-  { section: "settings", href: "/admin/settings", label: "Configuration", icon: Settings },
+  { href: "/admin", label: "Vue d’ensemble", icon: LayoutDashboard },
+  { href: "/admin/operations", label: "Opérations", icon: Database },
+  { href: "/admin/agent-ia", label: "Agent IA", icon: Bot },
+  { href: "/admin/emails", label: "Emails", icon: Mail },
+  { href: "/admin/quality", label: "Qualité des données", icon: BarChart3 },
+  { href: "/admin/comptes", label: "Comptes", icon: Users },
+  { href: "/admin/pilotage", label: "Pilotage", icon: Gauge },
+  { href: "/admin/lawyers", label: "Avocats", icon: Scale },
+  { href: "/admin/compliance", label: "Conformité", icon: ShieldCheck },
+  { href: "/admin/settings", label: "Configuration", icon: Settings },
 ];
+const ADMIN_SECURITY_HREF = "/admin/securite";
 
+/**
+ * Cadre de la console (barre latérale, emplacement de la vue), rendu une seule fois par
+ * `src/app/admin/layout.tsx`, sous la barrière d'accès : il n'apparaît qu'aux administrateurs
+ * vérifiés, comme les vues qu'il entoure. Rendu par chaque page, ce module était recopié dans le
+ * JavaScript de chacune des vues. Chaque vue n'apporte que son en-tête et son contenu (`AdminShell`).
+ */
+export function AdminFrame({ children }: { children: ReactNode }) {
+  return (
+    <main id="contenu" className="admin-console min-h-screen bg-surface-muted text-brand-navy">
+      <aside className="admin-sidebar hidden lg:flex">
+        <AdminSidebarContent />
+      </aside>
+
+      <div className="min-w-0 lg:pl-[15rem]">{children}</div>
+    </main>
+  );
+}
+
+/** En-tête et contenu d'une vue, à rendre dans le cadre (`AdminFrame`) que pose le layout /admin. */
 export function AdminShell({
-  activeSection,
   title,
   description,
-  adminEmail,
   searchValue,
   searchPlaceholder = "Rechercher…",
   onSearchChange,
@@ -70,10 +75,8 @@ export function AdminShell({
   primaryAction,
   children,
 }: {
-  activeSection: AdminSection;
   title: string;
   description: string;
-  adminEmail?: string | null;
   searchValue?: string;
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -82,6 +85,58 @@ export function AdminShell({
   primaryAction?: ReactNode;
   children: ReactNode;
 }) {
+  return (
+    <>
+      <header className="admin-topbar">
+        <div className="flex min-w-0 items-start gap-3">
+          <AdminMobileNavigation />
+          <div className="min-w-0">
+            <h1 className="font-display text-[clamp(2.35rem,4vw,3.25rem)] font-medium leading-[0.98] text-brand-navy">
+              {title}
+            </h1>
+            <p className="mt-2 text-sm text-ink-soft sm:text-base">{description}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end xl:flex-nowrap">
+          {onSearchChange ? (
+            <label className="admin-search">
+              <Search className="size-4 shrink-0 text-ink-soft" />
+              <span className="sr-only">Rechercher dans la vue</span>
+              <input
+                type="search"
+                value={searchValue ?? ""}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder={searchPlaceholder}
+              />
+            </label>
+          ) : null}
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              aria-busy={isRefreshing}
+              className="admin-button-secondary disabled:opacity-50"
+            >
+              <RefreshCw className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              {isRefreshing ? "Actualisation…" : "Actualiser"}
+            </button>
+          ) : null}
+          {primaryAction}
+        </div>
+      </header>
+
+      <div className="admin-console-content">{children}</div>
+    </>
+  );
+}
+
+/**
+ * Menu des petits écrans, à côté du titre de la vue. Il fait partie de l'en-tête de la vue : il
+ * repart fermé à chaque changement de vue.
+ */
+function AdminMobileNavigation() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigationDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -97,105 +152,45 @@ export function AdminShell({
   }, [mobileOpen]);
 
   return (
-    <main id="contenu" className="admin-console min-h-screen bg-surface-muted text-brand-navy">
-      <aside className="admin-sidebar hidden lg:flex">
-        <AdminSidebarContent
-          activeSection={activeSection}
-          adminEmail={adminEmail}
-          onNavigate={() => setMobileOpen(false)}
-        />
-      </aside>
-
-      <div className="min-w-0 lg:pl-[15rem]">
-        <header className="admin-topbar">
-          <div className="flex min-w-0 items-start gap-3">
-            <button
-              type="button"
-              aria-label="Ouvrir la navigation administrateur"
-              aria-haspopup="dialog"
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen(true)}
-              className="mt-1 grid size-10 shrink-0 place-items-center rounded-lg border border-brand-navy/15 bg-white text-brand-navy lg:hidden"
-            >
-              <Menu className="size-5" />
-            </button>
-            <dialog
-              ref={navigationDialog}
-              aria-label="Navigation administrateur"
-              onCancel={() => setMobileOpen(false)}
-              onClick={(event) => {
-                if (event.target === event.currentTarget) setMobileOpen(false);
-              }}
-              className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none overflow-hidden border-0 bg-brand-navy p-0 text-white backdrop:bg-brand-navy/45 backdrop:backdrop-blur-sm"
-            >
-              <div className="h-full">
-                <button
-                  type="button"
-                  aria-label="Fermer la navigation"
-                  onClick={() => setMobileOpen(false)}
-                  className="absolute right-4 top-4 grid size-8 place-items-center rounded-lg hover:bg-white/10"
-                >
-                  <X className="size-4" />
-                </button>
-                <AdminSidebarContent
-                  activeSection={activeSection}
-                  adminEmail={adminEmail}
-                  onNavigate={() => setMobileOpen(false)}
-                />
-              </div>
-            </dialog>
-            <div className="min-w-0">
-              <h1 className="font-display text-[clamp(2.35rem,4vw,3.25rem)] font-medium leading-[0.98] text-brand-navy">
-                {title}
-              </h1>
-              <p className="mt-2 text-sm text-ink-soft sm:text-base">{description}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end xl:flex-nowrap">
-            {onSearchChange ? (
-              <label className="admin-search">
-                <Search className="size-4 shrink-0 text-ink-soft" />
-                <span className="sr-only">Rechercher dans la vue</span>
-                <input
-                  type="search"
-                  value={searchValue ?? ""}
-                  onChange={(event) => onSearchChange(event.target.value)}
-                  placeholder={searchPlaceholder}
-                />
-              </label>
-            ) : null}
-            {onRefresh ? (
-              <button
-                type="button"
-                onClick={onRefresh}
-                disabled={isRefreshing}
-                aria-busy={isRefreshing}
-                className="admin-button-secondary disabled:opacity-50"
-              >
-                <RefreshCw className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
-                {isRefreshing ? "Actualisation…" : "Actualiser"}
-              </button>
-            ) : null}
-            {primaryAction}
-          </div>
-        </header>
-
-        <div className="admin-console-content">{children}</div>
-      </div>
-    </main>
+    <>
+      <button
+        type="button"
+        aria-label="Ouvrir la navigation administrateur"
+        aria-haspopup="dialog"
+        aria-expanded={mobileOpen}
+        onClick={() => setMobileOpen(true)}
+        className="mt-1 grid size-10 shrink-0 place-items-center rounded-lg border border-brand-navy/15 bg-white text-brand-navy lg:hidden"
+      >
+        <Menu className="size-5" />
+      </button>
+      <dialog
+        ref={navigationDialog}
+        aria-label="Navigation administrateur"
+        onCancel={() => setMobileOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setMobileOpen(false);
+        }}
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none overflow-hidden border-0 bg-brand-navy p-0 text-white backdrop:bg-brand-navy/45 backdrop:backdrop-blur-sm"
+      >
+        <div className="h-full">
+          <button
+            type="button"
+            aria-label="Fermer la navigation"
+            onClick={() => setMobileOpen(false)}
+            className="absolute right-4 top-4 grid size-8 place-items-center rounded-lg hover:bg-white/10"
+          >
+            <X className="size-4" />
+          </button>
+          <AdminSidebarContent onNavigate={() => setMobileOpen(false)} />
+        </div>
+      </dialog>
+    </>
   );
 }
 
-function AdminSidebarContent({
-  activeSection,
-  adminEmail,
-  onNavigate,
-}: {
-  activeSection: AdminSection;
-  adminEmail?: string | null;
-  onNavigate: () => void;
-}) {
+function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePublicPathname();
+  const adminEmail = useAuth().user?.email;
   const initials = (adminEmail?.split("@")[0] || "AD").slice(0, 2).toUpperCase();
 
   return (
@@ -215,10 +210,10 @@ function AdminSidebarContent({
       >
         {ADMIN_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = item.section === activeSection;
+          const active = item.href === pathname;
           return (
             <Link
-              key={item.section}
+              key={item.href}
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
@@ -244,9 +239,9 @@ function AdminSidebarContent({
           </span>
         </div>
         <Link
-          href="/admin/securite"
+          href={ADMIN_SECURITY_HREF}
           onClick={onNavigate}
-          aria-current={activeSection === "security" ? "page" : undefined}
+          aria-current={pathname === ADMIN_SECURITY_HREF ? "page" : undefined}
           className="mt-2 flex min-h-8 items-center gap-2 rounded-lg px-1 text-xs font-medium text-white/75 hover:text-white hover:underline aria-[current=page]:text-gold-text"
         >
           <KeyRound className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
