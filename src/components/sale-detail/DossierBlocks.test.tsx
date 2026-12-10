@@ -529,6 +529,26 @@ describe("ReleaseCalendarSection", () => {
     expect(section.textContent).toMatch(/5 mois après l’audience · 4\s500\s€/);
   });
 
+  it("presents the calendar as our reading of the texts, without a review date", () => {
+    render(
+      <ReleaseCalendarSection
+        occupancyStatus="owner_occupied"
+        saleDate="2027-01-14"
+        seizure
+        access="unlocked"
+      />,
+    );
+    const section = screen.getByRole("region", { name: "Le calendrier de libération" });
+    expect(section.textContent).not.toContain("textes en vigueur au");
+    expect(section.textContent).toContain(
+      "Calcul indicatif à partir de la date d’audience et de l’occupation annoncée, d’après notre lecture des textes, à confirmer avec votre avocat, pour un prix payé à l’échéance.",
+    );
+    expect(section.textContent).toContain(
+      "Information générale : seul un avocat peut vous conseiller.",
+    );
+    expect(section.textContent).not.toContain("pas un conseil juridique");
+  });
+
   it("explains a rented property without any date", () => {
     render(
       <ReleaseCalendarSection occupancyStatus="rented" saleDate={null} seizure access="analysis" />,

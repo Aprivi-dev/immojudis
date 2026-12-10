@@ -16,9 +16,10 @@ import { hearingDayOf } from "@/lib/surenchere-window";
  * le cahier des conditions de vente décident du reste. Aucun coût n'est chiffré d'office : aucun
  * barème officiel ne donne le prix d'une expulsion ni le montant d'une indemnité d'occupation.
  *
- * Textes relus sur Légifrance le 04/12/2026 (versions en vigueur). Un délai qui change dans la loi se
- * corrige ici, dans les constantes ci-dessous, sauf la fin du délai de surenchère et le paiement du
- * prix : leurs dates et leurs textes sont dans `sale-deadlines.ts`. Module pur, sans import serveur.
+ * Textes non relus sur Légifrance à ce jour (site inaccessible aux outils lors des relectures des
+ * 07, 09 et 10/12/2026) : à faire relire par un avocat. Un délai qui change dans la loi se corrige
+ * ici, dans les constantes ci-dessous, sauf la fin du délai de surenchère et le paiement du prix :
+ * leurs dates et leurs textes sont dans `sale-deadlines.ts`. Module pur, sans import serveur.
  */
 
 const LEGIFRANCE = "https://www.legifrance.gouv.fr";
@@ -70,7 +71,7 @@ export const RELEASE_CALENDAR_SOURCES = {
 export type ReleaseSource =
   (typeof RELEASE_CALENDAR_SOURCES)[keyof typeof RELEASE_CALENDAR_SOURCES];
 
-/** Délais légaux, en vigueur au 04/12/2026. */
+/** Délais légaux, d'après notre lecture des textes (non relus sur Légifrance, voir l'en-tête). */
 export const QUIT_NOTICE_MONTHS = 2; // L. 412-1 : deux mois après le commandement de quitter les lieux
 export const PREFECT_SILENCE_MONTHS = 2; // silence du préfet sur le concours de la force publique
 /** Trêve hivernale (L. 412-6) : du 1er novembre au 31 mars. */
