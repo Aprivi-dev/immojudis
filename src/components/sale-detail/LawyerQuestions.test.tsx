@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LawyerQuestion } from "@/lib/lawyer-questions-text";
 import { LawyerQuestions } from "./LawyerQuestions";
+import { revealAnchor } from "./sale-detail-anchors";
 
 vi.mock("@/integrations/supabase/lazy", () => ({
   hasSupabaseAuthHint: () => true,
@@ -137,5 +138,28 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
     await waitFor(() => expect(refusal).toHaveBeenCalled());
     await Promise.resolve();
     expect(container.innerHTML).toBe("");
+  });
+  it("la liste reçue au-dessus des conditions de la vente ramène à #participation", async () => {
+    answer([question()]);
+    window.history.replaceState(null, "", `/sales/${SALE_ID}#participation`);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <LawyerQuestions saleId={SALE_ID} access="analysis" userKey="user-1" />
+        <div id="participation" />
+      </QueryClientProvider>,
+    );
+    const conditions = document.getElementById("participation")!;
+    const scrollIntoView = vi.fn();
+    conditions.scrollIntoView = scrollIntoView;
+    // Sa place dans la page suit la liste affichée au-dessus d'elle (jsdom ne met rien en page).
+    conditions.getBoundingClientRect = () =>
+      ({ top: document.getElementById("questions-avocat") ? 900 : 400 }) as DOMRect;
+    revealAnchor("participation", "summary");
+    scrollIntoView.mockClear();
+
+    await screen.findByRole("heading", { name: "Mes questions pour l’avocat" });
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    window.history.replaceState(null, "", "/");
   });
 });

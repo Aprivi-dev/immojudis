@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
+import { revealAnchor } from "./sale-detail-anchors";
 import { SaleFileCard } from "./SaleFileCard";
 
 const mocks = vi.hoisted(() => ({
@@ -119,11 +120,27 @@ describe("SaleFileCard (Mon dossier)", () => {
     const scrollIntoView = vi.fn();
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
     window.history.replaceState(null, "", "/sales/sale-1#mon-dossier");
+    // La fiche est arrivée sur l'ancre avant que la carte, chargée à la demande, n'existe.
+    revealAnchor("mon-dossier", "summary");
     mocks.fetchDossier.mockResolvedValue(followed());
     renderCard();
 
     await screen.findByLabelText("Mon statut");
-    expect(scrollIntoView).toHaveBeenCalled();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("ne reprend pas le défilement au lecteur qui a bougé avant la carte", async () => {
+    const scrollIntoView = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    window.history.replaceState(null, "", "/sales/sale-1#mon-dossier");
+    revealAnchor("mon-dossier", "summary");
+    fireEvent.wheel(window);
+    mocks.fetchDossier.mockResolvedValue(followed());
+    renderCard();
+
+    await screen.findByLabelText("Mon statut");
+    expect(scrollIntoView).not.toHaveBeenCalled();
     window.history.replaceState(null, "", "/");
   });
 

@@ -77,8 +77,12 @@ describe("métadonnées de /offres", () => {
     vi.stubEnv("CEILING_FEE_REGIMES_OPEN", "tribunal");
     const props = offersPageProps(await Page());
     vi.unstubAllEnvs();
-    expect(props?.openFeeRegimes).toEqual(["tribunal"]);
-    const content = props?.content as { benefits: { title: string }[]; unlockedItems: string };
+    const content = props?.content as {
+      openFeeRegimes: readonly string[];
+      benefits: { title: string }[];
+      unlockedItems: string;
+    };
+    expect(content.openFeeRegimes).toEqual(["tribunal"]);
     expect(content.benefits[0]?.title).toBe("Une enchère plafond chiffrée");
     expect(content.unlockedItems).toContain("l’enchère plafond");
     expect(content.unlockedItems).not.toContain("offre plafond");

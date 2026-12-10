@@ -151,11 +151,10 @@ export function sectionForAnchor(anchor: string, allowStatistics = true): SaleDe
 }
 
 /**
- * Fait défiler jusqu'à l'ancre, ouvre les blocs repliés qui la contiennent. Une ancre dont le bloc
- * n'existe pas pour ce compte (ou n'est pas encore chargé) mène au bloc le plus proche, sinon au
- * début de sa section.
+ * La cible d'une ancre : son bloc ; un bloc qui n'existe pas pour ce compte (ou n'est pas encore
+ * chargé) mène au bloc le plus proche, sinon au début de sa section.
  */
-export function revealAnchor(anchor: string, budgetTarget: string, allowStatistics = true) {
+function anchorTarget(anchor: string, budgetTarget: string, allowStatistics: boolean) {
   const fallback = ["budget", "budget-analysis", "calculation"].includes(anchor)
     ? budgetTarget
     : anchor === "professional-pilot"
@@ -164,15 +163,94 @@ export function revealAnchor(anchor: string, budgetTarget: string, allowStatisti
         ? "summary"
         : null;
   const section = sectionForAnchor(anchor, allowStatistics);
-  const target =
+  return (
     document.getElementById(anchor) ??
     (fallback ? document.getElementById(fallback) : null) ??
-    (section ? document.getElementById(section) : null);
+    (section ? document.getElementById(section) : null)
+  );
+}
+
+/** Ce que fait le lecteur pour lire ailleurs : dès l'un de ces gestes, l'ancre n'est plus tenue. */
+const READER_GESTURES = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+
+/**
+ * L'ancre en attente : celle où la fiche vient de mener, tenue jusqu'au premier geste du lecteur.
+ * Les blocs chargés à la demande (« Mon dossier », ceux des démarches, les questions pour l'avocat)
+ * arrivent après la navigation : au-dessus de la cible, ils la repoussent hors de l'écran, et le
+ * navigateur ne compense pas (ce qu'il garde en haut de l'écran est au-dessus d'eux) ; cible
+ * eux-mêmes, ils n'existaient pas quand il a cherché l'ancre.
+ * Une seule à la fois, comme l'adresse dont elle vient.
+ */
+let pendingAnchor: {
+  anchor: string;
+  target: () => HTMLElement | null;
+  /** La cible atteinte en dernier et sa place dans la page : ce qui dit qu'elle a bougé depuis. */
+  reached: HTMLElement | null;
+  top: number;
+} | null = null;
+
+function pageTop(element: HTMLElement) {
+  return element.getBoundingClientRect().top + window.scrollY;
+}
+
+function releasePendingAnchor() {
+  pendingAnchor = null;
+  for (const gesture of READER_GESTURES) {
+    window.removeEventListener(gesture, releasePendingAnchor, true);
+  }
+}
+
+/**
+ * Va à la cible de l'ancre en attente quand elle vient d'apparaître ou qu'elle a bougé dans la page
+ * depuis qu'on l'a atteinte ; rien sinon. Les blocs repliés qui la contiennent s'ouvrent.
+ */
+function keepPendingAnchor() {
+  if (!pendingAnchor) return;
+  // L'adresse a changé sans passer par la fiche (autre page) : l'ancre n'est plus celle du lecteur.
+  if (window.location.hash !== `#${pendingAnchor.anchor}`) return releasePendingAnchor();
+  const target = pendingAnchor.target();
   if (!target) return;
+  if (target === pendingAnchor.reached && Math.abs(pageTop(target) - pendingAnchor.top) < 1) return;
   let parent = target.closest("details");
   while (parent) {
     parent.open = true;
     parent = parent.parentElement?.closest("details") ?? null;
   }
   target.scrollIntoView?.({ block: "start" });
+  pendingAnchor.reached = target;
+  pendingAnchor.top = pageTop(target);
+}
+
+/**
+ * Fait défiler jusqu'à l'ancre (voir `anchorTarget`) et ouvre les blocs repliés qui la contiennent.
+ * L'ancre reste en attente jusqu'au premier geste du lecteur : les blocs chargés à la demande y
+ * ramènent (`keepAnchorAfterLateContent`), y compris quand la cible n'existe pas encore.
+ */
+export function revealAnchor(anchor: string, budgetTarget: string, allowStatistics = true) {
+  releasePendingAnchor();
+  pendingAnchor = {
+    anchor,
+    target: () => anchorTarget(anchor, budgetTarget, allowStatistics),
+    reached: null,
+    top: 0,
+  };
+  for (const gesture of READER_GESTURES) {
+    window.addEventListener(gesture, releasePendingAnchor, { capture: true, passive: true });
+  }
+  keepPendingAnchor();
+}
+
+/**
+ * À poser en `ref` sur l'élément qui enveloppe un bloc chargé à la demande : à son arrivée, puis
+ * chaque fois que sa taille change (une réponse reçue après lui), la fiche revient à l'ancre en
+ * attente si ce bloc l'a déplacée ou en est la cible. Rien ne bouge si le lecteur a fait un geste
+ * depuis, ni si rien n'a été inséré au-dessus de la cible.
+ */
+export function keepAnchorAfterLateContent(element: HTMLElement | null) {
+  if (!element) return;
+  keepPendingAnchor();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(keepPendingAnchor);
+  observer.observe(element);
+  return () => observer.disconnect();
 }

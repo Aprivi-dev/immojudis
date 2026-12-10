@@ -34,14 +34,12 @@ export default async function Page() {
   // Une lecture en erreur (`degraded`) n'est pas un « essai fermé » : état non lu, la page affiche
   // des textes vrais dans les deux cas.
   const trialOpen = launchOffer.degraded ? undefined : launchOffer.active;
-  const openFeeRegimes = openFeeRegimesFromEnv();
   return (
     <>
       <BreadcrumbJsonLd trail={[{ name: "Offres", path: "/offres" }]} />
       <LaunchOfferProvider initialActive={trialOpen}>
         <OffersPage
-          content={offersFixedContent(openFeeRegimes)}
-          openFeeRegimes={openFeeRegimes}
+          content={offersFixedContent(openFeeRegimesFromEnv())}
           // La souscription ouverte ou non est connue du serveur (même définition que le checkout) :
           // « tarif prévu, pas encore souscriptible » figure dans le HTML, pas après un chargement.
           initialSubscriptionOpen={analysisCheckoutReadiness().open}

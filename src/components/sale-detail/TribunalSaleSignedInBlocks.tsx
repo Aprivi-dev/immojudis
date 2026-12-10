@@ -1,8 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
 import { AudienceOutlookSection } from "@/components/sale-detail/AudienceOutlookSection";
 import { ReleaseCalendarSection } from "@/components/sale-detail/ReleaseCalendarSection";
+import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleLegalFramework } from "@/lib/types";
 
@@ -15,7 +15,7 @@ import type { SaleLegalFramework } from "@/lib/types";
  *
  * Ne pas importer `ReleaseCalendarSection` ni `AudienceOutlookSection` ailleurs que d'ici dans le
  * code de la fiche : un import statique les ferait revenir dans le chunk partagé (voir
- * `scripts/check-build-budgets.mjs`).
+ * `scripts/check-build-budgets.mjs`) ; `sale-detail-page.client-imports.test.ts` le vérifie.
  */
 export function TribunalSaleSignedInBlocks({
   saleId,
@@ -32,23 +32,16 @@ export function TribunalSaleSignedInBlocks({
   access: SaleAccessMode;
   userId: string;
 }) {
-  const start = useRef<HTMLSpanElement>(null);
-  // Chargés à la demande, ces blocs arrivent après la navigation, au-dessus de « Mon dossier », de
-  // l'avocat et des conditions de la vente : une ancre de l'adresse déjà atteinte plus bas
-  // (`#mon-dossier`…) serait repoussée hors de l'écran, et le navigateur ne compense pas (ce qu'il
-  // garde en haut de l'écran est au-dessus des blocs). On y revient avant l'affichage.
-  useLayoutEffect(() => {
-    const anchor = window.location.hash.slice(1);
-    const target = anchor ? document.getElementById(anchor) : null;
-    const marker = start.current;
-    if (!target || !marker) return;
-    if (marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) {
-      target.scrollIntoView?.({ block: "start" });
-    }
-  }, []);
   return (
-    <>
-      <span ref={start} hidden />
+    // Chargés à la demande, ces blocs arrivent après la navigation, au-dessus de « Mon dossier »,
+    // de l'avocat et des conditions de la vente ; la tenue de la vente arrive plus tard encore,
+    // avec sa réponse. L'enveloppe ramène à l'ancre qu'ils repoussent ; elle reprend l'écart des
+    // blocs de la section et disparaît quand aucun bloc ne s'affiche (bien libre, réponse pas
+    // encore reçue).
+    <div
+      ref={keepAnchorAfterLateContent}
+      className="grid min-w-0 [gap:inherit] empty:hidden [&>*]:min-w-0"
+    >
       <ReleaseCalendarSection
         occupancyStatus={occupancyStatus}
         saleDate={saleDate}
@@ -62,6 +55,6 @@ export function TribunalSaleSignedInBlocks({
         access={access}
         userKey={userId}
       />
-    </>
+    </div>
   );
 }

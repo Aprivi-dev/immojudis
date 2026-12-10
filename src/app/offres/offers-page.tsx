@@ -43,9 +43,9 @@ import type { OffersFixedContent } from "./offers-fixed-content";
 
 // Le montant plafond s'appelle « enchère plafond » (tribunal, vente notariale à la bougie) ou
 // « offre plafond » (vente notariale interactive) : les textes de la page reflètent les régimes
-// ouverts (`openFeeRegimes`, lus côté serveur dans `CEILING_FEE_REGIMES_OPEN`). Les contenus fixes
-// (avantages, fonctions des deux offres, schéma, notes) sont rendus par le serveur
-// (`offers-fixed-content.tsx`) et reçus dans `content`.
+// ouverts (`content.openFeeRegimes`, lus côté serveur dans `CEILING_FEE_REGIMES_OPEN`). Les
+// contenus fixes (avantages, fonctions des deux offres, schéma, notes) sont rendus par le serveur
+// (`offers-fixed-content.tsx`) et reçus dans `content`, avec les régimes qui les ont fixés.
 
 /**
  * Pendant les 7 jours d'essai qui suivent l'inscription, le compte gratuit a l'offre Analyse : la
@@ -200,13 +200,10 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
 
 export function OffersPage({
   content,
-  openFeeRegimes,
   initialSubscriptionOpen,
 }: {
-  /** Contenus fixes de la page, calculés par le serveur pour les mêmes régimes (`offersFixedContent`). */
+  /** Contenus fixes et régimes de frais ouverts, calculés par le serveur (`offersFixedContent`). */
   content: OffersFixedContent;
-  /** Régimes de frais ouverts (`openFeeRegimesFromEnv`) ; absent : tous ceux dont les règles sont définies. */
-  openFeeRegimes?: readonly FeeRegimeKey[];
   /**
    * La souscription est-elle ouverte, telle que le serveur le sait (`analysisCheckoutReadiness`) ?
    * Sert au rendu serveur et au premier rendu, avant la lecture de l'offre par le navigateur.
@@ -401,7 +398,7 @@ export function OffersPage({
           <PlanPanel
             name="Analyse"
             price={price}
-            description={analysisOfferDescription(openFeeRegimes)}
+            description={analysisOfferDescription(content.openFeeRegimes)}
             features={content.analysisFeatures}
             priceNote={priceNote}
             highlighted
@@ -450,7 +447,7 @@ export function OffersPage({
             </p>
           ) : null}
           <ComparisonTable
-            open={openFeeRegimes}
+            open={content.openFeeRegimes}
             analysisOpen={subscriptionOpen}
             salePurchaseLabel={salePurchase?.label ?? null}
           />
@@ -478,7 +475,7 @@ export function OffersPage({
                   launchActive,
                   launchPending: launch.pending,
                   subscriptionOpen,
-                  ceilingWithArticle: ceilingTermWithArticleText(openFeeRegimes),
+                  ceilingWithArticle: ceilingTermWithArticleText(content.openFeeRegimes),
                 })}
               </div>
             </details>

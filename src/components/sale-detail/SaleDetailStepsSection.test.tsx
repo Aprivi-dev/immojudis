@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EXAMPLE_SALE } from "@/lib/example-sale";
+import type { AuctionSale } from "@/lib/types";
+
+const mocks = vi.hoisted(() => ({ failing: new Set<string>() }));
+
+/** Les blocs chargés à la demande, remplacés par un témoin de ce qu'ils reçoivent. */
+function stub(name: string) {
+  return (props: Record<string, unknown>) => {
+    if (mocks.failing.has(name)) throw new Error(`${name} : module introuvable`);
+    return <div data-testid={name} data-props={JSON.stringify(props)} />;
+  };
+}
+vi.mock("@/components/sale-detail/TribunalSaleSignedInBlocks", () => ({
+  TribunalSaleSignedInBlocks: stub("tribunal-blocks"),
+}));
+vi.mock("@/components/sale-detail/LawyerQuestions", () => ({
+  LawyerQuestions: stub("lawyer-questions"),
+}));
+vi.mock("@/components/PropertyReportActions", () => ({
+  PropertyReportActions: stub("report-actions"),
+}));
+
+import { SaleDetailStepsSection } from "./SaleDetailStepsSection";
+
+afterEach(() => {
+  cleanup();
+  mocks.failing.clear();
+  vi.restoreAllMocks();
+});
+
+/** Une vente au tribunal encore à venir, lue par un compte connecté. */
+const UPCOMING_SALE: AuctionSale = {
+  ...EXAMPLE_SALE,
+  status: "upcoming",
+  sale_date: "2099-03-15T09:30:00+01:00",
+} as AuctionSale;
+
+function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsSection>> = {}) {
+  const props: ComponentProps<typeof SaleDetailStepsSection> = {
+    saleId: UPCOMING_SALE.id,
+    displaySale: UPCOMING_SALE,
+    access: "unlocked",
+    fullData: true,
+    publicDemo: false,
+    userId: "user-1",
+    isTribunalSale: true,
+    priceBlocked: false,
+    dateBlocked: false,
+    aiReviewProjections: null,
+    aiReviewStatus: "ready",
+    fileCard: null,
+    participationOpen: false,
+    onParticipationToggle: () => undefined,
+    reportAvailable: true,
+    surfaceEnteredByUser: false,
+    reportSimulation: undefined,
+    ...overrides,
+  };
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SaleDetailStepsSection {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+async function tribunalBlocksProps() {
+  const blocks = await screen.findByTestId("tribunal-blocks");
+  return JSON.parse(blocks.getAttribute("data-props") ?? "{}") as Record<string, unknown>;
+}
+
+describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
+  it("vente au tribunal à venir, compte connecté : les blocs reçoivent la vente", async () => {
+    renderSection();
+    expect(await tribunalBlocksProps()).toEqual({
+      saleId: UPCOMING_SALE.id,
+      occupancyStatus: UPCOMING_SALE.occupancy_status,
+      saleDate: UPCOMING_SALE.sale_date,
+      legalFramework: "judicial_seizure",
+      access: "unlocked",
+      userId: "user-1",
+    });
+  });
+
+  it("date de la vente masquée par la relecture : les blocs ne la reçoivent pas", async () => {
+    renderSection({ dateBlocked: true });
+    expect((await tribunalBlocksProps()).saleDate).toBeNull();
+  });
+
+  it.each([
+    ["sans compte connecté", { userId: undefined }],
+    ["en démonstration publique", { publicDemo: true }],
+    ["hors tribunal", { isTribunalSale: false }],
+    [
+      "vente passée",
+      { displaySale: { ...UPCOMING_SALE, sale_date: "2020-01-14T08:30:00Z" } as AuctionSale },
+    ],
+  ] as const)("%s : aucun bloc n'est chargé", async (_, overrides) => {
+    renderSection(overrides);
+    // La section est rendue ; les questions pour l'avocat (mêmes conditions) n'y sont pas non plus.
+    expect(screen.getByText("Vos prochaines étapes")).toBeTruthy();
+    await screen.findByTestId("report-actions");
+    expect(screen.queryByTestId("tribunal-blocks")).toBeNull();
+    expect(screen.queryByTestId("lawyer-questions")).toBeNull();
+  });
+
+  it.each(["tribunal-blocks", "lawyer-questions", "report-actions"])(
+    "%s qui ne se charge pas : une ligne à sa place, le reste de la fiche demeure",
+    async (failing) => {
+      // React signale l'erreur rattrapée dans la console.
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      mocks.failing.add(failing);
+      renderSection();
+
+      expect(await screen.findByText("Ce bloc n’a pas pu être chargé.")).toBeTruthy();
+      expect(screen.getByText("Vos prochaines étapes")).toBeTruthy();
+      expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
+      for (const other of ["tribunal-blocks", "lawyer-questions", "report-actions"]) {
+        if (other !== failing) expect(await screen.findByTestId(other)).toBeTruthy();
+      }
+    },
+  );
+});

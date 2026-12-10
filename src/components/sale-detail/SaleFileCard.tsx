@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import FolderHeart from "lucide-react/dist/esm/icons/folder-heart.js";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
 import { StaleCeilingNotice } from "@/components/sale-detail/StaleCeilingNotice";
+import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import { Button, Card, Eyebrow } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchFavoriteDossier, saveFavoriteDossier } from "@/lib/client-api";
@@ -124,14 +125,6 @@ export function SaleFileCard({
       toast.error(userMessage(error, "Impossible d’enregistrer votre dossier.")),
   });
 
-  // `/sales/<id>#mon-dossier` (« Mon démarrage ») : la carte se charge à la demande, après la
-  // navigation ; le navigateur n'a donc pas trouvé l'ancre. On y défile une fois la carte affichée.
-  const showsCard = Boolean(userId) && !loading;
-  useEffect(() => {
-    if (!showsCard || window.location.hash !== "#mon-dossier") return;
-    document.getElementById("mon-dossier")?.scrollIntoView?.({ block: "start" });
-  }, [showsCard]);
-
   if (!userId || loading) return null;
 
   const dossier = query.data?.dossier;
@@ -186,7 +179,16 @@ export function SaleFileCard({
   }
 
   return (
-    <Card as="section" aria-labelledby="sale-file-title" className="mt-4" id="mon-dossier">
+    <Card
+      // `/sales/<id>#mon-dossier` (« Mon démarrage ») : la carte se charge à la demande, après la
+      // navigation ; le navigateur n'a donc pas trouvé l'ancre. On y revient une fois la carte
+      // affichée.
+      ref={keepAnchorAfterLateContent}
+      as="section"
+      aria-labelledby="sale-file-title"
+      className="mt-4"
+      id="mon-dossier"
+    >
       <Eyebrow className="flex items-center gap-2">
         <FolderHeart className="size-4" aria-hidden /> Gratuit, sur votre compte
       </Eyebrow>

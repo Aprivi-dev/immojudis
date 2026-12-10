@@ -28,12 +28,18 @@ vi.mock("@/components/BillingActions", () => ({
     return <button>Démarrer l’essai Analyse</button>;
   },
 }));
+import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { offersFixedContent } from "./offers-fixed-content";
 import { OffersPage as OffersPageView } from "./offers-page";
 
-/** Comme `page.tsx` : les contenus fixes calculés par le serveur pour les mêmes régimes. */
-function OffersPage(props: Omit<ComponentProps<typeof OffersPageView>, "content">) {
-  return <OffersPageView {...props} content={offersFixedContent(props.openFeeRegimes)} />;
+/** Comme `page.tsx` : les contenus fixes et les régimes ouverts, calculés par le serveur. */
+function OffersPage({
+  openFeeRegimes,
+  ...props
+}: Omit<ComponentProps<typeof OffersPageView>, "content"> & {
+  openFeeRegimes?: readonly FeeRegimeKey[];
+}) {
+  return <OffersPageView {...props} content={offersFixedContent(openFeeRegimes)} />;
 }
 
 beforeEach(() => {

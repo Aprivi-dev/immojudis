@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { revealAnchor } from "./sale-detail-anchors";
 import { TribunalSaleSignedInBlocks } from "./TribunalSaleSignedInBlocks";
 
 const mocks = vi.hoisted(() => ({ outlook: vi.fn() }));
@@ -72,17 +73,35 @@ describe("TribunalSaleSignedInBlocks", () => {
   });
 
   describe("ancre de l'adresse atteinte avant l'arrivée des blocs", () => {
-    afterEach(() => window.history.replaceState(null, "", "/"));
+    afterEach(() => {
+      window.history.replaceState(null, "", "/");
+      vi.unstubAllGlobals();
+    });
 
-    // La page et ses ancres d'abord ; les blocs arrivent ensuite, entre la frise et « Mon dossier ».
-    function renderThenLoadBlocks() {
+    /**
+     * La page et ses ancres d'abord, et la fiche arrivée sur l'ancre de l'adresse
+     * (`revealAnchor`) ; les blocs arrivent ensuite, entre la frise et « Mon dossier ». La place de
+     * « Mon dossier » dans la page suit ce qui est réellement affiché au-dessus de lui (jsdom ne
+     * calcule aucune mise en page).
+     */
+    function renderThenLoadBlocks({
+      anchor,
+      occupancyStatus = "owner_occupied",
+      beforeBlocks,
+    }: {
+      anchor: string;
+      occupancyStatus?: string;
+      beforeBlocks?: () => void;
+    }) {
+      window.history.replaceState(null, "", `/sales/sale-1#${anchor}`);
+      const client = new QueryClient();
       const page = (loaded: boolean) => (
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={client}>
           <div id="sale-timeline" />
           {loaded ? (
             <TribunalSaleSignedInBlocks
               saleId="sale-1"
-              occupancyStatus="owner_occupied"
+              occupancyStatus={occupancyStatus}
               saleDate="2027-01-14T08:30:00Z"
               legalFramework="judicial_seizure"
               access="unlocked"
@@ -96,22 +115,79 @@ describe("TribunalSaleSignedInBlocks", () => {
       const before = vi.fn();
       const after = vi.fn();
       document.getElementById("sale-timeline")!.scrollIntoView = before;
-      document.getElementById("mon-dossier")!.scrollIntoView = after;
+      const fileCard = document.getElementById("mon-dossier")!;
+      fileCard.scrollIntoView = after;
+      fileCard.getBoundingClientRect = () => {
+        const inserted = document.querySelectorAll("#sale-timeline ~ div section").length;
+        return { top: 400 + inserted * 300 } as DOMRect;
+      };
+      revealAnchor(anchor, "summary");
+      before.mockClear();
+      after.mockClear();
+      beforeBlocks?.();
       view.rerender(page(true));
       return { before, after };
     }
 
     it("une ancre plus bas (« Mon dossier »), repoussée par les blocs : on y revient", () => {
-      window.history.replaceState(null, "", "/sales/sale-1#mon-dossier");
-      const { after } = renderThenLoadBlocks();
+      const { after } = renderThenLoadBlocks({ anchor: "mon-dossier" });
       expect(after).toHaveBeenCalledWith({ block: "start" });
     });
 
     it("une ancre au-dessus des blocs, qu'ils ne déplacent pas : rien ne bouge", () => {
-      window.history.replaceState(null, "", "/sales/sale-1#sale-timeline");
-      const { before, after } = renderThenLoadBlocks();
+      const { before, after } = renderThenLoadBlocks({ anchor: "sale-timeline" });
       expect(before).not.toHaveBeenCalled();
       expect(after).not.toHaveBeenCalled();
+    });
+
+    it("bien libre, tenue de la vente pas encore reçue : rien n'est inséré, rien ne bouge", () => {
+      mocks.outlook.mockReturnValue(new Promise(() => {}));
+      const { after } = renderThenLoadBlocks({ anchor: "mon-dossier", occupancyStatus: "free" });
+      expect(screen.queryByRole("region")).toBeNull();
+      expect(after).not.toHaveBeenCalled();
+    });
+
+    it("le lecteur a bougé avant l'arrivée des blocs : on ne lui reprend pas le défilement", () => {
+      const { after } = renderThenLoadBlocks({
+        anchor: "mon-dossier",
+        beforeBlocks: () => fireEvent.wheel(window),
+      });
+      expect(screen.getByRole("region", { name: "Le calendrier de libération" })).toBeTruthy();
+      expect(after).not.toHaveBeenCalled();
+    });
+
+    describe("la tenue de la vente, reçue après les blocs", () => {
+      /** Les zones observées : le navigateur appelle leur rappel quand leur taille change. */
+      let resized: Array<() => void>;
+      beforeEach(() => {
+        resized = [];
+        vi.stubGlobal(
+          "ResizeObserver",
+          class {
+            constructor(private readonly callback: () => void) {}
+            observe() {
+              resized.push(this.callback);
+            }
+            disconnect() {}
+          },
+        );
+      });
+
+      it("elle repousse « Mon dossier » : on y revient", async () => {
+        const { after } = renderThenLoadBlocks({ anchor: "mon-dossier", occupancyStatus: "free" });
+        expect(after).not.toHaveBeenCalled();
+        await screen.findByRole("region", { name: "La vente aura-t-elle vraiment lieu ?" });
+        act(() => resized.forEach((callback) => callback()));
+        expect(after).toHaveBeenCalledWith({ block: "start" });
+      });
+
+      it("le lecteur a fait défiler la page entre-temps : rien ne bouge", async () => {
+        const { after } = renderThenLoadBlocks({ anchor: "mon-dossier", occupancyStatus: "free" });
+        fireEvent.keyDown(window, { key: "PageDown" });
+        await screen.findByRole("region", { name: "La vente aura-t-elle vraiment lieu ?" });
+        act(() => resized.forEach((callback) => callback()));
+        expect(after).not.toHaveBeenCalled();
+      });
     });
   });
 });

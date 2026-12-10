@@ -3,11 +3,13 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
+import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SaleTimeline } from "@/components/sale-detail/SaleTimeline";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
+import { hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -32,13 +34,16 @@ const LawyerQuestions = dynamic(
 // chargés à la demande. Rien n'est réservé pendant le chargement : ces blocs ne s'affichent souvent
 // pas (bien libre ou d'occupation inconnue, réponse de la tenue de la vente pas encore reçue), une
 // place réservée ferait bouger la page dans ce cas.
+const loadTribunalSaleSignedInBlocks = () =>
+  import("@/components/sale-detail/TribunalSaleSignedInBlocks");
 const TribunalSaleSignedInBlocks = dynamic(
-  () =>
-    import("@/components/sale-detail/TribunalSaleSignedInBlocks").then(
-      (module) => module.TribunalSaleSignedInBlocks,
-    ),
+  () => loadTribunalSaleSignedInBlocks().then((module) => module.TribunalSaleSignedInBlocks),
   { loading: () => null },
 );
+// Une session est stockée dans le navigateur : leur morceau se télécharge dès l'arrivée de celui
+// des vues (préchargé pendant la lecture des droits), sans attendre l'affichage de la section. Un
+// échec ici est sans conséquence : l'affichage refait la demande et a sa propre limite d'erreur.
+if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => undefined);
 
 /**
  * Section 07 de la fiche, « Démarches » : déroulé de la vente, prochaines étapes, informations
@@ -114,19 +119,23 @@ export function SaleDetailStepsSection({
         />
       </div>
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <TribunalSaleSignedInBlocks
-          saleId={saleId}
-          occupancyStatus={displaySale.occupancy_status}
-          saleDate={dateBlocked ? null : displaySale.sale_date}
-          legalFramework={legalFramework}
-          access={access}
-          userId={userId}
-        />
+        <BlockLoadBoundary>
+          <TribunalSaleSignedInBlocks
+            saleId={saleId}
+            occupancyStatus={displaySale.occupancy_status}
+            saleDate={dateBlocked ? null : displaySale.sale_date}
+            legalFramework={legalFramework}
+            access={access}
+            userId={userId}
+          />
+        </BlockLoadBoundary>
       ) : null}
       {fileCard}
       <LawyerSection sale={displaySale} />
       {fullData && isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
+        <BlockLoadBoundary>
+          <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
+        </BlockLoadBoundary>
       ) : null}
       <details className={panelStyles.disclosure} open={participationOpen}>
         <summary
@@ -153,13 +162,15 @@ export function SaleDetailStepsSection({
               surface saisie par vous n’y figure pas.
             </p>
           ) : null}
-          <PropertyReportActions
-            saleId={saleId}
-            compact
-            simulation={reportSimulation}
-            requireSimulation
-            unlockedSale={access !== "analysis"}
-          />
+          <BlockLoadBoundary>
+            <PropertyReportActions
+              saleId={saleId}
+              compact
+              simulation={reportSimulation}
+              requireSimulation
+              unlockedSale={access !== "analysis"}
+            />
+          </BlockLoadBoundary>
         </section>
       ) : null}
     </DetailSection>

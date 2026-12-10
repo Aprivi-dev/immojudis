@@ -169,14 +169,18 @@ function resolveImport(from: string, specifier: string): string | null {
 }
 
 /**
- * Ce que le navigateur charge pour la fiche publique : chaque module atteint avec le chemin qui y mène,
- * et les chemins qui y utilisent zod.
+ * Ce que le navigateur charge depuis `entry` : chaque module atteint avec le chemin qui y mène, et
+ * les chemins qui y utilisent zod. Sans `followOnDemand`, seuls les imports statiques sont suivis :
+ * ce qui arrive avec le morceau de `entry` lui-même.
  */
-function publicSaleCode(): { modules: Map<string, string[]>; zod: Set<string> } {
-  const modules = new Map<string, string[]>([[ENTRY, [ENTRY]]]);
+function clientCode(
+  entry: string,
+  { followOnDemand }: { followOnDemand: boolean },
+): { modules: Map<string, string[]>; zod: Set<string> } {
+  const modules = new Map<string, string[]>([[entry, [entry]]]);
   const zod = new Set<string>();
   const done = new Set<string>();
-  const queue: Array<{ file: string; name: string }> = [{ file: ENTRY, name: "*" }];
+  const queue: Array<{ file: string; name: string }> = [{ file: entry, name: "*" }];
 
   const request = (from: string, specifier: string, name: string) => {
     if (ZOD.test(specifier)) {
@@ -227,7 +231,7 @@ function publicSaleCode(): { modules: Map<string, string[]>; zod: Set<string> } 
         if (binding) request(file, binding.specifier, binding.name);
         else if (shape.declarations.has(used)) locals.push(used);
       }
-      for (const specifier of onDemand) {
+      for (const specifier of followOnDemand ? onDemand : []) {
         const skipped = ON_DEMAND_FOR_BROWSER_READS[`${file}#${local}`] ?? [];
         if (!skipped.includes(specifier)) request(file, specifier, "*");
       }
@@ -237,7 +241,7 @@ function publicSaleCode(): { modules: Map<string, string[]>; zod: Set<string> } 
 }
 
 describe("JavaScript de la fiche publique", () => {
-  const { modules, zod } = publicSaleCode();
+  const { modules, zod } = clientCode(ENTRY, { followOnDemand: true });
 
   it("parcourt bien les composants de la fiche publique", () => {
     expect(modules.has("src/components/SalePublicPreview.tsx")).toBe(true);
@@ -254,4 +258,32 @@ describe("JavaScript de la fiche publique", () => {
   it("n'utilise pas zod", () => {
     expect([...zod]).toEqual([]);
   });
+});
+
+/**
+ * Les blocs des démarches réservés aux comptes connectés (calendrier de libération, tenue de la
+ * vente) ne s'importent que depuis `TribunalSaleSignedInBlocks`, chargé à la demande : un import
+ * statique ailleurs dans le code de la fiche les ferait revenir dans le JavaScript commun des fiches.
+ */
+describe("JavaScript commun des fiches", () => {
+  const SIGNED_IN_ONLY = [
+    "src/components/sale-detail/ReleaseCalendarSection.tsx",
+    "src/components/sale-detail/AudienceOutlookSection.tsx",
+  ];
+  const views = clientCode("src/components/SimplifiedSaleDetailView.tsx", {
+    followOnDemand: false,
+  }).modules;
+  const page = clientCode(ENTRY, { followOnDemand: false }).modules;
+
+  it("parcourt bien les vues de la fiche", () => {
+    expect(views.has("src/components/sale-detail/SaleDetailStepsSection.tsx")).toBe(true);
+  });
+
+  it.each(SIGNED_IN_ONLY)(
+    "n'importe pas %s sans passer par un chargement à la demande",
+    (block) => {
+      expect(views.get(block)?.join(" -> ")).toBeUndefined();
+      expect(page.get(block)?.join(" -> ")).toBeUndefined();
+    },
+  );
 });

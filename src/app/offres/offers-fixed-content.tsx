@@ -36,6 +36,12 @@ export type Benefit = {
 };
 
 export type OffersFixedContent = {
+  /**
+   * Régimes de frais ouverts pour lesquels ces contenus sont calculés ; absent : tous ceux dont les
+   * règles sont définies. Les textes que `OffersPage` calcule (comparatif, description d'Analyse,
+   * FAQ) les reprennent d'ici : la page ne peut pas mêler deux jeux de régimes.
+   */
+  openFeeRegimes?: readonly FeeRegimeKey[];
   benefits: readonly Benefit[];
   /** Ce que le déblocage d'une vente ouvre : repris par la carte Découverte et par le texte des tarifs. */
   unlockedItems: string;
@@ -56,6 +62,7 @@ export function offersFixedContent(open?: readonly FeeRegimeKey[]): OffersFixedC
     statistics: true,
   });
   return {
+    openFeeRegimes: open,
     benefits: [
       {
         icon: <BadgeEuro className="size-6" aria-hidden />,

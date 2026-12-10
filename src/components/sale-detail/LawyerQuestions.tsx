@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import { Button, Card } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api-core";
 import { lawyerQuestionsText, type LawyerQuestionsResponse } from "@/lib/lawyer-questions-text";
@@ -62,6 +63,9 @@ export function LawyerQuestions({
 
   return (
     <Card
+      // La liste arrive après la navigation, au-dessus des conditions de la vente
+      // (`#participation`).
+      ref={keepAnchorAfterLateContent}
       as="section"
       id="questions-avocat"
       aria-labelledby="lawyer-questions-title"
