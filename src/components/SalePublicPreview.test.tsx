@@ -36,6 +36,11 @@ vi.mock("@/hooks/use-sale-pepite", () => ({
     return { payload, status: payload ? "ready" : (pepiteMocks.status ?? "idle") };
   },
 }));
+// Comme Next : `useSearchParams` donne l'adresse de la fiche affichée (son `?from=`).
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("next/dynamic", () => ({
   default: (loader: () => Promise<React.ComponentType<Record<string, unknown>>>) => {
     // Le bloc chargé à la demande : le vrai composant, résolu tout de suite.
@@ -749,15 +754,15 @@ describe("SalePublicPreview", () => {
 
   it("ouverte depuis la recherche : vente précédente et suivante, absentes du HTML du serveur", async () => {
     const returnTo = "/sales?city=Lyon&page=2";
-    rememberSearchTrail({ returnTo, saleIds: ["a", "sale-1", "c"], offset: 24, total: 60 });
+    const [previousId, id, nextId] = [1, 2, 3].map(
+      (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    );
+    rememberSearchTrail({ returnTo, saleIds: [previousId, id, nextId], offset: 24, total: 60 });
+    window.history.replaceState(null, "", `/sales/${id}?from=${encodeURIComponent(returnTo)}`);
     const recoverable: unknown[] = [];
     try {
       const element = (
-        <SalePublicPreview
-          saleId="sale-1"
-          returnTo={returnTo}
-          preview={{ id: "sale-1" } as AuctionSale}
-        />
+        <SalePublicPreview saleId={id} returnTo={returnTo} preview={{ id } as AuctionSale} />
       );
       const html = renderToString(element);
       expect(html).not.toContain("votre recherche");
@@ -774,10 +779,11 @@ describe("SalePublicPreview", () => {
         within(nav)
           .getByRole("link", { name: "Vente précédente de votre recherche" })
           .getAttribute("href"),
-      ).toBe("/sales/a?from=%2Fsales%3Fcity%3DLyon%26page%3D2");
+      ).toBe(`/sales/${previousId}?from=%2Fsales%3Fcity%3DLyon%26page%3D2`);
       container.remove();
     } finally {
       window.sessionStorage.clear();
+      window.history.replaceState(null, "", "/");
     }
   });
 

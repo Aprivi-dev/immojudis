@@ -788,11 +788,7 @@ export function SalePublicPreview({
                 </li>
               </ol>
             </nav>
-            <SaleSearchTrailNav
-              saleId={saleId}
-              returnTo={returnTo}
-              className="mt-2 w-full lg:mb-4"
-            />
+            <SaleSearchTrailNav saleId={saleId} className="mt-2 w-full lg:mb-4" />
             <SaleHearingSlot className="mt-2 w-full" />
           </div>
 

@@ -1,6 +1,5 @@
 import Link from "next/link";
-import ChevronLeft from "lucide-react/dist/esm/icons/chevron-left.js";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right.js";
+import { SaleStepLink } from "@/components/sale-detail/SaleStepLink";
 import { formatStartingPrice, formatWeekdayDate, propertyTypeLabel } from "@/lib/format";
 import { saleDetailPath } from "@/lib/navigation";
 import type { SaleHearing, SaleHearingEntry } from "@/lib/sale-hearing";
@@ -17,25 +16,19 @@ function StepLink({
   entry: SaleHearingEntry | undefined;
   direction: "previous" | "next";
 }) {
-  const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
   const label = direction === "previous" ? "Vente précédente" : "Vente suivante";
-  const className =
-    "inline-flex h-11 w-11 items-center justify-center rounded-full border border-line";
-  if (!entry) {
-    return (
-      <span className={`${className} text-ink-soft opacity-40`} aria-hidden>
-        <Icon className="h-5 w-5" />
-      </span>
-    );
-  }
   return (
-    <Link
-      href={saleDetailPath(entry.id)}
-      className={`${className} text-brand-navy hover:border-brand-navy`}
-      aria-label={`${label} de l’audience : ${entryLabel(entry)}`}
-    >
-      <Icon className="h-5 w-5" aria-hidden />
-    </Link>
+    <SaleStepLink
+      direction={direction}
+      target={
+        entry && {
+          href: saleDetailPath(entry.id),
+          label: `${label} de l’audience : ${entryLabel(entry)}`,
+        }
+      }
+      className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line"
+      linkClassName="text-brand-navy hover:border-brand-navy"
+    />
   );
 }
 

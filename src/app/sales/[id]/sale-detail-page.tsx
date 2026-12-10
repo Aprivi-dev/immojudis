@@ -29,7 +29,12 @@ import { withDocumentFactSources } from "@/lib/document-fact-sources";
 import { withLawyerPieces } from "@/lib/lawyer-pieces";
 import { fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
-import { loginPathWithRedirect, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import {
+  SALE_RETURN_PARAM,
+  loginPathWithRedirect,
+  safeSalesReturnTo,
+  saleDetailPath,
+} from "@/lib/navigation";
 import { saleAutoUnlockDue } from "@/lib/sale-auto-unlock";
 import { trackProductEvent } from "@/lib/product-events";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
@@ -158,7 +163,7 @@ function SaleDetailContent({
   const [from, setFrom] = useState<string | null>(null);
   const [requestedHash, setRequestedHash] = useState("");
   useEffect(() => {
-    setFrom(new URLSearchParams(window.location.search).get("from"));
+    setFrom(new URLSearchParams(window.location.search).get(SALE_RETURN_PARAM));
     // « S'inscrire » de l'en-tête ne porte pas la vente : `/login` la retrouve dans l'onglet (adresse
     // de la fiche seule, sans origine : elle part dans le lien de confirmation par e-mail).
     rememberSaleForSignup(saleDetailPath(id));

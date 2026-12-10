@@ -1,4 +1,5 @@
 import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
+import { SALES_RESULTS_ID } from "@/lib/navigation";
 
 /**
  * Repli de la carte (jeton absent, Mapbox qui ne démarre pas, module de la carte qui ne se charge
@@ -32,7 +33,7 @@ export function MapFallback({
             </button>
           ) : null}
           <a
-            href="#sales-results"
+            href={`#${SALES_RESULTS_ID}`}
             onClick={onShowList}
             className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft ${
               onRetry

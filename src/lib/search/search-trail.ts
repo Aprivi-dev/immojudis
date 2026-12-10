@@ -1,4 +1,21 @@
-import { safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import {
+  SALES_PAGINATION_ID,
+  SALES_RESULTS_ID,
+  isCatalogueReturn,
+  pathWithSearch,
+  safeSalesReturnTo,
+  saleDetailPath,
+  searchParamsToRecord,
+} from "@/lib/navigation";
+import { RESULTS_VIEW_PARAM, parseResultsView, withResultsView } from "@/lib/search/results-view";
+import {
+  mergeSalesSearch,
+  salesSearchSignature,
+  salesSearchToUrlRecord,
+  validateSalesSearch,
+  type SalesSearchParams,
+} from "@/lib/search/search-url-state";
+import { UUID_PATTERN } from "@/lib/uuid";
 
 /**
  * « 3 sur 24 dans votre recherche » : la fiche d'une vente ouverte depuis `/sales` (liste ou carte)
@@ -12,21 +29,28 @@ import { safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
  *
  * Une seule recherche est gardée : la dernière affichée. La liste ne vaut que pour la recherche d'où
  * vient la fiche (son « Retour », `?from=`) ; une autre recherche, une autre origine (favoris,
- * tribunal…), une vente absente de la liste ou une valeur illisible ne donnent aucune navigation.
+ * tribunal…), une vente absente de la liste, une liste trop ancienne ou une valeur illisible ne
+ * donnent aucune navigation.
  *
  * `sessionStorage` peut manquer ou refuser l'accès (navigation privée, stockage bloqué ou plein) :
  * l'écriture ne fait alors rien et la lecture ne rend rien.
  */
 const SEARCH_TRAIL_KEY = "immojudis.search-trail";
 /** Forme de la valeur gardée : une valeur d'une autre forme (ancienne version du site) est ignorée. */
-const SEARCH_TRAIL_VERSION = 1;
+const SEARCH_TRAIL_VERSION = 2;
 /**
- * Carte ouverte (`?map=true`) : un choix d'affichage, qui ne change ni les résultats ni leur ordre.
- * « Voir le détail » de la carte l'ajoute à l'origine (`popupDetailUrl`), la liste du bureau non.
+ * Âge au-delà duquel la liste gardée est ignorée. `sessionStorage` dure autant que l'onglet : sans
+ * limite, une fiche ouverte des heures plus tard suivrait un ordre que la recherche ne donne plus
+ * (ventes ajoutées, retirées ou adjugées entre-temps), et « 3 sur 24 » serait faux.
  */
-const MAP_PARAM = "map";
+const SEARCH_TRAIL_MAX_AGE_MS = 30 * 60_000;
+/**
+ * Plafond de la liste : une page de résultats en compte 24 par défaut. Une page plus longue n'est pas
+ * gardée, et une valeur plus longue est ignorée (personne d'autre que `SearchPage` n'écrit ici).
+ */
+const SEARCH_TRAIL_MAX_SALES = 200;
 
-type SearchTrail = {
+export type SearchTrail = {
   version: typeof SEARCH_TRAIL_VERSION;
   /** La recherche, sous la forme de `searchTrailKey`. */
   search: string;
@@ -36,6 +60,8 @@ type SearchTrail = {
   offset: number;
   /** Total annoncé par la recherche ; `null` quand il n'est pas connu. */
   total: number | null;
+  /** Moment de l'écriture (`Date.now()`), pour `SEARCH_TRAIL_MAX_AGE_MS`. */
+  savedAt: number;
 };
 
 export type SearchTrailStep = {
@@ -45,20 +71,33 @@ export type SearchTrailStep = {
   /** Fiche de la vente précédente ou suivante, avec la même origine ; absente en bout de page. */
   previousHref?: string;
   nextHref?: string;
+  /**
+   * En bout de page, quand la recherche a une page avant ou après : cette page de résultats, ouverte
+   * sur la fin de sa liste (précédente) ou sur son début (suivante). Absente aux vrais bouts de la
+   * recherche, et après la page chargée quand le total n'est pas connu.
+   */
+  previousPageHref?: string;
+  nextPageHref?: string;
 };
 
-/**
- * Ce qui identifie une recherche du catalogue : son adresse validée, sans le choix de la carte et
- * avec ses paramètres triés. `undefined` pour toute autre page.
- */
-export function searchTrailKey(returnTo: string): string | undefined {
+/** Les critères d'une recherche du catalogue (`/sales?…`), ou `undefined` pour toute autre page. */
+function catalogueParams(returnTo: string): URLSearchParams | undefined {
   const safe = safeSalesReturnTo(returnTo);
-  if (safe !== "/sales" && !safe?.startsWith("/sales?")) return undefined;
-  const params = new URLSearchParams(safe.slice("/sales".length));
-  params.delete(MAP_PARAM);
-  params.sort();
-  const query = params.toString();
-  return query ? `/sales?${query}` : "/sales";
+  return isCatalogueReturn(safe) ? new URLSearchParams(safe.slice("/sales".length)) : undefined;
+}
+
+/**
+ * Ce qui identifie une recherche : la règle des requêtes de `/sales` (`salesSearchSignature`), sans
+ * la carte, un choix d'affichage qui ne change ni les résultats ni leur ordre.
+ */
+function trailKeyOf(search: SalesSearchParams): string {
+  return salesSearchSignature({ ...search, map: undefined });
+}
+
+/** Ce qui identifie une recherche du catalogue (voir `trailKeyOf`) ; `undefined` pour toute autre page. */
+export function searchTrailKey(returnTo: string): string | undefined {
+  const params = catalogueParams(returnTo);
+  return params && trailKeyOf(validateSalesSearch(searchParamsToRecord(params)));
 }
 
 /**
@@ -78,13 +117,14 @@ export function rememberSearchTrail({
   total: number | null;
 }): void {
   const search = searchTrailKey(returnTo);
-  if (!search) return;
+  if (!search || saleIds.length > SEARCH_TRAIL_MAX_SALES) return;
   const trail: SearchTrail = {
     version: SEARCH_TRAIL_VERSION,
     search,
     saleIds: [...saleIds],
     offset,
     total: total == null ? null : Math.max(total, offset + saleIds.length),
+    savedAt: Date.now(),
   };
   try {
     window.sessionStorage.setItem(SEARCH_TRAIL_KEY, JSON.stringify(trail));
@@ -93,7 +133,7 @@ export function rememberSearchTrail({
   }
 }
 
-/** La valeur brute gardée dans l'onglet, ou `null` (à lire avec `searchTrailStep`). */
+/** La valeur brute gardée dans l'onglet, ou `null` (à lire avec `parseSearchTrail`). */
 export function readSearchTrail(): string | null {
   try {
     return window.sessionStorage.getItem(SEARCH_TRAIL_KEY);
@@ -106,7 +146,11 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function parseSearchTrail(raw: string | null): SearchTrail | null {
+/**
+ * La liste gardée (`raw`, voir `readSearchTrail`), ou `null` quand elle est absente, illisible, d'une
+ * autre forme ou plus ancienne que `SEARCH_TRAIL_MAX_AGE_MS` à l'instant `now`.
+ */
+export function parseSearchTrail(raw: string | null, now = Date.now()): SearchTrail | null {
   if (!raw) return null;
   let value: unknown;
   try {
@@ -120,9 +164,13 @@ function parseSearchTrail(raw: string | null): SearchTrail | null {
     trail.version !== SEARCH_TRAIL_VERSION ||
     typeof trail.search !== "string" ||
     !Array.isArray(trail.saleIds) ||
-    !trail.saleIds.every((id) => typeof id === "string") ||
+    trail.saleIds.length > SEARCH_TRAIL_MAX_SALES ||
+    !trail.saleIds.every((id) => typeof id === "string" && UUID_PATTERN.test(id)) ||
     !isCount(trail.offset) ||
-    (trail.total !== null && !isCount(trail.total))
+    (trail.total !== null && !isCount(trail.total)) ||
+    !isCount(trail.savedAt) ||
+    // Dans les deux sens : une horloge reculée depuis l'écriture ne rend pas la liste éternelle.
+    Math.abs(now - trail.savedAt) > SEARCH_TRAIL_MAX_AGE_MS
   ) {
     return null;
   }
@@ -130,28 +178,57 @@ function parseSearchTrail(raw: string | null): SearchTrail | null {
 }
 
 /**
- * La place de la fiche `saleId` dans la liste gardée (`raw`, voir `readSearchTrail`), quand cette
+ * Une autre page de résultats de la recherche `params`, construite comme les liens de la pagination
+ * de `/sales` (critères validés, affichage en cartes ou en tableau conservé), ouverte sur `anchor`.
+ */
+function resultsPageHref(
+  params: URLSearchParams,
+  search: SalesSearchParams,
+  page: number,
+  anchor: string,
+): string {
+  const record = salesSearchToUrlRecord(mergeSalesSearch(search, { page }));
+  const view = parseResultsView(params.get(RESULTS_VIEW_PARAM));
+  return `${pathWithSearch("/sales", withResultsView(record, view))}#${anchor}`;
+}
+
+/**
+ * La place de la fiche `saleId` dans la liste gardée (`trail`, voir `parseSearchTrail`), quand cette
  * liste est celle de la recherche d'où vient la fiche (`returnTo`, son « Retour »). `null` sinon, et
- * aussi quand il n'y a ni vente précédente ni suivante dans la page : rien à parcourir.
+ * aussi quand il n'y a rien à parcourir : ni vente voisine, ni autre page de la recherche.
  */
 export function searchTrailStep(
-  raw: string | null,
+  trail: SearchTrail | null,
   saleId: string,
   returnTo: string | undefined,
 ): SearchTrailStep | null {
-  const trail = parseSearchTrail(raw);
   // Sans origine, la fiche revient au catalogue sans critère (voir `salesReturnHref`).
   const origin = returnTo ?? "/sales";
-  if (!trail || trail.search !== searchTrailKey(origin)) return null;
+  const params = catalogueParams(origin);
+  if (!trail || !params) return null;
+  const search = validateSalesSearch(searchParamsToRecord(params));
+  if (trail.search !== trailKeyOf(search)) return null;
   const index = trail.saleIds.indexOf(saleId);
   if (index < 0) return null;
   const previousId = trail.saleIds[index - 1];
   const nextId = trail.saleIds[index + 1];
-  if (previousId === undefined && nextId === undefined) return null;
-  return {
+  const page = search.page ?? 1;
+  // Total inconnu : rien ne dit qu'une page suit (la pagination de `/sales` n'en propose pas non plus).
+  const morePages = trail.total !== null && trail.offset + trail.saleIds.length < trail.total;
+  const step: SearchTrailStep = {
     position: trail.offset + index + 1,
     total: trail.total,
     previousHref: previousId === undefined ? undefined : saleDetailPath(previousId, origin),
     nextHref: nextId === undefined ? undefined : saleDetailPath(nextId, origin),
+    previousPageHref:
+      previousId === undefined && page > 1
+        ? resultsPageHref(params, search, page - 1, SALES_PAGINATION_ID)
+        : undefined,
+    nextPageHref:
+      nextId === undefined && morePages
+        ? resultsPageHref(params, search, page + 1, SALES_RESULTS_ID)
+        : undefined,
   };
+  const anyLink = step.previousHref ?? step.nextHref ?? step.previousPageHref ?? step.nextPageHref;
+  return anyLink === undefined ? null : step;
 }

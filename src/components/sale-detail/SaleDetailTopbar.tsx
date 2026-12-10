@@ -57,7 +57,7 @@ export function SaleDetailTopbar({
         </div>
         <ListingActions sale={displaySale} publicDemo={publicDemo} showFavorite={showFavorite} />
       </div>
-      <SaleSearchTrailNav saleId={saleId} returnTo={returnTo} className="mb-4" />
+      <SaleSearchTrailNav saleId={saleId} className="mb-4" />
     </>
   );
 }

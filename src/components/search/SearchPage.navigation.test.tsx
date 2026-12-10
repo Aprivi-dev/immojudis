@@ -71,10 +71,16 @@ import {
 } from "@/lib/search/catalog-placeholder";
 import { retryUnlessRefused } from "@/lib/query-retry";
 import { SearchRejectedError } from "@/lib/search/search-errors";
-import { readSearchTrail, searchTrailStep } from "@/lib/search/search-trail";
+import { parseSearchTrail, readSearchTrail, searchTrailStep } from "@/lib/search/search-trail";
+
+/** Identifiant (UUID) de la n-ième vente du catalogue de test. */
+const saleId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/** La place d'une fiche dans la liste gardée par la recherche, comme la lit le bandeau. */
+const trailStep = (id: string, returnTo: string | undefined) =>
+  searchTrailStep(parseSearchTrail(readSearchTrail()), id, returnTo);
 
 const sales = Array.from({ length: 24 }, (_, index) => ({
-  id: `sale-${index + 1}`,
+  id: saleId(index + 1),
   starting_price_eur: 50_000 + index * 1000,
   sale_venue_type: "tribunal",
   sale_verification_status: "verified",
@@ -396,24 +402,45 @@ describe("/sales : liste gardée pour « 3 sur 24 dans votre recherche » de la 
     renderSales("/sales");
     await screen.findAllByRole("link", { name: /Ville 1\b/ });
     await waitFor(() => expect(readSearchTrail()).not.toBeNull());
-    expect(searchTrailStep(readSearchTrail(), "sale-3", undefined)).toEqual({
+    expect(trailStep(saleId(3), undefined)).toEqual({
       position: 3,
       total: 100,
-      previousHref: "/sales/sale-2",
-      nextHref: "/sales/sale-4",
+      previousHref: `/sales/${saleId(2)}`,
+      nextHref: `/sales/${saleId(4)}`,
     });
   });
 
   it("page 2 : le rang suit les pages précédentes, et la recherche est celle de l'adresse", async () => {
     renderSales("/sales?city=Pau&page=2");
     await waitFor(() =>
-      expect(searchTrailStep(readSearchTrail(), "sale-1", "/sales?city=Pau&page=2")).toMatchObject({
+      expect(trailStep(saleId(1), "/sales?city=Pau&page=2")).toMatchObject({
         position: 25,
         total: 100,
         previousHref: undefined,
       }),
     );
     // Une fiche venue d'une autre recherche n'y trouve pas sa place.
-    expect(searchTrailStep(readSearchTrail(), "sale-1", "/sales?city=Pau")).toBeNull();
+    expect(trailStep(saleId(1), "/sales?city=Pau")).toBeNull();
+  });
+
+  it("pendant un changement de page, garde la page d'avant : jamais ses lignes sous la page suivante", async () => {
+    let finish!: (value: AuctionSale[]) => void;
+    renderSales("/sales");
+    await waitFor(() => expect(trailStep(saleId(3), undefined)?.position).toBe(3));
+    state.fetchSearchResults.mockReturnValue(
+      new Promise<AuctionSale[]>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Page suivante" }));
+    await waitFor(() => expect(screen.getByTestId("results-refreshing")).toBeTruthy());
+
+    // La page 2 se charge : l'écran montre encore les lignes de la page 1, rien n'est noté.
+    expect(trailStep(saleId(1), "/sales?page=2")).toBeNull();
+    expect(trailStep(saleId(3), undefined)?.position).toBe(3);
+
+    const secondPage = sales.map((sale, index) => ({ ...sale, id: saleId(index + 25) }));
+    await act(async () => finish(secondPage));
+    await waitFor(() => expect(trailStep(saleId(25), "/sales?page=2")?.position).toBe(25));
   });
 });

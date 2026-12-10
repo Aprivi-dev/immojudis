@@ -60,7 +60,7 @@ import {
 import { escapeHtml } from "@/lib/guards";
 import { PEPITE_LABEL } from "@/lib/pepite-copy";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
-import { safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
+import { SALES_MAP_PARAM, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
 import { MapFallback } from "./MapFallback";
 import { MapLegend } from "./MapLegend";
 
@@ -1026,7 +1026,7 @@ function showSalePopup(
 function popupDetailUrl(saleId: string): string {
   if (typeof window === "undefined") return saleDetailPath(saleId);
   const search = new URLSearchParams(window.location.search);
-  search.set("map", "true");
+  search.set(SALES_MAP_PARAM, "true");
   const from = safeSalesReturnTo(`${window.location.pathname}?${search.toString()}`);
   return saleDetailPath(saleId, from);
 }

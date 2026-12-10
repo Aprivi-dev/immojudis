@@ -132,6 +132,11 @@ vi.mock("@/components/LawyerReferralButton", () => ({
 vi.mock("@/hooks/use-outcome-graph-forecast", () => ({
   useOutcomeGraphForecast: (id: string, enabled: boolean) => mocks.forecast(id, enabled) ?? {},
 }));
+// Comme Next : `useSearchParams` donne l'adresse de la fiche affichée (son `?from=`).
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("next/dynamic", () => ({
   default: () =>
     function LazyDetail(props: {
@@ -687,9 +692,14 @@ describe("integrated listing", () => {
   });
 
   it("ouverte depuis la recherche : vente précédente et suivante sous le haut de la fiche", () => {
-    const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
+    // Identifiants de vente réels (UUID), seule forme que la liste gardée accepte.
+    const [before, id, after] = [1, 2, 3].map(
+      (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    );
+    const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, id };
     const returnTo = "/sales?city=Bordeaux";
-    rememberSearchTrail({ returnTo, saleIds: ["avant", sale.id, "apres"], offset: 0, total: 24 });
+    rememberSearchTrail({ returnTo, saleIds: [before, id, after], offset: 0, total: 24 });
+    window.history.replaceState(null, "", `/sales/${id}?from=${encodeURIComponent(returnTo)}`);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
     try {
@@ -708,7 +718,7 @@ describe("integrated listing", () => {
         within(nav)
           .getByRole("link", { name: "Vente suivante de votre recherche" })
           .getAttribute("href"),
-      ).toBe("/sales/apres?from=%2Fsales%3Fcity%3DBordeaux");
+      ).toBe(`/sales/${after}?from=%2Fsales%3Fcity%3DBordeaux`);
       // Après « Retour » et avant le titre de la vente ; « Retour » ne change pas.
       const back = screen.getByRole("link", { name: /Retour aux ventes/ });
       expect(back.getAttribute("href")).toBe(
@@ -719,6 +729,7 @@ describe("integrated listing", () => {
       expect(nav.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       window.sessionStorage.clear();
+      window.history.replaceState(null, "", "/");
     }
   });
 

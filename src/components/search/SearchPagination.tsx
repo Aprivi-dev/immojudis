@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle.js";
+import { SALES_PAGINATION_ID } from "@/lib/navigation";
 
 /** Gabarit commun des contrôles de pagination, sans couleur : chaque liste garde la sienne. */
 const PAGE_CONTROL_BASE_CLASSES =
@@ -16,9 +17,6 @@ const PAGE_NUMBER_CLASSES = `${PAGE_CONTROL_CLASSES} min-w-11 px-2`;
  * `bg-white` l'emportait sur `bg-brand-navy` et le numéro blanc restait invisible.
  */
 const CURRENT_PAGE_CLASSES = `${PAGE_CONTROL_BASE_CLASSES} min-w-11 border-brand-navy bg-brand-navy px-2 text-white`;
-
-/** Identifiant de la pagination : cible du lien d'évitement « Aller à la pagination ». */
-export const SALES_PAGINATION_ID = "sales-pagination";
 
 /**
  * Plus grand décalage lu par la recherche publique (`RPC_LIMITS.maxOffset`) : au-delà, la route

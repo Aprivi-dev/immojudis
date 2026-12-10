@@ -20,7 +20,12 @@ import { exportSalesCsv } from "@/lib/client-api";
 import { downloadBlob } from "@/lib/download-blob";
 import { applyPhotoMirrors, isPhotoMirrorEnabled, mirrorsFromSales } from "@/lib/photo-mirror";
 import type { AuctionSale, SaleMediaMirror } from "@/lib/types";
-import { loginPathWithRedirect, pathWithSearch } from "@/lib/navigation";
+import {
+  SALES_PAGINATION_ID,
+  SALES_RESULTS_ID,
+  loginPathWithRedirect,
+  pathWithSearch,
+} from "@/lib/navigation";
 import { geocodeAddress, geocodeAdministrativeArea, type GeoPoint } from "@/lib/geo";
 import { departmentSearchValues, resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import type { AiReviewRequestStatus } from "@/lib/ai-review-guard";
@@ -71,7 +76,7 @@ import {
 } from "@/lib/search/search-service";
 import type { MapViewportChange } from "./MapPanel";
 import { FiltersLoadingFallback } from "./FiltersLoadingFallback";
-import { SALES_PAGINATION_ID, SearchPagination, searchTotalPages } from "./SearchPagination";
+import { SearchPagination, searchTotalPages } from "./SearchPagination";
 import { scrollToSaleCard } from "./scroll-to-sale-card";
 import { DESKTOP_MAP_ZONE_ID, DesktopMapZone } from "./DesktopMapZone";
 import { LazyMapPanel } from "./LazyMapPanel";
@@ -831,7 +836,7 @@ export function SearchPage({
   useEffect(() => {
     if (previousPageRef.current === page || listBusy || isInitialLoading) return;
     previousPageRef.current = page;
-    const results = document.getElementById("sales-results");
+    const results = document.getElementById(SALES_RESULTS_ID);
     results?.scrollIntoView({ block: "start", behavior: "instant" });
     results?.focus({ preventScroll: true });
   }, [page, listBusy, isInitialLoading]);
@@ -1082,7 +1087,7 @@ export function SearchPage({
   // Liens d'évitement et en-tête du site (bannière) avant l'élément `main`, qui commence au titre.
   return (
     <>
-      <a href="#sales-results" className={SKIP_LINK_CLASSES}>
+      <a href={`#${SALES_RESULTS_ID}`} className={SKIP_LINK_CLASSES}>
         Aller aux résultats
       </a>
       {paginationVisible ? (
@@ -1163,7 +1168,7 @@ export function SearchPage({
           className={`mx-auto grid min-h-[calc(100svh_-_var(--sales-header-height))] max-w-[90rem] gap-6 px-4 lg:px-6 grid-cols-1 ${splitClass}`}
         >
           <section
-            id="sales-results"
+            id={SALES_RESULTS_ID}
             tabIndex={-1}
             // La barre de filtres ne colle à l'écran qu'à partir de lg : en dessous, rien à dégager.
             className="min-w-0 scroll-mt-3 lg:order-1 lg:scroll-mt-[calc(var(--sales-header-height)+12px)]"

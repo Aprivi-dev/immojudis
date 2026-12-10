@@ -17,9 +17,9 @@ const PAGE_SIZE = 24;
  */
 const KNOWN_SALE_INDEX = PAGE_SIZE + 10;
 
-function previewRow(index: number): PreviewSearchRow {
+function previewRow(index: number, knownIndex = KNOWN_SALE_INDEX): PreviewSearchRow {
   const id =
-    index === KNOWN_SALE_INDEX
+    index === knownIndex
       ? KNOWN_SALE
       : `78000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
   return {
@@ -43,13 +43,14 @@ function previewRow(index: number): PreviewSearchRow {
   } as unknown as PreviewSearchRow;
 }
 
-async function mockCatalogue(page: Page) {
+/** `knownIndex` : rang (à partir de 0) où la recherche place la vente que le serveur sait servir. */
+async function mockCatalogue(page: Page, knownIndex = KNOWN_SALE_INDEX) {
   await page.route("**/api/catalogue/preview*", async (route) => {
     const url = new URL(route.request().url());
     const pageNumber = Number(url.searchParams.get("page") ?? "1");
     const first = (pageNumber - 1) * PAGE_SIZE;
     const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, TOTAL - first)) }, (_, i) =>
-      previewRow(first + i),
+      previewRow(first + i, knownIndex),
     );
     await route.fulfill({
       status: 200,
@@ -127,6 +128,21 @@ test.describe("« Retour » sur /sales", () => {
   });
 });
 
+/** Ouvre la fiche de la vente connue depuis la recherche `search`, comme un clic dans la liste. */
+async function openKnownSaleFrom(page: Page, search: string) {
+  await page.goto(search);
+  const saleLink = page.locator(`a[href^="/sales/${KNOWN_SALE}"]`).first();
+  await expect(saleLink).toBeAttached();
+  await saleLink.evaluate((link) => {
+    window.scrollTo({
+      top: link.getBoundingClientRect().top + window.scrollY - 80,
+      behavior: "instant",
+    });
+  });
+  await saleLink.click();
+  await expect(page).toHaveURL(new RegExp(`/sales/${KNOWN_SALE}`));
+}
+
 test.describe("fiche ouverte depuis la recherche : vente précédente et suivante", () => {
   test("dit « 35 sur 60 dans votre recherche » et mène aux voisines de la page", async ({
     page,
@@ -161,6 +177,50 @@ test.describe("fiche ouverte depuis la recherche : vente précédente et suivant
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+  });
+
+  test("fin de page : « Suivante » ouvre la page de résultats suivante, au début de la liste", async ({
+    page,
+  }) => {
+    // La 48e vente : la dernière de la page 2, quand 12 ventes suivent encore sur la page 3.
+    await mockCatalogue(page, 2 * PAGE_SIZE - 1);
+    await openKnownSaleFrom(page, "/sales?page=2");
+
+    const nav = page.getByRole("navigation", { name: "Ventes de votre recherche" });
+    await expect(nav).toContainText("48 sur 60 dans votre recherche");
+    const next = nav.getByRole("link", { name: "Page suivante des résultats" });
+    await expect(next).toHaveAttribute("href", "/sales?page=3#sales-results");
+    await next.click();
+    await expect(page).toHaveURL(/\/sales\?page=3#sales-results$/);
+    // La 49e vente, première de la page 3, est à l'écran sans défiler.
+    await expect(page.getByRole("link", { name: /Ville 49\b/ }).first()).toBeInViewport();
+  });
+
+  test("début de page : « Précédente » ouvre la page de résultats précédente, à la fin de la liste", async ({
+    page,
+  }) => {
+    // La 25e vente : la première de la page 2.
+    await mockCatalogue(page, PAGE_SIZE);
+    await openKnownSaleFrom(page, "/sales?page=2");
+
+    const nav = page.getByRole("navigation", { name: "Ventes de votre recherche" });
+    await expect(nav).toContainText("25 sur 60 dans votre recherche");
+    const previous = nav.getByRole("link", { name: "Page précédente des résultats" });
+    await expect(previous).toHaveAttribute("href", "/sales#sales-pagination");
+    await previous.click();
+    await expect(page).toHaveURL(/\/sales#sales-pagination$/);
+    // Fin de la page 1 : la 24e vente, celle qui précède la fiche dans la recherche.
+    await expect(page.getByRole("link", { name: /Ville 24\b/ }).first()).toBeInViewport();
+  });
+
+  test("dernière vente de la recherche : « Suivante » reste grisée", async ({ page }) => {
+    await mockCatalogue(page, TOTAL - 1);
+    await openKnownSaleFrom(page, "/sales?page=3");
+
+    const nav = page.getByRole("navigation", { name: "Ventes de votre recherche" });
+    await expect(nav).toContainText("60 sur 60 dans votre recherche");
+    await expect(nav.getByRole("link")).toHaveCount(1);
+    await expect(nav.getByRole("link")).toHaveAccessibleName("Vente précédente de votre recherche");
   });
 
   test("arrivée directe : aucune navigation, ni dans le HTML du serveur", async ({ page }) => {

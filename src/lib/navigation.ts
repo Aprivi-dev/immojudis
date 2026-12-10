@@ -357,6 +357,21 @@ export function safeSalesReturnTo(value: unknown): string | undefined {
 }
 
 /**
+ * Une origine validée par `safeSalesReturnTo` est-elle une recherche du catalogue (`/sales`, avec ou
+ * sans critères) ? Les autres origines acceptées (favoris, tribunal…) n'ont ni carte de vente à
+ * retrouver ni liste de résultats.
+ */
+export function isCatalogueReturn(safe: string | undefined): safe is string {
+  return safe === "/sales" || safe?.startsWith("/sales?") === true;
+}
+
+/**
+ * Paramètre de la carte ouverte sur `/sales` (`?map=true`) : un choix d'affichage, qui ne change ni
+ * les résultats ni leur ordre. `validateSalesSearch` le lit sous le même nom (`search.map`).
+ */
+export const SALES_MAP_PARAM = "map";
+
+/**
  * Libellé du lien « Retour » d'une fiche selon la page d'origine : la carte quand la recherche
  * d'origine l'affichait (`map=true`), sinon la liste. Une origine inconnue ou refusée donne le
  * libellé par défaut.
@@ -373,9 +388,12 @@ export function salesReturnLabel(returnTo: string | null | undefined): string {
   if (TRIBUNAL_RETURN_PATH.test(url.pathname)) return "Retour au tribunal";
   if (DEPARTMENT_RETURN_PATH.test(url.pathname)) return "Retour aux ventes du département";
   if (SHARED_COMPARISON_RETURN_PATH.test(url.pathname)) return "Retour à la comparaison";
-  const map = url.searchParams.get("map");
+  const map = url.searchParams.get(SALES_MAP_PARAM);
   return map === "true" || map === "1" ? "Retour à la carte" : "Retour aux ventes";
 }
+
+/** Paramètre de la fiche qui porte sa page d'origine (`/sales/<id>?from=…`), lu pour son « Retour ». */
+export const SALE_RETURN_PARAM = "from";
 
 export function saleDetailPath(saleId: string, returnTo?: string): string {
   const path = `/sales/${encodeURIComponent(saleId)}`;
@@ -384,12 +402,21 @@ export function saleDetailPath(saleId: string, returnTo?: string): string {
   // only multiply the URLs of each sale for crawlers (and for the cache).
   if (!safeReturnTo || safeReturnTo === "/sales") return path;
 
-  const search = new URLSearchParams({ from: safeReturnTo });
+  const search = new URLSearchParams({ [SALE_RETURN_PARAM]: safeReturnTo });
   return `${path}?${search.toString()}`;
 }
 
 /** Préfixe de l'ancre d'une carte du catalogue : `id="sale-card-<id>"` (voir `SearchResults`). */
 export const SALE_CARD_ANCHOR_PREFIX = "sale-card-";
+
+/** Ancre du début de la liste de `/sales` : la section des résultats (`SearchPage`). */
+export const SALES_RESULTS_ID = "sales-results";
+
+/**
+ * Ancre de la fin de la liste de `/sales` : sa pagination (`SearchPagination`), cible du lien
+ * d'évitement « Aller à la pagination ».
+ */
+export const SALES_PAGINATION_ID = "sales-pagination";
 
 /**
  * Adresse du lien « Retour aux ventes » d'une fiche : la recherche d'origine, ouverte sur la carte
@@ -403,7 +430,7 @@ export function salesReturnHref(returnTo: string | null | undefined, saleId: str
   const base = returnTo ? safeSalesReturnTo(returnTo) : "/sales";
   if (!base) return returnTo ?? "/sales";
   // Les autres pages d'origine (favoris, tribunal…) n'ont pas de carte de vente à retrouver.
-  if (base !== "/sales" && !base.startsWith("/sales?")) return base;
+  if (!isCatalogueReturn(base)) return base;
   return `${base}#${SALE_CARD_ANCHOR_PREFIX}${encodeURIComponent(saleId)}`;
 }
 
@@ -413,8 +440,8 @@ export function salesReturnHref(returnTo: string | null | undefined, saleId: str
  * paramètre est écrit ici en clair pour ne pas charger le module de comparaison avec la navigation.
  */
 export function salesCompareHref(returnTo: string | null | undefined, saleId: string): string {
-  const safe = returnTo ? safeSalesReturnTo(returnTo) : null;
-  const base = safe && (safe === "/sales" || safe.startsWith("/sales?")) ? safe : "/sales";
+  const safe = returnTo ? safeSalesReturnTo(returnTo) : undefined;
+  const base = isCatalogueReturn(safe) ? safe : "/sales";
   const url = new URL(base, RETURN_BASE);
   url.searchParams.set("comparer", saleId);
   return `${url.pathname}${url.search}#${SALE_CARD_ANCHOR_PREFIX}${encodeURIComponent(saleId)}`;

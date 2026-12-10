@@ -3,7 +3,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
-import { SALES_PAGINATION_ID, SearchPagination, visiblePages } from "./SearchPagination";
+import { SALES_PAGINATION_ID } from "@/lib/navigation";
+import { SearchPagination, visiblePages } from "./SearchPagination";
 
 describe("visiblePages", () => {
   it("liste toutes les pages quand il y en a peu", () => {

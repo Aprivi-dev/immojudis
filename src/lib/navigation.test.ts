@@ -5,6 +5,7 @@ import {
   ariaCurrent,
   currentItem,
   isAdminPath,
+  isCatalogueReturn,
   isCurrentPath,
   loginPathWithRedirect,
   linkPrefetch,
@@ -25,6 +26,17 @@ import { OBSERVATORY_PATH } from "./observatory";
 import { HOSTILE_LOCAL_LOOKING_PATHS } from "@/test/open-redirect-cases";
 import { COMPARE_SALE_PARAM } from "./search/sale-comparison";
 import { validateSalesSearch } from "./search/search-url-state";
+
+describe("isCatalogueReturn", () => {
+  it("reconnaît une recherche du catalogue, avec ou sans critères, et rien d'autre", () => {
+    expect(isCatalogueReturn("/sales")).toBe(true);
+    expect(isCatalogueReturn("/sales?city=Lyon&map=true")).toBe(true);
+    expect(isCatalogueReturn("/favoris")).toBe(false);
+    expect(isCatalogueReturn("/sales/abc")).toBe(false);
+    expect(isCatalogueReturn("/salesx")).toBe(false);
+    expect(isCatalogueReturn(undefined)).toBe(false);
+  });
+});
 
 describe("salesCompareHref", () => {
   const id = "52d72de3-d795-492e-be50-58eb72d2eb47";
