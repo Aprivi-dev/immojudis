@@ -14,7 +14,7 @@ import {
 import { LAUNCH_OFFER_SHORT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
-import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import { FIRST_OPENED_SALE_TEXT, FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import { publicSaleVenueCopy, SalePublicPreview as PublicPreview } from "./SalePublicPreview";
 import { pepiteCriteriaPayload, pepiteCriteriaViews } from "@/lib/sale-pepite-view";
 import { salePublicPreview } from "@/lib/sale-procedure";
@@ -1284,13 +1284,17 @@ describe("SalePublicPreview : repère « Pépite »", () => {
     const block = screen.getByRole("region", {
       name: "Pépite : critère rempli",
     });
-    expect(block.textContent).toContain("Montant et détail réservés aux comptes");
+    expect(block.textContent).toContain(
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
+    );
     expect(block.textContent).not.toContain("débloquez cette vente");
-    // Le visiteur sans compte lit ce que le compte gratuit lui ouvre, pas un déblocage qu'il n'a pas.
+    // Le visiteur sans compte lit l'invitation commune au compte gratuit (`VisitorSignupInvite`).
+    expect(block.textContent).toContain(
+      `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`,
+    );
+    expect(block.textContent).not.toContain("pour voir le détail du calcul");
     expect(
-      within(block)
-        .getByRole("link", { name: "Créez un compte gratuit pour voir le détail du calcul" })
-        .getAttribute("href"),
+      within(block).getByRole("link", { name: "Créez un compte gratuit" }).getAttribute("href"),
     ).toMatch(/^\/login\?/);
     expect(block.textContent).not.toMatch(/€|Prix de référence|fourchette/);
     expect(block.innerHTML).not.toMatch(/blur/);

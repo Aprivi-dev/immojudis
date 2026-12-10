@@ -132,7 +132,13 @@ export function MarketReference({
         </div>
       ) : null}
       <p className={styles.marketRange}>
-        Fourchette indicative de la valeur du bien : <strong>{range}</strong>
+        {preview.discountNotSignificant ? (
+          <>Fourchette indicative, sous réserve des points ci-dessous : {range}</>
+        ) : (
+          <>
+            Fourchette indicative de la valeur du bien : <strong>{range}</strong>
+          </>
+        )}
       </p>
       {preview.discountNotSignificant ? (
         <MarketGapPlausibilityNotice sale={sale} startLabel={startLabel} />

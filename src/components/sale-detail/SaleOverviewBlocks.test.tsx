@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
@@ -55,6 +63,9 @@ describe("MarketReference", () => {
 
     expect(container.textContent).toContain("Fourchette indicative de la valeur du bien");
     expect(container.textContent).not.toMatch(/80\s?%/);
+    // Écart montrable : le libellé et le gras des montants ne changent pas.
+    expect(container.querySelector("strong")?.textContent).toMatch(/215.000\s€ – 247.000\s€/);
+    expect(container.textContent).not.toContain("sous réserve");
   });
 
   it("never compares an occupied property with the sales of vacant ones", () => {
@@ -73,7 +84,7 @@ describe("MarketReference", () => {
   });
 
   it("drops the scale for an implausible gap", () => {
-    render(
+    const { container } = render(
       <MarketReference
         startingPrice={20_000}
         preview={preview({ discountPct: null, discountNotSignificant: true })}
@@ -81,12 +92,22 @@ describe("MarketReference", () => {
     );
     expect(screen.queryByRole("img")).toBeNull();
     // N25 : l'ancienne mention « Écart non significatif » cède la place au contrôle de vraisemblance.
+    // Écart inhabituel : la fourchette est dite sous réserve des points de la notice, sans gras.
+    expect(
+      screen
+        .getByText(/^Fourchette indicative, sous réserve des points ci-dessous : /)
+        .textContent?.replace(/\s/g, " "),
+    ).toBe("Fourchette indicative, sous réserve des points ci-dessous : 215 000 € – 247 000 €");
+    expect(container.querySelector("strong")).toBeNull();
+    expect(container.textContent).not.toContain("Fourchette indicative de la valeur du bien");
     const block = screen.getByTestId("market-gap-plausibility");
-    expect(block.textContent).toBe(
-      "Écart inhabituel entre la mise à prix et la valeur estimée. Cause la plus fréquente : surface, lot ou type de bien mal lus dans l’annonce.",
-    );
-    expect(screen.queryByText(/non significatif/)).toBeNull();
-    expect(screen.queryByText("À vérifier :")).toBeNull();
+    // Sans incohérence relevée : la première et la dernière phrase seules, sans liste.
+    expect(Array.from(block.querySelectorAll("p"), (line) => line.textContent)).toEqual([
+      "Écart inhabituel entre la mise à prix et la valeur estimée : l’une ou l’autre peut reposer sur une donnée mal lue dans l’annonce (surface, lot ou type de bien).",
+      "Vérifiez ces données dans les pièces de la vente.",
+    ]);
+    expect(within(block).queryByRole("list")).toBeNull();
+    expect(screen.queryByText(/non significatif|Cause la plus fréquente/)).toBeNull();
   });
 
   it("lists what to check in this sale for an implausible gap, without any percentage", () => {
@@ -111,15 +132,26 @@ describe("MarketReference", () => {
     );
     const block = screen.getByTestId("market-gap-plausibility");
     expect(block.textContent).toContain(
-      "Écart inhabituel entre la première offre possible et la valeur estimée.",
+      "Écart inhabituel entre la première offre possible et la valeur estimée : l’une ou l’autre peut reposer sur une donnée mal lue dans l’annonce (surface, lot ou type de bien).",
     );
-    expect(screen.getByText("À vérifier :")).toBeTruthy();
+    // Ordre lu par un lecteur d'écran : la phrase, l'en-tête, la vraie liste, puis le renvoi aux pièces.
+    const list = within(block).getByRole("list");
+    expect(Array.from(block.children, (child) => child.tagName)).toEqual(["P", "P", "UL", "P"]);
+    expect(list.previousElementSibling?.textContent).toBe(
+      "Incohérences relevées automatiquement (liste non exhaustive) :",
+    );
+    expect(list.nextElementSibling?.textContent).toBe(
+      "Vérifiez ces données dans les pièces de la vente.",
+    );
     expect(
-      screen.getAllByRole("listitem").map((item) => item.textContent?.replace(/\s/g, " ")),
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent?.replace(/\s/g, " ")),
     ).toEqual([
-      "le titre de l’annonce indique 140 m², la surface retenue est de 1,4 m²",
+      "le titre de l’annonce indique 140 m², la surface enregistrée sur la fiche est de 1,4 m²",
       "surface de 1,4 m² pour un appartement de 4 pièces",
     ]);
+    expect(screen.queryByText("À vérifier :")).toBeNull();
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/non significatif|\d+ %|€\/m²/);
   });

@@ -18,7 +18,7 @@ function surfaceLabel(m2: number): string {
 /** Le seul endroit où les constats de `salePlausibilityFindings` deviennent du texte. */
 function plausibilityFindingText(finding: SalePlausibilityFinding): string {
   if (finding.kind === "title_surface_mismatch") {
-    return `le titre de l’annonce indique ${surfaceLabel(finding.titleSurfaceM2)}, la surface retenue est de ${surfaceLabel(finding.recordedSurfaceM2)}`;
+    return `le titre de l’annonce indique ${surfaceLabel(finding.titleSurfaceM2)}, la surface enregistrée sur la fiche est de ${surfaceLabel(finding.recordedSurfaceM2)}`;
   }
   const rooms =
     finding.rooms != null ? ` de ${finding.rooms}\u00a0pièce${finding.rooms > 1 ? "s" : ""}` : "";
@@ -27,8 +27,9 @@ function plausibilityFindingText(finding: SalePlausibilityFinding): string {
 
 /**
  * À la place d'un pourcentage d'écart hors de la plage plausible (`isSignificantMarketGap`) : dire
- * que l'écart est inhabituel, sa cause la plus fréquente, et ce que les champs de CETTE vente
- * laissent voir à vérifier. Aucun montant : la fourchette affichée au-dessus suffit.
+ * que l'écart est inhabituel et qu'une donnée mal lue peut l'expliquer, lister les incohérences que
+ * les champs de CETTE vente laissent voir (liste non exhaustive), puis renvoyer aux pièces de la
+ * vente dans tous les cas. Aucun montant : la fourchette affichée au-dessus suffit.
  */
 export function MarketGapPlausibilityNotice({
   sale,
@@ -43,12 +44,14 @@ export function MarketGapPlausibilityNotice({
   return (
     <div className="grid gap-1" data-testid="market-gap-plausibility">
       <p className={styles.muted}>
-        Écart inhabituel entre {start} et la valeur estimée. Cause la plus fréquente : surface, lot
-        ou type de bien mal lus dans l’annonce.
+        Écart inhabituel entre {start} et la valeur estimée : l’une ou l’autre peut reposer sur une
+        donnée mal lue dans l’annonce (surface, lot ou type de bien).
       </p>
       {findings.length ? (
         <>
-          <p className={styles.muted}>À vérifier :</p>
+          <p className={styles.muted}>
+            Incohérences relevées automatiquement (liste non exhaustive) :
+          </p>
           <ul className={`${styles.muted} list-disc space-y-1 pl-5`}>
             {findings.map((finding) => (
               <li key={finding.kind}>{plausibilityFindingText(finding)}</li>
@@ -56,6 +59,7 @@ export function MarketGapPlausibilityNotice({
           </ul>
         </>
       ) : null}
+      <p className={styles.muted}>Vérifiez ces données dans les pièces de la vente.</p>
     </div>
   );
 }

@@ -138,7 +138,13 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     const text = guard.textContent ?? "";
     expect(text).toContain(MARKET_GAP_NOT_SIGNIFICANT_LABEL);
     // N25 : la fiche dit l'écart inhabituel et ce qui est à vérifier ; le rapport PDF garde la mention.
-    expect(text.replace(/\s+/g, " ")).toContain("La fiche signale un écart inhabituel");
+    const flat = text.replace(/\s+/g, " ");
+    expect(flat).toContain("Un écart très éloigné de zéro peut venir d’une estimation fausse");
+    expect(flat).toContain(
+      "La fiche signale un écart inhabituel et, quand elle en relève, liste des incohérences à vérifier dans les pièces de la vente",
+    );
+    expect(flat).toContain("cette liste n’est pas exhaustive");
+    expect(flat).not.toMatch(/affaire exceptionnelle|plus souvent/);
     expect(within(guard).getAllByRole("listitem")).toHaveLength(2);
     expect(text).toContain(`de plus de ${MARKET_GAP_MAX_DISCOUNT_PCT} %`);
     expect(text).toContain(`de plus de ${-MARKET_GAP_MIN_DISCOUNT_PCT} %`);

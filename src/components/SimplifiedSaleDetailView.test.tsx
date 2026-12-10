@@ -450,18 +450,23 @@ describe("repère « Pépite » de la fiche", () => {
     expect(mocks.pepite).toHaveBeenCalledWith(expect.objectContaining({ view: "criteria" }));
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
     expect(block.textContent).toContain("Montant et détail : débloquez cette vente");
+    expect(block.textContent).not.toContain(
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
+    );
     expect(block.textContent).not.toMatch(/Prix de référence|fourchette|Voir avec mes hypothèses/);
     expect(block.textContent).not.toMatch(/\b\d{2,3}[\s\u00a0\u202f]\d{3}\s€/u);
     expect(within(block).queryByRole("button", { name: "Utile" })).toBeNull();
     expect(block.innerHTML).not.toMatch(/blur/);
   });
 
-  it("visiteur non connecté : la ligne verrouillée dit que le détail est réservé aux comptes", () => {
+  it("visiteur non connecté : la ligne verrouillée dit que le détail est réservé à l’offre Analyse ou à une vente débloquée", () => {
     mocks.pepite.mockReturnValue(PEPITE_LOCKED);
     renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
 
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
-    expect(block.textContent).toContain("Montant et détail réservés aux comptes");
+    expect(block.textContent).toContain(
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
+    );
     expect(block.textContent).not.toContain("débloquez cette vente");
   });
 
@@ -471,9 +476,12 @@ describe("repère « Pépite » de la fiche", () => {
     renderDetail("discovery", sale);
 
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
-    const signup = within(block).getByRole("link", {
-      name: "Créez un compte gratuit pour voir le détail du calcul",
-    });
+    // L'invitation commune au compte gratuit (`VisitorSignupInvite`), sans promesse sur cette vente.
+    expect(block.textContent).toContain(
+      `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`,
+    );
+    expect(block.textContent).not.toContain("pour voir le détail du calcul");
+    const signup = within(block).getByRole("link", { name: "Créez un compte gratuit" });
     expect(signup.getAttribute("href")).toBe(
       loginPathWithRedirect(saleDetailPath(sale.id), { reason: "fiche" }),
     );
@@ -499,7 +507,7 @@ describe("repère « Pépite » de la fiche", () => {
     renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
 
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
-    expect(block.textContent).not.toContain("réservés aux comptes");
+    expect(block.textContent).not.toContain("réservés à l’offre Analyse");
   });
 
   it("vente débloquée : le détail est demandé (la route vérifie le droit pour cette vente)", () => {
@@ -1444,9 +1452,12 @@ describe("integrated listing", () => {
 
     const notice = await screen.findByTestId("market-gap-plausibility");
     expect(notice.textContent).toContain(
-      "Écart inhabituel entre la mise à prix et la valeur estimée. Cause la plus fréquente : surface, lot ou type de bien mal lus dans l’annonce.",
+      "Écart inhabituel entre la mise à prix et la valeur estimée : l’une ou l’autre peut reposer sur une donnée mal lue dans l’annonce (surface, lot ou type de bien).",
     );
-    expect(notice.textContent).toContain("À vérifier :");
+    expect(notice.textContent).toContain(
+      "Incohérences relevées automatiquement (liste non exhaustive) :",
+    );
+    expect(notice.textContent).toContain("Vérifiez ces données dans les pièces de la vente.");
     expect(notice.textContent?.replace(/\s/g, " ")).toContain(
       "surface de 1,4 m² pour un appartement de 4 pièces",
     );
