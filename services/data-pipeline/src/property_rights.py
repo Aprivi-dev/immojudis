@@ -10,18 +10,25 @@ Le pipeline repère ces droits dans le texte de l'annonce et les pose dans ``raw
 * ``kinds`` : ``bare_ownership`` (nue-propriété), ``usufruct`` (usufruit), ``undivided_share`` (quote-part ou droits
   indivis), toujours dans cet ordre. Une nue-propriété dont l'annonce nomme l'usufruitier porte les deux : seul le
   texte dit quelle part est vendue.
-* ``evidence`` : pour chaque nature, le premier extrait qui la prouve, le champ lu et le texte (noms de personnes et
-  adresses email retirés par ``src.personal_data``, comme les champs d'où il vient).
+* ``evidence`` : pour chaque nature, le premier extrait qui la prouve, le champ lu et le texte. Les noms de personnes
+  et adresses email sont retirés du texte entier (``src.personal_data``) AVANT la lecture et la découpe : un extrait
+  qui commencerait après « Monsieur » garderait sinon le nom, que le filtre ne reconnaît plus sans sa civilité.
 * pas de clé : aucune mention lue. Ce n'est PAS une pleine propriété vérifiée ; l'information reste inconnue.
 
 Lus : le titre de la source, la description et la description de la source, qui décrivent le bien vendu ; jamais le
 reste de la page (en-tête du cabinet, autres lots d'une page Licitor, clauses types), ni les pièces ou les faits lus
-par un modèle. Mots entiers, accents, tirets et apostrophes typographiques indifférents. Ne comptent pas :
+par un modèle. Mots entiers, accents, tirets, traits d'union conditionnels et apostrophes typographiques
+indifférents. Ne comptent pas :
 
-* la quote-part de copropriété : « quote-part indivise des parties communes », « les 125/1000èmes indivis de la
-  propriété du sol », « quote-part des charges », toute fraction en millièmes ou tantièmes ;
-* l'indivision seule : « vente sur licitation entre indivisaires » vend le bien entier ;
-* une négation : « libre de tout usufruit », « sans usufruit », « n'est grevé d'aucun usufruit ».
+* la quote-part de copropriété : « quote-part indivise des parties communes », « quote-part indivise afférente au
+  lot », « droits indivis dépendant de la copropriété », « les 125/1000èmes indivis de la propriété du sol »,
+  « quote-part des charges », une quote-part en millièmes ou tantièmes (la fraction elle-même : « la moitié indivise
+  du lot 7 et les 85/1000èmes des parties communes » reste une moitié indivise) ;
+* l'indivision seule : « vente sur licitation entre indivisaires » vend le bien entier ; sur une licitation, des
+  « droits indivis » sans fraction explicite (« pour le tout ») ne disent pas qu'une part seulement est vendue ;
+* une négation ou un droit éteint : « libre de tout usufruit », « non grevé d'usufruit », « pas vendu en
+  nue-propriété », « usufruit éteint », « l'usufruitier est décédé », « Usufruit : néant », « réunion de l'usufruit à
+  la nue-propriété ».
 """
 
 from __future__ import annotations
@@ -41,17 +48,19 @@ UNDIVIDED_SHARE = "undivided_share"
 
 _NUMBER_WORD = r"(?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)"
 _FRACTION_WORD = (
-    r"(?:moitie|tiers|quarts?|cinquiemes?|sixiemes?|septiemes?|huitiemes?|neuviemes?|dixiemes?|douziemes?|seiziemes?)"
+    r"(?:moitie|demie?|tiers|quarts?|cinquiemes?|sixiemes?|septiemes?|huitiemes?|neuviemes?|dixiemes?|douziemes?"
+    r"|seiziemes?)"
 )
-# « 1/2 », « 1/3ème », « 50 % », « la moitié », « deux tiers ».
+# « 1/2 », « 1/3ème », « 50 % », « la moitié », « une demie », « deux tiers ».
 _FRACTION = rf"(?:\d+\s*/\s*\d+(?:\s*i?e(?:me)?s?\b)?|\d+(?:[.,]\d+)?\s*%|(?:{_NUMBER_WORD}[\s-]+)?{_FRACTION_WORD}\b)"
 
 # Natures repérées, dans l'ordre de ``kinds``. Le texte est replié par ``fold_aligned`` (minuscules sans accents,
 # tirets et apostrophes droits) : un indice du texte replié vaut dans l'original.
 _KIND_PATTERNS = (
     # « nue-propriété », « nue propriété », « nues-propriétés », « nu-propriétaire » (« nu » seul exige le tiret :
-    # « terrain nu propriété de la commune » n'en est pas une).
-    (BARE_OWNERSHIP, re.compile(r"\b(?:nues?[\s-]+|nus?-)propriet(?:e|es|aire|aires)\b")),
+    # « terrain nu propriété de la commune » n'en est pas une) ; « nue\u00adpropriété » perd son trait d'union
+    # conditionnel avant la lecture.
+    (BARE_OWNERSHIP, re.compile(r"\b(?:nues?[\s-]*|nus?-)propriet(?:e|es|aire|aires)\b")),
     (USUFRUCT, re.compile(r"\busufruit(?:s|ier|iers|iere|ieres)?\b")),
     (
         UNDIVIDED_SHARE,
@@ -69,18 +78,35 @@ _KIND_PATTERNS = (
 )
 
 # Ce que la quote-part ou l'indivis désigne, juste après la mention : une partie commune ou un accessoire partagé
-# (copropriété, chemin d'accès), pas le bien vendu ; « droits indivis y attachés » : ceux d'un lot de copropriété.
+# (copropriété, chemin d'accès), pas le bien vendu ; « droits indivis (y) attachés », « quote-part indivise afférente,
+# correspondante » : ceux d'un lot de copropriété.
 _SHARED_OBJECT_AFTER = re.compile(
-    r"^\s*,?\s*(?:(?:(?:de|du|des|sur|dans)\s+(?:la\s+|le\s+|les\s+|l'\s*)?|d'\s*)(?:[a-z]+\s+){0,2}?"
+    r"^\s*,?\s*(?:(?:dependant\s+)?(?:(?:de|du|des|sur|dans)\s+(?:la\s+|le\s+|les\s+|l'\s*)?|d'\s*)"
+    r"(?:[a-z]+\s+){0,2}?"
     r"(?:parties?\s+communes?|propriete\s+du\s+sol|sol|charges?|chemins?|passages?|allees?|cour\s+commune"
-    r"|voies?\s+privees?|acces)\b"
-    r"|y\s+(?:attache|rattache|afferent)\w*)"
+    r"|voies?\s+privees?|acces|copropriete)\b"
+    r"|(?:y\s+)?(?:attache|rattache|afferent|correspondant)\w*)"
 )
-# Tantièmes de copropriété : « 125/1000èmes », « 250 tantièmes », « dix-millièmes ».
-_COOWNERSHIP_SHARE = re.compile(r"/\s*\d{3,}|\b(?:dix-)?milliemes?\b|\btantiemes?\b")
+# Tantièmes de copropriété : « 125/1000èmes », « 47/10 000èmes », « 250 tantièmes », « dix-millièmes ». Des centièmes
+# (« 50/100èmes indivis d'une maison ») sont une part du bien.
+_COOWNERSHIP_SHARE = re.compile(r"/\s*\d{1,3}(?:[\s.]?\d{3})+|\b(?:dix-)?milliemes?\b|\btantiemes?\b")
+# La fraction qui chiffre la mention, juste après elle : « quote-part indivise de 250/10000èmes ».
+_ATTACHED_FRACTION = re.compile(r"^\s*(?:de\s+|d'\s*|soit\s+|:\s*|\(\s*)?(?:les\s+)?\d[\d\s./]*[a-z]*")
+_EXPLICIT_FRACTION = re.compile(rf"(?<![\w/]){_FRACTION}")
+_LICITATION = re.compile(r"\blicitations?\b")
 _NEGATION_BEFORE = re.compile(
-    r"\b(?:sans|aucune?|ni|pas\s+(?:de\s+|d')|(?:libres?|exempte?s?|franche?s?|francs?|quittes?)\s+de\s+tout)"
-    r"\s*(?:droits?\s+(?:de\s+|d')\s*)?(?:l'|la\s+|le\s+|les\s+)?$"
+    r"\b(?:sans|aucune?|ni|pas\s+(?:de\s+|d'|(?:vendue?s?\s+)?en\s+)|non\s+grevee?s?\s+(?:de\s+|d')"
+    # « libre de tout usufruit », « libre de toute occupation et de tout usufruit »
+    r"|(?:libres?|exempte?s?|franche?s?|francs?|quittes?)\s+de\s+toute?(?:(?:\s+[a-z']+){1,4}?\s+et\s+de\s+toute?)?"
+    # « réunion de l'usufruit à la nue-propriété » : l'usufruit s'éteint, la pleine propriété se reforme.
+    r"|reunion\s+de\s+(?:l'\s*usufruit\s+a\s+)?)"
+    r"\s*(?:droits?\s+(?:de\s+|d')\s*)?(?:l'|la\s+|le\s+|les\s+|une?\s+)?$"
+)
+# Juste après la mention : un droit éteint ou déclaré inexistant (« usufruit éteint », « l'usufruitier est décédé »,
+# « Usufruit : néant »).
+_ENDED_AFTER = re.compile(
+    r"^\s*(?:(?:(?:est|sont|etant|a\s+ete|ayant\s+ete)\s+)?(?:eteinte?s?|decedee?s?)\b"
+    r"|:\s*(?:neant|aucune?|sans\s+objet)\b)"
 )
 _SENTENCE_END = re.compile(r"[.;!?\n]")
 _QUOTE_RADIUS = 80
@@ -88,16 +114,17 @@ _QUOTE_RADIUS = 80
 
 def detect_partial_rights(texts: Iterable[tuple[str, object]]) -> dict | None:
     """Droits partiels mentionnés dans ``texts`` (couples champ, texte), ou ``None`` si rien n'est lu."""
+    readable = [(field, text, fold_aligned(text)) for field, value in texts if (text := _redacted(value))]
+    licitation = any(_LICITATION.search(folded) for _, _, folded in readable)
     evidence: dict[str, dict[str, str]] = {}
-    for field, value in texts:
-        text = clean_text(value)
-        if not text:
-            continue
-        folded = fold_aligned(text)
+    for field, text, folded in readable:
         for kind, pattern in _KIND_PATTERNS:
             if kind in evidence:
                 continue
-            match = next((found for found in pattern.finditer(folded) if _states_the_right(folded, found, kind)), None)
+            match = next(
+                (found for found in pattern.finditer(folded) if _states_the_right(folded, found, kind, licitation)),
+                None,
+            )
             if match is not None:
                 evidence[kind] = {"kind": kind, "field": field, "quote": _quote(text, match)}
     if not evidence:
@@ -126,22 +153,36 @@ def record_property_rights(sale: AuctionSale) -> None:
         payload[FIELD] = rights
 
 
-def _states_the_right(folded: str, match: re.Match[str], kind: str) -> bool:
+def _redacted(value: object) -> str:
+    """Le texte lu, sans trait d'union conditionnel (« nue\u00adpropriété »), noms ni adresses email."""
+    text = clean_text(value)
+    if not text:
+        return ""
+    return redact_email_addresses(redact_personal_text(text.replace("\u00ad", ""))) or ""
+
+
+def _states_the_right(folded: str, match: re.Match[str], kind: str, licitation: bool) -> bool:
     start = max(match.start() - 60, 0)
     before = folded[start : match.start()]
     before = _SENTENCE_END.split(before)[-1]
-    if _NEGATION_BEFORE.search(before):
+    after = _SENTENCE_END.split(folded[match.end() : match.end() + 60])[0]
+    if _NEGATION_BEFORE.search(before) or _ENDED_AFTER.match(after):
         return False
     if kind != UNDIVIDED_SHARE:
         return True
-    after = _SENTENCE_END.split(folded[match.end() : match.end() + 60])[0]
     if _SHARED_OBJECT_AFTER.match(after):
         return False
-    return not _COOWNERSHIP_SHARE.search(match.group(0) + after[:40])
+    attached = _ATTACHED_FRACTION.match(after)
+    if _COOWNERSHIP_SHARE.search(match.group(0) + (attached.group(0) if attached else "")):
+        return False
+    if licitation and not _EXPLICIT_FRACTION.search(match.group(0)):
+        # Une licitation vend le bien indivis, en général en entier : seule une fraction dite vend une part.
+        fractions = _EXPLICIT_FRACTION.finditer(f"{before} {after}")
+        return any(not _COOWNERSHIP_SHARE.search(found.group(0)) for found in fractions)
+    return True
 
 
 def _quote(text: str, match: re.Match[str]) -> str:
     start = max(match.start() - _QUOTE_RADIUS, 0)
     end = min(match.end() + _QUOTE_RADIUS, len(text))
-    excerpt = " ".join(text[start:end].split())
-    return redact_email_addresses(redact_personal_text(excerpt)) or ""
+    return " ".join(text[start:end].split())

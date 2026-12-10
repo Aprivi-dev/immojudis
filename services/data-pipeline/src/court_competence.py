@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from src.commune_insee import citycode_contradicts_sale_commune
+from src.commune_insee import stored_geocode_rejection_reason
 from src.config import RAW_DIR
 from src.models import AuctionSale
 from src.official_sources.justice_open_data import (
@@ -286,8 +286,8 @@ class CourtCompetenceReference:
         return self._label_index.resolve(label)
 
 
-def resolve_competent_court(sale: AuctionSale) -> CompetentCourtAssignment | None:
-    insee_code = verified_sale_insee_code(sale)
+def resolve_competent_court(insee_code: str | None) -> CompetentCourtAssignment | None:
+    """Tribunal compétent pour le code commune vérifié de la vente (``verified_sale_insee_code``)."""
     if insee_code is None:
         return None
     reference = _configured_reference()
@@ -334,10 +334,13 @@ def verified_sale_insee_code(sale: AuctionSale) -> str | None:
     citycode = str(geocode.get("citycode") or "").strip().upper()
     if not _INSEE_CODE_RE.fullmatch(citycode):
         return None
-    if citycode_contradicts_sale_commune(sale, citycode):
-        # Preuve acceptée avant le contrôle de commune du géocodage, pas encore relue par src.geocode (une vente qui
-        # a déjà un point ne repasse pas toujours par le géocodage) : son code ne désigne pas la commune de la vente.
-        LOGGER.info("Geocoded commune code not used for the competent court of %s: %s", sale.source_url, citycode)
+    reason = stored_geocode_rejection_reason(sale, geocode)
+    if reason is not None:
+        # Preuve acceptée avant le contrôle de commune et de département, pas encore relue par src.geocode (une vente
+        # qui a déjà un point ne repasse pas toujours par le géocodage) : son code ne désigne pas la commune de la vente.
+        LOGGER.info(
+            "Geocoded commune code not used for the competent court of %s (%s): %s", sale.source_url, reason, citycode
+        )
         return None
     return citycode
 

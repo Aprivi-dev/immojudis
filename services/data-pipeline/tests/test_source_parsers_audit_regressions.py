@@ -125,7 +125,14 @@ def test_geocoded_postal_code_is_used_only_when_it_is_certain(communes, override
 
 
 def test_unique_commune_code_still_wins_over_the_geocoded_one(communes) -> None:
-    sale = _geocoded(_licitor("Saint-Chaptes", "30"), city="Saint-Chaptes", citycode="30243", postcode="30190")
+    sale = _geocoded(
+        _licitor("Saint-Chaptes", "30"),
+        city="Saint-Chaptes",
+        citycode="30243",
+        postcode="30190",
+        latitude=43.97,
+        longitude=4.27,
+    )
     record_sale_commune(sale)
 
     assert sale.postal_code == "30190"

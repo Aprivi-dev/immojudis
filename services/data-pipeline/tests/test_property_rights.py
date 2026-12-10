@@ -85,6 +85,52 @@ def test_coownership_shares_indivision_and_negations_are_not_partial_rights(text
     assert detect_partial_rights([("description", text)]) is None
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Copropriété : la quote-part du lot dans les parties communes.
+        "Un appartement et la quote-part indivise afférente à ce lot dans les parties communes.",
+        "Un appartement et la quote-part indivise correspondante.",
+        "Un appartement ainsi que la quote-part indivise attachée au lot.",
+        "Les droits indivis afférents au lot.",
+        "Les droits indivis dépendant de la copropriété.",
+        # Licitation sans fraction : le bien indivis est vendu, rien ne dit qu'une part seulement l'est.
+        "Vente sur licitation des droits indivis entre les héritiers.",
+        "Licitation : les droits indivis des parties sont vendus pour le tout.",
+        # Usufruit éteint ou nié.
+        "L'usufruitier est décédé, la vente porte sur la pleine propriété.",
+        "Maison, usufruit éteint.",
+        "Bien non grevé d'usufruit.",
+        "Le bien est libre de toute occupation et de tout usufruit.",
+        "Usufruit : néant.",
+        "Par la réunion de l'usufruit à la nue-propriété, pleine propriété.",
+        "Le bien n'est pas vendu en nue-propriété.",
+    ],
+)
+def test_coownership_lots_licitations_and_ended_usufructs_are_not_partial_rights(text: str) -> None:
+    assert detect_partial_rights([("description", text)]) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "kinds"),
+    [
+        # Les tantièmes d'un lot, plus loin dans la phrase, ne chiffrent pas la part vendue.
+        ("La moitié indivise d'un appartement (lot 7) et des 85/1000èmes des parties communes", [UNDIVIDED_SHARE]),
+        ("Les droits indivis portant sur le lot 4 (125/1000èmes des parties communes)", [UNDIVIDED_SHARE]),
+        # Des centièmes sont une part du bien, pas des tantièmes de copropriété.
+        ("Les 50/100èmes indivis d'une maison", [UNDIVIDED_SHARE]),
+        ("Une demie indivise d'une maison", [UNDIVIDED_SHARE]),
+        ("Un demi indivis d'une maison", [UNDIVIDED_SHARE]),
+        ("Vente de la nue\u00adpropriété d'une maison", [BARE_OWNERSHIP]),
+        # Une licitation qui dit la fraction vendue.
+        ("Vente sur licitation de la moitié indivise d'une maison", [UNDIVIDED_SHARE]),
+        ("Licitation : les droits indivis (1/2) de l'un des héritiers sur une maison", [UNDIVIDED_SHARE]),
+    ],
+)
+def test_shares_named_by_their_own_fraction_are_read(text: str, kinds: list[str]) -> None:
+    assert _kinds(text) == kinds
+
+
 def test_the_evidence_names_the_field_and_quotes_the_original_text() -> None:
     rights = detect_partial_rights(
         [
@@ -108,6 +154,22 @@ def test_the_quote_carries_no_personal_name() -> None:
     assert rights["kinds"] == [UNDIVIDED_SHARE]
     assert "FICTIVAL" not in rights["evidence"][0]["quote"]
     assert "droits indivis" in rights["evidence"][0]["quote"]
+
+
+def test_a_name_whose_civility_falls_outside_the_quote_is_removed_too() -> None:
+    # « Monsieur » tombe avant les 80 caractères de l'extrait, le nom dedans : le texte entier est filtré d'abord.
+    text = (
+        "Saisie contre Monsieur Jean FICTIVAL, demeurant à Ville-Fictive, rue des Lilas, qui détient ici "
+        "la nue-propriété d'une maison de village."
+    )
+    assert text.index("nue-propriété") - text.index("Jean") < 80 < text.index("nue-propriété") - text.index("Monsieur")
+
+    rights = detect_partial_rights([("description", text)])
+
+    assert rights["kinds"] == [BARE_OWNERSHIP]
+    quote = rights["evidence"][0]["quote"]
+    assert "FICTIVAL" not in quote and "Jean" not in quote
+    assert "nue-propriété d'une maison" in quote
 
 
 def _sale(**fields):

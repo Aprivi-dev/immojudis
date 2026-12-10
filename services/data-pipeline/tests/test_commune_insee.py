@@ -60,13 +60,14 @@ def _sale(**overrides):
 
 
 def _accepted(sale, *, citycode, provider="ban_geoplateforme"):
+    # Sans point : ces cas portent sur le code commune. Un point est aussi relu contre la boîte du département de la
+    # vente (src.commune_insee.geocode_rejection_reason, tests/test_geocode_stored_recheck.py) ; un point fixe unique
+    # serait hors de la plupart des départements essayés ici.
     sale.raw_payload["geocode"] = {
         "provider": provider,
         "accepted": True,
         "type": "housenumber",
         "citycode": citycode,
-        "latitude": 48.0,
-        "longitude": 2.0,
     }
     return sale
 

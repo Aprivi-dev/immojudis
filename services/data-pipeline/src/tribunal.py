@@ -232,7 +232,7 @@ def _fill_tribunal_fields(sale: AuctionSale) -> AuctionSale:
         return sale
 
     verified_insee_code = verified_sale_insee_code(sale)
-    competent_court = resolve_competent_court(sale)
+    competent_court = resolve_competent_court(verified_insee_code)
     if competent_court is not None:
         # Le libellé de la source est lu avant d'être remplacé : il reste tracé, et un désaccord est signalé.
         source_label = _source_label_before_replacement(sale)
