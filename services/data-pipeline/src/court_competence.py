@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from src.commune_insee import citycode_contradicts_sale_commune
 from src.config import RAW_DIR
 from src.models import AuctionSale
 from src.official_sources.justice_open_data import (
@@ -331,7 +332,14 @@ def verified_sale_insee_code(sale: AuctionSale) -> str | None:
     if geocode.get("provider") != "ban_geoplateforme" or geocode.get("accepted") is not True:
         return None
     citycode = str(geocode.get("citycode") or "").strip().upper()
-    return citycode if _INSEE_CODE_RE.fullmatch(citycode) else None
+    if not _INSEE_CODE_RE.fullmatch(citycode):
+        return None
+    if citycode_contradicts_sale_commune(sale, citycode):
+        # Preuve acceptée avant le contrôle de commune du géocodage, pas encore relue par src.geocode (une vente qui
+        # a déjà un point ne repasse pas toujours par le géocodage) : son code ne désigne pas la commune de la vente.
+        LOGGER.info("Geocoded commune code not used for the competent court of %s: %s", sale.source_url, citycode)
+        return None
+    return citycode
 
 
 def tribunal_reference_rows(sales: list[AuctionSale]) -> list[dict[str, object]]:

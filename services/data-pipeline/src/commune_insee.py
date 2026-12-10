@@ -128,6 +128,22 @@ def _same_department(code: str, declared: object) -> bool:
     return actual == department or (department == "20" and actual in ("2A", "2B"))
 
 
+def citycode_contradicts_sale_commune(sale: AuctionSale, citycode: object) -> bool:
+    """Le code commune ``citycode`` (géocodage) n'est pas celui de la commune de la vente, quand celle-ci est certaine.
+
+    Les arrondissements de Paris, Lyon et Marseille comptent pour leur commune. Sans commune certaine
+    (``reference_communes`` absente, ville ambiguë) ou sans code commune valide, rien n'est contredit.
+    Une seule règle pour un résultat BAN neuf ou déjà stocké (``src.geocode``), le code commune de la vente (ici) et
+    le code qui désigne le tribunal compétent (``src.court_competence``).
+    """
+    found = commune_codes(citycode)
+    if found is None:
+        return False
+    declared = find_commune(sale.city, sale.postal_code, sale.department)
+    expected = commune_codes(declared.get("code_insee")) if declared else None
+    return expected is not None and expected[0] != found[0]
+
+
 def _geocode_agrees_with_sale(codes: tuple[str, str | None], sale: AuctionSale) -> bool:
     """Le code du géocodage accepté est celui du département de la vente et, quand elle est sans ambiguïté, de sa ville.
 
@@ -135,11 +151,7 @@ def _geocode_agrees_with_sale(codes: tuple[str, str | None], sale: AuctionSale) 
     commune que celle de la vente est écarté (la vente retombe sur la table de référence).
     """
     commune, arrondissement = codes
-    if not _same_department(commune, sale.department):
-        return False
-    declared = find_commune(sale.city, sale.postal_code, sale.department)
-    declared_codes = commune_codes(declared.get("code_insee")) if declared else None
-    return declared_codes is None or declared_codes[0] == commune
+    return _same_department(commune, sale.department) and not citycode_contradicts_sale_commune(sale, commune)
 
 
 def _accepted_evidence(sale: AuctionSale) -> dict[str, Any] | None:
