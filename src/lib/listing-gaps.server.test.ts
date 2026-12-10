@@ -1,7 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentReadingPoint } from "./document-reading";
 
-const mocks = vi.hoisted(() => ({ ask: vi.fn(), from: vi.fn(), eq: vi.fn(), upsert: vi.fn() }));
+const mocks = vi.hoisted(() => {
+  // Table `llm_analysis_cache` en mémoire, clé (cache_key, stage).
+  const rows = new Map<string, { cache_key: string; stage: string; result: unknown }>();
+  const id = (key: unknown, stage: unknown) => `${String(key)}|${String(stage)}`;
+  const upsert = vi.fn(async (row: { cache_key: string; stage: string; result: unknown }) => {
+    rows.set(id(row.cache_key, row.stage), JSON.parse(JSON.stringify(row)));
+    return { error: null };
+  });
+  const from = vi.fn(() => {
+    const filters: Record<string, unknown> = {};
+    const query = {
+      select: () => query,
+      eq: (column: string, value: unknown) => {
+        filters[column] = value;
+        return query;
+      },
+      maybeSingle: async () => ({
+        data: rows.get(id(filters.cache_key, filters.stage)) ?? null,
+        error: null,
+      }),
+      upsert,
+    };
+    return query;
+  });
+  return { ask: vi.fn(), from, upsert, rows };
+});
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: mocks.from },
@@ -14,7 +39,6 @@ vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
 }));
 
 import { DossierAiUnavailableError } from "./dossier-ai.server";
-import { LISTING_GAPS_STAGE } from "./listing-gaps";
 import { computeListingGaps, readCachedListingGaps } from "./listing-gaps.server";
 
 const points: DocumentReadingPoint[] = [
@@ -48,12 +72,9 @@ const omission = (point: number, title: string, explanation: string) => ({
 
 describe("computeListingGaps", () => {
   beforeEach(() => {
-    vi.resetAllMocks();
+    vi.clearAllMocks();
+    mocks.rows.clear();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const chain = { select: () => chain, eq: mocks.eq, maybeSingle: async () => ({ data: null }) };
-    mocks.eq.mockImplementation(() => chain);
-    mocks.upsert.mockResolvedValue({ error: null });
-    mocks.from.mockReturnValue({ ...chain, upsert: mocks.upsert });
   });
 
   it("replaces a private person's name by their role before keeping the gap", async () => {
@@ -87,7 +108,7 @@ describe("computeListingGaps", () => {
     ]);
   });
 
-  it("shows and stores nothing when the model found gaps and none passes the checks", async () => {
+  it("shows nothing, and keeps the refusal, when the model found gaps and none passes the checks", async () => {
     mocks.ask.mockResolvedValue({
       gaps: [
         omission(1, "Bail non annoncé", "Voir https://exemple.fr/bail pour le détail."),
@@ -98,7 +119,16 @@ describe("computeListingGaps", () => {
     const error = await computeListingGaps(listing, points).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(DossierAiUnavailableError);
     expect((error as DossierAiUnavailableError).reason).toBe("withheld");
-    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert.mock.calls[0][0].result).toEqual({ withheld: true });
+    expect(await readCachedListingGaps(listing, points)).toBeNull();
+
+    // Seconde visite : même réponse, sans rappeler le modèle.
+    const again = await computeListingGaps(listing, points).catch((caught: unknown) => caught);
+    expect(again).toBeInstanceOf(DossierAiUnavailableError);
+    expect((again as DossierAiUnavailableError).reason).toBe("withheld");
+    expect(mocks.ask).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
 
   it("still keeps a comparison where the model found no gap", async () => {
@@ -106,20 +136,29 @@ describe("computeListingGaps", () => {
 
     expect(await computeListingGaps(listing, points)).toEqual([]);
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(await readCachedListingGaps(listing, points)).toEqual([]);
   });
 
-  it("reads and writes the stored comparisons under the new version only", async () => {
-    expect(LISTING_GAPS_STAGE).toBe("site.listing_gaps_v2");
+  it("serves a stored comparison back, and nothing stored under an earlier version", async () => {
+    mocks.ask.mockResolvedValue({
+      gaps: [omission(2, "Ravalement voté", "Un ravalement de 12 000 € est voté.")],
+    });
+    const gaps = await computeListingGaps(listing, points);
+    expect(await readCachedListingGaps(listing, points)).toEqual(gaps);
 
-    await readCachedListingGaps(listing, points);
-    expect(mocks.eq).toHaveBeenCalledWith("stage", "site.listing_gaps_v2");
-    expect(mocks.eq).not.toHaveBeenCalledWith("stage", "site.listing_gaps_v1");
+    // La même annonce et les mêmes points, gardés sous la version précédente des contrôles.
+    const [stored] = [...mocks.rows.values()];
+    mocks.rows.clear();
+    mocks.rows.set(`${stored.cache_key}|site.listing_gaps_v2`, {
+      ...stored,
+      stage: "site.listing_gaps_v2",
+    });
+    expect(await readCachedListingGaps(listing, points)).toBeNull();
+  });
 
+  it("does not serve the comparison of another listing", async () => {
     mocks.ask.mockResolvedValue({ gaps: [] });
     await computeListingGaps(listing, points);
-    expect(mocks.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ stage: "site.listing_gaps_v2" }),
-      { onConflict: "cache_key,stage" },
-    );
+    expect(await readCachedListingGaps(`${listing} Cave en sus.`, points)).toBeNull();
   });
 });

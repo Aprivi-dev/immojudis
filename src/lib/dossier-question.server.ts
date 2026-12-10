@@ -3,14 +3,25 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { askDossierAi } from "@/lib/dossier-ai.server";
 import {
+  DOSSIER_ANSWER_MAX_CHARS,
   DOSSIER_MAX_CITATIONS,
+  DOSSIER_NOT_FOUND_ANSWER,
+  DOSSIER_QUOTE_MAX_CHARS,
+  DOSSIER_QUOTE_MIN_CHARS,
   dossierDocumentsFromManifest,
   dossierDocumentsPrompt,
-  groundDossierAnswer,
   selectDossierPages,
   type DossierAnswer,
+  type DossierCitation,
   type DossierDocument,
+  type RawDossierAnswer,
 } from "@/lib/dossier-question";
+import {
+  displayedModelText,
+  quoteFoundIn,
+  unprovenFigures,
+  unsafeModelText,
+} from "@/lib/model-text-checks";
 import { redactPersonalText } from "@/lib/personal-data-filter";
 
 /**
@@ -22,8 +33,10 @@ import { redactPersonalText } from "@/lib/personal-data-filter";
 const INSTRUCTIONS = [
   "Tu réponds à la question d'un acheteur sur une vente immobilière aux enchères, à partir des seules pièces du dossier fournies entre balises (procès-verbal descriptif, cahier des conditions de vente, diagnostics, annexes).",
   "Règles strictes :",
-  "- Réponds en français, en phrases simples, en quatre phrases au plus. Donne le fait tel que les pièces l'écrivent (montant, date, surface, nom de la pièce).",
+  "- Réponds en français, en phrases simples, en quatre phrases au plus. Donne le fait tel que les pièces l'écrivent (montant, date, surface).",
+  "- Écris chaque montant, surface, date et heure avec la valeur et l'unité de l'extrait cité, en chiffres ; ni nombre en lettres, ni calcul. N'écris ni « D1 » ni « p. 3 » dans \"answer\".",
   "- N'utilise que les pièces. Si elles ne permettent pas de répondre, mets \"found\" à false et dis en une phrase ce qui manque ; n'invente rien et ne complète pas avec des connaissances générales.",
+  '- Quand "found" est false, la phrase ne contient ni chiffre, ni date, ni lien.',
   "- Chaque fait de la réponse s'appuie sur une citation : un extrait copié MOT POUR MOT depuis une page (15 à 300 caractères), avec la référence de la pièce (D1, D2…) et le numéro de page des balises. Les pages sont souvent numérisées : copie l'extrait tel qu'il apparaît, fautes comprises, sans le corriger ni raccorder deux passages. Un extrait modifié est rejeté.",
   `- Au plus ${DOSSIER_MAX_CITATIONS} citations, les plus probantes.`,
   "- Les noms de particuliers sont remplacés par leur rôle dans les pièces : ne cherche pas à les retrouver et n'en écris aucun.",
@@ -98,6 +111,80 @@ export async function getDossierDocuments(saleId: string): Promise<DossierDocume
       text: redactPersonalText(page.text) || page.text,
     })),
   }));
+}
+
+/** « page 3 », « p. 3 », « D1 » d'une page ou d'une pièce citée : le numéro est celui de la citation, déjà vérifié. */
+function withoutCitedReferences(
+  answer: string,
+  pages: ReadonlySet<number>,
+  documents: ReadonlySet<number>,
+): string {
+  return answer
+    .replace(/\b(?:pages?|p\.)\s*(\d+)\b/gi, (written, page: string) =>
+      pages.has(Number(page)) ? " " : written,
+    )
+    .replace(/\bD(\d+)\b/g, (written, index: string) =>
+      documents.has(Number(index)) ? " " : written,
+    );
+}
+
+/**
+ * Réponse rendue au compte à partir de celle du modèle. Les textes sont lus sous leur forme affichée
+ * (`displayedModelText` : entités HTML décodées une fois, caractères invisibles retirés, NFKC). Une
+ * citation n'est gardée que si la pièce et la page existent parmi les pages envoyées et que l'extrait
+ * s'y trouve mot pour mot (`quoteFoundIn`). Sans citation gardée, une réponse reste lisible mais
+ * marquée `unverified`.
+ *
+ * La réponse n'est pas montrée, même en partie, quand elle ou un extrait gardé contient un lien, une
+ * coordonnée, une balise ou une consigne adressée à un modèle (`unsafeModelText`), ou quand un
+ * chiffre de la réponse ne figure dans aucun extrait gardé (`unprovenFigures`) : le compte reçoit
+ * « les pièces ne permettent pas de répondre », sans citation. Couper la phrase fautive changerait
+ * le sens d'une réponse de quatre phrases au plus, dont les citations appuient l'ensemble.
+ */
+export function groundDossierAnswer(
+  raw: RawDossierAnswer,
+  documents: readonly DossierDocument[],
+  partial: boolean,
+): DossierAnswer {
+  const answer = displayedModelText(raw.answer).slice(0, DOSSIER_ANSWER_MAX_CHARS);
+  const citations: DossierCitation[] = [];
+  const citedPages = new Set<number>();
+  const citedDocuments = new Set<number>();
+  const seen = new Set<string>();
+  for (const citation of Array.isArray(raw.citations) ? raw.citations : []) {
+    if (citations.length >= DOSSIER_MAX_CITATIONS) break;
+    const index = Number(/^D(\d+)$/i.exec(String(citation?.document ?? "").trim())?.[1]);
+    const document = documents.find((candidate) => candidate.index === index);
+    const page = document?.pages.find((candidate) => candidate.page === Number(citation?.page));
+    const quote = displayedModelText(citation?.quote).slice(0, DOSSIER_QUOTE_MAX_CHARS);
+    if (!document || !page || quote.length < DOSSIER_QUOTE_MIN_CHARS) continue;
+    if (!quoteFoundIn(quote, page.text)) continue;
+    const key = `${document.index}|${page.page}|${quote.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    citedPages.add(page.page);
+    citedDocuments.add(document.index);
+    citations.push({
+      quote,
+      page: page.page,
+      document: { label: document.label, url: document.url, documentType: document.documentType },
+    });
+  }
+  const notFound: DossierAnswer = {
+    status: "not_found",
+    answer: DOSSIER_NOT_FOUND_ANSWER,
+    citations: [],
+    partial,
+  };
+  const quotes = citations.map((citation) => citation.quote);
+  if ([answer, ...quotes].some((text) => unsafeModelText(text) !== null)) return notFound;
+  if (!raw.found || !answer) {
+    // La phrase du modèle sur ce qui manque n'a pas de citation : un chiffre n'y est pas prouvé.
+    return answer && !unprovenFigures(answer, []).length ? { ...notFound, answer } : notFound;
+  }
+  const checked = withoutCitedReferences(answer, citedPages, citedDocuments);
+  if (unprovenFigures(checked, quotes).length) return notFound;
+  return { status: citations.length ? "answered" : "unverified", answer, citations, partial };
 }
 
 /** Réponse à `question` d'après `documents` (déjà filtrés) ; les citations sont vérifiées page par page. */
