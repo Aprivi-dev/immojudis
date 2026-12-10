@@ -106,6 +106,7 @@ describe("operational cron errors", () => {
       informationAgent: { ok: true },
       informationAgentAutopilot: { state: "active", lastScheduledRunAt: null },
       privacyRequests: { evaluation: { overdue: 0 } },
+      dossierAi: { ok: true },
       externalAlerts: {
         channel: "github_actions",
         configured: true,
@@ -114,8 +115,11 @@ describe("operational cron errors", () => {
         failed: 0,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(4);
+    expect(mocks.rpc).toHaveBeenCalledTimes(5);
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_health", {
+      p_now: "2026-10-09T10:00:00.000Z",
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("evaluate_dossier_ai_health", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.evaluateAutopilotSilence).toHaveBeenCalledWith(
@@ -160,7 +164,7 @@ describe("operational cron errors", () => {
     expect(mocks.deliverOperationalAlertNotifications).toHaveBeenCalledTimes(1);
   });
 
-  it("fails when any evaluation fails, the information-agent one included", async () => {
+  it("fails when any evaluation fails, the information-agent and dossier AI ones included", async () => {
     mocks.deliverOperationalAlertNotifications.mockResolvedValue({
       channel: "github_actions",
       configured: true,
@@ -185,17 +189,33 @@ describe("operational cron errors", () => {
     await expect(evaluateOperationalHealth(new Date("2026-10-09T10:00:00.000Z"))).rejects.toThrow(
       "boom",
     );
+
+    mocks.deliverOperationalAlertNotifications.mockClear();
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === "evaluate_dossier_ai_health"
+        ? {
+            data: null,
+            error: { code: "PGRST202", message: "Could not find evaluate_dossier_ai_health" },
+          }
+        : { data: { ok: true }, error: null },
+    );
+    await expect(evaluateOperationalHealth(new Date("2026-10-09T10:00:00.000Z"))).rejects.toThrow(
+      "Could not find evaluate_dossier_ai_health",
+    );
+    expect(mocks.deliverOperationalAlertNotifications).toHaveBeenCalledTimes(1);
   });
 
   /**
    * `run_data_retention` répond `retention` ; la purge du journal du préavis répond `noticePurge`, celle
-   * du journal de l'email de prise en main `onboardingPurge`.
+   * du journal de l'email de prise en main `onboardingPurge`, celle des issues des appels au modèle
+   * `dossierAiPurge`.
    */
   function retentionRpc(
     retention: unknown,
     noticePurge: unknown = { data: 0, error: null },
     autopilotPurge: unknown = { data: {}, error: null },
     onboardingPurge: unknown = { data: 0, error: null },
+    dossierAiPurge: unknown = { data: 0, error: null },
   ) {
     mocks.rpc.mockImplementation(async (name: string) =>
       name === "purge_launch_offer_end_notices"
@@ -204,7 +224,9 @@ describe("operational cron errors", () => {
           ? autopilotPurge
           : name === "purge_onboarding_email_notices"
             ? onboardingPurge
-            : { data: retention, error: null },
+            : name === "purge_dossier_ai_call_outcomes"
+              ? dossierAiPurge
+              : { data: retention, error: null },
     );
   }
 
@@ -212,7 +234,12 @@ describe("operational cron errors", () => {
     retentionRpc({ user_sale_unlocks: 2 }, { data: 4, error: null });
 
     await expect(runDataRetention(new Date("2026-10-15T10:00:00.000Z"))).resolves.toEqual({
-      deleted: { user_sale_unlocks: 2, launch_offer_end_notices: 4, onboarding_email_notices: 0 },
+      deleted: {
+        user_sale_unlocks: 2,
+        launch_offer_end_notices: 4,
+        onboarding_email_notices: 0,
+        dossier_ai_call_outcomes: 0,
+      },
     });
     expect(mocks.rpc).toHaveBeenCalledWith("run_data_retention", {
       p_now: "2026-10-15T10:00:00.000Z",
@@ -235,6 +262,7 @@ describe("operational cron errors", () => {
         user_sale_unlocks: 2,
         launch_offer_end_notices: 0,
         onboarding_email_notices: 0,
+        dossier_ai_call_outcomes: 0,
         information_agent_autopilot_events: 3,
         information_agent_autopilot_exclusions: 1,
       },
@@ -261,7 +289,12 @@ describe("operational cron errors", () => {
     retentionRpc({ purge_errors: {} });
 
     await expect(runDataRetention()).resolves.toEqual({
-      deleted: { purge_errors: {}, launch_offer_end_notices: 0, onboarding_email_notices: 0 },
+      deleted: {
+        purge_errors: {},
+        launch_offer_end_notices: 0,
+        onboarding_email_notices: 0,
+        dossier_ai_call_outcomes: 0,
+      },
     });
   });
 
@@ -276,7 +309,11 @@ describe("operational cron errors", () => {
   it("purges the onboarding email journal through its dedicated function, and fails when it fails", async () => {
     retentionRpc({}, { data: 0, error: null }, { data: {}, error: null }, { data: 2, error: null });
     await expect(runDataRetention()).resolves.toEqual({
-      deleted: { launch_offer_end_notices: 0, onboarding_email_notices: 2 },
+      deleted: {
+        launch_offer_end_notices: 0,
+        onboarding_email_notices: 2,
+        dossier_ai_call_outcomes: 0,
+      },
     });
     expect(mocks.rpc).toHaveBeenCalledWith("purge_onboarding_email_notices");
 
@@ -287,6 +324,35 @@ describe("operational cron errors", () => {
       { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
     );
     await expect(runDataRetention()).rejects.toThrow("purge_onboarding_email_notices");
+  });
+
+  it("purges the dossier AI call outcomes through their dedicated function, and fails when it fails", async () => {
+    retentionRpc(
+      {},
+      { data: 0, error: null },
+      { data: {}, error: null },
+      { data: 0, error: null },
+      { data: 5, error: null },
+    );
+    await expect(runDataRetention(new Date("2026-12-13T04:15:00.000Z"))).resolves.toEqual({
+      deleted: {
+        launch_offer_end_notices: 0,
+        onboarding_email_notices: 0,
+        dossier_ai_call_outcomes: 5,
+      },
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_dossier_ai_call_outcomes", {
+      p_now: "2026-12-13T04:15:00.000Z",
+    });
+
+    retentionRpc(
+      {},
+      { data: 0, error: null },
+      { data: {}, error: null },
+      { data: 0, error: null },
+      { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
+    );
+    await expect(runDataRetention()).rejects.toThrow("purge_dossier_ai_call_outcomes");
   });
 
   it("rejects unauthorized calls with a safe request id and a structured log", async () => {

@@ -33,11 +33,19 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
   if (autopilotPurge.error) {
     throw new Error(`Data retention: purge failed: purge_information_agent_autopilot.`);
   }
+  // Issues des appels au modèle des lectures par IA (7 jours) : purge dédiée (migration 20261213100200).
+  const dossierAiPurge = await supabaseAdmin.rpc("purge_dossier_ai_call_outcomes", {
+    p_now: now.toISOString(),
+  });
+  if (dossierAiPurge.error) {
+    throw new Error(`Data retention: purge failed: purge_dossier_ai_call_outcomes.`);
+  }
   return {
     deleted: {
       ...(data && typeof data === "object" && !Array.isArray(data) ? data : {}),
       launch_offer_end_notices: noticePurge.data ?? 0,
       onboarding_email_notices: onboardingPurge.data ?? 0,
+      dossier_ai_call_outcomes: dossierAiPurge.data,
       ...(autopilotPurge.data && typeof autopilotPurge.data === "object"
         ? (autopilotPurge.data as Record<string, number>)
         : {}),
