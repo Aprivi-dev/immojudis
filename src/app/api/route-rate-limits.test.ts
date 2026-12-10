@@ -1,27 +1,42 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /**
  * Aucune route sans limite de débit (audit du 07/12/2026, n° 23) : chaque méthode HTTP de chaque
- * fichier `src/app/api/**\/route.ts` appelle le limiteur partagé (`@/lib/rate-limit`), ou relève d'une
- * règle de structure (administration, cron), ou figure dans `EXEMPTIONS` avec sa raison. Une route
- * ajoutée sans limite fait échouer ce test : il faut alors la limiter, ou l'inscrire ici en disant
- * pourquoi elle n'en a pas besoin.
+ * fichier `route.*` de `src/app/api` appelle un limiteur importé de `@/lib/rate-limit`, ou relève
+ * d'une règle de structure (administration, cron), ou figure dans `EXEMPTIONS` avec sa raison. Une
+ * route ajoutée sans limite fait échouer ce test : il faut alors la limiter, ou l'inscrire ici en
+ * disant pourquoi elle n'en a pas besoin.
  *
- * Lecture statique du code : un appel au limiteur, direct ou par une fonction locale du fichier,
- * compte ; un commentaire qui le cite ne compte pas.
+ * Lecture par l'arbre syntaxique de TypeScript : seuls comptent les appels, dans le gestionnaire de
+ * la méthode ou dans une fonction du fichier qu'il appelle ou reçoit en argument, d'un limiteur
+ * importé (même renommé). Chaînes, commentaires, homonymes locaux et code de premier niveau hors du
+ * gestionnaire ne comptent pas.
+ *
+ * Ce que le test ne prouve pas : que l'appel s'exécute (une branche jamais atteinte passe), ni qu'il
+ * précède le travail coûteux (l'ordre est vérifié par les tests de comportement des routes).
  */
 
 const API_ROOT = join(process.cwd(), "src/app/api");
-const ROUTE_FILE = /^route\.(?:ts|tsx|js|mjs)$/;
-const METHODS = "GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS";
-const LIMITER_CALL =
-  /\b(?:enforceUserRateLimit|enforceIpRateLimit|enforceGlobalRateLimit|enforceDailyOperationLimits|tryConsumeUserRateLimit)\(/;
+const ROUTE_FILE = /^route\.[cm]?[jt]sx?$/;
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const RATE_LIMIT_MODULE = "@/lib/rate-limit";
+const LIMITERS = new Set([
+  "enforceUserRateLimit",
+  "enforceIpRateLimit",
+  "enforceGlobalRateLimit",
+  "enforceDailyOperationLimits",
+  "tryConsumeUserRateLimit",
+]);
 
 type Exemption = {
   why: string;
-  /** Module (`@/lib/…`) qui applique la limite pour la route : il doit être importé et l'appeler. */
+  /**
+   * Module (`@/lib/…`) qui applique la limite pour la route : la méthode appelle une fonction importée
+   * de ce module, et cette fonction appelle le limiteur.
+   */
   limitedIn?: string;
 };
 
@@ -149,85 +164,232 @@ const EXEMPTIONS: Record<string, Exemption> = {
   "webhooks/resend/information-agent POST": { why: SIGNED_WEBHOOK },
 };
 
+/** Une liaison importée : module d'origine et nom exporté par ce module. */
+type Binding = { module: string; name: string };
+
+type ParsedModule = {
+  imports: Map<string, Binding>;
+  /** Fonctions et constantes de premier niveau (hors méthodes HTTP exportées), par nom. */
+  declarations: Map<string, ts.Node>;
+  /** Méthodes HTTP exportées : leur gestionnaire. */
+  methods: Map<string, ts.Node>;
+  /** Exports qui pourraient porter une méthode sans que ce test sache la lire. */
+  unreadable: string[];
+};
+
+type ModuleSource = { fileName: string; text: string };
+type ModuleReader = (specifier: string) => ModuleSource | undefined;
+
+type Handler = {
+  key: string;
+  route: string;
+  limited: boolean;
+  /** Raison de la règle de structure qui couvre la méthode, s'il y en a une. */
+  structural?: string;
+  /** Fonctions importées que la méthode appelle (ou reçoit en argument). */
+  imported: Binding[];
+};
+
+function scriptKind(fileName: string): ts.ScriptKind {
+  if (fileName.endsWith(".tsx")) return ts.ScriptKind.TSX;
+  if (fileName.endsWith(".jsx")) return ts.ScriptKind.JSX;
+  if (/\.[cm]?js$/.test(fileName)) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
+function isExported(node: ts.Node): boolean {
+  return (
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+  );
+}
+
+function parseModule({ fileName, text }: ModuleSource): ParsedModule {
+  const source = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(fileName),
+  );
+  const parsed: ParsedModule = {
+    imports: new Map(),
+    declarations: new Map(),
+    methods: new Map(),
+    unreadable: [],
+  };
+  const declare = (name: string, node: ts.Node, exported: boolean) =>
+    (exported && METHODS.has(name) ? parsed.methods : parsed.declarations).set(name, node);
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+      const bindings = statement.importClause?.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      for (const element of bindings.elements) {
+        parsed.imports.set(element.name.text, {
+          module: statement.moduleSpecifier.text,
+          name: (element.propertyName ?? element.name).text,
+        });
+      }
+    } else if (ts.isExportDeclaration(statement)) {
+      const clause = statement.exportClause;
+      const names =
+        clause && ts.isNamedExports(clause) ? clause.elements.map((e) => e.name.text) : [];
+      if (!clause || names.some((name) => METHODS.has(name))) {
+        parsed.unreadable.push(statement.getText(source));
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name) {
+      declare(statement.name.text, statement, isExported(statement));
+    } else if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name)) {
+          if (isExported(statement)) parsed.unreadable.push(declaration.getText(source));
+        } else if (declaration.initializer) {
+          declare(declaration.name.text, declaration.initializer, isExported(statement));
+        }
+      }
+    }
+  }
+  return parsed;
+}
+
+/**
+ * Ce qu'atteint un gestionnaire : un limiteur importé de `@/lib/rate-limit`, et les fonctions
+ * importées qu'il appelle. Les fonctions du fichier qu'il appelle, ou qu'il passe en argument
+ * (`apiRoute(options, gestionnaire)`), sont suivies.
+ */
+function reach(module: ParsedModule, start: ts.Node): { limiter: boolean; imported: Binding[] } {
+  const imported: Binding[] = [];
+  const seen = new Set<string>();
+  let limiter = false;
+  const follow = (name: string) => {
+    const binding = module.imports.get(name);
+    if (binding) {
+      imported.push(binding);
+      if (binding.module === RATE_LIMIT_MODULE && LIMITERS.has(binding.name)) limiter = true;
+      return;
+    }
+    const declaration = module.declarations.get(name);
+    if (declaration && !seen.has(name)) {
+      seen.add(name);
+      visit(declaration);
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      if (ts.isIdentifier(node.expression)) follow(node.expression.text);
+      for (const argument of node.arguments) if (ts.isIdentifier(argument)) follow(argument.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (ts.isIdentifier(start)) follow(start.text);
+  else visit(start);
+  return { limiter, imported };
+}
+
+const isBinding = (binding: Binding | undefined, module: string, name: string) =>
+  binding?.module === module && binding.name === name;
+
 /**
  * Règles de structure : une famille entière de routes, reconnue à sa forme, n'a pas de limite par
  * compte. Une route du dossier qui n'a pas cette forme n'en profite pas.
  */
-const STRUCTURAL_RULES: Array<{ why: string; applies: (route: string, code: string) => boolean }> =
-  [
-    {
-      why: "Administration : `adminRoute` exige le rôle administrateur avant le gestionnaire ; seuls quelques comptes de confiance y accèdent.",
-      applies: (route, code) =>
-        route.startsWith("admin/") && /\badminRoute\b/.test(code) && /guard:\s*"admin"/.test(code),
+const STRUCTURAL_RULES: Array<{
+  why: string;
+  applies: (route: string, module: ParsedModule, handler: ts.Node) => boolean;
+}> = [
+  {
+    why: "Administration : `adminRoute` exige le rôle administrateur avant le gestionnaire ; seuls quelques comptes de confiance y accèdent.",
+    applies: (route, module, handler) => {
+      if (!route.startsWith("admin/") || !ts.isCallExpression(handler)) return false;
+      const callee = handler.expression;
+      const [options] = handler.arguments;
+      return (
+        ts.isIdentifier(callee) &&
+        isBinding(module.imports.get(callee.text), "@/lib/admin-route-deadline", "adminRoute") &&
+        options !== undefined &&
+        ts.isObjectLiteralExpression(options) &&
+        options.properties.some(
+          (property) =>
+            ts.isPropertyAssignment(property) &&
+            ts.isIdentifier(property.name) &&
+            property.name.text === "guard" &&
+            ts.isStringLiteral(property.initializer) &&
+            property.initializer.text === "admin",
+        )
+      );
     },
-    {
-      why: "Cron : `runMonitoredCron` exige le secret de la plateforme ; seul l'ordonnanceur appelle.",
-      applies: (route, code) => route.startsWith("cron/") && /\brunMonitoredCron\(/.test(code),
-    },
-  ];
+  },
+  {
+    why: "Cron : `runMonitoredCron` exige le secret de la plateforme ; seul l'ordonnanceur appelle.",
+    applies: (route, module, handler) =>
+      route.startsWith("cron/") &&
+      reach(module, handler).imported.some((binding) =>
+        isBinding(binding, "@/lib/cron-jobs", "runMonitoredCron"),
+      ),
+  },
+];
 
-/** Retire les commentaires `//` et `/* *\/` hors des chaînes (guillemets simples, doubles, gabarits). */
-function stripComments(text: string): string {
-  let out = "";
-  let quote: string | null = null;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (quote) {
-      out += char;
-      if (char === "\\") {
-        out += text[i + 1] ?? "";
-        i += 1;
-      } else if (char === quote) {
-        quote = null;
-      }
-    } else if (text.startsWith("//", i)) {
-      const end = text.indexOf("\n", i);
-      i = (end < 0 ? text.length : end) - 1;
-    } else if (text.startsWith("/*", i)) {
-      const end = text.indexOf("*/", i + 2);
-      i = end < 0 ? text.length : end + 1;
-    } else {
-      if (char === '"' || char === "'" || char === "`") quote = char;
-      out += char;
-    }
-  }
-  return out;
-}
-
-/** Les instructions de premier niveau d'un fichier : chacune commence en colonne 0. */
-function topLevelStatements(code: string): string[] {
-  const starts = [
-    ...code.matchAll(/^(?:export\s|async\s|function\s|const\s|let\s|var\s|class\s)/gm),
-  ].map((match) => match.index);
-  return starts.map((start, index) => code.slice(start, starts[index + 1] ?? code.length));
-}
-
-/** Fonctions et constantes locales qui appellent le limiteur, directement ou l'une par l'autre. */
-function limitingHelpers(statements: string[]): Set<string> {
-  const declared = statements.flatMap((statement) => {
-    const name = /^(?:async\s+)?function\s+(\w+)|^(?:const|let|var)\s+(\w+)\s*=/.exec(statement);
-    return name ? [{ name: name[1] ?? name[2], statement }] : [];
+function readRoute(
+  route: string,
+  source: ModuleSource,
+): { handlers: Handler[]; unreadable: string[] } {
+  const module = parseModule(source);
+  const handlers = [...module.methods].map(([method, node]) => {
+    const { limiter, imported } = reach(module, node);
+    return {
+      key: `${route} ${method}`,
+      route,
+      limited: limiter,
+      structural: STRUCTURAL_RULES.find((rule) => rule.applies(route, module, node))?.why,
+      imported,
+    };
   });
-  const helpers = new Set<string>();
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const { name, statement } of declared) {
-      if (helpers.has(name)) continue;
-      if (LIMITER_CALL.test(statement) || [...helpers].some((h) => usesName(statement, h))) {
-        helpers.add(name);
-        grew = true;
-      }
-    }
-  }
-  return helpers;
+  const unreadable = [...module.unreadable];
+  if (handlers.length === 0) unreadable.push("aucune méthode exportée");
+  return { handlers, unreadable };
 }
 
-function usesName(statement: string, name: string): boolean {
-  return new RegExp(`\\b${name}\\b`).test(statement);
+function unlimitedHandlers(handlers: Handler[], exemptions: Record<string, Exemption>): string[] {
+  return handlers
+    .filter((handler) => !handler.limited && !handler.structural && !exemptions[handler.key])
+    .map((handler) => handler.key);
 }
 
-type Handler = { route: string; method: string; file: string; code: string; limited: boolean };
+function staleExemptions(handlers: Handler[], exemptions: Record<string, Exemption>): string[] {
+  const byKey = new Map(handlers.map((handler) => [handler.key, handler]));
+  return Object.entries(exemptions)
+    .filter(([key, exemption]) => {
+      const handler = byKey.get(key);
+      return !handler || handler.limited || handler.structural || !exemption.why.trim();
+    })
+    .map(([key]) => key);
+}
+
+/**
+ * Exceptions `limitedIn` sans limite réelle : la méthode doit appeler une fonction importée de ce
+ * module, et cette fonction (ou une fonction du module qu'elle appelle) doit appeler le limiteur.
+ */
+function brokenLimitedIn(
+  handlers: Handler[],
+  exemptions: Record<string, Exemption>,
+  readModule: ModuleReader,
+): string[] {
+  return Object.entries(exemptions)
+    .filter(([, exemption]) => exemption.limitedIn)
+    .filter(([key, exemption]) => {
+      const handler = handlers.find((candidate) => candidate.key === key);
+      const source = readModule(exemption.limitedIn!);
+      if (!handler || !source) return true;
+      const module = parseModule(source);
+      return !handler.imported
+        .filter((binding) => binding.module === exemption.limitedIn)
+        .some((binding) => {
+          const declaration = module.declarations.get(binding.name);
+          return declaration !== undefined && reach(module, declaration).limiter;
+        });
+    })
+    .map(([key]) => key);
+}
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -237,102 +399,205 @@ function routeFiles(dir: string): string[] {
   });
 }
 
-function routeName(file: string): string {
-  return relative(API_ROOT, file).split(sep).slice(0, -1).join("/");
-}
-
-/** Une méthode exportée sous une autre forme (`export { x as GET }`, `export *`) n'est pas lue. */
-function unreadableExports(code: string): boolean {
-  return (
-    /^export\s*\*/m.test(code) ||
-    [...code.matchAll(/^export\s*\{([^}]*)\}/gm)].some((match) =>
-      new RegExp(`\\b(?:${METHODS})\\b`).test(match[1]),
-    )
-  );
-}
-
-function readHandlers(file: string): Handler[] {
-  const code = stripComments(readFileSync(file, "utf8"));
-  const statements = topLevelStatements(code);
-  const helpers = limitingHelpers(statements);
-  const exported = new RegExp(
-    `^export\\s+(?:(?:const|let|var)\\s+(${METHODS})\\b|(?:async\\s+)?function\\s+(${METHODS})\\b)`,
-  );
-  return statements.flatMap((statement) => {
-    const match = exported.exec(statement);
-    if (!match) return [];
-    const limited =
-      LIMITER_CALL.test(statement) || [...helpers].some((name) => usesName(statement, name));
-    return [
-      {
-        route: routeName(file),
-        method: match[1] ?? match[2],
-        file,
-        code: statement,
-        limited,
-      },
-    ];
-  });
-}
-
-const files = routeFiles(API_ROOT);
-const handlers = files.flatMap(readHandlers);
-const key = (handler: Pick<Handler, "route" | "method">) => `${handler.route} ${handler.method}`;
-const structurallyExempt = (handler: Handler) =>
-  STRUCTURAL_RULES.some((rule) => rule.applies(handler.route, handler.code));
-
-function moduleFile(specifier: string): string | undefined {
+const readRepositoryModule: ModuleReader = (specifier) => {
   const base = join(process.cwd(), "src", specifier.replace(/^@\//, ""));
-  return [".ts", ".tsx", "/index.ts"]
+  const fileName = [".ts", ".tsx", "/index.ts"]
     .map((suffix) => base + suffix)
     .find((path) => existsSync(path));
-}
+  return fileName ? { fileName, text: readFileSync(fileName, "utf8") } : undefined;
+};
+
+const routes = routeFiles(API_ROOT).map((fileName) => ({
+  fileName,
+  ...readRoute(relative(API_ROOT, fileName).split(sep).slice(0, -1).join("/"), {
+    fileName,
+    text: readFileSync(fileName, "utf8"),
+  }),
+}));
+const handlers = routes.flatMap((route) => route.handlers);
 
 describe("aucune route /api sans limite de débit", () => {
   it("lit toutes les routes : chaque fichier exporte au moins une méthode sous une forme reconnue", () => {
     expect(handlers.length).toBeGreaterThan(150);
-    const unread = files
-      .filter((file) => {
-        const code = stripComments(readFileSync(file, "utf8"));
-        return unreadableExports(code) || readHandlers(file).length === 0;
-      })
-      .map((file) => relative(process.cwd(), file));
+    const unread = routes
+      .filter((route) => route.unreadable.length > 0)
+      .map(
+        (route) => `${relative(process.cwd(), route.fileName)} : ${route.unreadable.join(", ")}`,
+      );
     expect(unread).toEqual([]);
   });
 
   it("chaque méthode appelle le limiteur, relève d'une règle de structure ou d'une exception justifiée", () => {
-    const unlimited = handlers
-      .filter((handler) => !handler.limited && !structurallyExempt(handler))
-      .filter((handler) => !EXEMPTIONS[key(handler)])
-      .map(key);
-    expect(unlimited).toEqual([]);
+    expect(unlimitedHandlers(handlers, EXEMPTIONS)).toEqual([]);
   });
 
   it("chaque exception désigne une méthode existante, sans limite, et porte une raison", () => {
-    const byKey = new Map(handlers.map((handler) => [key(handler), handler]));
-    const stale = Object.entries(EXEMPTIONS)
-      .filter(([name, exemption]) => {
-        const handler = byKey.get(name);
-        return !handler || handler.limited || structurallyExempt(handler) || !exemption.why.trim();
-      })
-      .map(([name]) => name);
-    expect(stale).toEqual([]);
+    expect(staleExemptions(handlers, EXEMPTIONS)).toEqual([]);
   });
 
-  it("une limite tenue par un module est bien appelée par ce module, que la route importe", () => {
-    const broken = Object.entries(EXEMPTIONS)
-      .filter(([, exemption]) => exemption.limitedIn)
-      .filter(([name, exemption]) => {
-        const handler = handlers.find((candidate) => key(candidate) === name);
-        const source = moduleFile(exemption.limitedIn!);
-        const imported = handler
-          ? readFileSync(handler.file, "utf8").includes(`from "${exemption.limitedIn}"`)
-          : false;
-        return (
-          !imported || !source || !LIMITER_CALL.test(stripComments(readFileSync(source, "utf8")))
-        );
-      })
-      .map(([name]) => name);
-    expect(broken).toEqual([]);
+  it("une limite tenue par un module est appelée par la fonction de ce module que la route utilise", () => {
+    expect(brokenLimitedIn(handlers, EXEMPTIONS, readRepositoryModule)).toEqual([]);
+  });
+});
+
+describe("lecture des routes (sources en mémoire)", () => {
+  const IMPORTS = [
+    'import { apiRoute } from "@/lib/api-route";',
+    'import { costly } from "@/lib/costly";',
+  ].join("\n");
+  const LIMIT = 'import { enforceUserRateLimit } from "@/lib/rate-limit";';
+  const CALL =
+    'await enforceUserRateLimit({ userId: "u", bucketKey: "b", limit: 1, windowSeconds: 1 });';
+  const read = (text: string, fileName = "route.ts", route = "zz") =>
+    readRoute(route, { fileName, text });
+  const unlimited = (text: string, fileName?: string) =>
+    unlimitedHandlers(read(text, fileName).handlers, {});
+
+  it("compte un appel direct, et un import renommé", () => {
+    expect(
+      unlimited(
+        `${IMPORTS}\n${LIMIT}\nexport const GET = apiRoute({}, async (r) => { ${CALL} return costly(r); });`,
+      ),
+    ).toEqual([]);
+    expect(
+      unlimited(
+        `${IMPORTS}\nimport { enforceUserRateLimit as throttle } from "@/lib/rate-limit";\n` +
+          "export const GET = apiRoute({}, async (r) => { await throttle({}); return costly(r); });",
+      ),
+    ).toEqual([]);
+  });
+
+  it("ne compte ni une chaîne, ni un commentaire, ni le texte qui suit une expression régulière", () => {
+    expect(
+      unlimited(
+        `${IMPORTS}\n${LIMIT}\nexport const GET = apiRoute({ fallbackMessage: "enforceUserRateLimit(" }, async (r) => costly(r));`,
+      ),
+    ).toEqual(["zz GET"]);
+    expect(
+      unlimited(
+        `${IMPORTS}\n${LIMIT}\n// ${CALL}\nexport const GET = apiRoute({}, async (r) => costly(r)); /* ${CALL} */`,
+      ),
+    ).toEqual(["zz GET"]);
+    expect(
+      unlimited(
+        `${IMPORTS}\nconst QUOTE = /"/;\nexport const GET = apiRoute({}, async (r) => costly(r, QUOTE)); // enforceUserRateLimit(`,
+      ),
+    ).toEqual(["zz GET"]);
+    // Le fichier reste lisible après l'expression régulière : un appel réel y est vu.
+    expect(
+      unlimited(
+        `${IMPORTS}\n${LIMIT}\nconst QUOTE = /"/;\nexport const GET = apiRoute({}, async (r) => { ${CALL} return costly(r, QUOTE); });`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("ne compte qu'un limiteur importé de @/lib/rate-limit", () => {
+    expect(
+      unlimited(
+        `${IMPORTS}\nconst enforceIpRateLimit = async (_: unknown) => undefined;\n` +
+          "export const GET = apiRoute({}, async (r) => { await enforceIpRateLimit({}); return costly(r); });",
+      ),
+    ).toEqual(["zz GET"]);
+    expect(
+      unlimited(
+        `${IMPORTS}\nimport { enforceUserRateLimit } from "@/lib/other";\n` +
+          `export const GET = apiRoute({}, async (r) => { ${CALL} return costly(r); });`,
+      ),
+    ).toEqual(["zz GET"]);
+  });
+
+  it("suit les fonctions locales appelées, sans confondre un homonyme ni lire le premier niveau", () => {
+    const source = [
+      IMPORTS,
+      LIMIT,
+      `async function limit() { ${CALL} }`,
+      "export const POST = apiRoute({}, async (r) => { await limit(); return costly(r); });",
+      "export const GET = apiRoute({}, async (r) => costly({ request: r, limit: 50 }));",
+    ].join("\n");
+    expect(unlimited(source)).toEqual(["zz GET"]);
+    expect(
+      unlimited(
+        `${IMPORTS}\n${LIMIT}\nexport const GET = apiRoute({}, async (r) => costly(r));\n` +
+          `if (process.env.JAMAIS) void enforceUserRateLimit({});`,
+      ),
+    ).toEqual(["zz GET"]);
+    // Gestionnaire passé par une constante locale (`export const GET = retired`).
+    expect(
+      unlimited(
+        `${IMPORTS}\n${LIMIT}\nconst handler = apiRoute({}, async (r) => { ${CALL} return costly(r); });\nexport const GET = handler;`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuse les formes d'export qu'il ne sait pas lire", () => {
+    const forms = [
+      `${IMPORTS}\nconst handlers = { GET: apiRoute({}, async (r) => costly(r)) };\nexport const { GET } = handlers;`,
+      `${IMPORTS}\nconst handler = apiRoute({}, async (r) => costly(r));\nexport { handler as GET };`,
+      'export { GET } from "../autre/route";',
+      'export * from "../autre/route";',
+    ];
+    for (const form of forms) expect(read(form).unreadable, form).not.toEqual([]);
+  });
+
+  it("lit les fichiers de route de toute extension", () => {
+    for (const name of [
+      "route.ts",
+      "route.tsx",
+      "route.js",
+      "route.jsx",
+      "route.mjs",
+      "route.cjs",
+    ]) {
+      expect(ROUTE_FILE.test(name), name).toBe(true);
+    }
+    expect(ROUTE_FILE.test("route.test.ts")).toBe(false);
+    const jsx = `${IMPORTS}\nexport const GET = apiRoute({}, async () => <p />);`;
+    expect(unlimited(jsx, "route.jsx")).toEqual(["zz GET"]);
+    expect(
+      unlimited(`${IMPORTS}\nexport async function GET(r) { return costly(r); }`, "route.cjs"),
+    ).toEqual(["zz GET"]);
+  });
+
+  it("n'applique une règle de structure qu'à la forme attendue", () => {
+    const admin = (imports: string, options: string) =>
+      readRoute("admin/x", {
+        fileName: "route.ts",
+        text: `${imports}\nexport const GET = adminRoute(${options}, async () => ({}));`,
+      }).handlers[0].structural;
+    const right = 'import { adminRoute } from "@/lib/admin-route-deadline";';
+    expect(admin(right, '{ scope: "x", guard: "admin" }')).toBeDefined();
+    expect(admin(right, '{ scope: "x" }')).toBeUndefined();
+    expect(
+      admin('import { adminRoute } from "@/lib/autre";', '{ guard: "admin" }'),
+    ).toBeUndefined();
+    expect(
+      readRoute("autre/x", {
+        fileName: "route.ts",
+        text: `${right}\nexport const GET = adminRoute({ guard: "admin" }, async () => ({}));`,
+      }).handlers[0].structural,
+    ).toBeUndefined();
+  });
+
+  it("pour limitedIn, suit la fonction importée que la méthode appelle", () => {
+    const modules: Record<string, string> = {
+      "@/lib/exports": [
+        'import { enforceUserRateLimit } from "@/lib/rate-limit";',
+        "async function guard() { await enforceUserRateLimit({}); }",
+        "export async function limitedExport() { await guard(); }",
+        "export async function freeExport() {}",
+      ].join("\n"),
+    };
+    const reader: ModuleReader = (specifier) =>
+      modules[specifier] === undefined
+        ? undefined
+        : { fileName: "module.ts", text: modules[specifier] };
+    const exemption = { "zz GET": { why: "test", limitedIn: "@/lib/exports" } };
+    const route = (fn: string) =>
+      read(
+        `import { limitedExport, freeExport } from "@/lib/exports";\nexport async function GET() { return ${fn}(); }`,
+      ).handlers;
+    expect(brokenLimitedIn(route("limitedExport"), exemption, reader)).toEqual([]);
+    expect(brokenLimitedIn(route("freeExport"), exemption, reader)).toEqual(["zz GET"]);
+    expect(brokenLimitedIn(route("String"), exemption, reader)).toEqual(["zz GET"]);
   });
 });

@@ -6,6 +6,7 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
 import {
+  DEFAULT_ALERT_EVALUATION_SALE_LIMIT,
   evaluateUserAlertMatches,
   listUserAlertMatches,
   type PublicAlertEvaluationResponse,
@@ -45,7 +46,11 @@ export const POST = apiRoute(
     const body = evaluateBodySchema.parse(rawBody.trim() ? JSON.parse(rawBody) : {});
     const response = await evaluateUserAlertMatches({
       auth,
-      saleLimit: body.saleLimit,
+      // Au-delà du plafond par défaut, l'évaluation est réservée à l'administration.
+      saleLimit:
+        auth.isAdmin || body.saleLimit === undefined
+          ? body.saleLimit
+          : Math.min(body.saleLimit, DEFAULT_ALERT_EVALUATION_SALE_LIMIT),
       persist: body.persist ?? true,
     });
 

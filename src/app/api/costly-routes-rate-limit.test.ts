@@ -28,6 +28,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 }));
 vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: mocks.enforceUser }));
 vi.mock("@/lib/alert-matches", () => ({
+  DEFAULT_ALERT_EVALUATION_SALE_LIMIT: 6_000,
   evaluateUserAlertMatches: mocks.evaluateAlerts,
   listUserAlertMatches: vi.fn(),
 }));
@@ -227,7 +228,7 @@ describe("autres routes connectées coûteuses : refus 429 avant le calcul", () 
     {
       name: "POST /api/billing/portal",
       bucketKey: "billing.portal",
-      policy: RATE_LIMIT_POLICIES.formSubmit,
+      policy: RATE_LIMIT_POLICIES.compute,
       call: () => billingPortalPost(new Request(url("billing/portal"), { method: "POST" })),
       costly: [mocks.billingPortal],
     },

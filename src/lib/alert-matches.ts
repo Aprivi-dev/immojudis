@@ -143,8 +143,11 @@ function departmentPrefilter(
 
 /** Sales read per request while paging through the inventory to evaluate. */
 const ALERT_EVALUATION_PAGE_SIZE = 400;
-/** Safety ceiling on the sales evaluated for one user in one run. */
-const DEFAULT_ALERT_EVALUATION_SALE_LIMIT = 6_000;
+/**
+ * Safety ceiling on the sales evaluated for one user in one run. Also the most a non-admin account
+ * may ask for through `POST /api/alerts/matches`.
+ */
+export const DEFAULT_ALERT_EVALUATION_SALE_LIMIT = 6_000;
 const MAX_ALERT_EVALUATION_SALE_LIMIT = 20_000;
 /** Overlap with the previous evaluation so a sale updated mid-run is never missed. */
 const ALERT_EVALUATION_OVERLAP_MS = 60 * 60 * 1000;

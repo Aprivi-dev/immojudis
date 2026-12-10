@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { recordAccountProductEvent } from "@/lib/account-product-events.server";
-import { RateLimitError } from "@/lib/api-errors";
+import { RateLimitError, ServiceUnavailableError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
 import {
   DAILY_LIMIT_MESSAGE,
@@ -53,7 +53,8 @@ export async function enforceUserRateLimit({
       if (context) context.rateLimit = { limit, remaining: 0 };
       throw new RateLimitError(undefined, secondsUntilWindowEnds(windowSeconds));
     }
-    throw new Error(error.message || "Contrôle de débit indisponible.");
+    // Une panne du limiteur est une indisponibilité (503), jamais une erreur de l'appelant.
+    throw new ServiceUnavailableError(error.message || "Contrôle de débit indisponible.");
   }
 
   const count = Number(data ?? 0);

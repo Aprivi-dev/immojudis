@@ -7,6 +7,7 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
 import { apiRoute } from "@/lib/api-route";
+import { IN_CHUNK } from "@/lib/chunks";
 import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 import { DETAIL_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
@@ -18,7 +19,8 @@ import {
 import { CANONICAL_COLUMNS, type CanonicalSaleRow } from "@/lib/ai-review-projection-rows";
 import { readAiReviewProjections } from "@/lib/ai-review-projections.server";
 
-const saleIdsSchema = z.array(z.string().guid()).min(1).max(500);
+// Le client envoie ses identifiants par paquets de `IN_CHUNK` (`chunks`) : un appel n'en lit pas plus.
+const saleIdsSchema = z.array(z.string().guid()).min(1).max(IN_CHUNK);
 
 const ceilingFieldKeys = new Set<string>(AI_REVIEW_CEILING_FIELD_KEYS);
 

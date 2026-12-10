@@ -15,7 +15,7 @@ export const POST = apiRoute(
     await enforceUserRateLimit({
       userId: auth.userId,
       bucketKey: "billing.portal",
-      ...RATE_LIMIT_POLICIES.formSubmit,
+      ...RATE_LIMIT_POLICIES.compute,
       context: api,
     });
     const url = new URL(request.url);
