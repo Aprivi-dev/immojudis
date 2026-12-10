@@ -145,7 +145,12 @@ describe("saved report source integrity", () => {
     const RECHECKED_AT = "2026-12-02T08:00:00.000Z";
 
     // The row as the pipeline leaves it after reading the source page at `at`.
-    const checkedSale = (at: string, captureKind: string, pageFingerprint: string) => {
+    const checkedSale = (
+      at: string,
+      captureKind: string,
+      pageFingerprint: string,
+      availability = "available",
+    ) => {
       const classified = {
         ...procedure,
         verification: {
@@ -157,6 +162,39 @@ describe("saved report source integrity", () => {
           })),
         },
       };
+      const proof = (quote: string) => ({
+        source_url: PAGE,
+        quote,
+        captured_at: at,
+        processing_at: at,
+      });
+      // Shape of `build_source_field_observations` (services/data-pipeline/src/extraction_profiles.py).
+      const listingCompleteness = {
+        source_field_observations: {
+          starting_price: {
+            value: 95_000,
+            state: "observed",
+            evidence: [proof("Mise à prix : 95 000 €")],
+          },
+          lawyer_contact: {
+            value: { phone: "05 00 00 00 00" },
+            state: "conflict",
+            evidence: [{ ...proof("Tél. 05 00 00 00 00"), channel: "phone" }],
+            conflicts: [
+              { source_url: PAGE, excerpt: "Tél. 05 00 00 00 00", captured_at: at, value: "a" },
+              { source_url: PAGE, excerpt: "Tél. 05 11 11 11 11", captured_at: at, value: "b" },
+            ],
+            channels: {
+              phone: {
+                value: "05 00 00 00 00",
+                state: "conflict",
+                evidence: [proof("Tél. 05 00 00 00 00")],
+                conflicts: [{ source_url: PAGE, excerpt: "Tél.", captured_at: at, value: "a" }],
+              },
+            },
+          },
+        },
+      };
       return {
         ...EXAMPLE_SALE,
         updated_at: at,
@@ -164,21 +202,13 @@ describe("saved report source integrity", () => {
         source_blocks: {
           ...EXAMPLE_SALE.source_blocks,
           sale_procedure: classified,
-          listing_completeness: {
-            source_field_observations: {
-              starting_price: {
-                value: 95_000,
-                state: "observed",
-                evidence: [
-                  {
-                    source_url: PAGE,
-                    quote: "Mise à prix : 95 000 €",
-                    captured_at: at,
-                    processing_at: at,
-                  },
-                ],
-              },
-            },
+          listing_completeness: listingCompleteness,
+        },
+        source_blocks_by_source: {
+          ...EXAMPLE_SALE.source_blocks_by_source,
+          "licitor:primary": {
+            sale_procedure: classified,
+            listing_completeness: listingCompleteness,
           },
         },
         source_checks: {
@@ -194,7 +224,7 @@ describe("saved report source integrity", () => {
         },
         source_presence: {
           licitor: {
-            availability: "available",
+            availability,
             state: "present",
             attempted_at: at,
             checked_at: at,
@@ -207,11 +237,116 @@ describe("saved report source integrity", () => {
     // Read again the next day by the detail job: same facts, new dates, another capture kind.
     const rechecked = checkedSale(RECHECKED_AT, "detail_page+complete", "b".repeat(64));
 
+    // `sale` with `value` written at `parents.key` (the parents are objects, copied on the way).
+    const withValueAt = (
+      sale: typeof EXAMPLE_SALE,
+      parents: string[],
+      key: string,
+      value: unknown,
+    ): typeof EXAMPLE_SALE => {
+      const copy: Record<string, unknown> = structuredClone(sale);
+      let node = copy;
+      for (const parent of parents) {
+        const child = { ...(node[parent] as Record<string, unknown> | undefined) };
+        node[parent] = child;
+        node = child;
+      }
+      node[key] = value;
+      return copy as typeof EXAMPLE_SALE;
+    };
+
     it("keeps the fingerprint when a re-check only rewrites tracking fields", () => {
       expect(reportSourceFingerprint(rechecked)).toBe(reportSourceFingerprint(saved));
       expect(() =>
         assertReportSourceCurrent({ sourceFingerprint: reportSourceFingerprint(saved) }, rechecked),
       ).not.toThrow();
+    });
+
+    it("keeps the fingerprint when the re-check pass only reached part of the source", () => {
+      // `availability` describes the collection pass (autonomous_runner.py), not the sale.
+      const partial = checkedSale(RECHECKED_AT, "detail_page+complete", "b".repeat(64), "partial");
+      expect(reportSourceFingerprint(partial)).toBe(reportSourceFingerprint(saved));
+      expect(() =>
+        assertReportSourceCurrent({ sourceFingerprint: reportSourceFingerprint(saved) }, partial),
+      ).not.toThrow();
+    });
+
+    it.each([
+      [
+        "a date that is a fact: sale window closing",
+        ["sale_procedure", "sale_window"],
+        "closes_at",
+      ],
+      [
+        "a date that is a fact, copied in the source blocks",
+        ["source_blocks", "sale_procedure", "sale_window"],
+        "closes_at",
+      ],
+      ["a tracking name elsewhere: verified_at", ["source_blocks", "notaires"], "verified_at"],
+      ["a tracking name elsewhere: checked_at", ["sale_procedure", "sale_window"], "checked_at"],
+      ["a tracking name elsewhere: run_id", [], "run_id"],
+      [
+        "a tracking name elsewhere: captured_at",
+        ["source_blocks", "listing_completeness", "source_property_features_meta"],
+        "captured_at",
+      ],
+      ["a tracking name elsewhere: availability", ["source_blocks", "notaires"], "availability"],
+    ])("changes the fingerprint for %s", (_label, parents, key) => {
+      const before = withValueAt(rechecked, parents, key, "2026-12-20T12:00:00+01:00");
+      const after = withValueAt(rechecked, parents, key, "2027-01-15T12:00:00+01:00");
+      expect(reportSourceFingerprint(after)).not.toBe(reportSourceFingerprint(before));
+      expect(() =>
+        assertReportSourceCurrent({ sourceFingerprint: reportSourceFingerprint(before) }, after),
+      ).toThrow(ReportSourceChangedError);
+    });
+
+    it("reads a null or undefined key as an absent one, at any depth", () => {
+      const withEmptyKeys = withValueAt(
+        withValueAt(rechecked, [], "future_column", null),
+        ["source_presence", "licitor"],
+        "future_detail",
+        undefined,
+      );
+      expect(reportSourceFingerprint(withEmptyKeys)).toBe(reportSourceFingerprint(rechecked));
+      // The v2 fingerprint, kept for reading older reports, still tells them apart.
+      expect(fingerprintAtVersion("v2", withEmptyKeys)).not.toBe(
+        fingerprintAtVersion("v2", rechecked),
+      );
+    });
+
+    it.each([
+      [[], "occupancy_status"],
+      [["sale_procedure"], "venue_name"],
+    ])("changes the fingerprint when a value becomes null: %j %s", (parents, key) => {
+      const emptied = withValueAt(rechecked, parents, key, null);
+      expect(reportSourceFingerprint(emptied)).not.toBe(reportSourceFingerprint(rechecked));
+    });
+
+    it("orders keys and items alike whatever their Unicode form and their arrival order", () => {
+      const composed = "étage"; // NFC
+      const decomposed = "étage"; // NFD, equal to the NFC form for localeCompare
+      const forward = {
+        ...rechecked,
+        source_blocks: { ...rechecked.source_blocks, [composed]: "3e", [decomposed]: "4e" },
+        quality_flags: [composed, decomposed],
+      };
+      const backward = {
+        ...rechecked,
+        source_blocks: { [decomposed]: "4e", [composed]: "3e", ...rechecked.source_blocks },
+        quality_flags: [decomposed, composed],
+      };
+      expect(reportSourceFingerprint(backward)).toBe(reportSourceFingerprint(forward));
+    });
+
+    it("asks to refresh a v1 report once the source was re-checked", () => {
+      const v1Report = {
+        generatedAt: SAVED_AT,
+        sourceFingerprint: fingerprintAtVersion("v1", saved),
+      };
+      expect(() => assertReportSourceCurrent(v1Report, saved)).not.toThrow();
+      expect(() => assertReportSourceCurrent(v1Report, rechecked)).toThrow(
+        ReportSourceChangedError,
+      );
     });
 
     it.each([
