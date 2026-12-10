@@ -163,6 +163,7 @@ const SERVER_KEYS = [
   "NODE_ENV",
   "CEILING_FEE_REGIMES_OPEN",
   "ALERT_RENT_BASIS_SWITCH_AT",
+  "ALERT_DPE_CLASS_SWITCH_AT",
   "TRANSACTIONAL_EMAIL_FROM",
   "NOREPLY_EMAIL_FROM",
   "RATE_LIMIT_IP_SALT",
@@ -416,6 +417,10 @@ export function serverEnv(source?: EnvSource) {
     alertRentBasis: {
       /** Valeur brute de `ALERT_RENT_BASIS_SWITCH_AT` (date ISO du passage aux loyers ANIL). */
       switchAt: env.ALERT_RENT_BASIS_SWITCH_AT,
+    },
+    alertDpeClass: {
+      /** Valeur brute de `ALERT_DPE_CLASS_SWITCH_AT` (date ISO : lecture de `dpe_class`). */
+      switchAt: env.ALERT_DPE_CLASS_SWITCH_AT,
     },
     pipeline: {
       githubToken: firstFilled(

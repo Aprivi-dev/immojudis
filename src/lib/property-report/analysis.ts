@@ -6,7 +6,7 @@ import { buildAuctionCostAnalysis } from "@/lib/auction-cost-analysis";
 import { buildCadastralAnalysis, type StructuredCadastralParcel } from "@/lib/cadastre-analysis";
 import { buildDemographicAnalysis } from "@/lib/demographic-analysis";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
-import { type StructuredDpeDiagnostic } from "@/lib/dpe";
+import { extractDpe, type StructuredDpeDiagnostic } from "@/lib/dpe";
 import { propertyTypeLabel } from "@/lib/format";
 import { type EnvironmentalContext } from "@/lib/environmental-context";
 import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
@@ -52,7 +52,6 @@ import type { SaleFeatureDoor } from "@/lib/entitlements.server";
 import type { FeatureKey, PlanEntitlements } from "@/lib/plans";
 import { listingAddress } from "../sale-listing";
 import {
-  dpeFromSourceBlocks,
   normalizeRisks,
   normalizeScoreFactors,
   opportunityScoreLabel,
@@ -268,7 +267,9 @@ export function buildReportSnapshot({
     environmentalContext,
     generatedAt,
   });
-  const dpeClass = dpeFromSourceBlocks(sale.source_blocks);
+  // Classe donnée par l'annonce, lue par la règle unique (`extractDpe`, sans la base ADEME rapprochée par
+  // adresse) : une valeur hors classe A à G (« Vierge ») ne compte pas comme un diagnostic fourni.
+  const listingDpeClass = extractDpe(sale).class;
   const dpeAnalysis = buildDpeAnalysis(sale, dpeDiagnostics);
   const cadastralAnalysis = buildCadastralAnalysis(sale, cadastreParcels);
   const nearbyServices = buildNearbyServicesAnalysis(sale);
@@ -311,7 +312,7 @@ export function buildReportSnapshot({
       })
     : lockedUrbanPlanningAnalysis();
   const hasDiagnostics =
-    Boolean(dpeClass) ||
+    listingDpeClass != null ||
     documents.some((doc) =>
       /diagnostic|dpe|amiante|plomb|termite/i.test(`${doc.type} ${doc.label}`),
     );

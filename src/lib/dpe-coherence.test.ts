@@ -18,10 +18,13 @@ const { buildReportSnapshot } = await import("@/lib/property-report/analysis");
 const ADEME_NOTICE =
   "DPE rapproché par adresse (base ADEME) : il peut concerner un autre logement de l’immeuble.";
 
-function saleWithListingDpe(dpeClass: DpeClass | null): AuctionSale {
+function saleWithListingDpe(
+  dpeClass: DpeClass | null,
+  sourceBlocks: Record<string, unknown> = dpeClass ? { dpe_classe: dpeClass } : {},
+): AuctionSale {
   return {
     ...(EXAMPLE_SALE as unknown as AuctionSale),
-    source_blocks: dpeClass ? { dpe_classe: dpeClass } : {},
+    source_blocks: sourceBlocks,
     source_blocks_by_source: {},
     documents: [],
     documents_rich: [],
@@ -100,7 +103,13 @@ function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
   } as SavedReportRow;
   return {
     dpe: snapshot.analysis.dpe as { class: string | null; notice: string | null },
+    missingDocuments: snapshot.analysis.legalAttentionAnalysis.missingDocuments as string[],
     pdfLines: reportToPdfLines(row, plan),
+    /** Le même rapport relu tel qu'enregistré avant l'ajout de `analysis.dpe.notice` (n° 47). */
+    pdfLinesWithoutNotice: () => {
+      delete snapshot.analysis.dpe.notice;
+      return reportToPdfLines(row, plan);
+    },
   };
 }
 
@@ -158,5 +167,40 @@ describe("une seule règle DPE pour la fiche, le filtre et le rapport", () => {
     expect(buildDpeAnalysis(sale).class).toBeNull();
     expect(filteredClasses(sale)).toEqual([]);
     expect(report(sale, []).dpe).toMatchObject({ class: null, notice: null });
+  });
+});
+
+describe("rapport : la classe de l’annonce compte comme diagnostic fourni", () => {
+  const DIAGNOSTICS_NOT_QUALIFIED = "Les diagnostics techniques ne sont pas encore qualifiés";
+
+  it("classe Avoventes (`dpe_class`) : classe E affichée, « Diagnostics techniques » non réclamés", () => {
+    const sale = saleWithListingDpe(null, { dpe_class: "E" });
+    const { dpe, missingDocuments, pdfLines } = report(sale, []);
+    expect(dpe).toMatchObject({ class: "E", notice: null });
+    expect(missingDocuments).not.toContain("Diagnostics techniques");
+    expect(pdfLines.some((line) => line.startsWith("DPE / diagnostics: DPE E"))).toBe(true);
+    expect(pdfLines.some((line) => line.includes(DIAGNOSTICS_NOT_QUALIFIED))).toBe(false);
+  });
+
+  it('valeur hors classe (`dpe: "Vierge"`) : ni classe, ni valeur brute, diagnostics réclamés', () => {
+    const sale = saleWithListingDpe(null, { dpe: "Vierge" });
+    expect(buildDpeAnalysis(sale).class).toBeNull();
+    expect(filteredClasses(sale)).toEqual([]);
+    const { dpe, missingDocuments, pdfLines } = report(sale, []);
+    expect(dpe.class).toBeNull();
+    expect(missingDocuments).toContain("Diagnostics techniques");
+    expect(pdfLines.some((line) => line.includes(DIAGNOSTICS_NOT_QUALIFIED))).toBe(true);
+    // « Vierge » peut figurer comme extrait de la source, jamais comme classe.
+    expect(pdfLines.some((line) => /DPE( \/ diagnostics)?:? *vierge/i.test(line))).toBe(false);
+  });
+});
+
+describe("rapport enregistré avant la phrase DPE (`notice`)", () => {
+  it("le PDF se lit sans la phrase, sans erreur ni « undefined »", () => {
+    const { pdfLinesWithoutNotice } = report(saleWithListingDpe("F"), [ademe("C")]);
+    const lines = pdfLinesWithoutNotice();
+    expect(lines.some((line) => line.startsWith("DPE / diagnostics: DPE F"))).toBe(true);
+    expect(lines.some((line) => line.includes("ADEME indique"))).toBe(false);
+    expect(lines.some((line) => /undefined|null/.test(line))).toBe(false);
   });
 });

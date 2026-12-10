@@ -4,6 +4,7 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewState,
 } from "@/lib/ai-review-guard";
+import { LISTING_DPE_CLASS_KEYS } from "@/lib/dpe";
 
 /**
  * Relecture IA d'une vente : les colonnes lues, l'assainissement des lignes de projection, les lignes
@@ -277,12 +278,30 @@ function canonicalValueForField(fieldKey: string, sale: CanonicalSaleRow): unkno
   }
 }
 
+/**
+ * Clés lues pour la classe énergie de la vente : celles de la garde SQL de la relecture IA
+ * (`app_private.ai_review_compare_field`, migration 20260929103000), qui bloque la projection sur ces
+ * mêmes clés. Pour le DPE, les clés de l'annonce lues par le site (`LISTING_DPE_CLASS_KEYS`), dans leur
+ * ordre, puis les deux clés propres à la relecture.
+ */
+const ENERGY_VALUE_KEYS = {
+  dpe: [...LISTING_DPE_CLASS_KEYS, "energy_dpe_class", "source_energy_dpe_class"],
+  ges: [
+    "ges_classe",
+    "ges_class",
+    "ges",
+    "diagnostic_ges",
+    "classe_ges",
+    "energy_ges_class",
+    "source_energy_ges_class",
+  ],
+} as const satisfies Record<"dpe" | "ges", readonly string[]>;
+
 function energyValue(sale: CanonicalSaleRow, kind: "dpe" | "ges"): unknown {
-  const keys =
-    kind === "dpe"
-      ? ["dpe_classe", "dpe", "diagnostic_dpe", "classe_energie"]
-      : ["ges_classe", "ges", "diagnostic_ges", "classe_ges"];
-  return findNestedKeyValue([sale.source_blocks, sale.source_blocks_by_source], keys);
+  return findNestedKeyValue(
+    [sale.source_blocks, sale.source_blocks_by_source],
+    ENERGY_VALUE_KEYS[kind],
+  );
 }
 
 function findNestedKeyValue(values: unknown[], keys: readonly string[]): unknown {

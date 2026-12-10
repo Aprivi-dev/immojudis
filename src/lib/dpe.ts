@@ -183,16 +183,28 @@ export function dpeClassFromText(value: string): DpeClass | null {
   return classes.size === 1 ? [...classes][0] : null;
 }
 
-/** Classe publiée par l'annonce. `dpe_class` : clé écrite par le pipeline pour Avoventes. */
+/**
+ * Clés des blocs d'une annonce (`source_blocks`) qui portent sa classe DPE, dans l'ordre de lecture :
+ * la première qui donne une classe A à G l'emporte, une valeur hors classe (« Vierge ») est sautée.
+ * `dpe_class` : clé écrite par le pipeline pour Avoventes, lue depuis décembre 2026. Elle vient après
+ * `dpe_classe`, déjà lue avant : une vente qui porte les deux garde la classe qu'elle affichait.
+ */
+export const LISTING_DPE_CLASS_KEYS = [
+  "dpe_classe",
+  "dpe_class",
+  "dpe",
+  "diagnostic_dpe",
+  "classe_energie",
+] as const;
+
+/** Classe publiée par l'annonce (`LISTING_DPE_CLASS_KEYS`). */
 function dpeFromSourceBlocks(blocks: AuctionSale["source_blocks"]): DpeClass | null {
   if (!blocks || typeof blocks !== "object") return null;
-  return (
-    normalizeDpeClass(blocks.dpe_classe) ??
-    normalizeDpeClass(blocks.dpe_class) ??
-    normalizeDpeClass(blocks.dpe) ??
-    normalizeDpeClass(blocks.diagnostic_dpe) ??
-    normalizeDpeClass(blocks.classe_energie)
-  );
+  for (const key of LISTING_DPE_CLASS_KEYS) {
+    const dpeClass = normalizeDpeClass(blocks[key]);
+    if (dpeClass) return dpeClass;
+  }
+  return null;
 }
 
 function finiteNumber(value: unknown): number | null {

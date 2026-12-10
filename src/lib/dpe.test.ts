@@ -46,6 +46,25 @@ describe("DPE helpers", () => {
     });
   });
 
+  it("ne fait pas d'une valeur hors classe A à G une classe (« Vierge »)", () => {
+    expect(extractDpe({ source_blocks: { dpe: "Vierge" }, documents_rich: [] })).toMatchObject({
+      class: null,
+      label: null,
+      source: null,
+    });
+    // Une clé hors classe est sautée : la suivante qui donne une classe est retenue.
+    expect(
+      extractDpe({ source_blocks: { dpe_classe: "Vierge", dpe: "D" }, documents_rich: [] }).class,
+    ).toBe("D");
+  });
+
+  it("conflit `dpe_classe` / `dpe_class` : `dpe_classe`, lue avant la clé d'Avoventes, l'emporte", () => {
+    // Une vente qui porte les deux garde la classe qu'elle affichait avant la lecture de `dpe_class`.
+    expect(
+      extractDpe({ source_blocks: { dpe_classe: "D", dpe_class: "E" }, documents_rich: [] }).class,
+    ).toBe("D");
+  });
+
   describe("priorité de l’annonce sur le DPE ADEME rapproché par adresse", () => {
     const ademeDiagnostic = (dpeClass: DpeClass): StructuredDpeDiagnostic => ({
       diagnosticNumber: "2133E0178774F",

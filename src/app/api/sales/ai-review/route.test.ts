@@ -580,6 +580,46 @@ describe("GET /api/sales/ai-review", () => {
     });
   });
 
+  it("reads the DPE and GES class keys of the SQL guard, `dpe_class` (Avoventes) included", async () => {
+    const energyRows = (fieldKey: string, value: string) => ({
+      projection: {
+        auction_sale_id: saleId,
+        field_key: fieldKey,
+        review_state: "resolved",
+        citation_status: "verified",
+        is_publishable: true,
+        source_name: "Avoventes",
+        source_url: "https://example.test/source/1",
+      },
+      publishable: {
+        auction_sale_id: saleId,
+        field_key: fieldKey,
+        review_state: "resolved",
+        citation_status: "verified",
+        is_publishable: true,
+        value_jsonb: value,
+      },
+    });
+    const dpe = energyRows("property.source_energy_dpe_class", "E");
+    const ges = energyRows("property.source_energy_ges_class", "C");
+    setup({
+      canonicalRows: [
+        {
+          id: saleId,
+          source_blocks: { dpe_class: "E" },
+          source_blocks_by_source: { avoventes: { ges_class: "C" } },
+        },
+      ],
+      projections: [dpe.projection, ges.projection],
+      publishableRows: [dpe.publishable, ges.publishable],
+    });
+
+    const payload = await (await request()).json();
+
+    // Same class on both sides: the reviewed fields stay publishable, no canonical drift reported.
+    expect(payload.projections).toEqual([dpe.projection, ges.projection]);
+  });
+
   it("rejects malformed ids before authentication", async () => {
     const response = await request(["not-a-uuid"]);
 

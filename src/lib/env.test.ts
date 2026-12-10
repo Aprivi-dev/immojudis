@@ -217,6 +217,14 @@ describe("serverEnv pipeline, alerts and email", () => {
     expect(serverEnv({}).alertRentBasis.switchAt).toBeUndefined();
   });
 
+  it("reads ALERT_DPE_CLASS_SWITCH_AT through the shared configuration, blank as unset", () => {
+    expect(
+      serverEnv({ ALERT_DPE_CLASS_SWITCH_AT: " 2026-12-11T08:00:00Z " }).alertDpeClass,
+    ).toEqual({ switchAt: "2026-12-11T08:00:00Z" });
+    expect(serverEnv({ ALERT_DPE_CLASS_SWITCH_AT: "  " }).alertDpeClass.switchAt).toBeUndefined();
+    expect(serverEnv({}).alertDpeClass.switchAt).toBeUndefined();
+  });
+
   it("reads WEEKLY_DIGEST_MODE and SALE_RESULTS_MODE through the shared configuration, trimmed and blank as unset", () => {
     expect(serverEnv({ WEEKLY_DIGEST_MODE: " internal " }).weeklyDigest.mode).toBe("internal");
     expect(serverEnv({ WEEKLY_DIGEST_MODE: "  " }).weeklyDigest.mode).toBeUndefined();
