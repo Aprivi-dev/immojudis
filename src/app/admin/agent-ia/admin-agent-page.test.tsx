@@ -10,8 +10,6 @@ vi.mock("@/components/admin/AdminShell", () => ({
   AdminShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null }) }));
-
 afterEach(cleanup);
 
 describe("AdminAgentPage", () => {

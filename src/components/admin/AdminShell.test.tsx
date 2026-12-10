@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ pathname: "/admin" }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
+// Initiales « CA », distinctes de la valeur de repli « AD » : le test prouve qu'elles viennent de
+// l'adresse du compte.
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { email: "admin@example.test" } }),
+  useAuth: () => ({ user: { email: "camille@example.test" } }),
 }));
 
 import { AdminFrame, AdminShell } from "./AdminShell";
@@ -87,8 +89,9 @@ describe("AdminShell", () => {
   // Venu de admin-quality-page.test : « l'adresse de l'administrateur reste affichée ».
   it("affiche l'adresse du compte connecté dans la barre latérale et dans le tiroir", () => {
     renderShell("/admin/quality");
-    expect(screen.getAllByText("admin@example.test")).toHaveLength(2);
-    expect(screen.getAllByText("AD")).toHaveLength(2);
+    expect(screen.getAllByText("camille@example.test")).toHaveLength(2);
+    expect(screen.getAllByText("CA")).toHaveLength(2);
+    expect(screen.queryByText("AD")).toBeNull();
   });
 
   it("garde le bouton du menu mobile à côté du titre de la vue, dans son en-tête", () => {

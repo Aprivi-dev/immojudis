@@ -54,10 +54,6 @@ vi.mock("@/components/admin/AdminShell", () => ({
   ),
 }));
 
-vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { email: "admin@example.test" } }),
-}));
-
 vi.mock("@/lib/client-api", () => ({
   fetchAdminDashboardRuns: mocks.fetchRuns,
   fetchAdminDashboardCounts: mocks.fetchCounts,

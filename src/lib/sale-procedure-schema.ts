@@ -1,8 +1,9 @@
-// Schéma zod/mini de la procédure d'une vente : la référence des règles de lecture. Réservé au serveur
-// et aux tests, il n'entre pas dans le JavaScript du navigateur : `getSaleProcedure`
-// (`sale-procedure.ts`) lit la procédure avec un validateur écrit à la main aux mêmes règles, sans
-// zod (environ 60 ko de moins sur /sales). `sale-procedure-validation.test.ts` vérifie que les deux
-// acceptent, refusent et rendent la même chose : toute règle changée ici se change là-bas.
+// Schéma zod/mini de la procédure d'une vente : la référence des règles de lecture, pour les tests de
+// comparaison. Aucun module de l'application ne l'importe : `getSaleProcedure` (`sale-procedure.ts`)
+// lit la procédure avec un validateur écrit à la main aux mêmes règles, sans zod (environ 60 ko de
+// moins sur /sales). `sale-procedure-validation.test.ts` vérifie que les deux acceptent, refusent et
+// rendent la même chose, et que le type déduit de ce schéma est `SaleProcedure` : toute règle changée
+// ici se change là-bas.
 import { z } from "zod/mini";
 import {
   PARTICIPATION_MODES,
@@ -86,7 +87,3 @@ export const saleProcedureSchema = z.looseObject({
     issues: z.array(z.string()),
   }),
 });
-
-export type SaleProcedure = z.infer<typeof saleProcedureSchema>;
-export type SaleProcedureSource = z.infer<typeof sourceSchema>;
-export type StateSaleMethod = z.infer<typeof stateSaleMethodSchema>;

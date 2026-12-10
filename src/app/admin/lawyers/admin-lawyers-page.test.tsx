@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminLawyersPage } from "./admin-lawyers-page";
 
 const mocks = vi.hoisted(() => ({ lawyers: vi.fn() }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { email: "admin@example.test" } }) }));
 vi.mock("@/lib/client-api", () => ({ fetchAdminReferencedLawyers: mocks.lawyers }));
 vi.mock("@/components/admin/AdminShell", () => ({
   AdminShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,

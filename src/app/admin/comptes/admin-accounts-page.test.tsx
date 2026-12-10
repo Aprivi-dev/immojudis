@@ -8,7 +8,6 @@ import type { BillingOfferState } from "@/hooks/use-billing-offer";
 import { AdminAccountsPage } from "./admin-accounts-page";
 
 const mocks = vi.hoisted(() => ({ offer: vi.fn(), reload: vi.fn() }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { email: "admin@example.test" } }) }));
 vi.mock("@/hooks/use-billing-offer", () => ({
   useBillingOffer: (enabled: boolean) => ({ offer: mocks.offer(enabled), reload: mocks.reload }),
 }));

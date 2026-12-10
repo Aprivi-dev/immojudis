@@ -12,7 +12,6 @@ vi.mock("@/lib/client-api", () => ({
   fetchValuationAdminOverview: mocks.valuation,
 }));
 vi.mock("@/lib/queries", () => ({ getSales: mocks.sales }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { email: "admin@example.test" } }) }));
 vi.mock("@/components/admin/AdminShell", () => ({
   AdminShell: ({ children, onRefresh }: { children: ReactNode; onRefresh: () => void }) => (
     <main>

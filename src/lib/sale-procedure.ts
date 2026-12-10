@@ -1,15 +1,10 @@
 // La procédure d'une vente est lue dans le navigateur (catalogue, fiches des comptes, favoris) : elle
 // est validée ici à la main, sans zod, aux règles du schéma de référence `sale-procedure-schema.ts`
-// (zod/mini, réservé au serveur et aux tests). `sale-procedure-validation.test.ts` vérifie que les
-// deux acceptent, refusent et rendent la même chose : toute règle changée ici se change là-bas. La
-// fiche publique reçoit la procédure déjà lue par le serveur ; ses textes sont dans
-// `sale-procedure-labels.ts`.
+// (zod/mini, importé par les seuls tests). `sale-procedure-validation.test.ts` vérifie que les deux
+// acceptent, refusent et rendent la même chose, et que le type `SaleProcedure` écrit ici est celui
+// que le schéma déduit : toute règle changée ici se change là-bas. La fiche publique reçoit la
+// procédure déjà lue par le serveur ; ses textes sont dans `sale-procedure-labels.ts`.
 import { saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
-import type {
-  SaleProcedure,
-  SaleProcedureSource,
-  StateSaleMethod,
-} from "@/lib/sale-procedure-schema";
 import type {
   AuctionSale,
   SaleLegalFramework,
@@ -45,6 +40,82 @@ export const SALE_VERIFICATION_STATUSES = [
 ] as const;
 export const PARTICIPATION_MODES = ["in_person", "online", "hybrid", "unknown"] as const;
 
+export type StateSaleMethod = (typeof STATE_SALE_METHODS)[number];
+type VerificationStatus = (typeof SALE_VERIFICATION_STATUSES)[number];
+
+// La procédure telle que la rend `parseSaleProcedure`. Chaque objet garde ses clés inconnues
+// (`[key: string]: unknown`) ; une clé facultative (`?`) peut manquer.
+
+/** Pièce de la vente (`case_sources`) ou texte réglementaire (`regulatory_sources`). */
+export type SaleProcedureSource = {
+  kind?: string;
+  label?: string;
+  source_name?: string;
+  url?: string | null;
+  checked_at?: string | null;
+  document_type?: string | null;
+  [key: string]: unknown;
+};
+
+type SaleProcedureFact = {
+  key: string;
+  value?: unknown;
+  status: VerificationStatus;
+  evidence: string[];
+  source_url?: string | null;
+  [key: string]: unknown;
+};
+
+export type SaleProcedure = {
+  schema_version: "sale_procedure_v1";
+  ruleset_version: string;
+  venue_type: (typeof SALE_VENUE_TYPES)[number];
+  state_sale_method: StateSaleMethod;
+  legal_framework: (typeof SALE_LEGAL_FRAMEWORKS)[number];
+  venue_name: string | null;
+  venue_address: string | null;
+  participation_mode: (typeof PARTICIPATION_MODES)[number];
+  organizer_name: string | null;
+  organizer_type: string;
+  organizer_contact: string | null;
+  eligible_bar: string | null;
+  rules: {
+    lawyer_required: boolean | null;
+    lawyer_note: string;
+    bid_method: string;
+    guarantee: {
+      amount_eur: number | null;
+      rate_pct: number | null;
+      minimum_eur: number | null;
+      status: string;
+      note: string;
+      [key: string]: unknown;
+    };
+    financing_condition: boolean | null;
+    cooling_off_period: boolean | null;
+    payment_deadline_days: number | null;
+    overbid: {
+      allowed: boolean | null;
+      minimum_increase_pct: number | null;
+      window_days: number | null;
+      note: string;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+  verification: {
+    status: VerificationStatus;
+    verified_at: string | null;
+    case_source_count: number;
+    case_sources: SaleProcedureSource[];
+    regulatory_sources: SaleProcedureSource[];
+    facts: SaleProcedureFact[];
+    issues: string[];
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+};
+
 // Validateur écrit à la main. Chaque lecteur rend la valeur lue, ou `INVALID` pour un refus. Les
 // règles suivent celles de zod 4 (`node_modules/zod/v4/core/schemas.js`) :
 // - un objet est tout `object` non nul qui n'est pas un tableau ; le résultat est un objet neuf, les
@@ -53,41 +124,44 @@ export const PARTICIPATION_MODES = ["in_person", "online", "hybrid", "unknown"] 
 //   reste ;
 // - un nombre est fini ; un entier est un entier « sûr » (`Number.isSafeInteger`) ;
 // - la liste par défaut (`evidence`) est neuve à chaque lecture.
+// Chaque lecteur est typé par ce qu'il rend : le type du résultat de `readProcedure` est vérifié
+// contre `SaleProcedure` par le compilateur.
 const INVALID = Symbol("invalid");
-type Reader = (value: unknown) => unknown;
-type Field = { presence: "required" | "optional" | "always"; read: Reader };
+type Reader<T> = (value: unknown) => T | typeof INVALID;
+type Presence = "required" | "optional" | "always";
+type Field<T, P extends Presence = Presence> = { presence: P; read: Reader<T> };
 
-const required = (read: Reader): Field => ({ presence: "required", read });
+const required = <T>(read: Reader<T>): Field<T, "required"> => ({ presence: "required", read });
 // `z.optional` : une clé absente est omise, `undefined` est accepté.
-const optional = (read: Reader): Field => ({
+const optional = <T>(read: Reader<T>): Field<T | undefined, "optional"> => ({
   presence: "optional",
   read: (value) => (value === undefined ? undefined : read(value)),
 });
 // `z._default` ou `z.preprocess` : la clé est lue même absente, et toujours écrite.
-const always = (read: Reader): Field => ({ presence: "always", read });
+const always = <T>(read: Reader<T>): Field<T, "always"> => ({ presence: "always", read });
 
-const readString: Reader = (value) => (typeof value === "string" ? value : INVALID);
-const readBoolean: Reader = (value) => (typeof value === "boolean" ? value : INVALID);
-const readUnknown: Reader = (value) => value;
-const readNonNegativeNumber: Reader = (value) =>
+const readString: Reader<string> = (value) => (typeof value === "string" ? value : INVALID);
+const readBoolean: Reader<boolean> = (value) => (typeof value === "boolean" ? value : INVALID);
+const readUnknown: Reader<unknown> = (value) => value;
+const readNonNegativeNumber: Reader<number> = (value) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : INVALID;
-const readPositiveInteger: Reader = (value) =>
-  Number.isSafeInteger(value) && (value as number) > 0 ? value : INVALID;
-const readNonNegativeInteger: Reader = (value) =>
-  Number.isSafeInteger(value) && (value as number) >= 0 ? value : INVALID;
+const readPositiveInteger: Reader<number> = (value) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : INVALID;
+const readNonNegativeInteger: Reader<number> = (value) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : INVALID;
 const readNullable =
-  (read: Reader): Reader =>
+  <T>(read: Reader<T>): Reader<T | null> =>
   (value) =>
     value === null ? null : read(value);
-const readOneOf = (values: readonly string[]): Reader => {
-  const allowed = new Set<unknown>(values);
-  return (value) => (allowed.has(value) ? value : INVALID);
-};
+const readOneOf =
+  <const V extends string>(values: readonly V[]): Reader<V> =>
+  (value) =>
+    values.find((allowed) => allowed === value) ?? INVALID;
 const readArray =
-  (read: Reader): Reader =>
+  <T>(read: Reader<T>): Reader<T[]> =>
   (value) => {
     if (!Array.isArray(value)) return INVALID;
-    const output: unknown[] = new Array(value.length);
+    const output = new Array<T>(value.length);
     for (let index = 0; index < value.length; index += 1) {
       const item = read(value[index]);
       if (item === INVALID) return INVALID;
@@ -95,8 +169,19 @@ const readArray =
     }
     return output;
   };
+
+type FieldValue<F extends Field<unknown>> = Exclude<ReturnType<F["read"]>, typeof INVALID>;
+/** Ce que rend `z.looseObject` : clés facultatives marquées `?`, clés inconnues conservées. */
+type LooseObject<F extends Record<string, Field<unknown>>> = {
+  [K in keyof F as F[K]["presence"] extends "optional" ? never : K]: FieldValue<F[K]>;
+} & {
+  [K in keyof F as F[K]["presence"] extends "optional" ? K : never]?: FieldValue<F[K]>;
+} & { [key: string]: unknown };
+
 // `z.looseObject` : les clés inconnues sont conservées.
-const readLooseObject = (fields: Record<string, Field>): Reader => {
+const readLooseObject = <F extends Record<string, Field<unknown>>>(
+  fields: F,
+): Reader<LooseObject<F>> => {
   const known = new Set(Object.keys(fields));
   return (value) => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return INVALID;
@@ -114,7 +199,9 @@ const readLooseObject = (fields: Record<string, Field>): Reader => {
       if (known.has(key) || key === "__proto__") continue;
       output[key] = input[key];
     }
-    return output;
+    // Seule conversion d'un résultat : l'objet est écrit clé par clé, chaque clé déclarée par la
+    // valeur qu'a rendue son lecteur, ce que le type ne peut pas suivre dans la boucle.
+    return output as LooseObject<F>;
   };
 };
 
@@ -202,7 +289,7 @@ const readProcedure = readLooseObject({
 export function parseSaleProcedure(value: unknown): SaleProcedure | null {
   const procedure = readProcedure(value);
   // Le lecteur ne rend une valeur que si toutes les règles du schéma sont tenues.
-  return procedure === INVALID ? null : (procedure as SaleProcedure);
+  return procedure === INVALID ? null : procedure;
 }
 
 export type SaleProcedurePresentation = {
@@ -411,17 +498,17 @@ function legacyVenueType(sale: AuctionSale): SaleVenueType {
 
 function parseVenueType(value: unknown): SaleVenueType | null {
   const parsed = readVenueType(value);
-  return parsed === INVALID ? null : (parsed as SaleVenueType);
+  return parsed === INVALID ? null : parsed;
 }
 
 function parseLegalFramework(value: unknown): SaleLegalFramework | null {
   const parsed = readLegalFramework(value);
-  return parsed === INVALID ? null : (parsed as SaleLegalFramework);
+  return parsed === INVALID ? null : parsed;
 }
 
 function parseVerificationStatus(value: unknown): SaleVerificationStatus | null {
   const parsed = readVerificationStatus(value);
-  return parsed === INVALID ? null : (parsed as SaleVerificationStatus);
+  return parsed === INVALID ? null : parsed;
 }
 
 function legacyEligibleBar(sale: AuctionSale): string | null {

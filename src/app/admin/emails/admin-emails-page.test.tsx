@@ -8,7 +8,6 @@ vi.mock("@/components/admin/AdminShell", () => ({
   AdminPanel: ({ children }: { children: ReactNode }) => <section>{children}</section>,
   AdminShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/components/admin/emails/AdminEmailDesignsTab", () => ({
   AdminEmailDesignsTab: () => <div>onglet des designs</div>,
 }));

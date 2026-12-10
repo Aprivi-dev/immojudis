@@ -27,6 +27,24 @@ describe("arborescence /admin", () => {
     }
   });
 
+  it("ne rend le cadre de la console (`AdminFrame`) que depuis le layout, sous la barrière", () => {
+    // Rendu ailleurs, le cadre (barre latérale, liens de la console) pourrait apparaître sans
+    // l'accès accordé. Les tests (fichiers `.test.`) peuvent l'importer : ils ne sont pas livrés.
+    const SRC = join(process.cwd(), "src");
+    const allowed = new Set(["app/admin/layout.tsx", "components/admin/AdminShell.tsx"]);
+    const sources = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) return sources(path);
+        return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+      });
+    const users = sources(SRC)
+      .map((path) => relative(SRC, path))
+      .filter((path) => /\bAdminFrame\b/.test(readFileSync(join(SRC, path), "utf8")));
+    expect(users.filter((path) => !allowed.has(path))).toEqual([]);
+    expect(users.sort()).toEqual([...allowed].sort());
+  });
+
   it("garde toutes les URL historiques de la console", () => {
     const routes = adminPages.map((page) =>
       `/admin/${relative(ADMIN_DIR, dirname(page))}`.replace(/\/\.$/, ""),

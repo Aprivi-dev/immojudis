@@ -19,8 +19,8 @@ import X from "lucide-react/dist/esm/icons/x.js";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { usePublicPathname } from "@/hooks/use-public-pathname";
 
 /**
  * Entrées du menu. Publications n'en a pas : elle reste joignable par son adresse (aucune demande à
@@ -189,7 +189,7 @@ function AdminMobileNavigation() {
 }
 
 function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePublicPathname();
+  const pathname = usePathname();
   const adminEmail = useAuth().user?.email;
   const initials = (adminEmail?.split("@")[0] || "AD").slice(0, 2).toUpperCase();
 
