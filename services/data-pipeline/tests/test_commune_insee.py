@@ -7,7 +7,7 @@ import pytest
 from src import commune_insee, geocode, municipality_location
 from src.commune_insee import commune_codes, record_sale_commune, resolve_sale_commune
 from src.normalize import normalize_sale
-from src.reference_data.names import normalize_commune_name
+from src.reference_data.names import department_from_insee, normalize_commune_name
 
 COMMUNES = [
     {"code_insee": "75056", "name_normalized": "paris", "department_code": "75",
@@ -60,14 +60,16 @@ def _sale(**overrides):
 
 
 def _accepted(sale, *, citycode, provider="ban_geoplateforme"):
-    # Sans point : ces cas portent sur le code commune. Un point est aussi relu contre la boîte du département de la
-    # vente (src.commune_insee.geocode_rejection_reason, tests/test_geocode_stored_recheck.py) ; un point fixe unique
-    # serait hors de la plupart des départements essayés ici.
+    # Le point d'un vrai résultat est dans le département de son code : la boîte du département de la vente est
+    # contrôlée aussi (src.commune_insee.geocode_rejection_reason). Un code illisible n'a pas de point.
+    department = department_from_insee(citycode) if isinstance(citycode, str) else None
+    centre = next((row for row in COMMUNES if row["department_code"] == department), None)
     sale.raw_payload["geocode"] = {
         "provider": provider,
         "accepted": True,
         "type": "housenumber",
         "citycode": citycode,
+        **({"latitude": centre["latitude"], "longitude": centre["longitude"]} if centre else {}),
     }
     return sale
 
@@ -233,7 +235,9 @@ class TestGeocodedCodeCrossCheck:
         assert resolved["insee"] == "37261" and resolved["mismatch"] is True
 
     def test_a_discarded_code_with_no_fallback_gives_nothing(self, communes):
-        sale = _accepted(_sale(city="Nulle-Part", postal_code="99999", department="37"), citycode="49007")
+        # Code postal connu de la table (celui de Tours) : 49007 n'en est pas une commune, le code est écarté ; la
+        # ville inconnue ne donne aucun repli. Un code postal inconnu de la table ne permettrait pas d'écarter le code.
+        sale = _accepted(_sale(city="Nulle-Part", postal_code="37000", department="37"), citycode="49007")
 
         assert resolve_sale_commune(sale) is None
 

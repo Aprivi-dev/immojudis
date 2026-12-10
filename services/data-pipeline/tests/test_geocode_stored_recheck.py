@@ -120,7 +120,9 @@ def test_without_network_the_refused_point_falls_back_to_the_commune_centre(refe
 
     assert (sale.latitude, sale.longitude) == (Decimal("45.9"), Decimal("6.12"))
     assert sale.raw_payload["geo_precision"] == "municipality"
-    assert sale.raw_payload["geocode"]["provider"] == "reference_communes"
+    # La preuve refusée reste la trace BAN (cache négatif), comme après geocode_sale : un seul repli.
+    assert sale.raw_payload["geocode"]["provider"] == "ban_geoplateforme"
+    assert sale.raw_payload["geocode"]["accepted"] is False
     assert sale.raw_payload["commune"]["insee"] == "74010"
     assert "mismatch" not in sale.raw_payload["commune"]
     assert verified_sale_insee_code(sale) is None
@@ -362,7 +364,7 @@ def test_the_recompute_without_geocoding_gives_the_commune_centre_too(reference,
 
     assert (sale.latitude, sale.longitude) == (Decimal("45.9"), Decimal("6.12"))
     assert sale.raw_payload["geo_precision"] == "municipality"
-    assert sale.raw_payload["geocode"]["provider"] == "reference_communes"
+    assert sale.raw_payload["geocode"]["rejection_reason"] == "commune_mismatch"
     assert sale.raw_payload["commune"]["insee"] == "74010"
     # Le recalcul sans géocodage n'interroge jamais le cadastre, même quand le géocodage est actif.
     assert cadastre_calls == [False]
@@ -397,3 +399,117 @@ def test_the_tribunal_reads_the_verified_commune_code_once(reference, monkeypatc
 
     refused = [record for record in caplog.records if "not used for the competent court" in record.getMessage()]
     assert len(refused) == 1
+
+
+def test_a_recent_ban_attempt_survives_the_recompute_and_spares_the_next_geocoding(reference, monkeypatch) -> None:
+    calls = _ban_answering(monkeypatch, "74010")
+    monkeypatch.setattr(recompute_scoring, "derive_sale_facts", lambda sale: None)
+    recent = (geocode._utc_now() - timedelta(days=2)).isoformat().replace("+00:00", "Z")
+
+    def without_point():
+        sale = _sale()
+        sale.raw_payload["geocode"] = {
+            "provider": "ban_geoplateforme",
+            "query": geocode._build_query(sale),
+            "accepted": False,
+            "attempted_at": recent,
+            "rejection_reason": "no_result",
+        }
+        return sale
+
+    monkeypatch.setattr(recompute_scoring, "sale_from_storage_row", lambda row: without_point())
+
+    sale = recompute_scoring._recomputed_sale_from_storage_row({}, geocode=False)
+
+    assert (sale.latitude, sale.longitude) == (Decimal("45.9"), Decimal("6.12"))
+    assert sale.raw_payload["geocode"]["attempted_at"] == recent
+    geocode_sale(sale)
+    assert calls == []  # le cache négatif de moins de 14 jours tient toujours
+
+
+# Commune fictive du 05 dont le code postal commence par 04 (cela existe) ; son point tient dans les deux boîtes.
+CROSS_COMMUNE = {
+    "code_insee": "05998",
+    "name_normalized": "villefictive",
+    "department_code": "05",
+    "postal_codes": ["04998"],
+    "latitude": 44.44,
+    "longitude": 5.94,
+}
+CROSS_EVIDENCE = {"citycode": "05998", "postcode": "04998", "latitude": 44.45, "longitude": 5.95}
+
+
+def test_a_commune_whose_postal_code_names_another_department_keeps_its_position_and_court(monkeypatch) -> None:
+    monkeypatch.setattr(municipality_location, "load_communes", lambda: [CROSS_COMMUNE])
+    municipality_location.reset_cache()
+    try:
+        # Le département de la vente vient du code postal (04), celui du code INSEE est 05.
+        fields = {"city": "Villefictive", "postal_code": "04998", "department": "04", "address": "5 rue Fictive"}
+        fresh = _sale(**fields)
+        result = geocode.GeocodeResult(
+            latitude=Decimal("44.45"), longitude=Decimal("5.95"), score=0.9, label="x",
+            result_type="housenumber", city="Villefictive", citycode="05998", postcode="04998",
+        )
+        assert fresh.department == "04"
+        assert geocode._accept_result(fresh, query="q", result=result) is True
+
+        stored = _served({**_stored("05998"), **CROSS_EVIDENCE}, **fields)
+        assert reject_incoherent_stored_geocode(stored) is False
+        assert stored.raw_payload["geocode"]["accepted"] is True
+        assert not {"geocode_outside_department", "geocode_commune_mismatch"} & set(stored.quality_flags)
+        assert resolve_sale_commune(stored)["insee"] == "05998"
+        assert verified_sale_insee_code(stored) == "05998"
+    finally:
+        municipality_location.reset_cache()
+
+
+def test_an_unreadable_reference_table_never_breaks_the_check_of_a_new_result(monkeypatch) -> None:
+    # Pourquoi aucune garde autour du contrôle de commune : la table illisible donne un index vide
+    # (src.municipality_location._index), la commune n'est alors pas certaine et rien n'est contredit.
+    def unreadable():
+        raise OSError("reference_communes unavailable")
+
+    monkeypatch.setattr(municipality_location, "load_communes", unreadable)
+    municipality_location.reset_cache()
+    try:
+        sale = _sale()
+        result = geocode.GeocodeResult(
+            latitude=Decimal("45.91"), longitude=Decimal("6.13"), score=0.9, label="x",
+            result_type="housenumber", city="Annecy", citycode="74010", postcode="74000",
+        )
+        assert geocode._accept_result(sale, query="q", result=result) is True
+        assert reject_incoherent_stored_geocode(sale) is False
+    finally:
+        municipality_location.reset_cache()
+
+
+@pytest.mark.parametrize("rows", [[], [SALE_COMMUNE]], ids=["empty_table", "postal_code_unknown_to_the_table"])
+def test_without_reference_for_the_postal_code_another_department_code_is_not_refused(monkeypatch, rows) -> None:
+    # Mode dégradé : la table ne dit pas si 05998 est une commune du 04998 ; seule la boîte juge le point.
+    monkeypatch.setattr(municipality_location, "load_communes", lambda: rows)
+    municipality_location.reset_cache()
+    try:
+        fields = {"city": "Villefictive", "postal_code": "04998", "department": "04", "address": "5 rue Fictive"}
+        result = geocode.GeocodeResult(
+            latitude=Decimal("44.45"),
+            longitude=Decimal("5.95"),
+            score=0.9,
+            label="x",
+            result_type="housenumber",
+            city="Villefictive",
+            citycode="05998",
+            postcode="04998",
+        )
+        assert geocode._accept_result(_sale(**fields), query="q", result=result) is True
+
+        stored = _served({**_stored("05998"), **CROSS_EVIDENCE}, **fields)
+        assert reject_incoherent_stored_geocode(stored) is False
+        assert not {"geocode_outside_department", "geocode_commune_mismatch"} & set(stored.quality_flags)
+        assert verified_sale_insee_code(stored) == "05998"
+
+        # La boîte du département de la vente s'applique toujours : un point de la Gironde reste refusé.
+        far = _served({**_stored("05998"), **CROSS_EVIDENCE, "latitude": 44.84, "longitude": -0.58}, **fields)
+        assert reject_incoherent_stored_geocode(far) is True
+        assert far.raw_payload["geocode"]["rejection_reason"] == "outside_department"
+    finally:
+        municipality_location.reset_cache()

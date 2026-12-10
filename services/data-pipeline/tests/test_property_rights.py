@@ -131,6 +131,44 @@ def test_shares_named_by_their_own_fraction_are_read(text: str, kinds: list[str]
     assert _kinds(text) == kinds
 
 
+@pytest.mark.parametrize(
+    ("text", "kinds"),
+    [
+        # « : aucun » qui ne clôt pas la rubrique ne nie rien.
+        ("Vente en nue-propriété : aucune visite possible", [BARE_OWNERSHIP]),
+        ("Nature des droits : nue-propriété : aucun occupant", [BARE_OWNERSHIP]),
+        # L'adjectif suivi d'autre chose qu'un lot de copropriété, ou une fraction dite : une vraie part.
+        ("Les droits indivis correspondant à la moitié d'une maison", [UNDIVIDED_SHARE]),
+        ("Les droits indivis afférents à la succession, soit la moitié de la maison", [UNDIVIDED_SHARE]),
+        ("La moitié indivise correspondant aux droits du débiteur", [UNDIVIDED_SHARE]),
+        ("Les 1/2 indivis afférents au lot 3 d'un immeuble", [UNDIVIDED_SHARE]),
+        # Licitation : une fraction rattachée à la mention.
+        ("Licitation : droits indivis à concurrence de la moitié", [UNDIVIDED_SHARE]),
+        ("Vente sur licitation de la moitié des droits indivis d'une maison", [UNDIVIDED_SHARE]),
+    ],
+)
+def test_a_heading_a_lot_adjective_or_a_licitation_keeps_a_stated_share(text: str, kinds: list[str]) -> None:
+    assert _kinds(text) == kinds
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Licitation : une fraction de passage n'est pas la part vendue.
+        "Vente sur licitation des droits indivis d'une maison, audience du 12/03/2027",
+        "Vente sur licitation des droits indivis d'une maison, section AB 12/13",
+        "Vente sur licitation des droits indivis, opposable aux tiers",
+        "Licitation : droits indivis sur une maison avec demi-niveau",
+        "Licitation : droits indivis, consignation de 10 % du prix",
+        # Une mention éteinte invalide les suivantes de la même phrase.
+        "L'usufruit est éteint par le décès de l'usufruitière",
+        "Quote-part indivise : néant",
+    ],
+)
+def test_passing_fractions_and_ended_mentions_prove_nothing(text: str) -> None:
+    assert detect_partial_rights([("description", text)]) is None
+
+
 def test_the_evidence_names_the_field_and_quotes_the_original_text() -> None:
     rights = detect_partial_rights(
         [

@@ -38,6 +38,7 @@ from src.municipality_location import PROVIDER as MUNICIPALITY_PROVIDER
 from src.municipality_location import (
     find_commune,
     postal_code_belongs_to_commune,
+    postal_code_is_known,
     unique_postal_code_for_commune,
 )
 from src.normalize import extract_department
@@ -143,7 +144,13 @@ def geocode_rejection_reason(
 
     * ``outside_department`` : le point est hors de la boîte du département de la vente (de la France entière sans
       département : (0, 0), coordonnées inversées), ou le code commune est d'un autre département que celui déclaré
-      par la vente (les boîtes se chevauchent : un point de l'Ain tient dans celle de la Haute-Savoie) ;
+      par la vente (les boîtes se chevauchent : un point de l'Ain tient dans celle de la Haute-Savoie). Sauf si ce
+      code est une commune du code postal de la vente (``reference_communes``) : certaines communes ont un code postal
+      d'un autre département (Saint-Martin 97801 et Saint-Barthélemy 97701 ont le 971 de leur 97150 et 97133) ; leur
+      propre département, celui du code, décide alors de la boîte. Quand la table ne permet pas de le savoir
+      (table vide ou illisible, code postal qu'elle ne connaît pas), ce motif ne conclut rien : seule la boîte du
+      département de la vente juge le point. Sans code postal, le département de la vente ne vient pas de lui et
+      le motif s'applique ;
     * ``commune_mismatch`` : le code commune n'est pas celui de la commune de la vente, quand celle-ci est certaine
       (``reference_communes``, nom sans ambiguïté). Les arrondissements de Paris, Lyon et Marseille comptent pour leur
       commune.
@@ -152,15 +159,25 @@ def geocode_rejection_reason(
     (``stored_geocode_rejection_reason``) : la position, le code commune de la vente (ici) et le tribunal compétent
     (``src.court_competence``) acceptent ou refusent la même preuve.
     """
+    found = commune_codes(citycode)
+    other_department = found is not None and not _same_department(found[0], sale.department)
+    postal_commune = other_department and postal_code_belongs_to_commune(sale.postal_code, found[0])
+    # Code postal présent mais inconnu de la table (ou table vide) : rien ne dit si le code est une de ses communes.
+    undecided = (
+        other_department and clean_postal_code(sale.postal_code) is not None and not postal_code_is_known(sale.postal_code)
+    )
     if latitude is not None and longitude is not None:
         postal = str(postcode or "").strip() or None
-        box = sale.department or extract_department(sale.postal_code) or extract_department(postal)
+        box = (
+            department_from_insee(found[0])
+            if postal_commune and found is not None
+            else sale.department or extract_department(sale.postal_code) or extract_department(postal)
+        )
         if not coordinates_in_department(latitude, longitude, box or ""):
             return "outside_department"
-    found = commune_codes(citycode)
     if found is None:
         return None
-    if not _same_department(found[0], sale.department):
+    if other_department and not postal_commune and not undecided:
         return "outside_department"
     declared = find_commune(sale.city, sale.postal_code, sale.department)
     expected = commune_codes(declared.get("code_insee")) if declared else None

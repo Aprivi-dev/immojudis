@@ -200,14 +200,19 @@ def geocode_sale(sale: AuctionSale) -> AuctionSale:
 
 
 def _locate_by_municipality_keeping_ban_attempt(sale: AuctionSale) -> None:
-    """Centre de la commune pour une vente restée sans point ; la trace de la tentative BAN reste la preuve stockée.
+    """Centre de la commune pour une vente sans point ; une tentative BAN sans succès reste la preuve stockée.
 
-    Cette trace (preuve refusée, avec la date de sa tentative) est le cache négatif de 14 jours : une preuve
-    ``reference_communes`` la remplacerait, ``take_municipality_placeholder`` la retirerait au passage suivant et la
-    BAN serait rappelée. C'est l'état que laisse ``restore_municipality_placeholder`` après un échec de la BAN.
+    Cette trace (résultat refusé ou sans résultat, avec la date de sa tentative) est le cache négatif de 14 jours :
+    une preuve ``reference_communes`` la remplacerait, ``take_municipality_placeholder`` la retirerait au passage
+    suivant et la BAN serait rappelée. C'est l'état que laisse ``restore_municipality_placeholder`` après un échec de
+    la BAN. Le seul repli sur le centre de commune de ce module : géocodage (``geocode_sale``) et chemin sans
+    géocodage (``locate_sale_by_cadastre``, recalcul compris).
     """
     attempt = sale.raw_payload.get("geocode")
-    if locate_sale_by_municipality(sale) and isinstance(attempt, dict):
+    failed_ban_attempt = (
+        isinstance(attempt, dict) and attempt.get("provider") == "ban_geoplateforme" and attempt.get("accepted") is False
+    )
+    if locate_sale_by_municipality(sale) and failed_ban_attempt:
         sale.raw_payload["geocode"] = attempt
 
 
@@ -325,7 +330,7 @@ def locate_sale_by_cadastre(sale: AuctionSale, *, network: bool = True) -> Aucti
         # Les coordonnées de la source ne sont jamais passées par la BAN : au moins un contrôle de cohérence.
         verify_source_coordinates(sale)
         # Sans parcelle ni résultat BAN déjà accepté : au moins le centre de la commune, sans réseau.
-        locate_sale_by_municipality(sale)
+        _locate_by_municipality_keeping_ban_attempt(sale)
     else:
         verify_source_coordinates(sale)
     record_sale_commune(sale)
