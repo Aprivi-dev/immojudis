@@ -38,9 +38,8 @@ export async function getDvfMarketStatisticsFallback(input: {
   if (!statisticsSegment) return null;
 
   const commune = await fetchStatistic("commune", input.location.code, statisticsSegment);
-  const epci = commune?.parent_code
-    ? await fetchStatistic("epci", commune.parent_code, statisticsSegment)
-    : null;
+  const epciCode = commune ? commune.parent_code : await fetchCommuneEpciCode(input.location.code);
+  const epci = epciCode ? await fetchStatistic("epci", epciCode, statisticsSegment) : null;
   const selected = selectStatisticScope({ commune, epci });
   if (!selected || !isRecentStatistic(selected)) return null;
 
@@ -129,6 +128,27 @@ async function fetchStatistic(
     return null;
   }
   return data;
+}
+
+/**
+ * Le code de l'intercommunalité d'une commune sans ligne pour le segment demandé : l'import n'écrit
+ * aucune ligne pour un segment sans vente, mais toutes les lignes d'une commune portent le même
+ * `parent_code` (même ligne de la source), donc une ligne d'un autre segment suffit.
+ */
+async function fetchCommuneEpciCode(communeCode: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("dvf_market_statistics")
+    .select("parent_code")
+    .eq("geography_level", "commune")
+    .eq("geography_code", communeCode)
+    .not("parent_code", "is", null)
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.warn(`[dvf-stats] commune ${communeCode} parent_code: ${error.message}`);
+    return null;
+  }
+  return data?.parent_code ?? null;
 }
 
 function segmentForStatistics(

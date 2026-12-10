@@ -1,20 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/integrations/supabase/types";
 
-/** Lignes de `dvf_market_statistics` servies par la base factice, par échelle. */
-const statisticRows = vi.hoisted(() => new Map<string, unknown>());
+/** Lignes de `dvf_market_statistics` servies par la base factice, filtrées sur les colonnes. */
+const statisticRows = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+const database = vi.hoisted(() => ({ queries: 0 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: () => {
+      database.queries += 1;
       const filters: Record<string, unknown> = {};
+      const notNull: string[] = [];
       const chain = {
         select: () => chain,
         eq: (column: string, value: unknown) => {
           filters[column] = value;
           return chain;
         },
+        not: (column: string, operator: string, value: unknown) => {
+          if (operator === "is" && value === null) notNull.push(column);
+          return chain;
+        },
+        limit: () => chain,
         maybeSingle: async () => ({
-          data: statisticRows.get(String(filters.geography_level)) ?? null,
+          data:
+            [...statisticRows.values()].find(
+              (candidate) =>
+                Object.entries(filters).every(([column, value]) => candidate[column] === value) &&
+                notNull.every((column) => candidate[column] != null),
+            ) ?? null,
           error: null,
         }),
       };
@@ -180,5 +193,69 @@ describe("DVF market statistics fallback", () => {
         surfaceEstimated: false,
       }),
     ).resolves.toMatchObject({ geographyLevel: "epci", salesCount: 6 });
+  });
+
+  describe("commune sans ligne pour le segment (aucune vente d'appartements)", () => {
+    const location = { code: "65099", name: "Bordères-Louron" };
+
+    /** La commune n'a de ligne que pour les maisons ; l'intercommunalité, pour les appartements. */
+    function seed(epciApartmentSales: number | null) {
+      statisticRows.clear();
+      database.queries = 0;
+      statisticRows.set("commune-house", row({ segment: "house", sales_count: 18 }));
+      if (epciApartmentSales != null) {
+        statisticRows.set(
+          "epci-apartment",
+          row({
+            geography_level: "epci",
+            geography_code: "246500482",
+            geography_label: "CC Aure Louron",
+            parent_code: null,
+            segment: "apartment",
+            sales_count: epciApartmentSales,
+          }),
+        );
+      }
+    }
+
+    it("retient l'intercommunalité à 40 ventes, trouvée par une autre ligne de la commune", async () => {
+      seed(40);
+
+      await expect(
+        getDvfMarketStatisticsFallback({ location, segment: "apartment", surfaceEstimated: false }),
+      ).resolves.toMatchObject({
+        geographyLevel: "epci",
+        geographyCode: "246500482",
+        salesCount: 40,
+      });
+      expect(database.queries).toBe(3);
+    });
+
+    it("ne se replie pas quand l'intercommunalité de la commune est introuvable", async () => {
+      seed(40);
+      statisticRows.delete("commune-house");
+
+      await expect(
+        getDvfMarketStatisticsFallback({ location, segment: "apartment", surfaceEstimated: false }),
+      ).resolves.toBeNull();
+      expect(database.queries).toBe(2);
+    });
+
+    it("ne se replie pas quand l'intercommunalité n'a que 5 ventes", async () => {
+      seed(5);
+
+      await expect(
+        getDvfMarketStatisticsFallback({ location, segment: "apartment", surfaceEstimated: false }),
+      ).resolves.toBeNull();
+    });
+
+    it("ne fait aucune requête de plus quand la ligne de la commune existe pour le segment", async () => {
+      seed(null);
+
+      await expect(
+        getDvfMarketStatisticsFallback({ location, segment: "house", surfaceEstimated: false }),
+      ).resolves.toMatchObject({ geographyLevel: "commune", salesCount: 18 });
+      expect(database.queries).toBe(2);
+    });
   });
 });
