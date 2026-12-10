@@ -1,4 +1,9 @@
-import { formatPricePerM2 } from "@/lib/format/numbers";
+import { formatNumber, formatPricePerM2 } from "@/lib/format/numbers";
+import {
+  DVF_STATISTICS_MIN_SALES,
+  isDvfFallbackLevel,
+  type DvfFallbackLevel,
+} from "@/lib/dvf-fallback-scope";
 import { passesPublicMarketGapGate } from "@/lib/market-gap-band";
 import type { MarketEstimate } from "@/lib/market-server/types";
 
@@ -57,28 +62,131 @@ export function observedMedianPricePerM2(estimate: MarketEstimate): number | nul
 export const NO_MARKET_PRICE_SENTENCE =
   "Trop peu de ventes comparables pour donner un prix de marché.";
 
-/** L'échelle d'une médiane agrégée, après « des ventes » ou « Échelle ». */
-export function aggregateScopeLabel(level: MarketEstimate["geographyLevel"]): string {
-  if (level === "commune") return "de la commune";
-  if (level === "epci") return "de l’intercommunalité";
-  return "du département";
+/** À la place d'une fourchette, pour un repli sur la médiane DVF agrégée (fiche). */
+export const NO_PRICE_RANGE_SENTENCE = "Pas de fourchette : trop peu de ventes comparables";
+
+/**
+ * Ce qu'une estimation porte de son origine : une estimation lue en base, ou un instantané de rapport
+ * (`market_snapshot`) lu sans schéma, d'où les `unknown`.
+ */
+type AggregateFallbackClues = {
+  comparableMode?: unknown;
+  source?: unknown;
+  predictionInterval?: unknown;
+  marketCell?: unknown;
+  geographyLevel?: unknown;
+};
+
+/** `marketCell` d'un repli agrégé : `${geographyLevel}:${geographyCode}` (`buildStatisticsMarketEstimate`). */
+const AGGREGATE_MARKET_CELL = /^(commune|epci|department):/;
+
+/**
+ * Vrai pour un repli sur la médiane DVF agrégée, y compris une estimation calculée avant le n° 50 :
+ * son mode (`geographic_aggregate`), sa source, la méthode de son ancien intervalle ou sa cellule de
+ * marché (commune, intercommunalité ou département) suffit à la reconnaître.
+ */
+export function isAggregateFallbackEstimate(
+  estimate: AggregateFallbackClues | null | undefined,
+): boolean {
+  if (!estimate) return false;
+  const interval = estimate.predictionInterval;
+  return (
+    estimate.comparableMode === "geographic_aggregate" ||
+    estimate.source === "Statistiques DVF data.gouv" ||
+    (typeof interval === "object" &&
+      interval !== null &&
+      (interval as { method?: unknown }).method === "geographic_aggregate_fallback") ||
+    (typeof estimate.marketCell === "string" && AGGREGATE_MARKET_CELL.test(estimate.marketCell))
+  );
 }
 
 /**
- * Ce qui se dit d'un repli sur la médiane DVF agrégée (`geographic_aggregate`) : la médiane, son échelle
- * et le nombre de ventes qui la fondent, sans fourchette (n° 50). `null` pour une autre estimation ou
- * sans médiane.
+ * L'échelle d'un repli agrégé (son `geographyLevel`, sinon le préfixe de sa cellule de marché), parmi
+ * celles qui peuvent porter une médiane (`DvfFallbackLevel`) ; `null` pour une ancienne médiane
+ * départementale ou une échelle inconnue.
  */
-export function aggregateMedianSentence(
-  estimate: Pick<
-    MarketEstimate,
-    "comparableMode" | "geographyLevel" | "medianPricePerM2" | "sampleSize"
-  >,
-): string | null {
+export function aggregateFallbackGeographyLevel(
+  estimate: AggregateFallbackClues,
+): DvfFallbackLevel | null {
+  const level =
+    estimate.geographyLevel ??
+    AGGREGATE_MARKET_CELL.exec(
+      typeof estimate.marketCell === "string" ? estimate.marketCell : "",
+    )?.[1];
+  return isDvfFallbackLevel(level) ? level : null;
+}
+
+/** L'échelle d'une médiane de repli, après « des ventes » ou « Échelle » ; `null` sans échelle retenue. */
+export function aggregateScopeLabel(estimate: AggregateFallbackClues): string | null {
+  const level = aggregateFallbackGeographyLevel(estimate);
+  if (level === "commune") return "de la commune";
+  if (level === "epci") return "de l’intercommunalité";
+  return null;
+}
+
+type AggregateMedianInput = AggregateFallbackClues & {
+  medianPricePerM2?: unknown;
+  sampleSize?: unknown;
+};
+
+/**
+ * Un repli agrégé dont la médiane peut être servie : à la commune ou à l'intercommunalité, avec au
+ * moins `DVF_STATISTICS_MIN_SALES` ventes. Une estimation stockée avant cette règle (département,
+ * moins de ventes) ne l'est plus.
+ */
+export function isUnservedAggregateFallback(estimate: AggregateMedianInput): boolean {
+  if (!isAggregateFallbackEstimate(estimate)) return false;
+  const count = estimate.sampleSize;
+  return (
+    aggregateFallbackGeographyLevel(estimate) == null ||
+    typeof count !== "number" ||
+    !(count >= DVF_STATISTICS_MIN_SALES)
+  );
+}
+
+/**
+ * Ce qui se dit d'un repli sur la médiane DVF agrégée (`isAggregateFallbackEstimate`) : la médiane, son
+ * échelle et le nombre de ventes qui la fondent, sans fourchette (n° 50). `null` pour une autre
+ * estimation, sans médiane, ou pour une médiane qui n'est plus servie (`isUnservedAggregateFallback`).
+ */
+export function aggregateMedianSentence(estimate: AggregateMedianInput): string | null {
   const median = estimate.medianPricePerM2;
-  if (estimate.comparableMode !== "geographic_aggregate" || median == null || !(median > 0)) {
+  const scope = aggregateScopeLabel(estimate);
+  const count = estimate.sampleSize;
+  if (
+    !isAggregateFallbackEstimate(estimate) ||
+    isUnservedAggregateFallback(estimate) ||
+    scope == null ||
+    typeof count !== "number" ||
+    typeof median !== "number" ||
+    !Number.isFinite(median) ||
+    !(median > 0)
+  ) {
     return null;
   }
-  const count = estimate.sampleSize;
-  return `Médiane des ventes ${aggregateScopeLabel(estimate.geographyLevel)} : ${formatPricePerM2(median)} (${count} vente${count > 1 ? "s" : ""}). Trop peu de ventes comparables pour donner une fourchette.`;
+  return `Médiane des ventes ${scope} : ${formatPricePerM2(median)} (${formatNumber(count)} vente${count > 1 ? "s" : ""}). Trop peu de ventes comparables pour donner une fourchette.`;
+}
+
+/**
+ * Une estimation dont on peut tirer une valeur du bien et un écart avec la mise à prix : celle que le
+ * moteur juge fiable (`actionable`), jamais un repli agrégé. La règle de la fiche (`buildValuePreview`)
+ * et du rapport.
+ */
+export function isReliableMarketEstimate(
+  estimate: (AggregateFallbackClues & { actionable?: unknown }) | null | undefined,
+): boolean {
+  return estimate?.actionable === true && !isAggregateFallbackEstimate(estimate);
+}
+
+/**
+ * Pourquoi aucune valeur du bien ni aucun écart n'est tiré d'une estimation, en quelques mots ; `null`
+ * pour une estimation fiable ou absente.
+ */
+export function unreliableEstimateReason(
+  estimate: (AggregateFallbackClues & { actionable?: unknown }) | null | undefined,
+): string | null {
+  if (!estimate || isReliableMarketEstimate(estimate)) return null;
+  return isAggregateFallbackEstimate(estimate)
+    ? "médiane de repli, pas de ventes comparables"
+    : "estimation par ventes comparables non fiable";
 }

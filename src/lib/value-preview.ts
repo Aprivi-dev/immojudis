@@ -2,6 +2,10 @@ import { pricePerM2 } from "@/lib/geo";
 import type { MarketEstimate } from "@/lib/market.server";
 import { resolveMarketGap } from "@/lib/market-gap";
 import { marketGapWithheldReason, type PublicMarketGapBand } from "@/lib/market-gap-band";
+import {
+  isAggregateFallbackEstimate,
+  isReliableMarketEstimate,
+} from "@/lib/market-estimate-display";
 import type { SaleSurface } from "@/lib/surface";
 
 /**
@@ -52,7 +56,7 @@ export function buildValuePreview(
   /** `occupancy_status` of the sale: the gap is only given for a property known to be vacant. */
   occupancyStatus: string | null | undefined,
 ): ValuePreview {
-  const value = estimate?.actionable ? (estimate.estimatedValueEur ?? null) : null;
+  const value = isReliableMarketEstimate(estimate) ? (estimate?.estimatedValueEur ?? null) : null;
   if (!value || value <= 0) {
     return {
       available: false,
@@ -106,10 +110,18 @@ export type ValuePreviewResponse =
       comparables: { count: number; radiusM: number } | null;
     };
 
-/** Size and radius of the stored estimate's sample, `null` when either is missing. */
+/**
+ * Size and radius of the stored estimate's sample, `null` when either is missing. `null` as well for
+ * a fallback on the aggregate DVF median: its count is the sales of a whole commune or
+ * intercommunality, and its radius the last one searched without enough comparable sales.
+ */
 export function valuePreviewComparables(
-  estimate: Pick<MarketEstimate, "sampleSize" | "radiusM"> | null,
+  estimate: Pick<
+    MarketEstimate,
+    "sampleSize" | "radiusM" | "comparableMode" | "source" | "predictionInterval" | "marketCell"
+  > | null,
 ): { count: number; radiusM: number } | null {
+  if (isAggregateFallbackEstimate(estimate)) return null;
   const count = estimate?.sampleSize;
   const radiusM = estimate?.radiusM;
   if (typeof count !== "number" || !Number.isFinite(count)) return null;

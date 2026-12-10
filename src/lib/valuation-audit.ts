@@ -1,6 +1,12 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import type { AuctionSale } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
+import { describeMarketGap, isSignificantMarketGap } from "@/lib/market-gap";
+import {
+  aggregateScopeLabel,
+  isAggregateFallbackEstimate,
+  unreliableEstimateReason,
+} from "@/lib/market-estimate-display";
 
 type ValuationAuditStatus = "robust" | "usable" | "fragile" | "missing";
 type ValuationCheckpointStatus = "ok" | "watch" | "risk" | "missing";
@@ -222,6 +228,17 @@ function surfaceCheckpoint({
 }
 
 function radiusCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
+  // Un repli agrégé n'a pas de rayon : sa médiane est celle d'une commune ou d'une intercommunalité.
+  // Le rayon stocké est le dernier cherché sans assez de ventes comparables.
+  if (isAggregateFallbackEstimate(estimate)) {
+    return {
+      key: "radius",
+      label: "Échelle de marché",
+      status: "risk",
+      detail: `Médiane des ventes ${aggregateScopeLabel(estimate) ?? "agrégées"}, sans ventes comparables autour du bien.`,
+      action: "Chercher des ventes comparables autour du bien avant de retenir cette médiane.",
+    };
+  }
   if (estimate.radiusM <= 500) {
     return {
       key: "radius",
@@ -288,6 +305,9 @@ function discountCheckpoint({
   surfaceM2: number | null;
   marketEstimate: MarketEstimate;
 }): ValuationCheckpoint {
+  // Même règle que la fiche et le rapport : aucun écart tiré d'une estimation non fiable.
+  const unreliable = unreliableEstimateReason(marketEstimate);
+  if (unreliable) return unreliableDeviationCheckpoint(unreliable);
   const deviationPct = computedDeviationPct({ sale, surfaceM2, marketEstimate });
   if (deviationPct == null) {
     return {
@@ -296,6 +316,18 @@ function discountCheckpoint({
       status: "missing",
       detail: "Mise à prix, surface ou médiane incomplète.",
       action: "Compléter ces données avant de qualifier la décote apparente.",
+    };
+  }
+  // Le garde-fou de la fiche (`isSignificantMarketGap`, écart compté en part de la valeur estimée) :
+  // au-delà, l'écart vient plus probablement d'une estimation fausse que du marché.
+  if (!isSignificantMarketGap(Math.round(-deviationPct))) {
+    return {
+      key: "deviation",
+      label: "Décote vs marché",
+      status: "risk",
+      detail: describeMarketGap({ discountPct: null, discountNotSignificant: true }) ?? "",
+      action:
+        "Vérifier la surface, le lot vendu et le type de bien avant de comparer la mise à prix au marché.",
     };
   }
   if (deviationPct <= -25) {
@@ -325,6 +357,21 @@ function discountCheckpoint({
     status: "risk",
     detail: `${Math.round(deviationPct)} % au-dessus de la médiane DVF.`,
     action: "Revoir la stratégie : la mise à prix ne présente pas de décote apparente.",
+  };
+}
+
+/**
+ * Le contrôle de l'écart avec la mise à prix quand l'estimation n'est pas fiable
+ * (`unreliableEstimateReason`) : aucun pourcentage. Repris au rendu d'un rapport enregistré avant
+ * cette règle (`analysisForMarketSnapshot`).
+ */
+export function unreliableDeviationCheckpoint(reason: string): ValuationCheckpoint {
+  return {
+    key: "deviation",
+    label: "Décote vs marché",
+    status: "missing",
+    detail: `Écart non calculé : ${reason}.`,
+    action: "Comparer la mise à prix à des ventes comparables avant de fixer l’enchère plafond.",
   };
 }
 

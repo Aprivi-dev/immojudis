@@ -14,7 +14,8 @@ import {
   MARKET_GAP_BAND_MAX_RADIUS_URBAN_APARTMENT_M,
   MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE,
 } from "@/lib/market-gap-band";
-import { DVF_STATISTICS_MIN_SALES, selectStatisticScope } from "@/lib/dvf-market-statistics";
+import { DVF_STATISTICS_MIN_SALES } from "@/lib/dvf-fallback-scope";
+import { selectStatisticScope } from "@/lib/dvf-market-statistics";
 import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import {
   MARKET_JACKKNIFE_MIN_COMPARABLES,
@@ -46,25 +47,15 @@ function statisticRow(level: StatisticRow["geography_level"], salesCount: number
 
 /**
  * Plus petit nombre de ventes pour lequel `selectStatisticScope` retient la commune, puis
- * l'intercommunalité. Les échelles plus larges, fournies en grand nombre, ne servent que de
- * repli : l'échelle testée n'est retenue que si elle atteint son propre seuil. (Le seuil du
- * département ne s'observe pas : s'il n'est pas atteint, le repli « échelle la mieux fournie » le
- * retient de toute façon.)
+ * l'intercommunalité. L'intercommunalité, fournie en grand nombre, ne sert que de repli : la commune
+ * n'est retenue que si elle atteint son propre seuil.
  */
 function scopeThreshold(level: "commune" | "epci"): number {
   for (let count = 2; count <= 100; count += 1) {
     const rows =
       level === "commune"
-        ? {
-            commune: statisticRow("commune", count),
-            epci: statisticRow("epci", 500),
-            department: statisticRow("department", 500),
-          }
-        : {
-            commune: statisticRow("commune", 1),
-            epci: statisticRow("epci", count),
-            department: statisticRow("department", 500),
-          };
+        ? { commune: statisticRow("commune", count), epci: statisticRow("epci", 500) }
+        : { commune: statisticRow("commune", 1), epci: statisticRow("epci", count) };
     if (selectStatisticScope(rows)?.geography_level === level) return count;
   }
   throw new Error(`aucun seuil pour ${level}`);
@@ -126,11 +117,17 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
   it("décrit le repli sur les statistiques agrégées et l'absence de pourcentage", () => {
     render(<Page />);
     const text = section("Quand il y a trop peu de ventes").textContent ?? "";
-    expect(text).toContain("au moins 5 ventes");
-    expect(text).toContain("au moins 12 ventes");
-    expect(text).toContain("au moins 30 ventes");
-    expect(text).toContain("24 mois au plus");
-    expect(text).toContain("aucun écart en pourcentage");
+    const flat = text.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      `celles de la commune si elles reposent sur au moins ${DVF_STATISTICS_MIN_SALES} ventes, sinon celles de l’intercommunalité si elles reposent sur au moins ${DVF_STATISTICS_MIN_SALES} ventes`,
+    );
+    expect(flat).toContain("Celles du département ne sont jamais retenues.");
+    expect(flat).not.toContain("la mieux fournie");
+    expect(flat).toContain("24 mois au plus");
+    // Une statistique sans date est retenue (`isRecentStatistic`).
+    expect(flat).toContain("des statistiques sans date sont retenues");
+    expect(flat).toContain("aucun écart en pourcentage");
+    expect(flat).toContain("ni sur la fiche, ni dans les alertes, ni dans le rapport");
   });
 
   it("annonce les seuils du garde-fou à partir des constantes du code", () => {
@@ -244,10 +241,16 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     expect(repli).toContain(
       "Médiane des ventes de la commune : 2 250 €/m² (18 ventes). Trop peu de ventes comparables pour donner une fourchette.",
     );
-    expect(repli).toContain(`à partir de ${DVF_STATISTICS_MIN_SALES} ventes`);
-    expect(repli).toContain(`n’atteint ${DVF_STATISTICS_MIN_SALES} ventes`);
+    expect(repli).toContain(
+      `Si ni la commune ni l’intercommunalité n’atteint ${DVF_STATISTICS_MIN_SALES} ventes`,
+    );
     expect(repli).toContain(NO_MARKET_PRICE_SENTENCE);
-    expect(repli).not.toMatch(/marge fixe|dès une vente|28 %|P10|P90|centile/);
+    // La fourchette d'au moins ±28 % d'une estimation par ventes comparables non fiable
+    // (`buildEstimate`, market.server.ts) est dite, pas tue.
+    expect(repli).toContain(
+      "il existe quelques ventes comparables, trop peu pour une estimation fiable, la valeur estimée en reste tirée, avec une fourchette qui s’étend d’au moins 28 % de part et d’autre de cette valeur",
+    );
+    expect(repli).not.toMatch(/marge fixe|dès une vente|P10|P90|centile/);
     expect(repli).not.toMatch(/conseil|recommand|garanti|décote|bonne affaire/i);
     const comparables = (
       section("Les ventes comparables : périmètre et période").textContent ?? ""
@@ -263,6 +266,10 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     expect(text).toContain("au minimum 8 % de part et d’autre");
     expect(text).toContain("dans huit cas sur dix");
     expect(text).toContain("environ 8 prix de vente sur 10");
+    // Seulement pour la fourchette des ventes comparables elles-mêmes (jackknife).
+    expect(text).toContain(
+      `Quand l’estimation est jugée fiable, repose sur au moins ${MARKET_JACKKNIFE_MIN_COMPARABLES} ventes comparables et ne combine aucun modèle statistique, la fourchette est construite pour contenir environ 8 prix de vente sur 10`,
+    );
     expect(text).toContain("un objectif de construction, pas une garantie");
     expect(text).toContain("n’est pas encore vérifiée");
     // D3 (14/11) : la mesure est celle de la porte d'activation, sur l'intervalle du modèle seul ; un

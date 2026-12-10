@@ -84,4 +84,16 @@ describe("market comparables analysis", () => {
     });
     expect(analysis.nextActions[0]).toContain("Calculer ou renseigner une référence");
   });
+
+  it("donne l'échelle d'un repli agrégé, jamais un rayon", () => {
+    const analysis = buildMarketComparablesAnalysis({
+      ...EXAMPLE_MARKET_ESTIMATE,
+      comparableMode: "geographic_aggregate",
+      geographyLevel: "commune",
+      radiusM: 2_000,
+      sampleSize: 18,
+    });
+    expect(analysis.summary).toContain("échelle de la commune");
+    expect(analysis.summary).not.toContain("rayon");
+  });
 });

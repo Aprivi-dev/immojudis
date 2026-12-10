@@ -40,6 +40,7 @@ import {
   urbanPlanningSignalsForDoor,
 } from "./property-report/entitlements";
 import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./property-report/ceiling-switch";
+import { analysisForMarketSnapshot } from "./property-report/market-snapshot-reading";
 import { reportToPdfLines, REPORT_PDF_HEADINGS } from "./property-report/pdf";
 import { reportWording } from "./property-report/report-wording";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
@@ -749,7 +750,8 @@ export function buildPropertyReportShare(
  * Liste blanche de l'enchère plafond exposée par un lien public. Le snapshot complet contient les
  * entrées privées du propriétaire (loyer, mensualité, charges, taxe foncière) : seuls les champs
  * que la page partagée affiche sont recopiés. `market_snapshot` et `environmental_snapshot` ne
- * sont pas rendus par cette page et ne sont donc pas renvoyés.
+ * sont pas rendus par cette page et ne sont donc pas renvoyés (`market_snapshot` est seulement lu,
+ * par `analysisForMarketSnapshot`).
  */
 function buildPublicSharedCeiling(
   snapshot: Json,
@@ -819,8 +821,12 @@ export function buildPublicSharedPropertyReport(
     viewCount: report.share_view_count,
     plan: typeof snapshot.plan === "string" ? snapshot.plan : null,
     sale: redactPersonalData(asRecord(snapshot.sale)),
+    // Lue avec l'estimation figée, comme le PDF : ni écart ni fourchette d'une estimation non fiable.
     analysis: redactPersonalData(
-      analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes),
+      analysisForMarketSnapshot(
+        analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes),
+        report.market_snapshot,
+      ),
     ),
     ceiling: buildPublicSharedCeiling(report.ceiling_snapshot, regimes),
     sourceTrace: normalizeSourceTrace(traceability.entries),

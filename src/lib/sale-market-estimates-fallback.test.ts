@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Database } from "@/integrations/supabase/types";
 import type { MarketContext, MarketEstimate } from "@/lib/market.server";
+import type { RadiusAnalysis } from "@/lib/market-server/types";
 import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
   getMarketEstimate: vi.fn(),
+  analyzeAtRadius: vi.fn(),
+  getDvfMarketStatisticsFallback: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { rpc: mocks.rpc, from: mocks.from },
@@ -14,8 +18,21 @@ vi.mock("@/lib/market.server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/market.server")>()),
   getMarketEstimate: mocks.getMarketEstimate,
 }));
+// Pour le vrai calcul : aucune vente comparable autour du bien, statistiques agrégées sans base,
+// aucun modèle statistique actif.
+vi.mock("@/lib/market-server/radius-analysis", () => ({ analyzeAtRadius: mocks.analyzeAtRadius }));
+vi.mock("@/lib/dvf-market-statistics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dvf-market-statistics")>()),
+  getDvfMarketStatisticsFallback: mocks.getDvfMarketStatisticsFallback,
+}));
+vi.mock("@/lib/hybrid-market-valuation", () => ({
+  applyActiveHybridModel: vi.fn(async () => null),
+}));
 
+import { buildDvfMarketStatisticsFallback } from "@/lib/dvf-market-statistics";
 import { runSaleValuationPrecomputeBatch } from "@/lib/sale-market-estimates";
+
+type StatisticRow = Database["public"]["Tables"]["dvf_market_statistics"]["Row"];
 
 const SALE_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -63,7 +80,8 @@ function baseEstimate(overrides: Partial<MarketEstimate>): MarketEstimate {
   };
 }
 
-async function precompute(estimate: MarketEstimate) {
+/** Sans estimation donnée, le vrai `getMarketEstimate` calcule. */
+async function precompute(estimate?: MarketEstimate) {
   const updates: Record<string, unknown>[] = [];
   mocks.rpc.mockResolvedValue({
     data: [
@@ -102,19 +120,26 @@ async function precompute(estimate: MarketEstimate) {
     }
     return query({ data: null, error: null });
   });
-  mocks.getMarketEstimate.mockResolvedValue({
-    ok: true,
-    error: null,
-    estimate,
-    status: "ready",
-    code: null,
-  } satisfies MarketContext);
+  if (estimate) {
+    mocks.getMarketEstimate.mockResolvedValue({
+      ok: true,
+      error: null,
+      estimate,
+      status: "ready",
+      code: null,
+    } satisfies MarketContext);
+  } else {
+    const actual =
+      await vi.importActual<typeof import("@/lib/market.server")>("@/lib/market.server");
+    mocks.getMarketEstimate.mockImplementation(actual.getMarketEstimate);
+  }
   await runSaleValuationPrecomputeBatch();
   // La première mise à jour prépare la réservation, la seconde publie le résultat.
   return updates.at(-1)!;
 }
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.unstubAllGlobals());
 
 describe("pré-calcul d'une estimation sans fourchette (n° 50)", () => {
   it("dit qu'aucun prix de marché n'est donné quand il n'y a aucune médiane", async () => {
@@ -130,26 +155,67 @@ describe("pré-calcul d'une estimation sans fourchette (n° 50)", () => {
     });
   });
 
-  it("stocke la médiane d'un repli agrégé sans bornes de valeur", async () => {
-    const published = await precompute(
-      baseEstimate({
-        source: "Statistiques DVF data.gouv",
-        comparableMode: "geographic_aggregate",
-        geographyLevel: "commune",
-        sampleSize: 18,
-        medianPricePerM2: 2_250,
-        estimatedValueEur: 158_000,
-        estimatedValueLowEur: null,
-        estimatedValueHighEur: null,
+  // Remplace le test qui donnait au pré-calcul une estimation déjà sans bornes : ici, l'estimation vient
+  // du vrai calcul (`getMarketEstimate`, `buildDvfMarketStatisticsFallback`), sans vente comparable.
+  it("stocke la médiane d'un repli agrégé, calculée, sans bornes de valeur", async () => {
+    mocks.analyzeAtRadius.mockImplementation(
+      async (): Promise<RadiusAnalysis> => ({
+        source: "DVF Cerema",
+        candidates: [],
+        addressMutations: [],
+        totalNearby: 0,
+        collectionComplete: true,
+        missingYears: [],
       }),
     );
+    const commune: StatisticRow = {
+      geography_level: "commune",
+      geography_code: "65099",
+      geography_label: "Bordères-Louron",
+      parent_code: null,
+      segment: "house",
+      sales_count: 18,
+      mean_price_per_m2: 2_350,
+      median_price_per_m2: 2_250,
+      source_url: "https://www.data.gouv.fr/datasets/statistiques-dvf",
+      source_updated_at: "2026-04-27",
+      imported_at: "2026-07-13T16:00:00Z",
+    };
+    mocks.getDvfMarketStatisticsFallback.mockImplementation(async (input) =>
+      buildDvfMarketStatisticsFallback({
+        row: commune,
+        sourceSegment: input.segment,
+        surfaceEstimated: input.surfaceEstimated,
+      }),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json([
+          { code: "65099", nom: "Bordères-Louron", codeDepartement: "65", population: 200 },
+        ]),
+      ),
+    );
 
+    const published = await precompute();
+
+    expect(mocks.getDvfMarketStatisticsFallback).toHaveBeenCalled();
     expect(published).toMatchObject({
       status: "ready",
       value_p10_eur: null,
       value_p50_eur: 158_000,
       value_p90_eur: null,
       actionable: false,
+    });
+    expect(published.estimate).toMatchObject({
+      comparableMode: "geographic_aggregate",
+      geographyLevel: "commune",
+      medianPricePerM2: 2_250,
+      sampleSize: 18,
+      estimatedValueLowEur: null,
+      estimatedValueHighEur: null,
+      p25PricePerM2: null,
+      p75PricePerM2: null,
     });
   });
 });

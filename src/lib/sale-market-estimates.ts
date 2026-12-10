@@ -15,7 +15,10 @@ import {
   isMarketEstimateErrorCode,
   isTransientMarketEstimateFailure,
 } from "@/lib/market-server/errors";
-import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
+import {
+  isUnservedAggregateFallback,
+  NO_MARKET_PRICE_SENTENCE,
+} from "@/lib/market-estimate-display";
 import { assertPublicationVisibleSaleRow } from "@/lib/sale-publication-guard";
 import {
   acceptsEnteredBuiltSurface,
@@ -139,6 +142,19 @@ export function marketContextFromStoredRow(
       estimate: null,
       status: "queued",
       code: null,
+      retryAfterSeconds: row ? retryAfterSeconds(row.next_refresh_at) : null,
+      computedAt: row?.computed_at ?? null,
+    };
+  }
+  if (estimate && isUnservedAggregateFallback(estimate)) {
+    // Ancien repli départemental ou trop peu fourni : comme un calcul d'aujourd'hui sans médiane
+    // (`processClaimedValuations`), aucun prix de marché.
+    return {
+      ok: false,
+      error: NO_MARKET_PRICE_SENTENCE,
+      estimate: null,
+      status: "insufficient_data",
+      code: "NO_COMPARABLES",
       retryAfterSeconds: row ? retryAfterSeconds(row.next_refresh_at) : null,
       computedAt: row?.computed_at ?? null,
     };

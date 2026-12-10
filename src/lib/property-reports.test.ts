@@ -115,7 +115,9 @@ describe("écart avec le marché du rapport", () => {
       sale,
       surfaceM2: surface.value,
       surfaceKind: surface.kind,
+      // Jugée fiable : seule une estimation fiable donne un écart, ou sa mention d'écart aberrant.
       marketEstimate: {
+        actionable: true,
         medianPricePerM2: 10_000,
         p25PricePerM2: 9_000,
         p75PricePerM2: 11_000,
@@ -651,6 +653,7 @@ describe("property report sharing", () => {
       surfaceKind: "recorded",
       marketEstimate: {
         source: "DVF Cerema",
+        actionable: true,
         yearsBack: 3,
         areaKind: "urban",
         commune: "Bordeaux",

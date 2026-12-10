@@ -1,8 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/integrations/supabase/types";
+
+/** Lignes de `dvf_market_statistics` servies par la base factice, par échelle. */
+const statisticRows = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    from: () => {
+      const filters: Record<string, unknown> = {};
+      const chain = {
+        select: () => chain,
+        eq: (column: string, value: unknown) => {
+          filters[column] = value;
+          return chain;
+        },
+        maybeSingle: async () => ({
+          data: statisticRows.get(String(filters.geography_level)) ?? null,
+          error: null,
+        }),
+      };
+      return chain;
+    },
+  },
+}));
+
+import { DVF_STATISTICS_MIN_SALES } from "@/lib/dvf-fallback-scope";
 import {
   buildDvfMarketStatisticsFallback,
-  DVF_STATISTICS_MIN_SALES,
+  getDvfMarketStatisticsFallback,
   selectStatisticScope,
 } from "@/lib/dvf-market-statistics";
 
@@ -26,21 +50,19 @@ function row(overrides: Partial<StatisticRow> = {}): StatisticRow {
 }
 
 describe("DVF market statistics fallback", () => {
-  it("prefers a commune sample with at least five sales", () => {
+  it("retient la commune dès 6 ventes", () => {
     const selected = selectStatisticScope({
       commune: row({ sales_count: 6 }),
       epci: row({ geography_level: "epci", geography_code: "epci", sales_count: 200 }),
-      department: row({ geography_level: "department", geography_code: "65", sales_count: 500 }),
     });
 
     expect(selected?.geography_level).toBe("commune");
   });
 
-  it("falls back to EPCI when the commune sample is too small", () => {
+  it("retient l'intercommunalité à 6 ventes quand la commune en a 5", () => {
     const selected = selectStatisticScope({
-      commune: row({ sales_count: 3 }),
-      epci: row({ geography_level: "epci", geography_code: "epci", sales_count: 80 }),
-      department: row({ geography_level: "department", geography_code: "65", sales_count: 500 }),
+      commune: row({ sales_count: 5 }),
+      epci: row({ geography_level: "epci", geography_code: "epci", sales_count: 6 }),
     });
 
     expect(selected?.geography_level).toBe("epci");
@@ -68,8 +90,8 @@ describe("DVF market statistics fallback", () => {
   it.each([
     ["commune", "house", false],
     ["epci", "apartment", true],
-    ["department", "building", true],
-    ["department", "commercial", false],
+    ["commune", "building", true],
+    ["epci", "commercial", false],
   ] as const)(
     "applies no fixed percentage around the median (%s, %s, surface estimated: %s)",
     (level, sourceSegment, surfaceEstimated) => {
@@ -86,8 +108,18 @@ describe("DVF market statistics fallback", () => {
     },
   );
 
+  it("ne tire jamais de médiane d'une ligne départementale", () => {
+    expect(
+      buildDvfMarketStatisticsFallback({
+        row: row({ geography_level: "department", geography_code: "65", sales_count: 500 }),
+        sourceSegment: "house",
+        surfaceEstimated: false,
+      }),
+    ).toBeNull();
+  });
+
   it("gives no median below the minimum number of sales", () => {
-    expect(DVF_STATISTICS_MIN_SALES).toBe(3);
+    expect(DVF_STATISTICS_MIN_SALES).toBe(6);
     const tooFew = DVF_STATISTICS_MIN_SALES - 1;
     expect(
       buildDvfMarketStatisticsFallback({
@@ -110,17 +142,43 @@ describe("DVF market statistics fallback", () => {
       selectStatisticScope({
         commune: row({ sales_count: 1 }),
         epci: row({ geography_level: "epci", geography_code: "epci", sales_count: 2 }),
-        department: null,
       }),
     ).toBeNull();
   });
 
-  it("keeps the best-supplied scope when it reaches the minimum below its own threshold", () => {
-    const selected = selectStatisticScope({
-      commune: row({ sales_count: 2 }),
-      epci: row({ geography_level: "epci", geography_code: "epci", sales_count: 4 }),
-      department: row({ geography_level: "department", geography_code: "65", sales_count: 9 }),
-    });
-    expect(selected?.geography_level).toBe("department");
+  // Remplace « keeps the best-supplied scope » : la règle de l'échelle la mieux fournie, même sous
+  // son propre seuil, est supprimée (validation du propriétaire du 10/12/2026), et le département
+  // n'est plus jamais retenu.
+  it("ne se replie ni sur le département ni sur l'échelle la mieux fournie sous 6 ventes", async () => {
+    statisticRows.clear();
+    statisticRows.set("commune", row({ sales_count: 5 }));
+    statisticRows.set(
+      "epci",
+      row({ geography_level: "epci", geography_code: "246500482", sales_count: 5 }),
+    );
+    statisticRows.set(
+      "department",
+      row({ geography_level: "department", geography_code: "65", sales_count: 500 }),
+    );
+
+    await expect(
+      getDvfMarketStatisticsFallback({
+        location: { code: "65099", name: "Bordères-Louron" },
+        segment: "house",
+        surfaceEstimated: false,
+      }),
+    ).resolves.toBeNull();
+
+    statisticRows.set(
+      "epci",
+      row({ geography_level: "epci", geography_code: "246500482", sales_count: 6 }),
+    );
+    await expect(
+      getDvfMarketStatisticsFallback({
+        location: { code: "65099", name: "Bordères-Louron" },
+        segment: "house",
+        surfaceEstimated: false,
+      }),
+    ).resolves.toMatchObject({ geographyLevel: "epci", salesCount: 6 });
   });
 });

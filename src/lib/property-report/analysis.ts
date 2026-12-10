@@ -13,7 +13,12 @@ import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
 import { buildLegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { MarketEstimate } from "@/lib/market.server";
 import { describeMarketGap, resolveMarketGap } from "@/lib/market-gap";
-import { aggregateMedianSentence } from "@/lib/market-estimate-display";
+import {
+  aggregateMedianSentence,
+  isReliableMarketEstimate,
+  unreliableEstimateReason,
+} from "@/lib/market-estimate-display";
+import { unreliableEstimateNotes } from "./market-snapshot-reading";
 import { marketGapWithheldReason } from "@/lib/market-gap-band";
 import { buildMarketComparablesAnalysis } from "@/lib/market-comparables-analysis";
 import { buildNearbyServicesAnalysis } from "@/lib/nearby-services";
@@ -89,8 +94,15 @@ export function buildOpportunityAnalysis({
   const medianPricePerM2 = positiveNumber(marketEstimate?.medianPricePerM2);
   const p25PricePerM2 = positiveNumber(marketEstimate?.p25PricePerM2);
   const p75PricePerM2 = positiveNumber(marketEstimate?.p75PricePerM2);
+  // Même règle que la fiche (`buildValuePreview`) : ni valeur du bien ni écart tirés d'une estimation
+  // non fiable (repli agrégé, ventes comparables trop peu nombreuses ou incertaines). La raison est
+  // dite à leur place.
+  const unreliableReason = medianPricePerM2 ? unreliableEstimateReason(marketEstimate) : null;
+  const unreliableNotes = unreliableReason ? unreliableEstimateNotes(unreliableReason) : null;
   const estimatedMarketValue =
-    surface && medianPricePerM2 ? Math.round(surface * medianPricePerM2) : null;
+    surface && medianPricePerM2 && isReliableMarketEstimate(marketEstimate)
+      ? Math.round(surface * medianPricePerM2)
+      : null;
   const valuationLow = positiveNumber(marketEstimate?.estimatedValueLowEur);
   const valuationHigh = positiveNumber(marketEstimate?.estimatedValueHighEur);
   const hasValuationRange =
@@ -116,8 +128,9 @@ export function buildOpportunityAnalysis({
   const apparentDiscountPct =
     !gapWithheld && marketGap.status === "gap" ? marketGap.discountPct : null;
   // Phrase à la place du pourcentage, pour le dire au lieu de laisser un trou dans le rapport.
-  const apparentDiscountNote =
-    apparentDiscountPct == null && marketGap.status !== "unavailable"
+  const apparentDiscountNote = unreliableNotes
+    ? unreliableNotes.gap
+    : apparentDiscountPct == null && marketGap.status !== "unavailable"
       ? describeMarketGap({
           discountPct: null,
           discountNotSignificant: !gapWithheld && marketGap.status === "not_significant",
@@ -170,6 +183,7 @@ export function buildOpportunityAnalysis({
     }),
     startingPricePerM2,
     estimatedMarketValue,
+    estimatedMarketValueNote: unreliableNotes?.value ?? null,
     estimatedMarketLow,
     estimatedMarketHigh,
     estimatedMarketRangeLabel: hasValuationRange

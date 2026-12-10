@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/integrations/supabase/types";
+import type { MarketEngineCandidate } from "@/lib/market-estimation-engine";
 import type { MarketEstimate, RadiusAnalysis } from "@/lib/market-server/types";
 
 const analyzeAtRadius = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/market-server/radius-analysis", () => ({ analyzeAtRadius }));
+// Le modèle statistique, lu en base, n'est pas actif ici : seules les ventes comparables comptent.
+vi.mock("@/lib/hybrid-market-valuation", () => ({
+  applyActiveHybridModel: vi.fn(async () => null),
+}));
 const getDvfMarketStatisticsFallback = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/dvf-market-statistics", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/dvf-market-statistics")>();
@@ -185,7 +190,103 @@ describe("lecture d'une estimation de repli stockée avant le n° 50", () => {
   });
 
   it("laisse intacte une estimation par ventes comparables", () => {
-    const comparables = { ...legacy, comparableMode: "surface_matched" } satisfies MarketEstimate;
+    // Aucun indice de repli : ni source, ni méthode, ni cellule agrégées.
+    const comparables = {
+      ...legacy,
+      source: "DVF Cerema",
+      comparableMode: "surface_matched",
+      marketCell: "891fb466257ffff",
+      predictionInterval: { ...legacy.predictionInterval, method: "local_jackknife" },
+    } satisfies MarketEstimate;
     expect(withoutAggregateFallbackRange(comparables)).toBe(comparables);
+  });
+
+  /** Une ancienne ligne de repli qui ne porte qu'un des indices, sans `geographic_aggregate`. */
+  const clueless = {
+    ...legacy,
+    source: "DVF Cerema",
+    comparableMode: "same_type_expanded",
+    geographyLevel: undefined,
+    marketCell: null,
+    predictionInterval: { ...legacy.predictionInterval, method: "local_jackknife" },
+  } satisfies MarketEstimate;
+
+  it.each([
+    ["sa source", { source: "Statistiques DVF data.gouv" }],
+    [
+      "la méthode de son intervalle",
+      {
+        predictionInterval: {
+          ...legacy.predictionInterval,
+          method: "geographic_aggregate_fallback",
+        },
+      },
+    ],
+    ["sa cellule de marché", { marketCell: "epci:246500482" }],
+  ] as const)("reconnaît une ancienne ligne de repli par %s", (_clue, overrides) => {
+    const read = withoutAggregateFallbackRange({ ...clueless, ...overrides } as MarketEstimate);
+    expect(read.comparableMode).toBe("geographic_aggregate");
+    for (const field of RANGE_FIELDS) expect(read[field]).toBeNull();
+    expect(read.predictionInterval).toBeUndefined();
+    expect(read.medianPricePerM2).toBe(2_000);
+  });
+
+  it("donne son échelle à une ancienne ligne reconnue par sa cellule", () => {
+    expect(
+      withoutAggregateFallbackRange({ ...clueless, marketCell: "commune:65099" }).geographyLevel,
+    ).toBe("commune");
+    // Une ancienne médiane départementale n'a plus d'échelle retenue.
+    expect(
+      withoutAggregateFallbackRange({ ...legacy, geographyLevel: "department" }).geographyLevel,
+    ).toBeNull();
+  });
+});
+
+describe("repli refusé, puis ventes comparables non fiables", () => {
+  /** Deux ventes de maisons de surface voisine, récentes : trop peu pour une estimation fiable. */
+  function candidate(id: string, pricePerM2: number, monthsAgo: number): MarketEngineCandidate {
+    const date = new Date();
+    date.setUTCMonth(date.getUTCMonth() - monthsAgo);
+    return {
+      id,
+      parcelId: `parcel-${id}`,
+      date: date.toISOString().slice(0, 10),
+      totalPrice: pricePerM2 * SURFACE,
+      builtSurfaceM2: SURFACE,
+      landSurfaceM2: null,
+      pricePerM2,
+      propertyType: "Maison",
+      segment: "house",
+      distanceM: 400,
+    };
+  }
+
+  it("garde la fourchette d'au moins 28 % de part et d'autre de la valeur (comportement figé)", async () => {
+    analyzeAtRadius.mockImplementation(
+      async (): Promise<RadiusAnalysis> => ({
+        source: "DVF Cerema",
+        candidates: [candidate("a", 2_000, 6), candidate("b", 2_200, 10)],
+        addressMutations: [],
+        totalNearby: 2,
+        collectionComplete: true,
+        missingYears: [],
+      }),
+    );
+    getDvfMarketStatisticsFallback.mockResolvedValue(null);
+    const result = (await estimate()).estimate!;
+
+    expect(getDvfMarketStatisticsFallback).toHaveBeenCalled();
+    expect(result.comparableMode).not.toBe("geographic_aggregate");
+    expect(result.actionable).toBe(false);
+    expect(result.sampleSize).toBe(2);
+    const value = result.estimatedValueEur!;
+    expect(value).toBeGreaterThan(0);
+    // Bornes arrondies au millier, d'au moins 28 % sous et au-dessus de la valeur.
+    expect(result.estimatedValueLowEur).toBeLessThanOrEqual(
+      Math.round((value * 0.72) / 1_000) * 1_000,
+    );
+    expect(result.estimatedValueHighEur).toBeGreaterThanOrEqual(
+      Math.round((value * 1.28) / 1_000) * 1_000,
+    );
   });
 });

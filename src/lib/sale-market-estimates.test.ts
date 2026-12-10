@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarketEstimate } from "@/lib/market.server";
+import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import {
   marketContextFromStoredRow,
   saleValuationFingerprint,
@@ -137,6 +138,65 @@ describe("sale market estimates", () => {
       maxPricePerM2: null,
     });
     expect(context.estimate?.predictionInterval).toBeUndefined();
+  });
+
+  /** Une ligne de repli stockée avant la règle du 10/12/2026 (commune ou intercommunalité, 6 ventes). */
+  function legacyFallbackRow(estimate: Record<string, unknown>) {
+    return storedRow({
+      status: "ready",
+      computed_at: "2026-07-13T11:00:00Z",
+      next_refresh_at: "2026-07-20T11:00:00Z",
+      estimate: {
+        source: "Statistiques DVF data.gouv",
+        comparableMode: "geographic_aggregate",
+        qualityScore: 30,
+        medianPricePerM2: 2_000,
+        estimatedValueEur: 140_000,
+        ...estimate,
+      },
+    });
+  }
+
+  it.each([1, 2, 5])(
+    "ne sert plus la médiane d'une ancienne ligne de repli à %i vente(s)",
+    (sampleSize) => {
+      const context = marketContextFromStoredRow(
+        legacyFallbackRow({ geographyLevel: "commune", sampleSize }),
+      );
+      expect(context).toMatchObject({
+        ok: false,
+        estimate: null,
+        status: "insufficient_data",
+        code: "NO_COMPARABLES",
+        error: NO_MARKET_PRICE_SENTENCE,
+      });
+    },
+  );
+
+  it("ne sert plus la médiane d'une ancienne ligne de repli départementale", () => {
+    for (const estimate of [
+      { geographyLevel: "department", sampleSize: 4_812 },
+      // Reconnue par sa seule cellule de marché, sans mode ni échelle.
+      {
+        source: "DVF Cerema",
+        comparableMode: "same_type_expanded",
+        marketCell: "department:65",
+        sampleSize: 4_812,
+      },
+    ]) {
+      expect(marketContextFromStoredRow(legacyFallbackRow(estimate))).toMatchObject({
+        estimate: null,
+        status: "insufficient_data",
+        error: NO_MARKET_PRICE_SENTENCE,
+      });
+    }
+  });
+
+  it("sert encore une ancienne ligne de repli de l'intercommunalité à 6 ventes", () => {
+    expect(
+      marketContextFromStoredRow(legacyFallbackRow({ geographyLevel: "epci", sampleSize: 6 }))
+        .estimate,
+    ).toMatchObject({ comparableMode: "geographic_aggregate", medianPricePerM2: 2_000 });
   });
 
   it("reports a pending precompute without calculating on demand", () => {

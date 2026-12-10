@@ -182,4 +182,18 @@ describe("valuePreviewComparables", () => {
     expect(valuePreviewComparables(estimate({ radiusM: 600 }))).toBeNull();
     expect(valuePreviewComparables(estimate({ sampleSize: Number.NaN, radiusM: 600 }))).toBeNull();
   });
+
+  it("n'annonce aucune vente proche pour un repli sur la médiane DVF agrégée", () => {
+    // 4 812 ventes du département et le dernier rayon cherché : ni ventes comparables, ni rayon.
+    expect(
+      valuePreviewComparables(
+        estimate({ comparableMode: "geographic_aggregate", sampleSize: 4_812, radiusM: 2_000 }),
+      ),
+    ).toBeNull();
+    expect(
+      valuePreviewComparables(
+        estimate({ source: "Statistiques DVF data.gouv", sampleSize: 40, radiusM: 2_000 }),
+      ),
+    ).toBeNull();
+  });
 });

@@ -1225,7 +1225,7 @@ describe("integrated listing", () => {
     const estimate = {
       ...EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate,
       comparableMode: "geographic_aggregate" as const,
-      geographyLevel: "department" as const,
+      geographyLevel: "epci" as const,
       actionable: false,
       estimatedValueLowEur: null,
       estimatedValueHighEur: null,
@@ -1251,12 +1251,19 @@ describe("integrated listing", () => {
 
     const market = container.querySelector("#market")!;
     expect(market.textContent).toContain("12 ventes de référence");
-    expect(market.textContent).toContain("Échelle du département");
+    expect(market.textContent).toContain("Échelle de l’intercommunalité");
     expect(market.textContent).not.toContain("Rayon de recherche");
+    // Ni rayon ni période de recherche pour un repli : sa période n'est pas connue.
+    expect(market.textContent).not.toContain("Période de recherche");
+    expect(market.textContent).toContain("Pas de fourchette : trop peu de ventes comparables");
+    expect(market.textContent).not.toContain("À compléter");
+    const snapshot = container.querySelector('[aria-label="Repères de marché"]')!;
+    expect(snapshot.textContent).toContain("Pas de fourchette : trop peu de ventes comparables");
+    expect(snapshot.textContent).not.toContain("Références à compléter");
     expect(market.querySelector('[aria-label="Comparables de marché"]')).toBeNull();
     const text = (market.textContent ?? "").replace(/[\u00a0\u202f]/g, " ");
     expect(text).toMatch(
-      /Médiane des ventes du département : [\d ]+ €\/m² \(12 ventes\)\. Trop peu de ventes comparables pour donner une fourchette\./,
+      /Médiane des ventes de l’intercommunalité : [\d ]+ €\/m² \(12 ventes\)\. Trop peu de ventes comparables pour donner une fourchette\./,
     );
     expect(text).not.toMatch(/€ – |zone retenue|la moitié des ventes/);
   });

@@ -71,6 +71,69 @@ describe("valuation audit", () => {
     expect(audit.nextActions[0]).toContain("comparables complémentaires");
   });
 
+  /** Repli départemental vérifié en relecture : 2 250 €/m², 50 m², mise à prix 60 000 €. */
+  const fallbackSale = { ...EXAMPLE_SALE, starting_price_eur: 60_000, occupancy_status: "vacant" };
+  const fallback = {
+    ...EXAMPLE_MARKET_ESTIMATE,
+    source: "Statistiques DVF data.gouv" as const,
+    comparableMode: "geographic_aggregate" as const,
+    geographyLevel: "commune" as const,
+    actionable: false,
+    radiusM: 2_000,
+    sampleSize: 40,
+    medianPricePerM2: 2_250,
+    deviationPct: null,
+  };
+
+  it("ne tire aucun écart d'un repli agrégé, ni de rayon", () => {
+    const audit = buildValuationAudit({
+      sale: fallbackSale,
+      surfaceM2: 50,
+      marketEstimate: fallback,
+    });
+    const deviation = audit.checkpoints.find((checkpoint) => checkpoint.key === "deviation")!;
+    expect(deviation.status).toBe("missing");
+    expect(deviation.detail).toBe(
+      "Écart non calculé : médiane de repli, pas de ventes comparables.",
+    );
+    expect(deviation.detail).not.toContain("%");
+    const radius = audit.checkpoints.find((checkpoint) => checkpoint.key === "radius")!;
+    expect(radius).toMatchObject({ label: "Échelle de marché", status: "risk" });
+    expect(radius.detail).toBe(
+      "Médiane des ventes de la commune, sans ventes comparables autour du bien.",
+    );
+    expect(JSON.stringify(audit.checkpoints)).not.toMatch(/Rayon \d/);
+  });
+
+  it("ne tire aucun écart d'une estimation par ventes comparables non fiable", () => {
+    const audit = buildValuationAudit({
+      sale: fallbackSale,
+      surfaceM2: 50,
+      marketEstimate: {
+        ...EXAMPLE_MARKET_ESTIMATE,
+        actionable: false,
+        medianPricePerM2: 2_250,
+        deviationPct: null,
+      },
+    });
+    const deviation = audit.checkpoints.find((checkpoint) => checkpoint.key === "deviation")!;
+    expect(deviation.status).toBe("missing");
+    expect(deviation.detail).toBe(
+      "Écart non calculé : estimation par ventes comparables non fiable.",
+    );
+  });
+
+  it("ne donne pas de pourcentage hors des bornes du garde-fou", () => {
+    // 10 000 € pour 50 m² face à 2 250 €/m² : mise à prix à 9 % de la valeur, au-delà de 70 %.
+    const audit = buildValuationAudit({
+      sale: { ...fallbackSale, starting_price_eur: 10_000 },
+      surfaceM2: 50,
+      marketEstimate: { ...EXAMPLE_MARKET_ESTIMATE, medianPricePerM2: 2_250, deviationPct: null },
+    });
+    const deviation = audit.checkpoints.find((checkpoint) => checkpoint.key === "deviation")!;
+    expect(deviation).toMatchObject({ status: "risk", detail: "Écart non significatif." });
+  });
+
   it("keeps missing valuation explicit", () => {
     const audit = buildValuationAudit({
       sale: EXAMPLE_SALE,

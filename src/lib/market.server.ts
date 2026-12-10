@@ -10,6 +10,10 @@ import {
   getDvfMarketStatisticsFallback,
   type DvfMarketStatisticsFallback,
 } from "@/lib/dvf-market-statistics";
+import {
+  aggregateFallbackGeographyLevel,
+  isAggregateFallbackEstimate,
+} from "@/lib/market-estimate-display";
 import { recordValuationEstimate } from "@/lib/valuation-model-registry";
 import { fetchCadastreSurfaceAtPoint } from "@/lib/market-cadastre";
 import type { BuildEstimateInput, MarketContext, MarketEstimate } from "@/lib/market-server/types";
@@ -137,11 +141,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
   }
   if ((!engineResult || !engineResult.actionable) && commune && subjectSurface) {
     const statisticsFallback = await getDvfMarketStatisticsFallback({
-      location: {
-        code: commune.code,
-        name: commune.nom,
-        departmentCode: commune.departmentCode,
-      },
+      location: { code: commune.code, name: commune.nom },
       segment,
       surfaceEstimated: input.surfaceEstimated,
     });
@@ -361,14 +361,20 @@ const NO_PRICE_RANGE = {
 } satisfies Partial<MarketEstimate>;
 
 /**
- * Une estimation de repli agrégé (`geographic_aggregate`) sans sa fourchette. Celles calculées avant
- * le n° 50 et encore stockées portent une marge fixe autour de la médiane (24 à 65 %) : la lecture la
- * retire, en attendant leur recalcul hebdomadaire.
+ * Une estimation de repli agrégé (`isAggregateFallbackEstimate`) sans sa fourchette, et lue comme
+ * telle (`geographic_aggregate`, avec son échelle). Celles calculées avant le n° 50 et encore stockées
+ * portent une marge fixe autour de la médiane (24 à 65 %) : la lecture la retire, en attendant leur
+ * recalcul hebdomadaire. Une ancienne ligne départementale garde une échelle vide : sa médiane n'est
+ * plus servie (`isUnservedAggregateFallback`).
  */
 export function withoutAggregateFallbackRange(estimate: MarketEstimate): MarketEstimate {
-  return estimate.comparableMode === "geographic_aggregate"
-    ? { ...estimate, ...NO_PRICE_RANGE }
-    : estimate;
+  if (!isAggregateFallbackEstimate(estimate)) return estimate;
+  return {
+    ...estimate,
+    ...NO_PRICE_RANGE,
+    comparableMode: "geographic_aggregate",
+    geographyLevel: aggregateFallbackGeographyLevel(estimate),
+  };
 }
 
 function buildStatisticsMarketEstimate(input: {
