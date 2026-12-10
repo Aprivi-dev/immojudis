@@ -170,7 +170,17 @@ describe("email de l'alerte de résultat", () => {
     expect(message.html).toContain("le choix vous appartient");
     expect(message.text).toContain("Voir mes favoris : https://immojudis.com/favoris");
     expect(message.html).toContain(">Voir mes favoris</a>");
-    expect(message.text).toContain("auprès de l’avocat poursuivant");
+    expect(message.text).toContain("Seul un avocat peut vous conseiller.");
+  });
+
+  it("renvoie à un avocat dans la mention de bas d'email, sans « avant tout déplacement »", () => {
+    const disclaimer =
+      "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller.";
+    const message = build([item("result_known", { surenchere: window() }), item("withdrawn")]);
+    expect(message.text).toContain(`\n${disclaimer}\n`);
+    expect(message.html).toContain(`>${disclaimer}</p>`);
+    expect(`${message.text}\n${message.html}`).not.toContain("avant tout déplacement");
+    expect(`${message.text}\n${message.html}`).not.toMatch(/\bconseil\b/i);
   });
 
   it("suit le lien d'une fiche par la redirection signée de type « result »", () => {

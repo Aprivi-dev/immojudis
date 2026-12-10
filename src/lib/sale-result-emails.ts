@@ -5,7 +5,7 @@ import { createUnsubscribeToken } from "@/lib/email-unsubscribe-token";
 import { formatDate } from "@/lib/format";
 import { escapeHtml } from "@/lib/guards";
 import { SURENCHERE_WINDOW_TEXTS } from "@/lib/sale-deadlines";
-import { SALE_REMINDER_DISCLAIMER } from "@/lib/sale-reminder-emails";
+import { FOLLOWED_SALE_EMAIL_DISCLAIMER } from "@/lib/sale-reminder-emails";
 import type { SurenchereWindow } from "@/lib/surenchere-window";
 import { emailLayout, emailNoReplyText, emailParagraph, emailSaleCard } from "@/lib/email-layout";
 
@@ -75,6 +75,12 @@ export const SALE_RESULT_DETAILS: Record<SaleResultKind, { sale: string; favorit
       "La vente figure à nouveau parmi les ventes à venir. La date de la nouvelle audience est à vérifier auprès de l’avocat poursuivant.",
   },
 };
+
+/**
+ * Mention de bas d'email : celle des rappels, sans « avant tout déplacement », hors de propos
+ * après l'audience.
+ */
+export const SALE_RESULT_DISCLAIMER = FOLLOWED_SALE_EMAIL_DISCLAIMER;
 
 /**
  * Les lignes de la mention de surenchère : les mêmes phrases que la page des ventes suivies
@@ -174,7 +180,7 @@ export function buildSaleResultMessage({
     textLines.push(`  ${item.linkLabel} : ${item.url}`, "");
   }
   textLines.push(
-    SALE_REMINDER_DISCLAIMER,
+    SALE_RESULT_DISCLAIMER,
     "",
     "Vous recevez ce message parce que vous avez activé les alertes de résultat de vos ventes suivies dans votre compte.",
     `Se désinscrire des alertes de résultat : ${unsubscribeUrl}`,
@@ -248,7 +254,7 @@ function buildSaleResultHtml({
       emailParagraph("Bonjour,", { marginBottom: 8 }),
       emailParagraph(escapeHtml(intro), { marginBottom: 20 }),
       cards,
-      emailParagraph(escapeHtml(SALE_REMINDER_DISCLAIMER), {
+      emailParagraph(escapeHtml(SALE_RESULT_DISCLAIMER), {
         tone: "muted",
         size: "caption",
         marginBottom: 0,
