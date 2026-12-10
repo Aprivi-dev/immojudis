@@ -19,6 +19,11 @@ export type ApiRequestContext = {
   startedAt: number;
   /** Quota du compte après cet appel (`enforceUserRateLimit` avec ce contexte) : `RateLimit-*`. */
   rateLimit?: { limit: number; remaining: number };
+  /**
+   * Champs ajoutés à la ligne de fin de requête (catégorie d'un échec de lecture par IA…). Des codes
+   * seulement : jamais un texte venu d'un compte, d'une annonce ou d'un fournisseur.
+   */
+  logFields?: Record<string, string | number>;
 };
 
 const completedRequests = new WeakSet<ApiRequestContext>();
@@ -232,6 +237,7 @@ function logApiCompletion(
     timestamp: new Date().toISOString(),
     status,
     durationMs: Date.now() - context.startedAt,
+    ...context.logFields,
     ...fields,
   });
 

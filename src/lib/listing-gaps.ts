@@ -55,7 +55,8 @@ export type ListingGapsResponse =
       access: "full";
       /**
        * `ready` : la comparaison est faite (la liste peut être vide). `pending` : les pièces ne sont
-       * pas encore lues. `unavailable` : pas de pièce lisible, ou lecture par IA hors service.
+       * pas encore lues. `unavailable` : pas de pièce lisible, lecture par IA hors service (sans
+       * clé), ou réponse refusée par nos contrôles. Une panne de la lecture par IA répond 503.
        */
       status: "ready" | "pending" | "unavailable";
       gaps: ListingGap[];

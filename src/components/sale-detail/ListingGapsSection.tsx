@@ -6,6 +6,7 @@ import { documentPageHref } from "@/lib/document-reading";
 import type { ListingGapsResponse } from "@/lib/listing-gaps";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import { DossierAiUnavailable } from "./DossierAiUnavailable";
 import styles from "./DossierInsights.module.css";
 import { UnlockCallToAction } from "./UnlockCallToAction";
 
@@ -14,7 +15,8 @@ const KIND_LABEL = { contradiction: "L’annonce dit autre chose", omission: "Ab
 /**
  * « Ce que l'annonce ne dit pas » : les écarts entre l'annonce et les pièces officielles, chacun avec
  * la phrase de l'annonce (pour une contradiction) et le passage de la pièce, lié à sa page. Offre
- * Analyse, ou vente débloquée. Rien ne s'affiche quand la vente n'a pas de pièce lue.
+ * Analyse, ou vente débloquée. Rien ne s'affiche quand la vente n'a pas de pièce lue ; une erreur
+ * laisse un message d'indisponibilité et « Réessayer ».
  */
 export function ListingGapsSection({
   saleId,
@@ -36,19 +38,21 @@ export function ListingGapsSection({
   });
   if (!enabled) return null;
   if (!query.data) {
-    // Une erreur ne laisse pas de carte vide : ce bloc complète la lecture des pièces, affichée à côté.
-    if (query.isError) return null;
     return (
       <section
         id="ecarts-annonce"
         className={`${styles.card} ${styles.placeholder}`}
         aria-labelledby="listing-gaps-title"
-        aria-busy
+        aria-busy={!query.isError}
       >
         <h3 id="listing-gaps-title">Ce que l’annonce ne dit pas</h3>
-        <p role="status" className={styles.lead}>
-          Comparaison de l’annonce et des pièces… La première lecture prend jusqu’à une minute.
-        </p>
+        {query.isError ? (
+          <DossierAiUnavailable onRetry={() => void query.refetch()} retrying={query.isFetching} />
+        ) : (
+          <p role="status" className={styles.lead}>
+            Comparaison de l’annonce et des pièces… La première lecture prend jusqu’à une minute.
+          </p>
+        )}
       </section>
     );
   }

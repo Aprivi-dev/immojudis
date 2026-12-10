@@ -4,7 +4,11 @@ import {
   requireSupabaseAuthContext,
 } from "@/integrations/supabase/auth-middleware";
 import { apiRoute } from "@/lib/api-route";
-import { DossierAiUnavailableError, dossierAiConfigured } from "@/lib/dossier-ai.server";
+import {
+  DossierAiUnavailableError,
+  dossierAiConfigured,
+  noteDossierAiFailure,
+} from "@/lib/dossier-ai.server";
 import { getDocumentReading } from "@/lib/document-reading.server";
 import { saleReadingSource } from "@/lib/dossier-question.server";
 import {
@@ -38,7 +42,7 @@ export const GET = apiRoute<{ id: string }>(
     scope: "listing-gaps",
     fallbackMessage: "Comparaison de l’annonce et des pièces indisponible.",
   },
-  async (request, { params }): Promise<ListingGapsResponse> => {
+  async (request, { api, params }): Promise<ListingGapsResponse> => {
     const saleId = saleIdSchema.parse(params.id);
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
     await enforceUserRateLimit({
@@ -64,7 +68,11 @@ export const GET = apiRoute<{ id: string }>(
     const listingText = listingTextForGaps(sale);
     const cached = await readCachedListingGaps(listingText, reading.points);
     if (cached) return { access: "full", status: "ready", gaps: cached };
-    if (!dossierAiConfigured()) return { access: "full", status: "unavailable", gaps: [] };
+    if (!dossierAiConfigured()) {
+      // Sans clé, le bloc ne s'affiche pas ; la ligne de journal le dit.
+      noteDossierAiFailure(api, new DossierAiUnavailableError("not_configured"));
+      return { access: "full", status: "unavailable", gaps: [] };
+    }
 
     const plan = await resolvePlanEntitlements(auth);
     await enforceDailyOperationLimits({
@@ -77,11 +85,13 @@ export const GET = apiRoute<{ id: string }>(
       const gaps = await computeListingGaps(listingText, reading.points);
       return { access: "full", status: "ready", gaps };
     } catch (error) {
-      if (error instanceof DossierAiUnavailableError) {
-        console.error(`[listing-gaps] ${error.logLine}`);
+      const failure = noteDossierAiFailure(api, error);
+      // Réponse refusée par nos contrôles : le refus est gardé, un nouvel essai rendrait le même. Le
+      // bloc reste masqué. Toute autre panne répond 503 : la fiche dit que l'analyse est indisponible.
+      if (failure instanceof DossierAiUnavailableError && failure.reason === "withheld") {
         return { access: "full", status: "unavailable", gaps: [] };
       }
-      throw error;
+      throw failure;
     }
   },
 );

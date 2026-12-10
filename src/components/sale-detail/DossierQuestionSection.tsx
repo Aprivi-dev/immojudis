@@ -12,6 +12,7 @@ import {
 } from "@/lib/dossier-question";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import { DossierAiUnavailable } from "./DossierAiUnavailable";
 import styles from "./DossierInsights.module.css";
 import { UnlockCallToAction } from "./UnlockCallToAction";
 
@@ -35,7 +36,8 @@ type Exchange = { question: string; answer: DossierAnswer };
 /**
  * « Interroger le dossier » : une question libre sur les pièces publiées avec la vente, une réponse
  * courte qui cite le passage et sa page. Offre Analyse, ou vente débloquée. Rien ne s'affiche quand
- * la vente n'a pas de pièce lisible ou que la lecture par IA n'est pas en service.
+ * la vente n'a pas de pièce lisible ou que la lecture par IA n'est pas en service ; une erreur de
+ * chargement laisse un message d'indisponibilité et « Réessayer ».
  */
 export function DossierQuestionSection({
   saleId,
@@ -67,7 +69,23 @@ export function DossierQuestionSection({
   });
 
   const data = availability.data;
-  if (!enabled || !data) return null;
+  if (!enabled) return null;
+  if (!data) {
+    if (!availability.isError) return null;
+    return (
+      <section
+        id="questions-dossier"
+        className={styles.card}
+        aria-labelledby="dossier-question-title"
+      >
+        <h3 id="dossier-question-title">Interroger le dossier</h3>
+        <DossierAiUnavailable
+          onRetry={() => void availability.refetch()}
+          retrying={availability.isFetching}
+        />
+      </section>
+    );
+  }
 
   if (data.access === "teaser") {
     return (

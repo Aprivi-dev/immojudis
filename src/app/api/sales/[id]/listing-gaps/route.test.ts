@@ -31,11 +31,14 @@ vi.mock("@/lib/entitlements.server", () => ({
   getSaleForDoor: mocks.getSale,
   resolvePlanEntitlements: mocks.plan,
 }));
-vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
-  DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
-    .DossierAiUnavailableError,
-  dossierAiConfigured: mocks.configured,
-}));
+vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/dossier-ai.server")>();
+  return {
+    DossierAiUnavailableError: original.DossierAiUnavailableError,
+    noteDossierAiFailure: original.noteDossierAiFailure,
+    dossierAiConfigured: mocks.configured,
+  };
+});
 vi.mock("@/lib/document-reading.server", () => ({ getDocumentReading: mocks.reading }));
 vi.mock("@/lib/dossier-question.server", () => ({ saleReadingSource: mocks.source }));
 vi.mock("@/lib/listing-gaps.server", () => ({
@@ -51,6 +54,10 @@ const saleId = "11111111-1111-4111-8111-111111111111";
 const points = [{ title: "Bail en cours", quote: "loué selon bail", page: 4 }];
 const gaps = [{ kind: "omission", title: "Bail non annoncé", quote: "loué selon bail", page: 4 }];
 
+/** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
+const logLine = (level: "info" | "error") =>
+  JSON.parse(String(vi.mocked(console[level]).mock.lastCall?.[0])) as Record<string, unknown>;
+
 const call = () =>
   GET(new Request(`https://example.test/api/sales/${saleId}/listing-gaps`), {
     params: Promise.resolve({ id: saleId }),
@@ -61,6 +68,7 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     vi.resetAllMocks();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
     mocks.auth.mockResolvedValue({ userId: "user-1" });
     mocks.enforce.mockResolvedValue(1);
     mocks.daily.mockResolvedValue(undefined);
@@ -132,15 +140,57 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     expect(mocks.compute).not.toHaveBeenCalled();
   });
 
-  it("says unavailable without a key, and when the model gives nothing usable", async () => {
+  it("says unavailable without a key, and notes the missing configuration in the log", async () => {
     mocks.configured.mockReturnValue(false);
     expect(await (await call()).json()).toMatchObject({ status: "unavailable" });
     expect(mocks.compute).not.toHaveBeenCalled();
+    expect(logLine("info")).toMatchObject({
+      scope: "listing-gaps",
+      status: 200,
+      aiFailure: "not_configured",
+    });
+  });
 
-    mocks.configured.mockReturnValue(true);
-    mocks.compute.mockRejectedValue(new DossierAiUnavailableError("truncated"));
-    const body = await (await call()).json();
-    expect(body).toEqual({ access: "full", status: "unavailable", gaps: [] });
+  it("answers 503 when the model fails, with its category in the log line", async () => {
+    mocks.compute.mockRejectedValue(
+      new DossierAiUnavailableError("provider_error", { status: 529, type: "overloaded_error" }),
+    );
+    const response = await call();
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toMatchObject({ error: "Comparaison de l’annonce et des pièces indisponible." });
+    expect(JSON.stringify(body)).not.toContain("provider_error");
+    expect(logLine("error")).toMatchObject({
+      scope: "listing-gaps",
+      requestId: response.headers.get("x-request-id"),
+      status: 503,
+      durationMs: expect.any(Number),
+      aiFailure: "provider_error",
+      providerStatus: 529,
+      aiErrorType: "overloaded_error",
+    });
+
+    for (const reason of ["timeout", "rate_limited", "unreadable", "not_configured"] as const) {
+      mocks.compute.mockRejectedValue(new DossierAiUnavailableError(reason));
+      expect((await call()).status).toBe(503);
+      expect(logLine("error")).toMatchObject({ aiFailure: reason, status: 503 });
+    }
+  });
+
+  it("keeps the block hidden when our checks withheld the answer, and logs it", async () => {
+    mocks.compute.mockRejectedValue(new DossierAiUnavailableError("withheld"));
+    expect(await (await call()).json()).toEqual({
+      access: "full",
+      status: "unavailable",
+      gaps: [],
+    });
+    expect(logLine("info")).toMatchObject({ status: 200, aiFailure: "withheld" });
+  });
+
+  it("lets an error that is not the model's through, without an AI category", async () => {
+    mocks.compute.mockRejectedValue(new Error("Connection terminated unexpectedly"));
+    expect((await call()).status).toBe(500);
+    expect(logLine("error")).not.toHaveProperty("aiFailure");
   });
 
   it("does not call the model once the daily cap is reached", async () => {

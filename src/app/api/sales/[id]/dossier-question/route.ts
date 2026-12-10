@@ -5,7 +5,11 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
 import { apiRoute } from "@/lib/api-route";
-import { DossierAiUnavailableError, dossierAiConfigured } from "@/lib/dossier-ai.server";
+import {
+  DossierAiUnavailableError,
+  dossierAiConfigured,
+  noteDossierAiFailure,
+} from "@/lib/dossier-ai.server";
 import {
   normalizeDossierQuestion,
   type DossierAnswer,
@@ -36,7 +40,7 @@ const UNAVAILABLE_MESSAGE =
  */
 export const GET = apiRoute<{ id: string }>(
   { scope: "dossier-question", fallbackMessage: "Questions sur le dossier indisponibles." },
-  async (request, { params }): Promise<DossierQuestionAvailability> => {
+  async (request, { api, params }): Promise<DossierQuestionAvailability> => {
     const saleId = saleIdSchema.parse(params.id);
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
     await enforceUserRateLimit({
@@ -47,7 +51,11 @@ export const GET = apiRoute<{ id: string }>(
     const door = await saleFeatureDoor(auth, "property.documentReading", saleId);
     await readSaleThroughDoor(auth, saleId, door, "id");
     if (door === null) return { access: "teaser" };
-    if (!dossierAiConfigured()) return { access: "full", available: false, documentCount: 0 };
+    if (!dossierAiConfigured()) {
+      // Sans clé, la zone de question ne s'affiche pas ; la ligne de journal le dit.
+      noteDossierAiFailure(api, new DossierAiUnavailableError("not_configured"));
+      return { access: "full", available: false, documentCount: 0 };
+    }
     const documents = await getDossierDocuments(saleId);
     return { access: "full", available: documents.length > 0, documentCount: documents.length };
   },
@@ -60,7 +68,7 @@ export const GET = apiRoute<{ id: string }>(
  */
 export const POST = apiRoute<{ id: string }>(
   { scope: "dossier-question", fallbackMessage: UNAVAILABLE_MESSAGE },
-  async (request, { params }): Promise<{ result: DossierAnswer }> => {
+  async (request, { api, params }): Promise<{ result: DossierAnswer }> => {
     const saleId = saleIdSchema.parse(params.id);
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
     await enforceUserRateLimit({
@@ -81,7 +89,9 @@ export const POST = apiRoute<{ id: string }>(
         "Les questions sur le dossier sont comprises dans l’offre Analyse, ou en débloquant cette vente.",
         403,
       );
-    if (!dossierAiConfigured()) throw new PublicApiError(UNAVAILABLE_MESSAGE, 503);
+    if (!dossierAiConfigured()) {
+      throw noteDossierAiFailure(api, new DossierAiUnavailableError("not_configured"));
+    }
 
     const documents = await getDossierDocuments(saleId);
     if (!documents.length)
@@ -95,16 +105,11 @@ export const POST = apiRoute<{ id: string }>(
       launchOffer: plan.launchOffer === true,
     });
 
-    let result: DossierAnswer;
     try {
-      result = await answerDossierQuestion(documents, question);
+      return { result: await answerDossierQuestion(documents, question) };
     } catch (error) {
-      if (error instanceof DossierAiUnavailableError) {
-        console.error(`[dossier-question] ${error.logLine}`);
-        throw new PublicApiError(UNAVAILABLE_MESSAGE, 503);
-      }
-      throw error;
+      // Un échec de lecture par IA répond 503 avec `UNAVAILABLE_MESSAGE` (message de la route).
+      throw noteDossierAiFailure(api, error);
     }
-    return { result };
   },
 );

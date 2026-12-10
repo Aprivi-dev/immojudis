@@ -22,6 +22,9 @@ vi.mock("@/lib/client-api/dossier", () => ({
   fetchAudienceOutlook: mocks.outlook,
 }));
 
+const UNAVAILABLE =
+  "Cette analyse automatique est momentanément indisponible. Les informations de l’annonce et les pièces restent consultables.";
+
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
@@ -115,6 +118,20 @@ describe("DossierQuestionSection", () => {
     await waitFor(() => expect(container.querySelector("section")).toBeNull());
   });
 
+  it("says the questions are unavailable when they cannot be loaded, and retries on demand", async () => {
+    mocks.availability.mockRejectedValue(new Error("Questions sur le dossier indisponibles."));
+    renderWithQuery(<DossierQuestionSection saleId="sale-1" enabled access="analysis" />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(UNAVAILABLE);
+    expect(screen.queryByLabelText("Votre question")).toBeNull();
+
+    mocks.availability.mockResolvedValue({ access: "full", available: true, documentCount: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByLabelText("Votre question");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("does not call the server while disabled", () => {
     const { container } = renderWithQuery(
       <DossierQuestionSection saleId="sale-1" enabled={false} />,
@@ -169,17 +186,27 @@ describe("ListingGapsSection", () => {
     expect(screen.getByRole("region").textContent).toContain("ne remplace pas");
   });
 
-  it("shows nothing while the documents are not read, or on an error", async () => {
+  it("shows nothing while the documents are not read", async () => {
     mocks.gaps.mockResolvedValue({ access: "full", status: "pending", gaps: [] });
-    const first = renderWithQuery(<ListingGapsSection saleId="sale-1" enabled access="analysis" />);
-    await waitFor(() => expect(first.container.querySelector("section")).toBeNull());
-    cleanup();
-
-    mocks.gaps.mockRejectedValue(new Error("indisponible"));
-    const second = renderWithQuery(
-      <ListingGapsSection saleId="sale-2" enabled access="analysis" />,
+    const { container } = renderWithQuery(
+      <ListingGapsSection saleId="sale-1" enabled access="analysis" />,
     );
-    await waitFor(() => expect(second.container.querySelector("section")).toBeNull());
+    await waitFor(() => expect(container.querySelector("section")).toBeNull());
+  });
+
+  it("says the analysis is unavailable on an error, and retries on demand", async () => {
+    mocks.gaps.mockRejectedValue(new Error("Comparaison de l’annonce et des pièces indisponible."));
+    renderWithQuery(<ListingGapsSection saleId="sale-2" enabled access="analysis" />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(UNAVAILABLE);
+    expect(screen.getByRole("region", { name: "Ce que l’annonce ne dit pas" })).toBeTruthy();
+
+    mocks.gaps.mockResolvedValue({ access: "full", status: "ready", gaps: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText(/Aucun écart relevé/);
+    expect(mocks.gaps).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("invites a free account to the offer", async () => {

@@ -53,6 +53,8 @@ vi.mock("@/lib/entitlements.server", () => ({
 vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
   DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
     .DossierAiUnavailableError,
+  noteDossierAiFailure: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
+    .noteDossierAiFailure,
   dossierAiConfigured: () => true,
   askDossierAi: mocks.ask,
   dossierAiModel: () => "modele-test",

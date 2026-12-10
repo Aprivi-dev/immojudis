@@ -26,11 +26,14 @@ vi.mock("@/lib/entitlements.server", () => ({
   readSaleThroughDoor: mocks.readSale,
   resolvePlanEntitlements: mocks.plan,
 }));
-vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
-  DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
-    .DossierAiUnavailableError,
-  dossierAiConfigured: mocks.configured,
-}));
+vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/dossier-ai.server")>();
+  return {
+    DossierAiUnavailableError: original.DossierAiUnavailableError,
+    noteDossierAiFailure: original.noteDossierAiFailure,
+    dossierAiConfigured: mocks.configured,
+  };
+});
 vi.mock("@/lib/dossier-question.server", () => ({
   getDossierDocuments: mocks.documents,
   answerDossierQuestion: mocks.answer,
@@ -44,6 +47,10 @@ const url = `https://example.test/api/sales/${saleId}/dossier-question`;
 const context = { params: Promise.resolve({ id: saleId }) };
 const documents = [{ index: 1, label: "PV", url: null, documentType: "pv_huissier", pages: [] }];
 const result = { status: "answered", answer: "Oui.", citations: [], partial: false };
+
+/** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
+const logLine = (level: "info" | "error") =>
+  JSON.parse(String(vi.mocked(console[level]).mock.lastCall?.[0])) as Record<string, unknown>;
 
 const ask = (body: unknown) =>
   POST(
@@ -60,6 +67,7 @@ describe("/api/sales/[id]/dossier-question", () => {
     vi.resetAllMocks();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
     mocks.auth.mockResolvedValue({ userId: "user-1" });
     mocks.enforce.mockResolvedValue(1);
     mocks.daily.mockResolvedValue(undefined);
@@ -163,12 +171,42 @@ describe("/api/sales/[id]/dossier-question", () => {
       mocks.configured.mockReturnValue(false);
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
       expect(mocks.answer).not.toHaveBeenCalled();
+      expect(logLine("error")).toMatchObject({ status: 503, aiFailure: "not_configured" });
 
       mocks.configured.mockReturnValue(true);
-      mocks.answer.mockRejectedValue(new DossierAiUnavailableError("refused"));
-      const response = await ask({ question: "Le bien est-il loué ?" });
-      expect(response.status).toBe(503);
-      expect(JSON.stringify(await response.json())).not.toContain("refused");
+      for (const reason of ["timeout", "rate_limited", "provider_error", "unreadable"] as const) {
+        mocks.answer.mockRejectedValue(new DossierAiUnavailableError(reason));
+        const response = await ask({ question: "Le bien est-il loué ?" });
+        expect(response.status).toBe(503);
+        const body = await response.json();
+        expect(body).toMatchObject({
+          error:
+            "La réponse n’a pas pu être préparée. Réessayez dans un instant, ou lisez la pièce directement.",
+        });
+        expect(JSON.stringify(body)).not.toContain(reason);
+        expect(logLine("error")).toMatchObject({
+          scope: "dossier-question",
+          requestId: response.headers.get("x-request-id"),
+          status: 503,
+          durationMs: expect.any(Number),
+          aiFailure: reason,
+        });
+      }
+    });
+
+    it("never writes the question or the answer in the log line", async () => {
+      const question = "Mme Claire Martin occupe-t-elle encore le bien ?";
+      mocks.answer.mockRejectedValue(
+        new DossierAiUnavailableError("unreadable", { type: "parse" }),
+      );
+      await ask({ question });
+      expect(String(vi.mocked(console.error).mock.lastCall?.[0])).not.toContain("Martin");
+
+      mocks.answer.mockResolvedValue({ ...result, answer: "Oui, Mme Claire Martin." });
+      await ask({ question });
+      const line = String(vi.mocked(console.info).mock.lastCall?.[0]);
+      expect(JSON.parse(line)).toMatchObject({ scope: "dossier-question", status: 200 });
+      expect(line).not.toContain("Martin");
     });
 
     it("does not call the model once the daily cap is reached", async () => {
