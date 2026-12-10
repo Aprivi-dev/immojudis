@@ -31,14 +31,12 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: mocks.from },
 }));
-vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
-  DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
-    .DossierAiUnavailableError,
+vi.mock("@/lib/dossier-ai.server", () => ({
   askDossierAi: mocks.ask,
   dossierAiModel: () => "modele-test",
 }));
 
-import { DossierAiUnavailableError } from "./dossier-ai.server";
+import type { ListingGap } from "./listing-gaps";
 import { computeListingGaps, readCachedListingGaps } from "./listing-gaps.server";
 
 const points: DocumentReadingPoint[] = [
@@ -62,6 +60,12 @@ const points: DocumentReadingPoint[] = [
   },
 ];
 const listing = "Texte de l'annonce :\nAppartement libre de toute occupation.";
+/** Les écarts d'un résultat prêt (`status: "ready"`). */
+const readyGaps = async (result: Promise<unknown>): Promise<ListingGap[]> => {
+  const value = (await result) as { status: string; gaps?: ListingGap[] };
+  expect(value.status).toBe("ready");
+  return value.gaps ?? [];
+};
 const omission = (point: number, title: string, explanation: string) => ({
   point,
   kind: "omission",
@@ -88,7 +92,7 @@ describe("computeListingGaps", () => {
       ],
     });
 
-    const gaps = await computeListingGaps(listing, points);
+    const gaps = await readyGaps(computeListingGaps(listing, points));
     expect(gaps.map((gap) => gap.explanation)).toEqual([
       "Le bien est loué à un locataire selon un bail du 1er juin 2021.",
     ]);
@@ -103,7 +107,7 @@ describe("computeListingGaps", () => {
       ],
     });
 
-    expect((await computeListingGaps(listing, points)).map((gap) => gap.title)).toEqual([
+    expect((await readyGaps(computeListingGaps(listing, points))).map((gap) => gap.title)).toEqual([
       "Ravalement voté",
     ]);
   });
@@ -116,17 +120,12 @@ describe("computeListingGaps", () => {
       ],
     });
 
-    const error = await computeListingGaps(listing, points).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(DossierAiUnavailableError);
-    expect((error as DossierAiUnavailableError).reason).toBe("withheld");
+    expect(await computeListingGaps(listing, points)).toEqual({ status: "withheld" });
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
     expect(mocks.upsert.mock.calls[0][0].result).toEqual({ withheld: true });
-    expect(await readCachedListingGaps(listing, points)).toBeNull();
 
-    // Seconde visite : même réponse, sans rappeler le modèle.
-    const again = await computeListingGaps(listing, points).catch((caught: unknown) => caught);
-    expect(again).toBeInstanceOf(DossierAiUnavailableError);
-    expect((again as DossierAiUnavailableError).reason).toBe("withheld");
+    // Seconde visite : la route lit le refus gardé, sans rappeler le modèle.
+    expect(await readCachedListingGaps(listing, points)).toEqual({ status: "withheld" });
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
@@ -134,17 +133,17 @@ describe("computeListingGaps", () => {
   it("still keeps a comparison where the model found no gap", async () => {
     mocks.ask.mockResolvedValue({ gaps: [] });
 
-    expect(await computeListingGaps(listing, points)).toEqual([]);
+    expect(await computeListingGaps(listing, points)).toEqual({ status: "ready", gaps: [] });
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
-    expect(await readCachedListingGaps(listing, points)).toEqual([]);
+    expect(await readCachedListingGaps(listing, points)).toEqual({ status: "ready", gaps: [] });
   });
 
   it("serves a stored comparison back, and nothing stored under an earlier version", async () => {
     mocks.ask.mockResolvedValue({
       gaps: [omission(2, "Ravalement voté", "Un ravalement de 12 000 € est voté.")],
     });
-    const gaps = await computeListingGaps(listing, points);
-    expect(await readCachedListingGaps(listing, points)).toEqual(gaps);
+    const gaps = await readyGaps(computeListingGaps(listing, points));
+    expect(await readCachedListingGaps(listing, points)).toEqual({ status: "ready", gaps });
 
     // La même annonce et les mêmes points, gardés sous la version précédente des contrôles.
     const [stored] = [...mocks.rows.values()];

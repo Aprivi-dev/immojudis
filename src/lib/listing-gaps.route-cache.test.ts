@@ -4,7 +4,7 @@ import type { DocumentReadingPoint } from "./document-reading";
 /**
  * La route des écarts (`src/app/api/sales/[id]/listing-gaps/route.ts`) avec le vrai calcul et le vrai
  * cache : seuls la base, le modèle et les droits sont simulés. Vérifie qu'un refus gardé en cache
- * revient comme « indisponible » sans rappeler le modèle.
+ * revient comme « indisponible » sans rappeler le modèle ni compter dans le plafond journalier.
  */
 const mocks = vi.hoisted(() => {
   const rows = new Map<string, { cache_key: string; stage: string; result: unknown }>();
@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => {
     };
     return query;
   });
-  return { ask: vi.fn(), from, upsert, rows, reading: vi.fn() };
+  return { ask: vi.fn(), from, upsert, rows, reading: vi.fn(), daily: vi.fn(), refund: vi.fn() };
 });
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: mocks.from } }));
@@ -39,7 +39,8 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 }));
 vi.mock("@/lib/rate-limit", () => ({
   enforceUserRateLimit: async () => 1,
-  enforceDailyOperationLimits: async () => undefined,
+  enforceDailyOperationLimits: mocks.daily,
+  refundDailyOperation: mocks.refund,
 }));
 vi.mock("@/lib/entitlements.server", () => ({
   saleFeatureDoor: async () => "plan",
@@ -53,8 +54,10 @@ vi.mock("@/lib/entitlements.server", () => ({
 vi.mock("@/lib/dossier-ai.server", async (importOriginal) => ({
   DossierAiUnavailableError: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
     .DossierAiUnavailableError,
-  noteDossierAiFailure: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
-    .noteDossierAiFailure,
+  chargedDossierAiCall: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
+    .chargedDossierAiCall,
+  dossierAiLogFields: (await importOriginal<typeof import("@/lib/dossier-ai.server")>())
+    .dossierAiLogFields,
   dossierAiConfigured: () => true,
   askDossierAi: mocks.ask,
   dossierAiModel: () => "modele-test",
@@ -111,9 +114,12 @@ describe("listing gaps: a refusal kept in the cache", () => {
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect([...mocks.rows.values()].map((row) => row.result)).toEqual([{ withheld: true }]);
 
+    expect(mocks.daily).toHaveBeenCalledTimes(1);
     expect(await visit()).toEqual({ access: "full", status: "unavailable", gaps: [] });
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(mocks.daily).toHaveBeenCalledTimes(1);
+    expect(mocks.refund).not.toHaveBeenCalled();
   });
 
   it("serves a kept comparison on the second visit without asking the model again", async () => {

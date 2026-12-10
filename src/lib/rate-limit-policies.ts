@@ -101,12 +101,18 @@ export const DAILY_OPERATION_LIMITS = {
   /**
    * Question libre sur les pièces d'une vente (« Interroger le dossier ») : chaque question est un
    * appel payant à un modèle d'IA, avec le texte du dossier. Un acheteur en pose une dizaine sur une
-   * vente qu'il prépare ; le plafond global borne la dépense d'une journée pour tout le site.
+   * vente qu'il prépare ; le plafond global borne la dépense d'une journée pour tout le site. Chaque
+   * appel est compté avant de partir ; le décompte est rendu quand le fournisseur l'a refusé sans rien
+   * produire (limite, surcharge, erreur, injoignable : `chargedDossierAiCall`). Un délai dépassé ou une
+   * réponse illisible restent comptés.
    */
   dossierQuestion: { perUser: 30, perIp: 75, global: 400, launchOfferGlobal: 150 },
   /**
    * « Ce que l'annonce ne dit pas » : un appel à un modèle d'IA par vente et par état du dossier, puis
-   * la réponse est gardée. Le plafond ne compte que les lectures réellement faites par le modèle.
+   * le résultat est gardé, refus par nos contrôles compris. Un résultat gardé ne compte pas : il est lu
+   * avant le plafond. Chaque appel au modèle est compté avant de partir ; le décompte est rendu quand
+   * le fournisseur l'a refusé sans rien produire (limite, surcharge, erreur, injoignable :
+   * `chargedDossierAiCall`). Un délai dépassé ou une réponse illisible restent comptés.
    */
   listingGaps: { perUser: 40, perIp: 100, global: 400, launchOfferGlobal: 150 },
 } as const;

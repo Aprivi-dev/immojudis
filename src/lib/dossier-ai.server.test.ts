@@ -1,219 +1,372 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const mocks = vi.hoisted(() => ({ parse: vi.fn(), options: vi.fn(), env: vi.fn() }));
+const mocks = vi.hoisted(() => ({ env: vi.fn(), fetch: vi.fn(), refund: vi.fn() }));
 
-vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@anthropic-ai/sdk")>();
-  class FakeClient {
-    messages = { parse: mocks.parse };
-    constructor(options: unknown) {
-      mocks.options(options);
-    }
-  }
-  return {
-    ...original,
-    default: Object.assign(FakeClient, {
-      AnthropicError: original.default.AnthropicError,
-      APIError: original.default.APIError,
-      APIConnectionTimeoutError: original.default.APIConnectionTimeoutError,
-      CredentialsError: original.default.CredentialsError,
-      RateLimitError: original.default.RateLimitError,
-    }),
-  };
-});
 vi.mock("@/lib/env", () => ({ serverEnv: mocks.env }));
+vi.mock("@/lib/rate-limit", () => ({ refundDailyOperation: mocks.refund }));
 
 import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { apiError, createApiRequestContext } from "@/lib/api-observability";
+import type { DailyOperationCharge } from "@/lib/rate-limit";
 import {
   askDossierAi,
+  chargedDossierAiCall,
   dossierAiConfigured,
   dossierAiFailure,
   dossierAiModel,
   DOSSIER_AI_DEFAULT_MODEL,
   DossierAiUnavailableError,
-  noteDossierAiFailure,
 } from "./dossier-ai.server";
+
+/*
+ * Le vrai client du SDK, avec un `fetch` simulé : aucun appel réseau. Le client lit `fetch` à sa
+ * construction et le module le garde tant que la clé ne change pas : chaque test prend une clé neuve.
+ */
+let keyIndex = 0;
+const useKey = (extra: Record<string, unknown> = {}) => {
+  keyIndex += 1;
+  mocks.env.mockReturnValue({
+    dossierAi: { apiKey: `sk-test-${keyIndex}`, model: undefined, ...extra },
+  });
+};
 
 const schema = z.object({ found: z.boolean() });
 const ask = () =>
   askDossierAi({ instructions: "Consigne", stable: "Pièces", question: "Question", schema });
-/** Les champs que l'échec ajoute à la ligne de journal de la requête. */
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+const message = (stopReason: string, content: { type: "text"; text: string }[]) =>
+  json(200, {
+    id: "msg_1",
+    type: "message",
+    role: "assistant",
+    model: "modele",
+    content,
+    stop_reason: stopReason,
+    stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+const text = (value: string) => [{ type: "text" as const, text: value }];
+const providerError = (
+  status: number,
+  type: string,
+  messageText: string,
+  headers: Record<string, string> = {},
+  details?: Record<string, string>,
+) =>
+  json(
+    status,
+    { type: "error", error: { type, message: messageText, ...(details ? { details } : {}) } },
+    headers,
+  );
+
+/** Les champs que l'échec ajoute à la ligne de journal de la requête, ou `null` s'il n'est pas rangé. */
 const failure = (promise: Promise<unknown>) =>
   promise.then(
     () => null,
     (error: unknown) => (error instanceof DossierAiUnavailableError ? error.logFields : null),
   );
-const providerError = (status: number, type: string, message: string) =>
-  new Anthropic.APIError(
-    status,
-    { type: "error", error: { type, message } },
-    undefined,
-    new Headers(),
+/** L'erreur levée, telle quelle. */
+const caught = (promise: Promise<unknown>) =>
+  promise.then(
+    () => null,
+    (error: unknown) => error,
   );
 
 describe("askDossierAi", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.env.mockReturnValue({ dossierAi: { apiKey: "sk-test", model: undefined } });
+    vi.stubGlobal("fetch", mocks.fetch);
+    useKey();
   });
 
-  it("is off without a key, and never builds a client", async () => {
+  it("is off without a key, and never calls the provider", async () => {
     mocks.env.mockReturnValue({ dossierAi: { apiKey: " ", model: undefined } });
     expect(dossierAiConfigured()).toBe(false);
     expect(await failure(ask())).toEqual({ aiFailure: "not_configured" });
-    expect(mocks.parse).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("sends exactly the request that messages.parse sent", async () => {
+    mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
+    expect(await ask()).toEqual({ found: true });
+    const [ourUrl, ours] = mocks.fetch.mock.calls[0] as [string, RequestInit];
+
+    // La requête d'avant : `messages.parse`, mêmes réglages du client, mêmes paramètres.
+    const reference = new Anthropic({
+      apiKey: `sk-test-${keyIndex}`,
+      timeout: 45_000,
+      maxRetries: 0,
+    });
+    await reference.messages.parse({
+      model: DOSSIER_AI_DEFAULT_MODEL,
+      max_tokens: 6_000,
+      system: [
+        { type: "text", text: "Consigne" },
+        { type: "text", text: "Pièces", cache_control: { type: "ephemeral" } },
+      ],
+      messages: [{ role: "user", content: "Question" }],
+      output_config: { format: zodOutputFormat(schema) },
+    });
+    const [theirUrl, theirs] = mocks.fetch.mock.calls[1] as [string, RequestInit];
+
+    expect(ourUrl).toBe(theirUrl);
+    expect(ours.method).toBe(theirs.method);
+    expect(ours.body).toBe(theirs.body);
+    const headers = (init: RequestInit) =>
+      Object.fromEntries(
+        [...new Headers(init.headers).entries()].filter(([name]) => name !== "user-agent"),
+      );
+    expect(headers(ours)).toEqual(headers(theirs));
+    expect(JSON.parse(String(ours.body))).toMatchObject({
+      model: DOSSIER_AI_DEFAULT_MODEL,
+      system: [{ text: "Consigne" }, { text: "Pièces", cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: "Question" }],
+      output_config: { format: { type: "json_schema" } },
+    });
   });
 
   it("names the workspace in a header when one is configured", async () => {
-    mocks.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { found: true } });
-    mocks.env.mockReturnValue({
-      dossierAi: { apiKey: "sk-test", model: undefined, workspaceId: " wrkspc_01 " },
-    });
+    mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
+    useKey({ workspaceId: " wrkspc_01 " });
     await ask();
-    expect(mocks.options).toHaveBeenLastCalledWith(
-      expect.objectContaining({ defaultHeaders: { "anthropic-workspace-id": "wrkspc_01" } }),
+    expect(new Headers(mocks.fetch.mock.lastCall?.[1]?.headers).get("anthropic-workspace-id")).toBe(
+      "wrkspc_01",
     );
 
-    mocks.env.mockReturnValue({ dossierAi: { apiKey: "sk-test", model: undefined } });
+    useKey();
     await ask();
-    expect(mocks.options.mock.lastCall?.[0]).not.toHaveProperty("defaultHeaders");
+    expect(new Headers(mocks.fetch.mock.lastCall?.[1]?.headers).has("anthropic-workspace-id")).toBe(
+      false,
+    );
   });
 
-  it("sends the instructions, then the documents as a cached block, then the question", async () => {
-    mocks.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { found: true } });
-
-    expect(await ask()).toEqual({ found: true });
-    const request = mocks.parse.mock.calls[0][0];
-    expect(request.model).toBe(DOSSIER_AI_DEFAULT_MODEL);
-    expect(request.system).toEqual([
-      { type: "text", text: "Consigne" },
-      { type: "text", text: "Pièces", cache_control: { type: "ephemeral" } },
-    ]);
-    expect(request.messages).toEqual([{ role: "user", content: "Question" }]);
-  });
-
-  it("never retries: a second attempt after a timeout would outlast the route", async () => {
-    mocks.env.mockReturnValue({ dossierAi: { apiKey: "sk-other", model: undefined } });
-    mocks.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: { found: true } });
-    await ask();
-    expect(mocks.options).toHaveBeenCalledWith(
-      expect.objectContaining({ maxRetries: 0, timeout: 45_000 }),
+  it("never retries, and gives up after 45 s: a second attempt would outlast the route", async () => {
+    mocks.fetch.mockImplementation(async () =>
+      providerError(529, "overloaded_error", "Overloaded"),
+    );
+    await failure(ask());
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(new Headers(mocks.fetch.mock.lastCall?.[1]?.headers).get("x-stainless-timeout")).toBe(
+      "45",
     );
   });
 
   it("uses the configured model when there is one", () => {
-    mocks.env.mockReturnValue({ dossierAi: { apiKey: "sk-test", model: " claude-haiku-5-5 " } });
+    useKey({ model: " claude-haiku-5-5 " });
     expect(dossierAiModel()).toBe("claude-haiku-5-5");
   });
 
-  it("ranks a refusal, a cut answer and an empty output as an unreadable answer", async () => {
-    mocks.parse.mockResolvedValue({ stop_reason: "refusal", parsed_output: null });
-    expect(await failure(ask())).toEqual({ aiFailure: "unreadable", aiErrorType: "refusal" });
-    mocks.parse.mockResolvedValue({ stop_reason: "max_tokens", parsed_output: null });
-    expect(await failure(ask())).toEqual({
-      aiFailure: "unreadable",
-      aiErrorType: "max_tokens",
-    });
-    mocks.parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: null });
-    expect(await failure(ask())).toEqual({ aiFailure: "unreadable", aiErrorType: "empty" });
-  });
-
-  it("ranks an output the SDK could not parse as unreadable, without keeping its text", async () => {
-    mocks.parse.mockRejectedValue(
-      new Anthropic.AnthropicError(
-        "Failed to parse structured output: « Appartement de M. Jean Dupont, 3 rue des Lilas »",
-      ),
+  it("ranks a cut answer and a refusal under their own cause", async () => {
+    mocks.fetch.mockImplementation(async () => message("max_tokens", text('{"found": tr')));
+    expect(await failure(ask())).toEqual({ aiFailure: "unreadable", aiUnreadable: "max_tokens" });
+    mocks.fetch.mockImplementation(async () =>
+      message("refusal", text("Je ne peux pas répondre.")),
     );
-    const error = await ask().catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(DossierAiUnavailableError);
-    expect((error as DossierAiUnavailableError).logFields).toEqual({
-      aiFailure: "unreadable",
-      aiErrorType: "parse",
-    });
-    expect((error as Error).message).not.toContain("Dupont");
+    expect(await failure(ask())).toEqual({ aiFailure: "unreadable", aiUnreadable: "refusal" });
   });
 
-  it("ranks a timeout, ours or the provider's, apart from the other errors", async () => {
-    mocks.parse.mockRejectedValue(new Anthropic.APIConnectionTimeoutError());
+  it("ranks an empty answer and an answer out of format, without keeping their text", async () => {
+    mocks.fetch.mockImplementation(async () => message("end_turn", []));
+    expect(await failure(ask())).toEqual({ aiFailure: "unreadable", aiUnreadable: "empty" });
+
+    mocks.fetch.mockImplementation(async () =>
+      message("end_turn", text("Le bien appartient à M. Jean Dupont, 3 rue des Lilas.")),
+    );
+    const notJson = await caught(ask());
+    expect((notJson as DossierAiUnavailableError).logFields).toEqual({
+      aiFailure: "unreadable",
+      aiUnreadable: "parse",
+    });
+    expect((notJson as Error).message).not.toContain("Dupont");
+
+    mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":"Dupont"}')));
+    expect(await failure(ask())).toEqual({ aiFailure: "unreadable", aiUnreadable: "parse" });
+  });
+
+  it("ranks our timeout, and the provider's 408, 504 and timeout_error, as a timeout", async () => {
+    mocks.fetch.mockImplementation(async () => {
+      throw new DOMException("This operation was aborted", "AbortError");
+    });
     expect(await failure(ask())).toEqual({ aiFailure: "timeout" });
-    mocks.parse.mockRejectedValue(providerError(504, "timeout_error", "Request timed out"));
+
+    mocks.fetch.mockImplementation(
+      async () =>
+        new Response("<html>Gateway Timeout</html>", {
+          status: 504,
+          headers: { "content-type": "text/html" },
+        }),
+    );
+    expect(await failure(ask())).toEqual({ aiFailure: "timeout", providerStatus: 504 });
+
+    mocks.fetch.mockImplementation(async () =>
+      providerError(408, "timeout_error", "Request timed out"),
+    );
     expect(await failure(ask())).toEqual({
       aiFailure: "timeout",
-      providerStatus: 504,
+      providerStatus: 408,
       aiErrorType: "timeout_error",
     });
   });
 
   it("ranks the provider's limit apart from its other errors", async () => {
-    mocks.parse.mockRejectedValue(
-      new Anthropic.RateLimitError(
-        429,
-        { type: "error", error: { type: "rate_limit_error", message: "slow down" } },
-        undefined,
-        new Headers(),
-      ),
-    );
+    mocks.fetch.mockImplementation(async () => providerError(429, "rate_limit_error", "slow down"));
     expect(await failure(ask())).toEqual({
       aiFailure: "rate_limited",
       providerStatus: 429,
       aiErrorType: "rate_limit_error",
     });
-    mocks.parse.mockRejectedValue(providerError(529, "overloaded_error", "Overloaded"));
+
+    mocks.fetch.mockImplementation(async () =>
+      providerError(529, "overloaded_error", "Overloaded"),
+    );
     expect(await failure(ask())).toEqual({
       aiFailure: "provider_error",
       providerStatus: 529,
       aiErrorType: "overloaded_error",
     });
-    mocks.parse.mockRejectedValue(new Anthropic.APIError(500, undefined, "boom", new Headers()));
-    expect(await failure(ask())).toEqual({ aiFailure: "provider_error", providerStatus: 500 });
   });
 
-  it("ranks missing credentials as a missing configuration", () => {
+  it("keeps the provider's request id and a known error code, never its message", async () => {
+    mocks.fetch.mockImplementation(async () =>
+      providerError(
+        400,
+        "invalid_request_error",
+        "Your credit balance is too low",
+        { "request-id": "req_011ABC" },
+        { error_code: "credit_balance_too_low" },
+      ),
+    );
+    const unknownCode = await caught(ask());
+    expect((unknownCode as DossierAiUnavailableError).logFields).toEqual({
+      aiFailure: "provider_error",
+      providerStatus: 400,
+      aiErrorType: "invalid_request_error",
+      providerRequestId: "req_011ABC",
+    });
+    expect(JSON.stringify((unknownCode as DossierAiUnavailableError).logFields)).not.toContain(
+      "credit",
+    );
+
+    mocks.fetch.mockImplementation(async () =>
+      providerError(
+        400,
+        "invalid_request_error",
+        "Spend limit reached",
+        { "request-id": "req abc / Jean Dupont" },
+        { error_code: "enforced_spend_limit_reached" },
+      ),
+    );
+    expect(await failure(ask())).toEqual({
+      aiFailure: "provider_error",
+      providerStatus: 400,
+      aiErrorType: "invalid_request_error",
+      providerErrorCode: "enforced_spend_limit_reached",
+    });
+  });
+
+  it("writes « other » for an error type outside the provider's list", async () => {
+    mocks.fetch.mockImplementation(async () => providerError(400, "jean.dupont", "x"));
+    expect(await failure(ask())).toEqual({
+      aiFailure: "provider_error",
+      providerStatus: 400,
+      aiErrorType: "other",
+    });
+  });
+
+  it("ranks a refused connection as a provider error", async () => {
+    mocks.fetch.mockImplementation(async () => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await failure(ask())).toEqual({ aiFailure: "provider_error" });
+  });
+
+  it("lets an error of our own through, as a bug and not as a provider failure", async () => {
+    const error = await caught(
+      askDossierAi({
+        instructions: "Consigne",
+        stable: "Pièces",
+        question: "Question",
+        schema: z.object({ when: z.date() }),
+      }),
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(DossierAiUnavailableError);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+
+    expect(dossierAiFailure(new Anthropic.AnthropicError("Could not derive a JSON Schema"))).toBe(
+      null,
+    );
+    expect(dossierAiFailure(new TypeError("bug"))).toBe(null);
     expect(dossierAiFailure(new Anthropic.CredentialsError("no key"))?.logFields).toEqual({
       aiFailure: "not_configured",
     });
   });
-
-  it("keeps the provider's error type only when it reads as a code, never a sentence", async () => {
-    mocks.parse.mockRejectedValue(providerError(400, "invalid request: Jean Dupont", "x"));
-    expect(await failure(ask())).toEqual({ aiFailure: "provider_error", providerStatus: 400 });
-    mocks.parse.mockRejectedValue(providerError(400, "x".repeat(41), "x"));
-    expect(await failure(ask())).toEqual({ aiFailure: "provider_error", providerStatus: 400 });
-  });
-
-  it("lets an unknown error through", async () => {
-    mocks.parse.mockRejectedValue(new TypeError("bug"));
-    const error = await ask().catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(TypeError);
-    expect(dossierAiFailure(error)).toBeNull();
-  });
 });
 
-describe("noteDossierAiFailure", () => {
-  const request = () =>
-    new Request("https://example.test/api", { headers: { "x-request-id": "client-12345678" } });
+describe("chargedDossierAiCall", () => {
+  const charge: DailyOperationCharge = {
+    windowStartedAt: "2026-12-10T00:00:00.000Z",
+    user: { userId: "user-1", bucketKey: "daily.listingGaps" },
+    buckets: [],
+  };
 
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.env.mockReturnValue({ dossierAi: { apiKey: "sk-test", model: undefined } });
+    mocks.refund.mockResolvedValue(undefined);
   });
 
-  it("writes one structured line per failure, without the provider's text or the listing's", async () => {
+  it("gives the daily count back when the provider produced nothing", async () => {
+    for (const reason of ["provider_error", "rate_limited", "not_configured"] as const) {
+      mocks.refund.mockClear();
+      const error = new DossierAiUnavailableError(reason);
+      await expect(chargedDossierAiCall(charge, () => Promise.reject(error))).rejects.toBe(error);
+      expect(mocks.refund).toHaveBeenCalledWith(charge);
+    }
+  });
+
+  it("keeps the count of a call that succeeded, timed out or was answered unreadably", async () => {
+    expect(await chargedDossierAiCall(charge, async () => "réponse")).toBe("réponse");
+    for (const reason of ["timeout", "unreadable"] as const) {
+      const error = new DossierAiUnavailableError(reason);
+      await expect(chargedDossierAiCall(charge, () => Promise.reject(error))).rejects.toBe(error);
+    }
+    await expect(
+      chargedDossierAiCall(charge, () => Promise.reject(new Error("database down"))),
+    ).rejects.toThrow("database down");
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+});
+
+describe("journal d'un échec", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("fetch", mocks.fetch);
+    useKey();
+  });
+
+  it("writes one structured line, without the provider's text or the listing's", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const listing = "Appartement libre, propriété de Mme Claire Martin, 12 rue des Lilas";
-    mocks.parse.mockRejectedValue(
-      providerError(400, "invalid_request_error", `messages.0: bad text « ${listing} »`),
+    mocks.fetch.mockImplementation(async () =>
+      providerError(400, "invalid_request_error", `messages.0: bad text « ${listing} »`, {
+        "request-id": "req_011XYZ",
+      }),
     );
-    const api = createApiRequestContext(request(), "listing-gaps");
-    const caught = await askDossierAi({
-      instructions: "Consigne",
-      stable: listing,
-      question: "Question",
-      schema,
-    }).catch((error: unknown) => noteDossierAiFailure(api, error));
-    const response = apiError(caught, api, { fallbackMessage: "Comparaison indisponible." });
+    const api = createApiRequestContext(
+      new Request("https://example.test/api", { headers: { "x-request-id": "client-12345678" } }),
+      "listing-gaps",
+    );
+    const error = await caught(
+      askDossierAi({ instructions: "Consigne", stable: listing, question: "Question", schema }),
+    );
+    const response = apiError(error, api, { fallbackMessage: "Comparaison indisponible." });
 
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "Comparaison indisponible." });
@@ -227,16 +380,10 @@ describe("noteDossierAiFailure", () => {
       aiFailure: "provider_error",
       providerStatus: 400,
       aiErrorType: "invalid_request_error",
+      providerRequestId: "req_011XYZ",
     });
     expect(line).not.toContain("Martin");
     expect(line).not.toContain("Lilas");
     expect(line).not.toContain("bad text");
-  });
-
-  it("leaves an error that does not come from the model untouched", () => {
-    const api = createApiRequestContext(request(), "listing-gaps");
-    const error = new Error("database down");
-    expect(noteDossierAiFailure(api, error)).toBe(error);
-    expect(api.logFields).toBeUndefined();
   });
 });

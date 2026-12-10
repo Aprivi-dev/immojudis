@@ -3,15 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RateLimitError } from "@/lib/api-errors";
 import { classifyApiError, rateLimitResponse } from "@/lib/api-observability";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), record: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), record: vi.fn(), from: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { rpc: mocks.rpc },
+  supabaseAdmin: { rpc: mocks.rpc, from: mocks.from },
 }));
 vi.mock("@/lib/account-product-events.server", () => ({
   recordAccountProductEvent: mocks.record,
 }));
 
-import { enforceDailyOperationLimits, enforceGlobalRateLimit } from "./rate-limit";
+import {
+  enforceDailyOperationLimits,
+  enforceGlobalRateLimit,
+  refundDailyOperation,
+} from "./rate-limit";
 import {
   DAILY_LIMIT_MESSAGE,
   DAILY_OPERATION_LIMITS,
@@ -24,6 +28,7 @@ import {
 /** Compteur à fenêtre fixe commun aux trois RPC, comme les fonctions SQL. */
 function installCounter() {
   const counts = new Map<string, number>();
+  installTables(counts);
   mocks.rpc.mockImplementation(
     async (
       name: string,
@@ -36,6 +41,54 @@ function installCounter() {
       return { data: next, error: null };
     },
   );
+  return counts;
+}
+
+/**
+ * Les deux tables des compteurs, lues et écrites par `refundDailyOperation`, sur les mêmes compteurs
+ * que les RPC. `beforeWrite` simule un appel compté entre la lecture et l'écriture.
+ */
+function installTables(counts: Map<string, number>, beforeWrite: () => void = () => undefined) {
+  const today = new Date(
+    Math.floor(Date.now() / 1000 / DAILY_WINDOW_SECONDS) * DAILY_WINDOW_SECONDS * 1000,
+  ).toISOString();
+  mocks.from.mockImplementation((table: string) => {
+    const rpc =
+      table === "api_rate_limit_buckets" ? "consume_api_rate_limit" : "consume_ip_rate_limit";
+    const keyOf = (row: Record<string, unknown>) => {
+      expect(row.window_started_at).toBe(today);
+      return `${rpc}:${String(row.user_id ?? row.ip_hash)}:${String(row.bucket_key)}`;
+    };
+    let update: { request_count: number } | null = null;
+    const query = {
+      select: () => query,
+      update: (values: { request_count: number }) => {
+        update = values;
+        return query;
+      },
+      match: (row: Record<string, unknown>) => {
+        const key = keyOf(row);
+        if (!update) {
+          return {
+            maybeSingle: async () => ({
+              data: counts.has(key) ? { request_count: counts.get(key) } : null,
+              error: null,
+            }),
+          };
+        }
+        const values = update;
+        return {
+          select: async () => {
+            beforeWrite();
+            if (counts.get(key) !== row.request_count) return { data: [], error: null };
+            counts.set(key, values.request_count);
+            return { data: [values], error: null };
+          },
+        };
+      },
+    };
+    return query;
+  });
 }
 
 const requestFrom = (ip: string) =>
@@ -121,7 +174,7 @@ describe("plafonds journaliers des opérations coûteuses", () => {
         userId: "other-user",
         operation: "propertyReportPdf",
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeDefined();
   });
 
   it("coupe tout le site au disjoncteur global, même depuis des adresses et des comptes différents", async () => {
@@ -264,6 +317,88 @@ describe("plafonds journaliers des opérations coûteuses", () => {
     await expect(response.json()).resolves.toMatchObject({ error: DAILY_LIMIT_MESSAGE });
     const generic = rateLimitResponse(new RateLimitError());
     await expect(generic.json()).resolves.toMatchObject({ error: "Trop de demandes." });
+  });
+});
+
+describe("rendu d'un appel compté (refundDailyOperation)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.record.mockResolvedValue(true);
+  });
+
+  const call = (launchOffer = false) =>
+    enforceDailyOperationLimits({
+      request: requestFrom("198.51.100.9"),
+      userId: "user-1",
+      operation: "listingGaps",
+      launchOffer,
+    });
+
+  it("rend l'appel dans chaque seau compté : compte, adresse, offre de lancement et global", async () => {
+    const counts = installCounter();
+    await call(true);
+    const charge = await call(true);
+    expect([...counts.values()]).toEqual([2, 2, 2, 2]);
+
+    await refundDailyOperation(charge);
+    expect([...counts.values()]).toEqual([1, 1, 1, 1]);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("un appel qui aboutit reste compté : le plafond arrête toujours au même nombre d'appels", async () => {
+    installCounter();
+    const { perUser } = DAILY_OPERATION_LIMITS.listingGaps;
+    // Des appels rendus (le fournisseur n'a rien produit) ne comptent pas…
+    for (let call_ = 0; call_ < 5; call_ += 1) await refundDailyOperation(await call());
+    // … ceux qui aboutissent comptent tous.
+    for (let call_ = 0; call_ < perUser; call_ += 1) await call();
+    await expect(call()).rejects.toBeInstanceOf(RateLimitError);
+  });
+
+  it("n'efface jamais un appel compté entre la lecture et l'écriture", async () => {
+    const counts = installCounter();
+    const charge = await call();
+    let concurrent = 0;
+    installTables(counts, () => {
+      // Un autre appel du même compte est compté juste avant l'écriture du rendu, une seule fois.
+      if (concurrent++ === 0) {
+        for (const key of counts.keys()) counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    });
+
+    await refundDailyOperation(charge);
+    // 1 (cet appel) + 1 (l'autre) - 1 (rendu) : l'autre appel reste compté.
+    expect([...counts.values()]).toEqual([1, 1, 1]);
+  });
+
+  it("ne descend pas sous zéro, et laisse compté ce qu'il ne peut pas rendre, sans lever", async () => {
+    const counts = installCounter();
+    const charge = await call();
+    for (const key of counts.keys()) counts.set(key, 0);
+    await refundDailyOperation(charge);
+    expect([...counts.values()]).toEqual([0, 0, 0]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"daily_refund_failure"'));
+
+    mocks.from.mockImplementation(() => {
+      throw new Error("connection refused");
+    });
+    await expect(refundDailyOperation(charge)).resolves.toBeUndefined();
+  });
+
+  it("ne rend rien à l'adresse quand son limiteur a échoué ouvert (rien n'y a été compté)", async () => {
+    const counts = installCounter();
+    const rpc = mocks.rpc.getMockImplementation();
+    mocks.rpc.mockImplementation(async (name: string, args: { p_bucket_key: string }) =>
+      name === "consume_ip_rate_limit" && args.p_bucket_key === "daily.listingGaps"
+        ? { data: null, error: { message: "database unavailable" } }
+        : rpc?.(name, args),
+    );
+    const charge = await call();
+    expect(charge.buckets.map((bucket) => bucket.bucketKey)).toEqual(["global.daily.listingGaps"]);
+    await refundDailyOperation(charge);
+    expect([...counts.values()]).toEqual([0, 0]);
   });
 });
 

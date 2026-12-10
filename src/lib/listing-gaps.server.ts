@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { DossierAiUnavailableError, askDossierAi, dossierAiModel } from "@/lib/dossier-ai.server";
+import { askDossierAi, dossierAiModel } from "@/lib/dossier-ai.server";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { DOCUMENT_READING_THEMES } from "@/lib/document-reading";
 import { occupancyLabel } from "@/lib/format/property-labels";
@@ -127,30 +127,37 @@ async function storedResult(key: string): Promise<unknown> {
 }
 
 /**
- * Écarts déjà calculés pour cette annonce et ces points (même texte, mêmes points, même modèle, même
- * consigne, même version), ou `null`. Une annonce ou une lecture qui change donne une autre clé. Un
- * refus gardé (`LISTING_GAPS_WITHHELD`) se lit aussi `null` : `computeListingGaps` le reconnaît.
+ * Ce que la comparaison a rendu : des écarts (la liste peut être vide), ou un refus (`withheld`) quand
+ * le modèle a relevé des écarts et qu'aucun ne passe les contrôles : rien n'est montré, « aucun écart
+ * relevé » serait faux. Un refus est un résultat, gardé comme les écarts, pas une panne.
+ */
+export type ListingGapsResult = { status: "ready"; gaps: ListingGap[] } | { status: "withheld" };
+
+/**
+ * Résultat déjà gardé pour cette annonce et ces points (même texte, mêmes points, même modèle, même
+ * consigne, même version), refus compris, ou `null`. Une annonce ou une lecture qui change donne une
+ * autre clé.
  */
 export async function readCachedListingGaps(
   listingText: string,
   points: readonly DocumentReadingPoint[],
-): Promise<ListingGap[] | null> {
-  return listingGapsFromCache(await storedResult(cacheKey(listingText, points)));
+): Promise<ListingGapsResult | null> {
+  const stored = await storedResult(cacheKey(listingText, points));
+  if (listingGapsWithheld(stored)) return { status: "withheld" };
+  const gaps = listingGapsFromCache(stored);
+  return gaps ? { status: "ready", gaps } : null;
 }
 
 /**
- * Compare l'annonce aux points (appel au modèle), contrôle la réponse et la garde. Quand le modèle a
- * relevé des écarts et qu'aucun ne passe les contrôles, le refus est gardé et rien n'est montré
- * (`DossierAiUnavailableError`, raison `withheld`) : « aucun écart relevé » serait faux. Un refus
- * déjà gardé lève la même erreur sans rappeler le modèle (la route lit le cache hors de son
- * traitement de cette erreur : c'est ici qu'il est reconnu).
+ * Compare l'annonce aux points (appel au modèle), contrôle la réponse et garde le résultat, refus
+ * compris. À n'appeler qu'après `readCachedListingGaps` : un résultat gardé n'est pas recalculé. Une
+ * panne du modèle lève `DossierAiUnavailableError` et rien n'est gardé.
  */
 export async function computeListingGaps(
   listingText: string,
   points: readonly DocumentReadingPoint[],
-): Promise<ListingGap[]> {
+): Promise<ListingGapsResult> {
   const key = cacheKey(listingText, points);
-  if (listingGapsWithheld(await storedResult(key))) throw new DossierAiUnavailableError("withheld");
   const raw = await askDossierAi({
     instructions: INSTRUCTIONS,
     stable: `<annonce>\n${listingText.replace(/</g, "‹")}\n</annonce>\n<points>\n${pointsPrompt(points)}\n</points>`,
@@ -177,6 +184,5 @@ export async function computeListingGaps(
     { onConflict: "cache_key,stage" },
   );
   if (error) console.error("[listing-gaps] cache write failed", error.code);
-  if (withheld) throw new DossierAiUnavailableError("withheld");
-  return gaps;
+  return withheld ? { status: "withheld" } : { status: "ready", gaps };
 }

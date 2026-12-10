@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { NotFoundError, RateLimitError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   configured: vi.fn(),
   documents: vi.fn(),
   answer: vi.fn(),
+  refund: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -20,6 +22,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 vi.mock("@/lib/rate-limit", () => ({
   enforceUserRateLimit: mocks.enforce,
   enforceDailyOperationLimits: mocks.daily,
+  refundDailyOperation: mocks.refund,
 }));
 vi.mock("@/lib/entitlements.server", () => ({
   saleFeatureDoor: mocks.saleFeatureDoor,
@@ -30,7 +33,8 @@ vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/dossier-ai.server")>();
   return {
     DossierAiUnavailableError: original.DossierAiUnavailableError,
-    noteDossierAiFailure: original.noteDossierAiFailure,
+    chargedDossierAiCall: original.chargedDossierAiCall,
+    dossierAiLogFields: original.dossierAiLogFields,
     dossierAiConfigured: mocks.configured,
   };
 });
@@ -47,6 +51,8 @@ const url = `https://example.test/api/sales/${saleId}/dossier-question`;
 const context = { params: Promise.resolve({ id: saleId }) };
 const documents = [{ index: 1, label: "PV", url: null, documentType: "pv_huissier", pages: [] }];
 const result = { status: "answered", answer: "Oui.", citations: [], partial: false };
+/** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
+const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
 
 /** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
 const logLine = (level: "info" | "error") =>
@@ -70,7 +76,8 @@ describe("/api/sales/[id]/dossier-question", () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     mocks.auth.mockResolvedValue({ userId: "user-1" });
     mocks.enforce.mockResolvedValue(1);
-    mocks.daily.mockResolvedValue(undefined);
+    mocks.daily.mockResolvedValue(charge);
+    mocks.refund.mockResolvedValue(undefined);
     mocks.readSale.mockResolvedValue({ id: saleId });
     mocks.plan.mockResolvedValue({ launchOffer: false });
     mocks.configured.mockReturnValue(true);
@@ -194,19 +201,77 @@ describe("/api/sales/[id]/dossier-question", () => {
       }
     });
 
-    it("never writes the question or the answer in the log line", async () => {
-      const question = "Mme Claire Martin occupe-t-elle encore le bien ?";
-      mocks.answer.mockRejectedValue(
-        new DossierAiUnavailableError("unreadable", { type: "parse" }),
-      );
-      await ask({ question });
-      expect(String(vi.mocked(console.error).mock.lastCall?.[0])).not.toContain("Martin");
+    describe("with the real call to the model (simulated provider, no network)", () => {
+      afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      });
 
+      it("never writes the question, the documents or the provider's message in the log line", async () => {
+        const { askDossierAi } =
+          await vi.importActual<typeof import("@/lib/dossier-ai.server")>(
+            "@/lib/dossier-ai.server",
+          );
+        vi.stubEnv("ANTHROPIC_API_KEY", "sk-route-test");
+        // Le fournisseur reprend le texte envoyé dans son message d'erreur : un nom y figure.
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(
+            async () =>
+              new Response(
+                JSON.stringify({
+                  type: "error",
+                  error: {
+                    type: "invalid_request_error",
+                    message: "messages.0.content: « Mme Claire Martin occupe-t-elle le bien ? »",
+                  },
+                }),
+                { status: 400, headers: { "content-type": "application/json" } },
+              ),
+          ),
+        );
+        const question = "Mme Claire Martin occupe-t-elle encore le bien ?";
+        mocks.answer.mockImplementation(() =>
+          askDossierAi({
+            instructions: "Consigne",
+            stable: "Bail consenti à Mme Claire Martin",
+            question,
+            schema: z.object({ found: z.boolean() }),
+          }),
+        );
+
+        const response = await ask({ question });
+        expect(response.status).toBe(503);
+        const line = String(vi.mocked(console.error).mock.lastCall?.[0]);
+        expect(JSON.parse(line)).toMatchObject({
+          scope: "dossier-question",
+          status: 503,
+          aiFailure: "provider_error",
+          providerStatus: 400,
+          aiErrorType: "invalid_request_error",
+        });
+        expect(line).not.toContain("Martin");
+        expect(mocks.refund).toHaveBeenCalledWith(charge);
+      });
+    });
+
+    it("never writes the answer in the log line", async () => {
       mocks.answer.mockResolvedValue({ ...result, answer: "Oui, Mme Claire Martin." });
-      await ask({ question });
+      await ask({ question: "Le bien est-il occupé ?" });
       const line = String(vi.mocked(console.info).mock.lastCall?.[0]);
       expect(JSON.parse(line)).toMatchObject({ scope: "dossier-question", status: 200 });
       expect(line).not.toContain("Martin");
+      expect(mocks.refund).not.toHaveBeenCalled();
+    });
+
+    it("keeps the daily count of an unreadable answer, gives back a provider's refusal", async () => {
+      mocks.answer.mockRejectedValue(new DossierAiUnavailableError("unreadable", {}, "refusal"));
+      expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
+      expect(mocks.refund).not.toHaveBeenCalled();
+
+      mocks.answer.mockRejectedValue(new DossierAiUnavailableError("rate_limited"));
+      expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(503);
+      expect(mocks.refund).toHaveBeenCalledWith(charge);
     });
 
     it("does not call the model once the daily cap is reached", async () => {

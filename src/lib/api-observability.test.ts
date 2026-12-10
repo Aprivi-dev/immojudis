@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { API_ERROR_CODES, RateLimitError } from "./api-errors";
-import { apiError, apiJson, createApiRequestContext } from "./api-observability";
+import { API_ERROR_CODES, RateLimitError, ServiceUnavailableError } from "./api-errors";
+import { addApiLogFields, apiError, apiJson, createApiRequestContext } from "./api-observability";
 
 describe("API observability", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -112,5 +112,51 @@ describe("API observability", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("60");
     await expect(response.json()).resolves.toMatchObject({ code: "RATE_LIMITED" });
+  });
+
+  it("adds the log fields an error carries, without letting them replace the base fields", () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const context = createApiRequestContext(
+      new Request("https://example.test/api", { headers: { "x-request-id": "client-12345678" } }),
+      "api.test",
+    );
+    const error = Object.assign(new ServiceUnavailableError("fournisseur"), {
+      logFields: {
+        aiFailure: "timeout",
+        providerStatus: 504,
+        scope: "faux",
+        requestId: "faux",
+        status: 200,
+        durationMs: -1,
+        timestamp: "faux",
+        note: { texte: "un objet n'est pas un code" },
+      },
+    });
+
+    apiError(error, context, { fallbackMessage: "Indisponible." });
+    const log = JSON.parse(String(errorLog.mock.calls[0]?.[0]));
+    expect(log).toMatchObject({
+      aiFailure: "timeout",
+      providerStatus: 504,
+      scope: "api.test",
+      requestId: "client-12345678",
+      status: 503,
+    });
+    expect(log.durationMs).toBeGreaterThanOrEqual(0);
+    expect(log.timestamp).not.toBe("faux");
+    expect(log).not.toHaveProperty("note");
+  });
+
+  it("adds fields to the line of a successful response, without replacing the base fields", () => {
+    const infoLog = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const context = createApiRequestContext(new Request("https://example.test/api"), "api.test");
+    addApiLogFields(context, { aiFailure: "withheld", status: 500, scope: "faux" });
+
+    apiJson({ ok: true }, context);
+    expect(JSON.parse(String(infoLog.mock.calls[0]?.[0]))).toMatchObject({
+      aiFailure: "withheld",
+      scope: "api.test",
+      status: 200,
+    });
   });
 });

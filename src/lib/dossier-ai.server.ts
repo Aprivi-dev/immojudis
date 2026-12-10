@@ -1,10 +1,11 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import type { ErrorDetails } from "@anthropic-ai/sdk/resources/shared";
 import type { z } from "zod";
 import { ServiceUnavailableError } from "@/lib/api-errors";
-import type { ApiRequestContext } from "@/lib/api-observability";
 import { serverEnv } from "@/lib/env";
+import { type DailyOperationCharge, refundDailyOperation } from "@/lib/rate-limit";
 
 /**
  * Les lectures par IA que le site fait à la demande d'un compte, sur la fiche d'une vente. C'est le
@@ -59,90 +60,186 @@ function anthropicClient(): Anthropic {
  * navigateur : le compte voit le même message d'indisponibilité quelle que soit la cause.
  *
  * - `not_configured` : pas de clé (`ANTHROPIC_API_KEY`) ;
- * - `timeout` : délai dépassé, de notre côté (`REQUEST_TIMEOUT_MS`) ou chez le fournisseur ;
+ * - `timeout` : délai dépassé, de notre côté (`REQUEST_TIMEOUT_MS`) ou chez le fournisseur (408,
+ *   504, `timeout_error`) ;
  * - `rate_limited` : limite du fournisseur (429) ;
- * - `provider_error` : le fournisseur a répondu une erreur, ou n'a pas pu être joint ;
- * - `unreadable` : réponse coupée, refusée par le modèle ou hors du format demandé ;
- * - `withheld` : réponse lue, mais aucun de ses éléments ne passe nos contrôles de ce qui s'affiche.
+ * - `provider_error` : le fournisseur a répondu une autre erreur, ou n'a pas pu être joint ;
+ * - `unreadable` : réponse coupée, refusée par le modèle, vide ou hors du format demandé.
+ *
+ * Une réponse lue mais refusée par nos contrôles n'est pas un échec : c'est un résultat (`withheld`,
+ * `dossierAiLogFields`).
  */
 export type DossierAiFailure =
   | "not_configured"
   | "timeout"
   | "rate_limited"
   | "provider_error"
-  | "unreadable"
-  | "withheld";
+  | "unreadable";
 
-/** Un type d'erreur qui a la forme d'un code (`overloaded_error`), ou rien : jamais une phrase. */
-function errorCode(value: string | undefined): string | undefined {
-  return value && /^[a-z][a-z0-9_.-]{0,39}$/.test(value) ? value : undefined;
+/** Ce qui rend une réponse illisible : raison d'arrêt du modèle, réponse sans texte, texte hors format. */
+type UnreadableCause = "refusal" | "max_tokens" | "empty" | "parse";
+
+/** Types d'erreur du fournisseur gardés au journal ; tout autre type s'y écrit `other`. */
+const PROVIDER_ERROR_TYPES = new Set([
+  "invalid_request_error",
+  "authentication_error",
+  "billing_error",
+  "permission_error",
+  "not_found_error",
+  "request_too_large",
+  "rate_limit_error",
+  "api_error",
+  "overloaded_error",
+  "timeout_error",
+]);
+
+/**
+ * Codes d'erreur détaillés (`error.details.error_code`) gardés au journal : les codes généraux du
+ * compte et de la requête que déclare le SDK (`@anthropic-ai/sdk/resources/shared`). Un autre code
+ * n'est pas écrit.
+ */
+const PROVIDER_ERROR_CODES = new Set<string>([
+  "claude_code_key_creator_not_member",
+  "claude_code_version_too_old",
+  "cmek_context_unavailable",
+  "cmek_key_disabled",
+  "cmek_key_network_blocked",
+  "cmek_key_unreachable",
+  "contract_spend_limit_reached",
+  "enforced_spend_limit_reached",
+  "linked_organization_billing_unavailable",
+  "linked_organization_spend_limit_reached",
+  "organization_on_hold",
+  "organization_type_not_supported",
+  "organization_url_fetch_disabled",
+  "parent_organization_required",
+  "ramp_limit_exceeded",
+  "request_body_encoding_invalid",
+  "request_body_encoding_unsupported",
+  "request_body_too_large_after_decoding",
+  "sandbox_egress_restricted",
+  "storage_not_ready",
+  "workspace_human_review_disabled",
+] satisfies Extract<ErrorDetails, { error_code: string }>["error_code"][]);
+
+/** Identifiant de requête du fournisseur, pour le retrouver chez lui ; jamais autre chose. */
+const PROVIDER_REQUEST_ID = /^req_[A-Za-z0-9]{1,64}$/;
+
+/** Ce que le fournisseur a répondu, réduit à des codes. */
+type ProviderAnswer = {
+  status?: number;
+  type?: string | null;
+  requestId?: string | null;
+  errorCode?: string | null;
+};
+
+/**
+ * Les champs de journal d'une lecture par IA qui n'a rien montré : un échec (`DossierAiFailure`) ou
+ * une réponse refusée par nos contrôles (`withheld`). La seule forme de ces champs, pour les routes
+ * et pour `DossierAiUnavailableError`.
+ */
+export function dossierAiLogFields(
+  outcome: DossierAiFailure | "withheld",
+  provider: ProviderAnswer = {},
+  unreadable?: UnreadableCause,
+): Record<string, string | number> {
+  const fields: Record<string, string | number> = { aiFailure: outcome };
+  if (provider.status !== undefined) fields.providerStatus = provider.status;
+  if (provider.type) {
+    fields.aiErrorType = PROVIDER_ERROR_TYPES.has(provider.type) ? provider.type : "other";
+  }
+  if (provider.requestId && PROVIDER_REQUEST_ID.test(provider.requestId)) {
+    fields.providerRequestId = provider.requestId;
+  }
+  if (provider.errorCode && PROVIDER_ERROR_CODES.has(provider.errorCode)) {
+    fields.providerErrorCode = provider.errorCode;
+  }
+  if (unreadable) fields.aiUnreadable = unreadable;
+  return fields;
 }
 
-/** L'appel n'a rien rendu d'exploitable ; une route le rend en 503, avec son message générique. */
+/**
+ * L'appel n'a rien rendu d'exploitable ; une route le rend en 503, avec son message générique, et
+ * `apiError` reprend `logFields` sur la ligne de journal. Jamais le message du fournisseur : il peut
+ * reprendre le texte envoyé (annonce, pièces), donc des noms.
+ */
 export class DossierAiUnavailableError extends ServiceUnavailableError {
   constructor(
     public readonly reason: DossierAiFailure,
-    /**
-     * Ce qui précise la catégorie au journal : code HTTP et type d'erreur du fournisseur
-     * (`overloaded_error`…), ou raison d'arrêt d'une réponse illisible (`refusal`, `max_tokens`).
-     * Jamais le message du fournisseur : il peut reprendre le texte envoyé (annonce, pièces), donc
-     * des noms.
-     */
-    public readonly detail: { status?: number; type?: string } = {},
+    private readonly provider: ProviderAnswer = {},
+    private readonly unreadable?: UnreadableCause,
   ) {
     super(`Lecture par IA indisponible (${reason}).`);
     this.name = "DossierAiUnavailableError";
   }
 
-  /** Les champs ajoutés à la ligne de journal de la requête. */
   get logFields(): Record<string, string | number> {
-    const type = errorCode(this.detail.type);
-    return {
-      aiFailure: this.reason,
-      ...(this.detail.status !== undefined ? { providerStatus: this.detail.status } : {}),
-      ...(type ? { aiErrorType: type } : {}),
-    };
+    return dossierAiLogFields(this.reason, this.provider, this.unreadable);
+  }
+
+  /**
+   * Le fournisseur n'a rien produit : pas de clé, ou appel refusé (limite, surcharge, erreur) ou
+   * fournisseur injoignable. Un compte ne peut pas provoquer ces cas. Un délai dépassé ou une réponse
+   * illisible ont pu être produits, donc facturés, et une question peut les provoquer : ils ne le sont
+   * pas.
+   */
+  get unspent(): boolean {
+    return (
+      this.reason === "not_configured" ||
+      this.reason === "rate_limited" ||
+      this.reason === "provider_error"
+    );
   }
 }
 
 /**
- * Range un échec de lecture par IA dans sa catégorie (`DossierAiFailure`). `null` pour une erreur qui
- * ne vient pas de l'appel au modèle (base, bogue) : l'appelant la relance telle quelle.
+ * Range une erreur levée par l'appel au fournisseur dans sa catégorie (`DossierAiFailure`). `null`
+ * pour toute autre erreur, y compris une erreur du SDK qui n'est pas une réponse du fournisseur (un
+ * bogue de notre côté) : l'appelant la relance telle quelle.
  */
 export function dossierAiFailure(error: unknown): DossierAiUnavailableError | null {
   if (error instanceof DossierAiUnavailableError) return error;
   if (error instanceof Anthropic.CredentialsError) {
     return new DossierAiUnavailableError("not_configured");
   }
-  if (error instanceof Anthropic.APIError) {
-    const detail = { status: error.status, type: error.type ?? undefined };
-    // Délai dépassé : l'appel abandonné ici (erreur de connexion), ou la passerelle du fournisseur.
-    if (error instanceof Anthropic.APIConnectionTimeoutError || error.type === "timeout_error") {
-      return new DossierAiUnavailableError("timeout", detail);
-    }
-    return new DossierAiUnavailableError(
-      error instanceof Anthropic.RateLimitError ? "rate_limited" : "provider_error",
-      detail,
-    );
+  if (!(error instanceof Anthropic.APIError)) return null;
+  const provider = {
+    status: error.status,
+    type: error.type,
+    requestId: error.requestID,
+    errorCode: error.errorCode,
+  };
+  if (
+    error instanceof Anthropic.APIConnectionTimeoutError ||
+    error instanceof Anthropic.RequestTimeoutError ||
+    error instanceof Anthropic.GatewayTimeoutError ||
+    error.type === "timeout_error"
+  ) {
+    return new DossierAiUnavailableError("timeout", provider);
   }
-  // Réponse coupée, refus en texte libre ou sortie hors schéma : le SDK lève son erreur de base en
-  // lisant la réponse (son message cite la sortie du modèle : il n'est pas gardé).
-  if (error instanceof Anthropic.AnthropicError) {
-    return new DossierAiUnavailableError("unreadable", { type: "parse" });
-  }
-  return null;
+  return new DossierAiUnavailableError(
+    error instanceof Anthropic.RateLimitError ? "rate_limited" : "provider_error",
+    provider,
+  );
 }
 
 /**
- * Range l'erreur d'une route (`dossierAiFailure`) et, pour un échec de lecture par IA, note sa
- * catégorie sur la ligne de journal de la requête (`api-observability`). Rend l'erreur à relancer :
- * l'échec rangé (une route le rend en 503), ou l'erreur d'origine.
+ * Lance une lecture par IA dont l'opération a été décomptée du plafond journalier (`charge`), et rend
+ * ce décompte quand le fournisseur n'a rien produit (`unspent`) : une panne du fournisseur ne vide pas
+ * le plafond. Un appel qui aboutit, ou qui a pu être facturé, reste compté.
  */
-export function noteDossierAiFailure(api: ApiRequestContext, error: unknown): unknown {
-  const failure = dossierAiFailure(error);
-  if (!failure) return error;
-  api.logFields = { ...api.logFields, ...failure.logFields };
-  return failure;
+export async function chargedDossierAiCall<T>(
+  charge: DailyOperationCharge,
+  call: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof DossierAiUnavailableError && error.unspent) {
+      await refundDailyOperation(charge);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -150,6 +247,9 @@ export function noteDossierAiFailure(api: ApiRequestContext, error: unknown): un
  * pas d'une question à l'autre sur le même dossier (consigne, puis texte des pièces) : elle est mise
  * en cache chez le fournisseur, une deuxième question sur le même dossier coûte une fraction de la
  * première. `question` vient après.
+ *
+ * La réponse est lue ici, pas par `messages.parse` (qui envoie la même requête, puis l'analyse avant
+ * de rendre la raison d'arrêt) : une réponse coupée ou refusée est rangée sous sa vraie cause.
  */
 export async function askDossierAi<Schema extends z.ZodType>({
   instructions,
@@ -164,9 +264,11 @@ export async function askDossierAi<Schema extends z.ZodType>({
   schema: Schema;
   maxTokens?: number;
 }): Promise<z.infer<Schema>> {
+  // Hors du `try` : un schéma que le SDK ne sait pas traduire est un bogue (500), pas une panne.
+  const format = zodOutputFormat(schema);
   let response;
   try {
-    response = await anthropicClient().messages.parse({
+    response = await anthropicClient().messages.create({
       model: dossierAiModel(),
       max_tokens: maxTokens,
       system: [
@@ -174,16 +276,23 @@ export async function askDossierAi<Schema extends z.ZodType>({
         { type: "text", text: stable, cache_control: { type: "ephemeral" } },
       ],
       messages: [{ role: "user", content: question }],
-      output_config: { format: zodOutputFormat(schema) },
+      output_config: { format },
     });
   } catch (error) {
     throw dossierAiFailure(error) ?? error;
   }
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") {
-    throw new DossierAiUnavailableError("unreadable", { type: response.stop_reason });
+    throw new DossierAiUnavailableError("unreadable", {}, response.stop_reason);
   }
-  if (response.parsed_output == null) {
-    throw new DossierAiUnavailableError("unreadable", { type: "empty" });
+  const text = response.content.find((block) => block.type === "text")?.text;
+  if (text === undefined) throw new DossierAiUnavailableError("unreadable", {}, "empty");
+  try {
+    return format.parse(text);
+  } catch (error) {
+    // Texte hors du format demandé : le message du SDK cite la sortie du modèle, il n'est pas gardé.
+    if (error instanceof Anthropic.AnthropicError) {
+      throw new DossierAiUnavailableError("unreadable", {}, "parse");
+    }
+    throw error;
   }
-  return response.parsed_output;
 }

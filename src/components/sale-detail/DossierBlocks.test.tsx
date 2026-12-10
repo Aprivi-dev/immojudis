@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+  onlineManager,
+} from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AudienceOutlookSection } from "./AudienceOutlookSection";
@@ -24,6 +29,13 @@ vi.mock("@/lib/client-api/dossier", () => ({
 
 const UNAVAILABLE =
   "Cette analyse automatique est momentanément indisponible. Les informations de l’annonce et les pièces restent consultables.";
+
+/** L'erreur que lève `apiRequest` pour une réponse en échec (`responseError`). */
+const httpError = (status: number, message: string) =>
+  Object.assign(new Error(message), {
+    status,
+    code: status === 429 ? "RATE_LIMITED" : status === 503 ? "INTERNAL_ERROR" : undefined,
+  });
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
@@ -118,17 +130,13 @@ describe("DossierQuestionSection", () => {
     await waitFor(() => expect(container.querySelector("section")).toBeNull());
   });
 
-  it("says the questions are unavailable when they cannot be loaded, and retries on demand", async () => {
-    mocks.availability.mockRejectedValue(new Error("Questions sur le dossier indisponibles."));
-    renderWithQuery(<DossierQuestionSection saleId="sale-1" enabled access="analysis" />);
-
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe(UNAVAILABLE);
-    expect(screen.queryByLabelText("Votre question")).toBeNull();
-
-    mocks.availability.mockResolvedValue({ access: "full", available: true, documentCount: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
-    await screen.findByLabelText("Votre question");
+  it("shows nothing when the availability cannot be loaded: it never calls the model", async () => {
+    mocks.availability.mockRejectedValue(httpError(503, "Questions sur le dossier indisponibles."));
+    const { container } = renderWithQuery(
+      <DossierQuestionSection saleId="sale-1" enabled access="analysis" />,
+    );
+    await waitFor(() => expect(mocks.availability).toHaveBeenCalled());
+    await waitFor(() => expect(container.querySelector("section")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -186,27 +194,125 @@ describe("ListingGapsSection", () => {
     expect(screen.getByRole("region").textContent).toContain("ne remplace pas");
   });
 
-  it("shows nothing while the documents are not read", async () => {
-    mocks.gaps.mockResolvedValue({ access: "full", status: "pending", gaps: [] });
-    const { container } = renderWithQuery(
-      <ListingGapsSection saleId="sale-1" enabled access="analysis" />,
-    );
-    await waitFor(() => expect(container.querySelector("section")).toBeNull());
+  it("shows nothing while the documents are not read, or when there is nothing to compare", async () => {
+    for (const status of ["pending", "unavailable"]) {
+      mocks.gaps.mockResolvedValue({ access: "full", status, gaps: [] });
+      const { container } = renderWithQuery(
+        <ListingGapsSection saleId={`sale-${status}`} enabled access="analysis" />,
+      );
+      await waitFor(() => expect(mocks.gaps).toHaveBeenCalled());
+      await waitFor(() => expect(container.querySelector("section")).toBeNull());
+      cleanup();
+      mocks.gaps.mockReset();
+    }
   });
 
-  it("says the analysis is unavailable on an error, and retries on demand", async () => {
-    mocks.gaps.mockRejectedValue(new Error("Comparaison de l’annonce et des pièces indisponible."));
+  it("says the analysis is unavailable on a 503, retries once on demand, then focuses the title", async () => {
+    mocks.gaps.mockRejectedValue(
+      httpError(503, "Comparaison de l’annonce et des pièces indisponible."),
+    );
     renderWithQuery(<ListingGapsSection saleId="sale-2" enabled access="analysis" />);
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(UNAVAILABLE);
     expect(screen.getByRole("region", { name: "Ce que l’annonce ne dit pas" })).toBeTruthy();
 
-    mocks.gaps.mockResolvedValue({ access: "full", status: "ready", gaps: [] });
-    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
-    await screen.findByText(/Aucun écart relevé/);
-    expect(mocks.gaps).toHaveBeenCalledTimes(2);
+    // Nouvel essai en cours : il se dit, le message est retiré, le bouton reste inactif.
+    let answer: (value: unknown) => void = () => undefined;
+    let fail: (error: unknown) => void = () => undefined;
+    mocks.gaps.mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          answer = resolve;
+          fail = reject;
+        }),
+    );
+    const retry = screen.getByRole("button", { name: "Réessayer" });
+    fireEvent.click(retry);
+    await screen.findByText("Nouvel essai…");
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(retry);
+    expect(mocks.gaps).toHaveBeenCalledTimes(2);
+
+    // Nouvel échec : le message revient, donc il est annoncé de nouveau.
+    fail(httpError(503, "Comparaison de l’annonce et des pièces indisponible."));
+    expect((await screen.findByRole("alert")).textContent).toBe(UNAVAILABLE);
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(retry.getAttribute("aria-disabled")).toBeNull();
+
+    // Un essai qui aboutit : le focus va au titre du bloc.
+    fireEvent.click(retry);
+    answer({ access: "full", status: "ready", gaps: [] });
+    await screen.findByText(/Aucun écart relevé/);
+    expect(mocks.gaps).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Ce que l’annonce ne dit pas" }),
+      ),
+    );
+  });
+
+  it("says the analysis is unavailable when the answer never came (network, delay)", async () => {
+    mocks.gaps.mockRejectedValue(
+      new Error("Connexion impossible. Vérifiez votre réseau puis réessayez."),
+    );
+    renderWithQuery(<ListingGapsSection saleId="sale-3" enabled access="analysis" />);
+    expect((await screen.findByRole("alert")).textContent).toBe(UNAVAILABLE);
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
+  });
+
+  it("gives the server's message on the daily cap, without a retry button", async () => {
+    mocks.gaps.mockRejectedValue(httpError(429, "Limite quotidienne atteinte, réessayez demain."));
+    renderWithQuery(<ListingGapsSection saleId="sale-4" enabled access="analysis" />);
+    await screen.findByText("Limite quotidienne atteinte, réessayez demain.");
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+  });
+
+  it("shows nothing on a missing session, a missing right, an unknown sale or a server bug", async () => {
+    for (const status of [401, 403, 404, 500]) {
+      mocks.gaps.mockRejectedValue(httpError(status, "Refus."));
+      const { container } = renderWithQuery(
+        <ListingGapsSection saleId={`sale-${status}`} enabled access="analysis" />,
+      );
+      await waitFor(() => expect(mocks.gaps).toHaveBeenCalled());
+      await waitFor(() => expect(container.querySelector("section")).toBeNull());
+      cleanup();
+      mocks.gaps.mockReset();
+    }
+  });
+
+  it("does not call again on its own after a failure: tab focus, reconnection, remount", async () => {
+    mocks.gaps.mockRejectedValue(
+      httpError(503, "Comparaison de l’annonce et des pièces indisponible."),
+    );
+    const client = new QueryClient();
+    const mount = () =>
+      render(
+        <QueryClientProvider client={client}>
+          <ListingGapsSection saleId="sale-5" enabled access="analysis" />
+        </QueryClientProvider>,
+      );
+    const view = mount();
+    await screen.findByRole("alert");
+    for (let turn = 0; turn < 3; turn += 1) {
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        onlineManager.setOnline(false);
+        onlineManager.setOnline(true);
+      });
+    }
+    view.unmount();
+    mount();
+    await screen.findByRole("alert");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(mocks.gaps).toHaveBeenCalledTimes(1);
+    focusManager.setFocused(undefined);
   });
 
   it("invites a free account to the offer", async () => {
