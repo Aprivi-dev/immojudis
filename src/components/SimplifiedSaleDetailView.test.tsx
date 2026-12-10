@@ -150,6 +150,7 @@ vi.mock("next/dynamic", () => ({
       payload,
       userCeilingEur,
       lockedAction,
+      visitor,
       mapLocation,
       loadStructuredUrbanism,
       officialLandRefresh,
@@ -165,6 +166,7 @@ vi.mock("next/dynamic", () => ({
       payload?: PepitePayload;
       userCeilingEur?: number | null;
       lockedAction?: React.ReactNode;
+      visitor?: boolean;
       ceiling?: number;
       userKey?: string;
       images?: unknown[];
@@ -206,6 +208,7 @@ vi.mock("next/dynamic", () => ({
             saleId={saleId ?? ""}
             userCeilingEur={userCeilingEur}
             lockedAction={lockedAction}
+            visitor={visitor}
           />
         );
       }
@@ -454,6 +457,15 @@ describe("repère « Pépite » de la fiche", () => {
     expect(block.textContent).not.toMatch(/\b\d{2,3}[\s\u00a0\u202f]\d{3}\s€/u);
     expect(within(block).queryByRole("button", { name: "Utile" })).toBeNull();
     expect(block.innerHTML).not.toMatch(/blur/);
+  });
+
+  it("visiteur non connecté : la ligne verrouillée dit que le détail est réservé aux comptes", () => {
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    expect(block.textContent).toContain("Montant et détail réservés aux comptes");
+    expect(block.textContent).not.toContain("débloquez cette vente");
   });
 
   it("vente débloquée : le détail est demandé (la route vérifie le droit pour cette vente)", () => {
