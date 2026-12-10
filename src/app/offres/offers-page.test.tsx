@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plans";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({
@@ -27,7 +28,13 @@ vi.mock("@/components/BillingActions", () => ({
     return <button>Démarrer l’essai Analyse</button>;
   },
 }));
-import { OffersPage } from "./offers-page";
+import { offersFixedContent } from "./offers-fixed-content";
+import { OffersPage as OffersPageView } from "./offers-page";
+
+/** Comme `page.tsx` : les contenus fixes calculés par le serveur pour les mêmes régimes. */
+function OffersPage(props: Omit<ComponentProps<typeof OffersPageView>, "content">) {
+  return <OffersPageView {...props} content={offersFixedContent(props.openFeeRegimes)} />;
+}
 
 beforeEach(() => {
   mocks.launch.mockReturnValue({ active: false, pending: false });

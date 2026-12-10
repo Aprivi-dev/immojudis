@@ -6,6 +6,7 @@ import { analysisCheckoutReadiness } from "@/lib/analysis-checkout-readiness";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { readLaunchOfferState } from "@/lib/launch-offer.server";
 import { pageMetadata } from "@/lib/page-metadata";
+import { offersFixedContent } from "./offers-fixed-content";
 import { OffersPage } from "./offers-page";
 
 // L'état de l'essai à l'inscription est lu dans la base avec la page : générée à l'avance puis
@@ -33,12 +34,14 @@ export default async function Page() {
   // Une lecture en erreur (`degraded`) n'est pas un « essai fermé » : état non lu, la page affiche
   // des textes vrais dans les deux cas.
   const trialOpen = launchOffer.degraded ? undefined : launchOffer.active;
+  const openFeeRegimes = openFeeRegimesFromEnv();
   return (
     <>
       <BreadcrumbJsonLd trail={[{ name: "Offres", path: "/offres" }]} />
       <LaunchOfferProvider initialActive={trialOpen}>
         <OffersPage
-          openFeeRegimes={openFeeRegimesFromEnv()}
+          content={offersFixedContent(openFeeRegimes)}
+          openFeeRegimes={openFeeRegimes}
           // La souscription ouverte ou non est connue du serveur (même définition que le checkout) :
           // « tarif prévu, pas encore souscriptible » figure dans le HTML, pas après un chargement.
           initialSubscriptionOpen={analysisCheckoutReadiness().open}

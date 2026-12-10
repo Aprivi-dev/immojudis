@@ -3,8 +3,6 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
-import { AudienceOutlookSection } from "@/components/sale-detail/AudienceOutlookSection";
-import { ReleaseCalendarSection } from "@/components/sale-detail/ReleaseCalendarSection";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SaleTimeline } from "@/components/sale-detail/SaleTimeline";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
@@ -28,6 +26,17 @@ const PropertyReportActions = dynamic(
 // « Mes questions pour l'avocat » (n° 92) : chargé à la demande, avec le repérage des points ouverts.
 const LawyerQuestions = dynamic(
   () => import("@/components/sale-detail/LawyerQuestions").then((module) => module.LawyerQuestions),
+  { loading: () => null },
+);
+// Calendrier de libération, tenue de la vente et frais préalables : un compte connecté seulement,
+// chargés à la demande. Rien n'est réservé pendant le chargement : ces blocs ne s'affichent souvent
+// pas (bien libre ou d'occupation inconnue, réponse de la tenue de la vente pas encore reçue), une
+// place réservée ferait bouger la page dans ce cas.
+const TribunalSaleSignedInBlocks = dynamic(
+  () =>
+    import("@/components/sale-detail/TribunalSaleSignedInBlocks").then(
+      (module) => module.TribunalSaleSignedInBlocks,
+    ),
   { loading: () => null },
 );
 
@@ -105,21 +114,14 @@ export function SaleDetailStepsSection({
         />
       </div>
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <>
-          <ReleaseCalendarSection
-            occupancyStatus={displaySale.occupancy_status}
-            saleDate={dateBlocked ? null : displaySale.sale_date}
-            seizure={legalFramework === "judicial_seizure"}
-            access={access}
-          />
-          <AudienceOutlookSection
-            saleId={saleId}
-            enabled
-            legalFramework={legalFramework}
-            access={access}
-            userKey={userId}
-          />
-        </>
+        <TribunalSaleSignedInBlocks
+          saleId={saleId}
+          occupancyStatus={displaySale.occupancy_status}
+          saleDate={dateBlocked ? null : displaySale.sale_date}
+          legalFramework={legalFramework}
+          access={access}
+          userId={userId}
+        />
       ) : null}
       {fileCard}
       <LawyerSection sale={displaySale} />

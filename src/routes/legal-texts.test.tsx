@@ -488,6 +488,7 @@ describe("conditions générales : un déblocage de vente en tout", () => {
     for (const file of [
       "src/routes/conditions-generales.tsx",
       "src/app/offres/offers-page.tsx",
+      "src/app/offres/offers-fixed-content.tsx",
       "src/lib/offer-comparison.ts",
       "src/components/sale-detail/SaleUnlockPanel.tsx",
       "src/components/SalePublicPreview.tsx",

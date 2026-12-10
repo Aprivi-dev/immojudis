@@ -36,6 +36,7 @@ vi.mock("@/lib/sale-landing-pages.server", () => ({
   loadSaleLandingForPage: mocks.loadSaleLanding,
 }));
 
+import { offersFixedContent } from "./offres/offers-fixed-content";
 import { OffersPage } from "./offres/offers-page";
 import { LawyerDirectoryPage } from "./avocats/lawyer-directory-page";
 import HousePage from "./maison-aux-encheres/page";
@@ -52,7 +53,7 @@ function html(node: React.ReactNode) {
 
 describe("pages that crawlers must read", () => {
   it("/accompagnement renders its heading without reading the URL", () => {
-    const output = html(<OffersPage />);
+    const output = html(<OffersPage content={offersFixedContent()} />);
     expect(output.match(/<h1/g)).toHaveLength(1);
     expect(output).toContain("Préparez votre limite avant l’enchère");
     expect(mocks.useSearchParams).not.toHaveBeenCalled();
