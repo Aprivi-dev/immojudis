@@ -7,6 +7,8 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
 import { apiRoute } from "@/lib/api-route";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 import { DETAIL_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
 import {
   AI_REVIEW_CEILING_FIELD_KEYS,
@@ -69,12 +71,18 @@ export const GET = apiRoute(
     fallbackMessage: "La relecture IA de cette annonce est momentanément indisponible.",
     fallbackStatus: 503,
   },
-  async (request) => {
+  async (request, { api }) => {
     const ids = [...new Set(new URL(request.url).searchParams.getAll("id"))];
     const parsedIds = saleIdsSchema.safeParse(ids);
     if (!parsedIds.success) throw new PublicApiError("Identifiants de vente invalides.", 400);
 
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "sales.ai-review",
+      ...RATE_LIMIT_POLICIES.aiReviewBatch,
+      context: api,
+    });
     const { data: visibleSales, error: visibilityError } = await auth.supabase
       .from(DETAIL_VIEW)
       .select(CANONICAL_COLUMNS)

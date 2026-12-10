@@ -22,6 +22,13 @@ export const RATE_LIMIT_POLICIES = {
    * propre borne ce coût.
    */
   catalogPreviewPepiteIp: { limit: 30, windowSeconds: 60 },
+  /**
+   * Relecture IA des ventes affichées (`/api/sales/ai-review`) : 180 par minute et par compte. La
+   * recherche relit toutes les ventes de la liste et de la carte, par paquets de 100 : jusqu'à 6
+   * appels pour un seul changement de critère ou de page. À 30, un compte serait refusé dès le
+   * sixième changement de la minute.
+   */
+  aiReviewBatch: { limit: 180, windowSeconds: 60 },
 } as const;
 
 /**

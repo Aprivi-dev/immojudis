@@ -6,6 +6,8 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 import { apiRoute } from "@/lib/api-route";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 import { DETAIL_VIEW } from "@/lib/sale-views";
 import { readSaleFactClaims } from "@/lib/auction-fact-claims";
 import { getFactReliabilitiesFromClaims } from "@/lib/fact-reliability";
@@ -46,11 +48,17 @@ type SaleFactsResponse = {
 
 export const GET = apiRoute<{ id: string }>(
   { scope: "sales.id.facts", fallbackMessage: "Fiabilité des données indisponible" },
-  async (request, { params }) => {
+  async (request, { api, params }) => {
     const parsedId = saleIdSchema.safeParse(params.id);
     if (!parsedId.success) throw new PublicApiError("Identifiant de vente invalide.", 400);
 
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "sale-facts",
+      ...RATE_LIMIT_POLICIES.compute,
+      context: api,
+    });
     const { data: sale, error: saleError } = await auth.supabase
       .from(DETAIL_VIEW)
       .select(LEGACY_RELIABILITY_COLUMNS)

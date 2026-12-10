@@ -10,6 +10,8 @@ import {
   listUserAlertMatches,
   type PublicAlertEvaluationResponse,
 } from "@/lib/alert-matches";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 
 const evaluateBodySchema = z.object({
   saleLimit: z.number().int().positive().optional(),
@@ -29,8 +31,14 @@ export const GET = apiRoute(
 
 export const POST = apiRoute(
   { scope: "api.alerts.matches.evaluate", fallbackMessage: "Évaluation des alertes impossible" },
-  async (request) => {
+  async (request, { api }) => {
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "alerts.matches.evaluate",
+      ...RATE_LIMIT_POLICIES.formSubmit,
+      context: api,
+    });
     // Corps facultatif : absent ou vide, les valeurs par défaut s'appliquent. Un JSON mal formé ou
     // `null` est une erreur de l'appelant (400), pas une panne.
     const rawBody = await request.text();

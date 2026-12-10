@@ -14,6 +14,8 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: mocks.adminFrom },
 }));
+// La limite de débit est testée par `costly-routes-rate-limit.test.ts` : ici, toujours sous le plafond.
+vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: vi.fn() }));
 
 import { GET } from "./route";
 
