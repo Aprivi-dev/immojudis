@@ -960,6 +960,7 @@ function SaleDetailWorkspace({
                 userId={user?.id}
                 authLoading={authLoading}
                 pepite={pepite}
+                signupHref={signupHref}
                 heroCeiling={heroCeiling}
                 startingPrice={startingPrice}
                 isTribunalSale={isTribunalSale}

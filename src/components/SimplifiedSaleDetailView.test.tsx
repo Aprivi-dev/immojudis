@@ -24,6 +24,7 @@ import { AI_REVIEW_FIELD_KEYS, type AiReviewProjectionReadModel } from "@/lib/ai
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 import { rememberSearchTrail } from "@/lib/search/search-trail";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
+import { loginPathWithRedirect, saleDetailPath } from "@/lib/navigation";
 import {
   AnalysisSaleDetailView,
   FreeSaleDetailView,
@@ -462,6 +463,34 @@ describe("repère « Pépite » de la fiche", () => {
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
     expect(block.textContent).toContain("Montant et détail réservés aux comptes");
     expect(block.textContent).not.toContain("débloquez cette vente");
+  });
+
+  it("visiteur non connecté : l'action du bloc mène à l'inscription, pas à l'offre Analyse", () => {
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
+    renderDetail("discovery", sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    const signup = within(block).getByRole("link", {
+      name: "Créez un compte gratuit pour voir le détail du calcul",
+    });
+    expect(signup.getAttribute("href")).toBe(
+      loginPathWithRedirect(saleDetailPath(sale.id), { reason: "fiche" }),
+    );
+    expect(signup.getAttribute("href")).toMatch(/^\/login\?/);
+    expect(within(block).queryByRole("link", { name: "Découvrir l’offre Analyse" })).toBeNull();
+  });
+
+  it("compte connecté (pas de lien d'inscription) : l'action du bloc reste celle du déblocage", () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    expect(within(block).queryByRole("link", { name: /Créez un compte gratuit/ })).toBeNull();
+    expect(
+      within(block).getByRole("link", { name: "Découvrir l’offre Analyse" }).getAttribute("href"),
+    ).toBe("/offres");
   });
 
   it("session en cours de lecture : la ligne verrouillée ne traite pas encore le lecteur en visiteur", () => {

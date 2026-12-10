@@ -8,6 +8,7 @@ import {
 import { DocumentReadingHighlights } from "@/components/sale-detail/DocumentReadingSection";
 import { ListingCharacteristics } from "@/components/sale-detail/ListingCharacteristics";
 import { ListingChecks, ListingPreparation } from "@/components/sale-detail/ListingPreparation";
+import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
 import { PepiteViewTracker } from "@/components/sale-detail/PepiteViewTracker";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { ListingDescription, ListingLocation } from "@/components/sale-detail/SaleListing";
@@ -40,6 +41,7 @@ export function SaleDetailPropertySection({
   userId,
   authLoading,
   pepite,
+  signupHref,
   heroCeiling,
   startingPrice,
   isTribunalSale,
@@ -58,6 +60,8 @@ export function SaleDetailPropertySection({
   userId: string | undefined;
   authLoading: boolean;
   pepite: PepitePayload | null;
+  /** Inscription d'un visiteur sans compte : l'action du bloc « Pépite » verrouillé y mène. */
+  signupHref: string | null;
   heroCeiling: number | null;
   startingPrice: number | null;
   isTribunalSale: boolean;
@@ -90,10 +94,14 @@ export function SaleDetailPropertySection({
             userCeilingEur={heroCeiling}
             visitor={!authLoading && !userId}
             lockedAction={
-              <UnlockCallToAction
-                offerLabel="Découvrir l’offre Analyse"
-                primaryClassName="font-semibold text-gold-text underline underline-offset-4"
-              />
+              signupHref ? (
+                <PepiteSignupLink href={signupHref} />
+              ) : (
+                <UnlockCallToAction
+                  offerLabel="Découvrir l’offre Analyse"
+                  primaryClassName="font-semibold text-gold-text underline underline-offset-4"
+                />
+              )
             }
           />
         </div>

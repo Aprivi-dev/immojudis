@@ -1282,7 +1282,8 @@ $$;`,
       expect(result.status, label).toBe(1);
       expect(result.stderr, label).toContain(message);
     }
-  });
+    // Un dépôt factice par cas de la boucle : 20 s ne suffisaient pas toujours sous charge.
+  }, 60_000);
 
   it("refuse un module autre que le moteur qui appelle la RPC de publication automatique", () => {
     const result = runInvariants({}, [], {

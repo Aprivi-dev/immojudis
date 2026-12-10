@@ -10,6 +10,7 @@ import dynamic from "next/dynamic";
 import { Terme } from "@/components/ceiling/Terme";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import { PepiteBlockLazy } from "@/components/sale-detail/PepiteBlockLazy";
+import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
 import { ListingPhoto } from "@/components/ListingPhoto";
 import { PhotoCredit } from "@/components/PhotoCredit";
 import { SalePublicMobileBar } from "@/components/SalePublicMobileBar";
@@ -920,14 +921,7 @@ export function SalePublicPreview({
                     saleId={saleId}
                     known
                     onLoadedChange={setPepiteBlockLoaded}
-                    lockedAction={
-                      <Link
-                        href={accountLink}
-                        className="font-semibold text-gold-text underline underline-offset-4"
-                      >
-                        Créez un compte gratuit pour voir le détail du calcul
-                      </Link>
-                    }
+                    lockedAction={<PepiteSignupLink href={accountLink} />}
                   />
                 ) : null}
                 <section className={styles.lock} aria-labelledby="public-teaser-title">
