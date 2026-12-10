@@ -88,7 +88,7 @@ export function SaleDetailPropertySection({
             payload={pepite}
             saleId={saleId}
             userCeilingEur={heroCeiling}
-            visitor={!userId}
+            visitor={!authLoading && !userId}
             lockedAction={
               <UnlockCallToAction
                 offerLabel="Découvrir l’offre Analyse"

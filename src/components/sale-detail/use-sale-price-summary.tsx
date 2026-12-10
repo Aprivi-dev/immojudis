@@ -37,6 +37,7 @@ export function useSalePriceSummary({
   signedIn,
   publicDemo,
   displaySale,
+  startingPrice,
   fullData,
   valuationConflict,
   criticalAnalysisInputsBlocked,
@@ -60,6 +61,8 @@ export function useSalePriceSummary({
   signedIn: boolean;
   publicDemo: boolean;
   displaySale: AuctionSale;
+  /** Mise à prix affichée : `null` sans montant publié ou pendant la vérification du prix. */
+  startingPrice: number | null;
   fullData: boolean;
   valuationConflict: string | null;
   criticalAnalysisInputsBlocked: boolean;
@@ -91,10 +94,6 @@ export function useSalePriceSummary({
     retry: false,
   });
   const valueGuarded = Boolean(valuationConflict || criticalAnalysisInputsBlocked || priceBlocked);
-  const startingPrice =
-    priceBlocked || !((displaySale.starting_price_eur ?? 0) > 0)
-      ? null
-      : displaySale.starting_price_eur!;
   const valuePreviewResponse = signedIn && !valueGuarded ? valuePreviewQuery.data : undefined;
   const rawValuePreview = valueGuarded
     ? null
@@ -193,7 +192,6 @@ export function useSalePriceSummary({
   return {
     valuePreviewLoading: valuePreviewQuery.isLoading,
     valueGuarded,
-    startingPrice,
     occupancyGapWithheld,
     marketGapBand,
     valuePreview,

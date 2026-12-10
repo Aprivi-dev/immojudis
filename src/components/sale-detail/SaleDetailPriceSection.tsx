@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import type { UseQueryResult } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { LaunchOfferIncludedTag } from "@/components/LaunchOfferIncludedTag";
 import { CeilingPlanner } from "@/components/ceiling/CeilingPlanner";
@@ -31,13 +30,11 @@ import type { CeilingHypotheses, CeilingPlan } from "@/lib/bid-ceiling-engine";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import type { FeeRegime, FeeRegimeKey } from "@/lib/fee-regime";
 import { formatSurface } from "@/lib/format";
-import type { SaleMarketContext, SaleMarketEstimate } from "@/lib/market-estimate-ceiling";
 import type { MarketEstimate } from "@/lib/market.server";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { getMarketValuationSurfaces } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
-import { userMessage } from "@/lib/user-messages";
 
 // « Mon plafond face au tribunal » (n° 92) : chargé à la demande, hors du JavaScript initial de la fiche.
 const CeilingVsCourt = dynamic(
@@ -59,14 +56,16 @@ export function SaleDetailPriceSection({
   userId,
   authLoading,
   feeRegime,
+  ceilingOpen,
   openFeeRegimes,
   valuationConflict,
   criticalAnalysisInputsBlocked,
   priceBlocked,
-  marketEstimateOverride,
-  marketEstimate,
   detailedMarketEstimate,
-  marketQuery,
+  marketError,
+  marketRetrying,
+  onRetryMarket,
+  marketLoading,
   marketPending,
   marketRange,
   valueReason,
@@ -108,15 +107,18 @@ export function SaleDetailPriceSection({
   authLoading: boolean;
   /** Régime de frais de la vente quand son calcul est ouvert ; `null` : pas de plafond. */
   feeRegime: FeeRegime | null;
+  /** Le plafond est ouvert : la vente a un régime de frais ouvert (règle de la fiche). */
+  ceilingOpen: boolean;
   openFeeRegimes?: readonly FeeRegimeKey[];
   valuationConflict: string | null;
   criticalAnalysisInputsBlocked: boolean;
   priceBlocked: boolean;
-  marketEstimateOverride: MarketEstimate | null;
-  /** Ce que lit le plafond : l'estimation entière (Analyse) ou sa projection (déblocage). */
-  marketEstimate: SaleMarketEstimate | null;
   detailedMarketEstimate: MarketEstimate | null;
-  marketQuery: UseQueryResult<SaleMarketContext>;
+  /** Estimation de marché en échec, à relancer ; `null` : rien à signaler. */
+  marketError: string | null;
+  marketRetrying: boolean;
+  onRetryMarket: () => void;
+  marketLoading: boolean;
   marketPending: boolean;
   marketRange: { low: number; high: number } | null;
   valueReason: string;
@@ -151,8 +153,6 @@ export function SaleDetailPriceSection({
   tribunalPerspectiveOpen: boolean;
   onTribunalPerspectiveOpenChange: (open: boolean) => void;
 }) {
-  // Même règle que la fiche : le plafond est ouvert quand la vente a un régime de frais ouvert.
-  const ceilingOpen = feeRegime != null;
   // Après la vente : le prix d'adjudication connu, placé par rapport au plafond du compte (neutre).
   const adjudicationLine = adjudicationVersusCeilingLine({
     adjudicationEur: displaySale.adjudication_price_eur,
@@ -166,26 +166,18 @@ export function SaleDetailPriceSection({
   return (
     <DetailSection
       id="prix"
-      title={ceilingOpen ? `Prix et ${feeRegime.labels.ceilingTerm}` : "Prix et marché"}
+      title={
+        ceilingOpen && feeRegime ? `Prix et ${feeRegime.labels.ceilingTerm}` : "Prix et marché"
+      }
     >
-      {fullData &&
-      marketEstimateOverride == null &&
-      !marketEstimate &&
-      (marketQuery.data?.error || marketQuery.error) ? (
+      {marketError != null ? (
         <div className={panelStyles.warning} role="status" aria-live="polite">
           <div>
             <strong>Estimation de marché à compléter</strong>
-            <p>
-              {marketQuery.data?.error ??
-                userMessage(marketQuery.error, "L’estimation est momentanément indisponible.")}
-            </p>
+            <p>{marketError}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => void marketQuery.refetch()}
-            disabled={marketQuery.isFetching}
-          >
-            {marketQuery.isFetching ? "Calcul en cours…" : "Relancer l’estimation"}
+          <button type="button" onClick={onRetryMarket} disabled={marketRetrying}>
+            {marketRetrying ? "Calcul en cours…" : "Relancer l’estimation"}
           </button>
         </div>
       ) : null}
@@ -264,7 +256,7 @@ export function SaleDetailPriceSection({
           <NonJudicialDecisionPanel
             sale={displaySale}
             marketEstimate={detailedMarketEstimate}
-            marketLoading={marketQuery.isLoading && marketEstimate == null}
+            marketLoading={marketLoading}
             priceBlocked={priceBlocked}
           />
         ) : access === "discovery" ? (

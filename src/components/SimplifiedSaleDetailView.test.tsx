@@ -14,6 +14,7 @@ import {
   getExampleSaleRecords,
 } from "@/lib/example-sale";
 import { formatPrice } from "@/lib/format";
+import { userMessage } from "@/lib/user-messages";
 
 // Dated relative to today, like /annonce-exemple: the frozen records would turn into a past sale.
 const EXAMPLE_SALE_RECORDS = getExampleSaleRecords();
@@ -61,6 +62,7 @@ const mocks = vi.hoisted(() => ({
   forecast: vi.fn(),
   pepite: vi.fn(),
   authUser: null as { id: string } | null,
+  authLoading: false,
   checkoutOpen: null as boolean | null,
   unitPurchase: null as { label: string; amountCents: number } | null,
 }));
@@ -88,7 +90,7 @@ vi.mock("@/hooks/use-sale-pepite", () => ({
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: mocks.authUser, loading: false }),
+  useAuth: () => ({ user: mocks.authUser, loading: mocks.authLoading }),
 }));
 vi.mock("@/lib/client-api", () => ({
   fetchPrecomputedMarketEstimate: mocks.fetchMarket,
@@ -131,31 +133,7 @@ vi.mock("@/hooks/use-outcome-graph-forecast", () => ({
 }));
 vi.mock("next/dynamic", () => ({
   default: () =>
-    function LazyDetail({
-      images,
-      onClose,
-      saleId,
-      calculatedCeiling,
-      sale,
-      marketEstimateOverride,
-      forecastQuery,
-      premium,
-      showUpcomingListings,
-      propertyTypeVerified,
-      onOpenWorkspace,
-      requireSimulation,
-      initialInsuranceRate,
-      ceiling,
-      userKey,
-      payload,
-      userCeilingEur,
-      lockedAction,
-      visitor,
-      mapLocation,
-      loadStructuredUrbanism,
-      officialLandRefresh,
-      enabled,
-    }: {
+    function LazyDetail(props: {
       mapLocation?: Pick<
         AuctionSale,
         "address" | "postal_code" | "city" | "latitude" | "longitude"
@@ -164,9 +142,6 @@ vi.mock("next/dynamic", () => ({
       officialLandRefresh?: boolean;
       enabled?: boolean;
       payload?: PepitePayload;
-      userCeilingEur?: number | null;
-      lockedAction?: React.ReactNode;
-      visitor?: boolean;
       ceiling?: number;
       userKey?: string;
       images?: unknown[];
@@ -183,6 +158,28 @@ vi.mock("next/dynamic", () => ({
       requireSimulation?: boolean;
       initialInsuranceRate?: number;
     }) {
+      const {
+        images,
+        onClose,
+        saleId,
+        calculatedCeiling,
+        sale,
+        marketEstimateOverride,
+        forecastQuery,
+        premium,
+        showUpcomingListings,
+        propertyTypeVerified,
+        onOpenWorkspace,
+        requireSimulation,
+        initialInsuranceRate,
+        ceiling,
+        userKey,
+        payload,
+        mapLocation,
+        loadStructuredUrbanism,
+        officialLandRefresh,
+        enabled,
+      } = props;
       // Onglet Quartier : le vrai bloc urbanisme et cadastre ; les risques de la commune, rien.
       if (mapLocation !== undefined && sale) {
         return (
@@ -200,17 +197,9 @@ vi.mock("next/dynamic", () => ({
         );
       }
       if (enabled !== undefined) return null;
-      // Bloc « Pourquoi cette pépite » (chargé à la demande) : le vrai composant.
+      // Bloc « Pourquoi cette pépite » (chargé à la demande) : le vrai composant, avec les props de la fiche.
       if (payload !== undefined) {
-        return (
-          <PepiteBlock
-            payload={payload}
-            saleId={saleId ?? ""}
-            userCeilingEur={userCeilingEur}
-            lockedAction={lockedAction}
-            visitor={visitor}
-          />
-        );
+        return <PepiteBlock {...(props as React.ComponentProps<typeof PepiteBlock>)} />;
       }
       if (forecastQuery) return <section>Prévision de l’audience chargée</section>;
       // n° 92 : « Mon plafond face au tribunal » (reçoit `ceiling`) et « Mes questions pour l'avocat ».
@@ -265,6 +254,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   mocks.authUser = null;
+  mocks.authLoading = false;
   mocks.checkoutOpen = null;
   mocks.unitPurchase = null;
   window.history.replaceState(null, "", "/");
@@ -468,6 +458,15 @@ describe("repère « Pépite » de la fiche", () => {
     expect(block.textContent).not.toContain("débloquez cette vente");
   });
 
+  it("session en cours de lecture : la ligne verrouillée ne traite pas encore le lecteur en visiteur", () => {
+    mocks.authLoading = true;
+    mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+
+    const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
+    expect(block.textContent).not.toContain("réservés aux comptes");
+  });
+
   it("vente débloquée : le détail est demandé (la route vérifie le droit pour cette vente)", () => {
     mocks.authUser = { id: "user-1" };
     mocks.pepite.mockReturnValue(PEPITE_OPEN);
@@ -549,6 +548,62 @@ describe("après la vente : prix d'adjudication et plafond estimé", () => {
       false,
     );
     expect(screen.queryByTestId("adjudication-vs-ceiling")).toBeNull();
+  });
+});
+
+describe("estimation de marché à compléter", () => {
+  const FALLBACK = "L’estimation est momentanément indisponible.";
+
+  function renderWithoutOverride() {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(null);
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <AnalysisSaleDetailView sale={EXAMPLE_SALE_RECORDS.bordeaux.sale} publicDemo={false} />
+      </QueryClientProvider>,
+    );
+  }
+
+  async function findBanner(): Promise<HTMLElement> {
+    const title = await screen.findByText("Estimation de marché à compléter");
+    const banner = title.closest<HTMLElement>('[role="status"]');
+    expect(banner).not.toBeNull();
+    return banner!;
+  }
+
+  it("dit l'erreur renvoyée par le serveur et relance l'estimation", async () => {
+    mocks.fetchMarket.mockResolvedValue({
+      ok: false,
+      error: "Surface habitable introuvable.",
+      estimate: null,
+      status: "failed",
+    });
+    renderWithoutOverride();
+
+    const banner = await findBanner();
+    expect(banner.textContent).toContain("Surface habitable introuvable.");
+    expect(banner.textContent).not.toContain(FALLBACK);
+    fireEvent.click(within(banner).getByRole("button", { name: "Relancer l’estimation" }));
+    await waitFor(() => expect(mocks.fetchMarket).toHaveBeenCalledTimes(2));
+  });
+
+  it("sans réponse du serveur, dit l'échec de la requête", async () => {
+    const failure = new Error("Failed to fetch");
+    mocks.fetchMarket.mockRejectedValue(failure);
+    renderWithoutOverride();
+
+    const banner = await findBanner();
+    expect(banner.textContent).toContain(userMessage(failure, FALLBACK));
+  });
+
+  it("n'apparaît pas quand la fiche reçoit son estimation (annonce exemple)", () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(null);
+    renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
+    expect(screen.queryByText("Estimation de marché à compléter")).toBeNull();
+    expect(mocks.fetchMarket).not.toHaveBeenCalled();
   });
 });
 

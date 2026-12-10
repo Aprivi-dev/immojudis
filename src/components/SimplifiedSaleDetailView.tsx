@@ -82,6 +82,7 @@ import {
 } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { formatDate } from "@/lib/format";
+import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { PropertyIdentity } from "@/components/sale-detail/SaleDetailPropertyIdentity";
 import { ProfessionalPilotLauncher } from "@/components/ProfessionalPilotLauncher";
@@ -401,6 +402,12 @@ function SaleDetailWorkspace({
   const priceBlocked = ceilingInputs.blocked.price;
   const propertyTypeBlocked = ceilingInputs.blocked.propertyType;
   const criticalAnalysisInputsBlocked = ceilingInputs.blocked.critical;
+  // Mise à prix affichée (en-tête, « Le bien », case « Le prix », réglette, historique) : aucune
+  // pendant la vérification du prix.
+  const startingPrice =
+    priceBlocked || !((displaySale.starting_price_eur ?? 0) > 0)
+      ? null
+      : displaySale.starting_price_eur!;
   const factReliabilityQuery = useQuery({
     queryKey: queryKeys.saleFactReliability(sale.id, user?.id ?? "anonymous"),
     queryFn: () => fetchSaleFactReliabilities(sale.id),
@@ -533,6 +540,17 @@ function SaleDetailWorkspace({
       ? { label: venueCeilingTerms.ceilingSimulationLabel }
       : null;
   const marketPending = ceilingMarketQuery.isLoading && marketEstimate == null;
+  const marketLoading = marketQuery.isLoading && marketEstimate == null;
+  // Estimation de l'annonce en échec, sans estimation de remplacement : la section du prix propose
+  // de la relancer.
+  const marketError =
+    fullData &&
+    marketEstimateOverride == null &&
+    !marketEstimate &&
+    (marketQuery.data?.error || marketQuery.error)
+      ? (marketQuery.data?.error ??
+        userMessage(marketQuery.error, "L’estimation est momentanément indisponible."))
+      : null;
   const valueReason = marketPending
     ? "estimation en cours"
     : valueGapReason({ surface, marketStatus: ceilingMarketQuery.data?.status });
@@ -629,7 +647,6 @@ function SaleDetailWorkspace({
   const {
     valuePreviewLoading,
     valueGuarded,
-    startingPrice,
     occupancyGapWithheld,
     marketGapBand,
     valuePreview,
@@ -643,6 +660,7 @@ function SaleDetailWorkspace({
     signedIn: Boolean(user),
     publicDemo,
     displaySale,
+    startingPrice,
     fullData,
     valuationConflict,
     criticalAnalysisInputsBlocked,
@@ -961,14 +979,16 @@ function SaleDetailWorkspace({
                 userId={user?.id}
                 authLoading={authLoading}
                 feeRegime={feeRegime}
+                ceilingOpen={ceilingOpen}
                 openFeeRegimes={openFeeRegimes}
                 valuationConflict={valuationConflict}
                 criticalAnalysisInputsBlocked={criticalAnalysisInputsBlocked}
                 priceBlocked={priceBlocked}
-                marketEstimateOverride={marketEstimateOverride}
-                marketEstimate={marketEstimate}
                 detailedMarketEstimate={detailedMarketEstimate}
-                marketQuery={marketQuery}
+                marketError={marketError}
+                marketRetrying={marketQuery.isFetching}
+                onRetryMarket={() => void marketQuery.refetch()}
+                marketLoading={marketLoading}
                 marketPending={marketPending}
                 marketRange={marketRange}
                 valueReason={valueReason}
@@ -1032,7 +1052,7 @@ function SaleDetailWorkspace({
                 force={forced("marche")}
                 detailedMarketEstimate={detailedMarketEstimate}
                 marketComputedAt={marketQuery.data?.computedAt ?? null}
-                marketLoading={marketQuery.isLoading && marketEstimate == null}
+                marketLoading={marketLoading}
                 marketActionable={marketEstimate?.actionable === true}
                 ceilingOpen={ceilingOpen}
                 startingPrice={startingPrice}
