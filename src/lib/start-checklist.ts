@@ -4,6 +4,8 @@
  * (`user_favorites`, consentement `sale_reminders_enabled`), sans nouvelle table.
  */
 
+import { normalizeFavoriteDossierStatus, savedBidCeiling } from "@/lib/favorite-dossier-shared";
+
 /** Lignes de `user_favorites` lues pour le démarrage (les 100 plus récentes suffisent à le constater). */
 export const START_FAVORITES_LIMIT = 100;
 
@@ -16,22 +18,28 @@ export type StartFavoriteRow = {
 export type StartProgress = {
   /** Au moins un favori. */
   followed: boolean;
-  /** Au moins un « Mon dossier » rempli (un statut, ou une enchère plafond supérieure à 0 €). */
+  /** Au moins un « Mon dossier » rempli (un statut connu, ou une enchère plafond enregistrée). */
   dossierFilled: boolean;
   /** La vente où ouvrir « Mon dossier » : un favori dont le dossier est encore vide, sinon le premier. */
   dossierSaleId: string | null;
 };
 
-function dossierHasContent(row: StartFavoriteRow): boolean {
-  // Un plafond de 0 € (ancienne saisie) compte comme absent, comme dans « Mon dossier ».
-  return row.personal_status != null || (row.bid_ceiling_eur != null && row.bid_ceiling_eur > 0);
+/**
+ * Le geste « noter son statut ou son enchère plafond » est fait : un statut connu ou un plafond
+ * enregistré, lus comme dans « Mon dossier ». La surface et les étapes cochées n'y comptent pas.
+ */
+function statusOrCeilingNoted(row: StartFavoriteRow): boolean {
+  return (
+    normalizeFavoriteDossierStatus(row.personal_status) != null ||
+    savedBidCeiling({ bidCeilingEur: row.bid_ceiling_eur }) != null
+  );
 }
 
 export function startProgress(rows: readonly StartFavoriteRow[]): StartProgress {
-  const emptyDossier = rows.find((row) => !dossierHasContent(row));
+  const emptyDossier = rows.find((row) => !statusOrCeilingNoted(row));
   return {
     followed: rows.length > 0,
-    dossierFilled: rows.some(dossierHasContent),
+    dossierFilled: rows.some(statusOrCeilingNoted),
     dossierSaleId: (emptyDossier ?? rows[0])?.sale_id ?? null,
   };
 }

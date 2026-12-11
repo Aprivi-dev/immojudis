@@ -16,7 +16,7 @@ import { userMessage } from "@/lib/user-messages";
 import { Badge, Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { ListingCard } from "@/components/search/SearchResults";
 import { FavoriteButton } from "./FavoriteButton";
-import { dossierHasContent, restoreRemovedFavorite } from "./favorite-removal";
+import { describeDossierContent, restoreRemovedFavorite } from "./favorite-removal";
 import { FavoriteDossierLine } from "./FavoriteDossierLine";
 import { PastFollowedSales } from "./PastFollowedSales";
 import { FavoriteSaleChanges } from "./FavoriteSaleChanges";
@@ -83,12 +83,12 @@ export function FavoriteSales() {
   const handleFavoriteChange = useCallback(
     (saleId: string, isFavorite: boolean, removed?: RemovedFavoriteDossier | null) => {
       if (isFavorite) return;
+      // La suppression a emporté « Mon dossier » : « Annuler » le rétablit avec le favori.
+      const restored = describeDossierContent(removed);
       toast("Favori supprimé", {
-        duration: 5000,
-        // La suppression a emporté statut et plafond : « Annuler » les rétablit avec le favori.
-        description: dossierHasContent(removed)
-          ? "« Annuler » rétablit aussi votre statut et votre enchère plafond."
-          : undefined,
+        // Une description à lire avant de choisir « Annuler » : le toast reste plus longtemps.
+        duration: restored ? 10_000 : 5000,
+        description: restored ? `« Annuler » rétablit aussi ${restored}.` : undefined,
         action: {
           label: "Annuler",
           onClick: () => {

@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { FAVORITE_DOSSIER_STATUSES, PREPARATION_STEP_KEYS } from "@/lib/favorite-dossier-shared";
+import {
+  FAVORITE_DOSSIER_STATUSES,
+  MIN_BID_CEILING_EUR,
+  PREPARATION_STEP_KEYS,
+} from "@/lib/favorite-dossier-shared";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 import { MAX_ENTERED_SURFACE_M2 } from "@/lib/surface";
 
@@ -20,7 +24,7 @@ export const favoriteDossierInputSchema = z
     bidCeilingEur: z
       .number()
       .finite()
-      .min(1, { message: "L’enchère plafond doit être supérieure à 0 €." })
+      .min(MIN_BID_CEILING_EUR, { message: "L’enchère plafond doit être supérieure à 0 €." })
       .max(MAX_SIMULATOR_AMOUNT_EUR)
       .transform((value) => Math.round(value))
       .nullable()

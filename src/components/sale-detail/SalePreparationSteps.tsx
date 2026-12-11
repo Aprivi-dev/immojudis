@@ -79,7 +79,7 @@ export type PreparationProgress = {
 
 /** Ce que « Mon dossier » dit de la préparation d'une vente suivie. */
 export type PreparationState = Pick<PreparationProgress, "ceilingSaved" | "hearingOver"> & {
-  /** Les étapes cochées ; `null` tant que le compte ne peut pas les enregistrer (colonne absente). */
+  /** Les étapes cochées ; `null` quand la vente n'est pas suivie. */
   done: PreparationStepsDone | null;
 };
 
@@ -99,7 +99,7 @@ export function preparationState(
  * La première ligne liée qui n'est pas faite, dans l'ordre de la liste : visite, pièces, plafond
  * (fait quand une enchère plafond est enregistrée), avocat, garantie. Les autres lignes ne se font
  * pas et ne comptent pas. `null` :
- * - sans cases (pas de suivi, colonne absente) ;
+ * - sans cases (pas de suivi) ;
  * - tant qu'aucune case de CETTE liste n'est cochée (la liste ne sert pas encore au compte ; un
  *   plafond enregistré seul, ou une case d'une ligne que la vente n'a plus, ne suffit pas) ;
  * - quand la vente est remportée ou non (la liste met en avant l'après-audience) ;

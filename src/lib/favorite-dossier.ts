@@ -1,7 +1,6 @@
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
 import { assertSaleFavoritesAvailable } from "@/lib/favorites";
-import type { PostgrestError } from "@supabase/supabase-js";
 import {
   emptyFavoriteDossier,
   toFavoriteDossier,
@@ -12,30 +11,12 @@ import {
 } from "@/lib/favorite-dossier-shared";
 import { validEnteredSurface } from "@/lib/surface";
 
-const DOSSIER_COLUMNS_WITHOUT_PREPARATION_STEPS =
-  "sale_id,personal_status,personal_status_updated_at,bid_ceiling_eur,bid_ceiling_saved_at,user_surface_m2";
-const DOSSIER_COLUMNS = `${DOSSIER_COLUMNS_WITHOUT_PREPARATION_STEPS},preparation_steps`;
-
-type DossierResult = { data: FavoriteDossierRow | null; error: PostgrestError | null };
+const DOSSIER_COLUMNS =
+  "sale_id,personal_status,personal_status_updated_at,bid_ceiling_eur,bid_ceiling_saved_at,user_surface_m2,preparation_steps";
 
 /**
- * Le code part en production avant la migration 20261214100000 : tant que `preparation_steps` manque,
- * le dossier se relit sans elle (la liste n'a alors pas de cases) au lieu de tomber. Une autre colonne
- * absente ou une autre erreur remonte. À retirer une fois la migration appliquée.
- */
-async function withPreparationSteps(
-  run: (columns: string) => PromiseLike<DossierResult>,
-): Promise<DossierResult> {
-  const result = await run(DOSSIER_COLUMNS);
-  const missing =
-    (result.error?.code === "42703" || result.error?.code === "PGRST204") &&
-    Boolean(result.error.message?.includes("preparation_steps"));
-  return missing ? run(DOSSIER_COLUMNS_WITHOUT_PREPARATION_STEPS) : result;
-}
-
-/**
- * « Mon dossier » gratuit (point 68) : lit le statut, le plafond et la surface saisie du compte sur une
- * vente suivie. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
+ * « Mon dossier » gratuit (point 68) : lit le statut, le plafond, la surface saisie et les étapes
+ * cochées du compte sur une vente suivie. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
  * un dossier vide (`followed: false`).
  */
 export async function getFavoriteDossier({
@@ -46,14 +27,12 @@ export async function getFavoriteDossier({
   saleId: string;
 }): Promise<FavoriteDossierResponse> {
   await assertSaleFavoritesAvailable(auth);
-  const { data, error } = await withPreparationSteps((columns) =>
-    auth.supabase
-      .from("user_favorites")
-      .select(columns)
-      .eq("user_id", auth.userId)
-      .eq("sale_id", saleId)
-      .maybeSingle<FavoriteDossierRow>(),
-  );
+  const { data, error } = await auth.supabase
+    .from("user_favorites")
+    .select(DOSSIER_COLUMNS)
+    .eq("user_id", auth.userId)
+    .eq("sale_id", saleId)
+    .maybeSingle<FavoriteDossierRow>();
   if (error) throw error;
   return { dossier: data ? toFavoriteDossier(data) : emptyFavoriteDossier(saleId) };
 }
@@ -108,16 +87,13 @@ export async function saveFavoriteDossier({
   if (input.userSurfaceM2 !== undefined) changes.user_surface_m2 = input.userSurfaceM2;
   if (input.preparationSteps !== undefined) changes.preparation_steps = input.preparationSteps;
 
-  // Des étapes à écrire sans la colonne échouent une seconde fois, sans rien écrire : l'erreur remonte.
-  const { data, error } = await withPreparationSteps((columns) =>
-    auth.supabase
-      .from("user_favorites")
-      .update(changes)
-      .eq("user_id", auth.userId)
-      .eq("sale_id", input.saleId)
-      .select(columns)
-      .maybeSingle<FavoriteDossierRow>(),
-  );
+  const { data, error } = await auth.supabase
+    .from("user_favorites")
+    .update(changes)
+    .eq("user_id", auth.userId)
+    .eq("sale_id", input.saleId)
+    .select(DOSSIER_COLUMNS)
+    .maybeSingle<FavoriteDossierRow>();
   if (error) throw error;
   if (!data) {
     throw new PublicApiError(

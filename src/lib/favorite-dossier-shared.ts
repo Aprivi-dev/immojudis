@@ -67,17 +67,72 @@ export type FavoriteDossier = {
    */
   userSurfaceM2: number | null;
   /**
-   * Étapes cochées dans la liste « Préparer mon audience ». `null` : la colonne n'existe pas encore
-   * (migration 20261214100000 non appliquée) ou la vente n'est pas suivie, et la liste n'a pas de cases.
+   * Étapes cochées dans la liste « Préparer mon audience ». `null` : la vente n'est pas suivie, et la
+   * liste n'a pas de cases.
    */
   preparationSteps: PreparationStepsDone | null;
 };
 
 export type FavoriteDossierResponse = { dossier: FavoriteDossier };
 
-/** L'enchère plafond enregistrée. Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente. */
-export function savedBidCeiling(dossier: FavoriteDossier | null | undefined): number | null {
-  return dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
+/**
+ * Plus petite enchère plafond admise, en euros : celle du schéma de `/api/favorites/dossier` et de la
+ * saisie. Un plafond de 0 € n'est pas une enchère.
+ */
+export const MIN_BID_CEILING_EUR = 1;
+
+/** L'enchère plafond enregistrée. Une ancienne valeur sous `MIN_BID_CEILING_EUR` compte comme absente. */
+export function savedBidCeiling(
+  dossier: Partial<Pick<FavoriteDossier, "bidCeilingEur">> | null | undefined,
+): number | null {
+  return dossier?.bidCeilingEur != null && dossier.bidCeilingEur >= MIN_BID_CEILING_EUR
+    ? dossier.bidCeilingEur
+    : null;
+}
+
+/** Ce que « Mon dossier » porte sur la ligne du favori, et que le retrait du favori efface avec elle. */
+export type FavoriteDossierContent = Pick<
+  FavoriteDossier,
+  "personalStatus" | "bidCeilingEur" | "userSurfaceM2" | "preparationSteps"
+>;
+
+/** Les seuls champs remplis d'un dossier, sous la forme qu'accepte `/api/favorites/dossier`. */
+export type FilledFavoriteDossierFields = {
+  personalStatus?: FavoriteDossierStatus;
+  bidCeilingEur?: number;
+  userSurfaceM2?: number;
+  /** Les quatre étapes : la route remplace l'objet entier. */
+  preparationSteps?: PreparationStepsDone;
+};
+
+/**
+ * Seule règle de « ce dossier contient quelque chose » : un statut connu, une enchère plafond
+ * enregistrée (`savedBidCeiling`), une surface saisie admise, au moins une étape cochée. Chaque champ
+ * rendu passe le schéma de `/api/favorites/dossier`. La confirmation du retrait d'un favori y lit ce
+ * qui sera effacé ; « Annuler » y lit ce qu'il faut réécrire.
+ */
+export function filledFavoriteDossierFields(
+  dossier: Partial<FavoriteDossierContent> | null | undefined,
+): FilledFavoriteDossierFields {
+  const fields: FilledFavoriteDossierFields = {};
+  if (!dossier) return fields;
+  const personalStatus = normalizeFavoriteDossierStatus(dossier.personalStatus);
+  if (personalStatus) fields.personalStatus = personalStatus;
+  const bidCeilingEur = savedBidCeiling(dossier);
+  if (bidCeilingEur != null) fields.bidCeilingEur = bidCeilingEur;
+  const userSurfaceM2 = validEnteredSurface(dossier.userSurfaceM2);
+  if (userSurfaceM2 != null) fields.userSurfaceM2 = userSurfaceM2;
+  const preparationSteps = normalizePreparationSteps(dossier.preparationSteps);
+  if (PREPARATION_STEP_KEYS.some((key) => preparationSteps[key])) {
+    fields.preparationSteps = preparationSteps;
+  }
+  return fields;
+}
+
+export function favoriteDossierHasContent(
+  dossier: Partial<FavoriteDossierContent> | null | undefined,
+): boolean {
+  return Object.keys(filledFavoriteDossierFields(dossier)).length > 0;
 }
 
 export type FavoriteDossierRow = {
@@ -88,8 +143,7 @@ export type FavoriteDossierRow = {
   bid_ceiling_saved_at: string | null;
   /** Absente tant que la migration 20261112100000 n'est pas appliquée. PostgREST rend un `numeric` en nombre. */
   user_surface_m2?: number | string | null;
-  /** Absente tant que la migration 20261214100000 n'est pas appliquée. */
-  preparation_steps?: unknown;
+  preparation_steps: unknown;
 };
 
 export function toFavoriteDossier(row: FavoriteDossierRow): FavoriteDossier {
@@ -103,8 +157,7 @@ export function toFavoriteDossier(row: FavoriteDossierRow): FavoriteDossier {
     userSurfaceM2: validEnteredSurface(
       row.user_surface_m2 == null ? null : Number(row.user_surface_m2),
     ),
-    preparationSteps:
-      row.preparation_steps === undefined ? null : normalizePreparationSteps(row.preparation_steps),
+    preparationSteps: normalizePreparationSteps(row.preparation_steps),
   };
 }
 
@@ -135,7 +188,7 @@ export function parseBidCeilingInput(raw: string): BidCeilingInputResult {
     };
   }
   const value = Math.round(Number(cleaned));
-  if (value < 1) {
+  if (value < MIN_BID_CEILING_EUR) {
     return { ok: false, message: "L’enchère plafond doit être supérieure à 0 €." };
   }
   if (value > MAX_SIMULATOR_AMOUNT_EUR) {

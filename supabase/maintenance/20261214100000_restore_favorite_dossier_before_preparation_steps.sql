@@ -10,9 +10,9 @@
 --   2. suppression de la colonne, qui emporte sa contrainte et le droit de mise à jour accordé sur elle ;
 --   3. rechargement du schéma de PostgREST.
 --
--- Le site peut rester déployé tant que src/lib/favorite-dossier.ts relit le dossier sans la colonne quand elle
--- manque (withPreparationSteps) : la liste n'a alors plus de cases. Une fois ce repli retiré, redéployer
--- d'abord un code qui ne lit plus preparation_steps.
+-- Prérequis : déployer d'abord un code qui ne lit plus preparation_steps. Le code actuel la lit et l'écrit
+-- sans repli (src/lib/favorite-dossier.ts) : la colonne supprimée, la lecture et l'écriture de « Mon dossier »
+-- échouent.
 --
 -- Verrous : ACCESS EXCLUSIVE bref sur public.user_favorites (la suppression d'une colonne ne réécrit pas la
 -- table) ; lock_timeout (5 s) fait échouer la transaction sans effet si le verrou n'est pas obtenu.
