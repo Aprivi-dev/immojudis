@@ -973,7 +973,7 @@ describe("integrated listing", () => {
   });
 
   it("opens the « Démarches » step with the first-sale guide, no longer above the step bar", () => {
-    const { container } = renderDetail("analysis");
+    renderDetail("analysis");
     const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
     expect(stepOf(guide)).toBe("demarches");
     // Premier bloc de la section, avant le déroulé de la vente ; rien du guide avant la barre d'étapes.
@@ -989,9 +989,6 @@ describe("integrated listing", () => {
     expect(
       screen.getByRole("heading", { name: "Première vente aux enchères ?", level: 3 }).id,
     ).toBe(FIRST_AUCTION_GUIDE_TITLE_ID);
-    expect(container.querySelector("section#bien")?.textContent).not.toContain(
-      "Réafficher le guide de première vente",
-    );
   });
 
   it("opens the price step from the « Fixer votre plafond » link of the guide (phone)", () => {
@@ -1013,12 +1010,15 @@ describe("integrated listing", () => {
   it("puts « Réafficher le guide de première vente » where the guide was, in « Démarches »", async () => {
     window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
     onTestFinished(() => window.localStorage.clear());
-    renderDetail("analysis");
+    const { container } = renderDetail("analysis");
     expect(screen.queryByRole("region", { name: "Première vente aux enchères ?" })).toBeNull();
     const button = await screen.findByRole("button", {
       name: "Réafficher le guide de première vente",
     });
     expect(stepOf(button)).toBe("demarches");
+    // En tête des démarches, plus dans « Le bien ».
+    expect(container.querySelector("section#demarches")?.contains(button)).toBe(true);
+    expect(container.querySelector("section#bien")?.contains(button)).toBe(false);
 
     fireEvent.click(button);
     const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
@@ -1029,6 +1029,20 @@ describe("integrated listing", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID)),
     );
+  });
+
+  it("shows neither the guide nor its button once the sale is over, even hidden on this device", () => {
+    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
+    onTestFinished(() => window.localStorage.clear());
+    renderDetail("analysis", {
+      ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+      sale_date: "2020-01-15T10:00:00Z",
+    });
+    expect(document.getElementById("demarches")).not.toBeNull();
+    expect(screen.queryByRole("region", { name: "Première vente aux enchères ?" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Réafficher le guide de première vente" }),
+    ).toBeNull();
   });
 
   it("goes back to the first step when the address loses its anchor (back to the arrival)", () => {

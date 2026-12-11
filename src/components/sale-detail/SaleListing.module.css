@@ -480,12 +480,6 @@
   .heading {
     font-size: 24px;
   }
-  /* La synthèse reste visible pendant qu'on regarde les photos. */
-  .heroSummary {
-    position: sticky;
-    top: 88px;
-    align-self: start;
-  }
 }
 
 @media (max-width: 767px) {

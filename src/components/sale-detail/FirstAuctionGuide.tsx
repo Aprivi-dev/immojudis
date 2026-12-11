@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import X from "lucide-react/dist/esm/icons/x.js";
-import type { SaleDetailSection } from "@/components/sale-detail/sale-detail-anchors";
+import { sectionTitleId } from "@/components/sale-detail/sale-detail-anchors";
 import styles from "./SaleOverview.module.css";
 
 const STORAGE_KEY = "immojudis:guide-premiere-vente";
 const HIDDEN = "masque";
 export const FIRST_AUCTION_GUIDE_TITLE_ID = "guide-premiere-vente-title";
-// Le titre de la section qui contient le guide : `<section>-title` (`DetailSection`).
-const DEMARCHES_TITLE_ID = `${"demarches" satisfies SaleDetailSection}-title`;
+const SHOW_FIRST_AUCTION_GUIDE_ID = "guide-premiere-vente-reafficher";
 
 /**
  * Le guide de première vente est masqué une fois pour toutes sur cet appareil quand le visiteur le
@@ -34,9 +33,14 @@ export function useFirstAuctionGuide() {
     } catch {
       // Stockage indisponible (navigation privée) : le guide reste masqué pour cette page.
     }
-    // Le focus passe au titre des démarches, la section qui ouvre le guide, au lieu de se perdre avec
-    // le bouton de fermeture.
-    window.requestAnimationFrame(() => document.getElementById(DEMARCHES_TITLE_ID)?.focus());
+    // Le focus ne se perd pas avec le bouton de fermeture : une fois le rendu fait, il passe au bouton
+    // qui réaffiche le guide, à sa place ; à défaut, au titre des démarches, la section du guide.
+    window.requestAnimationFrame(() =>
+      (
+        document.getElementById(SHOW_FIRST_AUCTION_GUIDE_ID) ??
+        document.getElementById(sectionTitleId("demarches"))
+      )?.focus(),
+    );
   }, []);
   const show = useCallback(() => {
     setHidden(false);
@@ -109,8 +113,9 @@ export function FirstAuctionGuide({
 /** À la place du guide masqué : le réaffiche et y mène. */
 export function ShowFirstAuctionGuide({ onShow }: { onShow: () => void }) {
   return (
-    <p className={styles.footLine}>
+    <p className={`${styles.footLine} ${styles.reshowLine}`}>
       <button
+        id={SHOW_FIRST_AUCTION_GUIDE_ID}
         type="button"
         className={styles.reshow}
         onClick={() => {

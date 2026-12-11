@@ -702,6 +702,7 @@ function SaleDetailWorkspace({
   const ceilingSummaryLabel =
     ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)";
   const guide = useFirstAuctionGuide();
+  const guideApplies = isTribunalSale && !listingSaleStatus(displaySale);
   const ceilingDetailHref =
     fullData && ceilingOpen && !valuationConflict ? "#calculation" : "#summary";
 
@@ -749,9 +750,10 @@ function SaleDetailWorkspace({
     "property.city",
     aiReviewStatus,
   ).blocked;
-  // Offre Analyse, vente dont le plafond existe : le panneau collant devient « Votre analyse ».
+  // Offre Analyse, vente dont le plafond existe : le panneau de droite devient « Votre analyse ».
   const analysisPanel = access === "analysis" && ceilingPromised;
-  // Le panneau suit la section lue : pendant « Travaux et financement », les montants qu'elle fait varier.
+  // Le panneau suit la section lue : pendant « Travaux et financement », les montants qu'elle fait
+  // varier, sous les yeux quand la fenêtre est assez haute pour qu'il colle.
   const sectionReference =
     analysisPanel && activeSection === "travaux-financement"
       ? financingReference(retainedWorks, activeFinancingResult?.monthlyPayment ?? null)
@@ -987,13 +989,14 @@ function SaleDetailWorkspace({
         aiReviewStatus={aiReviewStatus}
         firstAuctionGuide={
           // Une aide au parcours, en tête des démarches ; masqué, un bouton le réaffiche à sa place.
-          isTribunalSale && guide.visible && !listingSaleStatus(displaySale) ? (
+          // Ni l'un ni l'autre pour une vente annulée, reportée ou passée.
+          guideApplies && guide.visible ? (
             <FirstAuctionGuide
               ceilingHref={ceilingDetailHref}
               eligibleBar={getSaleProcedure(displaySale).eligibleBar}
               onHide={guide.hide}
             />
-          ) : isTribunalSale && guide.hidden ? (
+          ) : guideApplies && guide.hidden ? (
             <ShowFirstAuctionGuide onShow={guide.show} />
           ) : null
         }

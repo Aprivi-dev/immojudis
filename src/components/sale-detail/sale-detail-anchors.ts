@@ -90,6 +90,11 @@ const SALE_EVENT_STEP_LABELS = {
   echeance: "L’échéance",
 } as const;
 
+/** L'id du titre d'une section (`DetailSection`), que la fiche fait prendre au focus. */
+export function sectionTitleId(section: SaleDetailSection): string {
+  return `${section}-title`;
+}
+
 /** L'étape d'une section. */
 export function stepForSection(section: SaleDetailSection): SaleDetailStepId {
   return SALE_DETAIL_STEPS.find((step) => step.sections.includes(section))!.id;
@@ -355,8 +360,7 @@ function focusReachedTarget(target: HTMLElement) {
   const section = SALE_DETAIL_SECTIONS.find((item) =>
     document.getElementById(item.id)?.contains(target),
   );
-  // Le titre d'une section porte l'id `<section>-title` (`DetailSection`).
-  if (section) document.getElementById(`${section.id}-title`)?.focus({ preventScroll: true });
+  if (section) document.getElementById(sectionTitleId(section.id))?.focus({ preventScroll: true });
 }
 
 /** Page masquée (autre onglet, autre application) : le lecteur a quitté la fiche. */

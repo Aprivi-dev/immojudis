@@ -23,7 +23,7 @@ import {
 import { MarketReference, marketReferenceScale } from "./MarketReference";
 import { PriceSummaryCard } from "./PriceSummaryCard";
 import { SaleTimeline } from "./SaleTimeline";
-import { sectionForAnchor } from "./sale-detail-anchors";
+import { sectionForAnchor, sectionTitleId } from "./sale-detail-anchors";
 
 afterEach(() => {
   cleanup();
@@ -418,7 +418,32 @@ describe("FirstAuctionGuide", () => {
     expect(again.result.current.visible).toBe(true);
   });
 
-  it("sends the focus to the title of the « Démarches » section, which holds it, once closed", () => {
+  it("sends the focus, once closed, to the button that replaces the guide in its place", () => {
+    const frames = animationFrames();
+    function Slot() {
+      const guide = useFirstAuctionGuide();
+      return (
+        <>
+          <h2 id={sectionTitleId("demarches")} tabIndex={-1}>
+            Démarches
+          </h2>
+          {guide.visible ? (
+            <FirstAuctionGuide ceilingHref="#calculation" eligibleBar={null} onHide={guide.hide} />
+          ) : guide.hidden ? (
+            <ShowFirstAuctionGuide onShow={guide.show} />
+          ) : null}
+        </>
+      );
+    }
+    render(<Slot />);
+    fireEvent.click(screen.getByRole("button", { name: "Masquer le guide de première vente" }));
+    frames.flush();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Réafficher le guide de première vente" }),
+    );
+  });
+
+  it("falls back to the title of the « Démarches » section, which holds it, without that button", () => {
     const frames = animationFrames();
     // Le titre de la section tel que le pose `DetailSection`, et la barre d'étapes au-dessus.
     render(
@@ -426,7 +451,7 @@ describe("FirstAuctionGuide", () => {
         <nav data-sale-tabs="">
           <a href="#bien">Le bien</a>
         </nav>
-        <h2 id="demarches-title" tabIndex={-1}>
+        <h2 id={sectionTitleId("demarches")} tabIndex={-1}>
           Démarches
         </h2>
       </>,

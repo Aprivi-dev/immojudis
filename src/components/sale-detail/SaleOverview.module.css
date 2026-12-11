@@ -86,13 +86,14 @@
   box-shadow: 0 0 0 1px var(--brand-navy);
 }
 
-/* Guide de première vente */
+/* Guide de première vente : un bloc des démarches, l'écart avec le suivant vient de la grille de la
+   section. */
 .guide {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: start;
-  margin: 0 0 22px;
+  margin: 0;
   padding: 16px 18px;
   border: 1px solid var(--info-line, #c9dfee);
   border-radius: var(--radius);
@@ -354,6 +355,12 @@
   font-size: 13px;
 }
 
+/* Le bouton qui réaffiche le guide, à sa place en tête des démarches : comme le guide, l'écart avec
+   le bloc suivant vient de la grille de la section. */
+.reshowLine {
+  margin-bottom: 0;
+}
+
 .reshow {
   padding: 0;
   border: 0;
@@ -463,8 +470,9 @@
   outline-offset: 2px;
 }
 
-/* À partir de 1024 px, le panneau collant de droite garde les montants en vue (comme sur la fiche
-   visiteur) ; en dessous, il passe sous la galerie et la barre prend le relais. */
+/* À partir de 1024 px, le panneau de droite garde les montants en vue quand la fenêtre est assez
+   haute pour qu'il colle (comme sur la fiche visiteur) ; en dessous, il passe sous la galerie et la
+   barre prend le relais. */
 @media (min-width: 1024px) {
   .mobileBar {
     display: none;
