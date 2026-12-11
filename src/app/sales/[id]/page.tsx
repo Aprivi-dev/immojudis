@@ -4,6 +4,7 @@ import { serverEnv } from "@/lib/env";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { publicNextSalePricesText } from "@/lib/next-sale-prices.server";
 import { publicRentalYield } from "@/lib/public-rental-yield";
+import { publicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import { lookupPublicSale } from "@/lib/public-sale.server";
 import { loadSaleHousingTension, loadSaleRentReference } from "@/lib/rent-reference.server";
 import {
@@ -158,6 +159,9 @@ export default async function Page({ params }: PageProps) {
     sale && hearings?.status === "ok" ? saleHearing(hearings.hearings, sale.id) : null;
   // Rendement brut de la fiche publique, calculé ici : le navigateur n'embarque pas le calcul des frais.
   const rentalYield = sale ? publicRentalYield(sale, rentReference) : null;
+  const openFeeRegimes = openFeeRegimesFromEnv();
+  // Frais de la vente à la mise à prix (calcul en cascade de la fiche publique), calculés ici pour la même raison.
+  const startingPriceFees = sale ? publicStartingPriceFees(sale, openFeeRegimes) : null;
   // Deux articles du blog en bas de fiche, différents d'une vente à l'autre : les fiches sont les
   // pages que les moteurs explorent le plus, chaque article y reçoit des liens (`rotatingResources`).
   const guides = rotatingResources(id.toLowerCase(), 2).map((article) => ({
@@ -189,10 +193,11 @@ export default async function Page({ params }: PageProps) {
         id={id.toLowerCase()}
         initialData={{ sale: null, preview }}
         adjudicationStatisticsEnabled={serverEnv().adjudicationPriceStatisticsEnabled}
-        openFeeRegimes={openFeeRegimesFromEnv()}
+        openFeeRegimes={openFeeRegimes}
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        startingPriceFees={startingPriceFees}
         guides={guides}
         hearingNav={hearing ? <SaleHearingNav hearing={hearing} /> : null}
         nextSalePrices={publicNextSalePricesText()}

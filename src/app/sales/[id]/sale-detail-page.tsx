@@ -46,6 +46,7 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
 import type { PublicRentalYield } from "@/lib/public-rental-yield";
+import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import type { SaleUnlockResult } from "@/lib/sale-unlocks";
 
 const loadSaleViews = () => import("@/components/SimplifiedSaleDetailView");
@@ -125,6 +126,8 @@ type SaleDetailPageProps = {
   housingTension?: HousingTension | null;
   /** Rendement brut à la mise à prix de la fiche publique (ou loyer estimé s'il n'est pas significatif), calculé par le serveur (`publicRentalYield`). */
   rentalYield?: PublicRentalYield | null;
+  /** Frais de la vente à la mise à prix, pour le calcul de la fiche publique, calculés par le serveur (`publicStartingPriceFees`). */
+  startingPriceFees?: PublicStartingPriceFees | null;
   /** Articles du blog proposés en bas de la fiche publique, choisis par le serveur. */
   guides?: readonly SaleGuideLink[];
   /** Bandeau des ventes de la même audience (`SaleHearingNav`), rendu par le serveur ; absent : pas de bandeau. */
@@ -153,6 +156,7 @@ function SaleDetailContent({
   rentReference = null,
   housingTension = null,
   rentalYield = null,
+  startingPriceFees = null,
   guides,
   nextSalePrices,
 }: SaleDetailPageProps) {
@@ -465,6 +469,7 @@ function SaleDetailContent({
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        startingPriceFees={startingPriceFees}
         guides={guides}
         nextSalePrices={nextSalePrices}
         verifyingAccount={sessionHinted}
@@ -537,6 +542,7 @@ function SaleDetailContent({
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        startingPriceFees={startingPriceFees}
         guides={guides}
         nextSalePrices={nextSalePrices}
         verifyingAccount
@@ -560,6 +566,7 @@ function SaleDetailContent({
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        startingPriceFees={startingPriceFees}
         guides={guides}
         nextSalePrices={nextSalePrices}
       />

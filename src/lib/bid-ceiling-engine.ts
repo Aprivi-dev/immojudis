@@ -4,6 +4,11 @@
 // mise à ne pas dépasser. Toutes les valeurs sont en euros.
 import type { RentReference } from "@/lib/rent-reference";
 import {
+  BUDGET_STEP_LABEL,
+  SAFETY_MARGIN_STEP_LABEL,
+  VALUE_STEP_LABEL,
+} from "@/lib/ceiling-step-labels";
+import {
   computeAcquisitionCosts,
   WORKS_SCENARIOS,
   type AcquisitionCostOptions,
@@ -377,7 +382,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
   const steps: CeilingStep[] = [
     {
       key: "value",
-      label: "Valeur estimée du bien",
+      label: VALUE_STEP_LABEL,
       amount: value,
       kind: "start",
       detail: valueDetail(h),
@@ -402,7 +407,8 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
       detail: `Un bien vendu avec son locataire se négocie environ ${h.occupation.rentedDiscountPct} % moins cher : vous ne pourrez ni l’habiter ni le revendre libre avant la fin du bail.`,
     });
   }
-  const marginLabel = h.project === "revendre" ? "Marge de revente visée" : "Marge de sécurité";
+  const marginLabel =
+    h.project === "revendre" ? "Marge de revente visée" : SAFETY_MARGIN_STEP_LABEL;
   const marginDetail =
     h.project === "revendre"
       ? `${plan.marginPct} % du prix de revente : c’est votre bénéfice avant impôt si tout se passe comme prévu.`
@@ -439,7 +445,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
   }
   steps.push({
     key: "budget",
-    label: "Coût total maximal",
+    label: BUDGET_STEP_LABEL,
     amount: plan.budget,
     kind: "subtotal",
     detail: "Tout compris : prix, frais de la vente, travaux, libération et portage.",

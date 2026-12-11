@@ -1280,7 +1280,10 @@ describe("integrated listing", () => {
       month: "long",
       year: "numeric",
       timeZone: "Europe/Paris",
-    }).format(new Date(EXAMPLE_SALE_RECORDS.bordeaux.sale.sale_date!));
+    })
+      .format(new Date(EXAMPLE_SALE_RECORDS.bordeaux.sale.sale_date!))
+      // La fiche écrit « 1er » : la date de l'exemple suit le jour courant et peut tomber un 1er.
+      .replace(/^1 /, "1er ");
     expect(practical.textContent).toContain(hearingDay);
     expect(practical.textContent).toContain("Visites");
   });

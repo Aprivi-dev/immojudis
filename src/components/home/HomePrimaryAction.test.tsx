@@ -13,12 +13,7 @@ vi.mock("@/hooks/use-launch-offer", () => ({
 }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
-import {
-  HomeBrowseWithoutAccount,
-  HomeDemoActions,
-  HomeHeroActions,
-  HomePrimaryAction,
-} from "./HomePrimaryAction";
+import { HomeBrowseWithoutAccount, HomeHeroActions, HomePrimaryAction } from "./HomePrimaryAction";
 
 beforeEach(() => {
   mocks.auth = { user: null, loading: false };
@@ -35,10 +30,6 @@ afterEach(() => {
 describe("HomePrimaryAction", () => {
   it("mesure le clic sur « Créer mon compte gratuit » et sur « Voir les ventes » du premier écran", () => {
     render(<HomeHeroActions />);
-    // L'action principale mène à la démonstration de la page, sans mesure propre.
-    expect(screen.getByRole("link", { name: /Essayer sur l’exemple/ }).getAttribute("href")).toBe(
-      "#exemple",
-    );
     fireEvent.click(screen.getByRole("link", { name: /Créer mon compte gratuit/ }));
     fireEvent.click(screen.getByRole("link", { name: /Voir les ventes/ }));
     expect(mocks.track.mock.calls).toEqual([
@@ -58,14 +49,5 @@ describe("HomePrimaryAction", () => {
     render(<HomePrimaryAction />);
     fireEvent.click(screen.getByRole("link", { name: /Explorer les ventes/ }));
     expect(mocks.track).not.toHaveBeenCalled();
-  });
-
-  it("mesure « Faire ce calcul sur une vraie vente » sous la démonstration (cible example)", () => {
-    render(<HomeDemoActions />);
-    fireEvent.click(screen.getByRole("link", { name: /Faire ce calcul sur une vraie vente/ }));
-    expect(mocks.track).toHaveBeenCalledWith("home_cta_clicked", { target: "example" });
-    expect(
-      screen.getByRole("link", { name: /analyse complète de l’exemple/ }).getAttribute("href"),
-    ).toBe("/annonce-exemple");
   });
 });

@@ -1,7 +1,7 @@
 /*
- * Sections peintes de l'accueil (refonte du 24/11/2026, réduite le 09/12/2026) : premier écran,
- * règles du tribunal, dernier écran. La palette et la typographie viennent de
- * `HomePage.module.css` (jetons `--home-*`).
+ * Sections peintes de l'accueil (refonte du 24/11/2026) : premier écran, scène du dossier, quatre
+ * réponses, chemin jusqu'à l'audience, règles du tribunal, dernier écran, frise. La palette et la
+ * typographie viennent de `HomePage.module.css` (jetons `--home-*`).
  *
  * Chaque section est d'abord écrite fixe et entièrement lisible. Les scènes épinglées et les états de
  * départ des entrées ne valent que sous `html[data-home-scenes]`, posé par `HomeScrollScenes` quand
@@ -253,10 +253,329 @@
 }
 
 .heroCopy h1 {
-  /* La question et le calcul tiennent sur trois lignes sur grand écran, à gauche de la Justice. */
-  max-width: 640px;
   font-size: clamp(40px, 4.6vw, 64px);
   line-height: 1;
+}
+
+/* Scène du dossier ----------------------------------------------------------------------------- */
+
+.dossier {
+  padding-block: 96px;
+  background: var(--home-surface);
+}
+
+.dossierPin {
+  display: grid;
+  gap: 40px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px))
+    max(16px, env(safe-area-inset-right, 0px));
+}
+
+.dossierTitle {
+  font-size: clamp(30px, 3.2vw, 44px);
+  line-height: 1.04;
+  text-align: center;
+}
+
+.dossierTitle span {
+  display: block;
+}
+
+.cloud ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.cloud li {
+  padding: 7px 13px;
+  border: 1px solid var(--home-line-strong);
+  border-radius: 9999px;
+  background: var(--background);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.crop {
+  display: none;
+  background-repeat: no-repeat;
+}
+
+:global(html[data-home-scenes]) .dossier {
+  height: calc(100svh + var(--home-dossier-scroll));
+  padding-block: 0;
+}
+
+:global(html[data-home-scenes]) .dossierPin {
+  position: sticky;
+  top: 0;
+  display: block;
+  height: 100svh;
+  padding-inline: 0;
+  overflow: hidden;
+  perspective: 1200px;
+}
+
+:global(html[data-home-scenes]) .dossierTitle {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding-inline: 16px;
+  pointer-events: none;
+}
+
+:global(html[data-home-scenes]) .dossierTitle span {
+  grid-area: 1 / 1;
+  max-width: 11.5em;
+  /* Halo de la couleur du fond : la phrase reste lisible quand un élément passe derrière. */
+  text-shadow:
+    0 0 10px var(--home-surface),
+    0 0 18px var(--home-surface),
+    0 0 26px var(--home-surface);
+  will-change: transform, opacity;
+}
+
+:global(html[data-home-scenes]) .dossierTitle span + span {
+  opacity: 0;
+}
+
+:global(html[data-home-scenes]) .cloud {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+:global(html[data-home-scenes]) .cloud ul {
+  display: contents;
+}
+
+:global(html[data-home-scenes]) .cloud li,
+:global(html[data-home-scenes]) .crop {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+:global(html[data-home-scenes]) .cloud li {
+  z-index: 2;
+}
+
+:global(html[data-home-scenes]) .crop {
+  z-index: 1;
+  display: block;
+  /* `--w` : largeur en px sur un écran de 1 440 px, proportionnelle en dessous. */
+  width: clamp(calc(var(--w) * 0.55px), calc(var(--w) * 0.0694vw), calc(var(--w) * 1px + 60px));
+}
+
+/* Quatre réponses ------------------------------------------------------------------------------ */
+
+.answers {
+  padding-block: 104px 120px;
+  background: var(--home-surface-2);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  aspect-ratio: 5 / 4;
+  padding: clamp(18px, 2.6vw, 34px);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--home-band);
+  color: var(--home-band-fg);
+  will-change: transform;
+}
+
+.cardPainting {
+  position: absolute;
+  inset: 0;
+}
+
+/* Voile bordeaux dans le coin du texte, par-dessus la peinture. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    to top right,
+    rgb(86 37 30 / 94%) 0%,
+    rgb(86 37 30 / 70%) 34%,
+    rgb(86 37 30 / 0%) 64%
+  );
+  pointer-events: none;
+}
+
+.cardEyebrow,
+.cardBody {
+  position: relative;
+  z-index: 3;
+}
+
+.cardEyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.cardBody h3 {
+  max-width: 9em;
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 1.02;
+}
+
+.cardMore {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.cardMore > div {
+  overflow: hidden;
+}
+
+.cardMore p {
+  max-width: 34ch;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Au survol (ou au clavier), l'aplat sable prend la place de la peinture et le texte se déplie. */
+@media (hover: hover) {
+  .card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: var(--home-surface-2);
+    opacity: 0;
+    transition: opacity 450ms var(--home-ease);
+  }
+
+  .card {
+    transition: color 450ms var(--home-ease);
+  }
+
+  .cardMore {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 450ms var(--home-ease),
+      opacity 350ms var(--home-ease);
+  }
+
+  .card:hover,
+  .card:focus-within {
+    color: var(--home-ink);
+  }
+
+  .card:hover::after,
+  .card:focus-within::after {
+    opacity: 1;
+  }
+
+  .card:hover .cardMore,
+  .card:focus-within .cardMore {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+/* De l'annonce à l'audience -------------------------------------------------------------------- */
+
+.path {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 196px);
+  background: var(--home-olive);
+}
+
+.pathPainting {
+  position: absolute;
+  inset: 0;
+}
+
+/* Le quadrillage par-dessus la peinture. */
+.path::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-image:
+    linear-gradient(to right, var(--home-surface) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--home-surface) 1px, transparent 1px);
+  background-size:
+    20% 100%,
+    100% 25%;
+  pointer-events: none;
+}
+
+.pathSteps {
+  display: contents;
+}
+
+.tile {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 22px clamp(14px, 1.7vw, 24px);
+  background: var(--home-surface);
+}
+
+.tile h3 {
+  font-size: clamp(22px, 1.8vw, 26px);
+  line-height: 1.05;
+}
+
+.tile p {
+  color: var(--home-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tileLead {
+  grid-area: 1 / 1 / 2 / 3;
+  align-content: center;
+  gap: 12px;
+  padding-left: max(var(--home-gutter), env(safe-area-inset-left, 0px));
+}
+
+.tileA {
+  grid-area: 1 / 4;
+}
+
+.tileB {
+  grid-area: 2 / 3;
+}
+
+.tileC {
+  grid-area: 3 / 1;
+  padding-left: max(var(--home-gutter), env(safe-area-inset-left, 0px));
+}
+
+.tileD {
+  grid-area: 4 / 2;
 }
 
 /* Les règles du tribunal ----------------------------------------------------------------------- */
@@ -271,11 +590,6 @@
   align-items: start;
   gap: 32px;
   margin-bottom: 48px;
-}
-
-.rulesIntro {
-  display: grid;
-  gap: 24px;
 }
 
 .giant {
@@ -531,6 +845,33 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .path {
+    display: block;
+    background: var(--home-surface);
+  }
+
+  .path::after {
+    display: none;
+  }
+
+  .pathPainting {
+    position: relative;
+    aspect-ratio: 16 / 10;
+  }
+
+  .tile,
+  .tileLead,
+  .tileC {
+    padding: 22px max(var(--home-gutter), env(safe-area-inset-right, 0px)) 22px
+      max(var(--home-gutter), env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--home-line);
+  }
+
+  .tileLead {
+    padding-block: 36px 28px;
+    border-top: 0;
+  }
+
   .facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -559,5 +900,44 @@
 
   :global(html[data-home-scenes]) .growText {
     inset: 0 0 44%;
+  }
+
+  /* Scène du dossier : éléments accrochés au bord le plus proche (`--mx` ou `--mr`, `--my`), étiquettes plus petites, recadrages
+     tenus à l'écart de la phrase centrale. */
+  :global(html[data-home-scenes]) .cloud li,
+  :global(html[data-home-scenes]) .crop {
+    top: var(--my);
+    right: var(--mr, auto);
+    left: var(--mx, auto);
+  }
+
+  :global(html[data-home-scenes]) .cloud li {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  :global(html[data-home-scenes]) .crop {
+    width: calc(var(--w) * 0.42px);
+  }
+}
+
+@media (max-width: 620px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Le texte reste déplié sur écran tactile : la carte prend la hauteur qu'il lui faut. */
+  .card {
+    aspect-ratio: auto;
+    min-height: 320px;
+  }
+
+  .card::before {
+    background: linear-gradient(
+      to top,
+      rgb(86 37 30 / 96%) 0%,
+      rgb(86 37 30 / 82%) 46%,
+      rgb(86 37 30 / 0%) 82%
+    );
   }
 }

@@ -5,16 +5,16 @@ import { expect, test } from "@playwright/test";
  */
 
 test.describe("premier écran : la peinture et ses actions", () => {
-  test("mène à la démonstration et au catalogue, et propose l'inscription", async ({ page }) => {
+  test("mène au catalogue et à l'analyse exemple, et propose l'inscription", async ({ page }) => {
     await page.goto("/");
     const hero = page.locator("section", { has: page.locator("#home-title") });
     await expect(hero.getByRole("link", { name: "Voir les ventes" })).toHaveAttribute(
       "href",
       "/sales",
     );
-    await expect(hero.getByRole("link", { name: "Essayer sur l’exemple" })).toHaveAttribute(
+    await expect(hero.getByRole("link", { name: "Une analyse exemple" })).toHaveAttribute(
       "href",
-      "#exemple",
+      "/annonce-exemple",
     );
     await expect(hero.getByRole("link", { name: "Créer mon compte gratuit" })).toBeVisible();
   });
@@ -37,29 +37,12 @@ test.describe("mouvement réduit", () => {
 
   test("rien ne s'anime : ni les scènes, ni les boucles vidéo", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#regles").scrollIntoViewIfNeeded();
+    await page.locator("#etapes").scrollIntoViewIfNeeded();
     // Les scènes épinglées ne sont pas activées, et aucune boucle vidéo n'a reçu d'adresse.
     await expect(page.locator("html")).not.toHaveAttribute("data-home-scenes", "");
     await expect(page.locator("video[data-home-loop][src]")).toHaveCount(0);
-    // La démonstration reste lisible et réglable, sa mention « Exemple fictif » sur la carte.
-    const demo = page.locator("#exemple");
-    await expect(demo.getByRole("article").getByText("Exemple fictif")).toBeVisible();
-    await expect(demo.getByRole("slider", { name: "Travaux" })).toBeEnabled();
-  });
-});
-
-test.describe("démonstration", () => {
-  test("les curseurs se règlent au clavier et le plafond se recalcule", async ({ page }) => {
-    await page.goto("/");
-    const demo = page.locator("#exemple");
-    const status = demo.getByRole("status");
-    const before = await status.textContent();
-    const works = demo.getByRole("slider", { name: "Travaux" });
-    await expect(works).toBeEnabled();
-    await works.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(works).toHaveAttribute("aria-valuetext", /Rénovation confort/);
-    await expect(status).not.toHaveText(before ?? "");
+    // Tout ce que la scène du dossier réunit reste lisible, posé dans la page.
+    await expect(page.getByText("Cahier des conditions de vente", { exact: true })).toBeVisible();
   });
 });
 

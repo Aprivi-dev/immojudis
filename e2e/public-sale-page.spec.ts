@@ -130,11 +130,12 @@ test.describe("repère « Pépite » de la fiche publique", () => {
     await expect(block).toBeVisible();
     const why = page.getByRole("link", { name: "Pourquoi ?" });
     await expect(why).toHaveAttribute("href", "#pepite");
-    // Un visiteur lit l'invitation commune au compte gratuit, jamais un montant.
-    await expect(block.getByRole("link", { name: "Créez un compte gratuit" })).toBeVisible();
+    // Un visiteur lit ce qui est réservé, jamais un montant ; une seule invitation par écran (N5) :
+    // celle de la fiche de vente, pas une de plus dans le bloc.
     await expect(block).toContainText(
-      "Créez un compte gratuit : il débloque la première fiche que vous ouvrez une fois connecté",
+      "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
     );
+    await expect(block.getByRole("link", { name: "Créez un compte gratuit" })).toHaveCount(0);
     await expect(block).not.toContainText("€");
   });
 

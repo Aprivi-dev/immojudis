@@ -10,12 +10,15 @@ import dynamic from "next/dynamic";
 import { Terme } from "@/components/ceiling/Terme";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import { PepiteBlockLazy } from "@/components/sale-detail/PepiteBlockLazy";
-import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
 import { ListingPhoto } from "@/components/ListingPhoto";
 import { PhotoCredit } from "@/components/PhotoCredit";
 import { SalePublicMobileBar } from "@/components/SalePublicMobileBar";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { SalePublicShareButton } from "@/components/SalePublicShareButton";
+import {
+  publicCeilingCascadeLines,
+  SalePublicCeilingCascade,
+} from "@/components/SalePublicCeilingCascade";
 import { SalePublicToc, type SalePublicTocItem } from "@/components/SalePublicToc";
 import { contactReportPath } from "@/lib/contact-message";
 import { departmentFromCode } from "@/lib/department-pages";
@@ -66,7 +69,7 @@ import { useLaunchOffer } from "@/hooks/use-launch-offer";
 // Les modules légers des textes affichés, pas `launch-offer.ts` ni `sale-unlocks.ts` : la fiche n'a
 // besoin d'aucun autre de leurs textes, ni de `plans.ts` (budget de JavaScript client, voir
 // `check-build-budgets.mjs`).
-import { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
+import { LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
@@ -86,6 +89,7 @@ import { tribunalCodePagePath } from "@/lib/tribunal-code-path";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
 import type { PublicRentalYield } from "@/lib/public-rental-yield";
+import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import type { SaleGuideLink } from "@/components/SalePublicFurther";
 import styles from "./SalePublicPreview.module.css";
@@ -162,14 +166,6 @@ const VENUE_COPY: Record<SaleVenueType, { title: string; explanation: string }> 
     explanation:
       "Le type de vente doit encore être confirmé. Le dossier officiel précisera l’organisateur, le mode de participation et les conditions pour enchérir.",
   },
-};
-
-type TeaserItem = {
-  label: string;
-  width: "short" | "medium" | "wide";
-  tier: string;
-  visibleWith: string;
-  offerAware?: boolean;
 };
 
 /** Rien à écouter : la valeur n'est lue qu'une fois le navigateur monté (voir `pastDate`). */
@@ -269,28 +265,6 @@ function SignupAccessLine() {
 }
 
 /**
- * Étiquette d'une ligne de l'aperçu. Pendant l'essai à l'inscription, ce que l'offre Analyse ouvre
- * (enchère plafond, comparables) l'est aussi pendant les 7 jours d'essai ; tant que l'état n'est pas
- * lu, une étiquette qui ne promet rien.
- */
-function TeaserTier({ tier, offerAware }: { tier: string; offerAware?: boolean }) {
-  const { active, pending } = useLaunchOffer();
-  const text = !offerAware
-    ? tier
-    : pending
-      ? "Selon votre compte"
-      : active
-        ? LAUNCH_OFFER_LABEL
-        : tier;
-  // Décor : le texte masqué de la ligne dit déjà ce qui débloque la valeur.
-  return (
-    <span className={styles.teaserTier} aria-hidden>
-      {text}
-    </span>
-  );
-}
-
-/**
  * Une section numérotée de la fiche (maquette « dossier » du 06/11/2026) : le grand numéro en or
  * texte dans la marge, le titre et le contenu à côté. `labelled` : la section porte son propre titre
  * `h2` ; sinon le contenu apporte le sien (bloc d'alerte du secteur).
@@ -345,6 +319,7 @@ export function SalePublicPreview({
   rentReference = null,
   housingTension = null,
   rentalYield = null,
+  startingPriceFees = null,
   guides,
   nextSalePrices,
   verifyingAccount = false,
@@ -367,6 +342,8 @@ export function SalePublicPreview({
   housingTension?: HousingTension | null;
   /** Rendement brut à la mise à prix (ou loyer estimé s'il n'est pas significatif), calculé par le serveur (`publicRentalYield`) ; absent : aucun. */
   rentalYield?: PublicRentalYield | null;
+  /** Frais de la vente à la mise à prix, calculés par le serveur (`publicStartingPriceFees`) ; absents : non chiffrés. */
+  startingPriceFees?: PublicStartingPriceFees | null;
   /** Articles du blog proposés en bas de fiche, choisis par le serveur ; absents : liens communs seuls. */
   guides?: readonly SaleGuideLink[];
   /** Les prix de la suite, composés par le serveur (`publicNextSalePricesText`) ; absents : achat à l'unité fermé. */
@@ -382,7 +359,8 @@ export function SalePublicPreview({
   const [pepiteBlockLoaded, setPepiteBlockLoaded] = useState(false);
   // The ceiling is promised only when the fee regime of the sale is open (the tribunal for now). Only
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.
-  const ceilingTerms = ceilingTermsFor(feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes));
+  const feeRegimeKeys = feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes);
+  const ceilingTerms = ceilingTermsFor(feeRegimeKeys);
   const venueCopy = publicSaleVenueCopy(procedure.venueType);
   const state = procedure.venueType === "state";
   const notary = procedure.venueType === "notary";
@@ -580,46 +558,14 @@ export function SalePublicPreview({
     </>
   );
   const description = publicSaleDescription(preview);
-  // Skeletons only: the real figures are never sent to a signed-out visitor, and no made-up figure
-  // either (« 000 000 € » was read as a value by crawlers and assistants). `width` sizes the bar.
-  // `offerAware` : l'étiquette change pendant l'offre de lancement (voir `TeaserTier`).
-  const analysisTeaserRows: Array<TeaserItem | null> = [
-    // La valeur estimée et l'écart chiffré ne sont plus visibles avec le seul compte gratuit
-    // (décision du 15/11/2026) : l'offre Analyse ou le déblocage de la vente les ouvre.
-    {
-      label: "Valeur estimée",
-      width: "wide",
-      tier: "Offre Analyse, ou une vente débloquée",
-      visibleWith: "l’offre Analyse, ou avec un déblocage",
-      offerAware: true,
-    },
-    price
-      ? {
-          label: "Écart chiffré avec la mise à prix",
-          width: "short",
-          tier: "Offre Analyse, ou une vente débloquée",
-          visibleWith: "l’offre Analyse, ou avec un déblocage",
-          offerAware: true,
-        }
-      : null,
-    ceilingTerms
-      ? {
-          label: ceilingTerms.ceilingSimulationLabel,
-          width: "medium",
-          tier: "Offre Analyse, ou une vente débloquée",
-          visibleWith: "l’offre Analyse, ou avec un déblocage",
-          offerAware: true,
-        }
-      : null,
-    {
-      label: "Ventes comparables du secteur",
-      width: "medium",
-      tier: "Offre Analyse, ou une vente débloquée",
-      visibleWith: "l’offre Analyse, ou avec un déblocage",
-      offerAware: true,
-    },
-  ];
-  const analysisTeaser = analysisTeaserRows.filter((item): item is TeaserItem => item !== null);
+  // Le calcul en cascade (N5) : lignes publiques remplies, lignes réservées nommées. Les valeurs réservées
+  // ne sont jamais envoyées à un visiteur sans compte, et aucun chiffre n'est inventé (« 000 000 € » était lu
+  // comme une valeur par les robots et les assistants).
+  const cascadeLines = publicCeilingCascadeLines({
+    startingPrice: price ? (preview.starting_price_eur as number) : null,
+    feeRegimeKeys,
+    startingPriceFees,
+  });
   const priceBlock =
     price || !state ? (
       <div className={styles.priceBlock}>
@@ -810,13 +756,14 @@ export function SalePublicPreview({
             <div className={`${styles.galleryGrid} ${morePhotos ? styles.galleryWithSide : ""}`}>
               {mainVisual}
               {morePhotos ? (
-                // Les autres photos sont réservées au compte : visuel réservé (fond beige, cadenas).
+                // Les autres photos sont réservées au compte : visuel réservé (fond beige, cadenas). Sans
+                // lien : l'invitation au compte est celle de la fiche de vente, à côté (N5).
                 <div className={styles.gallerySide}>
                   <LockKeyhole className={styles.galleryLock} aria-hidden />
-                  <Link href={accountLink} className={styles.white}>
+                  <span className={styles.gallerySideCount}>
                     <Camera className="h-4 w-4" aria-hidden />
-                    Voir les {photoCount} photos
-                  </Link>
+                    {photoCount} photo{photoCount > 1 ? "s" : ""}
+                  </span>
                   <span className={styles.gallerySideNote}>avec un compte gratuit</span>
                 </div>
               ) : null}
@@ -915,60 +862,33 @@ export function SalePublicPreview({
               </div>
               <div className={styles.secBody}>
                 {/* « Pourquoi cette pépite » : les noms des critères, jamais un montant ni un flou ; le
-                    détail demande un compte. Le repère vient de `get_public_sale_pepite` (mode « on »). */}
+                    détail demande un compte. Le repère vient de `get_public_sale_pepite` (mode « on »).
+                    Sans lien propre : une seule invitation par écran (N5), celle de la fiche de vente. */}
                 {preview.pepite ? (
                   <PepiteBlockLazy
                     saleId={saleId}
                     known
                     onLoadedChange={setPepiteBlockLoaded}
-                    lockedAction={<PepiteSignupLink href={accountLink} />}
+                    lockedAction={null}
                   />
                 ) : null}
                 <section className={styles.lock} aria-labelledby="public-teaser-title">
-                  <p className={styles.lockEyebrow}>Réservé aux comptes</p>
                   <h2 id="public-teaser-title" className={styles.lockTitle}>
                     L’analyse de cette vente
                   </h2>
-                  <dl className={styles.teaser}>
-                    {analysisTeaser.map((item) => (
-                      <div key={item.label} className={styles.teaserRow}>
-                        <dt>
-                          <LockKeyhole aria-hidden />
-                          {item.label}
-                        </dt>
-                        <dd>
-                          {/* La barre est un décor (aria-hidden) et ne porte aucun chiffre : un
-                              lecteur d'écran entend que la valeur est masquée et ce qui la débloque. */}
-                          <span className="sr-only">
-                            Valeur masquée, visible avec {item.visibleWith}
-                          </span>
-                          <span
-                            className={`${styles.skeleton} ${styles[`skeleton_${item.width}`]}`}
-                            aria-hidden
-                            data-nosnippet
-                          />
-                          <TeaserTier tier={item.tier} offerAware={item.offerAware} />
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {verifyingAccount ? null : (
-                    <div className={styles.lockAction}>
-                      <Link href={accountLink} className={styles.white}>
-                        Créer mon compte gratuit
-                        <ArrowRight className="h-4 w-4" aria-hidden />
-                      </Link>
-                      <p>Sans carte bancaire.</p>
-                      {/* Les prix de la suite, dès la fiche publique : personne ne devrait créer un
-                          compte pour apprendre ce que coûte la vente suivante. Texte composé sur
-                          le serveur (`publicNextSalePricesText`) ; absent, l'achat est fermé. */}
-                      {nextSalePrices ? (
-                        <span data-testid="public-next-sale" className="block w-full">
-                          {nonBreakingUnits(nextSalePrices)}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
+                  <SalePublicCeilingCascade lines={cascadeLines} />
+                  {/* Les prix de la suite, dès la fiche publique : personne ne devrait créer un compte
+                      pour apprendre ce que coûte la vente suivante. Texte composé sur le serveur
+                      (`publicNextSalePricesText`) ; absent, l'achat est fermé. Pas de bouton ici : une
+                      seule invitation par écran (N5), celle de la fiche de vente, collante sur
+                      ordinateur, et la barre du bas sur mobile. */}
+                  {nextSalePrices && !verifyingAccount ? (
+                    <p className={styles.lockAction}>
+                      <span data-testid="public-next-sale" className="block w-full">
+                        {nonBreakingUnits(nextSalePrices)}
+                      </span>
+                    </p>
+                  ) : null}
                 </section>
                 {/* « Mon dossier » (statut, enchère plafond) : ce que le compte gratuit ajoute, sans le
                     montrer. Hors du bloc « L’analyse » : le plafond noté est le sien, pas un calcul

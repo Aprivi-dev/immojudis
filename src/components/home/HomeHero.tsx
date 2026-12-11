@@ -10,9 +10,8 @@ import scenes from "./HomeScenes.module.css";
 
 /**
  * « 1 753 ventes à venir · données collectées le 15/10/2026 » ; la date seule peut manquer. C'est la
- * date de la dernière collecte réussie. Ni « vérifiées » (la collecte ne vérifie pas les ventes,
- * relecture juridique du 09/12/2026) ni « mises à jour » (ce n'est pas la date de modification d'une
- * annonce).
+ * date de la dernière collecte réussie, pas celle d'une modification d'annonce : la ligne ne dit pas
+ * que les ventes ont « été mises à jour ».
  */
 export function catalogueSummaryLine({ count, verifiedAt }: HomeCatalogueSummary): string {
   const sales = `${formatNumber(count)} vente${count > 1 ? "s" : ""} à venir`;
@@ -21,10 +20,8 @@ export function catalogueSummaryLine({ count, verifiedAt }: HomeCatalogueSummary
 }
 
 /**
- * Premier écran (09/12/2026) : la question de l'acheteur et le calcul à faire avant l'audience (un
- * calcul sur ses hypothèses, jamais un avis : article 8 des conditions générales), ce que la limite
- * réunit, l'exemple chiffré et le catalogue en actions, les chiffres réels, et la peinture de la
- * Justice au travail.
+ * Premier écran (refonte du 24/11/2026) : la promesse, ce que la fiche réunit, le catalogue en
+ * action principale, les chiffres réels, et la peinture de la Justice au travail.
  */
 export function HomeHero({
   summary = null,
@@ -52,12 +49,13 @@ export function HomeHero({
       />
       <div className={`${styles.container} ${scenes.heroCopy}`} data-home-scene="hero-copy">
         <h1 id="home-title" className={scenes.rise}>
-          Jusqu’où enchérir&nbsp;? <br />
-          Faites le calcul avant l’audience.
+          Le prix se décide <br />
+          avant l’audience.
         </h1>
         <p className={`${styles.lead} ${scenes.rise}`}>
-          Une limite calculée avec vos hypothèses, justifiée ligne par ligne, pour les ventes au
-          tribunal{notaryCeiling ? " ou chez le notaire" : ""}.{" "}
+          Pour chaque vente au tribunal{notaryCeiling ? " et chez le notaire" : ""} : ce que disent
+          les pièces quand elles sont publiées, la valeur du quartier et l’enchère à ne pas dépasser
+          selon votre projet.{" "}
           {notaryAndStatePilotsEnabled()
             ? "Les ventes des tribunaux, des notaires et de l’État sur une carte."
             : "Les ventes des tribunaux sur une carte."}
