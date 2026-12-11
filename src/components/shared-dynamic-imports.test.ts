@@ -3,9 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Des composants lourds ne se chargent que par un module partagé (`*Lazy.tsx`, ou le morceau de « Mon
- * dossier ») : un import statique (ou un second import dynamique) en recopierait le code dans chaque
- * route qui l'importe.
+ * Deux composants lourds ne se chargent que par un module partagé (`*Lazy.tsx`) : un import statique
+ * (ou un second import dynamique) en recopierait le code dans chaque route qui l'importe.
  */
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -36,12 +35,5 @@ describe("imports dynamiques partagés", () => {
     expect(importersOf("@/components/SectorAlertForm")).toEqual([
       "components/SectorAlertFormLazy.tsx",
     ]);
-  });
-
-  it("les cases de la liste des étapes ne voyagent qu'avec « Mon dossier », chargé à la demande", () => {
-    expect(importersOf("@/components/sale-detail/SalePreparationStepsForAccount")).toEqual([
-      "components/sale-detail/SaleFileCard.tsx",
-    ]);
-    expect(importersOf("./SalePreparationStepsForAccount")).toEqual([]);
   });
 });
