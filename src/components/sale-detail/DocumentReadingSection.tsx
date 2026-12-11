@@ -62,7 +62,7 @@ export function DocumentReadingHighlights({
       <aside className={styles.highlights} aria-labelledby="reading-highlights-title">
         <h4 id="reading-highlights-title">Ce que disent les pièces</h4>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="reading-highlights-title" />
         </p>
       </aside>
     );
@@ -156,7 +156,7 @@ export function DocumentReadingSection({
       <section id="lecture-pieces" className={styles.card} aria-labelledby="document-reading-title">
         <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="document-reading-title" />
         </p>
       </section>
     );

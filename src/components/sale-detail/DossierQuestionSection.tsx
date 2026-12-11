@@ -80,7 +80,7 @@ export function DossierQuestionSection({
       >
         <h3 id="dossier-question-title">Interroger le dossier</h3>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="dossier-question-title" />
         </p>
       </section>
     );

@@ -67,21 +67,34 @@ const mocks = vi.hoisted(() => ({
   authLoading: false,
   checkoutOpen: null as boolean | null,
   unitPurchase: null as { label: string; amountCents: number } | null,
+  /** The offer could not be read (`useSaleUnlockPurchaseOffer` in error). */
+  offerError: false,
+  /** Mounted readers of the offer, and the reads they asked for (`enabled`). */
+  offerReaders: 0,
+  offerReads: [] as boolean[],
 }));
 
-vi.mock("@/hooks/use-sale-unlock-purchase-offer", () => ({
-  useSaleUnlockPurchaseOffer: () =>
-    mocks.checkoutOpen === null
-      ? { status: "loading" }
-      : {
-          status: "ready",
-          analysisOpen: mocks.checkoutOpen,
-          analysisLabel: "59 € TTC / mois",
-          analysisCents: 5900,
-          purchase: mocks.unitPurchase,
-          firstMonthDeductionCents: 0,
-        },
-}));
+vi.mock("@/hooks/use-sale-unlock-purchase-offer", async () => {
+  const { useState } = await import("react");
+  return {
+    useSaleUnlockPurchaseOffer: (enabled = true) => {
+      // One more reader for each component that mounts the hook.
+      useState(() => ++mocks.offerReaders);
+      mocks.offerReads.push(enabled);
+      if (mocks.offerError) return { status: "error" };
+      return mocks.checkoutOpen === null
+        ? { status: "loading" }
+        : {
+            status: "ready",
+            analysisOpen: mocks.checkoutOpen,
+            analysisLabel: "59 € TTC / mois",
+            analysisCents: 5900,
+            purchase: mocks.unitPurchase,
+            firstMonthDeductionCents: 0,
+          };
+    },
+  };
+});
 vi.mock("@/hooks/use-analysis-checkout-open", () => ({
   useAnalysisCheckoutOpen: () => mocks.checkoutOpen,
 }));
@@ -264,6 +277,9 @@ afterEach(() => {
   mocks.authLoading = false;
   mocks.checkoutOpen = null;
   mocks.unitPurchase = null;
+  mocks.offerError = false;
+  mocks.offerReaders = 0;
+  mocks.offerReads = [];
   window.history.replaceState(null, "", "/");
 });
 
@@ -494,6 +510,8 @@ describe("repère « Pépite » de la fiche", () => {
   it("compte connecté (pas de lien d'inscription) : la ligne du bloc mène à la carte du déblocage, jamais à l'offre", () => {
     mocks.authUser = { id: "user-1" };
     mocks.pepite.mockReturnValue(PEPITE_LOCKED);
+    // Déblocage utilisé : la carte propose d'ouvrir la vente une fois l'offre lue (abonnement ouvert).
+    mocks.checkoutOpen = true;
     render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -2529,6 +2547,77 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     } finally {
       vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
     }
+  });
+
+  it("follows the card at the bottom with the free unlock or the credit, whatever the offer", () => {
+    vi.stubGlobal("IntersectionObserver", PassedObserver);
+    try {
+      const offers: Array<[string, () => void]> = [
+        ["closed", () => ((mocks.checkoutOpen = false), (mocks.unitPurchase = null))],
+        ["loading", () => (mocks.checkoutOpen = null)],
+        ["error", () => (mocks.offerError = true)],
+      ];
+      const cases: Array<[SaleUnlockStatus, string]> = [
+        // The label the bar had for these cases before the single card.
+        [spent({ used: 0, remaining: 1 }), "Débloquer l’enchère plafond"],
+        [spent({ credits: 1 }), "Débloquer cette vente avec mon crédit"],
+      ];
+      for (const [status, label] of cases) {
+        for (const [offer, setOffer] of offers) {
+          mocks.checkoutOpen = null;
+          mocks.unitPurchase = null;
+          mocks.offerError = false;
+          setOffer();
+          const view = renderSpent(status);
+          const bar = screen.getByTestId("mobile-action-bar");
+          expect(
+            within(bar).getByRole("link", { name: label }).getAttribute("href"),
+            `${label}, offre ${offer}`,
+          ).toBe("#debloquer");
+          // The lines of the closed blocks lead to the same card.
+          expect(
+            screen.getAllByRole("link", { name: "Voir comment l’ouvrir" }).length,
+          ).toBeGreaterThan(0);
+          view.unmount();
+        }
+      }
+    } finally {
+      vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
+    }
+  });
+
+  it("links no closed block while the spent card has nothing to open (offer closed, read, unreadable)", () => {
+    for (const setOffer of [
+      () => ((mocks.checkoutOpen = false), (mocks.unitPurchase = null)),
+      () => (mocks.checkoutOpen = null),
+      () => (mocks.offerError = true),
+    ]) {
+      mocks.checkoutOpen = null;
+      mocks.offerError = false;
+      setOffer();
+      const view = renderSpent(spent());
+      expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+      expect(screen.getAllByText(/Fermé pour cette vente\./).length).toBeGreaterThan(0);
+      view.unmount();
+    }
+  });
+
+  it("reads the offer once for the page, and hands it to the card", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    for (const status of [spent(), spent({ used: 0, remaining: 1 })]) {
+      mocks.offerReaders = 0;
+      mocks.offerReads = [];
+      const view = renderSpent(status);
+      expect(mocks.offerReaders).toBe(1);
+      expect(mocks.offerReads.every(Boolean)).toBe(true);
+      view.unmount();
+    }
+    // Nothing the card could offer: the offer is not read at all.
+    mocks.offerReads = [];
+    const view = renderSpent(spent({ unlockable: false }));
+    expect(mocks.offerReads.some(Boolean)).toBe(false);
+    view.unmount();
   });
 
   it("links no closed block to a card that cannot open the sale", () => {

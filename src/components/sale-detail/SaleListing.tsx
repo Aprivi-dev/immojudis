@@ -183,7 +183,7 @@ export function ListingOverview({
   actions?: ReactNode;
   /** Vocabulaire du plafond de la vente ; absent : celui du tribunal. */
   ceilingWording?: CeilingWording | null;
-  /** Action principale (« Préparer mon enchère », « Débloquer le plafond »…). */
+  /** Action principale (« Créer un compte gratuit », « Préparer mon enchère »…). */
   preparation?: OverviewAction | null;
   /** Repère marché sous le prix (`MarketReference`), selon les droits du compte. */
   marketReference?: ReactNode;

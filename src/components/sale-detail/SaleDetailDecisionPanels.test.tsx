@@ -190,7 +190,7 @@ describe("DiscoveryDecisionPanel", () => {
       expect(document.body.textContent).toContain("Enchère plafond ou offre plafond (simulation)");
     });
 
-    it("keeps the single line for a notarial sale when the server lists the tribunal only", () => {
+    it("shows no ceiling row for a notarial sale when the server lists the tribunal only", () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser(null));
       const notary = { ...sale, sale_venue_type: "notary" } as unknown as AuctionSale;
@@ -200,10 +200,12 @@ describe("DiscoveryDecisionPanel", () => {
         </ClosedForSaleProvider>,
       );
 
-      expect(screen.getAllByRole("link", { name: "Voir comment l’ouvrir" })).toHaveLength(1);
+      // No open fee regime, no ceiling: nothing to say closed.
+      expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/plafond|Fermé pour cette vente/);
     });
 
-    it("keeps the single line of the ceiling row on a sale without ceiling (domanial)", () => {
+    it("shows no ceiling row on a sale without ceiling (domanial)", () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser(null));
       const state = { ...sale, sale_venue_type: "state" } as unknown as AuctionSale;
@@ -216,7 +218,8 @@ describe("DiscoveryDecisionPanel", () => {
         </ClosedForSaleProvider>,
       );
 
-      expect(screen.getAllByRole("link", { name: "Voir comment l’ouvrir" })).toHaveLength(1);
+      expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/plafond|Fermé pour cette vente/);
     });
 
     it("says closed without a link when the unlock card offers no way to open the sale", async () => {

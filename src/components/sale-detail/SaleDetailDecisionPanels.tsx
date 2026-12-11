@@ -122,14 +122,15 @@ export function DiscoveryDecisionPanel({
             )}
           </dd>
         </div>
-        <div>
-          <dt>
-            {markerLabel(ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)")}
-          </dt>
-          <dd className={panelStyles.textValue}>
-            <ClosedForSale />
-          </dd>
-        </div>
+        {/* Sans régime de frais ouvert, la vente n'a pas de plafond : rien à dire fermé. */}
+        {ceilingTerms ? (
+          <div>
+            <dt>{markerLabel(ceilingTerms.ceilingSimulationLabel)}</dt>
+            <dd className={panelStyles.textValue}>
+              <ClosedForSale />
+            </dd>
+          </div>
+        ) : null}
       </dl>
       {band && isMarketGapPosition(band) ? (
         <>

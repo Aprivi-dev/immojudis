@@ -30,24 +30,6 @@ vi.mock("@/lib/client-api", () => ({
 
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
-// One read of the offer for both the subscription and the purchase of a single sale.
-vi.mock("@/hooks/use-sale-unlock-purchase-offer", () => ({
-  useSaleUnlockPurchaseOffer: () => {
-    const open = mocks.checkoutOpen();
-    if (open === null) return { status: "loading" };
-    if (open === "error") return { status: "error" };
-    const cents = Number.parseInt(mocks.analysisLabel, 10) * 100;
-    return {
-      status: "ready",
-      analysisOpen: open,
-      analysisLabel: mocks.analysisLabel,
-      analysisCents: Number.isFinite(cents) ? cents : null,
-      purchase: mocks.purchase,
-      firstMonthDeductionCents: mocks.firstMonthDeductionCents,
-    };
-  },
-}));
-
 vi.mock("@/lib/client-sale-unlock-checkout", () => ({
   startSaleUnlockCheckout: mocks.startCheckout,
 }));
@@ -57,7 +39,32 @@ vi.mock("@/components/OfferOpeningRequest", () => ({
   OfferOpeningRequest: () => <button type="button">Me prévenir de l’ouverture</button>,
 }));
 
-import { SaleUnlockPanel } from "./SaleUnlockPanel";
+import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
+import { SaleUnlockPanel as SaleUnlockPanelWithOffer } from "./SaleUnlockPanel";
+import { focusUnlockPanel } from "./UnlockCallToAction";
+
+/**
+ * The offer as the page reads it, once, for both the subscription and the purchase of a single sale
+ * (`SimplifiedSaleDetailView` hands it to the card). Read at each render, like the page does.
+ */
+function currentOffer(): SaleUnlockPurchaseOfferState {
+  const open = mocks.checkoutOpen();
+  if (open === null) return { status: "loading" };
+  if (open === "error") return { status: "error" };
+  const cents = Number.parseInt(mocks.analysisLabel, 10) * 100;
+  return {
+    status: "ready",
+    analysisOpen: open,
+    analysisLabel: mocks.analysisLabel,
+    analysisCents: Number.isFinite(cents) ? cents : null,
+    purchase: mocks.purchase,
+    firstMonthDeductionCents: mocks.firstMonthDeductionCents,
+  };
+}
+
+function SaleUnlockPanel(props: Omit<Parameters<typeof SaleUnlockPanelWithOffer>[0], "offer">) {
+  return <SaleUnlockPanelWithOffer {...props} offer={currentOffer()} />;
+}
 
 const saleId = "11111111-1111-4111-8111-111111111111";
 const status = (overrides: Partial<SaleUnlockStatus> = {}): SaleUnlockStatus => ({
@@ -928,8 +935,9 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Ouvrir cette vente pour|Acheter cette vente/)).toBeNull();
-    // The credit is used without reading the offer.
-    expect(mocks.checkoutOpen).not.toHaveBeenCalled();
+    // The page reads the offer once for every state of the card; the credit names no price from it.
+    expect(document.body.textContent).not.toMatch(/19\s€/);
+    expect(mocks.track).not.toHaveBeenCalledWith("prices_viewed", expect.anything());
 
     fireEvent.click(screen.getByRole("button", { name: "Débloquer cette vente avec mon crédit" }));
     expect(
@@ -1439,6 +1447,39 @@ describe("SaleUnlockPanel, déblocage épuisé : le bloc unique d'ouverture", ()
       mocks.checkoutOpen.mockReturnValue(open);
       const view = renderSpent();
       expect(document.body.textContent).not.toMatch(/cette fiche|choisi/i);
+      view.unmount();
+    }
+  });
+});
+
+describe("SaleUnlockPanel, « Voir comment l’ouvrir » mène au titre de la carte", () => {
+  it("puts the focus on the title in every state of the card, with or without a button", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const spent = status({ used: 1, remaining: 0 });
+    const cases: Array<[string, SaleUnlockStatus, boolean | null | "error", "pending" | null]> = [
+      ["free unlock", status(), true, null],
+      ["credit", { ...spent, credits: 1 }, true, null],
+      ["subscription alone", spent, true, null],
+      ["offer unreadable", spent, "error", null],
+      ["offer being read", spent, null, null],
+      ["offer closed", spent, false, null],
+      ["payment return", spent, true, "pending"],
+    ];
+    for (const [name, current, open, purchaseReturn] of cases) {
+      mocks.checkoutOpen.mockReturnValue(open);
+      const view = render(
+        <SaleUnlockPanel
+          saleId={saleId}
+          status={current}
+          unlocked={false}
+          purchaseReturn={purchaseReturn}
+          onUnlocked={vi.fn()}
+        />,
+      );
+      expect(focusUnlockPanel(), name).toBe(true);
+      const heading = screen.getByRole("heading", { level: 2 });
+      expect(document.activeElement, name).toBe(heading);
+      expect(heading.getAttribute("tabindex"), name).toBe("-1");
       view.unmount();
     }
   });

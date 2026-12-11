@@ -13,6 +13,7 @@ import {
   ClosedForSaleBlock,
   ClosedForSaleProvider,
   UNLOCK_PANEL_ID,
+  UNLOCK_PANEL_TITLE_ID,
 } from "./UnlockCallToAction";
 
 beforeEach(() => {
@@ -44,23 +45,55 @@ describe("ClosedForSale, the line of a closed block", () => {
     );
   });
 
-  it("scrolls to the unlock card and puts the focus on its button, wherever the page was", () => {
-    renderLine({ linked: true });
-    const card = document.createElement("section");
-    card.id = UNLOCK_PANEL_ID;
-    const button = document.createElement("button");
-    card.append(button);
-    document.body.append(card);
-    const scroll = vi.fn();
-    card.scrollIntoView = scroll;
+  it("scrolls to the unlock card and puts the focus on its title, wherever the page was", () => {
+    // With a button (free unlock, purchase) or without (subscription alone, offer unreadable or
+    // being read): the title takes the focus in every state of the card.
+    for (const withButton of [true, false]) {
+      const view = renderLine({ linked: true });
+      const card = document.createElement("section");
+      card.id = UNLOCK_PANEL_ID;
+      const title = document.createElement("h2");
+      title.id = UNLOCK_PANEL_TITLE_ID;
+      title.tabIndex = -1;
+      card.append(title);
+      if (withButton) card.append(document.createElement("button"));
+      document.body.append(card);
+      const scroll = vi.fn();
+      card.scrollIntoView = scroll;
 
-    const click = fireEvent.click(screen.getByRole("link", { name: "Voir comment l’ouvrir" }));
+      const click = fireEvent.click(screen.getByRole("link", { name: "Voir comment l’ouvrir" }));
 
-    // The default (a hash change) is cancelled: the page would fall back to the first tab.
-    expect(click).toBe(false);
-    expect(scroll).toHaveBeenCalledWith({ block: "start" });
-    expect(document.activeElement).toBe(button);
-    card.remove();
+      // The default (a hash change) is cancelled: the page would fall back to the first tab.
+      expect(click).toBe(false);
+      expect(scroll).toHaveBeenCalledWith({ block: "start" });
+      expect(document.activeElement).toBe(title);
+      card.remove();
+      view.unmount();
+    }
+  });
+
+  it("tells which block each repeated link opens, through the title of its block", () => {
+    render(
+      <ClosedForSaleProvider value={{ linked: true }}>
+        <ClosedForSaleBlock title="Travaux et état du bien" />
+        <ClosedForSaleBlock title="Les statistiques du tribunal" />
+        <h3 id="titre-bloc">Historique de la vente</h3>
+        <p>
+          <ClosedForSale describedBy="titre-bloc" />
+        </p>
+      </ClosedForSaleProvider>,
+    );
+    const links = screen.getAllByRole("link", { name: "Voir comment l’ouvrir" });
+    // Same visible text, a different description for each block.
+    expect(
+      links.map(
+        (link) => document.getElementById(link.getAttribute("aria-describedby")!)?.textContent,
+      ),
+    ).toEqual([
+      "Travaux et état du bien",
+      "Les statistiques du tribunal",
+      "Historique de la vente",
+    ]);
   });
 
   it("names no price, no count, no offer and offers no button", () => {
@@ -152,7 +185,9 @@ describe("PremiumFeaturePreview, outside the sale page", () => {
       const view = render(
         <PremiumFeaturePreview title="Titre" description="Description" labels={["A", "B"]} />,
       );
-      expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+      const link = screen.getByRole("link", { name: "Découvrir l’offre Analyse" });
+      expect(link.className).not.toContain("bg-gold");
+      expect(link.className).toContain("underline");
       view.unmount();
     }
   });

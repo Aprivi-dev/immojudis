@@ -346,31 +346,43 @@ test("offre Analyse : une panne de la comparaison se dit, « Réessayer » la re
   expect(gapsCalls()).toBe(2);
 });
 
-test("compte Découverte sans déblocage : chaque bloc annonce ce qu'il contient, sans le détail", async ({
+test("compte Découverte sans déblocage : chaque bloc se dit fermé pour cette vente, sans chiffre ni détail", async ({
   page,
 }) => {
   const { questions } = await setup(page, "decouverte");
   await page.goto(`/sales/${SALE_ID}`);
 
+  // La ligne d'un bloc fermé : « Fermé pour cette vente. Voir comment l’ouvrir. », le lien menant à
+  // la carte du déblocage (le déblocage gratuit est disponible). Rien d'autre : ni chiffre ni détail.
+  async function expectClosed(block: ReturnType<typeof section>, title: string) {
+    await expect(block.getByRole("heading", { name: title })).toBeVisible();
+    await expect(block.getByText("Fermé pour cette vente.")).toBeVisible();
+    await expect(block.getByRole("link", { name: "Voir comment l’ouvrir" })).toHaveAttribute(
+      "href",
+      "#debloquer",
+    );
+    await expect(block).toHaveText(`${title}Fermé pour cette vente. Voir comment l’ouvrir.`);
+    await expect(block).not.toContainText(/\d/);
+  }
+
   const calendar = section(page, "calendrier-liberation");
   await calendar.scrollIntoViewIfNeeded();
-  await expect(calendar.getByText(/Ce bien est annoncé occupé/)).toBeVisible();
+  await expectClosed(calendar, "Le calendrier de libération");
   await expect(calendar.getByText("Audience d’adjudication")).toHaveCount(0);
 
   const outlook = section(page, "tenue-de-la-vente");
-  await expect(
-    outlook.getByRole("heading", { name: "La vente aura-t-elle vraiment lieu ?" }),
-  ).toBeVisible();
+  await expectClosed(outlook, "La vente aura-t-elle vraiment lieu ?");
   await expect(outlook.getByText("La date de l’audience a changé une fois")).toHaveCount(0);
   await expect(page.getByText(/6\s480\s€/)).toHaveCount(0);
 
   await reachPieces(page);
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
-  await expect(gaps.getByText(/L’annonce est comparée aux pièces officielles/)).toBeVisible();
+  await expectClosed(gaps, "Ce que l’annonce ne dit pas");
+  await expect(gaps.getByText("Annoncé libre, un bail est cité")).toHaveCount(0);
 
   const block = section(page, "questions-dossier");
-  await expect(block.getByText(/Posez votre question sur les pièces de cette vente/)).toBeVisible();
+  await expectClosed(block, "Interroger le dossier");
   await expect(block.getByLabel("Votre question")).toHaveCount(0);
   expect(questions).toEqual([]);
 });

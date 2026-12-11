@@ -71,7 +71,7 @@ export function AudienceOutlookSection({
       <section id="tenue-de-la-vente" className={styles.card} aria-labelledby="outlook-title">
         <h3 id="outlook-title">La vente aura-t-elle vraiment lieu ?</h3>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="outlook-title" />
         </p>
       </section>
     );

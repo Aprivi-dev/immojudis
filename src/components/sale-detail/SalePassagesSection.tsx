@@ -114,7 +114,7 @@ export function SalePassagesSection({
       <section id="historique" className={styles.card} aria-labelledby="sale-passages-title">
         <h3 id="sale-passages-title">Historique de la vente</h3>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="sale-passages-title" />
         </p>
       </section>
     );

@@ -124,6 +124,6 @@ export function saleUnlockPurchaseChoiceTexts({
 }
 
 /** Le bouton de la carte qui ouvre le récapitulatif avant le paiement. */
-export function salePurchaseCallToActionLabel(label: string): string {
+function salePurchaseCallToActionLabel(label: string): string {
   return `Ouvrir cette vente pour ${label}`;
 }

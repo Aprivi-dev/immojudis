@@ -11,7 +11,14 @@ export { SaleAutoUnlockNotice } from "@/components/sale-detail/SaleAutoUnlockNot
 import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { useSalePepite } from "@/hooks/use-sale-pepite";
-import { type SaleUnlockResult, type SaleUnlockStatus } from "@/lib/sale-unlocks";
+import {
+  UNLOCK_CALL_TO_ACTION_LABEL,
+  saleUnlockOpening,
+  saleUnlockPanelChoice,
+  type SaleUnlockResult,
+  type SaleUnlockStatus,
+} from "@/lib/sale-unlocks";
+import { UNLOCK_CREDIT_CALL_TO_ACTION_LABEL } from "@/lib/sale-unlock-purchase-texts";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { buildTribunalPilot } from "@/lib/professional-pilot-tribunal";
 import { buildNotaryPilot } from "@/lib/professional-pilot-notary";
@@ -698,25 +705,32 @@ function SaleDetailWorkspace({
   const editWorks = () => goToAnchor("works");
 
   // Vente qu'un compte gratuit n'a pas débloquée : chaque bloc fermé le dit en une ligne. Son lien
-  // « Voir comment l’ouvrir » mène à la carte du déblocage, seulement quand elle propose une façon
-  // d'ouvrir la vente : pas pendant le retour du paiement, ni pour une vente non déblocable.
+  // « Voir comment l’ouvrir » et la barre du bas sur mobile mènent à la carte du déblocage, seulement
+  // quand elle propose une façon d'ouvrir la vente (`saleUnlockOpening`, la règle de la carte).
   const freeLockedSale = !publicDemo && Boolean(user) && access === "discovery";
-  const unlockPanelLinked = Boolean(
-    freeLockedSale &&
-    unlockStatus?.unlockable &&
-    !unlockStatus.unlocked &&
-    !unlockStatus.analysisAccess &&
-    !purchaseReturn,
+  const paymentReturn = Boolean(purchaseReturn);
+  // L'offre, lue une seule fois pour la fiche et transmise à la carte, qui en dit les prix.
+  const purchaseOffer = useSaleUnlockPurchaseOffer(
+    freeLockedSale && saleUnlockPanelChoice(unlockStatus, paymentReturn) !== null,
   );
-  // Barre du bas sur mobile : « Ouvrir cette vente » mène à la carte, seulement quand l'achat de la
-  // vente ou l'abonnement est vraiment ouvert (offre lue).
-  const purchaseOffer = useSaleUnlockPurchaseOffer(unlockPanelLinked);
+  const unlockOpening = freeLockedSale
+    ? saleUnlockOpening({ status: unlockStatus, paymentReturn, offer: purchaseOffer })
+    : null;
+  // Les libellés de la barre pour le déblocage gratuit et le crédit sont ceux qu'elle avait avant la
+  // carte unique ; une vente sans plafond reprend le bouton de la carte.
   const openSaleAction: OverviewAction | null =
-    unlockPanelLinked &&
-    purchaseOffer.status === "ready" &&
-    (purchaseOffer.purchase != null || purchaseOffer.analysisOpen)
-      ? { href: `#${UNLOCK_PANEL_ID}`, label: "Ouvrir cette vente" }
-      : null;
+    unlockOpening === "free"
+      ? {
+          href: `#${UNLOCK_PANEL_ID}`,
+          label: ceilingTerms
+            ? `Débloquer ${ceilingTerms.ceilingTermWithArticle}`
+            : UNLOCK_CALL_TO_ACTION_LABEL,
+        }
+      : unlockOpening === "credit"
+        ? { href: `#${UNLOCK_PANEL_ID}`, label: UNLOCK_CREDIT_CALL_TO_ACTION_LABEL }
+        : unlockOpening
+          ? { href: `#${UNLOCK_PANEL_ID}`, label: "Ouvrir cette vente" }
+          : null;
   const cityBlocked = getAiReviewFieldResult(
     resolvedAiReviewProjections,
     "property.city",
@@ -773,6 +787,7 @@ function SaleDetailWorkspace({
         }}
         announce={justUnlocked}
         purchaseReturn={purchaseReturn}
+        offer={purchaseOffer}
         onStatusStale={onUnlockStatusStale}
         onUnlocked={(result) => {
           onSaleUnlocked?.(result);
@@ -790,7 +805,7 @@ function SaleDetailWorkspace({
         : "Mise à prix";
 
   return (
-    <ClosedForSaleProvider value={freeLockedSale ? { linked: unlockPanelLinked } : null}>
+    <ClosedForSaleProvider value={freeLockedSale ? { linked: unlockOpening !== null } : null}>
       <main id="contenu" className={listingStyles.page} onClickCapture={handleSectionLink}>
         <div className={listingStyles.container}>
           {topNotice}

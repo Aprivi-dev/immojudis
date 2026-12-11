@@ -1,15 +1,17 @@
 "use client";
 
-import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, type MouseEvent, type ReactNode } from "react";
 
 /** `id` of the unlock card (SaleUnlockPanel): the one place of the page that says how to open the sale. */
 export const UNLOCK_PANEL_ID = "debloquer";
+/** `id` of the card's title, which takes the focus when a link leads to the card. */
+export const UNLOCK_PANEL_TITLE_ID = "sale-unlock-title";
 
 /**
  * La fiche d'une vente qu'un compte gratuit n'a pas débloquée : ses blocs fermés le disent en une
- * ligne (`ClosedForSale`). `linked` : la carte du déblocage est à l'écran et propose une façon
- * d'ouvrir la vente (pas pendant le retour du paiement, ni pour une vente que la base refuserait de
- * débloquer) ; sinon la ligne ne renvoie nulle part. `null` (aucun fournisseur) : une autre fiche.
+ * ligne (`ClosedForSale`). `linked` : la carte du déblocage propose une façon d'ouvrir la vente
+ * (`saleUnlockOpening`) ; sinon la ligne ne renvoie nulle part. `null` (aucun fournisseur) : une
+ * autre fiche.
  */
 type ClosedForSaleState = { linked: boolean } | null;
 
@@ -31,9 +33,10 @@ export function useClosedForSale(): ClosedForSaleState {
 }
 
 /**
- * Moves to the unlock card and puts the focus on its button. The card is at the top of the page, so
- * the link works wherever the page was scrolled to; the hash is left alone on purpose (an unknown
- * hash makes the page fall back to the first tab).
+ * Moves to the unlock card and puts the focus on its title, which says what the card is about in
+ * every state (some have no button). The card is at the top of the page, so the link works wherever
+ * the page was scrolled to; the hash is left alone on purpose (an unknown hash makes the page fall
+ * back to the first tab).
  */
 function goToUnlockPanel(event: MouseEvent<HTMLAnchorElement>) {
   if (focusUnlockPanel()) event.preventDefault();
@@ -44,7 +47,7 @@ export function focusUnlockPanel(): boolean {
   const panel = document.getElementById(UNLOCK_PANEL_ID);
   if (!panel) return false;
   panel.scrollIntoView?.({ block: "start" });
-  panel.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  panel.querySelector<HTMLElement>(`#${UNLOCK_PANEL_TITLE_ID}`)?.focus({ preventScroll: true });
   return true;
 }
 
@@ -55,9 +58,10 @@ export const CLOSED_FOR_SALE_TEXT = "Fermé pour cette vente.";
  * La ligne d'un bloc que l'achat de la vente ouvrirait : « Fermé pour cette vente. Voir comment
  * l’ouvrir. », le lien menant à la carte du déblocage, seul endroit de la fiche qui dit comment
  * ouvrir la vente et à quel prix. Ni bouton, ni nombre, ni contenu grisé. Contenu en ligne : le bloc
- * le place dans son propre paragraphe.
+ * le place dans son propre paragraphe. `describedBy` : l'`id` du titre du bloc, quand il en a un ;
+ * le lien, répété de bloc en bloc, dit alors lequel il ouvre.
  */
-export function ClosedForSale() {
+export function ClosedForSale({ describedBy }: { describedBy?: string } = {}) {
   const linked = useClosedForSale()?.linked === true;
   return (
     <>
@@ -68,6 +72,7 @@ export function ClosedForSale() {
           <a
             href={`#${UNLOCK_PANEL_ID}`}
             onClick={goToUnlockPanel}
+            aria-describedby={describedBy}
             className="font-semibold text-gold-text underline underline-offset-4"
           >
             Voir comment l’ouvrir
@@ -81,11 +86,14 @@ export function ClosedForSale() {
 
 /** Un bloc entier fermé (travaux, statistiques du tribunal) : son titre, puis la ligne. */
 export function ClosedForSaleBlock({ title }: { title: string }) {
+  const titleId = useId();
   return (
     <section aria-label={title} className="rounded-xl border border-gold/25 bg-white p-5 sm:p-6">
-      <h3 className="font-display text-2xl text-foreground">{title}</h3>
+      <h3 id={titleId} className="font-display text-2xl text-foreground">
+        {title}
+      </h3>
       <p className="mt-2 text-sm text-muted-foreground">
-        <ClosedForSale />
+        <ClosedForSale describedBy={titleId} />
       </p>
     </section>
   );

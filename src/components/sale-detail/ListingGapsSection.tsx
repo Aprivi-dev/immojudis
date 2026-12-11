@@ -111,7 +111,7 @@ export function ListingGapsSection({
           Ce que l’annonce ne dit pas
         </h3>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="listing-gaps-title" />
         </p>
       </section>
     );

@@ -219,12 +219,20 @@ async function setup(
   return counters;
 }
 
-// Textes de `src/lib/sale-unlocks.ts` (UNLOCK_CALL_TO_ACTION_LABEL, UNLOCK_CHOICE_TEXT,
-// UNLOCK_QUOTA_REACHED_TITLE, unlockQuotaReachedText).
+// Textes de `src/lib/sale-unlocks.ts` (UNLOCK_CALL_TO_ACTION_LABEL, UNLOCK_QUOTA_REACHED_TITLE),
+// `src/lib/sale-unlock-panel-texts.ts` (UNLOCK_CHOICE_TEXT, unlockQuotaReachedText) et
+// `src/components/sale-detail/` (titre de la carte épuisée, ligne d'un bloc fermé).
 const UNLOCK_LABEL = "Débloquer cette vente avec mon compte gratuit";
 const CHOICE_TEXT =
   "Votre déblocage gratuit est disponible : utilisez-le sur cette vente pour voir son analyse complète.";
-const QUOTA_REACHED_TITLE = "Votre compte gratuit a déjà débloqué une vente";
+/** Première phrase de la carte quand le déblocage du compte a servi pour une autre vente. */
+const QUOTA_REACHED_TEXT = "Votre compte gratuit a déjà débloqué une vente.";
+/** Titre de la carte épuisée d'une vente au tribunal dont le plafond serait chiffré. */
+const CLOSED_TITLE = "Enchère plafond : fermée pour cette vente";
+const ANALYSIS_OPEN_TEXT =
+  "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente).";
+/** Le lien de la ligne « Fermé pour cette vente. Voir comment l’ouvrir. » d'un bloc fermé. */
+const SEE_HOW_LABEL = "Voir comment l’ouvrir";
 
 const unlockButton = (page: Page) => page.getByRole("button", { name: UNLOCK_LABEL, exact: true });
 const confirmButton = (page: Page) => page.getByRole("button", { name: "Confirmer le déblocage" });
@@ -253,21 +261,22 @@ test("visiteur : la fiche publique propose de créer un compte, avec le motif de
   );
 });
 
-test("compte Découverte : « Débloquer cette vente avec mon compte gratuit » d'un aperçu mène à la carte de déblocage", async ({
+test("compte Découverte : « Voir comment l’ouvrir » d'un bloc fermé mène à la carte de déblocage", async ({
   page,
 }) => {
   await setup(page, { initial: status(0) });
   await page.goto(`/sales/${SALE_ID}`);
   // Délai explicite : sous charge (plusieurs workers, deux serveurs), le titre mettait plus de 5 s à paraître.
-  await expect(page.getByRole("heading", { name: "Débloquer cette vente" })).toBeVisible({
-    timeout: 15_000,
-  });
+  const title = page.locator("#debloquer").getByRole("heading", { name: "Débloquer cette vente" });
+  await expect(title).toBeVisible({ timeout: 15_000 });
 
-  const link = page.getByRole("link", { name: UNLOCK_LABEL, exact: true }).first();
+  const link = page.getByRole("link", { name: SEE_HOW_LABEL, exact: true }).first();
   await expect(link).toHaveAttribute("href", "#debloquer");
-  await expect(
-    page.getByRole("link", { name: /Découvrir l.(offre Analyse|analyse)/ }).first(),
-  ).toBeVisible();
+  // La carte est le seul endroit qui dit comment ouvrir la vente : plus d'invitation dispersée.
+  await expect(page.getByRole("link", { name: UNLOCK_LABEL, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Découvrir l.(offre Analyse|analyse)/ })).toHaveCount(
+    0,
+  );
 
   // La page a défilé jusqu'à la dernière section : le lien ramène quand même à la carte de déblocage.
   await page.locator("#demarches").scrollIntoViewIfNeeded();
@@ -275,7 +284,8 @@ test("compte Découverte : « Débloquer cette vente avec mon compte gratuit » 
   await link.evaluate((element) => (element as HTMLElement).click());
 
   await expect(page.locator("#debloquer")).toBeInViewport();
-  await expect(unlockButton(page)).toBeFocused();
+  // Le titre de la carte prend le focus, qu'elle ait un bouton ou non.
+  await expect(title).toBeFocused();
   expect(new URL(page.url()).hash).toBe("");
 });
 
@@ -347,18 +357,18 @@ test("déblocage déjà utilisé au chargement : lien vers la vente débloquée,
   await setup(page, { initial: status(1) });
   await page.goto(`/sales/${SALE_ID}`);
 
-  await expect(page.getByRole("heading", { name: QUOTA_REACHED_TITLE })).toBeVisible();
+  const card = page.locator("#debloquer");
+  await expect(card.getByRole("heading", { name: CLOSED_TITLE })).toBeVisible();
+  await expect(card.getByText(QUOTA_REACHED_TEXT)).toBeVisible();
   await expect(page.getByRole("link", { name: "Voir la vente débloquée" })).toHaveAttribute(
     "href",
     "/compte/ventes-debloquees",
   );
-  await expect(
-    page.getByText(
-      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes.",
-    ),
-  ).toBeVisible();
-  // Les aperçus payants le disent aussi, à la place du lien de déblocage.
-  await expect(page.getByText(`${QUOTA_REACHED_TITLE}.`).first()).toBeVisible();
+  await expect(page.getByText(ANALYSIS_OPEN_TEXT)).toBeVisible();
+  // Les blocs fermés le disent en une ligne, qui mène à la carte ; la carte seule le détaille.
+  const line = page.getByRole("link", { name: SEE_HOW_LABEL, exact: true }).first();
+  await expect(line).toHaveAttribute("href", "#debloquer");
+  await expect(page.getByText(QUOTA_REACHED_TEXT)).toHaveCount(1);
   await expect(unlockButton(page)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Voir l’offre Analyse" }).first()).toHaveAttribute(
     "href",
@@ -374,7 +384,8 @@ test("déblocage déjà utilisé et offre fermée : « Me prévenir de l'ouvertu
   await page.goto(`/sales/${SALE_ID}`);
 
   const card = page.locator("#debloquer");
-  await expect(card.getByRole("heading", { name: QUOTA_REACHED_TITLE })).toBeVisible();
+  await expect(card.getByRole("heading", { name: CLOSED_TITLE })).toBeVisible();
+  await expect(card.getByText(QUOTA_REACHED_TEXT)).toBeVisible();
   await expect(card.getByRole("button", { name: "Me prévenir de l’ouverture" })).toBeVisible();
   await expect(card.getByRole("link", { name: /offre Analyse/ })).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Voir la vente débloquée" })).toBeVisible();
@@ -382,6 +393,8 @@ test("déblocage déjà utilisé et offre fermée : « Me prévenir de l'ouvertu
     "Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
   );
   await expect(card).toContainText("L’offre Analyse n’est pas encore ouverte à la souscription.");
+  // La carte ne propose aucune façon d'ouvrir la vente : les blocs fermés ne renvoient pas vers elle.
+  await expect(page.getByRole("link", { name: SEE_HOW_LABEL })).toHaveCount(0);
 });
 
 test("déblocage utilisé ailleurs entre-temps : le 409 bascule sur l'écran « déjà débloqué »", async ({
@@ -397,7 +410,8 @@ test("déblocage utilisé ailleurs entre-temps : le 409 bascule sur l'écran « 
   await page.goto(`/sales/${SALE_ID}`);
   await requestUnlock(page);
 
-  await expect(page.getByRole("heading", { name: QUOTA_REACHED_TITLE })).toBeVisible();
+  await expect(page.getByRole("heading", { name: CLOSED_TITLE })).toBeVisible();
+  await expect(page.locator("#debloquer").getByText(QUOTA_REACHED_TEXT)).toBeVisible();
   await expect(unlockButton(page)).toHaveCount(0);
 });
 
@@ -505,16 +519,12 @@ test("achat à l'unité fermé : déblocage utilisé, aucun bouton ni lien d'ach
   });
   await page.goto(`/sales/${SALE_ID}`);
 
-  await expect(page.getByRole("heading", { name: QUOTA_REACHED_TITLE })).toBeVisible({
+  await expect(page.getByRole("heading", { name: CLOSED_TITLE })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(
-    page.getByText(
-      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Acheter cette vente/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Acheter cette vente/ })).toHaveCount(0);
+  await expect(page.getByText(ANALYSIS_OPEN_TEXT)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Ouvrir cette vente pour/ })).toHaveCount(0);
   await expect(page.getByText(/à l’unité/)).toHaveCount(0);
 });
 
@@ -540,13 +550,12 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
     "/offres#tarifs",
   );
   // Rien ne s'achète tant que le déblocage gratuit est disponible.
-  await expect(card.getByRole("button", { name: /Acheter/ })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveCount(0);
   await expect(unlockButton(page)).toBeVisible();
 });
 
-test("achat à l'unité ouvert : les deux choix, le consentement, puis le paiement simulé", async ({
-  page,
-}) => {
+/** Achat à l'unité ouvert, déblocage utilisé : la page de paiement simulée et les POST reçus. */
+async function setupPurchase(page: Page) {
   await setup(page, {
     initial: status(1),
     saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
@@ -560,30 +569,31 @@ test("achat à l'unité ouvert : les deux choix, le consentement, puis le paieme
     route.fulfill({ contentType: "text/html", body: "<h1>Paiement simulé</h1>" }),
   );
   await page.goto(`/sales/${SALE_ID}`);
-
   const card = page.locator("#debloquer");
-  await expect(card.getByRole("heading", { name: QUOTA_REACHED_TITLE })).toBeVisible({
+  await expect(card.getByRole("heading", { name: CLOSED_TITLE })).toBeVisible({
     timeout: 15_000,
   });
-  // Cette vente d'abord, avec le bouton principal ; puis l'abonnement (décision du 25/11/2026).
-  const choices = card.getByRole("heading", { level: 3 });
-  await expect(choices).toHaveCount(2);
-  await expect(choices.nth(0)).toHaveText("Cette vente : 19 €");
-  await expect(choices.nth(1)).toHaveText(/^Toutes les ventes pendant un mois : 59\s€$/);
+  return { card, bodies };
+}
+
+test("achat à l'unité ouvert : le prix, le consentement, puis le paiement simulé", async ({
+  page,
+}) => {
+  const { card, bodies } = await setupPurchase(page);
+
+  // Le prix de cette vente et celui de l'abonnement, lus dans l'offre, en une phrase.
+  await expect(card.getByTestId("sale-purchase-offer")).toHaveText(
+    /^19\s€\sTTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 59\s€\s\/\smois, résiliable à tout moment, qui ouvre toutes les ventes \(contenu selon la vente\)\.$/,
+  );
   await expect(card.getByText("Recommandée")).toHaveCount(0);
-  // 3 × 19 € = 57 € ne dépasse pas 59 € ; 4 × 19 € = 76 € le dépasse.
-  await expect(
-    card.getByText(
-      "Sans engagement. À partir de quatre ventes à l’unité, l’abonnement revient moins cher.",
-    ),
-  ).toBeVisible();
-  await expect(card.getByText(/trois ventes/)).toHaveCount(0);
-  await expect(card.getByRole("link", { name: "Choisir l’abonnement Analyse" })).toHaveAttribute(
+  await expect(card.getByRole("link", { name: "Voir l’offre Analyse" })).toHaveAttribute(
     "href",
     "/offres#tarifs",
   );
+  // Un seul bouton avec le prix, dans la carte.
+  await expect(page.getByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveCount(1);
 
-  await card.getByRole("button", { name: "Acheter cette vente : 19 €" }).click();
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }).click();
   const consent = card.getByRole("group", { name: "Avant le paiement" });
   const boxes = consent.getByRole("checkbox");
   await expect(boxes).toHaveCount(2);
@@ -611,4 +621,32 @@ test("achat à l'unité ouvert : les deux choix, le consentement, puis le paieme
       withdrawalWaiverAcknowledged: true,
     },
   });
+});
+
+test("achat à l'unité : le bouton à 19 € ouvre « Avant le paiement », aucun paiement sans les deux cases", async ({
+  page,
+}) => {
+  const { card, bodies } = await setupPurchase(page);
+
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }).click();
+  const consent = card.getByRole("group", { name: "Avant le paiement" });
+  await expect(consent).toBeVisible();
+  const boxes = consent.getByRole("checkbox");
+  const pay = consent.getByRole("button", { name: "Commander avec obligation de paiement" });
+
+  // Aucune case, puis chacune des deux seule : le bouton reste inactif et rien ne part.
+  const cases: Array<[boolean, boolean]> = [
+    [false, false],
+    [true, false],
+    [false, true],
+  ];
+  for (const [terms, access] of cases) {
+    await boxes.nth(0).setChecked(terms);
+    await boxes.nth(1).setChecked(access);
+    await expect(pay).toBeDisabled();
+    await pay.click({ force: true });
+  }
+  await page.waitForTimeout(500);
+  expect(bodies).toHaveLength(0);
+  await expect(page).toHaveURL(new RegExp(`/sales/${SALE_ID}`));
 });

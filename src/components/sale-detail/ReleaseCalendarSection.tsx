@@ -42,7 +42,7 @@ export function ReleaseCalendarSection({
       >
         <h3 id="release-calendar-title">Le calendrier de libération</h3>
         <p className={styles.lead}>
-          <ClosedForSale />
+          <ClosedForSale describedBy="release-calendar-title" />
         </p>
       </section>
     );

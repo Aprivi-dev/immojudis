@@ -53,13 +53,16 @@ export function SaleDocumentsSection({
             <span className="block font-display text-2xl font-semibold text-brand-navy">
               Consulter les pièces du dossier
             </span>
-            <span className="mt-1 block text-sm text-ink-soft">
-              {documents.length > 0
-                ? "Consultez les pièces jointes ; vérifiez leur nature et leur date."
-                : lockedDocuments
-                  ? CLOSED_FOR_SALE_TEXT
-                  : "Aucune pièce attachée à cette annonce pour le moment."}
-            </span>
+            {/* Pièces fermées, bloc déplié : la ligne du dessous le dit déjà, avec son lien. */}
+            {documents.length === 0 && lockedDocuments && open ? null : (
+              <span className="mt-1 block text-sm text-ink-soft">
+                {documents.length > 0
+                  ? "Consultez les pièces jointes ; vérifiez leur nature et leur date."
+                  : lockedDocuments
+                    ? CLOSED_FOR_SALE_TEXT
+                    : "Aucune pièce attachée à cette annonce pour le moment."}
+              </span>
+            )}
           </span>
           <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" />
         </summary>
