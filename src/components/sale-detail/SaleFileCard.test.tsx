@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
 import { revealAnchor } from "./sale-detail-anchors";
@@ -79,6 +79,16 @@ describe("SaleFileCard (Mon dossier)", () => {
     const { container } = renderCard();
     expect(container.innerHTML).toBe("");
     expect(mocks.fetchDossier).not.toHaveBeenCalled();
+  });
+
+  it("porte un titre de niveau 3, sous le titre de la section « Démarches »", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed());
+    renderCard();
+    const card = await screen.findByRole("region", { name: "Mon dossier" });
+    expect(within(card).getByRole("heading", { name: "Mon dossier", level: 3 }).id).toBe(
+      "sale-file-title",
+    );
+    expect(within(card).queryByRole("heading", { level: 2 })).toBeNull();
   });
 
   it("propose de suivre la vente avant d'enregistrer quoi que ce soit", async () => {

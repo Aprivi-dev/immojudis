@@ -1,10 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import {
-  FIRST_AUCTION_GUIDE_TITLE_ID,
-  type useFirstAuctionGuide,
-} from "@/components/sale-detail/FirstAuctionGuide";
 import { DocumentReadingHighlights } from "@/components/sale-detail/DocumentReadingSection";
 import { ListingCharacteristics } from "@/components/sale-detail/ListingCharacteristics";
 import { ListingChecks, ListingPreparation } from "@/components/sale-detail/ListingPreparation";
@@ -50,7 +46,6 @@ export function SaleDetailPropertySection({
   factReliabilities,
   aiReviewProjections,
   aiReviewStatus,
-  guide,
 }: {
   saleId: string;
   displaySale: AuctionSale;
@@ -71,8 +66,6 @@ export function SaleDetailPropertySection({
   factReliabilities: FactReliabilityMap | null;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
-  /** Guide de première vente : le lien « Réafficher » le rouvre quand il a été masqué. */
-  guide: ReturnType<typeof useFirstAuctionGuide>;
 }) {
   const startingPriceSignal =
     isTribunalSale && startingPrice != null && !listingSaleStatus(displaySale)
@@ -147,25 +140,6 @@ export function SaleDetailPropertySection({
         <a href="#quartier" className="font-semibold text-gold-text underline underline-offset-4">
           Marché locatif
         </a>
-        {isTribunalSale && guide.hidden ? (
-          <>
-            {" · "}
-            <button
-              type="button"
-              className={overviewStyles.reshow}
-              onClick={() => {
-                guide.show();
-                window.requestAnimationFrame(() => {
-                  const title = document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID);
-                  title?.scrollIntoView?.({ block: "center" });
-                  title?.focus({ preventScroll: true });
-                });
-              }}
-            >
-              Réafficher le guide de première vente
-            </button>
-          </>
-        ) : null}
       </p>
     </DetailSection>
   );

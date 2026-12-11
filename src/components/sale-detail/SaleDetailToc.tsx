@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import {
   SALE_DETAIL_SECTIONS,
   SALE_DETAIL_STEPS,
+  sectionTitleId,
   type SaleDetailSection,
   type SaleDetailStepId,
   stepLabel,
@@ -38,7 +39,7 @@ export function SaleDetailToc({
                 // l'étape soit affichée.
                 window.requestAnimationFrame(() =>
                   document
-                    .getElementById(`${step.sections[0]}-title`)
+                    .getElementById(sectionTitleId(step.sections[0]))
                     ?.focus({ preventScroll: true }),
                 );
               }}

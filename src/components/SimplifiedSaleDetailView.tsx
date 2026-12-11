@@ -33,6 +33,7 @@ import { FavoriteButton } from "@/components/FavoriteButton";
 import { MarketReference } from "@/components/sale-detail/MarketReference";
 import {
   FirstAuctionGuide,
+  ShowFirstAuctionGuide,
   useFirstAuctionGuide,
 } from "@/components/sale-detail/FirstAuctionGuide";
 import { MobileActionBar } from "@/components/sale-detail/MobileActionBar";
@@ -701,6 +702,7 @@ function SaleDetailWorkspace({
   const ceilingSummaryLabel =
     ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)";
   const guide = useFirstAuctionGuide();
+  const guideApplies = isTribunalSale && !listingSaleStatus(displaySale);
   const ceilingDetailHref =
     fullData && ceilingOpen && !valuationConflict ? "#calculation" : "#summary";
 
@@ -748,9 +750,10 @@ function SaleDetailWorkspace({
     "property.city",
     aiReviewStatus,
   ).blocked;
-  // Offre Analyse, vente dont le plafond existe : le panneau collant devient « Votre analyse ».
+  // Offre Analyse, vente dont le plafond existe : le panneau de droite devient « Votre analyse ».
   const analysisPanel = access === "analysis" && ceilingPromised;
-  // Le panneau suit la section lue : pendant « Travaux et financement », les montants qu'elle fait varier.
+  // Le panneau suit la section lue : pendant « Travaux et financement », les montants qu'elle fait
+  // varier, sous les yeux quand la fenêtre est assez haute pour qu'il colle.
   const sectionReference =
     analysisPanel && activeSection === "travaux-financement"
       ? financingReference(retainedWorks, activeFinancingResult?.monthlyPayment ?? null)
@@ -768,8 +771,8 @@ function SaleDetailWorkspace({
     return hidden;
   }, [dateBlocked, priceBlocked]);
 
-  // « Mon dossier » : dans la colonne principale, ou à l'ancre `#mon-dossier` des démarches quand le
-  // panneau « Votre analyse » le résume. « Mon dossier » est l'unique porte du dossier de travail.
+  // « Mon dossier », à l'ancre `#mon-dossier` des démarches, pour tout compte connecté. « Mon
+  // dossier » est l'unique porte du dossier de travail.
   const fileCard = (
     <SaleFileCard
       saleId={sale.id}
@@ -836,7 +839,6 @@ function SaleDetailWorkspace({
         factReliabilities={factReliabilities}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
-        guide={guide}
       />
     ),
     prix: (
@@ -985,7 +987,20 @@ function SaleDetailWorkspace({
         dateBlocked={dateBlocked}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
-        fileCard={dossierInPanel ? fileCard : null}
+        firstAuctionGuide={
+          // Une aide au parcours, en tête des démarches ; masqué, un bouton le réaffiche à sa place.
+          // Ni l'un ni l'autre pour une vente annulée, reportée ou passée.
+          guideApplies && guide.visible ? (
+            <FirstAuctionGuide
+              ceilingHref={ceilingDetailHref}
+              eligibleBar={getSaleProcedure(displaySale).eligibleBar}
+              onHide={guide.hide}
+            />
+          ) : guideApplies && guide.hidden ? (
+            <ShowFirstAuctionGuide onShow={guide.show} />
+          ) : null
+        }
+        fileCard={!publicDemo && user ? fileCard : null}
         participationOpen={Boolean(expandedDetails.participation)}
         onParticipationToggle={() => setDetailOpen("participation", !expandedDetails.participation)}
         reportAvailable={fullData && !publicDemo && ceilingOpen && !valuationConflict}
@@ -1127,7 +1142,6 @@ function SaleDetailWorkspace({
             </div>
             <div className={layoutStyles.main}>
               {access === "unlocked" ? unlockPanel : null}
-              {!publicDemo && user && !dossierInPanel ? fileCard : null}
               {workspaceAvailable && workspaceOpen ? (
                 <ProfessionalPilotLauncher
                   sale={displaySale}
@@ -1142,17 +1156,6 @@ function SaleDetailWorkspace({
                   open
                   onOpenChange={setWorkspaceOpen}
                 />
-              ) : null}
-
-              {/* Avant le sommaire : une aide au parcours, pas une information sur le bien. */}
-              {isTribunalSale && guide.visible && !listingSaleStatus(displaySale) ? (
-                <div className="mt-6">
-                  <FirstAuctionGuide
-                    ceilingHref={ceilingDetailHref}
-                    eligibleBar={getSaleProcedure(displaySale).eligibleBar}
-                    onHide={guide.hide}
-                  />
-                </div>
               ) : null}
 
               <SaleDetailToc active={activeStep} venueType={venueType} />

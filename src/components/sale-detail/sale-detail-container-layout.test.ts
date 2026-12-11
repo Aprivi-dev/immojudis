@@ -42,6 +42,39 @@ describe("fiche vente : grilles pilotées par la largeur de leur bloc", () => {
     expect(layout.match(/border-top: 0;/g)).toHaveLength(1);
   });
 
+  it("ne colle le panneau que s'il tient dans la fenêtre, et masque la carte de prix au même seuil", () => {
+    const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
+    // Un seul média : le collage du panneau et le masquage du bloc qu'il répète (`PriceSummaryCard`).
+    const media = layout.match(/@media \(min-width: 1024px\) and \(min-height: (\d+)px\) \{/g);
+    expect(media).toHaveLength(1);
+    const block = layout.slice(layout.indexOf(media![0]));
+    const body = block.slice(0, block.indexOf("\n}\n"));
+    const sticky = body.match(/\.side \{\s*position: sticky;\s*top: (\d+)px;\s*\}/);
+    expect(sticky).not.toBeNull();
+    // Le seuil n'est écrit que dans le média : le test vérifie seulement que le panneau, qui mesure
+    // environ 1 030 px, y tient sous le bandeau.
+    const threshold = Number(/min-height: (\d+)px/.exec(media![0])![1]);
+    expect(threshold - Number(sticky![1])).toBeGreaterThanOrEqual(1030);
+    expect(body).toMatch(/\.repeatedInSide \{\s*display: none;\s*\}/);
+    // Nulle part ailleurs : un second seuil séparerait le collage du masquage.
+    expect(layout.match(/position: sticky;/g)).toHaveLength(2); // `.side` et la barre d'étapes
+    expect(layout.match(/\.repeatedInSide/g)).toHaveLength(2); // le commentaire et la règle
+    expect(layout.match(/min-height: \d+px\)/g)).toHaveLength(1);
+  });
+
+  it("ne colle rien d'autre dans la colonne de synthèse que le panneau, au seuil partagé", () => {
+    // La synthèse (`.heroSummary`) est dans le panneau (`.side`) : collée seule, elle glissait sur le
+    // bloc suivant du panneau quand la fenêtre est trop basse pour que le panneau colle.
+    const view = read("src/components/SimplifiedSaleDetailView.tsx");
+    const side = view.indexOf("<div className={layoutStyles.side}>");
+    expect(side).toBeGreaterThanOrEqual(0);
+    expect(view.indexOf("<div className={listingStyles.heroSummary}>")).toBeGreaterThan(side);
+    expect(view.match(/listingStyles\.heroSummary/g)).toHaveLength(1);
+    const listing = read("src/components/sale-detail/SaleListing.module.css");
+    expect(listing).not.toMatch(/position: sticky/);
+    expect(listing).not.toMatch(/min-height: \d+px\)/);
+  });
+
   it("fait de chaque section un conteneur de requêtes", () => {
     const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
     expect(rule(layout, ".sectionContent")).toContain("container-type: inline-size");

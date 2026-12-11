@@ -160,8 +160,8 @@ export type CeilingWording = {
 export type OverviewAction = { href: string; label: string };
 
 /**
- * Le haut de page de la fiche : le prix de départ, un repère marché, quatre faits (date, visite,
- * garantie pour enchérir ou lieu, occupation) et deux actions. L'enchère plafond et ses hypothèses
+ * Le haut de page de la fiche : le prix de départ, un repère marché, deux actions, puis quatre faits
+ * (date, visite, garantie pour enchérir ou lieu, occupation). L'enchère plafond et ses hypothèses
  * sont dans l'Aperçu et l'onglet Prix : le visiteur qui découvre la fiche n'a pas à les lire ici.
  */
 export function ListingOverview({
@@ -340,6 +340,40 @@ export function ListingOverview({
         </div>
       )}
       {marketReference ? <div className={styles.heroMarket}>{marketReference}</div> : null}
+      <div className={styles.summaryActions} data-hero-actions="">
+        {actions}
+        {actions ? null : preparation ? (
+          preparation.href.startsWith("#") ? (
+            <a href={preparation.href} className={styles.primaryAction}>
+              {preparation.label}
+            </a>
+          ) : (
+            <Link href={preparation.href} className={styles.primaryAction}>
+              {preparation.label}
+            </Link>
+          )
+        ) : null}
+        {!showSecondaryAction || actions
+          ? null
+          : (followAction ?? (
+              <a
+                href={state ? "#participation" : "#rendez-vous"}
+                className={styles.secondaryAction}
+              >
+                {state ? "Voir la procédure de cession" : "Rendez-vous et contacts"}
+              </a>
+            ))}
+        {sourceLink ? (
+          <a
+            href={sourceLink.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.sourceLink}
+          >
+            Source originale · {sourceLink.label} <span className="sr-only">(nouvel onglet)</span>
+          </a>
+        ) : null}
+      </div>
       <dl className={styles.heroFacts}>
         {showDateFact ? (
           <div className={styles.heroFact}>
@@ -431,40 +465,6 @@ export function ListingOverview({
         </div>
       </dl>
       <p className={styles.dataReliability}>{SALE_DATA_RELIABILITY_NOTE}</p>
-      <div className={styles.summaryActions} data-hero-actions="">
-        {actions}
-        {actions ? null : preparation ? (
-          preparation.href.startsWith("#") ? (
-            <a href={preparation.href} className={styles.primaryAction}>
-              {preparation.label}
-            </a>
-          ) : (
-            <Link href={preparation.href} className={styles.primaryAction}>
-              {preparation.label}
-            </Link>
-          )
-        ) : null}
-        {!showSecondaryAction || actions
-          ? null
-          : (followAction ?? (
-              <a
-                href={state ? "#participation" : "#rendez-vous"}
-                className={styles.secondaryAction}
-              >
-                {state ? "Voir la procédure de cession" : "Rendez-vous et contacts"}
-              </a>
-            ))}
-        {sourceLink ? (
-          <a
-            href={sourceLink.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.sourceLink}
-          >
-            Source originale · {sourceLink.label} <span className="sr-only">(nouvel onglet)</span>
-          </a>
-        ) : null}
-      </div>
     </section>
   );
 }

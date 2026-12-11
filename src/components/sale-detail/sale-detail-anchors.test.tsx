@@ -300,8 +300,11 @@ describe("les étapes de la fiche", () => {
     });
 
     it("un élément hors des étapes (haut de la fiche) : pas d'étape, rien ne change", () => {
-      // `#mon-dossier` est posé hors des étapes par la mise en place commune.
-      expect(stepForAnchor("mon-dossier")).toBeNull();
+      // Le panneau de droite est hors des étapes : ici, le titre des changements de la vente.
+      const changes = document.createElement("h2");
+      changes.id = "sale-follow-changes-title";
+      document.body.append(changes);
+      expect(stepForAnchor("sale-follow-changes-title")).toBeNull();
       const card = document.createElement("section");
       card.id = "debloquer";
       document.body.append(card);

@@ -12,9 +12,10 @@ const MOBILE_BAR_MEDIA = "(max-width: 1023.98px)";
 /**
  * Sous 1024 px (téléphone et tablette), le plafond, le prix de départ et l'action principale restent
  * à portée, sur tous les onglets, une fois les boutons de la synthèse (`[data-hero-actions]`)
- * passés au-dessus de l'écran ; pas avant de les avoir atteints (repasse design n° 43). Au-delà, le panneau collant de droite garde les montants en vue. Sans action
- * (section du calcul), la barre garde les deux montants : on ajuste les hypothèses sans perdre le
- * plafond de vue.
+ * passés au-dessus de l'écran ; pas avant de les avoir atteints (repasse design n° 43). Au-delà, le
+ * panneau de droite garde les montants en vue quand la fenêtre est assez haute pour qu'il colle.
+ * Sans action (section du calcul), la barre garde les deux montants : on ajuste les hypothèses sans
+ * perdre le plafond de vue.
  */
 export function MobileActionBar({
   priceLabel,

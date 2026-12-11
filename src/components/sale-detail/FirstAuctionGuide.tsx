@@ -3,16 +3,19 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import X from "lucide-react/dist/esm/icons/x.js";
+import { sectionTitleId } from "@/components/sale-detail/sale-detail-anchors";
 import styles from "./SaleOverview.module.css";
 
 const STORAGE_KEY = "immojudis:guide-premiere-vente";
 const HIDDEN = "masque";
 export const FIRST_AUCTION_GUIDE_TITLE_ID = "guide-premiere-vente-title";
+const SHOW_FIRST_AUCTION_GUIDE_ID = "guide-premiere-vente-reafficher";
 
 /**
  * Le guide de première vente est masqué une fois pour toutes sur cet appareil quand le visiteur le
- * ferme ; un lien en bas de l'Aperçu le réaffiche. `visible` reste faux jusqu'à la lecture du
- * stockage, pour ne pas le montrer un instant à qui l'a déjà fermé.
+ * ferme ; un bouton à sa place, en tête des démarches, le réaffiche (`ShowFirstAuctionGuide`).
+ * `visible` reste faux jusqu'à la lecture du stockage, pour ne pas le montrer un instant à qui l'a
+ * déjà fermé.
  */
 export function useFirstAuctionGuide() {
   const [hidden, setHidden] = useState<boolean | null>(null);
@@ -30,9 +33,13 @@ export function useFirstAuctionGuide() {
     } catch {
       // Stockage indisponible (navigation privée) : le guide reste masqué pour cette page.
     }
-    // Le focus passe au sommaire, juste sous le guide, au lieu de se perdre avec le bouton de fermeture.
+    // Le focus ne se perd pas avec le bouton de fermeture : une fois le rendu fait, il passe au bouton
+    // qui réaffiche le guide, à sa place ; à défaut, au titre des démarches, la section du guide.
     window.requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>("[data-sale-tabs] a")?.focus(),
+      (
+        document.getElementById(SHOW_FIRST_AUCTION_GUIDE_ID) ??
+        document.getElementById(sectionTitleId("demarches"))
+      )?.focus(),
     );
   }, []);
   const show = useCallback(() => {
@@ -64,9 +71,9 @@ export function FirstAuctionGuide({
   return (
     <section className={styles.guide} aria-labelledby={FIRST_AUCTION_GUIDE_TITLE_ID}>
       <div>
-        <h2 id={FIRST_AUCTION_GUIDE_TITLE_ID} tabIndex={-1}>
+        <h3 id={FIRST_AUCTION_GUIDE_TITLE_ID} tabIndex={-1}>
           Première vente aux enchères ?
-        </h2>
+        </h3>
         <ol className={styles.guideSteps}>
           <li>
             <a href="#rendez-vous">Visiter le bien</a>
@@ -100,6 +107,29 @@ export function FirstAuctionGuide({
         <X aria-hidden className="h-4 w-4" />
       </button>
     </section>
+  );
+}
+
+/** À la place du guide masqué : le réaffiche et y mène. */
+export function ShowFirstAuctionGuide({ onShow }: { onShow: () => void }) {
+  return (
+    <p className={`${styles.footLine} ${styles.reshowLine}`}>
+      <button
+        id={SHOW_FIRST_AUCTION_GUIDE_ID}
+        type="button"
+        className={styles.reshow}
+        onClick={() => {
+          onShow();
+          window.requestAnimationFrame(() => {
+            const title = document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID);
+            title?.scrollIntoView?.({ block: "center" });
+            title?.focus({ preventScroll: true });
+          });
+        }}
+      >
+        Réafficher le guide de première vente
+      </button>
+    </p>
   );
 }
 

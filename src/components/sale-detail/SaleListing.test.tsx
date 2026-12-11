@@ -298,6 +298,31 @@ describe("readable listing sections", () => {
     expect(screen.getByRole("button", { name: "Suivre cette vente" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /rendez-vous/i })).toBeNull();
   });
+  it("puts the actions right after the market reference, before the key facts and their note", () => {
+    const { container } = render(
+      <ListingOverview
+        sale={item({ source_name: "Avoventes", source_url: "https://avoventes.fr/vente/1" })}
+        preparation={{ href: "#calculation", label: "Préparer mon enchère" }}
+        marketReference={<p>Repère marché fourni</p>}
+        followAction={<button type="button">Suivre cette vente</button>}
+      />,
+    );
+    const actions = container.querySelector<HTMLElement>("[data-hero-actions]")!;
+    const facts = screen.getAllByRole("term")[0].closest("dl")!;
+    const note = screen.getByText(SALE_DATA_RELIABILITY_NOTE);
+    // Tout le bloc des actions remonte : action principale, suivi et source originale.
+    expect(within(actions).getByRole("link", { name: "Préparer mon enchère" })).toBeTruthy();
+    expect(within(actions).getByRole("button", { name: "Suivre cette vente" })).toBeTruthy();
+    expect(within(actions).getByRole("link", { name: /Source originale/ })).toBeTruthy();
+    const order = [screen.getByText("Repère marché fourni"), actions, facts, note];
+    for (let index = 1; index < order.length; index += 1) {
+      expect(
+        order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(actions.nextElementSibling).toBe(facts);
+    expect(facts.nextElementSibling).toBe(note);
+  });
   it("leaves the second action out when the page adds its own", () => {
     render(<ListingOverview sale={item()} showSecondaryAction={false} />);
     expect(screen.queryByRole("link", { name: /rendez-vous/i })).toBeNull();

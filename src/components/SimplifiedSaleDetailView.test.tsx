@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { buildCeilingSnapshot } from "@/lib/property-report/ceiling-snapshot";
@@ -31,11 +31,13 @@ import {
   UnlockedSaleDetailView,
 } from "./SimplifiedSaleDetailView";
 import { PepiteBlock } from "./sale-detail/PepiteBlock";
+import { FIRST_AUCTION_GUIDE_TITLE_ID } from "./sale-detail/FirstAuctionGuide";
 import {
   hiddenStepOf,
   retargetPendingAnchor,
   type SaleDetailSection,
   stepForSection,
+  stepOf,
 } from "./sale-detail/sale-detail-anchors";
 import { UrbanismeSection } from "./sale-detail/UrbanismeSection";
 import {
@@ -237,7 +239,11 @@ vi.mock("next/dynamic", () => ({
       // « Mon dossier » (SaleFileCard) : seul composant chargé à la demande qui reçoit ce plafond.
       if (calculatedCeiling !== undefined) {
         return (
-          <section aria-label="Mon dossier" data-ceiling={String(calculatedCeiling)}>
+          <section
+            id="mon-dossier"
+            aria-label="Mon dossier"
+            data-ceiling={String(calculatedCeiling)}
+          >
             Mon dossier
             {onOpenWorkspace ? (
               <button type="button" onClick={onOpenWorkspace}>
@@ -964,6 +970,79 @@ describe("integrated listing", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(document.getElementById("pieces-title")),
     );
+  });
+
+  it("opens the « Démarches » step with the first-sale guide, no longer above the step bar", () => {
+    renderDetail("analysis");
+    const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
+    expect(stepOf(guide)).toBe("demarches");
+    // Premier bloc de la section, avant le déroulé de la vente ; rien du guide avant la barre d'étapes.
+    expect(guide.parentElement?.firstElementChild).toBe(guide);
+    expect(
+      guide.compareDocumentPosition(
+        screen.getByRole("heading", { name: "Le déroulé de la vente" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
+    expect(nav.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Un titre de bloc sous le titre de la section.
+    expect(
+      screen.getByRole("heading", { name: "Première vente aux enchères ?", level: 3 }).id,
+    ).toBe(FIRST_AUCTION_GUIDE_TITLE_ID);
+  });
+
+  it("opens the price step from the « Fixer votre plafond » link of the guide (phone)", () => {
+    phoneLayout();
+    renderDetail("analysis");
+    fireEvent.click(tocLink("Démarches"));
+    const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
+    expect(hiddenStepOf(guide)).toBeNull();
+    const link = within(guide).getByRole("link", { name: "Fixer votre plafond" });
+    expect(link.getAttribute("href")).toBe("#calculation");
+
+    expect(fireEvent.click(link)).toBe(false);
+    expect(window.location.hash).toBe("#calculation");
+    expect(sectionCurrent("Prix et plafond")).toBe("true");
+    expect(hiddenStepOf(document.getElementById("calculation")!)).toBeNull();
+    expect(hiddenStepOf(guide)).toBe("demarches");
+  });
+
+  it("puts « Réafficher le guide de première vente » where the guide was, in « Démarches »", async () => {
+    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
+    onTestFinished(() => window.localStorage.clear());
+    const { container } = renderDetail("analysis");
+    expect(screen.queryByRole("region", { name: "Première vente aux enchères ?" })).toBeNull();
+    const button = await screen.findByRole("button", {
+      name: "Réafficher le guide de première vente",
+    });
+    expect(stepOf(button)).toBe("demarches");
+    // En tête des démarches, plus dans « Le bien ».
+    expect(container.querySelector("section#demarches")?.contains(button)).toBe(true);
+    expect(container.querySelector("section#bien")?.contains(button)).toBe(false);
+
+    fireEvent.click(button);
+    const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
+    expect(stepOf(guide)).toBe("demarches");
+    expect(
+      screen.queryByRole("button", { name: "Réafficher le guide de première vente" }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID)),
+    );
+  });
+
+  it("shows neither the guide nor its button once the sale is over, even hidden on this device", () => {
+    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
+    onTestFinished(() => window.localStorage.clear());
+    renderDetail("analysis", {
+      ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+      sale_date: "2020-01-15T10:00:00Z",
+    });
+    expect(document.getElementById("demarches")).not.toBeNull();
+    expect(screen.queryByRole("region", { name: "Première vente aux enchères ?" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Réafficher le guide de première vente" }),
+    ).toBeNull();
   });
 
   it("goes back to the first step when the address loses its anchor (back to the arrival)", () => {
@@ -2407,7 +2486,9 @@ describe("the free unlock on the sale page", () => {
   it("offers « Mon dossier » (free storage) to a signed-in account, with the ceiling of the calculator", async () => {
     renderUnlocked();
 
-    await screen.findByRole("region", { name: "Mon dossier" });
+    const card = await screen.findByRole("region", { name: "Mon dossier" });
+    // In « Démarches », no longer at the top of the main column.
+    expect(stepOf(card)).toBe("demarches");
     // The unlocked sale opens the calculator: its result (once the estimate is in) is what the account can save.
     await waitFor(() =>
       expect(
@@ -2422,6 +2503,7 @@ describe("the free unlock on the sale page", () => {
     renderDetail("analysis", sale, false, false, marketEstimate);
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
+    expect(stepOf(card)).toBe("demarches");
     const onPage = Number(card.getAttribute("data-ceiling"));
     const shared = computeSaleCeiling({
       sale,
@@ -2541,6 +2623,9 @@ describe("the free unlock on the sale page", () => {
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
     expect(card.getAttribute("data-ceiling")).toBe("null");
+    // In « Démarches », below the step bar, like for every signed-in account.
+    expect(stepOf(card)).toBe("demarches");
+    expect(screen.getAllByRole("region", { name: "Mon dossier", hidden: true })).toHaveLength(1);
   });
 
   it("opens the work dossier from « Mon dossier » for an Analyse account, with no « Préparer » disclosure left", async () => {
@@ -2548,6 +2633,7 @@ describe("the free unlock on the sale page", () => {
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
+    expect(stepOf(card)).toBe("demarches");
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Ouvrir le dossier de travail" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
@@ -2565,8 +2651,93 @@ describe("the free unlock on the sale page", () => {
     renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
+    expect(stepOf(card)).toBe("demarches");
     expect(within(card).queryByRole("button", { name: "Ouvrir le dossier de travail" })).toBeNull();
   });
+
+  it("opens the « Démarches » step of a free account that arrives on #mon-dossier (« Mon démarrage », phone)", async () => {
+    phoneLayout();
+    window.history.replaceState(null, "", `${saleDetailPath("sale-1")}#mon-dossier`);
+    renderFree(unlockStatus());
+
+    const card = await screen.findByRole("region", { name: "Mon dossier" });
+    expect(sectionCurrent("Démarches")).toBe("true");
+    expect(hiddenStepOf(card)).toBeNull();
+  });
+
+  it("opens the « Démarches » step on #mon-dossier before the card is there, then reaches it (phone)", async () => {
+    phoneLayout();
+    window.history.replaceState(null, "", `${saleDetailPath("sale-1")}#mon-dossier`);
+    // La session n'est pas encore lue à l'arrivée : la carte n'existe pas.
+    mocks.authLoading = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Un nouvel élément à chaque rendu : `useAuth` (simulé) est relu.
+    const view = () => (
+      <QueryClientProvider client={client}>
+        <FreeSaleDetailView
+          sale={EXAMPLE_SALE_RECORDS.bordeaux.sale}
+          adjudicationStatisticsEnabled
+          unlockStatus={unlockStatus()}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view());
+    expect(screen.queryByRole("region", { name: "Mon dossier", hidden: true })).toBeNull();
+    expect(sectionCurrent("Démarches")).toBe("true");
+
+    mocks.authUser = { id: "free-account" };
+    mocks.authLoading = false;
+    mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
+    rerender(view());
+    const card = await screen.findByRole("region", { name: "Mon dossier" });
+    expect(sectionCurrent("Démarches")).toBe("true");
+    expect(hiddenStepOf(card)).toBeNull();
+  });
+
+  it.each([
+    [
+      "the unlock card (« Saisir la surface lue dans les pièces »)",
+      "free",
+      () => screen.getByRole("heading", { name: "Débloquer cette vente" }).parentElement!,
+    ],
+    [
+      "the ceiling calculator (surface to enter)",
+      "free",
+      () => {
+        selectTab("Prix et plafond");
+        return document.querySelector<HTMLElement>("section#prix")!;
+      },
+    ],
+    [
+      "the « Votre analyse » panel (reminders)",
+      "analysis",
+      () => screen.getByRole("region", { name: "Synthèse de la vente" }),
+    ],
+  ] as const)(
+    "opens the « Démarches » step from a #mon-dossier link of %s (phone)",
+    async (_, account, origin) => {
+      phoneLayout();
+      if (account === "free") {
+        renderFree(unlockStatus());
+      } else {
+        mocks.authUser = { id: "user-1" };
+        renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
+      }
+      const card = await screen.findByRole("region", { name: "Mon dossier", hidden: true });
+      expect(hiddenStepOf(card)).toBe("demarches");
+      const link = document.createElement("a");
+      link.href = "#mon-dossier";
+      link.textContent = "Mon dossier";
+      origin().append(link);
+
+      expect(fireEvent.click(link)).toBe(false);
+      expect(window.location.hash).toBe("#mon-dossier");
+      expect(sectionCurrent("Démarches")).toBe("true");
+      expect(hiddenStepOf(card)).toBeNull();
+      // Lien d'une étape désormais masquée : la carte prend le focus.
+      if (stepOf(link)) expect(document.activeElement).toBe(card);
+    },
+  );
 
   it("does not show « Mon dossier » to a visitor", () => {
     renderDetail("discovery");

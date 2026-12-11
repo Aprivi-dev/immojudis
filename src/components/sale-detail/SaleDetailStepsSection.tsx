@@ -48,9 +48,10 @@ if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => und
 const REPORT_TITLE = "Conserver votre analyse";
 
 /**
- * Section 07 de la fiche, « Démarches » : déroulé de la vente, prochaines étapes, informations
- * pratiques, calendrier de libération, tenue de la vente et frais préalables (ventes au tribunal),
- * « Mon dossier » (offre Analyse), avocat, conditions de la vente et rapport.
+ * Section 07 de la fiche, « Démarches » : guide de première vente (ventes au tribunal), déroulé de
+ * la vente, prochaines étapes, informations pratiques, calendrier de libération, tenue de la vente et
+ * frais préalables (ventes au tribunal), « Mon dossier » (compte connecté), avocat, conditions de la
+ * vente et rapport.
  */
 export function SaleDetailStepsSection({
   saleId,
@@ -64,6 +65,7 @@ export function SaleDetailStepsSection({
   dateBlocked,
   aiReviewProjections,
   aiReviewStatus,
+  firstAuctionGuide,
   fileCard,
   participationOpen,
   onParticipationToggle,
@@ -82,10 +84,9 @@ export function SaleDetailStepsSection({
   dateBlocked: boolean;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
-  /**
-   * Offre Analyse : le panneau résume le dossier ; la carte complète (plafond saisi à la main,
-   * rappels, plafond à vérifier) est ici, à l'ancre `#mon-dossier`. `null` sinon.
-   */
+  /** Guide de première vente, ou le bouton qui le réaffiche une fois masqué ; `null` sans guide. */
+  firstAuctionGuide: ReactNode;
+  /** « Mon dossier », à l'ancre `#mon-dossier`, pour un compte connecté ; `null` sinon. */
   fileCard: ReactNode;
   participationOpen: boolean;
   onParticipationToggle: () => void;
@@ -100,6 +101,7 @@ export function SaleDetailStepsSection({
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
   return (
     <DetailSection id="demarches">
+      {firstAuctionGuide}
       <SaleTimeline sale={displaySale} priceBlocked={priceBlocked} dateBlocked={dateBlocked} />
       <div className={panelStyles.steps}>
         <h3>Vos prochaines étapes</h3>

@@ -186,15 +186,14 @@ export function SaleFileCard({
       ref={keepAnchorAfterLateContent}
       as="section"
       aria-labelledby="sale-file-title"
-      className="mt-4"
       id="mon-dossier"
     >
       <Eyebrow className="flex items-center gap-2">
         <FolderHeart className="size-4" aria-hidden /> Gratuit, sur votre compte
       </Eyebrow>
-      <h2 id="sale-file-title" className="mt-2 font-display text-2xl text-brand-navy">
+      <h3 id="sale-file-title" className="mt-2 font-display text-2xl text-brand-navy">
         Mon dossier
-      </h2>
+      </h3>
 
       {query.isPending ? (
         <p role="status" className="mt-2 text-sm text-ink-soft">

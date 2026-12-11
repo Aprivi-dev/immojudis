@@ -90,6 +90,11 @@ const SALE_EVENT_STEP_LABELS = {
   echeance: "L’échéance",
 } as const;
 
+/** L'id du titre d'une section (`DetailSection`), que la fiche fait prendre au focus. */
+export function sectionTitleId(section: SaleDetailSection): string {
+  return `${section}-title`;
+}
+
 /** L'étape d'une section. */
 export function stepForSection(section: SaleDetailSection): SaleDetailStepId {
   return SALE_DETAIL_STEPS.find((step) => step.sections.includes(section))!.id;
@@ -181,6 +186,8 @@ const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
     "tenue-de-la-vente",
     "frais-prealables",
     "questions-avocat",
+    // « Mon dossier » d'un compte connecté, chargé à la demande.
+    "mon-dossier",
     "rapport",
     "la-vente",
   ],
@@ -197,9 +204,9 @@ export function legacyDetailForAnchor(anchor: string, budgetTarget: string): Leg
 }
 
 /**
- * La section d'une ancre connue, `null` pour une ancre hors des sections (`#mon-dossier`, la carte
- * de déblocage…). Les statistiques du tribunal restent fermées tant que leur drapeau l'est : leurs
- * ancres ramènent alors en haut de la fiche.
+ * La section d'une ancre connue, `null` pour une ancre hors des sections (la carte de déblocage…).
+ * Les statistiques du tribunal restent fermées tant que leur drapeau l'est : leurs ancres ramènent
+ * alors en haut de la fiche.
  */
 export function sectionForAnchor(anchor: string, allowStatistics = true): SaleDetailSection | null {
   if (STATISTICS_ANCHORS.includes(anchor)) return allowStatistics ? "marche" : "bien";
@@ -353,8 +360,7 @@ function focusReachedTarget(target: HTMLElement) {
   const section = SALE_DETAIL_SECTIONS.find((item) =>
     document.getElementById(item.id)?.contains(target),
   );
-  // Le titre d'une section porte l'id `<section>-title` (`DetailSection`).
-  if (section) document.getElementById(`${section.id}-title`)?.focus({ preventScroll: true });
+  if (section) document.getElementById(sectionTitleId(section.id))?.focus({ preventScroll: true });
 }
 
 /** Page masquée (autre onglet, autre application) : le lecteur a quitté la fiche. */

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SALE_DETAIL_SECTIONS,
   SALE_DETAIL_STEPS,
+  sectionTitleId,
   type SaleDetailSection,
   type SaleDetailStepId,
 } from "@/components/sale-detail/sale-detail-anchors";
@@ -50,7 +51,7 @@ export function DetailSection({
 }) {
   const section = SALE_DETAIL_SECTIONS.find((item) => item.id === id)!;
   const stepNumber = SALE_DETAIL_STEPS.find((step) => step.sections[0] === id)?.number;
-  const titleId = `${id}-title`;
+  const titleId = sectionTitleId(id);
   return (
     <section id={id} className={styles.section} aria-labelledby={titleId}>
       <p className={styles.sectionNumber} aria-hidden>
