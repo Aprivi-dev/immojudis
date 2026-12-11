@@ -568,10 +568,13 @@ export function SalePublicPreview({
     startingPriceFees,
   });
   // La bande affichée sous la mise à prix (aucune pour une vente passée). Quand son libellé dit
-  // l'occupation, l'inscription ne la promet plus.
+  // l'occupation, l'inscription ne promet ni l'occupation (déjà affichée) ni le niveau d'écart avec
+  // le marché (le compte le retient aussi pour un bien occupé ou d'occupation inconnue).
   const shownMarketGapBand = price && !pastDate ? (preview.market_gap_band ?? null) : null;
   const occupancyShown =
     shownMarketGapBand != null && marketGapBandStatesOccupancy(shownMarketGapBand);
+  // Une photo est déjà visible : le compte ouvre « les autres », pas « les photos ».
+  const photosLabel = photo?.url ? "les autres photos" : "les photos";
   const priceBlock =
     price || !state ? (
       <div className={styles.priceBlock}>
@@ -641,10 +644,9 @@ export function SalePublicPreview({
             <SalePublicShareButton title={headline} className={styles.ghost} />
           </div>
           <p className={styles.signupText}>
-            {/* Une photo est déjà visible : le compte ouvre « les autres », pas « les photos ». */}
-            Créez votre compte gratuit pour voir l’adresse, {occupancyShown ? "" : "l’occupation, "}
-            {photo?.url ? "les autres photos" : "les photos"} et le niveau d’écart avec le marché de
-            cette vente.
+            {occupancyShown
+              ? `Créez votre compte gratuit pour voir l’adresse et ${photosLabel} de cette vente.`
+              : `Créez votre compte gratuit pour voir l’adresse, l’occupation, ${photosLabel} et le niveau d’écart avec le marché de cette vente.`}
           </p>
           <SignupAccessLine />
         </>

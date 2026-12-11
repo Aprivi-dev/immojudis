@@ -692,15 +692,18 @@ describe("SalePublicPreview", () => {
       const PROMISE =
         "Créez votre compte gratuit pour voir l’adresse, l’occupation, les photos et le niveau d’écart avec le marché de cette vente.";
       const WITHOUT_OCCUPANCY =
-        "Créez votre compte gratuit pour voir l’adresse, les photos et le niveau d’écart avec le marché de cette vente.";
+        "Créez votre compte gratuit pour voir l’adresse et les photos de cette vente.";
 
       it.each(["occupied", "occupancy_unknown"] as const)(
-        "bande %s affichée : l'occupation sort de la liste du compte",
+        "bande %s affichée : l'occupation et l'écart sortent de la liste du compte",
         (band) => {
           renderPreview({ sale_venue_type: "tribunal", market_gap_band: band });
           expect(screen.getByTestId("market-gap-band").getAttribute("data-band")).toBe(band);
           expect(signupText()).toContain(WITHOUT_OCCUPANCY);
           expect(signupText()).not.toContain("l’occupation");
+          // Le compte retient aussi l'écart pour ce bien (`marketGapWithheldReason`) : pas de promesse.
+          expect(signupText()).not.toContain("écart");
+          expect(signupText()).not.toContain("marché");
         },
       );
 
@@ -735,14 +738,29 @@ describe("SalePublicPreview", () => {
         expect(signupText()).toContain(PROMISE);
       });
 
-      it("avec une photo visible, retire l'occupation et garde « les autres photos »", () => {
+      it.each(["occupied", "occupancy_unknown"] as const)(
+        "bande %s avec une photo visible : retire l'occupation et l'écart, garde « les autres photos »",
+        (band) => {
+          renderPreview({
+            sale_venue_type: "tribunal",
+            market_gap_band: band,
+            media: [{ type: "image", url: "https://example.test/photo.jpg" }],
+          });
+          expect(signupText()).toContain(
+            "Créez votre compte gratuit pour voir l’adresse et les autres photos de cette vente.",
+          );
+          expect(signupText()).not.toContain("écart");
+        },
+      );
+
+      it("vraie bande avec une photo visible : la phrase reste inchangée", () => {
         renderPreview({
           sale_venue_type: "tribunal",
-          market_gap_band: "occupied",
+          market_gap_band: "under",
           media: [{ type: "image", url: "https://example.test/photo.jpg" }],
         });
         expect(signupText()).toContain(
-          "Créez votre compte gratuit pour voir l’adresse, les autres photos et le niveau d’écart avec le marché de cette vente.",
+          "Créez votre compte gratuit pour voir l’adresse, l’occupation, les autres photos et le niveau d’écart avec le marché de cette vente.",
         );
       });
     });

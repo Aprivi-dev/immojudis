@@ -42,17 +42,19 @@ const MARKET_GAP_INSUFFICIENT_BANDS = [
   "insufficient",
 ] as const;
 
+/** Les raisons d'occupation pour lesquelles l'écart ne se dit pas : bien occupé, occupation inconnue. */
+const MARKET_GAP_OCCUPANCY_BANDS = ["occupied", "occupancy_unknown"] as const;
+type MarketGapOccupancyBand = (typeof MARKET_GAP_OCCUPANCY_BANDS)[number];
+
 /** Ce que la fiche affiche : une bande, « bien occupé », « occupation inconnue » ou la raison d'une estimation insuffisante. */
 export type PublicMarketGapBand =
   | MarketGapBand
-  | "occupied"
-  | "occupancy_unknown"
+  | MarketGapOccupancyBand
   | (typeof MARKET_GAP_INSUFFICIENT_BANDS)[number];
 
 const PUBLIC_MARKET_GAP_BANDS: readonly string[] = [
   ...MARKET_GAP_BANDS,
-  "occupied",
-  "occupancy_unknown",
+  ...MARKET_GAP_OCCUPANCY_BANDS,
   ...MARKET_GAP_INSUFFICIENT_BANDS,
 ];
 
@@ -157,7 +159,7 @@ export function passesPublicMarketGapGate(input: MarketGapGateInput): boolean {
  */
 export function marketGapWithheldReason(
   occupancyStatus: string | null | undefined,
-): "occupied" | "occupancy_unknown" | null {
+): MarketGapOccupancyBand | null {
   if (isOccupiedOccupancyStatus(occupancyStatus)) return "occupied";
   return isVacantOccupancyStatus(occupancyStatus) ? null : "occupancy_unknown";
 }
@@ -168,11 +170,13 @@ export function isPublicMarketGapBand(value: unknown): value is PublicMarketGapB
 
 /**
  * Le libellé de la bande dit-il l'occupation du bien ? Oui pour « bien occupé » et « occupation non
- * précisée » ; non pour une bande (sous, dans, au-dessus), qui ne nomme pas l'occupation, ni pour
- * une raison d'insuffisance. La fiche publique ne promet pas au compte l'occupation qu'elle affiche.
+ * précisée » (les raisons de `marketGapWithheldReason`) ; non pour une bande (sous, dans,
+ * au-dessus), qui ne nomme pas l'occupation, ni pour une raison d'insuffisance. La fiche publique
+ * s'en sert pour deux omissions dans ce qu'elle promet au compte : l'occupation, qu'elle affiche
+ * déjà, et le niveau d'écart avec le marché, que le compte retient pour ces mêmes raisons.
  */
 export function marketGapBandStatesOccupancy(band: PublicMarketGapBand): boolean {
-  return band === "occupied" || band === "occupancy_unknown";
+  return (MARKET_GAP_OCCUPANCY_BANDS as readonly string[]).includes(band);
 }
 
 /**
