@@ -3,7 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchFavoriteDossier, saveFavoriteDossier } from "@/lib/client-api";
-import type { FavoriteDossierInput, FavoriteDossierResponse } from "@/lib/favorite-dossier-shared";
+import {
+  savedBidCeiling,
+  type FavoriteDossierInput,
+  type FavoriteDossierResponse,
+} from "@/lib/favorite-dossier-shared";
 import * as queryKeys from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
@@ -11,9 +15,10 @@ import { userMessage } from "@/lib/user-messages";
 /**
  * « Mon dossier » d'une vente (statut, enchère plafond, surface saisie et étapes cochées, enregistrés sur
  * le compte), lu et écrit avec la même clé de requête par la carte « Mon dossier », le panneau de la
- * fiche, le bouton « Enregistrer ce plafond » et la liste des étapes : ils se tiennent à jour ensemble.
+ * fiche, le bouton « Enregistrer ce plafond », la liste des étapes et la barre du bas : ils se tiennent
+ * à jour ensemble. `enabled: false` : rien n'est lu (la fiche de démonstration).
  */
-export function useSaleDossier(saleId: string) {
+export function useSaleDossier(saleId: string, { enabled = true }: { enabled?: boolean } = {}) {
   const { user, loading } = useAuth();
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
@@ -21,31 +26,54 @@ export function useSaleDossier(saleId: string) {
   const query = useQuery({
     queryKey: dossierKey,
     queryFn: () => fetchFavoriteDossier(saleId),
-    enabled: Boolean(userId) && !loading,
+    enabled: enabled && Boolean(userId) && !loading,
   });
+  /** Cet enregistrement est le dernier en cours pour ce dossier (il compte encore parmi eux). */
+  const lastPending = () => queryClient.isMutating({ mutationKey: dossierKey }) <= 1;
   const save = useMutation({
+    mutationKey: dossierKey,
     // Un seul enregistrement à la fois par dossier, d'où qu'il parte : chaque réponse est la ligne entière,
     // et la dernière posée est celle de la dernière demande.
     scope: { id: `favorite-dossier:${saleId}` },
     mutationFn: (changes: Omit<FavoriteDossierInput, "saleId">) =>
       saveFavoriteDossier({ data: { saleId, ...changes } }),
-    // Une lecture en cours, partie avant l'enregistrement, ne doit pas reposer l'état d'avant.
-    onMutate: () => queryClient.cancelQueries({ queryKey: dossierKey }),
+    onMutate: async (changes) => {
+      // Une lecture en cours, partie avant l'enregistrement, ne doit pas reposer l'état d'avant. Sans
+      // lecture en cours, rien n'est attendu : la case se coche dans le même rendu que le clic.
+      if (queryClient.isFetching({ queryKey: dossierKey }) > 0) {
+        await queryClient.cancelQueries({ queryKey: dossierKey });
+      }
+      const previous = queryClient.getQueryData<FavoriteDossierResponse>(dossierKey);
+      // Les cases cochées se lisent tout de suite, dans la liste comme dans la barre du bas. Les autres
+      // champs attendent la réponse : le serveur les arrondit et en date l'enregistrement.
+      const steps = changes.preparationSteps;
+      if (previous && steps) {
+        queryClient.setQueryData<FavoriteDossierResponse>(dossierKey, {
+          dossier: { ...previous.dossier, preparationSteps: steps },
+        });
+      }
+      return { previous };
+    },
     onSuccess: (response: FavoriteDossierResponse) => {
-      queryClient.setQueryData(dossierKey, response);
+      // Une réponse plus ancienne que des cases cochées depuis ne les défait pas : la dernière réponse
+      // portera la ligne entière.
+      if (lastPending()) queryClient.setQueryData(dossierKey, response);
       void queryClient.invalidateQueries({ queryKey: queryKeys.favorites(userId), exact: true });
     },
-    onError: (error: unknown) => {
-      // 404 : la vente n'est plus suivie (retirée des favoris ailleurs) ; le dossier relu le dit.
-      if ((error as { status?: unknown } | null)?.status === 404) {
+    onError: (error: unknown, _changes, context) => {
+      if (lastPending()) {
+        // Retour à l'état d'avant, puis relecture : après plusieurs clics, l'état d'avant n'était
+        // peut-être pas enregistré.
+        if (context?.previous) queryClient.setQueryData(dossierKey, context.previous);
+        void queryClient.invalidateQueries({ queryKey: dossierKey, exact: true });
+      } else if ((error as { status?: unknown } | null)?.status === 404) {
+        // 404 : la vente n'est plus suivie (retirée des favoris ailleurs) ; le dossier relu le dit.
         void queryClient.invalidateQueries({ queryKey: dossierKey, exact: true });
       }
       toast.error(userMessage(error, "Impossible d’enregistrer votre dossier."));
     },
   });
   const dossier = query.data?.dossier ?? null;
-  // Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente.
-  const savedCeiling =
-    dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
+  const savedCeiling = savedBidCeiling(dossier);
   return { userId, loading, query, dossier, savedCeiling, save };
 }

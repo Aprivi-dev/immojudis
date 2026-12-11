@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MobileActionBar } from "./MobileActionBar";
 
@@ -124,6 +124,30 @@ describe("MobileActionBar", () => {
     const bar = screen.getByTestId("mobile-action-bar");
     expect(bar.textContent).toContain("Plafond");
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("rend une action en ancre comme un simple lien interne, dont le clic remonte à la fiche", () => {
+    const followed: string[] = [];
+    render(
+      <main
+        onClickCapture={(event) => {
+          followed.push((event.target as Element).closest("a")?.getAttribute("href") ?? "");
+          event.preventDefault();
+        }}
+      >
+        <MobileActionBar
+          priceLabel="Mise à prix"
+          price={90_000}
+          ceiling={128_000}
+          action={{ href: "#lawyer", label: "Mandater un avocat" }}
+        />
+      </main>,
+    );
+    hideHeroActions();
+    const link = screen.getByRole("link", { name: "Mandater un avocat" });
+    expect(link.getAttribute("href")).toBe("#lawyer");
+    fireEvent.click(link);
+    expect(followed).toEqual(["#lawyer"]);
   });
 
   it("ne montre rien sans action ni plafond", () => {

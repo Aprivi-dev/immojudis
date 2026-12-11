@@ -44,10 +44,15 @@ import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/F
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
 import { SaleDetailToc } from "@/components/sale-detail/SaleDetailToc";
 import { SaleDetailStep } from "@/components/sale-detail/SaleDetailLayout";
+import { useSaleDossier } from "@/components/sale-detail/use-sale-dossier";
+import {
+  nextPreparationStep,
+  preparationState,
+  preparationSteps,
+} from "@/components/sale-detail/SalePreparationSteps";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
 import {
-  fetchFavoriteDossier,
   fetchPrecomputedMarketEstimate,
   fetchSaleAiReviewProjections,
   fetchSaleFactReliabilities,
@@ -387,6 +392,8 @@ function SaleDetailWorkspace({
       }),
     [aiReviewStatus, openFeeRegimes, resolvedAiReviewProjections, sale],
   );
+  // « Mon dossier » (la carte et les cases de la liste des étapes) : tout compte connecté, hors démo.
+  const fileCardShown = Boolean(user) && !publicDemo;
   // « Surface lue dans les pièces » (« Mon dossier ») : quand l'annonce ne publie pas la surface
   // bâtie, celle que le compte a saisie sert à SON plafond. Même requête (même clé) que la carte.
   const enteredSurfaceAccepted =
@@ -395,11 +402,9 @@ function SaleDetailWorkspace({
     isPersistedSale(sale) &&
     !listingCeilingInputs.blocked.critical &&
     acceptsEnteredBuiltSurface(listingCeilingInputs.displaySale);
-  const dossierQuery = useQuery({
-    queryKey: queryKeys.favoriteDossier(user?.id ?? null, sale.id),
-    queryFn: () => fetchFavoriteDossier(sale.id),
-    enabled: enteredSurfaceAccepted && !authLoading,
-  });
+  // Lue aussi pour l'étape suivante de la barre du bas : mêmes conditions que la carte, qui fait la
+  // même requête (aucune de plus), et mêmes cases cochées que la liste, dès le clic.
+  const { query: dossierQuery } = useSaleDossier(sale.id, { enabled: fileCardShown });
   const enteredSurfaceM2 = enteredSurfaceAccepted
     ? (dossierQuery.data?.dossier.userSurfaceM2 ?? null)
     : null;
@@ -764,6 +769,27 @@ function SaleDetailWorkspace({
     return hidden;
   }, [dateBlocked, priceBlocked]);
 
+  // L'étape « Fixer votre enchère plafond » de la liste des démarches : où se prépare le plafond.
+  const preparationCeiling =
+    ceilingPromised && ceilingTerms
+      ? { href: ceilingDetailHref, term: ceilingTerms.ceilingTerm }
+      : null;
+  // Pendant les démarches, la barre du bas mène à la première étape non faite de la liste (même
+  // liste, même dossier) ; après l'ouverture de la vente et le mode « Mon dossier » d'Analyse.
+  const accountPreparation =
+    activeStep === "demarches" ? preparationState(dossierQuery.data?.dossier) : null;
+  const nextStepAction = accountPreparation
+    ? nextPreparationStep(
+        preparationSteps({
+          sale: displaySale,
+          ceiling: preparationCeiling,
+          dateBlocked,
+          priceBlocked,
+        })?.steps ?? [],
+        accountPreparation,
+      )
+    : null;
+
   // « Mon dossier », à l'ancre `#mon-dossier` des démarches, pour tout compte connecté. « Mon
   // dossier » est l'unique porte du dossier de travail.
   const fileCard = (
@@ -980,12 +1006,8 @@ function SaleDetailWorkspace({
         dateBlocked={dateBlocked}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
-        ceiling={
-          ceilingPromised && ceilingTerms
-            ? { href: ceilingDetailHref, term: ceilingTerms.ceilingTerm }
-            : null
-        }
-        fileCard={!publicDemo && user ? fileCard : null}
+        ceiling={preparationCeiling}
+        fileCard={fileCardShown ? fileCard : null}
         participationOpen={Boolean(expandedDetails.participation)}
         onParticipationToggle={() => setDetailOpen("participation", !expandedDetails.participation)}
         reportAvailable={fullData && !publicDemo && ceilingOpen && !valuationConflict}
@@ -1161,6 +1183,7 @@ function SaleDetailWorkspace({
           ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
           action={
             openSaleAction ??
+            nextStepAction ??
             (activeSection === "prix" && heroAction.href === "#calculation" ? null : heroAction)
           }
           dossier={

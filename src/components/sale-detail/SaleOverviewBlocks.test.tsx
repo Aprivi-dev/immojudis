@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
+import { emptyFavoriteDossier } from "@/lib/favorite-dossier-shared";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { AuctionSale } from "@/lib/types";
 import type { SalePlausibilityInput } from "@/lib/sale-plausibility";
@@ -9,7 +10,14 @@ import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import type { ValuePreview } from "@/lib/value-preview";
 import { MarketReference, marketReferenceScale } from "./MarketReference";
 import { PriceSummaryCard } from "./PriceSummaryCard";
-import { SalePreparationSteps, type PreparationProgress } from "./SalePreparationSteps";
+import {
+  SalePreparationSteps,
+  nextPreparationStep,
+  preparationState,
+  preparationSteps,
+  type PreparationProgress,
+  type PreparationState,
+} from "./SalePreparationSteps";
 import overviewStyles from "./SaleOverview.module.css";
 import { sectionForAnchor } from "./sale-detail-anchors";
 
@@ -766,6 +774,186 @@ describe("SalePreparationSteps", () => {
     const text = screen.getByRole("region").textContent ?? "";
     expect(text).not.toMatch(/plafond|avocat|[Aa]udience|garantie/);
     expect(screen.queryByRole("link", { name: "Le guide des ventes judiciaires" })).toBeNull();
+  });
+
+  describe("étape suivante de la barre du bas (même liste)", () => {
+    const NOTHING = { visite: false, pieces: false, avocat: false, garantie: false };
+    const state = (values: Partial<PreparationState> = {}): PreparationState => ({
+      ceilingSaved: false,
+      hearingOver: false,
+      done: NOTHING,
+      ...values,
+    });
+    const next = (
+      sale: AuctionSale,
+      ceiling: { href: string; term: string } | null,
+      value: PreparationState | null,
+    ) => nextPreparationStep(preparationSteps({ sale, ceiling })?.steps ?? [], value);
+
+    it("goes through visit, documents, ceiling, lawyer and guarantee, in the order of the list", () => {
+      const sale = upcoming();
+      // Date en vérification : pas de créneau de visite, la ligne des visites prend son titre long,
+      // et la barre son titre court.
+      expect(
+        nextPreparationStep(
+          preparationSteps({ sale, ceiling: CALCULATION, dateBlocked: true })!.steps,
+          state({ done: { ...NOTHING, avocat: true } }),
+        ),
+      ).toEqual({ label: "Confirmer les visites", href: "#rendez-vous" });
+      const order: Array<[PreparationState, string, string]> = [
+        [state({ done: { ...NOTHING, visite: true } }), "Consulter les pièces", "#pieces"],
+        [
+          state({ done: { ...NOTHING, visite: true, pieces: true } }),
+          "Fixer votre enchère plafond",
+          "#calculation",
+        ],
+        [
+          state({ ceilingSaved: true, done: { ...NOTHING, visite: true, pieces: true } }),
+          "Mandater un avocat",
+          "#lawyer",
+        ],
+        [
+          state({
+            ceilingSaved: true,
+            done: { ...NOTHING, visite: true, pieces: true, avocat: true },
+          }),
+          "Préparer la garantie",
+          "#participation",
+        ],
+      ];
+      for (const [value, label, href] of order) {
+        expect(next(sale, CALCULATION, value)).toEqual({ label, href });
+      }
+      // Une étape laissée de côté reste la suivante, même si les autres sont faites.
+      expect(
+        next(
+          sale,
+          CALCULATION,
+          state({
+            ceilingSaved: true,
+            done: { ...NOTHING, visite: true, avocat: true, garantie: true },
+          }),
+        ),
+      ).toEqual({ label: "Consulter les pièces", href: "#pieces" });
+    });
+
+    it("waits for a first checked box: a saved ceiling alone is not enough", () => {
+      expect(next(upcoming(), CALCULATION, state())).toBeNull();
+      expect(next(upcoming(), CALCULATION, state({ ceilingSaved: true }))).toBeNull();
+      expect(
+        next(upcoming(), CALCULATION, state({ done: { ...NOTHING, garantie: true } })),
+      ).toEqual(expect.objectContaining({ href: "#rendez-vous" }));
+    });
+
+    it("proposes nothing once the sale is won or lost: the list puts the after-hearing first", () => {
+      const done = { ...NOTHING, visite: true };
+      expect(next(upcoming(), CALCULATION, state({ done }))).not.toBeNull();
+      expect(next(upcoming(), CALCULATION, state({ done, hearingOver: true }))).toBeNull();
+    });
+
+    it("counts only the boxes of the lines this sale still has", () => {
+      // Procédure repassée « à confirmer » : les lignes avocat et garantie disparaissent, la case de
+      // l'avocat cochée en base ne compte plus.
+      const toConfirm = upcoming({
+        sale_verification_status: "pending",
+        sale_procedure: null,
+        source_blocks: null,
+      });
+      expect(
+        next(toConfirm, CALCULATION, state({ done: { ...NOTHING, avocat: true } })),
+      ).toBeNull();
+      expect(next(upcoming(), CALCULATION, state({ done: { ...NOTHING, avocat: true } }))).toEqual(
+        expect.objectContaining({ href: "#rendez-vous" }),
+      );
+    });
+
+    it("gives the bar a short title where the full one does not fit, the list keeps the full one", () => {
+      // Date en vérification : pas de créneau de visite, la ligne des visites prend son titre long.
+      const sale = upcoming();
+      const titles = preparationSteps({
+        sale,
+        ceiling: CALCULATION,
+        dateBlocked: true,
+      })!.steps.flatMap((item) =>
+        item.href != null ? [[item.title, item.shortTitle ?? null]] : [],
+      );
+      expect(titles).toEqual([
+        ["Confirmer les visites et les modalités de participation", "Confirmer les visites"],
+        ["Consulter les conditions et les pièces officielles", "Consulter les pièces"],
+        ["Fixer votre enchère plafond", null],
+        ["Mandater un avocat", null],
+        ["Préparer la garantie pour enchérir", "Préparer la garantie"],
+      ]);
+      render(<SalePreparationSteps sale={sale} ceiling={CALCULATION} dateBlocked />);
+      expect(
+        screen.getByText("Confirmer les visites et les modalités de participation"),
+      ).toBeTruthy();
+      expect(screen.getByText("Consulter les conditions et les pièces officielles")).toBeTruthy();
+      expect(screen.getByText("Préparer la garantie pour enchérir")).toBeTruthy();
+      expect(screen.queryByText("Consulter les pièces")).toBeNull();
+      expect(screen.queryByText("Confirmer les visites")).toBeNull();
+    });
+
+    it("has no next step when everything is done, without checkboxes or without a followed sale", () => {
+      const all = { visite: true, pieces: true, avocat: true, garantie: true };
+      expect(next(upcoming(), CALCULATION, state({ ceilingSaved: true, done: all }))).toBeNull();
+      expect(next(upcoming(), CALCULATION, state({ done: null }))).toBeNull();
+      expect(next(upcoming(), CALCULATION, null)).toBeNull();
+      // Sans plafond proposé, la ligne n'existe pas : elle ne peut pas être la suivante.
+      expect(next(upcoming(), null, state({ done: all }))).toBeNull();
+    });
+
+    it("skips the lines that cannot be done: organiser, hearing, overbid, payment", () => {
+      const done = { visite: true, pieces: true, avocat: false, garantie: false };
+      expect(next(notary(), null, state({ done }))).toBeNull();
+      expect(
+        next(
+          upcoming({
+            sale_verification_status: "pending",
+            sale_procedure: null,
+            source_blocks: null,
+          }),
+          CALCULATION,
+          state({ ceilingSaved: true, done }),
+        ),
+      ).toBeNull();
+    });
+
+    it.each([
+      ["past", { sale_date: "2020-01-15T09:30:00+01:00" }],
+      ["postponed", { status: "postponed" }],
+      ["cancelled", { status: "cancelled" }],
+    ] as const)("has no list, so no next step, for a %s sale", (_, values) => {
+      const sale = upcoming(values);
+      expect(preparationSteps({ sale, ceiling: CALCULATION })).toBeNull();
+      expect(next(sale, CALCULATION, state({ done: { ...NOTHING, visite: true } }))).toBeNull();
+    });
+
+    it("reads the state from « Mon dossier »: followed sale, saved ceiling, outcome, checked steps", () => {
+      const followed = {
+        ...emptyFavoriteDossier("sale-1"),
+        followed: true,
+        preparationSteps: { ...NOTHING, pieces: true },
+      };
+      expect(preparationState(null)).toBeNull();
+      expect(preparationState(emptyFavoriteDossier("sale-1"))).toBeNull();
+      expect(preparationState(followed)).toEqual({
+        ceilingSaved: false,
+        hearingOver: false,
+        done: { ...NOTHING, pieces: true },
+      });
+      expect(
+        preparationState({
+          ...followed,
+          bidCeilingEur: 150_000,
+          bidCeilingSavedAt: "2026-12-01",
+          personalStatus: "lost",
+          preparationSteps: null,
+        }),
+      ).toEqual({ ceilingSaved: true, hearingOver: true, done: null });
+      // Un ancien plafond de 0 € ne compte pas.
+      expect(preparationState({ ...followed, bidCeilingEur: 0 })?.ceilingSaved).toBe(false);
+    });
   });
 });
 

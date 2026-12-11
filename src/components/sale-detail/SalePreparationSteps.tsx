@@ -6,6 +6,8 @@ import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-an
 import {
   BID_CEILING_SAVED_TEXT,
   PREPARATION_STEP_KEYS,
+  savedBidCeiling,
+  type FavoriteDossier,
   type PreparationStepKey,
   type PreparationStepsDone,
 } from "@/lib/favorite-dossier-shared";
@@ -22,12 +24,13 @@ import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { saleHearingTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import styles from "./SaleOverview.module.css";
+import type { OverviewAction } from "./SaleListing";
 
 /**
  * Une ligne de la liste. Une ligne liée n'a qu'un titre en texte : un `Terme` (un bouton) ne peut pas
  * être dans un lien.
  */
-type PreparationStep = {
+export type PreparationStep = {
   /** Une étape de `PREPARATION_STEP_KEYS` se coche quand la liste a des cases. */
   id: PreparationStepKey | "plafond" | "organisateur" | "audience" | "surenchere" | "paiement";
   when: string;
@@ -38,6 +41,8 @@ type PreparationStep = {
       /** Le bloc de la fiche qui aide à franchir l'étape. */
       href: string;
       title: string;
+      /** Le titre de la barre du bas quand le complet n'y tient pas à 320 px ; la liste garde le complet. */
+      shortTitle?: string;
     }
   | { href?: undefined; title: ReactNode }
 );
@@ -68,19 +73,51 @@ export type PreparationProgress = {
   } | null;
 };
 
+/** Ce que « Mon dossier » dit de la préparation d'une vente suivie. */
+export type PreparationState = Pick<PreparationProgress, "ceilingSaved" | "hearingOver"> & {
+  /** Les étapes cochées ; `null` tant que le compte ne peut pas les enregistrer (colonne absente). */
+  done: PreparationStepsDone | null;
+};
+
+/** La préparation lue dans « Mon dossier » ; `null` sans dossier ou sans suivi de la vente. */
+export function preparationState(
+  dossier: FavoriteDossier | null | undefined,
+): PreparationState | null {
+  if (!dossier?.followed) return null;
+  return {
+    ceilingSaved: savedBidCeiling(dossier) != null,
+    hearingOver: dossier.personalStatus === "won" || dossier.personalStatus === "lost",
+    done: dossier.preparationSteps,
+  };
+}
+
 /**
- * La liste des étapes de l'étape « Démarches », chacune menant au bloc de la fiche qui l'aide. Au
- * tribunal : visite, pièces, enchère plafond, avocat, garantie, audience, délai de surenchère et
- * paiement. Ailleurs : visites, pièces et organisateur. Rien pour une vente passée, reportée ou
- * annulée (le cadre de `#rendez-vous` le dit) ; une vente aux enchères en cours garde sa liste.
+ * La première ligne liée qui n'est pas faite, dans l'ordre de la liste : visite, pièces, plafond
+ * (fait quand une enchère plafond est enregistrée), avocat, garantie. Les autres lignes ne se font
+ * pas et ne comptent pas. `null` :
+ * - sans cases (pas de suivi, colonne absente) ;
+ * - tant qu'aucune case de CETTE liste n'est cochée (la liste ne sert pas encore au compte ; un
+ *   plafond enregistré seul, ou une case d'une ligne que la vente n'a plus, ne suffit pas) ;
+ * - quand la vente est remportée ou non (la liste met en avant l'après-audience) ;
+ * - quand tout est fait.
  */
-export function SalePreparationSteps({
-  sale,
-  ceiling,
-  dateBlocked = false,
-  priceBlocked = false,
-  progress = null,
-}: {
+export function nextPreparationStep(
+  steps: readonly PreparationStep[],
+  state: PreparationState | null,
+): OverviewAction | null {
+  const done = state?.done;
+  if (!state || !done || state.hearingOver) return null;
+  if (!steps.some((step) => checkable(step.id) && done[step.id])) return null;
+  for (const step of steps) {
+    if (step.href == null) continue;
+    const finished =
+      step.id === "plafond" ? state.ceilingSaved : checkable(step.id) ? done[step.id] : null;
+    if (finished === false) return { href: step.href, label: step.shortTitle ?? step.title };
+  }
+  return null;
+}
+
+type PreparationStepsInput = {
   sale: AuctionSale;
   /**
    * Où se prépare le plafond (`#calculation`, ou le panneau de prix sans calcul ouvert) et son nom
@@ -92,8 +129,20 @@ export function SalePreparationSteps({
   /** La mise à prix est en cours de vérification : la garantie, qui en dépend, n'est pas chiffrée. */
   priceBlocked?: boolean;
   /** La préparation enregistrée par le compte ; `null` sans vente suivie. */
-  progress?: PreparationProgress | null;
-}) {
+  progress?: Pick<PreparationState, "ceilingSaved" | "hearingOver"> | null;
+};
+
+/**
+ * Les lignes de la liste, dans leur ordre : seule source de la liste et de l'étape suivante de la
+ * barre du bas (`nextPreparationStep`). `null` pour une vente passée, reportée ou annulée.
+ */
+export function preparationSteps({
+  sale,
+  ceiling,
+  dateBlocked = false,
+  priceBlocked = false,
+  progress = null,
+}: PreparationStepsInput) {
   if (saleOverStatus(sale)) return null;
   const procedure = getSaleProcedure(sale);
   const tribunal = procedure.venueType === "tribunal";
@@ -114,12 +163,14 @@ export function SalePreparationSteps({
         id: "visite",
         when: "Visite",
         title: "Confirmer les visites et les modalités de participation",
+        shortTitle: "Confirmer les visites",
         href: "#rendez-vous",
       };
   const pieces = (when: string): PreparationStep => ({
     id: "pieces",
     when,
     title: "Consulter les conditions et les pièces officielles",
+    shortTitle: "Consulter les pièces",
     href: SALE_DETAIL_PIECES_HREF,
   });
 
@@ -178,6 +229,7 @@ export function SalePreparationSteps({
               id: "garantie",
               when: "Avant l’audience",
               title: "Préparer la garantie pour enchérir",
+              shortTitle: "Préparer la garantie",
               // Le bloc des conditions de la vente, ouvert à tous les accès, donne le montant et sa note.
               href: "#participation",
               detail: (
@@ -240,6 +292,28 @@ export function SalePreparationSteps({
     ];
   }
 
+  return { steps, procedure, tribunal, rulesToConfirm };
+}
+
+/**
+ * La liste des étapes de l'étape « Démarches », chacune menant au bloc de la fiche qui l'aide. Au
+ * tribunal : visite, pièces, enchère plafond, avocat, garantie, audience, délai de surenchère et
+ * paiement. Ailleurs : visites, pièces et organisateur. Rien pour une vente passée, reportée ou
+ * annulée (le cadre de `#rendez-vous` le dit) ; une vente aux enchères en cours garde sa liste.
+ */
+export function SalePreparationSteps({
+  sale,
+  ceiling,
+  dateBlocked = false,
+  priceBlocked = false,
+  progress = null,
+}: Omit<PreparationStepsInput, "progress"> & {
+  /** La préparation enregistrée par le compte ; `null` sans vente suivie. */
+  progress?: PreparationProgress | null;
+}) {
+  const plan = preparationSteps({ sale, ceiling, dateBlocked, priceBlocked, progress });
+  if (!plan) return null;
+  const { steps, procedure, tribunal, rulesToConfirm } = plan;
   const checks = progress?.checks ?? null;
   const savedTitle = checks?.saved
     ? steps.find((step) => step.id === checks.saved?.step)?.title

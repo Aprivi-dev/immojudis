@@ -19,6 +19,7 @@ import { userMessage } from "@/lib/user-messages";
 // Dated relative to today, like /annonce-exemple: the frozen records would turn into a past sale.
 const EXAMPLE_SALE_RECORDS = getExampleSaleRecords();
 import type { AuctionSale } from "@/lib/types";
+import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
 import type { MarketEstimate } from "@/lib/market.server";
 import { AI_REVIEW_FIELD_KEYS, type AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
@@ -79,6 +80,9 @@ const mocks = vi.hoisted(() => ({
   /** Mounted readers of the offer, and the reads they asked for (`enabled`). */
   offerReaders: 0,
   offerReads: [] as boolean[],
+  /** « Mon dossier » lu par la fiche ; `null` : la lecture reste en attente. */
+  favoriteDossier: null as { dossier: FavoriteDossier } | null,
+  saveFavoriteDossier: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-sale-unlock-purchase-offer", async () => {
@@ -122,8 +126,9 @@ vi.mock("@/lib/client-api", () => ({
   fetchValuePreview: mocks.fetchValuePreview,
   unlockSaleRequest: mocks.unlockSale,
   // Panneau « Votre analyse » : dossier, suivi des changements et rappels (réponses sans effet ici).
-  fetchFavoriteDossier: () => new Promise(() => undefined),
-  saveFavoriteDossier: vi.fn(),
+  fetchFavoriteDossier: () =>
+    mocks.favoriteDossier ? Promise.resolve(mocks.favoriteDossier) : new Promise(() => undefined),
+  saveFavoriteDossier: (args: unknown) => mocks.saveFavoriteDossier(args),
   fetchSaleChangeEvents: () => new Promise(() => undefined),
   fetchNotificationPreferences: () => new Promise(() => undefined),
   updateNotificationPreferences: vi.fn(),
@@ -291,6 +296,7 @@ afterEach(() => {
   mocks.offerError = false;
   mocks.offerReaders = 0;
   mocks.offerReads = [];
+  mocks.favoriteDossier = null;
   window.history.replaceState(null, "", "/");
   document.head.querySelectorAll("[data-phone-layout]").forEach((style) => style.remove());
 });
@@ -3058,4 +3064,259 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     expect(summary!.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
   });
+});
+
+describe("barre du bas pendant les démarches : la première étape non faite de la liste", () => {
+  const { sale, marketEstimate } = EXAMPLE_SALE_RECORDS.bordeaux;
+  const NOTHING_DONE = { visite: false, pieces: false, avocat: false, garantie: false };
+  const EVERYTHING_DONE = { visite: true, pieces: true, avocat: true, garantie: true };
+
+  /** La barre du bas ne s'affiche qu'une fois la synthèse passée au-dessus de l'écran. */
+  class PassedObserver {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.callback(
+        [
+          {
+            target,
+            isIntersecting: false,
+            boundingClientRect: { top: -10 } as DOMRectReadOnly,
+          } as IntersectionObserverEntry,
+        ],
+        this as unknown as IntersectionObserver,
+      );
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+
+  function followed(overrides: Partial<FavoriteDossier> = {}) {
+    return {
+      dossier: {
+        ...emptyFavoriteDossier(sale.id),
+        followed: true,
+        preparationSteps: NOTHING_DONE,
+        ...overrides,
+      },
+    };
+  }
+
+  /** Vente débloquée d'un compte gratuit : ni carte de déblocage, ni mode « Mon dossier » d'Analyse. */
+  function renderUnlockedSale() {
+    mocks.authUser = { id: "free-account" };
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    mocks.fetchFactReliabilities.mockResolvedValue({ facts: {}, source: "legacy" });
+    mocks.fetchMarket.mockResolvedValue({
+      status: "ready",
+      estimate: marketEstimate,
+      computedAt: "2026-10-12T08:00:00.000Z",
+    });
+    mocks.fetchValuePreview.mockResolvedValue({ access: "full", ...UNLOCKED_VALUE_PREVIEW });
+    return render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <UnlockedSaleDetailView
+          sale={sale}
+          adjudicationStatisticsEnabled
+          unlockStatus={{
+            saleId: sale.id,
+            unlocked: true,
+            unlockable: true,
+            analysisAccess: false,
+            limit: 1,
+            used: 1,
+            remaining: 0,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+  }
+
+  function barLink(): HTMLAnchorElement | null {
+    const bar = screen.queryByTestId("mobile-action-bar");
+    return bar ? within(bar).queryByRole<HTMLAnchorElement>("link") : null;
+  }
+
+  /** L'action de la barre une fois le dossier lu (les cases de la liste en sont le signe). */
+  async function actionOnStep(step: "bien" | "Démarches") {
+    // Une fiche tout juste débloquée (tests précédents) s'ouvre sur le prix : l'étape est choisie.
+    selectTab(step === "bien" ? "Aperçu" : "Démarches");
+    const link = await waitFor(() => barLink() ?? Promise.reject(new Error("no action")));
+    return [link.textContent, link.getAttribute("href")];
+  }
+
+  function withPhoneBar(run: () => Promise<void>) {
+    return async () => {
+      phoneLayout();
+      vi.stubGlobal("IntersectionObserver", PassedObserver);
+      try {
+        await run();
+      } finally {
+        vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
+      }
+    };
+  }
+
+  it(
+    "leads to the first step not done during the démarches only, then to the next one",
+    withPhoneBar(async () => {
+      mocks.favoriteDossier = followed({ preparationSteps: { ...NOTHING_DONE, visite: true } });
+      renderUnlockedSale();
+      await screen.findAllByRole("checkbox", { hidden: true });
+      const hero = await actionOnStep("bien");
+      expect(hero[0]).not.toBe("Consulter les pièces");
+
+      // Le titre court de la ligne, qui tient dans la barre.
+      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      // Hors des démarches, la barre reprend son action.
+      expect(await actionOnStep("bien")).toEqual(hero);
+    }),
+  );
+
+  it(
+    "keeps its action until a first box is checked, then leads to the next step",
+    withPhoneBar(async () => {
+      const ceiling = { bidCeilingEur: 150_000, bidCeilingSavedAt: "2026-12-01T10:00:00Z" };
+      // Un plafond enregistré seul ne suffit pas : aucune case n'est cochée.
+      mocks.favoriteDossier = followed(ceiling);
+      mocks.saveFavoriteDossier.mockResolvedValue(
+        followed({ ...ceiling, preparationSteps: { ...NOTHING_DONE, visite: true } }),
+      );
+      renderUnlockedSale();
+      await screen.findAllByRole("checkbox", { hidden: true });
+      const hero = await actionOnStep("bien");
+      expect(await actionOnStep("Démarches")).toEqual(hero);
+
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /^(Visiter le bien|Confirmer les visites).* : fait$/,
+        }),
+      );
+      await waitFor(() => expect(barLink()?.textContent).toBe("Consulter les pièces"));
+      expect(barLink()?.getAttribute("href")).toBe("#pieces");
+    }),
+  );
+
+  it(
+    "reads the box as checked at once, in the list and in the bar, and puts both back on failure",
+    withPhoneBar(async () => {
+      const ceiling = { bidCeilingEur: 150_000, bidCeilingSavedAt: "2026-12-01T10:00:00Z" };
+      mocks.favoriteDossier = followed({
+        ...ceiling,
+        preparationSteps: { ...NOTHING_DONE, visite: true },
+      });
+      const pieces = () =>
+        screen.getByRole<HTMLInputElement>("checkbox", {
+          name: "Consulter les conditions et les pièces officielles : fait",
+        });
+
+      // Un enregistrement qui ne répond pas : la case et la barre ont déjà avancé.
+      mocks.saveFavoriteDossier.mockReturnValue(new Promise(() => undefined));
+      const slow = renderUnlockedSale();
+      await screen.findAllByRole("checkbox", { hidden: true });
+      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      fireEvent.click(pieces());
+      // Le client de test n'a pas de fraîcheur : une relecture peut être en cours, que
+      // l'enregistrement interrompt d'abord (quelques microtâches d'attente).
+      await waitFor(() => expect(pieces().checked).toBe(true));
+      expect(barLink()?.textContent).toBe("Mandater un avocat");
+      slow.unmount();
+      window.history.replaceState(null, "", "/");
+
+      // Un enregistrement en échec : la case et la barre reviennent ensemble.
+      let fail: (error: Error) => void = () => undefined;
+      mocks.saveFavoriteDossier.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      renderUnlockedSale();
+      await screen.findAllByRole("checkbox", { hidden: true });
+      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      fireEvent.click(pieces());
+      await waitFor(() => expect(pieces().checked).toBe(true));
+      expect(barLink()?.textContent).toBe("Mandater un avocat");
+      act(() => fail(new Error("Enregistrement du dossier impossible")));
+      await waitFor(() => expect(pieces().checked).toBe(false));
+      expect(barLink()?.textContent).toBe("Consulter les pièces");
+      expect(barLink()?.getAttribute("href")).toBe("#pieces");
+    }),
+  );
+
+  it(
+    "keeps its action when every step is done, without a followed sale or without the checkboxes",
+    withPhoneBar(async () => {
+      const cases: Array<[string, { dossier: FavoriteDossier }]> = [
+        [
+          "tout est fait",
+          followed({
+            preparationSteps: EVERYTHING_DONE,
+            bidCeilingEur: 150_000,
+            bidCeilingSavedAt: "2026-12-01T10:00:00Z",
+          }),
+        ],
+        ["vente non suivie", { dossier: emptyFavoriteDossier(sale.id) }],
+        ["colonne absente", followed({ preparationSteps: null })],
+      ];
+      for (const [label, dossier] of cases) {
+        mocks.favoriteDossier = dossier;
+        const view = renderUnlockedSale();
+        await screen.findByRole("region", { name: "Préparer mon audience", hidden: true });
+        const hero = await actionOnStep("bien");
+        expect(await actionOnStep("Démarches"), label).toEqual(hero);
+        view.unmount();
+        window.history.replaceState(null, "", "/");
+      }
+    }),
+  );
+
+  it(
+    "never replaces the opening of a closed sale",
+    withPhoneBar(async () => {
+      mocks.favoriteDossier = followed({ preparationSteps: { ...NOTHING_DONE, visite: true } });
+      mocks.authUser = { id: "free-account" };
+      mocks.fetchValuePreview.mockResolvedValue({
+        access: "teaser",
+        band: null,
+        comparables: null,
+      });
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <FreeSaleDetailView
+            sale={sale}
+            adjudicationStatisticsEnabled
+            unlockStatus={{
+              saleId: sale.id,
+              unlocked: false,
+              unlockable: true,
+              analysisAccess: false,
+              limit: 1,
+              used: 0,
+              remaining: 1,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      await screen.findAllByRole("checkbox", { hidden: true });
+      expect(await actionOnStep("Démarches")).toEqual([
+        "Débloquer l’enchère plafond",
+        "#debloquer",
+      ]);
+    }),
+  );
+
+  it(
+    "never replaces « Mon dossier » of Analyse",
+    withPhoneBar(async () => {
+      mocks.favoriteDossier = followed({ preparationSteps: { ...NOTHING_DONE, visite: true } });
+      mocks.authUser = { id: "user-1" };
+      renderDetail("analysis", sale, false, false, marketEstimate);
+      await screen.findAllByRole("checkbox", { hidden: true });
+      selectTab("Démarches");
+      const bar = await screen.findByTestId("mobile-action-bar");
+      await waitFor(() =>
+        expect(within(bar).getByRole("button", { name: "Mon dossier" })).toBeTruthy(),
+      );
+      expect(within(bar).queryByRole("link")).toBeNull();
+    }),
+  );
 });

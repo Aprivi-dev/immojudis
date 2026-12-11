@@ -75,6 +75,11 @@ export type FavoriteDossier = {
 
 export type FavoriteDossierResponse = { dossier: FavoriteDossier };
 
+/** L'enchère plafond enregistrée. Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente. */
+export function savedBidCeiling(dossier: FavoriteDossier | null | undefined): number | null {
+  return dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
+}
+
 export type FavoriteDossierRow = {
   sale_id: string;
   personal_status: string | null;
