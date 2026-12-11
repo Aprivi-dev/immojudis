@@ -167,6 +167,15 @@ export function isPublicMarketGapBand(value: unknown): value is PublicMarketGapB
 }
 
 /**
+ * Le libellé de la bande dit-il l'occupation du bien ? Oui pour « bien occupé » et « occupation non
+ * précisée » ; non pour une bande (sous, dans, au-dessus), qui ne nomme pas l'occupation, ni pour
+ * une raison d'insuffisance. La fiche publique ne promet pas au compte l'occupation qu'elle affiche.
+ */
+export function marketGapBandStatesOccupancy(band: PublicMarketGapBand): boolean {
+  return band === "occupied" || band === "occupancy_unknown";
+}
+
+/**
  * Bande d'une mise à prix par rapport à la fourchette de valeur estimée, ou `null` sans fourchette
  * cohérente ou pour un écart aberrant (garde-fou de `market-gap.ts`, comme partout dans le code).
  * Miroir de `app_private.public_market_gap_band` : la base décide en production, ce miroir fixe

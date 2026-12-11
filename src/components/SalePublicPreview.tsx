@@ -50,6 +50,7 @@ import {
   MARKET_GAP_BAND_METHOD_LABEL,
   MARKET_GAP_BAND_METHOD_PATH,
   MARKET_GAP_BAND_STARTING_PRICE_NOTE,
+  marketGapBandStatesOccupancy,
   type PublicMarketGapBand,
 } from "@/lib/market-gap-band";
 import { publicSaleDescription } from "@/lib/public-sale-description";
@@ -566,6 +567,11 @@ export function SalePublicPreview({
     feeRegimeKeys,
     startingPriceFees,
   });
+  // La bande affichée sous la mise à prix (aucune pour une vente passée). Quand son libellé dit
+  // l'occupation, l'inscription ne la promet plus.
+  const shownMarketGapBand = price && !pastDate ? (preview.market_gap_band ?? null) : null;
+  const occupancyShown =
+    shownMarketGapBand != null && marketGapBandStatesOccupancy(shownMarketGapBand);
   const priceBlock =
     price || !state ? (
       <div className={styles.priceBlock}>
@@ -590,8 +596,8 @@ export function SalePublicPreview({
           ]}
           cahierHref={PIECES_SECTION_HREF}
         />
-        {price && preview.market_gap_band && !pastDate ? (
-          <MarketGapBandNote band={preview.market_gap_band} saleId={saleId} />
+        {shownMarketGapBand ? (
+          <MarketGapBandNote band={shownMarketGapBand} saleId={saleId} />
         ) : null}
       </div>
     ) : (
@@ -636,7 +642,7 @@ export function SalePublicPreview({
           </div>
           <p className={styles.signupText}>
             {/* Une photo est déjà visible : le compte ouvre « les autres », pas « les photos ». */}
-            Créez votre compte gratuit pour voir l’adresse, l’occupation,{" "}
+            Créez votre compte gratuit pour voir l’adresse, {occupancyShown ? "" : "l’occupation, "}
             {photo?.url ? "les autres photos" : "les photos"} et le niveau d’écart avec le marché de
             cette vente.
           </p>

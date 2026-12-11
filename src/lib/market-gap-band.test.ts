@@ -11,6 +11,7 @@ import {
   MARKET_GAP_BAND_STARTING_PRICE_NOTE,
   marketGapBand,
   marketGapBandMaxRadiusM,
+  marketGapBandStatesOccupancy,
   marketGapWithheldReason,
   passesPublicMarketGapGate,
 } from "./market-gap-band";
@@ -142,6 +143,32 @@ describe("band wording", () => {
     }
     for (const value of [null, undefined, "", "UNDER", "cheap", 12, [], { band: "near" }]) {
       expect(isPublicMarketGapBand(value)).toBe(false);
+    }
+  });
+});
+
+describe("marketGapBandStatesOccupancy", () => {
+  it("dit l'occupation pour « bien occupé » et « occupation non précisée », pas pour une bande", () => {
+    expect(marketGapBandStatesOccupancy("occupied")).toBe(true);
+    expect(marketGapBandStatesOccupancy("occupancy_unknown")).toBe(true);
+    for (const band of [
+      "under",
+      "near",
+      "above",
+      "insufficient",
+      "insufficient_surface",
+      "insufficient_type",
+    ] as const) {
+      expect(marketGapBandStatesOccupancy(band)).toBe(false);
+    }
+  });
+
+  it("suit les libellés : seuls ceux qui la disent nomment l'occupation", () => {
+    for (const [band, label] of Object.entries(MARKET_GAP_BAND_LABELS)) {
+      expect([band, /occup/i.test(label)]).toEqual([
+        band,
+        marketGapBandStatesOccupancy(band as keyof typeof MARKET_GAP_BAND_LABELS),
+      ]);
     }
   });
 });
