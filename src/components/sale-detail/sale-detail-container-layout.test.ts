@@ -33,6 +33,15 @@ describe("fiche vente : grilles pilotées par la largeur de leur bloc", () => {
     expect(section.indexOf("<ListingWorks")).toBeLessThan(section.indexOf("<FinancingSimulator"));
   });
 
+  it("garde à l'impression le filet de la première section de chaque étape", () => {
+    const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
+    // Le filet n'est retiré qu'à l'écran (téléphone), où une seule étape est affichée.
+    expect(layout).toMatch(
+      /@media screen and \(max-width: 720px\) \{\s*\.section:first-of-type \{\s*border-top: 0;\s*\}\s*\}/,
+    );
+    expect(layout.match(/border-top: 0;/g)).toHaveLength(1);
+  });
+
   it("fait de chaque section un conteneur de requêtes", () => {
     const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
     expect(rule(layout, ".sectionContent")).toContain("container-type: inline-size");

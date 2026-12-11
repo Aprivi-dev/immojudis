@@ -3,13 +3,37 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SALE_DETAIL_SECTIONS,
+  SALE_DETAIL_STEPS,
   type SaleDetailSection,
+  type SaleDetailStepId,
 } from "@/components/sale-detail/sale-detail-anchors";
+import panelStyles from "./SaleDetailPanels.module.css";
 import styles from "./SaleDetailLayout.module.css";
 
 /**
- * Une section numérotée de la fiche (« 01 Le bien »…). Le titre est un `h2` ; l'id de la section est
- * la cible du sommaire et des ancres (`sale-detail-anchors.ts`).
+ * Une étape de la fiche (`SALE_DETAIL_STEPS`) : ses sections, dans l'ordre. Sous 1024 px, seule
+ * l'étape active est affichée ; à l'impression et au-delà, toutes.
+ */
+export function SaleDetailStep({
+  id,
+  active,
+  children,
+}: {
+  id: SaleDetailStepId;
+  active: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.step} data-sale-step={id} data-active={active ? "" : undefined}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Une section de la fiche. Le titre est un `h2`, que la barre d'étapes prend au clavier ; l'id de la
+ * section est la cible des ancres (`sale-detail-anchors.ts`). La section qui ouvre une étape en porte
+ * le numéro (« 01 »…).
  */
 export function DetailSection({
   id,
@@ -18,27 +42,55 @@ export function DetailSection({
   children,
 }: {
   id: SaleDetailSection;
-  /** Titre propre à la vente (« Prix et offre plafond »…) ; absent : celui du sommaire. */
+  /** Titre propre à la vente (« Prix et offre plafond »…) ; absent : celui de la section. */
   title?: string;
   /** Texte sous le titre ; absent : la question de la section. */
   intro?: ReactNode;
   children: ReactNode;
 }) {
   const section = SALE_DETAIL_SECTIONS.find((item) => item.id === id)!;
+  const stepNumber = SALE_DETAIL_STEPS.find((step) => step.sections[0] === id)?.number;
   const titleId = `${id}-title`;
   return (
     <section id={id} className={styles.section} aria-labelledby={titleId}>
       <p className={styles.sectionNumber} aria-hidden>
-        {section.number}
+        {stepNumber}
       </p>
       <div className={styles.sectionBody}>
-        <h2 id={titleId} className={styles.sectionTitle}>
+        <h2 id={titleId} className={styles.sectionTitle} tabIndex={-1}>
           {title ?? section.label}
         </h2>
         <p className={styles.sectionIntro}>{intro ?? section.question}</p>
         <div className={styles.sectionContent}>{children}</div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Un bloc replié d'une section : son titre et, s'il y a lieu, une ligne qui dit ce qu'il contient.
+ * Replié, son contenu n'est pas affiché, donc `WhenNear` ne le charge qu'à l'ouverture. Non contrôlé
+ * par React : `revealAnchor` l'ouvre directement quand une ancre y mène. À poser dans `.folds`.
+ */
+export function Fold({
+  id,
+  title,
+  summary,
+  children,
+}: {
+  id?: string;
+  title: string;
+  summary?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details id={id} className={panelStyles.disclosure}>
+      <summary>
+        <h3 className={styles.foldTitle}>{title}</h3>
+        {summary ? <span className={styles.foldSummary}>{summary}</span> : null}
+      </summary>
+      {children}
+    </details>
   );
 }
 

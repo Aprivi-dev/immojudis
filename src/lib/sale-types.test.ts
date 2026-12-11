@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseSaleType, saleVenueMatchesType, SALE_FAMILIES } from "./sale-types";
 import { getSaleProcedure } from "./sale-procedure";
-import { saleEventLabel, saleVenueLabel } from "./sale-procedure-labels";
+import {
+  announcedSaleEventLabel,
+  saleEventKind,
+  saleEventLabel,
+  saleVenueLabel,
+} from "./sale-procedure-labels";
 import type { AuctionSale } from "./types";
 
 describe("sale family vocabulary", () => {
@@ -22,6 +27,20 @@ describe("sale family vocabulary", () => {
     expect(saleEventLabel("tribunal")).toBe("Audience");
     expect(saleEventLabel("notary")).toBe("Vente");
     expect(saleEventLabel("state")).toBe("Vente");
+  });
+  it("names the appointment of the sale after its venue", () => {
+    expect(saleEventKind("tribunal")).toBe("audience");
+    expect(saleEventKind("notary")).toBe("seance");
+    expect(saleEventKind("state")).toBe("echeance");
+    expect(saleEventKind("online")).toBeNull();
+    expect(saleEventKind("unknown")).toBeNull();
+  });
+  it("names the announced date of the sale after its appointment", () => {
+    expect(announcedSaleEventLabel("tribunal")).toBe("Audience annoncée");
+    expect(announcedSaleEventLabel("notary")).toBe("Séance annoncée");
+    expect(announcedSaleEventLabel("state")).toBe("Échéance annoncée");
+    expect(announcedSaleEventLabel("online")).toBe("Date annoncée");
+    expect(announcedSaleEventLabel("unknown")).toBe("Date annoncée");
   });
 });
 

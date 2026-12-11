@@ -1,5 +1,5 @@
 /* Fiche vente sur une seule page (docs/design/fondations.md) : galerie et sections à gauche, panneau
-   collant à droite ; sous 1024 px, le panneau passe entre la galerie et le sommaire. */
+   collant à droite ; sous 1024 px, le panneau passe entre la galerie et la barre d'étapes. */
 .split {
   display: grid;
   grid-template-areas:
@@ -57,7 +57,7 @@
   }
 }
 
-/* ---------- Sommaire ---------- */
+/* ---------- Barre d'étapes ---------- */
 .toc {
   position: sticky;
   top: 88px;
@@ -75,21 +75,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: none;
-}
-
-.tocList::-webkit-scrollbar {
-  display: none;
-}
-
-.tocList li {
-  flex: none;
 }
 
 .tocLink {
-  position: relative;
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -122,50 +110,73 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Les libellés complets des sept sections demandent plus que la colonne de la fiche (880 px au
-   mieux) : le sommaire affiche les libellés courts, qui tiennent dès 1280 px d'écran. Le libellé
-   long reste le nom lu par les lecteurs d'écran. */
-.tocLabel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.tocLink[aria-current="true"] {
+.tocLink[aria-current="step"] {
   background: var(--ink-black);
   color: #ffffff;
 }
 
-.tocLink[aria-current="true"] .tocNumber {
+.tocLink[aria-current="step"] .tocNumber {
   color: var(--gold-light);
 }
 
-/* Téléphone : des pilules sur toute la largeur. */
-@media (max-width: 720px) {
+/* Sous 1024 px, une étape à la fois : quatre colonnes égales, le numéro au-dessus du libellé, sans
+   défilement horizontal. 56 px de haut en tout : la hauteur que réserve `--sale-sticky-offset`
+   (styles.css) sous l'en-tête. */
+@media (max-width: 1023.98px) {
   .toc {
-    margin: 20px -16px 0;
-    padding: 10px 16px;
-    border-width: 1px 0;
-    border-radius: 0;
-    background: var(--surface);
+    height: 56px;
+    padding: 4px;
   }
 
   .tocList {
-    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    height: 100%;
+  }
+
+  .tocList li {
+    min-width: 0;
   }
 
   .tocLink {
+    flex-direction: column;
     align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--brand-navy);
+    justify-content: center;
+    gap: 0;
+    height: 100%;
+    padding: 0 2px;
+    line-height: 1.25;
+  }
+
+  .tocLabel {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Téléphone : la barre sur toute la largeur. */
+@media (max-width: 720px) {
+  .toc {
+    margin: 20px -16px 0;
+    padding: 4px 8px;
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+}
+
+/* Écrans de moins de 360 px : « L’échéance » tient encore dans sa colonne. */
+@media (max-width: 359.98px) {
+  .tocLink {
+    font-size: 13px;
+  }
+}
+
+/* ---------- Étapes ---------- */
+/* `screen` : à l'impression, toutes les étapes sortent. */
+@media screen and (max-width: 1023.98px) {
+  .step:not([data-active]) {
+    display: none;
   }
 }
 
@@ -182,6 +193,14 @@
 
 .section:first-of-type {
   margin-top: 32px;
+}
+
+/* Toutes les étapes affichées (bureau, impression) : la première section d'une étape (`first-of-type`
+   dans son étape) suit la précédente sans écart ajouté. */
+@media not screen and (max-width: 1023.98px) {
+  .step + .step > .section:first-of-type {
+    margin-top: 0;
+  }
 }
 
 .sectionNumber {
@@ -244,7 +263,6 @@
 
   .section:first-of-type {
     margin-top: 0;
-    border-top: 0;
   }
 
   .sectionNumber {
@@ -252,8 +270,22 @@
     font-size: 20px;
   }
 
+  /* Seule la section qui ouvre une étape porte un numéro. */
+  .sectionNumber:empty {
+    display: none;
+  }
+
   .sectionTitle {
     font-size: 24px;
+  }
+}
+
+/* Téléphone, à l'écran : l'étape affichée suit la barre d'étapes sans filet. À l'impression, toutes
+   les étapes sortent : la première section de chacune garde le filet qui la sépare de la précédente
+   (le reste du bloc ci-dessus vaut aussi pour une page imprimée étroite). */
+@media screen and (max-width: 720px) {
+  .section:first-of-type {
+    border-top: 0;
   }
 }
 
@@ -334,7 +366,7 @@
 }
 
 @media (forced-colors: active) {
-  .tocLink[aria-current="true"] {
+  .tocLink[aria-current="step"] {
     outline: 2px solid Highlight;
   }
 }

@@ -311,9 +311,9 @@
 
 /*
  * Barres collantes : l'en-tête flottant (24 px + 58 px) recouvre le haut de la page, et sur la fiche la
- * barre d'onglets (48 px) s'y ajoute. `scroll-padding-top` de `html` garde l'élément focalisé (Shift+Tab)
+ * barre d'étapes (56 px) s'y ajoute. `scroll-padding-top` de `html` garde l'élément focalisé (Shift+Tab)
  * ou atteint par une ancre sous ces barres (WCAG 2.4.11). Sur la fiche, `--sale-sticky-offset` (88 px
- * + 48 px + jeu) remplace la valeur de base, et les cibles d'ancre n'ajoutent que `scroll-mt-2` : les
+ * + 56 px) remplace la valeur de base, et les cibles d'ancre n'ajoutent que `scroll-mt-2` : les
  * deux valeurs s'additionnent, il ne faut donc pas les cumuler.
  */
 :root {

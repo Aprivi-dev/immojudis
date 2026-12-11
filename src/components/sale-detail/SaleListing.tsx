@@ -44,7 +44,11 @@ import {
   positiveListingNumber,
 } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import { participationModeLabel, stateSaleMethodLabel } from "@/lib/sale-procedure-labels";
+import {
+  announcedSaleEventLabel,
+  participationModeLabel,
+  stateSaleMethodLabel,
+} from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
@@ -212,13 +216,7 @@ export function ListingOverview({
   const eventDate = state
     ? (schedule?.closes_at ?? sale.sale_date)
     : (schedule?.opens_at ?? sale.sale_date);
-  const eventLabel = state
-    ? "Échéance annoncée"
-    : notary
-      ? "Séance annoncée"
-      : tribunal
-        ? "Audience annoncée"
-        : "Date annoncée";
+  const eventLabel = announcedSaleEventLabel(procedure.venueType);
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
     "sale.starting_price_eur",

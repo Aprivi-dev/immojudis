@@ -237,6 +237,15 @@ const SEE_HOW_LABEL = "Voir comment l’ouvrir";
 const unlockButton = (page: Page) => page.getByRole("button", { name: UNLOCK_LABEL, exact: true });
 const confirmButton = (page: Page) => page.getByRole("button", { name: "Confirmer le déblocage" });
 
+/** Ouvre une étape par la barre d'étapes : sous 1024 px, la seule affichée ; au-delà, on y défile. */
+async function openStep(page: Page, step: "bien" | "prix" | "pieces" | "demarches") {
+  await page
+    .getByRole("navigation", { name: "Sommaire de la fiche" })
+    .locator(`a[href="#${step}"]`)
+    .click();
+  await expect(page).toHaveURL(new RegExp(`#${step}$`));
+}
+
 async function requestUnlock(page: Page) {
   await unlockButton(page).click();
   await confirmButton(page).click();
@@ -270,23 +279,30 @@ test("compte Découverte : « Voir comment l’ouvrir » d'un bloc fermé mène 
   const title = page.locator("#debloquer").getByRole("heading", { name: "Débloquer cette vente" });
   await expect(title).toBeVisible({ timeout: 15_000 });
 
-  const link = page.getByRole("link", { name: SEE_HOW_LABEL, exact: true }).first();
-  await expect(link).toHaveAttribute("href", "#debloquer");
   // La carte est le seul endroit qui dit comment ouvrir la vente : plus d'invitation dispersée.
   await expect(page.getByRole("link", { name: UNLOCK_LABEL, exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Découvrir l.(offre Analyse|analyse)/ })).toHaveCount(
     0,
   );
 
-  // La page a défilé jusqu'à la dernière section : le lien ramène quand même à la carte de déblocage.
-  await page.locator("#demarches").scrollIntoViewIfNeeded();
+  // L'étape « Le prix » (seule affichée sous 1024 px), défilée jusqu'à son bloc fermé des travaux
+  // (`SaleDetailWorksFinancingSection`, toujours fermé pour une vente pas débloquée), loin sous la
+  // carte : le lien ramène quand même à la carte de déblocage.
+  await openStep(page, "prix");
+  const link = page
+    .locator("#travaux-financement")
+    .getByRole("link", { name: SEE_HOW_LABEL, exact: true })
+    .first();
+  await expect(link).toHaveAttribute("href", "#debloquer");
+  await link.scrollIntoViewIfNeeded();
   await expect(page.locator("#debloquer")).not.toBeInViewport();
   await link.evaluate((element) => (element as HTMLElement).click());
 
   await expect(page.locator("#debloquer")).toBeInViewport();
   // Le titre de la carte prend le focus, qu'elle ait un bouton ou non.
   await expect(title).toBeFocused();
-  expect(new URL(page.url()).hash).toBe("");
+  // L'adresse ne change pas : elle garde l'étape.
+  expect(new URL(page.url()).hash).toBe("#prix");
 });
 
 test("un double clic sur « Confirmer le déblocage » ne consomme qu'un déblocage", async ({
@@ -365,8 +381,13 @@ test("déblocage déjà utilisé au chargement : lien vers la vente débloquée,
     "/compte/ventes-debloquees",
   );
   await expect(page.getByText(ANALYSIS_OPEN_TEXT)).toBeVisible();
-  // Les blocs fermés le disent en une ligne, qui mène à la carte ; la carte seule le détaille.
-  const line = page.getByRole("link", { name: SEE_HOW_LABEL, exact: true }).first();
+  // Les blocs fermés le disent en une ligne, qui mène à la carte ; la carte seule le détaille. Sous
+  // 1024 px, seule l'étape ouverte est affichée : celle du prix a toujours un bloc fermé (travaux).
+  await openStep(page, "prix");
+  const line = page
+    .locator("#travaux-financement")
+    .getByRole("link", { name: SEE_HOW_LABEL, exact: true })
+    .first();
   await expect(line).toHaveAttribute("href", "#debloquer");
   await expect(page.getByText(QUOTA_REACHED_TEXT)).toHaveCount(1);
   await expect(unlockButton(page)).toHaveCount(0);

@@ -29,8 +29,9 @@ const PepiteBlock = dynamic(
 );
 
 /**
- * Section 01 de la fiche, « Le bien » : le repère « Pépite », les caractéristiques, la description,
- * les points de la lecture des pièces, les points à vérifier, la préparation et la localisation.
+ * Section « Le bien » de la fiche (étape 01) : les points à vérifier, le repère « Pépite », les
+ * caractéristiques, la description, les points de la lecture des pièces, la préparation et la
+ * localisation.
  */
 export function SaleDetailPropertySection({
   saleId,
@@ -84,6 +85,18 @@ export function SaleDetailPropertySection({
 
   return (
     <DetailSection id="bien">
+      <ListingChecks
+        sale={displaySale}
+        points={pointsToVerify(displaySale, { occupancyVisible: true })}
+        showRisks={fullData}
+        saleId={saleId}
+        ownerId={userId ?? "guest-demo"}
+        preparation={preparation}
+        startingPriceSignal={startingPriceSignal}
+        factReliabilities={factReliabilities}
+        aiReviewProjections={aiReviewProjections}
+        aiReviewStatus={aiReviewStatus}
+      />
       {pepite ? (
         <div>
           <PepiteViewTracker payload={pepite} saleId={saleId} />
@@ -117,18 +130,6 @@ export function SaleDetailPropertySection({
         access={access}
         userKey={userId}
       />
-      <ListingChecks
-        sale={displaySale}
-        points={pointsToVerify(displaySale, { occupancyVisible: true })}
-        showRisks={fullData}
-        saleId={saleId}
-        ownerId={userId ?? "guest-demo"}
-        preparation={preparation}
-        startingPriceSignal={startingPriceSignal}
-        factReliabilities={factReliabilities}
-        aiReviewProjections={aiReviewProjections}
-        aiReviewStatus={aiReviewStatus}
-      />
       <ListingPreparation
         sale={displaySale}
         publicDemo={publicDemo}
@@ -145,13 +146,6 @@ export function SaleDetailPropertySection({
       <p className={overviewStyles.footLine}>
         <a href="#quartier" className="font-semibold text-gold-text underline underline-offset-4">
           Marché locatif
-        </a>
-        {" · "}
-        <a
-          href="#urbanisme-risques"
-          className="font-semibold text-gold-text underline underline-offset-4"
-        >
-          Urbanisme et risques de la commune
         </a>
         {isTribunalSale && guide.hidden ? (
           <>

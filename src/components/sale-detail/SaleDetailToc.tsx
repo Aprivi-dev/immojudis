@@ -3,44 +3,48 @@
 import { useEffect, useRef } from "react";
 import {
   SALE_DETAIL_SECTIONS,
+  SALE_DETAIL_STEPS,
   type SaleDetailSection,
+  type SaleDetailStepId,
+  stepLabel,
 } from "@/components/sale-detail/sale-detail-anchors";
+import type { SaleVenueType } from "@/lib/types";
 import styles from "./SaleDetailLayout.module.css";
 
 /**
- * Sommaire numéroté de la fiche, collé sous l'en-tête du site : un lien par section, la
- * section courante mise en avant (`aria-current`). Sur téléphone, des pilules qui défilent à
- * l'horizontale ; la pilule courante est ramenée en vue. `data-sale-tabs` dit à `html` (styles.css)
- * de réserver la hauteur de la barre pour le focus et les ancres.
+ * Barre des quatre étapes de la fiche, collée sous l'en-tête du site : un lien par étape, l'étape
+ * active mise en avant (`aria-current="step"`). Sous 1024 px, elle choisit l'étape affichée ; au-delà,
+ * elle suit la lecture. Après un clic, le titre de l'étape prend le focus. `data-sale-tabs` dit à
+ * `html` (styles.css) de réserver la hauteur de la barre pour le focus et les ancres.
  */
-export function SaleDetailToc({ active }: { active: SaleDetailSection | null }) {
-  const listRef = useRef<HTMLOListElement>(null);
-
-  useEffect(() => {
-    const list = listRef.current;
-    const link = list?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!list || !link || list.scrollWidth <= list.clientWidth) return;
-    list.scrollLeft = link.offsetLeft - list.offsetLeft - (list.clientWidth - link.clientWidth) / 2;
-  }, [active]);
-
+export function SaleDetailToc({
+  active,
+  venueType,
+}: {
+  active: SaleDetailStepId;
+  venueType: SaleVenueType;
+}) {
   return (
     <nav className={styles.toc} aria-label="Sommaire de la fiche" data-sale-tabs="">
-      <ol ref={listRef} className={styles.tocList}>
-        {SALE_DETAIL_SECTIONS.map((section) => (
-          <li key={section.id}>
+      <ol className={styles.tocList}>
+        {SALE_DETAIL_STEPS.map((step) => (
+          <li key={step.id}>
             <a
-              href={`#${section.id}`}
+              href={`#${step.id}`}
               className={styles.tocLink}
-              aria-current={active === section.id ? "true" : undefined}
+              aria-current={active === step.id ? "step" : undefined}
+              onClick={() => {
+                // Le défilement passe par l'ancre (`useSaleDetailAnchors`) ; le focus attend que
+                // l'étape soit affichée.
+                window.requestAnimationFrame(() =>
+                  document
+                    .getElementById(`${step.sections[0]}-title`)
+                    ?.focus({ preventScroll: true }),
+                );
+              }}
             >
-              <span className={styles.tocNumber}>{section.number}</span>{" "}
-              <span className={styles.tocLabel}>{section.label}</span>
-              {/* Le nom accessible reste le libellé complet : il est seulement masqué à l'écran, et
-                  la forme courte affichée est cachée aux lecteurs d'écran. Pas d'aria-label, qui ne
-                  reprendrait pas le numéro. */}
-              <span className={styles.tocShort} aria-hidden="true">
-                {section.shortLabel}
-              </span>
+              <span className={styles.tocNumber}>{step.number}</span>{" "}
+              <span className={styles.tocLabel}>{stepLabel(step.id, venueType)}</span>
             </a>
           </li>
         ))}
@@ -50,8 +54,8 @@ export function SaleDetailToc({ active }: { active: SaleDetailSection | null }) 
 }
 
 /**
- * Met en avant la section lue : celle qui traverse la bande située entre 30 % et 40 % de la hauteur
- * de l'écran. Sans `IntersectionObserver`, la section courante reste celle choisie par les liens.
+ * Suit la section lue : celle qui traverse la bande située entre 30 % et 40 % de la hauteur de
+ * l'écran. Sans `IntersectionObserver`, la section courante reste celle choisie par les liens.
  */
 export function useSectionSpy(onSection: (section: SaleDetailSection) => void) {
   const callback = useRef(onSection);

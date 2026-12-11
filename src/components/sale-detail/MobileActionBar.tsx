@@ -6,6 +6,9 @@ import { formatPrice } from "@/lib/format";
 import type { OverviewAction } from "./SaleListing";
 import styles from "./SaleOverview.module.css";
 
+/** Là où la barre s'affiche : `SaleOverview.module.css` la masque à partir de 1024 px. */
+const MOBILE_BAR_MEDIA = "(max-width: 1023.98px)";
+
 /**
  * Sous 1024 px (téléphone et tablette), le plafond, le prix de départ et l'action principale restent
  * à portée, sur tous les onglets, une fois les boutons de la synthèse (`[data-hero-actions]`)
@@ -35,11 +38,31 @@ export function MobileActionBar({
   useEffect(() => {
     const target = document.querySelector("[data-hero-actions]");
     if (!target || typeof IntersectionObserver === "undefined") return;
+    let passed = false;
+    const update = (next: boolean) => {
+      if (next === passed) return;
+      passed = next;
+      setHeroActionsPassed(next);
+    };
     const observer = new IntersectionObserver(([entry]) =>
-      setHeroActionsPassed(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      update(!entry.isIntersecting && entry.boundingClientRect.top < 0),
     );
     observer.observe(target);
-    return () => observer.disconnect();
+    // Un saut instantané (changement d'étape de la fiche) peut faire passer les boutons de sous
+    // l'écran à au-dessus sans image intermédiaire : l'observateur, qui ne les voit jamais à
+    // l'écran, ne signale rien. Le défilement recalcule donc aussi, seulement là où la barre peut
+    // s'afficher (sans `matchMedia`, partout).
+    const barShown =
+      typeof window.matchMedia === "function" ? window.matchMedia(MOBILE_BAR_MEDIA) : null;
+    const onScroll = () => {
+      if (barShown && !barShown.matches) return;
+      update(target.getBoundingClientRect().bottom < 0);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   const visible = (Boolean(action) || ceiling != null || Boolean(dossier)) && heroActionsPassed;
