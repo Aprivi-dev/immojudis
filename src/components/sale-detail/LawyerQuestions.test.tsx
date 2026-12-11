@@ -102,7 +102,10 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
 
   it("imprime la liste seule : le reste de la page est masqué à l'impression", async () => {
     answer([question()]);
-    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    // Le bouton désigne la liste le temps de l'impression (`print-list.ts`).
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.documentElement.dataset.printList).toBe("questions-avocat");
+    });
     const { container } = renderQuestions();
 
     fireEvent.click(await screen.findByRole("button", { name: "Imprimer" }));
@@ -112,6 +115,9 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
     const style = container.querySelector("style")?.textContent ?? "";
     expect(style).toContain("@media print");
     expect(style).toContain(":not(:has(#questions-avocat))");
+    expect(style).toContain('html[data-print-list="questions-avocat"]');
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.documentElement.dataset.printList).toBeUndefined();
     expect(screen.getByRole("button", { name: "Imprimer" }).parentElement?.className).toContain(
       "print:hidden",
     );

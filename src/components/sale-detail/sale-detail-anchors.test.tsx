@@ -313,6 +313,7 @@ describe("les étapes de la fiche", () => {
 
     it("un élément absent (bloc chargé à la demande) : l'étape de sa section", () => {
       expect(stepForAnchor("calendrier-liberation")).toBe("demarches");
+      expect(stepForAnchor("liste-visite")).toBe("demarches");
       expect(stepForAnchor("ecarts-annonce")).toBe("pieces");
       expect(stepForAnchor("quartier")).toBe("prix");
       expect(stepForAnchor("urbanism")).toBe("bien");
@@ -338,6 +339,22 @@ describe("les étapes de la fiche", () => {
     keepPendingAnchor();
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     expect(openStep).toHaveBeenCalledOnce();
+  });
+
+  it("« Ma liste pour la visite » dans l'étape masquée des démarches : l'étape s'ouvre", () => {
+    phoneLayout();
+    window.history.replaceState(null, "", "/sales/sale-1#liste-visite");
+    target.id = "liste-visite";
+    const hidden = document.createElement("div");
+    hidden.dataset.saleStep = "demarches";
+    hidden.append(target);
+    document.body.append(hidden);
+    const openStep = vi.fn((_step: string) => hidden.setAttribute("data-active", ""));
+
+    revealAnchor("liste-visite", "summary", true, { openStep });
+    expect(openStep).toHaveBeenCalledWith("demarches");
+    keepPendingAnchor();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
   it("une étape affichée mais pas active (bureau) : la fiche va droit à la cible", () => {

@@ -37,6 +37,7 @@ export const PRODUCT_EVENT_NAMES = [
   "home_cta_clicked",
   "ceiling_viewed",
   "shared_report_viewed",
+  "visit_checklist_opened",
 ] as const;
 
 export type ProductEventName = (typeof PRODUCT_EVENT_NAMES)[number];
@@ -109,6 +110,11 @@ export type ProductEventProperties = {
   ceiling_viewed: undefined;
   /** Un rapport partagé est ouvert par son destinataire : `open` (lisible) ou `unavailable` (lien fermé). */
   shared_report_viewed: { state: SharedReportState };
+  /**
+   * « Ma liste pour la visite » d'une fiche est ouverte : première rubrique dépliée ou lien suivi,
+   * une fois par vente affichée (`VisitChecklist`).
+   */
+  visit_checklist_opened: undefined;
 };
 
 /** Domaine d'une propriété : un booléen, ou la liste fermée de ses valeurs. */

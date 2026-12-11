@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import { EXAMPLE_SALE } from "@/lib/example-sale";
+import type { AuctionSale } from "@/lib/types";
+import { visitChecklist, type VisitChecklist } from "./visit-checklist";
+
+const NOW = new Date("2099-10-01T10:00:00+02:00");
+
+/** Une vente au tribunal à venir, avec une visite publiée. */
+const upcoming = (values: Partial<AuctionSale> = {}): AuctionSale => ({
+  ...EXAMPLE_SALE,
+  status: "upcoming",
+  sale_date: "2099-11-19T09:30:00+01:00",
+  visit_dates: ["Le 3 novembre 2099 de 10 h à 11 h"],
+  ...values,
+});
+
+/** Une vente d'un autre lieu, sans la procédure de l'exemple (qui est celle d'un tribunal). */
+const elsewhere = (venue: AuctionSale["sale_venue_type"], values: Partial<AuctionSale> = {}) =>
+  upcoming({ sale_venue_type: venue, sale_procedure: null, source_blocks: null, ...values });
+
+function build(sale: AuctionSale, options: Partial<Parameters<typeof visitChecklist>[0]> = {}) {
+  return visitChecklist({ sale, ceilingTerm: "enchère plafond", now: NOW, ...options });
+}
+
+function rubric(checklist: VisitChecklist | null, id: string) {
+  const found = checklist?.rubrics.find((item) => item.id === id);
+  if (!found) throw new Error(`rubrique ${id} absente`);
+  return found;
+}
+
+const texts = (checklist: VisitChecklist | null, id: string) =>
+  rubric(checklist, id).lines.map((line) => line.text);
+
+describe("visitChecklist", () => {
+  it("range les cinq rubriques dans l'ordre de la visite", () => {
+    expect(build(upcoming())?.rubrics.map((item) => item.title)).toEqual([
+      "Avant d’y aller",
+      "Sur place : le bien",
+      "Sur place : l’immeuble et les abords",
+      "Occupation",
+      "Après la visite",
+    ]);
+  });
+
+  it("au tribunal : le cahier des conditions de vente et le pied sur l'avocat", () => {
+    const checklist = build(upcoming());
+    expect(rubric(checklist, "avant").lines[1]).toEqual({
+      text: "Relire le cahier des conditions de vente, en particulier le procès-verbal de description, et les diagnostics.",
+      target: "pieces",
+    });
+    expect(checklist?.footer).toBe(
+      "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
+    );
+  });
+
+  it.each(["notary", "state"] as const)("hors tribunal (%s) : le cahier des charges", (venue) => {
+    const checklist = build(elsewhere(venue));
+    expect(rubric(checklist, "avant").lines[1]).toEqual({
+      text: "Relire le cahier des charges et les diagnostics.",
+      target: "pieces",
+    });
+    expect(checklist?.footer).toBe(
+      "Pour savoir ce que l’occupation du bien change pour vous, interrogez un avocat ou un notaire.",
+    );
+  });
+
+  it.each(["unknown", "online"] as const)(
+    "type de vente inconnu (%s) : les documents de la vente",
+    (venue) => {
+      const checklist = build(elsewhere(venue));
+      expect(rubric(checklist, "avant").lines[1]).toEqual({
+        text: "Relire les documents de la vente et les diagnostics.",
+        target: "pieces",
+      });
+      expect(checklist?.footer).toBe(
+        "Pour savoir ce que l’occupation du bien change pour vous, interrogez un avocat ou un notaire.",
+      );
+    },
+  );
+
+  it("un bien bâti : toutes les lignes du bien", () => {
+    const lines = texts(build(upcoming()), "bien");
+    expect(lines).toHaveLength(10);
+    expect(lines[0]).toMatch(/^Le nombre de pièces et les surfaces correspondent-ils/);
+    expect(lines).toContain("Électricité : tableau, prises, compteur.");
+    expect(lines.at(-1)).toBe("Sols et murs.");
+  });
+
+  it.each(["land", "Terrain à bâtir"])(
+    "un terrain (%s) : seule la ligne des surfaces reste",
+    (type) => {
+      const checklist = build(upcoming({ property_type: type }));
+      expect(texts(checklist, "bien")).toEqual([
+        "Le nombre de pièces et les surfaces correspondent-ils aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce ?",
+      ]);
+      // Les autres rubriques ne changent pas.
+      expect(texts(checklist, "abords")).toHaveLength(3);
+    },
+  );
+
+  it("un type terrain en cours de vérification ou contredit par la source : rien n'est masqué", () => {
+    expect(
+      texts(build(upcoming({ property_type: "land" }), { typeBlocked: true }), "bien"),
+    ).toHaveLength(10);
+    const contradicted = upcoming({
+      property_type: "land",
+      source_blocks: { titre_detail: "Appartement de trois pièces" },
+    });
+    expect(texts(build(contradicted), "bien")).toHaveLength(10);
+  });
+
+  it("avec un plafond : la ligne de mise à jour, au nom du plafond de la fiche", () => {
+    expect(rubric(build(upcoming()), "apres").lines).toEqual([
+      { text: "Faire chiffrer les travaux par un professionnel si le bien est à rénover." },
+      { text: "Reporter vos montants dans « Détail de vos travaux ».", target: "works" },
+      { text: "Mettre à jour votre enchère plafond.", target: "ceiling" },
+    ]);
+    expect(texts(build(upcoming(), { ceilingTerm: "offre plafond" }), "apres")).toContain(
+      "Mettre à jour votre offre plafond.",
+    );
+  });
+
+  it("sans plafond : pas de ligne de mise à jour", () => {
+    const lines = texts(build(upcoming(), { ceilingTerm: null }), "apres");
+    expect(lines).toHaveLength(2);
+    expect(lines.join(" ")).not.toMatch(/plafond/);
+  });
+
+  it("une visite publiée : son créneau, lié aux rendez-vous", () => {
+    expect(build(upcoming())?.date).toEqual({
+      text: "Prochaine visite publiée : Le 3 novembre 2099 de 10 h à 11 h",
+      target: "visit",
+    });
+  });
+
+  it("sans visite publiée, ou visite passée : la date est à demander", () => {
+    const noVisit = {
+      text: "Aucune date de visite publiée : demandez-la à l’organisateur de la vente.",
+    };
+    expect(build(upcoming({ visit_dates: null, source_blocks: null }))?.date).toEqual(noVisit);
+    expect(build(upcoming({ visit_dates: ["Le 3 septembre 2099 de 10 h à 11 h"] }))?.date).toEqual(
+      noVisit,
+    );
+  });
+
+  it("date en cours de vérification : aucun créneau, même publié", () => {
+    expect(build(upcoming(), { dateBlocked: true })?.date).toEqual({
+      text: "Aucune date de visite publiée : demandez-la à l’organisateur de la vente.",
+    });
+  });
+
+  it.each([
+    ["passée", { status: "past" }],
+    ["passée (date échue)", { sale_date: "2099-09-01T09:30:00+02:00" }],
+    ["reportée", { status: "postponed" }],
+    ["annulée", { status: "cancelled" }],
+  ] as const)("rien pour une vente %s", (_label, values) => {
+    expect(build(upcoming(values as Partial<AuctionSale>))).toBeNull();
+  });
+});

@@ -1,0 +1,191 @@
+import { listingValuationConflict, saleOverStatus } from "@/lib/listing-evidence";
+import { propertyFamily } from "@/lib/property-type-family";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+import { saleKeyFacts } from "@/lib/sale-key-facts";
+import type { AuctionSale } from "@/lib/types";
+
+/**
+ * « Ma liste pour la visite » (N20, palier 0) : ce qu'il est utile de regarder ou de demander avant,
+ * pendant et après la visite. Seule source des textes de la liste et de leurs règles ; le composant
+ * (`VisitChecklist`) ne fait que les afficher. Rien n'est enregistré.
+ */
+
+export const VISIT_CHECKLIST_TITLE = "Ma liste pour la visite";
+
+export const VISIT_CHECKLIST_INTRO =
+  "Ce qu’il est utile de regarder ou de demander, avant, pendant et après la visite. Cette liste n’est pas complète et ne dit rien de l’état du bien : vos constats, les pièces du dossier et les professionnels que vous consultez le disent.";
+
+/** Le guide de la ressource « Lire le cahier des conditions de vente et préparer la visite ». */
+export const VISIT_GUIDE = {
+  href: "/ressources/lire-cahier-conditions-vente-preparer-visite",
+  label: "Lire le guide : préparer la visite",
+} as const;
+
+/**
+ * Le bloc de la fiche où mène une ligne : `visit` les rendez-vous de la vente, `pieces` les pièces du
+ * dossier, `works` le détail des travaux, `ceiling` le plafond. Le composant en tire l'ancre.
+ */
+export type VisitChecklistTarget = "visit" | "pieces" | "works" | "ceiling";
+
+export type VisitChecklistLine = { text: string; target?: VisitChecklistTarget };
+
+export type VisitChecklistRubric = {
+  id: "avant" | "bien" | "abords" | "occupation" | "apres";
+  title: string;
+  lines: VisitChecklistLine[];
+};
+
+export type VisitChecklist = {
+  /** La prochaine visite publiée, ou la demande de date à l'organisateur. */
+  date: VisitChecklistLine;
+  rubrics: VisitChecklistRubric[];
+  /** Qui interroger sur l'occupation, selon le lieu de la vente. */
+  footer: string;
+};
+
+/** Selon le lieu de la vente : `unknown` pour une vente en ligne ou d'un lieu à confirmer. */
+type Venue = "tribunal" | "outside" | "unknown";
+
+const DOCUMENTS_LINE: Record<Venue, string> = {
+  tribunal:
+    "Relire le cahier des conditions de vente, en particulier le procès-verbal de description, et les diagnostics.",
+  outside: "Relire le cahier des charges et les diagnostics.",
+  unknown: "Relire les documents de la vente et les diagnostics.",
+};
+
+const OCCUPATION_OUTSIDE_TRIBUNAL =
+  "Pour savoir ce que l’occupation du bien change pour vous, interrogez un avocat ou un notaire.";
+
+const FOOTER: Record<Venue, string> = {
+  tribunal:
+    "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
+  outside: OCCUPATION_OUTSIDE_TRIBUNAL,
+  unknown: OCCUPATION_OUTSIDE_TRIBUNAL,
+};
+
+const NO_VISIT_LINE = "Aucune date de visite publiée : demandez-la à l’organisateur de la vente.";
+
+const SURFACES_LINE =
+  "Le nombre de pièces et les surfaces correspondent-ils aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce ?";
+
+/** Les constats d'un bien bâti, après la ligne des surfaces : sans objet pour un terrain. */
+const BUILDING_LINES = [
+  "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
+  "Fissures visibles.",
+  "Électricité : tableau, prises, compteur.",
+  "Plomberie et eau chaude.",
+  "Chauffage et ventilation.",
+  "Fenêtres et portes.",
+  "Toiture et façade, quand elles sont visibles.",
+  "Cuisine et salle de bains.",
+  "Sols et murs.",
+];
+
+function venueOf(sale: AuctionSale): Venue {
+  const { venueType } = getSaleProcedure(sale);
+  if (venueType === "tribunal") return "tribunal";
+  return venueType === "notary" || venueType === "state" ? "outside" : "unknown";
+}
+
+/**
+ * Un terrain, d'après la famille de son type (`propertyFamily`, seule règle de classement). Un type
+ * en cours de vérification ou contredit par le titre de la source (`listingValuationConflict`) ne
+ * suffit pas : la liste garde alors les constats d'un bien bâti.
+ */
+function isLand(sale: AuctionSale, typeBlocked: boolean): boolean {
+  return (
+    !typeBlocked && propertyFamily(sale.property_type) === "land" && !listingValuationConflict(sale)
+  );
+}
+
+/**
+ * Les rubriques de la liste pour cette vente ; `null` pour une vente passée, reportée ou annulée
+ * (comme la liste « Préparer mon audience »).
+ */
+export function visitChecklist({
+  sale,
+  ceilingTerm,
+  dateBlocked = false,
+  typeBlocked = false,
+  now = new Date(),
+}: {
+  sale: AuctionSale;
+  /** « enchère plafond » ou « offre plafond » : le nom du plafond de la fiche ; `null` sans plafond. */
+  ceilingTerm: string | null;
+  /** La date est en cours de vérification (relecture IA) : aucun créneau de visite n'est donné. */
+  dateBlocked?: boolean;
+  /** Le type de bien est en cours de vérification (relecture IA). */
+  typeBlocked?: boolean;
+  now?: Date;
+}): VisitChecklist | null {
+  if (saleOverStatus(sale, now)) return null;
+  const venue = venueOf(sale);
+  const nextVisit = dateBlocked ? null : saleKeyFacts(sale, now).nextVisit;
+
+  return {
+    date: nextVisit
+      ? { text: `Prochaine visite publiée : ${nextVisit}`, target: "visit" }
+      : { text: NO_VISIT_LINE },
+    rubrics: [
+      {
+        id: "avant",
+        title: "Avant d’y aller",
+        lines: [
+          {
+            text: "Confirmer le créneau et le lieu du rendez-vous auprès de l’organisateur de la vente.",
+          },
+          { text: DOCUMENTS_LINE[venue], target: "pieces" },
+          {
+            text: "Demander si les photos sont autorisées. Ne photographiez ni les personnes, ni leurs papiers, ni leurs effets personnels.",
+          },
+          { text: "Demander si la visite comprend les parties communes, la cave, le parking." },
+          { text: "Prévoir une lampe, un mètre, de quoi noter." },
+        ],
+      },
+      {
+        id: "bien",
+        title: "Sur place : le bien",
+        lines: [SURFACES_LINE, ...(isLand(sale, typeBlocked) ? [] : BUILDING_LINES)].map(
+          (text) => ({ text }),
+        ),
+      },
+      {
+        id: "abords",
+        title: "Sur place : l’immeuble et les abords",
+        lines: [
+          { text: "Parties communes, s’il y en a : entrée, escaliers, caves, compteurs." },
+          { text: "Bruit, lumière, accès, stationnement." },
+          { text: "Noter ce que vous n’avez pas pu voir." },
+        ],
+      },
+      {
+        id: "occupation",
+        title: "Occupation",
+        lines: [
+          {
+            text: "Le bien paraît-il habité ? Notez ce que vous voyez du bien (meubles, effets), sans nom ni photo des personnes.",
+          },
+          {
+            text: "Posez vos questions sur l’occupation à l’organisateur de la vente, pas aux occupants. La situation d’occupation se lit dans les documents de la vente.",
+          },
+        ],
+      },
+      {
+        id: "apres",
+        title: "Après la visite",
+        lines: [
+          { text: "Faire chiffrer les travaux par un professionnel si le bien est à rénover." },
+          // Le titre du panneau ouvert par « Détailler les travaux » (`WorksBreakdownPanel`).
+          {
+            text: "Reporter vos montants dans « Détail de vos travaux ».",
+            target: "works",
+          },
+          ...(ceilingTerm
+            ? [{ text: `Mettre à jour votre ${ceilingTerm}.`, target: "ceiling" as const }]
+            : []),
+        ],
+      },
+    ],
+    footer: FOOTER[venue],
+  };
+}

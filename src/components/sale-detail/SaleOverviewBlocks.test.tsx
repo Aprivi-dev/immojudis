@@ -472,6 +472,7 @@ describe("SalePreparationSteps", () => {
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       [expect.stringMatching(/^(Visiter le bien|Confirmer les visites)/), "#rendez-vous"],
+      ["Ma liste pour la visite", "#liste-visite"],
       ["Consulter les conditions et les pièces officielles", "#pieces"],
       ["Fixer votre enchère plafond", "#calculation"],
       ["Mandater un avocat", "#lawyer"],
@@ -533,6 +534,33 @@ describe("SalePreparationSteps", () => {
         .getByRole("link", { name: "Confirmer les visites et les modalités de participation" })
         .getAttribute("href"),
     ).toBe("#rendez-vous");
+  });
+
+  it("leads the visit step to « Ma liste pour la visite », with or without a published visit", () => {
+    const withVisit = render(
+      <SalePreparationSteps
+        sale={upcoming({ visit_dates: ["Le 3 novembre 2099 de 10 h à 11 h"] })}
+        ceiling={CALCULATION}
+      />,
+    );
+    expect(step("Visiter le bien").textContent).toMatch(
+      /3 novembre 2099 de 10 h à 11 h · Ma liste pour la visite$/,
+    );
+    withVisit.unmount();
+
+    render(
+      <SalePreparationSteps
+        sale={upcoming({ visit_dates: null, source_blocks: null })}
+        ceiling={CALCULATION}
+      />,
+    );
+    const link = within(step("Confirmer les visites et les modalités de participation")).getByRole(
+      "link",
+      { name: "Ma liste pour la visite" },
+    );
+    expect(link.getAttribute("href")).toBe("#liste-visite");
+    // L'ancre est déclarée dans les démarches : la navigation par étapes y mène.
+    expect(sectionForAnchor("liste-visite")).toBe("demarches");
   });
 
   it("writes no hour for a hearing dated without one", () => {

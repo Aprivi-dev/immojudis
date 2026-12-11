@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { printList, printListStyle } from "@/components/sale-detail/print-list";
 import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import { Button, Card } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api-core";
@@ -11,12 +12,7 @@ import type { SaleAccessMode } from "@/lib/query-keys";
 
 const HEADING = "Mes questions pour l’avocat";
 
-/**
- * À l'impression, seule la liste reste : tout élément qui ne la contient pas et n'est pas dedans est
- * masqué (`display: none`, donc sans pages blanches).
- */
-const PRINT_ONLY_THE_LIST =
-  "@media print{body *:not(#questions-avocat):not(#questions-avocat *):not(:has(#questions-avocat)){display:none!important}}";
+const LIST_ID = "questions-avocat";
 
 function fetchLawyerQuestions(saleId: string): Promise<LawyerQuestionsResponse> {
   return apiRequest(`/api/sales/${encodeURIComponent(saleId)}/lawyer-questions`, {
@@ -67,11 +63,11 @@ export function LawyerQuestions({
       // (`#participation`).
       ref={keepAnchorAfterLateContent}
       as="section"
-      id="questions-avocat"
+      id={LIST_ID}
       aria-labelledby="lawyer-questions-title"
       className="mt-4"
     >
-      <style>{PRINT_ONLY_THE_LIST}</style>
+      <style>{printListStyle(LIST_ID)}</style>
       <h3 id="lawyer-questions-title" className="font-display text-xl text-brand-navy">
         {HEADING}
       </h3>
@@ -94,7 +90,7 @@ export function LawyerQuestions({
             <Button variant="secondary" size="sm" onClick={() => void copy()}>
               Copier la liste
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => window.print()}>
+            <Button variant="secondary" size="sm" onClick={() => printList(LIST_ID)}>
               Imprimer
             </Button>
             <span role="status" className="text-xs font-semibold text-ink-soft">

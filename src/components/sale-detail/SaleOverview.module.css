@@ -305,6 +305,80 @@
   font-size: 13px;
 }
 
+/* « Ma liste pour la visite » (`VisitChecklist`) : rubriques repliées, cibles tactiles de 44 px. */
+.checklistDate {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.checklistLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.checklistRubric {
+  border-top: 1px solid var(--line-soft);
+}
+
+.checklistRubric:last-child {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.checklistRubric > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  list-style: none;
+}
+
+.checklistRubric > summary::-webkit-details-marker {
+  display: none;
+}
+
+.checklistRubric > summary::after {
+  content: "+";
+  color: var(--gold-text);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.checklistRubric[open] > summary::after {
+  content: "−";
+}
+
+.checklistRubric > summary:focus-visible {
+  border-radius: 4px;
+  outline: 3px solid rgb(156 100 43 / 35%);
+  outline-offset: 2px;
+}
+
+.checklistRubric ul {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  list-style: square;
+}
+
+@media print {
+  .checklistRubric > summary::after {
+    display: none;
+  }
+}
+
 /* Barre d'action sous 960 px (au-delà, le rappel est dans la barre d'onglets), quand les boutons du
    haut de page sont sortis de l'écran. */
 .mobileBar {

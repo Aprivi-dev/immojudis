@@ -182,6 +182,8 @@ const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
     "participation",
     "lawyer",
     "sale-timeline",
+    // « Ma liste pour la visite » (`VisitChecklist`).
+    "liste-visite",
     "calendrier-liberation",
     "tenue-de-la-vente",
     "frais-prealables",
