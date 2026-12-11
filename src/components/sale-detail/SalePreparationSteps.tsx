@@ -1,9 +1,14 @@
-"use client";
-
 import Link from "next/link";
 import type { ReactNode } from "react";
+import Check from "lucide-react/dist/esm/icons/check.js";
 import { Terme } from "@/components/ceiling/Terme";
 import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-anchors";
+import {
+  BID_CEILING_SAVED_TEXT,
+  PREPARATION_STEP_KEYS,
+  type PreparationStepKey,
+  type PreparationStepsDone,
+} from "@/lib/favorite-dossier-shared";
 import { saleOverStatus } from "@/lib/listing-evidence";
 import { formatDayMonth, formatPrice, lowerFirst } from "@/lib/format";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -23,7 +28,8 @@ import styles from "./SaleOverview.module.css";
  * être dans un lien.
  */
 type PreparationStep = {
-  id: string;
+  /** Une étape de `PREPARATION_STEP_KEYS` se coche quand la liste a des cases. */
+  id: PreparationStepKey | "plafond" | "organisateur" | "audience" | "surenchere" | "paiement";
   when: string;
   detail?: ReactNode;
   keyStep?: boolean;
@@ -38,9 +44,31 @@ type PreparationStep = {
 
 const ORGANIZER_STEP_TITLE = "Contacter l’organisateur pour préparer votre dossier";
 
+function checkable(id: PreparationStep["id"]): id is PreparationStepKey {
+  return (PREPARATION_STEP_KEYS as readonly string[]).includes(id);
+}
+
+/**
+ * Ce que « Mon dossier » du compte dit de la préparation, pour une vente suivie (voir
+ * `SalePreparationStepsForAccount`).
+ */
+export type PreparationProgress = {
+  /** Une enchère plafond est enregistrée : l'étape du plafond est faite. */
+  ceilingSaved: boolean;
+  /** Statut Remporté ou Non remporté : la surenchère et le paiement passent au premier plan. */
+  hearingOver: boolean;
+  /** Les cases des étapes à cocher ; `null` quand le compte ne peut pas encore les enregistrer. */
+  checks: {
+    done: PreparationStepsDone;
+    /** Un enregistrement est en cours : un autre clic est ignoré. */
+    busy: boolean;
+    onToggle: (step: PreparationStepKey) => void;
+  } | null;
+};
+
 /**
  * La liste des étapes de l'étape « Démarches », chacune menant au bloc de la fiche qui l'aide. Au
- * tribunal : visite, pièces, enchère plafond, avocat et garantie, audience, délai de surenchère et
+ * tribunal : visite, pièces, enchère plafond, avocat, garantie, audience, délai de surenchère et
  * paiement. Ailleurs : visites, pièces et organisateur. Rien pour une vente passée, reportée ou
  * annulée (le cadre de `#rendez-vous` le dit) ; une vente aux enchères en cours garde sa liste.
  */
@@ -49,6 +77,7 @@ export function SalePreparationSteps({
   ceiling,
   dateBlocked = false,
   priceBlocked = false,
+  progress = null,
 }: {
   sale: AuctionSale;
   /**
@@ -60,6 +89,8 @@ export function SalePreparationSteps({
   dateBlocked?: boolean;
   /** La mise à prix est en cours de vérification : la garantie, qui en dépend, n'est pas chiffrée. */
   priceBlocked?: boolean;
+  /** La préparation enregistrée par le compte ; `null` sans vente suivie. */
+  progress?: PreparationProgress | null;
 }) {
   if (saleOverStatus(sale)) return null;
   const procedure = getSaleProcedure(sale);
@@ -111,31 +142,52 @@ export function SalePreparationSteps({
               when: "Avant l’audience",
               title: `Fixer votre ${ceiling.term}`,
               href: ceiling.href,
-              detail: "le montant maximal que vous vous fixez",
-            },
+              detail: progress?.ceilingSaved ? (
+                <span className="inline-flex items-center gap-1">
+                  <Check aria-hidden className="size-4 shrink-0 text-gold-text" />
+                  {BID_CEILING_SAVED_TEXT}
+                </span>
+              ) : (
+                "le montant maximal que vous vous fixez"
+              ),
+            } satisfies PreparationStep,
           ]
         : []),
-      rulesToConfirm
-        ? { id: "avocat", when: "Avant l’audience", title: ORGANIZER_STEP_TITLE, href: "#lawyer" }
-        : {
-            id: "avocat",
-            when: "Avant l’audience",
-            title: "Mandater un avocat",
-            href: "#lawyer",
-            detail: (
-              <>
-                {procedure.eligibleBar
-                  ? `Inscrit au ${lowerFirst(procedure.eligibleBar)}`
-                  : "Inscrit au barreau du tribunal"}
-                {guarantee != null ? (
-                  <>
-                    , avec la <Terme terme="garantie-encherir">garantie pour enchérir</Terme> d’au
-                    moins {formatPrice(guarantee)}
-                  </>
-                ) : null}
-              </>
-            ),
-          },
+      ...(rulesToConfirm
+        ? [
+            {
+              id: "organisateur",
+              when: "Avant l’audience",
+              title: ORGANIZER_STEP_TITLE,
+              href: "#lawyer",
+            } satisfies PreparationStep,
+          ]
+        : [
+            {
+              id: "avocat",
+              when: "Avant l’audience",
+              title: "Mandater un avocat",
+              href: "#lawyer",
+              detail: procedure.eligibleBar
+                ? `Inscrit au ${lowerFirst(procedure.eligibleBar)}`
+                : "Inscrit au barreau du tribunal",
+            } satisfies PreparationStep,
+            {
+              id: "garantie",
+              when: "Avant l’audience",
+              title: "Préparer la garantie pour enchérir",
+              // Le bloc des conditions de la vente, ouvert à tous les accès, donne le montant et sa note.
+              href: "#participation",
+              detail: (
+                <>
+                  {guarantee != null
+                    ? `chèque de banque ou caution bancaire d’au moins ${formatPrice(guarantee)}, remis à votre avocat`
+                    : "chèque de banque ou caution bancaire, remis à votre avocat"}{" "}
+                  <Terme terme="garantie-encherir" bare />
+                </>
+              ),
+            } satisfies PreparationStep,
+          ]),
       {
         id: "audience",
         when: readable ? formatDayMonth(date) : "Date à confirmer",
@@ -147,7 +199,7 @@ export function SalePreparationSteps({
         ]
           .filter(Boolean)
           .join(" · "),
-        keyStep: true,
+        keyStep: !progress?.hearingOver,
       },
       ...(overbidDays != null
         ? [
@@ -157,23 +209,25 @@ export function SalePreparationSteps({
               title: <Terme terme="surenchere">Délai de surenchère</Terme>,
               detail:
                 "l’adjudication n’est définitive qu’à l’expiration de ce délai, sauf surenchère",
-            },
+              keyStep: progress?.hearingOver,
+            } satisfies PreparationStep,
           ]
         : []),
-      // Le délai légal de paiement ne vaut que pour la saisie immobilière ; ailleurs, le cahier le fixe.
-      paymentDays != null
-        ? {
-            id: "paiement",
-            when: `+${paymentDeadlineDelay(paymentDays)}`,
-            title: "Paiement du prix et des frais",
-            detail: paymentDeadlineLabel(paymentDays),
-          }
-        : {
-            id: "paiement",
-            when: "Après l’adjudication",
-            title: "Paiement du prix et des frais",
-            detail: "dans le délai fixé par le cahier des conditions de vente",
-          },
+      {
+        id: "paiement",
+        title: "Paiement du prix et des frais",
+        keyStep: progress?.hearingOver,
+        // Le délai légal de paiement ne vaut que pour la saisie immobilière ; ailleurs, le cahier le fixe.
+        ...(paymentDays != null
+          ? {
+              when: `+${paymentDeadlineDelay(paymentDays)}`,
+              detail: paymentDeadlineLabel(paymentDays),
+            }
+          : {
+              when: "Après l’adjudication",
+              detail: "dans le délai fixé par le cahier des conditions de vente",
+            }),
+      },
     ];
   } else {
     steps = [
@@ -184,6 +238,8 @@ export function SalePreparationSteps({
     ];
   }
 
+  const checks = progress?.checks ?? null;
+
   return (
     <section id="sale-timeline" className={styles.card} aria-labelledby="sale-timeline-title">
       <div className={styles.cardHead}>
@@ -193,24 +249,48 @@ export function SalePreparationSteps({
         </a>
       </div>
       <ol className={styles.timeline}>
-        {steps.map((step) => (
-          <li key={step.id} className={step.keyStep ? styles.keyStep : undefined}>
-            <span className={styles.when}>{step.when}</span>
-            <span className={styles.rail} aria-hidden />
-            <span className={styles.what}>
-              <strong>
-                {step.href != null ? (
-                  <a href={step.href} className="underline underline-offset-4">
-                    {step.title}
-                  </a>
-                ) : (
-                  step.title
-                )}
-              </strong>
-              {step.detail ? <span>{step.detail}</span> : null}
-            </span>
-          </li>
-        ))}
+        {steps.map((step) => {
+          const check = checks && checkable(step.id) ? step.id : null;
+          const titleId = `sale-step-${step.id}-title`;
+          return (
+            <li key={step.id} className={step.keyStep ? styles.keyStep : undefined}>
+              <span className={styles.when}>{step.when}</span>
+              <span className={styles.rail} aria-hidden />
+              <span
+                className={
+                  check ? `${styles.what} grid-cols-[minmax(0,1fr)_auto] gap-x-2` : styles.what
+                }
+              >
+                <strong className="col-start-1">
+                  {step.href != null ? (
+                    <a id={titleId} href={step.href} className="underline underline-offset-4">
+                      {step.title}
+                    </a>
+                  ) : (
+                    step.title
+                  )}
+                </strong>
+                {step.detail ? <span className="col-start-1">{step.detail}</span> : null}
+                {check && checks ? (
+                  // La case, hors du lien, porte le titre de l'étape ; 44 px de cible sans agrandir la
+                  // ligne.
+                  <label className="col-start-2 row-span-2 row-start-1 -my-2.5 inline-flex size-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      aria-labelledby={titleId}
+                      checked={checks.done[check]}
+                      // `aria-busy` plutôt que `disabled` : la case garde le focus pendant
+                      // l'enregistrement ; le clic est ignoré tant qu'il dure.
+                      aria-busy={checks.busy}
+                      onChange={() => checks.onToggle(check)}
+                      className="size-5 cursor-pointer accent-[var(--gold)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
+                    />
+                  </label>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
       </ol>
       {tribunal && rulesToConfirm ? (
         <p className={styles.muted}>

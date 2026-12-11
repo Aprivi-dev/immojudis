@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
@@ -9,7 +11,9 @@ import {
   formatBidCeilingInput,
   formatSurfaceInput,
   normalizeFavoriteDossierStatus,
+  normalizePreparationSteps,
   parseBidCeilingInput,
+  PREPARATION_STEP_KEYS,
   parseSurfaceInput,
   toFavoriteDossier,
 } from "@/lib/favorite-dossier-shared";
@@ -196,7 +200,77 @@ describe("surface lue dans les pièces", () => {
   });
 });
 
+describe("étapes cochées de « Préparer mon audience »", () => {
+  it("accepte les quatre étapes à cocher, en booléens", () => {
+    const steps = { visite: true, pieces: false, avocat: true, garantie: false };
+    expect(favoriteDossierInputSchema.parse({ saleId: SALE_ID, preparationSteps: steps })).toEqual({
+      saleId: SALE_ID,
+      preparationSteps: steps,
+    });
+    expect(
+      favoriteDossierInputSchema.parse({ saleId: SALE_ID, preparationSteps: { pieces: true } }),
+    ).toEqual({ saleId: SALE_ID, preparationSteps: { pieces: true } });
+  });
+
+  it("refuse une clé inconnue et une valeur qui n'est pas un booléen", () => {
+    for (const preparationSteps of [
+      { plafond: true },
+      { visite: true, autre: false },
+      { visite: "true" },
+      { garantie: 0 },
+      { avocat: null },
+      [],
+      null,
+    ]) {
+      expect(
+        favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, preparationSteps }).success,
+        JSON.stringify(preparationSteps),
+      ).toBe(false);
+    }
+  });
+
+  it("lit l'objet enregistré : une étape absente ou d'une valeur inattendue n'est pas faite", () => {
+    expect(normalizePreparationSteps({ visite: true, pieces: "oui", autre: true })).toEqual({
+      visite: true,
+      pieces: false,
+      avocat: false,
+      garantie: false,
+    });
+    expect(normalizePreparationSteps(null)).toEqual({
+      visite: false,
+      pieces: false,
+      avocat: false,
+      garantie: false,
+    });
+  });
+
+  it("garde la même liste d'étapes que la contrainte de la base", () => {
+    const sql = readFileSync(
+      resolve("supabase/migrations/20261214100000_favorite_preparation_steps.sql"),
+      "utf8",
+    ).replace(/--[^\n]*/g, "");
+    const keys = /preparation_steps - array\[([^\]]*)\]/.exec(sql)?.[1];
+    expect(keys?.split(",").map((key) => key.trim().replace(/^'|'$/g, ""))).toEqual([
+      ...PREPARATION_STEP_KEYS,
+    ]);
+  });
+});
+
 describe("toFavoriteDossier", () => {
+  it("rend les étapes cochées, et aucune case tant que la colonne manque", () => {
+    const row = {
+      sale_id: SALE_ID,
+      personal_status: null,
+      personal_status_updated_at: null,
+      bid_ceiling_eur: null,
+      bid_ceiling_saved_at: null,
+    };
+    expect(
+      toFavoriteDossier({ ...row, preparation_steps: { avocat: true } }).preparationSteps,
+    ).toEqual({ visite: false, pieces: false, avocat: true, garantie: false });
+    expect(toFavoriteDossier(row).preparationSteps).toBeNull();
+  });
+
   it("rend les valeurs absentes comme absentes", () => {
     expect(
       toFavoriteDossier({
@@ -324,6 +398,67 @@ describe("saveFavoriteDossier", () => {
     expect(mocks.update).toHaveBeenCalledWith({ user_surface_m2: 54.5 });
     expect(mocks.eq).toHaveBeenCalledWith("user_id", USER_ID);
     expect(response.dossier.userSurfaceM2).toBe(54.5);
+  });
+
+  it("enregistre les étapes cochées sur la seule ligne du compte", async () => {
+    const steps = { visite: true, pieces: false, avocat: false, garantie: true };
+    mocks.maybeSingle.mockResolvedValue({
+      data: {
+        sale_id: SALE_ID,
+        personal_status: null,
+        personal_status_updated_at: null,
+        bid_ceiling_eur: null,
+        bid_ceiling_saved_at: null,
+        preparation_steps: steps,
+      },
+      error: null,
+    });
+    const response = await saveFavoriteDossier({
+      auth: auth(),
+      input: { saleId: SALE_ID, preparationSteps: steps },
+    });
+    expect(mocks.update).toHaveBeenCalledWith({ preparation_steps: steps });
+    expect(mocks.eq).toHaveBeenCalledWith("user_id", USER_ID);
+    expect(String(mocks.select.mock.calls[0][0])).toContain("preparation_steps");
+    expect(response.dossier.preparationSteps).toEqual(steps);
+  });
+
+  it("relit le dossier sans les étapes tant que la migration manque, sans erreur ni case", async () => {
+    const missing = {
+      code: "42703",
+      message: "column user_favorites.preparation_steps does not exist",
+    };
+    const row = {
+      sale_id: SALE_ID,
+      personal_status: "won",
+      personal_status_updated_at: null,
+      bid_ceiling_eur: null,
+      bid_ceiling_saved_at: null,
+    };
+    mocks.maybeSingle
+      .mockResolvedValueOnce({ data: null, error: missing })
+      .mockResolvedValueOnce({ data: row, error: null });
+    const read = await getFavoriteDossier({ auth: auth(), saleId: SALE_ID });
+    expect(read.dossier).toMatchObject({
+      followed: true,
+      personalStatus: "won",
+      preparationSteps: null,
+    });
+    expect(
+      mocks.select.mock.calls.map(([columns]) => String(columns).includes("preparation_steps")),
+    ).toEqual([true, false]);
+
+    // Écriture d'un autre champ : même repli (l'instruction en échec n'a rien écrit).
+    mocks.select.mockClear();
+    mocks.maybeSingle
+      .mockResolvedValueOnce({ data: null, error: { ...missing, code: "PGRST204" } })
+      .mockResolvedValueOnce({ data: row, error: null });
+    const saved = await saveFavoriteDossier({
+      auth: auth(),
+      input: { saleId: SALE_ID, personalStatus: "won" },
+    });
+    expect(saved.dossier.preparationSteps).toBeNull();
+    expect(mocks.select).toHaveBeenCalledTimes(2);
   });
 
   it("remonte l'absence de la colonne de surface, en lecture comme en écriture, sans relire", async () => {

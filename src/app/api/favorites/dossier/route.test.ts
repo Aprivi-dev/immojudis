@@ -91,6 +91,35 @@ describe("/api/favorites/dossier", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
+  it("enregistre les étapes cochées de la liste « Préparer mon audience »", async () => {
+    mocks.save.mockResolvedValue({ dossier: { saleId: SALE_ID, followed: true } });
+    const steps = { visite: true, pieces: false, avocat: true, garantie: false };
+    const response = await PUT(put({ saleId: SALE_ID, preparationSteps: steps }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.save).toHaveBeenCalledWith({
+      auth: AUTH,
+      input: { saleId: SALE_ID, preparationSteps: steps },
+    });
+  });
+
+  it("refuse une étape inconnue ou une valeur qui n'est pas un booléen, avant toute écriture", async () => {
+    for (const preparationSteps of [
+      { plafond: true },
+      { audience: true },
+      { visite: "oui" },
+      { visite: 1 },
+      { visite: null },
+      [true],
+      "visite",
+    ]) {
+      const response = await PUT(put({ saleId: SALE_ID, preparationSteps }));
+      expect(response.status, JSON.stringify(preparationSteps)).toBeGreaterThanOrEqual(400);
+      expect(response.status).toBeLessThan(500);
+    }
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("répond 404 quand la vente n'est pas suivie par le compte", async () => {
     mocks.save.mockRejectedValue(new PublicApiError("Suivez d’abord cette vente.", 404));
     const response = await PUT(put({ saleId: SALE_ID, personalStatus: "won" }));

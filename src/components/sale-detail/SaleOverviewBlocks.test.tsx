@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { listingSaleStatus } from "@/lib/listing-evidence";
@@ -9,7 +9,8 @@ import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import type { ValuePreview } from "@/lib/value-preview";
 import { MarketReference, marketReferenceScale } from "./MarketReference";
 import { PriceSummaryCard } from "./PriceSummaryCard";
-import { SalePreparationSteps } from "./SalePreparationSteps";
+import { SalePreparationSteps, type PreparationProgress } from "./SalePreparationSteps";
+import overviewStyles from "./SaleOverview.module.css";
 import { sectionForAnchor } from "./sale-detail-anchors";
 
 afterEach(() => {
@@ -341,11 +342,20 @@ describe("SalePreparationSteps", () => {
 
     expect(
       steps().some((step) =>
-        /Mandater un avocat.*barreau de Bordeaux.*garantie pour enchérir d’au moins 9.500\s€/.test(
+        /Avant l’audience.*Mandater un avocat.*Inscrit au barreau de Bordeaux$/.test(step),
+      ),
+    ).toBe(true);
+    expect(
+      steps().some((step) =>
+        /Avant l’audience.*Préparer la garantie pour enchérir.*chèque de banque ou caution bancaire d’au moins 9.500\s€, remis à votre avocat/.test(
           step,
         ),
       ),
     ).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Définition : garantie pour enchérir" }),
+    ).toBeTruthy();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(
       steps().some((step) =>
         /19 nov\..*Audience d’adjudication.*à 9 h 30.* · votre avocat porte les enchères/.test(
@@ -407,6 +417,7 @@ describe("SalePreparationSteps", () => {
         .getAttribute("href"),
     ).toBe("#lawyer");
     expect(screen.queryByText("Mandater un avocat")).toBeNull();
+    expect(screen.queryByText("Préparer la garantie pour enchérir")).toBeNull();
     const region = screen.getByRole("region", { name: "Préparer mon audience" });
     expect(region.textContent).not.toContain("votre avocat porte les enchères");
     expect(region.textContent).not.toMatch(/Inscrit au barreau/);
@@ -456,10 +467,12 @@ describe("SalePreparationSteps", () => {
       ["Consulter les conditions et les pièces officielles", "#pieces"],
       ["Fixer votre enchère plafond", "#calculation"],
       ["Mandater un avocat", "#lawyer"],
+      ["Préparer la garantie pour enchérir", "#participation"],
     ]);
     expect(steps()[2]).toMatch(/Avant l’audience.*le montant maximal que vous vous fixez/);
     expect(steps()[3]).toMatch(/Inscrit au barreau de Bordeaux/);
-    expect(steps()[4]).toMatch(/Audience d’adjudication/);
+    expect(steps()[4]).toMatch(/Préparer la garantie pour enchérir/);
+    expect(steps()[5]).toMatch(/Audience d’adjudication/);
     expect(step("Audience d’adjudication").querySelector("a")).toBeNull();
     expect(
       screen.getByRole("link", { name: "Le guide des ventes judiciaires" }).getAttribute("href"),
@@ -526,6 +539,23 @@ describe("SalePreparationSteps", () => {
     const lawyer = step("Mandater un avocat");
     expect(lawyer.textContent).not.toMatch(/9.500/);
     expect(lawyer.textContent).not.toContain("garantie");
+    const guarantee = step("Préparer la garantie pour enchérir");
+    expect(guarantee.textContent).toMatch(
+      /chèque de banque ou caution bancaire, remis à votre avocat/,
+    );
+    expect(guarantee.textContent).not.toMatch(/\d/);
+  });
+
+  it("writes the guarantee without an amount when the rules give none", () => {
+    render(
+      <SalePreparationSteps
+        sale={upcoming({ starting_price_eur: null, sale_procedure: null, source_blocks: null })}
+        ceiling={SUMMARY}
+      />,
+    );
+    expect(step("Préparer la garantie pour enchérir").textContent).toMatch(
+      /chèque de banque ou caution bancaire, remis à votre avocat/,
+    );
   });
 
   it("dates nothing while the date is under review, and keeps the other steps", () => {
@@ -541,7 +571,7 @@ describe("SalePreparationSteps", () => {
     expect(hearing.textContent).not.toMatch(/19 nov|\d h \d/);
     expect(screen.queryByText(/3 novembre 2099/)).toBeNull();
     expect(screen.getByText(/Confirmer les visites/)).toBeTruthy();
-    expect(steps()).toHaveLength(7);
+    expect(steps()).toHaveLength(8);
   });
 
   it("keeps the day of a hearing whose time contradicts the source text, as the top of the page", () => {
@@ -557,6 +587,105 @@ describe("SalePreparationSteps", () => {
     const hearing = step("Audience d’adjudication");
     expect(hearing.textContent).toMatch(/^19 nov\..*Horaire à faire confirmer/);
     expect(hearing.textContent).not.toMatch(/9 h 30|14 h/);
+  });
+
+  const toggled: string[] = [];
+  const progress = (values: Partial<PreparationProgress> = {}): PreparationProgress => ({
+    ceilingSaved: false,
+    hearingOver: false,
+    checks: {
+      done: { visite: true, pieces: false, avocat: false, garantie: false },
+      busy: false,
+      onToggle: (key) => toggled.push(key),
+    },
+    ...values,
+  });
+
+  it("marks the ceiling saved in « Mon dossier » as done, with the words of the card", () => {
+    render(
+      <SalePreparationSteps
+        sale={upcoming()}
+        ceiling={CALCULATION}
+        progress={progress({ ceilingSaved: true, checks: null })}
+      />,
+    );
+    const ceiling = step("Fixer votre enchère plafond");
+    expect(ceiling.textContent).toMatch(/Enchère plafond enregistrée$/);
+    expect(ceiling.textContent).not.toContain("montant maximal");
+    expect(ceiling.querySelector("svg[aria-hidden]")).not.toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
+  it("puts the overbid window and the payment first once the sale is won or lost", () => {
+    const before = render(
+      <SalePreparationSteps sale={upcoming()} ceiling={CALCULATION} progress={progress()} />,
+    );
+    const key = (title: string) => step(title).classList.contains(overviewStyles.keyStep);
+    expect(key("Audience d’adjudication")).toBe(true);
+    expect(key("Délai de surenchère")).toBe(false);
+    expect(key("Paiement du prix et des frais")).toBe(false);
+    before.unmount();
+
+    render(
+      <SalePreparationSteps
+        sale={upcoming()}
+        ceiling={CALCULATION}
+        progress={progress({ hearingOver: true })}
+      />,
+    );
+    expect(key("Audience d’adjudication")).toBe(false);
+    expect(key("Délai de surenchère")).toBe(true);
+    expect(key("Paiement du prix et des frais")).toBe(true);
+  });
+
+  it("offers a checkbox for the visit, the documents, the lawyer and the guarantee only", () => {
+    toggled.length = 0;
+    render(<SalePreparationSteps sale={upcoming()} ceiling={CALCULATION} progress={progress()} />);
+    const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+    expect(
+      boxes.map((box) => [box.closest("li")!.querySelector("a")!.textContent, box.checked]),
+    ).toEqual([
+      [expect.stringMatching(/^(Visiter le bien|Confirmer les visites)/), true],
+      ["Consulter les conditions et les pièces officielles", false],
+      ["Mandater un avocat", false],
+      ["Préparer la garantie pour enchérir", false],
+    ]);
+    // Nommée par le titre de son étape, hors du lien.
+    const lawyer = screen.getByRole("checkbox", { name: "Mandater un avocat" });
+    expect(lawyer.closest("a")).toBeNull();
+    expect(lawyer.closest("label")?.className).toContain("size-11");
+    fireEvent.click(lawyer);
+    expect(toggled).toEqual(["avocat"]);
+    for (const title of ["Fixer votre enchère plafond", "Paiement du prix et des frais"]) {
+      expect(step(title).querySelector("input")).toBeNull();
+    }
+    expect(step("Audience d’adjudication").querySelector("input")).toBeNull();
+  });
+
+  it("offers no checkbox for the lawyer or the guarantee while the rules are to be confirmed", () => {
+    render(
+      <SalePreparationSteps
+        sale={upcoming({
+          sale_verification_status: "pending",
+          sale_procedure: null,
+          source_blocks: null,
+        })}
+        ceiling={CALCULATION}
+        progress={progress()}
+      />,
+    );
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(
+      step("Contacter l’organisateur pour préparer votre dossier").querySelector("input"),
+    ).toBeNull();
+  });
+
+  it("offers the visit and documents checkboxes outside the court, not the organiser one", () => {
+    render(<SalePreparationSteps sale={notary()} ceiling={null} progress={progress()} />);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(
+      screen.getByRole("checkbox", { name: "Consulter les conditions et les pièces officielles" }),
+    ).toBeTruthy();
   });
 
   it.each([

@@ -11,6 +11,7 @@ import { Button, Card, Eyebrow } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchFavoriteDossier, saveFavoriteDossier } from "@/lib/client-api";
 import {
+  BID_CEILING_SAVED_TEXT,
   FAVORITE_DOSSIER_STATUSES,
   favoriteDossierStatusLabel,
   formatBidCeilingInput,
@@ -110,7 +111,7 @@ export function SaleFileCard({
         setCeilingDraft(null);
         setCeilingError(null);
         setCeilingMessage(
-          changes.bidCeilingEur != null ? "Enchère plafond enregistrée" : "Enchère plafond retirée",
+          changes.bidCeilingEur != null ? BID_CEILING_SAVED_TEXT : "Enchère plafond retirée",
         );
       }
       if (changes.userSurfaceM2 !== undefined) {

@@ -1,17 +1,37 @@
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
 import { assertSaleFavoritesAvailable } from "@/lib/favorites";
+import type { PostgrestError } from "@supabase/supabase-js";
 import {
   emptyFavoriteDossier,
   toFavoriteDossier,
   type FavoriteDossierPayload,
+  type PreparationStepKey,
   type FavoriteDossierResponse,
   type FavoriteDossierRow,
 } from "@/lib/favorite-dossier-shared";
 import { validEnteredSurface } from "@/lib/surface";
 
-const DOSSIER_COLUMNS =
+const DOSSIER_COLUMNS_WITHOUT_PREPARATION_STEPS =
   "sale_id,personal_status,personal_status_updated_at,bid_ceiling_eur,bid_ceiling_saved_at,user_surface_m2";
+const DOSSIER_COLUMNS = `${DOSSIER_COLUMNS_WITHOUT_PREPARATION_STEPS},preparation_steps`;
+
+type DossierResult = { data: FavoriteDossierRow | null; error: PostgrestError | null };
+
+/**
+ * Le code part en production avant la migration 20261214100000 : tant que `preparation_steps` manque,
+ * le dossier se relit sans elle (la liste n'a alors pas de cases) au lieu de tomber. Une autre colonne
+ * absente ou une autre erreur remonte. À retirer une fois la migration appliquée.
+ */
+async function withPreparationSteps(
+  run: (columns: string) => PromiseLike<DossierResult>,
+): Promise<DossierResult> {
+  const result = await run(DOSSIER_COLUMNS);
+  const missing =
+    (result.error?.code === "42703" || result.error?.code === "PGRST204") &&
+    Boolean(result.error.message?.includes("preparation_steps"));
+  return missing ? run(DOSSIER_COLUMNS_WITHOUT_PREPARATION_STEPS) : result;
+}
 
 /**
  * « Mon dossier » gratuit (point 68) : lit le statut, le plafond et la surface saisie du compte sur une
@@ -26,12 +46,14 @@ export async function getFavoriteDossier({
   saleId: string;
 }): Promise<FavoriteDossierResponse> {
   await assertSaleFavoritesAvailable(auth);
-  const { data, error } = await auth.supabase
-    .from("user_favorites")
-    .select(DOSSIER_COLUMNS)
-    .eq("user_id", auth.userId)
-    .eq("sale_id", saleId)
-    .maybeSingle<FavoriteDossierRow>();
+  const { data, error } = await withPreparationSteps((columns) =>
+    auth.supabase
+      .from("user_favorites")
+      .select(columns)
+      .eq("user_id", auth.userId)
+      .eq("sale_id", saleId)
+      .maybeSingle<FavoriteDossierRow>(),
+  );
   if (error) throw error;
   return { dossier: data ? toFavoriteDossier(data) : emptyFavoriteDossier(saleId) };
 }
@@ -60,11 +82,11 @@ export async function getFavoriteEnteredSurface({
 }
 
 /**
- * Enregistre le statut, le plafond et/ou la surface saisie sur la ligne de favori du compte. Rien n'est
- * écrit pour une vente non suivie : la personne la suit d'abord. Les champs absents de la demande ne
- * sont pas touchés ; `null` efface. La RLS (propriétaire seul, trois colonnes modifiables) tient la
- * frontière en base ; le filtre `user_id` ci-dessous est la même règle, côté application. La surface
- * n'est écrite que sur cette ligne : jamais dans le catalogue.
+ * Enregistre le statut, le plafond, la surface saisie et/ou les étapes cochées sur la ligne de favori du
+ * compte. Rien n'est écrit pour une vente non suivie : la personne la suit d'abord. Les champs absents de
+ * la demande ne sont pas touchés ; `null` efface. La RLS (propriétaire seul, quatre colonnes
+ * modifiables) tient la frontière en base ; le filtre `user_id` ci-dessous est la même règle, côté
+ * application. La surface n'est écrite que sur cette ligne : jamais dans le catalogue.
  */
 export async function saveFavoriteDossier({
   auth,
@@ -79,18 +101,23 @@ export async function saveFavoriteDossier({
     personal_status?: string | null;
     bid_ceiling_eur?: number | null;
     user_surface_m2?: number | null;
+    preparation_steps?: Partial<Record<PreparationStepKey, boolean>>;
   } = {};
   if (input.personalStatus !== undefined) changes.personal_status = input.personalStatus;
   if (input.bidCeilingEur !== undefined) changes.bid_ceiling_eur = input.bidCeilingEur;
   if (input.userSurfaceM2 !== undefined) changes.user_surface_m2 = input.userSurfaceM2;
+  if (input.preparationSteps !== undefined) changes.preparation_steps = input.preparationSteps;
 
-  const { data, error } = await auth.supabase
-    .from("user_favorites")
-    .update(changes)
-    .eq("user_id", auth.userId)
-    .eq("sale_id", input.saleId)
-    .select(DOSSIER_COLUMNS)
-    .maybeSingle<FavoriteDossierRow>();
+  // Des étapes à écrire sans la colonne échouent une seconde fois, sans rien écrire : l'erreur remonte.
+  const { data, error } = await withPreparationSteps((columns) =>
+    auth.supabase
+      .from("user_favorites")
+      .update(changes)
+      .eq("user_id", auth.userId)
+      .eq("sale_id", input.saleId)
+      .select(columns)
+      .maybeSingle<FavoriteDossierRow>(),
+  );
   if (error) throw error;
   if (!data) {
     throw new PublicApiError(

@@ -28,6 +28,26 @@ export function normalizeFavoriteDossierStatus(value: unknown): FavoriteDossierS
     : null;
 }
 
+/**
+ * Étapes de la liste « Préparer mon audience » qu'un compte coche sur une vente suivie (N19, palier 2).
+ * Seule liste des clés : le schéma de `/api/favorites/dossier` la reprend ; la contrainte de la base
+ * (migration 20261214100000) la répète, et un test vérifie que les deux concordent.
+ */
+export const PREPARATION_STEP_KEYS = ["visite", "pieces", "avocat", "garantie"] as const;
+export type PreparationStepKey = (typeof PREPARATION_STEP_KEYS)[number];
+export type PreparationStepsDone = Record<PreparationStepKey, boolean>;
+
+/** Une étape absente ou d'une valeur inattendue en base compte comme non faite. */
+export function normalizePreparationSteps(value: unknown): PreparationStepsDone {
+  const stored = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return Object.fromEntries(
+    PREPARATION_STEP_KEYS.map((key) => [key, stored[key] === true]),
+  ) as PreparationStepsDone;
+}
+
+/** Ce que disent « Mon dossier » et la liste des étapes d'une enchère plafond enregistrée. */
+export const BID_CEILING_SAVED_TEXT = "Enchère plafond enregistrée";
+
 // Les schémas de la route sont dans `favorite-dossier-input.ts` : ce module est importé par des
 // composants du navigateur, qui n'ont pas à embarquer zod.
 export type { FavoriteDossierInput, FavoriteDossierPayload } from "@/lib/favorite-dossier-input";
@@ -46,6 +66,11 @@ export type FavoriteDossier = {
    * catalogue, ni dans les statistiques ni dans les alertes ; effacée avec le favori et le compte.
    */
   userSurfaceM2: number | null;
+  /**
+   * Étapes cochées dans la liste « Préparer mon audience ». `null` : la colonne n'existe pas encore
+   * (migration 20261214100000 non appliquée) ou la vente n'est pas suivie, et la liste n'a pas de cases.
+   */
+  preparationSteps: PreparationStepsDone | null;
 };
 
 export type FavoriteDossierResponse = { dossier: FavoriteDossier };
@@ -58,6 +83,8 @@ export type FavoriteDossierRow = {
   bid_ceiling_saved_at: string | null;
   /** Absente tant que la migration 20261112100000 n'est pas appliquée. PostgREST rend un `numeric` en nombre. */
   user_surface_m2?: number | string | null;
+  /** Absente tant que la migration 20261214100000 n'est pas appliquée. */
+  preparation_steps?: unknown;
 };
 
 export function toFavoriteDossier(row: FavoriteDossierRow): FavoriteDossier {
@@ -71,6 +98,8 @@ export function toFavoriteDossier(row: FavoriteDossierRow): FavoriteDossier {
     userSurfaceM2: validEnteredSurface(
       row.user_surface_m2 == null ? null : Number(row.user_surface_m2),
     ),
+    preparationSteps:
+      row.preparation_steps === undefined ? null : normalizePreparationSteps(row.preparation_steps),
   };
 }
 
@@ -122,6 +151,7 @@ export function emptyFavoriteDossier(saleId: string): FavoriteDossier {
     bidCeilingEur: null,
     bidCeilingSavedAt: null,
     userSurfaceM2: null,
+    preparationSteps: null,
   };
 }
 
