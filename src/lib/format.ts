@@ -30,3 +30,4 @@ export {
   propertyTypeLabel,
 } from "./format/property-labels";
 export { documentTypeLabel } from "./format/documents";
+export { lowerFirst } from "./format/text";

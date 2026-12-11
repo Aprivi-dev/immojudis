@@ -122,11 +122,11 @@ export const OPEN_SALE_STATUSES: readonly string[] = ["upcoming", "unknown", "po
 /** Statuts d'une vente interrompue (annulée ou reportée) : la date connue n'est plus celle de la vente. */
 export const INTERRUPTED_SALE_STATUSES: readonly string[] = ["cancelled", "canceled", "postponed"];
 
-export function listingSaleStatus(sale: AuctionSale, now = new Date()): string | null {
+/** Le libellé d'une vente annulée, reportée ou passée ; `null` pour une vente à venir ou en cours. */
+export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
   if (["cancelled", "canceled"].includes(sale.status ?? "")) return "Vente annulée";
   if (sale.status === "postponed") return "Vente reportée · nouvelle date à confirmer";
-  const window = saleWindow(sale);
-  const schedule = window ?? saleSession(sale);
+  const schedule = saleWindow(sale) ?? saleSession(sale);
   const elapsed = schedule
     ? now.getTime() >= Date.parse(schedule.closes_at)
     : sale.sale_date && visitHasPassed(sale.sale_date, now);
@@ -134,8 +134,14 @@ export function listingSaleStatus(sale: AuctionSale, now = new Date()): string |
     return sale.adjudication_price_eur != null
       ? "Date de vente passée · résultat renseigné"
       : "Date de vente passée · résultat à confirmer";
-  if (window && now.getTime() >= Date.parse(window.opens_at)) return "Enchères en cours";
   return null;
+}
+
+export function listingSaleStatus(sale: AuctionSale, now = new Date()): string | null {
+  const over = saleOverStatus(sale, now);
+  if (over) return over;
+  const window = saleWindow(sale);
+  return window && now.getTime() >= Date.parse(window.opens_at) ? "Enchères en cours" : null;
 }
 
 export function saleTimeConflict(sale: AuctionSale): string | null {

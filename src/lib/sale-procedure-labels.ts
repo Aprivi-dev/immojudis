@@ -127,10 +127,19 @@ export function guaranteeLabel(procedure: SaleProcedurePresentation): string {
   return "Montant à confirmer";
 }
 
+/** Délai de paiement de la saisie immobilière : deux mois après l'adjudication définitive. */
+const SEIZURE_PAYMENT_DAYS = 60;
+
+/** Le délai de paiement en mots : « 2 mois » pour celui de la saisie immobilière, sinon « N jours ». */
+export function paymentDeadlineDelay(days: number): string {
+  return days === SEIZURE_PAYMENT_DAYS ? "2 mois" : `${days} jours`;
+}
+
 export function paymentDeadlineLabel(days: number | null): string {
   if (days == null) return "À confirmer dans les conditions de vente";
-  if (days === 60) return "2 mois après l’adjudication définitive";
-  return `${days} jours après l’adjudication`;
+  return days === SEIZURE_PAYMENT_DAYS
+    ? `${paymentDeadlineDelay(days)} après l’adjudication définitive`
+    : `${paymentDeadlineDelay(days)} après l’adjudication`;
 }
 
 export function overbidLabel(procedure: SaleProcedurePresentation): string {
@@ -152,8 +161,9 @@ export function saleEventLabel(venueType: SaleVenueType): string {
 /**
  * Le rendez-vous qui fait la vente selon son lieu : l'audience (tribunal), la séance (notaire),
  * l'échéance (cession domaniale) ; aucun pour une vente en ligne ou d'un lieu à confirmer. Règle
- * des libellés qui le nomment : sa date annoncée (`announcedSaleEventLabel`) et l'étape
- * « L'audience » de la fiche (`stepLabel`).
+ * des libellés qui le nomment : sa date annoncée (`announcedSaleEventLabel`), l'étape
+ * « L'audience » de la fiche (`stepLabel`) et le titre de la liste des étapes
+ * (`preparationStepsTitle`).
  */
 export function saleEventKind(venueType: SaleVenueType): "audience" | "seance" | "echeance" | null {
   return {
@@ -178,4 +188,19 @@ const ANNOUNCED_SALE_EVENT_LABELS = {
 export function announcedSaleEventLabel(venueType: SaleVenueType): string {
   const eventKind = saleEventKind(venueType);
   return eventKind ? ANNOUNCED_SALE_EVENT_LABELS[eventKind] : "Date annoncée";
+}
+
+const PREPARATION_STEPS_TITLES = {
+  audience: "Préparer mon audience",
+  seance: "Préparer ma séance",
+  echeance: "Préparer mon échéance",
+} as const;
+
+/**
+ * Le titre de la liste des étapes de la fiche : « Préparer mon audience »… ; sans rendez-vous
+ * connu, « Vos prochaines étapes ».
+ */
+export function preparationStepsTitle(venueType: SaleVenueType): string {
+  const eventKind = saleEventKind(venueType);
+  return eventKind ? PREPARATION_STEPS_TITLES[eventKind] : "Vos prochaines étapes";
 }

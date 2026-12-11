@@ -307,10 +307,6 @@ const ALLOWED: Record<string, { patterns: string[]; reason: string }> = {
     patterns: ["au plus tôt"],
     reason: "Reprise au plus tôt d'une source de collecte suspendue (administration).",
   },
-  "src/lib/sale-procedure-labels.ts": {
-    patterns: ["deux mois … adjudication"],
-    reason: "Libellé du délai de paiement lu dans les conditions de vente de l'annonce (donnée).",
-  },
   // Copies connues, hors du périmètre de ce lot : textes éditoriaux ou zone d'un autre lot. Elles
   // gardent leurs propres mots ; les reprendre du module est une décision à part.
   "src/app/comment-ca-marche/page.tsx": {

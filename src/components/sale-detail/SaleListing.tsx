@@ -50,7 +50,7 @@ import {
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
-import { saleKeyFacts } from "@/lib/sale-key-facts";
+import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { saleHeadingSubtitle, saleReference, saleShortHeading } from "@/lib/seo";
 import { stateListingStatus } from "@/lib/property-characteristics";
@@ -402,7 +402,7 @@ export function ListingOverview({
                 </span>
               ) : null}
               {keyFacts.timeConflict && !saleStatus && !dateReview.blocked ? (
-                <span className={styles.summaryNote}>Horaire à faire confirmer</span>
+                <span className={styles.summaryNote}>{SALE_TIME_CONFLICT_NOTE}</span>
               ) : null}
             </dd>
           </div>

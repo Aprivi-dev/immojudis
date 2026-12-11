@@ -53,7 +53,7 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     dateBlocked: false,
     aiReviewProjections: null,
     aiReviewStatus: "ready",
-    firstAuctionGuide: null,
+    ceiling: { href: "#calculation", term: "enchère plafond" },
     fileCard: null,
     participationOpen: false,
     onParticipationToggle: () => undefined,
@@ -69,14 +69,34 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
   );
 }
 
-describe("SaleDetailStepsSection : guide de première vente", () => {
-  it("ouvre la section, avant le déroulé de la vente", () => {
-    renderSection({ firstAuctionGuide: <p data-testid="first-auction-guide" /> });
-    const guide = screen.getByTestId("first-auction-guide");
-    const timeline = screen.getByRole("heading", { name: "Le déroulé de la vente" });
-    const content = guide.parentElement!;
-    expect(content.firstElementChild).toBe(guide);
-    expect(guide.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+describe("SaleDetailStepsSection : liste des étapes", () => {
+  it.each(["discovery", "unlocked", "analysis"] as const)(
+    "accès %s : la section s'ouvre par une seule liste, avant les rendez-vous de la vente",
+    (access) => {
+      const { container } = renderSection({ access });
+      const list = screen.getByRole("region", { name: "Préparer mon audience" });
+      expect(list.parentElement!.firstElementChild).toBe(list);
+      expect(
+        list.compareDocumentPosition(container.querySelector("#rendez-vous")!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByText("Vos prochaines étapes")).toBeNull();
+      expect(screen.queryByText("Le déroulé de la vente")).toBeNull();
+      expect(screen.queryByText("Première vente aux enchères ?")).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Fixer votre enchère plafond" }).getAttribute("href"),
+      ).toBe("#calculation");
+    },
+  );
+
+  it("vente passée : aucune liste d'étapes", () => {
+    renderSection({
+      displaySale: { ...UPCOMING_SALE, sale_date: "2020-01-14T08:30:00Z" } as AuctionSale,
+    });
+    expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
+    expect(document.getElementById("sale-timeline")).toBeNull();
+    expect(screen.queryByText("Préparer mon audience")).toBeNull();
+    expect(screen.queryByText("Vos prochaines étapes")).toBeNull();
   });
 });
 
@@ -114,7 +134,7 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
   ] as const)("%s : aucun bloc n'est chargé", async (_, overrides) => {
     renderSection(overrides);
     // La section est rendue ; les questions pour l'avocat (mêmes conditions) n'y sont pas non plus.
-    expect(screen.getByText("Vos prochaines étapes")).toBeTruthy();
+    expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
     await screen.findByTestId("report-actions");
     expect(screen.queryByTestId("tribunal-blocks")).toBeNull();
     expect(screen.queryByTestId("lawyer-questions")).toBeNull();
@@ -138,7 +158,7 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
       expect((await screen.findByRole("status")).textContent).toBe(message);
       // Un seul bouton pour recharger la page, celui du bloc en échec.
       expect(screen.getAllByRole("button", { name: "Recharger la page" })).toHaveLength(1);
-      expect(screen.getByText("Vos prochaines étapes")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Préparer mon audience" })).toBeTruthy();
       expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
       for (const other of ["tribunal-blocks", "lawyer-questions", "report-actions"]) {
         if (other !== failing) expect(await screen.findByTestId(other)).toBeTruthy();

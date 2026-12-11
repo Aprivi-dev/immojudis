@@ -3,6 +3,9 @@ import { parseSaleType, saleVenueMatchesType, SALE_FAMILIES } from "./sale-types
 import { getSaleProcedure } from "./sale-procedure";
 import {
   announcedSaleEventLabel,
+  paymentDeadlineDelay,
+  paymentDeadlineLabel,
+  preparationStepsTitle,
   saleEventKind,
   saleEventLabel,
   saleVenueLabel,
@@ -34,6 +37,20 @@ describe("sale family vocabulary", () => {
     expect(saleEventKind("state")).toBe("echeance");
     expect(saleEventKind("online")).toBeNull();
     expect(saleEventKind("unknown")).toBeNull();
+  });
+  it("titles the list of steps after the appointment of the sale", () => {
+    expect(preparationStepsTitle("tribunal")).toBe("Préparer mon audience");
+    expect(preparationStepsTitle("notary")).toBe("Préparer ma séance");
+    expect(preparationStepsTitle("state")).toBe("Préparer mon échéance");
+    expect(preparationStepsTitle("online")).toBe("Vos prochaines étapes");
+    expect(preparationStepsTitle("unknown")).toBe("Vos prochaines étapes");
+  });
+  it("says the payment deadline in months for a seizure, in days otherwise", () => {
+    expect(paymentDeadlineDelay(60)).toBe("2 mois");
+    expect(paymentDeadlineDelay(45)).toBe("45 jours");
+    expect(paymentDeadlineLabel(60)).toBe("2 mois après l’adjudication définitive");
+    expect(paymentDeadlineLabel(45)).toBe("45 jours après l’adjudication");
+    expect(paymentDeadlineLabel(null)).toBe("À confirmer dans les conditions de vente");
   });
   it("names the announced date of the sale after its appointment", () => {
     expect(announcedSaleEventLabel("tribunal")).toBe("Audience annoncée");
