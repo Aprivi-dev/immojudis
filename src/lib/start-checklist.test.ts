@@ -51,6 +51,12 @@ describe("startProgress", () => {
     expect(startProgress([row("a", null, 0)]).dossierFilled).toBe(false);
   });
 
+  it("lit le statut et le plafond comme « Mon dossier » : statut inconnu ou plafond sous 1 € absents", () => {
+    expect(startProgress([row("a", "inconnu")]).dossierFilled).toBe(false);
+    expect(startProgress([row("a", null, 0.5)]).dossierFilled).toBe(false);
+    expect(startProgress([row("a", null, 1)]).dossierFilled).toBe(true);
+  });
+
   it("ouvre le premier favori quand tous les dossiers sont remplis", () => {
     expect(startProgress([row("a", "bidding"), row("b", "watching")]).dossierSaleId).toBe("a");
   });

@@ -72,17 +72,38 @@ export function describeDossierContent(
   return parts.length ? CONTENT_LIST.format(parts) : null;
 }
 
+/** `userMessage` rend une ou plusieurs phrases ; une raison sans ponctuation finale en reçoit une. */
+function asSentence(text: string): string {
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
 /**
  * « Annuler » après un retrait : recrée le favori, puis y remet ce que la suppression avait
- * emporté de « Mon dossier » (route `favorites/dossier`). Un échec du second temps est dit tel
- * quel : le favori est revenu, pas le dossier.
+ * emporté de « Mon dossier » (route `favorites/dossier`). Chaque échec est dit tel quel : favori
+ * non recréé (le dossier est alors perdu, et nommé), ou favori revenu sans son dossier.
  */
 export async function restoreRemovedFavorite(
   saleId: string,
   dossier: RemovedFavoriteDossier | null | undefined,
 ): Promise<void> {
-  await addFavoriteSale({ data: { saleId } });
-  if (!favoriteDossierHasContent(dossier)) return;
+  let created: boolean;
+  try {
+    created = (await addFavoriteSale({ data: { saleId } })).created;
+  } catch (error) {
+    const content = describeDossierContent(dossier);
+    throw new Error(
+      [
+        "Le favori n’a pas pu être rétabli.",
+        asSentence(userMessage(error)),
+        content ? `Votre dossier (${content}) est effacé.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      { cause: error },
+    );
+  }
+  // Remise en favori ailleurs entre-temps : son dossier est peut-être plus récent, on n'y touche pas.
+  if (!created || !favoriteDossierHasContent(dossier)) return;
   try {
     await saveFavoriteDossier({ data: { saleId, ...filledFavoriteDossierFields(dossier) } });
   } catch {
@@ -98,8 +119,8 @@ function DossierLossSummary({ dossier }: PendingRemoval) {
   if (!dossier) {
     return (
       <>
-        Si vous avez enregistré un statut, une enchère plafond, une surface ou des étapes cochées
-        sur cette vente, ils seront effacés avec le favori.
+        Si vous avez enregistré un statut, une enchère plafond, une surface saisie ou des étapes
+        cochées sur cette vente, ils seront effacés avec le favori.
       </>
     );
   }

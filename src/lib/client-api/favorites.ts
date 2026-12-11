@@ -33,7 +33,10 @@ export function removeFavoriteSale(args: { saleId: string }): Promise<FavoriteSa
   });
 }
 
-/** « Mon dossier » gratuit (point 68) : statut et enchère plafond enregistrés sur une vente suivie. */
+/**
+ * « Mon dossier » gratuit (point 68) : statut, enchère plafond, surface saisie et étapes cochées
+ * enregistrés sur une vente suivie.
+ */
 export function fetchFavoriteDossier(saleId: string): Promise<FavoriteDossierResponse> {
   const search = new URLSearchParams({ saleId });
   return apiRequest<FavoriteDossierResponse>(`/api/favorites/dossier?${search.toString()}`);

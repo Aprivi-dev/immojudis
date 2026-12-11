@@ -11,6 +11,9 @@ import {
   favoriteDossierStatusLabel,
   filledFavoriteDossierFields,
   formatBidCeilingInput,
+  type FavoriteDossierStatus,
+  MIN_BID_CEILING_EUR,
+  savedBidCeiling,
   formatSurfaceInput,
   normalizeFavoriteDossierStatus,
   normalizePreparationSteps,
@@ -195,6 +198,7 @@ describe("surface lue dans les pièces", () => {
       personal_status_updated_at: null,
       bid_ceiling_eur: null,
       bid_ceiling_saved_at: null,
+      preparation_steps: {},
     };
     expect(toFavoriteDossier({ ...row, user_surface_m2: "72.25" }).userSurfaceM2).toBe(72.25);
     expect(toFavoriteDossier({ ...row, user_surface_m2: 0 }).userSurfaceM2).toBeNull();
@@ -300,6 +304,49 @@ describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", 
     expect(filledFavoriteDossierFields(EMPTY)).toEqual({});
   });
 
+  it("compte un statut connu seul, et tient un statut inconnu pour absent", () => {
+    expect(filledFavoriteDossierFields({ ...EMPTY, personalStatus: "won" })).toEqual({
+      personalStatus: "won",
+    });
+    const unknown = { ...EMPTY, personalStatus: "inconnu" as FavoriteDossierStatus };
+    expect(favoriteDossierHasContent(unknown)).toBe(false);
+    expect(filledFavoriteDossierFields(unknown)).toEqual({});
+  });
+
+  it("prend la borne du schéma pour le plafond : sous 1 €, ni compté ni rétabli", () => {
+    expect(MIN_BID_CEILING_EUR).toBe(1);
+    expect(savedBidCeiling({ bidCeilingEur: 0.5 })).toBeNull();
+    expect(savedBidCeiling({ bidCeilingEur: 1 })).toBe(1);
+    expect(favoriteDossierHasContent({ ...EMPTY, bidCeilingEur: 0.5 })).toBe(false);
+    expect(filledFavoriteDossierFields({ ...EMPTY, bidCeilingEur: 1 })).toEqual({
+      bidCeilingEur: 1,
+    });
+    expect(
+      favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, bidCeilingEur: 0.5 }).success,
+    ).toBe(false);
+  });
+
+  it("rend des champs que le schéma de la route accepte tels quels", () => {
+    const steps = { ...NO_STEPS, pieces: true };
+    for (const dossier of [
+      { ...EMPTY, userSurfaceM2: 54.5 },
+      { ...EMPTY, preparationSteps: steps },
+      { ...EMPTY, personalStatus: "reviewing" as const },
+      {
+        personalStatus: "bidding" as const,
+        bidCeilingEur: 185_000,
+        userSurfaceM2: 54.5,
+        preparationSteps: steps,
+      },
+    ]) {
+      const fields = filledFavoriteDossierFields(dossier);
+      expect(favoriteDossierInputSchema.parse({ saleId: SALE_ID, ...fields })).toEqual({
+        saleId: SALE_ID,
+        ...fields,
+      });
+    }
+  });
+
   it("rend les quatre champs remplis d'un dossier complet", () => {
     const steps = { ...NO_STEPS, visite: true, garantie: true };
     expect(
@@ -319,7 +366,9 @@ describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", 
 });
 
 describe("toFavoriteDossier", () => {
-  it("rend les étapes cochées, et aucune case tant que la colonne manque", () => {
+  // Adapté au retrait de la branche « colonne absente » (preparation_steps toujours lue) : un objet
+  // vide, la valeur par défaut de la colonne, rend quatre étapes non faites au lieu de `null`.
+  it("rend les étapes cochées, et quatre étapes non faites pour l'objet vide par défaut", () => {
     const row = {
       sale_id: SALE_ID,
       personal_status: null,
@@ -330,7 +379,12 @@ describe("toFavoriteDossier", () => {
     expect(
       toFavoriteDossier({ ...row, preparation_steps: { avocat: true } }).preparationSteps,
     ).toEqual({ visite: false, pieces: false, avocat: true, garantie: false });
-    expect(toFavoriteDossier(row).preparationSteps).toBeNull();
+    expect(toFavoriteDossier({ ...row, preparation_steps: {} }).preparationSteps).toEqual({
+      visite: false,
+      pieces: false,
+      avocat: false,
+      garantie: false,
+    });
   });
 
   it("rend les valeurs absentes comme absentes", () => {
@@ -341,8 +395,13 @@ describe("toFavoriteDossier", () => {
         personal_status_updated_at: null,
         bid_ceiling_eur: null,
         bid_ceiling_saved_at: null,
+        preparation_steps: {},
       }),
-    ).toEqual({ ...emptyFavoriteDossier(SALE_ID), followed: true });
+    ).toEqual({
+      ...emptyFavoriteDossier(SALE_ID),
+      followed: true,
+      preparationSteps: { visite: false, pieces: false, avocat: false, garantie: false },
+    });
   });
 });
 

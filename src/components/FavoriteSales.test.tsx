@@ -249,6 +249,40 @@ describe("FavoriteSales", () => {
     expect(mocks.addFavoriteSale).toHaveBeenCalledWith({ data: { saleId: "sale-1" } });
   });
 
+  it("nomme la surface et les étapes que « Annuler » rétablit, et laisse le temps de le lire", async () => {
+    const steps = { visite: true, pieces: false, avocat: true, garantie: false };
+    const dossier = { personalStatus: null, bidCeilingEur: null, userSurfaceM2: 54.5 };
+    mocks.fetchFavoriteSales.mockResolvedValue(favoritesResponse());
+    mocks.fetchSalesAiReviewProjections.mockResolvedValue({ projections: [] });
+    mocks.fetchFavoriteDossier.mockResolvedValue(
+      dossierResponse({ ...dossier, preparationSteps: steps }),
+    );
+    mocks.removeFavoriteSale.mockResolvedValue({
+      ok: true,
+      removed: true,
+      dossier: { ...dossier, preparationSteps: steps },
+    });
+    mocks.addFavoriteSale.mockResolvedValue({ favorite: null, created: true });
+    mocks.saveFavoriteDossier.mockResolvedValue(dossierResponse());
+    renderFavorites();
+
+    await screen.findByRole("heading", { name: "Appartement de 68 m² à Bordeaux" });
+    fireEvent.click(screen.getByRole("button", { name: "Retirer des favoris" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retirer et effacer mon dossier" }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+    const [, options] = mocks.toast.mock.calls[0];
+    expect(options.description).toBe(
+      "« Annuler » rétablit aussi votre surface saisie de 54,5 m² et vos 2 étapes de préparation cochées.",
+    );
+    expect(options.duration).toBe(10_000);
+    options.action.onClick();
+    await waitFor(() =>
+      expect(mocks.saveFavoriteDossier).toHaveBeenCalledWith({
+        data: { saleId: "sale-1", userSurfaceM2: 54.5, preparationSteps: steps },
+      }),
+    );
+  });
+
   it("n'écrit aucun dossier à l'annulation quand il n'y en avait pas", async () => {
     mocks.fetchFavoriteSales.mockResolvedValue(favoritesResponse());
     mocks.fetchSalesAiReviewProjections.mockResolvedValue({ projections: [] });

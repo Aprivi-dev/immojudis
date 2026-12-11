@@ -15,8 +15,8 @@ const DOSSIER_COLUMNS =
   "sale_id,personal_status,personal_status_updated_at,bid_ceiling_eur,bid_ceiling_saved_at,user_surface_m2,preparation_steps";
 
 /**
- * « Mon dossier » gratuit (point 68) : lit le statut, le plafond et la surface saisie du compte sur une
- * vente suivie. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
+ * « Mon dossier » gratuit (point 68) : lit le statut, le plafond, la surface saisie et les étapes
+ * cochées du compte sur une vente suivie. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
  * un dossier vide (`followed: false`).
  */
 export async function getFavoriteDossier({

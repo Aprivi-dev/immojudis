@@ -86,7 +86,8 @@ export function FavoriteSales() {
       // La suppression a emporté « Mon dossier » : « Annuler » le rétablit avec le favori.
       const restored = describeDossierContent(removed);
       toast("Favori supprimé", {
-        duration: 5000,
+        // Une description à lire avant de choisir « Annuler » : le toast reste plus longtemps.
+        duration: restored ? 10_000 : 5000,
         description: restored ? `« Annuler » rétablit aussi ${restored}.` : undefined,
         action: {
           label: "Annuler",

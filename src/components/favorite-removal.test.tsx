@@ -93,6 +93,16 @@ describe("confirmation du retrait d'un favori", () => {
     );
   });
 
+  it("s'affiche avec une phrase générale quand le dossier ne peut pas être lu", async () => {
+    const confirm = setup({});
+    mocks.fetchDossier.mockRejectedValue(new Error("boom"));
+    act(() => void confirm());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain(
+      "Si vous avez enregistré un statut, une enchère plafond, une surface saisie ou des étapes cochées sur cette vente, ils seront effacés avec le favori.",
+    );
+  });
+
   it("ne s'affiche pas pour un dossier vide", async () => {
     const confirm = setup({});
     await expect(confirm()).resolves.toBe(true);
@@ -103,7 +113,7 @@ describe("confirmation du retrait d'un favori", () => {
 describe("restoreRemovedFavorite", () => {
   it("recrée le favori puis rétablit les quatre champs par la route du dossier", async () => {
     const steps = { ...NO_STEPS, visite: true, pieces: true };
-    mocks.add.mockResolvedValue({});
+    mocks.add.mockResolvedValue({ created: true });
     mocks.saveDossier.mockResolvedValue({});
     await restoreRemovedFavorite("s2", {
       personalStatus: "bidding",
@@ -124,21 +134,45 @@ describe("restoreRemovedFavorite", () => {
   });
 
   it("rétablit une surface seule sans toucher aux autres champs", async () => {
-    mocks.add.mockResolvedValue({});
+    mocks.add.mockResolvedValue({ created: true });
     mocks.saveDossier.mockResolvedValue({});
     await restoreRemovedFavorite("s2", { ...EMPTY_DOSSIER, userSurfaceM2: 72 });
     expect(mocks.saveDossier).toHaveBeenCalledWith({ data: { saleId: "s2", userSurfaceM2: 72 } });
   });
 
   it("n'écrit aucun dossier quand il était vide", async () => {
-    mocks.add.mockResolvedValue({});
+    mocks.add.mockResolvedValue({ created: true });
     await restoreRemovedFavorite("s2", EMPTY_DOSSIER);
     expect(mocks.add).toHaveBeenCalled();
     expect(mocks.saveDossier).not.toHaveBeenCalled();
   });
 
+  it("ne réécrit pas un dossier quand la vente était déjà remise en favori ailleurs", async () => {
+    mocks.add.mockResolvedValue({ created: false });
+    await restoreRemovedFavorite("s2", { ...EMPTY_DOSSIER, userSurfaceM2: 72 });
+    expect(mocks.add).toHaveBeenCalled();
+    expect(mocks.saveDossier).not.toHaveBeenCalled();
+  });
+
+  it("dit pourquoi le favori n'est pas revenu, et nomme le dossier perdu", async () => {
+    mocks.add.mockRejectedValue(new Error("Vous avez atteint la limite de favoris."));
+    await expect(
+      restoreRemovedFavorite("s2", { ...EMPTY_DOSSIER, userSurfaceM2: 54.5 }),
+    ).rejects.toThrow(
+      "Le favori n’a pas pu être rétabli. Vous avez atteint la limite de favoris. Votre dossier (votre surface saisie de 54,5 m²) est effacé.",
+    );
+    expect(mocks.saveDossier).not.toHaveBeenCalled();
+  });
+
+  it("ponctue une raison qui n'en a pas, et ne parle pas d'un dossier vide", async () => {
+    mocks.add.mockRejectedValue(new Error("Vous avez atteint la limite de favoris"));
+    await expect(restoreRemovedFavorite("s2", EMPTY_DOSSIER)).rejects.toThrow(
+      /^Le favori n’a pas pu être rétabli\. Vous avez atteint la limite de favoris\.$/,
+    );
+  });
+
   it("dit ce qui n'a pas été rétabli quand l'écriture du dossier échoue", async () => {
-    mocks.add.mockResolvedValue({});
+    mocks.add.mockResolvedValue({ created: true });
     mocks.saveDossier.mockRejectedValue(new Error("boom"));
     await expect(
       restoreRemovedFavorite("s2", {
