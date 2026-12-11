@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SalePassagesSection } from "./SalePassagesSection";
-import { SaleUnlockOfferProvider } from "./UnlockCallToAction";
+import { ClosedForSaleProvider } from "./UnlockCallToAction";
 
 const mocks = vi.hoisted(() => ({ fetchSalePassages: vi.fn() }));
 vi.mock("@/lib/client-api", () => ({ fetchSalePassages: mocks.fetchSalePassages }));
@@ -62,41 +62,39 @@ describe("SalePassagesSection", () => {
     expect(section.textContent).toContain("Mise à prix baissée");
   });
 
-  it("only tells a free account the facts of the history, without dates, amounts or percentage", async () => {
+  it("only tells a free account the block is closed: no fact, date, amount nor count", async () => {
     mocks.fetchSalePassages.mockResolvedValue({
       access: "teaser",
       summary: { previousPassageCount: 2, postponementCount: 3, priceDropped: true },
     });
     renderSection();
     const section = await loadedSection();
-    expect(section.textContent).toContain(
-      "3ᵉ passage en vente · 3 reports · mise à prix déjà baissée",
-    );
-    expect(section.textContent).not.toMatch(/septembre|€|%/);
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+    expect(section.textContent).toBe("Historique de la venteFermé pour cette vente.");
+    expect(section.textContent).not.toMatch(/septembre|€|%|\d|passage|report/);
+    expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 
-  it("says one postponement in the singular and leaves out the facts that are zero", async () => {
+  it("shows the closed block for a single postponement too, without saying so", async () => {
     mocks.fetchSalePassages.mockResolvedValue({
       access: "teaser",
       summary: { previousPassageCount: 0, postponementCount: 1, priceDropped: false },
     });
     renderSection();
-    await loadedSection();
-    // The facts line, above the sentence on what the detail holds.
-    expect(screen.getByText("1 report")).toBeTruthy();
+    const section = await loadedSection();
+    expect(section.textContent).toBe("Historique de la venteFermé pour cette vente.");
+    expect(screen.queryByText("1 report")).toBeNull();
   });
 
-  it("starts the line with a capital when the price drop is the only fact", async () => {
+  it("shows the closed block when the price drop is the only fact, without saying so", async () => {
     mocks.fetchSalePassages.mockResolvedValue({
       access: "teaser",
       summary: { previousPassageCount: 0, postponementCount: 0, priceDropped: true },
     });
     renderSection();
-    expect((await loadedSection()).textContent).toContain("Mise à prix déjà baissée");
+    expect((await loadedSection()).textContent).not.toContain("baissée");
   });
 
-  it("makes « Débloquer cette vente » the main link of the teaser when the page has the unlock card", async () => {
+  it("links the line to the unlock card when the page has it", async () => {
     mocks.fetchSalePassages.mockResolvedValue({
       access: "teaser",
       summary: { previousPassageCount: 1, postponementCount: 0, priceDropped: false },
@@ -104,27 +102,15 @@ describe("SalePassagesSection", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleUnlockOfferProvider
-          status={{
-            saleId: "sale-1",
-            unlocked: false,
-            unlockable: true,
-            analysisAccess: false,
-            limit: 1,
-            used: 0,
-            remaining: 1,
-          }}
-        >
+        <ClosedForSaleProvider value={{ linked: true }}>
           <SalePassagesSection saleId="sale-1" startingPrice={null} enabled />
-        </SaleUnlockOfferProvider>
+        </ClosedForSaleProvider>
       </QueryClientProvider>,
     );
-    expect((await loadedSection()).textContent).toContain("2ᵉ passage en vente");
-    expect(
-      screen
-        .getByRole("link", { name: "Débloquer cette vente avec mon compte gratuit" })
-        .getAttribute("href"),
-    ).toBe("#debloquer");
+    expect((await loadedSection()).textContent).not.toContain("passage en vente");
+    expect(screen.getByRole("link", { name: "Voir comment l’ouvrir" }).getAttribute("href")).toBe(
+      "#debloquer",
+    );
   });
 
   it("stays hidden for a free account when there is nothing to tell, and without a session", async () => {

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
-import { UnlockCallToAction } from "@/components/sale-detail/UnlockCallToAction";
 import { useAnalysisCheckoutOpen } from "@/hooks/use-analysis-checkout-open";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
@@ -17,17 +16,11 @@ export function PremiumFeaturePreview({
   title,
   description,
   labels,
-  unlockOffer = false,
   compact = false,
 }: {
   title: string;
   description: string;
   labels: readonly string[];
-  /**
-   * What the preview announces can also be opened by unlocking the sale (the title says « ou en
-   * débloquant cette vente »): the main link then unlocks it, when the page has the unlock card.
-   */
-  unlockOffer?: boolean;
   /**
    * Une ligne au lieu de l'aperçu flouté : pour une fonction annoncée sous le contenu principal
    * (ex. le suivi des changements sous les favoris), sans lui voler la place.
@@ -93,23 +86,14 @@ export function PremiumFeaturePreview({
         </p>
       ) : null}
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-        {unlockOffer ? (
-          <UnlockCallToAction
-            primaryClassName={PRIMARY_LINK_CLASS}
-            secondaryClassName={SECONDARY_LINK_CLASS}
-            messageClassName="basis-full text-sm font-medium text-foreground"
-            withOpeningRequest
-          />
-        ) : (
-          // Souscription fermée (ou état pas encore connu) : un lien discret, pas le bouton or d'un
-          // achat qui n'existe pas encore. Le bouton or revient quand l'offre est vraiment ouverte.
-          <Link
-            href="/offres"
-            className={checkoutOpen === true ? PRIMARY_LINK_CLASS : SECONDARY_LINK_CLASS}
-          >
-            Découvrir l’offre Analyse
-          </Link>
-        )}
+        {/* Souscription fermée (ou état pas encore connu) : un lien discret, pas le bouton or d'un
+            achat qui n'existe pas encore. Le bouton or revient quand l'offre est vraiment ouverte. */}
+        <Link
+          href="/offres"
+          className={checkoutOpen === true ? PRIMARY_LINK_CLASS : SECONDARY_LINK_CLASS}
+        >
+          Découvrir l’offre Analyse
+        </Link>
         <Link href="/annonce-exemple" className={SECONDARY_LINK_CLASS}>
           Voir une analyse exemple
         </Link>

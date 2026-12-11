@@ -5,6 +5,7 @@ import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import Scale from "lucide-react/dist/esm/icons/scale.js";
 import { DocumentsList } from "@/components/DocumentsList";
+import { CLOSED_FOR_SALE_TEXT, ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { listingSaleStatus } from "@/lib/listing-evidence";
@@ -26,11 +27,12 @@ export function SaleDocumentsSection({
   sale: AuctionSale;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Free account: the documents exist but belong to the Analyse offer. */
+  /** Free account, sale not unlocked: the documents exist but are closed for this sale. */
   locked?: boolean;
 }) {
   const documents = collectSaleDocuments(sale);
-  const lockedCount = locked ? Math.max(0, sale.document_count ?? 0) : 0;
+  // Leur nombre n'est pas dit avant l'ouverture de la vente : seulement qu'il y en a.
+  const lockedDocuments = locked && (sale.document_count ?? 0) > 0;
   return (
     <section id="documents" aria-label="Liste des pièces" className="scroll-mt-2">
       <details
@@ -54,8 +56,8 @@ export function SaleDocumentsSection({
             <span className="mt-1 block text-sm text-ink-soft">
               {documents.length > 0
                 ? "Consultez les pièces jointes ; vérifiez leur nature et leur date."
-                : lockedCount > 0
-                  ? `${lockedCount} pièce${lockedCount > 1 ? "s" : ""} au dossier, accessible${lockedCount > 1 ? "s" : ""} avec l’offre Analyse ou en débloquant cette vente.`
+                : lockedDocuments
+                  ? CLOSED_FOR_SALE_TEXT
                   : "Aucune pièce attachée à cette annonce pour le moment."}
             </span>
           </span>
@@ -64,17 +66,9 @@ export function SaleDocumentsSection({
         <div className="border-t border-brand-navy/10 px-5 py-3 sm:px-7">
           {documents.length > 0 ? (
             <DocumentsList documents={documents} />
-          ) : lockedCount > 0 ? (
+          ) : lockedDocuments ? (
             <p className="text-sm leading-relaxed text-brand-navy/75">
-              Cahier des conditions de vente, procès-verbal descriptif, diagnostics : l’offre
-              Analyse donne accès aux pièces et à ce qu’elles révèlent (occupation, travaux,
-              risques). Vous pouvez aussi débloquer cette vente.{" "}
-              <a
-                href="/offres"
-                className="font-semibold text-gold-text underline underline-offset-4"
-              >
-                Découvrir l’offre Analyse
-              </a>
+              <ClosedForSale />
             </p>
           ) : (
             <p role="status" className="text-sm text-brand-navy/70">

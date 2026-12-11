@@ -6,11 +6,11 @@ import type { ReactNode } from "react";
 import { Terme } from "@/components/ceiling/Terme";
 import { SaleSignalFeedback } from "@/components/SaleSignalFeedback";
 import { isMarketGapPosition } from "@/components/sale-detail/MarketReference";
-import { UnlockCallToAction } from "@/components/sale-detail/UnlockCallToAction";
+import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchValuePreview } from "@/lib/client-api";
-import { formatNumber, formatPrice, formatStartingPrice } from "@/lib/format";
+import { formatPrice, formatStartingPrice } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
 import { MARKET_GAP_BAND_LABELS } from "@/lib/market-gap-band";
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
@@ -80,7 +80,8 @@ export function DiscoveryDecisionPanel({
   );
   const { user, loading: authLoading } = useAuth();
   // The value route requires an account: a visitor never gets an answer from it. A sale the free
-  // account has not unlocked gets the level of the gap only, never the range nor a percentage.
+  // account has not unlocked gets the level of the gap only, never the range, a percentage nor the
+  // number of comparables.
   const preview = useQuery({
     queryKey: queryKeys.valuePreview(sale.id, "discovery"),
     queryFn: () => fetchValuePreview(sale.id),
@@ -90,7 +91,6 @@ export function DiscoveryDecisionPanel({
   });
   const teaser = user && preview.data?.access === "teaser" ? preview.data : null;
   const band = teaser?.band ?? null;
-  const comparables = teaser?.comparables?.count ? teaser.comparables : null;
   const salePath = saleDetailPath(sale.id);
   return (
     <aside className={panelStyles.estimationCard} aria-label="Aperçu des repères de prix">
@@ -127,14 +127,7 @@ export function DiscoveryDecisionPanel({
             {markerLabel(ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)")}
           </dt>
           <dd className={panelStyles.textValue}>
-            Avec l’offre Analyse ou en débloquant cette vente
-            <div className={panelStyles.valueNote}>
-              <UnlockCallToAction
-                onlyWithUnlockCard
-                primaryClassName={panelStyles.valueLink}
-                secondaryClassName={panelStyles.valueLink}
-              />
-            </div>
+            <ClosedForSale />
           </dd>
         </div>
       </dl>
@@ -146,27 +139,8 @@ export function DiscoveryDecisionPanel({
           <SaleSignalFeedback saleId={sale.id} signal="market_gap_band" />
         </>
       ) : null}
-      {comparables ? (
-        <div className={panelStyles.estimationFoot} data-testid="comparables-teaser">
-          <p>
-            <strong>{comparablesTeaserLine(comparables)}</strong>
-          </p>
-          <div>
-            <UnlockCallToAction />
-          </div>
-        </div>
-      ) : null}
     </aside>
   );
-}
-
-/**
- * Ce qu'un compte gratuit lit des ventes comparables d'une vente qu'il n'a pas débloquée : leur nombre
- * et le rayon de recherche, sans aucune vente ni montant.
- */
-function comparablesTeaserLine({ count, radiusM }: { count: number; radiusM: number }): string {
-  const s = count > 1 ? "s" : "";
-  return `${formatNumber(count)} vente${s} comparable${s} trouvée${s} dans un rayon de ${formatNumber(radiusM)} m`;
 }
 
 /** The two terms a reader may not know get a « ? » definition; the others stay plain text. */

@@ -2,13 +2,14 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { Button, buttonClasses } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
 import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
 import { rememberCreditsBeforePurchase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { startSaleUnlockCheckout } from "@/lib/client-sale-unlock-checkout";
 import { saleUnlockCheckoutRefusalCode } from "@/lib/sale-unlock-checkout-contract";
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import {
   SALE_PURCHASE_CONSENT_MISSING_TEXT,
   SALE_PURCHASE_CREDIT_REMINDER,
@@ -24,13 +25,13 @@ type ReadyOffer = Extract<SaleUnlockPurchaseOfferState, { status: "ready" }> & {
 };
 
 /**
- * Les deux façons d'ouvrir la vente quand le déblocage du compte gratuit a servi et que l'achat à
- * l'unité est ouvert : cette vente à l'unité d'abord, avec le bouton principal (décision du
- * 25/11/2026 : le premier achat d'un particulier qui prépare une vente), puis l'abonnement. Côte à
- * côte sur ordinateur, l'un sous l'autre sur mobile. Avant le paiement
- * de la vente, deux cases non cochées, obligatoires (conditions générales ; accès immédiat et perte
- * du droit de rétractation), sur le modèle du récapitulatif de l'abonnement (`BillingActions`). Pas
- * de compte à rebours, pas de rareté : les montants viennent de l'offre lue.
+ * L'achat de cette vente quand le déblocage du compte gratuit a servi et que l'achat à l'unité est
+ * ouvert : son prix (et celui de l'abonnement quand il se souscrit) en une phrase, le bouton
+ * principal « Ouvrir cette vente pour {prix} », puis le lien vers l'offre Analyse. Le bouton n'ouvre
+ * que le récapitulatif « Avant le paiement » : deux cases non cochées, obligatoires (conditions
+ * générales ; accès immédiat et perte du droit de rétractation), sur le modèle du récapitulatif de
+ * l'abonnement (`BillingActions`) ; seul « Commander avec obligation de paiement » mène au paiement.
+ * Pas de compte à rebours, pas de rareté : les montants viennent de l'offre lue.
  */
 export function SaleUnlockPurchaseChoices({
   saleId,
@@ -51,7 +52,7 @@ export function SaleUnlockPurchaseChoices({
   const { analysisOpen, analysisLabel, analysisCents, purchase, firstMonthDeductionCents } = offer;
   const texts = saleUnlockPurchaseChoiceTexts({
     unit: purchase,
-    subscriptionLabel: analysisLabel,
+    subscriptionLabel: analysisOpen ? analysisLabel : null,
     subscriptionCents: analysisCents,
     firstMonthDeductionCents,
   });
@@ -63,8 +64,6 @@ export function SaleUnlockPurchaseChoices({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const ids = useId();
-  const subscriptionTitleId = `${ids}-abonnement`;
-  const saleTitleId = `${ids}-vente`;
   const consentTitleId = `${ids}-consentement`;
   const missingId = `${ids}-manque`;
   const consentGiven = termsAccepted && accessAccepted;
@@ -78,7 +77,7 @@ export function SaleUnlockPurchaseChoices({
     }
   }, [step]);
 
-  // Les deux achats sont à l'écran : une mesure par affichage.
+  // Les prix sont à l'écran : une mesure par affichage.
   useEffect(() => {
     trackProductEvent("prices_viewed", { spent: true });
   }, []);
@@ -134,23 +133,25 @@ export function SaleUnlockPurchaseChoices({
     }
   }
 
-  const saleChoice = (
-    <section
-      aria-labelledby={saleTitleId}
-      className="flex flex-col rounded-lg border border-brand-navy bg-white p-4"
-    >
-      <h3 id={saleTitleId} className="font-display text-xl text-brand-navy">
-        {texts.saleTitle}
-      </h3>
-      <p className="mt-2 text-sm leading-relaxed text-ink-soft">{texts.saleText}</p>
-      {analysisOpen && texts.saleDeduction ? (
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{texts.saleDeduction}</p>
-      ) : null}
+  return (
+    <div className="mt-2">
+      <p data-testid="sale-purchase-offer" className="text-sm leading-relaxed text-brand-navy">
+        {nonBreakingUnits(texts.offer)}
+      </p>
       {step === "idle" ? (
-        <div className="mt-auto pt-4">
-          <Button ref={triggerRef} variant="primary" className="w-full" onClick={openConsent}>
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Button ref={triggerRef} variant="primary" onClick={openConsent}>
             {texts.saleCallToAction}
           </Button>
+          {analysisOpen ? (
+            <Link
+              href="/offres#tarifs"
+              onClick={() => trackProductEvent("buy_clicked", { product: "subscription" })}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
+            >
+              Voir l’offre Analyse
+            </Link>
+          ) : null}
         </div>
       ) : (
         <div
@@ -158,9 +159,9 @@ export function SaleUnlockPurchaseChoices({
           aria-labelledby={consentTitleId}
           className="mt-4 rounded-lg border border-gold/40 bg-surface-tint p-4"
         >
-          <h4 id={consentTitleId} className="text-sm font-semibold text-brand-navy">
+          <h3 id={consentTitleId} className="text-sm font-semibold text-brand-navy">
             Avant le paiement
-          </h4>
+          </h3>
           <p className="mt-1 text-sm leading-relaxed text-brand-navy">
             Déblocage de cette vente : {purchase.label}, paiement unique par carte sur la page
             sécurisée de Stripe, qui affiche le montant avant confirmation.
@@ -237,50 +238,25 @@ export function SaleUnlockPurchaseChoices({
           ) : null}
         </div>
       )}
-    </section>
-  );
-
-  if (!analysisOpen) {
-    // L'abonnement ne se souscrit pas : il n'est pas proposé, la demande d'ouverture reste.
-    return (
-      <>
-        <div className="mt-4">{saleChoice}</div>
-        <p className="mt-4 text-sm leading-relaxed text-ink-soft">
-          L’offre Analyse n’est pas encore ouverte à la souscription.
+      {texts.saleDeduction ? (
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">{texts.saleDeduction}</p>
+      ) : null}
+      {texts.subscriptionDeduction ? (
+        <p className="mt-3 text-sm font-medium leading-relaxed text-brand-navy">
+          {texts.subscriptionDeduction}
         </p>
-        <div className="mt-3 max-w-sm">
-          <OfferOpeningRequest className="mt-0" />
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-      {saleChoice}
-      <section
-        aria-labelledby={subscriptionTitleId}
-        className="flex flex-col rounded-lg border border-line bg-white p-4"
-      >
-        <h3 id={subscriptionTitleId} className="font-display text-xl text-brand-navy">
-          {texts.subscriptionTitle}
-        </h3>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{texts.subscriptionText}</p>
-        {texts.subscriptionDeduction ? (
-          <p className="mt-2 text-sm font-medium leading-relaxed text-brand-navy">
-            {texts.subscriptionDeduction}
+      ) : null}
+      {analysisOpen ? null : (
+        // L'abonnement ne se souscrit pas : il n'est pas proposé, la demande d'ouverture reste.
+        <>
+          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+            L’offre Analyse n’est pas encore ouverte à la souscription.
           </p>
-        ) : null}
-        <div className="mt-auto pt-4">
-          <Link
-            href="/offres#tarifs"
-            onClick={() => trackProductEvent("buy_clicked", { product: "subscription" })}
-            className={buttonClasses({ className: "w-full" })}
-          >
-            Choisir l’abonnement Analyse
-          </Link>
-        </div>
-      </section>
+          <div className="mt-3 max-w-sm">
+            <OfferOpeningRequest className="mt-0" />
+          </div>
+        </>
+      )}
     </div>
   );
 }

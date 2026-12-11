@@ -40,43 +40,35 @@ describe("achat d'une vente à l'unité : textes", () => {
     const words = ["deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix"];
     for (const unitCents of [500, 999, 1200, 1900, 2000, 2500, 3000, 5900, 7000]) {
       for (const subscriptionCents of [2900, 5900, 6000, 9900]) {
-        const sentence = saleUnlockPurchaseChoiceTexts({
-          unit: { label: "x", amountCents: unitCents },
-          subscriptionLabel: "x",
-          subscriptionCents,
-          firstMonthDeductionCents: 0,
-        }).subscriptionText;
-        const match = /À partir (?:d’une vente|de (\S+) ventes) à l’unité/.exec(sentence);
-        expect(match, sentence).not.toBeNull();
+        // La comparaison ne figure plus sur la carte de la fiche : /offres la garde.
+        const note = salePurchaseOffersNote({ unitCents, subscriptionCents });
+        const match = /À partir (?:d’une vente|de (\S+) ventes), l’abonnement/.exec(note);
+        expect(match, note).not.toBeNull();
         const word = match![1];
         const count =
           word == null ? 1 : words.includes(word) ? words.indexOf(word) + 2 : Number(word);
         // Le total de `count` ventes dépasse le mois ; celui de `count - 1` ne le dépasse pas.
-        expect(count * unitCents, sentence).toBeGreaterThan(subscriptionCents);
-        expect((count - 1) * unitCents, sentence).toBeLessThanOrEqual(subscriptionCents);
-        const note = salePurchaseOffersNote({ unitCents, subscriptionCents });
-        expect(note).toContain(sentence.replace("Sans engagement. ", "").replace(" à l’unité", ""));
+        expect(count * unitCents, note).toBeGreaterThan(subscriptionCents);
+        expect((count - 1) * unitCents, note).toBeLessThanOrEqual(subscriptionCents);
       }
     }
   });
 
-  it("compose les deux choix à partir des montants reçus, jamais écrits à la main", () => {
+  it("compose la phrase de la carte à partir des montants reçus, jamais écrits à la main", () => {
     const texts = saleUnlockPurchaseChoiceTexts({
       unit: { label: "19 €", amountCents: 1900 },
       subscriptionLabel: "59 € TTC / mois",
       subscriptionCents: 5900,
       firstMonthDeductionCents: 0,
     });
-    expect(plain(texts.subscriptionTitle)).toBe("Toutes les ventes pendant un mois : 59 €");
-    expect(texts.subscriptionText).toBe(
-      "Sans engagement. À partir de quatre ventes à l’unité, l’abonnement revient moins cher.",
+    expect(texts.offer).toBe(
+      "19 € TTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 59 € TTC / mois, résiliable à tout moment, qui ouvre toutes les ventes (contenu selon la vente).",
     );
     expect(texts.subscriptionDeduction).toBeNull();
-    expect(texts.saleTitle).toBe("Cette vente : 19 €");
     expect(texts.saleDeduction).toBe(
       "Si vous vous abonnez dans les 30 jours, ces 19 € sont déduits de votre premier mois.",
     );
-    expect(texts.saleCallToAction).toBe("Acheter cette vente : 19 €");
+    expect(texts.saleCallToAction).toBe("Ouvrir cette vente pour 19 €");
 
     const other = saleUnlockPurchaseChoiceTexts({
       unit: { label: "21 €", amountCents: 2100 },
@@ -84,12 +76,26 @@ describe("achat d'une vente à l'unité : textes", () => {
       subscriptionCents: 6900,
       firstMonthDeductionCents: 4200,
     });
-    expect(plain(other.subscriptionTitle)).toBe("Toutes les ventes pendant un mois : 69 €");
+    expect(other.offer).toContain("21 € TTC pour cette vente");
+    expect(other.offer).toContain("l’abonnement Analyse à 69 € TTC / mois");
     expect(plain(other.subscriptionDeduction)).toBe(
       "Vos achats à l’unité des 30 derniers jours sont déduits : 27 € le premier mois, puis 69 € par mois.",
     );
     expect(other.saleDeduction).toBeNull();
-    expect(other.saleCallToAction).toBe("Acheter cette vente : 21 €");
+    expect(other.saleCallToAction).toBe("Ouvrir cette vente pour 21 €");
+  });
+
+  it("ne nomme ni l'abonnement ni une déduction tant qu'il ne se souscrit pas", () => {
+    const texts = saleUnlockPurchaseChoiceTexts({
+      unit: { label: "19 €", amountCents: 1900 },
+      subscriptionLabel: null,
+      subscriptionCents: 5900,
+      firstMonthDeductionCents: 1900,
+    });
+    expect(texts.offer).toBe("19 € TTC pour cette vente, en paiement unique.");
+    expect(texts.subscriptionDeduction).toBeNull();
+    expect(texts.saleDeduction).toBeNull();
+    expect(texts.saleCallToAction).toBe("Ouvrir cette vente pour 19 €");
   });
 
   it("ne déduit jamais plus que le prix du mois", () => {
@@ -105,12 +111,14 @@ describe("achat d'une vente à l'unité : textes", () => {
   it("reprend le libellé de l'abonnement tel quel quand son prix ne s'y lit pas, sans comparer", () => {
     const texts = saleUnlockPurchaseChoiceTexts({
       unit: { label: "19 €", amountCents: 1900 },
-      subscriptionLabel: "Analyse",
+      subscriptionLabel: "Quarante-neuf euros TTC par mois",
       subscriptionCents: null,
       firstMonthDeductionCents: 1900,
     });
-    expect(texts.subscriptionTitle).toBe("Toutes les ventes pendant un mois : Analyse");
-    expect(texts.subscriptionText).toBe("Sans engagement.");
+    expect(texts.offer).toContain(
+      "ou l’abonnement Analyse à Quarante-neuf euros TTC par mois, résiliable à tout moment",
+    );
+    expect(texts.offer).not.toMatch(/À partir/);
     expect(texts.subscriptionDeduction).toBeNull();
   });
 

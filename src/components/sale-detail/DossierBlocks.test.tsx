@@ -112,13 +112,14 @@ describe("DossierQuestionSection", () => {
     expect(field.value).toBe("Le bien est-il loué ?");
   });
 
-  it("invites a free account to the offer, without a question box", async () => {
+  it("tells a free account the block is closed, without a question box nor an offer", async () => {
     mocks.availability.mockResolvedValue({ access: "teaser" });
     renderWithQuery(<DossierQuestionSection saleId="sale-1" enabled />);
 
-    await screen.findByRole("region", { name: "Interroger le dossier" });
+    const region = await screen.findByRole("region", { name: "Interroger le dossier" });
     expect(screen.queryByLabelText("Votre question")).toBeNull();
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+    expect(region.textContent).toBe("Interroger le dossierFermé pour cette vente.");
+    expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 
   it("shows nothing when the sale has no readable document or the reading is off", async () => {
@@ -315,11 +316,13 @@ describe("ListingGapsSection", () => {
     focusManager.setFocused(undefined);
   });
 
-  it("invites a free account to the offer", async () => {
+  it("tells a free account the block is closed, in one line", async () => {
     mocks.gaps.mockResolvedValue({ access: "teaser" });
     renderWithQuery(<ListingGapsSection saleId="sale-1" enabled />);
-    await screen.findByRole("link", { name: "Découvrir l’offre Analyse" });
-    expect(screen.getByRole("region").textContent).toContain("comparée aux pièces officielles");
+    await screen.findByText("Fermé pour cette vente.");
+    const region = screen.getByRole("region", { name: "Ce que l’annonce ne dit pas" });
+    expect(region.textContent).toBe("Ce que l’annonce ne dit pasFermé pour cette vente.");
+    expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 });
 
@@ -470,7 +473,7 @@ describe("AudienceOutlookSection", () => {
     expect(fees.textContent).not.toContain("€");
   });
 
-  it("tells a free account the number of signals only", async () => {
+  it("tells a free account the block is closed, without the number of signals", async () => {
     mocks.outlook.mockResolvedValue({ access: "teaser", signalCount: 2, feesPublished: false });
     renderWithQuery(
       <AudienceOutlookSection saleId="sale-1" enabled legalFramework="judicial_seizure" />,
@@ -478,9 +481,10 @@ describe("AudienceOutlookSection", () => {
     const outlook = await screen.findByRole("region", {
       name: "La vente aura-t-elle vraiment lieu ?",
     });
-    expect(outlook.textContent).toContain("2 signaux relevés");
+    expect(outlook.textContent).toBe("La vente aura-t-elle vraiment lieu ?Fermé pour cette vente.");
+    expect(outlook.textContent).not.toMatch(/\d|signa/);
     expect(screen.queryByRole("region", { name: "Les frais préalables" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 });
 
@@ -575,7 +579,7 @@ describe("ReleaseCalendarSection", () => {
     expect(screen.queryByLabelText(/Votre coût mensuel/)).toBeNull();
   });
 
-  it("only says what the block holds to a free account", () => {
+  it("only says to a free account that the block is closed", () => {
     render(
       <ReleaseCalendarSection
         occupancyStatus="owner_occupied"
@@ -586,6 +590,7 @@ describe("ReleaseCalendarSection", () => {
     );
     const section = screen.getByRole("region", { name: "Le calendrier de libération" });
     expect(section.textContent).not.toContain("2027");
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+    expect(section.textContent).toBe("Le calendrier de libérationFermé pour cette vente.");
+    expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 });

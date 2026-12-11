@@ -58,7 +58,7 @@ describe("DocumentReadingHighlights", () => {
     ).toHaveProperty("hash", "#pieces");
   });
 
-  it("compte gratuit : seulement le nombre de points, comme dans la section", async () => {
+  it("compte gratuit : le bloc dit seulement qu'il est fermé, sans nombre, comme dans la section", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "teaser",
       pointCount: 5,
@@ -68,7 +68,8 @@ describe("DocumentReadingHighlights", () => {
     });
     renderHighlights();
     const aside = await screen.findByRole("complementary", { name: "Ce que disent les pièces" });
-    expect(aside.textContent).toContain("5 points relevés dans les pièces, dont 2 à vérifier.");
+    expect(aside.textContent).toBe("Ce que disent les piècesFermé pour cette vente.");
+    expect(aside.textContent).not.toMatch(/\d/);
     expect(aside.querySelectorAll("li")).toHaveLength(0);
   });
 

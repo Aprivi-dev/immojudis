@@ -1,11 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { PremiumFeaturePreview } from "@/components/PremiumFeaturePreview";
 import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import { MarketEvidence, MarketSnapshot } from "@/components/sale-detail/SaleDetailMarket";
 import { RentalMarketBlockLazy } from "@/components/sale-detail/RentalMarketBlockLazy";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
+import { ClosedForSaleBlock } from "@/components/sale-detail/UnlockCallToAction";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { MarketEstimate } from "@/lib/market.server";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -29,7 +29,6 @@ export function SaleDetailMarketSection({
   access,
   fullData,
   publicDemo,
-  signedIn,
   force,
   detailedMarketEstimate,
   marketComputedAt,
@@ -49,7 +48,6 @@ export function SaleDetailMarketSection({
   /** Les données de la vente sont ouvertes (offre Analyse, ou vente débloquée par le compte gratuit). */
   fullData: boolean;
   publicDemo: boolean;
-  signedIn: boolean;
   /** Une ancre a demandé la section : ses blocs lourds montent sans attendre le défilement. */
   force: boolean;
   detailedMarketEstimate: MarketEstimate | null;
@@ -110,16 +108,7 @@ export function SaleDetailMarketSection({
             />
           </WhenNear>
         ) : (
-          <PremiumFeaturePreview
-            title={
-              signedIn && !publicDemo
-                ? "Les statistiques du tribunal avec l’offre Analyse ou en débloquant cette vente"
-                : "Les statistiques du tribunal avec l’offre Analyse"
-            }
-            description="Consultez les tendances, les adjudications et les indicateurs disponibles pour préparer votre enchère."
-            labels={["Scénarios d’enchères", "Prix d’adjudication", "Activité du tribunal"]}
-            unlockOffer={Boolean(signedIn && !publicDemo)}
-          />
+          <ClosedForSaleBlock title="Les statistiques du tribunal" />
         )
       ) : null}
     </DetailSection>

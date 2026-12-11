@@ -148,7 +148,7 @@ export function PepiteBlock({
   saleId: string;
   /** Plafond de l'utilisateur sur cette vente (ses hypothèses), pour le comparer au plafond de référence. */
   userCeilingEur?: number | null;
-  /** L'action qui ouvre le détail : « Débloquer cette vente » (compte), « Créez un compte gratuit » (visiteur). */
+  /** Après le cadenas : « Fermé pour cette vente. Voir comment l’ouvrir. » (compte), l'inscription (visiteur). */
   lockedAction?: ReactNode;
   /** Le lecteur n'a pas de compte : il n'a aucune vente à débloquer, la ligne verrouillée le dit. */
   visitor?: boolean;
@@ -231,9 +231,10 @@ export function PepiteBlock({
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold text-brand-navy">
               <span className="inline-flex items-center gap-2">
                 <Lock className="size-4 shrink-0" aria-hidden />
+                {/* Pour un compte, la ligne de la fiche (`lockedAction`) dit seule que le bloc est fermé. */}
                 {visitor
                   ? "Montant et détail réservés à l’offre Analyse ou à une vente débloquée"
-                  : "Montant et détail : débloquez cette vente"}
+                  : null}
               </span>
               {lockedAction}
             </p>

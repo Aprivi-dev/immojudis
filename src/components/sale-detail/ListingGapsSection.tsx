@@ -10,7 +10,7 @@ import type { SaleAccessMode } from "@/lib/query-keys";
 import { userMessage } from "@/lib/user-messages";
 import { DossierAiUnavailable } from "./DossierAiUnavailable";
 import styles from "./DossierInsights.module.css";
-import { UnlockCallToAction } from "./UnlockCallToAction";
+import { ClosedForSale } from "./UnlockCallToAction";
 
 const KIND_LABEL = { contradiction: "L’annonce dit autre chose", omission: "Absent de l’annonce" };
 
@@ -111,16 +111,8 @@ export function ListingGapsSection({
           Ce que l’annonce ne dit pas
         </h3>
         <p className={styles.lead}>
-          L’annonce est comparée aux pièces officielles du dossier : surface annoncée et surface
-          mesurée, bien annoncé libre et bail cité, fait important que l’annonce passe sous silence.
-          Chaque écart renvoie à la page de la pièce. Inclus dans l’offre Analyse ou en débloquant
-          cette vente.
+          <ClosedForSale />
         </p>
-        <UnlockCallToAction
-          primaryClassName={styles.cta}
-          secondaryClassName={`${styles.cta} ${styles.ctaSecondary}`}
-          messageClassName={styles.lead}
-        />
       </section>
     );
   }

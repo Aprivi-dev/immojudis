@@ -140,19 +140,25 @@ describe("PepiteBlock", () => {
       expect(document.body.textContent).not.toContain("réservés aux comptes");
     });
 
-    it("pose la ligne avec cadenas qui renvoie au déblocage, et la mention de la méthode", () => {
+    it("pose, pour un compte, le cadenas et la seule ligne de la fiche, et la mention de la méthode", () => {
       render(
         <PepiteBlock
           payload={locked}
           saleId={saleId}
-          lockedAction={<a href="#debloquer">Débloquer cette vente avec mon compte gratuit</a>}
+          lockedAction={
+            <span>
+              Fermé pour cette vente. <a href="#debloquer">Voir comment l’ouvrir</a>.
+            </span>
+          }
         />,
       );
-      expect(screen.getByText("Montant et détail : débloquez cette vente")).toBeTruthy();
+      const line = screen.getByRole("link", { name: "Voir comment l’ouvrir" }).closest("p");
+      expect(line?.textContent).toBe("Fermé pour cette vente. Voir comment l’ouvrir.");
+      expect(line?.querySelector("svg")).toBeTruthy();
+      expect(document.body.textContent).not.toContain("débloquez cette vente");
       expect(document.body.textContent).not.toContain(
         "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
       );
-      expect(screen.getByRole("link", { name: /Débloquer cette vente/ })).toBeTruthy();
       expect(document.body.textContent).toContain(
         "Ce n'est ni un conseil, ni une recommandation d'acheter, ni une garantie de prix.",
       );

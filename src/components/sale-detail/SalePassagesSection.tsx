@@ -13,7 +13,7 @@ import {
   type SalePassagesTeaserSummary,
 } from "@/lib/sale-passages";
 import styles from "./SalePassagesSection.module.css";
-import { UnlockCallToAction } from "./UnlockCallToAction";
+import { ClosedForSale } from "./UnlockCallToAction";
 
 function summaryLine(summary: SalePassagesSummary): string | null {
   const parts = [
@@ -37,22 +37,12 @@ function summaryLine(summary: SalePassagesSummary): string | null {
 }
 
 /**
- * Ce qu'un compte gratuit lit de l'historique d'une vente qu'il n'a pas débloquée : des faits, sans
- * date ni montant (« 2ᵉ passage en vente · 1 report · mise à prix déjà baissée »). `null` sans fait.
+ * L'historique d'une vente qu'un compte gratuit n'a pas débloquée a-t-il quelque chose à dire (un
+ * passage précédent, un report, une mise à prix baissée) ? Le bloc fermé ne s'affiche qu'alors, sans
+ * nombre ni fait.
  */
-export function passagesTeaserLine(summary: SalePassagesTeaserSummary): string | null {
-  const facts = [
-    summary.previousPassageCount > 0
-      ? `${summary.previousPassageCount + 1}ᵉ passage en vente`
-      : null,
-    summary.postponementCount > 0
-      ? `${summary.postponementCount} report${summary.postponementCount > 1 ? "s" : ""}`
-      : null,
-    summary.priceDropped ? "mise à prix déjà baissée" : null,
-  ].filter((fact): fact is string => fact != null);
-  if (!facts.length) return null;
-  const line = facts.join(" · ");
-  return `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+function teaserHasHistory(summary: SalePassagesTeaserSummary): boolean {
+  return summary.previousPassageCount > 0 || summary.postponementCount > 0 || summary.priceDropped;
 }
 
 /**
@@ -119,21 +109,13 @@ export function SalePassagesSection({
   const data = query.data;
 
   if (data.access === "teaser") {
-    const facts = passagesTeaserLine(data.summary);
-    if (!facts) return null;
+    if (!teaserHasHistory(data.summary)) return null;
     return (
       <section id="historique" className={styles.card} aria-labelledby="sale-passages-title">
         <h3 id="sale-passages-title">Historique de la vente</h3>
-        <p className={styles.highlight}>{facts}</p>
         <p className={styles.lead}>
-          Dates des audiences précédentes, mises à prix successives et reports : le détail est
-          inclus dans l’offre Analyse ou en débloquant cette vente.
+          <ClosedForSale />
         </p>
-        <UnlockCallToAction
-          primaryClassName={styles.cta}
-          secondaryClassName={`${styles.cta} ${styles.ctaSecondary}`}
-          messageClassName={styles.lead}
-        />
       </section>
     );
   }

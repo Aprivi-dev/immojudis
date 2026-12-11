@@ -338,7 +338,7 @@ describe("texts of the unlock", () => {
 
   it("explains how to open the sale: Analyse only when it can be bought, no promise otherwise", () => {
     expect(unlockQuotaReachedText({ analysisOpen: true })).toBe(
-      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes.",
+      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente).",
     );
     expect(unlockQuotaReachedText()).toBe(
       "Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",

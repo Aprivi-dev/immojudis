@@ -1,5 +1,5 @@
 import type { SaleUnlockPurchaseRefusalCode } from "@/lib/sale-unlock-checkout-contract";
-import { cheaperFromSentence, formatEuroCents } from "@/lib/sale-unlock-offer-texts";
+import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 import { SALE_NOT_UNLOCKABLE_TEXT } from "@/lib/sale-unlocks";
 
 /*
@@ -35,9 +35,6 @@ export const UNLOCK_CREDIT_CALL_TO_ACTION_LABEL = "Débloquer cette vente avec m
 /** Dit avant le clic que le crédit est consommé, et quand il est rendu. */
 export const UNLOCK_CREDIT_CONFIRMATION_TEXT =
   "Ce déblocage utilise votre crédit : il ne servira plus pour une autre vente. Il vous est rendu de nouveau si cette vente est retirée avant d’avoir lieu.";
-
-export const SALE_PURCHASE_CHOICE_TEXT =
-  "Paiement unique. L’analyse complète de cette vente, tant qu’elle est en ligne (24 mois au plus).";
 
 /**
  * Sur la carte du déblocage gratuit, dès qu'elle s'affiche et quand l'achat à l'unité est ouvert : les
@@ -75,24 +72,23 @@ export const SALE_PURCHASE_DELAYED_TEXT =
 export const SALE_PURCHASE_CREDITED_TEXT =
   "Paiement reçu. Cette vente n’était plus disponible : votre achat est devenu un crédit pour débloquer une autre vente.";
 
-/** Les textes des deux choix de la fiche (abonnement, puis cette vente). */
+/** Les textes de l'achat de la vente sur la carte du déblocage, une fois l'achat à l'unité ouvert. */
 export type SaleUnlockPurchaseChoiceTexts = {
-  subscriptionTitle: string;
-  subscriptionText: string;
-  /** Déduction des achats des 30 derniers jours ; `null` sans achat à déduire. */
+  /** Le prix de cette vente, et celui de l'abonnement quand il se souscrit. */
+  offer: string;
+  /** Déduction des achats des 30 derniers jours ; `null` sans achat à déduire ou sans abonnement. */
   subscriptionDeduction: string | null;
-  saleTitle: string;
-  saleText: string;
-  /** Pour un compte qui n'a rien à déduire : ce que deviendrait cet achat. */
+  /** Pour un compte qui n'a rien à déduire : ce que deviendrait cet achat ; `null` sans abonnement. */
   saleDeduction: string | null;
   saleCallToAction: string;
 };
 
 /**
- * Les deux choix proposés quand le déblocage du compte gratuit a servi et que l'achat est ouvert.
- * `subscriptionCents` : le prix mensuel lu dans le libellé de l'abonnement (`null` s'il ne s'y lit
- * pas : le libellé est repris tel quel et rien n'est comparé). `firstMonthDeductionCents` : ce que
- * le serveur déduirait du premier mois (achats à l'unité des 30 derniers jours).
+ * Ce que la carte dit de l'achat de cette vente quand le déblocage du compte gratuit a servi et que
+ * l'achat est ouvert. `subscriptionLabel` : le libellé de l'abonnement (« 59 € TTC / mois »), repris
+ * tel quel, quand il se souscrit vraiment ; `null` sinon. `subscriptionCents` : le prix mensuel lu
+ * dans ce libellé (`null` s'il ne s'y lit pas : rien n'est déduit). `firstMonthDeductionCents` : ce
+ * que le serveur déduirait du premier mois (achats à l'unité des 30 derniers jours).
  */
 export function saleUnlockPurchaseChoiceTexts({
   unit,
@@ -102,37 +98,32 @@ export function saleUnlockPurchaseChoiceTexts({
 }: {
   /** L'achat à l'unité lu dans l'offre : prix affiché (« 19 € ») et montant. */
   unit: { label: string; amountCents: number };
-  subscriptionLabel: string;
+  subscriptionLabel: string | null;
   subscriptionCents: number | null;
   firstMonthDeductionCents: number;
 }): SaleUnlockPurchaseChoiceTexts {
   const monthly = subscriptionCents != null ? formatEuroCents(subscriptionCents) : null;
   const deduction = Math.max(0, firstMonthDeductionCents);
+  const sale = `${unit.label} TTC pour cette vente, en paiement unique`;
   return {
-    subscriptionTitle: `Toutes les ventes pendant un mois : ${monthly ?? subscriptionLabel}`,
-    subscriptionText: [
-      "Sans engagement.",
-      cheaperFromSentence({ unitCents: unit.amountCents, subscriptionCents }, " à l’unité"),
-    ]
-      .filter(Boolean)
-      .join(" "),
+    offer: subscriptionLabel
+      ? `${sale}, ou l’abonnement Analyse à ${subscriptionLabel}, résiliable à tout moment, qui ouvre toutes les ventes (contenu selon la vente).`
+      : `${sale}.`,
     subscriptionDeduction:
-      deduction > 0 && subscriptionCents != null && monthly
+      subscriptionLabel && deduction > 0 && subscriptionCents != null && monthly
         ? `Vos achats à l’unité des 30 derniers jours sont déduits : ${formatEuroCents(
             Math.max(0, subscriptionCents - deduction),
           )} le premier mois, puis ${monthly} par mois.`
         : null,
-    saleTitle: `Cette vente : ${unit.label}`,
-    saleText: SALE_PURCHASE_CHOICE_TEXT,
     saleDeduction:
-      deduction === 0
+      subscriptionLabel && deduction === 0
         ? `Si vous vous abonnez dans les 30 jours, ces ${unit.label} sont déduits de votre premier mois.`
         : null,
     saleCallToAction: salePurchaseCallToActionLabel(unit.label),
   };
 }
 
-/** Le bouton qui ouvre le recueil du consentement, et le lien des aperçus vers la carte. */
+/** Le bouton de la carte qui ouvre le récapitulatif avant le paiement. */
 export function salePurchaseCallToActionLabel(label: string): string {
-  return `Acheter cette vente : ${label}`;
+  return `Ouvrir cette vente pour ${label}`;
 }
