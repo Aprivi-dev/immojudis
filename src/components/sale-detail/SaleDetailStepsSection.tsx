@@ -1,12 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
 import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
-import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -45,6 +44,14 @@ const TribunalSaleSignedInBlocks = dynamic(
 // des vues (préchargé pendant la lecture des droits), sans attendre l'affichage de la section. Un
 // échec ici est sans conséquence : l'affichage refait la demande et a sa propre limite d'erreur.
 if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => undefined);
+// Les cases de la liste des étapes (compte connecté) : avec « Mon dossier », dans son morceau chargé à
+// la demande. `React.lazy` plutôt que `next/dynamic` : l'attente montre la liste sans cases, ce que le
+// `loading` de `next/dynamic` ne peut pas (il ne reçoit pas les propriétés du composant).
+const SalePreparationStepsForAccount = lazy(() =>
+  import("@/components/sale-detail/SaleFileCard").then((module) => ({
+    default: module.SalePreparationStepsForAccount,
+  })),
+);
 
 const REPORT_TITLE = "Conserver votre analyse";
 
@@ -99,24 +106,29 @@ export function SaleDetailStepsSection({
   reportSimulation: ReportSimulation | undefined;
 }) {
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
+  const steps = (
+    <SalePreparationSteps
+      sale={displaySale}
+      ceiling={ceiling}
+      priceBlocked={priceBlocked}
+      dateBlocked={dateBlocked}
+    />
+  );
   return (
     <DetailSection id="demarches">
-      {/* Mêmes conditions que « Mon dossier », dont la liste lit les étapes faites. */}
-      {userId && !publicDemo ? (
-        <SalePreparationStepsForAccount
-          saleId={saleId}
-          sale={displaySale}
-          ceiling={ceiling}
-          priceBlocked={priceBlocked}
-          dateBlocked={dateBlocked}
-        />
+      {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
+      {fileCard != null ? (
+        <Suspense fallback={steps}>
+          <SalePreparationStepsForAccount
+            saleId={saleId}
+            sale={displaySale}
+            ceiling={ceiling}
+            priceBlocked={priceBlocked}
+            dateBlocked={dateBlocked}
+          />
+        </Suspense>
       ) : (
-        <SalePreparationSteps
-          sale={displaySale}
-          ceiling={ceiling}
-          priceBlocked={priceBlocked}
-          dateBlocked={dateBlocked}
-        />
+        steps
       )}
       <div className={panelStyles.practical}>
         <ListingPracticalDetails

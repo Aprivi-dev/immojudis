@@ -6,7 +6,7 @@ import {
   emptyFavoriteDossier,
   toFavoriteDossier,
   type FavoriteDossierPayload,
-  type PreparationStepKey,
+  type PreparationStepsDone,
   type FavoriteDossierResponse,
   type FavoriteDossierRow,
 } from "@/lib/favorite-dossier-shared";
@@ -101,7 +101,7 @@ export async function saveFavoriteDossier({
     personal_status?: string | null;
     bid_ceiling_eur?: number | null;
     user_surface_m2?: number | null;
-    preparation_steps?: Partial<Record<PreparationStepKey, boolean>>;
+    preparation_steps?: PreparationStepsDone;
   } = {};
   if (input.personalStatus !== undefined) changes.personal_status = input.personalStatus;
   if (input.bidCeilingEur !== undefined) changes.bid_ceiling_eur = input.bidCeilingEur;

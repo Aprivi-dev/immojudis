@@ -103,13 +103,15 @@ describe("/api/favorites/dossier", () => {
     });
   });
 
-  it("refuse une étape inconnue ou une valeur qui n'est pas un booléen, avant toute écriture", async () => {
+  it("refuse une étape inconnue, une valeur qui n'est pas un booléen ou une liste partielle, avant toute écriture", async () => {
+    const steps = { visite: true, pieces: false, avocat: true, garantie: false };
     for (const preparationSteps of [
-      { plafond: true },
-      { audience: true },
-      { visite: "oui" },
-      { visite: 1 },
-      { visite: null },
+      { ...steps, plafond: true },
+      { ...steps, audience: true },
+      { ...steps, visite: "oui" },
+      { ...steps, visite: 1 },
+      { ...steps, visite: null },
+      { visite: true },
       [true],
       "visite",
     ]) {

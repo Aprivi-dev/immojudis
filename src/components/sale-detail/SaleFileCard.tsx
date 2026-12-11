@@ -1,15 +1,13 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import FolderHeart from "lucide-react/dist/esm/icons/folder-heart.js";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
 import { StaleCeilingNotice } from "@/components/sale-detail/StaleCeilingNotice";
 import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
+import { useSaleDossier } from "@/components/sale-detail/use-sale-dossier";
 import { Button, Card, Eyebrow } from "@/components/ui/primitives";
-import { useAuth } from "@/hooks/use-auth";
-import { fetchFavoriteDossier, saveFavoriteDossier } from "@/lib/client-api";
 import {
   BID_CEILING_SAVED_TEXT,
   FAVORITE_DOSSIER_STATUSES,
@@ -20,17 +18,15 @@ import {
   parseBidCeilingInput,
   parseSurfaceInput,
   type FavoriteDossierInput,
-  type FavoriteDossierResponse,
 } from "@/lib/favorite-dossier-shared";
 import { formatDate, formatPrice } from "@/lib/format";
 
 // Les autres pièces du dossier de la fiche (panneau « Votre analyse », changements de la vente,
-// « Enregistrer ce plafond ») voyagent avec la carte : un seul morceau chargé à la demande, sans
-// recopier ses dépendances (favori, rappels, API du dossier) dans un autre.
+// « Enregistrer ce plafond », cases de la liste des étapes) voyagent avec la carte : un seul morceau
+// chargé à la demande, sans recopier ses dépendances (favori, rappels, API du dossier) dans un autre.
 export { DossierActions, SaleFollowChanges } from "@/components/sale-detail/SaleAnalysisDossier";
+export { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 export { SaveCeilingButton } from "@/components/sale-detail/SaveCeilingButton";
-import * as queryKeys from "@/lib/query-keys";
-import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
 
 /**
@@ -62,8 +58,7 @@ export function SaleFileCard({
    */
   onOpenWorkspace?: () => void;
 }) {
-  const { user, loading } = useAuth();
-  const queryClient = useQueryClient();
+  const { userId, loading, query, dossier, savedCeiling, save } = useSaleDossier(saleId);
   const statusId = useId();
   const ceilingId = useId();
   const ceilingHelpId = `${ceilingId}-help`;
@@ -77,8 +72,6 @@ export function SaleFileCard({
   const [surfaceDraft, setSurfaceDraft] = useState<string | null>(null);
   const [surfaceError, setSurfaceError] = useState<string | null>(null);
   const [surfaceMessage, setSurfaceMessage] = useState("");
-  const userId = user?.id ?? null;
-  const dossierKey = queryKeys.favoriteDossier(userId, saleId);
   /** Texte saisi dans le champ du plafond ; `null` tant qu'on n'y a pas touché (le plafond enregistré s'affiche). */
   const [ceilingDraft, setCeilingDraft] = useState<string | null>(null);
   const [ceilingError, setCeilingError] = useState<string | null>(null);
@@ -86,52 +79,39 @@ export function SaleFileCard({
   const [statusMessage, setStatusMessage] = useState("");
   const [ceilingMessage, setCeilingMessage] = useState("");
 
-  const query = useQuery({
-    queryKey: dossierKey,
-    queryFn: () => fetchFavoriteDossier(saleId),
-    enabled: Boolean(userId) && !loading,
-  });
-  const save = useMutation({
-    mutationFn: (changes: Omit<FavoriteDossierInput, "saleId">) =>
-      saveFavoriteDossier({ data: { saleId, ...changes } }),
-    onMutate: (changes) => {
-      if (changes.personalStatus !== undefined) setStatusMessage("");
-      if (changes.bidCeilingEur !== undefined) setCeilingMessage("");
-      if (changes.userSurfaceM2 !== undefined) setSurfaceMessage("");
-    },
-    onSuccess: (response: FavoriteDossierResponse, changes) => {
-      queryClient.setQueryData(dossierKey, response);
-      // La liste « Mes favoris » (clé exacte) : la réponse du serveur vient déjà d'être posée sur ce dossier.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.favorites(userId), exact: true });
-      // Le retour est dit dans la région vivante de la zone modifiée (une seule annonce, pas de toast).
-      if (changes.personalStatus !== undefined) {
-        setStatusMessage(changes.personalStatus ? "Statut enregistré" : "Statut retiré");
-      }
-      if (changes.bidCeilingEur !== undefined) {
-        setCeilingDraft(null);
-        setCeilingError(null);
-        setCeilingMessage(
-          changes.bidCeilingEur != null ? BID_CEILING_SAVED_TEXT : "Enchère plafond retirée",
-        );
-      }
-      if (changes.userSurfaceM2 !== undefined) {
-        setSurfaceDraft(null);
-        setSurfaceError(null);
-        setSurfaceMessage(
-          changes.userSurfaceM2 != null ? "Surface enregistrée" : "Surface retirée",
-        );
-      }
-    },
-    onError: (error: unknown) =>
-      toast.error(userMessage(error, "Impossible d’enregistrer votre dossier.")),
-  });
+  /**
+   * Enregistre par le dossier partagé (`useSaleDossier`) ; le retour est dit dans la région vivante de la
+   * zone modifiée (une seule annonce, pas de toast). Le message d'erreur est celui du dossier partagé.
+   */
+  function saveChanges(changes: Omit<FavoriteDossierInput, "saleId">) {
+    if (changes.personalStatus !== undefined) setStatusMessage("");
+    if (changes.bidCeilingEur !== undefined) setCeilingMessage("");
+    if (changes.userSurfaceM2 !== undefined) setSurfaceMessage("");
+    save.mutate(changes, {
+      onSuccess: () => {
+        if (changes.personalStatus !== undefined) {
+          setStatusMessage(changes.personalStatus ? "Statut enregistré" : "Statut retiré");
+        }
+        if (changes.bidCeilingEur !== undefined) {
+          setCeilingDraft(null);
+          setCeilingError(null);
+          setCeilingMessage(
+            changes.bidCeilingEur != null ? BID_CEILING_SAVED_TEXT : "Enchère plafond retirée",
+          );
+        }
+        if (changes.userSurfaceM2 !== undefined) {
+          setSurfaceDraft(null);
+          setSurfaceError(null);
+          setSurfaceMessage(
+            changes.userSurfaceM2 != null ? "Surface enregistrée" : "Surface retirée",
+          );
+        }
+      },
+    });
+  }
 
   if (!userId || loading) return null;
 
-  const dossier = query.data?.dossier;
-  // Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente.
-  const savedCeiling =
-    dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
   const calculated =
     calculatedCeiling != null && Number.isFinite(calculatedCeiling) && calculatedCeiling >= 0
       ? Math.round(calculatedCeiling)
@@ -163,7 +143,7 @@ export function SaleFileCard({
       return;
     }
     setSurfaceError(null);
-    save.mutate({ userSurfaceM2: parsed.value });
+    saveChanges({ userSurfaceM2: parsed.value });
   }
 
   function submitCeiling(event: FormEvent<HTMLFormElement>) {
@@ -176,7 +156,7 @@ export function SaleFileCard({
       return;
     }
     setCeilingError(null);
-    save.mutate({ bidCeilingEur: parsed.value });
+    saveChanges({ bidCeilingEur: parsed.value });
   }
 
   return (
@@ -235,7 +215,7 @@ export function SaleFileCard({
               aria-busy={save.isPending}
               onChange={(event) => {
                 if (save.isPending) return;
-                save.mutate({ personalStatus: normalizeFavoriteDossierStatus(event.target.value) });
+                saveChanges({ personalStatus: normalizeFavoriteDossierStatus(event.target.value) });
               }}
             >
               <option value="">Aucun statut</option>
@@ -367,7 +347,7 @@ export function SaleFileCard({
                 onClick={() => {
                   if (save.isPending) return;
                   setCeilingError(null);
-                  save.mutate({ bidCeilingEur: null });
+                  saveChanges({ bidCeilingEur: null });
                 }}
               >
                 Retirer mon plafond
@@ -449,7 +429,7 @@ export function SaleFileCard({
                   onClick={() => {
                     if (save.isPending) return;
                     setSurfaceError(null);
-                    save.mutate({ userSurfaceM2: null });
+                    saveChanges({ userSurfaceM2: null });
                   }}
                 >
                   Retirer ma surface

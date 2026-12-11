@@ -23,23 +23,23 @@ set local lock_timeout = '5s';
 -- booléen ; '{}' (valeur par défaut) : rien de coché. Même liste que PREPARATION_STEP_KEYS
 -- (src/lib/favorite-dossier-shared.ts), que reprend le schéma de /api/favorites/dossier.
 --
--- Verrous : la colonne a une valeur par défaut constante, son ajout ne réécrit pas la table. La contrainte
--- s'ajoute « not valid » puis se valide : la validation ne lit que user_favorites (quelques lignes par
--- compte), et chaque ligne existante porte la valeur par défaut.
+-- Verrous : la colonne a une valeur par défaut constante, son ajout ne réécrit pas la table ; il prend un
+-- verrou ACCESS EXCLUSIVE bref sur user_favorites, gardé jusqu'au commit (lock_timeout : 5 s, sinon rien n'est
+-- appliqué). Dans cette seule transaction, ajouter la contrainte « not valid » puis la valider n'allège aucun
+-- verrou ; la validation est triviale, chaque ligne existante portant la valeur par défaut '{}'.
 --
 -- Sécurité (RLS stricte, inchangée) : les politiques de user_favorites restent celles du propriétaire seul. La
 -- mise à jour reste accordée COLONNE PAR COLONNE : preparation_steps s'ajoute à personal_status,
 -- bid_ceiling_eur et user_surface_m2 ; ni user_id ni sale_id ne deviennent modifiables.
 --
 -- Fusion de doublons : comme la surface, les étapes cochées voyagent avec la ligne déplacée, et passent sur la
--- ligne conservée quand celle-ci n'en a aucune (redéfinition de app_private.carry_favorite_dossier_to_merged_sale,
--- identique à 20261112100000 aux étapes près).
+-- ligne conservée quand celle-ci n'en a aucune de cochée (redéfinition de
+-- app_private.carry_favorite_dossier_to_merged_sale, identique à 20261112100000 aux étapes près).
 --
 -- Déploiement : le code applicatif fonctionne avant cette migration (la colonne absente se lit comme « pas de
 -- cases », sans erreur : src/lib/favorite-dossier.ts relit le dossier sans elle).
--- Retour arrière : redéfinir app_private.carry_favorite_dossier_to_merged_sale telle que 20261112100000, puis
--- revoke update (preparation_steps) on public.user_favorites from authenticated;
--- alter table public.user_favorites drop column preparation_steps;
+-- Retour arrière : supabase/maintenance/20261214100000_restore_favorite_dossier_before_preparation_steps.sql
+-- (fonction de fusion de 20261112100000 d'abord, puis suppression de la colonne, puis rechargement du schéma).
 
 -- 1. Colonne ------------------------------------------------------------------------------------------------------
 alter table public.user_favorites
@@ -51,14 +51,20 @@ comment on column public.user_favorites.preparation_steps is
 alter table public.user_favorites
   drop constraint if exists user_favorites_preparation_steps_check;
 alter table public.user_favorites
-  -- « strict » : en mode lax, jsonpath déroulerait {"visite": [true]} et l'accepterait. « silent » : sur une
-  -- valeur qui n'est pas un objet, le test rend null au lieu d'une erreur, et le premier terme la refuse déjà.
+  -- Le « case » fixe l'ordre : les tests de clés et de valeurs ne voient qu'un objet (un « and » ne garantit
+  -- pas l'ordre d'évaluation). « strict » : en mode lax, jsonpath déroulerait {"visite": [true]} et l'accepterait.
+  -- Un résultat null (« silent ») compte comme un refus : une contrainte qui rend null laisse passer la ligne.
   add constraint user_favorites_preparation_steps_check check (
-    jsonb_typeof(preparation_steps) = 'object'
-    and (preparation_steps - array['visite', 'pieces', 'avocat', 'garantie']::text[]) = '{}'::jsonb
-    and not jsonb_path_exists(
-      preparation_steps, 'strict $.* ? (@.type() != "boolean")', '{}'::jsonb, true
-    )
+    case
+      when jsonb_typeof(preparation_steps) is distinct from 'object' then false
+      else (preparation_steps - array['visite', 'pieces', 'avocat', 'garantie']::text[]) = '{}'::jsonb
+        and not coalesce(
+          jsonb_path_exists(
+            preparation_steps, 'strict $.* ? (@.type() != "boolean")', '{}'::jsonb, true
+          ),
+          true
+        )
+    end
   ) not valid;
 alter table public.user_favorites
   validate constraint user_favorites_preparation_steps_check;
@@ -93,8 +99,9 @@ begin
      set personal_status = coalesce(kept.personal_status, duplicate.personal_status),
          bid_ceiling_eur = coalesce(kept.bid_ceiling_eur, duplicate.bid_ceiling_eur),
          user_surface_m2 = coalesce(kept.user_surface_m2, duplicate.user_surface_m2),
+         -- « Rien de coché » : aucune étape à true (un objet tout à false compte comme vide).
          preparation_steps = case
-           when kept.preparation_steps = '{}'::jsonb then duplicate.preparation_steps
+           when not (kept.preparation_steps @? '$.* ? (@ == true)') then duplicate.preparation_steps
            else kept.preparation_steps
          end
     from public.user_favorites duplicate
@@ -105,7 +112,10 @@ begin
        (kept.personal_status is null and duplicate.personal_status is not null)
        or (kept.bid_ceiling_eur is null and duplicate.bid_ceiling_eur is not null)
        or (kept.user_surface_m2 is null and duplicate.user_surface_m2 is not null)
-       or (kept.preparation_steps = '{}'::jsonb and duplicate.preparation_steps <> '{}'::jsonb)
+       or (
+         not (kept.preparation_steps @? '$.* ? (@ == true)')
+         and duplicate.preparation_steps @? '$.* ? (@ == true)'
+       )
      );
 
   return old;

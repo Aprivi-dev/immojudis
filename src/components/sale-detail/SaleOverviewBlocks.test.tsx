@@ -597,6 +597,7 @@ describe("SalePreparationSteps", () => {
       done: { visite: true, pieces: false, avocat: false, garantie: false },
       busy: false,
       onToggle: (key) => toggled.push(key),
+      saved: null,
     },
     ...values,
   });
@@ -614,6 +615,7 @@ describe("SalePreparationSteps", () => {
     expect(ceiling.textContent).not.toContain("montant maximal");
     expect(ceiling.querySelector("svg[aria-hidden]")).not.toBeNull();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("puts the overbid window and the payment first once the sale is won or lost", () => {
@@ -650,10 +652,12 @@ describe("SalePreparationSteps", () => {
       ["Mandater un avocat", false],
       ["Préparer la garantie pour enchérir", false],
     ]);
-    // Nommée par le titre de son étape, hors du lien.
-    const lawyer = screen.getByRole("checkbox", { name: "Mandater un avocat" });
+    // Nommée par le titre de son étape et ce que la cocher veut dire, hors du lien, dans une cible
+    // de 44 px (la classe du module).
+    const lawyer = screen.getByRole("checkbox", { name: "Mandater un avocat : fait" });
     expect(lawyer.closest("a")).toBeNull();
-    expect(lawyer.closest("label")?.className).toContain("size-11");
+    expect(lawyer.closest("label")?.className).toBe(overviewStyles.check);
+    expect(lawyer.closest("span")?.className).toContain(overviewStyles.checkable);
     fireEvent.click(lawyer);
     expect(toggled).toEqual(["avocat"]);
     for (const title of ["Fixer votre enchère plafond", "Paiement du prix et des frais"]) {
@@ -684,8 +688,38 @@ describe("SalePreparationSteps", () => {
     render(<SalePreparationSteps sale={notary()} ceiling={null} progress={progress()} />);
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
     expect(
-      screen.getByRole("checkbox", { name: "Consulter les conditions et les pièces officielles" }),
+      screen.getByRole("checkbox", {
+        name: "Consulter les conditions et les pièces officielles : fait",
+      }),
     ).toBeTruthy();
+  });
+
+  it("says which step was saved in a status region mounted empty with the checkboxes", () => {
+    const view = render(
+      <SalePreparationSteps sale={upcoming()} ceiling={CALCULATION} progress={progress()} />,
+    );
+    expect(screen.getByRole("status").textContent).toBe("");
+    const saved = (step: "avocat" | "garantie", done: boolean) =>
+      progress({ checks: { ...progress().checks!, saved: { step, done } } });
+
+    view.rerender(
+      <SalePreparationSteps
+        sale={upcoming()}
+        ceiling={CALCULATION}
+        progress={saved("avocat", true)}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Mandater un avocat : fait");
+    view.rerender(
+      <SalePreparationSteps
+        sale={upcoming()}
+        ceiling={CALCULATION}
+        progress={saved("garantie", false)}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "Préparer la garantie pour enchérir : à faire",
+    );
   });
 
   it.each([

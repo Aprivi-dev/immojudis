@@ -201,24 +201,30 @@ describe("surface lue dans les pièces", () => {
 });
 
 describe("étapes cochées de « Préparer mon audience »", () => {
+  const ALL_STEPS = { visite: true, pieces: false, avocat: true, garantie: false };
+
   it("accepte les quatre étapes à cocher, en booléens", () => {
-    const steps = { visite: true, pieces: false, avocat: true, garantie: false };
-    expect(favoriteDossierInputSchema.parse({ saleId: SALE_ID, preparationSteps: steps })).toEqual({
-      saleId: SALE_ID,
-      preparationSteps: steps,
-    });
     expect(
-      favoriteDossierInputSchema.parse({ saleId: SALE_ID, preparationSteps: { pieces: true } }),
-    ).toEqual({ saleId: SALE_ID, preparationSteps: { pieces: true } });
+      favoriteDossierInputSchema.parse({ saleId: SALE_ID, preparationSteps: ALL_STEPS }),
+    ).toEqual({ saleId: SALE_ID, preparationSteps: ALL_STEPS });
+  });
+
+  it("refuse un objet partiel : il remplace la colonne et effacerait les autres étapes", () => {
+    for (const preparationSteps of [{ pieces: true }, {}, { ...ALL_STEPS, garantie: undefined }]) {
+      expect(
+        favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, preparationSteps }).success,
+        JSON.stringify(preparationSteps),
+      ).toBe(false);
+    }
   });
 
   it("refuse une clé inconnue et une valeur qui n'est pas un booléen", () => {
     for (const preparationSteps of [
-      { plafond: true },
-      { visite: true, autre: false },
-      { visite: "true" },
-      { garantie: 0 },
-      { avocat: null },
+      { ...ALL_STEPS, plafond: true },
+      { ...ALL_STEPS, autre: false },
+      { ...ALL_STEPS, visite: "true" },
+      { ...ALL_STEPS, garantie: 0 },
+      { ...ALL_STEPS, avocat: null },
       [],
       null,
     ]) {

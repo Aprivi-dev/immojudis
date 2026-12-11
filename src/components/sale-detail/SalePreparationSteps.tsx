@@ -60,9 +60,11 @@ export type PreparationProgress = {
   /** Les cases des étapes à cocher ; `null` quand le compte ne peut pas encore les enregistrer. */
   checks: {
     done: PreparationStepsDone;
-    /** Un enregistrement est en cours : un autre clic est ignoré. */
+    /** Un enregistrement est en cours (un clic reste accepté : il s'enregistre à la suite). */
     busy: boolean;
     onToggle: (step: PreparationStepKey) => void;
+    /** La dernière étape enregistrée, dite dans la région vivante de la liste ; `null` : rien à dire. */
+    saved: { step: PreparationStepKey; done: boolean } | null;
   } | null;
 };
 
@@ -239,6 +241,9 @@ export function SalePreparationSteps({
   }
 
   const checks = progress?.checks ?? null;
+  const savedTitle = checks?.saved
+    ? steps.find((step) => step.id === checks.saved?.step)?.title
+    : null;
 
   return (
     <section id="sale-timeline" className={styles.card} aria-labelledby="sale-timeline-title">
@@ -256,12 +261,8 @@ export function SalePreparationSteps({
             <li key={step.id} className={step.keyStep ? styles.keyStep : undefined}>
               <span className={styles.when}>{step.when}</span>
               <span className={styles.rail} aria-hidden />
-              <span
-                className={
-                  check ? `${styles.what} grid-cols-[minmax(0,1fr)_auto] gap-x-2` : styles.what
-                }
-              >
-                <strong className="col-start-1">
+              <span className={check ? `${styles.what} ${styles.checkable}` : styles.what}>
+                <strong>
                   {step.href != null ? (
                     <a id={titleId} href={step.href} className="underline underline-offset-4">
                       {step.title}
@@ -270,21 +271,23 @@ export function SalePreparationSteps({
                     step.title
                   )}
                 </strong>
-                {step.detail ? <span className="col-start-1">{step.detail}</span> : null}
+                {step.detail ? <span>{step.detail}</span> : null}
                 {check && checks ? (
-                  // La case, hors du lien, porte le titre de l'étape ; 44 px de cible sans agrandir la
-                  // ligne.
-                  <label className="col-start-2 row-span-2 row-start-1 -my-2.5 inline-flex size-11 cursor-pointer items-center justify-center">
+                  // La case, hors du lien, porte le titre de l'étape et ce que la cocher veut dire
+                  // (« : fait », lu sans être affiché).
+                  <label className={styles.check}>
                     <input
                       type="checkbox"
-                      aria-labelledby={titleId}
+                      aria-labelledby={`${titleId} ${titleId}-done`}
                       checked={checks.done[check]}
                       // `aria-busy` plutôt que `disabled` : la case garde le focus pendant
-                      // l'enregistrement ; le clic est ignoré tant qu'il dure.
+                      // l'enregistrement.
                       aria-busy={checks.busy}
                       onChange={() => checks.onToggle(check)}
-                      className="size-5 cursor-pointer accent-[var(--gold)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
                     />
+                    <span id={`${titleId}-done`} hidden>
+                      : fait
+                    </span>
                   </label>
                 ) : null}
               </span>
@@ -292,6 +295,14 @@ export function SalePreparationSteps({
           );
         })}
       </ol>
+      {checks ? (
+        // Montée vide avec les cases, comme celles de « Mon dossier » : elle dit ensuite l'enregistrement.
+        <p role="status" className="sr-only">
+          {checks.saved && typeof savedTitle === "string"
+            ? `${savedTitle} : ${checks.saved.done ? "fait" : "à faire"}`
+            : ""}
+        </p>
+      ) : null}
       {tribunal && rulesToConfirm ? (
         <p className={styles.muted}>
           Règles à confirmer dans l’avis et le cahier des conditions de vente.

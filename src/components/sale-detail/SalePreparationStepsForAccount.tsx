@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
-import type { PreparationStepsDone } from "@/lib/favorite-dossier-shared";
+import type { PreparationStepKey, PreparationStepsDone } from "@/lib/favorite-dossier-shared";
 import { SalePreparationSteps, type PreparationProgress } from "./SalePreparationSteps";
 import { useSaleDossier } from "./use-sale-dossier";
 
@@ -17,10 +17,11 @@ export function SalePreparationStepsForAccount({
 }: { saleId: string } & Omit<ComponentProps<typeof SalePreparationSteps>, "progress">) {
   const { dossier, savedCeiling, save } = useSaleDossier(saleId);
   /**
-   * Les cases telles que le clic les a laissées, le temps de l'enregistrement : en cas d'échec, elles
-   * reviennent à l'état enregistré (le message d'erreur est celui de « Mon dossier »).
+   * Les cases telles que les clics les ont laissées, jusqu'au règlement du dernier enregistrement : en
+   * cas d'échec, elles reviennent à l'état enregistré (le message d'erreur est celui de « Mon dossier »).
    */
   const [pending, setPending] = useState<PreparationStepsDone | null>(null);
+  const [saved, setSaved] = useState<{ step: PreparationStepKey; done: boolean } | null>(null);
   const done = pending ?? dossier?.preparationSteps ?? null;
 
   const progress: PreparationProgress | null = dossier?.followed
@@ -30,12 +31,22 @@ export function SalePreparationStepsForAccount({
         checks: done
           ? {
               done,
-              busy: save.isPending,
+              busy: pending != null,
+              saved,
               onToggle: (step) => {
-                if (save.isPending) return;
+                // Chaque clic envoie la liste entière, à partir de l'état en attente : les
+                // enregistrements du dossier passent l'un après l'autre, le dernier fait foi.
                 const next = { ...done, [step]: !done[step] };
                 setPending(next);
-                save.mutate({ preparationSteps: next }, { onSettled: () => setPending(null) });
+                setSaved(null);
+                // TanStack Query ne rappelle ces fonctions que pour la dernière demande.
+                save.mutate(
+                  { preparationSteps: next },
+                  {
+                    onSuccess: () => setSaved({ step, done: next[step] }),
+                    onSettled: () => setPending(null),
+                  },
+                );
               },
             }
           : null,

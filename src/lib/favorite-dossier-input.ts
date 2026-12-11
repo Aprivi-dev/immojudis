@@ -38,10 +38,11 @@ export const favoriteDossierInputSchema = z
       .nullable()
       .optional(),
     /**
-     * Étapes cochées de la liste « Préparer mon audience » : l'objet remplace celui enregistré ; absent,
-     * rien n'est modifié. Clés fermées, valeurs booléennes, comme la contrainte de la base.
+     * Étapes cochées de la liste « Préparer mon audience » : l'objet remplace celui enregistré, il porte
+     * donc les quatre étapes (un objet partiel effacerait les autres) ; absent, rien n'est modifié.
+     * `z.record` sur une énumération exige chaque clé et refuse les autres.
      */
-    preparationSteps: z.partialRecord(z.enum(PREPARATION_STEP_KEYS), z.boolean()).optional(),
+    preparationSteps: z.record(z.enum(PREPARATION_STEP_KEYS), z.boolean()).optional(),
   })
   .refine(
     (value) =>
