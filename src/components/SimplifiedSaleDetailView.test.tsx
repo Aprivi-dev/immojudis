@@ -1026,6 +1026,32 @@ describe("integrated listing", () => {
     expect(hiddenStepOf(list)).toBeNull();
   });
 
+  it("opens the documents step from the « Consulter les conditions… » link of the list (phone)", () => {
+    phoneLayout();
+    renderDetail("analysis");
+    fireEvent.click(tocLink("Démarches"));
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    const link = within(list).getByRole("link", {
+      name: "Consulter les conditions et les pièces officielles",
+    });
+    expect(link.getAttribute("href")).toBe("#pieces");
+
+    expect(fireEvent.click(link)).toBe(false);
+    expect(window.location.hash).toBe("#pieces");
+    expect(sectionCurrent("pieces")).toBe("true");
+    expect(hiddenStepOf(document.getElementById("pieces")!)).toBeNull();
+    expect(hiddenStepOf(list)).toBe("demarches");
+  });
+
+  it("leads the ceiling step of the list to the price panel for a sale the account has not unlocked", () => {
+    mocks.authUser = { id: "user-1" };
+    renderDetail("discovery");
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    expect(
+      within(list).getByRole("link", { name: "Fixer votre enchère plafond" }).getAttribute("href"),
+    ).toBe("#summary");
+  });
+
   it("opens the « Démarches » step on the list from /sales/<id>#sale-timeline", () => {
     window.history.replaceState(null, "", "#sale-timeline");
     const { container } = renderDetail("analysis");

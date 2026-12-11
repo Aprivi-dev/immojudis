@@ -64,7 +64,7 @@ export function SaleDetailStepsSection({
   dateBlocked,
   aiReviewProjections,
   aiReviewStatus,
-  ceilingHref,
+  ceiling,
   fileCard,
   participationOpen,
   onParticipationToggle,
@@ -83,8 +83,8 @@ export function SaleDetailStepsSection({
   dateBlocked: boolean;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
-  /** Où se prépare l'enchère plafond, cible de l'étape « Fixer votre enchère plafond ». */
-  ceilingHref: string;
+  /** Le plafond de la vente, cible de l'étape « Fixer votre enchère plafond » ; `null` sans plafond. */
+  ceiling: { href: string; term: string } | null;
   /** « Mon dossier », à l'ancre `#mon-dossier`, pour un compte connecté ; `null` sinon. */
   fileCard: ReactNode;
   participationOpen: boolean;
@@ -102,7 +102,7 @@ export function SaleDetailStepsSection({
     <DetailSection id="demarches">
       <SalePreparationSteps
         sale={displaySale}
-        ceilingHref={ceilingHref}
+        ceiling={ceiling}
         priceBlocked={priceBlocked}
         dateBlocked={dateBlocked}
       />

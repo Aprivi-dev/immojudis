@@ -980,7 +980,11 @@ function SaleDetailWorkspace({
         dateBlocked={dateBlocked}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
-        ceilingHref={ceilingDetailHref}
+        ceiling={
+          ceilingPromised && ceilingTerms
+            ? { href: ceilingDetailHref, term: ceilingTerms.ceilingTerm }
+            : null
+        }
         fileCard={!publicDemo && user ? fileCard : null}
         participationOpen={Boolean(expandedDetails.participation)}
         onParticipationToggle={() => setDetailOpen("participation", !expandedDetails.participation)}

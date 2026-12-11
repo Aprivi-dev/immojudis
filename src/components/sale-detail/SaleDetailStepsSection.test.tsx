@@ -53,7 +53,7 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     dateBlocked: false,
     aiReviewProjections: null,
     aiReviewStatus: "ready",
-    ceilingHref: "#calculation",
+    ceiling: { href: "#calculation", term: "enchère plafond" },
     fileCard: null,
     participationOpen: false,
     onParticipationToggle: () => undefined,
