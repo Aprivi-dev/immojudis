@@ -1097,22 +1097,39 @@
 .teaserRow dd {
   display: flex;
   flex: 1 1 200px;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 6px 14px;
   margin: 0;
 }
 
-/* La mention d'accès se cale à droite, quelle que soit la longueur de la barre. */
+/* La mention d'accès se cale à droite de la ligne. */
 .teaserRow dd > :last-child {
   margin-left: auto;
 }
 
-/* Valeur publique du calcul (mise à prix, frais à la mise à prix) : un vrai montant, jamais inventé. */
+/* Valeur publique du calcul (mise à prix, frais à la mise à prix) : un vrai montant, jamais inventé. Calée
+   à droite comme la mention d'accès, même suivie de ses hypothèses. */
 .cascadeValue {
+  margin-left: auto;
   font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Hypothèses des frais à la mise à prix, sous le montant, avec le lien du simulateur. */
+.cascadeHypotheses {
+  flex-basis: 100%;
+  color: var(--line-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cascadeHypotheses a {
+  color: var(--gold-light);
+  font-weight: 600;
+  text-decoration: underline;
 }
 
 .teaserTier {
@@ -1304,7 +1321,6 @@
 
 .primary,
 .secondary,
-.white,
 .ghost {
   display: inline-flex;
   min-height: 44px;
@@ -1339,19 +1355,6 @@
 
 .block {
   width: 100%;
-}
-
-.white {
-  min-height: 48px;
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--brand-navy);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.white:hover {
-  background: var(--surface-tint);
 }
 
 .ghost {
@@ -1643,7 +1646,6 @@
   .foldIcon,
   .primary,
   .secondary,
-  .white,
   .ghost {
     transition: none;
   }

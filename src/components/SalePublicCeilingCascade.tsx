@@ -1,6 +1,14 @@
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
+import Link from "next/link";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import type { FeeRegimeTerms } from "@/lib/fee-regime-labels";
+import {
+  BUDGET_STEP_LABEL,
+  feesStepLabelFor,
+  SAFETY_MARGIN_STEP_LABEL,
+  VALUE_STEP_LABEL,
+} from "@/lib/ceiling-step-labels";
+import { ceilingTermsFor } from "@/lib/fee-regime-labels";
+import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatPrice } from "@/lib/format";
 import { LAUNCH_OFFER_LABEL } from "@/lib/launch-offer-labels";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
@@ -8,46 +16,71 @@ import styles from "./SalePublicPreview.module.css";
 
 /**
  * Une ligne du calcul de la fiche publique. `public` : la valeur est connue de tous (mise à prix, frais du
- * barème à la mise à prix) et affichée. `reserved` : la ligne est nommée, sans valeur ; le type n'a pas de
- * champ pour la porter, rien ne peut partir dans le HTML.
+ * barème à la mise à prix) et affichée, avec ses hypothèses s'il y en a. `reserved` : la ligne est nommée,
+ * sans valeur ; le type n'a pas de champ pour la porter, rien ne peut partir dans le HTML.
  */
 export type PublicCascadeLine =
-  | { label: string; status: "public"; value: string }
+  | { label: string; status: "public"; value: string; hypotheses?: string }
   | { label: string; status: "reserved" };
+
+const COMPARABLES_LABEL = "Ventes comparables du secteur";
+
+/**
+ * Les hypothèses comptées dans les frais à la mise à prix (frais préalables, honoraires de l'avocat
+ * enchérisseur), telles que le serveur les a retenues : seulement celles que le régime compte. Aucune :
+ * pas de phrase (vente notariale).
+ */
+function feeHypothesesText({
+  preliminaryFees,
+  lawyerFees,
+}: PublicStartingPriceFees): string | null {
+  const parts = [
+    preliminaryFees > 0 ? `${formatPrice(preliminaryFees)} de frais préalables` : null,
+    lawyerFees > 0 ? `${formatPrice(lawyerFees)} d’honoraires` : null,
+  ].filter((part) => part != null);
+  return parts.length > 0
+    ? `dont ${parts.join(" et ")} supposés ; le montant réel figure dans le cahier des conditions de vente.`
+    : null;
+}
 
 /**
  * Les lignes du calcul que la fiche publique montre au visiteur.
  *  - Vente dont le plafond est promis (régime de frais ouvert) : la mise à prix et les frais du barème à la mise
  *    à prix, remplis ; puis les lignes toujours présentes du calcul de l'enchère plafond (`buildSteps` de
  *    `bid-ceiling-engine.ts`, projet « habiter » par défaut), nommées sans valeur : la valeur estimée (réservée à
- *    l'offre Analyse et à une vente débloquée depuis le 15/11/2026) et tout ce qui en découle. Les lignes qui
- *    n'existent que selon l'occupation ou les choix du compte (bien loué, travaux, libération, portage) ne sont
- *    pas listées : leur seule présence dirait l'occupation, réservée au compte.
+ *    l'offre Analyse et à une vente débloquée depuis le 15/11/2026), les ventes comparables qui la fondent, et
+ *    tout ce qui en découle. Les lignes qui n'existent que selon l'occupation ou les choix du compte (bien loué,
+ *    travaux, libération, portage) ne sont pas listées : leur seule présence dirait l'occupation, réservée au
+ *    compte.
  *  - Sans plafond (vente domaniale, régime fermé) : les lignes de l'analyse, nommées sans valeur.
  * Aucune valeur réservée n'est lue ici : la fonction ne reçoit que des données publiques.
  */
 export function publicCeilingCascadeLines({
   startingPrice,
-  ceilingTerms,
+  feeRegimeKeys,
   startingPriceFees,
 }: {
   startingPrice: number | null;
-  /** Termes du plafond promis par la fiche (`ceilingTermsFor`) ; `null` : aucun plafond promis. */
-  ceilingTerms: Pick<FeeRegimeTerms, "ceilingSimulationLabel"> | null;
+  /** Régimes de frais possibles de la vente (`feeRegimeKeysForVenue`) ; vide : aucun plafond promis. */
+  feeRegimeKeys: readonly FeeRegimeKey[];
   /** Calculés par le serveur (`publicStartingPriceFees`) ; absents : régime inconnu, ligne non chiffrée. */
   startingPriceFees: PublicStartingPriceFees | null;
 }): PublicCascadeLine[] {
-  const value: PublicCascadeLine = { label: "Valeur estimée du bien", status: "reserved" };
-  if (!ceilingTerms) {
+  const value: PublicCascadeLine = { label: VALUE_STEP_LABEL, status: "reserved" };
+  const ceilingTerms = ceilingTermsFor(feeRegimeKeys);
+  // Le régime connu du serveur ; sinon celui des régimes possibles (vente notariale au mode illisible :
+  // « Frais de la vente ou de l’opération »).
+  const feesLabel = startingPriceFees?.stepLabel ?? feesStepLabelFor(feeRegimeKeys);
+  if (!ceilingTerms || !feesLabel) {
     return [
       value,
       ...(startingPrice != null
         ? [{ label: "Écart chiffré avec la mise à prix", status: "reserved" } as const]
         : []),
-      { label: "Ventes comparables du secteur", status: "reserved" },
+      { label: COMPARABLES_LABEL, status: "reserved" },
     ];
   }
-  const feesLabel = startingPriceFees?.stepLabel ?? "Frais de la vente";
+  const hypotheses = startingPriceFees ? feeHypothesesText(startingPriceFees) : null;
   return [
     {
       label: "Mise à prix",
@@ -60,12 +93,14 @@ export function publicCeilingCascadeLines({
             label: `${feesLabel} estimés à la mise à prix`,
             status: "public",
             value: formatPrice(startingPriceFees.amount),
+            ...(hypotheses ? { hypotheses } : {}),
           } as const,
         ]
       : []),
     value,
-    { label: "Marge de sécurité", status: "reserved" },
-    { label: "Coût total maximal", status: "reserved" },
+    { label: COMPARABLES_LABEL, status: "reserved" },
+    { label: SAFETY_MARGIN_STEP_LABEL, status: "reserved" },
+    { label: BUDGET_STEP_LABEL, status: "reserved" },
     { label: feesLabel, status: "reserved" },
     { label: ceilingTerms.ceilingSimulationLabel, status: "reserved" },
   ];
@@ -92,8 +127,9 @@ function ReservedTier() {
 
 /**
  * Le calcul en cascade de la fiche publique : les lignes publiques avec leur valeur, les lignes réservées
- * nommées, sans barre ni chiffre inventé. Aucun lien ici : l'invitation au compte est celle de la fiche de
- * vente (panneau collant sur ordinateur, barre du bas sur mobile).
+ * nommées, sans barre ni chiffre inventé. Seul lien : le simulateur de frais, sous les hypothèses des frais ;
+ * l'invitation au compte est celle de la fiche de vente (panneau collant sur ordinateur, barre du bas sur
+ * mobile).
  */
 export function SalePublicCeilingCascade({ lines }: { lines: readonly PublicCascadeLine[] }) {
   return (
@@ -106,7 +142,15 @@ export function SalePublicCeilingCascade({ lines }: { lines: readonly PublicCasc
           </dt>
           <dd>
             {line.status === "public" ? (
-              <span className={styles.cascadeValue}>{line.value}</span>
+              <>
+                <span className={styles.cascadeValue}>{line.value}</span>
+                {line.hypotheses ? (
+                  <span className={styles.cascadeHypotheses}>
+                    {line.hypotheses}{" "}
+                    <Link href="/simulateur-frais-encheres">Simulateur de frais</Link>
+                  </span>
+                ) : null}
+              </>
             ) : (
               <>
                 <span className="sr-only">

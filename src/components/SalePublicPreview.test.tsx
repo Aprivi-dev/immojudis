@@ -703,11 +703,18 @@ describe("SalePublicPreview", () => {
     });
 
     it("garde le chiffre pour le compte : la ligne d'aperçu parle d'écart chiffré", () => {
-      // Sans plafond promis (vente domaniale), l'analyse nomme l'écart chiffré ; avec un plafond, c'est
-      // la valeur estimée, première ligne réservée du calcul, qui le porte.
+      // Avec un plafond promis (vente au tribunal), les ventes comparables restent une ligne réservée du
+      // calcul, et l'écart chiffré n'en est pas une : la valeur estimée le porte.
+      const tribunal = renderPreview({ sale_venue_type: "tribunal", market_gap_band: "near" });
+      const withCeiling = screen.getByRole("region", { name: "L’analyse de cette vente" });
+      expect(withCeiling.textContent).toContain("Ventes comparables du secteur");
+      expect(withCeiling.textContent).not.toContain("Écart chiffré avec la mise à prix");
+      tribunal.unmount();
+      // Sans plafond promis (vente domaniale), l'analyse nomme l'écart chiffré et les comparables.
       renderPreview({ sale_venue_type: "state", market_gap_band: "near" });
       const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
       expect(teaser.textContent).toContain("Écart chiffré avec la mise à prix");
+      expect(teaser.textContent).toContain("Ventes comparables du secteur");
     });
 
     it("n'a pas de défaut d'accessibilité", async () => {
@@ -813,8 +820,9 @@ describe("SalePublicPreview", () => {
     renderPreview({ sale_venue_type: "tribunal", starting_price_eur: 80_000 });
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     const reserved = Array.from(teaser.querySelectorAll("[data-cascade-line='reserved'] dd"));
-    // Valeur estimée, marge, coût total maximal, frais, plafond : jamais avec le seul compte gratuit.
-    expect(reserved).toHaveLength(5);
+    // Valeur estimée, comparables, marge, coût total maximal, frais, plafond : jamais avec le seul compte
+    // gratuit.
+    expect(reserved).toHaveLength(6);
     for (const row of reserved) {
       expect(row.querySelector(".sr-only")?.textContent).toBe(
         "Valeur masquée, visible avec l’offre Analyse, ou avec un déblocage",
@@ -826,6 +834,12 @@ describe("SalePublicPreview", () => {
   });
 
   describe("calcul en cascade (N5) : lignes publiques remplies, lignes réservées nommées", () => {
+    const TRIBUNAL_FEES = {
+      stepLabel: "Frais de la vente",
+      amount: 12_345,
+      preliminaryFees: 5_000,
+      lawyerFees: 1_500,
+    };
     const lines = () =>
       Array.from(
         screen
@@ -843,7 +857,7 @@ describe("SalePublicPreview", () => {
         <SalePublicPreview
           saleId="sale-1"
           returnTo="/sales"
-          startingPriceFees={{ stepLabel: "Frais de la vente", amount: 12_345 }}
+          startingPriceFees={TRIBUNAL_FEES}
           preview={
             { id: "sale-1", sale_venue_type: "tribunal", starting_price_eur: 80_000 } as AuctionSale
           }
@@ -853,11 +867,112 @@ describe("SalePublicPreview", () => {
         ["public", "Mise à prix", "80 000 €"],
         ["public", "Frais de la vente estimés à la mise à prix", "12 345 €"],
         ["reserved", "Valeur estimée du bien", null],
+        ["reserved", "Ventes comparables du secteur", null],
         ["reserved", "Marge de sécurité", null],
         ["reserved", "Coût total maximal", null],
         ["reserved", "Frais de la vente", null],
         ["reserved", "Enchère plafond (simulation)", null],
       ]);
+    });
+
+    it("dit sous les frais les hypothèses comptées par le serveur, avec le lien du simulateur", () => {
+      render(
+        <SalePublicPreview
+          saleId="sale-1"
+          returnTo="/sales"
+          startingPriceFees={TRIBUNAL_FEES}
+          preview={
+            { id: "sale-1", sale_venue_type: "tribunal", starting_price_eur: 80_000 } as AuctionSale
+          }
+        />,
+      );
+      const row = screen
+        .getByRole("region", { name: "L’analyse de cette vente" })
+        .querySelector("[data-cascade-line='public']:nth-child(2) dd");
+      expect(row?.textContent?.replace(/[\u202f\u00a0]/g, " ")).toBe(
+        "12 345 €dont 5 000 € de frais préalables et 1 500 € d’honoraires supposés ; le montant réel figure dans le cahier des conditions de vente. Simulateur de frais",
+      );
+      expect(
+        within(row as HTMLElement)
+          .getByRole("link", { name: "Simulateur de frais" })
+          .getAttribute("href"),
+      ).toBe("/simulateur-frais-encheres");
+    });
+
+    it("ne cite que les hypothèses que le régime compte, et aucune phrase sans hypothèse", () => {
+      const preliminaryOnly = render(
+        <SalePublicPreview
+          saleId="sale-1"
+          returnTo="/sales"
+          startingPriceFees={{ ...TRIBUNAL_FEES, lawyerFees: 0 }}
+          preview={
+            { id: "sale-1", sale_venue_type: "tribunal", starting_price_eur: 80_000 } as AuctionSale
+          }
+        />,
+      );
+      expect(
+        preliminaryOnly.container
+          .querySelector("[class*=cascadeHypotheses]")
+          ?.textContent?.replace(/[\u202f\u00a0]/g, " "),
+      ).toBe(
+        "dont 5 000 € de frais préalables supposés ; le montant réel figure dans le cahier des conditions de vente. Simulateur de frais",
+      );
+      preliminaryOnly.unmount();
+
+      // Vente notariale : ni frais préalables ni avocat dans le calcul, donc ni phrase ni lien.
+      const notary = render(
+        <SalePublicPreview
+          saleId="sale-1"
+          returnTo="/sales"
+          startingPriceFees={{
+            stepLabel: "Frais de l’opération",
+            amount: 9_876,
+            preliminaryFees: 0,
+            lawyerFees: 0,
+          }}
+          preview={
+            { id: "sale-1", sale_venue_type: "notary", starting_price_eur: 80_000 } as AuctionSale
+          }
+        />,
+      );
+      expect(lines()[1]).toEqual([
+        "public",
+        "Frais de l’opération estimés à la mise à prix",
+        "9 876 €",
+      ]);
+      expect(notary.container.querySelector("[class*=cascadeHypotheses]")).toBeNull();
+      const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
+      expect(within(teaser).queryByRole("link", { name: "Simulateur de frais" })).toBeNull();
+      expect(teaser.textContent).not.toContain("supposés");
+    });
+
+    it("nomme la ligne des frais sans trancher le régime tant que le mode de la vente notariale est inconnu", () => {
+      const reservedLabels = () =>
+        lines()
+          .filter(([status]) => status === "reserved")
+          .map(([, label]) => label);
+      const unknown = renderPreview({ sale_venue_type: "notary", starting_price_eur: 80_000 });
+      expect(reservedLabels()).toContain("Frais de la vente ou de l’opération");
+      expect(reservedLabels()).not.toContain("Frais de la vente");
+      unknown.unmount();
+
+      // Un seul régime notarial ouvert : son libellé.
+      const online = render(
+        <SalePublicPreview
+          saleId="sale-1"
+          returnTo="/sales"
+          openFeeRegimes={["tribunal", "notary_online"]}
+          preview={
+            { id: "sale-1", sale_venue_type: "notary", starting_price_eur: 80_000 } as AuctionSale
+          }
+        />,
+      );
+      expect(reservedLabels()).toContain("Frais de l’opération");
+      online.unmount();
+
+      // Vente au tribunal sans mise à prix : le régime est connu, son libellé.
+      renderPreview({ sale_venue_type: "tribunal", starting_price_eur: null });
+      expect(reservedLabels()).toContain("Frais de la vente");
     });
 
     it("sans frais calculés par le serveur, n'invente aucun montant : la ligne n'est pas affichée", () => {
@@ -886,7 +1001,7 @@ describe("SalePublicPreview", () => {
         <SalePublicPreview
           saleId="sale-1"
           returnTo="/sales"
-          startingPriceFees={{ stepLabel: "Frais de la vente", amount: 12_345 }}
+          startingPriceFees={TRIBUNAL_FEES}
           preview={
             { id: "sale-1", sale_venue_type: "tribunal", starting_price_eur: 80_000 } as AuctionSale
           }
@@ -895,7 +1010,8 @@ describe("SalePublicPreview", () => {
       const amounts = [...html.matchAll(/(\d[\d\s\u202f\u00a0]*)\u20ac/g)].map((match) =>
         match[1].replace(/[\s\u202f\u00a0]/g, ""),
       );
-      expect(new Set(amounts)).toEqual(new Set(["80000", "12345"]));
+      // La mise à prix, les frais à la mise à prix et leurs hypothèses par défaut, publiques.
+      expect(new Set(amounts)).toEqual(new Set(["80000", "12345", "5000", "1500"]));
     });
   });
 
@@ -1063,6 +1179,7 @@ describe("SalePublicPreview", () => {
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     expect(teaser.textContent).toContain("Enchère plafond ou offre plafond (simulation)");
     expect(teaser.textContent).toContain("Valeur estimée du bien");
+    expect(teaser.textContent).toContain("Ventes comparables");
   });
 
   it("does not promise a bid ceiling for a domanial sale", () => {
@@ -1743,6 +1860,11 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
     expect(full.container.querySelector("[class*=gallerySideCount]")?.textContent).toBe("4 photos");
     expect(screen.queryByRole("link", { name: /photos/ })).toBeNull();
     expect(screen.getByText("Photo 1 sur 4, les autres avec un compte gratuit")).toBeTruthy();
+  });
+
+  it("accorde « 1 photo » au singulier quand l'annonce n'en a qu'une, réservée au compte", () => {
+    const { container } = renderFull({ photo_count: 1, media: [] });
+    expect(container.querySelector("[class*=gallerySideCount]")?.textContent).toBe("1 photo");
   });
 
   it("garde dans le HTML du serveur tout le texte utile au référencement", () => {

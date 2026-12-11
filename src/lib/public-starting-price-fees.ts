@@ -13,6 +13,13 @@ export type PublicStartingPriceFees = {
   /** Libellé de la ligne des frais dans le calcul du régime : « Frais de la vente », « Frais de l’opération ». */
   stepLabel: string;
   amount: number;
+  /**
+   * Hypothèses comptées dans `amount`, telles que le calcul les a retenues (valeurs par défaut de
+   * `profitability.ts` pour le tribunal) : frais préalables et honoraires de l'avocat enchérisseur. 0 : le
+   * régime ne les compte pas (vente notariale).
+   */
+  preliminaryFees: number;
+  lawyerFees: number;
 };
 
 /**
@@ -27,10 +34,15 @@ export function publicStartingPriceFees(
   if (price == null || !(price > 0)) return null;
   const regime = feeRegimeForSale(sale, open);
   if (!regime) return null;
-  const { acquisitionFeesTotal } = computeAcquisitionCosts({
+  const costs = computeAcquisitionCosts({
     ...saleYieldFeeOptions(sale, open),
     price,
     department: sale.department,
   });
-  return { stepLabel: regime.labels.feesStepLabel, amount: Math.round(acquisitionFeesTotal) };
+  return {
+    stepLabel: regime.labels.feesStepLabel,
+    amount: Math.round(costs.acquisitionFeesTotal),
+    preliminaryFees: Math.round(costs.fpt),
+    lawyerFees: Math.round(costs.lawyerFees),
+  };
 }

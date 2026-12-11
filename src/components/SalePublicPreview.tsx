@@ -359,7 +359,8 @@ export function SalePublicPreview({
   const [pepiteBlockLoaded, setPepiteBlockLoaded] = useState(false);
   // The ceiling is promised only when the fee regime of the sale is open (the tribunal for now). Only
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.
-  const ceilingTerms = ceilingTermsFor(feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes));
+  const feeRegimeKeys = feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes);
+  const ceilingTerms = ceilingTermsFor(feeRegimeKeys);
   const venueCopy = publicSaleVenueCopy(procedure.venueType);
   const state = procedure.venueType === "state";
   const notary = procedure.venueType === "notary";
@@ -562,7 +563,7 @@ export function SalePublicPreview({
   // comme une valeur par les robots et les assistants).
   const cascadeLines = publicCeilingCascadeLines({
     startingPrice: price ? (preview.starting_price_eur as number) : null,
-    ceilingTerms,
+    feeRegimeKeys,
     startingPriceFees,
   });
   const priceBlock =
@@ -761,7 +762,7 @@ export function SalePublicPreview({
                   <LockKeyhole className={styles.galleryLock} aria-hidden />
                   <span className={styles.gallerySideCount}>
                     <Camera className="h-4 w-4" aria-hidden />
-                    {photoCount} photos
+                    {photoCount} photo{photoCount > 1 ? "s" : ""}
                   </span>
                   <span className={styles.gallerySideNote}>avec un compte gratuit</span>
                 </div>
