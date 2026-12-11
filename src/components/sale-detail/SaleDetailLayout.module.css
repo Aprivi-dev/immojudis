@@ -44,9 +44,12 @@
   }
 }
 
-/* Collant seulement quand le panneau tient dans l'écran. Il reste alors sous les yeux pendant toute
-   la lecture : un bloc des sections qui répète ses chiffres (`.repeatedInSide`) n'est plus affiché. */
-@media (min-width: 1024px) and (min-height: 820px) {
+/* Collant seulement quand le panneau tient dans l'écran, sous le bandeau du haut (98 px) : il mesure
+   environ 1 030 px, d'où le seuil de 1 150 px. En deçà, son bas (la note sur les données) sortirait
+   de la fenêtre. Collant, il reste sous les yeux pendant toute la lecture : un bloc des sections qui
+   répète ses chiffres (`.repeatedInSide`) n'est plus affiché ; les deux règles partagent ce seul
+   seuil. */
+@media (min-width: 1024px) and (min-height: 1150px) {
   .side {
     position: sticky;
     top: 98px;

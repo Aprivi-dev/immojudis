@@ -42,6 +42,22 @@ describe("fiche vente : grilles pilotées par la largeur de leur bloc", () => {
     expect(layout.match(/border-top: 0;/g)).toHaveLength(1);
   });
 
+  it("ne colle le panneau que s'il tient dans la fenêtre, et masque la carte de prix au même seuil", () => {
+    const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
+    // Un seul média : le collage du panneau et le masquage du bloc qu'il répète (`PriceSummaryCard`).
+    const media = layout.match(/@media \(min-width: 1024px\) and \(min-height: (\d+)px\) \{/g);
+    expect(media).toHaveLength(1);
+    // Le panneau mesure environ 1 030 px sous le bandeau de 98 px.
+    expect(media![0]).toContain("(min-height: 1150px)");
+    const block = layout.slice(layout.indexOf(media![0]));
+    const body = block.slice(0, block.indexOf("\n}\n"));
+    expect(body).toMatch(/\.side \{\s*position: sticky;\s*top: 98px;\s*\}/);
+    expect(body).toMatch(/\.repeatedInSide \{\s*display: none;\s*\}/);
+    // Nulle part ailleurs : un second seuil séparerait le collage du masquage.
+    expect(layout.match(/position: sticky;/g)).toHaveLength(2); // `.side` et la barre d'étapes
+    expect(layout.match(/\.repeatedInSide/g)).toHaveLength(2); // le commentaire et la règle
+  });
+
   it("fait de chaque section un conteneur de requêtes", () => {
     const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
     expect(rule(layout, ".sectionContent")).toContain("container-type: inline-size");

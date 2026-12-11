@@ -53,6 +53,7 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     dateBlocked: false,
     aiReviewProjections: null,
     aiReviewStatus: "ready",
+    firstAuctionGuide: null,
     fileCard: null,
     participationOpen: false,
     onParticipationToggle: () => undefined,
@@ -67,6 +68,17 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     </QueryClientProvider>,
   );
 }
+
+describe("SaleDetailStepsSection : guide de première vente", () => {
+  it("ouvre la section, avant le déroulé de la vente", () => {
+    renderSection({ firstAuctionGuide: <p data-testid="first-auction-guide" /> });
+    const guide = screen.getByTestId("first-auction-guide");
+    const timeline = screen.getByRole("heading", { name: "Le déroulé de la vente" });
+    const content = guide.parentElement!;
+    expect(content.firstElementChild).toBe(guide);
+    expect(guide.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
 
 async function tribunalBlocksProps() {
   const blocks = await screen.findByTestId("tribunal-blocks");

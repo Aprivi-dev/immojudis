@@ -99,7 +99,7 @@
   background: var(--info-tint);
 }
 
-.guide h2 {
+.guide h3 {
   margin: 0 0 10px;
   color: var(--info);
   font-size: 16px;

@@ -8,13 +8,18 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
 import type { SalePlausibilityInput } from "@/lib/sale-plausibility";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import type { ValuePreview } from "@/lib/value-preview";
-import { FirstAuctionGuide, useFirstAuctionGuide } from "./FirstAuctionGuide";
+import {
+  FIRST_AUCTION_GUIDE_TITLE_ID,
+  FirstAuctionGuide,
+  ShowFirstAuctionGuide,
+  useFirstAuctionGuide,
+} from "./FirstAuctionGuide";
 import { MarketReference, marketReferenceScale } from "./MarketReference";
 import { PriceSummaryCard } from "./PriceSummaryCard";
 import { SaleTimeline } from "./SaleTimeline";
@@ -23,7 +28,15 @@ import { sectionForAnchor } from "./sale-detail-anchors";
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.unstubAllGlobals();
 });
+
+/** Les rappels d'image suivante, gardés jusqu'à `flush` : le focus posé après le rendu est lisible. */
+function animationFrames() {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  return { flush: () => act(() => frames.splice(0).forEach((callback) => callback(0))) };
+}
 
 /** L'invitation d'un visiteur : aucun geste après l'inscription (`VisitorSignupInvite`). */
 const SIGNUP_INVITE = `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`;
@@ -405,6 +418,49 @@ describe("FirstAuctionGuide", () => {
     expect(again.result.current.visible).toBe(true);
   });
 
+  it("sends the focus to the title of the « Démarches » section, which holds it, once closed", () => {
+    const frames = animationFrames();
+    // Le titre de la section tel que le pose `DetailSection`, et la barre d'étapes au-dessus.
+    render(
+      <>
+        <nav data-sale-tabs="">
+          <a href="#bien">Le bien</a>
+        </nav>
+        <h2 id="demarches-title" tabIndex={-1}>
+          Démarches
+        </h2>
+      </>,
+    );
+    const guide = renderHook(() => useFirstAuctionGuide());
+    act(() => guide.result.current.hide());
+    frames.flush();
+    expect(document.activeElement).toBe(document.getElementById("demarches-title"));
+  });
+
+  it("titles itself at the level of a block of its section (h3)", () => {
+    render(<FirstAuctionGuide ceilingHref="#calculation" eligibleBar={null} onHide={() => {}} />);
+    const title = screen.getByRole("heading", { name: "Première vente aux enchères ?", level: 3 });
+    expect(title.id).toBe(FIRST_AUCTION_GUIDE_TITLE_ID);
+    expect(screen.getByRole("region", { name: "Première vente aux enchères ?" })).toBeTruthy();
+  });
+
+  it("shows the guide again from the button left in its place, and leads to its title", () => {
+    const frames = animationFrames();
+    function Slot() {
+      const guide = useFirstAuctionGuide();
+      return guide.visible ? (
+        <FirstAuctionGuide ceilingHref="#calculation" eligibleBar={null} onHide={guide.hide} />
+      ) : guide.hidden ? (
+        <ShowFirstAuctionGuide onShow={guide.show} />
+      ) : null;
+    }
+    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
+    render(<Slot />);
+    fireEvent.click(screen.getByRole("button", { name: "Réafficher le guide de première vente" }));
+    frames.flush();
+    expect(document.activeElement).toBe(document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID));
+  });
+
   it("links each step to the part of the listing that helps", () => {
     let hidden = false;
     render(
@@ -534,6 +590,7 @@ describe("Section anchors", () => {
     expect(sectionForAnchor("calculation")).toBe("prix");
     // Statistiques fermées par leur drapeau : leurs ancres ramènent en haut de la fiche.
     expect(sectionForAnchor("stats-overview", false)).toBe("bien");
-    expect(sectionForAnchor("mon-dossier")).toBeNull();
+    // « Mon dossier » est dans les démarches : l'ancre y mène même avant le chargement de la carte.
+    expect(sectionForAnchor("mon-dossier")).toBe("demarches");
   });
 });
