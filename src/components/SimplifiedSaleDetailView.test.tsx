@@ -32,6 +32,7 @@ import {
 } from "./SimplifiedSaleDetailView";
 import { PepiteBlock } from "./sale-detail/PepiteBlock";
 import {
+  hiddenStepOf,
   retargetPendingAnchor,
   type SaleDetailSection,
   stepForSection,
@@ -286,7 +287,19 @@ afterEach(() => {
   mocks.offerReaders = 0;
   mocks.offerReads = [];
   window.history.replaceState(null, "", "/");
+  document.head.querySelectorAll("[data-phone-layout]").forEach((style) => style.remove());
 });
+
+/**
+ * La règle de `SaleDetailLayout.module.css` sous 1024 px, que jsdom ne charge pas : seule l'étape
+ * active est affichée. Sans elle, toutes le sont (bureau).
+ */
+function phoneLayout() {
+  const style = document.createElement("style");
+  style.dataset.phoneLayout = "";
+  style.textContent = "[data-sale-step]:not([data-active]) { display: none; }";
+  document.head.append(style);
+}
 
 function renderDetail(
   access: "analysis" | "discovery",
@@ -857,7 +870,7 @@ describe("integrated listing", () => {
     }
   });
 
-  it("ranges the seven sections in four steps, with a step bar that follows the reader", () => {
+  it("ranges the seven sections in four steps, shows the first one, and the one chosen in the step bar", () => {
     const { container } = renderDetail("analysis", undefined, true, true);
 
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
@@ -943,6 +956,7 @@ describe("integrated listing", () => {
   });
 
   it("gives the focus to the title of the step after a click in the step bar", async () => {
+    phoneLayout();
     renderDetail("analysis");
     fireEvent.click(tocLink("pieces"));
     expect(sectionCurrent("pieces")).toBe("true");
@@ -966,6 +980,7 @@ describe("integrated listing", () => {
   });
 
   it("opens the hidden step of a link target in the page, and leaves visible targets to the browser", () => {
+    phoneLayout();
     const { container } = renderDetail("analysis");
     expect(document.getElementById("rendez-vous")?.closest("[data-sale-step]")).toBe(
       container.querySelector('[data-sale-step="demarches"]'),
@@ -973,11 +988,15 @@ describe("integrated listing", () => {
     const hiddenTarget = document.createElement("a");
     hiddenTarget.href = "#rendez-vous";
     container.querySelector("section#bien")!.append(hiddenTarget);
+    expect(hiddenStepOf(document.getElementById("rendez-vous")!)).toBe("demarches");
 
     // Dans une étape masquée : la fiche ouvre l'étape et y va elle-même.
     expect(fireEvent.click(hiddenTarget)).toBe(false);
     expect(sectionCurrent("Démarches")).toBe("true");
     expect(window.location.hash).toBe("#rendez-vous");
+    expect(hiddenStepOf(document.getElementById("rendez-vous")!)).toBeNull();
+    // L'étape du lien est masquée à son tour : la cible prend le focus.
+    expect(document.activeElement).toBe(document.getElementById("rendez-vous"));
 
     // Dans l'étape affichée : le navigateur suit le lien.
     const visibleTarget = document.createElement("a");
@@ -986,7 +1005,56 @@ describe("integrated listing", () => {
     expect(fireEvent.click(visibleTarget)).toBe(true);
   });
 
+  it("leaves to the browser a link to a step that is displayed without being active (desktop)", () => {
+    const { container } = renderDetail("analysis");
+    const link = document.createElement("a");
+    link.href = "#rendez-vous";
+    container.querySelector("section#bien")!.append(link);
+    expect(
+      container.querySelector('[data-sale-step="demarches"]')!.hasAttribute("data-active"),
+    ).toBe(false);
+
+    expect(fireEvent.click(link)).toBe(true);
+    expect(window.location.hash).toBe("");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("leaves to the browser a link opened in another tab or window", () => {
+    phoneLayout();
+    const { container } = renderDetail("analysis");
+    const link = document.createElement("a");
+    link.href = "#rendez-vous";
+    container.querySelector("section#bien")!.append(link);
+
+    for (const options of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ]) {
+      expect(fireEvent.click(link, options), JSON.stringify(options)).toBe(true);
+      expect(sectionCurrent("Aperçu")).toBe("true");
+      expect(window.location.hash).toBe("");
+    }
+  });
+
+  it("leaves the focus alone when the link does not hide its own step", () => {
+    phoneLayout();
+    const { container } = renderDetail("analysis");
+    // Le lien est hors des étapes : il reste affiché.
+    const link = document.createElement("a");
+    link.href = "#rendez-vous";
+    container.querySelector("nav[aria-label='Sommaire de la fiche']")!.after(link);
+    link.focus();
+
+    expect(fireEvent.click(link)).toBe(false);
+    expect(sectionCurrent("Démarches")).toBe("true");
+    expect(document.activeElement).toBe(link);
+  });
+
   it("opens the step of a target that arrives after the anchor visit", () => {
+    phoneLayout();
     window.history.replaceState(null, "", "#bloc-tardif");
     const { container } = renderDetail("analysis");
     // L'ancre n'appartient à aucune section : l'étape ne change pas tant que sa cible n'existe pas.
@@ -2711,14 +2779,15 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
   it("leads « Voir comment l’ouvrir » to the card without changing the step nor the address", () => {
     mocks.checkoutOpen = true;
     mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    phoneLayout();
     const { container } = renderSpent(spent());
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
     const currentStep = () => nav.querySelector('[aria-current="step"]')?.getAttribute("href");
 
     // Une ligne fermée d'une étape masquée (sous 1024 px) : la carte est au-dessus des étapes.
     const line = screen
-      .getAllByRole("link", { name: "Voir comment l’ouvrir" })
-      .find((link) => link.closest("[data-sale-step]:not([data-active])"));
+      .getAllByRole("link", { name: "Voir comment l’ouvrir", hidden: true })
+      .find((link) => hiddenStepOf(link));
     expect(line).toBeTruthy();
     expect(fireEvent.click(line!)).toBe(false);
 

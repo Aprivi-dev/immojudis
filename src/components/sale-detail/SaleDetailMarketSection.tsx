@@ -99,7 +99,8 @@ export function SaleDetailMarketSection({
         fullData ? (
           <div className={layoutStyles.folds}>
             {/* L'ancre `#statistiques` existe avant le chargement du bloc : les ancres `stats-*`
-                y mènent en attendant le leur (`revealAnchor` ouvre le pli). */}
+                y mènent en attendant le leur (`revealAnchor` ouvre le pli), puis sur leur bloc
+                une fois chargé (`keepAnchorAfterLateContent`, racine de `ListingStatistics`). */}
             <Fold id="statistiques" title="Les statistiques du tribunal">
               <WhenNear
                 force={force}

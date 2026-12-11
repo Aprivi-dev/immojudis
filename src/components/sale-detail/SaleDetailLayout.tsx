@@ -5,7 +5,7 @@ import {
   SALE_DETAIL_SECTIONS,
   SALE_DETAIL_STEPS,
   type SaleDetailSection,
-  type SaleDetailStep as StepId,
+  type SaleDetailStepId,
 } from "@/components/sale-detail/sale-detail-anchors";
 import panelStyles from "./SaleDetailPanels.module.css";
 import styles from "./SaleDetailLayout.module.css";
@@ -19,7 +19,7 @@ export function SaleDetailStep({
   active,
   children,
 }: {
-  id: StepId;
+  id: SaleDetailStepId;
   active: boolean;
   children: ReactNode;
 }) {

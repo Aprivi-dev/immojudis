@@ -10,6 +10,7 @@ import type {
 } from "@/lib/adjudication-price-statistics";
 import { bidBandLabels } from "@/lib/adjudication-distributions";
 import { formatRatio } from "@/lib/auction-scenarios";
+import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import { getExampleTribunalStatistics } from "@/lib/example-tribunal-statistics";
 import {
   formatDate,
@@ -590,7 +591,14 @@ export function ListingStatistics({
   }, [historyMonths]);
 
   return (
-    <section id="stats-overview" className={styles.root} aria-labelledby="listing-statistics-title">
+    // Chargé à la demande dans un pli de la fiche : une ancre `stats-*` en attente y mène à son
+    // arrivée, puis à chaque réponse qui en change la taille.
+    <section
+      ref={keepAnchorAfterLateContent}
+      id="stats-overview"
+      className={styles.root}
+      aria-labelledby="listing-statistics-title"
+    >
       <header className={styles.hero}>
         <div className={styles.heroTopline}>
           <div>

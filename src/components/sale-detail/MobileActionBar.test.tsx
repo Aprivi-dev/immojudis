@@ -82,6 +82,40 @@ describe("MobileActionBar", () => {
     expect(screen.queryByTestId("mobile-action-bar")).toBeNull();
   });
 
+  it("ne recalcule pas au défilement là où la barre ne s'affiche pas (1024 px et plus)", () => {
+    const matchMedia = vi.fn((query: string) => ({ matches: false, media: query }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    render(
+      <MobileActionBar
+        priceLabel="Mise à prix"
+        price={90_000}
+        ceiling={128_000}
+        action={{ href: "#calculation", label: "Préparer mon enchère" }}
+      />,
+    );
+    const heroActions = document.querySelector<HTMLElement>("[data-hero-actions]")!;
+    const getBoundingClientRect = vi.fn(() => ({ bottom: -40 }) as DOMRect);
+    heroActions.getBoundingClientRect = getBoundingClientRect;
+
+    act(() => window.dispatchEvent(new Event("scroll")));
+    expect(matchMedia).toHaveBeenCalledWith("(max-width: 1023.98px)");
+    expect(getBoundingClientRect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("mobile-action-bar")).toBeNull();
+  });
+
+  it("retire son écoute du défilement au démontage", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const view = render(<MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} />);
+    const onScroll = add.mock.calls.find(([type]) => type === "scroll")?.[1];
+    expect(onScroll).toBeTypeOf("function");
+
+    view.unmount();
+    expect(remove).toHaveBeenCalledWith("scroll", onScroll);
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
   it("reste sur l'onglet du calcul, sans bouton, avec les deux montants", () => {
     render(
       <MobileActionBar priceLabel="Mise à prix" price={90_000} ceiling={128_000} action={null} />,

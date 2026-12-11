@@ -63,15 +63,15 @@ export const SALE_DETAIL_SECTIONS: ReadonlyArray<{
  * suivent. L'id d'une étape est celui de la section qui l'ouvre : les liens vers cette section
  * (`#prix`…) mènent au début de l'étape.
  */
-export type SaleDetailStep = "bien" | "prix" | "pieces" | "demarches";
+export type SaleDetailStepId = "bien" | "prix" | "pieces" | "demarches";
 
 export const SALE_DETAIL_STEPS: ReadonlyArray<{
-  id: SaleDetailStep;
+  id: SaleDetailStepId;
   number: string;
   /** Libellé de la barre d'étapes ; celui des démarches dépend du lieu de la vente (`stepLabel`). */
   label: string;
   /** Les sections de l'étape, dans l'ordre de la page ; la première ouvre l'étape. */
-  sections: readonly [SaleDetailStep, ...SaleDetailSection[]];
+  sections: readonly [SaleDetailStepId, ...SaleDetailSection[]];
 }> = [
   { id: "bien", number: "01", label: "Le bien", sections: ["bien", "urbanisme-risques"] },
   {
@@ -91,7 +91,7 @@ const SALE_EVENT_STEP_LABELS = {
 } as const;
 
 /** L'étape d'une section. */
-export function stepForSection(section: SaleDetailSection): SaleDetailStep {
+export function stepForSection(section: SaleDetailSection): SaleDetailStepId {
   return SALE_DETAIL_STEPS.find((step) => step.sections.includes(section))!.id;
 }
 
@@ -99,7 +99,7 @@ export function stepForSection(section: SaleDetailSection): SaleDetailStep {
  * Le libellé d'une étape dans la barre. Les démarches portent le nom du rendez-vous de la vente
  * (« L'audience », « La séance », « L'échéance ») ; sans rendez-vous connu, « Démarches ».
  */
-export function stepLabel(step: SaleDetailStep, venueType: SaleVenueType): string {
+export function stepLabel(step: SaleDetailStepId, venueType: SaleVenueType): string {
   const eventKind = step === "demarches" ? saleEventKind(venueType) : null;
   return eventKind
     ? SALE_EVENT_STEP_LABELS[eventKind]
@@ -214,17 +214,31 @@ export function sectionForAnchor(anchor: string, allowStatistics = true): SaleDe
  * étapes (haut de la fiche, carte de déblocage) il n'en change pas : `null`. Un bloc pas encore
  * chargé suit sa section, `null` si elle n'est pas connue.
  */
-export function stepForAnchor(anchor: string, allowStatistics = true): SaleDetailStep | null {
+export function stepForAnchor(anchor: string, allowStatistics = true): SaleDetailStepId | null {
   const element = document.getElementById(anchor);
-  if (element) {
-    return (
-      (element.closest<HTMLElement>("[data-sale-step]")?.dataset.saleStep as
-        | SaleDetailStep
-        | undefined) ?? null
-    );
-  }
+  if (element) return stepOf(element);
   const section = sectionForAnchor(anchor, allowStatistics);
   return section ? stepForSection(section) : null;
+}
+
+/** L'élément de l'étape (`SaleDetailStep` de la mise en page) qui contient `element`. */
+function stepElementOf(element: Element) {
+  return element.closest<HTMLElement>("[data-sale-step]");
+}
+
+/** L'étape qui contient l'élément, `null` hors des étapes. */
+export function stepOf(element: Element): SaleDetailStepId | null {
+  return (stepElementOf(element)?.dataset.saleStep as SaleDetailStepId | undefined) ?? null;
+}
+
+/**
+ * L'étape non affichée qui contient l'élément : sous 1024 px, toute étape autre que l'active ; sur
+ * bureau et à l'impression, aucune. Lue sur l'affichage réel de l'étape, pas sur l'étape active. Le
+ * `display` calculé plutôt que `getClientRects()` : jsdom, sans mise en page, n'a jamais de boîte.
+ */
+export function hiddenStepOf(element: Element): SaleDetailStepId | null {
+  const step = stepElementOf(element);
+  return step && getComputedStyle(step).display === "none" ? stepOf(step) : null;
 }
 
 /**
@@ -287,7 +301,9 @@ let pendingAnchor: {
   /** La position de défilement à l'arrivée, tant qu'aucune cible n'a été atteinte. */
   arrival: number;
   /** Affiche l'étape masquée qui contient la cible (téléphone) ; la fiche revient ensuite à la cible. */
-  openStep: (step: SaleDetailStep) => void;
+  openStep: (step: SaleDetailStepId) => void;
+  /** La cible atteinte prend le focus (voir `focusReachedTarget`). */
+  focusTarget: boolean;
   /**
    * Le plus petit écart vu entre le défilement et la place où l'ancre mène. Notre propre retour à
    * l'ancre, même animé, ne fait que le réduire ; le lecteur qui part l'agrandit.
@@ -323,6 +339,22 @@ function releasePendingAnchor() {
   }
   window.removeEventListener("scroll", releaseWhenReaderScrolls);
   document.removeEventListener("visibilitychange", releaseWhenHidden);
+}
+
+/**
+ * Le focus va à la cible atteinte, sans défilement : le lien suivi était dans une étape que
+ * l'arrivée a masquée, et le focus serait retombé sur la page. Une cible qui ne peut pas le prendre
+ * le laisse au titre de sa section.
+ */
+function focusReachedTarget(target: HTMLElement) {
+  if (!target.hasAttribute("tabindex") && target.tabIndex < 0) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  if (document.activeElement === target) return;
+  const section = SALE_DETAIL_SECTIONS.find((item) =>
+    document.getElementById(item.id)?.contains(target),
+  );
+  // Le titre d'une section porte l'id `<section>-title` (`DetailSection`).
+  if (section) document.getElementById(`${section.id}-title`)?.focus({ preventScroll: true });
 }
 
 /** Page masquée (autre onglet, autre application) : le lecteur a quitté la fiche. */
@@ -367,14 +399,15 @@ export function keepPendingAnchor() {
   );
   if (!target) return;
   if (target === pendingAnchor.reached && Math.abs(pageTop(target) - pendingAnchor.top) < 1) return;
-  const hiddenStep = target.closest<HTMLElement>("[data-sale-step]:not([data-active])");
-  if (hiddenStep) return pendingAnchor.openStep(hiddenStep.dataset.saleStep as SaleDetailStep);
+  const hiddenStep = hiddenStepOf(target);
+  if (hiddenStep) return pendingAnchor.openStep(hiddenStep);
   let parent = target.closest("details");
   while (parent) {
     parent.open = true;
     parent = parent.parentElement?.closest("details") ?? null;
   }
   target.scrollIntoView?.({ block: "start" });
+  if (pendingAnchor.focusTarget) focusReachedTarget(target);
   pendingAnchor.reached = target;
   pendingAnchor.top = pageTop(target);
   pendingAnchor.nearest = Math.abs(window.scrollY - scrollDestination(target));
@@ -385,14 +418,24 @@ export function keepPendingAnchor() {
  * L'ancre reste en attente jusqu'au premier geste du lecteur, au plus `PENDING_ANCHOR_MS` : les
  * blocs chargés à la demande y ramènent (`keepAnchorAfterLateContent`), y compris quand la cible
  * n'existe pas encore. Elle est libérée plus tôt si la page est masquée, si le lecteur fait défiler
- * la page sans geste vu, ou si l'adresse change. `openStep` affiche l'étape masquée qui contient la
- * cible (voir `keepPendingAnchor`) ; une page sans étapes n'en a pas besoin.
+ * la page sans geste vu, ou si l'adresse change.
  */
 export function revealAnchor(
   anchor: string,
   budgetTarget: string,
   allowStatistics = true,
-  openStep: (step: SaleDetailStep) => void = () => {},
+  {
+    openStep = () => {},
+    focusTarget = false,
+  }: {
+    /**
+     * Affiche l'étape masquée qui contient la cible (voir `keepPendingAnchor`) ; une page sans
+     * étapes n'en a pas besoin.
+     */
+    openStep?: (step: SaleDetailStepId) => void;
+    /** Le lien suivi est dans une étape que l'arrivée masque : la cible atteinte prend le focus. */
+    focusTarget?: boolean;
+  } = {},
 ) {
   releasePendingAnchor();
   pendingAnchor = {
@@ -404,6 +447,7 @@ export function revealAnchor(
     top: 0,
     arrival: window.scrollY,
     openStep,
+    focusTarget,
     nearest: 0,
     timeout: setTimeout(releasePendingAnchor, PENDING_ANCHOR_MS),
   };

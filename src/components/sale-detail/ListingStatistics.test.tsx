@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { ListingStatistics } from "./ListingStatistics";
+import { revealAnchor } from "./sale-detail-anchors";
 
 const mocks = vi.hoisted(() => ({
   fetchActivity: vi.fn(),
@@ -437,6 +438,27 @@ describe("ListingStatistics", () => {
     // Les statistiques du tribunal restent affichées.
     expect(container.querySelector("#stats-chiffres")).not.toBeNull();
     expect(screen.getByRole("link", { name: "Adjudications" })).toBeTruthy();
+  });
+
+  it("une ancre `stats-*` en attente mène à son bloc dès son arrivée", () => {
+    window.history.replaceState(null, "", `/sales/${EXAMPLE_SALE.id}#stats-overview`);
+    // jsdom ne fait pas défiler : `scrollIntoView` n'existe pas, il est simulé ici.
+    const scrollIntoView = vi.fn<HTMLElement["scrollIntoView"]>();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      // Le bloc n'est pas encore chargé : l'ancre attend.
+      revealAnchor("stats-overview", "summary");
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      const { container } = renderStatistics();
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+      expect(scrollIntoView.mock.contexts[0]).toBe(container.querySelector("#stats-overview"));
+    } finally {
+      // Un geste du lecteur libère l'ancre laissée en attente.
+      fireEvent.pointerDown(window);
+      window.history.replaceState(null, "", "/");
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
   });
 
   it("déplie les annonces disponibles, permet de réduire et replie sur changement de période", async () => {

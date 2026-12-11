@@ -263,7 +263,6 @@
 
   .section:first-of-type {
     margin-top: 0;
-    border-top: 0;
   }
 
   .sectionNumber {
@@ -278,6 +277,15 @@
 
   .sectionTitle {
     font-size: 24px;
+  }
+}
+
+/* Téléphone, à l'écran : l'étape affichée suit la barre d'étapes sans filet. À l'impression, toutes
+   les étapes sortent : la première section de chacune garde le filet qui la sépare de la précédente
+   (le reste du bloc ci-dessus vaut aussi pour une page imprimée étroite). */
+@media screen and (max-width: 720px) {
+  .section:first-of-type {
+    border-top: 0;
   }
 }
 

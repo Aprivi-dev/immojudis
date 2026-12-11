@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import {
+  hiddenStepOf,
   keepAnchorAfterLateContent,
   keepPendingAnchor,
   retargetPendingAnchor,
@@ -29,6 +30,17 @@ let disconnect: ReturnType<typeof vi.fn>;
 function scrollTo(position: number) {
   scrollY = position;
   window.dispatchEvent(new Event("scroll"));
+}
+
+/**
+ * La règle de `SaleDetailLayout.module.css` sous 1024 px, que jsdom ne charge pas : seule l'étape
+ * active est affichée. Sans elle, toutes le sont (bureau).
+ */
+function phoneLayout() {
+  const style = document.createElement("style");
+  style.dataset.phoneLayout = "";
+  style.textContent = "[data-sale-step]:not([data-active]) { display: none; }";
+  document.head.append(style);
 }
 
 /** Un bloc chargé à la demande arrive au-dessus de la cible et la repousse de `height` px. */
@@ -76,6 +88,7 @@ afterEach(() => {
   fireEvent.pointerDown(window);
   cleanup();
   document.body.innerHTML = "";
+  document.head.querySelectorAll("[data-phone-layout]").forEach((style) => style.remove());
   window.history.replaceState(null, "", "/");
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -308,18 +321,108 @@ describe("les étapes de la fiche", () => {
   });
 
   it("une cible dans une étape masquée : l'étape s'ouvre, puis la fiche revient à la cible", () => {
+    phoneLayout();
     const hidden = document.createElement("div");
     hidden.dataset.saleStep = "demarches";
     hidden.append(target);
     document.body.append(hidden);
     const openStep = vi.fn((_step: string) => hidden.setAttribute("data-active", ""));
 
-    revealAnchor("mon-dossier", "summary", true, openStep);
+    revealAnchor("mon-dossier", "summary", true, { openStep });
     expect(openStep).toHaveBeenCalledWith("demarches");
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     keepPendingAnchor();
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     expect(openStep).toHaveBeenCalledOnce();
+  });
+
+  it("une étape affichée mais pas active (bureau) : la fiche va droit à la cible", () => {
+    const step = document.createElement("div");
+    step.dataset.saleStep = "demarches";
+    step.append(target);
+    document.body.append(step);
+    const openStep = vi.fn();
+
+    revealAnchor("mon-dossier", "summary", true, { openStep });
+    expect(openStep).not.toHaveBeenCalled();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  describe("hiddenStepOf : l'étape non affichée qui contient l'élément", () => {
+    function steps() {
+      const active = document.createElement("div");
+      active.dataset.saleStep = "bien";
+      active.setAttribute("data-active", "");
+      const other = document.createElement("div");
+      other.dataset.saleStep = "prix";
+      const inActive = active.appendChild(document.createElement("p"));
+      const inOther = other.appendChild(document.createElement("p"));
+      document.body.append(active, other);
+      return { inActive, inOther };
+    }
+
+    it("sous 1024 px, les étapes autres que l'active", () => {
+      phoneLayout();
+      const { inActive, inOther } = steps();
+      expect(hiddenStepOf(inOther)).toBe("prix");
+      expect(hiddenStepOf(inActive)).toBeNull();
+      // Hors des étapes (haut de la fiche) : jamais masqué par elles.
+      expect(hiddenStepOf(target)).toBeNull();
+    });
+
+    it("sur bureau (toutes les étapes affichées), aucune", () => {
+      const { inActive, inOther } = steps();
+      expect(hiddenStepOf(inOther)).toBeNull();
+      expect(hiddenStepOf(inActive)).toBeNull();
+    });
+  });
+
+  describe("le focus à l'arrivée (lien d'une étape que l'arrivée masque)", () => {
+    /** La cible dans la section des démarches, dans une étape masquée qui s'ouvre à la demande. */
+    function hiddenTarget() {
+      phoneLayout();
+      const step = document.createElement("div");
+      step.dataset.saleStep = "demarches";
+      const section = step.appendChild(document.createElement("section"));
+      section.id = "demarches";
+      const title = section.appendChild(document.createElement("h2"));
+      title.id = "demarches-title";
+      title.tabIndex = -1;
+      section.append(target);
+      document.body.append(step);
+      const openStep = () => step.setAttribute("data-active", "");
+      return { title, openStep };
+    }
+
+    it("la cible atteinte prend le focus, sans défilement de plus", () => {
+      const { openStep } = hiddenTarget();
+      const focus = vi.spyOn(target, "focus");
+      revealAnchor("mon-dossier", "summary", true, { openStep, focusTarget: true });
+      // L'étape n'est pas encore affichée : le focus attend la cible.
+      expect(focus).not.toHaveBeenCalled();
+
+      keepPendingAnchor();
+      expect(target.getAttribute("tabindex")).toBe("-1");
+      expect(document.activeElement).toBe(target);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it("une cible qui ne prend pas le focus le laisse au titre de sa section", () => {
+      const { title, openStep } = hiddenTarget();
+      target.focus = () => {};
+      revealAnchor("mon-dossier", "summary", true, { openStep, focusTarget: true });
+      keepPendingAnchor();
+      expect(document.activeElement).toBe(title);
+    });
+
+    it("sans changement d'étape dû au lien : le focus ne bouge pas", () => {
+      const { openStep } = hiddenTarget();
+      revealAnchor("mon-dossier", "summary", true, { openStep });
+      keepPendingAnchor();
+      expect(scrollIntoView).toHaveBeenCalled();
+      expect(document.activeElement).toBe(document.body);
+      expect(target.hasAttribute("tabindex")).toBe(false);
+    });
   });
 });

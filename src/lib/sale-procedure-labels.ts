@@ -151,8 +151,9 @@ export function saleEventLabel(venueType: SaleVenueType): string {
 
 /**
  * Le rendez-vous qui fait la vente selon son lieu : l'audience (tribunal), la séance (notaire),
- * l'échéance (cession domaniale) ; aucun pour une vente en ligne ou d'un lieu à confirmer. Seule
- * règle des libellés qui le nomment (« Audience annoncée », l'étape « L'audience » de la fiche).
+ * l'échéance (cession domaniale) ; aucun pour une vente en ligne ou d'un lieu à confirmer. Règle
+ * des libellés qui le nomment : sa date annoncée (`announcedSaleEventLabel`) et l'étape
+ * « L'audience » de la fiche (`stepLabel`).
  */
 export function saleEventKind(venueType: SaleVenueType): "audience" | "seance" | "echeance" | null {
   return {
@@ -162,4 +163,19 @@ export function saleEventKind(venueType: SaleVenueType): "audience" | "seance" |
     online: null,
     unknown: null,
   }[venueType];
+}
+
+const ANNOUNCED_SALE_EVENT_LABELS = {
+  audience: "Audience annoncée",
+  seance: "Séance annoncée",
+  echeance: "Échéance annoncée",
+} as const;
+
+/**
+ * Le nom de la date annoncée de la vente : « Audience annoncée »… ; sans rendez-vous connu,
+ * « Date annoncée ».
+ */
+export function announcedSaleEventLabel(venueType: SaleVenueType): string {
+  const eventKind = saleEventKind(venueType);
+  return eventKind ? ANNOUNCED_SALE_EVENT_LABELS[eventKind] : "Date annoncée";
 }

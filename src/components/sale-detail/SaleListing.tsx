@@ -45,8 +45,8 @@ import {
 } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
+  announcedSaleEventLabel,
   participationModeLabel,
-  saleEventKind,
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
@@ -89,12 +89,6 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
-
-const ANNOUNCED_EVENT_LABELS = {
-  audience: "Audience annoncée",
-  seance: "Séance annoncée",
-  echeance: "Échéance annoncée",
-} as const;
 
 export function ListingActions({
   sale,
@@ -222,8 +216,7 @@ export function ListingOverview({
   const eventDate = state
     ? (schedule?.closes_at ?? sale.sale_date)
     : (schedule?.opens_at ?? sale.sale_date);
-  const eventKind = saleEventKind(procedure.venueType);
-  const eventLabel = eventKind ? ANNOUNCED_EVENT_LABELS[eventKind] : "Date annoncée";
+  const eventLabel = announcedSaleEventLabel(procedure.venueType);
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
     "sale.starting_price_eur",

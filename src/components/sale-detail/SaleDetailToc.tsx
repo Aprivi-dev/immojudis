@@ -5,7 +5,7 @@ import {
   SALE_DETAIL_SECTIONS,
   SALE_DETAIL_STEPS,
   type SaleDetailSection,
-  type SaleDetailStep,
+  type SaleDetailStepId,
   stepLabel,
 } from "@/components/sale-detail/sale-detail-anchors";
 import type { SaleVenueType } from "@/lib/types";
@@ -21,7 +21,7 @@ export function SaleDetailToc({
   active,
   venueType,
 }: {
-  active: SaleDetailStep;
+  active: SaleDetailStepId;
   venueType: SaleVenueType;
 }) {
   return (

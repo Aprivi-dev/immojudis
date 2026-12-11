@@ -6,6 +6,7 @@ import {
 } from "@/lib/listing-evidence";
 import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { announcedSaleEventLabel } from "@/lib/sale-procedure-labels";
 import { saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 
@@ -69,13 +70,7 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
   return {
     priceLabel: state ? "Prix publié" : "Mise à prix",
     price: positiveListingNumber(sale.starting_price_eur),
-    eventLabel: state
-      ? "Échéance annoncée"
-      : notary
-        ? "Séance annoncée"
-        : tribunal
-          ? "Audience annoncée"
-          : "Date annoncée",
+    eventLabel: announcedSaleEventLabel(procedure.venueType),
     eventDate,
     status,
     timeConflict: saleTimeConflict(sale) != null,
