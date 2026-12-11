@@ -59,6 +59,38 @@ export function emptyWorksBreakdownItem(id: string): WorksBreakdownItem {
   return { id, kind: "", label: "", quantity: "", unit: "", unitCost: "" };
 }
 
+/** Un poste à ajouter vide : son type et sa précision (`""` sans précision). */
+export type WorksBreakdownPost = { kind: WorksBreakdownKind; label: string };
+
+export type WorksBreakdownAddition =
+  | { outcome: "added"; items: WorksBreakdownItem[] }
+  | { outcome: "present" | "full" };
+
+/**
+ * Ajoute le poste vide (ni quantité, ni coût : il ne compte pas dans le total), sous un identifiant
+ * libre, sauf si un poste vide du même type et de la même précision y est déjà (`present`) ou à la
+ * limite des postes (`full`).
+ */
+export function addEmptyWorksBreakdownPost(
+  items: readonly WorksBreakdownItem[],
+  post: WorksBreakdownPost,
+): WorksBreakdownAddition {
+  const present = items.some(
+    (item) =>
+      item.kind === post.kind &&
+      item.label.trim() === post.label &&
+      !item.quantity.trim() &&
+      !item.unitCost.trim(),
+  );
+  if (present) return { outcome: "present" };
+  if (items.length >= MAX_WORKS_BREAKDOWN_ITEMS) return { outcome: "full" };
+  const ids = new Set(items.map((item) => item.id));
+  let index = 1;
+  while (ids.has(`poste-${post.kind}-${index}`)) index += 1;
+  const id = `poste-${post.kind}-${index}`;
+  return { outcome: "added", items: [...items, { ...emptyWorksBreakdownItem(id), ...post }] };
+}
+
 /** Nombre décimal saisi à la française ou à l'anglaise (virgule ou point), ou `null`. */
 export function parseWorksNumber(value: string): number | null {
   const normalized = value.trim().replace(/\s/g, "").replace(",", ".");

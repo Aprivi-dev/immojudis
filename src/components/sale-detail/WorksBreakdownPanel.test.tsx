@@ -61,6 +61,22 @@ describe("WorksBreakdownPanel", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("opens when a first poste arrives from elsewhere, and keeps a fold chosen afterwards", () => {
+    const onChange = () => undefined;
+    const view = render(<WorksBreakdownPanel items={[]} onChange={onChange} />);
+    const toggle = screen.getByRole("button", { name: "Détailler les travaux" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    // « Ma liste pour la visite » adds a poste: the panel the link leads to is open.
+    view.rerender(<WorksBreakdownPanel items={saved.slice(0, 1)} onChange={onChange} />);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    // Folded by the user, it stays folded while postes come and change.
+    fireEvent.click(toggle);
+    view.rerender(<WorksBreakdownPanel items={saved} onChange={onChange} />);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("uses a neutral title and says that the amounts are the user's, without value as a quote", () => {
     render(<Harness initial={saved} />);
 

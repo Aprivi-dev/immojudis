@@ -39,6 +39,13 @@ export function WorksBreakdownPanel({
   const panelId = `${componentId}-panel`;
   const titleId = `${componentId}-title`;
   const [open, setOpen] = useState(items.length > 0);
+  // Un premier poste ajouté d'ailleurs (« Ma liste pour la visite ») ouvre le panneau ; un repli
+  // choisi ensuite reste tel quel.
+  const [hasItems, setHasItems] = useState(items.length > 0);
+  if (hasItems !== items.length > 0) {
+    setHasItems(items.length > 0);
+    if (items.length > 0) setOpen(true);
+  }
   const nextId = useRef(0);
   const addButton = useRef<HTMLButtonElement>(null);
   // Poste qui vient d'être ajouté : son champ « Poste » prend le focus.

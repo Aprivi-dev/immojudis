@@ -7,7 +7,8 @@ import type { AuctionSale } from "@/lib/types";
 const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
+import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import { SalePreparationSteps } from "./SalePreparationSteps";
 import { VisitChecklist as Checklist } from "./VisitChecklist";
 import { VISIT_CHECKLIST_ID, sectionForAnchor } from "./sale-detail-anchors";
@@ -25,12 +26,22 @@ beforeEach(() => {
   resetVisitChecklistOpenedForTests();
 });
 
-/** La liste d'une fiche aux données ouvertes, type de bien lisible. */
+type Defaulted = "typeToConfirm" | "worksPanel" | "worksBreakdown" | "onWorksBreakdownChange";
+
+/** La liste d'une fiche aux données ouvertes, type de bien lisible, détail des travaux vide. */
 function VisitChecklist(
-  props: Omit<ComponentProps<typeof Checklist>, "typeToConfirm" | "worksPanel"> &
-    Partial<Pick<ComponentProps<typeof Checklist>, "typeToConfirm" | "worksPanel">>,
+  props: Omit<ComponentProps<typeof Checklist>, Defaulted> &
+    Partial<Pick<ComponentProps<typeof Checklist>, Defaulted>>,
 ) {
-  return <Checklist typeToConfirm={false} worksPanel {...props} />;
+  return (
+    <Checklist
+      typeToConfirm={false}
+      worksPanel
+      worksBreakdown={undefined}
+      onWorksBreakdownChange={() => undefined}
+      {...props}
+    />
+  );
 }
 
 /** Une vente au tribunal à venir, avec une visite publiée. */
@@ -309,5 +320,192 @@ describe("visit_checklist_opened", () => {
     const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
     fireEvent(container.querySelector("details")!, new Event("toggle"));
     expect(mocks.track).not.toHaveBeenCalled();
+  });
+});
+
+describe("Ajouter au détail des travaux", () => {
+  const ADD = "Ajouter au détail des travaux";
+  const POSTS = [
+    "Autre (Humidité)",
+    "Façade",
+    "Électricité",
+    "Plomberie",
+    "Chauffage",
+    "Menuiseries",
+    "Toiture",
+    "Cuisine",
+    "Sols",
+  ];
+  const filled = (id: string): WorksBreakdownItem => ({
+    id,
+    kind: "peinture",
+    label: "",
+    quantity: "1",
+    unit: "",
+    unitCost: "10",
+  });
+
+  /** La fiche : le détail des travaux tenu par la vue, et son chemin d'écriture observé. */
+  function WithWorks({
+    initial = [],
+    onChange,
+  }: {
+    initial?: WorksBreakdownItem[];
+    onChange: (items: WorksBreakdownItem[], total: number) => void;
+  }) {
+    const [items, setItems] = useState(initial);
+    return (
+      <VisitChecklist
+        sale={upcoming()}
+        ceiling={CEILING}
+        worksBreakdown={items}
+        onWorksBreakdownChange={(next, total) => {
+          onChange(next, total);
+          setItems(next);
+        }}
+      />
+    );
+  }
+
+  /** La région de retour de la ligne d'un poste : dans son élément de liste, sous son bouton. */
+  const status = (post: string) => {
+    const button = screen.getByRole("button", { name: `${ADD} : ${post}` });
+    const found = within(button.closest("li")!).getByRole("status");
+    expect(button.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    return found;
+  };
+  /** Les retours affichés dans toute la liste : un seul à la fois. */
+  const shown = () =>
+    within(region())
+      .queryAllByRole("status")
+      .map((node) => node.textContent)
+      .filter(Boolean);
+
+  it("un bouton par constat du bien qui porte un poste, nommé avec le poste, 44 px, hors impression", () => {
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    const buttons = within(region()).getAllByRole("button", { name: /^Ajouter au détail/ });
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(
+      POSTS.map((post) => `${ADD} : ${post}`),
+    );
+    for (const button of buttons) {
+      expect(button.textContent).toBe(ADD);
+      expect(button.className).toContain("min-h-11");
+      expect(button.className).toContain("print:hidden");
+      expect(button.closest("details")?.querySelector("summary")?.textContent).toBe(
+        "Sur place : le bien",
+      );
+    }
+    // Chaque ligne a sa région de retour avant le premier clic, vide, hors impression.
+    expect(within(region()).getAllByRole("status")).toHaveLength(POSTS.length);
+    for (const post of POSTS) {
+      expect(status(post).textContent).toBe("");
+      expect(status(post).className).toContain("print:hidden");
+    }
+  });
+
+  it("sans le détail des travaux (vente non débloquée) : aucun bouton, aucun nouveau texte", () => {
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} worksPanel={false} />);
+    expect(within(region()).queryAllByRole("button", { name: /détail des travaux/ })).toEqual([]);
+    expect(within(region()).queryByRole("status")).toBeNull();
+    expect(region().textContent).not.toMatch(/Ajouter au détail|Ouvrir le détail/);
+  });
+
+  it("un terrain : aucun bouton, aucune région de retour", () => {
+    render(<VisitChecklist sale={upcoming({ property_type: "land" })} ceiling={CEILING} />);
+    expect(within(region()).queryAllByRole("button", { name: /détail des travaux/ })).toEqual([]);
+    expect(within(region()).queryByRole("status")).toBeNull();
+  });
+
+  it("ajoute un poste vide du type par le chemin du détail, le dit et le mesure", () => {
+    const onChange = vi.fn();
+    render(<WithWorks initial={[filled("a")]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Électricité` }));
+
+    expect(onChange).toHaveBeenCalledOnce();
+    const [items, total] = onChange.mock.calls[0];
+    expect(items).toEqual([
+      filled("a"),
+      expect.objectContaining({
+        kind: "electricite",
+        label: "",
+        quantity: "",
+        unit: "",
+        unitCost: "",
+      }),
+    ]);
+    // Le total transmis est celui des postes, inchangé par le poste vide.
+    expect(total).toBe(10);
+    expect(status("Électricité").textContent).toBe(
+      "Poste « Électricité » ajouté au détail des travaux, sur cet appareil. Saisissez quantité et coût : Immojudis ne propose aucun prix. Ouvrir le détail des travaux",
+    );
+    expect(
+      within(status("Électricité"))
+        .getByRole("link", { name: "Ouvrir le détail des travaux" })
+        .getAttribute("href"),
+    ).toBe("#works");
+    expect(mocks.track.mock.calls).toEqual([["visit_works_line_added"]]);
+  });
+
+  it("le retour s'affiche sous la ligne cliquée, et quitte la ligne précédente", () => {
+    render(<WithWorks onChange={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Autre (Humidité)` }));
+    expect(status("Autre (Humidité)").textContent).toMatch(/^Poste « Autre \(Humidité\) »/);
+
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Sols` }));
+    expect(status("Autre (Humidité)").textContent).toBe("");
+    expect(shown()).toEqual([status("Sols").textContent]);
+    expect(status("Sols").textContent).toMatch(/^Poste « Sols » ajouté/);
+  });
+
+  it("l'humidité : un poste « Autre » précisé « Humidité »", () => {
+    const onChange = vi.fn();
+    render(<WithWorks onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Autre (Humidité)` }));
+    expect(onChange.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ kind: "autre", label: "Humidité", quantity: "", unitCost: "" }),
+    ]);
+    expect(status("Autre (Humidité)").textContent).toMatch(/^Poste « Autre \(Humidité\) » ajouté/);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("un poste vide du même type déjà là : rien n'est ajouté ni mesuré, et la liste le dit", () => {
+    const onChange = vi.fn();
+    render(<WithWorks onChange={onChange} />);
+    const button = screen.getByRole("button", { name: `${ADD} : Plomberie` });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(status("Plomberie").textContent).toBe(
+      "Le poste « Plomberie » est déjà dans le détail des travaux.",
+    );
+    expect(within(status("Plomberie")).queryByRole("link")).toBeNull();
+    expect(mocks.track.mock.calls).toEqual([["visit_works_line_added"]]);
+  });
+
+  it("à la limite de 30 postes : rien n'est ajouté ni mesuré, et la liste le dit", () => {
+    const onChange = vi.fn();
+    const full = Array.from({ length: 30 }, (_, index) => filled(`l${index}`));
+    render(<WithWorks initial={full} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Sols` }));
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(status("Sols").textContent).toBe("Le détail des travaux est complet (30 postes).");
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
+
+  it("aucun mot interdit dans la liste après chaque retour", () => {
+    const full = Array.from({ length: 30 }, (_, index) => filled(`l${index}`));
+    for (const initial of [[], full]) {
+      const { unmount } = render(<WithWorks initial={initial} onChange={() => undefined} />);
+      for (const post of POSTS) {
+        fireEvent.click(screen.getByRole("button", { name: `${ADD} : ${post}` }));
+        expect(shown()).toEqual([status(post).textContent]);
+        expect(status(post).textContent).not.toMatch(
+          /conseil|recommand|garanti|décote|bonne affaire|consignation/i,
+        );
+      }
+      unmount();
+    }
   });
 });

@@ -18,6 +18,7 @@ import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { ReportSimulation } from "@/lib/report-simulation";
 import type { AuctionSale } from "@/lib/types";
+import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 
 const PropertyReportActions = dynamic(
   () => import("@/components/PropertyReportActions").then((module) => module.PropertyReportActions),
@@ -74,6 +75,8 @@ export function SaleDetailStepsSection({
   reportAvailable,
   surfaceEnteredByUser,
   reportSimulation,
+  worksBreakdown,
+  onWorksBreakdownChange,
 }: {
   saleId: string;
   displaySale: AuctionSale;
@@ -99,6 +102,9 @@ export function SaleDetailStepsSection({
   reportAvailable: boolean;
   surfaceEnteredByUser: boolean;
   reportSimulation: ReportSimulation | undefined;
+  /** Le détail des travaux, que « Ma liste pour la visite » complète d'un poste vide. */
+  worksBreakdown: readonly WorksBreakdownItem[] | undefined;
+  onWorksBreakdownChange: (items: WorksBreakdownItem[], total: number) => void;
 }) {
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
   return (
@@ -133,6 +139,8 @@ export function SaleDetailStepsSection({
         dateBlocked={dateBlocked}
         typeToConfirm={propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus)}
         worksPanel={fullData}
+        worksBreakdown={worksBreakdown}
+        onWorksBreakdownChange={onWorksBreakdownChange}
       />
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
         <BlockLoadBoundary

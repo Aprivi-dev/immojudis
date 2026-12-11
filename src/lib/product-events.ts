@@ -38,6 +38,7 @@ export const PRODUCT_EVENT_NAMES = [
   "ceiling_viewed",
   "shared_report_viewed",
   "visit_checklist_opened",
+  "visit_works_line_added",
 ] as const;
 
 export type ProductEventName = (typeof PRODUCT_EVENT_NAMES)[number];
@@ -115,6 +116,11 @@ export type ProductEventProperties = {
    * une fois par vente affichée (`VisitChecklist`).
    */
   visit_checklist_opened: undefined;
+  /**
+   * Un poste vide est ajouté au détail des travaux depuis une ligne de « Ma liste pour la visite »
+   * (`VisitChecklist`) : à chaque ajout réel, pas pour un poste déjà là ni à la limite des postes.
+   */
+  visit_works_line_added: undefined;
 };
 
 /** Domaine d'une propriété : un booléen, ou la liste fermée de ses valeurs. */
