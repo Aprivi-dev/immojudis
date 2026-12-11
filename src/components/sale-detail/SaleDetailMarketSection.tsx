@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
+import { DetailSection, Fold, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import { MarketEvidence, MarketSnapshot } from "@/components/sale-detail/SaleDetailMarket";
 import { RentalMarketBlockLazy } from "@/components/sale-detail/RentalMarketBlockLazy";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
@@ -22,7 +22,10 @@ const ListingStatistics = dynamic(
     ),
   },
 );
-/** Section 04 de la fiche, « Marché et comparables » : marché, marché locatif, statistiques. */
+/**
+ * Section « Marché et comparables » de la fiche (étape « Le prix ») : marché, marché locatif, et les
+ * statistiques du tribunal, repliées.
+ */
 export function SaleDetailMarketSection({
   sale,
   displaySale,
@@ -94,19 +97,25 @@ export function SaleDetailMarketSection({
       </div>
       {statisticsAvailable ? (
         fullData ? (
-          <WhenNear
-            force={force}
-            placeholder="Chargement des statistiques du tribunal…"
-            minHeight={480}
-          >
-            <ListingStatistics
-              sale={sale}
-              premium={fullData && adjudicationStatisticsEnabled}
-              showUpcomingListings={access === "analysis"}
-              publicDemo={publicDemo}
-              propertyTypeVerified={propertyTypeVerified}
-            />
-          </WhenNear>
+          <div className={layoutStyles.folds}>
+            {/* L'ancre `#statistiques` existe avant le chargement du bloc : les ancres `stats-*`
+                y mènent en attendant le leur (`revealAnchor` ouvre le pli). */}
+            <Fold id="statistiques" title="Les statistiques du tribunal">
+              <WhenNear
+                force={force}
+                placeholder="Chargement des statistiques du tribunal…"
+                minHeight={480}
+              >
+                <ListingStatistics
+                  sale={sale}
+                  premium={fullData && adjudicationStatisticsEnabled}
+                  showUpcomingListings={access === "analysis"}
+                  publicDemo={publicDemo}
+                  propertyTypeVerified={propertyTypeVerified}
+                />
+              </WhenNear>
+            </Fold>
+          </div>
         ) : (
           <ClosedForSaleBlock title="Les statistiques du tribunal" />
         )

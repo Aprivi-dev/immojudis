@@ -3,8 +3,13 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import {
   keepAnchorAfterLateContent,
+  keepPendingAnchor,
   retargetPendingAnchor,
   revealAnchor,
+  SALE_DETAIL_SECTIONS,
+  stepForAnchor,
+  stepForSection,
+  stepLabel,
 } from "./sale-detail-anchors";
 
 /**
@@ -233,5 +238,88 @@ describe("keepAnchorAfterLateContent", () => {
     expect(disconnect).not.toHaveBeenCalled();
     view.unmount();
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+});
+
+describe("les étapes de la fiche", () => {
+  it("stepForSection : chaque section est dans son étape", () => {
+    expect(SALE_DETAIL_SECTIONS.map((section) => [section.id, stepForSection(section.id)])).toEqual(
+      [
+        ["bien", "bien"],
+        ["prix", "prix"],
+        ["pieces", "pieces"],
+        ["marche", "prix"],
+        ["urbanisme-risques", "bien"],
+        ["travaux-financement", "prix"],
+        ["demarches", "demarches"],
+      ],
+    );
+  });
+
+  it("stepLabel : la dernière étape porte le nom du rendez-vous de la vente", () => {
+    expect(stepLabel("bien", "notary")).toBe("Le bien");
+    expect(stepLabel("prix", "tribunal")).toBe("Le prix");
+    expect(stepLabel("pieces", "state")).toBe("Les pièces");
+    expect(stepLabel("demarches", "tribunal")).toBe("L’audience");
+    expect(stepLabel("demarches", "notary")).toBe("La séance");
+    expect(stepLabel("demarches", "state")).toBe("L’échéance");
+    expect(stepLabel("demarches", "online")).toBe("Démarches");
+    expect(stepLabel("demarches", "unknown")).toBe("Démarches");
+  });
+
+  describe("stepForAnchor", () => {
+    function step(id: string, ...blockIds: string[]) {
+      const element = document.createElement("div");
+      element.dataset.saleStep = id;
+      for (const blockId of blockIds) {
+        const block = document.createElement("div");
+        block.id = blockId;
+        element.append(block);
+      }
+      document.body.append(element);
+    }
+
+    it("un élément de la page : l'étape qui le contient, quelle que soit sa section", () => {
+      step("pieces", "un-bloc", "rendez-vous");
+      expect(stepForAnchor("un-bloc")).toBe("pieces");
+      // L'élément l'emporte sur la section de l'ancre (`#rendez-vous` : démarches).
+      expect(stepForAnchor("rendez-vous")).toBe("pieces");
+    });
+
+    it("un élément hors des étapes (haut de la fiche) : pas d'étape, rien ne change", () => {
+      // `#mon-dossier` est posé hors des étapes par la mise en place commune.
+      expect(stepForAnchor("mon-dossier")).toBeNull();
+      const card = document.createElement("section");
+      card.id = "debloquer";
+      document.body.append(card);
+      expect(stepForAnchor("debloquer")).toBeNull();
+    });
+
+    it("un élément absent (bloc chargé à la demande) : l'étape de sa section", () => {
+      expect(stepForAnchor("calendrier-liberation")).toBe("demarches");
+      expect(stepForAnchor("ecarts-annonce")).toBe("pieces");
+      expect(stepForAnchor("quartier")).toBe("prix");
+      expect(stepForAnchor("urbanism")).toBe("bien");
+      expect(stepForAnchor("stats-adjudications")).toBe("prix");
+      // Statistiques fermées : leurs ancres ramènent au début de la fiche.
+      expect(stepForAnchor("stats-adjudications", false)).toBe("bien");
+      expect(stepForAnchor("ancre-inconnue")).toBeNull();
+    });
+  });
+
+  it("une cible dans une étape masquée : l'étape s'ouvre, puis la fiche revient à la cible", () => {
+    const hidden = document.createElement("div");
+    hidden.dataset.saleStep = "demarches";
+    hidden.append(target);
+    document.body.append(hidden);
+    const openStep = vi.fn((_step: string) => hidden.setAttribute("data-active", ""));
+
+    revealAnchor("mon-dossier", "summary", true, openStep);
+    expect(openStep).toHaveBeenCalledWith("demarches");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    keepPendingAnchor();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(openStep).toHaveBeenCalledOnce();
   });
 });

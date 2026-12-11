@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -47,6 +47,7 @@ import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/FinancingSimulator";
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
 import { SaleDetailToc } from "@/components/sale-detail/SaleDetailToc";
+import { SaleDetailStep } from "@/components/sale-detail/SaleDetailLayout";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
 import {
@@ -105,6 +106,10 @@ import { SaleDetailStepsSection } from "@/components/sale-detail/SaleDetailSteps
 import { SaleDetailTopbar } from "@/components/sale-detail/SaleDetailTopbar";
 import { SaleDetailWorksFinancingSection } from "@/components/sale-detail/SaleDetailWorksFinancingSection";
 import { useSaleDetailAnchors } from "@/components/sale-detail/use-sale-detail-anchors";
+import {
+  SALE_DETAIL_STEPS,
+  type SaleDetailSection,
+} from "@/components/sale-detail/sale-detail-anchors";
 import { useSalePriceSummary } from "@/components/sale-detail/use-sale-price-summary";
 
 // « Mon dossier » gratuit (point 68) : chargé à la demande, hors du JavaScript initial de la fiche.
@@ -700,8 +705,15 @@ function SaleDetailWorkspace({
     fullData && ceilingOpen && !valuationConflict ? "#calculation" : "#summary";
 
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
-  const { activeSection, forced, expandedDetails, setDetailOpen, goToAnchor, handleSectionLink } =
-    useSaleDetailAnchors({ statisticsAvailable, budgetTarget });
+  const {
+    activeSection,
+    activeStep,
+    forced,
+    expandedDetails,
+    setDetailOpen,
+    goToAnchor,
+    handleSectionLink,
+  } = useSaleDetailAnchors({ statisticsAvailable, budgetTarget });
   const editWorks = () => goToAnchor("works");
 
   // Vente qu'un compte gratuit n'a pas débloquée : chaque bloc fermé le dit en une ligne. Son lien
@@ -803,6 +815,185 @@ function SaleDetailWorkspace({
       : ceilingWording?.byOffers
         ? "Première offre possible"
         : "Mise à prix";
+
+  // Les sections de la fiche, rangées dans leurs étapes par `SALE_DETAIL_STEPS`.
+  const detailSections: Record<SaleDetailSection, ReactNode> = {
+    bien: (
+      <SaleDetailPropertySection
+        saleId={sale.id}
+        displaySale={displaySale}
+        access={access}
+        fullData={fullData}
+        publicDemo={publicDemo}
+        userId={user?.id}
+        authLoading={authLoading}
+        pepite={pepite}
+        signupHref={signupHref}
+        heroCeiling={heroCeiling}
+        startingPrice={startingPrice}
+        isTribunalSale={isTribunalSale}
+        preparation={preparation}
+        factReliabilities={factReliabilities}
+        aiReviewProjections={resolvedAiReviewProjections}
+        aiReviewStatus={aiReviewStatus}
+        guide={guide}
+      />
+    ),
+    prix: (
+      <SaleDetailPriceSection
+        saleId={sale.id}
+        displaySale={displaySale}
+        access={access}
+        fullData={fullData}
+        publicDemo={publicDemo}
+        userId={user?.id}
+        authLoading={authLoading}
+        feeRegime={feeRegime}
+        ceilingOpen={ceilingOpen}
+        openFeeRegimes={openFeeRegimes}
+        valuationConflict={valuationConflict}
+        criticalAnalysisInputsBlocked={criticalAnalysisInputsBlocked}
+        priceBlocked={priceBlocked}
+        detailedMarketEstimate={detailedMarketEstimate}
+        marketError={marketError}
+        marketRetrying={marketQuery.isFetching}
+        onRetryMarket={() => void marketQuery.refetch()}
+        marketLoading={marketLoading}
+        marketPending={marketPending}
+        marketRange={marketRange}
+        valueReason={valueReason}
+        startingPrice={startingPrice}
+        startLabelText={startLabelText}
+        priceSummaryValue={priceSummaryValue}
+        priceSummaryCeiling={priceSummaryCeiling}
+        comparedValue={comparedValue}
+        occupancyGapWithheld={occupancyGapWithheld}
+        ceilingWording={ceilingWording}
+        ceilingSummaryLabel={ceilingSummaryLabel}
+        aiReviewProjections={resolvedAiReviewProjections}
+        aiReviewStatus={aiReviewStatus}
+        analysisPanel={analysisPanel}
+        heroCeiling={heroCeiling}
+        ceilingHypotheses={ceilingHypotheses}
+        ceilingPlan={ceilingPlan}
+        ceilingChoices={ceilingChoices}
+        onEditWorks={editWorks}
+        surface={surface}
+        surfaceEnteredByUser={surfaceEnteredByUser}
+        surfaceEntryOpen={surfaceEntryOpen}
+        saveAction={
+          access === "analysis" && user && !publicDemo ? (
+            <SaveCeilingButton
+              saleId={sale.id}
+              ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
+            />
+          ) : null
+        }
+        statisticsAvailable={statisticsAvailable}
+        hasVerifiedTribunal={hasVerifiedTribunal}
+        force={forced("prix")}
+        budgetOpen={Boolean(expandedDetails.budget)}
+        onBudgetOpenChange={(open) => setDetailOpen("budget", open)}
+        tribunalPerspectiveOpen={Boolean(expandedDetails["tribunal-perspective"])}
+        onTribunalPerspectiveOpenChange={(open) => setDetailOpen("tribunal-perspective", open)}
+      />
+    ),
+    pieces: (
+      <SaleDetailPiecesSection
+        saleId={sale.id}
+        sale={displaySale}
+        documentsOpen={Boolean(expandedDetails.documents)}
+        onDocumentsOpenChange={(open) => setDetailOpen("documents", open)}
+        locked={!fullData}
+        force={forced("pieces")}
+        readingEnabled={!publicDemo && !authLoading && Boolean(user)}
+        access={access}
+        userKey={user?.id}
+      />
+    ),
+    marche: (
+      <SaleDetailMarketSection
+        sale={sale}
+        displaySale={displaySale}
+        access={access}
+        fullData={fullData}
+        publicDemo={publicDemo}
+        force={forced("marche")}
+        detailedMarketEstimate={detailedMarketEstimate}
+        marketComputedAt={marketQuery.data?.computedAt ?? null}
+        marketLoading={marketLoading}
+        marketActionable={marketEstimate?.actionable === true}
+        ceilingOpen={ceilingOpen}
+        startingPrice={startingPrice}
+        rentReference={rentReference}
+        housingTension={housingTension}
+        statisticsAvailable={statisticsAvailable}
+        adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
+        propertyTypeVerified={!valuationConflict && !propertyTypeBlocked}
+      />
+    ),
+    "urbanisme-risques": (
+      <SaleDetailLandSection
+        sale={sale}
+        displaySale={displaySale}
+        access={access}
+        fullData={fullData}
+        publicDemo={publicDemo}
+        signedIn={Boolean(user)}
+        authLoading={authLoading}
+        force={forced("urbanisme-risques")}
+        cityBlocked={cityBlocked}
+      />
+    ),
+    "travaux-financement": (
+      <SaleDetailWorksFinancingSection
+        saleId={sale.id}
+        displaySale={displaySale}
+        fullData={fullData}
+        force={forced("travaux-financement")}
+        inputsToConfirm={Boolean(valuationConflict || criticalAnalysisInputsBlocked)}
+        retainedWorks={retainedWorks}
+        worksBreakdown={ceilingChoices.choices.worksBreakdown}
+        onWorksBreakdownChange={changeWorksBreakdown}
+        surface={surface}
+        onScenarioSelect={selectWorksBudget}
+        heroCeiling={heroCeiling}
+        ceilingHypotheses={ceilingHypotheses}
+        aiReviewProjections={resolvedAiReviewProjections}
+        aiReviewStatus={aiReviewStatus}
+        financingLoading={authLoading || investor.loading}
+        projectCost={projectCosts?.totalCost ?? null}
+        financingDraft={financingDraft ?? profileFinancingDraft}
+        onFinancingDraftChange={setFinancingDraft}
+        onFinancingResultChange={setFinancingResult}
+        acquisitionCost={activeFinancingResult?.totalProjectCost ?? projectCosts?.totalCost ?? null}
+        monthlyDebtService={activeFinancingResult?.monthlyPayment ?? null}
+        rentalDraft={rentalDraft}
+        onRentalDraftChange={setRentalDraft}
+      />
+    ),
+    demarches: (
+      <SaleDetailStepsSection
+        saleId={sale.id}
+        displaySale={displaySale}
+        access={access}
+        fullData={fullData}
+        publicDemo={publicDemo}
+        userId={user?.id}
+        isTribunalSale={isTribunalSale}
+        priceBlocked={priceBlocked}
+        dateBlocked={dateBlocked}
+        aiReviewProjections={resolvedAiReviewProjections}
+        aiReviewStatus={aiReviewStatus}
+        fileCard={dossierInPanel ? fileCard : null}
+        participationOpen={Boolean(expandedDetails.participation)}
+        onParticipationToggle={() => setDetailOpen("participation", !expandedDetails.participation)}
+        reportAvailable={fullData && !publicDemo && ceilingOpen && !valuationConflict}
+        surfaceEnteredByUser={surfaceEnteredByUser}
+        reportSimulation={reportSimulation}
+      />
+    ),
+  };
 
   return (
     <ClosedForSaleProvider value={freeLockedSale ? { linked: unlockOpening !== null } : null}>
@@ -964,181 +1155,15 @@ function SaleDetailWorkspace({
                 </div>
               ) : null}
 
-              <SaleDetailToc active={activeSection} />
+              <SaleDetailToc active={activeStep} venueType={venueType} />
 
-              <SaleDetailPropertySection
-                saleId={sale.id}
-                displaySale={displaySale}
-                access={access}
-                fullData={fullData}
-                publicDemo={publicDemo}
-                userId={user?.id}
-                authLoading={authLoading}
-                pepite={pepite}
-                signupHref={signupHref}
-                heroCeiling={heroCeiling}
-                startingPrice={startingPrice}
-                isTribunalSale={isTribunalSale}
-                preparation={preparation}
-                factReliabilities={factReliabilities}
-                aiReviewProjections={resolvedAiReviewProjections}
-                aiReviewStatus={aiReviewStatus}
-                guide={guide}
-              />
-
-              <SaleDetailPriceSection
-                saleId={sale.id}
-                displaySale={displaySale}
-                access={access}
-                fullData={fullData}
-                publicDemo={publicDemo}
-                userId={user?.id}
-                authLoading={authLoading}
-                feeRegime={feeRegime}
-                ceilingOpen={ceilingOpen}
-                openFeeRegimes={openFeeRegimes}
-                valuationConflict={valuationConflict}
-                criticalAnalysisInputsBlocked={criticalAnalysisInputsBlocked}
-                priceBlocked={priceBlocked}
-                detailedMarketEstimate={detailedMarketEstimate}
-                marketError={marketError}
-                marketRetrying={marketQuery.isFetching}
-                onRetryMarket={() => void marketQuery.refetch()}
-                marketLoading={marketLoading}
-                marketPending={marketPending}
-                marketRange={marketRange}
-                valueReason={valueReason}
-                startingPrice={startingPrice}
-                startLabelText={startLabelText}
-                priceSummaryValue={priceSummaryValue}
-                priceSummaryCeiling={priceSummaryCeiling}
-                comparedValue={comparedValue}
-                occupancyGapWithheld={occupancyGapWithheld}
-                ceilingWording={ceilingWording}
-                ceilingSummaryLabel={ceilingSummaryLabel}
-                aiReviewProjections={resolvedAiReviewProjections}
-                aiReviewStatus={aiReviewStatus}
-                analysisPanel={analysisPanel}
-                heroCeiling={heroCeiling}
-                ceilingHypotheses={ceilingHypotheses}
-                ceilingPlan={ceilingPlan}
-                ceilingChoices={ceilingChoices}
-                onEditWorks={editWorks}
-                surface={surface}
-                surfaceEnteredByUser={surfaceEnteredByUser}
-                surfaceEntryOpen={surfaceEntryOpen}
-                saveAction={
-                  access === "analysis" && user && !publicDemo ? (
-                    <SaveCeilingButton
-                      saleId={sale.id}
-                      ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
-                    />
-                  ) : null
-                }
-                statisticsAvailable={statisticsAvailable}
-                hasVerifiedTribunal={hasVerifiedTribunal}
-                force={forced("prix")}
-                budgetOpen={Boolean(expandedDetails.budget)}
-                onBudgetOpenChange={(open) => setDetailOpen("budget", open)}
-                tribunalPerspectiveOpen={Boolean(expandedDetails["tribunal-perspective"])}
-                onTribunalPerspectiveOpenChange={(open) =>
-                  setDetailOpen("tribunal-perspective", open)
-                }
-              />
-
-              <SaleDetailPiecesSection
-                saleId={sale.id}
-                sale={displaySale}
-                documentsOpen={Boolean(expandedDetails.documents)}
-                onDocumentsOpenChange={(open) => setDetailOpen("documents", open)}
-                locked={!fullData}
-                force={forced("pieces")}
-                readingEnabled={!publicDemo && !authLoading && Boolean(user)}
-                access={access}
-                userKey={user?.id}
-              />
-
-              <SaleDetailMarketSection
-                sale={sale}
-                displaySale={displaySale}
-                access={access}
-                fullData={fullData}
-                publicDemo={publicDemo}
-                force={forced("marche")}
-                detailedMarketEstimate={detailedMarketEstimate}
-                marketComputedAt={marketQuery.data?.computedAt ?? null}
-                marketLoading={marketLoading}
-                marketActionable={marketEstimate?.actionable === true}
-                ceilingOpen={ceilingOpen}
-                startingPrice={startingPrice}
-                rentReference={rentReference}
-                housingTension={housingTension}
-                statisticsAvailable={statisticsAvailable}
-                adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
-                propertyTypeVerified={!valuationConflict && !propertyTypeBlocked}
-              />
-
-              <SaleDetailLandSection
-                sale={sale}
-                displaySale={displaySale}
-                access={access}
-                fullData={fullData}
-                publicDemo={publicDemo}
-                signedIn={Boolean(user)}
-                authLoading={authLoading}
-                force={forced("urbanisme-risques")}
-                cityBlocked={cityBlocked}
-              />
-
-              <SaleDetailWorksFinancingSection
-                saleId={sale.id}
-                displaySale={displaySale}
-                fullData={fullData}
-                force={forced("travaux-financement")}
-                inputsToConfirm={Boolean(valuationConflict || criticalAnalysisInputsBlocked)}
-                retainedWorks={retainedWorks}
-                worksBreakdown={ceilingChoices.choices.worksBreakdown}
-                onWorksBreakdownChange={changeWorksBreakdown}
-                surface={surface}
-                onScenarioSelect={selectWorksBudget}
-                heroCeiling={heroCeiling}
-                ceilingHypotheses={ceilingHypotheses}
-                aiReviewProjections={resolvedAiReviewProjections}
-                aiReviewStatus={aiReviewStatus}
-                financingLoading={authLoading || investor.loading}
-                projectCost={projectCosts?.totalCost ?? null}
-                financingDraft={financingDraft ?? profileFinancingDraft}
-                onFinancingDraftChange={setFinancingDraft}
-                onFinancingResultChange={setFinancingResult}
-                acquisitionCost={
-                  activeFinancingResult?.totalProjectCost ?? projectCosts?.totalCost ?? null
-                }
-                monthlyDebtService={activeFinancingResult?.monthlyPayment ?? null}
-                rentalDraft={rentalDraft}
-                onRentalDraftChange={setRentalDraft}
-              />
-
-              <SaleDetailStepsSection
-                saleId={sale.id}
-                displaySale={displaySale}
-                access={access}
-                fullData={fullData}
-                publicDemo={publicDemo}
-                userId={user?.id}
-                isTribunalSale={isTribunalSale}
-                priceBlocked={priceBlocked}
-                dateBlocked={dateBlocked}
-                aiReviewProjections={resolvedAiReviewProjections}
-                aiReviewStatus={aiReviewStatus}
-                fileCard={dossierInPanel ? fileCard : null}
-                participationOpen={Boolean(expandedDetails.participation)}
-                onParticipationToggle={() =>
-                  setDetailOpen("participation", !expandedDetails.participation)
-                }
-                reportAvailable={fullData && !publicDemo && ceilingOpen && !valuationConflict}
-                surfaceEnteredByUser={surfaceEnteredByUser}
-                reportSimulation={reportSimulation}
-              />
+              {SALE_DETAIL_STEPS.map((step) => (
+                <SaleDetailStep key={step.id} id={step.id} active={activeStep === step.id}>
+                  {step.sections.map((section) => (
+                    <Fragment key={section}>{detailSections[section]}</Fragment>
+                  ))}
+                </SaleDetailStep>
+              ))}
             </div>
           </div>
         </div>

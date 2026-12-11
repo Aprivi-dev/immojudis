@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchInvestorProfile } from "@/lib/client-api";
@@ -11,6 +11,7 @@ import { computeAcquisitionCosts } from "@/lib/profitability";
 import { ceilingStorageKey } from "@/components/ceiling/use-ceiling-choices";
 import { AnalysisSaleDetailView, FreeSaleDetailView } from "./SimplifiedSaleDetailView";
 import type { AuctionSale } from "@/lib/types";
+import { type SaleDetailSection, stepForSection } from "./sale-detail/sale-detail-anchors";
 
 const auth = vi.hoisted(() => ({
   user: { id: "account-a" } as { id: string } | null,
@@ -142,20 +143,31 @@ function renderDetail(
 }
 
 /** Les anciens onglets et la section de la fiche sur une seule page qui reprend leur contenu. */
-const SECTION_FOR_TAB: Record<string, string> = {
-  Aperçu: "Le bien",
-  "Prix et plafond": "Prix et plafond",
-  Travaux: "Travaux et financement",
-  Financement: "Travaux et financement",
+const SECTION_FOR_TAB: Record<string, SaleDetailSection> = {
+  Aperçu: "bien",
+  "Prix et plafond": "prix",
+  Travaux: "travaux-financement",
+  Financement: "travaux-financement",
 };
 
-/** Suit le lien du sommaire vers la section qui reprend l'ancien onglet. */
+/**
+ * Va à la section qui reprend l'ancien onglet : par la barre d'étapes quand elle ouvre une étape,
+ * sinon par son ancre dans l'adresse. Son étape devient l'étape courante.
+ */
 async function openTab(name: string) {
+  const section = SECTION_FOR_TAB[name];
+  const step = stepForSection(section);
   const sommaire = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-  const label = SECTION_FOR_TAB[name] ?? name;
-  const link = within(sommaire).getByRole("link", { name: new RegExp(`^\\d{2} ${label}$`) });
-  fireEvent.click(link);
-  await waitFor(() => expect(link.getAttribute("aria-current")).toBe("true"));
+  const link = sommaire.querySelector<HTMLAnchorElement>(`a[href="#${step}"]`)!;
+  if (step === section) {
+    fireEvent.click(link);
+  } else {
+    act(() => {
+      window.history.pushState(null, "", `#${section}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  }
+  await waitFor(() => expect(link.getAttribute("aria-current")).toBe("step"));
 }
 
 // Ouvre « Détail de vos travaux » (l'unique détail de l'onglet Travaux) et y saisit un poste.

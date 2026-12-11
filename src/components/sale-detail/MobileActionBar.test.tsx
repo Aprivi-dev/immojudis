@@ -59,6 +59,29 @@ describe("MobileActionBar", () => {
     expect(screen.getByRole("link", { name: "Préparer mon enchère" })).toBeTruthy();
   });
 
+  it("se recalcule au défilement : un saut instantané que l'observateur n'a pas vu", () => {
+    render(
+      <MobileActionBar
+        priceLabel="Mise à prix"
+        price={90_000}
+        ceiling={128_000}
+        action={{ href: "#calculation", label: "Préparer mon enchère" }}
+      />,
+    );
+    const heroActions = document.querySelector<HTMLElement>("[data-hero-actions]")!;
+    let bottom = -40;
+    heroActions.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+
+    // Les boutons sont passés au-dessus de l'écran sans que l'observateur ne le signale.
+    act(() => window.dispatchEvent(new Event("scroll")));
+    expect(screen.getByTestId("mobile-action-bar")).toBeTruthy();
+
+    // Retour en haut de page d'un saut : la barre s'efface.
+    bottom = 300;
+    act(() => window.dispatchEvent(new Event("scroll")));
+    expect(screen.queryByTestId("mobile-action-bar")).toBeNull();
+  });
+
   it("reste sur l'onglet du calcul, sans bouton, avec les deux montants", () => {
     render(
       <MobileActionBar priceLabel="Mise à prix" price={90_000} ceiling={128_000} action={null} />,

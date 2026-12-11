@@ -78,3 +78,36 @@ describe("useSaleDetailAnchors : seule une visite d'ancre mène à l'ancre", () 
     expect(scrolled.summary).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("useSaleDetailAnchors : l'étape affichée", () => {
+  it("suit l'ancre de l'adresse, et revient à la première étape sur une adresse sans ancre", () => {
+    window.history.replaceState(null, "", "/sales/sale-1#travaux");
+    const view = renderAnchors("summary");
+    expect(view.result.current.activeStep).toBe("prix");
+
+    act(() => {
+      window.history.pushState(null, "", "/sales/sale-1#calendrier-liberation");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(view.result.current.activeStep).toBe("demarches");
+
+    // Retour arrière jusqu'à l'entrée d'arrivée, sans ancre.
+    act(() => {
+      window.history.replaceState(null, "", "/sales/sale-1");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(view.result.current.activeStep).toBe("bien");
+  });
+
+  it("une ancre hors des étapes (`#debloquer`) ne change pas l'étape", () => {
+    const card = document.createElement("section");
+    card.id = "debloquer";
+    document.body.append(card);
+    window.history.replaceState(null, "", "/sales/sale-1#pieces");
+    const view = renderAnchors("summary");
+    expect(view.result.current.activeStep).toBe("pieces");
+
+    act(() => view.result.current.goToAnchor("debloquer"));
+    expect(view.result.current.activeStep).toBe("pieces");
+  });
+});

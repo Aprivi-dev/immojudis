@@ -278,7 +278,13 @@ test("compte Découverte : « Voir comment l’ouvrir » d'un bloc fermé mène 
     0,
   );
 
-  // La page a défilé jusqu'à la dernière section : le lien ramène quand même à la carte de déblocage.
+  // La page est à la dernière étape (seule affichée sous 1024 px), défilée jusqu'à elle : le lien
+  // ramène quand même à la carte de déblocage.
+  await page
+    .getByRole("navigation", { name: "Sommaire de la fiche" })
+    .locator('a[href="#demarches"]')
+    .click();
+  await expect(page).toHaveURL(/#demarches$/);
   await page.locator("#demarches").scrollIntoViewIfNeeded();
   await expect(page.locator("#debloquer")).not.toBeInViewport();
   await link.evaluate((element) => (element as HTMLElement).click());
@@ -286,7 +292,8 @@ test("compte Découverte : « Voir comment l’ouvrir » d'un bloc fermé mène 
   await expect(page.locator("#debloquer")).toBeInViewport();
   // Le titre de la carte prend le focus, qu'elle ait un bouton ou non.
   await expect(title).toBeFocused();
-  expect(new URL(page.url()).hash).toBe("");
+  // L'adresse ne change pas : elle garde l'étape.
+  expect(new URL(page.url()).hash).toBe("#demarches");
 });
 
 test("un double clic sur « Confirmer le déblocage » ne consomme qu'un déblocage", async ({

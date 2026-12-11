@@ -35,11 +35,24 @@ export function MobileActionBar({
   useEffect(() => {
     const target = document.querySelector("[data-hero-actions]");
     if (!target || typeof IntersectionObserver === "undefined") return;
+    let passed = false;
+    const update = (next: boolean) => {
+      if (next === passed) return;
+      passed = next;
+      setHeroActionsPassed(next);
+    };
     const observer = new IntersectionObserver(([entry]) =>
-      setHeroActionsPassed(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      update(!entry.isIntersecting && entry.boundingClientRect.top < 0),
     );
     observer.observe(target);
-    return () => observer.disconnect();
+    // Un saut instantané (changement d'étape de la fiche) peut faire passer les boutons d'un côté à
+    // l'autre de l'écran sans que l'observateur ne le voie : le défilement recalcule aussi.
+    const onScroll = () => update(target.getBoundingClientRect().bottom < 0);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   const visible = (Boolean(action) || ceiling != null || Boolean(dossier)) && heroActionsPassed;

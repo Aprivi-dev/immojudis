@@ -1,5 +1,8 @@
+import { saleEventKind } from "@/lib/sale-procedure-labels";
+import type { SaleVenueType } from "@/lib/types";
+
 /**
- * Les sept sections de la fiche, sur une seule page (sommaire numéroté collant), et le chemin des
+ * Les sept sections de la fiche, rangées en quatre étapes (barre d'étapes collante), et le chemin des
  * ancres vers elles : les ancres de section, celles des anciens onglets (`#estimation`, `#travaux`…)
  * et celles des blocs (`#calculation`, `#urbanism`, `#rendez-vous`…) mènent toutes à la bonne section.
  */
@@ -14,65 +17,96 @@ export type SaleDetailSection =
 
 export const SALE_DETAIL_SECTIONS: ReadonlyArray<{
   id: SaleDetailSection;
-  number: string;
   label: string;
-  /** Libellé affiché dans le sommaire, qui n'a pas la place des libellés complets. */
-  shortLabel: string;
   /** La question à laquelle la section répond, dite sous son titre. */
   question: string;
 }> = [
   {
     id: "bien",
-    number: "01",
     label: "Le bien",
-    shortLabel: "Le bien",
     question: "Qu’est-ce qui est vendu, et qu’en sait-on ?",
   },
   {
     id: "prix",
-    number: "02",
     label: "Prix et plafond",
-    shortLabel: "Plafond",
     question: "Quel prix ne pas dépasser ?",
   },
   {
     id: "pieces",
-    number: "03",
     label: "Pièces du dossier",
-    shortLabel: "Pièces",
     question: "Que disent les pièces, et lesquelles manquent ?",
   },
   {
     id: "marche",
-    number: "04",
     label: "Marché et comparables",
-    shortLabel: "Comparables",
     question: "Que vaut ce bien sur son marché ?",
   },
   {
     id: "urbanisme-risques",
-    number: "05",
     label: "Urbanisme et risques",
-    shortLabel: "Urbanisme",
     question: "Quelles contraintes pèsent sur le terrain ?",
   },
   {
     id: "travaux-financement",
-    number: "06",
     label: "Travaux et financement",
-    shortLabel: "Financement",
     question: "Combien prévoir en plus du prix ?",
   },
   {
     id: "demarches",
-    number: "07",
     label: "Démarches",
-    shortLabel: "Démarches",
     question: "Que faire, et avant quelle date ?",
   },
 ];
 
-/** Section 05 « Pièces du dossier » : cible du lien « Où consulter le cahier » des mentions de l'avocat. */
+/**
+ * Les quatre étapes de la fiche. Sous 1024 px, une seule est affichée à la fois ; au-delà, toutes se
+ * suivent. L'id d'une étape est celui de la section qui l'ouvre : les liens vers cette section
+ * (`#prix`…) mènent au début de l'étape.
+ */
+export type SaleDetailStep = "bien" | "prix" | "pieces" | "demarches";
+
+export const SALE_DETAIL_STEPS: ReadonlyArray<{
+  id: SaleDetailStep;
+  number: string;
+  /** Libellé de la barre d'étapes ; celui des démarches dépend du lieu de la vente (`stepLabel`). */
+  label: string;
+  /** Les sections de l'étape, dans l'ordre de la page ; la première ouvre l'étape. */
+  sections: readonly [SaleDetailStep, ...SaleDetailSection[]];
+}> = [
+  { id: "bien", number: "01", label: "Le bien", sections: ["bien", "urbanisme-risques"] },
+  {
+    id: "prix",
+    number: "02",
+    label: "Le prix",
+    sections: ["prix", "marche", "travaux-financement"],
+  },
+  { id: "pieces", number: "03", label: "Les pièces", sections: ["pieces"] },
+  { id: "demarches", number: "04", label: "Démarches", sections: ["demarches"] },
+];
+
+const SALE_EVENT_STEP_LABELS = {
+  audience: "L’audience",
+  seance: "La séance",
+  echeance: "L’échéance",
+} as const;
+
+/** L'étape d'une section. */
+export function stepForSection(section: SaleDetailSection): SaleDetailStep {
+  return SALE_DETAIL_STEPS.find((step) => step.sections.includes(section))!.id;
+}
+
+/**
+ * Le libellé d'une étape dans la barre. Les démarches portent le nom du rendez-vous de la vente
+ * (« L'audience », « La séance », « L'échéance ») ; sans rendez-vous connu, « Démarches ».
+ */
+export function stepLabel(step: SaleDetailStep, venueType: SaleVenueType): string {
+  const eventKind = step === "demarches" ? saleEventKind(venueType) : null;
+  return eventKind
+    ? SALE_EVENT_STEP_LABELS[eventKind]
+    : SALE_DETAIL_STEPS.find((item) => item.id === step)!.label;
+}
+
+/** Section « Pièces du dossier » : cible du lien « Où consulter le cahier » des mentions de l'avocat. */
 export const SALE_DETAIL_PIECES_HREF = `#${"pieces" satisfies SaleDetailSection}`;
 
 export type LegacyDetail =
@@ -95,6 +129,10 @@ const STATISTICS_ANCHORS = [
   "stats-methode",
 ];
 
+/**
+ * Les ancres de chaque section. Celles des sections de la fiche publique (`#le-bien`, `#analyse`,
+ * `#marche-local`, `#pieces-et-verifications`, `#la-vente`) mènent à leur pendant.
+ */
 const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
   bien: [
     "bien",
@@ -105,8 +143,9 @@ const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
     "caracteristiques",
     "risks",
     "points-a-verifier",
-    // Bloc « Pourquoi cette pépite » : en tête de la section.
+    // Bloc « Pourquoi cette pépite ».
     "pepite",
+    "le-bien",
   ],
   prix: [
     "prix",
@@ -119,12 +158,32 @@ const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
     "tribunal-perspective",
     "scenarios",
     "historique",
+    "analyse",
   ],
-  marche: ["marche", "market", "quartier"],
+  marche: ["marche", "market", "quartier", "marche-local"],
   "urbanisme-risques": ["urbanisme-risques", "urbanism"],
   "travaux-financement": ["travaux-financement", "travaux", "works", "financement", "financing"],
-  pieces: ["pieces", "documents", "lecture-pieces"],
-  demarches: ["demarches", "rendez-vous", "participation", "lawyer", "sale-timeline"],
+  pieces: [
+    "pieces",
+    "documents",
+    "lecture-pieces",
+    "ecarts-annonce",
+    "questions-dossier",
+    "pieces-et-verifications",
+  ],
+  demarches: [
+    "demarches",
+    "rendez-vous",
+    "participation",
+    "lawyer",
+    "sale-timeline",
+    "calendrier-liberation",
+    "tenue-de-la-vente",
+    "frais-prealables",
+    "questions-avocat",
+    "rapport",
+    "la-vente",
+  ],
 };
 
 export function legacyDetailForAnchor(anchor: string, budgetTarget: string): LegacyDetail | null {
@@ -151,6 +210,24 @@ export function sectionForAnchor(anchor: string, allowStatistics = true): SaleDe
 }
 
 /**
+ * L'étape où mène une ancre. Un élément de la page est dans l'étape qui le contient, et hors des
+ * étapes (haut de la fiche, carte de déblocage) il n'en change pas : `null`. Un bloc pas encore
+ * chargé suit sa section, `null` si elle n'est pas connue.
+ */
+export function stepForAnchor(anchor: string, allowStatistics = true): SaleDetailStep | null {
+  const element = document.getElementById(anchor);
+  if (element) {
+    return (
+      (element.closest<HTMLElement>("[data-sale-step]")?.dataset.saleStep as
+        | SaleDetailStep
+        | undefined) ?? null
+    );
+  }
+  const section = sectionForAnchor(anchor, allowStatistics);
+  return section ? stepForSection(section) : null;
+}
+
+/**
  * La cible d'une ancre : son bloc ; un bloc qui n'existe pas pour ce compte (ou n'est pas encore
  * chargé) mène au bloc le plus proche, sinon au début de sa section.
  */
@@ -161,7 +238,10 @@ function anchorTarget(anchor: string, budgetTarget: string, allowStatistics: boo
       ? "mon-dossier"
       : ["tribunal-perspective", "why-this-ceiling"].includes(anchor)
         ? "summary"
-        : null;
+        : STATISTICS_ANCHORS.includes(anchor)
+          ? // Le pli des statistiques, que la fiche ouvre avant leur chargement.
+            "statistiques"
+          : null;
   const section = sectionForAnchor(anchor, allowStatistics);
   return (
     document.getElementById(anchor) ??
@@ -206,6 +286,8 @@ let pendingAnchor: {
   top: number;
   /** La position de défilement à l'arrivée, tant qu'aucune cible n'a été atteinte. */
   arrival: number;
+  /** Affiche l'étape masquée qui contient la cible (téléphone) ; la fiche revient ensuite à la cible. */
+  openStep: (step: SaleDetailStep) => void;
   /**
    * Le plus petit écart vu entre le défilement et la place où l'ancre mène. Notre propre retour à
    * l'ancre, même animé, ne fait que le réduire ; le lecteur qui part l'agrandit.
@@ -264,9 +346,11 @@ function releaseWhenReaderScrolls() {
 
 /**
  * Va à la cible de l'ancre en attente quand elle vient d'apparaître ou qu'elle a bougé dans la page
- * depuis qu'on l'a atteinte ; rien sinon. Les blocs repliés qui la contiennent s'ouvrent.
+ * depuis qu'on l'a atteinte ; rien sinon. Les blocs repliés qui la contiennent s'ouvrent. Dans une
+ * étape masquée, la cible attend que l'étape soit affichée : l'appelant de `revealAnchor` l'affiche,
+ * puis rappelle cette fonction une fois la fiche rendue.
  */
-function keepPendingAnchor() {
+export function keepPendingAnchor() {
   if (!pendingAnchor) return;
   // L'adresse a changé sans passer par la fiche (autre page, autre ancre) : l'ancre n'est plus
   // celle du lecteur.
@@ -283,6 +367,8 @@ function keepPendingAnchor() {
   );
   if (!target) return;
   if (target === pendingAnchor.reached && Math.abs(pageTop(target) - pendingAnchor.top) < 1) return;
+  const hiddenStep = target.closest<HTMLElement>("[data-sale-step]:not([data-active])");
+  if (hiddenStep) return pendingAnchor.openStep(hiddenStep.dataset.saleStep as SaleDetailStep);
   let parent = target.closest("details");
   while (parent) {
     parent.open = true;
@@ -299,9 +385,15 @@ function keepPendingAnchor() {
  * L'ancre reste en attente jusqu'au premier geste du lecteur, au plus `PENDING_ANCHOR_MS` : les
  * blocs chargés à la demande y ramènent (`keepAnchorAfterLateContent`), y compris quand la cible
  * n'existe pas encore. Elle est libérée plus tôt si la page est masquée, si le lecteur fait défiler
- * la page sans geste vu, ou si l'adresse change.
+ * la page sans geste vu, ou si l'adresse change. `openStep` affiche l'étape masquée qui contient la
+ * cible (voir `keepPendingAnchor`) ; une page sans étapes n'en a pas besoin.
  */
-export function revealAnchor(anchor: string, budgetTarget: string, allowStatistics = true) {
+export function revealAnchor(
+  anchor: string,
+  budgetTarget: string,
+  allowStatistics = true,
+  openStep: (step: SaleDetailStep) => void = () => {},
+) {
   releasePendingAnchor();
   pendingAnchor = {
     anchor,
@@ -311,6 +403,7 @@ export function revealAnchor(anchor: string, budgetTarget: string, allowStatisti
     reached: null,
     top: 0,
     arrival: window.scrollY,
+    openStep,
     nearest: 0,
     timeout: setTimeout(releasePendingAnchor, PENDING_ANCHOR_MS),
   };

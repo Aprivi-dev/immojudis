@@ -148,3 +148,18 @@ export function overbidLabel(procedure: SaleProcedurePresentation): string {
 export function saleEventLabel(venueType: SaleVenueType): string {
   return venueType === "tribunal" ? "Audience" : "Vente";
 }
+
+/**
+ * Le rendez-vous qui fait la vente selon son lieu : l'audience (tribunal), la séance (notaire),
+ * l'échéance (cession domaniale) ; aucun pour une vente en ligne ou d'un lieu à confirmer. Seule
+ * règle des libellés qui le nomment (« Audience annoncée », l'étape « L'audience » de la fiche).
+ */
+export function saleEventKind(venueType: SaleVenueType): "audience" | "seance" | "echeance" | null {
+  return {
+    tribunal: "audience" as const,
+    notary: "seance" as const,
+    state: "echeance" as const,
+    online: null,
+    unknown: null,
+  }[venueType];
+}

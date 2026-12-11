@@ -1,10 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { ReactNode } from "react";
-import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
+import { DetailSection, Fold, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
-import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { EXAMPLE_COMMUNE_RISKS } from "@/lib/example-commune-risks";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { listingCoordinates } from "@/lib/sale-listing";
@@ -32,35 +30,8 @@ const ListingWeatherHistory = dynamic(() =>
 );
 
 /**
- * Un bloc replié de la section : son titre et une ligne qui dit ce qu'il contient. Replié, son
- * contenu n'est pas affiché, donc `WhenNear` ne le charge qu'à l'ouverture. Non contrôlé par React :
- * `revealAnchor` l'ouvre directement quand une ancre y mène.
- */
-function Fold({
-  id,
-  title,
-  summary,
-  children,
-}: {
-  id?: string;
-  title: string;
-  summary: string;
-  children: ReactNode;
-}) {
-  return (
-    <details id={id} className={panelStyles.disclosure}>
-      <summary>
-        <h3 className={layoutStyles.foldTitle}>{title}</h3>
-        <span className={layoutStyles.foldSummary}>{summary}</span>
-      </summary>
-      {children}
-    </details>
-  );
-}
-
-/**
- * Section 05 de la fiche, « Urbanisme et risques » : cadastre et règles d'urbanisme, risques de la
- * commune. Des données de contexte, longues : repliées à l'arrivée.
+ * Section « Urbanisme et risques » de la fiche (étape « Le bien ») : cadastre et règles
+ * d'urbanisme, risques de la commune. Des données de contexte, longues : repliées à l'arrivée.
  */
 export function SaleDetailLandSection({
   sale,

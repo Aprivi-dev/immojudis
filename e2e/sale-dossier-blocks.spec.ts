@@ -244,9 +244,16 @@ async function setup(page: Page, access: Access, { gapsOutage = false } = {}) {
 
 const section = (page: Page, id: string) => page.locator(`#${id}`);
 
-/** Les blocs des pièces ne se montent qu'à l'approche de leur section : on y défile d'abord. */
-async function reachPieces(page: Page) {
-  await page.locator("#pieces").scrollIntoViewIfNeeded();
+/**
+ * Ouvre une étape de la fiche par sa barre : sous 1024 px (projets mobiles), seule l'étape choisie
+ * est affichée. Les blocs des pièces ne se montent qu'à l'approche de leur section, ou quand un
+ * lien y mène.
+ */
+async function openStep(page: Page, step: "pieces" | "demarches") {
+  await page
+    .getByRole("navigation", { name: "Sommaire de la fiche" })
+    .locator(`a[href="#${step}"]`)
+    .click();
 }
 
 test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs sources", async ({
@@ -255,6 +262,7 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
   await setup(page, "analyse");
   await page.goto(`/sales/${SALE_ID}`);
 
+  await openStep(page, "demarches");
   const calendar = section(page, "calendrier-liberation");
   await calendar.scrollIntoViewIfNeeded();
   await expect(
@@ -282,7 +290,7 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
   await expect(fees.getByRole("heading", { name: "Les frais préalables" })).toBeVisible();
   await expect(fees.getByText(/6\s480\s€/).first()).toBeVisible();
 
-  await reachPieces(page);
+  await openStep(page, "pieces");
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expect(gaps.getByText("Annoncé libre, un bail est cité")).toBeVisible();
@@ -298,7 +306,7 @@ test("offre Analyse : une question reçoit une réponse citée, une panne se dit
   const { questions } = await setup(page, "analyse");
   await page.goto(`/sales/${SALE_ID}`);
 
-  await reachPieces(page);
+  await openStep(page, "pieces");
   const block = section(page, "questions-dossier");
   await block.scrollIntoViewIfNeeded();
   await expect(block.getByText(/Posez une question sur les 2 pièces/)).toBeVisible();
@@ -332,7 +340,7 @@ test("offre Analyse : une panne de la comparaison se dit, « Réessayer » la re
   const { gapsCalls } = await setup(page, "analyse", { gapsOutage: true });
   await page.goto(`/sales/${SALE_ID}`);
 
-  await reachPieces(page);
+  await openStep(page, "pieces");
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expect(gaps.getByRole("alert")).toHaveText(
@@ -365,6 +373,7 @@ test("compte Découverte sans déblocage : chaque bloc se dit fermé pour cette 
     await expect(block).not.toContainText(/\d/);
   }
 
+  await openStep(page, "demarches");
   const calendar = section(page, "calendrier-liberation");
   await calendar.scrollIntoViewIfNeeded();
   await expectClosed(calendar, "Le calendrier de libération");
@@ -375,7 +384,7 @@ test("compte Découverte sans déblocage : chaque bloc se dit fermé pour cette 
   await expect(outlook.getByText("La date de l’audience a changé une fois")).toHaveCount(0);
   await expect(page.getByText(/6\s480\s€/)).toHaveCount(0);
 
-  await reachPieces(page);
+  await openStep(page, "pieces");
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expectClosed(gaps, "Ce que l’annonce ne dit pas");

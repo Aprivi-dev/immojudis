@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +31,11 @@ import {
   UnlockedSaleDetailView,
 } from "./SimplifiedSaleDetailView";
 import { PepiteBlock } from "./sale-detail/PepiteBlock";
+import {
+  retargetPendingAnchor,
+  type SaleDetailSection,
+  stepForSection,
+} from "./sale-detail/sale-detail-anchors";
 import { UrbanismeSection } from "./sale-detail/UrbanismeSection";
 import {
   pepiteCriteriaPayload,
@@ -330,28 +335,45 @@ const SECTION_FOR_TAB: Record<string, string> = {
   demarches: "demarches",
 };
 
+/** La section qui reprend l'ancien onglet. */
+function sectionOf(tab: string): SaleDetailSection {
+  return (SECTION_FOR_TAB[tab] ?? tab) as SaleDetailSection;
+}
+
+/** Le lien de la barre d'étapes vers l'étape de la section qui reprend l'ancien onglet. */
 function tocLink(tab: string): HTMLAnchorElement {
   const link = document.querySelector<HTMLAnchorElement>(
-    `nav[aria-label="Sommaire de la fiche"] a[href="#${SECTION_FOR_TAB[tab] ?? tab}"]`,
+    `nav[aria-label="Sommaire de la fiche"] a[href="#${stepForSection(sectionOf(tab))}"]`,
   );
   expect(link).not.toBeNull();
   return link!;
 }
 
-/** Suit le lien du sommaire vers la section qui reprend l'ancien onglet. */
+/**
+ * Va à la section qui reprend l'ancien onglet : par la barre d'étapes quand elle ouvre une étape,
+ * sinon par son ancre dans l'adresse.
+ */
 function selectTab(label: string) {
-  fireEvent.click(tocLink(label));
+  const section = sectionOf(label);
+  if (stepForSection(section) === section) {
+    fireEvent.click(tocLink(label));
+  } else {
+    act(() => {
+      window.history.pushState(null, "", `#${section}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  }
   // L'ancien onglet Quartier s'étend sur deux sections : l'urbanisme et les risques ont la leur.
-  if (label.toLowerCase() === "quartier") fireEvent.click(tocLink("urbanisme-risques"));
+  if (label.toLowerCase() === "quartier") selectTab("urbanisme-risques");
 }
 
-/** « true » quand le sommaire met en avant la section de l'ancien onglet. */
+/** « true » quand la barre d'étapes met en avant l'étape de la section de l'ancien onglet. */
 function sectionCurrent(tab: string): string {
-  return tocLink(tab).getAttribute("aria-current") === "true" ? "true" : "false";
+  return tocLink(tab).getAttribute("aria-current") === "step" ? "true" : "false";
 }
 
 function expectActivePanel(container: HTMLElement, tab: string): HTMLElement {
-  const id = SECTION_FOR_TAB[tab] ?? tab;
+  const id = sectionOf(tab);
   const section = container.querySelector<HTMLElement>(`section#${id}`);
   expect(section).not.toBeNull();
   expect(sectionCurrent(tab)).toBe("true");
@@ -440,7 +462,7 @@ describe("repère « Pépite » de la fiche", () => {
     expect(document.body.textContent).not.toMatch(/pépite/i);
   });
 
-  it("Analyse : la pastille et « Pourquoi ? » en tête, le bloc complet avant les points à vérifier", () => {
+  it("Analyse : la pastille et « Pourquoi ? » en tête, le bloc complet après les points à vérifier", () => {
     mocks.authUser = { id: "user-1" };
     mocks.pepite.mockReturnValue(PEPITE_OPEN);
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
@@ -452,10 +474,10 @@ describe("repère « Pépite » de la fiche", () => {
     expect(block.id).toBe("pepite");
     expect(block.textContent).toMatch(/Prix de référence : environ 90\s000\s€/u);
     expect(block.textContent).toMatch(/Enchère plafond estimée : 118\s000\s€/u);
-    // En tête de l'Aperçu : avant « À vérifier » (ListingChecks).
+    // « À vérifier » (ListingChecks) ouvre la section « Le bien » ; le bloc « Pépite » le suit.
     const checks = document.getElementById("points-a-verifier");
     expect(checks).not.toBeNull();
-    expect(block.compareDocumentPosition(checks!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checks!.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("Découverte non débloqué : critères et cadenas, aucun montant, route demandée au niveau criteria", () => {
@@ -835,59 +857,151 @@ describe("integrated listing", () => {
     }
   });
 
-  it("lays out the seven numbered sections on one page, with a sommaire that follows the reader", () => {
+  it("ranges the seven sections in four steps, with a step bar that follows the reader", () => {
     const { container } = renderDetail("analysis", undefined, true, true);
 
-    const links = within(
-      screen.getByRole("navigation", { name: "Sommaire de la fiche" }),
-    ).getAllByRole("link");
-    // Nom accessible : le numéro puis le libellé complet, même sous la pilule courte du téléphone.
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-    for (const name of [
-      "01 Le bien",
-      "02 Prix et plafond",
-      "03 Pièces du dossier",
-      "04 Marché et comparables",
-      "05 Urbanisme et risques",
-      "06 Travaux et financement",
-      "07 Démarches",
-    ]) {
+    expect(nav.hasAttribute("data-sale-tabs")).toBe(true);
+    // Nom accessible : le numéro puis le nom de l'étape ; vente au tribunal : « L’audience ».
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["01 Le bien", "02 Le prix", "03 Les pièces", "04 L’audience"]);
+    for (const name of ["01 Le bien", "02 Le prix", "03 Les pièces", "04 L’audience"]) {
       expect(within(nav).getByRole("link", { name })).toBeTruthy();
     }
-    expect(links.map((link) => link.textContent?.slice(0, 2))).toEqual([
-      "01",
-      "02",
-      "03",
-      "04",
-      "05",
-      "06",
-      "07",
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["#bien", "#prix", "#pieces", "#demarches"]);
+
+    // Les étapes et leurs sections, dans cet ordre ; seule la première section d'une étape porte
+    // son numéro.
+    const steps = [...container.querySelectorAll<HTMLElement>("[data-sale-step]")];
+    expect(
+      steps.map((step) => [
+        step.dataset.saleStep,
+        [...step.querySelectorAll(":scope > section")].map((section) => section.id),
+      ]),
+    ).toEqual([
+      ["bien", ["bien", "urbanisme-risques"]],
+      ["prix", ["prix", "marche", "travaux-financement"]],
+      ["pieces", ["pieces"]],
+      ["demarches", ["demarches"]],
     ]);
-    const sections = [
-      "bien",
-      "prix",
-      "pieces",
-      "marche",
-      "urbanisme-risques",
-      "travaux-financement",
-      "demarches",
-    ].map((id) => container.querySelector<HTMLElement>(`section#${id}`));
-    sections.forEach((section, index) => {
-      expect(section).not.toBeNull();
-      if (index > 0) {
-        expect(
-          sections[index - 1]!.compareDocumentPosition(section!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-      }
-    });
+    const numbers = steps.flatMap((step) =>
+      [...step.querySelectorAll(":scope > section")].map(
+        (section) => section.firstElementChild?.textContent ?? "",
+      ),
+    );
+    expect(numbers).toEqual(["01", "", "02", "", "", "03", "04"]);
+    expect(container.querySelector("section#prix h2")?.getAttribute("tabindex")).toBe("-1");
     expect(container.querySelector('[role="tab"], [role="tabpanel"]')).toBeNull();
+
+    // Première étape affichée d'emblée ; le texte des quatre étapes reste dans la page.
+    expect(steps.map((step) => step.hasAttribute("data-active"))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(container.querySelector("section#demarches")?.textContent).toContain(
+      "Vos prochaines étapes",
+    );
 
     expect(sectionCurrent("Aperçu")).toBe("true");
     selectTab("Prix et plafond");
     expect(sectionCurrent("Prix et plafond")).toBe("true");
     expect(sectionCurrent("Aperçu")).toBe("false");
+    expect(steps.map((step) => step.hasAttribute("data-active"))).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
     selectTab("Démarches");
     expectActivePanel(container, "demarches");
+  });
+
+  it.each([
+    ["tribunal", "04 L’audience"],
+    ["notary", "04 La séance"],
+    ["state", "04 L’échéance"],
+    ["online", "04 Démarches"],
+    ["unknown", "04 Démarches"],
+  ] as const)("names the last step after the appointment of a %s sale", (venue, name) => {
+    renderDetail("analysis", {
+      ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+      sale_venue_type: venue,
+      sale_procedure: null,
+      source_blocks: null,
+    } as AuctionSale);
+    const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
+    expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe("#demarches");
+  });
+
+  it("gives the focus to the title of the step after a click in the step bar", async () => {
+    renderDetail("analysis");
+    fireEvent.click(tocLink("pieces"));
+    expect(sectionCurrent("pieces")).toBe("true");
+    expect(window.location.hash).toBe("#pieces");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.getElementById("pieces-title")),
+    );
+  });
+
+  it("goes back to the first step when the address loses its anchor (back to the arrival)", () => {
+    renderDetail("analysis");
+    fireEvent.click(tocLink("Démarches"));
+    expect(sectionCurrent("Démarches")).toBe("true");
+
+    act(() => {
+      window.history.replaceState(null, "", "/");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(sectionCurrent("Aperçu")).toBe("true");
+    expect(sectionCurrent("Démarches")).toBe("false");
+  });
+
+  it("opens the hidden step of a link target in the page, and leaves visible targets to the browser", () => {
+    const { container } = renderDetail("analysis");
+    expect(document.getElementById("rendez-vous")?.closest("[data-sale-step]")).toBe(
+      container.querySelector('[data-sale-step="demarches"]'),
+    );
+    const hiddenTarget = document.createElement("a");
+    hiddenTarget.href = "#rendez-vous";
+    container.querySelector("section#bien")!.append(hiddenTarget);
+
+    // Dans une étape masquée : la fiche ouvre l'étape et y va elle-même.
+    expect(fireEvent.click(hiddenTarget)).toBe(false);
+    expect(sectionCurrent("Démarches")).toBe("true");
+    expect(window.location.hash).toBe("#rendez-vous");
+
+    // Dans l'étape affichée : le navigateur suit le lien.
+    const visibleTarget = document.createElement("a");
+    visibleTarget.href = "#demarches";
+    container.querySelector("section#demarches")!.append(visibleTarget);
+    expect(fireEvent.click(visibleTarget)).toBe(true);
+  });
+
+  it("opens the step of a target that arrives after the anchor visit", () => {
+    window.history.replaceState(null, "", "#bloc-tardif");
+    const { container } = renderDetail("analysis");
+    // L'ancre n'appartient à aucune section : l'étape ne change pas tant que sa cible n'existe pas.
+    expect(sectionCurrent("Aperçu")).toBe("true");
+
+    const late = document.createElement("div");
+    late.id = "bloc-tardif";
+    late.scrollIntoView = vi.fn();
+    act(() => {
+      container.querySelector("section#demarches")!.append(late);
+      retargetPendingAnchor("summary", true);
+    });
+    expect(sectionCurrent("Démarches")).toBe("true");
+    // L'étape affichée, la fiche revient à la cible.
+    expect(late.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
   it("mounts the heavy blocks of a section only when it is reached", () => {
@@ -1785,15 +1899,23 @@ describe("integrated listing", () => {
     "stats-adjudications",
     "stats-ventes",
     "stats-avocats",
+    // Bloc chargé dans le pli : la cible elle-même.
+    "stats-overview",
   ])("opens the tribunal statistics panel from #%s without loading it in Aperçu", (anchor) => {
+    const fold = () => document.getElementById("statistiques") as HTMLDetailsElement | null;
     const initial = renderDetail("analysis", undefined, true, true);
     expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
+    // Les statistiques sont repliées sous leur titre, sans phrase de résumé.
+    expect(fold()?.open).toBe(false);
+    expect(fold()?.querySelector("summary")?.textContent).toBe("Les statistiques du tribunal");
     initial.unmount();
     window.history.replaceState(null, "", `#${anchor}`);
     const { container } = renderDetail("analysis", undefined, true, true);
     expectActivePanel(container, "statistiques");
     expect(sectionCurrent("Statistiques")).toBe("true");
     expect(screen.getByText("Statistiques du tribunal")).toBeTruthy();
+    // L'ancre ouvre le pli (`revealAnchor`).
+    expect(fold()?.open).toBe(true);
   });
 
   it.each(["analysis", "discovery"] as const)(
@@ -2584,6 +2706,25 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     } finally {
       vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
     }
+  });
+
+  it("leads « Voir comment l’ouvrir » to the card without changing the step nor the address", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    const { container } = renderSpent(spent());
+    const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
+    const currentStep = () => nav.querySelector('[aria-current="step"]')?.getAttribute("href");
+
+    // Une ligne fermée d'une étape masquée (sous 1024 px) : la carte est au-dessus des étapes.
+    const line = screen
+      .getAllByRole("link", { name: "Voir comment l’ouvrir" })
+      .find((link) => link.closest("[data-sale-step]:not([data-active])"));
+    expect(line).toBeTruthy();
+    expect(fireEvent.click(line!)).toBe(false);
+
+    expect(currentStep()).toBe("#bien");
+    expect(window.location.hash).toBe("");
+    expect(document.activeElement).toBe(container.querySelector("#debloquer #sale-unlock-title"));
   });
 
   it("links no closed block while the spent card has nothing to open (offer closed, read, unreadable)", () => {
