@@ -83,7 +83,7 @@ MAX_EXPLANATION_CHARS = 320
 # « À vérifier » of a point (versions that ask for it): one short sentence.
 MAX_CHECK_CHARS = 160
 READING_MAX_OUTPUT_TOKENS = 4_000
-# Claude Haiku en « xhigh » (anthropic_reader.effort_for) : 4 minutes par appel. Le budget de la passe est la fenêtre
+# Claude Haiku en « high » (anthropic_reader.document_reading_effort_for) : 4 minutes par appel au plus. Le budget de la passe est la fenêtre
 # où une vente peut commencer ; la dernière vente commencée finit dans ce délai de plus (passe de 4 + 4 minutes dans
 # l'exécution autonome, autonomous_runner.DOCUMENT_READING_BUDGET_SECONDS).
 READING_TIMEOUT_SECONDS = 240
@@ -1245,13 +1245,16 @@ def _documents_payload(documents: Sequence[ReadingDocument]) -> list[dict[str, o
 
 def _llm_generator() -> tuple[Callable[[str, str], Mapping[str, object]] | None, str | None]:
     try:
-        from src.enrichment.anthropic_reader import AnthropicTextClient
+        from src.enrichment.anthropic_reader import AnthropicTextClient, document_reading_effort_for
         from src.enrichment.llm_client import create_llm_client
 
         client = create_llm_client()
         if not client.is_available():
             return None, None
-        if not isinstance(client, AnthropicTextClient):
+        if isinstance(client, AnthropicTextClient):
+            # Effort propre à cette lecture (« high » pour Haiku) : en « xhigh », 65 % des appels étaient coupés.
+            client.effort = document_reading_effort_for(client.model)
+        else:
             # Réglages de Replicate : le client Anthropic a son propre plafond (réflexion comprise) et aucune
             # nouvelle tentative.
             client.max_tokens = max(int(client.max_tokens or 0), READING_MAX_OUTPUT_TOKENS)

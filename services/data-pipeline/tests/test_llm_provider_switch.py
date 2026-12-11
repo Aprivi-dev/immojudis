@@ -616,8 +616,8 @@ def test_every_call_of_the_information_agent_sends_xhigh_adaptive_thinking_and_3
 def test_each_reading_path_sends_its_own_effort(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_ledger: None
 ) -> None:
-    """Décision du propriétaire du 30/11/2026 : faits du catalogue en « high » ; agent d'information et lecture des PDF
-    en « xhigh » ; Sonnet en « medium ». Chaque chemin crée son client comme en production (``create_llm_client``)."""
+    """Décision du propriétaire du 30/11/2026 : faits du catalogue en « high », comme la lecture générale des pièces depuis
+    le 11/12/2026 ; agent d'information et lecture des PDF en « xhigh » ; Sonnet en « medium ». Chaque chemin crée son client comme en production (``create_llm_client``)."""
     from src.enrichment.anthropic_reader import SONNET, AnthropicDocumentReader
     from src.enrichment.llm_client import create_llm_client
     from src.information_agent_auto_publication_arbiter import configured_generate_json
@@ -664,12 +664,12 @@ def test_each_reading_path_sends_its_own_effort(
     generate_json("système", "réponse")
     assert efforts(messages) == [("xhigh", 32_000, adaptive)] * 2
 
-    # Lecture générale des pièces (document_reading) : le client de texte, effort du modèle.
+    # Lecture générale des pièces (document_reading) : le client de texte, en « high » (11/12/2026).
     messages.text = '{"points": []}'
     read, _model = document_reading._llm_generator()
     assert read is not None
     read("système", "pages")
-    assert efforts(messages) == [("xhigh", 32_000, adaptive)]
+    assert efforts(messages) == [("high", 32_000, adaptive)]
 
     # document_vision_pass : Haiku en lecteur principal, Sonnet en second lecteur.
     messages.text = "{}"

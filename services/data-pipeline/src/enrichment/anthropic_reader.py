@@ -95,8 +95,12 @@ SONNET_EFFORT = "medium"
 # Seule exception (décision du propriétaire du 30/11/2026) : la lecture des faits du catalogue
 # (``extract_structured.enrich_sale_with_llm``) passe Claude Haiku en « high » : en « xhigh », environ 15 % des appels
 # notés « fact_extraction » s'arrêtaient sur ``max_tokens`` et ce débit était divisé par 2 ou 3. Choisi par
-# ``catalogue_fact_effort_for`` ; l'agent d'information et la lecture des pièces restent en « xhigh ».
+# ``catalogue_fact_effort_for`` ; l'agent d'information et la lecture des PDF (document_vision_pass) restent en « xhigh ».
 CATALOGUE_FACT_EFFORT = "high"
+# Même exception pour la lecture générale des pièces (``document_reading``), le 11/12/2026 : en « xhigh », du 04 au
+# 11/12/2026, 275 de ses 423 appels (65 %) s'arrêtaient sur ``max_tokens`` (32 000 jetons de sortie facturés, aucune
+# lecture rendue) ; avant le 29/11/2026, aucun. Choisi par ``document_reading_effort_for``.
+DOCUMENT_READING_EFFORT = "high"
 # Plafond de sortie, réflexion comprise : 32 000 jetons pour Haiku, quel que soit son effort (appel sans flux,
 # accepté par le SDK puisque le délai est toujours donné), 16 000 pour les autres modèles.
 HAIKU_MAX_TOKENS = 32_000
@@ -189,6 +193,11 @@ def effort_for(model: object) -> str:
 def catalogue_fact_effort_for(model: object) -> str:
     """Effort de la lecture des faits du catalogue : ``CATALOGUE_FACT_EFFORT`` pour Haiku, ``SONNET_EFFORT`` sinon."""
     return CATALOGUE_FACT_EFFORT if _is_haiku(model) else SONNET_EFFORT
+
+
+def document_reading_effort_for(model: object) -> str:
+    """Effort de la lecture générale des pièces : ``DOCUMENT_READING_EFFORT`` pour Haiku, ``SONNET_EFFORT`` sinon."""
+    return DOCUMENT_READING_EFFORT if _is_haiku(model) else SONNET_EFFORT
 
 
 def max_tokens_for(model: object) -> int:
@@ -432,8 +441,9 @@ class AnthropicTextClient(_AnthropicCaller):
     (noms des personnes physiques), sans rien de plus : la même entrée que pour Replicate.
     """
 
-    # Vide : l'effort du modèle (``effort_for``). Seule la lecture des faits du catalogue le règle
-    # (``catalogue_fact_effort_for``) ; l'agent d'information et la lecture des pièces le laissent vide.
+    # Vide : l'effort du modèle (``effort_for``). Seules la lecture des faits du catalogue
+    # (``catalogue_fact_effort_for``) et la lecture générale des pièces (``document_reading_effort_for``) le règlent ;
+    # l'agent d'information le laisse vide.
     effort: str = ""
 
     # Fournisseur noté dans la provenance des faits (``_cache.reader`` des extractions).

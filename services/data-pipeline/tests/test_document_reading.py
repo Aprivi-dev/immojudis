@@ -200,7 +200,7 @@ def test_run_stores_readings_and_skips_unchanged_texts(monkeypatch) -> None:
 
 
 def test_sales_start_while_the_window_is_open_and_the_last_one_has_one_call_to_finish(monkeypatch) -> None:
-    # Haiku en « xhigh » : 240 s par appel. Le budget est la fenêtre où une vente commence (4 minutes dans l'exécution
+    # Haiku : 240 s par appel au plus. Le budget est la fenêtre où une vente commence (4 minutes dans l'exécution
     # autonome) ; la dernière finit dans un appel de plus (4 + 4 minutes, plus le démarrage).
     from src import autonomous_runner
 
@@ -287,7 +287,7 @@ def test_failed_reading_is_retried_when_due_and_counts_the_attempt(monkeypatch) 
 
 
 def test_a_reading_cut_by_max_tokens_is_never_stored_as_a_valid_reading(monkeypatch) -> None:
-    # Haiku en « xhigh » (32 000 jetons, réflexion comprise) : une réponse coupée par max_tokens lève, la lecture est un
+    # Haiku (32 000 jetons, réflexion comprise) : une réponse coupée par max_tokens lève, la lecture est un
     # échec compté, jamais une lecture complète.
     from src.enrichment.anthropic_reader import ReaderOutputCut
 
