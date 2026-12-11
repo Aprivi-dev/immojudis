@@ -7,7 +7,9 @@ import { PLAN_FEATURES, featureIncluded } from "@/lib/plans";
 import {
   FAVORITE_DOSSIER_STATUSES,
   emptyFavoriteDossier,
+  favoriteDossierHasContent,
   favoriteDossierStatusLabel,
+  filledFavoriteDossierFields,
   formatBidCeilingInput,
   formatSurfaceInput,
   normalizeFavoriteDossierStatus,
@@ -262,6 +264,60 @@ describe("étapes cochées de « Préparer mon audience »", () => {
   });
 });
 
+describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", () => {
+  const NO_STEPS = { visite: false, pieces: false, avocat: false, garantie: false };
+  const EMPTY = {
+    personalStatus: null,
+    bidCeilingEur: null,
+    userSurfaceM2: null,
+    preparationSteps: NO_STEPS,
+  };
+
+  it("compte une surface saisie seule", () => {
+    expect(favoriteDossierHasContent({ ...EMPTY, userSurfaceM2: 54.5 })).toBe(true);
+    expect(filledFavoriteDossierFields({ ...EMPTY, userSurfaceM2: 54.5 })).toEqual({
+      userSurfaceM2: 54.5,
+    });
+  });
+
+  it("compte des étapes cochées seules, et les rend toutes les quatre", () => {
+    const steps = { ...NO_STEPS, avocat: true };
+    expect(favoriteDossierHasContent({ ...EMPTY, preparationSteps: steps })).toBe(true);
+    expect(filledFavoriteDossierFields({ ...EMPTY, preparationSteps: steps })).toEqual({
+      preparationSteps: steps,
+    });
+  });
+
+  it("tient pour vide un dossier sans rien, ou dont les valeurs ne comptent pas", () => {
+    expect(favoriteDossierHasContent(EMPTY)).toBe(false);
+    expect(favoriteDossierHasContent(null)).toBe(false);
+    expect(favoriteDossierHasContent(undefined)).toBe(false);
+    // Ancienne réponse sans surface ni étapes, plafond de 0 €, surface hors bornes, aucune case.
+    expect(favoriteDossierHasContent({ personalStatus: null, bidCeilingEur: 0 })).toBe(false);
+    expect(favoriteDossierHasContent({ ...EMPTY, userSurfaceM2: 0 })).toBe(false);
+    expect(favoriteDossierHasContent({ ...EMPTY, userSurfaceM2: 10_001 })).toBe(false);
+    expect(favoriteDossierHasContent({ ...EMPTY, preparationSteps: null })).toBe(false);
+    expect(filledFavoriteDossierFields(EMPTY)).toEqual({});
+  });
+
+  it("rend les quatre champs remplis d'un dossier complet", () => {
+    const steps = { ...NO_STEPS, visite: true, garantie: true };
+    expect(
+      filledFavoriteDossierFields({
+        personalStatus: "bidding",
+        bidCeilingEur: 185_000,
+        userSurfaceM2: 54.5,
+        preparationSteps: steps,
+      }),
+    ).toEqual({
+      personalStatus: "bidding",
+      bidCeilingEur: 185_000,
+      userSurfaceM2: 54.5,
+      preparationSteps: steps,
+    });
+  });
+});
+
 describe("toFavoriteDossier", () => {
   it("rend les étapes cochées, et aucune case tant que la colonne manque", () => {
     const row = {
@@ -429,42 +485,26 @@ describe("saveFavoriteDossier", () => {
     expect(response.dossier.preparationSteps).toEqual(steps);
   });
 
-  it("relit le dossier sans les étapes tant que la migration manque, sans erreur ni case", async () => {
+  // Ancien test du repli `withPreparationSteps` (retiré : migration 20261214100000 appliquée),
+  // adapté au minimum : l'absence de la colonne remonte désormais, sans seconde lecture.
+  it("remonte l'absence de la colonne des étapes, en lecture comme en écriture, sans relire", async () => {
     const missing = {
       code: "42703",
       message: "column user_favorites.preparation_steps does not exist",
     };
-    const row = {
-      sale_id: SALE_ID,
-      personal_status: "won",
-      personal_status_updated_at: null,
-      bid_ceiling_eur: null,
-      bid_ceiling_saved_at: null,
-    };
-    mocks.maybeSingle
-      .mockResolvedValueOnce({ data: null, error: missing })
-      .mockResolvedValueOnce({ data: row, error: null });
-    const read = await getFavoriteDossier({ auth: auth(), saleId: SALE_ID });
-    expect(read.dossier).toMatchObject({
-      followed: true,
-      personalStatus: "won",
-      preparationSteps: null,
-    });
+    mocks.maybeSingle.mockResolvedValueOnce({ data: null, error: missing });
+    await expect(getFavoriteDossier({ auth: auth(), saleId: SALE_ID })).rejects.toBe(missing);
     expect(
       mocks.select.mock.calls.map(([columns]) => String(columns).includes("preparation_steps")),
-    ).toEqual([true, false]);
+    ).toEqual([true]);
 
-    // Écriture d'un autre champ : même repli (l'instruction en échec n'a rien écrit).
     mocks.select.mockClear();
-    mocks.maybeSingle
-      .mockResolvedValueOnce({ data: null, error: { ...missing, code: "PGRST204" } })
-      .mockResolvedValueOnce({ data: row, error: null });
-    const saved = await saveFavoriteDossier({
-      auth: auth(),
-      input: { saleId: SALE_ID, personalStatus: "won" },
-    });
-    expect(saved.dossier.preparationSteps).toBeNull();
-    expect(mocks.select).toHaveBeenCalledTimes(2);
+    const missingInCache = { ...missing, code: "PGRST204" };
+    mocks.maybeSingle.mockResolvedValueOnce({ data: null, error: missingInCache });
+    await expect(
+      saveFavoriteDossier({ auth: auth(), input: { saleId: SALE_ID, personalStatus: "won" } }),
+    ).rejects.toBe(missingInCache);
+    expect(mocks.select).toHaveBeenCalledTimes(1);
   });
 
   it("remonte l'absence de la colonne de surface, en lecture comme en écriture, sans relire", async () => {

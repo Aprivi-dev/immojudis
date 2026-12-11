@@ -29,28 +29,53 @@ describe("retrait d'un favori : « Mon dossier » renvoyé pour « Annuler »", 
     });
   });
 
-  it("renvoie le statut et le plafond de la ligne supprimée", async () => {
+  it("renvoie le statut, le plafond, la surface saisie et les étapes cochées de la ligne supprimée", async () => {
+    const steps = { visite: true, pieces: false, avocat: true, garantie: false };
     mocks.deleted.mockResolvedValue({
-      data: { id: "fav-1", sale_id: saleId, personal_status: "bidding", bid_ceiling_eur: 185_000 },
+      data: {
+        id: "fav-1",
+        sale_id: saleId,
+        personal_status: "bidding",
+        bid_ceiling_eur: 185_000,
+        user_surface_m2: "54.5",
+        preparation_steps: steps,
+      },
       error: null,
     });
 
     const response = await removeFavoriteSale({ auth, input: { saleId } });
 
     expect(response.removed).toBe(true);
-    expect(response.dossier).toEqual({ personalStatus: "bidding", bidCeilingEur: 185_000 });
+    expect(response.dossier).toEqual({
+      personalStatus: "bidding",
+      bidCeilingEur: 185_000,
+      userSurfaceM2: 54.5,
+      preparationSteps: steps,
+    });
     expect(mocks.usage).toHaveBeenCalledTimes(1);
   });
 
-  it("traite un statut inconnu et un plafond absent comme absents", async () => {
+  it("traite un statut inconnu, un plafond et une surface absents comme absents", async () => {
     mocks.deleted.mockResolvedValue({
-      data: { id: "fav-1", sale_id: saleId, personal_status: "inconnu", bid_ceiling_eur: null },
+      data: {
+        id: "fav-1",
+        sale_id: saleId,
+        personal_status: "inconnu",
+        bid_ceiling_eur: null,
+        user_surface_m2: null,
+        preparation_steps: {},
+      },
       error: null,
     });
 
     const response = await removeFavoriteSale({ auth, input: { saleId } });
 
-    expect(response.dossier).toEqual({ personalStatus: null, bidCeilingEur: null });
+    expect(response.dossier).toEqual({
+      personalStatus: null,
+      bidCeilingEur: null,
+      userSurfaceM2: null,
+      preparationSteps: { visite: false, pieces: false, avocat: false, garantie: false },
+    });
   });
 
   it("ne renvoie aucun dossier quand il n'y avait rien à supprimer", async () => {

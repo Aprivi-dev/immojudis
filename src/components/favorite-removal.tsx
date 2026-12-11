@@ -18,7 +18,13 @@ import {
   removeFavoriteSale,
   saveFavoriteDossier,
 } from "@/lib/client-api";
-import { favoriteDossierStatusLabel } from "@/lib/favorite-dossier-shared";
+import {
+  favoriteDossierHasContent,
+  favoriteDossierStatusLabel,
+  filledFavoriteDossierFields,
+  formatSurfaceInput,
+  PREPARATION_STEP_KEYS,
+} from "@/lib/favorite-dossier-shared";
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
 import { formatPrice } from "@/lib/format";
 import { trackProductEvent } from "@/lib/product-events";
@@ -28,25 +34,47 @@ import { userMessage } from "@/lib/user-messages";
 
 /**
  * Retirer un favori supprime la ligne qui porte « Mon dossier » (statut personnel, enchère
- * plafond). Ce module en tient les deux garde-fous : une confirmation avant le retrait quand le
- * dossier n'est pas vide, et le rétablissement réel du dossier quand la personne annule. Il tient
- * aussi la bascule du cœur (`toggleFavoriteSale`), partagée par les cartes et la fiche.
+ * plafond, surface saisie, étapes cochées). Ce module en tient les deux garde-fous : une
+ * confirmation avant le retrait quand le dossier n'est pas vide, et le rétablissement réel du
+ * dossier quand la personne annule. Il tient aussi la bascule du cœur (`toggleFavoriteSale`),
+ * partagée par les cartes et la fiche.
  */
 
-/** Un plafond de 0 € n'est pas une valeur : il n'est ni affiché, ni compté, ni rétabli. */
-function hasCeiling(value: number | null | undefined): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
+const CONTENT_LIST = new Intl.ListFormat("fr", { style: "long", type: "conjunction" });
 
-export function dossierHasContent(
+/**
+ * Ce que contient le dossier, nommé pour la personne (« votre statut « … » et votre enchère
+ * plafond de 185 000 € ») ; `null` pour un dossier vide.
+ */
+export function describeDossierContent(
   dossier: Partial<RemovedFavoriteDossier> | null | undefined,
-): boolean {
-  return Boolean(dossier?.personalStatus) || hasCeiling(dossier?.bidCeilingEur);
+): string | null {
+  const fields = filledFavoriteDossierFields(dossier);
+  const parts: string[] = [];
+  if (fields.personalStatus) {
+    parts.push(`votre statut « ${favoriteDossierStatusLabel(fields.personalStatus)} »`);
+  }
+  if (fields.bidCeilingEur != null) {
+    parts.push(`votre enchère plafond de ${formatPrice(fields.bidCeilingEur)}`);
+  }
+  if (fields.userSurfaceM2 != null) {
+    parts.push(`votre surface saisie de ${formatSurfaceInput(fields.userSurfaceM2)} m²`);
+  }
+  if (fields.preparationSteps) {
+    const steps = fields.preparationSteps;
+    const checked = PREPARATION_STEP_KEYS.filter((key) => steps[key]).length;
+    parts.push(
+      checked === 1
+        ? "votre étape de préparation cochée"
+        : `vos ${checked} étapes de préparation cochées`,
+    );
+  }
+  return parts.length ? CONTENT_LIST.format(parts) : null;
 }
 
 /**
- * « Annuler » après un retrait : recrée le favori, puis y remet le statut et le plafond que la
- * suppression avait emportés (route `favorites/dossier`). Un échec du second temps est dit tel
+ * « Annuler » après un retrait : recrée le favori, puis y remet ce que la suppression avait
+ * emporté de « Mon dossier » (route `favorites/dossier`). Un échec du second temps est dit tel
  * quel : le favori est revenu, pas le dossier.
  */
 export async function restoreRemovedFavorite(
@@ -54,18 +82,12 @@ export async function restoreRemovedFavorite(
   dossier: RemovedFavoriteDossier | null | undefined,
 ): Promise<void> {
   await addFavoriteSale({ data: { saleId } });
-  if (!dossier || !dossierHasContent(dossier)) return;
+  if (!favoriteDossierHasContent(dossier)) return;
   try {
-    await saveFavoriteDossier({
-      data: {
-        saleId,
-        ...(dossier.personalStatus ? { personalStatus: dossier.personalStatus } : {}),
-        ...(hasCeiling(dossier.bidCeilingEur) ? { bidCeilingEur: dossier.bidCeilingEur } : {}),
-      },
-    });
+    await saveFavoriteDossier({ data: { saleId, ...filledFavoriteDossierFields(dossier) } });
   } catch {
     throw new Error(
-      "Le favori est rétabli, mais pas votre statut ni votre enchère plafond. Ressaisissez-les sur la fiche de la vente.",
+      `Le favori est rétabli, mais pas votre dossier (${describeDossierContent(dossier)}). Ressaisissez-le sur la fiche de la vente.`,
     );
   }
 }
@@ -76,19 +98,12 @@ function DossierLossSummary({ dossier }: PendingRemoval) {
   if (!dossier) {
     return (
       <>
-        Si vous avez enregistré un statut ou une enchère plafond sur cette vente, ils seront effacés
-        avec le favori.
+        Si vous avez enregistré un statut, une enchère plafond, une surface ou des étapes cochées
+        sur cette vente, ils seront effacés avec le favori.
       </>
     );
   }
-  const parts: string[] = [];
-  if (dossier.personalStatus) {
-    parts.push(`votre statut « ${favoriteDossierStatusLabel(dossier.personalStatus)} »`);
-  }
-  if (hasCeiling(dossier.bidCeilingEur)) {
-    parts.push(`votre enchère plafond de ${formatPrice(dossier.bidCeilingEur)}`);
-  }
-  return <>Retirer ce favori efface aussi {parts.join(" et ")}.</>;
+  return <>Retirer ce favori efface aussi {describeDossierContent(dossier)}.</>;
 }
 
 /**
@@ -125,7 +140,7 @@ export function useFavoriteRemovalConfirmation(): {
     let dossier: PendingRemoval["dossier"] = null;
     try {
       dossier = (await fetchFavoriteDossier(saleId)).dossier;
-      if (!dossierHasContent(dossier)) return true;
+      if (!favoriteDossierHasContent(dossier)) return true;
     } catch {
       dossier = null;
     }
@@ -193,7 +208,7 @@ export async function toggleFavoriteSale({
     await queryClient.cancelQueries({ queryKey: searchFavoriteQueryKey });
     let removed: RemovedFavoriteDossier | null = null;
     if (favorite) {
-      // « Mon dossier » (statut, plafond) part avec la ligne : confirmation s'il n'est pas vide.
+      // « Mon dossier » part avec la ligne : confirmation s'il n'est pas vide.
       if (!(await confirmRemoval(saleId))) return;
       removed = (await removeFavoriteSale({ saleId }))?.dossier ?? null;
     } else {

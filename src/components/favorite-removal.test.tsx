@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -8,18 +9,147 @@ const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   remove: vi.fn(),
   announce: vi.fn(),
+  fetchDossier: vi.fn(),
+  saveDossier: vi.fn(),
 }));
 vi.mock("@/lib/toast", () => ({ toast: { error: mocks.error } }));
 vi.mock("@/lib/client-api", () => ({
   addFavoriteSale: mocks.add,
   removeFavoriteSale: mocks.remove,
+  fetchFavoriteDossier: mocks.fetchDossier,
+  saveFavoriteDossier: mocks.saveDossier,
 }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: vi.fn() }));
 vi.mock("@/components/favorite-feedback", () => ({ announceFavoriteAdded: mocks.announce }));
 
-import { toggleFavoriteSale } from "./favorite-removal";
+import {
+  restoreRemovedFavorite,
+  toggleFavoriteSale,
+  useFavoriteRemovalConfirmation,
+} from "./favorite-removal";
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const NO_STEPS = { visite: false, pieces: false, avocat: false, garantie: false };
+const EMPTY_DOSSIER = {
+  personalStatus: null,
+  bidCeilingEur: null,
+  userSurfaceM2: null,
+  preparationSteps: NO_STEPS,
+};
+
+describe("confirmation du retrait d'un favori", () => {
+  function setup(dossier: Record<string, unknown>) {
+    mocks.fetchDossier.mockResolvedValue({
+      dossier: { saleId: "s2", followed: true, ...EMPTY_DOSSIER, ...dossier },
+    });
+    let confirmRemoval: (saleId: string) => Promise<boolean> = async () => false;
+    function Harness() {
+      const confirmation = useFavoriteRemovalConfirmation();
+      confirmRemoval = confirmation.confirmRemoval;
+      return <>{confirmation.dialog}</>;
+    }
+    render(<Harness />);
+    return () => confirmRemoval("s2");
+  }
+
+  it("s'affiche pour une surface saisie seule, et la nomme", async () => {
+    const confirm = setup({ userSurfaceM2: 54.5 });
+    let answer: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      answer = confirm();
+    });
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain(
+      "Retirer ce favori efface aussi votre surface saisie de 54,5 m².",
+    );
+    act(() => screen.getByRole("button", { name: "Retirer et effacer mon dossier" }).click());
+    await expect(answer).resolves.toBe(true);
+  });
+
+  it("s'affiche pour des étapes cochées seules, et les compte", async () => {
+    const confirm = setup({ preparationSteps: { ...NO_STEPS, visite: true, avocat: true } });
+    act(() => void confirm());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain(
+      "Retirer ce favori efface aussi vos 2 étapes de préparation cochées.",
+    );
+  });
+
+  it("nomme tout ce que porte un dossier complet", async () => {
+    const confirm = setup({
+      personalStatus: "bidding",
+      bidCeilingEur: 185_000,
+      userSurfaceM2: 54,
+      preparationSteps: { ...NO_STEPS, garantie: true },
+    });
+    act(() => void confirm());
+    const text = (await screen.findByRole("dialog")).textContent?.replace(/\s/g, " ");
+    expect(text).toContain(
+      "Retirer ce favori efface aussi votre statut « Je prépare mon enchère », votre enchère plafond de 185 000 €, votre surface saisie de 54 m² et votre étape de préparation cochée.",
+    );
+  });
+
+  it("ne s'affiche pas pour un dossier vide", async () => {
+    const confirm = setup({});
+    await expect(confirm()).resolves.toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("restoreRemovedFavorite", () => {
+  it("recrée le favori puis rétablit les quatre champs par la route du dossier", async () => {
+    const steps = { ...NO_STEPS, visite: true, pieces: true };
+    mocks.add.mockResolvedValue({});
+    mocks.saveDossier.mockResolvedValue({});
+    await restoreRemovedFavorite("s2", {
+      personalStatus: "bidding",
+      bidCeilingEur: 185_000,
+      userSurfaceM2: 54.5,
+      preparationSteps: steps,
+    });
+    expect(mocks.add).toHaveBeenCalledWith({ data: { saleId: "s2" } });
+    expect(mocks.saveDossier).toHaveBeenCalledWith({
+      data: {
+        saleId: "s2",
+        personalStatus: "bidding",
+        bidCeilingEur: 185_000,
+        userSurfaceM2: 54.5,
+        preparationSteps: steps,
+      },
+    });
+  });
+
+  it("rétablit une surface seule sans toucher aux autres champs", async () => {
+    mocks.add.mockResolvedValue({});
+    mocks.saveDossier.mockResolvedValue({});
+    await restoreRemovedFavorite("s2", { ...EMPTY_DOSSIER, userSurfaceM2: 72 });
+    expect(mocks.saveDossier).toHaveBeenCalledWith({ data: { saleId: "s2", userSurfaceM2: 72 } });
+  });
+
+  it("n'écrit aucun dossier quand il était vide", async () => {
+    mocks.add.mockResolvedValue({});
+    await restoreRemovedFavorite("s2", EMPTY_DOSSIER);
+    expect(mocks.add).toHaveBeenCalled();
+    expect(mocks.saveDossier).not.toHaveBeenCalled();
+  });
+
+  it("dit ce qui n'a pas été rétabli quand l'écriture du dossier échoue", async () => {
+    mocks.add.mockResolvedValue({});
+    mocks.saveDossier.mockRejectedValue(new Error("boom"));
+    await expect(
+      restoreRemovedFavorite("s2", {
+        ...EMPTY_DOSSIER,
+        preparationSteps: { ...NO_STEPS, avocat: true },
+      }),
+    ).rejects.toThrow(
+      "Le favori est rétabli, mais pas votre dossier (votre étape de préparation cochée). Ressaisissez-le sur la fiche de la vente.",
+    );
+  });
+});
 
 describe("toggleFavoriteSale", () => {
   const searchKey = ["search-favorite-status", "user-1"];

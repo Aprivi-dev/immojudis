@@ -76,8 +76,53 @@ export type FavoriteDossier = {
 export type FavoriteDossierResponse = { dossier: FavoriteDossier };
 
 /** L'enchère plafond enregistrée. Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente. */
-export function savedBidCeiling(dossier: FavoriteDossier | null | undefined): number | null {
+export function savedBidCeiling(
+  dossier: Partial<Pick<FavoriteDossier, "bidCeilingEur">> | null | undefined,
+): number | null {
   return dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
+}
+
+/** Ce que « Mon dossier » porte sur la ligne du favori, et que le retrait du favori efface avec elle. */
+export type FavoriteDossierContent = Pick<
+  FavoriteDossier,
+  "personalStatus" | "bidCeilingEur" | "userSurfaceM2" | "preparationSteps"
+>;
+
+/** Les seuls champs remplis d'un dossier, sous la forme qu'accepte `/api/favorites/dossier`. */
+export type FilledFavoriteDossierFields = {
+  personalStatus?: FavoriteDossierStatus;
+  bidCeilingEur?: number;
+  userSurfaceM2?: number;
+  /** Les quatre étapes : la route remplace l'objet entier. */
+  preparationSteps?: PreparationStepsDone;
+};
+
+/**
+ * Seule règle de « ce dossier contient quelque chose » : un statut, une enchère plafond de plus de
+ * 0 €, une surface saisie admise, au moins une étape cochée. La confirmation du retrait d'un favori
+ * y lit ce qui sera effacé ; « Annuler » y lit ce qu'il faut réécrire.
+ */
+export function filledFavoriteDossierFields(
+  dossier: Partial<FavoriteDossierContent> | null | undefined,
+): FilledFavoriteDossierFields {
+  const fields: FilledFavoriteDossierFields = {};
+  if (!dossier) return fields;
+  if (dossier.personalStatus) fields.personalStatus = dossier.personalStatus;
+  const bidCeilingEur = savedBidCeiling(dossier);
+  if (bidCeilingEur != null) fields.bidCeilingEur = bidCeilingEur;
+  const userSurfaceM2 = validEnteredSurface(dossier.userSurfaceM2);
+  if (userSurfaceM2 != null) fields.userSurfaceM2 = userSurfaceM2;
+  const preparationSteps = normalizePreparationSteps(dossier.preparationSteps);
+  if (PREPARATION_STEP_KEYS.some((key) => preparationSteps[key])) {
+    fields.preparationSteps = preparationSteps;
+  }
+  return fields;
+}
+
+export function favoriteDossierHasContent(
+  dossier: Partial<FavoriteDossierContent> | null | undefined,
+): boolean {
+  return Object.keys(filledFavoriteDossierFields(dossier)).length > 0;
 }
 
 export type FavoriteDossierRow = {
