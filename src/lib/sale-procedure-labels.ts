@@ -152,8 +152,9 @@ export function saleEventLabel(venueType: SaleVenueType): string {
 /**
  * Le rendez-vous qui fait la vente selon son lieu : l'audience (tribunal), la séance (notaire),
  * l'échéance (cession domaniale) ; aucun pour une vente en ligne ou d'un lieu à confirmer. Règle
- * des libellés qui le nomment : sa date annoncée (`announcedSaleEventLabel`) et l'étape
- * « L'audience » de la fiche (`stepLabel`).
+ * des libellés qui le nomment : sa date annoncée (`announcedSaleEventLabel`), l'étape
+ * « L'audience » de la fiche (`stepLabel`) et la liste « Préparer mon audience »
+ * (`SalePreparationSteps`).
  */
 export function saleEventKind(venueType: SaleVenueType): "audience" | "seance" | "echeance" | null {
   return {

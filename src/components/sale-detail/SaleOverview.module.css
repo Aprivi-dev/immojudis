@@ -1,5 +1,5 @@
-/* Blocs courts de la fiche allégée : repère marché du haut de page, guide de première vente,
-   carte « Le prix », déroulé de la vente et barre d'action mobile. */
+/* Blocs courts de la fiche allégée : repère marché du haut de page, carte « Le prix », liste des
+   étapes de la vente et barre d'action mobile. */
 
 .eyebrow {
   margin: 0;
@@ -84,92 +84,6 @@
   border-radius: 50%;
   background: var(--brand-navy);
   box-shadow: 0 0 0 1px var(--brand-navy);
-}
-
-/* Guide de première vente : un bloc des démarches, l'écart avec le suivant vient de la grille de la
-   section. */
-.guide {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: start;
-  margin: 0;
-  padding: 16px 18px;
-  border: 1px solid var(--info-line, #c9dfee);
-  border-radius: var(--radius);
-  background: var(--info-tint);
-}
-
-.guide h3 {
-  margin: 0 0 10px;
-  color: var(--info);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.guideSteps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-
-.guideSteps li {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  color: var(--ink-strong);
-  font-size: 13.5px;
-  line-height: 1.45;
-  counter-increment: step;
-}
-
-.guideSteps li::before {
-  content: counter(step);
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-bottom: 4px;
-  border-radius: 50%;
-  background: var(--info);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.guideSteps a,
-.guideSteps strong {
-  color: var(--brand-navy);
-  font-weight: 600;
-  text-underline-offset: 3px;
-}
-
-.guideClose {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: -10px -10px 0 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.guideClose:hover {
-  background: rgb(21 92 133 / 10%);
-  color: var(--info);
-}
-
-.guideClose:focus-visible,
-.reshow:focus-visible {
-  outline: 3px solid rgb(156 100 43 / 35%);
-  outline-offset: 2px;
 }
 
 /* Cartes de l'Aperçu */
@@ -267,7 +181,7 @@
   font-weight: 600;
 }
 
-/* Déroulé de la vente */
+/* Liste des étapes de la vente (`SalePreparationSteps`) */
 .timeline {
   display: grid;
   margin: 0;
@@ -353,24 +267,6 @@
   margin: 0 0 22px;
   color: var(--ink-soft);
   font-size: 13px;
-}
-
-/* Le bouton qui réaffiche le guide, à sa place en tête des démarches : comme le guide, l'écart avec
-   le bloc suivant vient de la grille de la section. */
-.reshowLine {
-  margin-bottom: 0;
-}
-
-.reshow {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--gold-text);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 /* Barre d'action sous 960 px (au-delà, le rappel est dans la barre d'onglets), quand les boutons du
@@ -487,10 +383,6 @@
 }
 
 @media (max-width: 760px) {
-  .guideSteps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .card {
     padding: 18px 16px;
   }
@@ -525,11 +417,5 @@
 
   .tileValue {
     font-size: 18px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .guideClose {
-    transition: none;
   }
 }

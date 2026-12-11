@@ -1,42 +1,19 @@
 // @vitest-environment jsdom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  within,
-} from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
 import type { SalePlausibilityInput } from "@/lib/sale-plausibility";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import type { ValuePreview } from "@/lib/value-preview";
-import {
-  FIRST_AUCTION_GUIDE_TITLE_ID,
-  FirstAuctionGuide,
-  ShowFirstAuctionGuide,
-  useFirstAuctionGuide,
-} from "./FirstAuctionGuide";
 import { MarketReference, marketReferenceScale } from "./MarketReference";
 import { PriceSummaryCard } from "./PriceSummaryCard";
-import { SaleTimeline } from "./SaleTimeline";
-import { sectionForAnchor, sectionTitleId } from "./sale-detail-anchors";
+import { SalePreparationSteps } from "./SalePreparationSteps";
+import { sectionForAnchor } from "./sale-detail-anchors";
 
 afterEach(() => {
   cleanup();
-  window.localStorage.clear();
-  vi.unstubAllGlobals();
 });
-
-/** Les rappels d'image suivante, gardés jusqu'à `flush` : le focus posé après le rendu est lisible. */
-function animationFrames() {
-  const frames: FrameRequestCallback[] = [];
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
-  return { flush: () => act(() => frames.splice(0).forEach((callback) => callback(0))) };
-}
 
 /** L'invitation d'un visiteur : aucun geste après l'inscription (`VisitorSignupInvite`). */
 const SIGNUP_INVITE = `Créez un compte gratuit : il débloque ${FIRST_OPENED_SALE_TEXT}`;
@@ -345,168 +322,197 @@ describe("MarketReference", () => {
   });
 });
 
-describe("SaleTimeline", () => {
+describe("SalePreparationSteps", () => {
   const upcoming = (values: Partial<AuctionSale> = {}): AuctionSale => ({
     ...EXAMPLE_SALE,
     sale_date: "2099-11-19T09:30:00+01:00",
     ...values,
   });
+  const notary = (values: Partial<AuctionSale> = {}) =>
+    upcoming({ sale_venue_type: "notary", sale_procedure: null, source_blocks: null, ...values });
+  const steps = () => screen.getAllByRole("listitem").map((step) => step.textContent ?? "");
+  const step = (title: string) => screen.getByText(title).closest("li")!;
 
   it("lists the lawyer, the hearing, the overbid window and the payment from the sale rules", () => {
-    render(<SaleTimeline sale={upcoming()} />);
+    render(<SalePreparationSteps sale={upcoming()} ceilingHref="#calculation" />);
 
-    const steps = screen.getAllByRole("listitem").map((step) => step.textContent ?? "");
     expect(
-      steps.some((step) => /Mandater un avocat.*barreau de Bordeaux.*9.500\s€/.test(step)),
+      steps().some((step) => /Mandater un avocat.*barreau de Bordeaux.*9.500\s€/.test(step)),
     ).toBe(true);
-    expect(steps.some((step) => /19 nov\..*Audience d’adjudication.*à 9 h 30/.test(step))).toBe(
-      true,
-    );
-    expect(steps.some((step) => /09 h 30/.test(step))).toBe(false);
-    expect(steps.some((step) => /\+10 jours.*n’est définitive qu’après ce délai/.test(step))).toBe(
-      true,
-    );
-    expect(steps.some((step) => /\+2 mois.*Paiement du prix et des frais/.test(step))).toBe(true);
+    expect(
+      steps().some((step) =>
+        /19 nov\..*Audience d’adjudication.*à 9 h 30.* · votre avocat porte les enchères/.test(
+          step,
+        ),
+      ),
+    ).toBe(true);
+    expect(steps().some((step) => /09 h 30/.test(step))).toBe(false);
+    expect(
+      steps().some((step) => /\+10 jours.*n’est définitive qu’après ce délai/.test(step)),
+    ).toBe(true);
+    expect(steps().some((step) => /\+2 mois.*Paiement du prix et des frais/.test(step))).toBe(true);
     expect(screen.getByRole("button", { name: "Définition : surenchère" })).toBeTruthy();
   });
 
+  it("titles itself after the appointment of the sale, at the level of a block of its section (h3)", () => {
+    render(<SalePreparationSteps sale={upcoming()} ceilingHref="#calculation" />);
+    const title = screen.getByRole("heading", { name: "Préparer mon audience", level: 3 });
+    expect(title.id).toBe("sale-timeline-title");
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    // L'ancre `#sale-timeline`, déclarée dans les démarches, mène à la liste.
+    expect(list.id).toBe("sale-timeline");
+    expect(sectionForAnchor("sale-timeline")).toBe("demarches");
+    expect(screen.getByRole("link", { name: "Toutes les démarches" }).getAttribute("href")).toBe(
+      "#rendez-vous",
+    );
+  });
+
+  it.each([
+    ["notary", "Préparer ma séance"],
+    ["state", "Préparer mon échéance"],
+    ["online", "Vos prochaines étapes"],
+    ["unknown", "Vos prochaines étapes"],
+  ] as const)("titles the list of a %s sale « %s »", (venue, name) => {
+    render(
+      <SalePreparationSteps
+        sale={upcoming({ sale_venue_type: venue, sale_procedure: null, source_blocks: null })}
+        ceilingHref="#summary"
+      />,
+    );
+    expect(screen.getByRole("heading", { name, level: 3 })).toBeTruthy();
+  });
+
+  it("links each step to the part of the listing that helps, in the order of the sale", () => {
+    render(<SalePreparationSteps sale={upcoming()} ceilingHref="#calculation" />);
+
+    const list = screen.getByRole("list");
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      [expect.stringMatching(/^(Visiter le bien|Confirmer les visites)/), "#rendez-vous"],
+      ["Consulter les conditions et les pièces officielles", "#pieces"],
+      ["Fixer votre enchère plafond", "#calculation"],
+      ["Mandater un avocat", "#lawyer"],
+    ]);
+    expect(steps()[2]).toMatch(/Avant l’audience.*le prix à ne pas dépasser/);
+    expect(steps()[3]).toMatch(/Inscrit au barreau de Bordeaux/);
+    expect(steps()[4]).toMatch(/Audience d’adjudication/);
+    expect(step("Audience d’adjudication").querySelector("a")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Le guide des ventes judiciaires" }).getAttribute("href"),
+    ).toBe("/ventes-immobilieres-judiciaires");
+  });
+
+  it("leads the ceiling step to the price panel when the calculation is not open", () => {
+    render(<SalePreparationSteps sale={upcoming()} ceilingHref="#summary" />);
+    expect(
+      screen.getByRole("link", { name: "Fixer votre enchère plafond" }).getAttribute("href"),
+    ).toBe("#summary");
+  });
+
+  it("names the next visit slot, or asks to confirm the visits without one", () => {
+    const withVisit = render(
+      <SalePreparationSteps
+        sale={upcoming({ visit_dates: ["Le 3 novembre 2099 de 10 h à 11 h"] })}
+        ceilingHref="#calculation"
+      />,
+    );
+    expect(step("Visiter le bien").textContent).toMatch(/Visite.*3 novembre 2099 de 10 h à 11 h/);
+    expect(screen.queryByText(/Confirmer les visites/)).toBeNull();
+    withVisit.unmount();
+
+    render(
+      <SalePreparationSteps
+        sale={upcoming({ visit_dates: null, source_blocks: null })}
+        ceilingHref="#calculation"
+      />,
+    );
+    expect(screen.queryByText("Visiter le bien")).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: "Confirmer les visites et les modalités de participation" })
+        .getAttribute("href"),
+    ).toBe("#rendez-vous");
+  });
+
   it("writes no hour for a hearing dated without one", () => {
-    render(<SaleTimeline sale={upcoming({ sale_date: "2099-11-19" })} />);
-    const hearing = screen.getByText("Audience d’adjudication").closest("li")!;
+    render(
+      <SalePreparationSteps sale={upcoming({ sale_date: "2099-11-19" })} ceilingHref="#summary" />,
+    );
+    const hearing = step("Audience d’adjudication");
     expect(hearing.textContent).toMatch(/19 nov\./);
     expect(hearing.textContent).not.toMatch(/\d h \d/);
   });
 
   it("leaves the guarantee amount out while the starting price is under review", () => {
-    render(<SaleTimeline sale={upcoming()} priceBlocked />);
-    const lawyer = screen.getByText("Mandater un avocat").closest("li")!;
+    render(<SalePreparationSteps sale={upcoming()} ceilingHref="#summary" priceBlocked />);
+    const lawyer = step("Mandater un avocat");
     expect(lawyer.textContent).not.toMatch(/9.500/);
     expect(lawyer.textContent).not.toContain("garantie");
   });
 
-  it("says nothing for a past hearing or a blocked date", () => {
-    const past = render(
-      <SaleTimeline sale={upcoming({ sale_date: "2020-01-15T09:30:00+01:00" })} />,
-    );
-    expect(past.container.textContent).toBe("");
-    past.unmount();
-    const blocked = render(<SaleTimeline sale={upcoming()} dateBlocked />);
-    expect(blocked.container.textContent).toBe("");
-  });
-
-  it("is reserved to court sales", () => {
-    const { container } = render(
-      <SaleTimeline
-        sale={upcoming({ sale_venue_type: "notary", sale_procedure: null, source_blocks: null })}
+  it("dates nothing while the date is under review, and keeps the other steps", () => {
+    render(
+      <SalePreparationSteps
+        sale={upcoming({ visit_dates: ["Le 3 novembre 2099 de 10 h à 11 h"] })}
+        ceilingHref="#summary"
+        dateBlocked
       />,
     );
-    expect(container.textContent).toBe("");
-  });
-});
-
-describe("FirstAuctionGuide", () => {
-  it("stays hidden on this device once closed, and comes back on request", () => {
-    const first = renderHook(() => useFirstAuctionGuide());
-    expect(first.result.current.visible).toBe(true);
-    act(() => first.result.current.hide());
-    expect(first.result.current.visible).toBe(false);
-    first.unmount();
-
-    const again = renderHook(() => useFirstAuctionGuide());
-    expect(again.result.current.hidden).toBe(true);
-    act(() => again.result.current.show());
-    expect(again.result.current.visible).toBe(true);
+    const hearing = step("Audience d’adjudication");
+    expect(hearing.textContent).toMatch(/^Date à confirmer/);
+    expect(hearing.textContent).not.toMatch(/19 nov|\d h \d/);
+    expect(screen.queryByText(/3 novembre 2099/)).toBeNull();
+    expect(screen.getByText(/Confirmer les visites/)).toBeTruthy();
+    expect(steps()).toHaveLength(7);
   });
 
-  it("sends the focus, once closed, to the button that replaces the guide in its place", () => {
-    const frames = animationFrames();
-    function Slot() {
-      const guide = useFirstAuctionGuide();
-      return (
-        <>
-          <h2 id={sectionTitleId("demarches")} tabIndex={-1}>
-            Démarches
-          </h2>
-          {guide.visible ? (
-            <FirstAuctionGuide ceilingHref="#calculation" eligibleBar={null} onHide={guide.hide} />
-          ) : guide.hidden ? (
-            <ShowFirstAuctionGuide onShow={guide.show} />
-          ) : null}
-        </>
-      );
-    }
-    render(<Slot />);
-    fireEvent.click(screen.getByRole("button", { name: "Masquer le guide de première vente" }));
-    frames.flush();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Réafficher le guide de première vente" }),
-    );
-  });
-
-  it("falls back to the title of the « Démarches » section, which holds it, without that button", () => {
-    const frames = animationFrames();
-    // Le titre de la section tel que le pose `DetailSection`, et la barre d'étapes au-dessus.
+  it("says « Date à confirmer » for a hearing whose time contradicts the source text", () => {
     render(
-      <>
-        <nav data-sale-tabs="">
-          <a href="#bien">Le bien</a>
-        </nav>
-        <h2 id={sectionTitleId("demarches")} tabIndex={-1}>
-          Démarches
-        </h2>
-      </>,
-    );
-    const guide = renderHook(() => useFirstAuctionGuide());
-    act(() => guide.result.current.hide());
-    frames.flush();
-    expect(document.activeElement).toBe(document.getElementById("demarches-title"));
-  });
-
-  it("titles itself at the level of a block of its section (h3)", () => {
-    render(<FirstAuctionGuide ceilingHref="#calculation" eligibleBar={null} onHide={() => {}} />);
-    const title = screen.getByRole("heading", { name: "Première vente aux enchères ?", level: 3 });
-    expect(title.id).toBe(FIRST_AUCTION_GUIDE_TITLE_ID);
-    expect(screen.getByRole("region", { name: "Première vente aux enchères ?" })).toBeTruthy();
-  });
-
-  it("shows the guide again from the button left in its place, and leads to its title", () => {
-    const frames = animationFrames();
-    function Slot() {
-      const guide = useFirstAuctionGuide();
-      return guide.visible ? (
-        <FirstAuctionGuide ceilingHref="#calculation" eligibleBar={null} onHide={guide.hide} />
-      ) : guide.hidden ? (
-        <ShowFirstAuctionGuide onShow={guide.show} />
-      ) : null;
-    }
-    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
-    render(<Slot />);
-    fireEvent.click(screen.getByRole("button", { name: "Réafficher le guide de première vente" }));
-    frames.flush();
-    expect(document.activeElement).toBe(document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID));
-  });
-
-  it("links each step to the part of the listing that helps", () => {
-    let hidden = false;
-    render(
-      <FirstAuctionGuide
-        ceilingHref="#calculation"
-        eligibleBar="Barreau de Bordeaux"
-        onHide={() => {
-          hidden = true;
-        }}
+      <SalePreparationSteps
+        sale={upcoming({
+          source_description: "Adjudication le 19 novembre 2099 à 14 h 00.",
+          description: null,
+        })}
+        ceilingHref="#summary"
       />,
     );
+    expect(step("Audience d’adjudication").textContent).toMatch(/^Date à confirmer/);
+  });
 
-    expect(screen.getByRole("link", { name: "Fixer votre plafond" }).getAttribute("href")).toBe(
-      "#calculation",
+  it.each([
+    ["past", { sale_date: "2020-01-15T09:30:00+01:00" }],
+    ["postponed", { status: "postponed" }],
+    ["cancelled", { status: "cancelled" }],
+  ] as const)("shows no list for a %s sale", (_, values) => {
+    const court = render(
+      <SalePreparationSteps sale={upcoming(values)} ceilingHref="#calculation" />,
     );
-    expect(screen.getByRole("link", { name: "Mandater un avocat" }).getAttribute("href")).toBe(
-      "#lawyer",
-    );
-    expect(screen.getByText(/du barreau de Bordeaux/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Masquer le guide de première vente" }));
-    expect(hidden).toBe(true);
+    expect(court.container.textContent).toBe("");
+    court.unmount();
+    const other = render(<SalePreparationSteps sale={notary(values)} ceilingHref="#summary" />);
+    expect(other.container.textContent).toBe("");
+  });
+
+  it("lists exactly three steps outside the court: visits, documents and organiser", () => {
+    render(<SalePreparationSteps sale={notary({ visit_dates: null })} ceilingHref="#summary" />);
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .map((item) => [
+          item.querySelector("a")?.textContent,
+          item.querySelector("a")?.getAttribute("href"),
+        ]),
+    ).toEqual([
+      ["Confirmer les visites et les modalités de participation", "#rendez-vous"],
+      ["Consulter les conditions et les pièces officielles", "#pieces"],
+      ["Contacter l’organisateur pour préparer votre dossier", "#rendez-vous"],
+    ]);
+    const text = screen.getByRole("region").textContent ?? "";
+    expect(text).not.toMatch(/plafond|avocat|[Aa]udience|garantie/);
+    expect(screen.queryByRole("link", { name: "Le guide des ventes judiciaires" })).toBeNull();
   });
 });
 

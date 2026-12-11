@@ -31,11 +31,6 @@ import {
 } from "@/components/sale-detail/SaleListing";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { MarketReference } from "@/components/sale-detail/MarketReference";
-import {
-  FirstAuctionGuide,
-  ShowFirstAuctionGuide,
-  useFirstAuctionGuide,
-} from "@/components/sale-detail/FirstAuctionGuide";
 import { MobileActionBar } from "@/components/sale-detail/MobileActionBar";
 import { Terme } from "@/components/ceiling/Terme";
 import { loginPathWithRedirect, saleDetailPath } from "@/lib/navigation";
@@ -433,7 +428,7 @@ function SaleDetailWorkspace({
   });
   const factReliabilities =
     access === "analysis" ? (factReliabilityQuery.data?.facts ?? null) : null;
-  // Propre au tribunal : statistiques du tribunal, étape « choisir un avocat », questions à l'avocat.
+  // Propre au tribunal : statistiques du tribunal, blocs des démarches, questions à l'avocat.
   const isTribunalSale = saleIsTribunalVenue(sale);
   // Ce qui décide du plafond : le régime de frais de la vente, quand son calcul est ouvert (le
   // tribunal aujourd'hui). Pas de régime, pas de plafond.
@@ -701,8 +696,6 @@ function SaleDetailWorkspace({
     : preparation;
   const ceilingSummaryLabel =
     ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)";
-  const guide = useFirstAuctionGuide();
-  const guideApplies = isTribunalSale && !listingSaleStatus(displaySale);
   const ceilingDetailHref =
     fullData && ceilingOpen && !valuationConflict ? "#calculation" : "#summary";
 
@@ -987,19 +980,7 @@ function SaleDetailWorkspace({
         dateBlocked={dateBlocked}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
-        firstAuctionGuide={
-          // Une aide au parcours, en tête des démarches ; masqué, un bouton le réaffiche à sa place.
-          // Ni l'un ni l'autre pour une vente annulée, reportée ou passée.
-          guideApplies && guide.visible ? (
-            <FirstAuctionGuide
-              ceilingHref={ceilingDetailHref}
-              eligibleBar={getSaleProcedure(displaySale).eligibleBar}
-              onHide={guide.hide}
-            />
-          ) : guideApplies && guide.hidden ? (
-            <ShowFirstAuctionGuide onShow={guide.show} />
-          ) : null
-        }
+        ceilingHref={ceilingDetailHref}
         fileCard={!publicDemo && user ? fileCard : null}
         participationOpen={Boolean(expandedDetails.participation)}
         onParticipationToggle={() => setDetailOpen("participation", !expandedDetails.participation)}
