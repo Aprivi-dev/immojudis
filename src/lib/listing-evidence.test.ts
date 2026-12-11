@@ -4,6 +4,7 @@ import {
   listingContactEmail,
   listingValuationConflict,
   listingSaleStatus,
+  propertyTypeToConfirm,
   publishedDay,
   saleTimeConflict,
   visitHasPassed,
@@ -128,5 +129,41 @@ describe("listing evidence and chronology", () => {
     expect(
       listingSaleStatus(sale({ sale_date: "2026-09-10", status: "upcoming" }), now),
     ).toBeNull();
+  });
+});
+
+describe("propertyTypeToConfirm", () => {
+  const land = sale({ property_type: "land", source_blocks: null });
+
+  it("un type lisible, sans relecture ni contradiction : rien à confirmer", () => {
+    expect(propertyTypeToConfirm(land, null, "ready")).toBe(false);
+  });
+
+  it("un type contredit par le titre de la source : à confirmer", () => {
+    const contradicted = sale({
+      property_type: "land",
+      source_blocks: { titre_detail: "Appartement de trois pièces" },
+    });
+    expect(propertyTypeToConfirm(contradicted, null, "ready")).toBe(true);
+  });
+
+  it("un type en cours de relecture IA : à confirmer", () => {
+    expect(
+      propertyTypeToConfirm(
+        land,
+        [
+          {
+            auction_sale_id: null,
+            field_key: "property.property_type",
+            review_state: "unresolved",
+            citation_status: "unverified",
+            is_publishable: false,
+            source_name: null,
+            source_url: null,
+          },
+        ],
+        "ready",
+      ),
+    ).toBe(true);
   });
 });

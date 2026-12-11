@@ -5,8 +5,8 @@ import Link from "next/link";
 import {
   INTERRUPTED_SALE_STATUSES,
   listingOccupation,
-  listingValuationConflict,
   listingSaleStatus,
+  propertyTypeToConfirm,
   saleTimeConflict,
   visitHasPassed,
 } from "@/lib/listing-evidence";
@@ -500,7 +500,7 @@ export function SaleDetailHeading({
   const procedure = getSaleProcedure(sale);
   const review = (field: Parameters<typeof getAiReviewFieldResult>[1]) =>
     getAiReviewFieldResult(aiReviewProjections, field, aiReviewStatus).blocked;
-  const typeBlocked = review("property.property_type") || Boolean(listingValuationConflict(sale));
+  const typeBlocked = propertyTypeToConfirm(sale, aiReviewProjections, aiReviewStatus);
   const cityBlocked = review("property.city");
   const surfaceBlocked = firstBlockedAiReviewField(
     aiReviewProjections,

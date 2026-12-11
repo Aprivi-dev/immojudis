@@ -7,12 +7,13 @@ import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
+import { VisitChecklist } from "@/components/sale-detail/VisitChecklist";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
-import { listingSaleStatus } from "@/lib/listing-evidence";
+import { listingSaleStatus, propertyTypeToConfirm } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { ReportSimulation } from "@/lib/report-simulation";
@@ -50,8 +51,9 @@ const REPORT_TITLE = "Conserver votre analyse";
 
 /**
  * Section « Démarches » de la fiche, seule section de l'étape 04 : la liste des étapes de la vente,
- * informations pratiques, calendrier de libération, tenue de la vente et frais préalables (ventes au
- * tribunal), « Mon dossier » (compte connecté), avocat, conditions de la vente et rapport.
+ * informations pratiques, « Ma liste pour la visite », calendrier de libération, tenue de la vente
+ * et frais préalables (ventes au tribunal), « Mon dossier » (compte connecté), avocat, conditions de
+ * la vente et rapport.
  */
 export function SaleDetailStepsSection({
   saleId,
@@ -125,6 +127,13 @@ export function SaleDetailStepsSection({
           aiReviewStatus={aiReviewStatus}
         />
       </div>
+      <VisitChecklist
+        sale={displaySale}
+        ceiling={ceiling}
+        dateBlocked={dateBlocked}
+        typeToConfirm={propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus)}
+        worksPanel={fullData}
+      />
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
         <BlockLoadBoundary
           titles={[

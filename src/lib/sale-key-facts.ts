@@ -1,6 +1,7 @@
 import {
   listingSaleStatus,
   publishedDay,
+  saleOverStatus,
   saleTimeConflict,
   visitHasPassed,
 } from "@/lib/listing-evidence";
@@ -88,4 +89,33 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
     // A cancelled, postponed or past sale has no visit worth announcing.
     nextVisit: status ? null : nextVisit(sale, now),
   };
+}
+
+/**
+ * La visite d'une vente à préparer, lue par les listes de préparation de la fiche (« Préparer mon
+ * audience », « Ma liste pour la visite ») :
+ * - `next` : la prochaine visite affichable (`saleKeyFacts`), son créneau tel que publié ;
+ * - `toConfirm` : des visites sont publiées (le bloc `#rendez-vous` les montre, `listingVisits`),
+ *   mais aucune n'est affichable comme prochaine : date en cours de vérification, toutes passées,
+ *   ou jour illisible ;
+ * - `none` : aucune visite publiée.
+ * `null` pour une vente passée, reportée ou annulée : il n'y a plus rien à préparer.
+ */
+export type VisitToPrepare = { kind: "next"; slot: string } | { kind: "toConfirm" | "none" };
+
+export function visitToPrepare(
+  sale: AuctionSale,
+  {
+    dateBlocked = false,
+    now = new Date(),
+  }: {
+    /** La date est en cours de vérification (relecture IA) : aucun créneau n'est donné. */
+    dateBlocked?: boolean;
+    now?: Date;
+  } = {},
+): VisitToPrepare | null {
+  if (saleOverStatus(sale, now)) return null;
+  const slot = dateBlocked ? null : saleKeyFacts(sale, now).nextVisit;
+  if (slot) return { kind: "next", slot };
+  return { kind: listingVisits(sale).length ? "toConfirm" : "none" };
 }

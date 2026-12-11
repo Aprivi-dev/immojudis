@@ -89,12 +89,74 @@ describe("SaleDetailStepsSection : liste des étapes", () => {
     },
   );
 
+  // Règle produit : la liste est vue de quiconque voit la fiche complète (compte connecté, annonce
+  // exemple). Sans session, la vraie fiche est l'aperçu public (`SalePublicPreview`), sans la liste.
+  it.each([
+    [
+      "sans identifiant de compte ni accès complet (la section ne lit pas le compte)",
+      { userId: undefined, fullData: false, access: "discovery" },
+    ],
+    ["compte connecté, vente fermée", { fullData: false, access: "discovery" }],
+    ["compte connecté, vente débloquée", {}],
+    ["démonstration publique", { publicDemo: true, userId: undefined }],
+  ] as const)(
+    "%s : « Ma liste pour la visite » suit les rendez-vous de la vente",
+    (_, overrides) => {
+      const { container } = renderSection(overrides);
+      const checklist = screen.getByRole("region", { name: "Ma liste pour la visite" });
+      expect(
+        container.querySelector("#rendez-vous")!.compareDocumentPosition(checklist) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Ma liste pour la visite" }).getAttribute("href"),
+      ).toBe("#liste-visite");
+    },
+  );
+
+  it("le détail des travaux n'est lié que s'il existe (données ouvertes)", () => {
+    const works = () => screen.queryByRole("link", { name: /Reporter vos montants/ });
+    const open = renderSection();
+    expect(works()?.getAttribute("href")).toBe("#works");
+    open.unmount();
+
+    renderSection({ fullData: false, access: "discovery" });
+    expect(works()).toBeNull();
+    expect(screen.getByText("Reporter vos montants dans « Détail de vos travaux ».")).toBeTruthy();
+  });
+
+  it("type de bien en cours de relecture : la liste garde les constats d'un bien bâti", () => {
+    const land = { ...UPCOMING_SALE, property_type: "land" } as AuctionSale;
+    const bien = () =>
+      screen.getByText("Sur place : le bien").closest("details")!.querySelectorAll("li").length;
+    const reviewed = renderSection({ displaySale: land });
+    expect(bien()).toBe(1);
+    reviewed.unmount();
+
+    renderSection({
+      displaySale: land,
+      aiReviewProjections: [
+        {
+          auction_sale_id: UPCOMING_SALE.id,
+          field_key: "property.property_type",
+          review_state: "unresolved",
+          citation_status: "unverified",
+          is_publishable: false,
+          source_name: null,
+          source_url: null,
+        },
+      ],
+    });
+    expect(bien()).toBe(10);
+  });
+
   it("vente passée : aucune liste d'étapes", () => {
     renderSection({
       displaySale: { ...UPCOMING_SALE, sale_date: "2020-01-14T08:30:00Z" } as AuctionSale,
     });
     expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
     expect(document.getElementById("sale-timeline")).toBeNull();
+    expect(document.getElementById("liste-visite")).toBeNull();
     expect(screen.queryByText("Préparer mon audience")).toBeNull();
     expect(screen.queryByText("Vos prochaines étapes")).toBeNull();
   });

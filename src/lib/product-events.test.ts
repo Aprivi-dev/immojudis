@@ -246,6 +246,7 @@ describe("product events", () => {
       "home_cta_clicked",
       "ceiling_viewed",
       "shared_report_viewed",
+      "visit_checklist_opened",
     ]);
     expect(sanitizeProductEventProperties("alert_created", null)).toBeUndefined();
   });
