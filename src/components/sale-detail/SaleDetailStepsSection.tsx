@@ -6,6 +6,7 @@ import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
 import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
+import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -100,12 +101,23 @@ export function SaleDetailStepsSection({
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
   return (
     <DetailSection id="demarches">
-      <SalePreparationSteps
-        sale={displaySale}
-        ceiling={ceiling}
-        priceBlocked={priceBlocked}
-        dateBlocked={dateBlocked}
-      />
+      {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
+      {fileCard != null ? (
+        <SalePreparationStepsForAccount
+          saleId={saleId}
+          sale={displaySale}
+          ceiling={ceiling}
+          priceBlocked={priceBlocked}
+          dateBlocked={dateBlocked}
+        />
+      ) : (
+        <SalePreparationSteps
+          sale={displaySale}
+          ceiling={ceiling}
+          priceBlocked={priceBlocked}
+          dateBlocked={dateBlocked}
+        />
+      )}
       <div className={panelStyles.practical}>
         <ListingPracticalDetails
           sale={displaySale}

@@ -144,6 +144,19 @@ describe("export : données de tiers et champs internes (art. 15.4 RGPD)", () =>
     expect(Object.keys(ACCOUNT_EXPORT_RULES).sort()).toEqual([...tables].sort());
   });
 
+  it("« Mon dossier » : exporte le statut, le plafond, la surface saisie et les étapes cochées", () => {
+    const row = {
+      id: "f1",
+      user_id: USER_ID,
+      sale_id: "sale-1",
+      personal_status: "bidding",
+      bid_ceiling_eur: 150000,
+      user_surface_m2: 54.5,
+      preparation_steps: { visite: true, pieces: false, avocat: true, garantie: false },
+    };
+    expect(exportRow(row, rule("user_favorites"), account)).toEqual(row);
+  });
+
   it("invitations : masque les autres personnes, garde le titulaire", () => {
     const sent = exportRow(
       {

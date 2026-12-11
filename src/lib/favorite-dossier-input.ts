@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FAVORITE_DOSSIER_STATUSES } from "@/lib/favorite-dossier-shared";
+import { FAVORITE_DOSSIER_STATUSES, PREPARATION_STEP_KEYS } from "@/lib/favorite-dossier-shared";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 import { MAX_ENTERED_SURFACE_M2 } from "@/lib/surface";
 
@@ -37,12 +37,19 @@ export const favoriteDossierInputSchema = z
       .transform((value) => Math.round(value * 100) / 100)
       .nullable()
       .optional(),
+    /**
+     * Étapes cochées de la liste « Préparer mon audience » : l'objet remplace celui enregistré, il porte
+     * donc les quatre étapes (un objet partiel effacerait les autres) ; absent, rien n'est modifié.
+     * `z.record` sur une énumération exige chaque clé et refuse les autres.
+     */
+    preparationSteps: z.record(z.enum(PREPARATION_STEP_KEYS), z.boolean()).optional(),
   })
   .refine(
     (value) =>
       value.personalStatus !== undefined ||
       value.bidCeilingEur !== undefined ||
-      value.userSurfaceM2 !== undefined,
+      value.userSurfaceM2 !== undefined ||
+      value.preparationSteps !== undefined,
     { message: "Aucune modification demandée." },
   );
 

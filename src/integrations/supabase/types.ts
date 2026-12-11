@@ -13029,6 +13029,7 @@ export type Database = {
           id: string;
           personal_status: string | null;
           personal_status_updated_at: string | null;
+          preparation_steps: Json;
           sale_id: string;
           user_id: string;
           user_surface_m2: number | null;
@@ -13040,6 +13041,7 @@ export type Database = {
           id?: string;
           personal_status?: string | null;
           personal_status_updated_at?: string | null;
+          preparation_steps?: Json;
           sale_id: string;
           user_id: string;
           user_surface_m2?: number | null;
@@ -13051,6 +13053,7 @@ export type Database = {
           id?: string;
           personal_status?: string | null;
           personal_status_updated_at?: string | null;
+          preparation_steps?: Json;
           sale_id?: string;
           user_id?: string;
           user_surface_m2?: number | null;
