@@ -44,6 +44,7 @@ import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/F
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
 import { SaleDetailToc } from "@/components/sale-detail/SaleDetailToc";
 import { SaleDetailStep } from "@/components/sale-detail/SaleDetailLayout";
+import { useSaleDossier } from "@/components/sale-detail/use-sale-dossier";
 import {
   nextPreparationStep,
   preparationState,
@@ -52,7 +53,6 @@ import {
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
 import {
-  fetchFavoriteDossier,
   fetchPrecomputedMarketEstimate,
   fetchSaleAiReviewProjections,
   fetchSaleFactReliabilities,
@@ -403,12 +403,8 @@ function SaleDetailWorkspace({
     !listingCeilingInputs.blocked.critical &&
     acceptsEnteredBuiltSurface(listingCeilingInputs.displaySale);
   // Lue aussi pour l'étape suivante de la barre du bas : mêmes conditions que la carte, qui fait la
-  // même requête (aucune de plus).
-  const dossierQuery = useQuery({
-    queryKey: queryKeys.favoriteDossier(user?.id ?? null, sale.id),
-    queryFn: () => fetchFavoriteDossier(sale.id),
-    enabled: fileCardShown && !authLoading,
-  });
+  // même requête (aucune de plus), et mêmes cases cochées que la liste, dès le clic.
+  const { query: dossierQuery } = useSaleDossier(sale.id, { enabled: fileCardShown });
   const enteredSurfaceM2 = enteredSurfaceAccepted
     ? (dossierQuery.data?.dossier.userSurfaceM2 ?? null)
     : null;
@@ -780,18 +776,19 @@ function SaleDetailWorkspace({
       : null;
   // Pendant les démarches, la barre du bas mène à la première étape non faite de la liste (même
   // liste, même dossier) ; après l'ouverture de la vente et le mode « Mon dossier » d'Analyse.
-  const nextStepAction =
-    activeStep === "demarches"
-      ? nextPreparationStep(
-          preparationSteps({
-            sale: displaySale,
-            ceiling: preparationCeiling,
-            dateBlocked,
-            priceBlocked,
-          })?.steps ?? [],
-          preparationState(dossierQuery.data?.dossier),
-        )
-      : null;
+  const accountPreparation =
+    activeStep === "demarches" ? preparationState(dossierQuery.data?.dossier) : null;
+  const nextStepAction = accountPreparation
+    ? nextPreparationStep(
+        preparationSteps({
+          sale: displaySale,
+          ceiling: preparationCeiling,
+          dateBlocked,
+          priceBlocked,
+        })?.steps ?? [],
+        accountPreparation,
+      )
+    : null;
 
   // « Mon dossier », à l'ancre `#mon-dossier` des démarches, pour tout compte connecté. « Mon
   // dossier » est l'unique porte du dossier de travail.

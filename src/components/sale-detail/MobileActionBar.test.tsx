@@ -126,7 +126,7 @@ describe("MobileActionBar", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("mène à une étape des démarches par un lien interne, que la fiche prend comme ses autres ancres", () => {
+  it("rend une action en ancre comme un simple lien interne, dont le clic remonte à la fiche", () => {
     const followed: string[] = [];
     render(
       <main

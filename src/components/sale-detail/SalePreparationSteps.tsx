@@ -94,16 +94,20 @@ export function preparationState(
 /**
  * La première ligne liée qui n'est pas faite, dans l'ordre de la liste : visite, pièces, plafond
  * (fait quand une enchère plafond est enregistrée), avocat, garantie. Les autres lignes ne se font
- * pas et ne comptent pas. `null` sans cases (pas de suivi, colonne absente), tant qu'aucune case
- * n'est cochée (la liste ne sert pas encore au compte : un plafond enregistré seul ne suffit pas) ou
- * quand tout est fait.
+ * pas et ne comptent pas. `null` :
+ * - sans cases (pas de suivi, colonne absente) ;
+ * - tant qu'aucune case de CETTE liste n'est cochée (la liste ne sert pas encore au compte ; un
+ *   plafond enregistré seul, ou une case d'une ligne que la vente n'a plus, ne suffit pas) ;
+ * - quand la vente est remportée ou non (la liste met en avant l'après-audience) ;
+ * - quand tout est fait.
  */
 export function nextPreparationStep(
   steps: readonly PreparationStep[],
   state: PreparationState | null,
 ): OverviewAction | null {
   const done = state?.done;
-  if (!state || !done || !Object.values(done).includes(true)) return null;
+  if (!state || !done || state.hearingOver) return null;
+  if (!steps.some((step) => checkable(step.id) && done[step.id])) return null;
   for (const step of steps) {
     if (step.href == null) continue;
     const finished =

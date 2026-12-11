@@ -792,13 +792,15 @@ describe("SalePreparationSteps", () => {
 
     it("goes through visit, documents, ceiling, lawyer and guarantee, in the order of the list", () => {
       const sale = upcoming();
-      const visit = preparationSteps({ sale, ceiling: CALCULATION })!.steps[0];
-      const order: Array<[PreparationState, string, string]> = [
-        [
+      // Date en vérification : pas de créneau de visite, la ligne des visites prend son titre long,
+      // et la barre son titre court.
+      expect(
+        nextPreparationStep(
+          preparationSteps({ sale, ceiling: CALCULATION, dateBlocked: true })!.steps,
           state({ done: { ...NOTHING, avocat: true } }),
-          visit.href != null ? (visit.shortTitle ?? visit.title) : "",
-          "#rendez-vous",
-        ],
+        ),
+      ).toEqual({ label: "Confirmer les visites", href: "#rendez-vous" });
+      const order: Array<[PreparationState, string, string]> = [
         [state({ done: { ...NOTHING, visite: true } }), "Consulter les pièces", "#pieces"],
         [
           state({ done: { ...NOTHING, visite: true, pieces: true } }),
@@ -841,6 +843,28 @@ describe("SalePreparationSteps", () => {
       expect(
         next(upcoming(), CALCULATION, state({ done: { ...NOTHING, garantie: true } })),
       ).toEqual(expect.objectContaining({ href: "#rendez-vous" }));
+    });
+
+    it("proposes nothing once the sale is won or lost: the list puts the after-hearing first", () => {
+      const done = { ...NOTHING, visite: true };
+      expect(next(upcoming(), CALCULATION, state({ done }))).not.toBeNull();
+      expect(next(upcoming(), CALCULATION, state({ done, hearingOver: true }))).toBeNull();
+    });
+
+    it("counts only the boxes of the lines this sale still has", () => {
+      // Procédure repassée « à confirmer » : les lignes avocat et garantie disparaissent, la case de
+      // l'avocat cochée en base ne compte plus.
+      const toConfirm = upcoming({
+        sale_verification_status: "pending",
+        sale_procedure: null,
+        source_blocks: null,
+      });
+      expect(
+        next(toConfirm, CALCULATION, state({ done: { ...NOTHING, avocat: true } })),
+      ).toBeNull();
+      expect(next(upcoming(), CALCULATION, state({ done: { ...NOTHING, avocat: true } }))).toEqual(
+        expect.objectContaining({ href: "#rendez-vous" }),
+      );
     });
 
     it("gives the bar a short title where the full one does not fit, the list keeps the full one", () => {
@@ -895,13 +919,14 @@ describe("SalePreparationSteps", () => {
       ).toBeNull();
     });
 
-    it("has no list, so no next step, for a past sale", () => {
-      expect(
-        preparationSteps({
-          sale: upcoming({ sale_date: "2020-01-15T09:30:00+01:00" }),
-          ceiling: CALCULATION,
-        }),
-      ).toBeNull();
+    it.each([
+      ["past", { sale_date: "2020-01-15T09:30:00+01:00" }],
+      ["postponed", { status: "postponed" }],
+      ["cancelled", { status: "cancelled" }],
+    ] as const)("has no list, so no next step, for a %s sale", (_, values) => {
+      const sale = upcoming(values);
+      expect(preparationSteps({ sale, ceiling: CALCULATION })).toBeNull();
+      expect(next(sale, CALCULATION, state({ done: { ...NOTHING, visite: true } }))).toBeNull();
     });
 
     it("reads the state from « Mon dossier »: followed sale, saved ceiling, outcome, checked steps", () => {

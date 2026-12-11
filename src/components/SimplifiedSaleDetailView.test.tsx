@@ -3199,6 +3199,48 @@ describe("barre du bas pendant les démarches : la première étape non faite de
   );
 
   it(
+    "reads the box as checked at once, in the list and in the bar, and puts both back on failure",
+    withPhoneBar(async () => {
+      const ceiling = { bidCeilingEur: 150_000, bidCeilingSavedAt: "2026-12-01T10:00:00Z" };
+      mocks.favoriteDossier = followed({
+        ...ceiling,
+        preparationSteps: { ...NOTHING_DONE, visite: true },
+      });
+      const pieces = () =>
+        screen.getByRole<HTMLInputElement>("checkbox", {
+          name: "Consulter les conditions et les pièces officielles : fait",
+        });
+
+      // Un enregistrement qui ne répond pas : la case et la barre ont déjà avancé.
+      mocks.saveFavoriteDossier.mockReturnValue(new Promise(() => undefined));
+      const slow = renderUnlockedSale();
+      await screen.findAllByRole("checkbox", { hidden: true });
+      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      fireEvent.click(pieces());
+      // Le client de test n'a pas de fraîcheur : une relecture peut être en cours, que
+      // l'enregistrement interrompt d'abord (quelques microtâches d'attente).
+      await waitFor(() => expect(pieces().checked).toBe(true));
+      expect(barLink()?.textContent).toBe("Mandater un avocat");
+      slow.unmount();
+      window.history.replaceState(null, "", "/");
+
+      // Un enregistrement en échec : la case et la barre reviennent ensemble.
+      let fail: (error: Error) => void = () => undefined;
+      mocks.saveFavoriteDossier.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      renderUnlockedSale();
+      await screen.findAllByRole("checkbox", { hidden: true });
+      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      fireEvent.click(pieces());
+      await waitFor(() => expect(pieces().checked).toBe(true));
+      expect(barLink()?.textContent).toBe("Mandater un avocat");
+      act(() => fail(new Error("Enregistrement du dossier impossible")));
+      await waitFor(() => expect(pieces().checked).toBe(false));
+      expect(barLink()?.textContent).toBe("Consulter les pièces");
+      expect(barLink()?.getAttribute("href")).toBe("#pieces");
+    }),
+  );
+
+  it(
     "keeps its action when every step is done, without a followed sale or without the checkboxes",
     withPhoneBar(async () => {
       const cases: Array<[string, { dossier: FavoriteDossier }]> = [
