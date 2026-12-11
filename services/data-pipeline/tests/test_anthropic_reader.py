@@ -315,6 +315,7 @@ def test_the_effort_and_the_output_ceiling_are_chosen_by_model() -> None:
         AnthropicDocumentReader,
         AnthropicTextClient,
         catalogue_fact_effort_for,
+        document_reading_effort_for,
         effort_for,
         max_tokens_for,
     )
@@ -322,6 +323,7 @@ def test_the_effort_and_the_output_ceiling_are_chosen_by_model() -> None:
     assert (effort_for(HAIKU), max_tokens_for(HAIKU)) == ("xhigh", 32_000)
     assert (effort_for(SONNET), max_tokens_for(SONNET)) == ("medium", 16_000)
     assert (catalogue_fact_effort_for(HAIKU), catalogue_fact_effort_for(SONNET)) == ("high", "medium")
+    assert (document_reading_effort_for(HAIKU), document_reading_effort_for(SONNET)) == ("high", "medium")
     sonnet = FakeMessages()
     AnthropicDocumentReader(model=SONNET, client=SimpleNamespace(messages=sonnet)).generate_json_with_pdf(
         "système", "question", PDF, SCHEMA

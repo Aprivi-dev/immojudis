@@ -520,7 +520,7 @@ def enrich_sale_with_llm(
 
     if isinstance(client, AnthropicTextClient):
         # Effort propre à cette lecture (« high » pour Haiku). Le client est celui de la passe des faits (``main``,
-        # ``queued_runner``) ; l'agent d'information et la lecture des pièces créent le leur et gardent « xhigh ».
+        # ``queued_runner``) ; l'agent d'information crée le sien et garde « xhigh », la lecture des pièces règle le sien.
         client.effort = catalogue_fact_effort_for(client.model)
     # Le modèle des empreintes, pas celui du client : changer de fournisseur ne relance aucune extraction. Le cache
     # durable note, lui, le modèle qui a vraiment lu.
