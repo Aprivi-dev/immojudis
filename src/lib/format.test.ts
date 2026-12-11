@@ -6,6 +6,7 @@ import {
   formatPrice,
   formatPropertyArea,
   formatStartingPrice,
+  lowerFirst,
 } from "./format";
 
 describe("property format helpers", () => {
@@ -42,5 +43,12 @@ describe("property format helpers", () => {
     expect(formatCompactAddress(["63 Place", "", null, "Bordeaux", "France"])).toBe(
       "63 Place, Bordeaux, France",
     );
+  });
+});
+
+describe("lowerFirst", () => {
+  it("lowers the first letter only", () => {
+    expect(lowerFirst("Barreau de Bordeaux")).toBe("barreau de Bordeaux");
+    expect(lowerFirst("")).toBe("");
   });
 });

@@ -32,6 +32,9 @@ export type SaleKeyFacts = {
   nextVisit: string | null;
 };
 
+/** Mention d'une audience dont l'heure contredit le texte source (`timeConflict`). */
+export const SALE_TIME_CONFLICT_NOTE = "Horaire à faire confirmer";
+
 const CONDITIONS = /\bconditions\s+de\s+la\s+vente\b/i;
 
 /** The slot of a visit text, without the sales conditions that sometimes follow it. */

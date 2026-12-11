@@ -1,0 +1,229 @@
+"use client";
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Terme } from "@/components/ceiling/Terme";
+import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-anchors";
+import { saleOverStatus } from "@/lib/listing-evidence";
+import { formatDayMonth, formatPrice, lowerFirst } from "@/lib/format";
+import { getSaleProcedure } from "@/lib/sale-procedure";
+import {
+  paymentDeadlineDelay,
+  paymentDeadlineLabel,
+  preparationStepsTitle,
+  saleProcedureIsConfirmed,
+} from "@/lib/sale-procedure-labels";
+import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
+import { saleHearingTime } from "@/lib/seo";
+import type { AuctionSale } from "@/lib/types";
+import styles from "./SaleOverview.module.css";
+
+/**
+ * Une ligne de la liste. Une ligne liée n'a qu'un titre en texte : un `Terme` (un bouton) ne peut pas
+ * être dans un lien.
+ */
+type PreparationStep = {
+  id: string;
+  when: string;
+  detail?: ReactNode;
+  keyStep?: boolean;
+} & (
+  | {
+      /** Le bloc de la fiche qui aide à franchir l'étape. */
+      href: string;
+      title: string;
+    }
+  | { href?: undefined; title: ReactNode }
+);
+
+const ORGANIZER_STEP_TITLE = "Contacter l’organisateur pour préparer votre dossier";
+
+/**
+ * La liste des étapes de l'étape « Démarches », chacune menant au bloc de la fiche qui l'aide. Au
+ * tribunal : visite, pièces, enchère plafond, avocat et garantie, audience, délai de surenchère et
+ * paiement. Ailleurs : visites, pièces et organisateur. Rien pour une vente passée, reportée ou
+ * annulée (le cadre de `#rendez-vous` le dit) ; une vente aux enchères en cours garde sa liste.
+ */
+export function SalePreparationSteps({
+  sale,
+  ceiling,
+  dateBlocked = false,
+  priceBlocked = false,
+}: {
+  sale: AuctionSale;
+  /**
+   * Où se prépare le plafond (`#calculation`, ou le panneau de prix sans calcul ouvert) et son nom
+   * pour cette vente ; `null` quand la fiche ne propose pas de plafond pour elle.
+   */
+  ceiling: { href: string; term: string } | null;
+  /** La date est en cours de vérification (relecture IA) : ni jour, ni heure, ni créneau de visite. */
+  dateBlocked?: boolean;
+  /** La mise à prix est en cours de vérification : la garantie, qui en dépend, n'est pas chiffrée. */
+  priceBlocked?: boolean;
+}) {
+  if (saleOverStatus(sale)) return null;
+  const procedure = getSaleProcedure(sale);
+  const tribunal = procedure.venueType === "tribunal";
+  const keyFacts = saleKeyFacts(sale);
+  const nextVisit = dateBlocked ? null : keyFacts.nextVisit;
+  // Les règles de l'avocat ne sont pas établies : la liste n'affirme pas qu'il est obligatoire.
+  const rulesToConfirm = !saleProcedureIsConfirmed(procedure) || procedure.lawyerRequired !== true;
+
+  const visit: PreparationStep = nextVisit
+    ? {
+        id: "visite",
+        when: "Visite",
+        title: "Visiter le bien",
+        href: "#rendez-vous",
+        detail: nextVisit,
+      }
+    : {
+        id: "visite",
+        when: "Visite",
+        title: "Confirmer les visites et les modalités de participation",
+        href: "#rendez-vous",
+      };
+  const pieces = (when: string): PreparationStep => ({
+    id: "pieces",
+    when,
+    title: "Consulter les conditions et les pièces officielles",
+    href: SALE_DETAIL_PIECES_HREF,
+  });
+
+  let steps: PreparationStep[];
+  if (tribunal) {
+    const date = !dateBlocked && sale.sale_date ? sale.sale_date : null;
+    const readable = date != null && Number.isFinite(new Date(date).getTime());
+    // Heure contredite par le texte source : le jour reste avec la mention du haut de page, mais la
+    // liste n'écrit pas l'heure contestée.
+    const time = readable && !keyFacts.timeConflict ? saleHearingTime(date) : null;
+    const guarantee = priceBlocked ? null : procedure.guaranteeAmountEur;
+    const overbidDays = procedure.overbidAllowed === false ? null : procedure.overbidWindowDays;
+    const paymentDays =
+      procedure.legalFramework === "judicial_seizure" ? procedure.paymentDeadlineDays : null;
+    steps = [
+      visit,
+      pieces("Avant l’audience"),
+      ...(ceiling
+        ? [
+            {
+              id: "plafond",
+              when: "Avant l’audience",
+              title: `Fixer votre ${ceiling.term}`,
+              href: ceiling.href,
+              detail: "le montant maximal que vous vous fixez",
+            },
+          ]
+        : []),
+      rulesToConfirm
+        ? { id: "avocat", when: "Avant l’audience", title: ORGANIZER_STEP_TITLE, href: "#lawyer" }
+        : {
+            id: "avocat",
+            when: "Avant l’audience",
+            title: "Mandater un avocat",
+            href: "#lawyer",
+            detail: (
+              <>
+                {procedure.eligibleBar
+                  ? `Inscrit au ${lowerFirst(procedure.eligibleBar)}`
+                  : "Inscrit au barreau du tribunal"}
+                {guarantee != null ? (
+                  <>
+                    , avec la <Terme terme="garantie-encherir">garantie pour enchérir</Terme> d’au
+                    moins {formatPrice(guarantee)}
+                  </>
+                ) : null}
+              </>
+            ),
+          },
+      {
+        id: "audience",
+        when: readable ? formatDayMonth(date) : "Date à confirmer",
+        title: <Terme terme="adjudication">Audience d’adjudication</Terme>,
+        detail: [
+          readable && keyFacts.timeConflict ? SALE_TIME_CONFLICT_NOTE : null,
+          [time ? `à ${time}` : null, procedure.venueName].filter(Boolean).join(", "),
+          rulesToConfirm ? null : "votre avocat porte les enchères",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        keyStep: true,
+      },
+      ...(overbidDays != null
+        ? [
+            {
+              id: "surenchere",
+              when: `+${overbidDays} jours`,
+              title: <Terme terme="surenchere">Délai de surenchère</Terme>,
+              detail:
+                "l’adjudication n’est définitive qu’à l’expiration de ce délai, sauf surenchère",
+            },
+          ]
+        : []),
+      // Le délai légal de paiement ne vaut que pour la saisie immobilière ; ailleurs, le cahier le fixe.
+      paymentDays != null
+        ? {
+            id: "paiement",
+            when: `+${paymentDeadlineDelay(paymentDays)}`,
+            title: "Paiement du prix et des frais",
+            detail: paymentDeadlineLabel(paymentDays),
+          }
+        : {
+            id: "paiement",
+            when: "Après l’adjudication",
+            title: "Paiement du prix et des frais",
+            detail: "dans le délai fixé par le cahier des conditions de vente",
+          },
+    ];
+  } else {
+    steps = [
+      visit,
+      // Hors tribunal, le moment de ces étapes n'a pas de libellé validé : la colonne reste vide.
+      pieces(""),
+      { id: "organisateur", when: "", title: ORGANIZER_STEP_TITLE, href: "#rendez-vous" },
+    ];
+  }
+
+  return (
+    <section id="sale-timeline" className={styles.card} aria-labelledby="sale-timeline-title">
+      <div className={styles.cardHead}>
+        <h3 id="sale-timeline-title">{preparationStepsTitle(procedure.venueType)}</h3>
+        <a href="#rendez-vous" className={styles.cardLink}>
+          Toutes les démarches
+        </a>
+      </div>
+      <ol className={styles.timeline}>
+        {steps.map((step) => (
+          <li key={step.id} className={step.keyStep ? styles.keyStep : undefined}>
+            <span className={styles.when}>{step.when}</span>
+            <span className={styles.rail} aria-hidden />
+            <span className={styles.what}>
+              <strong>
+                {step.href != null ? (
+                  <a href={step.href} className="underline underline-offset-4">
+                    {step.title}
+                  </a>
+                ) : (
+                  step.title
+                )}
+              </strong>
+              {step.detail ? <span>{step.detail}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {tribunal && rulesToConfirm ? (
+        <p className={styles.muted}>
+          Règles à confirmer dans l’avis et le cahier des conditions de vente.
+        </p>
+      ) : null}
+      {tribunal ? (
+        <p className={styles.muted}>
+          <Link href="/ventes-immobilieres-judiciaires" className="underline underline-offset-4">
+            Le guide des ventes judiciaires
+          </Link>
+        </p>
+      ) : null}
+    </section>
+  );
+}

@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { buildCeilingSnapshot } from "@/lib/property-report/ceiling-snapshot";
@@ -31,7 +31,6 @@ import {
   UnlockedSaleDetailView,
 } from "./SimplifiedSaleDetailView";
 import { PepiteBlock } from "./sale-detail/PepiteBlock";
-import { FIRST_AUCTION_GUIDE_TITLE_ID } from "./sale-detail/FirstAuctionGuide";
 import {
   hiddenStepOf,
   retargetPendingAnchor,
@@ -927,7 +926,7 @@ describe("integrated listing", () => {
       false,
     ]);
     expect(container.querySelector("section#demarches")?.textContent).toContain(
-      "Vos prochaines étapes",
+      "Préparer mon audience",
     );
 
     expect(sectionCurrent("Aperçu")).toBe("true");
@@ -972,77 +971,105 @@ describe("integrated listing", () => {
     );
   });
 
-  it("opens the « Démarches » step with the first-sale guide, no longer above the step bar", () => {
+  it("opens the « Démarches » step with the single list of steps, no longer above the step bar", () => {
     renderDetail("analysis");
-    const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
-    expect(stepOf(guide)).toBe("demarches");
-    // Premier bloc de la section, avant le déroulé de la vente ; rien du guide avant la barre d'étapes.
-    expect(guide.parentElement?.firstElementChild).toBe(guide);
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    expect(stepOf(list)).toBe("demarches");
+    // Premier bloc de la section, avant les rendez-vous ; aucune autre liste d'étapes.
+    expect(list.parentElement?.firstElementChild).toBe(list);
     expect(
-      guide.compareDocumentPosition(
-        screen.getByRole("heading", { name: "Le déroulé de la vente" }),
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      list.compareDocumentPosition(document.getElementById("rendez-vous")!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-    expect(nav.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const gone of [
+      "Première vente aux enchères ?",
+      "Le déroulé de la vente",
+      "Vos prochaines étapes",
+      "Réafficher le guide de première vente",
+    ]) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
     // Un titre de bloc sous le titre de la section.
-    expect(
-      screen.getByRole("heading", { name: "Première vente aux enchères ?", level: 3 }).id,
-    ).toBe(FIRST_AUCTION_GUIDE_TITLE_ID);
+    expect(screen.getByRole("heading", { name: "Préparer mon audience", level: 3 }).id).toBe(
+      "sale-timeline-title",
+    );
   });
 
-  it("opens the price step from the « Fixer votre plafond » link of the guide (phone)", () => {
+  it("opens the price step from the « Fixer votre enchère plafond » link of the list (phone)", () => {
     phoneLayout();
     renderDetail("analysis");
     fireEvent.click(tocLink("Démarches"));
-    const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
-    expect(hiddenStepOf(guide)).toBeNull();
-    const link = within(guide).getByRole("link", { name: "Fixer votre plafond" });
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    expect(hiddenStepOf(list)).toBeNull();
+    const link = within(list).getByRole("link", { name: "Fixer votre enchère plafond" });
     expect(link.getAttribute("href")).toBe("#calculation");
 
     expect(fireEvent.click(link)).toBe(false);
     expect(window.location.hash).toBe("#calculation");
     expect(sectionCurrent("Prix et plafond")).toBe("true");
     expect(hiddenStepOf(document.getElementById("calculation")!)).toBeNull();
-    expect(hiddenStepOf(guide)).toBe("demarches");
+    expect(hiddenStepOf(list)).toBe("demarches");
   });
 
-  it("puts « Réafficher le guide de première vente » where the guide was, in « Démarches »", async () => {
-    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
-    onTestFinished(() => window.localStorage.clear());
-    const { container } = renderDetail("analysis");
-    expect(screen.queryByRole("region", { name: "Première vente aux enchères ?" })).toBeNull();
-    const button = await screen.findByRole("button", {
-      name: "Réafficher le guide de première vente",
+  it("keeps « Mandater un avocat » of the list in the « Démarches » step, on #lawyer (phone)", () => {
+    phoneLayout();
+    renderDetail("analysis");
+    fireEvent.click(tocLink("Démarches"));
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    const link = within(list).getByRole("link", { name: "Mandater un avocat" });
+    expect(link.getAttribute("href")).toBe("#lawyer");
+    expect(stepOf(document.getElementById("lawyer")!)).toBe("demarches");
+    fireEvent.click(link);
+    expect(sectionCurrent("Démarches")).toBe("true");
+    expect(hiddenStepOf(list)).toBeNull();
+  });
+
+  it("opens the documents step from the « Consulter les conditions… » link of the list (phone)", () => {
+    phoneLayout();
+    renderDetail("analysis");
+    fireEvent.click(tocLink("Démarches"));
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    const link = within(list).getByRole("link", {
+      name: "Consulter les conditions et les pièces officielles",
     });
-    expect(stepOf(button)).toBe("demarches");
-    // En tête des démarches, plus dans « Le bien ».
-    expect(container.querySelector("section#demarches")?.contains(button)).toBe(true);
-    expect(container.querySelector("section#bien")?.contains(button)).toBe(false);
+    expect(link.getAttribute("href")).toBe("#pieces");
 
-    fireEvent.click(button);
-    const guide = screen.getByRole("region", { name: "Première vente aux enchères ?" });
-    expect(stepOf(guide)).toBe("demarches");
-    expect(
-      screen.queryByRole("button", { name: "Réafficher le guide de première vente" }),
-    ).toBeNull();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(document.getElementById(FIRST_AUCTION_GUIDE_TITLE_ID)),
-    );
+    expect(fireEvent.click(link)).toBe(false);
+    expect(window.location.hash).toBe("#pieces");
+    expect(sectionCurrent("pieces")).toBe("true");
+    expect(hiddenStepOf(document.getElementById("pieces")!)).toBeNull();
+    expect(hiddenStepOf(list)).toBe("demarches");
   });
 
-  it("shows neither the guide nor its button once the sale is over, even hidden on this device", () => {
-    window.localStorage.setItem("immojudis:guide-premiere-vente", "masque");
-    onTestFinished(() => window.localStorage.clear());
+  it("leads the ceiling step of the list to the price panel for a sale the account has not unlocked", () => {
+    mocks.authUser = { id: "user-1" };
+    renderDetail("discovery");
+    const list = screen.getByRole("region", { name: "Préparer mon audience" });
+    expect(
+      within(list).getByRole("link", { name: "Fixer votre enchère plafond" }).getAttribute("href"),
+    ).toBe("#summary");
+  });
+
+  it("opens the « Démarches » step on the list from /sales/<id>#sale-timeline", () => {
+    window.history.replaceState(null, "", "#sale-timeline");
+    const { container } = renderDetail("analysis");
+    expect(sectionCurrent("Démarches")).toBe("true");
+    expectActivePanel(container, "demarches");
+    const list = document.getElementById("sale-timeline")!;
+    expect(list).toBe(screen.getByRole("region", { name: "Préparer mon audience" }));
+    expect(stepOf(list)).toBe("demarches");
+  });
+
+  it("shows no list of steps once the sale is over", () => {
     renderDetail("analysis", {
       ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
       sale_date: "2020-01-15T10:00:00Z",
     });
     expect(document.getElementById("demarches")).not.toBeNull();
-    expect(screen.queryByRole("region", { name: "Première vente aux enchères ?" })).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Réafficher le guide de première vente" }),
-    ).toBeNull();
+    expect(document.getElementById("sale-timeline")).toBeNull();
+    expect(screen.queryByText("Vos prochaines étapes")).toBeNull();
   });
 
   it("goes back to the first step when the address loses its anchor (back to the arrival)", () => {

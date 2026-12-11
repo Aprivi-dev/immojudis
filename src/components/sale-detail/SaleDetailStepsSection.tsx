@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
 import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
-import { SaleTimeline } from "@/components/sale-detail/SaleTimeline";
+import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -48,10 +48,9 @@ if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => und
 const REPORT_TITLE = "Conserver votre analyse";
 
 /**
- * Section 07 de la fiche, « Démarches » : guide de première vente (ventes au tribunal), déroulé de
- * la vente, prochaines étapes, informations pratiques, calendrier de libération, tenue de la vente et
- * frais préalables (ventes au tribunal), « Mon dossier » (compte connecté), avocat, conditions de la
- * vente et rapport.
+ * Section « Démarches » de la fiche, seule section de l'étape 04 : la liste des étapes de la vente,
+ * informations pratiques, calendrier de libération, tenue de la vente et frais préalables (ventes au
+ * tribunal), « Mon dossier » (compte connecté), avocat, conditions de la vente et rapport.
  */
 export function SaleDetailStepsSection({
   saleId,
@@ -65,7 +64,7 @@ export function SaleDetailStepsSection({
   dateBlocked,
   aiReviewProjections,
   aiReviewStatus,
-  firstAuctionGuide,
+  ceiling,
   fileCard,
   participationOpen,
   onParticipationToggle,
@@ -84,8 +83,8 @@ export function SaleDetailStepsSection({
   dateBlocked: boolean;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
-  /** Guide de première vente, ou le bouton qui le réaffiche une fois masqué ; `null` sans guide. */
-  firstAuctionGuide: ReactNode;
+  /** Le plafond de la vente, cible de l'étape « Fixer votre enchère plafond » ; `null` sans plafond. */
+  ceiling: { href: string; term: string } | null;
   /** « Mon dossier », à l'ancre `#mon-dossier`, pour un compte connecté ; `null` sinon. */
   fileCard: ReactNode;
   participationOpen: boolean;
@@ -101,20 +100,12 @@ export function SaleDetailStepsSection({
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
   return (
     <DetailSection id="demarches">
-      {firstAuctionGuide}
-      <SaleTimeline sale={displaySale} priceBlocked={priceBlocked} dateBlocked={dateBlocked} />
-      <div className={panelStyles.steps}>
-        <h3>Vos prochaines étapes</h3>
-        <ol>
-          <li>Consulter les conditions et les pièces officielles.</li>
-          <li>Confirmer les visites et les modalités de participation.</li>
-          <li>
-            {isTribunalSale
-              ? "Choisir un avocat compétent avant de préparer une enchère."
-              : "Contacter l’organisateur pour préparer votre dossier."}
-          </li>
-        </ol>
-      </div>
+      <SalePreparationSteps
+        sale={displaySale}
+        ceiling={ceiling}
+        priceBlocked={priceBlocked}
+        dateBlocked={dateBlocked}
+      />
       <div className={panelStyles.practical}>
         <ListingPracticalDetails
           sale={displaySale}
