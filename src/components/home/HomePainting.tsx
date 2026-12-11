@@ -3,7 +3,16 @@ import scenes from "./HomeScenes.module.css";
 
 const MEDIA = "/media/landing/accueil";
 
-export type HomePaintingName = "01-hero" | "06-bougies" | "07-audience" | "08-cle" | "09-frise";
+export type HomePaintingName =
+  | "01-hero"
+  | "02-pieces"
+  | "03-quartier"
+  | "04-plafond"
+  | "05-alertes"
+  | "06-bougies"
+  | "07-audience"
+  | "08-cle"
+  | "09-frise";
 
 /** Adresse de l'image fixe d'une peinture (recadrages en fond d'élément). */
 export function homePaintingUrl(name: HomePaintingName): string {
