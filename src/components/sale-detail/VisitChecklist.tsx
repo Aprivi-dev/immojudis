@@ -13,6 +13,7 @@ import {
   VISIT_CHECKLIST_ID,
 } from "@/components/sale-detail/sale-detail-anchors";
 import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
+import { requestWorksBreakdownOpen } from "@/components/sale-detail/works-breakdown-open";
 import { Button } from "@/components/ui/primitives";
 import { trackProductEvent } from "@/lib/product-events";
 import type { AuctionSale } from "@/lib/types";
@@ -30,7 +31,6 @@ import {
 } from "@/lib/visit-checklist";
 import {
   addEmptyWorksBreakdownPost,
-  summarizeWorksBreakdown,
   type WorksBreakdownAddition,
   type WorksBreakdownItem,
   type WorksBreakdownPost,
@@ -53,15 +53,16 @@ function ChecklistLine({ line, hrefs }: { line: VisitChecklistLine; hrefs: Check
 
 /**
  * Le retour du dernier clic sur « Ajouter au détail des travaux », affiché sous la ligne cliquée
- * (`line`, le texte de la ligne).
+ * (`line`, le texte de la ligne). `click` numérote les clics : un même retour est réécrit, donc
+ * annoncé de nouveau.
  */
-type WorksFeedback = { line: string; outcome: WorksBreakdownAddition["outcome"] };
+type WorksFeedback = { line: string; outcome: WorksBreakdownAddition["outcome"]; click: number };
 
 /**
  * « Ma liste pour la visite » (étape « Démarches ») : rubriques repliées (`<details>` natifs) et
  * bouton d'impression. Ouverte à quiconque voit la fiche complète (compte connecté, annonce
  * exemple) ; rien pour une vente passée, reportée ou annulée. Quand le détail des travaux existe,
- * les lignes du bien qui portent un poste l'y ajoutent, vide, par le même chemin que le panneau.
+ * les lignes du bien qui portent un poste l'y ajoutent, vide : le total et le budget ne changent pas.
  */
 export function VisitChecklist({
   sale,
@@ -70,7 +71,7 @@ export function VisitChecklist({
   typeToConfirm,
   worksPanel,
   worksBreakdown = [],
-  onWorksBreakdownChange,
+  onWorksPostAdd,
 }: {
   sale: AuctionSale;
   /** Le plafond de la vente, comme pour la liste des étapes ; `null` sans plafond. */
@@ -80,9 +81,9 @@ export function VisitChecklist({
   typeToConfirm: boolean;
   /** Le détail des travaux (`#works`) existe : données de la vente ouvertes. */
   worksPanel: boolean;
-  /** Les postes du détail des travaux, et leur seul chemin d'écriture (`changeWorksBreakdown`). */
+  /** Les postes du détail des travaux, et l'enregistrement des postes seuls, sans le budget. */
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
-  onWorksBreakdownChange: (items: WorksBreakdownItem[], total: number) => void;
+  onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
 }) {
   // La liste démontée ne laisse pas sa désignation d'impression sur la page.
   useEffect(() => () => releasePrintList(VISIT_CHECKLIST_ID), []);
@@ -103,10 +104,14 @@ export function VisitChecklist({
   const addWorksPost = (line: string, post: WorksBreakdownPost) => {
     const addition = addEmptyWorksBreakdownPost(worksBreakdown, post);
     if (addition.outcome === "added") {
-      onWorksBreakdownChange(addition.items, summarizeWorksBreakdown(addition.items).total);
+      onWorksPostAdd(addition.items);
       trackProductEvent("visit_works_line_added");
     }
-    setWorksFeedback({ line, outcome: addition.outcome });
+    setWorksFeedback((last) => ({
+      line,
+      outcome: addition.outcome,
+      click: (last?.click ?? 0) + 1,
+    }));
   };
 
   return (
@@ -142,8 +147,7 @@ export function VisitChecklist({
             <ul>
               {rubric.lines.map((line) => {
                 const works = worksPanel ? line.works : undefined;
-                const outcome =
-                  worksFeedback?.line === line.text ? worksFeedback.outcome : undefined;
+                const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
                 return (
                   <li key={line.text}>
                     <ChecklistLine line={line} hrefs={hrefs} />
@@ -156,17 +160,25 @@ export function VisitChecklist({
                         >
                           {VISIT_WORKS_ADD_LABEL}
                         </Button>
-                        {/* Présente et vide avant le clic : seul le retour de la ligne cliquée
-                            s'y écrit, et il est annoncé une fois. */}
+                        {/* Présente et vide avant le clic : seul le retour de la ligne cliquée s'y
+                            écrit. Chaque clic le réécrit (`key`) : un même retour est réannoncé. */}
                         <p role="status" className={`${styles.muted} pb-2 empty:pb-0 print:hidden`}>
-                          {outcome ? visitWorksMessage(outcome, works) : null}
-                          {outcome === "added" ? (
-                            <>
-                              {" "}
-                              <a href={hrefs.works} className={styles.checklistLink}>
-                                {VISIT_WORKS_OPEN_LABEL}
-                              </a>
-                            </>
+                          {feedback ? (
+                            <span key={feedback.click}>
+                              {visitWorksMessage(feedback.outcome, works)}
+                              {feedback.outcome === "added" ? (
+                                <>
+                                  {" "}
+                                  <a
+                                    href={hrefs.works}
+                                    className={styles.checklistLink}
+                                    onClick={requestWorksBreakdownOpen}
+                                  >
+                                    {VISIT_WORKS_OPEN_LABEL}
+                                  </a>
+                                </>
+                              ) : null}
+                            </span>
                           ) : null}
                         </p>
                       </>

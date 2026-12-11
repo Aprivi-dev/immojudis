@@ -76,7 +76,7 @@ export function SaleDetailStepsSection({
   surfaceEnteredByUser,
   reportSimulation,
   worksBreakdown,
-  onWorksBreakdownChange,
+  onWorksPostAdd,
 }: {
   saleId: string;
   displaySale: AuctionSale;
@@ -104,7 +104,7 @@ export function SaleDetailStepsSection({
   reportSimulation: ReportSimulation | undefined;
   /** Le détail des travaux, que « Ma liste pour la visite » complète d'un poste vide. */
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
-  onWorksBreakdownChange: (items: WorksBreakdownItem[], total: number) => void;
+  onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
 }) {
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
   return (
@@ -140,7 +140,7 @@ export function SaleDetailStepsSection({
         typeToConfirm={propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus)}
         worksPanel={fullData}
         worksBreakdown={worksBreakdown}
-        onWorksBreakdownChange={onWorksBreakdownChange}
+        onWorksPostAdd={onWorksPostAdd}
       />
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
         <BlockLoadBoundary

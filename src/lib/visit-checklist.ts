@@ -91,7 +91,7 @@ const BUILDING_LINES: VisitChecklistLine[] = [
     text: "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
     works: { kind: "autre", label: "Humidité" },
   },
-  { text: "Fissures visibles.", works: { kind: "facade", label: "" } },
+  { text: "Fissures visibles.", works: { kind: "autre", label: "Fissures" } },
   { text: "Électricité : tableau, prises, compteur.", works: { kind: "electricite", label: "" } },
   { text: "Plomberie et eau chaude.", works: { kind: "plomberie", label: "" } },
   { text: "Chauffage et ventilation.", works: { kind: "chauffage", label: "" } },

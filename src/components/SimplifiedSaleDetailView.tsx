@@ -39,7 +39,7 @@ import {
   UNLOCK_PANEL_ID,
 } from "@/components/sale-detail/UnlockCallToAction";
 import { useSaleUnlockPurchaseOffer } from "@/hooks/use-sale-unlock-purchase-offer";
-import { summarizeWorksBreakdown, type WorksBreakdownItem } from "@/lib/works-breakdown";
+import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/FinancingSimulator";
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
 import { SaleDetailToc } from "@/components/sale-detail/SaleDetailToc";
@@ -643,14 +643,13 @@ function SaleDetailWorkspace({
     }
   };
   // « Détail de vos travaux » : les postes restent dans le navigateur avec les autres choix, et leur
-  // total, quand il change et reste supérieur à 0, devient le budget travaux. Un détail vidé, ou un
-  // poste ajouté vide, ne touche pas au budget : celui-ci a pu être choisi autrement depuis.
+  // total (quand il est supérieur à 0) devient le budget travaux. Un détail vidé ne touche pas au
+  // budget : celui-ci a pu être saisi autrement.
   const changeWorksBreakdown = (items: WorksBreakdownItem[], total: number) => {
-    const before = summarizeWorksBreakdown(ceilingChoices.choices.worksBreakdown ?? []).total;
     ceilingChoices.update((choices) =>
       items.length ? { ...choices, worksBreakdown: items } : choicesWithoutWorksBreakdown(choices),
     );
-    if (total > 0 && total !== before) selectWorksBudget(total);
+    if (total > 0) selectWorksBudget(total);
   };
   const heroCeiling =
     ceilingEnabled && ceilingPlan.available && ceilingPlan.reachable ? ceilingPlan.maxBid : null;
@@ -1015,7 +1014,10 @@ function SaleDetailWorkspace({
         surfaceEnteredByUser={surfaceEnteredByUser}
         reportSimulation={reportSimulation}
         worksBreakdown={ceilingChoices.choices.worksBreakdown}
-        onWorksBreakdownChange={changeWorksBreakdown}
+        // Poste vide ajouté par « Ma liste pour la visite » : le total, donc le budget, ne change pas.
+        onWorksPostAdd={(items) =>
+          ceilingChoices.update((choices) => ({ ...choices, worksBreakdown: items }))
+        }
       />
     ),
   };

@@ -188,7 +188,7 @@ describe("visitChecklist", () => {
         "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
         { kind: "autre", label: "Humidité" },
       ],
-      ["Fissures visibles.", { kind: "facade", label: "" }],
+      ["Fissures visibles.", { kind: "autre", label: "Fissures" }],
       ["Électricité : tableau, prises, compteur.", { kind: "electricite", label: "" }],
       ["Plomberie et eau chaude.", { kind: "plomberie", label: "" }],
       ["Chauffage et ventilation.", { kind: "chauffage", label: "" }],

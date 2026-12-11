@@ -8,12 +8,13 @@ const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
 import { useState, type ComponentProps } from "react";
-import type { WorksBreakdownItem } from "@/lib/works-breakdown";
+import { summarizeWorksBreakdown, type WorksBreakdownItem } from "@/lib/works-breakdown";
 import { SalePreparationSteps } from "./SalePreparationSteps";
 import { VisitChecklist as Checklist } from "./VisitChecklist";
 import { VISIT_CHECKLIST_ID, sectionForAnchor } from "./sale-detail-anchors";
 import { releasePrintList } from "./print-list";
 import { resetVisitChecklistOpenedForTests } from "./visit-checklist-event";
+import { onWorksBreakdownOpenRequest } from "./works-breakdown-open";
 
 afterEach(() => {
   cleanup();
@@ -26,7 +27,7 @@ beforeEach(() => {
   resetVisitChecklistOpenedForTests();
 });
 
-type Defaulted = "typeToConfirm" | "worksPanel" | "worksBreakdown" | "onWorksBreakdownChange";
+type Defaulted = "typeToConfirm" | "worksPanel" | "worksBreakdown" | "onWorksPostAdd";
 
 /** La liste d'une fiche aux données ouvertes, type de bien lisible, détail des travaux vide. */
 function VisitChecklist(
@@ -38,7 +39,7 @@ function VisitChecklist(
       typeToConfirm={false}
       worksPanel
       worksBreakdown={undefined}
-      onWorksBreakdownChange={() => undefined}
+      onWorksPostAdd={() => undefined}
       {...props}
     />
   );
@@ -327,7 +328,7 @@ describe("Ajouter au détail des travaux", () => {
   const ADD = "Ajouter au détail des travaux";
   const POSTS = [
     "Autre (Humidité)",
-    "Façade",
+    "Autre (Fissures)",
     "Électricité",
     "Plomberie",
     "Chauffage",
@@ -345,13 +346,13 @@ describe("Ajouter au détail des travaux", () => {
     unitCost: "10",
   });
 
-  /** La fiche : le détail des travaux tenu par la vue, et son chemin d'écriture observé. */
+  /** La fiche : le détail des travaux tenu par la vue, et l'enregistrement des postes observé. */
   function WithWorks({
     initial = [],
     onChange,
   }: {
     initial?: WorksBreakdownItem[];
-    onChange: (items: WorksBreakdownItem[], total: number) => void;
+    onChange: (...args: unknown[]) => void;
   }) {
     const [items, setItems] = useState(initial);
     return (
@@ -359,9 +360,9 @@ describe("Ajouter au détail des travaux", () => {
         sale={upcoming()}
         ceiling={CEILING}
         worksBreakdown={items}
-        onWorksBreakdownChange={(next, total) => {
-          onChange(next, total);
-          setItems(next);
+        onWorksPostAdd={(...args) => {
+          onChange(...args);
+          setItems(args[0]);
         }}
       />
     );
@@ -422,7 +423,9 @@ describe("Ajouter au détail des travaux", () => {
     fireEvent.click(screen.getByRole("button", { name: `${ADD} : Électricité` }));
 
     expect(onChange).toHaveBeenCalledOnce();
-    const [items, total] = onChange.mock.calls[0];
+    // Les postes seuls : la liste ne calcule ni ne transmet de total.
+    expect(onChange.mock.calls[0]).toHaveLength(1);
+    const [items] = onChange.mock.calls[0];
     expect(items).toEqual([
       filled("a"),
       expect.objectContaining({
@@ -433,8 +436,8 @@ describe("Ajouter au détail des travaux", () => {
         unitCost: "",
       }),
     ]);
-    // Le total transmis est celui des postes, inchangé par le poste vide.
-    expect(total).toBe(10);
+    // Le poste vide ne compte pas dans le total.
+    expect(summarizeWorksBreakdown(items).total).toBe(10);
     expect(status("Électricité").textContent).toBe(
       "Poste « Électricité » ajouté au détail des travaux, sur cet appareil. Saisissez quantité et coût : Immojudis ne propose aucun prix. Ouvrir le détail des travaux",
     );
@@ -455,6 +458,46 @@ describe("Ajouter au détail des travaux", () => {
     expect(status("Autre (Humidité)").textContent).toBe("");
     expect(shown()).toEqual([status("Sols").textContent]);
     expect(status("Sols").textContent).toMatch(/^Poste « Sols » ajouté/);
+  });
+
+  it("« Ouvrir le détail des travaux » demande l'ouverture du panneau", () => {
+    const opened = vi.fn();
+    const unsubscribe = onWorksBreakdownOpenRequest(opened);
+    render(<WithWorks onChange={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Électricité` }));
+    expect(opened).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(status("Électricité")).getByRole("link", { name: "Ouvrir le détail des travaux" }),
+    );
+    expect(opened).toHaveBeenCalledOnce();
+    unsubscribe();
+  });
+
+  it("un clic répété qui redonne le même retour le réécrit, pour qu'il soit réannoncé", () => {
+    render(<WithWorks onChange={() => undefined} />);
+    const button = screen.getByRole("button", { name: `${ADD} : Plomberie` });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const first = status("Plomberie").firstElementChild;
+    fireEvent.click(button);
+    const second = status("Plomberie").firstElementChild;
+
+    expect(second?.textContent).toBe(first?.textContent);
+    expect(second?.textContent).toBe("Le poste « Plomberie » est déjà dans le détail des travaux.");
+    // Un nouvel élément dans la même région : un ajout que les lecteurs d'écran annoncent.
+    expect(second).not.toBe(first);
+    expect(first?.isConnected).toBe(false);
+  });
+
+  it("les fissures : un poste « Autre » précisé « Fissures »", () => {
+    const onChange = vi.fn();
+    render(<WithWorks onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: `${ADD} : Autre (Fissures)` }));
+    expect(onChange.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ kind: "autre", label: "Fissures", quantity: "", unitCost: "" }),
+    ]);
+    expect(status("Autre (Fissures)").textContent).toMatch(/^Poste « Autre \(Fissures\) » ajouté/);
   });
 
   it("l'humidité : un poste « Autre » précisé « Humidité »", () => {
