@@ -1,7 +1,6 @@
-import { listingValuationConflict, saleOverStatus } from "@/lib/listing-evidence";
 import { propertyFamily } from "@/lib/property-type-family";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import { saleKeyFacts } from "@/lib/sale-key-facts";
+import { visitToPrepare } from "@/lib/sale-key-facts";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -36,7 +35,7 @@ export type VisitChecklistRubric = {
 };
 
 export type VisitChecklist = {
-  /** La prochaine visite publiée, ou la demande de date à l'organisateur. */
+  /** La prochaine visite publiée, le créneau à confirmer, ou la demande de date à l'organisateur. */
   date: VisitChecklistLine;
   rubrics: VisitChecklistRubric[];
   /** Qui interroger sur l'occupation, selon le lieu de la vente. */
@@ -65,6 +64,9 @@ const FOOTER: Record<Venue, string> = {
 
 const NO_VISIT_LINE = "Aucune date de visite publiée : demandez-la à l’organisateur de la vente.";
 
+/** Des visites sont publiées (bloc `#rendez-vous`), mais aucune n'est affichable comme prochaine. */
+const VISIT_TO_CONFIRM_LINE = "Créneau de visite à confirmer auprès de l’organisateur de la vente.";
+
 const SURFACES_LINE =
   "Le nombre de pièces et les surfaces correspondent-ils aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce ?";
 
@@ -89,13 +91,11 @@ function venueOf(sale: AuctionSale): Venue {
 
 /**
  * Un terrain, d'après la famille de son type (`propertyFamily`, seule règle de classement). Un type
- * en cours de vérification ou contredit par le titre de la source (`listingValuationConflict`) ne
- * suffit pas : la liste garde alors les constats d'un bien bâti.
+ * à confirmer (`propertyTypeToConfirm`) ne suffit pas : la liste garde alors les constats d'un bien
+ * bâti.
  */
-function isLand(sale: AuctionSale, typeBlocked: boolean): boolean {
-  return (
-    !typeBlocked && propertyFamily(sale.property_type) === "land" && !listingValuationConflict(sale)
-  );
+function isLand(sale: AuctionSale, typeToConfirm: boolean): boolean {
+  return !typeToConfirm && propertyFamily(sale.property_type) === "land";
 }
 
 /**
@@ -106,7 +106,7 @@ export function visitChecklist({
   sale,
   ceilingTerm,
   dateBlocked = false,
-  typeBlocked = false,
+  typeToConfirm,
   now = new Date(),
 }: {
   sale: AuctionSale;
@@ -114,18 +114,21 @@ export function visitChecklist({
   ceilingTerm: string | null;
   /** La date est en cours de vérification (relecture IA) : aucun créneau de visite n'est donné. */
   dateBlocked?: boolean;
-  /** Le type de bien est en cours de vérification (relecture IA). */
-  typeBlocked?: boolean;
+  /** Le type de bien est à confirmer (`propertyTypeToConfirm` de `listing-evidence.ts`). */
+  typeToConfirm: boolean;
   now?: Date;
 }): VisitChecklist | null {
-  if (saleOverStatus(sale, now)) return null;
+  const visit = visitToPrepare(sale, { dateBlocked, now });
+  if (!visit) return null;
   const venue = venueOf(sale);
-  const nextVisit = dateBlocked ? null : saleKeyFacts(sale, now).nextVisit;
 
   return {
-    date: nextVisit
-      ? { text: `Prochaine visite publiée : ${nextVisit}`, target: "visit" }
-      : { text: NO_VISIT_LINE },
+    date:
+      visit.kind === "next"
+        ? { text: `Prochaine visite publiée : ${visit.slot}`, target: "visit" }
+        : visit.kind === "toConfirm"
+          ? { text: VISIT_TO_CONFIRM_LINE, target: "visit" }
+          : { text: NO_VISIT_LINE },
     rubrics: [
       {
         id: "avant",
@@ -145,7 +148,7 @@ export function visitChecklist({
       {
         id: "bien",
         title: "Sur place : le bien",
-        lines: [SURFACES_LINE, ...(isLand(sale, typeBlocked) ? [] : BUILDING_LINES)].map(
+        lines: [SURFACES_LINE, ...(isLand(sale, typeToConfirm) ? [] : BUILDING_LINES)].map(
           (text) => ({ text }),
         ),
       },

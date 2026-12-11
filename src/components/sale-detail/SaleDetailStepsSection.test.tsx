@@ -89,8 +89,13 @@ describe("SaleDetailStepsSection : liste des étapes", () => {
     },
   );
 
+  // Règle produit : la liste est vue de quiconque voit la fiche complète (compte connecté, annonce
+  // exemple). Sans session, la vraie fiche est l'aperçu public (`SalePublicPreview`), sans la liste.
   it.each([
-    ["visiteur", { userId: undefined, fullData: false, access: "discovery" }],
+    [
+      "sans identifiant de compte ni accès complet (la section ne lit pas le compte)",
+      { userId: undefined, fullData: false, access: "discovery" },
+    ],
     ["compte connecté, vente fermée", { fullData: false, access: "discovery" }],
     ["compte connecté, vente débloquée", {}],
     ["démonstration publique", { publicDemo: true, userId: undefined }],
@@ -108,6 +113,17 @@ describe("SaleDetailStepsSection : liste des étapes", () => {
       ).toBe("#liste-visite");
     },
   );
+
+  it("le détail des travaux n'est lié que s'il existe (données ouvertes)", () => {
+    const works = () => screen.queryByRole("link", { name: /Reporter vos montants/ });
+    const open = renderSection();
+    expect(works()?.getAttribute("href")).toBe("#works");
+    open.unmount();
+
+    renderSection({ fullData: false, access: "discovery" });
+    expect(works()).toBeNull();
+    expect(screen.getByText("Reporter vos montants dans « Détail de vos travaux ».")).toBeTruthy();
+  });
 
   it("type de bien en cours de relecture : la liste garde les constats d'un bien bâti", () => {
     const land = { ...UPCOMING_SALE, property_type: "land" } as AuctionSale;

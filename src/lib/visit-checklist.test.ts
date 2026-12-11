@@ -19,7 +19,13 @@ const elsewhere = (venue: AuctionSale["sale_venue_type"], values: Partial<Auctio
   upcoming({ sale_venue_type: venue, sale_procedure: null, source_blocks: null, ...values });
 
 function build(sale: AuctionSale, options: Partial<Parameters<typeof visitChecklist>[0]> = {}) {
-  return visitChecklist({ sale, ceilingTerm: "enchère plafond", now: NOW, ...options });
+  return visitChecklist({
+    sale,
+    ceilingTerm: "enchère plafond",
+    typeToConfirm: false,
+    now: NOW,
+    ...options,
+  });
 }
 
 function rubric(checklist: VisitChecklist | null, id: string) {
@@ -98,15 +104,11 @@ describe("visitChecklist", () => {
     },
   );
 
-  it("un type terrain en cours de vérification ou contredit par la source : rien n'est masqué", () => {
+  it("un type terrain à confirmer (relecture ou titre contradictoire) : rien n'est masqué", () => {
+    // `propertyTypeToConfirm` (listing-evidence.test.ts) dit quand le type est à confirmer.
     expect(
-      texts(build(upcoming({ property_type: "land" }), { typeBlocked: true }), "bien"),
+      texts(build(upcoming({ property_type: "land" }), { typeToConfirm: true }), "bien"),
     ).toHaveLength(10);
-    const contradicted = upcoming({
-      property_type: "land",
-      source_blocks: { titre_detail: "Appartement de trois pièces" },
-    });
-    expect(texts(build(contradicted), "bien")).toHaveLength(10);
   });
 
   it("avec un plafond : la ligne de mise à jour, au nom du plafond de la fiche", () => {
@@ -133,20 +135,33 @@ describe("visitChecklist", () => {
     });
   });
 
-  it("sans visite publiée, ou visite passée : la date est à demander", () => {
-    const noVisit = {
+  it("sans visite publiée : la date est à demander, sans lien", () => {
+    expect(build(upcoming({ visit_dates: null, source_blocks: null }))?.date).toEqual({
       text: "Aucune date de visite publiée : demandez-la à l’organisateur de la vente.",
-    };
-    expect(build(upcoming({ visit_dates: null, source_blocks: null }))?.date).toEqual(noVisit);
+    });
+  });
+
+  // Des visites publiées, que `#rendez-vous` montre, mais aucune annonçable comme prochaine : la
+  // liste ne dit pas qu'il n'y en a aucune.
+  const toConfirm = {
+    text: "Créneau de visite à confirmer auprès de l’organisateur de la vente.",
+    target: "visit",
+  };
+
+  it("visites publiées toutes passées : le créneau est à confirmer", () => {
     expect(build(upcoming({ visit_dates: ["Le 3 septembre 2099 de 10 h à 11 h"] }))?.date).toEqual(
-      noVisit,
+      toConfirm,
     );
   });
 
-  it("date en cours de vérification : aucun créneau, même publié", () => {
-    expect(build(upcoming(), { dateBlocked: true })?.date).toEqual({
-      text: "Aucune date de visite publiée : demandez-la à l’organisateur de la vente.",
-    });
+  it("date en cours de vérification : aucun créneau, même publié, et il est à confirmer", () => {
+    expect(build(upcoming(), { dateBlocked: true })?.date).toEqual(toConfirm);
+  });
+
+  it("visite publiée sans jour lisible : le créneau est à confirmer", () => {
+    expect(
+      build(upcoming({ visit_dates: ["Mardi de 10 h à 11 h, sur rendez-vous"] }))?.date,
+    ).toEqual(toConfirm);
   });
 
   it.each([

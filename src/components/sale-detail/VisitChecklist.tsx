@@ -1,10 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { printList, printListStyle } from "@/components/sale-detail/print-list";
-import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-anchors";
+import { useEffect } from "react";
+import {
+  isPrintingList,
+  printList,
+  printListStyle,
+  releasePrintList,
+} from "@/components/sale-detail/print-list";
+import {
+  SALE_DETAIL_PIECES_HREF,
+  VISIT_CHECKLIST_ID,
+} from "@/components/sale-detail/sale-detail-anchors";
+import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
 import { Button } from "@/components/ui/primitives";
-import { trackProductEvent } from "@/lib/product-events";
 import type { AuctionSale } from "@/lib/types";
 import {
   VISIT_CHECKLIST_INTRO,
@@ -16,31 +25,13 @@ import {
 } from "@/lib/visit-checklist";
 import styles from "./SaleOverview.module.css";
 
-/** L'ancre de la liste, déclarée dans les démarches (`sale-detail-anchors.ts`). */
-export const VISIT_CHECKLIST_ID = "liste-visite";
+/** Où mène une ligne liée ; une cible absente de la fiche laisse la ligne sans lien. */
+type ChecklistHrefs = Partial<Record<VisitChecklistTarget, string>>;
 
-/** La vente dont l'ouverture de la liste a déjà été mesurée. */
-let reportedSaleId: string | null = null;
-
-/**
- * `visit_checklist_opened`, une fois par vente affichée : au premier dépliage d'une rubrique ou au
- * clic sur le lien de la ligne visite de « Préparer mon audience ».
- */
-export function reportVisitChecklistOpened(saleId: string) {
-  if (reportedSaleId === saleId) return;
-  reportedSaleId = saleId;
-  trackProductEvent("visit_checklist_opened");
-}
-
-function ChecklistLine({
-  line,
-  hrefs,
-}: {
-  line: VisitChecklistLine;
-  hrefs: Record<VisitChecklistTarget, string>;
-}) {
-  return line.target ? (
-    <a href={hrefs[line.target]} className={styles.checklistLink}>
+function ChecklistLine({ line, hrefs }: { line: VisitChecklistLine; hrefs: ChecklistHrefs }) {
+  const href = line.target ? hrefs[line.target] : undefined;
+  return href ? (
+    <a href={href} className={styles.checklistLink}>
       {line.text}
     </a>
   ) : (
@@ -50,33 +41,39 @@ function ChecklistLine({
 
 /**
  * « Ma liste pour la visite » (étape « Démarches ») : rubriques repliées (`<details>` natifs) et
- * bouton d'impression. Ouverte à tous, sans rien enregistrer ; rien pour une vente passée, reportée
- * ou annulée.
+ * bouton d'impression. Ouverte à quiconque voit la fiche complète (compte connecté, annonce
+ * exemple), sans rien enregistrer ; rien pour une vente passée, reportée ou annulée.
  */
 export function VisitChecklist({
   sale,
   ceiling,
   dateBlocked = false,
-  typeBlocked = false,
+  typeToConfirm,
+  worksPanel,
 }: {
   sale: AuctionSale;
   /** Le plafond de la vente, comme pour la liste des étapes ; `null` sans plafond. */
   ceiling: { href: string; term: string } | null;
   dateBlocked?: boolean;
-  typeBlocked?: boolean;
+  /** Le type de bien est à confirmer (`propertyTypeToConfirm`). */
+  typeToConfirm: boolean;
+  /** Le détail des travaux (`#works`) existe : données de la vente ouvertes. */
+  worksPanel: boolean;
 }) {
+  // La liste démontée ne laisse pas sa désignation d'impression sur la page.
+  useEffect(() => () => releasePrintList(VISIT_CHECKLIST_ID), []);
   const checklist = visitChecklist({
     sale,
     ceilingTerm: ceiling?.term ?? null,
     dateBlocked,
-    typeBlocked,
+    typeToConfirm,
   });
   if (!checklist) return null;
-  const hrefs: Record<VisitChecklistTarget, string> = {
+  const hrefs: ChecklistHrefs = {
     visit: "#rendez-vous",
     pieces: SALE_DETAIL_PIECES_HREF,
-    works: "#works",
-    ceiling: ceiling?.href ?? "#calculation",
+    works: worksPanel ? "#works" : undefined,
+    ceiling: ceiling?.href,
   };
 
   return (
@@ -102,7 +99,10 @@ export function VisitChecklist({
             key={rubric.id}
             className={styles.checklistRubric}
             onToggle={(event) => {
-              if (event.currentTarget.open) reportVisitChecklistOpened(sale.id);
+              // Les rubriques ouvertes par « Imprimer la liste » ne sont pas une ouverture.
+              if (event.currentTarget.open && !isPrintingList(VISIT_CHECKLIST_ID)) {
+                reportVisitChecklistOpened(sale.id);
+              }
             }}
           >
             <summary>{rubric.title}</summary>

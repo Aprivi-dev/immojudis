@@ -114,6 +114,11 @@ export function stepLabel(step: SaleDetailStepId, venueType: SaleVenueType): str
 /** Section « Pièces du dossier » : cible du lien « Où consulter le cahier » des mentions de l'avocat. */
 export const SALE_DETAIL_PIECES_HREF = `#${"pieces" satisfies SaleDetailSection}`;
 
+/** « Ma liste pour la visite » (`VisitChecklist`), dans les démarches. */
+export const VISIT_CHECKLIST_ID = "liste-visite";
+/** Cible du lien « Ma liste pour la visite » de la ligne visite de la liste des étapes. */
+export const VISIT_CHECKLIST_HREF = `#${VISIT_CHECKLIST_ID}`;
+
 export type LegacyDetail =
   | "market"
   | "budget"
@@ -182,8 +187,7 @@ const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
     "participation",
     "lawyer",
     "sale-timeline",
-    // « Ma liste pour la visite » (`VisitChecklist`).
-    "liste-visite",
+    VISIT_CHECKLIST_ID,
     "calendrier-liberation",
     "tenue-de-la-vente",
     "frais-prealables",

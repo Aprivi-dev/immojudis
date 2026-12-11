@@ -2,11 +2,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import Check from "lucide-react/dist/esm/icons/check.js";
 import { Terme } from "@/components/ceiling/Terme";
-import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-anchors";
 import {
-  VISIT_CHECKLIST_ID,
-  reportVisitChecklistOpened,
-} from "@/components/sale-detail/VisitChecklist";
+  SALE_DETAIL_PIECES_HREF,
+  VISIT_CHECKLIST_HREF,
+} from "@/components/sale-detail/sale-detail-anchors";
+import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
 import {
   BID_CEILING_SAVED_TEXT,
   PREPARATION_STEP_KEYS,
@@ -15,7 +15,6 @@ import {
   type PreparationStepKey,
   type PreparationStepsDone,
 } from "@/lib/favorite-dossier-shared";
-import { saleOverStatus } from "@/lib/listing-evidence";
 import { formatDayMonth, formatPrice, lowerFirst } from "@/lib/format";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
@@ -24,7 +23,7 @@ import {
   preparationStepsTitle,
   saleProcedureIsConfirmed,
 } from "@/lib/sale-procedure-labels";
-import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
+import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts, visitToPrepare } from "@/lib/sale-key-facts";
 import { saleHearingTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checklist";
@@ -148,43 +147,44 @@ export function preparationSteps({
   priceBlocked = false,
   progress = null,
 }: PreparationStepsInput) {
-  if (saleOverStatus(sale)) return null;
+  const visitPlan = visitToPrepare(sale, { dateBlocked });
+  if (!visitPlan) return null;
   const procedure = getSaleProcedure(sale);
   const tribunal = procedure.venueType === "tribunal";
   const keyFacts = saleKeyFacts(sale);
-  const nextVisit = dateBlocked ? null : keyFacts.nextVisit;
   // Les règles de l'avocat ne sont pas établies : la liste n'affirme pas qu'il est obligatoire.
   const rulesToConfirm = !saleProcedureIsConfirmed(procedure) || procedure.lawyerRequired !== true;
 
   const checklistLink = (
     <a
-      href={`#${VISIT_CHECKLIST_ID}`}
+      href={VISIT_CHECKLIST_HREF}
       className="underline underline-offset-4"
       onClick={() => reportVisitChecklistOpened(sale.id)}
     >
       {VISIT_CHECKLIST_TITLE}
     </a>
   );
-  const visit: PreparationStep = nextVisit
-    ? {
-        id: "visite",
-        when: "Visite",
-        title: "Visiter le bien",
-        href: "#rendez-vous",
-        detail: (
-          <>
-            {nextVisit} · {checklistLink}
-          </>
-        ),
-      }
-    : {
-        id: "visite",
-        when: "Visite",
-        title: "Confirmer les visites et les modalités de participation",
-        shortTitle: "Confirmer les visites",
-        href: "#rendez-vous",
-        detail: checklistLink,
-      };
+  const visit: PreparationStep =
+    visitPlan.kind === "next"
+      ? {
+          id: "visite",
+          when: "Visite",
+          title: "Visiter le bien",
+          href: "#rendez-vous",
+          detail: (
+            <>
+              {visitPlan.slot} · {checklistLink}
+            </>
+          ),
+        }
+      : {
+          id: "visite",
+          when: "Visite",
+          title: "Confirmer les visites et les modalités de participation",
+          shortTitle: "Confirmer les visites",
+          href: "#rendez-vous",
+          detail: checklistLink,
+        };
   const pieces = (when: string): PreparationStep => ({
     id: "pieces",
     when,

@@ -12,12 +12,8 @@ import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
-import {
-  getAiReviewFieldResult,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
-import { listingSaleStatus } from "@/lib/listing-evidence";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import { listingSaleStatus, propertyTypeToConfirm } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { ReportSimulation } from "@/lib/report-simulation";
@@ -135,10 +131,8 @@ export function SaleDetailStepsSection({
         sale={displaySale}
         ceiling={ceiling}
         dateBlocked={dateBlocked}
-        typeBlocked={
-          getAiReviewFieldResult(aiReviewProjections, "property.property_type", aiReviewStatus)
-            .blocked
-        }
+        typeToConfirm={propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus)}
+        worksPanel={fullData}
       />
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
         <BlockLoadBoundary

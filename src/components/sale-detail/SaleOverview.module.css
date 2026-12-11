@@ -346,8 +346,10 @@
   display: none;
 }
 
+/* Le signe dit l'état à l'œil ; le lecteur d'écran l'entend déjà du `<summary>` (texte alternatif vide). */
 .checklistRubric > summary::after {
   content: "+";
+  content: "+" / "";
   color: var(--gold-text);
   font-size: 22px;
   line-height: 1;
@@ -355,6 +357,7 @@
 
 .checklistRubric[open] > summary::after {
   content: "−";
+  content: "−" / "";
 }
 
 .checklistRubric > summary:focus-visible {
@@ -480,6 +483,13 @@
    haute pour qu'il colle (comme sur la fiche visiteur) ; en dessous, il passe sous la galerie et la
    barre prend le relais. */
 @media (min-width: 1024px) {
+  .mobileBar {
+    display: none;
+  }
+}
+
+/* La barre fixe n'a rien à faire sur papier : une impression de la fiche ne la répète pas. */
+@media print {
   .mobileBar {
     display: none;
   }

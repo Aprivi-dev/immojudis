@@ -1,3 +1,8 @@
+import {
+  getAiReviewFieldResult,
+  type AiReviewProjectionReadModel,
+  type AiReviewRequestStatus,
+} from "./ai-review-guard";
 import { formatClock, occupancyLabel } from "./format";
 import type { AuctionSale } from "./types";
 import { saleSession, saleWindow } from "./sale-window";
@@ -18,6 +23,21 @@ export function listingValuationConflict(sale: AuctionSale): string | null {
     return `Type de bien contradictoire : la catégorie indique un terrain, mais le titre de la source indique « ${detailedTitle} ». La surface et les références de marché doivent être vérifiées avant tout calcul.`;
   }
   return null;
+}
+
+/**
+ * Le type de bien est à confirmer : en cours de relecture IA, ou contredit par le titre de la source
+ * (`listingValuationConflict`). Le titre de la fiche ne le nomme pas, et rien ne se déduit de lui.
+ */
+export function propertyTypeToConfirm(
+  sale: AuctionSale,
+  aiReviewProjections: readonly AiReviewProjectionReadModel[] | null,
+  aiReviewStatus: AiReviewRequestStatus,
+): boolean {
+  return (
+    getAiReviewFieldResult(aiReviewProjections, "property.property_type", aiReviewStatus).blocked ||
+    Boolean(listingValuationConflict(sale))
+  );
 }
 
 const months = [

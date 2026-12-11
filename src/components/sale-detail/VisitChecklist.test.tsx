@@ -7,25 +7,35 @@ import type { AuctionSale } from "@/lib/types";
 const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
+import type { ComponentProps } from "react";
 import { SalePreparationSteps } from "./SalePreparationSteps";
-import { VISIT_CHECKLIST_ID, VisitChecklist } from "./VisitChecklist";
-import { sectionForAnchor } from "./sale-detail-anchors";
+import { VisitChecklist as Checklist } from "./VisitChecklist";
+import { VISIT_CHECKLIST_ID, sectionForAnchor } from "./sale-detail-anchors";
+import { releasePrintList } from "./print-list";
+import { resetVisitChecklistOpenedForTests } from "./visit-checklist-event";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  delete document.documentElement.dataset.printList;
 });
 
 beforeEach(() => {
   mocks.track.mockReset();
+  // Chaque test est un chargement de page neuf : aucune vente n'est encore comptée.
+  resetVisitChecklistOpenedForTests();
 });
 
-let saleCount = 0;
-/** Une vente au tribunal à venir, avec une visite publiée ; un id neuf à chaque appel (mesure). */
+/** La liste d'une fiche aux données ouvertes, type de bien lisible. */
+function VisitChecklist(
+  props: Omit<ComponentProps<typeof Checklist>, "typeToConfirm" | "worksPanel"> &
+    Partial<Pick<ComponentProps<typeof Checklist>, "typeToConfirm" | "worksPanel">>,
+) {
+  return <Checklist typeToConfirm={false} worksPanel {...props} />;
+}
+
+/** Une vente au tribunal à venir, avec une visite publiée. */
 const upcoming = (values: Partial<AuctionSale> = {}): AuctionSale => ({
   ...EXAMPLE_SALE,
-  id: `00000000-0000-4000-8000-${String(++saleCount).padStart(12, "0")}`,
   status: "upcoming",
   sale_date: "2099-11-19T09:30:00+01:00",
   visit_dates: ["Le 3 novembre 2099 de 10 h à 11 h"],
@@ -83,6 +93,26 @@ describe("VisitChecklist", () => {
     ]);
   });
 
+  it("sans le détail des travaux (données fermées) : la ligne reste, sans lien", () => {
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} worksPanel={false} />);
+    expect(screen.getByText("Reporter vos montants dans « Détail de vos travaux ».").tagName).toBe(
+      "LI",
+    );
+    expect(screen.queryByRole("link", { name: /Reporter vos montants/ })).toBeNull();
+  });
+
+  it("visites publiées mais aucune annonçable : le créneau à confirmer, lié aux rendez-vous", () => {
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} dateBlocked />);
+    expect(
+      screen
+        .getByRole("link", {
+          name: "Créneau de visite à confirmer auprès de l’organisateur de la vente.",
+        })
+        .getAttribute("href"),
+    ).toBe("#rendez-vous");
+    expect(region().textContent).not.toMatch(/Aucune date de visite publiée/);
+  });
+
   it("sans visite publiée ni plafond : la date à demander, sans lien ni ligne de plafond", () => {
     render(
       <VisitChecklist sale={upcoming({ visit_dates: null, source_blocks: null })} ceiling={null} />,
@@ -119,7 +149,11 @@ describe("VisitChecklist", () => {
         .filter((element) => element.tagName !== "STYLE")
         .map((element) => element.textContent)
         .join(" ")
-        .replace("Seul un avocat peut vous conseiller", "");
+        // La seule phrase admise avec « conseiller » : le pied d'une vente au tribunal, en entier.
+        .replace(
+          "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
+          "",
+        );
       expect(text).not.toMatch(/conseil|recommand|garanti|décote|bonne affaire|consignation/i);
       // L'exemple nomme son avocat poursuivant : la liste ne le reprend pas.
       expect(text).not.toContain(EXAMPLE_SALE.lawyer_name);
@@ -131,8 +165,14 @@ describe("VisitChecklist", () => {
   it("imprime la liste seule, rubriques ouvertes, avec le titre de la vente", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {
       expect(document.documentElement.dataset.printList).toBe(VISIT_CHECKLIST_ID);
+      expect([...container.querySelectorAll("details")].every((details) => details.open)).toBe(
+        true,
+      );
     });
     const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    // Une rubrique déjà ouverte par le lecteur le reste après l'impression.
+    const [first, ...others] = container.querySelectorAll("details");
+    first.open = true;
 
     const button = screen.getByRole("button", { name: "Imprimer la liste" });
     expect(button.className).toContain("print:hidden");
@@ -140,13 +180,59 @@ describe("VisitChecklist", () => {
     fireEvent.click(button);
 
     expect(print).toHaveBeenCalledOnce();
-    expect([...container.querySelectorAll("details")].every((details) => details.open)).toBe(true);
     const style = container.querySelector("style")?.textContent ?? "";
     expect(style).toContain(`@media print{html[data-print-list="${VISIT_CHECKLIST_ID}"]`);
     expect(style).toContain(`:not(:has(#${VISIT_CHECKLIST_ID}))`);
     expect(style).toContain(":not(:has(h1))");
     // La désignation tombe après l'impression : une impression du navigateur garde toute la fiche.
+    // Les rubriques retrouvent leur état d'avant.
     window.dispatchEvent(new Event("afterprint"));
+    expect(document.documentElement.dataset.printList).toBeUndefined();
+    expect(first.open).toBe(true);
+    expect(others.every((details) => !details.open)).toBe(true);
+  });
+
+  it.each([
+    ["au premier geste sur la page", () => fireEvent.pointerDown(window)],
+    ["au retour du focus sur la page", () => fireEvent.focus(window)],
+  ])("sans « afterprint », la désignation tombe %s", (_, gesture) => {
+    vi.spyOn(window, "print").mockImplementation(() => undefined);
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    fireEvent.click(screen.getByRole("button", { name: "Imprimer la liste" }));
+    expect(document.documentElement.dataset.printList).toBe(VISIT_CHECKLIST_ID);
+    gesture();
+    expect(document.documentElement.dataset.printList).toBeUndefined();
+  });
+
+  it("sans « afterprint », la désignation tombe quand le média « print » cesse", () => {
+    let onChange: ((event: { matches: boolean }) => void) | null = null;
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: (_: string, listener: (event: { matches: boolean }) => void) => {
+        onChange = listener;
+      },
+      removeEventListener: () => {
+        onChange = null;
+      },
+    }));
+    vi.spyOn(window, "print").mockImplementation(() => undefined);
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    fireEvent.click(screen.getByRole("button", { name: "Imprimer la liste" }));
+    onChange!({ matches: true });
+    expect(document.documentElement.dataset.printList).toBe(VISIT_CHECKLIST_ID);
+    onChange!({ matches: false });
+    expect(document.documentElement.dataset.printList).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("la liste démontée pendant l'impression retire sa désignation", () => {
+    vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const { unmount } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    fireEvent.click(screen.getByRole("button", { name: "Imprimer la liste" }));
+    // Le démontage d'une autre liste ne la touche pas : seule la liste désignée se retire.
+    releasePrintList("questions-avocat");
+    expect(document.documentElement.dataset.printList).toBe(VISIT_CHECKLIST_ID);
+    unmount();
     expect(document.documentElement.dataset.printList).toBeUndefined();
   });
 });
@@ -180,6 +266,43 @@ describe("visit_checklist_opened", () => {
     fireEvent(details, new Event("toggle"));
 
     expect(mocks.track.mock.calls).toEqual([["visit_checklist_opened"]]);
+  });
+
+  it("les rubriques ouvertes par « Imprimer la liste » ne sont pas une ouverture", () => {
+    const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    vi.spyOn(window, "print").mockImplementation(() => {
+      // Le navigateur signale les rubriques ouvertes pour l'impression.
+      container
+        .querySelectorAll("details")
+        .forEach((details) => fireEvent(details, new Event("toggle")));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Imprimer la liste" }));
+    window.dispatchEvent(new Event("afterprint"));
+    expect(mocks.track).not.toHaveBeenCalled();
+
+    // Le lecteur déplie ensuite une rubrique : c'est la première ouverture.
+    const details = container.querySelector("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    expect(mocks.track.mock.calls).toEqual([["visit_checklist_opened"]]);
+  });
+
+  it("une fois par vente et par chargement de page : une autre vente compte à part", () => {
+    const first = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    const open = (container: HTMLElement) => {
+      const details = container.querySelector("details")!;
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+    };
+    open(first.container);
+    first.unmount();
+    // Retour sur la même vente sans recharger la page : rien de plus.
+    open(render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />).container);
+    cleanup();
+    open(
+      render(<VisitChecklist sale={upcoming({ id: "autre-vente" })} ceiling={CEILING} />).container,
+    );
+    expect(mocks.track).toHaveBeenCalledTimes(2);
   });
 
   it("un dépliage refermé n'est pas une ouverture", () => {

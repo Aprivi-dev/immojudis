@@ -413,3 +413,10 @@
     display: none;
   }
 }
+
+/* La barre d'étapes collante ne sert à rien sur papier : une impression de la fiche ne la répète pas. */
+@media print {
+  .toc {
+    display: none;
+  }
+}

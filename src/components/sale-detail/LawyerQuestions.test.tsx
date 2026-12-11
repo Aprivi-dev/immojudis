@@ -123,6 +123,17 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
     );
   });
 
+  it("démontée pendant l'impression, la liste retire sa désignation", async () => {
+    answer([question()]);
+    vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const { unmount } = renderQuestions();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Imprimer" }));
+    expect(document.documentElement.dataset.printList).toBe("questions-avocat");
+    unmount();
+    expect(document.documentElement.dataset.printList).toBeUndefined();
+  });
+
   it("ne rassure pas quand aucune question n'est détectée, et n'affiche pas de boutons", async () => {
     answer([]);
     renderQuestions();

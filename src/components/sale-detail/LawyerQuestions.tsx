@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { printList, printListStyle } from "@/components/sale-detail/print-list";
+import { useEffect, useState } from "react";
+import { printList, printListStyle, releasePrintList } from "@/components/sale-detail/print-list";
 import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import { Button, Card } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api-core";
@@ -45,6 +45,8 @@ export function LawyerQuestions({
     retry: false,
   });
   const [status, setStatus] = useState("");
+  // La liste démontée ne laisse pas sa désignation d'impression sur la page.
+  useEffect(() => () => releasePrintList(LIST_ID), []);
   const questions = query.data?.questions;
   if (!questions) return null;
 
