@@ -13,25 +13,10 @@ import {
   type DocumentReadingResponse,
 } from "@/lib/document-reading";
 import styles from "./DocumentReadingSection.module.css";
-import { UnlockCallToAction } from "./UnlockCallToAction";
+import { ClosedForSale } from "./UnlockCallToAction";
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count > 1 ? "s" : ""}`;
-}
-
-/**
- * Ce qu'un compte gratuit lit de la lecture des pièces d'une vente qu'il n'a pas débloquée : combien
- * de points, jamais lesquels (« 12 points relevés dans les pièces, dont 3 à vérifier et 2 sur
- * l’occupation »). À n'appeler qu'avec au moins un point.
- */
-export function readingTeaserLine(
-  teaser: Extract<DocumentReadingResponse, { access: "teaser" }>,
-): string {
-  const among = [
-    teaser.alertCount > 0 ? `${teaser.alertCount} à vérifier` : null,
-    teaser.occupationCount > 0 ? `${teaser.occupationCount} sur l’occupation` : null,
-  ].filter((part): part is string => part != null);
-  return `${plural(teaser.pointCount, "point")} relevé${teaser.pointCount > 1 ? "s" : ""} dans les pièces${among.length ? `, dont ${among.join(" et ")}` : ""}`;
 }
 
 type ReadingQueryArgs = {
@@ -54,8 +39,9 @@ function useDocumentReading({ saleId, enabled, access, userKey }: ReadingQueryAr
 
 /**
  * « Ce que disent les pièces », sous la description de la fiche : les trois points les plus importants
- * de la lecture des pièces, chacun renvoyant à sa citation dans la section 05. Un compte gratuit n'en
- * voit que le nombre, comme dans la section. Rien tant que la lecture n'a pas de point à montrer.
+ * de la lecture des pièces, chacun renvoyant à sa citation dans la section 05. Pour un compte gratuit
+ * qui n'a pas débloqué la vente, le bloc dit seulement qu'il est fermé, sans nombre, comme dans la
+ * section. Rien tant que la lecture n'a pas de point à montrer.
  */
 export function DocumentReadingHighlights({
   saleId,
@@ -76,10 +62,7 @@ export function DocumentReadingHighlights({
       <aside className={styles.highlights} aria-labelledby="reading-highlights-title">
         <h4 id="reading-highlights-title">Ce que disent les pièces</h4>
         <p className={styles.lead}>
-          {readingTeaserLine(data)}.{" "}
-          <a href="#pieces" className={styles.cta}>
-            Voir la lecture des pièces
-          </a>
+          <ClosedForSale describedBy="reading-highlights-title" />
         </p>
       </aside>
     );
@@ -113,7 +96,8 @@ export function DocumentReadingHighlights({
 /**
  * « Lecture des pièces »: what the case documents say about occupation, works,
  * diagnostics, co-ownership… Every point quotes the document and links to the
- * cited page. A free account only learns how many points were found, until it unlocks the sale.
+ * cited page. A free account only reads that the block is closed (no count), until the sale is
+ * opened.
  */
 export function DocumentReadingSection({
   saleId,
@@ -168,20 +152,12 @@ export function DocumentReadingSection({
 
   if (data.access === "teaser") {
     if (!data.pointCount) return null;
-    const themes = data.themes.map((theme) => DOCUMENT_READING_THEMES[theme].toLowerCase());
     return (
       <section id="lecture-pieces" className={styles.card} aria-labelledby="document-reading-title">
         <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
         <p className={styles.lead}>
-          {readingTeaserLine(data)}
-          {themes.length ? ` : ${themes.join(", ")}.` : "."} Chaque point cite le passage et la page
-          de la pièce, avec l’offre Analyse ou en débloquant cette vente.
+          <ClosedForSale describedBy="document-reading-title" />
         </p>
-        <UnlockCallToAction
-          primaryClassName={styles.cta}
-          secondaryClassName={`${styles.cta} ${styles.ctaSecondary}`}
-          messageClassName={styles.lead}
-        />
       </section>
     );
   }

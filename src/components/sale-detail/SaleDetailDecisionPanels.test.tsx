@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
-import { SaleUnlockOfferProvider } from "./UnlockCallToAction";
+import { ClosedForSaleProvider } from "./UnlockCallToAction";
 import { DiscoveryDecisionPanel, NonJudicialDecisionPanel } from "./SaleDetailDecisionPanels";
 
 const mocks = vi.hoisted(() => ({
@@ -117,25 +117,23 @@ describe("DiscoveryDecisionPanel", () => {
   });
 
   describe("comparables found", () => {
-    it("counts them in the plural, with the search radius", async () => {
+    it("never counts them before the sale is opened, even when the server knows their number", async () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser("under", { count: 14, radiusM: 1_500 }));
       renderWithQuery(<DiscoveryDecisionPanel sale={sale} />);
 
-      const line = await screen.findByTestId("comparables-teaser");
-      expect(line.textContent?.replace(/\s/g, " ")).toContain(
-        "14 ventes comparables trouvées dans un rayon de 1 500 m",
-      );
+      await screen.findByText("Mise à prix inférieure à la fourchette des ventes comparables");
+      expect(screen.queryByTestId("comparables-teaser")).toBeNull();
+      expect(document.body.textContent).not.toMatch(/14|1\s500|rayon/);
     });
 
-    it("says it in the singular for one sale", async () => {
+    it("does not say it in the singular either", async () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser("near", { count: 1, radiusM: 300 }));
       renderWithQuery(<DiscoveryDecisionPanel sale={sale} />);
 
-      expect((await screen.findByTestId("comparables-teaser")).textContent).toContain(
-        "1 vente comparable trouvée dans un rayon de 300 m",
-      );
+      await screen.findByText("Mise à prix dans la fourchette des ventes comparables");
+      expect(document.body.textContent).not.toMatch(/1 vente comparable|300 m/);
     });
 
     it("shows no line when the count is unknown or zero", async () => {
@@ -154,34 +152,27 @@ describe("DiscoveryDecisionPanel", () => {
     });
   });
 
-  describe("unlock link", () => {
+  describe("closed ceiling row", () => {
     const tribunalSale = { ...sale, sale_venue_type: "tribunal" } as unknown as AuctionSale;
-    const offer = {
-      saleId: sale.id,
-      unlocked: false,
-      unlockable: true,
-      analysisAccess: false,
-      limit: 1,
-      used: 0,
-      remaining: 1,
-    };
 
-    it("links the ceiling row and the comparables found on a tribunal sale to the unlock card", async () => {
+    it("says the ceiling row of a tribunal sale is closed and links it to the unlock card", async () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser("under", { count: 8, radiusM: 500 }));
       renderWithQuery(
-        <SaleUnlockOfferProvider status={offer}>
+        <ClosedForSaleProvider value={{ linked: true }}>
           <DiscoveryDecisionPanel sale={tribunalSale} />
-        </SaleUnlockOfferProvider>,
+        </ClosedForSaleProvider>,
       );
 
-      await screen.findByTestId("comparables-teaser");
-      const links = screen.getAllByRole("link", {
-        name: "Débloquer cette vente avec mon compte gratuit",
-      });
-      // The row of the ceiling, and the line of the comparables found.
-      expect(links).toHaveLength(2);
-      for (const link of links) expect(link.getAttribute("href")).toBe("#debloquer");
+      await screen.findByText("Mise à prix inférieure à la fourchette des ventes comparables");
+      const links = screen.getAllByRole("link", { name: "Voir comment l’ouvrir" });
+      // The row of the ceiling only: no second invitation under the market level.
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute("href")).toBe("#debloquer");
+      expect(links[0].closest("dd")?.textContent).toBe(
+        "Fermé pour cette vente. Voir comment l’ouvrir.",
+      );
+      expect(screen.queryByRole("link", { name: /offre Analyse|Débloquer/ })).toBeNull();
     });
 
     it("names both terms of the ceiling of a notarial sale", () => {
@@ -189,53 +180,62 @@ describe("DiscoveryDecisionPanel", () => {
       mocks.fetchValuePreview.mockResolvedValue(teaser(null));
       const notary = { ...sale, sale_venue_type: "notary" } as unknown as AuctionSale;
       renderWithQuery(
-        <SaleUnlockOfferProvider status={offer}>
+        <ClosedForSaleProvider value={{ linked: true }}>
           <DiscoveryDecisionPanel sale={notary} />
-        </SaleUnlockOfferProvider>,
+        </ClosedForSaleProvider>,
       );
 
-      expect(screen.getAllByRole("link", { name: /Débloquer cette vente/ })).toHaveLength(1);
+      expect(screen.getAllByRole("link", { name: "Voir comment l’ouvrir" })).toHaveLength(1);
       // The mode of the sale (candle or interactive) is not readable before the unlock.
       expect(document.body.textContent).toContain("Enchère plafond ou offre plafond (simulation)");
     });
 
-    it("offers no unlock for a notarial sale when the server lists the tribunal only", () => {
+    it("shows no ceiling row for a notarial sale when the server lists the tribunal only", () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser(null));
       const notary = { ...sale, sale_venue_type: "notary" } as unknown as AuctionSale;
       renderWithQuery(
-        <SaleUnlockOfferProvider status={offer}>
+        <ClosedForSaleProvider value={{ linked: true }}>
           <DiscoveryDecisionPanel sale={notary} openFeeRegimes={["tribunal"]} />
-        </SaleUnlockOfferProvider>,
+        </ClosedForSaleProvider>,
       );
 
-      expect(screen.getAllByRole("link", { name: /Débloquer cette vente/ })).toHaveLength(1);
+      // No open fee regime, no ceiling: nothing to say closed.
+      expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/plafond|Fermé pour cette vente/);
     });
 
-    it("keeps the single hint of the ceiling row on a sale without ceiling (domanial)", () => {
+    it("shows no ceiling row on a sale without ceiling (domanial)", () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser(null));
       const state = { ...sale, sale_venue_type: "state" } as unknown as AuctionSale;
       renderWithQuery(
-        <SaleUnlockOfferProvider status={offer}>
+        <ClosedForSaleProvider value={{ linked: true }}>
           <DiscoveryDecisionPanel
             sale={state}
             openFeeRegimes={["tribunal", "notary_auction", "notary_online", "state_auction"]}
           />
-        </SaleUnlockOfferProvider>,
+        </ClosedForSaleProvider>,
       );
 
-      expect(screen.getAllByRole("link", { name: /Débloquer cette vente/ })).toHaveLength(1);
+      expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/plafond|Fermé pour cette vente/);
     });
 
-    it("keeps only the offer next to the comparables when the page has no unlock card", async () => {
+    it("says closed without a link when the unlock card offers no way to open the sale", async () => {
       mocks.auth = { user: { id: "user-1" }, loading: false };
       mocks.fetchValuePreview.mockResolvedValue(teaser("under", { count: 8, radiusM: 500 }));
-      renderWithQuery(<DiscoveryDecisionPanel sale={tribunalSale} />);
+      renderWithQuery(
+        <ClosedForSaleProvider value={{ linked: false }}>
+          <DiscoveryDecisionPanel sale={tribunalSale} />
+        </ClosedForSaleProvider>,
+      );
 
-      await screen.findByTestId("comparables-teaser");
-      expect(screen.queryByRole("link", { name: /Débloquer cette vente/ })).toBeNull();
-      expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+      await screen.findByText("Mise à prix inférieure à la fourchette des ventes comparables");
+      expect(screen.getByText("Fermé pour cette vente.")).toBeTruthy();
+      expect(
+        screen.queryByRole("link", { name: /Voir comment|offre Analyse|Débloquer/ }),
+      ).toBeNull();
     });
   });
 

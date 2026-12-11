@@ -17,6 +17,9 @@ import {
   UNLOCK_HIGHLIGHTS_INLINE_TEXT,
   UNLOCK_HIGHLIGHTS_TEXT,
   UNLOCK_QUOTA_REACHED_TITLE,
+  saleUnlockOpening,
+  saleUnlockPanelChoice,
+  type SaleUnlockStatus,
   unlockHighlightsInlineText,
   unlockHighlightsText,
   unlockedItemsText,
@@ -338,7 +341,7 @@ describe("texts of the unlock", () => {
 
   it("explains how to open the sale: Analyse only when it can be bought, no promise otherwise", () => {
     expect(unlockQuotaReachedText({ analysisOpen: true })).toBe(
-      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes.",
+      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente).",
     );
     expect(unlockQuotaReachedText()).toBe(
       "Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
@@ -360,5 +363,72 @@ describe("le détail de la pépite parmi ce qu'un déblocage ouvre", () => {
     expect(
       unlockedItemsText({ ceiling: "l’enchère plafond", statistics: true, pepite: false }),
     ).not.toContain("pépite");
+  });
+});
+
+describe("la carte du déblocage propose-t-elle d'ouvrir la vente (une seule règle)", () => {
+  const status = (overrides: Partial<SaleUnlockStatus> = {}): SaleUnlockStatus => ({
+    saleId: rpcStatus.sale_id,
+    unlocked: false,
+    unlockable: true,
+    analysisAccess: false,
+    limit: 1,
+    used: 0,
+    remaining: 1,
+    ...overrides,
+  });
+  const spent = (overrides: Partial<SaleUnlockStatus> = {}) =>
+    status({ used: 1, remaining: 0, ...overrides });
+  const loading = { status: "loading" } as const;
+  const error = { status: "error" } as const;
+  const ready = (purchase: unknown, analysisOpen: boolean) =>
+    ({ status: "ready", purchase, analysisOpen }) as const;
+  const unit = { label: "19 €", amountCents: 1900 };
+
+  it("propose le déblocage gratuit restant, que l'offre soit fermée, en lecture ou illisible", () => {
+    for (const offer of [ready(null, false), loading, error, ready(unit, true)]) {
+      expect(saleUnlockOpening({ status: status(), paymentReturn: false, offer })).toBe("free");
+    }
+  });
+
+  it("propose le crédit d'un compte dont le déblocage gratuit a servi, quelle que soit l'offre", () => {
+    for (const offer of [ready(null, false), loading, error, ready(unit, true)]) {
+      expect(
+        saleUnlockOpening({ status: spent({ credits: 1 }), paymentReturn: false, offer }),
+      ).toBe("credit");
+    }
+  });
+
+  it("déblocage utilisé : l'achat ou l'abonnement seulement quand l'offre lue les ouvre", () => {
+    const opening = (offer: Parameters<typeof saleUnlockOpening>[0]["offer"]) =>
+      saleUnlockOpening({ status: spent(), paymentReturn: false, offer });
+    expect(opening(ready(unit, true))).toBe("purchase");
+    expect(opening(ready(unit, false))).toBe("purchase");
+    expect(opening(ready(null, true))).toBe("subscription");
+    expect(opening(ready(null, false))).toBeNull();
+    expect(opening(loading)).toBeNull();
+    expect(opening(error)).toBeNull();
+  });
+
+  it("ne propose rien pendant le retour du paiement, ni pour une vente ouverte ou non déblocable", () => {
+    const offer = ready(unit, true);
+    expect(saleUnlockOpening({ status: status(), paymentReturn: true, offer })).toBeNull();
+    for (const current of [
+      null,
+      undefined,
+      status({ unlocked: true }),
+      status({ unlockable: false }),
+      status({ analysisAccess: true, limit: null, remaining: null }),
+    ]) {
+      expect(saleUnlockOpening({ status: current, paymentReturn: false, offer })).toBeNull();
+      expect(saleUnlockPanelChoice(current, false)).toBeNull();
+    }
+  });
+
+  it("dit avant la lecture de l'offre ce que la carte peut proposer", () => {
+    expect(saleUnlockPanelChoice(status(), false)).toBe("free");
+    expect(saleUnlockPanelChoice(spent({ credits: 2 }), false)).toBe("credit");
+    expect(saleUnlockPanelChoice(spent(), false)).toBe("offer");
+    expect(saleUnlockPanelChoice(spent(), true)).toBeNull();
   });
 });

@@ -145,22 +145,11 @@
   font-size: 12px;
 }
 
-.source a,
-.cta {
+.source a {
   color: var(--gold-text);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.cta {
-  display: inline-block;
-  margin-top: 12px;
-  font-size: 14px;
-}
-
-.ctaSecondary {
-  margin-left: 16px;
 }
 
 .item {

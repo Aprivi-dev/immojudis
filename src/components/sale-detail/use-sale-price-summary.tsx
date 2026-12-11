@@ -6,7 +6,7 @@ import type {
   PriceSummaryCeiling,
   PriceSummaryValue,
 } from "@/components/sale-detail/PriceSummaryCard";
-import { UnlockCallToAction } from "@/components/sale-detail/UnlockCallToAction";
+import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import { VisitorCeilingSignupAction } from "@/components/sale-detail/VisitorCeilingSignupAction";
 import {
   ceilingConfidence,
@@ -180,15 +180,7 @@ export function useSalePriceSummary({
             kind: "locked",
             action: <VisitorCeilingSignupAction signupHref={signupHref} />,
           }
-        : {
-            kind: "locked",
-            action: (
-              <>
-                Avec l’offre Analyse ou en débloquant cette vente{" "}
-                <UnlockCallToAction offerLabel="Découvrir l’offre Analyse" />
-              </>
-            ),
-          };
+        : { kind: "locked", action: <ClosedForSale /> };
   return {
     valuePreviewLoading: valuePreviewQuery.isLoading,
     valueGuarded,

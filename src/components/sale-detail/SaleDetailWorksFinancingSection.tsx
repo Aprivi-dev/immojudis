@@ -1,12 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { PremiumFeaturePreview } from "@/components/PremiumFeaturePreview";
 import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/FinancingSimulator";
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
 import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
+import { ClosedForSaleBlock } from "@/components/sale-detail/UnlockCallToAction";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { maxWorksAtBid, type CeilingHypotheses } from "@/lib/bid-ceiling-engine";
 import type { AuctionSale } from "@/lib/types";
@@ -118,11 +118,7 @@ export function SaleDetailWorksFinancingSection({
               </WhenNear>
             </>
           ) : (
-            <PremiumFeaturePreview
-              title="Estimez vos travaux avec un déblocage ou l’offre Analyse"
-              description="Préparez une enveloppe par poste et intégrez-la à votre scénario d’achat."
-              labels={["Budget travaux", "Détail par poste", "Coût du projet"]}
-            />
+            <ClosedForSaleBlock title="Travaux et état du bien" />
           )}
         </div>
         <div id="financing" className="min-w-0 scroll-mt-2">

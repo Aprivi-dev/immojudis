@@ -179,6 +179,53 @@ export const UNLOCK_CALL_TO_ACTION_LABEL = "Débloquer cette vente avec mon comp
 /** Le titre de la fiche quand le déblocage du compte a servi pour une autre vente. */
 export const UNLOCK_QUOTA_REACHED_TITLE = "Votre compte gratuit a déjà débloqué une vente";
 
+/**
+ * Ce que la carte du déblocage d'une vente fermée peut proposer d'après la seule situation du
+ * compte : le déblocage gratuit (`free`), un crédit (`credit`), ou ce que l'offre lue ouvrira
+ * (`offer` : déblocage utilisé, sans crédit). `null` : la carte ne propose rien (situation inconnue,
+ * compte Analyse, vente débloquée ou que la base refuserait de débloquer, retour du paiement).
+ * `saleUnlockOpening` en est la suite ; la fiche ne lit l'offre que hors `null`.
+ */
+export function saleUnlockPanelChoice(
+  status: SaleUnlockStatus | null | undefined,
+  paymentReturn: boolean,
+): "free" | "credit" | "offer" | null {
+  if (!status || status.analysisAccess || status.unlocked || !status.unlockable || paymentReturn) {
+    return null;
+  }
+  if ((status.remaining ?? 0) > 0) return "free";
+  if ((status.credits ?? 0) > 0) return "credit";
+  return "offer";
+}
+
+/** L'offre telle que la fiche l'a lue : seul compte ce qu'elle ouvre vraiment. */
+type SaleUnlockOfferRead =
+  | { status: "loading" | "error" }
+  | { status: "ready"; purchase: unknown; analysisOpen: boolean };
+
+/**
+ * La carte du déblocage propose-t-elle d'ouvrir la vente, et par quelle voie. Seule règle que
+ * suivent la carte, la ligne « Voir comment l’ouvrir » des blocs fermés et la barre du bas sur
+ * mobile. Déblocage gratuit ou crédit : toujours, quelle que soit l'offre. Déblocage utilisé :
+ * l'achat de la vente (`purchase`) ou, à défaut, l'abonnement (`subscription`), seulement quand
+ * l'offre lue les ouvre vraiment ; rien pendant sa lecture, ni quand elle n'a pas pu être lue.
+ */
+export function saleUnlockOpening({
+  status,
+  paymentReturn,
+  offer,
+}: {
+  status: SaleUnlockStatus | null | undefined;
+  paymentReturn: boolean;
+  offer: SaleUnlockOfferRead;
+}): "free" | "credit" | "purchase" | "subscription" | null {
+  const choice = saleUnlockPanelChoice(status, paymentReturn);
+  if (choice !== "offer") return choice;
+  if (offer.status !== "ready") return null;
+  if (offer.purchase != null) return "purchase";
+  return offer.analysisOpen ? "subscription" : null;
+}
+
 /** « Déblocage du compte gratuit : utilisé » ou « disponible » (Mon compte, ventes débloquées). */
 export function unlockUsageLine(status: Pick<SaleUnlockStatus, "remaining">): string {
   return `Déblocage du compte gratuit : ${(status.remaining ?? 0) > 0 ? "disponible" : "utilisé"}`;

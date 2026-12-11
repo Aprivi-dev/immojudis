@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentReadingSection } from "./DocumentReadingSection";
-import { SaleUnlockOfferProvider } from "./UnlockCallToAction";
+import { ClosedForSaleProvider } from "./UnlockCallToAction";
 
 const mocks = vi.hoisted(() => ({ fetchDocumentReading: vi.fn() }));
 vi.mock("@/lib/client-api", () => ({ fetchDocumentReading: mocks.fetchDocumentReading }));
@@ -66,7 +66,7 @@ describe("DocumentReadingSection", () => {
     ).toBe("https://example.test/pv.pdf#page=2");
   });
 
-  it("gives a free account the count and themes only", async () => {
+  it("tells a free account the block is closed, without the count nor the themes", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "teaser",
       pointCount: 5,
@@ -76,14 +76,11 @@ describe("DocumentReadingSection", () => {
     });
     renderSection();
     const section = await loadedSection();
-    expect(section.textContent).toContain(
-      "5 points relevés dans les pièces, dont 2 à vérifier et 1 sur l’occupation : occupation, diagnostics.",
-    );
-    expect(section.textContent).toContain("avec l’offre Analyse ou en débloquant cette vente");
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
+    expect(section.textContent).toBe("Lecture des pièces du dossierFermé pour cette vente.");
+    expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 
-  it("counts the points in the singular and leaves out the parts that are zero", async () => {
+  it("names no count, whatever the parts of the reading", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "teaser",
       pointCount: 1,
@@ -93,11 +90,10 @@ describe("DocumentReadingSection", () => {
     });
     renderSection();
     const section = await loadedSection();
-    expect(section.textContent).toContain("1 point relevé dans les pièces. Chaque point");
-    expect(section.textContent).not.toMatch(/dont|0 à vérifier|sur l’occupation/);
+    expect(section.textContent).not.toMatch(/\d|point|dont|à vérifier|sur l’occupation/);
   });
 
-  it("names the points on the occupation without points to check", async () => {
+  it("says nothing of the points on the occupation before the sale is opened", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "teaser",
       pointCount: 3,
@@ -106,12 +102,10 @@ describe("DocumentReadingSection", () => {
       themes: [],
     });
     renderSection();
-    expect((await loadedSection()).textContent).toContain(
-      "3 points relevés dans les pièces, dont 2 sur l’occupation.",
-    );
+    expect((await loadedSection()).textContent).not.toMatch(/occupation|\d/);
   });
 
-  it("makes « Débloquer cette vente » the main link of the teaser when the page has the unlock card", async () => {
+  it("links the line to the unlock card when the page has it, never to the offer", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "teaser",
       pointCount: 2,
@@ -122,27 +116,20 @@ describe("DocumentReadingSection", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <SaleUnlockOfferProvider
-          status={{
-            saleId: "sale-1",
-            unlocked: false,
-            unlockable: true,
-            analysisAccess: false,
-            limit: 1,
-            used: 1,
-            remaining: 0,
-          }}
-        >
+        <ClosedForSaleProvider value={{ linked: true }}>
           <DocumentReadingSection saleId="sale-1" enabled />
-        </SaleUnlockOfferProvider>
+        </ClosedForSaleProvider>
       </QueryClientProvider>,
     );
     const section = await loadedSection();
-    expect(section.textContent).toContain("Votre compte gratuit a déjà débloqué une vente.");
-    expect(screen.getByRole("link", { name: "Voir l’offre Analyse" }).getAttribute("href")).toBe(
-      "/offres",
+    expect(section.textContent).toBe(
+      "Lecture des pièces du dossierFermé pour cette vente. Voir comment l’ouvrir.",
     );
-    expect(screen.queryByRole("link", { name: /Débloquer cette vente/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Voir comment l’ouvrir" }).getAttribute("href")).toBe(
+      "#debloquer",
+    );
+    expect(screen.queryByRole("link", { name: /offre Analyse|Débloquer cette vente/ })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("reads the full reading again once the sale is unlocked, never serving the cached teaser", async () => {
@@ -160,7 +147,7 @@ describe("DocumentReadingSection", () => {
       </QueryClientProvider>
     );
     const { rerender } = render(view("discovery"));
-    expect((await loadedSection()).textContent).toContain("1 point relevé");
+    expect((await loadedSection()).textContent).toContain("Fermé pour cette vente.");
     expect(mocks.fetchDocumentReading).toHaveBeenCalledTimes(1);
 
     mocks.fetchDocumentReading.mockResolvedValueOnce({

@@ -76,20 +76,6 @@
   line-height: 1.5;
 }
 
-.cta {
-  display: inline-block;
-  margin-top: 12px;
-  color: var(--gold-text);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.ctaSecondary {
-  margin-left: 16px;
-}
-
 /* Chargement et erreur : la hauteur est réservée, la page ne saute pas. */
 .placeholder {
   min-height: 132px;

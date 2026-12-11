@@ -30,23 +30,6 @@ vi.mock("@/lib/client-api", () => ({
 
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
-// One read of the offer for both the subscription and the purchase of a single sale.
-vi.mock("@/hooks/use-sale-unlock-purchase-offer", () => ({
-  useSaleUnlockPurchaseOffer: () => {
-    const open = mocks.checkoutOpen();
-    if (open === null) return { status: "loading" };
-    const cents = Number.parseInt(mocks.analysisLabel, 10) * 100;
-    return {
-      status: "ready",
-      analysisOpen: open,
-      analysisLabel: mocks.analysisLabel,
-      analysisCents: Number.isFinite(cents) ? cents : null,
-      purchase: mocks.purchase,
-      firstMonthDeductionCents: mocks.firstMonthDeductionCents,
-    };
-  },
-}));
-
 vi.mock("@/lib/client-sale-unlock-checkout", () => ({
   startSaleUnlockCheckout: mocks.startCheckout,
 }));
@@ -56,7 +39,32 @@ vi.mock("@/components/OfferOpeningRequest", () => ({
   OfferOpeningRequest: () => <button type="button">Me prévenir de l’ouverture</button>,
 }));
 
-import { SaleUnlockPanel } from "./SaleUnlockPanel";
+import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
+import { SaleUnlockPanel as SaleUnlockPanelWithOffer } from "./SaleUnlockPanel";
+import { focusUnlockPanel } from "./UnlockCallToAction";
+
+/**
+ * The offer as the page reads it, once, for both the subscription and the purchase of a single sale
+ * (`SimplifiedSaleDetailView` hands it to the card). Read at each render, like the page does.
+ */
+function currentOffer(): SaleUnlockPurchaseOfferState {
+  const open = mocks.checkoutOpen();
+  if (open === null) return { status: "loading" };
+  if (open === "error") return { status: "error" };
+  const cents = Number.parseInt(mocks.analysisLabel, 10) * 100;
+  return {
+    status: "ready",
+    analysisOpen: open,
+    analysisLabel: mocks.analysisLabel,
+    analysisCents: Number.isFinite(cents) ? cents : null,
+    purchase: mocks.purchase,
+    firstMonthDeductionCents: mocks.firstMonthDeductionCents,
+  };
+}
+
+function SaleUnlockPanel(props: Omit<Parameters<typeof SaleUnlockPanelWithOffer>[0], "offer">) {
+  return <SaleUnlockPanelWithOffer {...props} offer={currentOffer()} />;
+}
 
 const saleId = "11111111-1111-4111-8111-111111111111";
 const status = (overrides: Partial<SaleUnlockStatus> = {}): SaleUnlockStatus => ({
@@ -321,9 +329,12 @@ describe("SaleUnlockPanel", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "Votre compte gratuit a déjà débloqué une vente",
+        name: "Enchère plafond ou offre plafond : fermée pour cette vente",
       }),
     ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Voir la vente débloquée" }).parentElement?.textContent,
+    ).toBe("Votre compte gratuit a déjà débloqué une vente. Voir la vente débloquée");
     expect(
       screen.queryByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
     ).toBeNull();
@@ -346,7 +357,7 @@ describe("SaleUnlockPanel", () => {
       screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirmer le déblocage" }));
-    await screen.findByRole("heading", { name: "Votre compte gratuit a déjà débloqué une vente" });
+    await screen.findByRole("heading", { name: /: fermée pour cette vente$/ });
 
     // The status is read again (the unlock was given back): the panel follows it.
     rerender(
@@ -372,11 +383,16 @@ describe("SaleUnlockPanel", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Votre compte gratuit a déjà débloqué une vente" }),
+      screen.getByRole("heading", {
+        name: "Enchère plafond ou offre plafond : fermée pour cette vente",
+      }),
     ).toBeTruthy();
     const text = container.textContent ?? "";
     expect(text).toContain(
-      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes.",
+      "Votre compte gratuit a déjà débloqué une vente. Voir la vente débloquée",
+    );
+    expect(text).toContain(
+      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente).",
     );
     expect(text).toContain(
       "L’offre Analyse est un abonnement à 59\u00a0€\u00a0TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment.",
@@ -423,11 +439,33 @@ describe("SaleUnlockPanel", () => {
       />,
     );
     const text = container.textContent ?? "";
-    expect(text).not.toMatch(/souscri|59[ \u00a0]€|résiliable|pas encore ouverte|passez/);
+    expect(text).not.toMatch(/souscri|59[ \u00a0]€|résiliable|pas encore ouverte|passez|19/);
+    // What opening gives, without a price; no way to the offers until the offer is read.
+    expect(text).toContain("Sur cette vente : l’analyse complète de la vente (");
+    expect(screen.queryByRole("link", { name: "Voir l’offre Analyse" })).toBeNull();
+    expect(container.querySelector('a[href^="/offres"]')).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("stays neutral when the offer cannot be read: never « pas encore ouverte », no price", () => {
+    mocks.checkoutOpen.mockReturnValue("error");
+    const { container } = render(
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={status({ used: 1, remaining: 0 })}
+        unlocked={false}
+        onUnlocked={vi.fn()}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/pas encore ouverte|souscri|€|résiliable|passez/);
     expect(text).toContain(
       "Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
     );
-    expect(screen.getByRole("link", { name: "Voir l’offre Analyse" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Voir l’offre Analyse" }).getAttribute("href")).toBe(
+      "/offres",
+    );
+    expect(screen.queryByRole("button", { name: "Me prévenir de l’ouverture" })).toBeNull();
   });
 
   it("links an account without unlock left to the sale it already opened", () => {
@@ -896,9 +934,10 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
         "Une vente que vous aviez achetée n’a pas eu lieu ou n’était plus disponible : son déblocage vous est rendu.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByText(/Acheter cette vente/)).toBeNull();
-    // The credit is used without reading the offer.
-    expect(mocks.checkoutOpen).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Ouvrir cette vente pour|Acheter cette vente/)).toBeNull();
+    // The page reads the offer once for every state of the card; the credit names no price from it.
+    expect(document.body.textContent).not.toMatch(/19\s€/);
+    expect(mocks.track).not.toHaveBeenCalledWith("prices_viewed", expect.anything());
 
     fireEvent.click(screen.getByRole("button", { name: "Débloquer cette vente avec mon crédit" }));
     expect(
@@ -919,47 +958,69 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     );
     expect(
       screen.getByText(
-        /Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes\./,
+        /Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes \(contenu selon la vente\)\./,
       ),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Voir l’offre Analyse" })).toBeTruthy();
-    expect(bodyText()).not.toMatch(/Acheter|à l’unité|19 €|Cette vente :/);
+    expect(screen.getByRole("link", { name: "Voir l’offre Analyse" }).className).toContain(
+      "rounded-full",
+    );
+    expect(bodyText()).not.toMatch(/Acheter|Ouvrir cette vente|à l’unité|19 €|24 mois/);
+    expect(bodyText()).toContain("Sur cette vente : l’analyse complète de la vente (");
   });
 
-  it("purchase open, nothing to deduct: this sale first with the main button, then the subscription", () => {
+  it("purchase and subscription open: the two prices in one sentence, this sale as the main button", () => {
     openPurchase();
     render(
       <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
     );
 
-    const headings = screen
-      .getAllByRole("heading", { level: 3 })
-      .map((h) => nbsp(h.textContent ?? ""));
-    expect(headings).toEqual(["Cette vente : 19 €", "Toutes les ventes pendant un mois : 59 €"]);
+    // No more side-by-side cards: a single heading, the card's own.
+    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
     const text = bodyText();
+    expect(text).toContain(
+      "L’achat de cette vente ouvre, pour elle seulement : l’analyse complète de la vente (",
+    );
+    expect(text).toContain(
+      ". Elle reste accessible tant qu’elle est en ligne, dans la limite de 24 mois.",
+    );
+    expect(nbsp(screen.getByTestId("sale-purchase-offer").textContent ?? "")).toBe(
+      "19 € TTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 59 € TTC / mois, résiliable à tout moment, qui ouvre toutes les ventes (contenu selon la vente).",
+    );
     expect(text).not.toContain("Recommandée");
     expect(mocks.track.mock.calls).toEqual([["prices_viewed", { spent: true }]]);
-    expect(text).toContain(
-      "Sans engagement. À partir de quatre ventes à l’unité, l’abonnement revient moins cher.",
-    );
-    // 3 × 19 € = 57 € ne dépasse pas 59 € ; 4 × 19 € = 76 € le dépasse.
-    expect(text).not.toContain("trois ventes");
-    expect(text).toContain(
-      "Paiement unique. L’analyse complète de cette vente, tant qu’elle est en ligne (24 mois au plus).",
-    );
     expect(text).toContain(
       "Si vous vous abonnez dans les 30 jours, ces 19 € sont déduits de votre premier mois.",
     );
     expect(text).not.toContain("sont déduits : ");
-    const subscribe = screen.getByRole("link", { name: "Choisir l’abonnement Analyse" });
+    const buy = screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" });
+    const subscribe = screen.getByRole("link", { name: "Voir l’offre Analyse" });
     expect(subscribe.getAttribute("href")).toBe("/offres#tarifs");
+    expect(buy.compareDocumentPosition(subscribe) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(subscribe);
     expect(mocks.track).toHaveBeenLastCalledWith("buy_clicked", {
       product: "subscription",
     });
-    expect(screen.getByRole("button", { name: /Acheter cette vente : 19.€/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Me prévenir de l’ouverture" })).toBeNull();
     // No countdown, no scarcity, no pressure to bid.
     expect(text).not.toMatch(/dernière chance|plus que|vite|expire|enchérissez/i);
+  });
+
+  it("purchase open, subscription closed: this sale alone, then the opening request", async () => {
+    mocks.checkoutOpen.mockReturnValue(false);
+    mocks.purchase = { label: "19 €", amountCents: 1900 };
+    render(
+      <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
+    );
+    expect(nbsp(screen.getByTestId("sale-purchase-offer").textContent ?? "")).toBe(
+      "19 € TTC pour cette vente, en paiement unique.",
+    );
+    expect(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" })).toBeTruthy();
+    const text = bodyText();
+    expect(text).toContain("L’offre Analyse n’est pas encore ouverte à la souscription.");
+    expect(text).not.toMatch(/59 €|résiliable|déduits/);
+    expect(await screen.findByRole("button", { name: "Me prévenir de l’ouverture" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Voir l’offre Analyse" })).toBeNull();
   });
 
   it("purchase open with purchases to deduct: the first month says what is deducted", () => {
@@ -975,23 +1036,17 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     expect(text).not.toContain("Si vous vous abonnez dans les 30 jours");
   });
 
-  it("writes no amount by hand: another price changes every text, and the exact threshold", () => {
+  it("writes no amount by hand: another price changes every text", () => {
     openPurchase("25 €", 2500);
     mocks.analysisLabel = "99 € TTC / mois";
     render(
       <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
     );
-    const headings = screen
-      .getAllByRole("heading", { level: 3 })
-      .map((h) => nbsp(h.textContent ?? ""));
-    expect(headings).toEqual(["Cette vente : 25 €", "Toutes les ventes pendant un mois : 99 €"]);
     const text = bodyText();
-    expect(text).toContain("Acheter cette vente : 25 €");
+    expect(text).toContain("Ouvrir cette vente pour 25 €");
+    expect(text).toContain("25 € TTC pour cette vente, en paiement unique");
+    expect(text).toContain("l’abonnement Analyse à 99 € TTC / mois, résiliable à tout moment");
     expect(text).toContain("ces 25 € sont déduits");
-    // 3 × 25 € = 75 € ≤ 99 € < 4 × 25 € = 100 € : four sales.
-    expect(text).toContain(
-      "Sans engagement. À partir de quatre ventes à l’unité, l’abonnement revient moins cher.",
-    );
     expect(text).not.toMatch(/19 €|59 €/);
   });
 
@@ -1004,7 +1059,7 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
       render(
         <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
       );
-      fireEvent.click(screen.getByRole("button", { name: /Acheter cette vente/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }));
 
       const group = screen.getByRole("group", { name: "Avant le paiement" });
       const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
@@ -1067,10 +1122,10 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     render(
       <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Acheter cette vente/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }));
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("group", { name: "Avant le paiement" })).toBeNull();
-    expect(document.activeElement?.textContent).toMatch(/Acheter cette vente/);
+    expect(document.activeElement?.textContent).toMatch(/Ouvrir cette vente pour 19/);
     expect(mocks.startCheckout).not.toHaveBeenCalled();
   });
 
@@ -1104,7 +1159,7 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
         onUnlocked={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Acheter cette vente/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }));
     for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
 
@@ -1123,7 +1178,7 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     const view = render(
       <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Acheter cette vente/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }));
     for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
     await screen.findByTestId("sale-unlock-notice");
@@ -1147,7 +1202,7 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     render(
       <SaleUnlockPanel saleId={saleId} status={spent()} unlocked={false} onUnlocked={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Acheter cette vente/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }));
     for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
     expect((await screen.findByRole("alert")).textContent).toBeTruthy();
@@ -1171,8 +1226,8 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Paiement reçu. L’ouverture de la vente est en cours…",
     );
-    expect(screen.queryByRole("button", { name: /Acheter/ })).toBeNull();
-    expect(bodyText()).not.toMatch(/débloquée/);
+    expect(screen.queryByRole("button", { name: /Ouvrir cette vente|Acheter/ })).toBeNull();
+    expect(bodyText()).not.toMatch(/débloquée|19 €/);
   });
 
   it("back from the payment, never confirmed: says what to do, never « débloquée »", () => {
@@ -1229,5 +1284,203 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     const heading = screen.getByRole("heading", { level: 2 });
     expect(heading.textContent).toMatch(/débloquée/);
     expect(document.activeElement).toBe(heading);
+  });
+});
+
+describe("SaleUnlockPanel, déblocage épuisé : le bloc unique d'ouverture", () => {
+  const spent = (overrides: Partial<SaleUnlockStatus> = {}) =>
+    status({ used: 1, remaining: 0, ...overrides });
+  const nbsp = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+  const renderSpent = (opens?: Parameters<typeof SaleUnlockPanel>[0]["opens"]) =>
+    render(
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={spent()}
+        unlocked={false}
+        opens={opens}
+        onUnlocked={vi.fn()}
+      />,
+    );
+
+  it("titles the card with the real term of the ceiling, or « Analyse complète » without one", () => {
+    const cases: Array<[Parameters<typeof SaleUnlockPanel>[0]["opens"], string]> = [
+      [
+        { ceiling: "l’enchère plafond", ceilingTerm: "enchère plafond", statistics: true },
+        "Enchère plafond : fermée pour cette vente",
+      ],
+      [
+        { ceiling: "l’offre plafond", ceilingTerm: "offre plafond", statistics: false },
+        "Offre plafond : fermée pour cette vente",
+      ],
+      [
+        {
+          ceiling: "l’enchère plafond ou l’offre plafond",
+          ceilingTerm: "enchère plafond ou offre plafond",
+          statistics: false,
+        },
+        "Enchère plafond ou offre plafond : fermée pour cette vente",
+      ],
+      // Vente sans plafond (vente domaniale, régime fermé).
+      [
+        { ceiling: null, ceilingTerm: null, statistics: false },
+        "Analyse complète : fermée pour cette vente",
+      ],
+      // Plafond qui resterait à compléter : on ne titre pas sur un plafond qui ne serait pas chiffré.
+      [
+        {
+          ceiling: "l’enchère plafond",
+          ceilingTerm: "enchère plafond",
+          statistics: false,
+          ceilingGap: { reason: "surface absente", surface: true },
+        },
+        "Analyse complète : fermée pour cette vente",
+      ],
+    ];
+    for (const [opens, title] of cases) {
+      const view = renderSpent(opens);
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(title);
+      view.unmount();
+    }
+  });
+
+  it("says what opening gives: « L’achat de cette vente ouvre » with the 24 months only when the purchase is open", () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    mocks.purchase = { label: "19 €", amountCents: 1900 };
+    const open = renderSpent({ ceiling: null, ceilingTerm: null, statistics: false });
+    expect(nbsp(document.body.textContent ?? "")).toContain(
+      "L’achat de cette vente ouvre, pour elle seulement : l’analyse complète de la vente (l’estimation détaillée et les ventes comparables, la lecture des pièces, l’historique de la vente, l’urbanisme et le cadastre, les pièces du dossier et le rapport PDF). Elle reste accessible tant qu’elle est en ligne, dans la limite de 24 mois.",
+    );
+    open.unmount();
+
+    mocks.purchase = null;
+    renderSpent({ ceiling: null, ceilingTerm: null, statistics: false });
+    const text = nbsp(document.body.textContent ?? "");
+    expect(text).toContain(
+      "Sur cette vente : l’analyse complète de la vente (l’estimation détaillée et les ventes comparables, la lecture des pièces, l’historique de la vente, l’urbanisme et le cadastre, les pièces du dossier et le rapport PDF).",
+    );
+    expect(text).not.toContain("24 mois");
+    expect(text).not.toContain("L’achat de cette vente");
+  });
+
+  it("subscription alone: the way to the offer, with its terms read from the offer", () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    mocks.analysisLabel = "49 € TTC / mois";
+    renderSpent();
+    const text = nbsp(document.body.textContent ?? "");
+    expect(text).toContain(
+      "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente). L’offre Analyse est un abonnement à 49 € TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment.",
+    );
+    expect(screen.getByRole("link", { name: "Voir l’offre Analyse" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ouvrir cette vente/ })).toBeNull();
+  });
+
+  it("nothing open: the current sentences and the opening request", async () => {
+    mocks.checkoutOpen.mockReturnValue(false);
+    renderSpent();
+    expect(nbsp(document.body.textContent ?? "")).toContain(
+      "Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes. L’offre Analyse n’est pas encore ouverte à la souscription.",
+    );
+    expect(await screen.findByRole("button", { name: "Me prévenir de l’ouverture" })).toBeTruthy();
+  });
+
+  it("« Ouvrir cette vente pour 19 € » only opens the summary: no payment until both boxes are checked", () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    mocks.purchase = { label: "19 €", amountCents: 1900 };
+    mocks.startCheckout.mockResolvedValue({ url: "https://checkout.stripe.test/s" });
+    renderSpent();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }));
+    expect(mocks.startCheckout).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Avant le paiement" })).toBeTruthy();
+    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(boxes.map((box) => box.checked)).toEqual([false, false]);
+    const pay = screen.getByRole("button", { name: "Commander avec obligation de paiement" });
+
+    // Ni sans case, ni avec une seule des deux.
+    fireEvent.click(pay);
+    fireEvent.click(boxes[0]);
+    fireEvent.click(pay);
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    fireEvent.click(pay);
+    expect(mocks.startCheckout).not.toHaveBeenCalled();
+    expect((pay as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says before the button and the boxes that the ceiling will stay to be completed", () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    mocks.purchase = { label: "19 €", amountCents: 1900 };
+    renderSpent({
+      ceiling: "l’enchère plafond",
+      ceilingTerm: "enchère plafond",
+      statistics: false,
+      ceilingGap: { reason: "surface absente", surface: true },
+    });
+    const warning = screen.getByTestId("unlock-ceiling-gap");
+    expect(warning.textContent).toBe(
+      "L’enchère plafond restera à compléter : surface absente. Vous pourrez saisir dans « Mon dossier » la surface lue dans les pièces.",
+    );
+    const buy = screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" });
+    expect(warning.compareDocumentPosition(buy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(buy);
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(warning.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.getByTestId("unlock-ceiling-gap")).toBe(warning);
+  });
+
+  it("says nothing about a gap for a sale without a ceiling", () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    mocks.purchase = { label: "19 €", amountCents: 1900 };
+    renderSpent({
+      ceiling: null,
+      ceilingTerm: null,
+      statistics: false,
+      ceilingGap: { reason: "surface absente", surface: true },
+    });
+    expect(screen.queryByTestId("unlock-ceiling-gap")).toBeNull();
+    expect(document.body.textContent).not.toContain("restera à compléter");
+  });
+
+  it("never names « cette fiche » as the one the free unlock was for, nor offers to choose it", () => {
+    for (const open of [true, false, null, "error"] as const) {
+      mocks.checkoutOpen.mockReturnValue(open);
+      const view = renderSpent();
+      expect(document.body.textContent).not.toMatch(/cette fiche|choisi/i);
+      view.unmount();
+    }
+  });
+});
+
+describe("SaleUnlockPanel, « Voir comment l’ouvrir » mène au titre de la carte", () => {
+  it("puts the focus on the title in every state of the card, with or without a button", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const spent = status({ used: 1, remaining: 0 });
+    const cases: Array<[string, SaleUnlockStatus, boolean | null | "error", "pending" | null]> = [
+      ["free unlock", status(), true, null],
+      ["credit", { ...spent, credits: 1 }, true, null],
+      ["subscription alone", spent, true, null],
+      ["offer unreadable", spent, "error", null],
+      ["offer being read", spent, null, null],
+      ["offer closed", spent, false, null],
+      ["payment return", spent, true, "pending"],
+    ];
+    for (const [name, current, open, purchaseReturn] of cases) {
+      mocks.checkoutOpen.mockReturnValue(open);
+      const view = render(
+        <SaleUnlockPanel
+          saleId={saleId}
+          status={current}
+          unlocked={false}
+          purchaseReturn={purchaseReturn}
+          onUnlocked={vi.fn()}
+        />,
+      );
+      expect(focusUnlockPanel(), name).toBe(true);
+      const heading = screen.getByRole("heading", { level: 2 });
+      expect(document.activeElement, name).toBe(heading);
+      expect(heading.getAttribute("tabindex"), name).toBe("-1");
+      view.unmount();
+    }
   });
 });

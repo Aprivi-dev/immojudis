@@ -13,7 +13,7 @@ import {
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import styles from "./DossierInsights.module.css";
-import { UnlockCallToAction } from "./UnlockCallToAction";
+import { ClosedForSale } from "./UnlockCallToAction";
 
 /** Questions qu'un acheteur pose le plus souvent : un clic remplit la zone, rien n'est envoyé. */
 export const DOSSIER_QUESTION_EXAMPLES = [
@@ -80,15 +80,8 @@ export function DossierQuestionSection({
       >
         <h3 id="dossier-question-title">Interroger le dossier</h3>
         <p className={styles.lead}>
-          Posez votre question sur les pièces de cette vente (occupation, surface, charges, travaux)
-          : la réponse cite le passage et sa page. Inclus dans l’offre Analyse ou en débloquant
-          cette vente.
+          <ClosedForSale describedBy="dossier-question-title" />
         </p>
-        <UnlockCallToAction
-          primaryClassName={styles.cta}
-          secondaryClassName={`${styles.cta} ${styles.ctaSecondary}`}
-          messageClassName={styles.lead}
-        />
       </section>
     );
   }

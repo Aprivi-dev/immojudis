@@ -216,21 +216,18 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     },
   );
 
-  it("reserves the works editor for Premium while keeping a clear trial preview", async () => {
+  it("keeps the works editor closed on a locked sale, with the single closed line", async () => {
     renderDetail("discovery");
     await openTab("Travaux");
-    expect(
-      screen.getByRole("heading", {
-        name: "Estimez vos travaux avec un déblocage ou l’offre Analyse",
-      }),
-    ).toBeTruthy();
+    const works = screen.getByRole("region", { name: "Travaux et état du bien" });
+    expect(works.textContent).toBe("Travaux et état du bienFermé pour cette vente.");
     expect(screen.queryByRole("button", { name: "Détailler les travaux" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Type, poste 1" })).toBeNull();
     expect(
-      within(document.getElementById("travaux-financement")!)
-        .getByRole("link", { name: "Découvrir l’offre Analyse" })
-        .getAttribute("href"),
-    ).toBe("/offres");
+      within(document.getElementById("travaux-financement")!).queryByRole("link", {
+        name: "Découvrir l’offre Analyse",
+      }),
+    ).toBeNull();
   });
 
   it("does not expose the email draft workflow on the Premium listing", () => {

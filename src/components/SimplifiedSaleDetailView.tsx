@@ -9,10 +9,15 @@ import { useAuth } from "@/hooks/use-auth";
 import { SaleUnlockPanel } from "@/components/sale-detail/SaleUnlockPanel";
 export { SaleAutoUnlockNotice } from "@/components/sale-detail/SaleAutoUnlockNotice"; // pour `sale-detail-page.tsx`
 import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
-import { SaleUnlockOfferProvider } from "@/components/sale-detail/UnlockCallToAction";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { useSalePepite } from "@/hooks/use-sale-pepite";
-import { type SaleUnlockResult, type SaleUnlockStatus } from "@/lib/sale-unlocks";
+import {
+  UNLOCK_CALL_TO_ACTION_LABEL,
+  saleUnlockOpening,
+  saleUnlockPanelChoice,
+  type SaleUnlockResult,
+  type SaleUnlockStatus,
+} from "@/lib/sale-unlocks";
 import { UNLOCK_CREDIT_CALL_TO_ACTION_LABEL } from "@/lib/sale-unlock-purchase-texts";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { buildTribunalPilot } from "@/lib/professional-pilot-tribunal";
@@ -33,7 +38,11 @@ import {
 import { MobileActionBar } from "@/components/sale-detail/MobileActionBar";
 import { Terme } from "@/components/ceiling/Terme";
 import { loginPathWithRedirect, saleDetailPath } from "@/lib/navigation";
-import { UNLOCK_PANEL_ID } from "@/components/sale-detail/UnlockCallToAction";
+import {
+  ClosedForSaleProvider,
+  UNLOCK_PANEL_ID,
+} from "@/components/sale-detail/UnlockCallToAction";
+import { useSaleUnlockPurchaseOffer } from "@/hooks/use-sale-unlock-purchase-offer";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/FinancingSimulator";
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
@@ -679,30 +688,11 @@ function SaleDetailWorkspace({
     ceilingPlan,
     feeRegime,
   });
-  // Action principale du haut de page et de la barre mobile : créer un compte (visiteur), débloquer
-  // le plafond (compte Découverte qui peut débloquer cette vente), sinon préparer l'enchère.
+  // Action principale du haut de page : créer un compte (visiteur), sinon préparer l'enchère. Ouvrir
+  // une vente fermée se dit à un seul endroit, la carte du déblocage en tête de fiche.
   const heroAction: OverviewAction = signupHref
     ? { href: signupHref, label: "Créer un compte gratuit" }
-    : access === "discovery" &&
-        user &&
-        !publicDemo &&
-        ceilingPromised &&
-        unlockStatus?.unlockable &&
-        !unlockStatus.unlocked &&
-        (unlockStatus.remaining ?? 0) > 0
-      ? {
-          href: `#${UNLOCK_PANEL_ID}`,
-          label: `Débloquer ${ceilingTerms?.ceilingTermWithArticle ?? "le plafond"}`,
-        }
-      : access === "discovery" &&
-          user &&
-          !publicDemo &&
-          unlockStatus?.unlockable &&
-          !unlockStatus.unlocked &&
-          (unlockStatus.credits ?? 0) > 0
-        ? // Déblocage gratuit utilisé, crédit restant (vente achetée qui n'a pas eu lieu).
-          { href: `#${UNLOCK_PANEL_ID}`, label: UNLOCK_CREDIT_CALL_TO_ACTION_LABEL }
-        : preparation;
+    : preparation;
   const ceilingSummaryLabel =
     ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)";
   const guide = useFirstAuctionGuide();
@@ -714,16 +704,33 @@ function SaleDetailWorkspace({
     useSaleDetailAnchors({ statisticsAvailable, budgetTarget });
   const editWorks = () => goToAnchor("works");
 
-  // The previews that say « ou en débloquant cette vente » link to the unlock card, which exists
-  // only for a signed-in Découverte account on a sale that can be unlocked and is not unlocked yet.
-  const unlockOffer =
-    !publicDemo &&
-    user &&
-    access === "discovery" &&
-    unlockStatus?.unlockable &&
-    !unlockStatus.unlocked
-      ? unlockStatus
-      : null;
+  // Vente qu'un compte gratuit n'a pas débloquée : chaque bloc fermé le dit en une ligne. Son lien
+  // « Voir comment l’ouvrir » et la barre du bas sur mobile mènent à la carte du déblocage, seulement
+  // quand elle propose une façon d'ouvrir la vente (`saleUnlockOpening`, la règle de la carte).
+  const freeLockedSale = !publicDemo && Boolean(user) && access === "discovery";
+  const paymentReturn = Boolean(purchaseReturn);
+  // L'offre, lue une seule fois pour la fiche et transmise à la carte, qui en dit les prix.
+  const purchaseOffer = useSaleUnlockPurchaseOffer(
+    freeLockedSale && saleUnlockPanelChoice(unlockStatus, paymentReturn) !== null,
+  );
+  const unlockOpening = freeLockedSale
+    ? saleUnlockOpening({ status: unlockStatus, paymentReturn, offer: purchaseOffer })
+    : null;
+  // Les libellés de la barre pour le déblocage gratuit et le crédit sont ceux qu'elle avait avant la
+  // carte unique ; une vente sans plafond reprend le bouton de la carte.
+  const openSaleAction: OverviewAction | null =
+    unlockOpening === "free"
+      ? {
+          href: `#${UNLOCK_PANEL_ID}`,
+          label: ceilingTerms
+            ? `Débloquer ${ceilingTerms.ceilingTermWithArticle}`
+            : UNLOCK_CALL_TO_ACTION_LABEL,
+        }
+      : unlockOpening === "credit"
+        ? { href: `#${UNLOCK_PANEL_ID}`, label: UNLOCK_CREDIT_CALL_TO_ACTION_LABEL }
+        : unlockOpening
+          ? { href: `#${UNLOCK_PANEL_ID}`, label: "Ouvrir cette vente" }
+          : null;
   const cityBlocked = getAiReviewFieldResult(
     resolvedAiReviewProjections,
     "property.city",
@@ -761,6 +768,35 @@ function SaleDetailWorkspace({
     />
   );
 
+  // La carte du déblocage : en tête de fiche pour une vente fermée (le seul endroit qui dit comment
+  // l'ouvrir), au début des sections pour une vente débloquée, dont la tête porte le verdict.
+  const unlockPanel =
+    !publicDemo && user && access !== "analysis" ? (
+      <SaleUnlockPanel
+        saleId={sale.id}
+        status={unlockStatus}
+        // Just unlocked, while the unlocked read is still loading: the free view stays on
+        // screen and the card already says so.
+        unlocked={access === "unlocked" || unlockStatus?.unlocked === true}
+        opens={{
+          ceiling: ceilingTerms?.ceilingTermWithArticle ?? null,
+          ceilingTerm: ceilingTerms?.ceilingTerm ?? null,
+          statistics: statisticsAvailable,
+          pepite: pepite != null,
+          ceilingGap: unlockGap,
+        }}
+        announce={justUnlocked}
+        purchaseReturn={purchaseReturn}
+        offer={purchaseOffer}
+        onStatusStale={onUnlockStatusStale}
+        onUnlocked={(result) => {
+          onSaleUnlocked?.(result);
+          // Le plafond est ce que le déblocage ouvre : on y va, la confirmation reste en haut.
+          if (ceilingTerms) goToAnchor("calculation");
+        }}
+      />
+    ) : null;
+
   const startLabelText =
     getSaleProcedure(displaySale).venueType === "state"
       ? "Prix publié"
@@ -769,7 +805,7 @@ function SaleDetailWorkspace({
         : "Mise à prix";
 
   return (
-    <SaleUnlockOfferProvider status={unlockOffer}>
+    <ClosedForSaleProvider value={freeLockedSale ? { linked: unlockOpening !== null } : null}>
       <main id="contenu" className={listingStyles.page} onClickCapture={handleSectionLink}>
         <div className={listingStyles.container}>
           {topNotice}
@@ -792,6 +828,7 @@ function SaleDetailWorkspace({
             pepiteFloodExposed={pepite?.flood?.verdict === "exposed"}
             showAddress
           />
+          {access === "discovery" ? unlockPanel : null}
           {fullData &&
           heroCeiling != null &&
           !valuationConflict &&
@@ -898,30 +935,7 @@ function SaleDetailWorkspace({
               ) : null}
             </div>
             <div className={layoutStyles.main}>
-              {!publicDemo && user && access !== "analysis" ? (
-                <SaleUnlockPanel
-                  saleId={sale.id}
-                  status={unlockStatus}
-                  // Just unlocked, while the unlocked read is still loading: the free view stays on
-                  // screen and the card already says so.
-                  unlocked={access === "unlocked" || unlockStatus?.unlocked === true}
-                  opens={{
-                    ceiling: ceilingTerms?.ceilingTermWithArticle ?? null,
-                    ceilingTerm: ceilingTerms?.ceilingTerm ?? null,
-                    statistics: statisticsAvailable,
-                    pepite: pepite != null,
-                    ceilingGap: unlockGap,
-                  }}
-                  announce={justUnlocked}
-                  purchaseReturn={purchaseReturn}
-                  onStatusStale={onUnlockStatusStale}
-                  onUnlocked={(result) => {
-                    onSaleUnlocked?.(result);
-                    // Le plafond est ce que le déblocage ouvre : on y va, la confirmation reste en haut.
-                    if (ceilingTerms) goToAnchor("calculation");
-                  }}
-                />
-              ) : null}
+              {access === "unlocked" ? unlockPanel : null}
               {!publicDemo && user && !dossierInPanel ? fileCard : null}
               {workspaceAvailable && workspaceOpen ? (
                 <ProfessionalPilotLauncher
@@ -1050,7 +1064,6 @@ function SaleDetailWorkspace({
                 access={access}
                 fullData={fullData}
                 publicDemo={publicDemo}
-                signedIn={Boolean(user)}
                 force={forced("marche")}
                 detailedMarketEstimate={detailedMarketEstimate}
                 marketComputedAt={marketQuery.data?.computedAt ?? null}
@@ -1134,7 +1147,8 @@ function SaleDetailWorkspace({
           price={startingPrice}
           ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
           action={
-            activeSection === "prix" && heroAction.href === "#calculation" ? null : heroAction
+            openSaleAction ??
+            (activeSection === "prix" && heroAction.href === "#calculation" ? null : heroAction)
           }
           dossier={
             dossierInPanel && workspaceAvailable && heroCeiling != null
@@ -1150,6 +1164,6 @@ function SaleDetailWorkspace({
           }
         />
       </main>
-    </SaleUnlockOfferProvider>
+    </ClosedForSaleProvider>
   );
 }

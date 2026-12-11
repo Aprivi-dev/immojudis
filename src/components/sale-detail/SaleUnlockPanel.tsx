@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
 import { Button, Card, Eyebrow, buttonClasses } from "@/components/ui/primitives";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
-import { UNLOCK_PANEL_ID } from "@/components/sale-detail/UnlockCallToAction";
+import {
+  UNLOCK_PANEL_ID,
+  UNLOCK_PANEL_TITLE_ID,
+} from "@/components/sale-detail/UnlockCallToAction";
 import { SaleUnlockPurchaseChoices } from "@/components/sale-detail/SaleUnlockPurchaseChoices";
 import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
-import { useSaleUnlockPurchaseOffer } from "@/hooks/use-sale-unlock-purchase-offer";
+import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
 import { SaleUnlockQuotaReachedError, unlockSaleRequest } from "@/lib/client-api";
-import { resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
 import { UNLOCKED_SALES_PATH } from "@/lib/navigation";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
@@ -22,6 +24,7 @@ import {
   SALE_NOT_UNLOCKABLE_TEXT,
   UNLOCK_CALL_TO_ACTION_LABEL,
   UNLOCK_QUOTA_REACHED_TITLE,
+  saleUnlockOpening,
   unlockedItemsText,
   type SaleUnlockResult,
   type SaleUnlockStatus,
@@ -72,6 +75,7 @@ export function SaleUnlockPanel({
   },
   announce = false,
   purchaseReturn = null,
+  offer,
   onStatusStale,
   onUnlocked,
 }: {
@@ -107,6 +111,11 @@ export function SaleUnlockPanel({
    * confirmed the unlock, `delayed` once the re-reads are over. Nothing is offered meanwhile.
    */
   purchaseReturn?: SalePurchaseReturnPhase;
+  /**
+   * L'offre (achat de la vente, abonnement), lue une seule fois par la fiche : la carte en dit les
+   * prix et, déblocage utilisé, les voies qu'elle ouvre (`saleUnlockOpening`).
+   */
+  offer: SaleUnlockPurchaseOfferState;
   /** A purchase was refused (409): the account state changed elsewhere and is read again. */
   onStatusStale?: () => void;
   onUnlocked: (result: SaleUnlockResult) => void;
@@ -182,14 +191,14 @@ export function SaleUnlockPanel({
         <Card
           as="section"
           id={UNLOCK_PANEL_ID}
-          aria-labelledby="sale-unlock-title"
+          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
           className="mt-4 scroll-mt-2 border-gold/40"
         >
           <Eyebrow className="flex items-center gap-2">
             <LockKeyholeOpen className="size-4" aria-hidden /> Vente débloquée
           </Eyebrow>
           <h2
-            id="sale-unlock-title"
+            id={UNLOCK_PANEL_TITLE_ID}
             ref={headingRef}
             tabIndex={-1}
             className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
@@ -257,13 +266,17 @@ export function SaleUnlockPanel({
         <Card
           as="section"
           id={UNLOCK_PANEL_ID}
-          aria-labelledby="sale-unlock-title"
+          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
           className="mt-4 scroll-mt-2"
         >
           <Eyebrow className="flex items-center gap-2">
             <LockKeyhole className="size-4" aria-hidden /> Achat de cette vente
           </Eyebrow>
-          <h2 id="sale-unlock-title" className="mt-2 font-display text-2xl text-brand-navy">
+          <h2
+            id={UNLOCK_PANEL_TITLE_ID}
+            tabIndex={-1}
+            className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
+          >
             {PURCHASE_RETURN[purchaseReturn].title}
           </h2>
           <p
@@ -306,11 +319,11 @@ export function SaleUnlockPanel({
     return (
       <>
         {liveRegion}
-        <Card as="section" aria-labelledby="sale-unlock-title" className="mt-4">
+        <Card as="section" aria-labelledby={UNLOCK_PANEL_TITLE_ID} className="mt-4">
           <Eyebrow className="flex items-center gap-2">
             <LockKeyhole className="size-4" aria-hidden /> {UNLOCK_EYEBROW}
           </Eyebrow>
-          <h2 id="sale-unlock-title" className="mt-2 font-display text-2xl text-brand-navy">
+          <h2 id={UNLOCK_PANEL_TITLE_ID} className="mt-2 font-display text-2xl text-brand-navy">
             Débloquer cette vente
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-soft">{SALE_NOT_UNLOCKABLE_TEXT}</p>
@@ -319,10 +332,14 @@ export function SaleUnlockPanel({
     );
   }
 
-  const exhausted = (current.remaining ?? 0) <= 0;
-  // The free unlock is spent but a purchased sale did not take place: its credit opens this one,
-  // through the same route and the same two-step confirmation.
-  const withCredit = exhausted && (current.credits ?? 0) > 0;
+  // What the card offers to open the sale: the free unlock, a credit (a purchased sale that did not
+  // take place, through the same route and the same two-step confirmation), or what the offer opens.
+  const opening = saleUnlockOpening({
+    status: current,
+    paymentReturn: Boolean(purchaseReturn),
+    offer,
+  });
+  const withCredit = opening === "credit";
 
   function refusePurchase(text: string) {
     setNotice(text);
@@ -354,26 +371,41 @@ export function SaleUnlockPanel({
     }
   }
 
-  if (exhausted && !withCredit) {
+  if (opening !== "free" && opening !== "credit") {
+    // Ce qui est fermé : le plafond de la vente quand il serait chiffré une fois la vente ouverte
+    // (« Enchère plafond », « Offre plafond », ou les deux tant que le mode est inconnu), sinon
+    // l'analyse complète (vente sans plafond, plafond qui resterait à compléter).
+    const closedSubject =
+      ceilingLabel && opens.ceilingTerm && !gap
+        ? `${opens.ceilingTerm.charAt(0).toUpperCase()}${opens.ceilingTerm.slice(1)}`
+        : "Analyse complète";
     return (
       <>
         {liveRegion}
         <Card
           as="section"
           id={UNLOCK_PANEL_ID}
-          aria-labelledby="sale-unlock-title"
+          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
           className="mt-4 scroll-mt-2"
         >
           <Eyebrow className="flex items-center gap-2">
             <LockKeyhole className="size-4" aria-hidden /> {UNLOCK_EYEBROW}
           </Eyebrow>
-          <h2 id="sale-unlock-title" className="mt-2 font-display text-2xl text-brand-navy">
-            {UNLOCK_QUOTA_REACHED_TITLE}
+          <h2
+            id={UNLOCK_PANEL_TITLE_ID}
+            tabIndex={-1}
+            className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
+          >
+            {closedSubject} : fermée pour cette vente
           </h2>
           {noticeBlock}
           <ExhaustedNotice
             saleId={saleId}
+            opening={opening}
+            offer={offer}
             credits={current.credits ?? 0}
+            items={items}
+            gapWarning={gap ? <CeilingGapWarning subject={gapSubject} gap={gap} /> : null}
             onConflict={refusePurchase}
             onAnnounce={setLive}
           />
@@ -388,14 +420,18 @@ export function SaleUnlockPanel({
       <Card
         as="section"
         id={UNLOCK_PANEL_ID}
-        aria-labelledby="sale-unlock-title"
+        aria-labelledby={UNLOCK_PANEL_TITLE_ID}
         className="mt-4 scroll-mt-2"
       >
         <Eyebrow className="flex items-center gap-2">
           <LockKeyhole className="size-4" aria-hidden />{" "}
           {withCredit ? CREDIT_EYEBROW : UNLOCK_EYEBROW}
         </Eyebrow>
-        <h2 id="sale-unlock-title" className="mt-2 font-display text-2xl text-brand-navy">
+        <h2
+          id={UNLOCK_PANEL_TITLE_ID}
+          tabIndex={-1}
+          className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
+        >
           {withCredit ? UNLOCK_CREDIT_TITLE : "Débloquer cette vente"}
         </h2>
         {noticeBlock}
@@ -415,7 +451,7 @@ export function SaleUnlockPanel({
               bancaire.
             </p>
             <p className="mt-2 text-sm font-medium text-brand-navy">{UNLOCK_CHOICE_TEXT}</p>
-            <NextSaleHint />
+            <NextSaleHint offer={offer} />
           </>
         )}
         {step === "idle" ? (
@@ -438,17 +474,7 @@ export function SaleUnlockPanel({
             <p className="text-sm leading-relaxed text-brand-navy">
               {withCredit ? UNLOCK_CREDIT_CONFIRMATION_TEXT : UNLOCK_CONFIRMATION_TEXT}
             </p>
-            {gap ? (
-              <p
-                data-testid="unlock-ceiling-gap"
-                className="mt-2 text-sm font-semibold leading-relaxed text-brand-navy"
-              >
-                {gapSubject} restera à compléter : {gap.reason}.
-                {gap.surface
-                  ? " Vous pourrez saisir dans « Mon dossier » la surface lue dans les pièces."
-                  : ""}
-              </p>
-            ) : null}
+            {gap ? <CeilingGapWarning subject={gapSubject} gap={gap} /> : null}
             {ceilingLabel ? (
               <p className="mt-2 text-sm leading-relaxed text-brand-navy">
                 Si l’annonce ne les donne pas, les frais sont estimés : vous pourrez les corriger
@@ -497,8 +523,7 @@ export function SaleUnlockPanel({
  * of a single sale is really open (price read from the offer); the subscription price is added
  * only when the subscription can really be bought.
  */
-function NextSaleHint() {
-  const offer = useSaleUnlockPurchaseOffer();
+function NextSaleHint({ offer }: { offer: SaleUnlockPurchaseOfferState }) {
   const purchase = offer.status === "ready" ? offer.purchase : null;
   const shown = purchase !== null;
   useEffect(() => {
@@ -521,68 +546,111 @@ function NextSaleHint() {
 }
 
 /**
- * Unlock spent on another sale: the way to that sale, then how to open this one. The subscription
- * is named only when it can really be bought (the legal identity is published and the approved
- * price is configured). While the offer is closed, the primary action is the opening request, never
- * a link to a page that cannot sell it. Once the purchase of a single sale is open, the two choices
- * (subscription, this sale) replace the sentence; until then, nothing mentions it.
+ * Ce que l'ouverture de la vente lui ferait, dit avant tout bouton : le plafond restera à compléter
+ * (`unlockCeilingGap`), avec le motif. Information seulement : ni le décompte ni le prix n'en dépendent.
+ */
+function CeilingGapWarning({ subject, gap }: { subject: string; gap: UnlockCeilingGap }) {
+  return (
+    <p
+      data-testid="unlock-ceiling-gap"
+      className="mt-2 text-sm font-semibold leading-relaxed text-brand-navy"
+    >
+      {subject} restera à compléter : {gap.reason}.
+      {gap.surface
+        ? " Vous pourrez saisir dans « Mon dossier » la surface lue dans les pièces."
+        : ""}
+    </p>
+  );
+}
+
+/**
+ * Unlock spent on another sale: the way to that sale, what opening this one gives, the ceiling gap
+ * if any, then how to open it (`opening`, from the offer read; never a price written here):
+ *  - purchase of a single sale open: its price, with the subscription's when it can be bought, and
+ *    « Ouvrir cette vente pour … », which only opens the summary before payment;
+ *  - subscription alone: the way to the offer;
+ *  - nothing open: the sentence and the opening request;
+ *  - offer being read: nothing yet (no link to a page that may not sell it); offer unreadable: the
+ *    sentence true in every case and the way to the offers page, never « pas encore ouverte ».
  */
 function ExhaustedNotice({
   saleId,
+  opening,
+  offer,
   credits,
+  items,
+  gapWarning,
   onConflict,
   onAnnounce,
 }: {
   saleId: string;
+  /** La voie que l'offre ouvre (`saleUnlockOpening`) ; `null` : aucune, ou offre pas encore lue. */
+  opening: "purchase" | "subscription" | null;
+  offer: SaleUnlockPurchaseOfferState;
   credits: number;
+  /** Ce que l'ouverture donne sur cette vente (`unlockedItemsText`). */
+  items: string;
+  /** La mention « … restera à compléter », placée avant tout bouton ; `null` sans écart. */
+  gapWarning: ReactNode;
   onConflict: (text: string) => void;
   onAnnounce: (text: string) => void;
 }) {
-  const offer = useSaleUnlockPurchaseOffer();
-  const checkoutOpen = offer.status === "loading" ? null : offer.analysisOpen;
-  const unlockedSaleLink = (
-    <Link
-      href={UNLOCKED_SALES_PATH}
-      className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
-    >
-      Voir la vente débloquée
-    </Link>
-  );
-  if (offer.status === "ready" && offer.purchase) {
-    return (
-      <>
-        {unlockedSaleLink}
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">Pour ouvrir celle-ci aussi :</p>
+  const purchaseOffer =
+    opening === "purchase" && offer.status === "ready" && offer.purchase
+      ? { ...offer, purchase: offer.purchase }
+      : null;
+  return (
+    <>
+      <p className="mt-2 text-sm leading-relaxed text-brand-navy">
+        {UNLOCK_QUOTA_REACHED_TITLE}.{" "}
+        <Link
+          href={UNLOCKED_SALES_PATH}
+          className="inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"
+        >
+          Voir la vente débloquée
+        </Link>
+      </p>
+      <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+        {purchaseOffer
+          ? `L’achat de cette vente ouvre, pour elle seulement : ${items}. Elle reste accessible tant qu’elle est en ligne, dans la limite de 24 mois.`
+          : `Sur cette vente : ${items}.`}
+      </p>
+      {gapWarning}
+      {purchaseOffer ? (
         <SaleUnlockPurchaseChoices
           saleId={saleId}
           credits={credits}
-          offer={{ ...offer, purchase: offer.purchase }}
+          offer={purchaseOffer}
           onConflict={onConflict}
           onAnnounce={onAnnounce}
         />
-      </>
-    );
-  }
-  return (
-    <>
-      {unlockedSaleLink}
-      <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-        {unlockQuotaReachedText({ analysisOpen: checkoutOpen === true })}{" "}
-        {checkoutOpen === true
-          ? `L’offre Analyse est un ${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}.`
-          : checkoutOpen === false
-            ? "L’offre Analyse n’est pas encore ouverte à la souscription."
-            : null}
-      </p>
-      {checkoutOpen === false ? (
-        <div className="mt-4 max-w-sm">
-          <OfferOpeningRequest className="mt-0" />
-        </div>
-      ) : (
-        <Link href="/offres" className={buttonClasses({ variant: "primary", className: "mt-4" })}>
-          Voir l’offre Analyse
-        </Link>
-      )}
+      ) : opening === "subscription" && offer.status === "ready" ? (
+        <>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+            {unlockQuotaReachedText({ analysisOpen: true })} L’offre Analyse est un{" "}
+            {nonBreakingUnits(analysisSubscriptionTerms(offer.analysisLabel))}.
+          </p>
+          <Link href="/offres" className={buttonClasses({ variant: "primary", className: "mt-4" })}>
+            Voir l’offre Analyse
+          </Link>
+        </>
+      ) : offer.status === "ready" ? (
+        <>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+            {unlockQuotaReachedText()} L’offre Analyse n’est pas encore ouverte à la souscription.
+          </p>
+          <div className="mt-4 max-w-sm">
+            <OfferOpeningRequest className="mt-0" />
+          </div>
+        </>
+      ) : offer.status === "error" ? (
+        <>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">{unlockQuotaReachedText()}</p>
+          <Link href="/offres" className={buttonClasses({ className: "mt-4" })}>
+            Voir l’offre Analyse
+          </Link>
+        </>
+      ) : null}
     </>
   );
 }

@@ -67,21 +67,34 @@ const mocks = vi.hoisted(() => ({
   authLoading: false,
   checkoutOpen: null as boolean | null,
   unitPurchase: null as { label: string; amountCents: number } | null,
+  /** The offer could not be read (`useSaleUnlockPurchaseOffer` in error). */
+  offerError: false,
+  /** Mounted readers of the offer, and the reads they asked for (`enabled`). */
+  offerReaders: 0,
+  offerReads: [] as boolean[],
 }));
 
-vi.mock("@/hooks/use-sale-unlock-purchase-offer", () => ({
-  useSaleUnlockPurchaseOffer: () =>
-    mocks.checkoutOpen === null
-      ? { status: "loading" }
-      : {
-          status: "ready",
-          analysisOpen: mocks.checkoutOpen,
-          analysisLabel: "59 € TTC / mois",
-          analysisCents: 5900,
-          purchase: mocks.unitPurchase,
-          firstMonthDeductionCents: 0,
-        },
-}));
+vi.mock("@/hooks/use-sale-unlock-purchase-offer", async () => {
+  const { useState } = await import("react");
+  return {
+    useSaleUnlockPurchaseOffer: (enabled = true) => {
+      // One more reader for each component that mounts the hook.
+      useState(() => ++mocks.offerReaders);
+      mocks.offerReads.push(enabled);
+      if (mocks.offerError) return { status: "error" };
+      return mocks.checkoutOpen === null
+        ? { status: "loading" }
+        : {
+            status: "ready",
+            analysisOpen: mocks.checkoutOpen,
+            analysisLabel: "59 € TTC / mois",
+            analysisCents: 5900,
+            purchase: mocks.unitPurchase,
+            firstMonthDeductionCents: 0,
+          };
+    },
+  };
+});
 vi.mock("@/hooks/use-analysis-checkout-open", () => ({
   useAnalysisCheckoutOpen: () => mocks.checkoutOpen,
 }));
@@ -264,6 +277,9 @@ afterEach(() => {
   mocks.authLoading = false;
   mocks.checkoutOpen = null;
   mocks.unitPurchase = null;
+  mocks.offerError = false;
+  mocks.offerReaders = 0;
+  mocks.offerReads = [];
   window.history.replaceState(null, "", "/");
 });
 
@@ -449,7 +465,9 @@ describe("repère « Pépite » de la fiche", () => {
 
     expect(mocks.pepite).toHaveBeenCalledWith(expect.objectContaining({ view: "criteria" }));
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
-    expect(block.textContent).toContain("Montant et détail : débloquez cette vente");
+    // La seule ligne d'un bloc fermé ; sans carte du déblocage lue, elle ne renvoie nulle part.
+    expect(block.textContent).toContain("Fermé pour cette vente.");
+    expect(block.textContent).not.toContain("débloquez cette vente");
     expect(block.textContent).not.toContain(
       "Montant et détail réservés à l’offre Analyse ou à une vente débloquée",
     );
@@ -489,16 +507,36 @@ describe("repère « Pépite » de la fiche", () => {
     expect(within(block).queryByRole("link", { name: "Découvrir l’offre Analyse" })).toBeNull();
   });
 
-  it("compte connecté (pas de lien d'inscription) : l'action du bloc reste celle du déblocage", () => {
+  it("compte connecté (pas de lien d'inscription) : la ligne du bloc mène à la carte du déblocage, jamais à l'offre", () => {
     mocks.authUser = { id: "user-1" };
     mocks.pepite.mockReturnValue(PEPITE_LOCKED);
-    renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale);
+    // Déblocage utilisé : la carte propose d'ouvrir la vente une fois l'offre lue (abonnement ouvert).
+    mocks.checkoutOpen = true;
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <FreeSaleDetailView
+          sale={EXAMPLE_SALE_RECORDS.bordeaux.sale}
+          unlockStatus={{
+            saleId: EXAMPLE_SALE_RECORDS.bordeaux.sale.id,
+            unlocked: false,
+            unlockable: true,
+            analysisAccess: false,
+            limit: 1,
+            used: 1,
+            remaining: 0,
+          }}
+        />
+      </QueryClientProvider>,
+    );
 
     const block = screen.getByRole("region", { name: "Pépite : 2 critères remplis sur 2" });
     expect(within(block).queryByRole("link", { name: /Créez un compte gratuit/ })).toBeNull();
+    expect(within(block).queryByRole("link", { name: "Découvrir l’offre Analyse" })).toBeNull();
     expect(
-      within(block).getByRole("link", { name: "Découvrir l’offre Analyse" }).getAttribute("href"),
-    ).toBe("/offres");
+      within(block).getByRole("link", { name: "Voir comment l’ouvrir" }).getAttribute("href"),
+    ).toBe("#debloquer");
   });
 
   it("session en cours de lecture : la ligne verrouillée ne traite pas encore le lecteur en visiteur", () => {
@@ -1662,7 +1700,7 @@ describe("integrated listing", () => {
     );
   });
 
-  it("shows a free account the level of the gap and the facts found, never the range nor a percentage", async () => {
+  it("shows a free account the level of the gap only, never the range, a percentage nor a count", async () => {
     mocks.authUser = { id: "free-account" };
     mocks.fetchValuePreview.mockResolvedValue({
       access: "teaser",
@@ -1681,9 +1719,9 @@ describe("integrated listing", () => {
     const trio = screen.getByRole("region", { name: "Le prix" });
     expect(trio.textContent).toContain("Repère marché");
     expect(trio.textContent).not.toContain("Valeur estimée");
-    expect(screen.getByTestId("comparables-teaser").textContent).toContain(
-      "12 ventes comparables trouvées dans un rayon de 500 m",
-    );
+    // Their number is not said before the sale is opened.
+    expect(screen.queryByTestId("comparables-teaser")).toBeNull();
+    expect(container.textContent).not.toContain("12 ventes comparables");
     // No range, no percentage of gap, anywhere on the page: the starting price is the only amount
     // next to a « Repère marché ».
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
@@ -1697,18 +1735,14 @@ describe("integrated listing", () => {
     expect(screen.queryByRole("heading", { name: /Les comparables et les travaux/ })).toBeNull();
 
     selectTab("Travaux");
-    expect(
-      screen.getByRole("heading", {
-        name: "Estimez vos travaux avec un déblocage ou l’offre Analyse",
-      }),
-    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Travaux et état du bien" }).textContent).toContain(
+      "Fermé pour cette vente.",
+    );
     expect(screen.queryByText("Simulateur d’enchère plafond chargé")).toBeNull();
     selectTab("Statistiques");
     expect(
-      screen.getByRole("heading", {
-        name: "Les statistiques du tribunal avec l’offre Analyse ou en débloquant cette vente",
-      }),
-    ).toBeTruthy();
+      screen.getByRole("region", { name: "Les statistiques du tribunal" }).textContent,
+    ).toContain("Fermé pour cette vente.");
     expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
     expect(mocks.fetchMarket).not.toHaveBeenCalled();
     expect(mocks.fetchAiReviewProjections).not.toHaveBeenCalled();
@@ -1923,11 +1957,18 @@ describe("the free unlock on the sale page", () => {
     ).toBeTruthy();
   });
 
-  it("puts « Débloquer cette vente avec mon crédit » in the hero when a credit is left", () => {
+  it("keeps the credit on the card at the top: its own button, nothing in the hero, never a price", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
     renderFree(unlockStatus({ used: 1, remaining: 0, credits: 1 }));
-    const links = screen.getAllByRole("link", { name: "Débloquer cette vente avec mon crédit" });
-    const hero = links.find((link) => link.className.includes("primaryAction"));
-    expect(hero?.getAttribute("href")).toBe("#debloquer");
+    expect(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon crédit" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Débloquer cette vente avec mon crédit" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ouvrir cette vente pour/ })).toBeNull();
+    expect(document.body.textContent).not.toContain("19 €");
     cleanup();
 
     renderFree(unlockStatus({ used: 1, remaining: 0 }));
@@ -2362,5 +2403,251 @@ describe("the free unlock on the sale page", () => {
     selectTab("Prix et plafond");
     expect(container.querySelector("#calculation")).toBeNull();
     expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();
+  });
+});
+
+describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
+  const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
+  const spent = (overrides: Partial<SaleUnlockStatus> = {}): SaleUnlockStatus => ({
+    saleId: sale.id,
+    unlocked: false,
+    unlockable: true,
+    analysisAccess: false,
+    limit: 1,
+    used: 1,
+    remaining: 0,
+    ...overrides,
+  });
+
+  /** La barre du bas ne s'affiche qu'une fois la synthèse passée au-dessus de l'écran. */
+  class PassedObserver {
+    readonly root = null;
+    readonly rootMargin = "";
+    readonly thresholds = [];
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.callback(
+        [
+          {
+            target,
+            isIntersecting: false,
+            boundingClientRect: { top: -10 } as DOMRectReadOnly,
+          } as IntersectionObserverEntry,
+        ],
+        this as unknown as IntersectionObserver,
+      );
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+
+  function renderSpent(
+    status: SaleUnlockStatus | null,
+    purchaseReturn: "pending" | "delayed" | "credited" | null = null,
+  ) {
+    mocks.authUser = { id: "free-account" };
+    mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
+    return render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <FreeSaleDetailView
+          sale={sale}
+          adjudicationStatisticsEnabled
+          unlockStatus={status}
+          purchaseReturn={purchaseReturn}
+        />
+      </QueryClientProvider>,
+    );
+  }
+
+  function mobileAction(): HTMLElement | null {
+    const bar = screen.queryByTestId("mobile-action-bar");
+    return bar ? within(bar).queryByRole("link", { name: "Ouvrir cette vente" }) : null;
+  }
+
+  it("puts the card at the top, before the photos and the sections, as the only offer of the page", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    const { container } = renderSpent(spent());
+
+    const card = container.querySelector("#debloquer");
+    expect(card).not.toBeNull();
+    expect(card!.querySelector("h2")?.textContent).toBe(
+      "Enchère plafond : fermée pour cette vente",
+    );
+    const toc = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
+    expect(card!.compareDocumentPosition(toc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const summary = container.querySelector("[data-hero-actions]");
+    expect(card!.compareDocumentPosition(summary!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // One button with the price, in the card; every closed block says so in one line.
+    expect(screen.getAllByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveLength(1);
+    expect(
+      card!.contains(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" })),
+    ).toBe(true);
+    const lines = screen.getAllByRole("link", { name: "Voir comment l’ouvrir" });
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) {
+      expect(line.getAttribute("href")).toBe("#debloquer");
+      expect(card!.contains(line)).toBe(false);
+    }
+    // No scattered invitation left outside the card.
+    const outside = (container.textContent ?? "").replace(card!.textContent ?? "", "");
+    expect(outside).not.toMatch(
+      /débloquant cette vente|Découvrir l’offre Analyse|Acheter cette vente|19 €|pièces? au dossier/,
+    );
+    const heroAction = container.querySelector("[data-hero-actions] a");
+    expect(heroAction?.getAttribute("href")).not.toBe("#debloquer");
+  });
+
+  it("during the payment return: no 19 € button, no « Voir comment l’ouvrir », no « Ouvrir cette vente » at the bottom", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    vi.stubGlobal("IntersectionObserver", PassedObserver);
+    try {
+      for (const phase of ["pending", "delayed", "credited"] as const) {
+        const view = renderSpent(spent(), phase);
+        expect(screen.getByTestId("sale-purchase-return")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Ouvrir cette vente/ })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+        expect(screen.getByTestId("mobile-action-bar")).toBeTruthy();
+        expect(mobileAction()).toBeNull();
+        expect(document.body.textContent).not.toContain("19 €");
+        view.unmount();
+      }
+    } finally {
+      vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
+    }
+  });
+
+  it("offers « Ouvrir cette vente » at the bottom only when the purchase or the subscription is open", () => {
+    vi.stubGlobal("IntersectionObserver", PassedObserver);
+    try {
+      const cases: Array<[boolean | null, { label: string; amountCents: number } | null, boolean]> =
+        [
+          [true, { label: "19 €", amountCents: 1900 }, true],
+          [false, { label: "19 €", amountCents: 1900 }, true],
+          [true, null, true],
+          [false, null, false],
+          [null, null, false],
+        ];
+      for (const [open, purchase, shown] of cases) {
+        mocks.checkoutOpen = open;
+        mocks.unitPurchase = purchase;
+        const view = renderSpent(spent());
+        const action = mobileAction();
+        if (shown) expect(action?.getAttribute("href")).toBe("#debloquer");
+        else expect(action).toBeNull();
+        view.unmount();
+      }
+    } finally {
+      vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
+    }
+  });
+
+  it("follows the card at the bottom with the free unlock or the credit, whatever the offer", () => {
+    vi.stubGlobal("IntersectionObserver", PassedObserver);
+    try {
+      const offers: Array<[string, () => void]> = [
+        ["closed", () => ((mocks.checkoutOpen = false), (mocks.unitPurchase = null))],
+        ["loading", () => (mocks.checkoutOpen = null)],
+        ["error", () => (mocks.offerError = true)],
+      ];
+      const cases: Array<[SaleUnlockStatus, string]> = [
+        // The label the bar had for these cases before the single card.
+        [spent({ used: 0, remaining: 1 }), "Débloquer l’enchère plafond"],
+        [spent({ credits: 1 }), "Débloquer cette vente avec mon crédit"],
+      ];
+      for (const [status, label] of cases) {
+        for (const [offer, setOffer] of offers) {
+          mocks.checkoutOpen = null;
+          mocks.unitPurchase = null;
+          mocks.offerError = false;
+          setOffer();
+          const view = renderSpent(status);
+          const bar = screen.getByTestId("mobile-action-bar");
+          expect(
+            within(bar).getByRole("link", { name: label }).getAttribute("href"),
+            `${label}, offre ${offer}`,
+          ).toBe("#debloquer");
+          // The lines of the closed blocks lead to the same card.
+          expect(
+            screen.getAllByRole("link", { name: "Voir comment l’ouvrir" }).length,
+          ).toBeGreaterThan(0);
+          view.unmount();
+        }
+      }
+    } finally {
+      vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
+    }
+  });
+
+  it("links no closed block while the spent card has nothing to open (offer closed, read, unreadable)", () => {
+    for (const setOffer of [
+      () => ((mocks.checkoutOpen = false), (mocks.unitPurchase = null)),
+      () => (mocks.checkoutOpen = null),
+      () => (mocks.offerError = true),
+    ]) {
+      mocks.checkoutOpen = null;
+      mocks.offerError = false;
+      setOffer();
+      const view = renderSpent(spent());
+      expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+      expect(screen.getAllByText(/Fermé pour cette vente\./).length).toBeGreaterThan(0);
+      view.unmount();
+    }
+  });
+
+  it("reads the offer once for the page, and hands it to the card", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    for (const status of [spent(), spent({ used: 0, remaining: 1 })]) {
+      mocks.offerReaders = 0;
+      mocks.offerReads = [];
+      const view = renderSpent(status);
+      expect(mocks.offerReaders).toBe(1);
+      expect(mocks.offerReads.every(Boolean)).toBe(true);
+      view.unmount();
+    }
+    // Nothing the card could offer: the offer is not read at all.
+    mocks.offerReads = [];
+    const view = renderSpent(spent({ unlockable: false }));
+    expect(mocks.offerReads.some(Boolean)).toBe(false);
+    view.unmount();
+  });
+
+  it("links no closed block to a card that cannot open the sale", () => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    const { container } = renderSpent(spent({ unlockable: false }));
+    expect(container.textContent).toContain(
+      "Cette vente ne peut pas être débloquée pour le moment.",
+    );
+    expect(container.querySelector("#debloquer")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
+    expect(screen.getAllByText(/Fermé pour cette vente\./).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the card of an unlocked sale at the start of the sections, the verdict at the top", () => {
+    mocks.authUser = { id: "free-account" };
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    mocks.fetchFactReliabilities.mockResolvedValue({ facts: {}, source: "legacy" });
+    mocks.fetchMarket.mockReturnValue(new Promise(() => undefined));
+    mocks.fetchValuePreview.mockReturnValue(new Promise(() => undefined));
+    const { container } = render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <UnlockedSaleDetailView sale={sale} unlockStatus={spent({ unlocked: true })} />
+      </QueryClientProvider>,
+    );
+    const card = container.querySelector("#debloquer");
+    const summary = container.querySelector("[data-hero-actions]");
+    expect(summary!.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
   });
 });

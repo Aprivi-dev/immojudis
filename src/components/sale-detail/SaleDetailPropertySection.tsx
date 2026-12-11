@@ -13,7 +13,7 @@ import { PepiteViewTracker } from "@/components/sale-detail/PepiteViewTracker";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { ListingDescription, ListingLocation } from "@/components/sale-detail/SaleListing";
 import overviewStyles from "@/components/sale-detail/SaleOverview.module.css";
-import { UnlockCallToAction } from "@/components/sale-detail/UnlockCallToAction";
+import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
 import { listingSaleStatus } from "@/lib/listing-evidence";
@@ -97,10 +97,9 @@ export function SaleDetailPropertySection({
               signupHref ? (
                 <PepiteSignupLink href={signupHref} />
               ) : (
-                <UnlockCallToAction
-                  offerLabel="Découvrir l’offre Analyse"
-                  primaryClassName="font-semibold text-gold-text underline underline-offset-4"
-                />
+                <span>
+                  <ClosedForSale />
+                </span>
               )
             }
           />

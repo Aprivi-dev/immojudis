@@ -28,6 +28,7 @@ import {
   rulesUnavailableReason,
 } from "@/lib/land-report-coherence";
 import { LandParcelDiagram } from "./LandParcelDiagram";
+import { ClosedForSale, useClosedForSale } from "./UnlockCallToAction";
 import styles from "./LandPotentialPanel.module.css";
 import { userMessage } from "@/lib/user-messages";
 
@@ -70,6 +71,9 @@ export function LandPotentialPanel({
   onReport,
 }: Props) {
   const launchOffer = useLaunchOffer();
+  // Fiche d'une vente qu'un compte gratuit n'a pas débloquée : le bloc dit qu'il est fermé, la carte
+  // du déblocage dit comment l'ouvrir.
+  const closedForSale = useClosedForSale();
   const rootRef = useRef<HTMLElement | null>(null);
   const autoLoadStarted = useRef(false);
   const [report, setReport] = useState(initialReport ?? null);
@@ -180,7 +184,11 @@ export function LandPotentialPanel({
         <ShieldAlert aria-hidden="true" size={23} />
       </div>
 
-      {!enabled ? (
+      {!enabled && closedForSale ? (
+        <p className={styles.intro}>
+          <ClosedForSale />
+        </p>
+      ) : !enabled ? (
         <div className={styles.notice}>
           <p>
             {launchOffer.pending

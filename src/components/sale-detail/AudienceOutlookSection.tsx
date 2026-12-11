@@ -14,7 +14,7 @@ import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleLegalFramework } from "@/lib/types";
 import styles from "./DossierInsights.module.css";
-import { UnlockCallToAction } from "./UnlockCallToAction";
+import { ClosedForSale } from "./UnlockCallToAction";
 
 const STRONG_SIGNALS = new Set(["cancelled", "postponed", "source_absent"]);
 
@@ -37,21 +37,11 @@ function Rules({ rules }: { rules: readonly OutlookRule[] }) {
   );
 }
 
-function Unlock() {
-  return (
-    <UnlockCallToAction
-      primaryClassName={styles.cta}
-      secondaryClassName={`${styles.cta} ${styles.ctaSecondary}`}
-      messageClassName={styles.lead}
-    />
-  );
-}
-
 /**
  * Deux cartes d'une vente au tribunal : « La vente aura-t-elle vraiment lieu ? » (faits observés sur
  * l'annonce et causes légales de report, sans probabilité) et « Les frais préalables » (montant
- * publié, sinon fourchette observée). Offre Analyse, ou vente débloquée ; les autres comptes voient
- * le nombre de signaux, sans le détail.
+ * publié, sinon fourchette observée). Offre Analyse, ou vente débloquée ; pour les autres comptes, le
+ * bloc dit seulement qu'il est fermé, sans le nombre de signaux.
  */
 export function AudienceOutlookSection({
   saleId,
@@ -81,16 +71,8 @@ export function AudienceOutlookSection({
       <section id="tenue-de-la-vente" className={styles.card} aria-labelledby="outlook-title">
         <h3 id="outlook-title">La vente aura-t-elle vraiment lieu ?</h3>
         <p className={styles.lead}>
-          {data.signalCount > 0
-            ? `${data.signalCount === 1 ? "1 signal relevé" : `${data.signalCount} signaux relevés`} sur cette annonce (audience déplacée, report, annonce retirée d’un site, bien déjà passé en vente).`
-            : "Aucun signal de report relevé à ce jour sur cette annonce."}{" "}
-          Le détail, les causes légales de report et{" "}
-          {data.feesPublished
-            ? "le montant publié des frais préalables"
-            : "ce que l’on sait des frais préalables"}{" "}
-          sont inclus dans l’offre Analyse ou en débloquant cette vente.
+          <ClosedForSale describedBy="outlook-title" />
         </p>
-        <Unlock />
       </section>
     );
   }

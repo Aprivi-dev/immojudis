@@ -6,13 +6,13 @@ import { formatPrice } from "@/lib/format/numbers";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { buildReleaseCalendar, formatReleaseDate, monthsBetween } from "@/lib/release-calendar";
 import styles from "./DossierInsights.module.css";
-import { UnlockCallToAction } from "./UnlockCallToAction";
+import { ClosedForSale } from "./UnlockCallToAction";
 
 /**
  * « Le calendrier de libération » d'un bien vendu occupé : les étapes légales entre l'audience et la
  * libération, leurs dates, la trêve hivernale, et le coût de l'attente calculé avec le
  * montant mensuel que le compte saisit. Rien ne s'affiche pour un bien libre ou d'occupation inconnue.
- * Offre Analyse, ou vente débloquée ; les autres comptes voient ce que le bloc contient.
+ * Offre Analyse, ou vente débloquée ; pour les autres comptes, le bloc dit seulement qu'il est fermé.
  */
 export function ReleaseCalendarSection({
   occupancyStatus,
@@ -42,15 +42,8 @@ export function ReleaseCalendarSection({
       >
         <h3 id="release-calendar-title">Le calendrier de libération</h3>
         <p className={styles.lead}>
-          Ce bien est annoncé occupé. Les étapes légales avant d’en disposer, leurs dates calculées
-          à partir de l’audience, l’effet de la trêve hivernale et le coût de l’attente : inclus
-          dans l’offre Analyse ou en débloquant cette vente.
+          <ClosedForSale describedBy="release-calendar-title" />
         </p>
-        <UnlockCallToAction
-          primaryClassName={styles.cta}
-          secondaryClassName={`${styles.cta} ${styles.ctaSecondary}`}
-          messageClassName={styles.lead}
-        />
       </section>
     );
   }

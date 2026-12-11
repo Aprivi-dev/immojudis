@@ -25,6 +25,6 @@ export const UNLOCK_CONFIRMATION_TEXT =
  */
 export function unlockQuotaReachedText({ analysisOpen = false }: { analysisOpen?: boolean } = {}) {
   return analysisOpen
-    ? "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes."
+    ? "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente)."
     : "Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.";
 }
