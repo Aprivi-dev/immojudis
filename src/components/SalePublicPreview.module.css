@@ -260,6 +260,15 @@
   color: var(--gold-text);
 }
 
+.gallerySideCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand-navy);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .gallerySideNote {
   color: var(--ink-soft);
   font-size: 13px;
@@ -1047,14 +1056,8 @@
   color: #ffffff;
 }
 
-.lockEyebrow {
-  color: var(--gold-light);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .lockTitle {
-  margin: 8px 0 14px;
+  margin: 0 0 14px;
   font-family: var(--font-display), Georgia, serif;
   font-size-adjust: var(--font-display-adjust);
   font-size: 26px;
@@ -1104,26 +1107,12 @@
   margin-left: auto;
 }
 
-/* Barre de remplacement d'une valeur masquée : aucun chiffre, ni réel ni inventé. */
-.skeleton {
-  display: inline-block;
-  height: 10px;
-  flex: 1 1 80px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 16%);
-  user-select: none;
-}
-
-.skeleton_short {
-  max-width: 6rem;
-}
-
-.skeleton_medium {
-  max-width: 10rem;
-}
-
-.skeleton_wide {
-  max-width: none;
+/* Valeur publique du calcul (mise à prix, frais à la mise à prix) : un vrai montant, jamais inventé. */
+.cascadeValue {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .teaserTier {
