@@ -2,7 +2,11 @@
 
 import { useState, type ComponentProps } from "react";
 import type { PreparationStepKey, PreparationStepsDone } from "@/lib/favorite-dossier-shared";
-import { SalePreparationSteps, type PreparationProgress } from "./SalePreparationSteps";
+import {
+  SalePreparationSteps,
+  preparationState,
+  type PreparationProgress,
+} from "./SalePreparationSteps";
 import { useSaleDossier } from "./use-sale-dossier";
 
 /**
@@ -15,19 +19,20 @@ export function SalePreparationStepsForAccount({
   saleId,
   ...props
 }: { saleId: string } & Omit<ComponentProps<typeof SalePreparationSteps>, "progress">) {
-  const { dossier, savedCeiling, save } = useSaleDossier(saleId);
+  const { dossier, save } = useSaleDossier(saleId);
+  const state = preparationState(dossier);
   /**
    * Les cases telles que les clics les ont laissées, jusqu'au règlement du dernier enregistrement : en
    * cas d'échec, elles reviennent à l'état enregistré (le message d'erreur est celui de « Mon dossier »).
    */
   const [pending, setPending] = useState<PreparationStepsDone | null>(null);
   const [saved, setSaved] = useState<{ step: PreparationStepKey; done: boolean } | null>(null);
-  const done = pending ?? dossier?.preparationSteps ?? null;
+  const done = pending ?? state?.done ?? null;
 
-  const progress: PreparationProgress | null = dossier?.followed
+  const progress: PreparationProgress | null = state
     ? {
-        ceilingSaved: savedCeiling != null,
-        hearingOver: dossier.personalStatus === "won" || dossier.personalStatus === "lost",
+        ceilingSaved: state.ceilingSaved,
+        hearingOver: state.hearingOver,
         checks: done
           ? {
               done,

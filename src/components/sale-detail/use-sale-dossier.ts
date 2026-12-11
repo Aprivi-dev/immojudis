@@ -3,7 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchFavoriteDossier, saveFavoriteDossier } from "@/lib/client-api";
-import type { FavoriteDossierInput, FavoriteDossierResponse } from "@/lib/favorite-dossier-shared";
+import {
+  savedBidCeiling,
+  type FavoriteDossierInput,
+  type FavoriteDossierResponse,
+} from "@/lib/favorite-dossier-shared";
 import * as queryKeys from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
@@ -44,8 +48,6 @@ export function useSaleDossier(saleId: string) {
     },
   });
   const dossier = query.data?.dossier ?? null;
-  // Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente.
-  const savedCeiling =
-    dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
+  const savedCeiling = savedBidCeiling(dossier);
   return { userId, loading, query, dossier, savedCeiling, save };
 }
