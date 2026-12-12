@@ -3,6 +3,7 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import { useEffect, useId, useRef, useState } from "react";
 import type * as MapboxGL from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import type { ParcelOutlines } from "@/lib/land-parcel-outline";
 import { disableMapboxTelemetry, getMapboxAccessToken, mapboxLocaleFr } from "@/lib/mapbox";
 import styles from "./CadastralNeighborhoodMap.module.css";
@@ -34,6 +35,9 @@ export function CadastralNeighborhoodMap({
 }: CadastralNeighborhoodMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxGL.Map | null>(null);
+  const runtimeRef = useRef<typeof mapboxgl | null>(null);
+  // Dernier point reçu, lu à la création de la carte ; ses changements ensuite déplacent la caméra.
+  const centerRef = useRef<[number, number]>([lng, lat]);
   const [mapReady, setMapReady] = useState(false);
   // An outline replaces the indicative point: the marker would sit at the parcel's centre.
   const showMarker = !outlines;
@@ -52,12 +56,15 @@ export function CadastralNeighborhoodMap({
         : "Point d’adresse indicatif";
 
   useEffect(() => {
+    centerRef.current = [lng, lat];
+  }, [lat, lng]);
+
+  useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
 
     let cancelled = false;
     let map: MapboxGL.Map | null = null;
-    let marker: MapboxGL.Marker | null = null;
     let checkTimer: number | null = null;
     let mapLoaded = false;
 
@@ -75,6 +82,7 @@ export function CadastralNeighborhoodMap({
         if (cancelled || !container.isConnected) return;
 
         const mapboxgl = module.default;
+        runtimeRef.current = mapboxgl;
         disableMapboxTelemetry(mapboxgl);
         const accessToken = getMapboxAccessToken();
         if (accessToken) mapboxgl.accessToken = accessToken;
@@ -82,7 +90,7 @@ export function CadastralNeighborhoodMap({
         try {
           const mapOptions: MapboxGL.MapboxOptions = {
             attributionControl: true,
-            center: [lng, lat],
+            center: centerRef.current,
             container,
             dragRotate: false,
             locale: mapboxLocaleFr("Plan cadastral du quartier"),
@@ -106,32 +114,6 @@ export function CadastralNeighborhoodMap({
             new mapboxgl.ScaleControl({ maxWidth: 120, unit: "metric" }),
             "bottom-left",
           );
-
-          const markerElement = document.createElement("button");
-          markerElement.type = "button";
-          markerElement.className = styles.marker;
-          markerElement.setAttribute("aria-label", pointLabel);
-          markerElement.title = pointLabel;
-
-          const markerPulse = document.createElement("span");
-          markerPulse.className = styles.markerPulse;
-          markerPulse.setAttribute("aria-hidden", "true");
-
-          const markerDot = document.createElement("span");
-          markerDot.className = styles.markerDot;
-          markerDot.setAttribute("aria-hidden", "true");
-          markerElement.append(markerPulse, markerDot);
-
-          if (showMarker) {
-            marker = new mapboxgl.Marker({ element: markerElement, anchor: "center" })
-              .setLngLat([lng, lat])
-              .setPopup(
-                new mapboxgl.Popup({ closeButton: true, offset: 18 }).setText(
-                  `${pointLabel} · ${addressLabel}`,
-                ),
-              )
-              .addTo(mapInstance);
-          }
 
           mapInstance.on("load", () => {
             if (cancelled) return;
@@ -176,16 +158,60 @@ export function CadastralNeighborhoodMap({
     return () => {
       cancelled = true;
       if (checkTimer != null) window.clearTimeout(checkTimer);
-      marker?.remove();
       map?.remove();
       mapRef.current = null;
       setMapReady(false);
     };
-  }, [addressLabel, hasValidCoordinates, lat, lng, pointLabel, showMarker]);
+  }, [hasValidCoordinates]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !outlines) return;
+    const mapboxgl = runtimeRef.current;
+    if (!map || !mapboxgl || !mapReady || !showMarker) return;
+
+    const markerElement = document.createElement("button");
+    markerElement.type = "button";
+    markerElement.className = styles.marker;
+    markerElement.setAttribute("aria-label", pointLabel);
+    markerElement.title = pointLabel;
+
+    const markerPulse = document.createElement("span");
+    markerPulse.className = styles.markerPulse;
+    markerPulse.setAttribute("aria-hidden", "true");
+
+    const markerDot = document.createElement("span");
+    markerDot.className = styles.markerDot;
+    markerDot.setAttribute("aria-hidden", "true");
+    markerElement.append(markerPulse, markerDot);
+
+    const marker = new mapboxgl.Marker({ element: markerElement, anchor: "center" })
+      .setLngLat([lng, lat])
+      .setPopup(
+        new mapboxgl.Popup({ closeButton: true, offset: 18 }).setText(
+          `${pointLabel} · ${addressLabel}`,
+        ),
+      )
+      .addTo(map);
+    return () => {
+      marker.remove();
+    };
+  }, [addressLabel, lat, lng, mapReady, pointLabel, showMarker]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    // Avec des contours, c'est leur cadrage (fitBounds, plus bas) qui place la caméra.
+    if (!map || !mapReady || outlines) return;
+    map.jumpTo({ center: [lng, lat], zoom: DEFAULT_ZOOM });
+  }, [lat, lng, mapReady, outlines]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const existing = map.getSource(OUTLINE_SOURCE) as MapboxGL.GeoJSONSource | undefined;
+    if (!outlines) {
+      existing?.setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
     const data = {
       type: "FeatureCollection",
       features: outlines.outlines.map((outline) => ({
@@ -194,7 +220,6 @@ export function CadastralNeighborhoodMap({
         geometry: outline.geometry,
       })),
     } as Parameters<MapboxGL.GeoJSONSource["setData"]>[0];
-    const existing = map.getSource(OUTLINE_SOURCE) as MapboxGL.GeoJSONSource | undefined;
     if (existing) {
       existing.setData(data);
     } else {
