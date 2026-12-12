@@ -1,5 +1,6 @@
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { PublicApiError } from "@/lib/api-errors";
+import { assertFeatureEntitlement } from "@/lib/entitlements.server";
 import { assertSaleFavoritesAvailable } from "@/lib/favorites";
 import {
   emptyFavoriteDossier,
@@ -10,13 +11,19 @@ import {
   type FavoriteDossierRow,
 } from "@/lib/favorite-dossier-shared";
 import { validEnteredSurface } from "@/lib/surface";
+import type { VisitChecks } from "@/lib/visit-checks";
 
+// Sans repli : `visit_checks` (migration 20261217100000) doit exister avant le déploiement de ce code.
 const DOSSIER_COLUMNS =
-  "sale_id,personal_status,personal_status_updated_at,bid_ceiling_eur,bid_ceiling_saved_at,user_surface_m2,preparation_steps";
+  "sale_id,personal_status,personal_status_updated_at,bid_ceiling_eur,bid_ceiling_saved_at,user_surface_m2,preparation_steps,visit_checks";
+
+const VISIT_CHECKS_RESERVED =
+  "L’enregistrement des réponses de la liste de visite est réservé à l’offre Analyse.";
 
 /**
- * « Mon dossier » gratuit (point 68) : lit le statut, le plafond, la surface saisie et les étapes
- * cochées du compte sur une vente suivie. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
+ * « Mon dossier » gratuit (point 68) : lit le statut, le plafond, la surface saisie, les étapes
+ * cochées et les réponses à « Ma liste pour la visite » du compte sur une vente suivie. Les réponses se
+ * lisent quel que soit le droit du compte : un abonnement terminé ne les cache pas. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
  * un dossier vide (`followed: false`).
  */
 export async function getFavoriteDossier({
@@ -61,11 +68,16 @@ export async function getFavoriteEnteredSurface({
 }
 
 /**
- * Enregistre le statut, le plafond, la surface saisie et/ou les étapes cochées sur la ligne de favori du
- * compte. Rien n'est écrit pour une vente non suivie : la personne la suit d'abord. Les champs absents de
- * la demande ne sont pas touchés ; `null` efface. La RLS (propriétaire seul, quatre colonnes
- * modifiables) tient la frontière en base ; le filtre `user_id` ci-dessous est la même règle, côté
- * application. La surface n'est écrite que sur cette ligne : jamais dans le catalogue.
+ * Enregistre le statut, le plafond, la surface saisie, les étapes cochées et/ou les réponses à « Ma
+ * liste pour la visite » sur la ligne de favori du compte. Rien n'est écrit pour une vente non suivie :
+ * la personne la suit d'abord. Les champs absents de la demande ne sont pas touchés ; `null` efface. La
+ * RLS (propriétaire seul, cinq colonnes modifiables) tient la frontière en base ; le filtre `user_id`
+ * ci-dessous est la même règle, côté application. La surface n'est écrite que sur cette ligne : jamais
+ * dans le catalogue.
+ *
+ * Une réponse à la liste de visite demande le droit `workspace.visitChecks` : l'offre Analyse, ou le
+ * déblocage (ou l'achat) de cette vente. Sans lui, la demande entière est refusée (403) avant toute
+ * écriture ; `{}`, qui efface les réponses, reste permis à tous.
  */
 export async function saveFavoriteDossier({
   auth,
@@ -81,11 +93,20 @@ export async function saveFavoriteDossier({
     bid_ceiling_eur?: number | null;
     user_surface_m2?: number | null;
     preparation_steps?: PreparationStepsDone;
+    visit_checks?: VisitChecks;
   } = {};
   if (input.personalStatus !== undefined) changes.personal_status = input.personalStatus;
   if (input.bidCeilingEur !== undefined) changes.bid_ceiling_eur = input.bidCeilingEur;
   if (input.userSurfaceM2 !== undefined) changes.user_surface_m2 = input.userSurfaceM2;
   if (input.preparationSteps !== undefined) changes.preparation_steps = input.preparationSteps;
+  if (input.visitChecks !== undefined) {
+    if (Object.keys(input.visitChecks).length) {
+      await assertFeatureEntitlement(auth, "workspace.visitChecks", VISIT_CHECKS_RESERVED, {
+        saleId: input.saleId,
+      });
+    }
+    changes.visit_checks = input.visitChecks;
+  }
 
   const { data, error } = await auth.supabase
     .from("user_favorites")

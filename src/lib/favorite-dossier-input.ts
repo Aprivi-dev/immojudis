@@ -6,6 +6,7 @@ import {
 } from "@/lib/favorite-dossier-shared";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 import { MAX_ENTERED_SURFACE_M2 } from "@/lib/surface";
+import { VISIT_CHECK_KEYS, VISIT_CHECK_VALUES } from "@/lib/visit-checks";
 
 /**
  * Schémas du corps et de la requête de `/api/favorites/dossier` (point 68). Séparés de
@@ -47,13 +48,20 @@ export const favoriteDossierInputSchema = z
      * `z.record` sur une énumération exige chaque clé et refuse les autres.
      */
     preparationSteps: z.record(z.enum(PREPARATION_STEP_KEYS), z.boolean()).optional(),
+    /**
+     * Réponses à « Ma liste pour la visite » : l'objet remplace celui enregistré (une réponse absente est
+     * effacée, `{}` les efface toutes) ; absent, rien n'est modifié. Clés et valeurs fermées. Écrire une
+     * réponse demande le droit `workspace.visitChecks` (`saveFavoriteDossier`) ; `{}` est permis à tous.
+     */
+    visitChecks: z.partialRecord(z.enum(VISIT_CHECK_KEYS), z.enum(VISIT_CHECK_VALUES)).optional(),
   })
   .refine(
     (value) =>
       value.personalStatus !== undefined ||
       value.bidCeilingEur !== undefined ||
       value.userSurfaceM2 !== undefined ||
-      value.preparationSteps !== undefined,
+      value.preparationSteps !== undefined ||
+      value.visitChecks !== undefined,
     { message: "Aucune modification demandée." },
   );
 

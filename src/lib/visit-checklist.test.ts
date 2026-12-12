@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
+import { VISIT_CHECK_KEYS } from "./visit-checks";
 import { WORKS_BREAKDOWN_KINDS } from "./works-breakdown";
 import {
   visitChecklist,
@@ -93,7 +94,7 @@ describe("visitChecklist", () => {
   it("un bien bâti : toutes les lignes du bien", () => {
     const lines = texts(build(upcoming()), "bien");
     expect(lines).toHaveLength(10);
-    expect(lines[0]).toMatch(/^Le nombre de pièces et les surfaces correspondent-ils/);
+    expect(lines[0]).toMatch(/^Nombre de pièces et surfaces, à comparer/);
     expect(lines).toContain("Électricité : tableau, prises, compteur.");
     expect(lines.at(-1)).toBe("Sols et murs.");
   });
@@ -103,7 +104,7 @@ describe("visitChecklist", () => {
     (type) => {
       const checklist = build(upcoming({ property_type: type }));
       expect(texts(checklist, "bien")).toEqual([
-        "Le nombre de pièces et les surfaces correspondent-ils aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce ?",
+        "Nombre de pièces et surfaces, à comparer aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce.",
       ]);
       // Les autres rubriques ne changent pas.
       expect(texts(checklist, "abords")).toHaveLength(3);
@@ -183,12 +184,12 @@ describe("visitChecklist", () => {
     expect(
       rubric(build(upcoming()), "bien").lines.map((line) => [line.text, line.works ?? null]),
     ).toEqual([
-      [expect.stringMatching(/^Le nombre de pièces et les surfaces/), null],
+      [expect.stringMatching(/^Nombre de pièces et surfaces/), null],
       [
-        "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
+        "Humidité et infiltrations : murs, plafonds, bas des fenêtres.",
         { kind: "autre", label: "Humidité" },
       ],
-      ["Fissures visibles.", { kind: "autre", label: "Fissures" }],
+      ["Fissures : murs, plafonds, façade.", { kind: "autre", label: "Fissures" }],
       ["Électricité : tableau, prises, compteur.", { kind: "electricite", label: "" }],
       ["Plomberie et eau chaude.", { kind: "plomberie", label: "" }],
       ["Chauffage et ventilation.", { kind: "chauffage", label: "" }],
@@ -197,6 +198,29 @@ describe("visitChecklist", () => {
       ["Cuisine et salle de bains.", { kind: "cuisine", label: "" }],
       ["Sols et murs.", { kind: "sols", label: "" }],
     ]);
+  });
+
+  it("une réponse « Vu » / « Pas pu voir » : les lignes du bien et les deux premières des abords", () => {
+    const checklist = build(upcoming());
+    const checks = checklist?.rubrics.flatMap((item) =>
+      item.lines.filter((line) => line.check).map((line) => [item.id, line.check]),
+    );
+    // Chaque clé sur une seule ligne, dans l'ordre de la liste ; ni occupation, ni avant, ni après, ni
+    // « Noter ce que vous n'avez pas pu voir ».
+    expect(checks?.map(([, check]) => check)).toEqual([...VISIT_CHECK_KEYS]);
+    expect(checks?.filter(([id]) => id === "bien")).toHaveLength(10);
+    expect(rubric(checklist, "abords").lines.map((line) => line.check ?? null)).toEqual([
+      "parties_communes",
+      "bruit_acces",
+      null,
+    ]);
+    expect(checklist?.date.check).toBeUndefined();
+  });
+
+  it("un terrain : seule la ligne des surfaces garde sa réponse dans le bien", () => {
+    expect(
+      rubric(build(upcoming({ property_type: "land" })), "bien").lines.map((line) => line.check),
+    ).toEqual(["surfaces"]);
   });
 
   it("un terrain : aucune ligne ne porte de poste, et aucune autre rubrique n'en porte", () => {

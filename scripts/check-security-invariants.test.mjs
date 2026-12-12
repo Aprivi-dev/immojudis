@@ -1732,6 +1732,23 @@ grant update (personal_note) on table public.user_favorites to authenticated;
     );
   });
 
+  it("refuse un email qui lit les réponses de la liste de visite, pas un commentaire qui les nomme", () => {
+    const emailPath = "src/lib/sale-reminder-emails.ts";
+    const email = readFileSync(join(repo, emailPath), "utf8");
+    const refused = runInvariants({}, [], {
+      [emailPath]: `${email}\nexport const leak = (dossier) => dossier.visitChecks;\n`,
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      "src/lib/sale-reminder-emails.ts reads the visit checklist answers (visit_checks)",
+    );
+    const commented = runInvariants({}, [], {
+      [emailPath]: `${email}\n// Les réponses (visit_checks) ne sont jamais lues ici.\n`,
+    });
+    expect(commented.stderr).toBe("");
+    expect(commented.status).toBe(0);
+  });
+
   it("refuse la purge ouverte à un rôle du navigateur", () => {
     const result = runInvariants({
       "99990101000000_dossier_purge_open.sql":

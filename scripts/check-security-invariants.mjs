@@ -4177,6 +4177,35 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
+// Réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite » (20261217100000) : elles ne vont que vers la
+// personne (sa fiche, la copie de ses données, qui lit user_favorites en entier). Seuls les fichiers listés nomment
+// la colonne (`visit_checks`) ou le champ (`visitChecks`) : un email, un journal, un rapport, une statistique, une
+// alerte, un instantané ou un envoi à l'IA qui les lirait devrait s'y ajouter, après relecture. Les tests, les
+// commentaires et le nom du droit (`workspace.visitChecks`, qui ne porte aucune réponse) ne comptent pas.
+{
+  const allowed = new Set([
+    "src/integrations/supabase/types.ts",
+    "src/lib/favorite-dossier.ts",
+    "src/lib/favorite-dossier-input.ts",
+    "src/lib/favorite-dossier-shared.ts",
+    "src/lib/favorites.ts",
+    "src/components/favorite-removal.tsx",
+  ]);
+  const entries = await readSourceTree(new URL("../src/", import.meta.url));
+  for (const entry of entries) {
+    const name = String(entry);
+    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
+    const relativePath = `src/${name}`;
+    if (allowed.has(relativePath)) continue;
+    const source = await readSourceText(new URL(`../${relativePath}`, import.meta.url));
+    if (/\bvisit_checks\b|(?<!workspace\.)\bvisitChecks\b/.test(stripComments(source))) {
+      failures.push(
+        `${relativePath} reads the visit checklist answers (visit_checks): only the dossier of the account may (no email, log, report, statistic, alert, snapshot or AI call)`,
+      );
+    }
+  }
+}
+
 // Registre des pièces (lot R1, 20261116100000 à 20261116100500) : tables fermées, journaux en ajout seul,
 // held_fields écrite par la seule projection, déclencheur de retenue en tête, projection hors de portée de
 // l'API, observations jamais rattachées à une autre vente, aucune clé étrangère vers auction_sales. Les
@@ -4246,6 +4275,7 @@ console.log(
       "email-send-log-service-role-only-and-no-body",
       "privacy-requests-service-role-only",
       "followed-sale-dossier-purge-wired",
+      "visit-checks-only-in-account-dossier",
       "information-agent-publication-journal-and-core-service-only",
       "information-agent-single-automatic-publication-path",
       ...factRegistryInvariantNames,

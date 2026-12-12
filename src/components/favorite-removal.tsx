@@ -24,6 +24,7 @@ import {
   filledFavoriteDossierFields,
   formatSurfaceInput,
   PREPARATION_STEP_KEYS,
+  type FilledFavoriteDossierFields,
 } from "@/lib/favorite-dossier-shared";
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
 import { formatPrice } from "@/lib/format";
@@ -31,12 +32,13 @@ import { trackProductEvent } from "@/lib/product-events";
 import * as queryKeys from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
+import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 
 /**
  * Retirer un favori supprime la ligne qui porte « Mon dossier » (statut personnel, enchère
- * plafond, surface saisie, étapes cochées). Ce module en tient les deux garde-fous : une
- * confirmation avant le retrait quand le dossier n'est pas vide, et le rétablissement réel du
- * dossier quand la personne annule. Il tient aussi la bascule du cœur (`toggleFavoriteSale`),
+ * plafond, surface saisie, étapes cochées, réponses à « Ma liste pour la visite »). Ce module en
+ * tient les deux garde-fous : une confirmation avant le retrait quand le dossier n'est pas vide, et
+ * le rétablissement réel du dossier quand la personne annule. Il tient aussi la bascule du cœur (`toggleFavoriteSale`),
  * partagée par les cartes et la fiche.
  */
 
@@ -69,6 +71,14 @@ export function describeDossierContent(
         : `vos ${checked} étapes de préparation cochées`,
     );
   }
+  if (fields.visitChecks) {
+    const answers = Object.keys(fields.visitChecks).length;
+    parts.push(
+      answers === 1
+        ? `votre réponse de « ${VISIT_CHECKLIST_TITLE} »`
+        : `vos ${answers} réponses de « ${VISIT_CHECKLIST_TITLE} »`,
+    );
+  }
   return parts.length ? CONTENT_LIST.format(parts) : null;
 }
 
@@ -80,7 +90,11 @@ function asSentence(text: string): string {
 /**
  * « Annuler » après un retrait : recrée le favori, puis y remet ce que la suppression avait
  * emporté de « Mon dossier » (route `favorites/dossier`). Chaque échec est dit tel quel : favori
- * non recréé (le dossier est alors perdu, et nommé), ou favori revenu sans son dossier.
+ * non recréé (le dossier est alors perdu, et nommé), ou favori revenu sans tout son dossier (ce qui
+ * manque est nommé).
+ *
+ * Deux écritures : les réponses à la liste de visite demandent un droit que le compte a pu perdre
+ * depuis (fin d'abonnement) ; refusées, elles ne doivent pas emporter le statut ni l'enchère plafond.
  */
 export async function restoreRemovedFavorite(
   saleId: string,
@@ -104,11 +118,19 @@ export async function restoreRemovedFavorite(
   }
   // Remise en favori ailleurs entre-temps : son dossier est peut-être plus récent, on n'y touche pas.
   if (!created || !favoriteDossierHasContent(dossier)) return;
-  try {
-    await saveFavoriteDossier({ data: { saleId, ...filledFavoriteDossierFields(dossier) } });
-  } catch {
+  const { visitChecks, ...fields } = filledFavoriteDossierFields(dossier);
+  const lost: FilledFavoriteDossierFields = {};
+  for (const part of [fields, visitChecks ? { visitChecks } : {}]) {
+    if (!Object.keys(part).length) continue;
+    try {
+      await saveFavoriteDossier({ data: { saleId, ...part } });
+    } catch {
+      Object.assign(lost, part);
+    }
+  }
+  if (Object.keys(lost).length) {
     throw new Error(
-      `Le favori est rétabli, mais pas votre dossier (${describeDossierContent(dossier)}). Ressaisissez-le sur la fiche de la vente.`,
+      `Le favori est rétabli, mais pas votre dossier (${describeDossierContent(lost)}). Ressaisissez-le sur la fiche de la vente.`,
     );
   }
 }
@@ -119,8 +141,9 @@ function DossierLossSummary({ dossier }: PendingRemoval) {
   if (!dossier) {
     return (
       <>
-        Si vous avez enregistré un statut, une enchère plafond, une surface saisie ou des étapes
-        cochées sur cette vente, ils seront effacés avec le favori.
+        Si vous avez enregistré un statut, une enchère plafond, une surface saisie, des étapes
+        cochées ou des réponses à « {VISIT_CHECKLIST_TITLE} » sur cette vente, ils seront effacés
+        avec le favori.
       </>
     );
   }
