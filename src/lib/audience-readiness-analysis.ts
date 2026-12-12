@@ -112,7 +112,7 @@ export function buildAudienceReadinessAnalysis({
     nextActions: nextActions(checklist, status),
     limitations: [
       "Cette préparation est déduite des données du dossier ; elle ne confirme pas que l'utilisateur a réellement accompli chaque action.",
-      "Les modalités d'audience, de consignation et de paiement doivent être confirmées dans les pièces officielles ou auprès du conseil.",
+      "Les modalités d'audience, de consignation et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
     ],
   };
 }
