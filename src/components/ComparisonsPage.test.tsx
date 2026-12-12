@@ -196,6 +196,9 @@ describe("ComparisonsPage", () => {
     expect(screen.getByRole("link", { name: "Ouvrir le catalogue" }).getAttribute("href")).toBe(
       "/sales",
     );
+    expect(
+      screen.getByText(/partagez une comparaison avec un proche, votre avocat ou votre notaire\./),
+    ).toBeTruthy();
   });
 
   it("keeps the error state visible and retries the API request", async () => {

@@ -223,7 +223,7 @@ describe("property report rental PDF", () => {
     expect(REPORT_PDF_HEADINGS).toContain("Actions de préparation de la vente");
     // Footer of the exported PDF: « offre », not « enchère ».
     expect(reportWording("notary_online").footerSentence).toBe(
-      "Immojudis - rapport indicatif. Vérifiez les pièces officielles et votre conseil avant toute offre.",
+      "Immojudis - rapport indicatif. Vérifiez les pièces officielles avec votre avocat ou votre notaire avant toute offre.",
     );
   });
 

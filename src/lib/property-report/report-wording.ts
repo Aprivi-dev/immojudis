@@ -69,7 +69,7 @@ export function reportWording(regimeKey: unknown): ReportWording {
       ? "Garantie à remettre avant votre offre"
       : "Garantie à remettre avant les enchères",
     beforeHearing: notarial ? "avant la vente" : "avant l’audience",
-    footerSentence: `Immojudis - rapport indicatif. Vérifiez les pièces officielles et votre conseil ${
+    footerSentence: `Immojudis - rapport indicatif. Vérifiez les pièces officielles avec votre avocat ou votre notaire ${
       byOffers ? "avant toute offre" : "avant toute enchère"
     }.`,
     referencePrice: capitalize(referencePriceLower),
@@ -97,5 +97,5 @@ export function reportWording(regimeKey: unknown): ReportWording {
 export function reportIndicativeNotice(calculatedAt: string | null | undefined): string {
   const date = calculatedAt ? new Date(calculatedAt) : null;
   const when = date && !Number.isNaN(date.getTime()) ? ` le ${formatDate(calculatedAt)}` : "";
-  return `Rapport indicatif calculé automatiquement${when}. Ni conseil, ni recommandation d’enchérir ou de faire une offre, ni garantie de prix ou de rendement. Vérifiez les pièces officielles avec votre conseil (avocat ou notaire).`;
+  return `Rapport indicatif calculé automatiquement${when}. Ni conseil, ni recommandation d’enchérir ou de faire une offre, ni garantie de prix ou de rendement. Vérifiez les pièces officielles avec votre avocat ou votre notaire.`;
 }

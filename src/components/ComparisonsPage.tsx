@@ -98,7 +98,7 @@ function AccountComparisons({ userId }: { userId: string }) {
       width="wide"
       eyebrow="Mon espace"
       title="Mes comparaisons"
-      description="Retrouvez les biens que vous avez rapprochés dans le catalogue, consultez le détail de chaque annonce et partagez une comparaison avec un proche ou votre conseil."
+      description="Retrouvez les biens que vous avez rapprochés dans le catalogue, consultez le détail de chaque annonce et partagez une comparaison avec un proche, votre avocat ou votre notaire."
       actions={
         <Link href="/sales" className={buttonClasses({ variant: "primary" })}>
           Comparer d’autres biens

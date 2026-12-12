@@ -84,6 +84,9 @@ describe("source traceability", () => {
     expect(traceability.entries.some((entry) => entry.label.includes("PV descriptif"))).toBe(true);
     expect(traceability.limitations.join(" ")).toContain("Aucun rendement");
     expect(traceability.complianceNotice).toContain("sans promesse de gain");
+    expect(traceability.complianceNotice).toContain(
+      "et consultez votre avocat ou votre notaire avant toute enchère.",
+    );
   });
 
   it("adds explicit limitations when the market estimate or structured evidence is missing", () => {
