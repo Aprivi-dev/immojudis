@@ -110,6 +110,28 @@ describe("operational alert delivery", () => {
     );
   });
 
+  it("dispatches an aggravated incident to GitHub Actions as escalated", async () => {
+    const client = rpcClient([{ ...alert, event_type: "escalated", notification_version: 3 }]);
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(
+      deliverOperationalAlertNotifications({
+        client,
+        env: { GITHUB_SCROLL_TOKEN: "github-token" },
+        fetchImpl,
+      }),
+    ).resolves.toMatchObject({ delivered: 1, failed: 0 });
+    const [, request] = fetchImpl.mock.calls[0];
+    expect(JSON.parse(String(request?.body)).inputs).toMatchObject({
+      alert_key: "cron.stale",
+      event_type: "escalated",
+    });
+    expect(client.rpc).toHaveBeenLastCalledWith(
+      "complete_operational_alert_notification",
+      expect.objectContaining({ p_notification_version: 3, p_success: true }),
+    );
+  });
+
   it("records a retryable failure when the external endpoint rejects delivery", async () => {
     const client = rpcClient();
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }));
@@ -326,6 +348,22 @@ describe("operational alert email (second channel)", () => {
     expect(resolved.subject).toBe("[Immojudis] Incident résolu · warning · cron.stale");
     expect(resolved.text).toContain("Résolution : 2026-07-27T11:00:00.000Z");
   });
+
+  it("names an aggravated incident in the subject and the body", () => {
+    const message = buildOperationalAlertEmail(
+      {
+        ...alert,
+        event_type: "escalated",
+        details: { stale_job_count: 2, stale_jobs: ["sale-change-monitor", "sale-reminders"] },
+      },
+      "production",
+      { from: "alertes@immojudis.test", to: "owner@example.test" },
+    );
+
+    expect(message.subject).toBe("[Immojudis] Incident aggravé · critical · cron.stale");
+    expect(message.text).toContain("Incident aggravé (critical) : cron.stale");
+    expect(message.text).toContain("sale-reminders");
+  });
 });
 
 describe("operational alert workflow", () => {
@@ -362,5 +400,26 @@ describe("operational alert workflow", () => {
     ]) {
       expect(steps).toContain(`"$${variable}"`);
     }
+  });
+
+  // Une étape par événement : son `if:` et son `run:`.
+  const step = (name: string) => {
+    const start = steps.indexOf(`- name: ${name}`);
+    const next = steps.indexOf("- name:", start + 1);
+    return steps.slice(start, next < 0 ? undefined : next);
+  };
+
+  it("échoue sur un incident aggravé comme sur une ouverture", () => {
+    const failing = step("Raise external incident signal");
+    expect(failing).toContain("inputs.event_type == 'opened'");
+    expect(failing).toContain("inputs.event_type == 'escalated'");
+    expect(failing).toMatch(/exit 1/);
+  });
+
+  it("garde le rappel quotidien en simple avertissement", () => {
+    const reminder = step("Daily reminder for an incident that is still open");
+    expect(reminder).toContain("if: inputs.event_type == 'updated'");
+    expect(reminder).toContain("::warning");
+    expect(reminder).not.toMatch(/exit 1|escalated/);
   });
 });

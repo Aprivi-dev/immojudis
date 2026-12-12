@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       event_type:
-        description: "opened, updated or resolved"
+        description: "opened, updated, escalated or resolved"
         required: true
         type: string
       # Plus envoyé par l'application (dépôt public) ; gardé facultatif pour qu'un déploiement encore
@@ -83,8 +83,10 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # `escalated` : un incident ouvert s'aggrave (nouvelle tâche en retard dans cron.stale) ; il échoue comme
+      # une ouverture, pour que le signal ne passe pas pour un rappel.
       - name: Raise external incident signal
-        if: inputs.event_type == 'opened'
+        if: inputs.event_type == 'opened' || inputs.event_type == 'escalated'
         run: |
           echo "::error title=ImmoJudis ${ALERT_SEVERITY}::Operational alert ${ALERT_KEY} is ${ALERT_EVENT}."
           exit 1

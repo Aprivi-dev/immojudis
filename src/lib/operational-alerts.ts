@@ -15,7 +15,7 @@ export type OperationalAlertNotification = {
   alert_key: string;
   category: string;
   severity: "warning" | "critical";
-  event_type: "opened" | "updated" | "resolved";
+  event_type: "opened" | "updated" | "escalated" | "resolved";
   details: Record<string, unknown>;
   notification_version: number;
   first_seen_at: string;
@@ -206,6 +206,7 @@ export function resolveOperationalAlertEmailConfig(
 const EVENT_LABELS: Record<OperationalAlertNotification["event_type"], string> = {
   opened: "Incident ouvert",
   updated: "Incident toujours ouvert",
+  escalated: "Incident aggravé",
   resolved: "Incident résolu",
 };
 

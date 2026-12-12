@@ -9866,6 +9866,7 @@ export type Database = {
           notification_claimed_at: string | null;
           notification_error: string | null;
           notification_event: string;
+          notification_members: string[] | null;
           notification_next_attempt_at: string;
           notification_status: string;
           notification_version: number;
@@ -9887,6 +9888,7 @@ export type Database = {
           notification_claimed_at?: string | null;
           notification_error?: string | null;
           notification_event?: string;
+          notification_members?: string[] | null;
           notification_next_attempt_at?: string;
           notification_status?: string;
           notification_version?: number;
@@ -9908,6 +9910,7 @@ export type Database = {
           notification_claimed_at?: string | null;
           notification_error?: string | null;
           notification_event?: string;
+          notification_members?: string[] | null;
           notification_next_attempt_at?: string;
           notification_status?: string;
           notification_version?: number;
