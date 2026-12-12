@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { ForbiddenError, PublicApiError } from "@/lib/api-errors";
@@ -24,6 +22,7 @@ import {
 } from "@/lib/favorite-dossier-shared";
 import { favoriteDossierInputSchema } from "@/lib/favorite-dossier-input";
 import { SALE_WORKSPACE_STATUSES } from "@/lib/sale-workspace-shared";
+import { lastConstraintDefinition } from "@/test/migrations";
 
 const mocks = vi.hoisted(() => ({
   assertFavorites: vi.fn(),
@@ -275,10 +274,7 @@ describe("étapes cochées de « Préparer mon audience »", () => {
   });
 
   it("garde la même liste d'étapes que la contrainte de la base", () => {
-    const sql = readFileSync(
-      resolve("supabase/migrations/20261214100000_favorite_preparation_steps.sql"),
-      "utf8",
-    ).replace(/--[^\n]*/g, "");
+    const sql = lastConstraintDefinition("user_favorites_preparation_steps_check") ?? "";
     const keys = /preparation_steps - array\[([^\]]*)\]/.exec(sql)?.[1];
     expect(keys?.split(",").map((key) => key.trim().replace(/^'|'$/g, ""))).toEqual([
       ...PREPARATION_STEP_KEYS,

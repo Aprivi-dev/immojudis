@@ -49,6 +49,27 @@ function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
 }
 
+// Fichiers de code de src/ hors tests (.ts, .tsx, .js, .jsx, .mjs, .cjs) : chemin (`src/…`) et code sans
+// commentaires. Lu une fois, pour chaque invariant qui tient une liste de fichiers admis.
+let srcCodeFilesRead;
+function srcCodeFiles() {
+  srcCodeFilesRead ??= (async () => {
+    const files = [];
+    for (const entry of await readSourceTree(new URL("../src/", import.meta.url))) {
+      const name = String(entry);
+      if (!/\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name))
+        continue;
+      const path = `src/${name}`;
+      files.push({
+        path,
+        code: stripComments(await readSourceText(new URL(`../${path}`, import.meta.url))),
+      });
+    }
+    return files;
+  })();
+  return srcCodeFilesRead;
+}
+
 const pipelineSchemaUrl = new URL("../services/data-pipeline/sql/schema.sql", import.meta.url);
 const schema = await readFile(pipelineSchemaUrl, "utf8");
 const outcomeMigrationUrl = new URL(
@@ -1665,8 +1686,6 @@ if (
   const computationModule = /^src\/lib\/(?:pepite[^/]*|sale-pepites-batch)\.tsx?$/;
   const forbiddenRead =
     /\b(?:investment_score|investment_summary|score_factors|score_confidence|lawyer_name|lawyer_contact|referenced_lawyers|paid_placement\w*|lawyer_placement\w*|sponsor\w*)\b|\blawyer-placement-label\b/i;
-  const stripComments = (text) =>
-    text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
   const sourceRoot = new URL("../src/", import.meta.url);
   const relativeToSrc = (path) => path.slice(path.indexOf("/src/") + 1);
   const resolveModule = async (specifier, fromPath) => {
@@ -1816,13 +1835,10 @@ if (
     "src/lib/admin-pepites.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  const sourceFiles = await readSourceTree(new URL("../src/", import.meta.url));
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  const sourceFiles = await srcCodeFiles();
+  for (const { path: relativePath, code } of sourceFiles) {
     if (privateTableAllowed.has(relativePath)) continue;
-    if ((await read(relativePath)).includes("auction_sale_pepites")) {
+    if (code.includes("auction_sale_pepites")) {
       failures.push(
         `${relativePath} names the private table auction_sale_pepites: only the pepite server read, the hourly batch and the administration may`,
       );
@@ -1837,12 +1853,9 @@ if (
     "src/lib/flood-risk-store.server.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of sourceFiles) {
     if (floodTableAllowed.has(relativePath)) continue;
-    if ((await read(relativePath)).includes("auction_sale_flood_risk")) {
+    if (code.includes("auction_sale_flood_risk")) {
       failures.push(
         `${relativePath} names the private table auction_sale_flood_risk: only the flood risk store may (the pepite rule reads the verdict through it, never the table)`,
       );
@@ -1857,12 +1870,9 @@ if (
     "src/lib/pepite-context.server.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of sourceFiles) {
     if (marketTableAllowed.has(relativePath)) continue;
-    if ((await read(relativePath)).includes("commune_market_trends")) {
+    if (code.includes("commune_market_trends")) {
       failures.push(
         `${relativePath} names the private commune_market_trends aggregate: only the pepite context reader may`,
       );
@@ -1877,13 +1887,10 @@ if (
     "src/lib/sale-flood-risk-batch.ts",
     "src/lib/sale-communes-sync.server.ts",
   ]);
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of sourceFiles) {
     if (relativePath === "src/lib/flood-risk-store.server.ts") continue;
     if (floodStoreImporters.has(relativePath)) continue;
-    if (/flood-risk-store\.server/.test(await read(relativePath))) {
+    if (/flood-risk-store\.server/.test(code)) {
       failures.push(
         `${relativePath} imports the flood risk store: only the flood batch, the commune sync and the pepite batch may`,
       );
@@ -2414,16 +2421,9 @@ function functionSignature(schema, name, argumentText) {
     "src/lib/information-agent/court-registry.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  const stripComments = (text) =>
-    text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
-  const entries = await readSourceTree(new URL("../src/", import.meta.url));
-  for (const entry of entries) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of await srcCodeFiles()) {
     if (allowed.has(relativePath)) continue;
-    const source = await readSourceText(new URL(`../${relativePath}`, import.meta.url));
-    if (referenceTables.test(stripComments(source))) {
+    if (referenceTables.test(code)) {
       failures.push(
         `${relativePath} names a private reference table (anil_rents, commune_housing_tension, court_registry_contacts): only rent-reference.server.ts and information-agent/court-registry.ts may`,
       );
@@ -4355,13 +4355,7 @@ function functionSignature(schema, name, argumentText) {
       .every((name) => sharedVocabulary.has(name));
   };
 
-  for (const name of entries) {
-    if (!/\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
-    const code = stripComments(
-      await readSourceText(new URL(`../${relativePath}`, import.meta.url)),
-    );
-
+  for (const { path: relativePath, code } of await srcCodeFiles()) {
     if (!named.has(relativePath)) {
       if (/\bvisit_checks\b|\bvisitChecks\b/.test(code.replaceAll('"workspace.visitChecks"', ""))) {
         failures.push(

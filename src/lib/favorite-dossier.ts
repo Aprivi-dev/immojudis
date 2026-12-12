@@ -87,6 +87,13 @@ export async function saveFavoriteDossier({
   input: FavoriteDossierPayload;
 }): Promise<FavoriteDossierResponse> {
   const plan = await assertSaleFavoritesAvailable(auth);
+  const writesAnswers = Object.keys(input.visitChecks ?? {}).length > 0;
+  if (writesAnswers) {
+    await assertFeatureEntitlement(auth, "workspace.visitChecks", VISIT_CHECKS_RESERVED, {
+      saleId: input.saleId,
+      plan,
+    });
+  }
 
   const changes: {
     personal_status?: string | null;
@@ -99,17 +106,7 @@ export async function saveFavoriteDossier({
   if (input.bidCeilingEur !== undefined) changes.bid_ceiling_eur = input.bidCeilingEur;
   if (input.userSurfaceM2 !== undefined) changes.user_surface_m2 = input.userSurfaceM2;
   if (input.preparationSteps !== undefined) changes.preparation_steps = input.preparationSteps;
-  const writesAnswers =
-    input.visitChecks !== undefined && Object.keys(input.visitChecks).length > 0;
-  if (input.visitChecks !== undefined) {
-    if (writesAnswers) {
-      await assertFeatureEntitlement(auth, "workspace.visitChecks", VISIT_CHECKS_RESERVED, {
-        saleId: input.saleId,
-        plan,
-      });
-    }
-    changes.visit_checks = input.visitChecks;
-  }
+  if (input.visitChecks !== undefined) changes.visit_checks = input.visitChecks;
 
   const { data, error } = await auth.supabase
     .from("user_favorites")
