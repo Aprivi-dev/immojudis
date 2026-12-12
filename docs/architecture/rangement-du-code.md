@@ -38,7 +38,7 @@ Elles ne se relèvent pas comme un défaut.
 
 Le rangement existant du dépôt prime : il est organisé par couche (`src/lib`, `src/components`,
 fichiers `*.server.ts`). Le critère ne justifie pas de déplacer des fichiers. Un déplacement ne se
-fait que dans une refonte validée.
+fait que dans la refonte automatique de la zone touchée (voir plus bas).
 
 Ranger une nouvelle fonctionnalité selon ces couches n'est donc pas un défaut et ne se relève pas.
 Le lien caché « éclatée par couche » vise le cas où un lot disperse une fonctionnalité au-delà de
@@ -46,9 +46,9 @@ ce que ce rangement impose : un nouveau dossier ou une nouvelle couche que le d�
 
 ## Selon le rôle
 
-- **Qui écrit** (`developpeur`) : applique le critère dans le périmètre du lot seulement. Pas de
-  refonte opportuniste : un défaut vu hors périmètre se signale dans le compte-rendu, il ne se
-  corrige pas en passant. Un cas particulier ajouté est justifié dans le compte-rendu.
+- **Qui écrit** (`developpeur`) : applique le critère dans le périmètre du lot, puis lance la
+  refonte automatique de cette zone. Un défaut vu hors de la zone se signale dans le compte-rendu,
+  il ne se corrige pas en passant. Un cas particulier ajouté est justifié dans le compte-rendu.
 - **Qui relit ou audite** (`code-reviewer`, `archeologue-code`, `architecte-logiciel`) : relève
   les défauts décrits ci-dessus et ajoute à chaque point la mention « à corriger » quand le lot
   ou l'option examinés l'introduisent, « à noter » quand il préexiste.
@@ -57,7 +57,7 @@ ce que ce rangement impose : un nouveau dossier ou une nouvelle couche que le d�
 habituelle. Ces mentions ne déclenchent pas à elles seules le renvoi à l'auteur prévu pour un
 point Critique.
 
-## Refonte complète
+## Refonte automatique
 
-Ce critère ne lance aucune refonte. La refonte d'une zone entière passe par le skill
-`/untangle-codebase`, dont la règle d'usage est dans `CLAUDE.md` (section « Rangement du code »).
+La refonte de la zone touchée suit chaque tâche de code : elle passe par le skill
+`untangle-codebase`, dont la règle d'usage est dans `CLAUDE.md` (section « Rangement du code »).
