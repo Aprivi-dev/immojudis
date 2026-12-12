@@ -544,6 +544,10 @@ export const PRIVACY_DOSSIER_AI_EFFECTIVE_DATE = "4 décembre 2026";
  * - Ligne « Ventes passées suivies », alignée : statut, enchère plafond et prix final noté effacés du résumé
  *   6 mois après la date d'audience (même fonction de purge, même seuil).
  * - Durée et cas des ventes sans date d'audience (non visées) : `docs/data-retention-matrix.md`.
+ * - Correction dans la même version, avant sa mise en ligne (décision du propriétaire du 12/12/2026) : dans la
+ *   ligne « Mon dossier », la surface saisie « ne modifie jamais l’annonce : elle ne sert qu’à votre propre calcul
+ *   de l’enchère plafond » (au lieu de « n’est jamais reprise sur la fiche de la vente »). L'empreinte de la
+ *   version a été recalculée ; la version, sa date et l'archive de la 2026-12-04.1 ne changent pas.
  *
  * La version 2026-12-04.1 est archivée. Aucun consentement n'est redemandé : la finalité ne change pas, le texte
  * complète l'information sur des données que la personne saisit elle-même. Date de la mise en ligne prévue ; à
@@ -567,7 +571,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2026-12-12.1",
-    sha256: "db2ef65c2d85bd1b1def65aba3423100a5cb571b4fbd67f3a9c5fc35f3344e24",
+    sha256: "9f1d153b9751b1395a6c8e838ea8ca082f87e6f3a448f50fde1123607dc22a87",
     effectiveDate: PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
     path: "/privacy",
   },

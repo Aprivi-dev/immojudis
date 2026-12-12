@@ -168,12 +168,12 @@ describe("SaleFileCard (Mon dossier)", () => {
     expect(await screen.findByText(/retirer la vente de vos favoris l’efface/)).toBeTruthy();
   });
 
-  it("annonce l'effacement 6 mois après l'audience quand la vente a une date", async () => {
+  it("annonce l'effacement au plus tard 6 mois après l'audience quand la vente a une date", async () => {
     mocks.fetchDossier.mockResolvedValue(followed());
     renderCard();
 
     expect(
-      await screen.findByText(/Votre dossier est effacé 6 mois après l’audience\./),
+      await screen.findByText(/Votre dossier est effacé au plus tard 6 mois après l’audience\./),
     ).toBeTruthy();
   });
 

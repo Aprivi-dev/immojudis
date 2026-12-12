@@ -25,7 +25,7 @@ vi.mock("@/lib/privacy-request-notifications", () => ({
 
 import { runMonitoredCron } from "@/lib/cron-jobs";
 import { runDataRetention } from "@/lib/data-retention-job";
-import { operationalErrorMessage } from "@/lib/monitored-job.server";
+import { operationalErrorMessage, TransientJobError } from "@/lib/monitored-job.server";
 import { evaluateOperationalHealth } from "@/lib/operational-health-job";
 
 describe("operational cron errors", () => {
@@ -364,7 +364,11 @@ describe("operational cron errors", () => {
       { user_sale_unlocks: 1 },
       {
         purge_followed_sale_dossiers: {
-          data: { followed_sale_dossiers_cleared: 3, followed_sale_snapshot_dossiers_cleared: 2 },
+          data: {
+            followed_sale_dossiers_cleared: 3,
+            sale_workspace_dossiers_cleared: 1,
+            followed_sale_snapshot_dossiers_cleared: 2,
+          },
           error: null,
         },
       },
@@ -376,6 +380,7 @@ describe("operational cron errors", () => {
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 0,
         followed_sale_dossiers_cleared: 3,
+        sale_workspace_dossiers_cleared: 1,
         followed_sale_snapshot_dossiers_cleared: 2,
       },
     });
@@ -385,8 +390,68 @@ describe("operational cron errors", () => {
 
     retentionRpc({}, { purge_followed_sale_dossiers: missingFunction });
     await expect(runDataRetention()).rejects.toThrow(
-      "Data retention: purge failed: purge_followed_sale_dossiers.",
+      "Data retention: purge failed: purge_followed_sale_dossiers (PGRST202).",
     );
+  });
+
+  it("runs every dedicated purge after one fails, and names all the failures with their code", async () => {
+    retentionRpc(
+      { purge_errors: { purge_sale_unlocks: "57014" } },
+      {
+        purge_launch_offer_end_notices: missingFunction,
+        purge_followed_sale_dossiers: {
+          data: null,
+          error: { code: "55P03", message: "canceling statement due to lock timeout" },
+        },
+      },
+    );
+
+    const failure = await runDataRetention().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(TransientJobError);
+    expect((failure as Error).message).toBe(
+      "Data retention: purge failed: purge_sale_unlocks (57014), purge_launch_offer_end_notices (PGRST202), purge_followed_sale_dossiers (55P03).",
+    );
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "run_data_retention",
+      "purge_launch_offer_end_notices",
+      "purge_onboarding_email_notices",
+      "purge_information_agent_autopilot",
+      "purge_dossier_ai_call_outcomes",
+      "purge_followed_sale_dossiers",
+    ]);
+  });
+
+  it("still clears the followed sale dossiers when run_data_retention itself fails", async () => {
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === "run_data_retention"
+        ? {
+            data: null,
+            error: { code: "57014", message: "canceling statement due to user request" },
+          }
+        : { data: null, error: null },
+    );
+
+    await expect(runDataRetention(new Date("2026-12-20T04:15:00.000Z"))).rejects.toThrow(
+      "Data retention: purge failed: run_data_retention (57014).",
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_followed_sale_dossiers", {
+      p_now: "2026-12-20T04:15:00.000Z",
+    });
+  });
+
+  it("keeps the retry of a transient failure, although the message only names the purge", async () => {
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === "run_data_retention"
+        ? { data: null, error: { code: "", message: "TypeError: fetch failed" } }
+        : { data: null, error: null },
+    );
+
+    const failure = await runDataRetention().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(TransientJobError);
+    expect((failure as Error).message).toBe("Data retention: purge failed: run_data_retention.");
   });
 
   it("rejects unauthorized calls with a safe request id and a structured log", async () => {

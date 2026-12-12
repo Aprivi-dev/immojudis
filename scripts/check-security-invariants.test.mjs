@@ -1706,6 +1706,19 @@ describe("invariants de sécurité : « Mon dossier » vidé 6 mois après l'aud
     );
   });
 
+  it.each([
+    ["un commentaire de fin de ligne", 'null; // purge("purge_followed_sale_dossiers", { p_now })'],
+    ["une chaîne quelconque", 'null; console.info("purge_followed_sale_dossiers");'],
+  ])("refuse une tâche où le nom de la purge ne reste que dans %s", (_place, replacement) => {
+    const call = 'await purge("purge_followed_sale_dossiers", { p_now });';
+    expect(job).toContain(call);
+    const result = runInvariants({}, [], { [jobPath]: job.replace(call, replacement) });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "src/lib/data-retention-job.ts does not call purge_followed_sale_dossiers",
+    );
+  });
+
   it("refuse une colonne du dossier, modifiable par un compte, que la purge ne vide pas", () => {
     const result = runInvariants({
       "99990101000000_dossier_note.sql": `

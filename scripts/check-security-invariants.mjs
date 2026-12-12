@@ -43,6 +43,12 @@ function readSourceTree(url) {
   return sourceTreeCache.get(key);
 }
 
+// Code TypeScript ou JavaScript sans ses commentaires `/* … */` ni `// …`, fins de ligne comprises (le `//`
+// d'une URL, précédé de « : », est gardé).
+function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
+}
+
 const pipelineSchemaUrl = new URL("../services/data-pipeline/sql/schema.sql", import.meta.url);
 const schema = await readFile(pipelineSchemaUrl, "utf8");
 const outcomeMigrationUrl = new URL(
@@ -1740,8 +1746,6 @@ if (
 // (6) les modules du navigateur n'importent ni la règle ni un client de service (la règle reste hors du
 //     JavaScript du site, et un montant ne peut pas être recalculé côté navigateur).
 {
-  const stripComments = (text) =>
-    text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
   const read = async (relativePath) =>
     stripComments(await readSourceText(new URL(`../${relativePath}`, import.meta.url)));
   const compact = (text) => text.replace(/\s+/g, "");
@@ -4163,12 +4167,12 @@ function functionSignature(schema, name, argumentText) {
   ) {
     failures.push(`${fn} is granted to a browser role (service_role only)`);
   }
-  const retentionJob = (
-    await readSourceText(new URL("../src/lib/data-retention-job.ts", import.meta.url))
-  )
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
-  if (!/\(\s*"purge_followed_sale_dossiers"\s*[,)]/.test(retentionJob)) {
+  const retentionJob = stripComments(
+    await readSourceText(new URL("../src/lib/data-retention-job.ts", import.meta.url)),
+  );
+  // Un appel : par l'assistant `purge(` de la tâche ou directement par `.rpc(`. Le nom seul, dans une chaîne
+  // quelconque ou un commentaire, ne suffit pas.
+  if (!/(?:\bpurge|\.rpc)\(\s*"purge_followed_sale_dossiers"\s*[,)]/.test(retentionJob)) {
     failures.push("src/lib/data-retention-job.ts does not call purge_followed_sale_dossiers");
   }
 }

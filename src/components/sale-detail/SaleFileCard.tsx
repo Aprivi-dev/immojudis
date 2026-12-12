@@ -471,7 +471,7 @@ export function SaleFileCard({
           <p className="mt-4 text-xs leading-relaxed text-ink-soft">
             Ce dossier est attaché au suivi de la vente : retirer la vente de vos favoris l’efface.
             Une confirmation vous est demandée avant.
-            {saleDate ? " Votre dossier est effacé 6 mois après l’audience." : null}
+            {saleDate ? " Votre dossier est effacé au plus tard 6 mois après l’audience." : null}
           </p>
         </>
       ) : null}
