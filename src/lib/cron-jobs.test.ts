@@ -226,35 +226,27 @@ describe("operational cron errors", () => {
   });
 
   /**
-   * `run_data_retention` répond `retention` ; la purge du journal du préavis répond `noticePurge`, celle
-   * du journal de l'email de prise en main `onboardingPurge`, celle des issues des appels au modèle
-   * `dossierAiPurge`, celle de « Mon dossier » des ventes suivies `followedDossierPurge`.
+   * `run_data_retention` répond `retention` ; une purge dédiée répond ce que `purges` donne sous son nom,
+   * sinon un passage sans rien à compter.
    */
-  function retentionRpc(
-    retention: unknown,
-    noticePurge: unknown = { data: 0, error: null },
-    autopilotPurge: unknown = { data: {}, error: null },
-    onboardingPurge: unknown = { data: 0, error: null },
-    dossierAiPurge: unknown = { data: 0, error: null },
-    followedDossierPurge: unknown = { data: {}, error: null },
-  ) {
+  function retentionRpc(retention: unknown, purges: Record<string, unknown> = {}) {
     mocks.rpc.mockImplementation(async (name: string) =>
-      name === "purge_launch_offer_end_notices"
-        ? noticePurge
-        : name === "purge_information_agent_autopilot"
-          ? autopilotPurge
-          : name === "purge_onboarding_email_notices"
-            ? onboardingPurge
-            : name === "purge_dossier_ai_call_outcomes"
-              ? dossierAiPurge
-              : name === "purge_followed_sale_dossiers"
-                ? followedDossierPurge
-                : { data: retention, error: null },
+      name === "run_data_retention"
+        ? { data: retention, error: null }
+        : (purges[name] ?? { data: null, error: null }),
     );
   }
 
+  const missingFunction = {
+    data: null,
+    error: { code: "PGRST202", message: "Could not find the function" },
+  };
+
   it("reports a clean data retention run", async () => {
-    retentionRpc({ user_sale_unlocks: 2 }, { data: 4, error: null });
+    retentionRpc(
+      { user_sale_unlocks: 2 },
+      { purge_launch_offer_end_notices: { data: 4, error: null } },
+    );
 
     await expect(runDataRetention(new Date("2026-10-15T10:00:00.000Z"))).resolves.toEqual({
       deleted: {
@@ -267,16 +259,21 @@ describe("operational cron errors", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("run_data_retention", {
       p_now: "2026-10-15T10:00:00.000Z",
     });
-    expect(mocks.rpc).toHaveBeenCalledWith("purge_launch_offer_end_notices");
+    // Sans p_now : ces purges ne le prennent pas (PGRST202 sinon).
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_launch_offer_end_notices", undefined);
   });
 
   it("purges the autopilot journal through its dedicated function, run_data_retention untouched", async () => {
     retentionRpc(
       { user_sale_unlocks: 2 },
-      { data: 0, error: null },
       {
-        data: { information_agent_autopilot_events: 3, information_agent_autopilot_exclusions: 1 },
-        error: null,
+        purge_information_agent_autopilot: {
+          data: {
+            information_agent_autopilot_events: 3,
+            information_agent_autopilot_exclusions: 1,
+          },
+          error: null,
+        },
       },
     );
 
@@ -290,12 +287,16 @@ describe("operational cron errors", () => {
         information_agent_autopilot_exclusions: 1,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledWith("purge_information_agent_autopilot");
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_information_agent_autopilot", undefined);
 
     retentionRpc(
       {},
-      { data: 0, error: null },
-      { data: null, error: { code: "XX000", message: "boom" } },
+      {
+        purge_information_agent_autopilot: {
+          data: null,
+          error: { code: "XX000", message: "boom" },
+        },
+      },
     );
     await expect(runDataRetention()).rejects.toThrow("purge_information_agent_autopilot");
   });
@@ -322,15 +323,12 @@ describe("operational cron errors", () => {
   });
 
   it("fails the data retention job when the notice journal purge fails", async () => {
-    retentionRpc(
-      { user_sale_unlocks: 2 },
-      { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
-    );
+    retentionRpc({ user_sale_unlocks: 2 }, { purge_launch_offer_end_notices: missingFunction });
     await expect(runDataRetention()).rejects.toThrow("purge_launch_offer_end_notices");
   });
 
   it("purges the onboarding email journal through its dedicated function, and fails when it fails", async () => {
-    retentionRpc({}, { data: 0, error: null }, { data: {}, error: null }, { data: 2, error: null });
+    retentionRpc({}, { purge_onboarding_email_notices: { data: 2, error: null } });
     await expect(runDataRetention()).resolves.toEqual({
       deleted: {
         launch_offer_end_notices: 0,
@@ -338,25 +336,14 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledWith("purge_onboarding_email_notices");
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_onboarding_email_notices", undefined);
 
-    retentionRpc(
-      {},
-      { data: 0, error: null },
-      { data: {}, error: null },
-      { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
-    );
+    retentionRpc({}, { purge_onboarding_email_notices: missingFunction });
     await expect(runDataRetention()).rejects.toThrow("purge_onboarding_email_notices");
   });
 
   it("purges the dossier AI call outcomes through their dedicated function, and fails when it fails", async () => {
-    retentionRpc(
-      {},
-      { data: 0, error: null },
-      { data: {}, error: null },
-      { data: 0, error: null },
-      { data: 5, error: null },
-    );
+    retentionRpc({}, { purge_dossier_ai_call_outcomes: { data: 5, error: null } });
     await expect(runDataRetention(new Date("2026-12-13T04:15:00.000Z"))).resolves.toEqual({
       deleted: {
         launch_offer_end_notices: 0,
@@ -368,26 +355,18 @@ describe("operational cron errors", () => {
       p_now: "2026-12-13T04:15:00.000Z",
     });
 
-    retentionRpc(
-      {},
-      { data: 0, error: null },
-      { data: {}, error: null },
-      { data: 0, error: null },
-      { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
-    );
+    retentionRpc({}, { purge_dossier_ai_call_outcomes: missingFunction });
     await expect(runDataRetention()).rejects.toThrow("purge_dossier_ai_call_outcomes");
   });
 
   it("clears the followed sale dossiers through their dedicated function, and fails when it fails", async () => {
     retentionRpc(
       { user_sale_unlocks: 1 },
-      { data: 0, error: null },
-      { data: {}, error: null },
-      { data: 0, error: null },
-      { data: 0, error: null },
       {
-        data: { followed_sale_dossiers_cleared: 3, followed_sale_snapshot_dossiers_cleared: 2 },
-        error: null,
+        purge_followed_sale_dossiers: {
+          data: { followed_sale_dossiers_cleared: 3, followed_sale_snapshot_dossiers_cleared: 2 },
+          error: null,
+        },
       },
     );
     await expect(runDataRetention(new Date("2026-12-20T04:15:00.000Z"))).resolves.toEqual({
@@ -404,14 +383,7 @@ describe("operational cron errors", () => {
       p_now: "2026-12-20T04:15:00.000Z",
     });
 
-    retentionRpc(
-      {},
-      { data: 0, error: null },
-      { data: {}, error: null },
-      { data: 0, error: null },
-      { data: 0, error: null },
-      { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
-    );
+    retentionRpc({}, { purge_followed_sale_dossiers: missingFunction });
     await expect(runDataRetention()).rejects.toThrow(
       "Data retention: purge failed: purge_followed_sale_dossiers.",
     );

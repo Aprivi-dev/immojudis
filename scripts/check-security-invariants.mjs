@@ -4168,10 +4168,8 @@ function functionSignature(schema, name, argumentText) {
   )
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
-  if (!/\.rpc\(\s*"purge_followed_sale_dossiers"/.test(retentionJob)) {
-    failures.push(
-      `src/lib/data-retention-job.ts does not call rpc("purge_followed_sale_dossiers")`,
-    );
+  if (!/\(\s*"purge_followed_sale_dossiers"\s*[,)]/.test(retentionJob)) {
+    failures.push("src/lib/data-retention-job.ts does not call purge_followed_sale_dossiers");
   }
 }
 

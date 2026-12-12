@@ -1695,14 +1695,14 @@ describe("invariants de sécurité : « Mon dossier » vidé 6 mois après l'aud
   const job = readFileSync(join(repo, jobPath), "utf8");
 
   it("refuse une tâche data-retention qui n'appelle plus la purge", () => {
-    const call = 'rpc("purge_followed_sale_dossiers"';
+    const call = '"purge_followed_sale_dossiers"';
     expect(job).toContain(call);
     const result = runInvariants({}, [], {
-      [jobPath]: job.replace(call, 'rpc("purge_followed_sale_dossiers_off"'),
+      [jobPath]: job.replace(call, '"purge_followed_sale_dossiers_off"'),
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
-      'src/lib/data-retention-job.ts does not call rpc(\\"purge_followed_sale_dossiers\\")',
+      "src/lib/data-retention-job.ts does not call purge_followed_sale_dossiers",
     );
   });
 
