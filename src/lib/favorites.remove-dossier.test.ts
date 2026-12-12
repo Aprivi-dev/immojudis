@@ -29,8 +29,9 @@ describe("retrait d'un favori : « Mon dossier » renvoyé pour « Annuler »", 
     });
   });
 
-  it("renvoie le statut, le plafond, la surface saisie et les étapes cochées de la ligne supprimée", async () => {
+  it("renvoie le statut, le plafond, la surface saisie, les étapes cochées et les réponses de la ligne supprimée", async () => {
     const steps = { visite: true, pieces: false, avocat: true, garantie: false };
+    const visitChecks = { humidite: "vu", fissures: "pas_pu_voir" };
     mocks.deleted.mockResolvedValue({
       data: {
         id: "fav-1",
@@ -39,6 +40,7 @@ describe("retrait d'un favori : « Mon dossier » renvoyé pour « Annuler »", 
         bid_ceiling_eur: 185_000,
         user_surface_m2: "54.5",
         preparation_steps: steps,
+        visit_checks: visitChecks,
       },
       error: null,
     });
@@ -51,6 +53,7 @@ describe("retrait d'un favori : « Mon dossier » renvoyé pour « Annuler »", 
       bidCeilingEur: 185_000,
       userSurfaceM2: 54.5,
       preparationSteps: steps,
+      visitChecks,
     });
     expect(mocks.usage).toHaveBeenCalledTimes(1);
   });
@@ -64,6 +67,7 @@ describe("retrait d'un favori : « Mon dossier » renvoyé pour « Annuler »", 
         bid_ceiling_eur: null,
         user_surface_m2: null,
         preparation_steps: {},
+        visit_checks: {},
       },
       error: null,
     });
@@ -75,6 +79,7 @@ describe("retrait d'un favori : « Mon dossier » renvoyé pour « Annuler »", 
       bidCeilingEur: null,
       userSurfaceM2: null,
       preparationSteps: { visite: false, pieces: false, avocat: false, garantie: false },
+      visitChecks: {},
     });
   });
 

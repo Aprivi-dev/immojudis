@@ -43,7 +43,8 @@ export type FeatureKey =
   | "lawyers.directory"
   | "lawyers.referrals"
   | "workspace.audienceTracking"
-  | "workspace.collaboration";
+  | "workspace.collaboration"
+  | "workspace.visitChecks";
 
 export type FeatureAccess = "included" | "limited" | "locked";
 
@@ -92,6 +93,7 @@ export const PLAN_FEATURES: Record<PlanCode, PlanFeatureMatrix> = {
     "lawyers.referrals": "locked",
     "workspace.audienceTracking": "locked",
     "workspace.collaboration": "locked",
+    "workspace.visitChecks": "locked",
   },
   analyse: {
     "sales.filters": "included",
@@ -134,6 +136,9 @@ export const PLAN_FEATURES: Record<PlanCode, PlanFeatureMatrix> = {
     // Retiré de l'offre Analyse (n° 97) : aucun écran n'invite de collaborateur. L'administrateur
     // garde la fonction (`sale-workspace-collaboration.ts`).
     "workspace.collaboration": "locked",
+    // Réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite » (`visit-checks.ts`), enregistrées
+    // sur le compte. Les lire et les effacer reste permis sans ce droit (`saveFavoriteDossier`).
+    "workspace.visitChecks": "included",
   },
 };
 
@@ -142,9 +147,11 @@ export const PLAN_FEATURES: Record<PlanCode, PlanFeatureMatrix> = {
  * toute l'offre Analyse de la fiche. Enchère plafond, historique de la vente, lecture des pièces,
  * statistiques du tribunal de la vente, estimation détaillée, comparables vendus et en vente,
  * urbanisme et cadastre (avec le dossier du terrain), services à proximité, quartier et façade,
- * prévision d'audience, rapport enregistré de cette vente, son édition et son export PDF. Les pièces
- * officielles sont ouvertes par la base (vue `v_auction_sales_unlocked`) ; le reste passe par le
- * serveur (`getSaleForDoor`), aucune table d'enfants n'est ouverte au compte.
+ * prévision d'audience, rapport enregistré de cette vente, son édition et son export PDF, réponses
+ * enregistrées de « Ma liste pour la visite » (CGU, art. 2 : « l'ensemble des éléments de l'offre
+ * Analyse propres à cette vente »). Les pièces officielles sont ouvertes par la base (vue
+ * `v_auction_sales_unlocked`) ; le reste passe par le serveur (`getSaleForDoor`), aucune table
+ * d'enfants n'est ouverte au compte.
  *
  * Ne figurent pas ici, ils restent à l'abonnement : les autres ventes, l'explorateur DPE
  * (`dpe.latest`), les alertes avancées, l'export CSV, les favoris illimités, les statistiques des
@@ -170,6 +177,7 @@ export const SALE_UNLOCK_FEATURES = [
   "property.savedReports",
   "property.pdfExport",
   "property.reportEditing",
+  "workspace.visitChecks",
 ] as const satisfies readonly FeatureKey[];
 
 export type SaleUnlockFeature = (typeof SALE_UNLOCK_FEATURES)[number];

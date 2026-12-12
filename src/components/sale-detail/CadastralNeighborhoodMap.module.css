@@ -326,9 +326,9 @@
   width: 13px;
   height: 13px;
   flex: 0 0 auto;
-  border: 2px solid #1f6f4a;
+  border: 2px solid var(--outline-color);
   border-radius: 2px;
-  background: rgb(31 111 74 / 16%);
+  background: var(--outline-fill);
 }
 
 .legendOutline[data-confirmed="false"] {

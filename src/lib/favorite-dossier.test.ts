@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
-import { PublicApiError } from "@/lib/api-errors";
+import { ForbiddenError, PublicApiError } from "@/lib/api-errors";
 import { PLAN_FEATURES, featureIncluded } from "@/lib/plans";
 import {
   FAVORITE_DOSSIER_STATUSES,
@@ -24,9 +22,11 @@ import {
 } from "@/lib/favorite-dossier-shared";
 import { favoriteDossierInputSchema } from "@/lib/favorite-dossier-input";
 import { SALE_WORKSPACE_STATUSES } from "@/lib/sale-workspace-shared";
+import { lastConstraintDefinition } from "@/test/migrations";
 
 const mocks = vi.hoisted(() => ({
   assertFavorites: vi.fn(),
+  hasUnlockedSale: vi.fn(),
   maybeSingle: vi.fn(),
   update: vi.fn(),
   eq: vi.fn(),
@@ -35,6 +35,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/favorites", () => ({ assertSaleFavoritesAvailable: mocks.assertFavorites }));
+// La vraie porte des droits (`doorFor`) : seuls le déblocage lu en base et les clients sont simulés.
+vi.mock("@/lib/sale-unlocks.server", () => ({ hasUnlockedSale: mocks.hasUnlockedSale }));
+vi.mock("@/lib/launch-offer.server", () => ({ readSignupTrial: vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 
 import {
   getFavoriteDossier,
@@ -126,6 +130,17 @@ describe("favoriteDossierInputSchema", () => {
       favoriteDossierInputSchema.parse({ saleId: "x", personalStatus: "won" }),
     ).toThrow();
   });
+
+  it("refuse un champ inconnu au lieu de l'ignorer", () => {
+    expect(
+      favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, personalStatus: "won", note: "x" })
+        .success,
+    ).toBe(false);
+    expect(
+      favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, visit_checks: { humidite: "vu" } })
+        .success,
+    ).toBe(false);
+  });
 });
 
 describe("parseBidCeilingInput", () => {
@@ -198,7 +213,9 @@ describe("surface lue dans les pièces", () => {
       personal_status_updated_at: null,
       bid_ceiling_eur: null,
       bid_ceiling_saved_at: null,
+      user_surface_m2: null,
       preparation_steps: {},
+      visit_checks: {},
     };
     expect(toFavoriteDossier({ ...row, user_surface_m2: "72.25" }).userSurfaceM2).toBe(72.25);
     expect(toFavoriteDossier({ ...row, user_surface_m2: 0 }).userSurfaceM2).toBeNull();
@@ -257,14 +274,44 @@ describe("étapes cochées de « Préparer mon audience »", () => {
   });
 
   it("garde la même liste d'étapes que la contrainte de la base", () => {
-    const sql = readFileSync(
-      resolve("supabase/migrations/20261214100000_favorite_preparation_steps.sql"),
-      "utf8",
-    ).replace(/--[^\n]*/g, "");
+    const sql = lastConstraintDefinition("user_favorites_preparation_steps_check") ?? "";
     const keys = /preparation_steps - array\[([^\]]*)\]/.exec(sql)?.[1];
     expect(keys?.split(",").map((key) => key.trim().replace(/^'|'$/g, ""))).toEqual([
       ...PREPARATION_STEP_KEYS,
     ]);
+  });
+});
+
+describe("réponses de « Ma liste pour la visite »", () => {
+  it("accepte des réponses partielles, et l'objet vide qui les efface", () => {
+    const visitChecks = { surfaces: "vu", parties_communes: "pas_pu_voir" };
+    expect(favoriteDossierInputSchema.parse({ saleId: SALE_ID, visitChecks })).toEqual({
+      saleId: SALE_ID,
+      visitChecks,
+    });
+    expect(favoriteDossierInputSchema.parse({ saleId: SALE_ID, visitChecks: {} })).toEqual({
+      saleId: SALE_ID,
+      visitChecks: {},
+    });
+  });
+
+  it("refuse une clé inconnue (l'occupation n'en a pas), une autre valeur et un texte libre", () => {
+    for (const visitChecks of [
+      { occupation: "vu" },
+      { note: "vu" },
+      { humidite: "oui" },
+      { humidite: true },
+      { humidite: null },
+      { humidite: ["vu"] },
+      "vu",
+      [],
+      null,
+    ]) {
+      expect(
+        favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, visitChecks }).success,
+        JSON.stringify(visitChecks),
+      ).toBe(false);
+    }
   });
 });
 
@@ -275,6 +322,7 @@ describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", 
     bidCeilingEur: null,
     userSurfaceM2: null,
     preparationSteps: NO_STEPS,
+    visitChecks: {},
   };
 
   it("compte une surface saisie seule", () => {
@@ -290,6 +338,13 @@ describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", 
     expect(filledFavoriteDossierFields({ ...EMPTY, preparationSteps: steps })).toEqual({
       preparationSteps: steps,
     });
+  });
+
+  it("compte des réponses à la liste de visite seules, et les rend toutes", () => {
+    const visitChecks = { humidite: "vu", sols_murs: "pas_pu_voir" } as const;
+    expect(favoriteDossierHasContent({ ...EMPTY, visitChecks })).toBe(true);
+    expect(filledFavoriteDossierFields({ ...EMPTY, visitChecks })).toEqual({ visitChecks });
+    expect(favoriteDossierHasContent({ ...EMPTY, visitChecks: null })).toBe(false);
   });
 
   it("tient pour vide un dossier sans rien, ou dont les valeurs ne comptent pas", () => {
@@ -332,11 +387,13 @@ describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", 
       { ...EMPTY, userSurfaceM2: 54.5 },
       { ...EMPTY, preparationSteps: steps },
       { ...EMPTY, personalStatus: "reviewing" as const },
+      { ...EMPTY, visitChecks: { surfaces: "vu" as const } },
       {
         personalStatus: "bidding" as const,
         bidCeilingEur: 185_000,
         userSurfaceM2: 54.5,
         preparationSteps: steps,
+        visitChecks: { fissures: "pas_pu_voir" as const },
       },
     ]) {
       const fields = filledFavoriteDossierFields(dossier);
@@ -347,20 +404,23 @@ describe("contenu de « Mon dossier » (ce que le retrait d'un favori efface)", 
     }
   });
 
-  it("rend les quatre champs remplis d'un dossier complet", () => {
+  it("rend les cinq champs remplis d'un dossier complet", () => {
     const steps = { ...NO_STEPS, visite: true, garantie: true };
+    const visitChecks = { surfaces: "vu", bruit_acces: "pas_pu_voir" } as const;
     expect(
       filledFavoriteDossierFields({
         personalStatus: "bidding",
         bidCeilingEur: 185_000,
         userSurfaceM2: 54.5,
         preparationSteps: steps,
+        visitChecks,
       }),
     ).toEqual({
       personalStatus: "bidding",
       bidCeilingEur: 185_000,
       userSurfaceM2: 54.5,
       preparationSteps: steps,
+      visitChecks,
     });
   });
 });
@@ -375,6 +435,8 @@ describe("toFavoriteDossier", () => {
       personal_status_updated_at: null,
       bid_ceiling_eur: null,
       bid_ceiling_saved_at: null,
+      user_surface_m2: null,
+      visit_checks: {},
     };
     expect(
       toFavoriteDossier({ ...row, preparation_steps: { avocat: true } }).preparationSteps,
@@ -395,13 +457,32 @@ describe("toFavoriteDossier", () => {
         personal_status_updated_at: null,
         bid_ceiling_eur: null,
         bid_ceiling_saved_at: null,
+        user_surface_m2: null,
         preparation_steps: {},
+        visit_checks: {},
       }),
     ).toEqual({
       ...emptyFavoriteDossier(SALE_ID),
       followed: true,
       preparationSteps: { visite: false, pieces: false, avocat: false, garantie: false },
+      visitChecks: {},
     });
+  });
+
+  it("rend les réponses enregistrées de la liste de visite, sans clé ni valeur inattendue", () => {
+    expect(
+      toFavoriteDossier({
+        sale_id: SALE_ID,
+        personal_status: null,
+        personal_status_updated_at: null,
+        bid_ceiling_eur: null,
+        bid_ceiling_saved_at: null,
+        user_surface_m2: null,
+        preparation_steps: {},
+        visit_checks: { humidite: "pas_pu_voir", occupation: "vu", surfaces: "peut-être" },
+      }).visitChecks,
+    ).toEqual({ humidite: "pas_pu_voir" });
+    expect(emptyFavoriteDossier(SALE_ID).visitChecks).toBeNull();
   });
 });
 
@@ -571,6 +652,117 @@ describe("saveFavoriteDossier", () => {
     await expect(getFavoriteEnteredSurface({ auth: auth(), saleId: SALE_ID })).rejects.toBe(
       missing,
     );
+  });
+
+  describe("réponses de la liste de visite", () => {
+    const answers = { humidite: "vu", bruit_acces: "pas_pu_voir" } as const;
+    const savedRow = (visit_checks: unknown) => ({
+      data: {
+        sale_id: SALE_ID,
+        personal_status: "bidding",
+        personal_status_updated_at: null,
+        bid_ceiling_eur: null,
+        bid_ceiling_saved_at: null,
+        user_surface_m2: null,
+        preparation_steps: {},
+        visit_checks,
+      },
+      error: null,
+    });
+
+    const RESERVED =
+      "L’enregistrement des réponses de la liste de visite demande l’offre Analyse ou cette vente débloquée.";
+
+    it("enregistre les réponses d'un abonné Analyse, sans lire de déblocage", async () => {
+      mocks.assertFavorites.mockResolvedValue({ plan: "analyse" });
+      mocks.maybeSingle.mockResolvedValue(savedRow(answers));
+      const response = await saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, visitChecks: answers },
+      });
+      expect(mocks.hasUnlockedSale).not.toHaveBeenCalled();
+      expect(mocks.update).toHaveBeenCalledWith({ visit_checks: answers });
+      expect(String(mocks.select.mock.calls[0][0])).toContain("visit_checks");
+      expect(response.dossier.visitChecks).toEqual(answers);
+    });
+
+    it("enregistre les réponses d'un compte Découverte sur la vente qu'il a débloquée", async () => {
+      mocks.hasUnlockedSale.mockResolvedValue(true);
+      mocks.maybeSingle.mockResolvedValue(savedRow(answers));
+      const response = await saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, visitChecks: answers },
+      });
+      // La porte du déblocage : le droit est demandé pour cette vente.
+      expect(mocks.hasUnlockedSale).toHaveBeenCalledWith(expect.anything(), SALE_ID);
+      // Les droits lus par la garde des favoris servent aussi à celle des réponses : aucune relecture.
+      expect(mocks.assertFavorites).toHaveBeenCalledTimes(1);
+      expect(mocks.from).not.toHaveBeenCalledWith("user_subscriptions");
+      expect(mocks.update).toHaveBeenCalledWith({ visit_checks: answers });
+      expect(response.dossier.visitChecks).toEqual(answers);
+    });
+
+    it("sans le droit, refuse toute la demande avant d'écrire quoi que ce soit", async () => {
+      mocks.hasUnlockedSale.mockResolvedValue(false);
+      const saving = saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, personalStatus: "won", visitChecks: answers },
+      });
+      await expect(saving).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(saving).rejects.toMatchObject({ status: 403, message: RESERVED });
+      expect(mocks.hasUnlockedSale).toHaveBeenCalledWith(expect.anything(), SALE_ID);
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.maybeSingle).not.toHaveBeenCalled();
+    });
+
+    it("rend le refus de la base (42501) avec le message de la garde", async () => {
+      // Droit perdu entre la garde et l'écriture : le déclencheur de la base (20261218100000) refuse.
+      mocks.assertFavorites.mockResolvedValue({ plan: "analyse" });
+      mocks.maybeSingle.mockResolvedValue({
+        data: null,
+        error: {
+          code: "42501",
+          message: "L'enregistrement des réponses ... demande l'offre Analyse",
+        },
+      });
+      const saving = saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, visitChecks: answers },
+      });
+      await expect(saving).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(saving).rejects.toMatchObject({ status: 403, message: RESERVED });
+    });
+
+    it("laisse passer tel quel un 42501 d'une écriture sans réponse", async () => {
+      const denied = { code: "42501", message: "permission denied for table user_favorites" };
+      mocks.maybeSingle.mockResolvedValue({ data: null, error: denied });
+      await expect(
+        saveFavoriteDossier({ auth: auth(), input: { saleId: SALE_ID, visitChecks: {} } }),
+      ).rejects.toBe(denied);
+    });
+
+    it("efface les réponses sans demander le droit (fin d'abonnement)", async () => {
+      mocks.maybeSingle.mockResolvedValue(savedRow({}));
+      const response = await saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, visitChecks: {} },
+      });
+      expect(mocks.hasUnlockedSale).not.toHaveBeenCalled();
+      expect(mocks.update).toHaveBeenCalledWith({ visit_checks: {} });
+      expect(response.dossier.visitChecks).toEqual({});
+    });
+
+    it("ne demande pas le droit pour les autres champs du dossier", async () => {
+      mocks.maybeSingle.mockResolvedValue(savedRow(answers));
+      const response = await saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, personalStatus: "bidding" },
+      });
+      expect(mocks.hasUnlockedSale).not.toHaveBeenCalled();
+      expect(mocks.update).toHaveBeenCalledWith({ personal_status: "bidding" });
+      // Les réponses gardées restent lisibles.
+      expect(response.dossier.visitChecks).toEqual(answers);
+    });
   });
 
   it("reste ouvert au compte Découverte, sans ouvrir les outils d'analyse", () => {

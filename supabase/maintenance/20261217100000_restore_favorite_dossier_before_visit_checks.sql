@@ -1,5 +1,11 @@
 -- MAINTENANCE MANUELLE. Ne pas placer ce fichier dans supabase/migrations.
 --
+-- Valable tant que 20261217100000 est la dernière définition des deux fonctions
+-- (app_private.carry_favorite_dossier_to_merged_sale et public.purge_followed_sale_dossiers). Ordre de retour
+-- arrière : 20261218, 20261217, 20261215, 20261214 (celui de 20261218 d'abord :
+-- supabase/maintenance/20261218100000_drop_favorite_visit_checks_access.sql, dont le déclencheur lit la
+-- colonne supprimée ici).
+--
 -- Retour arrière de la migration 20261217100000_favorite_visit_checks.sql (réponses « Vu » / « Pas pu voir »
 -- de « Ma liste pour la visite ») : les réponses enregistrées par les comptes sont PERDUES.
 --

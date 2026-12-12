@@ -19,7 +19,6 @@ import { trackProductEvent } from "@/lib/product-events";
 import type { AuctionSale } from "@/lib/types";
 import {
   VISIT_CHECKLIST_INTRO,
-  VISIT_CHECKLIST_TITLE,
   VISIT_GUIDE,
   VISIT_WORKS_ADD_LABEL,
   VISIT_WORKS_OPEN_LABEL,
@@ -29,6 +28,7 @@ import {
   type VisitChecklistLine,
   type VisitChecklistTarget,
 } from "@/lib/visit-checklist";
+import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 import {
   addEmptyWorksBreakdownPost,
   type WorksBreakdownAddition,

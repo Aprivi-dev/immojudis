@@ -2,6 +2,7 @@ import { propertyFamily } from "@/lib/property-type-family";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { visitToPrepare } from "@/lib/sale-key-facts";
 import type { AuctionSale } from "@/lib/types";
+import type { VisitCheckKey } from "@/lib/visit-checks";
 import {
   MAX_WORKS_BREAKDOWN_ITEMS,
   worksBreakdownKindLabel,
@@ -12,11 +13,12 @@ import {
 /**
  * « Ma liste pour la visite » (N20, palier 0) : ce qu'il est utile de regarder ou de demander avant,
  * pendant et après la visite. Seule source des textes de la liste et de leurs règles ; le composant
- * (`VisitChecklist`) ne fait que les afficher. Rien n'est enregistré, sinon le poste vide qu'une
- * ligne du bien ajoute au détail des travaux (palier 3), dans le navigateur.
+ * (`VisitChecklist`) ne fait que les afficher. Le titre est dans `visit-checks.ts`. Deux choses
+ * s'enregistrent : le poste vide qu'une ligne du bien ajoute au détail des travaux (palier 3), dans le
+ * navigateur ; et, sur le compte, la réponse « Vu » ou « Pas pu voir » aux lignes qui portent une clé
+ * `check` (palier 1, `visit-checks.ts`) : celles du bien et les deux premières des abords, jamais
+ * l'occupation, les démarches d'avant et d'après la visite ni la date.
  */
-
-export const VISIT_CHECKLIST_TITLE = "Ma liste pour la visite";
 
 export const VISIT_CHECKLIST_INTRO =
   "Ce qu’il est utile de regarder ou de demander, avant, pendant et après la visite. Cette liste n’est pas complète et ne dit rien de l’état du bien : vos constats, les pièces du dossier et les professionnels que vous consultez le disent.";
@@ -33,11 +35,15 @@ export const VISIT_GUIDE = {
  */
 export type VisitChecklistTarget = "visit" | "pieces" | "works" | "ceiling";
 
-/** `works` : le poste du détail des travaux que la ligne permet d'ajouter, vide. */
+/**
+ * `works` : le poste du détail des travaux que la ligne permet d'ajouter, vide. `check` : la clé sous
+ * laquelle le compte enregistre sa réponse « Vu » ou « Pas pu voir » à la ligne (`visit-checks.ts`).
+ */
 export type VisitChecklistLine = {
   text: string;
   target?: VisitChecklistTarget;
   works?: WorksBreakdownPost;
+  check?: VisitCheckKey;
 };
 
 export type VisitChecklistRubric = {
@@ -79,8 +85,10 @@ const NO_VISIT_LINE = "Aucune date de visite publiée : demandez-la à l’organ
 /** Des visites sont publiées (bloc `#rendez-vous`), mais aucune n'est affichable comme prochaine. */
 const VISIT_TO_CONFIRM_LINE = "Créneau de visite à confirmer auprès de l’organisateur de la vente.";
 
-const SURFACES_LINE =
-  "Le nombre de pièces et les surfaces correspondent-ils aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce ?";
+const SURFACES_LINE: VisitChecklistLine = {
+  text: "Nombre de pièces et surfaces, à comparer aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce.",
+  check: "surfaces",
+};
 
 /**
  * Les constats d'un bien bâti, après la ligne des surfaces : sans objet pour un terrain. Chacun porte
@@ -88,17 +96,46 @@ const SURFACES_LINE =
  */
 const BUILDING_LINES: VisitChecklistLine[] = [
   {
-    text: "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
+    text: "Humidité et infiltrations : murs, plafonds, bas des fenêtres.",
     works: { kind: "autre", label: "Humidité" },
+    check: "humidite",
   },
-  { text: "Fissures visibles.", works: { kind: "autre", label: "Fissures" } },
-  { text: "Électricité : tableau, prises, compteur.", works: { kind: "electricite", label: "" } },
-  { text: "Plomberie et eau chaude.", works: { kind: "plomberie", label: "" } },
-  { text: "Chauffage et ventilation.", works: { kind: "chauffage", label: "" } },
-  { text: "Fenêtres et portes.", works: { kind: "menuiseries", label: "" } },
-  { text: "Toiture et façade, quand elles sont visibles.", works: { kind: "toiture", label: "" } },
-  { text: "Cuisine et salle de bains.", works: { kind: "cuisine", label: "" } },
-  { text: "Sols et murs.", works: { kind: "sols", label: "" } },
+  {
+    text: "Fissures : murs, plafonds, façade.",
+    works: { kind: "autre", label: "Fissures" },
+    check: "fissures",
+  },
+  {
+    text: "Électricité : tableau, prises, compteur.",
+    works: { kind: "electricite", label: "" },
+    check: "electricite",
+  },
+  {
+    text: "Plomberie et eau chaude.",
+    works: { kind: "plomberie", label: "" },
+    check: "plomberie",
+  },
+  {
+    text: "Chauffage et ventilation.",
+    works: { kind: "chauffage", label: "" },
+    check: "chauffage",
+  },
+  {
+    text: "Fenêtres et portes.",
+    works: { kind: "menuiseries", label: "" },
+    check: "fenetres_portes",
+  },
+  {
+    text: "Toiture et façade, quand elles sont visibles.",
+    works: { kind: "toiture", label: "" },
+    check: "toiture_facade",
+  },
+  {
+    text: "Cuisine et salle de bains.",
+    works: { kind: "cuisine", label: "" },
+    check: "cuisine_sdb",
+  },
+  { text: "Sols et murs.", works: { kind: "sols", label: "" }, check: "sols_murs" },
 ];
 
 /** Le bouton d'une ligne qui porte un poste, et le lien du message qui suit un ajout. */
@@ -189,14 +226,17 @@ export function visitChecklist({
       {
         id: "bien",
         title: "Sur place : le bien",
-        lines: [{ text: SURFACES_LINE }, ...(isLand(sale, typeToConfirm) ? [] : BUILDING_LINES)],
+        lines: [SURFACES_LINE, ...(isLand(sale, typeToConfirm) ? [] : BUILDING_LINES)],
       },
       {
         id: "abords",
         title: "Sur place : l’immeuble et les abords",
         lines: [
-          { text: "Parties communes, s’il y en a : entrée, escaliers, caves, compteurs." },
-          { text: "Bruit, lumière, accès, stationnement." },
+          {
+            text: "Parties communes, s’il y en a : entrée, escaliers, caves, compteurs.",
+            check: "parties_communes",
+          },
+          { text: "Bruit, lumière, accès, stationnement.", check: "bruit_acces" },
           { text: "Noter ce que vous n’avez pas pu voir." },
         ],
       },

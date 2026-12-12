@@ -26,7 +26,7 @@ import {
 import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts, visitToPrepare } from "@/lib/sale-key-facts";
 import { saleHearingTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
-import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checklist";
+import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 import styles from "./SaleOverview.module.css";
 import type { OverviewAction } from "./SaleListing";
 

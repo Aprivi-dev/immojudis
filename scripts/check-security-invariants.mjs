@@ -49,6 +49,27 @@ function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
 }
 
+// Fichiers de code de src/ hors tests (.ts, .tsx, .js, .jsx, .mjs, .cjs) : chemin (`src/…`) et code sans
+// commentaires. Lu une fois, pour chaque invariant qui tient une liste de fichiers admis.
+let srcCodeFilesRead;
+function srcCodeFiles() {
+  srcCodeFilesRead ??= (async () => {
+    const files = [];
+    for (const entry of await readSourceTree(new URL("../src/", import.meta.url))) {
+      const name = String(entry);
+      if (!/\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name))
+        continue;
+      const path = `src/${name}`;
+      files.push({
+        path,
+        code: stripComments(await readSourceText(new URL(`../${path}`, import.meta.url))),
+      });
+    }
+    return files;
+  })();
+  return srcCodeFilesRead;
+}
+
 const pipelineSchemaUrl = new URL("../services/data-pipeline/sql/schema.sql", import.meta.url);
 const schema = await readFile(pipelineSchemaUrl, "utf8");
 const outcomeMigrationUrl = new URL(
@@ -1665,8 +1686,6 @@ if (
   const computationModule = /^src\/lib\/(?:pepite[^/]*|sale-pepites-batch)\.tsx?$/;
   const forbiddenRead =
     /\b(?:investment_score|investment_summary|score_factors|score_confidence|lawyer_name|lawyer_contact|referenced_lawyers|paid_placement\w*|lawyer_placement\w*|sponsor\w*)\b|\blawyer-placement-label\b/i;
-  const stripComments = (text) =>
-    text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
   const sourceRoot = new URL("../src/", import.meta.url);
   const relativeToSrc = (path) => path.slice(path.indexOf("/src/") + 1);
   const resolveModule = async (specifier, fromPath) => {
@@ -1816,13 +1835,10 @@ if (
     "src/lib/admin-pepites.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  const sourceFiles = await readSourceTree(new URL("../src/", import.meta.url));
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  const sourceFiles = await srcCodeFiles();
+  for (const { path: relativePath, code } of sourceFiles) {
     if (privateTableAllowed.has(relativePath)) continue;
-    if ((await read(relativePath)).includes("auction_sale_pepites")) {
+    if (code.includes("auction_sale_pepites")) {
       failures.push(
         `${relativePath} names the private table auction_sale_pepites: only the pepite server read, the hourly batch and the administration may`,
       );
@@ -1837,12 +1853,9 @@ if (
     "src/lib/flood-risk-store.server.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of sourceFiles) {
     if (floodTableAllowed.has(relativePath)) continue;
-    if ((await read(relativePath)).includes("auction_sale_flood_risk")) {
+    if (code.includes("auction_sale_flood_risk")) {
       failures.push(
         `${relativePath} names the private table auction_sale_flood_risk: only the flood risk store may (the pepite rule reads the verdict through it, never the table)`,
       );
@@ -1857,12 +1870,9 @@ if (
     "src/lib/pepite-context.server.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of sourceFiles) {
     if (marketTableAllowed.has(relativePath)) continue;
-    if ((await read(relativePath)).includes("commune_market_trends")) {
+    if (code.includes("commune_market_trends")) {
       failures.push(
         `${relativePath} names the private commune_market_trends aggregate: only the pepite context reader may`,
       );
@@ -1877,13 +1887,10 @@ if (
     "src/lib/sale-flood-risk-batch.ts",
     "src/lib/sale-communes-sync.server.ts",
   ]);
-  for (const entry of sourceFiles) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of sourceFiles) {
     if (relativePath === "src/lib/flood-risk-store.server.ts") continue;
     if (floodStoreImporters.has(relativePath)) continue;
-    if (/flood-risk-store\.server/.test(await read(relativePath))) {
+    if (/flood-risk-store\.server/.test(code)) {
       failures.push(
         `${relativePath} imports the flood risk store: only the flood batch, the commune sync and the pepite batch may`,
       );
@@ -2414,16 +2421,9 @@ function functionSignature(schema, name, argumentText) {
     "src/lib/information-agent/court-registry.ts",
     "src/integrations/supabase/types.ts",
   ]);
-  const stripComments = (text) =>
-    text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
-  const entries = await readSourceTree(new URL("../src/", import.meta.url));
-  for (const entry of entries) {
-    const name = String(entry);
-    if (!/\.(?:ts|tsx|mjs|cjs)$/.test(name) || /\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    const relativePath = `src/${name}`;
+  for (const { path: relativePath, code } of await srcCodeFiles()) {
     if (allowed.has(relativePath)) continue;
-    const source = await readSourceText(new URL(`../${relativePath}`, import.meta.url));
-    if (referenceTables.test(stripComments(source))) {
+    if (referenceTables.test(code)) {
       failures.push(
         `${relativePath} names a private reference table (anil_rents, commune_housing_tension, court_registry_contacts): only rent-reference.server.ts and information-agent/court-registry.ts may`,
       );
@@ -4177,6 +4177,258 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
+// Réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite » (20261217100000 ; droit d'écrire tenu aussi par
+// la base, 20261218100000). Elles ne vont que vers la personne : sa fiche, et la copie de ses données. Ce contrôle
+// vérifie quatre règles, et rien d'autre (ni les imports indirects, ni ce que devient une donnée une fois lue) :
+//   1. dans src/ (.ts, .tsx, .js, .jsx, .mjs, .cjs, hors tests et commentaires), seuls les fichiers de
+//      `named` nomment la colonne (`visit_checks`) ou le champ (`visitChecks`). Le nom du droit, écrit en
+//      littéral exact "workspace.visitChecks", ne compte pas ;
+//   2. dans src/, hors `wholeRowReaders`, aucune instruction ne lit les lignes de user_favorites en entier :
+//      `.from("user_favorites")` (texte littéral ou constante du même fichier) suivi, dans la même instruction
+//      (jusqu'au « ; »), d'un `.select` dont les colonnes comptent `*`, d'un `.select()` sans argument, d'un
+//      `.select` dont l'argument n'est ni un texte littéral ni une telle constante, ou d'un `.select` après
+//      `.delete(`. Un fichier qui nomme ERASURE_TABLES (où figure user_favorites) et lit une table de nom variable
+//      (`.from(table)`) est tenu pour lecteur de user_favorites : c'est ainsi que l'export
+//      (privacy-account-export.ts) lit la table, d'où sa place dans la liste ;
+//   3. aucun module d'envoi de `sendingModules` (emails, IA, journaux, événements produit nominatifs,
+//      instantanés, rapports, alertes) n'importe un module `favorite-dossier*`, sauf, de favorite-dossier-shared,
+//      les seuls noms de `sharedVocabulary` (statuts et format d'un montant : aucune réponse). Chaque chemin de la
+//      liste doit exister ;
+//   4. hors des migrations de `migrations`, ni supabase/migrations, ni supabase/functions, ni services/ (hors
+//      tests) ne nomment `visit_checks` en dehors d'un commentaire.
+// Un nouveau lecteur des réponses s'ajoute à l'une des listes, après relecture.
+{
+  const named = new Set([
+    "src/integrations/supabase/types.ts",
+    "src/lib/favorite-dossier.ts",
+    "src/lib/favorite-dossier-input.ts",
+    "src/lib/favorite-dossier-shared.ts",
+    "src/lib/favorites.ts",
+    "src/components/favorite-removal.tsx",
+  ]);
+  const wholeRowReaders = new Map([
+    [
+      "src/lib/favorites.ts",
+      "favoris du compte ; le retrait rend le dossier effacé, pour « Annuler »",
+    ],
+    [
+      "src/lib/privacy-account-export.ts",
+      'copie des données remise à la personne : chaque table de ERASURE_TABLES lue en select("*")',
+    ],
+  ]);
+  // Un chemin finissant par « / » désigne un dossier entier.
+  const sendingModules = [
+    // Emails : modèles, envois, tâches d'envoi.
+    "src/lib/email-templates/",
+    "src/lib/admin-emails/",
+    "src/lib/email-alerts.ts",
+    "src/lib/send-tracked-email.ts",
+    "src/lib/email-campaign-pass.ts",
+    "src/lib/email-layout.ts",
+    "src/lib/email-delivery-log.ts",
+    "src/lib/auth-email-templates.ts",
+    "src/lib/onboarding-email.ts",
+    "src/lib/onboarding-email-notices.ts",
+    "src/lib/trial-end-email.ts",
+    "src/lib/privacy-request-emails.ts",
+    "src/lib/privacy-request-notifications.ts",
+    "src/lib/sale-reminder-emails.ts",
+    "src/lib/sale-reminders.ts",
+    "src/lib/sale-reminders-store.ts",
+    "src/lib/sale-result-emails.ts",
+    "src/lib/sale-results.ts",
+    "src/lib/sale-results-store.ts",
+    "src/lib/weekly-digest-emails.ts",
+    "src/lib/weekly-digest.ts",
+    "src/lib/weekly-digest-store.ts",
+    "src/lib/surenchere-reminder.ts",
+    "src/lib/replies-review-digest.ts",
+    "src/lib/offer-opening-notification.ts",
+    "src/lib/admin-offer-opening-notifier.ts",
+    "src/app/api/cron/",
+    // IA.
+    "src/lib/dossier-ai.server.ts",
+    "src/lib/information-agent-ai-provider.ts",
+    "src/lib/information-agent/",
+    // Journaux.
+    "src/lib/api-observability.ts",
+    "src/lib/error-reporting.ts",
+    "src/lib/error-detail-for-log.ts",
+    "src/lib/api-error-detail.ts",
+    "src/lib/information-agent-route-log.ts",
+    "src/instrumentation.ts",
+    // Événements produit (nominatifs en base, ou envoyés à la mesure d'audience).
+    "src/lib/account-product-events.server.ts",
+    "src/lib/usage.ts",
+    "src/lib/lawyer-placement-events.ts",
+    "src/lib/product-events.ts",
+    // Instantanés des ventes passées suivies.
+    "src/lib/followed-sale-snapshots.ts",
+    "src/lib/followed-sale-snapshots-shared.ts",
+    "src/lib/snapshot-balance.ts",
+    // Rapports et alertes.
+    "src/lib/property-report/",
+    "src/lib/property-reports.ts",
+    "src/lib/alerts.ts",
+    "src/lib/alert-matches.ts",
+    "src/lib/alert-notifications.ts",
+    "src/lib/discovery-alerts.ts",
+    "src/lib/operational-alerts.ts",
+  ];
+  const sharedVocabulary = new Set([
+    "FAVORITE_DOSSIER_STATUSES",
+    "FavoriteDossierStatus",
+    "normalizeFavoriteDossierStatus",
+    "formatBidCeilingInput",
+  ]);
+  const migrations = new Set([
+    "20261217100000_favorite_visit_checks.sql",
+    "20261218100000_favorite_visit_checks_access.sql",
+  ]);
+
+  const entries = (await readSourceTree(new URL("../src/", import.meta.url))).map(String);
+  const sourcePaths = new Set(entries.map((entry) => `src/${entry}`));
+  for (const path of sendingModules) {
+    if (!sourcePaths.has(path.replace(/\/$/, ""))) {
+      failures.push(
+        `${path} is listed as a sending module for the visit checklist answers but does not exist`,
+      );
+    }
+  }
+
+  // Argument d'un `.from(` ou d'un `.select(` : un texte littéral, ou une constante du même fichier qui en vaut un
+  // (`const COLUMNS = "…"`) ; null pour tout autre argument, qui ne se vérifie pas.
+  const literalText = (text) => {
+    const literal = /^(["'`])([^"'`]*)\1/.exec(text);
+    if (!literal || (literal[1] === "`" && literal[2].includes("${"))) return null;
+    return literal[2];
+  };
+  const constantOrLiteral = (code, argument) => {
+    const constant = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(argument)?.[1];
+    if (!constant) return literalText(argument);
+    const escaped = constant.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const value = new RegExp(`\\bconst\\s+${escaped}\\s*=\\s*`).exec(code);
+    return value ? literalText(code.slice(value.index + value[0].length)) : null;
+  };
+  const selectedColumns = (code, statement, index) => {
+    const argument = statement.slice(index + ".select(".length).trimStart();
+    return argument.startsWith(")") ? "" : constantOrLiteral(code, argument);
+  };
+  const readsWholeRows = (code, statement) => {
+    const deleteIndex = statement.search(/\.delete\(/);
+    for (const select of statement.matchAll(/\.select\(/g)) {
+      if (deleteIndex !== -1 && deleteIndex < select.index) return true;
+      const columns = selectedColumns(code, statement, select.index);
+      if (columns === null || columns.trim() === "") return true;
+      let topLevel = columns;
+      while (/\([^()]*\)/.test(topLevel)) topLevel = topLevel.replace(/\([^()]*\)/g, "");
+      if (topLevel.split(",").some((column) => column.trim() === "*")) return true;
+    }
+    return false;
+  };
+  const dossierModule = /(?:^|\/)favorite-dossier(?:-[\w.-]+)?$/;
+  const importsOf = (code) => [
+    ...[
+      ...code.matchAll(/\b(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g),
+    ].map((match) => ({ clause: match[1], module: match[2] })),
+    ...[...code.matchAll(/\bimport\s+["']([^"']+)["']/g)].map((match) => ({
+      clause: "",
+      module: match[1],
+    })),
+    ...[...code.matchAll(/\b(?:import|require)\s*\(\s*["'`]([^"'`]+)["'`]\s*\)/g)].map((match) => ({
+      clause: null,
+      module: match[1],
+    })),
+  ];
+  const onlySharedVocabulary = (clause) => {
+    const names = /^\{([^}]*)\}$/.exec(clause?.trim() ?? "")?.[1];
+    if (names === undefined) return false;
+    return names
+      .split(",")
+      .map(
+        (name) =>
+          name
+            .trim()
+            .replace(/^type\s+/, "")
+            .split(/\s+as\s+/)[0],
+      )
+      .filter(Boolean)
+      .every((name) => sharedVocabulary.has(name));
+  };
+
+  for (const { path: relativePath, code } of await srcCodeFiles()) {
+    if (!named.has(relativePath)) {
+      if (/\bvisit_checks\b|\bvisitChecks\b/.test(code.replaceAll('"workspace.visitChecks"', ""))) {
+        failures.push(
+          `${relativePath} names the visit checklist answers (visit_checks): only the dossier of the account may (no email, log, report, statistic, alert, snapshot or AI call)`,
+        );
+      }
+    }
+
+    if (!wholeRowReaders.has(relativePath)) {
+      const readsErasureTables = /\bERASURE_TABLES\b/.test(code);
+      for (const from of code.matchAll(/\.from\(\s*/g)) {
+        // La table : un texte littéral ou une constante du même fichier ; null pour un nom variable.
+        const table = constantOrLiteral(code, code.slice(from.index + from[0].length));
+        if (table !== "user_favorites" && !(table === null && readsErasureTables)) continue;
+        const end = code.indexOf(";", from.index);
+        if (readsWholeRows(code, code.slice(from.index, end === -1 ? undefined : end))) {
+          failures.push(
+            `${relativePath} reads whole rows of user_favorites (visit checklist answers included): select the columns it needs`,
+          );
+          break;
+        }
+      }
+    }
+
+    if (
+      sendingModules.some((path) =>
+        path.endsWith("/") ? relativePath.startsWith(path) : relativePath === path,
+      )
+    ) {
+      for (const { clause, module } of importsOf(code)) {
+        if (!dossierModule.test(module.replace(/\.[cm]?[jt]sx?$/, ""))) continue;
+        if (/(?:^|\/)favorite-dossier-shared$/.test(module) && onlySharedVocabulary(clause))
+          continue;
+        failures.push(
+          `${relativePath} is a sending module and imports ${module}: the visit checklist answers never leave the dossier of the account`,
+        );
+      }
+    }
+  }
+
+  const otherRoots = [
+    { path: "supabase/migrations/", skip: (name) => migrations.has(name) },
+    { path: "supabase/functions/", skip: () => false },
+    {
+      path: "services/",
+      skip: (name) =>
+        /(?:^|\/)(?:tests?|__pycache__|node_modules|\.venv|venv|\.pytest_cache)\//.test(name) ||
+        /(?:^|\/)test_[^/]*\.py$|\.test\.[cm]?[jt]sx?$/.test(name),
+    },
+  ];
+  for (const root of otherRoots) {
+    const rootUrl = new URL(`../${root.path}`, import.meta.url);
+    const names = await readdir(rootUrl, { recursive: true }).catch((error) =>
+      error.code === "ENOENT" ? [] : Promise.reject(error),
+    );
+    for (const name of names.map(String)) {
+      if (!/\.(?:sql|py|ts|tsx|js|jsx|mjs|cjs)$/.test(name) || root.skip(name)) continue;
+      const source = await readSourceText(new URL(name, rootUrl));
+      const code = name.endsWith(".sql")
+        ? stripSqlComments(source)
+        : name.endsWith(".py")
+          ? source.replace(/#[^\n]*/g, "")
+          : stripComments(source);
+      if (/\bvisit_checks\b/i.test(code)) {
+        failures.push(
+          `${root.path}${name} names visit_checks: only the migrations of the visit checklist answers may (no email, log, report, statistic, alert, snapshot or AI call)`,
+        );
+      }
+    }
+  }
+}
+
 // Registre des pièces (lot R1, 20261116100000 à 20261116100500) : tables fermées, journaux en ajout seul,
 // held_fields écrite par la seule projection, déclencheur de retenue en tête, projection hors de portée de
 // l'API, observations jamais rattachées à une autre vente, aucune clé étrangère vers auction_sales. Les
@@ -4246,6 +4498,7 @@ console.log(
       "email-send-log-service-role-only-and-no-body",
       "privacy-requests-service-role-only",
       "followed-sale-dossier-purge-wired",
+      "visit-checks-only-in-account-dossier",
       "information-agent-publication-journal-and-core-service-only",
       "information-agent-single-automatic-publication-path",
       ...factRegistryInvariantNames,

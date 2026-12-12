@@ -5,13 +5,15 @@ import {
 } from "@/lib/sale-workspace-shared";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 import { MAX_ENTERED_SURFACE_M2, validEnteredSurface } from "@/lib/surface";
+import { normalizeVisitChecks, type VisitChecks } from "@/lib/visit-checks";
 
 /**
- * « Mon dossier » gratuit (point 68) : le statut personnel et l'enchère plafond d'une vente suivie.
+ * « Mon dossier » gratuit (point 68) d'une vente suivie (`FavoriteDossierContent`).
  *
  * Les statuts sont ceux de l'espace de travail (`sale_workspaces.tracking_status`), repris tels
- * quels : même liste, mêmes libellés. Le stockage est gratuit (colonnes de `user_favorites`) ; le
- * calculateur de l'enchère plafond et les outils d'analyse restent soumis à leurs droits.
+ * quels : même liste, mêmes libellés. Le stockage est gratuit (colonnes de `user_favorites`), sauf
+ * l'écriture des réponses à la liste de visite (`workspace.visitChecks`) ; le calculateur de
+ * l'enchère plafond et les outils d'analyse restent soumis à leurs droits.
  */
 export const FAVORITE_DOSSIER_STATUSES = SALE_WORKSPACE_STATUSES;
 export type FavoriteDossierStatus = SaleWorkspaceStatus;
@@ -71,6 +73,12 @@ export type FavoriteDossier = {
    * liste n'a pas de cases.
    */
   preparationSteps: PreparationStepsDone | null;
+  /**
+   * Réponses « Vu » / « Pas pu voir » à « Ma liste pour la visite » (`visit-checks.ts`). `null` : la
+   * vente n'est pas suivie. Lisibles par leur propriétaire quelle que soit son offre ; les écrire demande
+   * le droit `workspace.visitChecks`, les effacer (`{}`) non.
+   */
+  visitChecks: VisitChecks | null;
 };
 
 export type FavoriteDossierResponse = { dossier: FavoriteDossier };
@@ -93,7 +101,7 @@ export function savedBidCeiling(
 /** Ce que « Mon dossier » porte sur la ligne du favori, et que le retrait du favori efface avec elle. */
 export type FavoriteDossierContent = Pick<
   FavoriteDossier,
-  "personalStatus" | "bidCeilingEur" | "userSurfaceM2" | "preparationSteps"
+  "personalStatus" | "bidCeilingEur" | "userSurfaceM2" | "preparationSteps" | "visitChecks"
 >;
 
 /** Les seuls champs remplis d'un dossier, sous la forme qu'accepte `/api/favorites/dossier`. */
@@ -103,13 +111,14 @@ export type FilledFavoriteDossierFields = {
   userSurfaceM2?: number;
   /** Les quatre étapes : la route remplace l'objet entier. */
   preparationSteps?: PreparationStepsDone;
+  /** Les réponses enregistrées, toutes : la route remplace l'objet entier. */
+  visitChecks?: VisitChecks;
 };
 
 /**
- * Seule règle de « ce dossier contient quelque chose » : un statut connu, une enchère plafond
- * enregistrée (`savedBidCeiling`), une surface saisie admise, au moins une étape cochée. Chaque champ
- * rendu passe le schéma de `/api/favorites/dossier`. La confirmation du retrait d'un favori y lit ce
- * qui sera effacé ; « Annuler » y lit ce qu'il faut réécrire.
+ * Seule règle de « ce dossier contient quelque chose ». Chaque champ rendu passe le schéma de
+ * `/api/favorites/dossier`. La confirmation du retrait d'un favori y lit ce qui sera effacé ;
+ * « Annuler » y lit ce qu'il faut réécrire.
  */
 export function filledFavoriteDossierFields(
   dossier: Partial<FavoriteDossierContent> | null | undefined,
@@ -126,6 +135,8 @@ export function filledFavoriteDossierFields(
   if (PREPARATION_STEP_KEYS.some((key) => preparationSteps[key])) {
     fields.preparationSteps = preparationSteps;
   }
+  const visitChecks = normalizeVisitChecks(dossier.visitChecks);
+  if (Object.keys(visitChecks).length) fields.visitChecks = visitChecks;
   return fields;
 }
 
@@ -141,9 +152,10 @@ export type FavoriteDossierRow = {
   personal_status_updated_at: string | null;
   bid_ceiling_eur: number | null;
   bid_ceiling_saved_at: string | null;
-  /** Absente tant que la migration 20261112100000 n'est pas appliquée. PostgREST rend un `numeric` en nombre. */
-  user_surface_m2?: number | string | null;
+  /** PostgREST rend un `numeric` en nombre, parfois en texte. */
+  user_surface_m2: number | string | null;
   preparation_steps: unknown;
+  visit_checks: unknown;
 };
 
 export function toFavoriteDossier(row: FavoriteDossierRow): FavoriteDossier {
@@ -158,6 +170,7 @@ export function toFavoriteDossier(row: FavoriteDossierRow): FavoriteDossier {
       row.user_surface_m2 == null ? null : Number(row.user_surface_m2),
     ),
     preparationSteps: normalizePreparationSteps(row.preparation_steps),
+    visitChecks: normalizeVisitChecks(row.visit_checks),
   };
 }
 
@@ -210,6 +223,7 @@ export function emptyFavoriteDossier(saleId: string): FavoriteDossier {
     bidCeilingSavedAt: null,
     userSurfaceM2: null,
     preparationSteps: null,
+    visitChecks: null,
   };
 }
 

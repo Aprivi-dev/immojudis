@@ -1,15 +1,16 @@
 -- 20261217100000 (N20, palier 1) : réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite ».
 --   * une colonne de user_favorites, '{}' par défaut, aux seules douze clés du bien et des abords, chacune "vu"
 --     ou "pas_pu_voir" ; aucune clé pour l'occupation, aucun texte libre ;
---   * modifiable par le propriétaire de la ligne seulement, colonne par colonne (ni user_id ni sale_id) ;
+--   * modifiable par le propriétaire de la ligne seulement, colonne par colonne (ni user_id ni sale_id), et
+--     seulement avec l'offre Analyse ou la vente débloquée (20261218100000, vérifié en détail par 939) ;
 --   * ni dans l'instantané des ventes passées suivies, ni dans l'espace de travail ;
 --   * effacée avec le compte (cascade de auth.users) ;
 --   * reportée sur la fiche conservée à la fusion de doublons quand celle-ci n'a aucune réponse, sans écraser
---     des réponses déjà données.
+--     des réponses déjà données ; déplacée avec la ligne quand le compte ne suivait que la fiche supprimée.
 -- Le vidage 6 mois après l'audience est vérifié par 936.
 begin;
 
-select plan(39);
+select plan(42);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -23,6 +24,9 @@ insert into auth.users (
    '{}'::jsonb, '{}'::jsonb),
   ('c9380000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
    'authenticated', 'authenticated', 'checks-three@example.test', '', null, now(), now(),
+   '{}'::jsonb, '{}'::jsonb),
+  ('c9380000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
+   'authenticated', 'authenticated', 'checks-four@example.test', '', null, now(), now(),
    '{}'::jsonb, '{}'::jsonb);
 
 -- c1 (conservée) liste l'URL de s1 (supprimée) ; v1 est une vente sans rapport.
@@ -99,6 +103,10 @@ select throws_ok(
 select throws_ok(
   $$update public.user_favorites set visit_checks = '{"noter_non_vu": "vu"}' where id = 'c9380000-2000-4000-8000-000000000001'$$,
   '23514', null, 'an unknown line is refused'
+);
+select throws_ok(
+  $$update public.user_favorites set visit_checks = '{"humidite": "vu", "occupation": "vu"}' where id = 'c9380000-2000-4000-8000-000000000001'$$,
+  '23514', null, 'a known line next to an unknown one is refused as a whole'
 );
 select throws_ok(
   $$update public.user_favorites set visit_checks = '{"humidite": "fuite sous l''évier"}' where id = 'c9380000-2000-4000-8000-000000000001'$$,
@@ -179,14 +187,29 @@ select ok(
 update public.user_favorites set visit_checks = '{}' where id = 'c9380000-2000-4000-8000-000000000001';
 
 -- RLS : le compte 1 écrit sur sa ligne, pas sur celle du compte 2 ------------------------------------------
+-- Sans l'offre Analyse ni le déblocage de la vente, la base refuse les réponses (20261218100000, voir 939) ;
+-- le compte 1 prend ensuite l'offre Analyse pour la suite.
 set local role authenticated;
 set local "request.jwt.claim.role" = 'authenticated';
 set local "request.jwt.claim.sub" = 'c9380000-0000-4000-8000-000000000001';
 
+select throws_ok(
+  $$update public.user_favorites set visit_checks = '{"fissures": "pas_pu_voir"}'
+     where sale_id = 'c9380000-1000-4000-8000-000000000003'$$,
+  '42501',
+  'L''enregistrement des réponses de la liste de visite demande l''offre Analyse ou cette vente débloquée.',
+  'an account without the Analyse offer nor the unlock of the sale cannot answer'
+);
+
+reset role;
+insert into public.user_subscriptions (user_id, plan_code, status, current_period_end)
+values ('c9380000-0000-4000-8000-000000000001', 'analyse', 'active', now() + interval '30 days');
+set local role authenticated;
+
 select lives_ok(
   $$update public.user_favorites set visit_checks = '{"fissures": "pas_pu_voir"}'
      where sale_id = 'c9380000-1000-4000-8000-000000000003'$$,
-  'an account answers on a sale it follows'
+  'an account with the Analyse offer answers on a sale it follows'
 );
 select is(
   (select visit_checks from public.user_favorites where sale_id = 'c9380000-1000-4000-8000-000000000003'),
@@ -229,13 +252,15 @@ select is(
 -- Compte 2 : favori sur s1 (une réponse) ET sur c1 (une autre réponse) : les réponses de c1 ne sont pas écrasées.
 -- Compte 3 : favori sur s1 (une réponse, un statut) ET sur c1 (un statut, aucune réponse) : seules les
 -- réponses passent, le statut de c1 reste.
+-- Compte 4 : favori sur s1 seulement (une réponse) : la ligne passe sur c1 avec ses réponses.
 insert into public.user_favorites (id, user_id, sale_id, personal_status, visit_checks) values
   ('c9380000-2000-4000-8000-000000000011', 'c9380000-0000-4000-8000-000000000001', 'c9380000-1000-4000-8000-000000000002', null, '{"humidite": "vu"}'),
   ('c9380000-2000-4000-8000-000000000012', 'c9380000-0000-4000-8000-000000000001', 'c9380000-1000-4000-8000-000000000001', null, '{}'),
   ('c9380000-2000-4000-8000-000000000013', 'c9380000-0000-4000-8000-000000000002', 'c9380000-1000-4000-8000-000000000002', null, '{"humidite": "vu"}'),
   ('c9380000-2000-4000-8000-000000000014', 'c9380000-0000-4000-8000-000000000002', 'c9380000-1000-4000-8000-000000000001', null, '{"fissures": "pas_pu_voir"}'),
   ('c9380000-2000-4000-8000-000000000015', 'c9380000-0000-4000-8000-000000000003', 'c9380000-1000-4000-8000-000000000002', 'won', '{"surfaces": "pas_pu_voir"}'),
-  ('c9380000-2000-4000-8000-000000000016', 'c9380000-0000-4000-8000-000000000003', 'c9380000-1000-4000-8000-000000000001', 'bidding', '{}');
+  ('c9380000-2000-4000-8000-000000000016', 'c9380000-0000-4000-8000-000000000003', 'c9380000-1000-4000-8000-000000000001', 'bidding', '{}'),
+  ('c9380000-2000-4000-8000-000000000017', 'c9380000-0000-4000-8000-000000000004', 'c9380000-1000-4000-8000-000000000002', null, '{"cuisine_sdb": "pas_pu_voir"}');
 
 select count(*) from public.bridge_auction_sales_to_outcome_graph();
 delete from public.auction_sales where id = 'c9380000-1000-4000-8000-000000000002';
@@ -257,6 +282,12 @@ select ok(
      from public.user_favorites
     where user_id = 'c9380000-0000-4000-8000-000000000003' and sale_id = 'c9380000-1000-4000-8000-000000000001'),
   'the answers alone are carried over to a kept favorite that has a status of its own'
+);
+select is(
+  (select visit_checks from public.user_favorites where id = 'c9380000-2000-4000-8000-000000000017'
+      and sale_id = 'c9380000-1000-4000-8000-000000000001'),
+  '{"cuisine_sdb": "pas_pu_voir"}'::jsonb,
+  'a favorite of the removed sale alone moves to the kept sale with its answers'
 );
 select is(
   (select count(*) from public.user_favorites where sale_id = 'c9380000-1000-4000-8000-000000000002'),

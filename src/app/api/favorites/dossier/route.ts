@@ -9,9 +9,8 @@ import {
   favoriteDossierQuerySchema,
 } from "@/lib/favorite-dossier-input";
 
-// « Mon dossier » gratuit (point 68) : statut personnel, enchère plafond, surface saisie et étapes
-// cochées d'une vente suivie. Ouvert à tout compte qui a les favoris ; la RLS de user_favorites tient la
-// frontière (propriétaire seul, quatre colonnes modifiables).
+// « Mon dossier » gratuit (point 68) d'une vente suivie : droits et frontière dans getFavoriteDossier et
+// saveFavoriteDossier (src/lib/favorite-dossier.ts).
 
 export const GET = apiRoute(
   { scope: "api.favorites.dossier.read", fallbackMessage: "Dossier indisponible" },

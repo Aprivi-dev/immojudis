@@ -83,6 +83,8 @@ describe("plan matrix", () => {
       "property.urbanPlanning",
       "property.valueEstimate",
       "sales.statistics",
+      // Réponses de « Ma liste pour la visite » (décision du propriétaire du 12/12/2026, CGU art. 2).
+      "workspace.visitChecks",
     ]);
   });
 
