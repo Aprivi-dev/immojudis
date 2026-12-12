@@ -138,6 +138,9 @@ describe("auction cost analysis", () => {
     expect(analysis.paymentTerms).toEqual(
       expect.arrayContaining([expect.stringContaining("Paiement selon cahier")]),
     );
+    expect(analysis.limitations).toContain(
+      "La simulation de frais ne remplace pas le décompte exact du cahier des conditions ou de votre avocat.",
+    );
   });
 
   it("detects consignation from source text when no structured field exists", () => {

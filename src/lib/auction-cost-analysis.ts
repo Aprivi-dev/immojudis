@@ -169,7 +169,7 @@ function nextActions({
 
 function limitations(status: AuctionCostAnalysis["status"]): string[] {
   const items = [
-    "La simulation de frais ne remplace pas le décompte exact du cahier des conditions ou du conseil.",
+    "La simulation de frais ne remplace pas le décompte exact du cahier des conditions ou de votre avocat.",
     "Les frais particuliers, frais taxés, travaux et impayés éventuels peuvent modifier le coût complet.",
   ];
   if (status !== "costed_with_consignation") {

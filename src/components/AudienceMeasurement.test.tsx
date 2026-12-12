@@ -159,6 +159,93 @@ describe("AudienceMeasurement", () => {
     }
   });
 
+  it("envoie un événement de parcours avec le seul chemin, sans paramètre ni fragment", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const [url, expected] of [
+      ["https://immojudis.test/avocats?saleId=12", "https://immojudis.test/avocats"],
+      [
+        "https://immojudis.test/tribunaux/pau?utm_source=alerte&dept=64#audiences",
+        "https://immojudis.test/tribunaux/pau",
+      ],
+      ["https://immojudis.test/authors", "https://immojudis.test/authors"],
+    ]) {
+      expect(analytics.beforeSend({ type: "event", url }), url).toEqual({
+        type: "event",
+        url: expected,
+      });
+      // Page vue et mesure de performance : adresse complète, inchangée.
+      const pageview = { type: "pageview", url };
+      expect(analytics.beforeSend(pageview), url).toBe(pageview);
+      const vital = { type: "vital", url, route: "/x" };
+      expect(speedInsights.beforeSend(vital), url).toBe(vital);
+    }
+
+    setAudienceOptOut(true);
+    expect(
+      analytics.beforeSend({ type: "event", url: "https://immojudis.test/avocats" }),
+    ).toBeNull();
+  });
+
+  it("remplace l'identifiant de la vente par [id] dans un événement envoyé depuis une fiche", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const [url, expected] of [
+      ["https://immojudis.test/sales/12", "https://immojudis.test/sales/[id]"],
+      ["https://immojudis.test/sales/12?x=1#liste-visite", "https://immojudis.test/sales/[id]"],
+      [
+        "https://immojudis.test/sales/vente-abc-123?utm_source=alerte",
+        "https://immojudis.test/sales/[id]",
+      ],
+      ["https://immojudis.test/sales/12%2F34?a=1", "https://immojudis.test/sales/[id]"],
+      ["https://immojudis.test/sales/12/", "https://immojudis.test/sales/[id]/"],
+    ]) {
+      expect(analytics.beforeSend({ type: "event", url }), url).toEqual({
+        type: "event",
+        url: expected,
+      });
+      // Page vue et mesure de performance : adresse inchangée.
+      const pageview = { type: "pageview", url };
+      expect(analytics.beforeSend(pageview), url).toBe(pageview);
+      const vital = { type: "vital", url, route: "/sales/[id]" };
+      expect(speedInsights.beforeSend(vital), url).toBe(vital);
+    }
+    // Catalogue et ses variantes internes (`/sales/defaut`, `/sales/defaut/N`) : pas une fiche.
+    for (const [url, expected] of [
+      ["https://immojudis.test/sales", "https://immojudis.test/sales"],
+      ["https://immojudis.test/sales?page=2", "https://immojudis.test/sales"],
+      ["https://immojudis.test/sales/defaut", "https://immojudis.test/sales/defaut"],
+      ["https://immojudis.test/sales/defaut/3?x=1", "https://immojudis.test/sales/defaut/3"],
+    ]) {
+      expect(analytics.beforeSend({ type: "event", url }), url).toEqual({
+        type: "event",
+        url: expected,
+      });
+      const pageview = { type: "pageview", url };
+      expect(analytics.beforeSend(pageview), url).toBe(pageview);
+    }
+
+    setAudienceOptOut(true);
+    expect(
+      analytics.beforeSend({ type: "event", url: "https://immojudis.test/sales/12" }),
+    ).toBeNull();
+    expect(
+      analytics.beforeSend({ type: "pageview", url: "https://immojudis.test/sales/12" }),
+    ).toBeNull();
+  });
+
   it("laisse partir un événement de parcours d'une page exclue, avec le seul chemin", async () => {
     await renderMeasured();
     await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());

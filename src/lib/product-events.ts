@@ -13,6 +13,7 @@ import { LOGIN_REASONS } from "@/lib/navigation";
  *   liste n'est jamais transmis ;
  * - les propriétés sont des catégories (booléen, statut), jamais un email, un identifiant
  *   d'utilisateur ou de vente, ni un texte saisi ;
+ * - l'adresse transmise avec l'événement suit la règle de `audience-before-send.ts` ;
  * - côté serveur et en test, l'appel ne fait rien.
  */
 

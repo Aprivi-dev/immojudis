@@ -47,7 +47,7 @@ export type ReportTraceability = {
 };
 
 export const REPORT_COMPLIANCE_NOTICE =
-  "Rapport indicatif Immojudis : les estimations, scores et enchères plafonds sont des aides à la décision, sans promesse de gain. Vérifiez les pièces officielles, la visite, le cahier des conditions de vente et votre conseil avant toute enchère.";
+  "Rapport indicatif Immojudis : les estimations, scores et enchères plafonds sont des aides à la décision, sans promesse de gain. Vérifiez les pièces officielles, la visite et le cahier des conditions de vente, et consultez votre avocat ou votre notaire avant toute enchère.";
 
 const GENERIC_REPORT_LIMITATIONS = [
   "Les estimations reposent sur les données disponibles au moment de la génération du rapport.",

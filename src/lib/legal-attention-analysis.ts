@@ -67,7 +67,7 @@ export function buildLegalAttentionAnalysis({
     summary: summary({ items, missingDocuments }),
     nextActions: nextActions({ items, missingDocuments }),
     disclaimer:
-      "Revue opérationnelle des points à faire confirmer par les pièces officielles ou un conseil ; elle ne constitue pas un avis juridique.",
+      "Revue opérationnelle des points à faire confirmer par les pièces officielles ou un avocat ; elle ne constitue pas un avis juridique.",
   };
 }
 

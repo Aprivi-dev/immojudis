@@ -366,9 +366,13 @@ function nextActions({
     actions.push("Chiffrer le délai de libération et son impact sur travaux, revente ou location.");
   }
   if (status === "free") {
-    actions.push("Confirmer l'absence d'occupation le jour de la visite ou auprès du conseil.");
+    actions.push(
+      "Confirmer l'absence d'occupation le jour de la visite ou auprès de votre avocat.",
+    );
   }
-  actions.push("Demander au conseil les conséquences pratiques avant de déposer la consignation.");
+  actions.push(
+    "Demander à votre avocat les conséquences pratiques avant de déposer la consignation.",
+  );
   return actions.slice(0, 4);
 }
 
@@ -387,7 +391,7 @@ function limitations(status: OccupancyStatusKind, sources: string[]): string[] {
   }
   if (status === "occupied") {
     items.push(
-      "Le délai de libération dépend du statut de l'occupant et de la procédure d'expulsion applicable ; il est à faire estimer par un conseil.",
+      "Le délai de libération dépend du statut de l'occupant et de la procédure d'expulsion applicable ; il est à faire estimer par un avocat.",
     );
   }
   return items;

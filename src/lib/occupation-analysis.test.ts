@@ -66,13 +66,13 @@ describe("occupation analysis", () => {
   });
 
   // Relecture juridique du 13/11/2026 : un statut lu sur le seul champ le dit, et un bien occupé
-  // renvoie l'estimation du délai de libération à un conseil.
+  // renvoie l'estimation du délai de libération à un avocat.
   it("says when the status rests on the collected field alone, and sends the eviction delay to counsel", () => {
     const occupied = buildOccupancyAnalysis({ ...cleanSale, occupancy_status: "occupied" });
     expect(occupied.limitations).toEqual(
       expect.arrayContaining([
         "Le statut provient des données collectées sur la vente ; aucun extrait de pièce ne le confirme dans ce rapport.",
-        "Le délai de libération dépend du statut de l'occupant et de la procédure d'expulsion applicable ; il est à faire estimer par un conseil.",
+        "Le délai de libération dépend du statut de l'occupant et de la procédure d'expulsion applicable ; il est à faire estimer par un avocat.",
       ]),
     );
     const rented = buildOccupancyAnalysis({ ...cleanSale, occupancy_status: "rented" });
@@ -152,6 +152,12 @@ describe("occupation analysis", () => {
       hasLeaseSignal: false,
     });
     expect(analysis.decisionImpact).toContain("jouissance");
+    expect(analysis.nextActions).toContain(
+      "Confirmer l'absence d'occupation le jour de la visite ou auprès de votre avocat.",
+    );
+    expect(analysis.nextActions).toContain(
+      "Demander à votre avocat les conséquences pratiques avant de déposer la consignation.",
+    );
   });
 
   it("detects lease and tenant signals even when the structured status is unknown", () => {
