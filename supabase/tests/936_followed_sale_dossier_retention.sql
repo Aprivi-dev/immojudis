@@ -7,10 +7,12 @@
 --   * seuil sur la sale_date pour l'instantané : statut et plafond à nul, le prix final suit ;
 --   * ni vente à venir ou reportée, ni vente sans date, ni vente en ligne fermée récemment ;
 --   * p_now future ramenée à maintenant ; SECURITY DEFINER, service_role seul.
+-- 20261217100000 : les réponses de « Ma liste pour la visite » (visit_checks) sont vidées avec le reste, y compris
+-- dans un dossier qui n'a qu'elles.
 -- Dates relatives à now() (début de la transaction) : p_now = now() est toujours dans le passé de l'appel.
 begin;
 
-select plan(42);
+select plan(43);
 
 -- Fixtures -------------------------------------------------------------------------------------------------
 insert into auth.users (
@@ -74,26 +76,31 @@ update public.auction_sales set sale_date = now() + interval '1 month'
  where id = 'c9360000-1000-4000-8000-000000000005';
 
 -- Compte 1 : un dossier complet sur les ventes 01 à 07 et 09 à 11. Compte 2 : sur la vente 01, une étape cochée
--- seulement ; sur la vente 02, un favori sans dossier ; sur la vente 08, statut et plafond.
+-- seulement ; sur la vente 02, un favori sans dossier ; sur la vente 03, des réponses de la liste de visite
+-- seulement ; sur la vente 08, statut et plafond.
 insert into public.user_favorites (
-  id, user_id, sale_id, created_at, personal_status, bid_ceiling_eur, user_surface_m2, preparation_steps
+  id, user_id, sale_id, created_at, personal_status, bid_ceiling_eur, user_surface_m2, preparation_steps,
+  visit_checks
 )
 select
   ('c9360000-2000-4000-8000-0000000000' || suffix)::uuid,
   'c9360000-0000-4000-8000-000000000001',
   ('c9360000-1000-4000-8000-0000000000' || suffix)::uuid,
-  '2026-01-02 03:04:05Z', 'bidding', 150000, 80, '{"visite": true, "pieces": true}'::jsonb
+  '2026-01-02 03:04:05Z', 'bidding', 150000, 80, '{"visite": true, "pieces": true}'::jsonb,
+  '{"humidite": "vu", "surfaces": "pas_pu_voir"}'::jsonb
 from unnest(array['01', '02', '03', '04', '05', '06', '07', '09', '10', '11']) as suffix;
 
 insert into public.user_favorites (
-  id, user_id, sale_id, personal_status, bid_ceiling_eur, user_surface_m2, preparation_steps
+  id, user_id, sale_id, personal_status, bid_ceiling_eur, user_surface_m2, preparation_steps, visit_checks
 ) values
   ('c9360000-2000-4000-8000-000000000021', 'c9360000-0000-4000-8000-000000000002',
-   'c9360000-1000-4000-8000-000000000001', null, null, null, '{"avocat": true}'),
+   'c9360000-1000-4000-8000-000000000001', null, null, null, '{"avocat": true}', '{}'),
   ('c9360000-2000-4000-8000-000000000022', 'c9360000-0000-4000-8000-000000000002',
-   'c9360000-1000-4000-8000-000000000002', null, null, null, '{}'),
+   'c9360000-1000-4000-8000-000000000002', null, null, null, '{}', '{}'),
+  ('c9360000-2000-4000-8000-000000000023', 'c9360000-0000-4000-8000-000000000002',
+   'c9360000-1000-4000-8000-000000000003', null, null, null, '{}', '{"fissures": "pas_pu_voir"}'),
   ('c9360000-2000-4000-8000-000000000028', 'c9360000-0000-4000-8000-000000000002',
-   'c9360000-1000-4000-8000-000000000008', 'bidding', 210000, null, '{}');
+   'c9360000-1000-4000-8000-000000000008', 'bidding', 210000, null, '{}', '{}');
 
 -- Espaces de travail (offre Analyse), compte 1 : statut et plafond sur les ventes 01, 02, 09 et 11. Compte 2, avec
 -- une date de mise à jour ancienne : sur la vente 01, déjà archivé sans plafond (rien à vider) ; sur la vente 11,
@@ -190,7 +197,7 @@ select ok(
 -- Purge ----------------------------------------------------------------------------------------------------
 select is(
   public.purge_followed_sale_dossiers(now()),
-  '{"followed_sale_dossiers_cleared": 4, "sale_workspace_dossiers_cleared": 3, "followed_sale_snapshot_dossiers_cleared": 2}'::jsonb,
+  '{"followed_sale_dossiers_cleared": 5, "sale_workspace_dossiers_cleared": 3, "followed_sale_snapshot_dossiers_cleared": 2}'::jsonb,
   'the purge reports the cleared dossiers (an already empty dossier or workspace is not counted)'
 );
 
@@ -206,8 +213,9 @@ select ok(
        and bid_ceiling_eur is null and bid_ceiling_saved_at is null
        and user_surface_m2 is null
        and preparation_steps = '{}'::jsonb
+       and visit_checks = '{}'::jsonb
   ),
-  'a hearing 7 months ago: the four fields and their dates are empty, the favorite stays'
+  'a hearing 7 months ago: the five fields and their dates are empty, the favorite stays'
 );
 select ok(
   exists (
@@ -215,6 +223,13 @@ select ok(
      where id = 'c9360000-2000-4000-8000-000000000021' and preparation_steps = '{}'::jsonb
   ),
   'a dossier with only a checked step is cleared too'
+);
+select ok(
+  exists (
+    select 1 from public.user_favorites
+     where id = 'c9360000-2000-4000-8000-000000000023' and visit_checks = '{}'::jsonb
+  ),
+  'a dossier with only visit checklist answers is cleared too'
 );
 select is(
   (
@@ -248,7 +263,7 @@ select ok(
     select 1 from public.user_favorites
      where id = 'c9360000-2000-4000-8000-000000000003'
        and personal_status is null and bid_ceiling_eur is null and user_surface_m2 is null
-       and preparation_steps = '{}'::jsonb
+       and preparation_steps = '{}'::jsonb and visit_checks = '{}'::jsonb
   ),
   'a hearing 1 second before the threshold is cleared'
 );
@@ -260,6 +275,7 @@ select ok(
       personal_status = 'bidding' and personal_status_updated_at is not null
       and bid_ceiling_eur = 150000 and bid_ceiling_saved_at is not null
       and user_surface_m2 = 80 and preparation_steps = '{"visite": true, "pieces": true}'::jsonb
+      and visit_checks = '{"humidite": "vu", "surfaces": "pas_pu_voir"}'::jsonb
     )
     from public.user_favorites where id = 'c9360000-2000-4000-8000-000000000002'
   ),
@@ -305,14 +321,14 @@ select ok(
     select 1 from public.user_favorites
      where id = 'c9360000-2000-4000-8000-000000000011'
        and personal_status is null and bid_ceiling_eur is null and user_surface_m2 is null
-       and preparation_steps = '{}'::jsonb
+       and preparation_steps = '{}'::jsonb and visit_checks = '{}'::jsonb
   ),
   'a finished sale heard 7 months ago is cleared, even without a closing date'
 );
 select is(
   (select count(*) from public.user_favorites
     where user_id in ('c9360000-0000-4000-8000-000000000001', 'c9360000-0000-4000-8000-000000000002')),
-  13::bigint,
+  14::bigint,
   'no favorite is removed'
 );
 

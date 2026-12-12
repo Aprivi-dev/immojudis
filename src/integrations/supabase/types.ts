@@ -13036,6 +13036,7 @@ export type Database = {
           sale_id: string;
           user_id: string;
           user_surface_m2: number | null;
+          visit_checks: Json;
         };
         Insert: {
           bid_ceiling_eur?: number | null;
@@ -13048,6 +13049,7 @@ export type Database = {
           sale_id: string;
           user_id: string;
           user_surface_m2?: number | null;
+          visit_checks?: Json;
         };
         Update: {
           bid_ceiling_eur?: number | null;
@@ -13060,6 +13062,7 @@ export type Database = {
           sale_id?: string;
           user_id?: string;
           user_surface_m2?: number | null;
+          visit_checks?: Json;
         };
         Relationships: [
           {
