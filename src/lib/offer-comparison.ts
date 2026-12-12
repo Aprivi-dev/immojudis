@@ -175,6 +175,11 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
       hint: `Sur chaque vente suivie, dans « Mon dossier » ; le calcul du plafond reste soumis à ses droits`,
       features: ["sales.favorites"],
     },
+    {
+      id: "visit-checks",
+      label: "Réponses « Vu » ou « Pas pu voir » enregistrées dans « Ma liste pour la visite »",
+      features: ["workspace.visitChecks"],
+    },
     { id: "directory", label: "Annuaire des avocats par barreau", features: ["lawyers.directory"] },
     {
       id: "listing-facts",

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
 
-const mocks = vi.hoisted(() => ({ failing: new Set<string>() }));
+const mocks = vi.hoisted(() => ({ failing: new Set<string>(), fetchDossier: vi.fn() }));
 
 /** Les blocs chargés à la demande, remplacés par un témoin de ce qu'ils reçoivent. */
 function stub(name: string) {
@@ -25,11 +25,22 @@ vi.mock("@/components/PropertyReportActions", () => ({
   PropertyReportActions: stub("report-actions"),
 }));
 
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ user: { id: "user-1" }, loading: false }),
+}));
+vi.mock("@/lib/client-api", () => ({
+  fetchFavoriteDossier: mocks.fetchDossier,
+  saveFavoriteDossier: vi.fn(),
+}));
+vi.mock("@/hooks/use-analysis-checkout-open", () => ({ useAnalysisCheckoutOpen: () => false }));
+
+import { emptyFavoriteDossier } from "@/lib/favorite-dossier-shared";
 import { SaleDetailStepsSection } from "./SaleDetailStepsSection";
 
 afterEach(() => {
   cleanup();
   mocks.failing.clear();
+  mocks.fetchDossier.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -234,4 +245,43 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
       }
     },
   );
+});
+
+describe("SaleDetailStepsSection : réponses « Vu » / « Pas pu voir »", () => {
+  const SURFACES = /^Nombre de pièces et surfaces/;
+  const followed = {
+    dossier: {
+      ...emptyFavoriteDossier(UPCOMING_SALE.id),
+      followed: true,
+      preparationSteps: { visite: false, pieces: false, avocat: false, garantie: false },
+      visitChecks: {},
+    },
+  };
+
+  it.each(["analysis", "unlocked"] as const)(
+    "compte connecté, accès %s, vente suivie : les boutons de réponse",
+    async (access) => {
+      mocks.fetchDossier.mockResolvedValue(followed);
+      renderSection({ access, fileCard: <div id="mon-dossier" /> });
+      expect(await screen.findByRole("group", { name: SURFACES })).toBeTruthy();
+    },
+  );
+
+  it("compte connecté sans le droit (accès discovery) : aucun bouton de réponse", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed);
+    renderSection({ access: "discovery", fullData: false, fileCard: <div id="mon-dossier" /> });
+    await waitFor(() => expect(mocks.fetchDossier).toHaveBeenCalled());
+    await screen.findAllByRole("checkbox");
+    expect(screen.queryByRole("group", { name: SURFACES })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Vu" })).toBeNull();
+  });
+
+  // La fiche ne passe « Mon dossier » qu'à un compte connecté hors démonstration : sans lui, ni
+  // bouton ni lecture du dossier, même en accès `analysis` (celui d'un visiteur).
+  it("sans « Mon dossier » (visiteur, démonstration), accès analysis : aucun bouton, rien n'est lu", () => {
+    renderSection({ access: "analysis", fileCard: null, userId: undefined });
+    expect(screen.getByRole("region", { name: "Ma liste pour la visite" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Vu" })).toBeNull();
+    expect(mocks.fetchDossier).not.toHaveBeenCalled();
+  });
 });

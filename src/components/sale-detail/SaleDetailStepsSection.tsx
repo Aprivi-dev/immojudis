@@ -8,6 +8,7 @@ import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { VisitChecklist } from "@/components/sale-detail/VisitChecklist";
+import { VisitChecklistForAccount } from "@/components/sale-detail/VisitChecklistForAccount";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -107,6 +108,15 @@ export function SaleDetailStepsSection({
   onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
 }) {
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
+  const visitChecklistProps = {
+    sale: displaySale,
+    ceiling,
+    dateBlocked,
+    typeToConfirm: propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus),
+    worksPanel: fullData,
+    worksBreakdown,
+    onWorksPostAdd,
+  };
   return (
     <DetailSection id="demarches">
       {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
@@ -133,15 +143,18 @@ export function SaleDetailStepsSection({
           aiReviewStatus={aiReviewStatus}
         />
       </div>
-      <VisitChecklist
-        sale={displaySale}
-        ceiling={ceiling}
-        dateBlocked={dateBlocked}
-        typeToConfirm={propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus)}
-        worksPanel={fullData}
-        worksBreakdown={worksBreakdown}
-        onWorksPostAdd={onWorksPostAdd}
-      />
+      {/* Les réponses « Vu » / « Pas pu voir » vont sur le favori du compte : seulement quand la fiche
+          montre « Mon dossier ». Un visiteur lit la fiche en accès `analysis` : le droit se lit donc
+          ici, avec le compte. */}
+      {fileCard != null ? (
+        <VisitChecklistForAccount
+          saleId={saleId}
+          entitled={access !== "discovery"}
+          {...visitChecklistProps}
+        />
+      ) : (
+        <VisitChecklist {...visitChecklistProps} />
+      )}
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
         <BlockLoadBoundary
           titles={[

@@ -387,6 +387,7 @@
 }
 
 .checklistRubric ul {
+  container: visit-checklist-lines / inline-size;
   display: grid;
   gap: 4px;
   margin: 0 0 12px;
@@ -396,8 +397,118 @@
   list-style: square;
 }
 
+/* Ligne qui porte une réponse « Vu » / « Pas pu voir » : le texte, puis une seule rangée pour les
+   deux puces et « Ajouter au détail des travaux ». Le lien suit les puces tant qu'il lui reste 7 rem
+   (son texte passe alors sur deux lignes), sinon il va à la ligne (320 px). */
+.checklistAnswerLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.checklistAnswerText {
+  flex-basis: 100%;
+}
+
+.checklistAnswerLine > .checklistAction {
+  flex: 1 1 7rem;
+  max-width: max-content;
+}
+
+.checklistAnswers {
+  display: flex;
+  gap: 6px;
+}
+
+/* Une réponse : une puce de 28 px de haut, dans un bouton qui garde 44 px de zone de frappe (la puce
+   fait au moins 44 px de large) sans empiéter sur la puce ni le lien voisins. */
+.checklistAnswer {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-navy);
+  cursor: pointer;
+  font: inherit;
+}
+
+.checklistAnswer > span {
+  /* La coche de la réponse choisie, et la largeur qu'elle prend, réservée dans les deux états. */
+  --visit-answer-mark: "✓\00a0";
+  display: inline-grid;
+  min-width: 44px;
+  min-height: 28px;
+  place-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* La largeur de la puce choisie (coche et gras, copie invisible du libellé) est réservée dans les deux
+   états : un clic ne déplace ni la puce voisine ni le lien. */
+.checklistAnswer > span > span,
+.checklistAnswer > span::after {
+  grid-area: 1 / 1;
+}
+
+.checklistAnswer > span::after {
+  content: var(--visit-answer-mark) attr(data-label);
+  content: var(--visit-answer-mark) attr(data-label) / "";
+  font-weight: 700;
+  visibility: hidden;
+}
+
+.checklistAnswer:hover > span {
+  border-color: var(--brand-navy);
+}
+
+/* La réponse choisie : bordure foncée, fond léger, texte gras et coche : pas la couleur seule. La coche
+   est un décor (texte alternatif vide) : le lecteur d'écran entend `aria-pressed`. */
+.checklistAnswer[aria-pressed="true"] > span {
+  border-color: var(--brand-navy);
+  background: var(--surface-tint);
+  font-weight: 700;
+}
+
+.checklistAnswer[aria-pressed="true"] > span > span::before {
+  content: var(--visit-answer-mark);
+  content: var(--visit-answer-mark) / "";
+}
+
+.checklistAnswer:focus-visible {
+  outline: none;
+}
+
+.checklistAnswer:focus-visible > span {
+  outline: 3px solid rgb(156 100 43 / 35%);
+  outline-offset: 2px;
+}
+
+/* Sur ordinateur, les puces à droite du texte quand la ligne est assez large, le lien dessous. */
+@media (min-width: 1024px) {
+  @container visit-checklist-lines (min-width: 28rem) {
+    .checklistAnswerLine {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .checklistAnswerLine > .checklistAction {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
 @media print {
   .checklistRubric > summary::after,
+  .checklistAnswers,
   .checklistAction {
     display: none;
   }
