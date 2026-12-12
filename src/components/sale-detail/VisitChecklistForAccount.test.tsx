@@ -357,27 +357,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     ]);
   });
 
-  it("deux clics sur deux lignes dans le même cycle : l'envoi porte les deux réponses", async () => {
-    mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
-    mocks.saveDossier.mockImplementation(() => new Promise(() => undefined));
-    renderList({});
-    await findGroup(SURFACES);
-    const surfaces = answer(SURFACES, "Vu");
-    const humidity = answer(ANSWERED_LINES[1], "Pas pu voir");
-    // Aucun rendu entre les deux clics : le second part du même état affiché que le premier.
-    act(() => {
-      surfaces.click();
-      humidity.click();
-    });
-    await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(1));
-    // Les envois passent un par un : le second attend la réponse du premier, qui ne vient pas ici.
-    const visitChecks = { electricite: "vu", surfaces: "vu", humidite: "pas_pu_voir" };
-    expect(mocks.saveDossier).toHaveBeenLastCalledWith({ data: { saleId: SALE.id, visitChecks } });
-    expect(pressed(SURFACES)).toEqual(["Vu"]);
-    expect(pressed(ANSWERED_LINES[1])).toEqual(["Pas pu voir"]);
-  });
-
-  it("deux clics rapides, réponses du serveur à la suite : le second envoi porte les deux réponses", async () => {
+  it("deux clics sur deux lignes dans le même cycle : le second envoi porte les deux réponses", async () => {
     mocks.fetchDossier.mockResolvedValue(followed());
     const answers: Array<(value: unknown) => void> = [];
     mocks.saveDossier.mockImplementation(() => new Promise((done) => answers.push(done)));
@@ -385,6 +365,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     await findGroup(SURFACES);
     const surfaces = answer(SURFACES, "Vu");
     const humidity = answer(ANSWERED_LINES[1], "Pas pu voir");
+    // Aucun rendu entre les deux clics : le second part du même état affiché que le premier.
     act(() => {
       surfaces.click();
       humidity.click();

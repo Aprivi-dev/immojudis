@@ -41,6 +41,16 @@ export type VisitCheckValue = (typeof VISIT_CHECK_VALUES)[number];
 /** Une clé absente : pas de réponse. `{}` : aucune réponse. */
 export type VisitChecks = Partial<Record<VisitCheckKey, VisitCheckValue>>;
 
+/** La réponse d'une ligne ; sans `value`, la réponse est retirée. */
+export type VisitCheckChange = { key: VisitCheckKey; value?: VisitCheckValue };
+
+export function withVisitCheck(checks: VisitChecks, { key, value }: VisitCheckChange): VisitChecks {
+  const next = { ...checks };
+  if (value) next[key] = value;
+  else delete next[key];
+  return next;
+}
+
 /** Une clé ou une valeur inattendue en base compte comme sans réponse. */
 export function normalizeVisitChecks(value: unknown): VisitChecks {
   const stored = value && typeof value === "object" ? (value as Record<string, unknown>) : {};

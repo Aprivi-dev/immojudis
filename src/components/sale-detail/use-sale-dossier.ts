@@ -11,17 +11,7 @@ import {
 import * as queryKeys from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
-import type { VisitCheckKey, VisitCheckValue, VisitChecks } from "@/lib/visit-checks";
-
-/** La réponse d'une ligne de « Ma liste pour la visite » ; sans `value`, la réponse est retirée. */
-export type VisitCheckChange = { key: VisitCheckKey; value?: VisitCheckValue };
-
-function withVisitCheck(checks: VisitChecks, { key, value }: VisitCheckChange): VisitChecks {
-  const next = { ...checks };
-  if (value) next[key] = value;
-  else delete next[key];
-  return next;
-}
+import { withVisitCheck, type VisitCheckChange } from "@/lib/visit-checks";
 
 type DossierChanges = Omit<FavoriteDossierInput, "saleId"> & {
   /**
