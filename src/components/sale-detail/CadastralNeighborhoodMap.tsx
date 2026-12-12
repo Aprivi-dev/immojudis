@@ -40,8 +40,8 @@ const IGN_DOWN: MapStatus = {
 type LoadedMap = {
   map: MapboxGL.Map;
   mapboxgl: typeof MapboxGL.default;
-  /** À appeler après chaque recadrage : le contrôle IGN repart quand les nouvelles tuiles sont là. */
-  checkIgnWhenIdle: () => void;
+  /** Cadre sur les contours s'il y en a, sinon sur le point, et relance le contrôle IGN. */
+  frame: (bounds: ParcelOutlines["bounds"] | null, center: [number, number]) => void;
 };
 
 export type CadastralNeighborhoodMapProps = {
@@ -134,10 +134,15 @@ export function CadastralNeighborhoodMap({
             }
           }, 6000);
         };
-        // Un recadrage demande de nouvelles tuiles : un contrôle lancé avant tomberait pendant
-        // leur chargement, sur une connexion lente. Il repart donc de zéro une fois la carte au
-        // repos (`idle` attend, comme `load`, que toutes les tuiles soient arrivées).
-        const checkIgnWhenIdle = () => {
+        const frame: LoadedMap["frame"] = (bounds, center) => {
+          if (bounds) {
+            mapInstance.fitBounds(bounds, { padding: 56, maxZoom: 18.5, duration: 0 });
+          } else {
+            mapInstance.jumpTo({ center, zoom: DEFAULT_ZOOM, bearing: 0, pitch: 0 });
+          }
+          // Le recadrage demande de nouvelles tuiles : un contrôle lancé avant tomberait pendant
+          // leur chargement, sur une connexion lente. Il repart donc de zéro une fois la carte au
+          // repos (`idle` attend, comme `load`, que toutes les tuiles soient arrivées).
           if (checkTimer != null) window.clearTimeout(checkTimer);
           checkTimer = null;
           mapInstance.off("idle", checkIgn);
@@ -149,7 +154,7 @@ export function CadastralNeighborhoodMap({
           mapLoaded = true;
           setLoadStatus(READY);
           // Le premier cadrage suit aussitôt (effet de caméra) et lance le premier contrôle.
-          setLoaded({ map: mapInstance, mapboxgl, checkIgnWhenIdle });
+          setLoaded({ map: mapInstance, mapboxgl, frame });
         });
 
         mapInstance.on("error", (event) => {
@@ -206,13 +211,7 @@ export function CadastralNeighborhoodMap({
   }, [addressLabel, lat, lng, loaded, pointLabel, showMarker]);
 
   useEffect(() => {
-    if (!loaded) return;
-    if (outlines) {
-      loaded.map.fitBounds(outlines.bounds, { padding: 56, maxZoom: 18.5, duration: 0 });
-    } else {
-      loaded.map.jumpTo({ center: [lng, lat], zoom: DEFAULT_ZOOM, bearing: 0, pitch: 0 });
-    }
-    loaded.checkIgnWhenIdle();
+    loaded?.frame(outlines?.bounds ?? null, [lng, lat]);
   }, [lat, lng, loaded, outlines]);
 
   useEffect(() => {
