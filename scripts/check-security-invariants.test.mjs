@@ -1779,6 +1779,38 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
     expect(allowed.status).toBe(0);
   });
 
+  it("admet les deux fichiers d'interface du dossier, pas leurs voisins de la fiche", () => {
+    const leak = "\nexport const leak = (dossier) => dossier.visitChecks;\n";
+    const named = [
+      "src/components/sale-detail/VisitChecklistForAccount.tsx",
+      "src/components/sale-detail/use-sale-dossier.ts",
+    ];
+    const allowed = runInvariants(
+      {},
+      [],
+      Object.fromEntries(named.map((path) => [path, `${source(path)}${leak}`])),
+    );
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+    // La liste de tous, la carte « Mon dossier » et un nouveau fichier du même dossier restent refusés.
+    const neighbours = [
+      "src/components/sale-detail/VisitChecklist.tsx",
+      "src/components/sale-detail/SaleFileCard.tsx",
+      "src/components/sale-detail/zz-leak.tsx",
+    ];
+    const refused = runInvariants(
+      {},
+      [],
+      Object.fromEntries(
+        neighbours.map((path) => [path, `${path.includes("zz-") ? "" : source(path)}${leak}`]),
+      ),
+    );
+    expect(refused.status).toBe(1);
+    for (const path of neighbours) {
+      expect(refused.stderr).toContain(`${path} names the visit checklist answers (visit_checks)`);
+    }
+  });
+
   it("refuse toute lecture des lignes entières de user_favorites hors des lecteurs nommés", () => {
     const leaks = {
       "src/lib/zz-star.ts": 'export const q = (db) => db.from("user_favorites").select("*");\n',

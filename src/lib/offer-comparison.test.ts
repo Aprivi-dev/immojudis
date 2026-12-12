@@ -90,6 +90,21 @@ describe("offerComparisonRows", () => {
     expect(row("dossier").analyse).toEqual({ included: true, text: "Inclus" });
   });
 
+  it("annonce les réponses de la liste de visite avec Analyse, et sur la vente débloquée", () => {
+    expect(row("visit-checks").label).toBe(
+      "Réponses « Vu » ou « Pas pu voir » enregistrées dans « Ma liste pour la visite »",
+    );
+    expect(row("visit-checks").hint).toBeUndefined();
+    expect(row("visit-checks").analyse).toEqual({ included: true, text: "Inclus" });
+    expect(row("visit-checks").decouverte).toEqual({
+      included: false,
+      limited: true,
+      text: "1 vente débloquée",
+    });
+    const ids = rows.map((candidate) => candidate.id);
+    expect(ids.indexOf("visit-checks")).toBe(ids.indexOf("dossier") + 1);
+  });
+
   it("n'écrit « Non inclus » pour aucune ligne qu'un déblocage ouvre", () => {
     const openedIds = [
       "ceiling",
@@ -213,6 +228,7 @@ describe("offerComparisonRows", () => {
       "favorites",
       "land",
       "referrals",
+      "visit-checks",
     ]);
     expect(shared.map((candidate) => candidate.id)).toEqual([
       "catalogue",

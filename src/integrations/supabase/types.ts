@@ -16524,10 +16524,7 @@ export type Database = {
         Returns: number;
       };
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean };
-      evaluate_dossier_ai_health: {
-        Args: { p_now?: string };
-        Returns: Json;
-      };
+      evaluate_dossier_ai_health: { Args: { p_now?: string }; Returns: Json };
       evaluate_information_agent_health: {
         Args: { p_now?: string };
         Returns: Json;
@@ -17115,10 +17112,7 @@ export type Database = {
         Args: { p_limit?: number; p_now?: string };
         Returns: Json;
       };
-      purge_followed_sale_dossiers: {
-        Args: { p_now?: string };
-        Returns: Json;
-      };
+      purge_followed_sale_dossiers: { Args: { p_now?: string }; Returns: Json };
       purge_information_agent_autopilot: {
         Args: { p_now?: string };
         Returns: Json;

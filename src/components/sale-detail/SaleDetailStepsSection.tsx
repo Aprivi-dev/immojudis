@@ -8,6 +8,10 @@ import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { VisitChecklist } from "@/components/sale-detail/VisitChecklist";
+import {
+  VisitChecklistForAccount,
+  visitChecksEntitled,
+} from "@/components/sale-detail/VisitChecklistForAccount";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -16,6 +20,7 @@ import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/a
 import { listingSaleStatus, propertyTypeToConfirm } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 import type { ReportSimulation } from "@/lib/report-simulation";
 import type { AuctionSale } from "@/lib/types";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
@@ -60,6 +65,7 @@ export function SaleDetailStepsSection({
   saleId,
   displaySale,
   access,
+  unlockStatus,
   fullData,
   publicDemo,
   userId,
@@ -81,6 +87,8 @@ export function SaleDetailStepsSection({
   saleId: string;
   displaySale: AuctionSale;
   access: SaleAccessMode;
+  /** L'état du déblocage de la vente pour le compte, tel que la fiche l'a lu ; `null` : pas lu. */
+  unlockStatus: SaleUnlockStatus | null;
   fullData: boolean;
   publicDemo: boolean;
   userId: string | undefined;
@@ -107,6 +115,15 @@ export function SaleDetailStepsSection({
   onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
 }) {
   const legalFramework = getSaleProcedure(displaySale).legalFramework;
+  const visitChecklistProps = {
+    sale: displaySale,
+    ceiling,
+    dateBlocked,
+    typeToConfirm: propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus),
+    worksPanel: fullData,
+    worksBreakdown,
+    onWorksPostAdd,
+  };
   return (
     <DetailSection id="demarches">
       {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
@@ -133,15 +150,18 @@ export function SaleDetailStepsSection({
           aiReviewStatus={aiReviewStatus}
         />
       </div>
-      <VisitChecklist
-        sale={displaySale}
-        ceiling={ceiling}
-        dateBlocked={dateBlocked}
-        typeToConfirm={propertyTypeToConfirm(displaySale, aiReviewProjections, aiReviewStatus)}
-        worksPanel={fullData}
-        worksBreakdown={worksBreakdown}
-        onWorksPostAdd={onWorksPostAdd}
-      />
+      {/* Les réponses « Vu » / « Pas pu voir » vont sur le favori du compte : seulement quand la fiche
+          montre « Mon dossier ». Un visiteur lit la fiche en accès `analysis` : le droit se lit donc
+          ici, avec le compte. */}
+      {fileCard != null ? (
+        <VisitChecklistForAccount
+          saleId={saleId}
+          entitled={visitChecksEntitled(access, unlockStatus)}
+          {...visitChecklistProps}
+        />
+      ) : (
+        <VisitChecklist {...visitChecklistProps} />
+      )}
       {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
         <BlockLoadBoundary
           titles={[

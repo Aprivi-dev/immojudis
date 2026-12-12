@@ -999,6 +999,7 @@ function SaleDetailWorkspace({
         saleId={sale.id}
         displaySale={displaySale}
         access={access}
+        unlockStatus={unlockStatus}
         fullData={fullData}
         publicDemo={publicDemo}
         userId={user?.id}

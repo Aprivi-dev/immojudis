@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import {
   isPrintingList,
   printList,
@@ -28,7 +28,7 @@ import {
   type VisitChecklistLine,
   type VisitChecklistTarget,
 } from "@/lib/visit-checklist";
-import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
+import { VISIT_CHECKLIST_TITLE, type VisitCheckKey } from "@/lib/visit-checks";
 import {
   addEmptyWorksBreakdownPost,
   type WorksBreakdownAddition,
@@ -51,6 +51,9 @@ function ChecklistLine({ line, hrefs }: { line: VisitChecklistLine; hrefs: Check
   );
 }
 
+/** L'élément qui porte le texte d'une ligne qui porte une clé : il nomme les réponses de la ligne. */
+const answerLineId = (key: VisitCheckKey) => `liste-visite-${key}`;
+
 /**
  * Le retour du dernier clic sur « Ajouter au détail des travaux », affiché sous la ligne cliquée
  * (`line`, le texte de la ligne). `click` numérote les clics : un même retour est réécrit, donc
@@ -63,6 +66,7 @@ type WorksFeedback = { line: string; outcome: WorksBreakdownAddition["outcome"];
  * bouton d'impression. Ouverte à quiconque voit la fiche complète (compte connecté, annonce
  * exemple) ; rien pour une vente passée, reportée ou annulée. Quand le détail des travaux existe,
  * les lignes du bien qui portent un poste l'y ajoutent, vide : le total et le budget ne changent pas.
+ * Pour un compte connecté, `VisitChecklistForAccount` y pose ses réponses (`account`).
  */
 export function VisitChecklist({
   sale,
@@ -72,6 +76,7 @@ export function VisitChecklist({
   worksPanel,
   worksBreakdown = [],
   onWorksPostAdd,
+  account = null,
 }: {
   sale: AuctionSale;
   /** Le plafond de la vente, comme pour la liste des étapes ; `null` sans plafond. */
@@ -84,6 +89,18 @@ export function VisitChecklist({
   /** Les postes du détail des travaux, et l'enregistrement des postes seuls, sans le budget. */
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
   onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
+  /** Le compte connecté (`VisitChecklistForAccount`) ; `null` : la liste de tous. */
+  account?: {
+    /** Au-dessus des rubriques : ce que le compte peut faire de ses réponses. */
+    notice: ReactNode;
+    /**
+     * Les réponses à une ligne qui porte une clé, à côté de son texte (`textId`, qui les nomme) ;
+     * absent : aucune réponse par ligne.
+     */
+    lineAnswers?: (check: VisitCheckKey, textId: string) => ReactNode;
+    /** Le titre de la liste : il reçoit le focus quand ce qui l'avait disparaît. */
+    titleRef: Ref<HTMLHeadingElement>;
+  } | null;
 }) {
   // La liste démontée ne laisse pas sa désignation d'impression sur la page.
   useEffect(() => () => releasePrintList(VISIT_CHECKLIST_ID), []);
@@ -95,6 +112,7 @@ export function VisitChecklist({
     typeToConfirm,
   });
   if (!checklist) return null;
+  const lineAnswers = account?.lineAnswers;
   const hrefs: ChecklistHrefs = {
     visit: "#rendez-vous",
     pieces: SALE_DETAIL_PIECES_HREF,
@@ -122,7 +140,10 @@ export function VisitChecklist({
     >
       <style>{printListStyle(VISIT_CHECKLIST_ID)}</style>
       <div className={styles.cardHead}>
-        <h3 id="visit-checklist-title">{VISIT_CHECKLIST_TITLE}</h3>
+        {/* Focalisable par le script seulement (`account.titleRef`). */}
+        <h3 id="visit-checklist-title" ref={account?.titleRef} tabIndex={-1}>
+          {VISIT_CHECKLIST_TITLE}
+        </h3>
         <Button className="print:hidden" onClick={() => printList(VISIT_CHECKLIST_ID)}>
           Imprimer la liste
         </Button>
@@ -131,6 +152,7 @@ export function VisitChecklist({
       <p className={styles.checklistDate}>
         <ChecklistLine line={checklist.date} hrefs={hrefs} />
       </p>
+      {account?.notice}
       <div>
         {checklist.rubrics.map((rubric) => (
           <details
@@ -148,19 +170,40 @@ export function VisitChecklist({
               {rubric.lines.map((line) => {
                 const works = worksPanel ? line.works : undefined;
                 const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
+                const worksAction = works ? (
+                  <button
+                    type="button"
+                    className={styles.checklistAction}
+                    aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
+                    onClick={() => addWorksPost(line.text, works)}
+                  >
+                    {VISIT_WORKS_ADD_LABEL}
+                  </button>
+                ) : null;
                 return (
                   <li key={line.text}>
-                    <ChecklistLine line={line} hrefs={hrefs} />
+                    {line.check ? (
+                      // La même structure avec ou sans réponses : l'arrivée du dossier ne démonte pas
+                      // « Ajouter au détail des travaux ». Sans réponses, le texte et le bouton restent
+                      // sur la même ligne.
+                      <div className={lineAnswers ? styles.checklistAnswerLine : undefined}>
+                        <span
+                          id={answerLineId(line.check)}
+                          className={lineAnswers ? styles.checklistAnswerText : undefined}
+                        >
+                          <ChecklistLine line={line} hrefs={hrefs} />
+                        </span>
+                        {lineAnswers?.(line.check, answerLineId(line.check))}
+                        {worksAction}
+                      </div>
+                    ) : (
+                      <>
+                        <ChecklistLine line={line} hrefs={hrefs} />
+                        {worksAction}
+                      </>
+                    )}
                     {works ? (
                       <>
-                        <button
-                          type="button"
-                          className={styles.checklistAction}
-                          aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
-                          onClick={() => addWorksPost(line.text, works)}
-                        >
-                          {VISIT_WORKS_ADD_LABEL}
-                        </button>
                         {/* Présente et vide avant le clic : seul le retour de la ligne cliquée s'y
                             écrit. Chaque clic le réécrit (`key`) : un même retour est réannoncé. */}
                         <p role="status" className={`${styles.muted} pb-2 empty:pb-0 print:hidden`}>

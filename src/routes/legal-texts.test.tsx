@@ -8,8 +8,8 @@ import {
   FREE_UNLOCK_EFFECTIVE_DATE,
   FULL_SALE_UNLOCK_EFFECTIVE_DATE,
   LEGAL_DOCUMENTS,
-  PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
   PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
+  PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
@@ -240,15 +240,14 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-12.1 (« Mon dossier » effacé 6 mois après l’audience) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-12.1");
+  it("la politique de confidentialité est en version 2026-12-12.2 (réponses « Vu » / « Pas pu voir » dans « Mon dossier ») ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-12.2");
     // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
-    );
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-12.1",
       "2026-12-04.1",
       "2026-11-29.1",
       "2026-11-27.1",
@@ -266,7 +265,9 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_DOSSIER_AI_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
+      PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
+    );
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -779,7 +780,10 @@ describe("politique de confidentialité", () => {
     expect(data).toContain(
       "un statut personnel choisi dans une liste fermée (« À surveiller », « Analyse en cours », « Je prépare mon enchère », « Remporté », « Non remporté », « Archivé ») et sa date",
     );
-    expect(data).toContain("L’enchère plafond est une donnée financière personnelle.");
+    // Version 2026-12-12.2 : les réponses de « Ma liste pour la visite », texte validé mot pour mot.
+    expect(data).toContain(
+      "les étapes cochées dans « Préparer mon audience » (visite, pièces, avocat, garantie pour enchérir) ; avec l’offre Analyse ou sur une vente débloquée, vos réponses « Vu » ou « Pas pu voir » aux lignes de « Ma liste pour la visite » qui portent sur le bien et ses abords, sans texte libre et sans aucune réponse sur l’occupation du bien. L’enchère plafond est une donnée financière personnelle.",
+    );
     expect(data).toContain(
       "la surface saisie ne modifie jamais l’annonce : elle ne sert qu’à votre propre calcul de l’enchère plafond ;",
     );

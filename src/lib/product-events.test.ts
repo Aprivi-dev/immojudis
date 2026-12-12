@@ -248,6 +248,7 @@ describe("product events", () => {
       "shared_report_viewed",
       "visit_checklist_opened",
       "visit_works_line_added",
+      "visit_check_answered",
     ]);
     expect(sanitizeProductEventProperties("alert_created", null)).toBeUndefined();
   });
