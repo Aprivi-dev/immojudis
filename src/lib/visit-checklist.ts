@@ -30,6 +30,16 @@ export const VISIT_CHECK_LABELS: Record<VisitCheckValue, string> = {
 };
 
 /**
+ * Pour les lecteurs d'écran seulement : la question de chaque ligne (elle suit le texte de la ligne
+ * dans le nom de ses deux puces), et ce que dit la réponse affichée en lecture seule.
+ */
+export const VISIT_CHECK_QUESTION = "Avez-vous pu regarder ce point ?";
+export const VISIT_CHECK_MEANINGS: Record<VisitCheckValue, string> = {
+  vu: "vous avez pu regarder ce point",
+  pas_pu_voir: "vous n’avez pas pu regarder ce point",
+};
+
+/**
  * Au-dessus des rubriques, pour un compte qui peut répondre : la consigne, puis la mention de la
  * relecture juridique du 12/12 (mot pour mot), suivie d'un lien vers la page Confidentialité. Dans ces
  * deux textes comme dans les deux suivants, les espaces des guillemets sont insécables : un guillemet
@@ -52,6 +62,9 @@ export const VISIT_CHECKS_INVITE =
 export const VISIT_CHECKS_READ_ONLY =
   "Vos réponses enregistrées restent affichées. Pour les modifier, il faut l’offre Analyse ou cette vente débloquée ; vous pouvez les effacer.";
 export const VISIT_CHECKS_ERASE_LABEL = "Effacer mes réponses";
+/** « Effacer mes réponses » se confirme sur place : l'avertissement, puis le bouton qui efface. */
+export const VISIT_CHECKS_ERASE_WARNING = "Vos réponses seront effacées définitivement.";
+export const VISIT_CHECKS_ERASE_CONFIRM_LABEL = "Confirmer l’effacement";
 
 /** Ce qu'un enregistrement réussi a fait : une réponse posée, une réponse retirée, toutes effacées. */
 export type VisitChecksSaved = VisitCheckValue | "removed" | "erased";

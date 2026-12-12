@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
 import * as queryKeys from "@/lib/query-keys";
+import type { VisitChecks } from "@/lib/visit-checks";
 import { useSaleDossier } from "./use-sale-dossier";
 
 const mocks = vi.hoisted(() => ({
@@ -74,6 +75,36 @@ describe("useSaleDossier : réponses de « Ma liste pour la visite »", () => {
     done(stored({ visitChecks: { surfaces: "pas_pu_voir" } }));
     await waitFor(() => expect(hook.result.current.save.isPending).toBe(false));
     expect(cached()?.visitChecks).toEqual({ surfaces: "pas_pu_voir" });
+  });
+
+  it("la réponse d'une ligne part des réponses du dossier au moment de l'envoi", async () => {
+    mocks.fetchDossier.mockResolvedValue(stored());
+    const answers: Array<(value: unknown) => void> = [];
+    mocks.saveDossier.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const { hook, cached } = setup();
+    await waitFor(() => expect(hook.result.current.dossier).not.toBeNull());
+
+    // Deux lignes coup sur coup, puis le retrait de la réponse d'une troisième.
+    act(() => {
+      hook.result.current.save.mutate({ visitCheck: { key: "surfaces", value: "vu" } });
+      hook.result.current.save.mutate({ visitCheck: { key: "humidite", value: "pas_pu_voir" } });
+      hook.result.current.save.mutate({ visitCheck: { key: "electricite" } });
+    });
+    const all: VisitChecks = { surfaces: "vu", humidite: "pas_pu_voir" };
+    expect(cached()?.visitChecks).toEqual(all);
+    await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(1));
+    // Un envoi à la fois : chacun lit le dossier quand il part, toutes les réponses posées y sont.
+    for (const call of [1, 2, 3]) {
+      expect(mocks.saveDossier).toHaveBeenCalledTimes(call);
+      expect(mocks.saveDossier).toHaveBeenLastCalledWith({
+        data: { saleId: SALE_ID, visitChecks: all },
+      });
+      answers[call - 1](stored({ visitChecks: all }));
+      if (call < 3) await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(call + 1));
+    }
+    await waitFor(() => expect(hook.result.current.save.isPending).toBe(false));
+    expect(cached()?.visitChecks).toEqual(all);
+    expect(cached()?.preparationSteps).toEqual(STEPS);
   });
 
   it("{} efface toutes les réponses dès l'envoi", async () => {

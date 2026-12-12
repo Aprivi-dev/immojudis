@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   isPrintingList,
   printList,
@@ -14,14 +15,18 @@ import {
 } from "@/components/sale-detail/sale-detail-anchors";
 import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
 import { requestWorksBreakdownOpen } from "@/components/sale-detail/works-breakdown-open";
-import { Badge, Button } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { useAnalysisCheckoutOpen } from "@/hooks/use-analysis-checkout-open";
 import { trackProductEvent } from "@/lib/product-events";
 import type { AuctionSale } from "@/lib/types";
 import {
   VISIT_CHECK_LABELS,
+  VISIT_CHECK_MEANINGS,
+  VISIT_CHECK_QUESTION,
   VISIT_CHECKLIST_INTRO,
+  VISIT_CHECKS_ERASE_CONFIRM_LABEL,
   VISIT_CHECKS_ERASE_LABEL,
+  VISIT_CHECKS_ERASE_WARNING,
   VISIT_CHECKS_FOLLOW,
   VISIT_CHECKS_INTRO,
   VISIT_CHECKS_INVITE,
@@ -65,10 +70,19 @@ function ChecklistLine({ line, hrefs }: { line: VisitChecklistLine; hrefs: Check
   );
 }
 
+/** « Effacer mes réponses », confirmé sur place. */
+export type VisitChecksErase = {
+  /** Efface toutes les réponses, une fois l'effacement confirmé. */
+  onConfirm: () => void;
+  /** Le dernier effacement a échoué : « Effacer mes réponses » reprend le focus en réapparaissant. */
+  failed: boolean;
+};
+
 /**
  * Les réponses « Vu » / « Pas pu voir » du compte connecté (`VisitChecklistForAccount`) :
  * - `edit` : le compte a le droit et suit la vente ; deux boutons par ligne qui porte une clé ;
- * - `readOnly` : le compte a perdu le droit et garde des réponses ; elles s'affichent, et s'effacent ;
+ * - `readOnly` : le compte garde des réponses sans pouvoir les modifier ; elles s'affichent. Il a perdu
+ *   le droit (`erase`) : il peut les effacer. Son droit n'est pas connu (`erase: null`) : rien d'autre ;
  * - `follow` : le compte a le droit, la vente n'est pas suivie ; la phrase qui le dit ;
  * - `invite` : le compte n'a ni le droit ni réponse ; l'invitation, si l'offre Analyse s'achète.
  */
@@ -76,12 +90,15 @@ export type VisitChecklistAnswers =
   | {
       mode: "edit";
       checks: VisitChecks;
-      /** Un enregistrement du dossier est en cours (un clic reste accepté : il passe à la suite). */
-      busy: boolean;
+      /**
+       * La réponse cliquée en dernier, tant qu'elle s'enregistre (un autre clic reste accepté : il passe
+       * à la suite) ; `null` : rien en cours.
+       */
+      busy: { key: VisitCheckKey; value: VisitCheckValue } | null;
       /** La réponse cliquée ; celle déjà posée sur la ligne se retire. */
       onAnswer: (key: VisitCheckKey, answer: VisitCheckValue) => void;
     }
-  | { mode: "readOnly"; checks: VisitChecks; busy: boolean; onErase: () => void }
+  | { mode: "readOnly"; checks: VisitChecks; erase: VisitChecksErase | null }
   | { mode: "follow" }
   | { mode: "invite" };
 
@@ -94,6 +111,8 @@ export type VisitChecklistAccount = {
 
 /** L'élément qui porte le texte d'une ligne, et nomme le groupe de ses réponses. */
 const answerLineId = (key: VisitCheckKey) => `liste-visite-${key}`;
+/** La question, la même pour chaque ligne, qui suit le texte de la ligne dans le nom du groupe. */
+const QUESTION_ID = "liste-visite-question";
 
 /** Les réponses d'une ligne : deux puces à bascule, ou la réponse enregistrée en lecture seule. */
 function LineAnswers({
@@ -107,17 +126,19 @@ function LineAnswers({
   if (answers.mode === "readOnly") {
     return answer ? (
       <p className="py-1 print:hidden">
-        <Badge>
+        <span className="font-semibold">
           <span className="sr-only">Votre réponse : </span>
           {VISIT_CHECK_LABELS[answer]}
-        </Badge>
+        </span>
+        <span className="sr-only"> ({VISIT_CHECK_MEANINGS[answer]})</span>
       </p>
     ) : null;
   }
+  const { busy } = answers;
   return (
     <div
       role="group"
-      aria-labelledby={answerLineId(check)}
+      aria-labelledby={`${answerLineId(check)} ${QUESTION_ID}`}
       className={`${styles.checklistAnswers} print:hidden`}
     >
       {VISIT_CHECK_VALUES.map((value) => (
@@ -127,7 +148,7 @@ function LineAnswers({
           className={styles.checklistAnswer}
           aria-pressed={answer === value}
           // `aria-busy` plutôt que `disabled` : le bouton garde le focus pendant l'enregistrement.
-          aria-busy={answers.busy}
+          aria-busy={busy?.key === check && busy.value === value ? true : undefined}
           onClick={() => answers.onAnswer(check, value)}
         >
           {/* `data-label` : la feuille de styles réserve la largeur de la puce choisie. */}
@@ -162,8 +183,65 @@ function AnswersInvite() {
   );
 }
 
+/**
+ * « Effacer mes réponses », confirmé sur place (rien de modal) : le premier clic affiche
+ * l'avertissement et deux boutons, le focus va sur « Confirmer l’effacement ». « Annuler » ou Échap
+ * remettent le bouton et lui rendent le focus. L'effacement confirmé envoie le focus au titre de la
+ * liste (`focusTitle`) : ce bloc disparaît avec les réponses.
+ */
+function EraseAnswers({ erase, focusTitle }: { erase: VisitChecksErase; focusTitle: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const eraseButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const warningId = useId();
+  // Un effacement en échec rend les réponses, et ce bouton avec elles : il reprend le focus.
+  useEffect(() => {
+    if (erase.failed) eraseButton.current?.focus();
+  }, [erase.failed]);
+  const confirm = (next: boolean) => {
+    flushSync(() => setConfirming(next));
+    (next ? confirmButton : eraseButton).current?.focus();
+  };
+  if (!confirming) {
+    return (
+      <Button ref={eraseButton} onClick={() => confirm(true)}>
+        {VISIT_CHECKS_ERASE_LABEL}
+      </Button>
+    );
+  }
+  return (
+    <div
+      className="grid justify-items-start gap-2"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") confirm(false);
+      }}
+    >
+      <p id={warningId}>{VISIT_CHECKS_ERASE_WARNING}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          ref={confirmButton}
+          aria-describedby={warningId}
+          onClick={() => {
+            erase.onConfirm();
+            focusTitle();
+          }}
+        >
+          {VISIT_CHECKS_ERASE_CONFIRM_LABEL}
+        </Button>
+        <Button onClick={() => confirm(false)}>Annuler</Button>
+      </div>
+    </div>
+  );
+}
+
 /** Au-dessus des rubriques, hors impression : ce que le compte peut faire de ses réponses. */
-function AnswersNotice({ answers }: { answers: VisitChecklistAnswers }) {
+function AnswersNotice({
+  answers,
+  focusTitle,
+}: {
+  answers: VisitChecklistAnswers;
+  focusTitle: () => void;
+}) {
   switch (answers.mode) {
     case "follow":
       return <p className={`${styles.muted} print:hidden`}>{VISIT_CHECKS_FOLLOW}</p>;
@@ -176,15 +254,17 @@ function AnswersNotice({ answers }: { answers: VisitChecklistAnswers }) {
         </p>
       );
     case "readOnly":
-      return (
+      return answers.erase ? (
         <div className="grid justify-items-start gap-2 print:hidden">
           <p className={styles.muted}>
             {VISIT_CHECKS_READ_ONLY} {VISIT_CHECKS_NOTICE} <PrivacyLink />
           </p>
-          <Button aria-busy={answers.busy} onClick={answers.onErase}>
-            {VISIT_CHECKS_ERASE_LABEL}
-          </Button>
+          <EraseAnswers erase={answers.erase} focusTitle={focusTitle} />
         </div>
+      ) : (
+        <p className={`${styles.muted} print:hidden`}>
+          {VISIT_CHECKS_NOTICE} <PrivacyLink />
+        </p>
       );
   }
 }
@@ -231,6 +311,7 @@ export function VisitChecklist({
   // La liste démontée ne laisse pas sa désignation d'impression sur la page.
   useEffect(() => () => releasePrintList(VISIT_CHECKLIST_ID), []);
   const [worksFeedback, setWorksFeedback] = useState<WorksFeedback | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const checklist = visitChecklist({
     sale,
     ceilingTerm: ceiling?.term ?? null,
@@ -267,7 +348,10 @@ export function VisitChecklist({
     >
       <style>{printListStyle(VISIT_CHECKLIST_ID)}</style>
       <div className={styles.cardHead}>
-        <h3 id="visit-checklist-title">{VISIT_CHECKLIST_TITLE}</h3>
+        {/* Focalisable par le script seulement : il y reçoit le focus après « Effacer mes réponses ». */}
+        <h3 id="visit-checklist-title" ref={title} tabIndex={-1}>
+          {VISIT_CHECKLIST_TITLE}
+        </h3>
         <Button className="print:hidden" onClick={() => printList(VISIT_CHECKLIST_ID)}>
           Imprimer la liste
         </Button>
@@ -276,12 +360,19 @@ export function VisitChecklist({
       <p className={styles.checklistDate}>
         <ChecklistLine line={checklist.date} hrefs={hrefs} />
       </p>
-      {answers ? <AnswersNotice answers={answers} /> : null}
+      {answers ? (
+        <AnswersNotice answers={answers} focusTitle={() => title.current?.focus()} />
+      ) : null}
       {account ? (
         // Montée vide avec la liste du compte : elle dit ensuite chaque enregistrement réussi.
         <p role="status" className="sr-only">
           {account.announcement}
         </p>
+      ) : null}
+      {lineAnswers?.mode === "edit" ? (
+        <span id={QUESTION_ID} hidden>
+          {VISIT_CHECK_QUESTION}
+        </span>
       ) : null}
       <div>
         {checklist.rubrics.map((rubric) => (
@@ -312,12 +403,20 @@ export function VisitChecklist({
                 ) : null;
                 return (
                   <li key={line.text}>
-                    {lineAnswers && line.check ? (
-                      <div className={styles.checklistAnswerLine}>
-                        <span id={answerLineId(line.check)} className={styles.checklistAnswerText}>
+                    {line.check ? (
+                      // La même structure avec ou sans réponses : l'arrivée du dossier ne démonte pas
+                      // « Ajouter au détail des travaux ». Sans réponses, le texte et le bouton restent
+                      // sur la même ligne.
+                      <div className={lineAnswers ? styles.checklistAnswerLine : undefined}>
+                        <span
+                          id={answerLineId(line.check)}
+                          className={lineAnswers ? styles.checklistAnswerText : undefined}
+                        >
                           <ChecklistLine line={line} hrefs={hrefs} />
                         </span>
-                        <LineAnswers check={line.check} answers={lineAnswers} />
+                        {lineAnswers ? (
+                          <LineAnswers check={line.check} answers={lineAnswers} />
+                        ) : null}
                         {worksAction}
                       </div>
                     ) : (

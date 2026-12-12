@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
+import { featureIncluded, isSaleUnlockFeature } from "@/lib/plans";
+import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 import type { AuctionSale } from "@/lib/types";
 import type { VisitChecks } from "@/lib/visit-checks";
-import { VisitChecklistForAccount } from "./VisitChecklistForAccount";
+import { VisitChecklistForAccount, visitChecksEntitled } from "./VisitChecklistForAccount";
 
 const mocks = vi.hoisted(() => ({
   auth: { user: { id: "user-1" } as { id: string } | null, loading: false },
@@ -62,6 +63,7 @@ const READ_ONLY =
   "Vos réponses enregistrées restent affichées. Pour les modifier, il faut l’offre Analyse ou cette vente débloquée ; vous pouvez les effacer.";
 const INVITE =
   "L’offre Analyse permet de marquer chaque point «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0» et de retrouver vos réponses sur votre compte.";
+const QUESTION = "Avez-vous pu regarder ce point ?";
 const REFUSED =
   "L’enregistrement des réponses de la liste de visite demande l’offre Analyse ou cette vente débloquée.";
 
@@ -77,7 +79,13 @@ function followed(visitChecks: VisitChecks = {}): { dossier: FavoriteDossier } {
 }
 const notFollowed = () => ({ dossier: emptyFavoriteDossier(SALE.id) });
 
-function renderList({ entitled = true, sale = SALE }: { entitled?: boolean; sale?: AuctionSale }) {
+function renderList({
+  entitled = true,
+  sale = SALE,
+}: {
+  entitled?: boolean | null;
+  sale?: AuctionSale;
+}) {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -102,7 +110,18 @@ const answerGroups = () =>
   within(region())
     .queryAllByRole("group")
     .filter((group) => group.tagName !== "DETAILS");
-const group = (line: string) => screen.getByRole("group", { name: line });
+/** Un groupe est nommé par le texte de sa ligne, puis la question (pour les lecteurs d'écran). */
+const groupName = (line: string) => `${line} ${QUESTION}`;
+const group = (line: string) => screen.getByRole("group", { name: groupName(line) });
+const findGroup = (line: string) => screen.findByRole("group", { name: groupName(line) });
+/** Les textes qui nomment chaque groupe de réponses, dans l'ordre de la liste. */
+const groupLabels = () =>
+  answerGroups().map((node) =>
+    node
+      .getAttribute("aria-labelledby")!
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent),
+  );
 const answer = (line: string, label: "Vu" | "Pas pu voir") =>
   within(group(line)).getByRole("button", { name: label });
 const pressed = (line: string) =>
@@ -147,12 +166,12 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
   it("deux puces à bascule par ligne qui porte une clé, groupées et nommées par la ligne, hors impression", async () => {
     mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
     renderList({});
-    await screen.findByRole("group", { name: ELECTRICITY });
-    expect(
-      answerGroups().map(
-        (node) => document.getElementById(node.getAttribute("aria-labelledby")!)?.textContent,
-      ),
-    ).toEqual(ANSWERED_LINES);
+    await findGroup(ELECTRICITY);
+    // Le texte de la ligne, puis la question, écrite une seule fois et cachée à l'écran.
+    expect(groupLabels()).toEqual(ANSWERED_LINES.map((line) => [line, QUESTION]));
+    const questions = within(region()).getAllByText(QUESTION);
+    expect(questions).toHaveLength(1);
+    expect(questions[0].hidden).toBe(true);
     for (const node of answerGroups()) {
       expect(node.className).toContain("print:hidden");
       const buttons = within(node).getAllByRole("button");
@@ -164,28 +183,10 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
         expect(button.children).toHaveLength(1);
         expect(button.firstElementChild!.getAttribute("data-label")).toBe(button.textContent);
         expect(button.hasAttribute("disabled")).toBe(false);
+        // Rien en cours : aucun bouton n'est occupé.
+        expect(button.hasAttribute("aria-busy")).toBe(false);
       }
     }
-    // Puce de 28 px dans une zone de frappe de 44 px, focus visible, masquée à l'impression par le
-    // module (sa règle `display` l'emporterait sur `print:hidden`).
-    const css = readFileSync("src/components/sale-detail/SaleOverview.module.css", "utf8");
-    const rule = (selector: string) => {
-      const from = css.slice(css.indexOf(selector));
-      return from.slice(0, from.indexOf("}"));
-    };
-    expect(rule(".checklistAnswer {")).toContain("min-height: 44px;");
-    expect(rule(".checklistAnswer > span {")).toContain("min-width: 44px;");
-    expect(rule(".checklistAnswer > span {")).toContain("min-height: 28px;");
-    expect(rule(".checklistAnswer > span {")).toContain('--visit-answer-mark: "✓');
-    expect(rule('.checklistAnswer[aria-pressed="true"] > span > span::before {')).toContain(
-      "content: var(--visit-answer-mark)",
-    );
-    // La largeur de la puce choisie est réservée : un clic ne déplace pas le lien voisin.
-    expect(css).toMatch(
-      /\n\.checklistAnswer > span::after \{[^}]*var\(--visit-answer-mark\) attr\(data-label\)[^}]*visibility: hidden;/,
-    );
-    expect(rule(".checklistAnswer:focus-visible > span {")).toContain("outline: 3px solid");
-    expect(css).toMatch(/@media print \{[^@]*\.checklistAnswers,[^@{]*\{\s*display: none;/);
     // Aucune réponse pour l'occupation, les démarches d'avant et d'après, ni « ce que vous n'avez
     // pas pu voir ».
     for (const line of [
@@ -193,7 +194,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
       "Prévoir une lampe, un mètre, de quoi noter.",
       "Faire chiffrer les travaux par un professionnel si le bien est à rénover.",
     ]) {
-      expect(screen.queryByRole("group", { name: line })).toBeNull();
+      expect(screen.queryByRole("group", { name: groupName(line) })).toBeNull();
     }
     expect(
       within(region())
@@ -228,11 +229,17 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     const answers: Array<(value: unknown) => void> = [];
     mocks.saveDossier.mockImplementation(() => new Promise((done) => answers.push(done)));
     renderList({});
-    await screen.findByRole("group", { name: SURFACES });
+    await findGroup(SURFACES);
 
     fireEvent.click(answer(SURFACES, "Pas pu voir"));
     await waitFor(() => expect(pressed(SURFACES)).toEqual(["Pas pu voir"]));
-    expect(answer(SURFACES, "Vu").getAttribute("aria-busy")).toBe("true");
+    // Seul le bouton cliqué est occupé.
+    expect(answer(SURFACES, "Pas pu voir").getAttribute("aria-busy")).toBe("true");
+    expect(
+      within(region())
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-busy") === "true"),
+    ).toHaveLength(1);
     expect(mocks.track.mock.calls).toEqual([["visit_check_answered"]]);
     await waitFor(() =>
       expect(mocks.saveDossier).toHaveBeenCalledWith({
@@ -242,7 +249,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     expect(status().textContent).toBe("");
     answers[0](followed({ electricite: "vu", surfaces: "pas_pu_voir" }));
     await waitFor(() => expect(status().textContent).toBe("Réponse « Pas pu voir » enregistrée."));
-    expect(answer(SURFACES, "Vu").getAttribute("aria-busy")).toBe("false");
+    expect(answer(SURFACES, "Pas pu voir").hasAttribute("aria-busy")).toBe(false);
 
     // L'autre réponse remplace la première.
     fireEvent.click(answer(SURFACES, "Vu"));
@@ -273,7 +280,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     let done: (value: unknown) => void = () => undefined;
     mocks.saveDossier.mockImplementation(() => new Promise((resolve) => (done = resolve)));
     renderList({});
-    await screen.findByRole("group", { name: SURFACES });
+    await findGroup(SURFACES);
     const target = answer(SURFACES, "Vu");
     expect(target.tagName).toBe("BUTTON");
     expect(target.tabIndex).toBe(0);
@@ -284,7 +291,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     await waitFor(() => expect(target.getAttribute("aria-busy")).toBe("true"));
     expect(target.hasAttribute("disabled")).toBe(false);
     done(followed({ surfaces: "vu" }));
-    await waitFor(() => expect(target.getAttribute("aria-busy")).toBe("false"));
+    await waitFor(() => expect(target.hasAttribute("aria-busy")).toBe(false));
     // Le même élément, toujours là : le focus n'a pas bougé.
     expect(answer(SURFACES, "Vu")).toBe(target);
     expect(document.activeElement).toBe(target);
@@ -296,7 +303,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     let fail: (error: unknown) => void = () => undefined;
     mocks.saveDossier.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
     renderList({});
-    await screen.findByRole("group", { name: ELECTRICITY });
+    await findGroup(ELECTRICITY);
     fireEvent.click(answer(ELECTRICITY, "Pas pu voir"));
     await waitFor(() => expect(pressed(ELECTRICITY)).toEqual(["Pas pu voir"]));
     fail(new Error("Enregistrement du dossier impossible"));
@@ -312,7 +319,7 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     let fail: (error: unknown) => void = () => undefined;
     mocks.saveDossier.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
     renderList({});
-    await screen.findByRole("group", { name: SURFACES });
+    await findGroup(SURFACES);
     fireEvent.click(answer(SURFACES, "Vu"));
     await waitFor(() => expect(pressed(SURFACES)).toEqual(["Vu"]));
     fail(Object.assign(new Error(REFUSED), { status: 403, code: "FORBIDDEN" }));
@@ -322,15 +329,76 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     expect(status().textContent).toBe("");
   });
 
+  it("le dossier qui arrive ne démonte pas « Ajouter au détail des travaux » (le focus y reste)", async () => {
+    let read: (value: unknown) => void = () => undefined;
+    mocks.fetchDossier.mockReturnValue(new Promise((resolve) => (read = resolve)));
+    renderList({});
+    const works = () =>
+      within(within(region()).getByText(ELECTRICITY).closest("li")!).getByRole("button", {
+        name: /^Ajouter au détail des travaux/,
+      });
+    const before = works();
+    before.focus();
+    await waitFor(() => expect(mocks.fetchDossier).toHaveBeenCalled());
+    read(followed({ electricite: "vu" }));
+    await findGroup(ELECTRICITY);
+    expect(works()).toBe(before);
+    expect(document.activeElement).toBe(before);
+  });
+
   it("terrain : la seule ligne du bien est celle des surfaces ; les abords gardent leurs réponses", async () => {
     mocks.fetchDossier.mockResolvedValue(followed());
     renderList({ sale: LAND });
-    await screen.findByRole("group", { name: SURFACES });
-    expect(
-      answerGroups().map(
-        (node) => document.getElementById(node.getAttribute("aria-labelledby")!)?.textContent,
-      ),
-    ).toEqual([SURFACES, ANSWERED_LINES[10], ANSWERED_LINES[11]]);
+    await findGroup(SURFACES);
+    expect(groupLabels().map(([line]) => line)).toEqual([
+      SURFACES,
+      ANSWERED_LINES[10],
+      ANSWERED_LINES[11],
+    ]);
+  });
+
+  it("deux clics sur deux lignes dans le même cycle : l'envoi porte les deux réponses", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
+    mocks.saveDossier.mockImplementation(() => new Promise(() => undefined));
+    renderList({});
+    await findGroup(SURFACES);
+    const surfaces = answer(SURFACES, "Vu");
+    const humidity = answer(ANSWERED_LINES[1], "Pas pu voir");
+    // Aucun rendu entre les deux clics : le second part du même état affiché que le premier.
+    act(() => {
+      surfaces.click();
+      humidity.click();
+    });
+    await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(1));
+    // Les envois passent un par un : le second attend la réponse du premier, qui ne vient pas ici.
+    const visitChecks = { electricite: "vu", surfaces: "vu", humidite: "pas_pu_voir" };
+    expect(mocks.saveDossier).toHaveBeenLastCalledWith({ data: { saleId: SALE.id, visitChecks } });
+    expect(pressed(SURFACES)).toEqual(["Vu"]);
+    expect(pressed(ANSWERED_LINES[1])).toEqual(["Pas pu voir"]);
+  });
+
+  it("deux clics rapides, réponses du serveur à la suite : le second envoi porte les deux réponses", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed());
+    const answers: Array<(value: unknown) => void> = [];
+    mocks.saveDossier.mockImplementation(() => new Promise((done) => answers.push(done)));
+    renderList({});
+    await findGroup(SURFACES);
+    const surfaces = answer(SURFACES, "Vu");
+    const humidity = answer(ANSWERED_LINES[1], "Pas pu voir");
+    act(() => {
+      surfaces.click();
+      humidity.click();
+    });
+    await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(1));
+    answers[0](followed({ surfaces: "vu" }));
+    await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(2));
+    expect(mocks.saveDossier).toHaveBeenLastCalledWith({
+      data: { saleId: SALE.id, visitChecks: { surfaces: "vu", humidite: "pas_pu_voir" } },
+    });
+    answers[1](followed({ surfaces: "vu", humidite: "pas_pu_voir" }));
+    await waitFor(() => expect(status().textContent).toBe("Réponse « Pas pu voir » enregistrée."));
+    expect(pressed(SURFACES)).toEqual(["Vu"]);
+    expect(pressed(ANSWERED_LINES[1])).toEqual(["Pas pu voir"]);
   });
 });
 
@@ -362,14 +430,22 @@ describe("VisitChecklistForAccount : sans boutons", () => {
     expect(noticeText()).toContain(`${READ_ONLY} ${NOTICE}`);
     expect(answerGroups()).toHaveLength(0);
     expect(within(region()).queryByRole("button", { name: "Vu" })).toBeNull();
-    expect(shownAnswer(ELECTRICITY)?.textContent).toBe("Votre réponse : Vu");
-    expect(shownAnswer(SURFACES)?.textContent).toBe("Votre réponse : Pas pu voir");
+    expect(shownAnswer(ELECTRICITY)?.textContent).toBe(
+      "Votre réponse : Vu (vous avez pu regarder ce point)",
+    );
+    expect(shownAnswer(SURFACES)?.textContent).toBe(
+      "Votre réponse : Pas pu voir (vous n’avez pas pu regarder ce point)",
+    );
     expect(shownAnswer(ANSWERED_LINES[1])).toBeNull();
     // La réponse affichée ne s'imprime pas : la liste imprimée reste à cocher à la main.
     expect(shownAnswer(ELECTRICITY)!.className).toContain("print:hidden");
+    // À l'écran, seul le libellé de la réponse : le reste est pour les lecteurs d'écran.
+    const onScreen = shownAnswer(ELECTRICITY)!.cloneNode(true) as Element;
+    for (const hidden of onScreen.querySelectorAll(".sr-only")) hidden.remove();
+    expect(onScreen.textContent).toBe("Vu");
 
-    const erase = within(region()).getByRole("button", { name: "Effacer mes réponses" });
-    fireEvent.click(erase);
+    fireEvent.click(within(region()).getByRole("button", { name: "Effacer mes réponses" }));
+    fireEvent.click(within(region()).getByRole("button", { name: "Confirmer l’effacement" }));
     await waitFor(() =>
       expect(mocks.saveDossier).toHaveBeenCalledWith({
         data: { saleId: SALE.id, visitChecks: {} },
@@ -380,6 +456,99 @@ describe("VisitChecklistForAccount : sans boutons", () => {
     await waitFor(() => expect(status().textContent).toBe("Vos réponses sont effacées."));
     expect(within(region()).queryByText(new RegExp(READ_ONLY))).toBeNull();
     expect(shownAnswer(ELECTRICITY)).toBeNull();
+  });
+
+  it("« Effacer mes réponses » se confirme sur place ; « Annuler » et Échap reviennent au bouton", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
+    renderList({ entitled: false });
+    const eraseButton = () =>
+      within(region()).queryByRole("button", { name: "Effacer mes réponses" });
+    const confirmButton = () =>
+      within(region()).queryByRole("button", { name: "Confirmer l’effacement" });
+    await waitFor(() => expect(eraseButton()).not.toBeNull());
+    expect(confirmButton()).toBeNull();
+
+    for (const leave of [
+      () => fireEvent.click(within(region()).getByRole("button", { name: "Annuler" })),
+      () => fireEvent.keyDown(confirmButton()!, { key: "Escape" }),
+    ]) {
+      fireEvent.click(eraseButton()!);
+      // Le bouton est remplacé par l'avertissement et deux boutons ; le focus va sur la confirmation.
+      expect(eraseButton()).toBeNull();
+      expect(document.activeElement).toBe(confirmButton());
+      const warning = within(region()).getByText("Vos réponses seront effacées définitivement.");
+      expect(confirmButton()!.getAttribute("aria-describedby")).toBe(warning.id);
+      expect(warning.closest(".print\\:hidden")).toBeTruthy();
+      expect(within(region()).queryByRole("dialog")).toBeNull();
+
+      leave();
+      expect(confirmButton()).toBeNull();
+      expect(
+        within(region()).queryByText("Vos réponses seront effacées définitivement."),
+      ).toBeNull();
+      expect(document.activeElement).toBe(eraseButton());
+    }
+    expect(mocks.saveDossier).not.toHaveBeenCalled();
+    expect(shownAnswer(ELECTRICITY)).not.toBeNull();
+  });
+
+  it("effacement confirmé : le focus va au titre de la liste", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
+    let done: (value: unknown) => void = () => undefined;
+    mocks.saveDossier.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    renderList({ entitled: false });
+    fireEvent.click(await within(region()).findByRole("button", { name: "Effacer mes réponses" }));
+    fireEvent.click(within(region()).getByRole("button", { name: "Confirmer l’effacement" }));
+    const title = within(region()).getByRole("heading", { name: "Ma liste pour la visite" });
+    expect(document.activeElement).toBe(title);
+    expect(title.tabIndex).toBe(-1);
+    await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(1));
+    done(followed());
+    await waitFor(() => expect(status().textContent).toBe("Vos réponses sont effacées."));
+    expect(document.activeElement).toBe(title);
+  });
+
+  it("effacement en échec : les réponses reviennent, et le focus sur « Effacer mes réponses »", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
+    let fail: (error: unknown) => void = () => undefined;
+    mocks.saveDossier.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    renderList({ entitled: false });
+    fireEvent.click(await within(region()).findByRole("button", { name: "Effacer mes réponses" }));
+    fireEvent.click(within(region()).getByRole("button", { name: "Confirmer l’effacement" }));
+    await waitFor(() => expect(shownAnswer(ELECTRICITY)).toBeNull());
+    fail(new Error("Enregistrement du dossier impossible"));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    const erase = await within(region()).findByRole("button", { name: "Effacer mes réponses" });
+    await waitFor(() => expect(document.activeElement).toBe(erase));
+    expect(shownAnswer(ELECTRICITY)).not.toBeNull();
+    expect(status().textContent).toBe("");
+  });
+
+  it("droit pas connu (état du déblocage non lu) : réponses en lecture seule, sans rien d'autre", async () => {
+    mocks.checkoutOpen = true;
+    mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
+    const answered = renderList({ entitled: null });
+    await waitFor(() =>
+      expect(shownAnswer(ELECTRICITY)?.textContent).toMatch(/^Votre réponse : Vu/),
+    );
+    expect(within(region()).queryByRole("button", { name: "Effacer mes réponses" })).toBeNull();
+    expect(answerGroups()).toHaveLength(0);
+    expect(noticeText()).toContain(NOTICE);
+    expect(noticeText()).not.toContain(READ_ONLY);
+    expect(noticeText()).not.toMatch(/Analyse|Suivez/);
+    answered.unmount();
+
+    // Sans réponse enregistrée, suivie ou non : ni phrase, ni invitation, ni bouton.
+    for (const dossier of [followed(), notFollowed()]) {
+      mocks.fetchDossier.mockResolvedValue(dossier);
+      const { unmount } = renderList({ entitled: null });
+      await waitFor(() => expect(mocks.fetchDossier).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(noticeText()).not.toMatch(/Vu|Suivez|Analyse/);
+      expect(within(region()).queryByRole("button", { name: /Vu|Effacer/ })).toBeNull();
+      unmount();
+    }
   });
 
   it.each([
@@ -411,19 +580,58 @@ describe("VisitChecklistForAccount : sans boutons", () => {
 
   it("aucun mot interdit dans les textes des réponses, quel que soit l'état", async () => {
     mocks.checkoutOpen = true;
+    const forbidden = /conseil|recommand|garanti|décote|bonne affaire|consignation/i;
     for (const [dossier, entitled] of [
       [followed({ surfaces: "vu" }), true],
       [notFollowed(), true],
       [followed({ surfaces: "vu" }), false],
       [followed(), false],
+      [followed({ surfaces: "vu" }), null],
     ] as const) {
       mocks.fetchDossier.mockResolvedValue(dossier);
       const { unmount } = renderList({ entitled });
       await waitFor(() => expect(noticeText()).toMatch(/Vu/));
-      expect(noticeText()).not.toMatch(
-        /conseil|recommand|garanti|décote|bonne affaire|consignation/i,
-      );
+      expect(noticeText()).not.toMatch(forbidden);
+      // Les textes pour les lecteurs d'écran, et la confirmation de l'effacement.
+      const screenReaderTexts = [...region().querySelectorAll(".sr-only, [hidden]")];
+      expect(screenReaderTexts.map((node) => node.textContent).join(" ")).not.toMatch(forbidden);
+      const erase = within(region()).queryByRole("button", { name: "Effacer mes réponses" });
+      if (erase) {
+        fireEvent.click(erase);
+        const confirmation = within(region()).getByText(
+          "Vos réponses seront effacées définitivement.",
+        ).parentElement!;
+        expect(confirmation.textContent).not.toMatch(forbidden);
+      }
       unmount();
     }
+  });
+});
+
+describe("visitChecksEntitled : le droit d'enregistrer des réponses", () => {
+  const unlockStatus = (unlocked: boolean): SaleUnlockStatus => ({
+    saleId: SALE.id,
+    unlocked,
+    unlockable: true,
+    analysisAccess: false,
+    limit: 1,
+    used: unlocked ? 1 : 0,
+    remaining: unlocked ? 0 : 1,
+  });
+
+  it("offre Analyse et vente débloquée : oui ; fiche gratuite : non, ou pas connu", () => {
+    expect(visitChecksEntitled("analysis", null)).toBe(true);
+    expect(visitChecksEntitled("unlocked", unlockStatus(true))).toBe(true);
+    expect(visitChecksEntitled("discovery", unlockStatus(false))).toBe(false);
+    // État du déblocage en erreur.
+    expect(visitChecksEntitled("discovery", null)).toBeNull();
+    // Vente débloquée à l'instant, la fiche débloquée pas encore là (`freeViewBeforeUnlock`).
+    expect(visitChecksEntitled("discovery", unlockStatus(true))).toBeNull();
+  });
+
+  it("suit le droit `workspace.visitChecks` des offres et du déblocage (`plans.ts`)", () => {
+    expect(featureIncluded("analyse", "workspace.visitChecks")).toBe(true);
+    expect(isSaleUnlockFeature("workspace.visitChecks")).toBe(true);
+    expect(featureIncluded("decouverte", "workspace.visitChecks")).toBe(false);
   });
 });

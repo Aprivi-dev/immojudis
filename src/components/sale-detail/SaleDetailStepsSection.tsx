@@ -8,7 +8,10 @@ import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { VisitChecklist } from "@/components/sale-detail/VisitChecklist";
-import { VisitChecklistForAccount } from "@/components/sale-detail/VisitChecklistForAccount";
+import {
+  VisitChecklistForAccount,
+  visitChecksEntitled,
+} from "@/components/sale-detail/VisitChecklistForAccount";
 import { ListingPracticalDetails } from "@/components/sale-detail/SaleListing";
 import { LawyerSection } from "@/components/sale-detail/SaleDetailSections";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -17,6 +20,7 @@ import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/a
 import { listingSaleStatus, propertyTypeToConfirm } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 import type { ReportSimulation } from "@/lib/report-simulation";
 import type { AuctionSale } from "@/lib/types";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
@@ -61,6 +65,7 @@ export function SaleDetailStepsSection({
   saleId,
   displaySale,
   access,
+  unlockStatus,
   fullData,
   publicDemo,
   userId,
@@ -82,6 +87,8 @@ export function SaleDetailStepsSection({
   saleId: string;
   displaySale: AuctionSale;
   access: SaleAccessMode;
+  /** L'état du déblocage de la vente pour le compte, tel que la fiche l'a lu ; `null` : pas lu. */
+  unlockStatus: SaleUnlockStatus | null;
   fullData: boolean;
   publicDemo: boolean;
   userId: string | undefined;
@@ -149,7 +156,7 @@ export function SaleDetailStepsSection({
       {fileCard != null ? (
         <VisitChecklistForAccount
           saleId={saleId}
-          entitled={access !== "discovery"}
+          entitled={visitChecksEntitled(access, unlockStatus)}
           {...visitChecklistProps}
         />
       ) : (

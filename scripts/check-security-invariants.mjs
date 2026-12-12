@@ -4206,6 +4206,7 @@ function functionSignature(schema, name, argumentText) {
     "src/lib/favorites.ts",
     "src/components/favorite-removal.tsx",
     // Interface de la fiche : la liste de visite du compte, et « Mon dossier » qui les enregistre.
+    // `VisitChecklist.tsx` n'y est pas : il affiche les réponses reçues en props, sous le nom `checks`.
     "src/components/sale-detail/VisitChecklistForAccount.tsx",
     "src/components/sale-detail/use-sale-dossier.ts",
   ]);

@@ -436,14 +436,13 @@
 }
 
 .checklistAnswer > span {
-  /* La coche de la réponse choisie, et la largeur qu'elle prend, réservée dans les deux états. */
-  --visit-answer-mark: "✓\00a0";
   display: inline-grid;
   min-width: 44px;
   min-height: 28px;
   place-items: center;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  /* Bordure des champs de saisie : 3,4:1 sur la carte (composant d'interface, 3:1 au moins). */
+  border: 1px solid var(--color-field-border);
   border-radius: 999px;
   background: var(--surface);
   font-size: var(--text-caption);
@@ -453,15 +452,18 @@
 }
 
 /* La largeur de la puce choisie (coche et gras, copie invisible du libellé) est réservée dans les deux
-   états : un clic ne déplace ni la puce voisine ni le lien. */
+   états : un clic ne déplace ni la puce voisine ni le lien. La coche est écrite telle quelle dans
+   chaque `content` : un navigateur sans texte alternatif de `content` (Safari avant 17.4, Firefox
+   avant 128) écarte la seconde déclaration (`/ ""`) et garde la première. Avec une `var()`, il ne
+   l'écarterait qu'au calcul, et n'afficherait ni la coche ni la largeur réservée. */
 .checklistAnswer > span > span,
 .checklistAnswer > span::after {
   grid-area: 1 / 1;
 }
 
 .checklistAnswer > span::after {
-  content: var(--visit-answer-mark) attr(data-label);
-  content: var(--visit-answer-mark) attr(data-label) / "";
+  content: "✓\00a0" attr(data-label);
+  content: "✓\00a0" attr(data-label) / "";
   font-weight: 700;
   visibility: hidden;
 }
@@ -479,16 +481,17 @@
 }
 
 .checklistAnswer[aria-pressed="true"] > span > span::before {
-  content: var(--visit-answer-mark);
-  content: var(--visit-answer-mark) / "";
+  content: "✓\00a0";
+  content: "✓\00a0" / "";
 }
 
 .checklistAnswer:focus-visible {
   outline: none;
 }
 
+/* Anneau de focus : 6,1:1 sur la carte. */
 .checklistAnswer:focus-visible > span {
-  outline: 3px solid rgb(156 100 43 / 35%);
+  outline: 2px solid var(--gold-text);
   outline-offset: 2px;
 }
 
