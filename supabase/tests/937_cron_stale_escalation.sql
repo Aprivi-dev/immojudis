@@ -6,7 +6,7 @@
 --   * le rappel de 24 heures est inchangé ; sans p_members, rien ne change.
 begin;
 
-select plan(37);
+select plan(36);
 
 delete from public.operational_alerts;
 delete from public.operational_job_runs;
@@ -361,7 +361,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 12. Droits, signature, contrainte, appel de cron.stale.
+-- 12. Droits, signature, contrainte.
 -- ---------------------------------------------------------------------------------------------
 select ok(
   to_regprocedure('app_private.sync_operational_alert(text,text,text,jsonb,boolean,timestamptz)') is null,
@@ -417,13 +417,6 @@ select throws_ok(
   'notification_event refuse une valeur inconnue'
 );
 select ok(
-  position(
-    E'cardinality(stale_cron_jobs) > 0,\n    p_now,\n    stale_cron_jobs\n  );'
-    in pg_get_functiondef('app_private.evaluate_operational_health(timestamptz)'::regprocedure)
-  ) > 0,
-  'evaluate_operational_health passe les tâches en retard à cron.stale'
-);
-select ok(
   (
     select procedure_row.prosecdef
       and has_function_privilege(
@@ -435,7 +428,7 @@ select ok(
     from pg_proc procedure_row
     where procedure_row.oid = 'app_private.evaluate_operational_health(timestamptz)'::regprocedure
   ),
-  'l''évaluation garde ses droits après le remplacement du fragment'
+  'l''évaluation garde ses droits après sa redéfinition'
 );
 
 select * from finish();

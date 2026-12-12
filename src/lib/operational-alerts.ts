@@ -219,19 +219,23 @@ export function buildOperationalAlertEmail(
   const label = EVENT_LABELS[alert.event_type];
   const details = JSON.stringify(alert.details, null, 2).slice(0, 4_000);
   const subject = `[Immojudis] ${label} · ${alert.severity} · ${alert.alert_key}`.slice(0, 200);
+  const facts: Array<readonly [label: string, value: string]> = [
+    ["Catégorie", alert.category],
+    ["Environnement", environment],
+    ["Première occurrence", alert.first_seen_at],
+    ["Dernière occurrence", alert.last_seen_at],
+    ...(alert.resolved_at ? ([["Résolution", alert.resolved_at]] as const) : []),
+  ];
+  const notice = "Cet email double l'alerte du workflow GitHub « Immojudis Operational Alert ».";
   const lines = [
     `${label} (${alert.severity}) : ${alert.alert_key}`,
     "",
-    `Catégorie : ${alert.category}`,
-    `Environnement : ${environment}`,
-    `Première occurrence : ${alert.first_seen_at}`,
-    `Dernière occurrence : ${alert.last_seen_at}`,
-    ...(alert.resolved_at ? [`Résolution : ${alert.resolved_at}`] : []),
+    ...facts.map(([name, value]) => `${name} : ${value}`),
     "",
     "Diagnostic :",
     details,
     "",
-    "Cet email double l'alerte du workflow GitHub « Immojudis Operational Alert ».",
+    notice,
   ];
   return {
     from,
@@ -246,23 +250,10 @@ export function buildOperationalAlertEmail(
         emailParagraph(
           `<strong>${escapeHtml(label)}</strong> (${escapeHtml(alert.severity)}) : ${emailBreakable(alert.alert_key)}`,
         ),
-        emailKeyValueRows([
-          ["Catégorie", alert.category],
-          ["Environnement", environment],
-          ["Première occurrence", alert.first_seen_at],
-          ["Dernière occurrence", alert.last_seen_at],
-          ...(alert.resolved_at ? ([["Résolution", alert.resolved_at]] as const) : []),
-        ]),
+        emailKeyValueRows(facts),
         emailParagraph("Diagnostic :", { marginBottom: 8 }),
         emailPreformatted(details),
-        emailParagraph(
-          "Cet email double l'alerte du workflow GitHub « Immojudis Operational Alert ».",
-          {
-            tone: "muted",
-            size: "caption",
-            marginBottom: 0,
-          },
-        ),
+        emailParagraph(notice, { tone: "muted", size: "caption", marginBottom: 0 }),
       ].join(""),
       footer: null,
     }),
