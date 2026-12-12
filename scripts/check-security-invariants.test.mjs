@@ -1732,23 +1732,6 @@ grant update (personal_note) on table public.user_favorites to authenticated;
     );
   });
 
-  it("refuse un email qui lit les réponses de la liste de visite, pas un commentaire qui les nomme", () => {
-    const emailPath = "src/lib/sale-reminder-emails.ts";
-    const email = readFileSync(join(repo, emailPath), "utf8");
-    const refused = runInvariants({}, [], {
-      [emailPath]: `${email}\nexport const leak = (dossier) => dossier.visitChecks;\n`,
-    });
-    expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain(
-      "src/lib/sale-reminder-emails.ts reads the visit checklist answers (visit_checks)",
-    );
-    const commented = runInvariants({}, [], {
-      [emailPath]: `${email}\n// Les réponses (visit_checks) ne sont jamais lues ici.\n`,
-    });
-    expect(commented.stderr).toBe("");
-    expect(commented.status).toBe(0);
-  });
-
   it("refuse la purge ouverte à un rôle du navigateur", () => {
     const result = runInvariants({
       "99990101000000_dossier_purge_open.sql":
@@ -1766,6 +1749,137 @@ grant update (personal_note) on table public.user_favorites to authenticated;
 // liste, car le détecteur de secrets prend deux noms de fichiers consécutifs pour une clé ; pour la mettre à
 // jour, recalculer le SHA-256 (hex) des entrées du script jointes par "\n" et ajuster le nombre d'entrées.
 const ALLOWED_LIST_DIGEST = "58cdd5315f27f9e064eaecabe18b5c7b09fc895805b38a5c983267b4d49437f8";
+
+describe("invariants de sécurité : réponses de « Ma liste pour la visite » dans le seul dossier du compte", () => {
+  const source = (path) => readFileSync(join(repo, path), "utf8");
+
+  it("refuse un email qui nomme les réponses, pas un commentaire ni le littéral du droit", () => {
+    const emailPath = "src/lib/sale-reminder-emails.ts";
+    const refused = runInvariants({}, [], {
+      [emailPath]: `${source(emailPath)}\nexport const leak = (dossier) => dossier.visitChecks;\n`,
+      // Le regard arrière « workspace. » ne suffit plus : seul le littéral exact du droit est admis.
+      "src/lib/zz-plan-leak.ts": "export const leak = (plan) => plan.workspace.visitChecks;\n",
+      "src/lib/zz-leak.js": "export const leak = (row) => row.visit_checks;\n",
+      "src/components/zz-leak.jsx": "export const Leak = ({ row }) => row.visitChecks;\n",
+    });
+    expect(refused.status).toBe(1);
+    for (const path of [
+      emailPath,
+      "src/lib/zz-plan-leak.ts",
+      "src/lib/zz-leak.js",
+      "src/components/zz-leak.jsx",
+    ]) {
+      expect(refused.stderr).toContain(`${path} names the visit checklist answers (visit_checks)`);
+    }
+    const allowed = runInvariants({}, [], {
+      [emailPath]: `${source(emailPath)}\n// Les réponses (visit_checks) ne sont jamais lues ici.\n`,
+      "src/lib/zz-right.ts": 'export const RIGHT = "workspace.visitChecks";\n',
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse toute lecture des lignes entières de user_favorites hors des lecteurs nommés", () => {
+    const leaks = {
+      "src/lib/zz-star.ts": 'export const q = (db) => db.from("user_favorites").select("*");\n',
+      "src/lib/zz-empty.ts": "export const q = (db) => db.from('user_favorites').select();\n",
+      "src/lib/zz-star-join.ts":
+        'export const q = (db) => db.from("user_favorites").select("sale_id, *").eq("user_id", 1);\n',
+      "src/lib/zz-delete.ts":
+        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select("sale_id");\n',
+      "src/lib/zz-constant.ts":
+        'const ALL = "*";\nexport const q = (db) => db.from("user_favorites").select(ALL);\n',
+      "src/lib/zz-parameter.ts":
+        'export const q = (db, columns) => db.from("user_favorites").select(columns);\n',
+      "src/lib/zz-table-constant.ts":
+        'const TABLE = "user_favorites";\nexport const q = (db) => db.from(TABLE).select("*");\n',
+      "src/lib/zz-trailing-comma.ts":
+        'export const q = (db) => db.from(\n  "user_favorites",\n).select("*");\n',
+      // Lecture des tables à effacer par un nom variable, comme l'export : user_favorites en fait partie.
+      "src/lib/zz-generic.ts": [
+        'import { ERASURE_TABLES } from "@/lib/privacy-requests";',
+        "export const q = (db) =>",
+        '  ERASURE_TABLES.map(([table, column]) => db.from(table).select("*").eq(column, 1));',
+        "",
+      ].join("\n"),
+    };
+    const refused = runInvariants({}, [], leaks);
+    expect(refused.status).toBe(1);
+    for (const path of Object.keys(leaks)) {
+      expect(refused.stderr).toContain(`${path} reads whole rows of user_favorites`);
+    }
+    const allowed = runInvariants({}, [], {
+      "src/lib/zz-columns.ts": [
+        'const COLUMNS = "sale_id,created_at";',
+        'export const a = (db) => db.from("user_favorites").select("sale_id");',
+        'export const b = (db) => db.from("user_favorites").select("sale_id,sale:auction_sales(*)");',
+        'export const c = (db) => db.from("user_favorites").select(COLUMNS);',
+        'export const d = (db) => db.from("user_favorites").delete().eq("id", 1);',
+        "",
+      ].join("\n"),
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse qu'un module d'envoi importe un module du dossier, sauf le vocabulaire des statuts", () => {
+    const snapshotPath = "src/lib/followed-sale-snapshots-shared.ts";
+    const aiPath = "src/lib/dossier-ai.server.ts";
+    const refused = runInvariants({}, [], {
+      [snapshotPath]: `${source(snapshotPath)}\nimport { filledFavoriteDossierFields } from "@/lib/favorite-dossier-shared";\n`,
+      [aiPath]: `${source(aiPath)}\nexport const leak = () => import("@/lib/favorite-dossier");\n`,
+      "src/app/api/cron/zz-leak/route.ts":
+        'import { getFavoriteDossier } from "../../../../lib/favorite-dossier";\nexport const GET = getFavoriteDossier;\n',
+      "src/lib/information-agent/zz-leak.ts": 'export * from "@/lib/favorite-dossier-input";\n',
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${snapshotPath} is a sending module and imports @/lib/favorite-dossier-shared`,
+    );
+    expect(refused.stderr).toContain(
+      `${aiPath} is a sending module and imports @/lib/favorite-dossier`,
+    );
+    expect(refused.stderr).toContain(
+      "src/app/api/cron/zz-leak/route.ts is a sending module and imports ../../../../lib/favorite-dossier",
+    );
+    expect(refused.stderr).toContain(
+      "src/lib/information-agent/zz-leak.ts is a sending module and imports @/lib/favorite-dossier-input",
+    );
+    const vocabulary = runInvariants({}, [], {
+      [aiPath]: `${source(aiPath)}\nimport { formatBidCeilingInput as amount, type FavoriteDossierStatus } from "@/lib/favorite-dossier-shared";\n`,
+    });
+    expect(vocabulary.stderr).toBe("");
+    expect(vocabulary.status).toBe(0);
+  });
+
+  it("refuse les réponses nommées par une autre migration, une fonction Edge ou le pipeline", () => {
+    const refused = runInvariants(
+      {
+        "99990101000000_visit_checks_leak.sql":
+          "create view public.zz_leak as select sale_id, visit_checks from public.user_favorites;\n",
+        "99990101000001_visit_checks_comment.sql": "-- visit_checks : rien ici.\nselect 1;\n",
+      },
+      [],
+      {},
+      {
+        "supabase/functions/zz-leak/index.ts": 'export const columns = "sale_id,visit_checks";\n',
+        "services/data-pipeline/src/zz_leak.py": 'COLUMNS = "sale_id,visit_checks"  # fuite\n',
+        "services/data-pipeline/src/zz_comment.py":
+          "# visit_checks n'est jamais lu ici.\nVALUE = 1\n",
+      },
+    );
+    expect(refused.status).toBe(1);
+    for (const path of [
+      "supabase/migrations/99990101000000_visit_checks_leak.sql",
+      "supabase/functions/zz-leak/index.ts",
+      "services/data-pipeline/src/zz_leak.py",
+    ]) {
+      expect(refused.stderr).toContain(`${path} names visit_checks`);
+    }
+    expect(refused.stderr).not.toContain("99990101000001_visit_checks_comment.sql names");
+    expect(refused.stderr).not.toContain("zz_comment.py names");
+  });
+});
 
 describe("invariants de sécurité : pas de réparation de données dans une nouvelle migration", () => {
   it("refuse toute écriture de premier niveau, un bloc do qui écrit et l'appel d'une fonction du fichier qui écrit", () => {

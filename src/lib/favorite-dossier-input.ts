@@ -55,6 +55,8 @@ export const favoriteDossierInputSchema = z
      */
     visitChecks: z.partialRecord(z.enum(VISIT_CHECK_KEYS), z.enum(VISIT_CHECK_VALUES)).optional(),
   })
+  // Un champ inconnu est refusé, pas ignoré : une faute de nom ne passe pas pour « rien à modifier ».
+  .strict()
   .refine(
     (value) =>
       Object.entries(value).some(([field, change]) => field !== "saleId" && change !== undefined),

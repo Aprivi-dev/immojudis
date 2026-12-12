@@ -1,13 +1,25 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { normalizeVisitChecks, VISIT_CHECK_KEYS, VISIT_CHECK_VALUES } from "./visit-checks";
 
-const MIGRATION = "supabase/migrations/20261217100000_favorite_visit_checks.sql";
+const MIGRATIONS = resolve("supabase/migrations");
+
+/** La contrainte telle que la base l'a : celle de la dernière migration qui la (re)définit. */
+function lastVisitChecksConstraint(): string {
+  const definitions = readdirSync(MIGRATIONS)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => readFileSync(resolve(MIGRATIONS, name), "utf8").replace(/--[^\n]*/g, ""))
+    .map((sql) => /add\s+constraint\s+user_favorites_visit_checks_check\b[^;]*/i.exec(sql)?.[0])
+    .filter((definition): definition is string => definition !== undefined);
+  expect(definitions.length).toBeGreaterThan(0);
+  return definitions[definitions.length - 1];
+}
 
 describe("réponses de « Ma liste pour la visite »", () => {
   it("garde les mêmes clés et les mêmes valeurs que la contrainte de la base", () => {
-    const sql = readFileSync(resolve(MIGRATION), "utf8").replace(/--[^\n]*/g, "");
+    const sql = lastVisitChecksConstraint();
     const keys = /visit_checks - array\[([^\]]*)\]/.exec(sql)?.[1];
     expect(keys?.split(",").map((key) => key.trim().replace(/^'|'$/g, ""))).toEqual([
       ...VISIT_CHECK_KEYS,

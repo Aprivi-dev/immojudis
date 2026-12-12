@@ -181,15 +181,16 @@ export async function saleFeatureDoor(
  * Refuse a right the caller's offer does not include, and say which door opened it. With
  * `saleId`, an unlock of that sale opens the rights of `SALE_UNLOCK_FEATURES`, for that sale only.
  * `saleId` may be a function that finds the sale: it is called only when the offer does not open
- * the right, so an Analyse account never pays for that read.
+ * the right, so an Analyse account never pays for that read. `plan`: the caller's rights, when it
+ * has already resolved them in the same request (not read again).
  */
 export async function assertFeatureEntitlementVia(
   auth: SupabaseAuthContext,
   feature: FeatureKey,
   message = "Fonctionnalité réservée à l’offre Analyse.",
-  options: { saleId?: SaleOfRequest } = {},
+  options: { saleId?: SaleOfRequest; plan?: PlanEntitlements } = {},
 ): Promise<{ plan: PlanEntitlements; door: SaleFeatureDoor }> {
-  const plan = await resolvePlanEntitlements(auth);
+  const plan = options.plan ?? (await resolvePlanEntitlements(auth));
   const door = await doorFor(auth, plan, feature, options.saleId);
   if (!door) throw new ForbiddenError(message);
   return { plan, door };
@@ -199,7 +200,7 @@ export async function assertFeatureEntitlement(
   auth: SupabaseAuthContext,
   feature: FeatureKey,
   message = "Fonctionnalité réservée à l’offre Analyse.",
-  options: { saleId?: string } = {},
+  options: { saleId?: string; plan?: PlanEntitlements } = {},
 ): Promise<PlanEntitlements> {
   return (await assertFeatureEntitlementVia(auth, feature, message, options)).plan;
 }

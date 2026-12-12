@@ -11,7 +11,11 @@
  * ni rapport, ni statistique, ni alerte, ni instantané, ni envoi à l'IA (invariant de sécurité).
  */
 
-/** Le titre de la liste, que le retrait d'un favori cite avec les réponses qu'il efface. */
+/**
+ * Le titre de la liste, que le retrait d'un favori cite avec les réponses qu'il efface. Ici plutôt que
+ * dans `visit-checklist.ts` : le retrait d'un favori, chargé avec chaque cœur, n'embarque pas les textes
+ * de la liste.
+ */
 export const VISIT_CHECKLIST_TITLE = "Ma liste pour la visite";
 
 export const VISIT_CHECK_KEYS = [

@@ -90,10 +90,11 @@ function asSentence(text: string): string {
  * « Annuler » après un retrait : recrée le favori, puis y remet ce que la suppression avait
  * emporté de « Mon dossier » (route `favorites/dossier`). Chaque échec est dit tel quel : favori
  * non recréé (le dossier est alors perdu, et nommé), ou favori revenu sans tout son dossier (ce qui
- * manque est nommé).
+ * manque est nommé). L'erreur levée garde la cause du premier échec.
  *
  * Deux écritures : les réponses à la liste de visite demandent un droit que le compte a pu perdre
  * depuis (fin d'abonnement) ; refusées, elles ne doivent pas emporter le statut ni l'enchère plafond.
+ * Refusées pour ce droit (403), les ressaisir n'y changerait rien : le message dit ce qu'il faut.
  */
 export async function restoreRemovedFavorite(
   saleId: string,
@@ -119,19 +120,43 @@ export async function restoreRemovedFavorite(
   if (!created) return;
   const { visitChecks, ...fields } = filledFavoriteDossierFields(dossier);
   const lost: FilledFavoriteDossierFields = {};
+  let restored = false;
+  let answersRefused = false;
+  let cause: unknown;
   for (const part of [fields, visitChecks ? { visitChecks } : {}]) {
     if (!Object.keys(part).length) continue;
     try {
       await saveFavoriteDossier({ data: { saleId, ...part } });
-    } catch {
-      Object.assign(lost, part);
+      restored = true;
+    } catch (error) {
+      cause ??= error;
+      if ("visitChecks" in part && (error as { status?: unknown } | null)?.status === 403) {
+        answersRefused = true;
+      } else {
+        Object.assign(lost, part);
+      }
     }
   }
-  if (Object.keys(lost).length) {
-    throw new Error(
-      `Le favori est rétabli, mais pas votre dossier (${describeDossierContent(lost)}). Ressaisissez-le sur la fiche de la vente.`,
-    );
-  }
+  if (!Object.keys(lost).length && !answersRefused) return;
+  const missing = describeDossierContent(lost);
+  const restoredPart = restored
+    ? "Le favori et une partie de votre dossier sont rétablis"
+    : "Le favori est rétabli";
+  throw new Error(
+    [
+      !missing
+        ? `${restoredPart}.`
+        : restored
+          ? `${restoredPart} ; ${missing} n’a pas pu l’être.`
+          : `${restoredPart}, mais pas votre dossier (${missing}). Ressaisissez-le sur la fiche de la vente.`,
+      answersRefused
+        ? `Vos réponses de « ${VISIT_CHECKLIST_TITLE} » n’ont pas pu être rétablies : leur enregistrement demande l’offre Analyse ou cette vente débloquée.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    { cause },
+  );
 }
 
 type PendingRemoval = { dossier: Partial<RemovedFavoriteDossier> | null };

@@ -27,7 +27,7 @@ import { SALE_WORKSPACE_STATUSES } from "@/lib/sale-workspace-shared";
 
 const mocks = vi.hoisted(() => ({
   assertFavorites: vi.fn(),
-  assertFeature: vi.fn(),
+  hasUnlockedSale: vi.fn(),
   maybeSingle: vi.fn(),
   update: vi.fn(),
   eq: vi.fn(),
@@ -36,7 +36,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/favorites", () => ({ assertSaleFavoritesAvailable: mocks.assertFavorites }));
-vi.mock("@/lib/entitlements.server", () => ({ assertFeatureEntitlement: mocks.assertFeature }));
+// La vraie porte des droits (`doorFor`) : seuls le déblocage lu en base et les clients sont simulés.
+vi.mock("@/lib/sale-unlocks.server", () => ({ hasUnlockedSale: mocks.hasUnlockedSale }));
+vi.mock("@/lib/launch-offer.server", () => ({ readSignupTrial: vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 
 import {
   getFavoriteDossier,
@@ -127,6 +130,17 @@ describe("favoriteDossierInputSchema", () => {
     expect(() =>
       favoriteDossierInputSchema.parse({ saleId: "x", personalStatus: "won" }),
     ).toThrow();
+  });
+
+  it("refuse un champ inconnu au lieu de l'ignorer", () => {
+    expect(
+      favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, personalStatus: "won", note: "x" })
+        .success,
+    ).toBe(false);
+    expect(
+      favoriteDossierInputSchema.safeParse({ saleId: SALE_ID, visit_checks: { humidite: "vu" } })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -660,35 +674,75 @@ describe("saveFavoriteDossier", () => {
       error: null,
     });
 
-    it("enregistre les réponses quand l'offre ou le déblocage de cette vente les ouvre", async () => {
-      mocks.assertFeature.mockResolvedValue({ plan: "decouverte" });
+    const RESERVED =
+      "L’enregistrement des réponses de la liste de visite demande l’offre Analyse ou cette vente débloquée.";
+
+    it("enregistre les réponses d'un abonné Analyse, sans lire de déblocage", async () => {
+      mocks.assertFavorites.mockResolvedValue({ plan: "analyse" });
+      mocks.maybeSingle.mockResolvedValue(savedRow(answers));
+      const response = await saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, visitChecks: answers },
+      });
+      expect(mocks.hasUnlockedSale).not.toHaveBeenCalled();
+      expect(mocks.update).toHaveBeenCalledWith({ visit_checks: answers });
+      expect(String(mocks.select.mock.calls[0][0])).toContain("visit_checks");
+      expect(response.dossier.visitChecks).toEqual(answers);
+    });
+
+    it("enregistre les réponses d'un compte Découverte sur la vente qu'il a débloquée", async () => {
+      mocks.hasUnlockedSale.mockResolvedValue(true);
       mocks.maybeSingle.mockResolvedValue(savedRow(answers));
       const response = await saveFavoriteDossier({
         auth: auth(),
         input: { saleId: SALE_ID, visitChecks: answers },
       });
       // La porte du déblocage : le droit est demandé pour cette vente.
-      expect(mocks.assertFeature).toHaveBeenCalledWith(
-        expect.anything(),
-        "workspace.visitChecks",
-        "L’enregistrement des réponses de la liste de visite est réservé à l’offre Analyse.",
-        { saleId: SALE_ID },
-      );
+      expect(mocks.hasUnlockedSale).toHaveBeenCalledWith(expect.anything(), SALE_ID);
+      // Les droits lus par la garde des favoris servent aussi à celle des réponses : aucune relecture.
+      expect(mocks.assertFavorites).toHaveBeenCalledTimes(1);
+      expect(mocks.from).not.toHaveBeenCalledWith("user_subscriptions");
       expect(mocks.update).toHaveBeenCalledWith({ visit_checks: answers });
-      expect(String(mocks.select.mock.calls[0][0])).toContain("visit_checks");
       expect(response.dossier.visitChecks).toEqual(answers);
     });
 
     it("sans le droit, refuse toute la demande avant d'écrire quoi que ce soit", async () => {
-      mocks.assertFeature.mockRejectedValue(new ForbiddenError("Réservé."));
-      await expect(
-        saveFavoriteDossier({
-          auth: auth(),
-          input: { saleId: SALE_ID, personalStatus: "won", visitChecks: answers },
-        }),
-      ).rejects.toMatchObject({ status: 403 });
+      mocks.hasUnlockedSale.mockResolvedValue(false);
+      const saving = saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, personalStatus: "won", visitChecks: answers },
+      });
+      await expect(saving).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(saving).rejects.toMatchObject({ status: 403, message: RESERVED });
+      expect(mocks.hasUnlockedSale).toHaveBeenCalledWith(expect.anything(), SALE_ID);
       expect(mocks.update).not.toHaveBeenCalled();
       expect(mocks.maybeSingle).not.toHaveBeenCalled();
+    });
+
+    it("rend le refus de la base (42501) avec le message de la garde", async () => {
+      // Droit perdu entre la garde et l'écriture : le déclencheur de la base (20261218100000) refuse.
+      mocks.assertFavorites.mockResolvedValue({ plan: "analyse" });
+      mocks.maybeSingle.mockResolvedValue({
+        data: null,
+        error: {
+          code: "42501",
+          message: "L'enregistrement des réponses ... demande l'offre Analyse",
+        },
+      });
+      const saving = saveFavoriteDossier({
+        auth: auth(),
+        input: { saleId: SALE_ID, visitChecks: answers },
+      });
+      await expect(saving).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(saving).rejects.toMatchObject({ status: 403, message: RESERVED });
+    });
+
+    it("laisse passer tel quel un 42501 d'une écriture sans réponse", async () => {
+      const denied = { code: "42501", message: "permission denied for table user_favorites" };
+      mocks.maybeSingle.mockResolvedValue({ data: null, error: denied });
+      await expect(
+        saveFavoriteDossier({ auth: auth(), input: { saleId: SALE_ID, visitChecks: {} } }),
+      ).rejects.toBe(denied);
     });
 
     it("efface les réponses sans demander le droit (fin d'abonnement)", async () => {
@@ -697,7 +751,7 @@ describe("saveFavoriteDossier", () => {
         auth: auth(),
         input: { saleId: SALE_ID, visitChecks: {} },
       });
-      expect(mocks.assertFeature).not.toHaveBeenCalled();
+      expect(mocks.hasUnlockedSale).not.toHaveBeenCalled();
       expect(mocks.update).toHaveBeenCalledWith({ visit_checks: {} });
       expect(response.dossier.visitChecks).toEqual({});
     });
@@ -708,7 +762,7 @@ describe("saveFavoriteDossier", () => {
         auth: auth(),
         input: { saleId: SALE_ID, personalStatus: "bidding" },
       });
-      expect(mocks.assertFeature).not.toHaveBeenCalled();
+      expect(mocks.hasUnlockedSale).not.toHaveBeenCalled();
       expect(mocks.update).toHaveBeenCalledWith({ personal_status: "bidding" });
       // Les réponses gardées restent lisibles.
       expect(response.dossier.visitChecks).toEqual(answers);

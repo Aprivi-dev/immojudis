@@ -23,11 +23,11 @@ export function removeSandboxes() {
 }
 
 /**
- * `src/` du dépôt factice : les dossiers qui mènent à un fichier remplacé ou ajouté sont réels, tout le
- * reste est un lien vers le dépôt.
+ * `top` (`src/`, `services/`) du dépôt factice : les dossiers qui mènent à un fichier remplacé ou ajouté sont
+ * réels, tout le reste est un lien vers le dépôt.
  */
-function mirrorSource(root, overrides) {
-  const directories = new Set(["src"]);
+function mirrorSource(root, overrides, top = "src") {
+  const directories = new Set([top]);
   for (const path of Object.keys(overrides)) {
     const parts = path.split("/");
     for (let depth = 1; depth < parts.length; depth += 1) {
@@ -55,7 +55,7 @@ function mirrorSource(root, overrides) {
       }
     }
   };
-  mirror("src");
+  mirror(top);
   for (const [path, content] of Object.entries(overrides)) {
     const target = join(root, path);
     try {
@@ -71,7 +71,7 @@ function mirrorSource(root, overrides) {
  * Le script lit tout par rapport à son propre emplacement : on le copie dans un dépôt factice dont
  * les migrations sont celles du dépôt, plus les fichiers `extraMigrations`. `extraFiles` ajoute des fichiers
  * (chemin relatif au dépôt) sous `scripts/`, `supabase/repairs/`, `supabase/maintenance/`,
- * `supabase/functions/` ou `.github/workflows/`.
+ * `supabase/functions/`, `.github/workflows/` ou `services/`.
  */
 export function runInvariants(
   extraMigrations = {},
@@ -82,13 +82,20 @@ export function runInvariants(
   const root = mkdtempSync(join(tmpdir(), "immojudis-invariants-"));
   sandboxes.push(root);
   const overridden = Object.keys(sourceOverrides);
+  // Un fichier ajouté sous services/ s'écrit dans un miroir, jamais à travers un lien vers le dépôt.
+  const serviceFiles = Object.fromEntries(
+    Object.entries(extraFiles).filter(([path]) => path.startsWith("services/")),
+  );
+  const servicesMirrored = Object.keys(serviceFiles).length > 0;
   for (const entry of readdirSync(repo)) {
     if (["scripts", "supabase", "node_modules", ".git", ".claude", ".github"].includes(entry))
       continue;
     if (entry === "src" && overridden.length) continue;
+    if (entry === "services" && servicesMirrored) continue;
     symlinkSync(join(repo, entry), join(root, entry));
   }
   if (overridden.length) mirrorSource(root, sourceOverrides);
+  if (servicesMirrored) mirrorSource(root, serviceFiles, "services");
   mkdirSync(join(root, "scripts"));
   // Le script et le module qu'il importe (invariants du registre des pièces).
   for (const script of [
@@ -119,6 +126,7 @@ export function runInvariants(
     }
   }
   for (const [path, content] of Object.entries(extraFiles)) {
+    if (path in serviceFiles) continue;
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }

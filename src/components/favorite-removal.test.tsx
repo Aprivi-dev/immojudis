@@ -163,29 +163,54 @@ describe("restoreRemovedFavorite", () => {
     ]);
   });
 
-  it("garde le statut et l'enchère plafond rétablis quand les réponses sont refusées", async () => {
+  it("garde le statut et l'enchère plafond rétablis quand les réponses échouent, et dit ce qui manque", async () => {
+    const failure = new Error("Service indisponible.");
     mocks.add.mockResolvedValue({ created: true });
-    mocks.saveDossier
-      .mockResolvedValueOnce({})
-      .mockRejectedValueOnce(
-        new Error(
-          "L’enregistrement des réponses de la liste de visite est réservé à l’offre Analyse.",
-        ),
-      );
-    await expect(
-      restoreRemovedFavorite("s2", {
-        ...EMPTY_DOSSIER,
-        personalStatus: "bidding",
-        bidCeilingEur: 185_000,
-        visitChecks: { surfaces: "vu", humidite: "vu", fissures: "pas_pu_voir" },
-      }),
-    ).rejects.toThrow(
-      "Le favori est rétabli, mais pas votre dossier (vos 3 réponses de « Ma liste pour la visite »). Ressaisissez-le sur la fiche de la vente.",
+    mocks.saveDossier.mockResolvedValueOnce({}).mockRejectedValueOnce(failure);
+    const restoring = restoreRemovedFavorite("s2", {
+      ...EMPTY_DOSSIER,
+      personalStatus: "bidding",
+      bidCeilingEur: 185_000,
+      visitChecks: { surfaces: "vu", humidite: "vu", fissures: "pas_pu_voir" },
+    });
+    await expect(restoring).rejects.toThrow(
+      /^Le favori et une partie de votre dossier sont rétablis ; vos 3 réponses de « Ma liste pour la visite » n’a pas pu l’être\.$/,
     );
+    await expect(restoring).rejects.toMatchObject({ cause: failure });
     expect(mocks.saveDossier).toHaveBeenCalledTimes(2);
     expect(mocks.saveDossier.mock.calls[0]).toEqual([
       { data: { saleId: "s2", personalStatus: "bidding", bidCeilingEur: 185_000 } },
     ]);
+  });
+
+  it("dit pourquoi des réponses refusées faute de droit (403) ne sont pas rétablies, sans inviter à les ressaisir", async () => {
+    const refusal = Object.assign(
+      new Error(
+        "L’enregistrement des réponses de la liste de visite demande l’offre Analyse ou cette vente débloquée.",
+      ),
+      { status: 403 },
+    );
+    mocks.add.mockResolvedValue({ created: true });
+    mocks.saveDossier.mockResolvedValueOnce({}).mockRejectedValueOnce(refusal);
+    const restoring = restoreRemovedFavorite("s2", {
+      ...EMPTY_DOSSIER,
+      personalStatus: "bidding",
+      visitChecks: { surfaces: "vu" },
+    });
+    await expect(restoring).rejects.toThrow(
+      /^Le favori et une partie de votre dossier sont rétablis\. Vos réponses de « Ma liste pour la visite » n’ont pas pu être rétablies : leur enregistrement demande l’offre Analyse ou cette vente débloquée\.$/,
+    );
+    await expect(restoring).rejects.toMatchObject({ cause: refusal });
+  });
+
+  it("dit le refus (403) des seules réponses d'un dossier qui n'avait rien d'autre", async () => {
+    mocks.add.mockResolvedValue({ created: true });
+    mocks.saveDossier.mockRejectedValueOnce(Object.assign(new Error("Réservé."), { status: 403 }));
+    await expect(
+      restoreRemovedFavorite("s2", { ...EMPTY_DOSSIER, visitChecks: { surfaces: "vu" } }),
+    ).rejects.toThrow(
+      /^Le favori est rétabli\. Vos réponses de « Ma liste pour la visite » n’ont pas pu être rétablies : leur enregistrement demande l’offre Analyse ou cette vente débloquée\.$/,
+    );
   });
 
   it("rétablit une surface seule sans toucher aux autres champs", async () => {
@@ -227,16 +252,17 @@ describe("restoreRemovedFavorite", () => {
   });
 
   it("dit ce qui n'a pas été rétabli quand l'écriture du dossier échoue", async () => {
+    const failure = new Error("boom");
     mocks.add.mockResolvedValue({ created: true });
-    mocks.saveDossier.mockRejectedValue(new Error("boom"));
-    await expect(
-      restoreRemovedFavorite("s2", {
-        ...EMPTY_DOSSIER,
-        preparationSteps: { ...NO_STEPS, avocat: true },
-      }),
-    ).rejects.toThrow(
+    mocks.saveDossier.mockRejectedValue(failure);
+    const restoring = restoreRemovedFavorite("s2", {
+      ...EMPTY_DOSSIER,
+      preparationSteps: { ...NO_STEPS, avocat: true },
+    });
+    await expect(restoring).rejects.toThrow(
       "Le favori est rétabli, mais pas votre dossier (votre étape de préparation cochée). Ressaisissez-le sur la fiche de la vente.",
     );
+    await expect(restoring).rejects.toMatchObject({ cause: failure });
   });
 });
 
