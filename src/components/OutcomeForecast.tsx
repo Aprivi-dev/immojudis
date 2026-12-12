@@ -22,8 +22,6 @@ import {
 } from "@/lib/outcome-graph";
 
 export function OutcomeForecast({ forecastQuery }: { forecastQuery: OutcomeGraphForecastQuery }) {
-  const [ceilingDraft, setCeilingDraft] = useState("");
-
   const forecast = forecastQuery.data?.forecast;
   if (!forecast || forecast.status !== "ready" || !forecast.initialPrice || !forecast.finalPrice) {
     return null;
@@ -34,8 +32,6 @@ export function OutcomeForecast({ forecastQuery }: { forecastQuery: OutcomeGraph
       forecast={forecast}
       initialPrice={forecast.initialPrice}
       finalPrice={forecast.finalPrice}
-      ceilingDraft={ceilingDraft}
-      onCeilingDraftChange={setCeilingDraft}
     />
   );
 }
@@ -44,15 +40,12 @@ function OutcomeForecastReady({
   forecast,
   initialPrice,
   finalPrice,
-  ceilingDraft,
-  onCeilingDraftChange,
 }: {
   forecast: OutcomeGraphForecast;
   initialPrice: OutcomeGraphQuantiles;
   finalPrice: OutcomeGraphQuantiles;
-  ceilingDraft: string;
-  onCeilingDraftChange: (value: string) => void;
 }) {
+  const [ceilingDraft, setCeilingDraft] = useState("");
   const initialCeilingCents = finalPrice.p50Cents;
   const ceilingCents = ceilingCentsFromDraft(ceilingDraft, initialCeilingCents);
 
@@ -146,7 +139,7 @@ function OutcomeForecastReady({
               min={0}
               step={5_000}
               value={ceilingDraft || String(Math.round(initialCeilingCents / 100))}
-              onChange={(event) => onCeilingDraftChange(event.target.value)}
+              onChange={(event) => setCeilingDraft(event.target.value)}
               className="h-14 w-full rounded-md border border-brand-navy/20 bg-white px-4 pr-12 font-display text-2xl font-semibold text-brand-navy transition focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
               aria-invalid={ceilingCents == null || undefined}
               aria-describedby={
@@ -377,29 +370,29 @@ function ForecastMeta({ forecast }: { forecast: OutcomeGraphForecast }) {
   );
 }
 
-/** Champ vide : le prix médian estimé. `null` : saisie invalide ou négative. */
 function ceilingCentsFromDraft(draft: string, defaultCents: number): number | null {
   if (draft === "") return defaultCents;
   const ceilingEuros = Number(draft);
   return Number.isFinite(ceilingEuros) && ceilingEuros >= 0 ? Math.round(ceilingEuros * 100) : null;
 }
 
-const FORECAST_RANGE_POSITION_TEXT: Record<Exclude<ForecastRangePosition, "at_median">, string> = {
+const FORECAST_RANGE_POSITION_TEXT: Record<ForecastRangePosition, string> = {
   below_range: "sous la fourchette estimée",
   lower_half: "entre le bas de la fourchette et le prix médian estimé",
+  at_median: "au niveau du prix médian estimé",
   upper_half: "entre le prix médian estimé et le haut de la fourchette",
   above_range: "au-dessus de la fourchette estimée",
 };
 
 function ceilingPositionSentence(quantiles: OutcomeGraphQuantiles, ceilingCents: number): string {
-  const ceiling = formatPrice(euros(ceilingCents));
-  const range = `fourchette ${formatPrice(euros(quantiles.p10Cents))} – ${formatPrice(euros(quantiles.p90Cents))}`;
   const position = ceilingPositionInForecastRange(quantiles, ceilingCents);
-  if (position === "at_median") {
-    return `Votre plafond de ${ceiling} se situe au niveau du prix médian estimé (${range}).`;
-  }
-  const median = formatPrice(euros(quantiles.p50Cents));
-  return `Votre plafond de ${ceiling} se situe ${FORECAST_RANGE_POSITION_TEXT[position]} (${range}, prix médian ${median}).`;
+  const range = `fourchette ${formatPrice(euros(quantiles.p10Cents))} – ${formatPrice(euros(quantiles.p90Cents))}`;
+  // Au niveau du prix médian, la phrase le nomme déjà : la parenthèse ne le répète pas.
+  const details =
+    position === "at_median"
+      ? range
+      : `${range}, prix médian ${formatPrice(euros(quantiles.p50Cents))}`;
+  return `Votre plafond de ${formatPrice(euros(ceilingCents))} se situe ${FORECAST_RANGE_POSITION_TEXT[position]} (${details}).`;
 }
 
 type ApproximateParts = { prefix: string | null; value: string };

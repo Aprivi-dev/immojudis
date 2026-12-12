@@ -3,31 +3,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatPrice } from "@/lib/format";
-import { buildOutcomeGraphRefusal, type OutcomeGraphForecast } from "@/lib/outcome-graph";
+import type { OutcomeGraphForecast } from "@/lib/outcome-graph";
 import type { OutcomeGraphForecastQuery } from "@/hooks/use-outcome-graph-forecast";
 import { OutcomeForecast } from "./OutcomeForecast";
 
 describe("OutcomeForecast", () => {
   afterEach(cleanup);
-
-  it("ne publie aucune rubrique lorsqu'aucune prévision vérifiée n'existe", () => {
-    const forecast = buildOutcomeGraphRefusal(
-      {
-        saleId: "00000000-0000-4000-8000-000000000001",
-        startingPriceCents: 10_000_000,
-        marketValueCents: null,
-      },
-      "Aucune prévision vérifiée n'est disponible pour cette audience.",
-    );
-    const forecastQuery = {
-      data: { forecast },
-    } as unknown as OutcomeGraphForecastQuery;
-
-    const { container } = render(<OutcomeForecast forecastQuery={forecastQuery} />);
-
-    expect(container.innerHTML).toBe("");
-    expect(screen.queryByText("Données en consolidation")).toBeNull();
-  });
 
   describe("prévision prête (n° 25, n° 58)", () => {
     // Surenchère à 37 % et plafond à 42 % / 33 % : des valeurs qu'aucun déroulement n'affiche, pour
@@ -82,6 +63,11 @@ describe("OutcomeForecast", () => {
     const plain = (text: string | null) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
     const price = (cents: number) => plain(formatPrice(cents / 100));
     const range = `(fourchette ${price(12_600_000)} – ${price(18_800_000)}, prix médian ${price(15_100_000)})`;
+
+    it("ne publie aucune rubrique pour un refus, même s'il porte des prix", () => {
+      const { container } = renderReady({ ...forecast, status: "insufficient_data" });
+      expect(container.innerHTML).toBe("");
+    });
 
     it.each(["initialPrice", "finalPrice"] as const)(
       "ne publie rien si une prévision prête n'a pas de %s",

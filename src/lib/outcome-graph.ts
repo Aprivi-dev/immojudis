@@ -12,19 +12,6 @@ export type OutcomeGraphQuantiles = {
 
 export type OutcomeGraphProbability = number | null;
 
-export type OutcomeGraphSaleContext = {
-  saleId: string;
-  roundId?: string | null;
-  predictionId?: string | null;
-  snapshotId?: string | null;
-  startingPriceCents: number | null;
-  effectiveStartingPriceCents?: number | null;
-  marketValueCents: number | null;
-  generatedAt?: string;
-  horizon?: OutcomeGraphHorizon;
-  modelVersion?: string;
-};
-
 export type OutcomeGraphPressureComponent = {
   key: "discount" | "adjudication" | "qualified_demand" | "history" | "liquidity";
   label: string;
@@ -105,46 +92,6 @@ export type OutcomeGraphForecast = {
   refusalReason: string | null;
 };
 
-export function buildOutcomeGraphRefusal(
-  context: OutcomeGraphSaleContext,
-  refusalReason: string,
-  limitations: string[] = [],
-): OutcomeGraphForecast {
-  return {
-    saleId: context.saleId,
-    roundId: context.roundId ?? null,
-    predictionId: context.predictionId ?? null,
-    snapshotId: context.snapshotId ?? null,
-    status: "insufficient_data",
-    generatedAt: validIsoDate(context.generatedAt) ? context.generatedAt! : null,
-    horizon: context.horizon ?? null,
-    modelVersion: context.modelVersion ?? null,
-    cohort: null,
-    marketValueCents: nullableMoney(context.marketValueCents),
-    startingPriceCents: nullableMoney(context.startingPriceCents),
-    effectiveStartingPriceCents: nullableMoney(
-      context.effectiveStartingPriceCents ?? context.startingPriceCents,
-    ),
-    flow: {
-      heldProbability: null,
-      postponedProbability: null,
-      cancelledOrNotRequestedProbability: null,
-      adjudicatedIfHeldProbability: null,
-      noBidIfHeldProbability: null,
-    },
-    initialPrice: null,
-    surenchereProbability: null,
-    finalPrice: null,
-    ceiling: null,
-    pressure: null,
-    confidence: null,
-    delays: null,
-    explanationFactors: [],
-    limitations: [refusalReason, ...limitations],
-    refusalReason,
-  };
-}
-
 /**
  * Où se place un plafond par rapport aux trois repères estimés du prix définitif (n° 58). Seule la
  * position est donnée, jamais une probabilité : aucune lecture du plafond n'a encore été comparée à
@@ -170,12 +117,4 @@ export function ceilingPositionInForecastRange(
 
 export function roundProbabilityToFivePercent(value: number): number {
   return Math.round(clamp(value, 0, 1) * 20) / 20;
-}
-
-function nullableMoney(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
-function validIsoDate(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(new Date(value).getTime());
 }

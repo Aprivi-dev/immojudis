@@ -8,8 +8,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: mocks.from },
 }));
 
-import { buildOutcomeGraphRefusal } from "@/lib/outcome-graph";
 import {
+  buildOutcomeGraphRefusal,
   decodeStoredOutcomeGraphForecast,
   getOutcomeGraphForecastForSale,
   OUTCOME_SHADOW_EVALUATION_THRESHOLDS,
@@ -150,6 +150,22 @@ function storedRecord(overrides: Partial<StoredOutcomeGraphRecord> = {}): Stored
     ...overrides,
   };
 }
+
+describe("buildOutcomeGraphRefusal", () => {
+  it("n’invente aucune provenance lorsqu’un refus n’en possède pas", () => {
+    const forecast = buildOutcomeGraphRefusal(
+      { saleId, startingPriceCents: 9_000_000, marketValueCents: 17_200_000 },
+      "Échantillon vérifié insuffisant.",
+    );
+
+    expect(forecast.status).toBe("insufficient_data");
+    expect(forecast.generatedAt).toBeNull();
+    expect(forecast.horizon).toBeNull();
+    expect(forecast.modelVersion).toBeNull();
+    expect(forecast.flow.heldProbability).toBeNull();
+    expect(forecast.finalPrice).toBeNull();
+  });
+});
 
 describe("decodeStoredOutcomeGraphForecast", () => {
   it("publie une projection traçable en centimes entiers et sépare les états", () => {
@@ -566,7 +582,6 @@ describe("getOutcomeGraphForecastForSale (n° 58)", () => {
 });
 
 describe("seuils de l’évaluation prospective (n° 58)", () => {
-  // Sans les commentaires `--`, comme `src/test/migrations.ts`.
   const migration = readFileSync(
     join(process.cwd(), "supabase/migrations/20260801133817_outcome_evaluation_gate.sql"),
     "utf8",

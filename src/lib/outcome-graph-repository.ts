@@ -1,13 +1,12 @@
 import "server-only";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import {
-  buildOutcomeGraphRefusal,
-  type OutcomeGraphConfidenceLabel,
-  type OutcomeGraphForecast,
-  type OutcomeGraphPressureComponent,
-  type OutcomeGraphProbability,
-  type OutcomeGraphQuantiles,
+import type {
+  OutcomeGraphConfidenceLabel,
+  OutcomeGraphForecast,
+  OutcomeGraphPressureComponent,
+  OutcomeGraphProbability,
+  OutcomeGraphQuantiles,
 } from "@/lib/outcome-graph";
 import { assertPublicationVisibleSaleRow } from "@/lib/sale-publication-guard";
 import { finiteNumberFromNumberOrText as finiteNumber } from "@/lib/finite-number";
@@ -143,6 +142,19 @@ const saleVisibilitySchema = z.object({
   status: z.string().nullable().optional(),
   raw_payload: z.unknown().nullable().optional(),
 });
+
+type OutcomeGraphSaleContext = {
+  saleId: string;
+  roundId?: string | null;
+  predictionId?: string | null;
+  snapshotId?: string | null;
+  startingPriceCents: number | null;
+  effectiveStartingPriceCents?: number | null;
+  marketValueCents: number | null;
+  generatedAt?: string;
+  horizon?: OutcomeGraphForecast["horizon"];
+  modelVersion?: string;
+};
 
 export type StoredOutcomeGraphRecord = {
   lot: z.infer<typeof lotSchema>;
@@ -415,7 +427,7 @@ export function decodeStoredOutcomeGraphForecast(
     "Le plafond privé reste dans le navigateur et n’alimente aucune cohorte.",
   ]);
 
-  const forecast: OutcomeGraphForecast = {
+  return {
     saleId,
     roundId: round.id,
     predictionId: prediction.id,
@@ -459,8 +471,46 @@ export function decodeStoredOutcomeGraphForecast(
     limitations,
     refusalReason: null,
   };
+}
 
-  return forecast;
+export function buildOutcomeGraphRefusal(
+  context: OutcomeGraphSaleContext,
+  refusalReason: string,
+  limitations: string[] = [],
+): OutcomeGraphForecast {
+  return {
+    saleId: context.saleId,
+    roundId: context.roundId ?? null,
+    predictionId: context.predictionId ?? null,
+    snapshotId: context.snapshotId ?? null,
+    status: "insufficient_data",
+    generatedAt: validDate(context.generatedAt) ? context.generatedAt : null,
+    horizon: context.horizon ?? null,
+    modelVersion: context.modelVersion ?? null,
+    cohort: null,
+    marketValueCents: safeCents(context.marketValueCents),
+    startingPriceCents: safeCents(context.startingPriceCents),
+    effectiveStartingPriceCents: safeCents(
+      context.effectiveStartingPriceCents ?? context.startingPriceCents,
+    ),
+    flow: {
+      heldProbability: null,
+      postponedProbability: null,
+      cancelledOrNotRequestedProbability: null,
+      adjudicatedIfHeldProbability: null,
+      noBidIfHeldProbability: null,
+    },
+    initialPrice: null,
+    surenchereProbability: null,
+    finalPrice: null,
+    ceiling: null,
+    pressure: null,
+    confidence: null,
+    delays: null,
+    explanationFactors: [],
+    limitations: [refusalReason, ...limitations],
+    refusalReason,
+  };
 }
 
 async function selectMaybeOne<T>(
@@ -594,10 +644,6 @@ function validateStoredChronology(record: StoredOutcomeGraphRecord): string | nu
   return null;
 }
 
-/**
- * A model is shown only when its latest prospective shadow evaluation compared it with real
- * outcomes and met `OUTCOME_SHADOW_EVALUATION_THRESHOLDS`.
- */
 function calibrationVerified(
   evaluation: z.infer<typeof shadowEvaluationSchema> | null,
   model: z.infer<typeof modelSchema>,

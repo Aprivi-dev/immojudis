@@ -1,29 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildOutcomeGraphRefusal,
-  ceilingPositionInForecastRange,
-  roundProbabilityToFivePercent,
-} from "@/lib/outcome-graph";
-
-describe("buildOutcomeGraphRefusal", () => {
-  it("n’invente aucune provenance lorsqu’un refus n’en possède pas", () => {
-    const forecast = buildOutcomeGraphRefusal(
-      {
-        saleId: "00000000-0000-4000-8000-000000000001",
-        startingPriceCents: 9_000_000,
-        marketValueCents: 17_200_000,
-      },
-      "Échantillon vérifié insuffisant.",
-    );
-
-    expect(forecast.status).toBe("insufficient_data");
-    expect(forecast.generatedAt).toBeNull();
-    expect(forecast.horizon).toBeNull();
-    expect(forecast.modelVersion).toBeNull();
-    expect(forecast.flow.heldProbability).toBeNull();
-    expect(forecast.finalPrice).toBeNull();
-  });
-});
+import { ceilingPositionInForecastRange, roundProbabilityToFivePercent } from "@/lib/outcome-graph";
 
 describe("roundProbabilityToFivePercent", () => {
   it("arrondit une probabilité au multiple de 5 % le plus proche, entre 0 et 1", () => {
