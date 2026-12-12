@@ -176,12 +176,13 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     expect(rule(".checklistAnswer {")).toContain("min-height: 44px;");
     expect(rule(".checklistAnswer > span {")).toContain("min-width: 44px;");
     expect(rule(".checklistAnswer > span {")).toContain("min-height: 28px;");
+    expect(rule(".checklistAnswer > span {")).toContain('--visit-answer-mark: "✓');
     expect(rule('.checklistAnswer[aria-pressed="true"] > span > span::before {')).toContain(
-      'content: "✓',
+      "content: var(--visit-answer-mark)",
     );
     // La largeur de la puce choisie est réservée : un clic ne déplace pas le lien voisin.
     expect(css).toMatch(
-      /\n\.checklistAnswer > span::after \{[^}]*attr\(data-label\)[^}]*visibility: hidden;/,
+      /\n\.checklistAnswer > span::after \{[^}]*var\(--visit-answer-mark\) attr\(data-label\)[^}]*visibility: hidden;/,
     );
     expect(rule(".checklistAnswer:focus-visible > span {")).toContain("outline: 3px solid");
     expect(css).toMatch(/@media print \{[^@]*\.checklistAnswers,[^@{]*\{\s*display: none;/);

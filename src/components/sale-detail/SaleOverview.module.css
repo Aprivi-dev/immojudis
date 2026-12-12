@@ -407,7 +407,7 @@
   column-gap: 16px;
 }
 
-.checklistAnswerLine > :first-child {
+.checklistAnswerText {
   flex-basis: 100%;
 }
 
@@ -436,6 +436,8 @@
 }
 
 .checklistAnswer > span {
+  /* La coche de la réponse choisie, et la largeur qu'elle prend, réservée dans les deux états. */
+  --visit-answer-mark: "✓\00a0";
   display: inline-grid;
   min-width: 44px;
   min-height: 28px;
@@ -458,8 +460,8 @@
 }
 
 .checklistAnswer > span::after {
-  content: "✓\00a0" attr(data-label);
-  content: "✓\00a0" attr(data-label) / "";
+  content: var(--visit-answer-mark) attr(data-label);
+  content: var(--visit-answer-mark) attr(data-label) / "";
   font-weight: 700;
   visibility: hidden;
 }
@@ -477,8 +479,8 @@
 }
 
 .checklistAnswer[aria-pressed="true"] > span > span::before {
-  content: "✓\00a0";
-  content: "✓\00a0" / "";
+  content: var(--visit-answer-mark);
+  content: var(--visit-answer-mark) / "";
 }
 
 .checklistAnswer:focus-visible {

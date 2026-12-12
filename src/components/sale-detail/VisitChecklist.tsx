@@ -313,9 +313,8 @@ export function VisitChecklist({
                 return (
                   <li key={line.text}>
                     {lineAnswers && line.check ? (
-                      // Une seule rangée sous le texte : les réponses, puis le lien vers les travaux.
                       <div className={styles.checklistAnswerLine}>
-                        <span id={answerLineId(line.check)}>
+                        <span id={answerLineId(line.check)} className={styles.checklistAnswerText}>
                           <ChecklistLine line={line} hrefs={hrefs} />
                         </span>
                         <LineAnswers check={line.check} answers={lineAnswers} />

@@ -176,8 +176,6 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
       features: ["sales.favorites"],
     },
     {
-      // Droit de l'offre Analyse, ouvert aussi par un déblocage (`SALE_UNLOCK_FEATURES`) : la cellule
-      // Découverte dit « 1 vente débloquée », comme les autres lignes que le déblocage ouvre.
       id: "visit-checks",
       label: "Réponses « Vu » ou « Pas pu voir » enregistrées dans « Ma liste pour la visite »",
       features: ["workspace.visitChecks"],
