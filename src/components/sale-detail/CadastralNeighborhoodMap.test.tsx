@@ -10,28 +10,31 @@ import {
 } from "./CadastralNeighborhoodMap";
 
 type Handler = (event?: unknown) => void;
+type FeatureCollection = { features: Array<{ properties: { label: string } }> };
 
 const mocks = {
   throws: false,
   mapOptions: [] as Array<Record<string, unknown>>,
-  handlers: [] as Array<Map<string, Handler>>,
+  maps: [] as FakeMap[],
   remove: vi.fn(),
   jumpTo: vi.fn(),
   fitBounds: vi.fn(),
-  addSource: vi.fn(),
-  setData: vi.fn(),
   markersOnMap: new Set<object>(),
 };
 
 class FakeMap {
   container: HTMLElement;
   handlers = new Map<string, Handler>();
-  sources = new Map<string, { setData: typeof mocks.setData }>();
+  geojson = new Map<string, FeatureCollection>();
   constructor(options: Record<string, unknown>) {
     mocks.mapOptions.push(options);
     if (mocks.throws) throw new Error("WebGL unavailable");
     this.container = options.container as HTMLElement;
-    mocks.handlers.push(this.handlers);
+    const style = options.style as { sources: Record<string, { type: string; data?: unknown }> };
+    for (const [id, source] of Object.entries(style.sources)) {
+      if (source.type === "geojson") this.geojson.set(id, source.data as FeatureCollection);
+    }
+    mocks.maps.push(this);
   }
   addControl() {
     return this;
@@ -44,13 +47,9 @@ class FakeMap {
     return true;
   }
   getSource(id: string) {
-    return this.sources.get(id);
+    if (!this.geojson.has(id)) return undefined;
+    return { setData: (data: FeatureCollection) => this.geojson.set(id, data) };
   }
-  addSource(id: string, source: unknown) {
-    mocks.addSource(id, source);
-    this.sources.set(id, { setData: mocks.setData });
-  }
-  addLayer() {}
   fitBounds(...args: unknown[]) {
     mocks.fitBounds(...args);
   }
@@ -160,7 +159,7 @@ async function settleMapboxImport() {
 }
 
 function fireMapLoad() {
-  act(() => mocks.handlers.at(-1)?.get("load")?.());
+  act(() => mocks.maps.at(-1)?.handlers.get("load")?.());
 }
 
 async function showLoadedMap(element: ReactElement) {
@@ -170,12 +169,17 @@ async function showLoadedMap(element: ReactElement) {
   return view;
 }
 
+const drawnParcels = () =>
+  [...(mocks.maps.at(-1)?.geojson.values() ?? [])].flatMap((collection) =>
+    collection.features.map((feature) => feature.properties.label),
+  );
+
 const marker = () => screen.queryByRole("button", { name: "Point d’adresse indicatif" });
 
 beforeEach(() => {
   mocks.throws = false;
   mocks.mapOptions.length = 0;
-  mocks.handlers.length = 0;
+  mocks.maps.length = 0;
   mocks.markersOnMap.clear();
   vi.clearAllMocks();
 });
@@ -195,29 +199,22 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
 
     expect(mocks.mapOptions).toHaveLength(1);
     expect(mocks.remove).not.toHaveBeenCalled();
-    expect(mocks.addSource).toHaveBeenCalledTimes(1);
+    expect(drawnParcels()).toEqual(["Section A n° 1"]);
     expect(mocks.fitBounds).toHaveBeenCalledWith(parcels().bounds, expect.any(Object));
     expect(screen.queryByRole("button", { name: /indicatif/ })).toBeNull();
     expect(screen.queryByText("Chargement du plan cadastral du quartier…")).toBeNull();
   });
 
-  it("remplace les données des contours par setData, et les efface quand ils disparaissent", async () => {
+  it("remplace puis efface les contours sur la même carte", async () => {
     const view = await showLoadedMap(mapElement({ outlines: parcels("Section A n° 1") }));
+    expect(drawnParcels()).toEqual(["Section A n° 1"]);
     expect(marker()).toBeNull();
 
     view.rerender(mapElement({ outlines: parcels("Section B n° 2") }));
-    expect(mocks.setData).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        features: [
-          expect.objectContaining({
-            properties: expect.objectContaining({ label: "Section B n° 2" }),
-          }),
-        ],
-      }),
-    );
+    expect(drawnParcels()).toEqual(["Section B n° 2"]);
 
     view.rerender(mapElement({ outlines: null }));
-    expect(mocks.setData).toHaveBeenLastCalledWith({ type: "FeatureCollection", features: [] });
+    expect(drawnParcels()).toEqual([]);
     expect(marker()).not.toBeNull();
     expect(mocks.jumpTo).toHaveBeenLastCalledWith({ center: [PARIS.lng, PARIS.lat], zoom: 17 });
     expect(mocks.mapOptions).toHaveLength(1);
@@ -235,7 +232,7 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
     expect(mocks.mapOptions).toHaveLength(1);
   });
 
-  it("garde le cadrage des contours quand le point change sans eux", async () => {
+  it("reste cadré sur les contours quand seul le point change", async () => {
     const outlines = parcels();
     const view = await showLoadedMap(mapElement({ outlines }));
     mocks.jumpTo.mockClear();
@@ -272,6 +269,16 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
     view.unmount();
     expect(mocks.remove).toHaveBeenCalledTimes(1);
     expect(mocks.markersOnMap.size).toBe(0);
+  });
+
+  it("affiche l'état de repli sans créer de carte quand le point est inexploitable", async () => {
+    render(mapElement({ lat: Number.NaN }));
+    await settleMapboxImport();
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Aucun point de carte exploitable n’est disponible.",
+    );
+    expect(mocks.mapOptions).toHaveLength(0);
   });
 
   it("garde l'état de repli quand Mapbox ne peut pas créer la carte", async () => {

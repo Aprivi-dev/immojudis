@@ -1,9 +1,8 @@
 "use client";
 
 import "mapbox-gl/dist/mapbox-gl.css";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type * as MapboxGL from "mapbox-gl";
-import type mapboxgl from "mapbox-gl";
 import type { ParcelOutlines } from "@/lib/land-parcel-outline";
 import { disableMapboxTelemetry, getMapboxAccessToken, mapboxLocaleFr } from "@/lib/mapbox";
 import styles from "./CadastralNeighborhoodMap.module.css";
@@ -12,8 +11,27 @@ const IGN_ATTRIBUTION =
   '<a href="https://www.ign.fr/" target="_blank" rel="noopener noreferrer">© IGN</a> / <a href="https://cartes.gouv.fr/" target="_blank" rel="noopener noreferrer">Géoplateforme</a>';
 const WMS_ENDPOINT = "https://data.geopf.fr/wms-r/wms?";
 const DEFAULT_ZOOM = 17;
+const OUTLINE_SOURCE = "sale-parcels";
+const OUTLINE_COLOR = "#1f6f4a";
 
-type MapStatus = "loading" | "ready" | "error";
+type MapStatus = { kind: "loading" } | { kind: "ready" } | { kind: "error"; message: string };
+
+const LOADING: MapStatus = { kind: "loading" };
+const READY: MapStatus = { kind: "ready" };
+const NO_POINT: MapStatus = {
+  kind: "error",
+  message: "Aucun point de carte exploitable n’est disponible.",
+};
+const MAP_FAILED: MapStatus = {
+  kind: "error",
+  message: "Le plan cadastral n’a pas pu être chargé pour le moment.",
+};
+const IGN_DOWN: MapStatus = {
+  kind: "error",
+  message: "Les services cartographiques IGN sont momentanément indisponibles.",
+};
+
+type LoadedMap = { map: MapboxGL.Map; mapboxgl: typeof MapboxGL.default };
 
 export type CadastralNeighborhoodMapProps = {
   lat: number;
@@ -24,8 +42,6 @@ export type CadastralNeighborhoodMapProps = {
   outlines?: ParcelOutlines | null;
 };
 
-const OUTLINE_SOURCE = "sale-parcels";
-
 export function CadastralNeighborhoodMap({
   lat,
   lng,
@@ -34,19 +50,13 @@ export function CadastralNeighborhoodMap({
   outlines = null,
 }: CadastralNeighborhoodMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<MapboxGL.Map | null>(null);
-  const runtimeRef = useRef<typeof mapboxgl | null>(null);
-  // Dernier point reçu, lu à la création de la carte ; ses changements ensuite déplacent la caméra.
-  const centerRef = useRef<[number, number]>([lng, lat]);
-  const [mapReady, setMapReady] = useState(false);
+  const [loaded, setLoaded] = useState<LoadedMap | null>(null);
+  const [loadStatus, setLoadStatus] = useState<MapStatus>(LOADING);
   // An outline replaces the indicative point: the marker would sit at the parcel's centre.
   const showMarker = !outlines;
   const headingId = useId();
   const hasValidCoordinates = isValidCoordinates(lat, lng);
-  const [status, setStatus] = useState<MapStatus>(hasValidCoordinates ? "loading" : "error");
-  const [errorMessage, setErrorMessage] = useState<string | null>(
-    hasValidCoordinates ? null : "Aucun point de carte exploitable n’est disponible.",
-  );
+  const status = hasValidCoordinates ? loadStatus : NO_POINT;
   const addressLabel = address.trim() || "Adresse fournie";
   const pointLabel =
     pointKind === "parcel-centroid"
@@ -54,120 +64,95 @@ export function CadastralNeighborhoodMap({
       : pointKind === "street"
         ? "Repère de rue indicatif"
         : "Point d’adresse indicatif";
-
-  useEffect(() => {
-    centerRef.current = [lng, lat];
-  }, [lat, lng]);
+  const currentCenter = useEffectEvent((): [number, number] => [lng, lat]);
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container) return;
+    if (!container || !hasValidCoordinates) return;
 
     let cancelled = false;
     let map: MapboxGL.Map | null = null;
     let checkTimer: number | null = null;
     let mapLoaded = false;
 
-    if (!hasValidCoordinates) {
-      setStatus("error");
-      setErrorMessage("Aucun point de carte exploitable n’est disponible.");
-      return;
-    }
-
-    setStatus("loading");
-    setErrorMessage(null);
+    setLoadStatus(LOADING);
 
     void import("mapbox-gl")
       .then((module) => {
         if (cancelled || !container.isConnected) return;
 
         const mapboxgl = module.default;
-        runtimeRef.current = mapboxgl;
         disableMapboxTelemetry(mapboxgl);
         const accessToken = getMapboxAccessToken();
         if (accessToken) mapboxgl.accessToken = accessToken;
 
-        try {
-          const mapOptions: MapboxGL.MapboxOptions = {
-            attributionControl: true,
-            center: centerRef.current,
-            container,
-            dragRotate: false,
-            locale: mapboxLocaleFr("Plan cadastral du quartier"),
-            maxZoom: 19,
-            minZoom: 13,
-            renderWorldCopies: false,
-            style: buildIgnStyle(),
-            zoom: DEFAULT_ZOOM,
-          };
+        const mapOptions: MapboxGL.MapboxOptions = {
+          attributionControl: true,
+          center: currentCenter(),
+          container,
+          dragRotate: false,
+          locale: mapboxLocaleFr("Plan cadastral du quartier"),
+          maxZoom: 19,
+          minZoom: 13,
+          renderWorldCopies: false,
+          style: buildMapStyle(),
+          zoom: DEFAULT_ZOOM,
+        };
 
-          if (accessToken) mapOptions.accessToken = accessToken;
+        if (accessToken) mapOptions.accessToken = accessToken;
 
-          const mapInstance = new mapboxgl.Map(mapOptions);
-          map = mapInstance;
-          mapRef.current = mapInstance;
-          mapInstance.addControl(
-            new mapboxgl.NavigationControl({ visualizePitch: false }),
-            "top-right",
-          );
-          mapInstance.addControl(
-            new mapboxgl.ScaleControl({ maxWidth: 120, unit: "metric" }),
-            "bottom-left",
-          );
+        const mapInstance = new mapboxgl.Map(mapOptions);
+        map = mapInstance;
+        mapInstance.addControl(
+          new mapboxgl.NavigationControl({ visualizePitch: false }),
+          "top-right",
+        );
+        mapInstance.addControl(
+          new mapboxgl.ScaleControl({ maxWidth: 120, unit: "metric" }),
+          "bottom-left",
+        );
 
-          mapInstance.on("load", () => {
+        mapInstance.on("load", () => {
+          if (cancelled) return;
+          mapLoaded = true;
+          setLoadStatus(READY);
+          setLoaded({ map: mapInstance, mapboxgl });
+          // Les tuiles viennent du flux WMS de l'IGN, qui répond toujours (tuile vide hors
+          // couverture) : on ne signale une panne que si les deux couches restent muettes.
+          checkTimer = window.setTimeout(() => {
             if (cancelled) return;
-            mapLoaded = true;
-            setStatus("ready");
-            setMapReady(true);
-            // Les tuiles viennent du flux WMS de l'IGN, qui répond toujours (tuile vide hors
-            // couverture) : on ne signale une panne que si les deux couches restent muettes.
-            checkTimer = window.setTimeout(() => {
-              if (cancelled) return;
-              if (
-                !mapInstance.isSourceLoaded("ign-base") ||
-                !mapInstance.isSourceLoaded("ign-cadastre")
-              ) {
-                setStatus("error");
-                setErrorMessage(
-                  "Les services cartographiques IGN sont momentanément indisponibles.",
-                );
-              }
-            }, 6000);
-          });
-
-          mapInstance.on("error", (event) => {
-            if (cancelled || mapLoaded) return;
-            const message = event.error?.message ?? "";
-            if (message.includes("/wms-r/wms") || message.includes("ign-")) {
-              setStatus("error");
-              setErrorMessage("Les services cartographiques IGN sont momentanément indisponibles.");
+            if (
+              !mapInstance.isSourceLoaded("ign-base") ||
+              !mapInstance.isSourceLoaded("ign-cadastre")
+            ) {
+              setLoadStatus(IGN_DOWN);
             }
-          });
-        } catch {
-          setStatus("error");
-          setErrorMessage("Le plan cadastral n’a pas pu être chargé pour le moment.");
-        }
+          }, 6000);
+        });
+
+        mapInstance.on("error", (event) => {
+          if (cancelled || mapLoaded) return;
+          const message = event.error?.message ?? "";
+          if (message.includes("/wms-r/wms") || message.includes("ign-")) {
+            setLoadStatus(IGN_DOWN);
+          }
+        });
       })
       .catch(() => {
-        if (cancelled) return;
-        setStatus("error");
-        setErrorMessage("Le plan cadastral n’a pas pu être chargé pour le moment.");
+        if (!cancelled) setLoadStatus(MAP_FAILED);
       });
 
     return () => {
       cancelled = true;
       if (checkTimer != null) window.clearTimeout(checkTimer);
       map?.remove();
-      mapRef.current = null;
-      setMapReady(false);
+      setLoaded(null);
     };
   }, [hasValidCoordinates]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    const mapboxgl = runtimeRef.current;
-    if (!map || !mapboxgl || !mapReady || !showMarker) return;
+    if (!loaded || !showMarker) return;
+    const { map, mapboxgl } = loaded;
 
     const markerElement = document.createElement("button");
     markerElement.type = "button";
@@ -195,58 +180,21 @@ export function CadastralNeighborhoodMap({
     return () => {
       marker.remove();
     };
-  }, [addressLabel, lat, lng, mapReady, pointLabel, showMarker]);
+  }, [addressLabel, lat, lng, loaded, pointLabel, showMarker]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    // Avec des contours, c'est leur cadrage (fitBounds, plus bas) qui place la caméra.
-    if (!map || !mapReady || outlines) return;
-    map.jumpTo({ center: [lng, lat], zoom: DEFAULT_ZOOM });
-  }, [lat, lng, mapReady, outlines]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const existing = map.getSource(OUTLINE_SOURCE) as MapboxGL.GeoJSONSource | undefined;
-    if (!outlines) {
-      existing?.setData({ type: "FeatureCollection", features: [] });
-      return;
-    }
-    const data = {
-      type: "FeatureCollection",
-      features: outlines.outlines.map((outline) => ({
-        type: "Feature",
-        properties: { label: outline.label, confirmed: outline.confirmed },
-        geometry: outline.geometry,
-      })),
-    } as Parameters<MapboxGL.GeoJSONSource["setData"]>[0];
-    if (existing) {
-      existing.setData(data);
+    if (!loaded) return;
+    if (outlines) {
+      loaded.map.fitBounds(outlines.bounds, { padding: 56, maxZoom: 18.5, duration: 0 });
     } else {
-      map.addSource(OUTLINE_SOURCE, { type: "geojson", data });
-      map.addLayer({
-        id: `${OUTLINE_SOURCE}-fill`,
-        type: "fill",
-        source: OUTLINE_SOURCE,
-        paint: { "fill-color": "#1f6f4a", "fill-opacity": 0.16 },
-      });
-      map.addLayer({
-        id: `${OUTLINE_SOURCE}-confirmed`,
-        type: "line",
-        source: OUTLINE_SOURCE,
-        filter: ["==", ["get", "confirmed"], true],
-        paint: { "line-color": "#1f6f4a", "line-width": 3 },
-      });
-      map.addLayer({
-        id: `${OUTLINE_SOURCE}-probable`,
-        type: "line",
-        source: OUTLINE_SOURCE,
-        filter: ["==", ["get", "confirmed"], false],
-        paint: { "line-color": "#1f6f4a", "line-width": 2.5, "line-dasharray": [2, 1.5] },
-      });
+      loaded.map.jumpTo({ center: [lng, lat], zoom: DEFAULT_ZOOM });
     }
-    map.fitBounds(outlines.bounds, { padding: 56, maxZoom: 18.5, duration: 0 });
-  }, [mapReady, outlines]);
+  }, [lat, lng, loaded, outlines]);
+
+  useEffect(() => {
+    const source = loaded?.map.getSource(OUTLINE_SOURCE) as MapboxGL.GeoJSONSource | undefined;
+    source?.setData(outlineFeatures(outlines));
+  }, [loaded, outlines]);
 
   return (
     <section className={styles.root} aria-labelledby={headingId}>
@@ -269,19 +217,19 @@ export function CadastralNeighborhoodMap({
           aria-label={`Plan cadastral autour de ${addressLabel}`}
         />
 
-        {status !== "ready" && (
+        {status.kind !== "ready" && (
           <div
             className={styles.status}
-            role={status === "error" ? "alert" : "status"}
+            role={status.kind === "error" ? "alert" : "status"}
             aria-live="polite"
           >
-            {status === "loading" && <span className={styles.spinner} aria-hidden="true" />}
+            {status.kind === "loading" && <span className={styles.spinner} aria-hidden="true" />}
             <p>
-              {status === "loading"
+              {status.kind === "loading"
                 ? "Chargement du plan cadastral du quartier…"
-                : (errorMessage ?? "Le plan cadastral n’est pas disponible pour le moment.")}
+                : status.message}
             </p>
-            {status === "error" && (
+            {status.kind === "error" && (
               <a
                 className={styles.fallbackLink}
                 href="https://www.cadastre.gouv.fr/scpc/accueil.do"
@@ -319,7 +267,7 @@ export function CadastralNeighborhoodMap({
   );
 }
 
-function buildIgnStyle(): MapboxGL.StyleSpecification {
+function buildMapStyle(): MapboxGL.StyleSpecification {
   return {
     version: 8,
     sources: {
@@ -335,6 +283,7 @@ function buildIgnStyle(): MapboxGL.StyleSpecification {
         tileSize: 256,
         attribution: IGN_ATTRIBUTION,
       },
+      [OUTLINE_SOURCE]: { type: "geojson", data: outlineFeatures(null) },
     },
     layers: [
       { id: "ign-base", type: "raster", source: "ign-base", minzoom: 0, maxzoom: 19 },
@@ -346,8 +295,39 @@ function buildIgnStyle(): MapboxGL.StyleSpecification {
         maxzoom: 19,
         paint: { "raster-opacity": 0.78 },
       },
+      {
+        id: `${OUTLINE_SOURCE}-fill`,
+        type: "fill",
+        source: OUTLINE_SOURCE,
+        paint: { "fill-color": OUTLINE_COLOR, "fill-opacity": 0.16 },
+      },
+      {
+        id: `${OUTLINE_SOURCE}-confirmed`,
+        type: "line",
+        source: OUTLINE_SOURCE,
+        filter: ["==", ["get", "confirmed"], true],
+        paint: { "line-color": OUTLINE_COLOR, "line-width": 3 },
+      },
+      {
+        id: `${OUTLINE_SOURCE}-probable`,
+        type: "line",
+        source: OUTLINE_SOURCE,
+        filter: ["==", ["get", "confirmed"], false],
+        paint: { "line-color": OUTLINE_COLOR, "line-width": 2.5, "line-dasharray": [2, 1.5] },
+      },
     ],
   };
+}
+
+function outlineFeatures(outlines: ParcelOutlines | null) {
+  return {
+    type: "FeatureCollection",
+    features: (outlines?.outlines ?? []).map((outline) => ({
+      type: "Feature",
+      properties: { label: outline.label, confirmed: outline.confirmed },
+      geometry: outline.geometry,
+    })),
+  } as Parameters<MapboxGL.GeoJSONSource["setData"]>[0];
 }
 
 function buildIgnWmsTileUrl(layer: string) {
