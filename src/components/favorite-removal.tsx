@@ -43,6 +43,61 @@ import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 
 const CONTENT_LIST = new Intl.ListFormat("fr", { style: "long", type: "conjunction" });
 
+type DossierContent = {
+  /** « votre statut « … » et votre enchère plafond de 185 000 € » */
+  text: string;
+  /** Le verbe qui suit s'accorde au pluriel : plusieurs éléments, ou un seul au pluriel. */
+  plural: boolean;
+};
+
+/** Ce que contient le dossier, nommé pour la personne ; `null` pour un dossier vide. */
+function nameDossierContent(
+  dossier: Partial<RemovedFavoriteDossier> | null | undefined,
+): DossierContent | null {
+  const fields = filledFavoriteDossierFields(dossier);
+  const parts: DossierContent[] = [];
+  if (fields.personalStatus) {
+    parts.push({
+      text: `votre statut « ${favoriteDossierStatusLabel(fields.personalStatus)} »`,
+      plural: false,
+    });
+  }
+  if (fields.bidCeilingEur != null) {
+    parts.push({
+      text: `votre enchère plafond de ${formatPrice(fields.bidCeilingEur)}`,
+      plural: false,
+    });
+  }
+  if (fields.userSurfaceM2 != null) {
+    parts.push({
+      text: `votre surface saisie de ${formatSurfaceInput(fields.userSurfaceM2)} m²`,
+      plural: false,
+    });
+  }
+  if (fields.preparationSteps) {
+    const steps = fields.preparationSteps;
+    const checked = PREPARATION_STEP_KEYS.filter((key) => steps[key]).length;
+    parts.push(
+      checked === 1
+        ? { text: "votre étape de préparation cochée", plural: false }
+        : { text: `vos ${checked} étapes de préparation cochées`, plural: true },
+    );
+  }
+  if (fields.visitChecks) {
+    const answers = Object.keys(fields.visitChecks).length;
+    parts.push(
+      answers === 1
+        ? { text: `votre réponse de « ${VISIT_CHECKLIST_TITLE} »`, plural: false }
+        : { text: `vos ${answers} réponses de « ${VISIT_CHECKLIST_TITLE} »`, plural: true },
+    );
+  }
+  if (!parts.length) return null;
+  return {
+    text: CONTENT_LIST.format(parts.map((part) => part.text)),
+    plural: parts.length > 1 || parts[0].plural,
+  };
+}
+
 /**
  * Ce que contient le dossier, nommé pour la personne (« votre statut « … » et votre enchère
  * plafond de 185 000 € ») ; `null` pour un dossier vide.
@@ -50,35 +105,7 @@ const CONTENT_LIST = new Intl.ListFormat("fr", { style: "long", type: "conjuncti
 export function describeDossierContent(
   dossier: Partial<RemovedFavoriteDossier> | null | undefined,
 ): string | null {
-  const fields = filledFavoriteDossierFields(dossier);
-  const parts: string[] = [];
-  if (fields.personalStatus) {
-    parts.push(`votre statut « ${favoriteDossierStatusLabel(fields.personalStatus)} »`);
-  }
-  if (fields.bidCeilingEur != null) {
-    parts.push(`votre enchère plafond de ${formatPrice(fields.bidCeilingEur)}`);
-  }
-  if (fields.userSurfaceM2 != null) {
-    parts.push(`votre surface saisie de ${formatSurfaceInput(fields.userSurfaceM2)} m²`);
-  }
-  if (fields.preparationSteps) {
-    const steps = fields.preparationSteps;
-    const checked = PREPARATION_STEP_KEYS.filter((key) => steps[key]).length;
-    parts.push(
-      checked === 1
-        ? "votre étape de préparation cochée"
-        : `vos ${checked} étapes de préparation cochées`,
-    );
-  }
-  if (fields.visitChecks) {
-    const answers = Object.keys(fields.visitChecks).length;
-    parts.push(
-      answers === 1
-        ? `votre réponse de « ${VISIT_CHECKLIST_TITLE} »`
-        : `vos ${answers} réponses de « ${VISIT_CHECKLIST_TITLE} »`,
-    );
-  }
-  return parts.length ? CONTENT_LIST.format(parts) : null;
+  return nameDossierContent(dossier)?.text ?? null;
 }
 
 /** `userMessage` rend une ou plusieurs phrases ; une raison sans ponctuation finale en reçoit une. */
@@ -138,7 +165,7 @@ export async function restoreRemovedFavorite(
     }
   }
   if (!Object.keys(lost).length && !answersRefused) return;
-  const missing = describeDossierContent(lost);
+  const missing = nameDossierContent(lost);
   const restoredPart = restored
     ? "Le favori et une partie de votre dossier sont rétablis"
     : "Le favori est rétabli";
@@ -147,8 +174,8 @@ export async function restoreRemovedFavorite(
       !missing
         ? `${restoredPart}.`
         : restored
-          ? `${restoredPart} ; ${missing} n’a pas pu l’être.`
-          : `${restoredPart}, mais pas votre dossier (${missing}). Ressaisissez-le sur la fiche de la vente.`,
+          ? `${restoredPart} ; ${missing.text} ${missing.plural ? "n’ont" : "n’a"} pas pu l’être.`
+          : `${restoredPart}, mais pas votre dossier (${missing.text}). Ressaisissez-le sur la fiche de la vente.`,
       answersRefused
         ? `Vos réponses de « ${VISIT_CHECKLIST_TITLE} » n’ont pas pu être rétablies : leur enregistrement demande l’offre Analyse ou cette vente débloquée.`
         : null,

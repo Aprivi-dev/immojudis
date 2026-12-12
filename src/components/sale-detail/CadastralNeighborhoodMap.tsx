@@ -1,7 +1,7 @@
 "use client";
 
 import "mapbox-gl/dist/mapbox-gl.css";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties } from "react";
 import type * as MapboxGL from "mapbox-gl";
 import type { ParcelOutlines } from "@/lib/land-parcel-outline";
 import { disableMapboxTelemetry, getMapboxAccessToken, mapboxLocaleFr } from "@/lib/mapbox";
@@ -13,6 +13,12 @@ const WMS_ENDPOINT = "https://data.geopf.fr/wms-r/wms?";
 const DEFAULT_ZOOM = 17;
 const OUTLINE_SOURCE = "sale-parcels";
 const OUTLINE_COLOR = "#1f6f4a";
+const OUTLINE_FILL_PERCENT = 16;
+// La légende reprend la couleur et l'opacité des contours dessinés sur la carte.
+const OUTLINE_LEGEND_STYLE = {
+  "--outline-color": OUTLINE_COLOR,
+  "--outline-fill": `rgb(${hexChannels(OUTLINE_COLOR)} / ${OUTLINE_FILL_PERCENT}%)`,
+} as CSSProperties;
 
 type MapStatus = { kind: "loading" } | { kind: "ready" } | { kind: "error"; message: string };
 
@@ -31,7 +37,12 @@ const IGN_DOWN: MapStatus = {
   message: "Les services cartographiques IGN sont momentanément indisponibles.",
 };
 
-type LoadedMap = { map: MapboxGL.Map; mapboxgl: typeof MapboxGL.default };
+type LoadedMap = {
+  map: MapboxGL.Map;
+  mapboxgl: typeof MapboxGL.default;
+  /** À appeler après chaque recadrage : le contrôle IGN repart quand les nouvelles tuiles sont là. */
+  checkIgnWhenIdle: () => void;
+};
 
 export type CadastralNeighborhoodMapProps = {
   lat: number;
@@ -75,8 +86,6 @@ export function CadastralNeighborhoodMap({
     let checkTimer: number | null = null;
     let mapLoaded = false;
 
-    setLoadStatus(LOADING);
-
     void import("mapbox-gl")
       .then((module) => {
         if (cancelled || !container.isConnected) return;
@@ -112,13 +121,9 @@ export function CadastralNeighborhoodMap({
           "bottom-left",
         );
 
-        mapInstance.on("load", () => {
-          if (cancelled) return;
-          mapLoaded = true;
-          setLoadStatus(READY);
-          setLoaded({ map: mapInstance, mapboxgl });
-          // Les tuiles viennent du flux WMS de l'IGN, qui répond toujours (tuile vide hors
-          // couverture) : on ne signale une panne que si les deux couches restent muettes.
+        // Les tuiles viennent du flux WMS de l'IGN, qui répond toujours (tuile vide hors
+        // couverture) : on ne signale une panne que si les deux couches restent muettes.
+        const checkIgn = () => {
           checkTimer = window.setTimeout(() => {
             if (cancelled) return;
             if (
@@ -128,6 +133,23 @@ export function CadastralNeighborhoodMap({
               setLoadStatus(IGN_DOWN);
             }
           }, 6000);
+        };
+        // Un recadrage demande de nouvelles tuiles : un contrôle lancé avant tomberait pendant
+        // leur chargement, sur une connexion lente. Il repart donc de zéro une fois la carte au
+        // repos (`idle` attend, comme `load`, que toutes les tuiles soient arrivées).
+        const checkIgnWhenIdle = () => {
+          if (checkTimer != null) window.clearTimeout(checkTimer);
+          checkTimer = null;
+          mapInstance.off("idle", checkIgn);
+          mapInstance.once("idle", checkIgn);
+        };
+
+        mapInstance.on("load", () => {
+          if (cancelled) return;
+          mapLoaded = true;
+          setLoadStatus(READY);
+          // Le premier cadrage suit aussitôt (effet de caméra) et lance le premier contrôle.
+          setLoaded({ map: mapInstance, mapboxgl, checkIgnWhenIdle });
         });
 
         mapInstance.on("error", (event) => {
@@ -147,6 +169,7 @@ export function CadastralNeighborhoodMap({
       if (checkTimer != null) window.clearTimeout(checkTimer);
       map?.remove();
       setLoaded(null);
+      setLoadStatus(LOADING);
     };
   }, [hasValidCoordinates]);
 
@@ -187,8 +210,9 @@ export function CadastralNeighborhoodMap({
     if (outlines) {
       loaded.map.fitBounds(outlines.bounds, { padding: 56, maxZoom: 18.5, duration: 0 });
     } else {
-      loaded.map.jumpTo({ center: [lng, lat], zoom: DEFAULT_ZOOM });
+      loaded.map.jumpTo({ center: [lng, lat], zoom: DEFAULT_ZOOM, bearing: 0, pitch: 0 });
     }
+    loaded.checkIgnWhenIdle();
   }, [lat, lng, loaded, outlines]);
 
   useEffect(() => {
@@ -253,6 +277,7 @@ export function CadastralNeighborhoodMap({
           <span>
             <i
               className={styles.legendOutline}
+              style={OUTLINE_LEGEND_STYLE}
               data-confirmed={outlines.confirmed ? "true" : "false"}
               aria-hidden="true"
             />{" "}
@@ -299,7 +324,7 @@ function buildMapStyle(): MapboxGL.StyleSpecification {
         id: `${OUTLINE_SOURCE}-fill`,
         type: "fill",
         source: OUTLINE_SOURCE,
-        paint: { "fill-color": OUTLINE_COLOR, "fill-opacity": 0.16 },
+        paint: { "fill-color": OUTLINE_COLOR, "fill-opacity": OUTLINE_FILL_PERCENT / 100 },
       },
       {
         id: `${OUTLINE_SOURCE}-confirmed`,
@@ -328,6 +353,11 @@ function outlineFeatures(outlines: ParcelOutlines | null) {
       geometry: outline.geometry,
     })),
   } as Parameters<MapboxGL.GeoJSONSource["setData"]>[0];
+}
+
+/** « #1f6f4a » → « 31 111 74 », pour écrire la même couleur en `rgb()` avec une opacité. */
+function hexChannels(hex: string) {
+  return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)).join(" ");
 }
 
 function buildIgnWmsTileUrl(layer: string) {

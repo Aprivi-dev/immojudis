@@ -14,6 +14,7 @@ type FeatureCollection = { features: Array<{ properties: { label: string } }> };
 
 const mocks = {
   throws: false,
+  ignLoaded: true,
   mapOptions: [] as Array<Record<string, unknown>>,
   maps: [] as FakeMap[],
   remove: vi.fn(),
@@ -25,6 +26,8 @@ const mocks = {
 class FakeMap {
   container: HTMLElement;
   handlers = new Map<string, Handler>();
+  // Sans dédoublonnage, contrairement à Mapbox : le composant ne doit pas en dépendre.
+  oneTimeHandlers = new Map<string, Handler[]>();
   geojson = new Map<string, FeatureCollection>();
   constructor(options: Record<string, unknown>) {
     mocks.mapOptions.push(options);
@@ -43,8 +46,27 @@ class FakeMap {
     this.handlers.set(event, callback);
     return this;
   }
+  once(event: string, callback: Handler) {
+    this.oneTimeHandlers.set(event, [...(this.oneTimeHandlers.get(event) ?? []), callback]);
+    return this;
+  }
+  off(event: string, callback: Handler) {
+    if (this.handlers.get(event) === callback) this.handlers.delete(event);
+    const oneTime = this.oneTimeHandlers.get(event) ?? [];
+    this.oneTimeHandlers.set(
+      event,
+      oneTime.filter((handler) => handler !== callback),
+    );
+    return this;
+  }
+  fire(event: string) {
+    this.handlers.get(event)?.();
+    const oneTime = this.oneTimeHandlers.get(event) ?? [];
+    this.oneTimeHandlers.delete(event);
+    for (const handler of oneTime) handler();
+  }
   isSourceLoaded() {
-    return true;
+    return mocks.ignLoaded;
   }
   getSource(id: string) {
     if (!this.geojson.has(id)) return undefined;
@@ -159,7 +181,16 @@ async function settleMapboxImport() {
 }
 
 function fireMapLoad() {
-  act(() => mocks.maps.at(-1)?.handlers.get("load")?.());
+  act(() => mocks.maps.at(-1)?.fire("load"));
+}
+
+/** La carte au repos : toutes les tuiles demandées sont arrivées (ou en erreur). */
+function fireMapIdle() {
+  act(() => mocks.maps.at(-1)?.fire("idle"));
+}
+
+function waitMs(ms: number) {
+  act(() => vi.advanceTimersByTime(ms));
 }
 
 async function showLoadedMap(element: ReactElement) {
@@ -176,8 +207,13 @@ const drawnParcels = () =>
 
 const marker = () => screen.queryByRole("button", { name: "Point d’adresse indicatif" });
 
+const IGN_DOWN_MESSAGE = "Les services cartographiques IGN sont momentanément indisponibles.";
+const ignAlert = () =>
+  screen.queryAllByRole("alert").find((alert) => alert.textContent?.includes(IGN_DOWN_MESSAGE));
+
 beforeEach(() => {
   mocks.throws = false;
+  mocks.ignLoaded = true;
   mocks.mapOptions.length = 0;
   mocks.maps.length = 0;
   mocks.markersOnMap.clear();
@@ -186,6 +222,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
@@ -200,7 +237,11 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
     expect(mocks.mapOptions).toHaveLength(1);
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(drawnParcels()).toEqual(["Section A n° 1"]);
-    expect(mocks.fitBounds).toHaveBeenCalledWith(parcels().bounds, expect.any(Object));
+    expect(mocks.fitBounds).toHaveBeenCalledWith(parcels().bounds, {
+      padding: 56,
+      maxZoom: 18.5,
+      duration: 0,
+    });
     expect(screen.queryByRole("button", { name: /indicatif/ })).toBeNull();
     expect(screen.queryByText("Chargement du plan cadastral du quartier…")).toBeNull();
   });
@@ -216,7 +257,12 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
     view.rerender(mapElement({ outlines: null }));
     expect(drawnParcels()).toEqual([]);
     expect(marker()).not.toBeNull();
-    expect(mocks.jumpTo).toHaveBeenLastCalledWith({ center: [PARIS.lng, PARIS.lat], zoom: 17 });
+    expect(mocks.jumpTo).toHaveBeenLastCalledWith({
+      center: [PARIS.lng, PARIS.lat],
+      zoom: 17,
+      bearing: 0,
+      pitch: 0,
+    });
     expect(mocks.mapOptions).toHaveLength(1);
   });
 
@@ -224,7 +270,13 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
     const view = await showLoadedMap(mapElement());
     view.rerender(mapElement({ lat: 45.76, lng: 4.83 }));
 
-    expect(mocks.jumpTo).toHaveBeenLastCalledWith({ center: [4.83, 45.76], zoom: 17 });
+    // Remise à plat, nord en haut, comme une carte neuve.
+    expect(mocks.jumpTo).toHaveBeenLastCalledWith({
+      center: [4.83, 45.76],
+      zoom: 17,
+      bearing: 0,
+      pitch: 0,
+    });
     expect(marker()?.dataset.lngLat).toBe(JSON.stringify([4.83, 45.76]));
     expect(
       document.querySelectorAll("button[aria-label='Point d’adresse indicatif']"),
@@ -248,6 +300,38 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
 
     expect(mocks.mapOptions).toHaveLength(1);
     expect(mocks.mapOptions[0]?.center).toEqual([4.83, 45.76]);
+  });
+
+  it("crée la carte au zoom du quartier, sans rotation à la souris, contours au-dessus du plan", async () => {
+    render(mapElement());
+    await settleMapboxImport();
+
+    const options = mocks.mapOptions[0] as {
+      dragRotate: boolean;
+      zoom: number;
+      style: { layers: Array<{ id: string; paint?: Record<string, unknown> }> };
+    };
+    expect(options.dragRotate).toBe(false);
+    expect(options.zoom).toBe(17);
+    expect(options.style.layers.map((layer) => layer.id)).toEqual([
+      "ign-base",
+      "ign-cadastre",
+      "sale-parcels-fill",
+      "sale-parcels-confirmed",
+      "sale-parcels-probable",
+    ]);
+    expect(options.style.layers[2]?.paint).toEqual({
+      "fill-color": "#1f6f4a",
+      "fill-opacity": 0.16,
+    });
+  });
+
+  it("donne à la légende la couleur et le remplissage des contours dessinés", async () => {
+    await showLoadedMap(mapElement({ outlines: parcels() }));
+    const swatch = document.querySelector<HTMLElement>("i[data-confirmed]");
+
+    expect(swatch?.style.getPropertyValue("--outline-color")).toBe("#1f6f4a");
+    expect(swatch?.style.getPropertyValue("--outline-fill")).toBe("rgb(31 111 74 / 16%)");
   });
 
   it("ne laisse aucune carte orpheline en StrictMode", async () => {
@@ -294,5 +378,89 @@ describe("CadastralNeighborhoodMap : une seule carte par montage", () => {
     view.rerender(mapElement({ outlines: parcels() }));
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(mocks.mapOptions).toHaveLength(1);
+  });
+
+  it("repasse au chargement quand le point redevient exploitable", async () => {
+    const view = await showLoadedMap(mapElement());
+    vi.useFakeTimers();
+    mocks.ignLoaded = false;
+    fireMapIdle();
+    waitMs(6000);
+    expect(ignAlert()).toBeDefined();
+
+    view.rerender(mapElement({ lat: Number.NaN }));
+    view.rerender(mapElement());
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Chargement du plan cadastral du quartier…",
+    );
+  });
+});
+
+describe("CadastralNeighborhoodMap : contrôle des services IGN", () => {
+  const withOutlines = () =>
+    mapElement({ ...PARCEL_CENTER, pointKind: "parcel-centroid", outlines: parcels() });
+
+  it("signale l'IGN muet 6 s après que la carte s'est posée", async () => {
+    await showLoadedMap(mapElement());
+    vi.useFakeTimers();
+    mocks.ignLoaded = false;
+
+    waitMs(6000);
+    expect(ignAlert()).toBeUndefined();
+
+    fireMapIdle();
+    waitMs(5999);
+    expect(ignAlert()).toBeUndefined();
+    waitMs(1);
+    expect(ignAlert()).toBeDefined();
+  });
+
+  it("ne signale rien quand les tuiles sont arrivées", async () => {
+    await showLoadedMap(mapElement());
+    vi.useFakeTimers();
+    fireMapIdle();
+    waitMs(10_000);
+    expect(ignAlert()).toBeUndefined();
+  });
+
+  it("relance le contrôle après l'arrivée des contours, au lieu de le laisser tomber pendant le chargement des nouvelles tuiles", async () => {
+    const view = await showLoadedMap(mapElement());
+    vi.useFakeTimers();
+    fireMapIdle();
+    waitMs(1000);
+
+    view.rerender(withOutlines());
+    // Connexion lente : les tuiles du nouveau cadrage sont encore en route.
+    mocks.ignLoaded = false;
+    waitMs(6000);
+    expect(ignAlert()).toBeUndefined();
+
+    fireMapIdle();
+    waitMs(5999);
+    expect(ignAlert()).toBeUndefined();
+    waitMs(1);
+    expect(ignAlert()).toBeDefined();
+  });
+
+  it("ne garde qu'un contrôle en attente quand plusieurs recadrages précèdent le repos", async () => {
+    const view = await showLoadedMap(mapElement());
+    vi.useFakeTimers();
+    view.rerender(withOutlines());
+    fireMapIdle();
+
+    view.rerender(mapElement({ lat: 45.76, lng: 4.83 }));
+    mocks.ignLoaded = false;
+    waitMs(6000);
+    expect(ignAlert()).toBeUndefined();
+  });
+
+  it("n'agit plus après le démontage", async () => {
+    const view = await showLoadedMap(mapElement());
+    vi.useFakeTimers();
+    mocks.ignLoaded = false;
+    fireMapIdle();
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

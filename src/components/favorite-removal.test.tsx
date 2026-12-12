@@ -174,13 +174,42 @@ describe("restoreRemovedFavorite", () => {
       visitChecks: { surfaces: "vu", humidite: "vu", fissures: "pas_pu_voir" },
     });
     await expect(restoring).rejects.toThrow(
-      /^Le favori et une partie de votre dossier sont rétablis ; vos 3 réponses de « Ma liste pour la visite » n’a pas pu l’être\.$/,
+      /^Le favori et une partie de votre dossier sont rétablis ; vos 3 réponses de « Ma liste pour la visite » n’ont pas pu l’être\.$/,
     );
     await expect(restoring).rejects.toMatchObject({ cause: failure });
     expect(mocks.saveDossier).toHaveBeenCalledTimes(2);
     expect(mocks.saveDossier.mock.calls[0]).toEqual([
       { data: { saleId: "s2", personalStatus: "bidding", bidCeilingEur: 185_000 } },
     ]);
+  });
+
+  it("accorde au singulier quand ce qui manque est un seul élément au singulier", async () => {
+    mocks.add.mockResolvedValue({ created: true });
+    mocks.saveDossier.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("boom"));
+    await expect(
+      restoreRemovedFavorite("s2", {
+        ...EMPTY_DOSSIER,
+        personalStatus: "bidding",
+        visitChecks: { surfaces: "vu" },
+      }),
+    ).rejects.toThrow(
+      /^Le favori et une partie de votre dossier sont rétablis ; votre réponse de « Ma liste pour la visite » n’a pas pu l’être\.$/,
+    );
+  });
+
+  it("accorde au pluriel quand plusieurs éléments manquent, même chacun au singulier", async () => {
+    mocks.add.mockResolvedValue({ created: true });
+    mocks.saveDossier.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({});
+    await expect(
+      restoreRemovedFavorite("s2", {
+        ...EMPTY_DOSSIER,
+        personalStatus: "bidding",
+        bidCeilingEur: 185_000,
+        visitChecks: { surfaces: "vu" },
+      }),
+    ).rejects.toThrow(
+      /^Le favori et une partie de votre dossier sont rétablis ; votre statut « Je prépare mon enchère » et votre enchère plafond de 185\s000\s€ n’ont pas pu l’être\.$/,
+    );
   });
 
   it("dit pourquoi des réponses refusées faute de droit (403) ne sont pas rétablies, sans inviter à les ressaisir", async () => {

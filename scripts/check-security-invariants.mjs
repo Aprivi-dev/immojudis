@@ -4306,7 +4306,8 @@ function functionSignature(schema, name, argumentText) {
   const constantOrLiteral = (code, argument) => {
     const constant = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(argument)?.[1];
     if (!constant) return literalText(argument);
-    const value = new RegExp(`\\bconst\\s+${constant.replace(/\$/g, "\\$")}\\s*=\\s*`).exec(code);
+    const escaped = constant.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const value = new RegExp(`\\bconst\\s+${escaped}\\s*=\\s*`).exec(code);
     return value ? literalText(code.slice(value.index + value[0].length)) : null;
   };
   const selectedColumns = (code, statement, index) => {
