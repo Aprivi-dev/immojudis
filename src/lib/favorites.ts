@@ -182,9 +182,8 @@ export async function removeFavoriteSale({
   return {
     ok: true,
     removed: Boolean(data),
-    // La suppression emporte « Mon dossier » (statut, plafond, surface saisie, étapes cochées, réponses
-    // de la liste de visite) : on le renvoie pour que « Annuler » puisse le rétablir (route
-    // `favorites/dossier`) au lieu de recréer une ligne vide.
+    // La suppression emporte « Mon dossier » : on le renvoie pour que « Annuler » puisse le rétablir
+    // (route `favorites/dossier`) au lieu de recréer une ligne vide.
     dossier: data ? removedFavoriteDossier(data) : null,
     plan: favoritePlanAccess(plan),
   };

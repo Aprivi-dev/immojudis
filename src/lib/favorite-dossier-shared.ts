@@ -8,11 +8,12 @@ import { MAX_ENTERED_SURFACE_M2, validEnteredSurface } from "@/lib/surface";
 import { normalizeVisitChecks, type VisitChecks } from "@/lib/visit-checks";
 
 /**
- * « Mon dossier » gratuit (point 68) : le statut personnel et l'enchère plafond d'une vente suivie.
+ * « Mon dossier » gratuit (point 68) d'une vente suivie (`FavoriteDossierContent`).
  *
  * Les statuts sont ceux de l'espace de travail (`sale_workspaces.tracking_status`), repris tels
- * quels : même liste, mêmes libellés. Le stockage est gratuit (colonnes de `user_favorites`) ; le
- * calculateur de l'enchère plafond et les outils d'analyse restent soumis à leurs droits.
+ * quels : même liste, mêmes libellés. Le stockage est gratuit (colonnes de `user_favorites`), sauf
+ * l'écriture des réponses à la liste de visite (`workspace.visitChecks`) ; le calculateur de
+ * l'enchère plafond et les outils d'analyse restent soumis à leurs droits.
  */
 export const FAVORITE_DOSSIER_STATUSES = SALE_WORKSPACE_STATUSES;
 export type FavoriteDossierStatus = SaleWorkspaceStatus;
@@ -115,11 +116,9 @@ export type FilledFavoriteDossierFields = {
 };
 
 /**
- * Seule règle de « ce dossier contient quelque chose » : un statut connu, une enchère plafond
- * enregistrée (`savedBidCeiling`), une surface saisie admise, au moins une étape cochée, au moins une
- * réponse à « Ma liste pour la visite ». Chaque champ
- * rendu passe le schéma de `/api/favorites/dossier`. La confirmation du retrait d'un favori y lit ce
- * qui sera effacé ; « Annuler » y lit ce qu'il faut réécrire.
+ * Seule règle de « ce dossier contient quelque chose ». Chaque champ rendu passe le schéma de
+ * `/api/favorites/dossier`. La confirmation du retrait d'un favori y lit ce qui sera effacé ;
+ * « Annuler » y lit ce qu'il faut réécrire.
  */
 export function filledFavoriteDossierFields(
   dossier: Partial<FavoriteDossierContent> | null | undefined,
@@ -153,8 +152,8 @@ export type FavoriteDossierRow = {
   personal_status_updated_at: string | null;
   bid_ceiling_eur: number | null;
   bid_ceiling_saved_at: string | null;
-  /** Absente tant que la migration 20261112100000 n'est pas appliquée. PostgREST rend un `numeric` en nombre. */
-  user_surface_m2?: number | string | null;
+  /** PostgREST rend un `numeric` en nombre, parfois en texte. */
+  user_surface_m2: number | string | null;
   preparation_steps: unknown;
   visit_checks: unknown;
 };

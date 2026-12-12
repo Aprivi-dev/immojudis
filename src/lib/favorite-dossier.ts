@@ -21,10 +21,9 @@ const VISIT_CHECKS_RESERVED =
   "L’enregistrement des réponses de la liste de visite est réservé à l’offre Analyse.";
 
 /**
- * « Mon dossier » gratuit (point 68) : lit le statut, le plafond, la surface saisie, les étapes
- * cochées et les réponses à « Ma liste pour la visite » du compte sur une vente suivie. Les réponses se
- * lisent quel que soit le droit du compte : un abonnement terminé ne les cache pas. Ouvert à tout compte qui a les favoris (Découverte comprise). Une vente non suivie rend
- * un dossier vide (`followed: false`).
+ * « Mon dossier » gratuit (point 68) du compte sur une vente suivie. Ouvert à tout compte qui a les
+ * favoris (Découverte comprise), réponses à la liste de visite comprises : un abonnement terminé ne
+ * les cache pas. Une vente non suivie rend un dossier vide (`followed: false`).
  */
 export async function getFavoriteDossier({
   auth,
@@ -68,12 +67,11 @@ export async function getFavoriteEnteredSurface({
 }
 
 /**
- * Enregistre le statut, le plafond, la surface saisie, les étapes cochées et/ou les réponses à « Ma
- * liste pour la visite » sur la ligne de favori du compte. Rien n'est écrit pour une vente non suivie :
- * la personne la suit d'abord. Les champs absents de la demande ne sont pas touchés ; `null` efface. La
- * RLS (propriétaire seul, cinq colonnes modifiables) tient la frontière en base ; le filtre `user_id`
- * ci-dessous est la même règle, côté application. La surface n'est écrite que sur cette ligne : jamais
- * dans le catalogue.
+ * Enregistre les champs demandés de « Mon dossier » sur la ligne de favori du compte. Rien n'est écrit
+ * pour une vente non suivie : la personne la suit d'abord. Les champs absents de la demande ne sont pas
+ * touchés ; `null` efface. La RLS (propriétaire seul, colonnes du dossier seules modifiables) tient la
+ * frontière en base ; le filtre `user_id` ci-dessous est la même règle, côté application. La surface
+ * n'est écrite que sur cette ligne : jamais dans le catalogue.
  *
  * Une réponse à la liste de visite demande le droit `workspace.visitChecks` : l'offre Analyse, ou le
  * déblocage (ou l'achat) de cette vente. Sans lui, la demande entière est refusée (403) avant toute

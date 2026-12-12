@@ -200,6 +200,7 @@ describe("surface lue dans les pièces", () => {
       personal_status_updated_at: null,
       bid_ceiling_eur: null,
       bid_ceiling_saved_at: null,
+      user_surface_m2: null,
       preparation_steps: {},
       visit_checks: {},
     };
@@ -424,6 +425,7 @@ describe("toFavoriteDossier", () => {
       personal_status_updated_at: null,
       bid_ceiling_eur: null,
       bid_ceiling_saved_at: null,
+      user_surface_m2: null,
       visit_checks: {},
     };
     expect(
@@ -445,6 +447,7 @@ describe("toFavoriteDossier", () => {
         personal_status_updated_at: null,
         bid_ceiling_eur: null,
         bid_ceiling_saved_at: null,
+        user_surface_m2: null,
         preparation_steps: {},
         visit_checks: {},
       }),
@@ -464,6 +467,7 @@ describe("toFavoriteDossier", () => {
         personal_status_updated_at: null,
         bid_ceiling_eur: null,
         bid_ceiling_saved_at: null,
+        user_surface_m2: null,
         preparation_steps: {},
         visit_checks: { humidite: "pas_pu_voir", occupation: "vu", surfaces: "peut-être" },
       }).visitChecks,
@@ -649,6 +653,7 @@ describe("saveFavoriteDossier", () => {
         personal_status_updated_at: null,
         bid_ceiling_eur: null,
         bid_ceiling_saved_at: null,
+        user_surface_m2: null,
         preparation_steps: {},
         visit_checks,
       },

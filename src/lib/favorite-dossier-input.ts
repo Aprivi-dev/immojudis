@@ -57,11 +57,7 @@ export const favoriteDossierInputSchema = z
   })
   .refine(
     (value) =>
-      value.personalStatus !== undefined ||
-      value.bidCeilingEur !== undefined ||
-      value.userSurfaceM2 !== undefined ||
-      value.preparationSteps !== undefined ||
-      value.visitChecks !== undefined,
+      Object.entries(value).some(([field, change]) => field !== "saleId" && change !== undefined),
     { message: "Aucune modification demandée." },
   );
 

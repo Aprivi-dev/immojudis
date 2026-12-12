@@ -35,11 +35,10 @@ import { userMessage } from "@/lib/user-messages";
 import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 
 /**
- * Retirer un favori supprime la ligne qui porte « Mon dossier » (statut personnel, enchère
- * plafond, surface saisie, étapes cochées, réponses à « Ma liste pour la visite »). Ce module en
- * tient les deux garde-fous : une confirmation avant le retrait quand le dossier n'est pas vide, et
- * le rétablissement réel du dossier quand la personne annule. Il tient aussi la bascule du cœur (`toggleFavoriteSale`),
- * partagée par les cartes et la fiche.
+ * Retirer un favori supprime la ligne qui porte « Mon dossier » (`RemovedFavoriteDossier`). Ce module
+ * en tient les deux garde-fous : une confirmation avant le retrait quand le dossier n'est pas vide, et
+ * le rétablissement réel du dossier quand la personne annule. Il tient aussi la bascule du cœur
+ * (`toggleFavoriteSale`), partagée par les cartes et la fiche.
  */
 
 const CONTENT_LIST = new Intl.ListFormat("fr", { style: "long", type: "conjunction" });
@@ -117,7 +116,7 @@ export async function restoreRemovedFavorite(
     );
   }
   // Remise en favori ailleurs entre-temps : son dossier est peut-être plus récent, on n'y touche pas.
-  if (!created || !favoriteDossierHasContent(dossier)) return;
+  if (!created) return;
   const { visitChecks, ...fields } = filledFavoriteDossierFields(dossier);
   const lost: FilledFavoriteDossierFields = {};
   for (const part of [fields, visitChecks ? { visitChecks } : {}]) {
