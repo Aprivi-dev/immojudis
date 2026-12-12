@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addEmptyWorksBreakdownPost,
   emptyWorksBreakdownItem,
   MAX_WORKS_BREAKDOWN_ITEMS,
   parseWorksBreakdown,
@@ -111,6 +112,88 @@ describe("summarizeWorksBreakdown", () => {
     ]);
 
     expect(summary).toEqual({ total: 8925, complete: 2, incomplete: 1 });
+  });
+});
+
+describe("addEmptyWorksBreakdownPost", () => {
+  const electricity = { kind: "electricite", label: "" } as const;
+
+  it("adds an empty line of the kind, which leaves the total where it was", () => {
+    const items = [item({ id: "1", kind: "toiture", quantity: "1", unitCost: "8000" })];
+    const addition = addEmptyWorksBreakdownPost(items, electricity);
+
+    expect(addition).toEqual({
+      outcome: "added",
+      items: [
+        items[0],
+        {
+          id: "poste-electricite-1",
+          kind: "electricite",
+          label: "",
+          quantity: "",
+          unit: "",
+          unitCost: "",
+        },
+      ],
+    });
+    expect(addition.outcome === "added" && summarizeWorksBreakdown(addition.items).total).toBe(
+      summarizeWorksBreakdown(items).total,
+    );
+    // The stored list is left untouched.
+    expect(items).toHaveLength(1);
+  });
+
+  it("keeps the label of « Autre »", () => {
+    const addition = addEmptyWorksBreakdownPost([], { kind: "autre", label: "Humidité" });
+    expect(addition.outcome === "added" && addition.items[0]).toMatchObject({
+      kind: "autre",
+      label: "Humidité",
+      quantity: "",
+      unitCost: "",
+    });
+  });
+
+  it("adds nothing when an empty line of the same kind and label is already there", () => {
+    expect(
+      addEmptyWorksBreakdownPost([item({ kind: "electricite", unit: "forfait" })], electricity),
+    ).toEqual({ outcome: "present" });
+    expect(
+      addEmptyWorksBreakdownPost([item({ kind: "autre", label: " Humidité " })], {
+        kind: "autre",
+        label: "Humidité",
+      }),
+    ).toEqual({ outcome: "present" });
+  });
+
+  it("adds a line when the line of the same kind is started, or is another « Autre »", () => {
+    for (const started of [{ quantity: "2" }, { unitCost: "300" }]) {
+      expect(
+        addEmptyWorksBreakdownPost([item({ kind: "electricite", ...started })], electricity)
+          .outcome,
+      ).toBe("added");
+    }
+    expect(
+      addEmptyWorksBreakdownPost([item({ kind: "autre" })], { kind: "autre", label: "Humidité" })
+        .outcome,
+    ).toBe("added");
+  });
+
+  it("gives the new line an id that no line has", () => {
+    const items = [
+      item({ id: "poste-electricite-1", kind: "electricite", quantity: "1", unitCost: "5" }),
+      item({ id: "poste-electricite-2", kind: "electricite", quantity: "1", unitCost: "5" }),
+    ];
+    const addition = addEmptyWorksBreakdownPost(items, electricity);
+    expect(addition.outcome === "added" && addition.items[2].id).toBe("poste-electricite-3");
+  });
+
+  it("adds nothing at the limit of lines, but still says a present line is there", () => {
+    const full = Array.from({ length: MAX_WORKS_BREAKDOWN_ITEMS }, (_, index) =>
+      item({ id: `l${index}`, kind: "peinture", quantity: "1", unitCost: "10" }),
+    );
+    expect(addEmptyWorksBreakdownPost(full, electricity)).toEqual({ outcome: "full" });
+    full[0] = item({ id: "l0", kind: "electricite" });
+    expect(addEmptyWorksBreakdownPost(full, electricity)).toEqual({ outcome: "present" });
   });
 });
 

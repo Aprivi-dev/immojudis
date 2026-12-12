@@ -60,6 +60,8 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     reportAvailable: true,
     surfaceEnteredByUser: false,
     reportSimulation: undefined,
+    worksBreakdown: undefined,
+    onWorksPostAdd: () => undefined,
     ...overrides,
   };
   return render(
@@ -217,7 +219,12 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
       mocks.failing.add(failing);
       renderSection();
 
-      expect((await screen.findByRole("status")).textContent).toBe(message);
+      const line = await screen.findByText(message);
+      expect(line.closest("[role=status]")).toBeTruthy();
+      // Les régions de « Ma liste pour la visite » (retour de « Ajouter au détail des travaux »)
+      // restent vides : la ligne du bloc en échec est le seul retour affiché.
+      const statuses = screen.getAllByRole("status");
+      expect(statuses.map((node) => node.textContent).filter(Boolean)).toEqual([message]);
       // Un seul bouton pour recharger la page, celui du bloc en échec.
       expect(screen.getAllByRole("button", { name: "Recharger la page" })).toHaveLength(1);
       expect(screen.getByRole("heading", { name: "Préparer mon audience" })).toBeTruthy();

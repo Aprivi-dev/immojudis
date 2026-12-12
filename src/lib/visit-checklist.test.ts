@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
-import { visitChecklist, type VisitChecklist } from "./visit-checklist";
+import { WORKS_BREAKDOWN_KINDS } from "./works-breakdown";
+import {
+  visitChecklist,
+  visitWorksMessage,
+  visitWorksPostName,
+  type VisitChecklist,
+} from "./visit-checklist";
 
 const NOW = new Date("2099-10-01T10:00:00+02:00");
 
@@ -171,5 +177,65 @@ describe("visitChecklist", () => {
     ["annulée", { status: "cancelled" }],
   ] as const)("rien pour une vente %s", (_label, values) => {
     expect(build(upcoming(values as Partial<AuctionSale>))).toBeNull();
+  });
+
+  it("un bien bâti : chaque constat porte son poste du détail des travaux, la surface aucun", () => {
+    expect(
+      rubric(build(upcoming()), "bien").lines.map((line) => [line.text, line.works ?? null]),
+    ).toEqual([
+      [expect.stringMatching(/^Le nombre de pièces et les surfaces/), null],
+      [
+        "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
+        { kind: "autre", label: "Humidité" },
+      ],
+      ["Fissures visibles.", { kind: "autre", label: "Fissures" }],
+      ["Électricité : tableau, prises, compteur.", { kind: "electricite", label: "" }],
+      ["Plomberie et eau chaude.", { kind: "plomberie", label: "" }],
+      ["Chauffage et ventilation.", { kind: "chauffage", label: "" }],
+      ["Fenêtres et portes.", { kind: "menuiseries", label: "" }],
+      ["Toiture et façade, quand elles sont visibles.", { kind: "toiture", label: "" }],
+      ["Cuisine et salle de bains.", { kind: "cuisine", label: "" }],
+      ["Sols et murs.", { kind: "sols", label: "" }],
+    ]);
+  });
+
+  it("un terrain : aucune ligne ne porte de poste, et aucune autre rubrique n'en porte", () => {
+    const land = build(upcoming({ property_type: "land" }));
+    expect(land?.rubrics.flatMap((item) => item.lines).filter((line) => line.works)).toEqual([]);
+    expect(
+      build(upcoming())
+        ?.rubrics.filter((item) => item.lines.some((line) => line.works))
+        .map((item) => item.id),
+    ).toEqual(["bien"]);
+  });
+});
+
+describe("retour de « Ajouter au détail des travaux »", () => {
+  const humidity = { kind: "autre", label: "Humidité" } as const;
+  const electricity = { kind: "electricite", label: "" } as const;
+
+  it("nomme le poste comme le détail des travaux : le type, puis la précision", () => {
+    expect(visitWorksPostName(electricity)).toBe("Électricité");
+    expect(visitWorksPostName({ kind: "salle_de_bains", label: "" })).toBe(
+      WORKS_BREAKDOWN_KINDS.find((kind) => kind.key === "salle_de_bains")?.label,
+    );
+    expect(visitWorksPostName(humidity)).toBe("Autre (Humidité)");
+  });
+
+  it("dit l'ajout, le poste déjà là et la limite, sans prix ni mot interdit", () => {
+    expect(visitWorksMessage("added", electricity)).toBe(
+      "Poste « Électricité » ajouté au détail des travaux, sur cet appareil. Saisissez quantité et coût : Immojudis ne propose aucun prix.",
+    );
+    expect(visitWorksMessage("present", humidity)).toBe(
+      "Le poste « Autre (Humidité) » est déjà dans le détail des travaux.",
+    );
+    expect(visitWorksMessage("full", electricity)).toBe(
+      "Le détail des travaux est complet (30 postes).",
+    );
+    for (const outcome of ["added", "present", "full"] as const) {
+      expect(visitWorksMessage(outcome, humidity)).not.toMatch(
+        /conseil|recommand|garanti|décote|bonne affaire|consignation|€|\d+ ?euros/i,
+      );
+    }
   });
 });

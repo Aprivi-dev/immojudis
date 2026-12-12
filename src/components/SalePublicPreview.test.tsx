@@ -687,6 +687,95 @@ describe("SalePublicPreview", () => {
       ).toBeTruthy();
     });
 
+    describe("occupation et écart à l'inscription quand la bande dit l'occupation", () => {
+      const signupText = () => screen.getByTestId("public-signup").textContent ?? "";
+      const PROMISE =
+        "Créez votre compte gratuit pour voir l’adresse, l’occupation, les photos et le niveau d’écart avec le marché de cette vente.";
+      // Bien occupé : le compte promet le détail de l'occupation. Occupation inconnue : la phrase
+      // courte. Le compte retient l'écart pour ces deux biens (`marketGapWithheldReason`).
+      it.each([
+        [
+          "occupied",
+          "Créez votre compte gratuit pour voir l’adresse, le détail de l’occupation et les photos de cette vente.",
+        ],
+        [
+          "occupancy_unknown",
+          "Créez votre compte gratuit pour voir l’adresse et les photos de cette vente.",
+        ],
+      ] as const)("bande %s affichée : l'écart sort de la liste du compte", (band, sentence) => {
+        renderPreview({ sale_venue_type: "tribunal", market_gap_band: band });
+        expect(screen.getByTestId("market-gap-band").getAttribute("data-band")).toBe(band);
+        expect(signupText()).toContain(sentence);
+        expect(signupText()).not.toContain("l’adresse, l’occupation");
+        expect(signupText()).not.toContain("écart");
+        expect(signupText()).not.toContain("marché");
+      });
+
+      it.each([
+        "under",
+        "near",
+        "above",
+        "insufficient",
+        "insufficient_surface",
+        "insufficient_type",
+        null,
+      ] as const)("bande %s : le texte d'inscription reste inchangé", (band) => {
+        renderPreview({ sale_venue_type: "tribunal", market_gap_band: band });
+        expect(signupText()).toContain(PROMISE);
+      });
+
+      it("bande « bien occupé » non affichée (vente passée, sans mise à prix) : l'occupation reste promise", () => {
+        const past = renderPreview({
+          sale_venue_type: "tribunal",
+          sale_date: "2020-03-12T09:00:00+00:00",
+          market_gap_band: "occupied",
+        });
+        expect(screen.queryByTestId("market-gap-band")).toBeNull();
+        expect(signupText()).toContain(PROMISE);
+        past.unmount();
+        renderPreview({
+          sale_venue_type: "tribunal",
+          starting_price_eur: null,
+          market_gap_band: "occupied",
+        });
+        expect(screen.queryByTestId("market-gap-band")).toBeNull();
+        expect(signupText()).toContain(PROMISE);
+      });
+
+      it.each([
+        [
+          "occupied",
+          "Créez votre compte gratuit pour voir l’adresse, le détail de l’occupation et les autres photos de cette vente.",
+        ],
+        [
+          "occupancy_unknown",
+          "Créez votre compte gratuit pour voir l’adresse et les autres photos de cette vente.",
+        ],
+      ] as const)(
+        "bande %s avec une photo visible : retire l'écart, garde « les autres photos »",
+        (band, sentence) => {
+          renderPreview({
+            sale_venue_type: "tribunal",
+            market_gap_band: band,
+            media: [{ type: "image", url: "https://example.test/photo.jpg" }],
+          });
+          expect(signupText()).toContain(sentence);
+          expect(signupText()).not.toContain("écart");
+        },
+      );
+
+      it("vraie bande avec une photo visible : la phrase reste inchangée", () => {
+        renderPreview({
+          sale_venue_type: "tribunal",
+          market_gap_band: "under",
+          media: [{ type: "image", url: "https://example.test/photo.jpg" }],
+        });
+        expect(signupText()).toContain(
+          "Créez votre compte gratuit pour voir l’adresse, l’occupation, les autres photos et le niveau d’écart avec le marché de cette vente.",
+        );
+      });
+    });
+
     it("n'affiche rien sans bande, ni sans mise à prix", () => {
       const absent = renderPreview({ sale_venue_type: "tribunal" });
       expect(screen.queryByTestId("market-gap-band")).toBeNull();

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import { WorksBreakdownPanel } from "./WorksBreakdownPanel";
+import { requestWorksBreakdownOpen } from "./works-breakdown-open";
 
 afterEach(cleanup);
 
@@ -59,6 +60,28 @@ describe("WorksBreakdownPanel", () => {
 
     expect(screen.getByRole("group", { name: "Détail de vos travaux" })).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("opens on « Ouvrir le détail des travaux », even folded by the user with postes", () => {
+    const onChange = () => undefined;
+    const view = render(<WorksBreakdownPanel items={saved} onChange={onChange} />);
+    const toggle = screen.getByRole("button", { name: "Détailler les travaux" });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    // « Ma liste pour la visite » adds a poste: the panel stays as the user left it.
+    view.rerender(
+      <WorksBreakdownPanel items={[...saved, { ...saved[0], id: "c" }]} onChange={onChange} />,
+    );
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    // Its link « Ouvrir le détail des travaux » asks the panel to open.
+    act(() => requestWorksBreakdownOpen());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    // Unmounted, the panel no longer listens.
+    view.unmount();
+    expect(() => requestWorksBreakdownOpen()).not.toThrow();
   });
 
   it("uses a neutral title and says that the amounts are the user's, without value as a quote", () => {

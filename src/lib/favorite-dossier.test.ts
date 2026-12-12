@@ -544,28 +544,6 @@ describe("saveFavoriteDossier", () => {
     expect(response.dossier.preparationSteps).toEqual(steps);
   });
 
-  // Ancien test du repli `withPreparationSteps` (retiré : migration 20261214100000 appliquée),
-  // adapté au minimum : l'absence de la colonne remonte désormais, sans seconde lecture.
-  it("remonte l'absence de la colonne des étapes, en lecture comme en écriture, sans relire", async () => {
-    const missing = {
-      code: "42703",
-      message: "column user_favorites.preparation_steps does not exist",
-    };
-    mocks.maybeSingle.mockResolvedValueOnce({ data: null, error: missing });
-    await expect(getFavoriteDossier({ auth: auth(), saleId: SALE_ID })).rejects.toBe(missing);
-    expect(
-      mocks.select.mock.calls.map(([columns]) => String(columns).includes("preparation_steps")),
-    ).toEqual([true]);
-
-    mocks.select.mockClear();
-    const missingInCache = { ...missing, code: "PGRST204" };
-    mocks.maybeSingle.mockResolvedValueOnce({ data: null, error: missingInCache });
-    await expect(
-      saveFavoriteDossier({ auth: auth(), input: { saleId: SALE_ID, personalStatus: "won" } }),
-    ).rejects.toBe(missingInCache);
-    expect(mocks.select).toHaveBeenCalledTimes(1);
-  });
-
   it("remonte l'absence de la colonne de surface, en lecture comme en écriture, sans relire", async () => {
     const missing = {
       code: "42703",

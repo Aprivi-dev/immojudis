@@ -338,6 +338,150 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     ).toBe("8200€");
   });
 
+  it("« Ma liste pour la visite » adds an empty poste to the détail, totals unchanged", async () => {
+    const upcoming = { ...sale, status: "upcoming", sale_date: "2099-11-19T09:30:00+01:00" };
+    renderDetail("analysis", upcoming);
+    await addWorksPoste({ kind: "peinture", quantity: "2", unitCost: "1100" });
+    const total = () =>
+      screen.getByRole("status", { name: "Total de vos postes" }).textContent?.replace(/\s/g, "");
+    const stored = () =>
+      JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
+    const ceiling = screen.getByRole("region", { name: "Le prix" }).textContent;
+    expect(total()).toBe("2200€");
+    expect(stored().works.amount).toBe(2_200);
+
+    const checklist = screen.getByRole("region", { name: "Ma liste pour la visite" });
+    fireEvent.click(
+      within(checklist).getByRole("button", {
+        name: "Ajouter au détail des travaux : Électricité",
+      }),
+    );
+
+    // The poste is in the open panel, empty: the total, the budget and the ceiling stay put.
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("combobox", { name: /^Type, poste 2/ }) as HTMLSelectElement).value,
+      ).toBe("electricite"),
+    );
+    expect(
+      (screen.getByRole("textbox", { name: /^Quantité, poste 2/ }) as HTMLInputElement).value,
+    ).toBe("");
+    expect(total()).toBe("2200€");
+    expect(screen.getByRole("region", { name: "Le prix" }).textContent).toBe(ceiling);
+    await waitFor(() => expect(stored().worksBreakdown).toHaveLength(2));
+    expect(stored().worksBreakdown[1]).toMatchObject({
+      kind: "electricite",
+      quantity: "",
+      unitCost: "",
+    });
+    expect(stored().works.amount).toBe(2_200);
+
+    // The list reads the détail the view holds: the empty poste is already there.
+    fireEvent.click(
+      within(checklist).getByRole("button", {
+        name: "Ajouter au détail des travaux : Électricité",
+      }),
+    );
+    expect(
+      within(checklist)
+        .getAllByRole("status")
+        .map((node) => node.textContent)
+        .filter(Boolean),
+    ).toEqual(["Le poste « Électricité » est déjà dans le détail des travaux."]);
+    expect(stored().worksBreakdown).toHaveLength(2);
+  });
+
+  it("keeps a works scenario chosen after the détail when the list adds an empty poste", async () => {
+    const upcoming = { ...sale, status: "upcoming", sale_date: "2099-11-19T09:30:00+01:00" };
+    renderDetail("analysis", upcoming);
+    await addWorksPoste({ kind: "peinture", quantity: "2", unitCost: "1100" });
+    const stored = () =>
+      JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
+    expect(stored().works.amount).toBe(2_200);
+
+    // Another scenario, chosen in « Prix et plafond » after the détail was typed.
+    await openTab("Prix et plafond");
+    const pills = await waitFor(() =>
+      within(screen.getByRole("radiogroup", { name: "Travaux" })).getAllByRole("radio"),
+    );
+    fireEvent.click(pills[0]);
+    await waitFor(() => expect(stored().works.amount).not.toBe(2_200));
+    const chosen = stored().works;
+    const ceiling = screen.getByRole("region", { name: "Le prix" }).textContent;
+
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Ma liste pour la visite" })).getByRole("button", {
+        name: "Ajouter au détail des travaux : Électricité",
+      }),
+    );
+
+    await waitFor(() => expect(stored().worksBreakdown).toHaveLength(2));
+    expect(stored().works).toEqual(chosen);
+    expect(pills[0].getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("region", { name: "Le prix" }).textContent).toBe(ceiling);
+  });
+
+  it("carries the total to the budget when a cost is typed in a poste added by the list", async () => {
+    renderDetail("analysis", {
+      ...sale,
+      status: "upcoming",
+      sale_date: "2099-11-19T09:30:00+01:00",
+    });
+    const stored = () =>
+      JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Ma liste pour la visite" })).getByRole("button", {
+        name: "Ajouter au détail des travaux : Électricité",
+      }),
+    );
+    await waitFor(() => expect(stored().worksBreakdown).toHaveLength(1));
+
+    await openTab("Travaux");
+    await screen.findByRole("heading", { name: "Travaux et état du bien" }, { timeout: 5_000 });
+    // Mounted after the add: the panel opens on its poste.
+    expect(
+      (screen.getByRole("combobox", { name: /^Type, poste 1/ }) as HTMLSelectElement).value,
+    ).toBe("electricite");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Quantité, poste 1/ }), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Coût unitaire, poste 1/ }), {
+      target: { value: "3500" },
+    });
+
+    expect(
+      screen.getByRole("status", { name: "Total de vos postes" }).textContent?.replace(/\s/g, ""),
+    ).toBe("3500€");
+    await waitFor(() => expect(stored().works.amount).toBe(3_500));
+  });
+
+  it("opens the folded panel on « Ouvrir le détail des travaux », with the poste the list added", async () => {
+    renderDetail("analysis", {
+      ...sale,
+      status: "upcoming",
+      sale_date: "2099-11-19T09:30:00+01:00",
+    });
+    await addWorksPoste({ kind: "peinture", quantity: "2", unitCost: "1100" });
+    const toggle = screen.getByRole("button", { name: "Détailler les travaux" });
+    // Folded by the user while it holds a poste: still mounted, closed.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("group", { name: "Détail de vos travaux" })).toBeNull();
+
+    const checklist = screen.getByRole("region", { name: "Ma liste pour la visite" });
+    fireEvent.click(
+      within(checklist).getByRole("button", { name: "Ajouter au détail des travaux : Sols" }),
+    );
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(within(checklist).getByRole("link", { name: "Ouvrir le détail des travaux" }));
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("group", { name: "Détail de vos travaux" })).toBeTruthy();
+    expect(
+      (screen.getByRole("combobox", { name: /^Type, poste 2/ }) as HTMLSelectElement).value,
+    ).toBe("sols");
+  });
+
   it("does not offer « Détailler les travaux » without the Analyse offer", async () => {
     renderDetail("discovery");
     await openTab("Travaux");

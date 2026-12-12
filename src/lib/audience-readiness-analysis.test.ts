@@ -163,6 +163,9 @@ describe("audience readiness analysis", () => {
     expect(analysis.checklist.find((item) => item.key === "consignation")).toMatchObject({
       status: "done",
     });
+    expect(analysis.limitations).toContain(
+      "Les modalités d'audience, de consignation et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
+    );
   });
 
   it("flags urgent preparation when the audience is close and priority controls are open", () => {

@@ -1013,6 +1013,11 @@ function SaleDetailWorkspace({
         reportAvailable={fullData && !publicDemo && ceilingOpen && !valuationConflict}
         surfaceEnteredByUser={surfaceEnteredByUser}
         reportSimulation={reportSimulation}
+        worksBreakdown={ceilingChoices.choices.worksBreakdown}
+        // Poste vide ajouté par « Ma liste pour la visite » : le total, donc le budget, ne change pas.
+        onWorksPostAdd={(items) =>
+          ceilingChoices.update((choices) => ({ ...choices, worksBreakdown: items }))
+        }
       />
     ),
   };

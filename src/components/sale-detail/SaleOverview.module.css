@@ -321,6 +321,25 @@
   text-underline-offset: 3px;
 }
 
+/* « Ajouter au détail des travaux » : une action (`<button>`) présentée en lien de texte, sous sa
+   ligne, masquée à l'impression (plus bas : la règle d'ici l'emporterait sur `print:hidden`). */
+.checklistAction {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-text);
+  cursor: pointer;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .checklistRubric {
   border-top: 1px solid var(--line-soft);
 }
@@ -360,7 +379,8 @@
   content: "−" / "";
 }
 
-.checklistRubric > summary:focus-visible {
+.checklistRubric > summary:focus-visible,
+.checklistAction:focus-visible {
   border-radius: 4px;
   outline: 3px solid rgb(156 100 43 / 35%);
   outline-offset: 2px;
@@ -377,7 +397,8 @@
 }
 
 @media print {
-  .checklistRubric > summary::after {
+  .checklistRubric > summary::after,
+  .checklistAction {
     display: none;
   }
 }

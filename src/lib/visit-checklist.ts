@@ -2,11 +2,18 @@ import { propertyFamily } from "@/lib/property-type-family";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { visitToPrepare } from "@/lib/sale-key-facts";
 import type { AuctionSale } from "@/lib/types";
+import {
+  MAX_WORKS_BREAKDOWN_ITEMS,
+  worksBreakdownKindLabel,
+  type WorksBreakdownAddition,
+  type WorksBreakdownPost,
+} from "@/lib/works-breakdown";
 
 /**
  * « Ma liste pour la visite » (N20, palier 0) : ce qu'il est utile de regarder ou de demander avant,
  * pendant et après la visite. Seule source des textes de la liste et de leurs règles ; le composant
- * (`VisitChecklist`) ne fait que les afficher. Rien n'est enregistré.
+ * (`VisitChecklist`) ne fait que les afficher. Rien n'est enregistré, sinon le poste vide qu'une
+ * ligne du bien ajoute au détail des travaux (palier 3), dans le navigateur.
  */
 
 export const VISIT_CHECKLIST_TITLE = "Ma liste pour la visite";
@@ -26,7 +33,12 @@ export const VISIT_GUIDE = {
  */
 export type VisitChecklistTarget = "visit" | "pieces" | "works" | "ceiling";
 
-export type VisitChecklistLine = { text: string; target?: VisitChecklistTarget };
+/** `works` : le poste du détail des travaux que la ligne permet d'ajouter, vide. */
+export type VisitChecklistLine = {
+  text: string;
+  target?: VisitChecklistTarget;
+  works?: WorksBreakdownPost;
+};
 
 export type VisitChecklistRubric = {
   id: "avant" | "bien" | "abords" | "occupation" | "apres";
@@ -70,18 +82,47 @@ const VISIT_TO_CONFIRM_LINE = "Créneau de visite à confirmer auprès de l’or
 const SURFACES_LINE =
   "Le nombre de pièces et les surfaces correspondent-ils aux documents de la vente (procès-verbal de description s’il y en a un, diagnostics), et pas seulement à l’annonce ?";
 
-/** Les constats d'un bien bâti, après la ligne des surfaces : sans objet pour un terrain. */
-const BUILDING_LINES = [
-  "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
-  "Fissures visibles.",
-  "Électricité : tableau, prises, compteur.",
-  "Plomberie et eau chaude.",
-  "Chauffage et ventilation.",
-  "Fenêtres et portes.",
-  "Toiture et façade, quand elles sont visibles.",
-  "Cuisine et salle de bains.",
-  "Sols et murs.",
+/**
+ * Les constats d'un bien bâti, après la ligne des surfaces : sans objet pour un terrain. Chacun porte
+ * le poste du détail des travaux qui lui correspond ; « Cuisine et salle de bains » porte la cuisine.
+ */
+const BUILDING_LINES: VisitChecklistLine[] = [
+  {
+    text: "Traces d’humidité ou d’infiltration (murs, plafonds, bas des fenêtres).",
+    works: { kind: "autre", label: "Humidité" },
+  },
+  { text: "Fissures visibles.", works: { kind: "autre", label: "Fissures" } },
+  { text: "Électricité : tableau, prises, compteur.", works: { kind: "electricite", label: "" } },
+  { text: "Plomberie et eau chaude.", works: { kind: "plomberie", label: "" } },
+  { text: "Chauffage et ventilation.", works: { kind: "chauffage", label: "" } },
+  { text: "Fenêtres et portes.", works: { kind: "menuiseries", label: "" } },
+  { text: "Toiture et façade, quand elles sont visibles.", works: { kind: "toiture", label: "" } },
+  { text: "Cuisine et salle de bains.", works: { kind: "cuisine", label: "" } },
+  { text: "Sols et murs.", works: { kind: "sols", label: "" } },
 ];
+
+/** Le bouton d'une ligne qui porte un poste, et le lien du message qui suit un ajout. */
+export const VISIT_WORKS_ADD_LABEL = "Ajouter au détail des travaux";
+export const VISIT_WORKS_OPEN_LABEL = "Ouvrir le détail des travaux";
+
+/** Le poste comme le détail des travaux le montre : son type, puis sa précision s'il en a une. */
+export function visitWorksPostName(post: WorksBreakdownPost): string {
+  const kind = worksBreakdownKindLabel(post.kind);
+  return post.label ? `${kind} (${post.label})` : kind;
+}
+
+/** Le retour d'un clic sur « Ajouter au détail des travaux ». */
+export function visitWorksMessage(
+  outcome: WorksBreakdownAddition["outcome"],
+  post: WorksBreakdownPost,
+): string {
+  const name = visitWorksPostName(post);
+  if (outcome === "present") return `Le poste « ${name} » est déjà dans le détail des travaux.`;
+  if (outcome === "full") {
+    return `Le détail des travaux est complet (${MAX_WORKS_BREAKDOWN_ITEMS} postes).`;
+  }
+  return `Poste « ${name} » ajouté au détail des travaux, sur cet appareil. Saisissez quantité et coût : Immojudis ne propose aucun prix.`;
+}
 
 function venueOf(sale: AuctionSale): Venue {
   const { venueType } = getSaleProcedure(sale);
@@ -148,9 +189,7 @@ export function visitChecklist({
       {
         id: "bien",
         title: "Sur place : le bien",
-        lines: [SURFACES_LINE, ...(isLand(sale, typeToConfirm) ? [] : BUILDING_LINES)].map(
-          (text) => ({ text }),
-        ),
+        lines: [{ text: SURFACES_LINE }, ...(isLand(sale, typeToConfirm) ? [] : BUILDING_LINES)],
       },
       {
         id: "abords",
