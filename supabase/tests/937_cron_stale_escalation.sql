@@ -1,12 +1,14 @@
 -- 20261216100000 (audit général, point 31) : une nouvelle tâche en retard dans un incident cron.stale déjà ouvert
 -- envoie « Incident aggravé » (notification_event = 'escalated').
 --   * app_private.sync_operational_alert prend p_members (7e argument facultatif) et garde dans
---     notification_members l'ensemble que porte la dernière notification ;
---   * un membre hors de cet ensemble renotifie (escalated), un membre déjà notifié qui revient ne renotifie pas ;
+--     notification_members l'union de tout ce qui a été notifié depuis la réouverture, le dernier rappel de
+--     24 heures ou le dernier changement de gravité (les seuls moments où l'ensemble est remplacé) ;
+--   * un membre hors de cet ensemble renotifie (escalated) ; un membre déjà notifié qui revient, ou deux tâches qui
+--     alternent, ne renotifient pas : au plus treize escalated entre deux remplacements ;
 --   * le rappel de 24 heures est inchangé ; sans p_members, rien ne change.
 begin;
 
-select plan(36);
+select plan(44);
 
 delete from public.operational_alerts;
 delete from public.operational_job_runs;
@@ -126,7 +128,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 5. Un sous-ensemble (sale-reminders a réussi) : rien.
+-- 4. Un sous-ensemble (sale-reminders a réussi) : rien.
 -- ---------------------------------------------------------------------------------------------
 select pg_temp.evaluate_with_stale('2026-12-20T10:45:00Z', array['sale-change-monitor']);
 
@@ -138,11 +140,11 @@ select is(
 select is(
   pg_temp.members('cron.stale'),
   array['sale-change-monitor', 'sale-reminders'],
-  'l''ensemble notifié reste celui de la dernière notification remise'
+  'l''ensemble notifié garde la tâche rétablie'
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 4. sale-reminders instable : de nouveau en retard, mais déjà notifiée : rien.
+-- 5. sale-reminders instable : de nouveau en retard, mais déjà notifiée : rien.
 -- ---------------------------------------------------------------------------------------------
 select pg_temp.evaluate_with_stale(
   '2026-12-20T11:00:00Z', array['sale-change-monitor', 'sale-reminders']
@@ -177,15 +179,79 @@ select is(
 );
 select ok(
   (
-    select inactive_since is null and notification_members = array['sale-results']
+    select inactive_since is null
+      and notification_members = array['sale-change-monitor', 'sale-reminders', 'sale-results']
     from public.operational_alerts
     where alert_key = 'cron.stale'
   ),
-  'l''incident redevient actif et l''ensemble notifié est le nouveau'
+  'l''incident redevient actif et l''ensemble notifié s''étend à la nouvelle tâche'
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 7. Rappel de 24 heures : updated, et l'ensemble notifié est remplacé.
+-- 7. Union : {a} -> {a,b} aggravé -> a se rétablit {b} -> {b,c} aggravé -> a revient {a,b,c} : rien.
+-- ---------------------------------------------------------------------------------------------
+select app_private.sync_operational_alert(
+  'pgtap.937.union', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a']
+);
+select pg_temp.deliver('pgtap.937.union', '2026-12-20T08:01:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.union', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:30:00Z', array['a', 'b']
+);
+select pg_temp.deliver('pgtap.937.union', '2026-12-20T08:31:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.union', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T09:00:00Z', array['b']
+);
+select app_private.sync_operational_alert(
+  'pgtap.937.union', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T09:30:00Z', array['b', 'c']
+);
+select is(
+  pg_temp.state('pgtap.937.union') || ' ' || array_to_string(pg_temp.members('pgtap.937.union'), ','),
+  'open:escalated:pending:v3 a,b,c',
+  'une tâche nouvelle est notifiée, et l''ensemble notifié garde la tâche rétablie'
+);
+select pg_temp.deliver('pgtap.937.union', '2026-12-20T09:31:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.union', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T10:00:00Z', array['a', 'b', 'c']
+);
+select is(
+  pg_temp.state('pgtap.937.union'),
+  'open:escalated:delivered:v3',
+  'la tâche rétablie qui revient en retard ne renotifie pas'
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. Deux tâches qui alternent ({x,a} / {x,b}) : une seule aggravation.
+-- ---------------------------------------------------------------------------------------------
+select app_private.sync_operational_alert(
+  'pgtap.937.alternate', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a', 'x']
+);
+select pg_temp.deliver('pgtap.937.alternate', '2026-12-20T08:01:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.alternate', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:30:00Z', array['b', 'x']
+);
+select is(
+  pg_temp.state('pgtap.937.alternate'),
+  'open:escalated:pending:v2',
+  'la première apparition de b est une aggravation'
+);
+select pg_temp.deliver('pgtap.937.alternate', '2026-12-20T08:31:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.alternate', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T09:00:00Z', array['a', 'x']
+);
+select app_private.sync_operational_alert(
+  'pgtap.937.alternate', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T09:30:00Z', array['b', 'x']
+);
+select app_private.sync_operational_alert(
+  'pgtap.937.alternate', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T10:00:00Z', array['a', 'x']
+);
+select is(
+  pg_temp.state('pgtap.937.alternate'),
+  'open:escalated:delivered:v2',
+  'l''alternance suivante entre a et b ne renotifie pas'
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- 9. Rappel de 24 heures : updated, et l'ensemble notifié est remplacé.
 -- ---------------------------------------------------------------------------------------------
 select app_private.sync_operational_alert(
   'pgtap.937.reminder', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a', 'b']
@@ -222,7 +288,30 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 8. Ligne antérieure à la migration (ensemble nul) : initialisée sans notifier.
+-- 10. Incident résolu qui rouvre : opened (pas escalated), ensemble remplacé.
+-- ---------------------------------------------------------------------------------------------
+select app_private.sync_operational_alert(
+  'pgtap.937.reopen', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a', 'b']
+);
+select pg_temp.deliver('pgtap.937.reopen', '2026-12-20T08:01:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.reopen', 'cron', 'critical', '{}'::jsonb, false, '2026-12-20T09:00:00Z', '{}'::text[]
+);
+select app_private.sync_operational_alert(
+  'pgtap.937.reopen', 'cron', 'critical', '{}'::jsonb, false, '2026-12-20T11:00:00Z', '{}'::text[]
+);
+select pg_temp.deliver('pgtap.937.reopen', '2026-12-20T11:01:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.reopen', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T12:00:00Z', array['c']
+);
+select is(
+  pg_temp.state('pgtap.937.reopen') || ' ' || array_to_string(pg_temp.members('pgtap.937.reopen'), ','),
+  'open:opened:pending:v3 c',
+  'la réouverture part comme opened et remplace l''ensemble notifié'
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- 11. Ligne antérieure à la migration (ensemble nul) : initialisée sans notifier.
 -- ---------------------------------------------------------------------------------------------
 insert into public.operational_alerts (
   alert_key, category, severity, status, details, first_seen_at, last_seen_at,
@@ -256,8 +345,49 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 9. Croissance pendant qu'une notification attend (pending, failed) : pas de version, ensemble aligné ;
---    pendant un envoi en cours (processing) : rien, l'aggravation part au passage qui suit la remise.
+-- 12. Ensemble vide sur une alerte active : rien ; la croissance qui suit est notifiée.
+-- ---------------------------------------------------------------------------------------------
+select app_private.sync_operational_alert(
+  'pgtap.937.empty', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', '{}'::text[]
+);
+select pg_temp.deliver('pgtap.937.empty', '2026-12-20T08:01:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.empty', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:30:00Z', '{}'::text[]
+);
+select is(
+  pg_temp.state('pgtap.937.empty'),
+  'open:opened:delivered:v1',
+  'un ensemble vide ne notifie pas'
+);
+select app_private.sync_operational_alert(
+  'pgtap.937.empty', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T09:00:00Z', array['b']
+);
+select is(
+  pg_temp.state('pgtap.937.empty') || ' ' || array_to_string(pg_temp.members('pgtap.937.empty'), ','),
+  'open:escalated:pending:v2 b',
+  'un membre qui apparaît ensuite est une aggravation'
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- 13. Un NULL dans p_members est ignoré : il ne renotifie pas à chaque passage.
+-- ---------------------------------------------------------------------------------------------
+select app_private.sync_operational_alert(
+  'pgtap.937.nulls', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a', null]
+);
+select pg_temp.deliver('pgtap.937.nulls', '2026-12-20T08:01:00Z');
+select app_private.sync_operational_alert(
+  'pgtap.937.nulls', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:30:00Z', array['a', null]
+);
+select is(
+  pg_temp.state('pgtap.937.nulls') || ' ' || array_to_string(pg_temp.members('pgtap.937.nulls'), ',', '<null>'),
+  'open:opened:delivered:v1 a',
+  'un NULL dans l''ensemble n''est ni gardé ni notifié'
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- 14. Croissance pendant qu'une notification attend (pending, failed) : pas de version, ensemble étendu ;
+--    pendant un envoi en cours (processing) : rien, l'aggravation part au passage qui suit la remise (en-tête de
+--    la migration : doublon possible si le bail de la réclamation expire).
 -- ---------------------------------------------------------------------------------------------
 select app_private.sync_operational_alert(
   'pgtap.937.pending', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a']
@@ -268,7 +398,7 @@ select app_private.sync_operational_alert(
 select is(
   pg_temp.state('pgtap.937.pending') || ' ' || array_to_string(pg_temp.members('pgtap.937.pending'), ','),
   'open:opened:pending:v1 a,b',
-  'pendant l''attente, l''ensemble suit le diagnostic sans nouvelle version'
+  'pendant l''attente, l''ensemble s''étend au diagnostic sans nouvelle version'
 );
 
 update public.operational_alerts
@@ -280,7 +410,7 @@ select app_private.sync_operational_alert(
 select is(
   pg_temp.state('pgtap.937.pending') || ' ' || array_to_string(pg_temp.members('pgtap.937.pending'), ','),
   'open:opened:failed:v1 a,b,c',
-  'après un échec d''envoi, l''ensemble suit aussi, sans nouvelle version'
+  'après un échec d''envoi, l''ensemble s''étend aussi, sans nouvelle version'
 );
 
 update public.operational_alerts
@@ -306,7 +436,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 10. Sans p_members (les autres alertes) : comportement inchangé.
+-- 15. Sans p_members (les autres alertes) : comportement inchangé.
 -- ---------------------------------------------------------------------------------------------
 select app_private.sync_operational_alert(
   'pgtap.937.plain', 'cron', 'warning', '{"n": 1}'::jsonb, true, '2026-12-20T08:00:00Z'
@@ -342,7 +472,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 11. Deux appels au même instant : une seule hausse de version.
+-- 16. Deux appels au même instant : une seule hausse de version.
 -- ---------------------------------------------------------------------------------------------
 select app_private.sync_operational_alert(
   'pgtap.937.twice', 'cron', 'critical', '{}'::jsonb, true, '2026-12-20T08:00:00Z', array['a']
@@ -361,7 +491,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------------------------
--- 12. Droits, signature, contrainte.
+-- 17. Droits, signature, contrainte.
 -- ---------------------------------------------------------------------------------------------
 select ok(
   to_regprocedure('app_private.sync_operational_alert(text,text,text,jsonb,boolean,timestamptz)') is null,

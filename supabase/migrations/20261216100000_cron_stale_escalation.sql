@@ -20,25 +20,35 @@ set local statement_timeout = '60s';
 --    (operational_alerts_notification_event_check) ; la garde ci-dessous le vérifie dans pg_catalog.pg_constraint.
 -- 3. app_private.sync_operational_alert prend un 7e argument facultatif, p_members text[]. Quand il est fourni et
 --    qu'un incident ouvert, dont la dernière notification est remise, voit apparaître un membre absent de
---    l'ensemble notifié, une notification 'escalated' part. Un membre déjà notifié qui disparaît puis revient ne
---    renotifie pas ; un sous-ensemble ne renotifie pas ; le rappel de 24 heures est inchangé. L'ensemble notifié est
---    remplacé à chaque notification, et suit l'alerte tant qu'une notification attend ('pending', 'failed') : le
---    message envoyé lit details au moment de l'envoi. Une ligne qui n'a pas encore d'ensemble (alerte ouverte avant
---    cette migration) le reçoit au passage suivant, sans notifier. Sans p_members, rien ne change : tous les autres
---    appelants gardent leurs six arguments. L'ancienne signature à six arguments est supprimée pour qu'un appel à
---    six arguments ne soit pas ambigu.
+--    l'ensemble notifié, une notification 'escalated' part. L'ensemble notifié est l'UNION de tout ce qui a été
+--    notifié depuis son dernier remplacement : un membre déjà notifié qui disparaît puis revient ne renotifie pas,
+--    deux tâches qui alternent non plus, et un sous-ensemble ne renotifie pas. Il n'est remplacé par l'ensemble du
+--    moment qu'à la réouverture d'un incident résolu, au rappel de 24 heures (inchangé) et au changement de gravité.
+--    Tant qu'une notification attend son envoi ('pending', 'failed'), il s'étend à l'ensemble du moment : le message
+--    lit details au moment de l'envoi. Une ligne qui n'a pas encore d'ensemble (alerte ouverte avant cette
+--    migration) le reçoit au passage suivant, sans notifier. Les NULL de p_members sont ignorés. Sans p_members,
+--    rien ne change : tous les autres appelants gardent leurs six arguments. L'ancienne signature à six arguments
+--    est supprimée pour qu'un appel à six arguments ne soit pas ambigu.
+--
+--    Envoi en cours ('processing') : l'ensemble ne bouge pas, car le message part avec le details lu à la
+--    réclamation. Un membre apparu pendant l'envoi est notifié ('escalated') au passage qui suit la remise. Si le
+--    bail de la réclamation expire (10 minutes sans fin d'envoi), le nouvel essai relit details, qui contient déjà ce
+--    membre : il est alors annoncé deux fois. Doublon accepté plutôt qu'un oubli dans le cas normal.
 -- 4. app_private.evaluate_operational_health passe stale_cron_jobs (déjà trié) à l'appel cron.stale. Redéfinition
 --    complète : le corps de 20261203100000 recopié tel quel, seul l'appel cron.stale change (les quatorze tâches
 --    attendues et leurs seuils sont inchangés). Pas de remplacement de fragment par pg_get_functiondef : depuis le
 --    lot R2b, une migration n'exécute pas de SQL dynamique (scripts/check-security-invariants-fact-registry.mjs).
 --
--- Gardes, avant toute écriture (méthode de 20261203100000) : le corps en place d'evaluate_operational_health doit
--- être celui de 20261203100000 (md5 de pg_proc.prosrc, vérifié en rejouant ses migrations sur une base jetable) ou
--- celui de cette migration (seconde application) ; notification_event doit porter une seule contrainte, au nom
--- attendu. Sinon la migration refuse au lieu d'écraser une modification faite hors migration.
+-- Gardes, avant toute écriture (méthode de 20261203100000), par le md5 de pg_proc.prosrc vérifié en rejouant les
+-- migrations sur une base jetable : le corps en place d'evaluate_operational_health doit être celui de
+-- 20261203100000 ou celui de cette migration (seconde application) ; app_private.sync_operational_alert ne doit avoir
+-- qu'une entrée, la version à six arguments de 20261009184000 ou celle à sept arguments de cette migration ;
+-- notification_event doit porter une seule contrainte, au nom attendu. Sinon la migration refuse au lieu d'écraser
+-- une modification faite hors migration.
 --
--- Nombre de notifications : l'ensemble notifié ne fait que croître entre deux rappels, donc au plus quatorze
--- 'escalated' par période de 24 heures pour cron.stale.
+-- Nombre de notifications : chaque 'escalated' ajoute au moins une tâche à l'ensemble notifié, qui ne décroît
+-- qu'à un remplacement et ne dépasse pas les quatorze tâches attendues ; il en a au moins une au remplacement. Donc
+-- au plus treize 'escalated' entre deux remplacements (rappel de 24 heures, réouverture, changement de gravité).
 --
 -- Aucune ligne n'est modifiée : la colonne est ajoutée vide, la contrainte est élargie.
 --
@@ -51,12 +61,17 @@ set local statement_timeout = '60s';
 --
 -- Retour arrière : recréer le corps d'evaluate_operational_health de 20261203100000, supprimer la fonction à sept
 -- arguments et recréer celle à six de 20261009184000, puis remettre la contrainte à ('opened', 'updated',
--- 'resolved') une fois qu'aucune ligne ne porte 'escalated'. La colonne peut rester.
+-- 'resolved'). Une ligne remise garde notification_event = 'escalated' jusqu'à son événement suivant : remettre
+-- l'ancienne contrainte demande donc d'abord une réparation de données (supabase/repairs/), pas une migration. La
+-- colonne peut rester. Le retour arrière supabase/maintenance/20261203100000_restore_pipeline_scheduler_before_lanes.sql
+-- refuse désormais de s'appliquer (md5 d'evaluate_operational_health différent) : défaire d'abord celle-ci.
 
 do $guard$
 declare
   found_md5 text;
   constraint_names text[];
+  sync_count integer;
+  sync_expected integer;
 begin
   select md5(procedure_row.prosrc) into found_md5
     from pg_catalog.pg_proc procedure_row
@@ -69,6 +84,38 @@ begin
       message = format(
         'Unexpected body for app_private.evaluate_operational_health(timestamptz) (md5 %s); migration refused.',
         found_md5
+      );
+  end if;
+
+  -- app_private.sync_operational_alert : une seule entrée, celle de 20261009184000 (six arguments) ou celle de cette
+  -- migration (sept arguments, seconde application).
+  select
+    count(*)::integer,
+    count(*) filter (
+      where (
+        procedure_row.oid = to_regprocedure(
+          'app_private.sync_operational_alert(text,text,text,jsonb,boolean,timestamptz)'
+        )
+        and md5(procedure_row.prosrc) = 'feb08ce652a67b625f889f6b571208df'
+      ) or (
+        procedure_row.oid = to_regprocedure(
+          'app_private.sync_operational_alert(text,text,text,jsonb,boolean,timestamptz,text[])'
+        )
+        and md5(procedure_row.prosrc) = '811891eaa2158bfd17ed028d52ef0df6'
+      )
+    )::integer
+    into sync_count, sync_expected
+    from pg_catalog.pg_proc procedure_row
+    join pg_catalog.pg_namespace schema_row on schema_row.oid = procedure_row.pronamespace
+   where schema_row.nspname = 'app_private'
+     and procedure_row.proname = 'sync_operational_alert';
+  if sync_count <> 1 or sync_expected <> 1 then
+    raise exception using
+      errcode = '55000',
+      message = format(
+        'Unexpected app_private.sync_operational_alert definitions (%s found, %s expected); migration refused.',
+        sync_count,
+        sync_expected
       );
   end if;
 
@@ -98,7 +145,7 @@ alter table public.operational_alerts
   add column if not exists notification_members text[];
 
 comment on column public.operational_alerts.notification_members is
-  'Members (e.g. stale jobs of cron.stale) carried by the latest notification; null when the alert tracks no set. A member outside this set queues an escalated notification.';
+  'Members (e.g. stale jobs of cron.stale) notified since the incident (re)opened or since the last 24-hour reminder or severity change; null when the alert tracks no set. A member outside this set queues an escalated notification.';
 
 alter table public.operational_alerts
   drop constraint operational_alerts_notification_event_check,
@@ -130,6 +177,9 @@ declare
   should_notify boolean;
   next_event text;
 begin
+  -- Un NULL dans l'ensemble ne serait jamais contenu dans l'ensemble notifié : il renotifierait à chaque passage.
+  p_members := array_remove(p_members, null);
+
   select * into current_alert
   from public.operational_alerts
   where alert_key = p_alert_key
@@ -165,8 +215,8 @@ begin
       return;
     end if;
 
-    -- Aggravation : un membre absent de l'ensemble que porte la dernière notification remise. Ensemble nul (ligne
-    -- antérieure à 20261216100000) : il est initialisé plus bas, sans notifier.
+    -- Aggravation : un membre absent de l'ensemble notifié, la dernière notification étant remise. Ensemble nul
+    -- (ligne antérieure à 20261216100000) : il est initialisé plus bas, sans notifier.
     grown := p_members is not null
       and current_alert.status = 'open'
       and current_alert.notification_status = 'delivered'
@@ -212,13 +262,19 @@ begin
       end,
       notification_claimed_at = case when should_notify then null else notification_claimed_at end,
       notification_error = case when should_notify then null else notification_error end,
-      -- L'ensemble suit ce que la prochaine notification enverra : remplacé quand une notification part ou attend
-      -- encore son envoi (details est lu à l'envoi), gardé tant que la dernière remise reste valable.
+      -- Ensemble notifié : remplacé par l'ensemble du moment à la réouverture, à l'initialisation, au rappel de
+      -- 24 heures et au changement de gravité ; sinon l'union de tout ce qui a été notifié depuis, étendue à
+      -- l'aggravation et tant qu'une notification attend son envoi ('pending', 'failed' : details est lu à
+      -- l'envoi). Pendant un envoi en cours ('processing'), l'ensemble ne bouge pas : le message part avec le
+      -- details lu à la réclamation.
       notification_members = case
         when p_members is null then notification_members
-        when should_notify
-          or current_alert.notification_members is null
-          or current_alert.notification_status in ('pending', 'failed') then p_members
+        when current_alert.status = 'resolved' or current_alert.notification_members is null then p_members
+        when should_notify and not grown then p_members
+        when grown or current_alert.notification_status in ('pending', 'failed') then (
+          select coalesce(array_agg(distinct member order by member), '{}'::text[])
+          from unnest(current_alert.notification_members || p_members) as member
+        )
         else notification_members
       end
     where alert_key = p_alert_key;

@@ -24,6 +24,10 @@
 -- modèles dans une exécution autonome est ensuite refusée (« no configured cost reservation »). TOKEN_PRICES
 -- (services/data-pipeline/src/pipeline_usage.py) garde leurs prix : les appels hors exécution autonome restent
 -- comptés dans le budget quotidien.
+--
+-- Depuis 20261216100000 (cron.stale : tâches en retard passées à app_private.sync_operational_alert), le corps
+-- d'app_private.evaluate_operational_health a le md5 044eb5ff401d4a9904c1ab2994f8eaf9 : ce retour arrière refuse
+-- alors de s'appliquer. Défaire d'abord 20261216100000 (retour arrière décrit dans son en-tête).
 
 \set ON_ERROR_STOP on
 
