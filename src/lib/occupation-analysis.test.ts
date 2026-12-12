@@ -152,6 +152,9 @@ describe("occupation analysis", () => {
       hasLeaseSignal: false,
     });
     expect(analysis.decisionImpact).toContain("jouissance");
+    expect(analysis.nextActions).toContain(
+      "Confirmer l'absence d'occupation le jour de la visite ou auprès de votre avocat.",
+    );
   });
 
   it("detects lease and tenant signals even when the structured status is unknown", () => {

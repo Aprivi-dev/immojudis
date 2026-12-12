@@ -157,6 +157,53 @@ describe("AudienceMeasurement", () => {
       expect(analytics.beforeSend(event), url).toBe(event);
       expect(speedInsights.beforeSend(event), url).toBe(event);
     }
+    // Un événement de parcours depuis la fiche part, mais sans l'identifiant de la vente.
+    expect(analytics.beforeSend({ type: "event", url: "https://immojudis.test/sales/12" })).toEqual(
+      {
+        type: "event",
+        url: "https://immojudis.test/sales/[id]",
+      },
+    );
+    const authorsEvent = { type: "event", url: "https://immojudis.test/authors" };
+    expect(analytics.beforeSend(authorsEvent)).toBe(authorsEvent);
+  });
+
+  it("remplace l'identifiant de la vente par [id] dans un événement envoyé depuis une fiche", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const analytics = mocks.analytics.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    const speedInsights = mocks.speedInsights.mock.calls[0]![0] as {
+      beforeSend: (event: unknown) => unknown;
+    };
+    for (const url of [
+      "https://immojudis.test/sales/12",
+      "https://immojudis.test/sales/12?x=1#liste-visite",
+      "https://immojudis.test/sales/vente-abc-123?utm_source=alerte",
+    ]) {
+      expect(analytics.beforeSend({ type: "event", url }), url).toEqual({
+        type: "event",
+        url: "https://immojudis.test/sales/[id]",
+      });
+      // Page vue et mesure de performance : adresse inchangée.
+      const pageview = { type: "pageview", url };
+      expect(analytics.beforeSend(pageview), url).toBe(pageview);
+      const vital = { type: "vital", url, route: "/sales/[id]" };
+      expect(speedInsights.beforeSend(vital), url).toBe(vital);
+    }
+    for (const url of ["https://immojudis.test/sales", "https://immojudis.test/sales?page=2"]) {
+      const event = { type: "event", url };
+      expect(analytics.beforeSend(event), url).toBe(event);
+    }
+
+    setAudienceOptOut(true);
+    expect(
+      analytics.beforeSend({ type: "event", url: "https://immojudis.test/sales/12" }),
+    ).toBeNull();
+    expect(
+      analytics.beforeSend({ type: "pageview", url: "https://immojudis.test/sales/12" }),
+    ).toBeNull();
   });
 
   it("laisse partir un événement de parcours d'une page exclue, avec le seul chemin", async () => {

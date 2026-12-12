@@ -164,5 +164,6 @@ describe("legal attention analysis", () => {
       ]),
     );
     expect(analysis.disclaimer).toContain("ne constitue pas un avis juridique");
+    expect(analysis.disclaimer).toContain("par les pièces officielles ou un avocat ;");
   });
 });
