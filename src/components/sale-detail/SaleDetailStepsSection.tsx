@@ -215,7 +215,6 @@ export function SaleDetailStepsSection({
           <BlockLoadBoundary titles={[REPORT_TITLE]}>
             <PropertyReportActions
               saleId={saleId}
-              compact
               simulation={reportSimulation}
               requireSimulation
               unlockedSale={access !== "analysis"}

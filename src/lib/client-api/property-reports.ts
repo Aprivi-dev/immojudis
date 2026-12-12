@@ -5,7 +5,6 @@ import type {
   PropertyReportSaveResponse,
   PropertyReportShareDisableResponse,
   PropertyReportShareResponse,
-  PropertyReportUpdateInput,
 } from "@/lib/property-reports";
 
 export function fetchPropertyReports(
@@ -25,16 +24,6 @@ export function savePropertyReport(args: {
 }): Promise<PropertyReportSaveResponse> {
   return apiRequest<PropertyReportSaveResponse>("/api/property-reports", {
     method: "POST",
-    body: args.data,
-  });
-}
-
-export function updatePropertyReport(args: {
-  reportId: string;
-  data: PropertyReportUpdateInput;
-}): Promise<PropertyReportSaveResponse> {
-  return apiRequest<PropertyReportSaveResponse>(`/api/property-reports/${args.reportId}`, {
-    method: "PATCH",
     body: args.data,
   });
 }

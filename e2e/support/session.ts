@@ -7,7 +7,7 @@ import { SUPABASE_AUTH_STORAGE_KEY } from "@/integrations/supabase/lazy";
  */
 
 /** Jeton d'accès au format JWT, valable une heure, sans signature vérifiable. */
-export function fakeJwt(payload: Record<string, unknown>) {
+function fakeJwt(payload: Record<string, unknown>) {
   const encode = (value: Record<string, unknown>) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${encode({ alg: "HS256", typ: "JWT" })}.${encode({

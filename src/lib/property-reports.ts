@@ -113,7 +113,6 @@ export const propertyReportUpdateSchema = z.object({
 
 export type PropertyReportRequestInput = z.input<typeof propertyReportRequestSchema>;
 export type PropertyReportRequestPayload = z.output<typeof propertyReportRequestSchema>;
-export type PropertyReportUpdateInput = z.input<typeof propertyReportUpdateSchema>;
 export type PropertyReportUpdatePayload = z.output<typeof propertyReportUpdateSchema>;
 
 export type SavedPropertyReport = SavedReportRow & {
@@ -610,11 +609,9 @@ export async function enablePropertyReportShare({
 export async function disablePropertyReportShare({
   auth,
   reportId,
-  origin,
 }: {
   auth: SupabaseAuthContext;
   reportId: string;
-  origin?: string | null;
 }): Promise<PropertyReportShareDisableResponse> {
   // La désactivation ne dépend que du propriétaire du rapport, ni de l'offre ni de la publication
   // de la vente. Aujourd'hui, l'interface ne propose le bouton qu'à un compte qui voit le rapport.
@@ -634,7 +631,7 @@ export async function disablePropertyReportShare({
   if (error) throw error;
   if (!data) throw new NotFoundError("Rapport introuvable.");
 
-  return { reportId: data.id, share: buildPropertyReportShare(data, origin) };
+  return { reportId: data.id, share: buildPropertyReportShare(data) };
 }
 
 export async function getSharedPropertyReport({

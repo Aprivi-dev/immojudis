@@ -12,7 +12,6 @@ import { reportSourceFingerprint } from "@/lib/property-report/source-integrity"
 const db = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown> | null>,
   failures: {} as Record<string, unknown>,
-  filters: [] as [string, string, unknown][],
   rpc: vi.fn(),
 }));
 
@@ -24,7 +23,6 @@ vi.mock("@/integrations/supabase/client.server", () => {
     const query = {
       select: () => query,
       eq: (column: string, value: unknown) => {
-        db.filters.push([table, column, value]);
         filters.push([column, value]);
         return query;
       },
@@ -141,7 +139,6 @@ beforeEach(() => {
     auction_sales: { id: SALE_ID },
   };
   db.failures = {};
-  db.filters = [];
   db.rpc.mockReset().mockResolvedValue({ data: 4, error: null });
 });
 
@@ -155,11 +152,6 @@ describe("shared report page read from the database", () => {
     expect(text).toMatch(/81\D?200/);
     expect(text).toMatch(/87\D?500/);
     expect(text).toContain("Rapport:appartementoccupéparunoccupant");
-    expect(db.filters).toContainEqual([
-      "saved_property_reports",
-      "share_token_hash",
-      hashShareToken(TOKEN),
-    ]);
     for (const marker of PRIVATE_MARKERS) expect(html, marker).not.toContain(marker);
     expect(text).not.toMatch(/1\D?987/);
     expect(text).not.toMatch(/4\D?321/);

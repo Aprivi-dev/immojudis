@@ -132,11 +132,7 @@ describe("DELETE /api/property-reports/[id]/share", () => {
       share: { enabled: false, token: null, url: null },
     });
     expect(mocks.disable).toHaveBeenCalledOnce();
-    expect(mocks.disable).toHaveBeenCalledWith({
-      auth: { userId: "user-1" },
-      reportId: REPORT_ID,
-      origin: "https://immojudis.test",
-    });
+    expect(mocks.disable).toHaveBeenCalledWith({ auth: { userId: "user-1" }, reportId: REPORT_ID });
   });
 
   it("answers 404 for a report the account does not own", async () => {

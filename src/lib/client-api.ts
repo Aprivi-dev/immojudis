@@ -104,7 +104,6 @@ export {
 export {
   fetchPropertyReports,
   savePropertyReport,
-  updatePropertyReport,
   exportPropertyReportPdf,
   enablePropertyReportShare,
   disablePropertyReportShare,

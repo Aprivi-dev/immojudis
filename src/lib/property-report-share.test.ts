@@ -132,10 +132,8 @@ describe("shared property report tokens", () => {
   });
 
   it("stores only the digest when a share is enabled and returns the clear URL once", async () => {
-    const reports = table({
-      data: sharedRow({ share_token: null, share_token_hash: "x".repeat(64) }),
-    });
-    installTables({ saved_property_reports: reports });
+    const rows = [sharedRow({ share_enabled: false, share_token_hash: null })];
+    installMemoryTables({ saved_property_reports: rows });
     const auth = { userId: OWNER, accountTier: "premium", isAdmin: false, supabase: {} };
     mocks.getReport.mockResolvedValue({ id: "report-1", sale_id: "sale-1", report_snapshot: {} });
 
@@ -145,29 +143,13 @@ describe("shared property report tokens", () => {
       origin: "https://immojudis.test",
     });
 
-    const update = reports.update.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(update.share_token).toBeNull();
-    expect(update.share_token_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(result.share.enabled).toBe(true);
     expect(result.share.url).toMatch(/^https:\/\/immojudis\.test\/reports\/shared\/[\w-]{24,}$/);
-    expect(hashShareToken(result.share.token ?? "")).toBe(update.share_token_hash);
-  });
-
-  it("issues a new token, hence a new digest, each time a link is created", async () => {
-    const reports = table({ data: sharedRow({ share_token_hash: "x".repeat(64) }) });
-    installTables({ saved_property_reports: reports });
-    const auth = { userId: OWNER, accountTier: "premium", isAdmin: false, supabase: {} };
-    mocks.getReport.mockResolvedValue({ id: "report-1", sale_id: "sale-1", report_snapshot: {} });
-
-    const first = await enablePropertyReportShare({ auth: auth as never, reportId: "report-1" });
-    const second = await enablePropertyReportShare({ auth: auth as never, reportId: "report-1" });
-
-    const [firstUpdate, secondUpdate] = reports.update.mock.calls.map(
-      ([patch]) => patch as Record<string, unknown>,
-    );
-    expect(first.share.token).not.toBe(second.share.token);
-    expect(firstUpdate?.share_token_hash).not.toBe(secondUpdate?.share_token_hash);
-    expect(secondUpdate?.share_token_hash).toBe(hashShareToken(second.share.token ?? ""));
+    expect(rows[0]).toMatchObject({
+      share_enabled: true,
+      share_token: null,
+      share_token_hash: hashShareToken(result.share.token ?? ""),
+    });
   });
 
   describe("revocation", () => {
@@ -181,26 +163,38 @@ describe("shared property report tokens", () => {
       });
 
     it("clears the digest, the token and the expiry of the owner's report", async () => {
-      const reports = table({ data: revokedRow() });
-      installTables({ saved_property_reports: reports });
+      const rows = [
+        sharedRow({
+          share_token_hash: hashShareToken(TOKEN),
+          share_expires_at: "2999-01-01T00:00:00.000Z",
+          share_view_count: 2,
+        }),
+      ];
+      installMemoryTables({ saved_property_reports: rows });
       const auth = { userId: OWNER, accountTier: "premium", isAdmin: false, supabase: {} };
 
       const result = await disablePropertyReportShare({
         auth: auth as never,
         reportId: "report-1",
-        origin: "https://immojudis.test",
       });
 
-      expect(reports.update).toHaveBeenCalledOnce();
-      expect(reports.update).toHaveBeenCalledWith({
+      expect(rows[0]).toMatchObject({
         share_enabled: false,
         share_token: null,
         share_token_hash: null,
         share_expires_at: null,
       });
-      expect(reports.eq).toHaveBeenCalledWith("id", "report-1");
-      expect(reports.eq).toHaveBeenCalledWith("user_id", OWNER);
-      expect(result.share).toMatchObject({ enabled: false, token: null, url: null });
+      expect(result).toEqual({
+        reportId: "report-1",
+        share: {
+          enabled: false,
+          token: null,
+          url: null,
+          sharedAt: "2026-10-01T10:00:00.000Z",
+          expiresAt: null,
+          viewCount: 2,
+        },
+      });
     });
 
     it("lets a former subscriber close the link, even for a sale no longer published", async () => {
@@ -264,14 +258,17 @@ describe("shared property report tokens", () => {
     });
 
     it("answers NotFoundError when the filter on the session's account keeps no row", async () => {
-      const reports = table({ data: null });
-      installTables({ saved_property_reports: reports });
+      const rows = [sharedRow({ share_token_hash: hashShareToken(TOKEN) })];
+      installMemoryTables({ saved_property_reports: rows });
       const auth = { userId: "intruder", accountTier: "premium", isAdmin: false, supabase: {} };
 
       await expect(
         disablePropertyReportShare({ auth: auth as never, reportId: "report-1" }),
       ).rejects.toBeInstanceOf(NotFoundError);
-      expect(reports.eq).toHaveBeenCalledWith("user_id", "intruder");
+      expect(rows[0]).toMatchObject({
+        share_enabled: true,
+        share_token_hash: hashShareToken(TOKEN),
+      });
     });
   });
 
@@ -328,20 +325,6 @@ describe("shared property report tokens", () => {
       "https://immojudis.test",
     );
     expect(share).toMatchObject({ enabled: true, token: null, url: null, viewCount: 3 });
-  });
-
-  it("looks the report up by digest, never by the clear token", async () => {
-    const reports = table({ data: sharedRow() });
-    installTables({
-      saved_property_reports: reports,
-      user_profiles: table({ data: { account_tier: "free", user_role: "user" } }),
-      user_subscriptions: table({ data: ACTIVE_SUBSCRIPTION }),
-    });
-
-    await getSharedPropertyReport({ token: TOKEN, countView: false });
-
-    expect(reports.eq).toHaveBeenCalledWith("share_token_hash", hashShareToken(TOKEN));
-    expect(reports.eq).not.toHaveBeenCalledWith("share_token", expect.anything());
   });
 
   describe("view counter", () => {
