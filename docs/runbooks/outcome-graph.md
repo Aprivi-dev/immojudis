@@ -23,7 +23,7 @@ Artefacts concernés :
 - migration `supabase/migrations/20260730105842_outcome_graph_foundation.sql`;
 - pgTAP `supabase/tests/100_outcome_graph_foundation.sql`;
 - API `GET /api/v1/sales/{id}/outcome-graph`;
-- repository et baseline TypeScript;
+- repository TypeScript (lecture et contrôles des prédictions persistées, y compris la calibration du modèle; aucun calcul de prévision);
 - composant `OutcomeForecast` dans la fiche Analyse;
 - événement d’usage `outcome_graph.viewed`.
 
@@ -76,7 +76,7 @@ Un refus fonctionnel normal renvoie HTTP 200 avec `forecast.status = insufficien
 | Snapshot non admissible            | Cutoff, manifeste, `retrospective`, leakage                  | Reconstruire une nouvelle ligne; toute reconstruction post-audience reste rétrospective/non-training                                        |
 | Modèle non actif / type incohérent | Statut et approbation de `model_versions`, `prediction_kind` | Promouvoir depuis un brouillon avec approbateur; réserver `outcome_graph` à un modèle actif et `shadow` à un modèle shadow                  |
 | Cohorte non éligible/conflit       | `training_eligible`, conflit, période                        | Résoudre preuves/revues puis produire une nouvelle statistique                                                                              |
-| Échantillon `< 10`                 | `sample_size` réellement éligible                            | Appliquer le fallback hiérarchique ou refuser; jamais compléter artificiellement                                                            |
+| Échantillon `< 30` (`< 10` stocké) | `sample_size` réellement éligible                            | Appliquer le fallback hiérarchique ou refuser; jamais compléter artificiellement                                                            |
 | Probabilités/quantiles invalides   | JSON et provenance de la prédiction                          | Mettre le producteur en quarantaine, insérer une correction versionnée                                                                      |
 
 `unknown` n’est pas un incident et ne doit jamais devenir automatiquement annulation, report, no-bid ou absence de surenchère.

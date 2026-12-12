@@ -34,11 +34,6 @@ export const DELETE = apiRoute<{ id: string }>(
   },
   async (request, { params }) => {
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
-    const url = new URL(request.url);
-    return disablePropertyReportShare({
-      auth,
-      reportId: reportIdSchema.parse(params.id),
-      origin: url.origin,
-    });
+    return disablePropertyReportShare({ auth, reportId: reportIdSchema.parse(params.id) });
   },
 );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Ban from "lucide-react/dist/esm/icons/ban.js";
 import CalendarClock from "lucide-react/dist/esm/icons/calendar-clock.js";
 import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
@@ -14,90 +14,69 @@ import Users from "lucide-react/dist/esm/icons/users.js";
 import type { OutcomeGraphForecastQuery } from "@/hooks/use-outcome-graph-forecast";
 import { formatDate, formatPrice, formatShareAsPercent } from "@/lib/format";
 import {
-  ceilingProbabilityReading,
-  cumulativeProbability,
+  ceilingPositionInForecastRange,
   roundProbabilityToFivePercent,
-  withOutcomeGraphCeiling,
-  type CeilingProbabilityReading,
+  type ForecastRangePosition,
   type OutcomeGraphForecast,
   type OutcomeGraphQuantiles,
 } from "@/lib/outcome-graph";
 
 export function OutcomeForecast({ forecastQuery }: { forecastQuery: OutcomeGraphForecastQuery }) {
-  const [ceilingDraft, setCeilingDraft] = useState("");
-
   const forecast = forecastQuery.data?.forecast;
-  if (!forecast || forecast.status !== "ready") {
+  if (!forecast || forecast.status !== "ready" || !forecast.initialPrice || !forecast.finalPrice) {
     return null;
   }
 
   return (
     <OutcomeForecastReady
       forecast={forecast}
-      ceilingDraft={ceilingDraft}
-      onCeilingDraftChange={setCeilingDraft}
+      initialPrice={forecast.initialPrice}
+      finalPrice={forecast.finalPrice}
     />
   );
 }
 
 function OutcomeForecastReady({
   forecast,
-  ceilingDraft,
-  onCeilingDraftChange,
+  initialPrice,
+  finalPrice,
 }: {
   forecast: OutcomeGraphForecast;
-  ceilingDraft: string;
-  onCeilingDraftChange: (value: string) => void;
+  initialPrice: OutcomeGraphQuantiles;
+  finalPrice: OutcomeGraphQuantiles;
 }) {
-  const initialCeilingCents = forecast.ceiling?.amountCents ?? forecast.finalPrice?.p50Cents ?? 0;
-  const parsedCeiling = Number(ceilingDraft);
-  const ceilingCents =
-    ceilingDraft && Number.isFinite(parsedCeiling) && parsedCeiling >= 0
-      ? Math.round(parsedCeiling * 100)
-      : initialCeilingCents;
-  const displayedForecast = useMemo(
-    () => withOutcomeGraphCeiling(forecast, ceilingCents),
-    [ceilingCents, forecast],
-  );
-  const ceiling = displayedForecast.ceiling!;
-  const ceilingReading = ceilingProbabilityReading(
-    displayedForecast.finalPrice!,
-    ceiling.amountCents,
-  );
-  const combinedReading = scaleReading(
-    ceilingReading,
-    (displayedForecast.flow.heldProbability ?? 0) *
-      (displayedForecast.flow.adjudicatedIfHeldProbability ?? 0),
-  );
+  const [ceilingDraft, setCeilingDraft] = useState("");
+  const initialCeilingCents = finalPrice.p50Cents;
+  const ceilingCents = ceilingCentsFromDraft(ceilingDraft, initialCeilingCents);
 
   const flowSteps = [
     {
       label: "Audience tenue",
-      value: displayedForecast.flow.heldProbability,
+      value: forecast.flow.heldProbability,
       icon: Users,
       tone: "navy" as const,
     },
     {
       label: "Adjudication si audience tenue",
-      value: displayedForecast.flow.adjudicatedIfHeldProbability,
+      value: forecast.flow.adjudicatedIfHeldProbability,
       icon: Gavel,
       tone: "gold" as const,
     },
     {
       label: "Enchères désertes si audience tenue",
-      value: displayedForecast.flow.noBidIfHeldProbability,
+      value: forecast.flow.noBidIfHeldProbability,
       icon: CircleDashed,
       tone: "muted" as const,
     },
     {
       label: "Report",
-      value: displayedForecast.flow.postponedProbability,
+      value: forecast.flow.postponedProbability,
       icon: CalendarClock,
       tone: "muted" as const,
     },
     {
       label: "Annulation ou vente non requise",
-      value: displayedForecast.flow.cancelledOrNotRequestedProbability,
+      value: forecast.flow.cancelledOrNotRequestedProbability,
       icon: Ban,
       tone: "muted" as const,
     },
@@ -134,96 +113,73 @@ function OutcomeForecastReady({
         <div className="mt-10 grid gap-8 border-y border-brand-navy/14 py-8 lg:grid-cols-2 lg:gap-0">
           <PriceDistribution
             label="Prix initial médian estimé"
-            quantiles={displayedForecast.initialPrice!}
+            quantiles={initialPrice}
             className="lg:pr-10"
           />
           <div className="border-t border-brand-navy/14 pt-8 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
-            <PriceDistribution
-              label="Prix définitif médian estimé"
-              quantiles={displayedForecast.finalPrice!}
-            />
-            <p className="mt-6 text-base font-medium text-brand-navy sm:text-lg">
-              Probabilité de surenchère{" "}
-              <strong className="ml-1 font-display text-2xl font-semibold text-gold-text">
-                <ApproximateProbability
-                  inline
-                  reading={
-                    displayedForecast.surenchereProbability == null
-                      ? null
-                      : estimateReading(displayedForecast.surenchereProbability)
-                  }
-                />
-              </strong>
+            <PriceDistribution label="Prix définitif médian estimé" quantiles={finalPrice} />
+            <p className="mt-6 text-sm text-brand-navy/72 sm:text-base">
+              Probabilité de surenchère&nbsp;: non chiffrée (pas encore vérifiée sur des audiences
+              passées).
             </p>
           </div>
         </div>
 
-        <div className="mt-8 overflow-hidden rounded-lg border border-brand-navy/18 bg-white shadow-[var(--shadow-float)]">
-          <div className="grid lg:grid-cols-[minmax(250px,0.72fr)_minmax(0,1.65fr)]">
-            <div className="border-b border-brand-navy/12 p-5 sm:p-7 lg:border-b-0 lg:border-r">
-              <label
-                htmlFor="outcome-ceiling"
-                className="block font-display text-2xl font-semibold text-brand-navy"
-              >
-                Votre plafond
-              </label>
-              <div className="relative mt-4 max-w-[17rem]">
-                <input
-                  id="outcome-ceiling"
-                  type="number"
-                  min={0}
-                  step={5_000}
-                  value={ceilingDraft || String(Math.round(initialCeilingCents / 100))}
-                  onChange={(event) => onCeilingDraftChange(event.target.value)}
-                  className="h-14 w-full rounded-md border border-brand-navy/20 bg-white px-4 pr-12 font-display text-2xl font-semibold text-brand-navy transition focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-                  aria-describedby="outcome-ceiling-help"
-                />
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-y-0 right-4 flex items-center font-display text-xl text-ink-soft"
-                >
-                  €
-                </span>
-              </div>
+        <div className="mt-8 rounded-lg border border-brand-navy/18 bg-white p-5 shadow-[var(--shadow-float)] sm:p-7">
+          <label
+            htmlFor="outcome-ceiling"
+            className="block font-display text-2xl font-semibold text-brand-navy"
+          >
+            Votre plafond
+          </label>
+          <div className="relative mt-4 max-w-[17rem]">
+            <input
+              id="outcome-ceiling"
+              type="number"
+              min={0}
+              step={5_000}
+              value={ceilingDraft || String(Math.round(initialCeilingCents / 100))}
+              onChange={(event) => setCeilingDraft(event.target.value)}
+              className="h-14 w-full rounded-md border border-brand-navy/20 bg-white px-4 pr-12 font-display text-2xl font-semibold text-brand-navy transition focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+              aria-invalid={ceilingCents == null || undefined}
+              aria-describedby={
+                ceilingCents == null
+                  ? "outcome-ceiling-help outcome-ceiling-error"
+                  : "outcome-ceiling-help"
+              }
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-4 flex items-center font-display text-xl text-ink-soft"
+            >
+              €
+            </span>
+          </div>
+          <p id="outcome-ceiling-help" className="mt-3 text-xs leading-relaxed text-brand-navy/70">
+            Ce montant reste dans votre navigateur et n’alimente aucune cohorte.
+          </p>
+
+          <div className="mt-7 border-t border-brand-navy/12 pt-6">
+            {ceilingCents == null ? (
               <p
-                id="outcome-ceiling-help"
-                className="mt-3 text-xs leading-relaxed text-brand-navy/70"
+                id="outcome-ceiling-error"
+                className="max-w-2xl text-base font-medium leading-relaxed text-brand-navy sm:text-lg"
               >
-                Ce montant reste dans votre navigateur et n’alimente aucune cohorte.
+                Saisissez un montant positif.
               </p>
-
-              <div className="mt-7 border-t border-brand-navy/12 pt-6">
-                <p className="font-display text-6xl font-medium leading-none text-gold-text sm:text-7xl">
-                  <ApproximateProbability reading={ceilingReading} />
-                </p>
-                <p className="mt-3 max-w-sm text-sm font-medium leading-relaxed text-brand-navy sm:text-base">
-                  Probabilité que le prix final reste inférieur ou égal à votre plafond, si le lot
-                  est adjugé
-                </p>
-                <p className="mt-2 max-w-sm text-xs leading-relaxed text-ink-soft">
-                  Arrondie à 5 % près. Elle se lit sur trois repères estimés (10 %, 50 % et 90 %) et
-                  ne tient pas compte de la concurrence le jour de la vente.
-                </p>
-                <p className="mt-4 text-xs leading-relaxed text-ink-soft">
-                  Probabilité combinée avec une adjudication :{" "}
-                  <strong className="text-brand-navy">
-                    <ApproximateProbability inline reading={combinedReading} />
-                  </strong>
-                </p>
-              </div>
-            </div>
-
-            <div className="min-w-0 p-4 sm:p-7">
-              <CeilingCurve
-                quantiles={displayedForecast.finalPrice!}
-                ceilingCents={ceiling.amountCents}
-                reading={ceilingReading}
-              />
-            </div>
+            ) : (
+              <p className="max-w-2xl text-base font-medium leading-relaxed text-brand-navy sm:text-lg">
+                {ceilingPositionSentence(finalPrice, ceilingCents)}
+              </p>
+            )}
+            <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-soft">
+              Aucune probabilité n’est affichée pour votre plafond&nbsp;: cette lecture n’a pas
+              encore été comparée au résultat réel d’un nombre suffisant d’audiences.
+            </p>
           </div>
         </div>
 
-        <ForecastMeta forecast={displayedForecast} />
+        <ForecastMeta forecast={forecast} />
 
         <details className="mt-7 border-t border-brand-navy/12 pt-5 text-sm text-ink-soft">
           <summary className="cursor-pointer font-semibold text-brand-navy">
@@ -231,14 +187,14 @@ function OutcomeForecastReady({
           </summary>
           <div className="mt-4 grid gap-6 lg:grid-cols-2">
             <ul className="space-y-2">
-              {displayedForecast.explanationFactors.map((factor) => (
+              {forecast.explanationFactors.map((factor) => (
                 <li key={factor.label}>
                   <strong className="text-brand-navy">{factor.label} :</strong> {factor.detail}
                 </li>
               ))}
             </ul>
             <ul className="list-disc space-y-2 pl-5">
-              {displayedForecast.limitations.map((limitation) => (
+              {forecast.limitations.map((limitation) => (
                 <li key={limitation}>{limitation}</li>
               ))}
             </ul>
@@ -282,7 +238,7 @@ function FlowStep({
         <p
           className={`mt-1 font-display text-4xl font-medium leading-none ${tone === "gold" ? "text-gold-text" : "text-brand-navy"}`}
         >
-          <ApproximateProbability reading={value == null ? null : estimateReading(value)} />
+          <ApproximateProbability probability={value} />
         </p>
       </div>
     </div>
@@ -365,155 +321,6 @@ function PriceDistribution({
   );
 }
 
-function CeilingCurve({
-  quantiles,
-  ceilingCents,
-  reading,
-}: {
-  quantiles: OutcomeGraphQuantiles;
-  ceilingCents: number;
-  reading: CeilingProbabilityReading;
-}) {
-  // Un graphique étroit, qui se réduit avec l'écran au lieu de défiler : les textes restent lisibles.
-  const width = 480;
-  const height = 320;
-  const padding = { left: 62, right: 16, top: 16, bottom: 74 };
-  const span = Math.max(1, quantiles.p90Cents - quantiles.p10Cents);
-  const minPrice = Math.max(0, quantiles.p10Cents - span * 0.2);
-  const maxPrice = quantiles.p90Cents + span * 0.2;
-  const x = (price: number) =>
-    padding.left +
-    ((Math.min(maxPrice, Math.max(minPrice, price)) - minPrice) / (maxPrice - minPrice)) *
-      (width - padding.left - padding.right);
-  const y = (value: number) => padding.top + (1 - value) * (height - padding.top - padding.bottom);
-  // La courbe n'est tracée en plein qu'entre P10 et P90, les seuls repères estimés.
-  const points = Array.from({ length: 41 }, (_, index) => {
-    const price = quantiles.p10Cents + (span * index) / 40;
-    return `${x(price).toFixed(1)},${y(cumulativeProbability(quantiles, price)).toFixed(1)}`;
-  }).join(" ");
-  const insideCurve = reading.kind === "estimate";
-  const markerX = x(ceilingCents);
-  const markerY = y(reading.probability);
-  const ticks = [quantiles.p10Cents, quantiles.p50Cents, quantiles.p90Cents];
-  const axisBottom = height - padding.bottom;
-  const readingText = describeReading(reading);
-
-  return (
-    <div>
-      <h3 className="font-display text-2xl font-semibold text-brand-navy">
-        Distribution du prix définitif
-      </h3>
-      <p className="mt-1 text-sm text-brand-navy/70">
-        Lecture conditionnelle à une adjudication. La courbe est tracée de 10 % à 90 % seulement :
-        au delà, la distribution n’est pas estimée.
-      </p>
-      <div className="mt-5" role="region" aria-label="Graphique cumulatif du prix définitif">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full"
-          role="img"
-          aria-label={`Courbe cumulative du prix définitif, tracée entre ${formatPrice(euros(quantiles.p10Cents))} et ${formatPrice(euros(quantiles.p90Cents))} : ${readingText} pour un plafond de ${formatPrice(euros(ceilingCents))}`}
-        >
-          {[0, 0.25, 0.5, 0.75, 1].map((tick) => (
-            <g key={tick}>
-              <line
-                x1={padding.left}
-                x2={width - padding.right}
-                y1={y(tick)}
-                y2={y(tick)}
-                stroke="rgba(19,34,56,0.15)"
-                strokeDasharray={tick === 0 ? undefined : "5 5"}
-              />
-              <text
-                x={padding.left - 8}
-                y={y(tick) + 4}
-                textAnchor="end"
-                className="fill-brand-navy/70 text-caption"
-              >
-                {formatShareAsPercent(tick)}
-              </text>
-            </g>
-          ))}
-          <text
-            transform={`translate(14 ${(padding.top + axisBottom) / 2}) rotate(-90)`}
-            textAnchor="middle"
-            className="fill-brand-navy/70 text-xs"
-          >
-            Probabilité cumulée
-          </text>
-          <polyline points={points} fill="none" stroke="var(--brand-navy)" strokeWidth="3" />
-          {insideCurve ? (
-            <>
-              <line
-                x1={padding.left}
-                x2={markerX}
-                y1={markerY}
-                y2={markerY}
-                stroke="var(--gold)"
-                strokeWidth="1.5"
-                strokeDasharray="6 5"
-              />
-              <line
-                x1={markerX}
-                x2={markerX}
-                y1={markerY}
-                y2={axisBottom}
-                stroke="var(--gold)"
-                strokeWidth="1.5"
-                strokeDasharray="6 5"
-              />
-              <circle cx={markerX} cy={markerY} r="6" fill="var(--gold)" />
-            </>
-          ) : (
-            <line
-              x1={markerX}
-              x2={markerX}
-              y1={padding.top}
-              y2={axisBottom}
-              stroke="var(--gold)"
-              strokeWidth="1.5"
-              strokeDasharray="6 5"
-            />
-          )}
-          {ticks.map((tick, index) => (
-            <text
-              key={`${tick}-${index}`}
-              x={x(tick)}
-              y={axisBottom + 16}
-              textAnchor={index === 0 ? "start" : index === ticks.length - 1 ? "end" : "middle"}
-              className="fill-brand-navy/70 text-xs"
-            >
-              {formatPrice(euros(tick))}
-            </text>
-          ))}
-          <text
-            x={Math.min(width - 50, Math.max(50, markerX))}
-            y={axisBottom + 34}
-            textAnchor="middle"
-            className="fill-gold-text text-caption font-semibold"
-          >
-            Plafond {formatPrice(euros(ceilingCents))}
-          </text>
-          <text
-            x={(padding.left + width - padding.right) / 2}
-            y={height - 8}
-            textAnchor="middle"
-            className="fill-brand-navy/70 text-xs"
-          >
-            Prix définitif, en euros
-          </text>
-        </svg>
-      </div>
-      {insideCurve ? null : (
-        <p className="mt-2 text-xs text-brand-navy/70">
-          Votre plafond est hors de la plage estimée (10 % à 90 %) : seule une borne peut être
-          affirmée, pas une valeur.
-        </p>
-      )}
-    </div>
-  );
-}
-
 function ForecastMeta({ forecast }: { forecast: OutcomeGraphForecast }) {
   const pressure = forecast.pressure;
   const confidence = forecast.confidence;
@@ -563,58 +370,49 @@ function ForecastMeta({ forecast }: { forecast: OutcomeGraphForecast }) {
   );
 }
 
-function estimateReading(probability: number): CeilingProbabilityReading {
-  return { kind: "estimate", probability };
+function ceilingCentsFromDraft(draft: string, defaultCents: number): number | null {
+  if (draft === "") return defaultCents;
+  const ceilingEuros = Number(draft);
+  return Number.isFinite(ceilingEuros) && ceilingEuros >= 0 ? Math.round(ceilingEuros * 100) : null;
 }
 
-/** Applique un facteur (adjudication) à une lecture : une borne reste une borne. */
-function scaleReading(
-  reading: CeilingProbabilityReading,
-  factor: number,
-): CeilingProbabilityReading {
-  return { ...reading, probability: reading.probability * factor };
+const FORECAST_RANGE_POSITION_TEXT: Record<ForecastRangePosition, string> = {
+  below_range: "sous la fourchette estimée",
+  lower_half: "entre le bas de la fourchette et le prix médian estimé",
+  at_median: "au niveau du prix médian estimé",
+  upper_half: "entre le prix médian estimé et le haut de la fourchette",
+  above_range: "au-dessus de la fourchette estimée",
+};
+
+function ceilingPositionSentence(quantiles: OutcomeGraphQuantiles, ceilingCents: number): string {
+  const position = ceilingPositionInForecastRange(quantiles, ceilingCents);
+  const range = `fourchette ${formatPrice(euros(quantiles.p10Cents))} – ${formatPrice(euros(quantiles.p90Cents))}`;
+  // Au niveau du prix médian, la phrase le nomme déjà : la parenthèse ne le répète pas.
+  const details =
+    position === "at_median"
+      ? range
+      : `${range}, prix médian ${formatPrice(euros(quantiles.p50Cents))}`;
+  return `Votre plafond de ${formatPrice(euros(ceilingCents))} se situe ${FORECAST_RANGE_POSITION_TEXT[position]} (${details}).`;
 }
 
 type ApproximateParts = { prefix: string | null; value: string };
 
 /**
- * Une probabilité telle qu'on peut l'affirmer : arrondie à 5 %, précédée de « environ » (ou de la
- * nature de la borne). Jamais un pourcentage entier qui laisserait croire à une précision absente.
+ * Une probabilité telle qu'on peut l'affirmer : arrondie à 5 %, précédée de « environ ». Jamais un
+ * pourcentage entier qui laisserait croire à une précision absente.
  */
-function approximateProbability(reading: CeilingProbabilityReading | null): ApproximateParts {
-  if (reading == null) return { prefix: null, value: "Inconnu" };
-  const { kind, probability } = reading;
-  const rounded = roundProbabilityToFivePercent(
-    probability,
-    kind === "at_most" ? "up" : kind === "at_least" ? "down" : "nearest",
-  );
-  const value = formatShareAsPercent(rounded);
-  if (kind === "at_most") return { prefix: "au plus environ", value };
-  if (kind === "at_least") return { prefix: "au moins environ", value };
+function approximateProbability(probability: number | null): ApproximateParts {
+  if (probability == null) return { prefix: null, value: "Inconnu" };
+  const rounded = roundProbabilityToFivePercent(probability);
   if (probability > 0 && rounded === 0) return { prefix: "moins de", value: "5 %" };
   if (probability < 1 && rounded === 1) return { prefix: "plus de", value: "95 %" };
-  return { prefix: "environ", value };
+  return { prefix: "environ", value: formatShareAsPercent(rounded) };
 }
 
-function describeReading(reading: CeilingProbabilityReading | null): string {
-  const { prefix, value } = approximateProbability(reading);
-  return prefix ? `${prefix} ${value}` : value;
-}
-
-function ApproximateProbability({
-  reading,
-  inline = false,
-}: {
-  reading: CeilingProbabilityReading | null;
-  inline?: boolean;
-}) {
-  const { prefix, value } = approximateProbability(reading);
+function ApproximateProbability({ probability }: { probability: number | null }) {
+  const { prefix, value } = approximateProbability(probability);
   if (!prefix) return <>{value}</>;
-  return inline ? (
-    <>
-      {prefix} {value}
-    </>
-  ) : (
+  return (
     <>
       <span className="block font-sans text-sm font-medium leading-tight text-brand-navy/70 sm:text-base">
         {prefix}

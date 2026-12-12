@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import SharedReportPage from "./page";
 import { SharedReportUnavailableError } from "@/lib/property-report/share-unavailable";
+import { NotFoundError } from "@/lib/api-errors";
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 vi.mock("@/lib/property-reports", () => ({ getSharedPropertyReport: mocks.report }));
 
@@ -223,10 +224,18 @@ describe("shared report footer and dead link", () => {
   });
 
   it("still answers a 404 for an unknown link", async () => {
-    mocks.report.mockRejectedValue(new Error("Rapport partagé introuvable ou expiré."));
+    mocks.report.mockRejectedValue(new NotFoundError("Rapport partagé introuvable ou expiré."));
     await expect(
       SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404/) });
+  });
+
+  it("does not turn an outage into a 404: the error reaches the error page and the tracker", async () => {
+    const outage = new Error("upstream request timeout");
+    mocks.report.mockRejectedValue(outage);
+    await expect(SharedReportPage({ params: Promise.resolve({ token: "test" }) })).rejects.toBe(
+      outage,
+    );
   });
 
   async function markupOf() {
