@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthRequiredError } from "@/lib/api-errors";
+import { AuthRequiredError, NotFoundError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), enable: vi.fn(), disable: vi.fn() }));
 
@@ -17,7 +17,7 @@ vi.mock("@/lib/property-reports", () => ({
   disablePropertyReportShare: mocks.disable,
 }));
 
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
 const params = { params: Promise.resolve({ id: "51515151-5151-4515-8515-515151515151" }) };
 const post = (body?: string, withToken = true) =>
@@ -83,5 +83,69 @@ describe("POST /api/property-reports/[id]/share", () => {
     const response = await post(JSON.stringify({ expiresAt: "2030-01-01T00:00:00.000Z" }));
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe("DELETE /api/property-reports/[id]/share", () => {
+  const REPORT_ID = "51515151-5151-4515-8515-515151515151";
+  const remove = (id = REPORT_ID, withToken = true) =>
+    DELETE(
+      new Request(`https://immojudis.test/api/property-reports/${id}/share`, {
+        method: "DELETE",
+        headers: withToken ? { authorization: "Bearer token" } : undefined,
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.auth.mockResolvedValue({ userId: "user-1" });
+    mocks.disable.mockResolvedValue({
+      reportId: REPORT_ID,
+      share: { enabled: false, token: null, url: null },
+    });
+  });
+
+  it("answers 401 without a token, without touching the link", async () => {
+    expect((await remove(REPORT_ID, false)).status).toBe(401);
+    expect(mocks.disable).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for an identifier that is not a GUID", async () => {
+    const response = await remove("report-1");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "INVALID_REQUEST" });
+    expect(mocks.disable).not.toHaveBeenCalled();
+  });
+
+  it("disables the link of the report for the session, privately", async () => {
+    const response = await remove();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const body = await response.json();
+    expect(Object.keys(body).sort()).toEqual(["reportId", "share"]);
+    expect(body).toEqual({
+      reportId: REPORT_ID,
+      share: { enabled: false, token: null, url: null },
+    });
+    expect(mocks.disable).toHaveBeenCalledOnce();
+    expect(mocks.disable).toHaveBeenCalledWith({
+      auth: { userId: "user-1" },
+      reportId: REPORT_ID,
+      origin: "https://immojudis.test",
+    });
+  });
+
+  it("answers 404 for a report the account does not own", async () => {
+    mocks.disable.mockRejectedValue(new NotFoundError("Rapport introuvable."));
+
+    const response = await remove();
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toMatchObject({ error: "Rapport introuvable." });
   });
 });

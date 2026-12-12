@@ -60,6 +60,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** État d'un lien désactivé, tel que la route DELETE le renvoie. */
+const closedShare = {
+  enabled: false,
+  token: null,
+  url: null,
+  sharedAt: "2026-11-15T08:00:00Z",
+  expiresAt: null,
+  viewCount: 2,
+};
+
 function renderActions(props: Partial<React.ComponentProps<typeof PropertyReportActions>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = () => (
@@ -83,10 +93,7 @@ describe("report export from the listing", () => {
       plan: null,
       share: { url: "https://example.test/reports/shared/test" },
     });
-    mocks.unshare.mockResolvedValue({
-      report: { id: "report-new", share_enabled: false },
-      plan: null,
-    });
+    mocks.unshare.mockResolvedValue({ reportId: "report-new", share: closedShare });
     vi.stubGlobal("navigator", { clipboard: { writeText: mocks.copy } });
     renderActions({ simulation, requireSimulation: true });
     fireEvent.click(screen.getByRole("button", { name: "Partager le rapport" }));
@@ -98,6 +105,33 @@ describe("report export from the listing", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Désactiver le lien du rapport" }));
     await waitFor(() => expect(mocks.unshare).toHaveBeenCalledWith({ reportId: "report-new" }));
     await screen.findByRole("button", { name: "Partager le rapport" });
+  });
+
+  it("keeps the saved report after disabling its link, with the link state returned", async () => {
+    mocks.fetchReports.mockResolvedValue({
+      reports: [
+        {
+          id: "report-open",
+          title: "Mon titre",
+          share_enabled: true,
+          share_expires_at: "2999-01-01T00:00:00Z",
+        },
+      ],
+      plan: null,
+    });
+    mocks.unshare.mockResolvedValue({ reportId: "report-open", share: closedShare });
+    renderActions();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Désactiver le lien du rapport" }));
+
+    await screen.findByRole("button", { name: "Partager le rapport" });
+    expect(screen.getByRole("button", { name: "Rapport sauvegardé" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Désactiver le lien du rapport" })).toBeNull();
+    expect(mocks.fetchReports).toHaveBeenCalledOnce();
+    // Le rapport en cache reste celui du compte : l'export repart de lui, sans nouvelle sauvegarde.
+    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledWith({ reportId: "report-open" }));
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it("asks before replacing an active link, since the link already sent stops working", async () => {
@@ -151,6 +185,31 @@ describe("report export from the listing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Partager" }));
     await waitFor(() => expect(mocks.share).toHaveBeenCalledWith({ reportId: "report-expired" }));
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("offers to disable a link that still opens, not an expired one", async () => {
+    mocks.fetchReports.mockResolvedValue({
+      reports: [
+        { id: "report-expired", share_enabled: true, share_expires_at: "2020-01-01T00:00:00Z" },
+      ],
+      plan: null,
+    });
+    const expired = renderActions();
+    // Le rapport est chargé : le lien échu n'est plus « actif ».
+    await screen.findByRole("button", { name: "Rapport sauvegardé" });
+    expect(screen.getByRole("button", { name: "Partager le rapport" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Désactiver le lien du rapport" })).toBeNull();
+    expired.unmount();
+
+    mocks.fetchReports.mockResolvedValue({
+      reports: [
+        { id: "report-open", share_enabled: true, share_expires_at: "2999-01-01T00:00:00Z" },
+      ],
+      plan: null,
+    });
+    renderActions();
+    await screen.findByRole("button", { name: "Générer un nouveau lien" });
+    expect(screen.getByRole("button", { name: "Désactiver le lien du rapport" })).toBeTruthy();
   });
 
   it("writes the new link in the message when the clipboard refuses it", async () => {

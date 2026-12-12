@@ -3,6 +3,7 @@ import type {
   PropertyReportListResponse,
   PropertyReportRequestInput,
   PropertyReportSaveResponse,
+  PropertyReportShareDisableResponse,
   PropertyReportShareResponse,
   PropertyReportUpdateInput,
 } from "@/lib/property-reports";
@@ -61,8 +62,9 @@ export function enablePropertyReportShare(args: {
 
 export function disablePropertyReportShare(args: {
   reportId: string;
-}): Promise<PropertyReportShareResponse> {
-  return apiRequest<PropertyReportShareResponse>(`/api/property-reports/${args.reportId}/share`, {
-    method: "DELETE",
-  });
+}): Promise<PropertyReportShareDisableResponse> {
+  return apiRequest<PropertyReportShareDisableResponse>(
+    `/api/property-reports/${args.reportId}/share`,
+    { method: "DELETE" },
+  );
 }

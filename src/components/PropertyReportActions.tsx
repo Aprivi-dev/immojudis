@@ -19,7 +19,7 @@ import {
   savePropertyReport,
   updatePropertyReport,
 } from "@/lib/client-api";
-import type { SavedPropertyReport } from "@/lib/property-reports";
+import type { PropertyReportListResponse, SavedPropertyReport } from "@/lib/property-reports";
 import type { ReportSimulation } from "@/lib/report-simulation";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -185,11 +185,25 @@ function PropertyReportWorkspace({
   const unshareMutation = useMutation({
     mutationFn: (current: SavedPropertyReport) =>
       disablePropertyReportShare({ reportId: current.id }),
-    onSuccess: (response) => {
-      queryClient.setQueryData(reportQueryKey, {
-        reports: [response.report],
-        plan: response.plan,
-      });
+    onSuccess: ({ reportId, share }) => {
+      queryClient.setQueryData<PropertyReportListResponse>(reportQueryKey, (current) =>
+        current
+          ? {
+              ...current,
+              reports: current.reports.map((cached) =>
+                cached.id === reportId
+                  ? {
+                      ...cached,
+                      share_enabled: share.enabled,
+                      shared_at: share.sharedAt,
+                      share_expires_at: share.expiresAt,
+                      share_view_count: share.viewCount,
+                    }
+                  : cached,
+              ),
+            }
+          : current,
+      );
       toast.success("Lien de partage désactivé.");
     },
     onError: (error) => toast.error(userMessage(error, "Désactivation impossible")),
@@ -222,7 +236,7 @@ function PropertyReportWorkspace({
 
   // Seule l'empreinte du jeton est gardée : un lien actif ne peut pas être réaffiché, seulement
   // remplacé. On le dit avant, puisque le lien déjà envoyé cessera de fonctionner ; un lien échu ne
-  // fonctionne déjà plus, rien à confirmer.
+  // fonctionne déjà plus (son échéance ne recule pas) : rien à confirmer ni à désactiver.
   const shareLinkActive = Boolean(
     report?.share_enabled && !shareIsExpired(report.share_expires_at ?? null),
   );
@@ -290,7 +304,7 @@ function PropertyReportWorkspace({
                 : "Partager le rapport"}
           </button>
         )}
-        {!unlockedSale && report?.share_enabled ? (
+        {!unlockedSale && report && shareLinkActive ? (
           <button
             type="button"
             onClick={() => unshareMutation.mutate(report)}

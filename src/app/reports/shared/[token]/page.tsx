@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { NotFoundError } from "@/lib/api-errors";
 import { getSharedPropertyReport } from "@/lib/property-reports";
 import { ReportSourceChangedError } from "@/lib/property-report/source-integrity";
 import {
@@ -75,12 +76,18 @@ const UNAVAILABLE_REASON_TEXT: Record<SharedReportUnavailableReason, string> = {
 
 export default async function SharedReportPage({ params }: PageParams) {
   const { token } = await params;
-  const report = await getSharedPropertyReport({ token }).catch((error: unknown) =>
-    error instanceof ReportSourceChangedError || error instanceof SharedReportUnavailableError
-      ? error
-      : null,
-  );
-  if (!report) notFound();
+  const report = await getSharedPropertyReport({ token }).catch((error: unknown) => {
+    if (
+      error instanceof ReportSourceChangedError ||
+      error instanceof SharedReportUnavailableError
+    ) {
+      return error;
+    }
+    // Lien inconnu, révoqué ou vente retirée : 404. Toute autre erreur (base indisponible, délai,
+    // configuration) remonte à la page d'erreur et au suivi d'erreurs (`instrumentation.ts`).
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  });
   if (report instanceof SharedReportUnavailableError) {
     return (
       <StatusPage

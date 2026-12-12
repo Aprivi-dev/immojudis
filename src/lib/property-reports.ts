@@ -153,6 +153,12 @@ export type PropertyReportShareResponse = {
   share: PropertyReportShare;
 };
 
+/** Réponse de la désactivation : l'état du lien seul, jamais le contenu du rapport. */
+export type PropertyReportShareDisableResponse = {
+  reportId: string;
+  share: PropertyReportShare;
+};
+
 type PublicSharedCeiling = {
   available: boolean;
   /** « Enchère plafond (simulation) » ou « Offre plafond (simulation) » ; `null` : rapport ancien. */
@@ -609,11 +615,9 @@ export async function disablePropertyReportShare({
   auth: SupabaseAuthContext;
   reportId: string;
   origin?: string | null;
-}): Promise<PropertyReportShareResponse> {
-  const plan = await resolvePlanEntitlements(auth);
-  assertEntitlementIncluded(plan, "property.savedReports", "Partage réservé à l’offre Analyse.");
-  await getReport(auth.supabase, auth.userId, reportId);
-
+}): Promise<PropertyReportShareDisableResponse> {
+  // La désactivation ne dépend que du propriétaire du rapport, ni de l'offre ni de la publication
+  // de la vente. Aujourd'hui, l'interface ne propose le bouton qu'à un compte qui voit le rapport.
   const { data, error } = await supabaseAdmin
     .from("saved_property_reports")
     .update({
@@ -624,16 +628,13 @@ export async function disablePropertyReportShare({
     })
     .eq("id", reportId)
     .eq("user_id", auth.userId)
-    .select("*")
-    .single();
+    .select("id,share_enabled,shared_at,share_expires_at,share_view_count")
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new NotFoundError("Rapport introuvable.");
 
-  return {
-    report: attachPlan(data, plan),
-    plan,
-    share: buildPropertyReportShare(data, origin),
-  };
+  return { reportId: data.id, share: buildPropertyReportShare(data, origin) };
 }
 
 export async function getSharedPropertyReport({

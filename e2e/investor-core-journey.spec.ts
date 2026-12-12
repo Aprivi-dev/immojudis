@@ -23,7 +23,7 @@ const session = {
   user,
 };
 
-test("inscription → recherche → rapport → paiement → partage", async ({ page }) => {
+test("inscription → recherche → paiement", async ({ page }) => {
   const journey: string[] = [];
   let signupData: Record<string, unknown> | null = null;
 
@@ -82,14 +82,6 @@ test("inscription → recherche → rapport → paiement → partage", async ({ 
     await route.fulfill({ status: 200, json: [] });
   });
 
-  await page.route("**/api/property-reports", async (route) => {
-    if (route.request().method() === "POST") {
-      journey.push("report");
-      await route.fulfill({ status: 201, json: { report: { id: "report-e2e" } } });
-      return;
-    }
-    await route.fulfill({ status: 200, json: { reports: [], plan: null } });
-  });
   await page.route(/\/api\/feature-entitlements(?:\?.*)?$/, (route) =>
     route.fulfill({
       status: 200,
@@ -119,13 +111,6 @@ test("inscription → recherche → rapport → paiement → partage", async ({ 
     journey.push("payment");
     await route.fulfill({ status: 200, json: { url: "/offres?checkout=success" } });
   });
-  await page.route("**/api/property-reports/report-e2e/share", async (route) => {
-    journey.push("share");
-    await route.fulfill({
-      status: 200,
-      json: { share: { url: "/rapports/partage/token-e2e" }, report: { id: "report-e2e" } },
-    });
-  });
 
   // Aucune vente proposée à la fin de l'accueil : ce parcours passe par le catalogue filtré.
   await page.route("**/api/catalogue/preview*", (route) =>
@@ -153,16 +138,6 @@ test("inscription → recherche → rapport → paiement → partage", async ({ 
   await expect(page).toHaveURL(/maxPrice=150000/);
 
   await expect(page.getByText(/120[\s\u202f]000/).first()).toBeVisible();
-
-  const reportId = await page.evaluate(async () => {
-    const response = await fetch("/api/property-reports", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ saleId: "77000000-0000-4000-8000-000000000001" }),
-    });
-    return ((await response.json()) as { report: { id: string } }).report.id;
-  });
-  expect(reportId).toBe("report-e2e");
 
   await page.goto("/offres");
   // Le déblocage d'une vente est annoncé avec l'offre gratuite, et le comparatif ne dit pas
@@ -197,12 +172,8 @@ test("inscription → recherche → rapport → paiement → partage", async ({ 
   await orderButton.click();
   await expect(page).toHaveURL(/checkout=success/);
 
-  const shareUrl = await page.evaluate(async () => {
-    const response = await fetch("/api/property-reports/report-e2e/share", { method: "POST" });
-    return ((await response.json()) as { share: { url: string } }).share.url;
-  });
-  expect(shareUrl).toContain("token-e2e");
-  expect(journey).toEqual(["registration", "search", "report", "payment", "share"]);
+  // Sauvegarde, export et partage du rapport : e2e/property-report-share-export.spec.ts.
+  expect(journey).toEqual(["registration", "search", "payment"]);
 
   await page.route("**/api/favorites", (route) =>
     route.fulfill({ status: 200, json: { favorites: [], plan: {} } }),
