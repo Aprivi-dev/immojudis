@@ -103,7 +103,10 @@ paths:
         Réservé au plan Analyse, ou à un compte Découverte pour la vente qu'il a débloquée
         (déblocage du compte gratuit). Le serveur refuse les prédictions sans snapshot
         pré-audience validé, cohorte éligible ou provenance complète. Le plafond
-        personnel n'est pas envoyé à cette route et se calcule dans le navigateur.
+        personnel n'est pas envoyé à cette route et aucune probabilité n'est calculée pour
+        lui, ni par le serveur ni dans le navigateur. Un refus `insufficient_data` peut venir
+        d'une calibration du modèle non vérifiée sur des résultats réels ou d'une cohorte de
+        moins de 30 résultats.
       security:
         - bearerAuth: []
       parameters:

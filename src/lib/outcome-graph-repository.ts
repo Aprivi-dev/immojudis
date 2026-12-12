@@ -29,6 +29,27 @@ const FORECASTABLE_ROUND_STATUSES = new Set([
 ]);
 const storedMoneySchema = z.union([z.string(), z.number()]).nullable();
 
+/**
+ * Nombre minimal de résultats A/B dans la cohorte pour publier une prévision. Choix volontaire :
+ * l'affichage est plus strict que le stockage. La base
+ * (`supabase/migrations/20260730105842_outcome_graph_foundation.sql`) et le pipeline
+ * (`services/data-pipeline/src/outcome_statistics/engine.py`) acceptent une prévision `ready` dès
+ * 10 résultats ; l'écran en exige 30.
+ */
+const OUTCOME_GRAPH_MIN_COHORT_SAMPLE = 30;
+
+/**
+ * Seuils d'activation d'un modèle sur sa dernière évaluation prospective, tels que les impose la
+ * migration `20260801133817_outcome_evaluation_gate.sql` (`outcome_model_evaluation_report_is_safe`
+ * et passage `shadow → active`) : les deux changent ensemble, un test le vérifie.
+ */
+export const OUTCOME_SHADOW_EVALUATION_THRESHOLDS = {
+  minScoredObservations: 300,
+  maxExpectedCalibrationError: 0.05,
+  minIntervalCoverage80: 0.75,
+  maxIntervalCoverage80: 0.85,
+} as const;
+
 const lotSchema = z.object({
   id: z.string().guid(),
   active: z.boolean(),
@@ -108,6 +129,15 @@ const cohortDefinitionSchema = z.object({
   label: z.string().min(1),
 });
 
+// The latest `prospective_shadow` evaluation of the model: the only comparison of its forecasts
+// with real outcomes. `report` keeps the closed `outcome_model_evaluation_report_v1` summary.
+const shadowEvaluationSchema = z.object({
+  model_version_id: z.string().guid(),
+  evaluation_status: z.string().min(1),
+  scored_observation_count: z.number().int().nonnegative(),
+  report: z.unknown().optional(),
+});
+
 const saleVisibilitySchema = z.object({
   id: z.string().guid(),
   status: z.string().nullable().optional(),
@@ -120,6 +150,7 @@ export type StoredOutcomeGraphRecord = {
   prediction: z.infer<typeof predictionSchema> | null;
   snapshot: z.infer<typeof snapshotSchema> | null;
   model: z.infer<typeof modelSchema> | null;
+  shadowEvaluation: z.infer<typeof shadowEvaluationSchema> | null;
   cohortStatistics: z.infer<typeof cohortStatisticsSchema> | null;
   cohortDefinition: z.infer<typeof cohortDefinitionSchema> | null;
 };
@@ -202,7 +233,7 @@ export async function getOutcomeGraphForecastForSale(
     );
   }
 
-  const [snapshot, model, cohortStatistics] = await Promise.all([
+  const [snapshot, model, shadowEvaluation, cohortStatistics] = await Promise.all([
     selectMaybeOne(
       supabaseAdmin
         .from("auction_feature_snapshots")
@@ -224,6 +255,19 @@ export async function getOutcomeGraphForecastForSale(
         .maybeSingle(),
       modelSchema,
       "lecture du modèle Outcome Graph",
+    ),
+    selectMaybeOne(
+      supabaseAdmin
+        .from("outcome_model_evaluations")
+        .select("model_version_id, evaluation_status, scored_observation_count, report")
+        .eq("model_version_id", prediction.model_version_id)
+        .eq("evaluation_mode", "prospective_shadow")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      shadowEvaluationSchema,
+      "lecture de l’évaluation du modèle Outcome Graph",
     ),
     prediction.cohort_statistics_id
       ? selectMaybeOne(
@@ -258,6 +302,7 @@ export async function getOutcomeGraphForecastForSale(
     prediction,
     snapshot,
     model,
+    shadowEvaluation,
     cohortStatistics,
     cohortDefinition,
   });
@@ -267,7 +312,16 @@ export function decodeStoredOutcomeGraphForecast(
   saleId: string,
   record: StoredOutcomeGraphRecord,
 ): OutcomeGraphForecast {
-  const { lot, round, prediction, snapshot, model, cohortStatistics, cohortDefinition } = record;
+  const {
+    lot,
+    round,
+    prediction,
+    snapshot,
+    model,
+    shadowEvaluation,
+    cohortStatistics,
+    cohortDefinition,
+  } = record;
   const safeContext = saleContext(saleId, lot, round, prediction, null, model);
 
   if (!prediction) {
@@ -288,6 +342,9 @@ export function decodeStoredOutcomeGraphForecast(
 
   const chronologyError = validateStoredChronology(record);
   if (chronologyError) return buildOutcomeGraphRefusal(safeContext, chronologyError);
+  if (!calibrationVerified(shadowEvaluation, model)) {
+    return buildOutcomeGraphRefusal(safeContext, "Calibration du modèle non vérifiée.");
+  }
   const context = saleContext(saleId, lot, round, prediction, snapshot, model);
   if (!cohortStatistics.training_eligible || cohortStatistics.has_blocking_conflict) {
     return buildOutcomeGraphRefusal(
@@ -305,10 +362,10 @@ export function decodeStoredOutcomeGraphForecast(
     );
   }
   const sampleSize = prediction.sample_size;
-  if (sampleSize < 10) {
+  if (sampleSize < OUTCOME_GRAPH_MIN_COHORT_SAMPLE) {
     return buildOutcomeGraphRefusal(
       context,
-      "Échantillon vérifié insuffisant : au moins 10 résultats A/B sont requis.",
+      `Échantillon vérifié insuffisant : au moins ${OUTCOME_GRAPH_MIN_COHORT_SAMPLE} résultats A/B sont requis.`,
     );
   }
 
@@ -350,8 +407,7 @@ export function decodeStoredOutcomeGraphForecast(
 
   const confidenceLabel = confidenceForSample(sampleSize);
   const confidenceScore =
-    probability(prediction.confidence_level) ??
-    (confidenceLabel === "élevé" ? 0.82 : confidenceLabel === "moyen" ? 0.65 : 0.45);
+    probability(prediction.confidence_level) ?? (confidenceLabel === "élevé" ? 0.82 : 0.65);
   const explanationFactors = factorArray(prediction.explanation_factors);
   const limitations = uniqueStrings([
     ...stringArray(prediction.limitations),
@@ -538,6 +594,38 @@ function validateStoredChronology(record: StoredOutcomeGraphRecord): string | nu
   return null;
 }
 
+/**
+ * A model is shown only when its latest prospective shadow evaluation compared it with real
+ * outcomes and met `OUTCOME_SHADOW_EVALUATION_THRESHOLDS`.
+ */
+function calibrationVerified(
+  evaluation: z.infer<typeof shadowEvaluationSchema> | null,
+  model: z.infer<typeof modelSchema>,
+): boolean {
+  if (!evaluation || evaluation.model_version_id !== model.id) return false;
+  const report = objectValue(evaluation.report);
+  const expectedCalibrationError = strictNumber(
+    objectValue(report?.calibration)?.expectedCalibrationError,
+  );
+  const intervalCoverage80 = strictNumber(objectValue(report?.metrics)?.intervalCoverage80);
+  const thresholds = OUTCOME_SHADOW_EVALUATION_THRESHOLDS;
+  return (
+    evaluation.evaluation_status === "passed" &&
+    report?.evaluationMode === "prospective_shadow" &&
+    evaluation.scored_observation_count >= thresholds.minScoredObservations &&
+    expectedCalibrationError != null &&
+    expectedCalibrationError >= 0 &&
+    expectedCalibrationError <= thresholds.maxExpectedCalibrationError &&
+    intervalCoverage80 != null &&
+    intervalCoverage80 >= thresholds.minIntervalCoverage80 &&
+    intervalCoverage80 <= thresholds.maxIntervalCoverage80
+  );
+}
+
+function strictNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 function moneyQuantiles(value: Record<string, unknown> | null): OutcomeGraphQuantiles | null {
   const p10Cents = euroValueToCents(value?.p10);
   const p50Cents = euroValueToCents(value?.p50);
@@ -577,8 +665,9 @@ function probability(value: unknown): OutcomeGraphProbability {
     : null;
 }
 
+/** Pour une cohorte déjà admise : au moins `OUTCOME_GRAPH_MIN_COHORT_SAMPLE` résultats. */
 function confidenceForSample(sampleSize: number): OutcomeGraphConfidenceLabel {
-  return sampleSize >= 100 ? "élevé" : sampleSize >= 30 ? "moyen" : "faible";
+  return sampleSize >= 100 ? "élevé" : "moyen";
 }
 
 function delayValues(value: unknown): OutcomeGraphForecast["delays"] {

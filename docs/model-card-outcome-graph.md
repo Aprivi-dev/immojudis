@@ -1,6 +1,6 @@
 # Outcome Graph — model card de la baseline
 
-_Version documentaire 0.2 — 31 juillet 2026. Cette fiche décrit le code réellement présent dans le dépôt et le socle déployé. Elle ne vaut ni validation statistique, ni autorisation de lancement commercial._
+_Version documentaire 0.3 — 12 décembre 2026. Cette fiche décrit le code réellement présent dans le dépôt et le socle déployé. Elle ne vaut ni validation statistique, ni autorisation de lancement commercial._
 
 ## Identification
 
@@ -32,7 +32,7 @@ Elle ne doit pas servir à :
 - fournir un conseil juridique, financier ou d’enchère personnalisé;
 - présenter une « probabilité de gagner »;
 - classer un magistrat, un membre du greffe ou une pratique individuelle;
-- publier une précision autonome pour une cohorte de moins de 10 résultats;
+- publier une précision autonome pour une cohorte de moins de 30 résultats;
 - remplacer la revue des preuves ou la vérification du cahier des conditions de vente.
 
 ## Chemin d’inférence réellement livré
@@ -49,7 +49,7 @@ auction_sales.id
 → projection API en centimes entiers
 ```
 
-`buildBaselineOutcomeGraph()` implémente par ailleurs une baseline de cohorte déterministe et testable. Aucun worker ou batch livré dans cette tranche ne l’utilise encore pour produire automatiquement des lignes nationales dans `auction_predictions`. En l’absence de données persistées admissibles, l’API retourne un refus explicite.
+L’application ne calcule aucune prévision elle-même : elle restitue une prédiction persistée, après les contrôles décrits plus bas, dont la vérification de la calibration du modèle sur des résultats réels. En l’absence de données persistées admissibles, l’API retourne un refus explicite.
 
 ## Entrées
 
@@ -59,7 +59,7 @@ auction_sales.id
 - mise à prix initiale et effective;
 - estimation de marché disponible avant le cutoff;
 - horizon parmi `T-30`, `T-14`, `T-7`, `T-1`, `T-2h`;
-- plafond utilisateur optionnel, manipulé en centimes entiers uniquement dans le navigateur.
+- plafond utilisateur optionnel, situé dans la fourchette estimée uniquement dans le navigateur, sans probabilité.
 
 ### Cohorte
 
@@ -71,7 +71,7 @@ auction_sales.id
 - probabilité de surenchère;
 - composantes facultatives de pression et de délais.
 
-La baseline refuse une cohorte non éligible, conflictuelle, invalide ou de taille inférieure à 10. Une valeur inconnue reste `null`; elle n’est pas convertie en zéro.
+Le stockage refuse une prévision prête sur une cohorte non éligible, conflictuelle, invalide ou de taille inférieure à 10; l’affichage est plus strict et exige au moins 30 résultats. Une valeur inconnue reste `null`; elle n’est pas convertie en zéro.
 
 ## Sorties actuelles
 
@@ -81,7 +81,7 @@ La baseline refuse une cohorte non éligible, conflictuelle, invalide ou de tail
 | Prix initial   | P10, P50 et P90 en centimes entiers                                                                                |
 | Prix définitif | P10, P50 et P90 en centimes entiers                                                                                |
 | Surenchère     | Probabilité conditionnelle fournie par la cohorte                                                                  |
-| Plafond        | Probabilité conditionnelle sous plafond et probabilité combinée avec adjudication                                  |
+| Plafond        | Toujours `null`, gardé pour le contrat public v1; aucune probabilité n’est calculée pour un plafond                |
 | Pression       | Score 0–100, couverture et composantes disponibles                                                                 |
 | Confiance      | Libellé, score heuristique, taille de cohorte et taille tribunal                                                   |
 | Délais         | Cinq probabilités optionnelles, si présentes dans la prédiction                                                    |
@@ -101,19 +101,7 @@ Les probabilités sont admises dans `[0,1]`. La somme `tenue + report + annulati
 
 ### Plafond
 
-La fonction cumulative est une interpolation logarithmique heuristique entre les ancrages suivants :
-
-```text
-0 € → 0
-0,5 × P10 → 0,01
-P10 → 0,10
-P50 → 0,50
-P90 → 0,90
-1,5 × P90 → 0,99
-au-delà → 1
-```
-
-Cette interpolation n’est pas une calibration empirique. Le repository restitue toujours `ceiling: null`; le composant choisit localement P50 comme seuil d’affichage initial. Lorsque l’utilisateur saisit son propre plafond, le recalcul est effectué dans le navigateur et ce montant n’est ni envoyé à la route Outcome Graph, ni stocké dans les cohortes ou prédictions partagées.
+Aucune probabilité n’est calculée pour un plafond, ni par le serveur ni dans le navigateur : aucune lecture du plafond n’a encore été comparée à des résultats réels. Le repository restitue toujours `ceiling: null`. Le composant propose P50 comme plafond initial et indique seulement la position du montant saisi par rapport aux repères du prix définitif estimé : sous P10, entre P10 et P50, au niveau de P50, entre P50 et P90, au-dessus de P90. Une saisie négative ou invalide n’est pas située. Ce montant n’est ni envoyé à la route Outcome Graph, ni stocké dans les cohortes ou prédictions partagées.
 
 ### Pression concurrentielle
 
@@ -121,12 +109,11 @@ Les poids cibles sont : décote 30 %, adjudication 20 %, demande qualifiée 20 %
 
 ### Confiance
 
-| Taille de cohorte | Libellé actuel |
-| ----------------: | -------------- |
-|            `< 10` | Refus          |
-|           `10–29` | Faible         |
-|           `30–99` | Moyen          |
-|          `>= 100` | Élevé          |
+| Taille de cohorte | Libellé actuel                                               |
+| ----------------: | ------------------------------------------------------------ |
+|            `< 30` | Refus à l’affichage (le stockage admet une prévision dès 10) |
+|           `30–99` | Moyen                                                        |
+|          `>= 100` | Élevé                                                        |
 
 Le score numérique associé est une heuristique liée à l’échantillon, pas une mesure de calibration.
 
@@ -142,7 +129,8 @@ Le repository refuse notamment :
 - une audience sans date planifiée;
 - un lot inactif ou un round sorti de l’un des quatre états prévisionnels admis;
 - un modèle qui n’est pas `active` pour la restitution client;
-- une cohorte non éligible, conflictuelle ou de taille inférieure à 10;
+- un modèle dont la calibration n’est pas vérifiée : la dernière évaluation prospective (`prospective_shadow`) du modèle doit être `passed`, porter sur au moins 300 observations notées, avec une erreur de calibration attendue comprise entre 0 et 0,05 et une couverture de l’intervalle à 80 % comprise entre 0,75 et 0,85 (seuils de la migration `20260801133817_outcome_evaluation_gate.sql`). Ce contrôle précède tout affichage;
+- une cohorte non éligible, conflictuelle ou de taille inférieure à 30;
 - des probabilités absentes, hors limites ou incohérentes;
 - des quantiles absents ou non monotones.
 
@@ -207,7 +195,7 @@ Le registre impose 300 observations pour un modèle `statistical`, 1 000 pour `m
 ## Limites connues et décisions de sûreté
 
 1. P10/P50/P90 seulement; la grille P05…P95 reste cible.
-2. Interpolation du plafond heuristique, sans calibration empirique.
+2. Aucune probabilité pour un plafond : seule sa position dans la fourchette estimée est affichée.
 3. Pas de builder de cohorte, producteur de prédictions ou modèle entraîné livré.
 4. Pas de métriques nationales, tribunal ou segment validées.
 5. Refus encore exprimés en texte libre dans le DTO prototype.

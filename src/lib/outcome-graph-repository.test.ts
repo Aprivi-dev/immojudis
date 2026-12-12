@@ -1,10 +1,65 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ from: vi.fn() }));
+
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: mocks.from },
+}));
+
+import { buildOutcomeGraphRefusal } from "@/lib/outcome-graph";
 import {
   decodeStoredOutcomeGraphForecast,
+  getOutcomeGraphForecastForSale,
+  OUTCOME_SHADOW_EVALUATION_THRESHOLDS,
   type StoredOutcomeGraphRecord,
 } from "@/lib/outcome-graph-repository";
 
 const saleId = "11111111-1111-4111-8111-111111111111";
+
+type ShadowEvaluation = NonNullable<StoredOutcomeGraphRecord["shadowEvaluation"]>;
+
+function passedEvaluation(
+  overrides: Partial<ShadowEvaluation> = {},
+  report: {
+    expectedCalibrationError?: unknown;
+    intervalCoverage80?: unknown;
+    evaluationMode?: unknown;
+  } = {},
+): ShadowEvaluation {
+  return {
+    model_version_id: "66666666-6666-4666-8666-666666666666",
+    evaluation_status: "passed",
+    scored_observation_count: 300,
+    report: {
+      schemaVersion: "outcome_model_evaluation_report_v1",
+      aggregateOnly: true,
+      containsPersonalData: false,
+      thresholdVersion: "outcome-commercial-v1",
+      evaluationMode: "evaluationMode" in report ? report.evaluationMode : "prospective_shadow",
+      metrics: {
+        brierScore: 0.18,
+        logLoss: 0.52,
+        meanAbsoluteError: 9_000,
+        intervalCoverage80: "intervalCoverage80" in report ? report.intervalCoverage80 : 0.8,
+      },
+      calibration: {
+        expectedCalibrationError:
+          "expectedCalibrationError" in report ? report.expectedCalibrationError : 0.05,
+        maximumCalibrationError: 0.11,
+        binCount: 10,
+      },
+      gates: {
+        inputContractPassed: true,
+        temporalLeakageCheckPassed: true,
+        performanceThresholdPassed: true,
+        calibrationThresholdPassed: true,
+      },
+    },
+    ...overrides,
+  };
+}
 
 function storedRecord(overrides: Partial<StoredOutcomeGraphRecord> = {}): StoredOutcomeGraphRecord {
   return {
@@ -74,6 +129,7 @@ function storedRecord(overrides: Partial<StoredOutcomeGraphRecord> = {}): Stored
       approved_at: "2026-07-20T09:00:00.000Z",
       created_at: "2026-07-19T09:00:00.000Z",
     },
+    shadowEvaluation: passedEvaluation(),
     cohortStatistics: {
       id: "77777777-7777-4777-8777-777777777777",
       cohort_definition_id: "88888888-8888-4888-8888-888888888888",
@@ -207,6 +263,62 @@ describe("decodeStoredOutcomeGraphForecast", () => {
     expect(forecast.refusalReason).toContain("Date d’audience requise");
   });
 
+  it.each([
+    [
+      "un conflit de données bloquant",
+      { has_blocking_conflict: true },
+      "Conflit de données bloquant à résoudre.",
+    ],
+    [
+      "une cohorte non éligible",
+      { training_eligible: false },
+      "Cohorte non éligible à la prévision.",
+    ],
+  ])("refuse %s", (_label, cohortOverride, reason) => {
+    const base = storedRecord();
+    const forecast = decodeStoredOutcomeGraphForecast(
+      saleId,
+      storedRecord({ cohortStatistics: { ...base.cohortStatistics!, ...cohortOverride } }),
+    );
+
+    expect(forecast.status).toBe("insufficient_data");
+    expect(forecast.refusalReason).toBe(reason);
+    expect(forecast.flow.heldProbability).toBeNull();
+  });
+
+  describe("probabilités stockées", () => {
+    const withProbabilities = (changes: Record<string, unknown>, removed?: string) => {
+      const base = storedRecord();
+      const probabilities = {
+        ...(base.prediction!.probabilities as Record<string, unknown>),
+        ...changes,
+      };
+      if (removed) delete probabilities[removed];
+      return decodeStoredOutcomeGraphForecast(
+        saleId,
+        storedRecord({ prediction: { ...base.prediction!, probabilities } }),
+      );
+    };
+
+    it("refuse une probabilité supérieure à 1", () => {
+      const forecast = withProbabilities({ adjudicated_if_held_probability: 1.2 });
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe("Probabilités de prévision absentes ou invalides.");
+    });
+
+    it("refuse une probabilité de surenchère absente", () => {
+      const forecast = withProbabilities({}, "surenchere_probability");
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe("Probabilités de prévision absentes ou invalides.");
+    });
+
+    it("refuse un déroulement dont la somme vaut 1,3", () => {
+      const forecast = withProbabilities({ cancelled_or_not_requested_probability: 0.34 });
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe("Probabilités conditionnelles incohérentes.");
+    });
+  });
+
   it("refuse un modèle validé mais pas activé pour la restitution client", () => {
     const base = storedRecord();
     const forecast = decodeStoredOutcomeGraphForecast(
@@ -216,6 +328,114 @@ describe("decodeStoredOutcomeGraphForecast", () => {
 
     expect(forecast.status).toBe("insufficient_data");
     expect(forecast.refusalReason).toContain("non active");
+  });
+
+  describe("calibration vérifiée sur des résultats réels (n° 58)", () => {
+    const refusal = "Calibration du modèle non vérifiée.";
+    const withEvaluation = (shadowEvaluation: ShadowEvaluation | null) =>
+      decodeStoredOutcomeGraphForecast(saleId, storedRecord({ shadowEvaluation }));
+
+    it("publie quand la dernière évaluation prospective passe les seuils, bornes comprises", () => {
+      expect(withEvaluation(passedEvaluation()).status).toBe("ready");
+      expect(withEvaluation(passedEvaluation({}, { intervalCoverage80: 0.75 })).status).toBe(
+        "ready",
+      );
+      expect(withEvaluation(passedEvaluation({}, { intervalCoverage80: 0.85 })).status).toBe(
+        "ready",
+      );
+    });
+
+    it("refuse sans modèle", () => {
+      const forecast = decodeStoredOutcomeGraphForecast(saleId, storedRecord({ model: null }));
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe("Traçabilité de la prévision incomplète.");
+      expect(forecast.finalPrice).toBeNull();
+    });
+
+    it("refuse un modèle actif sans évaluation prospective", () => {
+      const forecast = withEvaluation(null);
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe(refusal);
+      expect(forecast.flow.heldProbability).toBeNull();
+      expect(forecast.finalPrice).toBeNull();
+    });
+
+    it.each(["failed", "insufficient_data", "invalid_input"])(
+      "refuse une évaluation « %s », même avec une cohorte de 47 résultats",
+      (evaluation_status) => {
+        const forecast = withEvaluation(passedEvaluation({ evaluation_status }));
+        expect(forecast.status).toBe("insufficient_data");
+        expect(forecast.refusalReason).toBe(refusal);
+      },
+    );
+
+    it.each([
+      [
+        "une erreur de calibration de 0,06",
+        passedEvaluation({}, { expectedCalibrationError: 0.06 }),
+      ],
+      ["une couverture à 80 % de 0,70", passedEvaluation({}, { intervalCoverage80: 0.7 })],
+      ["une couverture à 80 % de 0,86", passedEvaluation({}, { intervalCoverage80: 0.86 })],
+      ["299 observations notées", passedEvaluation({ scored_observation_count: 299 })],
+      [
+        "une erreur de calibration négative",
+        passedEvaluation({}, { expectedCalibrationError: -0.01 }),
+      ],
+      [
+        "un rapport de rejeu historique",
+        passedEvaluation({}, { evaluationMode: "historical_replay" }),
+      ],
+    ])("refuse une évaluation « passed » avec %s", (_label, evaluation) => {
+      const forecast = withEvaluation(evaluation);
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe(refusal);
+    });
+
+    it.each([
+      ["sans erreur de calibration", passedEvaluation({}, { expectedCalibrationError: null })],
+      ["sans couverture à 80 %", passedEvaluation({}, { intervalCoverage80: undefined })],
+      ["avec une couverture en texte", passedEvaluation({}, { intervalCoverage80: "0.8" })],
+      ["sans rapport", passedEvaluation({ report: null })],
+      [
+        "d’un autre modèle",
+        passedEvaluation({ model_version_id: "99999999-9999-4999-8999-999999999990" }),
+      ],
+    ])("refuse une évaluation %s", (_label, evaluation) => {
+      const forecast = withEvaluation(evaluation);
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe(refusal);
+    });
+  });
+
+  describe("taille de cohorte (n° 58)", () => {
+    const withSample = (sampleSize: number) => {
+      const base = storedRecord();
+      return decodeStoredOutcomeGraphForecast(
+        saleId,
+        storedRecord({
+          prediction: { ...base.prediction!, sample_size: sampleSize },
+          cohortStatistics: { ...base.cohortStatistics!, sample_size: sampleSize },
+        }),
+      );
+    };
+
+    it("refuse une cohorte de 29 résultats", () => {
+      const forecast = withSample(29);
+      expect(forecast.status).toBe("insufficient_data");
+      expect(forecast.refusalReason).toBe(
+        "Échantillon vérifié insuffisant : au moins 30 résultats A/B sont requis.",
+      );
+    });
+
+    it("publie une cohorte de 30 résultats", () => {
+      expect(withSample(30)).toMatchObject({ status: "ready", confidence: { sampleSize: 30 } });
+    });
+
+    it("publie une cohorte de 120 résultats sans probabilité sous un plafond", () => {
+      const forecast = withSample(120);
+      expect(forecast).toMatchObject({ status: "ready", confidence: { label: "élevé" } });
+      expect(forecast.ceiling).toBeNull();
+    });
   });
 
   it("refuse une taille d’échantillon différente de la cohorte versionnée", () => {
@@ -266,5 +486,151 @@ describe("decodeStoredOutcomeGraphForecast", () => {
     expect(forecast.status).toBe("insufficient_data");
     expect(forecast.refusalReason).toBe("Seulement 7 résultats A/B vérifiés.");
     expect(forecast.ceiling).toBeNull();
+  });
+});
+
+describe("getOutcomeGraphForecastForSale (n° 58)", () => {
+  type Call = { table: string; steps: Array<[string, ...unknown[]]> };
+
+  function registry(
+    evaluation: ShadowEvaluation | null,
+    errors: Record<string, { message: string }> = {},
+  ) {
+    const record = storedRecord();
+    const rows: Record<string, unknown> = {
+      auction_sales: { id: saleId, status: "scheduled", raw_payload: {} },
+      auction_lots: record.lot,
+      auction_rounds: record.round,
+      auction_predictions: record.prediction,
+      auction_feature_snapshots: record.snapshot,
+      model_versions: record.model,
+      outcome_model_evaluations: evaluation,
+      cohort_statistics: record.cohortStatistics,
+      cohort_definitions: record.cohortDefinition,
+    };
+    const calls: Call[] = [];
+    mocks.from.mockImplementation((table: string) => {
+      const call: Call = { table, steps: [] };
+      calls.push(call);
+      const query = {} as Record<string, unknown>;
+      for (const step of ["select", "eq", "order", "limit"]) {
+        query[step] = (...args: unknown[]) => {
+          call.steps.push([step, ...args]);
+          return query;
+        };
+      }
+      query.maybeSingle = async () =>
+        errors[table]
+          ? { data: null, error: errors[table] }
+          : { data: rows[table] ?? null, error: null };
+      return query;
+    });
+    return calls;
+  }
+
+  it("lit la dernière évaluation prospective du modèle de la prédiction", async () => {
+    const calls = registry(passedEvaluation());
+
+    const forecast = await getOutcomeGraphForecastForSale(saleId);
+
+    expect(forecast.status).toBe("ready");
+    const evaluationRead = calls.find((call) => call.table === "outcome_model_evaluations");
+    expect(evaluationRead?.steps).toEqual([
+      ["select", "model_version_id, evaluation_status, scored_observation_count, report"],
+      ["eq", "model_version_id", "66666666-6666-4666-8666-666666666666"],
+      ["eq", "evaluation_mode", "prospective_shadow"],
+      ["order", "created_at", { ascending: false }],
+      ["order", "id", { ascending: false }],
+      ["limit", 1],
+    ]);
+  });
+
+  it("refuse quand le registre ne contient aucune évaluation du modèle", async () => {
+    registry(null);
+
+    const forecast = await getOutcomeGraphForecastForSale(saleId);
+
+    expect(forecast.status).toBe("insufficient_data");
+    expect(forecast.refusalReason).toBe("Calibration du modèle non vérifiée.");
+  });
+
+  it("échoue, sans prévision ni refus, si la lecture des évaluations échoue", async () => {
+    registry(passedEvaluation(), {
+      outcome_model_evaluations: { message: "connexion interrompue" },
+    });
+
+    await expect(getOutcomeGraphForecastForSale(saleId)).rejects.toThrow(
+      "lecture de l’évaluation du modèle Outcome Graph impossible: connexion interrompue",
+    );
+  });
+});
+
+describe("seuils de l’évaluation prospective (n° 58)", () => {
+  // Sans les commentaires `--`, comme `src/test/migrations.ts`.
+  const migration = readFileSync(
+    join(process.cwd(), "supabase/migrations/20260801133817_outcome_evaluation_gate.sql"),
+    "utf8",
+  ).replace(/--[^\n]*/g, "");
+  const literal = (value: number) => String(value).replace(".", "\\.");
+  const {
+    minScoredObservations,
+    maxExpectedCalibrationError,
+    minIntervalCoverage80,
+    maxIntervalCoverage80,
+  } = OUTCOME_SHADOW_EVALUATION_THRESHOLDS;
+
+  it("reprend la couverture à 80 % exigée par la migration", () => {
+    expect(migration).toMatch(
+      new RegExp(
+        `'intervalCoverage80'\\]\\)::numeric\\s+not between ${literal(minIntervalCoverage80)} ` +
+          `and ${literal(maxIntervalCoverage80)}\\s`,
+      ),
+    );
+  });
+
+  it("reprend l’erreur de calibration maximale exigée par la migration", () => {
+    expect(migration).toMatch(
+      new RegExp(
+        `'expectedCalibrationError'\\s*\\]\\s*\\)::numeric > ${literal(maxExpectedCalibrationError)}\\s`,
+      ),
+    );
+  });
+
+  it("reprend le nombre d’observations prospectives exigé pour l’activation", () => {
+    expect(migration).toMatch(
+      new RegExp(
+        `latest_evaluation\\.scored_observation_count < ${literal(minScoredObservations)}\\s`,
+      ),
+    );
+    expect(migration).toMatch(
+      new RegExp(
+        `evaluation_mode = 'prospective_shadow'\\s+and required_observation_count = ` +
+          `${literal(minScoredObservations)}\\)`,
+      ),
+    );
+  });
+});
+
+describe("contrat public v1 (openapi.yaml)", () => {
+  // `surenchereProbability` et `ceiling` ne sont plus lus par l'écran : ce test empêche de les
+  // retirer de la réponse tant que le contrat les déclare requis.
+  const contract = readFileSync(join(process.cwd(), "openapi.yaml"), "utf8");
+  const schema = contract.slice(contract.indexOf("\n    OutcomeGraphForecast:"));
+  const required = [
+    ...(/^ {6}required:\n((?: {8}- .+\n)+)/m.exec(schema)?.[1] ?? "").matchAll(/- (\S+)/g),
+  ].map((match) => match[1]);
+
+  it.each([
+    ["prête", decodeStoredOutcomeGraphForecast(saleId, storedRecord())],
+    [
+      "refusée",
+      buildOutcomeGraphRefusal(
+        { saleId, startingPriceCents: null, marketValueCents: null },
+        "Échantillon vérifié insuffisant.",
+      ),
+    ],
+  ])("sert chaque champ requis sur une prévision %s", (_label, forecast) => {
+    expect(required).toContain("saleId");
+    expect(Object.keys(forecast)).toEqual(expect.arrayContaining(required));
   });
 });
