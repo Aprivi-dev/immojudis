@@ -530,6 +530,32 @@ export const PRIVACY_ATTACHMENTS_EFFECTIVE_DATE = "29 novembre 2026";
  */
 export const PRIVACY_DOSSIER_AI_EFFECTIVE_DATE = "4 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-12.1 : « Mon dossier » d'une vente suivie, effacé 6 mois après
+ * l'audience (texte validé par le propriétaire le 12/12/2026). À publier avec la purge qui rend la durée
+ * vraie (`public.purge_followed_sale_dossiers`, migration 20261215100000, appelée par la tâche
+ * `data-retention`), pas avant.
+ *
+ * - Tableau des traitements : nouvelle ligne « « Mon dossier » d'une vente suivie (facultatif) », juste avant
+ *   « Profil d'investisseur » : statut personnel et sa date, enchère plafond et sa date, surface lue dans les
+ *   pièces, étapes cochées de « Préparer mon audience » ; exécution du contrat ; conservation tant que la vente
+ *   est dans les favoris et au plus tard 6 mois après la date d'audience (le dossier est vidé, le favori reste).
+ * - Ligne « Fonctions Découverte et Analyse » : « Favoris » renvoie à la nouvelle ligne, qui la suit.
+ * - Ligne « Ventes passées suivies », alignée : statut, enchère plafond et prix final noté effacés du résumé
+ *   6 mois après la date d'audience (même fonction de purge, même seuil).
+ * - Durée et cas des ventes sans date d'audience (non visées) : `docs/data-retention-matrix.md`.
+ * - Correction dans la même version, avant sa mise en ligne (décision du propriétaire du 12/12/2026) : dans la
+ *   ligne « Mon dossier », la surface saisie « ne modifie jamais l’annonce : elle ne sert qu’à votre propre calcul
+ *   de l’enchère plafond » (au lieu de « n’est jamais reprise sur la fiche de la vente »). L'empreinte de la
+ *   version a été recalculée ; la version, sa date et l'archive de la 2026-12-04.1 ne changent pas.
+ *
+ * La version 2026-12-04.1 est archivée. Aucun consentement n'est redemandé : la finalité ne change pas, le texte
+ * complète l'information sur des données que la personne saisit elle-même. Date de la mise en ligne prévue ; à
+ * décaler à la date réelle si elle diffère (elle n'entre pas dans l'empreinte du texte). Relecture d'un avocat à
+ * faire (points listés avec le texte validé).
+ */
+export const PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE = "12 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-10-26.2",
@@ -544,9 +570,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-04.1",
-    sha256: "e64cf43cc67fbd8db5393da8fce3d62c69504f5af4de028bc51372f6db57543d",
-    effectiveDate: PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
+    version: "2026-12-12.1",
+    sha256: "9f1d153b9751b1395a6c8e838ea8ca082f87e6f3a448f50fde1123607dc22a87",
+    effectiveDate: PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

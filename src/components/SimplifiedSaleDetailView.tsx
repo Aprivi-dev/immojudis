@@ -795,6 +795,7 @@ function SaleDetailWorkspace({
   const fileCard = (
     <SaleFileCard
       saleId={sale.id}
+      saleDate={sale.sale_date}
       calculatedCeiling={heroCeiling}
       calculationPending={ceilingEnabled && marketPending}
       surfaceEntry={surfaceEntryOpen}

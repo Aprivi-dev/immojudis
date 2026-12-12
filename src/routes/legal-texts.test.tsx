@@ -8,14 +8,9 @@ import {
   FREE_UNLOCK_EFFECTIVE_DATE,
   FULL_SALE_UNLOCK_EFFECTIVE_DATE,
   LEGAL_DOCUMENTS,
-  PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
-  PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
-  PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
   PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
-  PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
+  PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
-  PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
-  PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
@@ -25,6 +20,29 @@ import { FREE_SALE_UNLOCKS } from "@/lib/sale-unlocks";
 import { TermsPage } from "./conditions-generales";
 import { LegalPage } from "./legal";
 import { PrivacyPage } from "./privacy";
+
+const MOIS = [
+  "janvier",
+  "février",
+  "mars",
+  "avril",
+  "mai",
+  "juin",
+  "juillet",
+  "août",
+  "septembre",
+  "octobre",
+  "novembre",
+  "décembre",
+];
+
+/** Date d'effet écrite en français (« 1er décembre 2026 ») : instant UTC du jour ; échoue sur une autre forme. */
+function dateDEffet(text: string): number {
+  const match = /^(\d{1,2})(?:er)? (\p{L}+) (\d{4})$/u.exec(text);
+  const month = MOIS.indexOf(match?.[2] ?? "");
+  expect(match && month >= 0, text).toBe(true);
+  return Date.UTC(Number(match?.[3]), month, Number(match?.[1]));
+}
 
 function pageText(node: React.ReactElement): string {
   const { container } = render(node);
@@ -176,23 +194,8 @@ describe("conditions générales : classement, référencement et mise en avant"
   // Décision du propriétaire du 15/11/2026 : l'article 2 (offre Découverte) et l'article 13
   // s'appliquent aux comptes existants dès la mise en ligne, sans ce préavis (legal-documents.ts).
   it("gardent le préavis de 30 jours de l'article 14 pour les autres stipulations : comptes existants soumis au reste de la version au moins 30 jours après le 1er novembre 2026, dernier jour d'envoi de l'information", () => {
-    const mois = [
-      "janvier",
-      "février",
-      "mars",
-      "avril",
-      "mai",
-      "juin",
-      "juillet",
-      "août",
-      "septembre",
-      "octobre",
-      "novembre",
-      "décembre",
-    ];
     expect(LEGAL_DOCUMENTS.terms.effectiveDate).toBe("1er décembre 2026");
-    const [jour, nom, annee] = LEGAL_DOCUMENTS.terms.effectiveDate.split(" ");
-    const entreeEnVigueur = Date.UTC(Number(annee), mois.indexOf(nom), Number.parseInt(jour, 10));
+    const entreeEnVigueur = dateDEffet(LEGAL_DOCUMENTS.terms.effectiveDate);
     const informationAuPlusTard = Date.UTC(2026, 10, 1);
     expect(entreeEnVigueur - informationAuPlusTard).toBeGreaterThanOrEqual(30 * 24 * 3600 * 1000);
   });
@@ -237,51 +240,17 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-04.1 (lectures par IA à la demande d’un compte) ; les 2026-11-29.1, 2026-11-27.1, 2026-11-26.1, 2026-11-23.2, 2026-11-23.1, 2026-11-22.1, 2026-11-21.1, 2026-11-15.1, 2026-11-14.1, 2026-11-01.3, 2026-11-01.2, 2026-11-01.1, 2026-10-31.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-04.1");
+  it("la politique de confidentialité est en version 2026-12-12.1 (« Mon dossier » effacé 6 mois après l’audience) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-12.1");
     // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_DOSSIER_AI_EFFECTIVE_DATE);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.version).toBe("2026-11-29.1");
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_ATTACHMENTS_EFFECTIVE_DATE);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.applicableUntil).toBe(
-      LEGAL_DOCUMENTS.privacy.effectiveDate,
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
+      PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
     );
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[0]).toMatchObject({
-      version: "2026-11-27.1",
-      effectiveDate: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[1]).toMatchObject({
-      version: "2026-11-26.1",
-      effectiveDate: PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[2]).toMatchObject({
-      version: "2026-11-23.2",
-      effectiveDate: PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[3]).toMatchObject({
-      version: "2026-11-23.1",
-      effectiveDate: PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[4]).toMatchObject({
-      version: "2026-11-22.1",
-      effectiveDate: PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[5]).toMatchObject({
-      version: "2026-11-21.1",
-      effectiveDate: PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier[6]).toMatchObject({
-      version: "2026-11-15.1",
-      effectiveDate: FREE_UNLOCK_EFFECTIVE_DATE,
-      applicableUntil: PRIVACY_ANTHROPIC_EFFECTIVE_DATE,
-    });
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.earlier.map((item) => item.version)).toEqual([
+    const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
+    const archived = [previous, ...earlier];
+    expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-04.1",
+      "2026-11-29.1",
       "2026-11-27.1",
       "2026-11-26.1",
       "2026-11-23.2",
@@ -297,6 +266,16 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_DOSSIER_AI_EFFECTIVE_DATE);
+    const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
+    archived.forEach((item, index) => {
+      expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
+      // Croissant au sens large : plusieurs versions sont entrées en vigueur le même jour (1er, 15 et
+      // 23 novembre 2026).
+      expect(dateDEffet(item.effectiveDate), item.version).toBeLessThanOrEqual(
+        dateDEffet(newer[index].effectiveDate),
+      );
+    });
   });
 });
 
@@ -778,7 +757,41 @@ describe("politique de confidentialité", () => {
     );
     expect(text).toContain("Exécution du contrat");
     expect(text).toContain("6 mois après la constitution du résumé");
+    expect(text).toContain(
+      "votre statut, votre enchère plafond et le prix final noté sont effacés du résumé 6 mois après la date d’audience",
+    );
     expect(text).toContain("suppression à tout moment par la personne");
+  });
+
+  it("décrit « Mon dossier » d'une vente suivie, juste après les fonctions qui y renvoient : contenu, base contractuelle, effacement 6 mois après l'audience", () => {
+    const { container } = render(<PrivacyPage />);
+    const rows = [...container.querySelectorAll("tr")].map((row) =>
+      [...row.querySelectorAll("td, th")].map((cell) =>
+        (cell.textContent ?? "").replace(/\s+/g, " ").trim(),
+      ),
+    );
+    const features = rows.findIndex(([purpose]) => purpose === "Fonctions Découverte et Analyse");
+    expect(rows[features]?.[1]).toContain(
+      "Favoris (et « Mon dossier » de chaque vente suivie, voir la ligne suivante), alertes,",
+    );
+    const [purpose, data, basis, retention] = rows[features + 1] ?? [];
+    expect(purpose).toBe("« Mon dossier » d’une vente suivie (facultatif)");
+    expect(data).toContain(
+      "un statut personnel choisi dans une liste fermée (« À surveiller », « Analyse en cours », « Je prépare mon enchère », « Remporté », « Non remporté », « Archivé ») et sa date",
+    );
+    expect(data).toContain("L’enchère plafond est une donnée financière personnelle.");
+    expect(data).toContain(
+      "la surface saisie ne modifie jamais l’annonce : elle ne sert qu’à votre propre calcul de l’enchère plafond ;",
+    );
+    expect(data).not.toContain("jamais reprise sur la fiche");
+    expect(basis).toBe(
+      "Exécution du contrat : enregistrer, à votre demande, votre suivi de la vente et l’afficher sur sa fiche et dans vos favoris",
+    );
+    expect(retention).toContain(
+      "Tant que la vente est dans vos favoris, et au plus tard 6 mois après la date d’audience : le dossier est alors vidé, la vente restant dans vos favoris",
+    );
+    expect(retention).toContain("d’où ils sont effacés eux aussi 6 mois après la date d’audience");
+    expect(rows[features + 2]?.[0]).toBe("Profil d’investisseur (facultatif)");
   });
 
   it("décrit le profil d'investisseur : données financières facultatives, base contractuelle, effacement par la personne", () => {

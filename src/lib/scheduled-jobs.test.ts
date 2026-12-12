@@ -179,6 +179,24 @@ describe("scheduled jobs inventory", () => {
     expect(weekly).toBeGreaterThan(results);
   });
 
+  it("lance la tâche data-retention au moins une fois par semaine : la marge de la purge de « Mon dossier » en dépend", () => {
+    const vercel = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as {
+      crons: Array<{ path: string; schedule: string }>;
+    };
+    const schedules = vercel.crons
+      .filter((cron) => cron.path === "/api/cron/data-retention")
+      .map((cron) => cron.schedule.split(" "));
+    // Jour du mois et mois libres : l'horaire revient chaque semaine, quel que soit le jour de la semaine.
+    expect(schedules.some(([, , day, month]) => day === "*" && month === "*")).toBe(true);
+    // Marge de la purge : deux semaines (un passage manqué rattrapé par le suivant) et un jour de jeu.
+    const migration = readFileSync(
+      join(root, "supabase/migrations/20261215100000_followed_sale_dossier_retention.sql"),
+      "utf8",
+    );
+    const margin = /weekly_margin constant interval := interval '(\d+) days'/.exec(migration);
+    expect(Number(margin?.[1])).toBeGreaterThan(2 * 7);
+  });
+
   it("documente la supervision des rappels d'audience", () => {
     const document = readFileSync(join(root, "docs/operations/planification.md"), "utf8");
     expect(document).toMatch(/`\/api\/cron\/sale-reminders`.*\| oui /);
