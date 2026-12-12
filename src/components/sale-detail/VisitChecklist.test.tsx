@@ -7,6 +7,7 @@ import type { AuctionSale } from "@/lib/types";
 const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
+import { readFileSync } from "node:fs";
 import { useState, type ComponentProps } from "react";
 import { summarizeWorksBreakdown, type WorksBreakdownItem } from "@/lib/works-breakdown";
 import { SalePreparationSteps } from "./SalePreparationSteps";
@@ -15,6 +16,7 @@ import { VISIT_CHECKLIST_ID, sectionForAnchor } from "./sale-detail-anchors";
 import { releasePrintList } from "./print-list";
 import { resetVisitChecklistOpenedForTests } from "./visit-checklist-event";
 import { onWorksBreakdownOpenRequest } from "./works-breakdown-open";
+import overviewStyles from "./SaleOverview.module.css";
 
 afterEach(() => {
   cleanup();
@@ -388,10 +390,21 @@ describe("Ajouter au détail des travaux", () => {
     expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(
       POSTS.map((post) => `${ADD} : ${post}`),
     );
+    // Un lien de texte : 44 px de haut, focus visible, masqué à l'impression par le module.
+    const css = readFileSync("src/components/sale-detail/SaleOverview.module.css", "utf8");
+    const rule = (selector: string) => {
+      const from = css.slice(css.indexOf(selector));
+      return from.slice(0, from.indexOf("}"));
+    };
+    expect(rule(".checklistAction {")).toContain("min-height: 44px;");
+    expect(rule(".checklistAction {")).toContain("color: var(--gold-text);");
+    expect(rule(".checklistAction {")).toContain("text-decoration: underline;");
+    expect(rule(".checklistAction:focus-visible {")).toContain("outline: 3px solid");
+    expect(css).toMatch(/@media print \{[^@]*\.checklistAction \{\s*display: none;/);
     for (const button of buttons) {
       expect(button.textContent).toBe(ADD);
-      expect(button.className).toContain("min-h-11");
-      expect(button.className).toContain("print:hidden");
+      expect(button.getAttribute("type")).toBe("button");
+      expect(button.className).toBe(overviewStyles.checklistAction);
       expect(button.closest("details")?.querySelector("summary")?.textContent).toBe(
         "Sur place : le bien",
       );

@@ -153,13 +153,14 @@ export function VisitChecklist({
                     <ChecklistLine line={line} hrefs={hrefs} />
                     {works ? (
                       <>
-                        <Button
-                          className="mt-1 mb-2 flex print:hidden"
+                        <button
+                          type="button"
+                          className={styles.checklistAction}
                           aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
                           onClick={() => addWorksPost(line.text, works)}
                         >
                           {VISIT_WORKS_ADD_LABEL}
-                        </Button>
+                        </button>
                         {/* Présente et vide avant le clic : seul le retour de la ligne cliquée s'y
                             écrit. Chaque clic le réécrit (`key`) : un même retour est réannoncé. */}
                         <p role="status" className={`${styles.muted} pb-2 empty:pb-0 print:hidden`}>

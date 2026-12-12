@@ -568,13 +568,19 @@ export function SalePublicPreview({
     startingPriceFees,
   });
   // La bande affichée sous la mise à prix (aucune pour une vente passée). Quand son libellé dit
-  // l'occupation, l'inscription ne promet ni l'occupation (déjà affichée) ni le niveau d'écart avec
-  // le marché (le compte le retient aussi pour un bien occupé ou d'occupation inconnue).
+  // l'occupation, l'inscription ne promet pas le niveau d'écart avec le marché (le compte le retient
+  // aussi pour un bien occupé ou d'occupation inconnue) ; pour un bien occupé, elle promet le détail
+  // de l'occupation, que la bande ne dit pas.
   const shownMarketGapBand = price && !pastDate ? (preview.market_gap_band ?? null) : null;
   const occupancyShown =
     shownMarketGapBand != null && marketGapBandStatesOccupancy(shownMarketGapBand);
   // Une photo est déjà visible : le compte ouvre « les autres », pas « les photos ».
   const photosLabel = photo?.url ? "les autres photos" : "les photos";
+  const signupSentence = !occupancyShown
+    ? `Créez votre compte gratuit pour voir l’adresse, l’occupation, ${photosLabel} et le niveau d’écart avec le marché de cette vente.`
+    : shownMarketGapBand === "occupied"
+      ? `Créez votre compte gratuit pour voir l’adresse, le détail de l’occupation et ${photosLabel} de cette vente.`
+      : `Créez votre compte gratuit pour voir l’adresse et ${photosLabel} de cette vente.`;
   const priceBlock =
     price || !state ? (
       <div className={styles.priceBlock}>
@@ -643,11 +649,7 @@ export function SalePublicPreview({
             </Link>
             <SalePublicShareButton title={headline} className={styles.ghost} />
           </div>
-          <p className={styles.signupText}>
-            {occupancyShown
-              ? `Créez votre compte gratuit pour voir l’adresse et ${photosLabel} de cette vente.`
-              : `Créez votre compte gratuit pour voir l’adresse, l’occupation, ${photosLabel} et le niveau d’écart avec le marché de cette vente.`}
-          </p>
+          <p className={styles.signupText}>{signupSentence}</p>
           <SignupAccessLine />
         </>
       )}
