@@ -296,15 +296,14 @@ export function VisitChecklist({
               {rubric.lines.map((line) => {
                 const works = worksPanel ? line.works : undefined;
                 const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
-                const check = lineAnswers ? line.check : undefined;
                 return (
                   <li key={line.text}>
-                    {check && lineAnswers ? (
+                    {lineAnswers && line.check ? (
                       <>
-                        <span id={answerLineId(check)}>
+                        <span id={answerLineId(line.check)}>
                           <ChecklistLine line={line} hrefs={hrefs} />
                         </span>
-                        <LineAnswers check={check} answers={lineAnswers} />
+                        <LineAnswers check={line.check} answers={lineAnswers} />
                       </>
                     ) : (
                       <ChecklistLine line={line} hrefs={hrefs} />

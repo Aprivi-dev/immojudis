@@ -147,8 +147,6 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
     mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
     renderList({});
     await screen.findByRole("group", { name: ELECTRICITY });
-
-    expect(answerGroups().map((node) => node.getAttribute("aria-labelledby"))).toHaveLength(12);
     expect(
       answerGroups().map(
         (node) => document.getElementById(node.getAttribute("aria-labelledby")!)?.textContent,

@@ -276,11 +276,10 @@ describe("SaleDetailStepsSection : réponses « Vu » / « Pas pu voir »", () =
     expect(screen.queryByRole("button", { name: "Vu" })).toBeNull();
   });
 
-  it.each([
-    ["visiteur (accès analysis sans compte)", { userId: undefined }],
-    ["démonstration publique", { publicDemo: true, userId: undefined }],
-  ] as const)("%s : aucun bouton, rien n'est lu", (_, overrides) => {
-    renderSection({ access: "analysis", fileCard: null, ...overrides });
+  // La fiche ne passe « Mon dossier » qu'à un compte connecté hors démonstration : sans lui, ni
+  // bouton ni lecture du dossier, même en accès `analysis` (celui d'un visiteur).
+  it("sans « Mon dossier » (visiteur, démonstration), accès analysis : aucun bouton, rien n'est lu", () => {
+    renderSection({ access: "analysis", fileCard: null, userId: undefined });
     expect(screen.getByRole("region", { name: "Ma liste pour la visite" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Vu" })).toBeNull();
     expect(mocks.fetchDossier).not.toHaveBeenCalled();
