@@ -31,6 +31,7 @@ vi.mock("@/components/FavoriteButton", () => ({
 }));
 
 const SALE_ID = "sale-1";
+const SALE_DATE = "2027-03-15";
 
 function followed(overrides: Partial<FavoriteDossier> = {}): { dossier: FavoriteDossier } {
   return {
@@ -38,12 +39,15 @@ function followed(overrides: Partial<FavoriteDossier> = {}): { dossier: Favorite
   };
 }
 
-function renderCard(calculatedCeiling: number | null = 185_000) {
+function renderCard(
+  calculatedCeiling: number | null = 185_000,
+  saleDate: string | null = SALE_DATE,
+) {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <SaleFileCard saleId={SALE_ID} calculatedCeiling={calculatedCeiling} />
+      <SaleFileCard saleId={SALE_ID} saleDate={saleDate} calculatedCeiling={calculatedCeiling} />
     </QueryClientProvider>,
   );
 }
@@ -110,6 +114,7 @@ describe("SaleFileCard (Mon dossier)", () => {
       >
         <SaleFileCard
           saleId={SALE_ID}
+          saleDate={SALE_DATE}
           calculatedCeiling={185_000}
           onOpenWorkspace={onOpenWorkspace}
         />
@@ -161,6 +166,23 @@ describe("SaleFileCard (Mon dossier)", () => {
     renderCard();
 
     expect(await screen.findByText(/retirer la vente de vos favoris l’efface/)).toBeTruthy();
+  });
+
+  it("annonce l'effacement 6 mois après l'audience quand la vente a une date", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed());
+    renderCard();
+
+    expect(
+      await screen.findByText(/Votre dossier est effacé 6 mois après l’audience\./),
+    ).toBeTruthy();
+  });
+
+  it("ne l'annonce pas pour une vente sans date d'audience, que la purge ne vise pas", async () => {
+    mocks.fetchDossier.mockResolvedValue(followed());
+    renderCard(185_000, null);
+
+    expect(await screen.findByText(/retirer la vente de vos favoris l’efface/)).toBeTruthy();
+    expect(screen.queryByText(/6 mois après l’audience/)).toBeNull();
   });
 
   it("affiche un dossier vide comme vide, avec le calcul à enregistrer", async () => {
@@ -389,7 +411,12 @@ describe("SaleFileCard (Mon dossier)", () => {
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <SaleFileCard saleId={SALE_ID} calculatedCeiling={null} calculationPending />
+        <SaleFileCard
+          saleId={SALE_ID}
+          saleDate={SALE_DATE}
+          calculatedCeiling={null}
+          calculationPending
+        />
       </QueryClientProvider>,
     );
 
@@ -459,7 +486,12 @@ describe("SaleFileCard (Mon dossier)", () => {
         <QueryClientProvider
           client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
         >
-          <SaleFileCard saleId={SALE_ID} calculatedCeiling={null} surfaceEntry={surfaceEntry} />
+          <SaleFileCard
+            saleId={SALE_ID}
+            saleDate={SALE_DATE}
+            calculatedCeiling={null}
+            surfaceEntry={surfaceEntry}
+          />
         </QueryClientProvider>,
       );
     }

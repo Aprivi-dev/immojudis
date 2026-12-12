@@ -36,12 +36,19 @@ import { userMessage } from "@/lib/user-messages";
  */
 export function SaleFileCard({
   saleId,
+  saleDate,
   calculatedCeiling,
   calculationPending = false,
   surfaceEntry = false,
   onOpenWorkspace,
 }: {
   saleId: string;
+  /**
+   * Date d'audience enregistrée de la vente (`auction_sales.sale_date`) : la purge hebdomadaire vide
+   * le dossier 6 mois après (`public.purge_followed_sale_dossiers`), et ne vise pas une vente sans
+   * date. La carte ne l'annonce donc que si la date existe.
+   */
+  saleDate: string | null;
   /** Enchère plafond calculée par le calculateur de la fiche, en euros ; null si elle n'est pas disponible. */
   calculatedCeiling: number | null;
   /** Le calcul est ouvert à ce compte mais l'estimation de marché n'est pas encore arrivée. */
@@ -464,6 +471,7 @@ export function SaleFileCard({
           <p className="mt-4 text-xs leading-relaxed text-ink-soft">
             Ce dossier est attaché au suivi de la vente : retirer la vente de vos favoris l’efface.
             Une confirmation vous est demandée avant.
+            {saleDate ? " Votre dossier est effacé 6 mois après l’audience." : null}
           </p>
         </>
       ) : null}

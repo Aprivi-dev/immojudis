@@ -32,10 +32,18 @@ const processingRows = [
   },
   {
     purpose: "Fonctions Découverte et Analyse",
-    data: "Favoris, alertes, zones, rapports, notes, simulations, exports et espaces collaboratifs ; journal des fonctions utilisées (compte, vente ou tribunal concerné, date), par exemple pour l’historique ou la valeur d’une vente débloquée",
+    data: "Favoris (et « Mon dossier » de chaque vente suivie, voir la ligne suivante), alertes, zones, rapports, notes, simulations, exports et espaces collaboratifs ; journal des fonctions utilisées (compte, vente ou tribunal concerné, date), par exemple pour l’historique ou la valeur d’une vente débloquée",
     basis: "Exécution du contrat ou mesures précontractuelles",
     retention:
       "Pendant le compte ; le journal d’usage (quotas et fonctions utilisées) est conservé 24 mois au plus ; il est distinct des événements de parcours par compte, conservés 90 jours (voir plus bas) ; les autres données d’usage expirées sont purgées selon la matrice de conservation",
+  },
+  {
+    purpose: "« Mon dossier » d’une vente suivie (facultatif)",
+    data: "Pour chaque vente de vos favoris, ce que vous y enregistrez vous-même, chaque élément étant facultatif : un statut personnel choisi dans une liste fermée (« À surveiller », « Analyse en cours », « Je prépare mon enchère », « Remporté », « Non remporté », « Archivé ») et sa date ; votre enchère plafond en euros et sa date d’enregistrement ; la surface que vous avez lue dans les pièces ; les étapes cochées dans « Préparer mon audience » (visite, pièces, avocat, garantie pour enchérir). L’enchère plafond est une donnée financière personnelle. Ces données sont visibles de vous seul : elles ne figurent dans aucun email, aucun rapport ni aucun envoi à un prestataire d’IA, sauf dans la copie de vos données que vous demandez depuis Mes droits ; la surface saisie n’est jamais reprise sur la fiche de la vente ; seul notre hébergeur, Supabase, les stocke. L’équipe n’en voit que des nombres (nombre de dossiers, nombre d’enchères plafond enregistrées par compte), jamais les montants, sauf la personne habilitée qui prépare la copie de vos données que vous avez demandée",
+    basis:
+      "Exécution du contrat : enregistrer, à votre demande, votre suivi de la vente et l’afficher sur sa fiche et dans vos favoris",
+    retention:
+      "Tant que la vente est dans vos favoris, et au plus tard 6 mois après la date d’audience : le dossier est alors vidé, la vente restant dans vos favoris ; effacement plus tôt au retrait du favori, à la suppression de la fiche de la vente ou avec le compte. Pour une vente dont l’audience est passée, seuls le statut et l’enchère plafond sont repris dans le résumé « Ventes passées suivies », d’où ils sont effacés eux aussi 6 mois après la date d’audience",
   },
   {
     purpose: "Profil d’investisseur (facultatif)",
@@ -115,7 +123,7 @@ const processingRows = [
     basis:
       "Exécution du contrat : garder la trace d’une vente suivie après le retrait de sa fiche du catalogue",
     retention:
-      "6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire (jusqu’à 7 jours de plus) ; suppression à tout moment par la personne, depuis « Mes favoris » ; suppression avec le compte",
+      "6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire (jusqu’à 7 jours de plus) ; votre statut, votre enchère plafond et le prix final noté sont effacés du résumé 6 mois après la date d’audience ; suppression à tout moment par la personne, depuis « Mes favoris » ; suppression avec le compte",
   },
   {
     purpose: "Prévenir de l’ouverture de l’offre Analyse",

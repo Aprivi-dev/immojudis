@@ -15,6 +15,7 @@ import {
   PRIVACY_COMPLETION_EFFECTIVE_DATE,
   PRIVACY_COURT_REGISTRY_EFFECTIVE_DATE,
   PRIVACY_EMAIL_LOG_EFFECTIVE_DATE,
+  PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
   PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
   PRIVACY_PROFESSIONALS_EFFECTIVE_DATE,
   PRIVACY_UNROUTED_MESSAGES_EFFECTIVE_DATE,
@@ -94,13 +95,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   privacy: {
-    version: "2026-11-29.1",
-    sha256: "6666c52b952952e8073ad196d0ab4747ac15aba7f77d2728731b3dc6da7a4b21",
-    effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
-    applicableUntil: PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/privacy-2026-11-29.1.tsx.txt",
+    version: "2026-12-04.1",
+    sha256: "e64cf43cc67fbd8db5393da8fce3d62c69504f5af4de028bc51372f6db57543d",
+    effectiveDate: PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
+    applicableUntil: PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/privacy-2026-12-04.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-11-29.1",
+        sha256: "6666c52b952952e8073ad196d0ab4747ac15aba7f77d2728731b3dc6da7a4b21",
+        effectiveDate: PRIVACY_ATTACHMENTS_EFFECTIVE_DATE,
+        applicableUntil: PRIVACY_DOSSIER_AI_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/privacy-2026-11-29.1.tsx.txt",
+      },
       {
         version: "2026-11-27.1",
         sha256: "8c12783a264eca8856b5cbd37156a43125f4ffc23302f275711a362de8584c1c",
