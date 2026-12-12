@@ -1690,6 +1690,47 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
   });
 });
 
+describe("invariants de sécurité : « Mon dossier » vidé 6 mois après l'audience", () => {
+  const jobPath = "src/lib/data-retention-job.ts";
+  const job = readFileSync(join(repo, jobPath), "utf8");
+
+  it("refuse une tâche data-retention qui n'appelle plus la purge", () => {
+    const call = 'rpc("purge_followed_sale_dossiers"';
+    expect(job).toContain(call);
+    const result = runInvariants({}, [], {
+      [jobPath]: job.replace(call, 'rpc("purge_followed_sale_dossiers_off"'),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'src/lib/data-retention-job.ts does not call rpc(\\"purge_followed_sale_dossiers\\")',
+    );
+  });
+
+  it("refuse une colonne du dossier, modifiable par un compte, que la purge ne vide pas", () => {
+    const result = runInvariants({
+      "99990101000000_dossier_note.sql": `
+alter table public.user_favorites add column if not exists personal_note text;
+grant update (personal_note) on table public.user_favorites to authenticated;
+`,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "public.purge_followed_sale_dossiers does not clear public.user_favorites.personal_note, which an account can update",
+    );
+  });
+
+  it("refuse la purge ouverte à un rôle du navigateur", () => {
+    const result = runInvariants({
+      "99990101000000_dossier_purge_open.sql":
+        "grant execute on function public.purge_followed_sale_dossiers(timestamptz) to authenticated;\n",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "public.purge_followed_sale_dossiers is granted to a browser role (service_role only)",
+    );
+  });
+});
+
 // Liste admise de l'invariant migrations-no-top-level-data-changes, figée par son empreinte : un ajout ou un
 // retrait fait échouer ce test, qui se met à jour avec la raison relue. Une empreinte plutôt qu'une copie de la
 // liste, car le détecteur de secrets prend deux noms de fichiers consécutifs pour une clé ; pour la mettre à

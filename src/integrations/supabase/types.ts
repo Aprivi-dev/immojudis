@@ -17109,6 +17109,10 @@ export type Database = {
         Args: { p_limit?: number; p_now?: string };
         Returns: Json;
       };
+      purge_followed_sale_dossiers: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
       purge_information_agent_autopilot: {
         Args: { p_now?: string };
         Returns: Json;

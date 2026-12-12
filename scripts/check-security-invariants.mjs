@@ -4089,6 +4089,92 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
+// « Mon dossier » vidé 6 mois après l'audience (20261215100000) : public.purge_followed_sale_dossiers, dans sa
+// dernière définition, est SECURITY DEFINER à search_path vide, retirée à public, anon et authenticated et jamais
+// accordée à un rôle du navigateur ; chaque colonne de public.user_favorites qu'un compte peut modifier (grant
+// update (...) to authenticated, toutes migrations) est vidée par la purge ; la tâche data-retention l'appelle.
+// Une colonne ajoutée au dossier sans être ajoutée à la purge survivrait à l'audience.
+{
+  const migrations = [...migrationSources].map(([name, source]) => [
+    name,
+    stripSqlComments(source),
+  ]);
+  const allSql = migrations.map(([, sql]) => sql).join("\n");
+  const fn = "public.purge_followed_sale_dossiers";
+  const pattern = fn.replace(".", "\\.");
+  const definition = migrations
+    .filter(([, sql]) => sql.includes(fn))
+    .flatMap(([, sql]) => functionDefinitions(sql).definitions)
+    .filter((entry) => entry.name === fn)
+    .at(-1);
+  if (!definition) {
+    failures.push(`${fn} is not created by a migration`);
+  } else {
+    if (
+      !/security\s+definer/i.test(definition.head) ||
+      !/set\s+search_path\s*=\s*''/i.test(definition.head)
+    ) {
+      failures.push(`${fn} is not a SECURITY DEFINER function with an empty search_path`);
+    }
+    const clearedSql = [
+      ...definition.body.matchAll(
+        /\bupdate\s+(?:only\s+)?public\.user_favorites\b[\s\S]*?\bset\b([\s\S]*?)(?:\bfrom\b|\bwhere\b|;)/gi,
+      ),
+    ]
+      .map((match) => match[1])
+      .join(",");
+    const editable = new Set();
+    for (const [, sql] of migrations) {
+      for (const statement of sql.split(";")) {
+        const grant =
+          /^\s*grant\s+([\s\S]*?)\s+on\s+(?:table\s+)?public\.user_favorites\s+to\s+([\s\S]*)$/i.exec(
+            statement,
+          );
+        if (!grant || !/\bauthenticated\b/i.test(grant[2])) continue;
+        for (const update of grant[1].matchAll(/\bupdate\s*\(([^)]*)\)/gi)) {
+          for (const column of update[1].split(",")) editable.add(column.trim());
+        }
+      }
+    }
+    if (!editable.size) {
+      failures.push("No migration grants a column of public.user_favorites to authenticated");
+    }
+    for (const column of editable) {
+      if (!new RegExp(`(?:^|[\\s,])${column}\\s*=`, "i").test(clearedSql)) {
+        failures.push(
+          `${fn} does not clear public.user_favorites.${column}, which an account can update`,
+        );
+      }
+    }
+  }
+  if (
+    !new RegExp(
+      `revoke\\s+all\\s+on\\s+function\\s+${pattern}\\s*\\([^)]*\\)\\s+from\\s+public,\\s*anon,\\s*authenticated`,
+      "i",
+    ).test(allSql)
+  ) {
+    failures.push(`${fn} is not revoked from public, anon and authenticated`);
+  }
+  if (
+    new RegExp(
+      `grant\\s+(?:execute|all)[^;]*\\bon\\s+function\\s+${pattern}\\s*\\([^)]*\\)\\s+to\\s+[^;]*\\b(?:public|anon|authenticated)\\b`,
+      "i",
+    ).test(allSql)
+  ) {
+    failures.push(`${fn} is granted to a browser role (service_role only)`);
+  }
+  const retentionJob = (
+    await readSourceText(new URL("../src/lib/data-retention-job.ts", import.meta.url))
+  )
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+  if (!/\.rpc\(\s*"purge_followed_sale_dossiers"/.test(retentionJob)) {
+    failures.push(
+      `src/lib/data-retention-job.ts does not call rpc("purge_followed_sale_dossiers")`,
+    );
+  }
+}
+
 // Registre des pièces (lot R1, 20261116100000 à 20261116100500) : tables fermées, journaux en ajout seul,
 // held_fields écrite par la seule projection, déclencheur de retenue en tête, projection hors de portée de
 // l'API, observations jamais rattachées à une autre vente, aucune clé étrangère vers auction_sales. Les
@@ -4157,6 +4243,7 @@ console.log(
       "signup-trial-end-ignores-user-metadata",
       "email-send-log-service-role-only-and-no-body",
       "privacy-requests-service-role-only",
+      "followed-sale-dossier-purge-wired",
       "information-agent-publication-journal-and-core-service-only",
       "information-agent-single-automatic-publication-path",
       ...factRegistryInvariantNames,

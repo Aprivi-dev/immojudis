@@ -228,7 +228,7 @@ describe("operational cron errors", () => {
   /**
    * `run_data_retention` répond `retention` ; la purge du journal du préavis répond `noticePurge`, celle
    * du journal de l'email de prise en main `onboardingPurge`, celle des issues des appels au modèle
-   * `dossierAiPurge`.
+   * `dossierAiPurge`, celle de « Mon dossier » des ventes suivies `followedDossierPurge`.
    */
   function retentionRpc(
     retention: unknown,
@@ -236,6 +236,7 @@ describe("operational cron errors", () => {
     autopilotPurge: unknown = { data: {}, error: null },
     onboardingPurge: unknown = { data: 0, error: null },
     dossierAiPurge: unknown = { data: 0, error: null },
+    followedDossierPurge: unknown = { data: {}, error: null },
   ) {
     mocks.rpc.mockImplementation(async (name: string) =>
       name === "purge_launch_offer_end_notices"
@@ -246,7 +247,9 @@ describe("operational cron errors", () => {
             ? onboardingPurge
             : name === "purge_dossier_ai_call_outcomes"
               ? dossierAiPurge
-              : { data: retention, error: null },
+              : name === "purge_followed_sale_dossiers"
+                ? followedDossierPurge
+                : { data: retention, error: null },
     );
   }
 
@@ -373,6 +376,45 @@ describe("operational cron errors", () => {
       { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
     );
     await expect(runDataRetention()).rejects.toThrow("purge_dossier_ai_call_outcomes");
+  });
+
+  it("clears the followed sale dossiers through their dedicated function, and fails when it fails", async () => {
+    retentionRpc(
+      { user_sale_unlocks: 1 },
+      { data: 0, error: null },
+      { data: {}, error: null },
+      { data: 0, error: null },
+      { data: 0, error: null },
+      {
+        data: { followed_sale_dossiers_cleared: 3, followed_sale_snapshot_dossiers_cleared: 2 },
+        error: null,
+      },
+    );
+    await expect(runDataRetention(new Date("2026-12-20T04:15:00.000Z"))).resolves.toEqual({
+      deleted: {
+        user_sale_unlocks: 1,
+        launch_offer_end_notices: 0,
+        onboarding_email_notices: 0,
+        dossier_ai_call_outcomes: 0,
+        followed_sale_dossiers_cleared: 3,
+        followed_sale_snapshot_dossiers_cleared: 2,
+      },
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_followed_sale_dossiers", {
+      p_now: "2026-12-20T04:15:00.000Z",
+    });
+
+    retentionRpc(
+      {},
+      { data: 0, error: null },
+      { data: {}, error: null },
+      { data: 0, error: null },
+      { data: 0, error: null },
+      { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
+    );
+    await expect(runDataRetention()).rejects.toThrow(
+      "Data retention: purge failed: purge_followed_sale_dossiers.",
+    );
   });
 
   it("rejects unauthorized calls with a safe request id and a structured log", async () => {
