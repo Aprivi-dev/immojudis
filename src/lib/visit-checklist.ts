@@ -2,7 +2,7 @@ import { propertyFamily } from "@/lib/property-type-family";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { visitToPrepare } from "@/lib/sale-key-facts";
 import type { AuctionSale } from "@/lib/types";
-import type { VisitCheckKey } from "@/lib/visit-checks";
+import type { VisitCheckKey, VisitCheckValue } from "@/lib/visit-checks";
 import {
   MAX_WORKS_BREAKDOWN_ITEMS,
   worksBreakdownKindLabel,
@@ -22,6 +22,43 @@ import {
 
 export const VISIT_CHECKLIST_INTRO =
   "Ce qu’il est utile de regarder ou de demander, avant, pendant et après la visite. Cette liste n’est pas complète et ne dit rien de l’état du bien : vos constats, les pièces du dossier et les professionnels que vous consultez le disent.";
+
+/** Les deux réponses à une ligne, sur ses boutons et dans la liste en lecture seule. */
+export const VISIT_CHECK_LABELS: Record<VisitCheckValue, string> = {
+  vu: "Vu",
+  pas_pu_voir: "Pas pu voir",
+};
+
+/**
+ * Au-dessus des rubriques, pour un compte qui peut répondre : la consigne, puis la mention de la
+ * relecture juridique du 12/12 (mot pour mot), suivie d'un lien vers la page Confidentialité.
+ */
+export const VISIT_CHECKS_INTRO = "Marquez chaque point « Vu » ou « Pas pu voir ».";
+export const VISIT_CHECKS_NOTICE =
+  "« Vu » veut dire que vous avez pu regarder ce point ; vos réponses sont enregistrées sur votre compte, visibles de vous seul, et effacées au plus tard 6 mois après l’audience.";
+
+/** Un compte qui pourrait répondre, sur une vente qu'il ne suit pas : les réponses vont sur le favori. */
+export const VISIT_CHECKS_FOLLOW =
+  "Suivez cette vente (le cœur) pour enregistrer vos réponses « Vu » ou « Pas pu voir » sur votre compte.";
+
+/** Un compte sans le droit et sans réponse, quand l'offre Analyse peut vraiment s'acheter. */
+export const VISIT_CHECKS_INVITE =
+  "L’offre Analyse permet de marquer chaque point « Vu » ou « Pas pu voir » et de retrouver vos réponses sur votre compte.";
+
+/** Un compte qui a perdu le droit (fin d'abonnement, vente non débloquée) et garde des réponses. */
+export const VISIT_CHECKS_READ_ONLY =
+  "Vos réponses enregistrées restent affichées. Pour les modifier, il faut l’offre Analyse ou cette vente débloquée ; vous pouvez les effacer.";
+export const VISIT_CHECKS_ERASE_LABEL = "Effacer mes réponses";
+
+/** Ce qu'un enregistrement réussi a fait : une réponse posée, une réponse retirée, toutes effacées. */
+export type VisitChecksSaved = VisitCheckValue | "removed" | "erased";
+
+/** Ce que la région vivante de la liste dit d'un enregistrement réussi. */
+export function visitChecksSavedMessage(saved: VisitChecksSaved): string {
+  if (saved === "removed") return "Réponse retirée.";
+  if (saved === "erased") return "Vos réponses sont effacées.";
+  return `Réponse « ${VISIT_CHECK_LABELS[saved]} » enregistrée.`;
+}
 
 /** Le guide de la ressource « Lire le cahier des conditions de vente et préparer la visite ». */
 export const VISIT_GUIDE = {

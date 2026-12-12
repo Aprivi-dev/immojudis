@@ -14,11 +14,19 @@ import {
 } from "@/components/sale-detail/sale-detail-anchors";
 import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
 import { requestWorksBreakdownOpen } from "@/components/sale-detail/works-breakdown-open";
-import { Button } from "@/components/ui/primitives";
+import { Badge, Button } from "@/components/ui/primitives";
+import { useAnalysisCheckoutOpen } from "@/hooks/use-analysis-checkout-open";
 import { trackProductEvent } from "@/lib/product-events";
 import type { AuctionSale } from "@/lib/types";
 import {
+  VISIT_CHECK_LABELS,
   VISIT_CHECKLIST_INTRO,
+  VISIT_CHECKS_ERASE_LABEL,
+  VISIT_CHECKS_FOLLOW,
+  VISIT_CHECKS_INTRO,
+  VISIT_CHECKS_INVITE,
+  VISIT_CHECKS_NOTICE,
+  VISIT_CHECKS_READ_ONLY,
   VISIT_GUIDE,
   VISIT_WORKS_ADD_LABEL,
   VISIT_WORKS_OPEN_LABEL,
@@ -28,7 +36,13 @@ import {
   type VisitChecklistLine,
   type VisitChecklistTarget,
 } from "@/lib/visit-checklist";
-import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
+import {
+  VISIT_CHECK_VALUES,
+  VISIT_CHECKLIST_TITLE,
+  type VisitCheckKey,
+  type VisitCheckValue,
+  type VisitChecks,
+} from "@/lib/visit-checks";
 import {
   addEmptyWorksBreakdownPost,
   type WorksBreakdownAddition,
@@ -52,6 +66,126 @@ function ChecklistLine({ line, hrefs }: { line: VisitChecklistLine; hrefs: Check
 }
 
 /**
+ * Les réponses « Vu » / « Pas pu voir » du compte connecté (`VisitChecklistForAccount`) :
+ * - `edit` : le compte a le droit et suit la vente ; deux boutons par ligne qui porte une clé ;
+ * - `readOnly` : le compte a perdu le droit et garde des réponses ; elles s'affichent, et s'effacent ;
+ * - `follow` : le compte a le droit, la vente n'est pas suivie ; la phrase qui le dit ;
+ * - `invite` : le compte n'a ni le droit ni réponse ; l'invitation, si l'offre Analyse s'achète.
+ */
+export type VisitChecklistAnswers =
+  | {
+      mode: "edit";
+      checks: VisitChecks;
+      /** Un enregistrement du dossier est en cours (un clic reste accepté : il passe à la suite). */
+      busy: boolean;
+      /** La réponse cliquée ; celle déjà posée sur la ligne se retire. */
+      onAnswer: (key: VisitCheckKey, answer: VisitCheckValue) => void;
+    }
+  | { mode: "readOnly"; checks: VisitChecks; busy: boolean; onErase: () => void }
+  | { mode: "follow" }
+  | { mode: "invite" };
+
+export type VisitChecklistAccount = {
+  /** `null` : rien à montrer (dossier pas encore lu, ou ni droit, ni réponse, ni invitation). */
+  answers: VisitChecklistAnswers | null;
+  /** Le dernier enregistrement réussi, dit par la seule région vivante des réponses ; "" : rien. */
+  announcement: string;
+};
+
+/** L'élément qui porte le texte d'une ligne, et nomme le groupe de ses réponses. */
+const answerLineId = (key: VisitCheckKey) => `liste-visite-${key}`;
+
+/** Les réponses d'une ligne : deux boutons, ou la réponse enregistrée en lecture seule. */
+function LineAnswers({
+  check,
+  answers,
+}: {
+  check: VisitCheckKey;
+  answers: Extract<VisitChecklistAnswers, { checks: VisitChecks }>;
+}) {
+  const answer = answers.checks[check];
+  if (answers.mode === "readOnly") {
+    return answer ? (
+      <p className="pb-2 print:hidden">
+        <Badge>
+          <span className="sr-only">Votre réponse : </span>
+          {VISIT_CHECK_LABELS[answer]}
+        </Badge>
+      </p>
+    ) : null;
+  }
+  return (
+    <div
+      role="group"
+      aria-labelledby={answerLineId(check)}
+      className="flex flex-wrap gap-2 py-1 print:hidden"
+    >
+      {VISIT_CHECK_VALUES.map((value) => (
+        <Button
+          key={value}
+          variant={answer === value ? "primary" : "secondary"}
+          aria-pressed={answer === value}
+          // `aria-busy` plutôt que `disabled` : le bouton garde le focus pendant l'enregistrement.
+          aria-busy={answers.busy}
+          onClick={() => answers.onAnswer(check, value)}
+        >
+          {VISIT_CHECK_LABELS[value]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function PrivacyLink() {
+  return (
+    <Link href="/privacy" className="underline underline-offset-4">
+      Confidentialité
+    </Link>
+  );
+}
+
+/** L'invitation d'un compte sans le droit ni réponse : seulement quand l'offre Analyse s'achète. */
+function AnswersInvite() {
+  const checkoutOpen = useAnalysisCheckoutOpen();
+  if (checkoutOpen !== true) return null;
+  return (
+    <p className={`${styles.muted} print:hidden`}>
+      {VISIT_CHECKS_INVITE}{" "}
+      <Link href="/offres" className="underline underline-offset-4">
+        Découvrir l’offre Analyse
+      </Link>
+    </p>
+  );
+}
+
+/** Au-dessus des rubriques, hors impression : ce que le compte peut faire de ses réponses. */
+function AnswersNotice({ answers }: { answers: VisitChecklistAnswers }) {
+  switch (answers.mode) {
+    case "follow":
+      return <p className={`${styles.muted} print:hidden`}>{VISIT_CHECKS_FOLLOW}</p>;
+    case "invite":
+      return <AnswersInvite />;
+    case "edit":
+      return (
+        <p className={`${styles.muted} print:hidden`}>
+          {VISIT_CHECKS_INTRO} {VISIT_CHECKS_NOTICE} <PrivacyLink />
+        </p>
+      );
+    case "readOnly":
+      return (
+        <div className="grid justify-items-start gap-2 print:hidden">
+          <p className={styles.muted}>
+            {VISIT_CHECKS_READ_ONLY} {VISIT_CHECKS_NOTICE} <PrivacyLink />
+          </p>
+          <Button aria-busy={answers.busy} onClick={answers.onErase}>
+            {VISIT_CHECKS_ERASE_LABEL}
+          </Button>
+        </div>
+      );
+  }
+}
+
+/**
  * Le retour du dernier clic sur « Ajouter au détail des travaux », affiché sous la ligne cliquée
  * (`line`, le texte de la ligne). `click` numérote les clics : un même retour est réécrit, donc
  * annoncé de nouveau.
@@ -63,6 +197,8 @@ type WorksFeedback = { line: string; outcome: WorksBreakdownAddition["outcome"];
  * bouton d'impression. Ouverte à quiconque voit la fiche complète (compte connecté, annonce
  * exemple) ; rien pour une vente passée, reportée ou annulée. Quand le détail des travaux existe,
  * les lignes du bien qui portent un poste l'y ajoutent, vide : le total et le budget ne changent pas.
+ * Pour un compte connecté (`account`), les réponses « Vu » / « Pas pu voir » des lignes qui portent
+ * une clé. L'impression n'en montre rien : la liste imprimée reste une liste à cocher à la main.
  */
 export function VisitChecklist({
   sale,
@@ -72,6 +208,7 @@ export function VisitChecklist({
   worksPanel,
   worksBreakdown = [],
   onWorksPostAdd,
+  account = null,
 }: {
   sale: AuctionSale;
   /** Le plafond de la vente, comme pour la liste des étapes ; `null` sans plafond. */
@@ -84,6 +221,8 @@ export function VisitChecklist({
   /** Les postes du détail des travaux, et l'enregistrement des postes seuls, sans le budget. */
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
   onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
+  /** Le compte connecté et ses réponses (`VisitChecklistForAccount`) ; `null` : la liste de tous. */
+  account?: VisitChecklistAccount | null;
 }) {
   // La liste démontée ne laisse pas sa désignation d'impression sur la page.
   useEffect(() => () => releasePrintList(VISIT_CHECKLIST_ID), []);
@@ -95,6 +234,8 @@ export function VisitChecklist({
     typeToConfirm,
   });
   if (!checklist) return null;
+  const answers = account?.answers ?? null;
+  const lineAnswers = answers && "checks" in answers ? answers : null;
   const hrefs: ChecklistHrefs = {
     visit: "#rendez-vous",
     pieces: SALE_DETAIL_PIECES_HREF,
@@ -131,6 +272,13 @@ export function VisitChecklist({
       <p className={styles.checklistDate}>
         <ChecklistLine line={checklist.date} hrefs={hrefs} />
       </p>
+      {answers ? <AnswersNotice answers={answers} /> : null}
+      {account ? (
+        // Montée vide avec la liste du compte : elle dit ensuite chaque enregistrement réussi.
+        <p role="status" className="sr-only">
+          {account.announcement}
+        </p>
+      ) : null}
       <div>
         {checklist.rubrics.map((rubric) => (
           <details
@@ -148,9 +296,19 @@ export function VisitChecklist({
               {rubric.lines.map((line) => {
                 const works = worksPanel ? line.works : undefined;
                 const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
+                const check = lineAnswers ? line.check : undefined;
                 return (
                   <li key={line.text}>
-                    <ChecklistLine line={line} hrefs={hrefs} />
+                    {check && lineAnswers ? (
+                      <>
+                        <span id={answerLineId(check)}>
+                          <ChecklistLine line={line} hrefs={hrefs} />
+                        </span>
+                        <LineAnswers check={check} answers={lineAnswers} />
+                      </>
+                    ) : (
+                      <ChecklistLine line={line} hrefs={hrefs} />
+                    )}
                     {works ? (
                       <>
                         <button

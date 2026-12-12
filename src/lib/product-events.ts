@@ -40,6 +40,7 @@ export const PRODUCT_EVENT_NAMES = [
   "shared_report_viewed",
   "visit_checklist_opened",
   "visit_works_line_added",
+  "visit_check_answered",
 ] as const;
 
 export type ProductEventName = (typeof PRODUCT_EVENT_NAMES)[number];
@@ -122,6 +123,12 @@ export type ProductEventProperties = {
    * (`VisitChecklist`) : à chaque ajout réel, pas pour un poste déjà là ni à la limite des postes.
    */
   visit_works_line_added: undefined;
+  /**
+   * Un compte pose la réponse « Vu » ou « Pas pu voir » à une ligne de « Ma liste pour la visite »
+   * (`VisitChecklistForAccount`), au clic, avant la réponse du serveur ; retirer une réponse ou les
+   * effacer ne compte pas. Sans aucune propriété : ni la vente, ni la ligne, ni la réponse.
+   */
+  visit_check_answered: undefined;
 };
 
 /** Domaine d'une propriété : un booléen, ou la liste fermée de ses valeurs. */

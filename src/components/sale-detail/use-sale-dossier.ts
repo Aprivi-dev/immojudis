@@ -13,10 +13,11 @@ import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
 
 /**
- * « Mon dossier » d'une vente (statut, enchère plafond, surface saisie et étapes cochées, enregistrés sur
- * le compte), lu et écrit avec la même clé de requête par la carte « Mon dossier », le panneau de la
- * fiche, le bouton « Enregistrer ce plafond », la liste des étapes et la barre du bas : ils se tiennent
- * à jour ensemble. `enabled: false` : rien n'est lu (la fiche de démonstration).
+ * « Mon dossier » d'une vente (statut, enchère plafond, surface saisie, étapes cochées et réponses de
+ * « Ma liste pour la visite », enregistrés sur le compte), lu et écrit avec la même clé de requête par la
+ * carte « Mon dossier », le panneau de la fiche, le bouton « Enregistrer ce plafond », la liste des
+ * étapes, la liste de visite et la barre du bas : ils se tiennent à jour ensemble. `enabled: false` :
+ * rien n'est lu (la fiche de démonstration).
  */
 export function useSaleDossier(saleId: string, { enabled = true }: { enabled?: boolean } = {}) {
   const { user, loading } = useAuth();
@@ -44,12 +45,17 @@ export function useSaleDossier(saleId: string, { enabled = true }: { enabled?: b
         await queryClient.cancelQueries({ queryKey: dossierKey });
       }
       const previous = queryClient.getQueryData<FavoriteDossierResponse>(dossierKey);
-      // Les cases cochées se lisent tout de suite, dans la liste comme dans la barre du bas. Les autres
-      // champs attendent la réponse : le serveur les arrondit et en date l'enregistrement.
-      const steps = changes.preparationSteps;
-      if (previous && steps) {
+      // Les cases cochées et les réponses de la liste de visite se lisent tout de suite (la barre du
+      // bas lit aussi les cases). Les autres champs attendent la réponse : le serveur les arrondit et
+      // en date l'enregistrement.
+      const { preparationSteps, visitChecks } = changes;
+      if (previous && (preparationSteps || visitChecks)) {
         queryClient.setQueryData<FavoriteDossierResponse>(dossierKey, {
-          dossier: { ...previous.dossier, preparationSteps: steps },
+          dossier: {
+            ...previous.dossier,
+            ...(preparationSteps ? { preparationSteps } : {}),
+            ...(visitChecks ? { visitChecks } : {}),
+          },
         });
       }
       return { previous };

@@ -4205,6 +4205,9 @@ function functionSignature(schema, name, argumentText) {
     "src/lib/favorite-dossier-shared.ts",
     "src/lib/favorites.ts",
     "src/components/favorite-removal.tsx",
+    // Interface de la fiche : la liste de visite du compte, et « Mon dossier » qui les enregistre.
+    "src/components/sale-detail/VisitChecklistForAccount.tsx",
+    "src/components/sale-detail/use-sale-dossier.ts",
   ]);
   const wholeRowReaders = new Map([
     [
