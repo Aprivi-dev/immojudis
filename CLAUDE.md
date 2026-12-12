@@ -41,26 +41,23 @@ doivent-ils changer ensemble ? » Ne pas introduire, et relever en relecture, le
 les liens inutiles, le superflu et les cas particuliers non justifiés. Définitions et règles par
 rôle : `docs/architecture/rangement-du-code.md` (seul texte de référence).
 
-### Refonte complète : `/untangle-codebase`
+### Refonte automatique : `untangle-codebase`
 
 Le skill est dans `.claude/skills/untangle-codebase/` (origine et licence dans son `NOTICE.md`).
-Seul le propriétaire le lance (`disable-model-invocation: true`) ; le chef d'orchestre en
-applique ensuite les étapes, avec les limites suivantes.
+Décision du propriétaire du 12/12/2026 : il s'applique automatiquement, sans validation préalable.
 
-- **Une zone nommée à la fois**, donnée en argument. Sans zone en argument, on s'arrête et on
-  demande. Jamais tout le dépôt d'un coup, ni pendant qu'un lot en cours touche la même zone.
-- **Pas avant le lot R2** : la refonte par zone ne commence qu'après la mise en ligne du lot R2 du
-  registre des pièces.
-- **Étapes 2 et 3** (liste des problèmes, corrections proposées) : elles forment le compte-rendu
-  numéroté à valider. Puis arrêt.
-- **Étape 4** (corrections) : confiée à `developpeur`, sur les numéros validés seulement, puis
-  relue par le circuit habituel.
-- **Étape 5** (nouvelle recherche) : elle produit une nouvelle liste à valider. Jamais de boucle
-  automatique.
-- **Commentaires** : ceux qui répètent le code peuvent être supprimés. Ceux qui expliquent un
-  pourquoi ne le sont que sur une liste validée par le propriétaire.
-- **Tests** : aucune suppression sans liste nominative validée par le propriétaire, et en dernier.
-  `npm run test:security-invariants` et `supabase/tests/` sont exclus, sauf accord explicite.
+- **Déclenchement** : à la fin de chaque tâche de code, l'agent qui a écrit le code applique le
+  skill à la zone qu'il vient de toucher, sans attendre qu'on le demande. Le propriétaire peut
+  aussi le lancer lui-même sur une zone : `/untangle-codebase <zone>`. Avec `/equipe`, c'est
+  `developpeur` qui s'en charge après les points validés : la refonte de la zone n'a pas besoin
+  d'une validation à part.
+- **Périmètre** : la zone touchée par la tâche, et elle seule. Jamais tout le dépôt d'un coup.
+- **Étape 1** (question sur les commentaires et les tests) : on ne la pose pas. Les deux options
+  sont retenues d'office.
+- **Étapes 2 à 5** : enchaînées jusqu'au bout, boucle de l'étape 5 comprise, sans liste à valider.
+  Les suppressions de commentaires et de tests suivent les règles du skill, tests en dernier.
+- **Preuve** : les quatre « Vérifications avant de livrer du code » passent avant et après. La
+  refonte part dans un commit séparé de celui de la tâche, et son message liste les tests supprimés.
 - **Scripts d'analyse** : ceux que le skill suggère (squelette du code, graphe des dépendances)
   s'écrivent dans le scratchpad de la session, pas dans le dépôt.
 - **Sous-agents** : ceux que le skill fait travailler sont en lecture seule.
