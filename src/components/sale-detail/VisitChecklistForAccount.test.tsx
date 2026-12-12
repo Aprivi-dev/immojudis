@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,13 +55,13 @@ const ANSWERED_LINES = [
   "Bruit, lumière, accès, stationnement.",
 ];
 const NOTICE =
-  "« Vu » veut dire que vous avez pu regarder ce point ; vos réponses sont enregistrées sur votre compte, visibles de vous seul, et effacées au plus tard 6 mois après l’audience.";
+  "«\u00a0Vu\u00a0» veut dire que vous avez pu regarder ce point ; vos réponses sont enregistrées sur votre compte, visibles de vous seul, et effacées au plus tard 6 mois après l’audience.";
 const FOLLOW =
-  "Suivez cette vente (le cœur) pour enregistrer vos réponses « Vu » ou « Pas pu voir » sur votre compte.";
+  "Suivez cette vente (le cœur) pour enregistrer vos réponses «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0» sur votre compte.";
 const READ_ONLY =
   "Vos réponses enregistrées restent affichées. Pour les modifier, il faut l’offre Analyse ou cette vente débloquée ; vous pouvez les effacer.";
 const INVITE =
-  "L’offre Analyse permet de marquer chaque point « Vu » ou « Pas pu voir » et de retrouver vos réponses sur votre compte.";
+  "L’offre Analyse permet de marquer chaque point «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0» et de retrouver vos réponses sur votre compte.";
 const REFUSED =
   "L’enregistrement des réponses de la liste de visite demande l’offre Analyse ou cette vente débloquée.";
 
@@ -143,7 +144,7 @@ afterEach(() => {
 });
 
 describe("VisitChecklistForAccount : droit et vente suivie", () => {
-  it("deux boutons par ligne qui porte une clé, groupés et nommés par la ligne, 44 px, hors impression", async () => {
+  it("deux puces à bascule par ligne qui porte une clé, groupées et nommées par la ligne, hors impression", async () => {
     mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
     renderList({});
     await screen.findByRole("group", { name: ELECTRICITY });
@@ -158,10 +159,32 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
       expect(buttons.map((button) => button.textContent)).toEqual(["Vu", "Pas pu voir"]);
       for (const button of buttons) {
         expect(button.getAttribute("type")).toBe("button");
-        expect(button.className).toContain("min-h-11");
+        // Le bouton porte la zone de frappe de 44 px, la puce visible est son seul enfant.
+        expect(button.className).toMatch(/checklistAnswer/);
+        expect(button.children).toHaveLength(1);
+        expect(button.firstElementChild!.getAttribute("data-label")).toBe(button.textContent);
         expect(button.hasAttribute("disabled")).toBe(false);
       }
     }
+    // Puce de 28 px dans une zone de frappe de 44 px, focus visible, masquée à l'impression par le
+    // module (sa règle `display` l'emporterait sur `print:hidden`).
+    const css = readFileSync("src/components/sale-detail/SaleOverview.module.css", "utf8");
+    const rule = (selector: string) => {
+      const from = css.slice(css.indexOf(selector));
+      return from.slice(0, from.indexOf("}"));
+    };
+    expect(rule(".checklistAnswer {")).toContain("min-height: 44px;");
+    expect(rule(".checklistAnswer > span {")).toContain("min-width: 44px;");
+    expect(rule(".checklistAnswer > span {")).toContain("min-height: 28px;");
+    expect(rule('.checklistAnswer[aria-pressed="true"] > span > span::before {')).toContain(
+      'content: "✓',
+    );
+    // La largeur de la puce choisie est réservée : un clic ne déplace pas le lien voisin.
+    expect(css).toMatch(
+      /\n\.checklistAnswer > span::after \{[^}]*attr\(data-label\)[^}]*visibility: hidden;/,
+    );
+    expect(rule(".checklistAnswer:focus-visible > span {")).toContain("outline: 3px solid");
+    expect(css).toMatch(/@media print \{[^@]*\.checklistAnswers,[^@{]*\{\s*display: none;/);
     // Aucune réponse pour l'occupation, les démarches d'avant et d'après, ni « ce que vous n'avez
     // pas pu voir ».
     for (const line of [
@@ -178,9 +201,20 @@ describe("VisitChecklistForAccount : droit et vente suivie", () => {
         .querySelector("button"),
     ).toBeNull();
 
+    // Une seule rangée sous le texte : les deux puces, puis « Ajouter au détail des travaux ».
+    const row = group(ELECTRICITY).parentElement!;
+    expect(row.className).toMatch(/checklistAnswerLine/);
+    expect([...row.children].map((child) => child.textContent)).toEqual([
+      ELECTRICITY,
+      "VuPas pu voir",
+      "Ajouter au détail des travaux",
+    ]);
+
     expect(pressed(ELECTRICITY)).toEqual(["Vu"]);
     expect(pressed(SURFACES)).toEqual([]);
-    expect(noticeText()).toContain(`Marquez chaque point « Vu » ou « Pas pu voir ». ${NOTICE}`);
+    expect(noticeText()).toContain(
+      `Marquez chaque point «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0». ${NOTICE}`,
+    );
     expect(
       within(region()).getByRole("link", { name: "Confidentialité" }).getAttribute("href"),
     ).toBe("/privacy");
@@ -303,7 +337,8 @@ describe("VisitChecklistForAccount : sans boutons", () => {
   it("vente non suivie, avec le droit : la phrase pour la suivre, aucun bouton", async () => {
     mocks.fetchDossier.mockResolvedValue(notFollowed());
     renderList({});
-    expect(await within(region()).findByText(FOLLOW)).toBeTruthy();
+    // Le texte tel qu'écrit, espaces insécables comprises (`findByText` les remplace par des espaces).
+    await waitFor(() => expect(noticeText()).toContain(FOLLOW));
     expect(answerGroups()).toHaveLength(0);
     expect(within(region()).queryByRole("button", { name: "Vu" })).toBeNull();
     expect(noticeText()).not.toContain(NOTICE);
@@ -363,7 +398,7 @@ describe("VisitChecklistForAccount : sans boutons", () => {
 
       mocks.checkoutOpen = true;
       renderList({ entitled: false });
-      expect(await within(region()).findByText(new RegExp(INVITE))).toBeTruthy();
+      await waitFor(() => expect(noticeText()).toContain(INVITE));
       expect(
         within(region())
           .getByRole("link", { name: "Découvrir l’offre Analyse" })

@@ -95,7 +95,7 @@ export type VisitChecklistAccount = {
 /** L'élément qui porte le texte d'une ligne, et nomme le groupe de ses réponses. */
 const answerLineId = (key: VisitCheckKey) => `liste-visite-${key}`;
 
-/** Les réponses d'une ligne : deux boutons, ou la réponse enregistrée en lecture seule. */
+/** Les réponses d'une ligne : deux puces à bascule, ou la réponse enregistrée en lecture seule. */
 function LineAnswers({
   check,
   answers,
@@ -106,7 +106,7 @@ function LineAnswers({
   const answer = answers.checks[check];
   if (answers.mode === "readOnly") {
     return answer ? (
-      <p className="pb-2 print:hidden">
+      <p className="py-1 print:hidden">
         <Badge>
           <span className="sr-only">Votre réponse : </span>
           {VISIT_CHECK_LABELS[answer]}
@@ -118,19 +118,23 @@ function LineAnswers({
     <div
       role="group"
       aria-labelledby={answerLineId(check)}
-      className="flex flex-wrap gap-2 py-1 print:hidden"
+      className={`${styles.checklistAnswers} print:hidden`}
     >
       {VISIT_CHECK_VALUES.map((value) => (
-        <Button
+        <button
           key={value}
-          variant={answer === value ? "primary" : "secondary"}
+          type="button"
+          className={styles.checklistAnswer}
           aria-pressed={answer === value}
           // `aria-busy` plutôt que `disabled` : le bouton garde le focus pendant l'enregistrement.
           aria-busy={answers.busy}
           onClick={() => answers.onAnswer(check, value)}
         >
-          {VISIT_CHECK_LABELS[value]}
-        </Button>
+          {/* `data-label` : la feuille de styles réserve la largeur de la puce choisie. */}
+          <span data-label={VISIT_CHECK_LABELS[value]}>
+            <span>{VISIT_CHECK_LABELS[value]}</span>
+          </span>
+        </button>
       ))}
     </div>
   );
@@ -296,28 +300,35 @@ export function VisitChecklist({
               {rubric.lines.map((line) => {
                 const works = worksPanel ? line.works : undefined;
                 const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
+                const worksAction = works ? (
+                  <button
+                    type="button"
+                    className={styles.checklistAction}
+                    aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
+                    onClick={() => addWorksPost(line.text, works)}
+                  >
+                    {VISIT_WORKS_ADD_LABEL}
+                  </button>
+                ) : null;
                 return (
                   <li key={line.text}>
                     {lineAnswers && line.check ? (
-                      <>
+                      // Une seule rangée sous le texte : les réponses, puis le lien vers les travaux.
+                      <div className={styles.checklistAnswerLine}>
                         <span id={answerLineId(line.check)}>
                           <ChecklistLine line={line} hrefs={hrefs} />
                         </span>
                         <LineAnswers check={line.check} answers={lineAnswers} />
-                      </>
+                        {worksAction}
+                      </div>
                     ) : (
-                      <ChecklistLine line={line} hrefs={hrefs} />
+                      <>
+                        <ChecklistLine line={line} hrefs={hrefs} />
+                        {worksAction}
+                      </>
                     )}
                     {works ? (
                       <>
-                        <button
-                          type="button"
-                          className={styles.checklistAction}
-                          aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
-                          onClick={() => addWorksPost(line.text, works)}
-                        >
-                          {VISIT_WORKS_ADD_LABEL}
-                        </button>
                         {/* Présente et vide avant le clic : seul le retour de la ligne cliquée s'y
                             écrit. Chaque clic le réécrit (`key`) : un même retour est réannoncé. */}
                         <p role="status" className={`${styles.muted} pb-2 empty:pb-0 print:hidden`}>

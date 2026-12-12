@@ -31,19 +31,22 @@ export const VISIT_CHECK_LABELS: Record<VisitCheckValue, string> = {
 
 /**
  * Au-dessus des rubriques, pour un compte qui peut répondre : la consigne, puis la mention de la
- * relecture juridique du 12/12 (mot pour mot), suivie d'un lien vers la page Confidentialité.
+ * relecture juridique du 12/12 (mot pour mot), suivie d'un lien vers la page Confidentialité. Dans ces
+ * deux textes comme dans les deux suivants, les espaces des guillemets sont insécables : un guillemet
+ * ne reste pas seul en bout de ligne.
  */
-export const VISIT_CHECKS_INTRO = "Marquez chaque point « Vu » ou « Pas pu voir ».";
+export const VISIT_CHECKS_INTRO =
+  "Marquez chaque point «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0».";
 export const VISIT_CHECKS_NOTICE =
-  "« Vu » veut dire que vous avez pu regarder ce point ; vos réponses sont enregistrées sur votre compte, visibles de vous seul, et effacées au plus tard 6 mois après l’audience.";
+  "«\u00a0Vu\u00a0» veut dire que vous avez pu regarder ce point ; vos réponses sont enregistrées sur votre compte, visibles de vous seul, et effacées au plus tard 6 mois après l’audience.";
 
 /** Un compte qui pourrait répondre, sur une vente qu'il ne suit pas : les réponses vont sur le favori. */
 export const VISIT_CHECKS_FOLLOW =
-  "Suivez cette vente (le cœur) pour enregistrer vos réponses « Vu » ou « Pas pu voir » sur votre compte.";
+  "Suivez cette vente (le cœur) pour enregistrer vos réponses «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0» sur votre compte.";
 
 /** Un compte sans le droit et sans réponse, quand l'offre Analyse peut vraiment s'acheter. */
 export const VISIT_CHECKS_INVITE =
-  "L’offre Analyse permet de marquer chaque point « Vu » ou « Pas pu voir » et de retrouver vos réponses sur votre compte.";
+  "L’offre Analyse permet de marquer chaque point «\u00a0Vu\u00a0» ou «\u00a0Pas pu voir\u00a0» et de retrouver vos réponses sur votre compte.";
 
 /** Un compte qui a perdu le droit (fin d'abonnement, vente non débloquée) et garde des réponses. */
 export const VISIT_CHECKS_READ_ONLY =

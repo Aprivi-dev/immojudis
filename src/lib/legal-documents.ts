@@ -556,6 +556,26 @@ export const PRIVACY_DOSSIER_AI_EFFECTIVE_DATE = "4 décembre 2026";
  */
 export const PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE = "12 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-12.2 : réponses « Vu » / « Pas pu voir » de « Ma liste pour la
+ * visite » dans « Mon dossier » (texte validé mot pour mot par le propriétaire le 12/12/2026). À publier avec
+ * le code qui enregistre ces réponses (colonne `user_favorites.visit_checks`, migration 20261217100000), pas
+ * avant.
+ *
+ * - Ligne « « Mon dossier » d'une vente suivie », données principales, après les étapes cochées de « Préparer
+ *   mon audience » : avec l'offre Analyse ou sur une vente débloquée, les réponses « Vu » ou « Pas pu voir »
+ *   aux lignes de la liste qui portent sur le bien et ses abords, sans texte libre et sans aucune réponse sur
+ *   l'occupation du bien. Aucun autre mot ne change.
+ * - Conservation inchangée : celle de « Mon dossier » (au plus tard 6 mois après la date d'audience), que la
+ *   même purge applique aux réponses (`docs/data-retention-matrix.md`).
+ *
+ * La version 2026-12-12.1 est archivée. Aucun consentement n'est redemandé (avis juridique) : la finalité ne
+ * change pas, le texte complète l'information sur des réponses que la personne saisit elle-même. Date de la
+ * mise en ligne prévue ; à décaler à la date réelle si elle diffère (elle n'entre pas dans l'empreinte du
+ * texte).
+ */
+export const PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE = "12 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-10-26.2",
@@ -570,9 +590,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-12.1",
-    sha256: "9f1d153b9751b1395a6c8e838ea8ca082f87e6f3a448f50fde1123607dc22a87",
-    effectiveDate: PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
+    version: "2026-12-12.2",
+    sha256: "0e63b3365b0811533e192eaaf197daa8fada479e94ad612be6f2dbd8d8fadc39",
+    effectiveDate: PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;
