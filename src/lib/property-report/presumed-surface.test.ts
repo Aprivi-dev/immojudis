@@ -3,7 +3,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import type { AuctionSale } from "@/lib/types";
-import type { SavedReportRow } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 import { createTextPdf } from "../simple-pdf";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildPlanEntitlements } from "./entitlements";

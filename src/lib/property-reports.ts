@@ -84,7 +84,6 @@ import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 export type SupabaseClient = SupabaseAuthContext["supabase"];
 export type AppSaleRow = Database["public"]["Views"]["v_auction_sales_app"]["Row"];
-export type { SavedReportRow };
 export type CadastreParcelRow = Database["public"]["Tables"]["auction_cadastre_parcels"]["Row"];
 export type DpeDiagnosticRow = Database["public"]["Tables"]["auction_dpe_diagnostics"]["Row"];
 export type UrbanPlanningSignalRow =

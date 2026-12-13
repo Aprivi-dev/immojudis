@@ -11,7 +11,7 @@ import {
   financingGuaranteeEur,
 } from "./financing-dossier";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
-import type { SavedReportRow } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 
 type Overrides = {
   sale?: Record<string, unknown>;

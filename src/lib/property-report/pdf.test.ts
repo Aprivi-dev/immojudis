@@ -10,7 +10,7 @@ import {
   computeReportRentalScenario,
   type ReportRentalScenarioDraft,
 } from "../report-simulation";
-import type { SavedReportRow } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 
 function reportWithRentalScenario(
   draft: ReportRentalScenarioDraft = {

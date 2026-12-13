@@ -21,7 +21,7 @@ import {
   FINANCING_NOT_PROVIDED,
   financingDossierLines,
 } from "./financing-dossier";
-import type { SavedReportRow } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 import type { SaleFeatureDoor } from "@/lib/entitlements.server";
 import type { PlanEntitlements } from "@/lib/plans";
 import {

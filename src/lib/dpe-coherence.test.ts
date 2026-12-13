@@ -7,7 +7,7 @@ import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { buildCeilingSnapshot } from "@/lib/property-report/ceiling-snapshot";
 import { buildPlanEntitlements } from "@/lib/property-report/entitlements";
 import { reportToPdfLines } from "@/lib/property-report/pdf";
-import type { SavedReportRow } from "@/lib/property-reports";
+import type { SavedReportRow } from "@/lib/property-report/saved-report";
 import { applyClientSearchFilters } from "@/lib/search/search-filters";
 import type { AuctionSale } from "@/lib/types";
 
