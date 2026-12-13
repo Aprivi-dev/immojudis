@@ -85,7 +85,6 @@ type PilotageSnapshot = {
   /** Comptes hors administrateurs, et parmi eux les confirmés. */
   accountsTotal: PilotageCount;
   accountsConfirmed: PilotageCount;
-  launchOfferActive: boolean | null;
   /** Comptes qui n'ont l'accès Analyse que grâce à l'offre de lancement. */
   launchOfferAccounts: PilotageCount;
   reminderConsentsActive: PilotageCount;
@@ -163,7 +162,6 @@ const windowSchema = z.object({
 const snapshotSchema = z.object({
   accounts_total: count,
   accounts_confirmed: count,
-  launch_offer_active: z.boolean().nullish(),
   launch_offer_accounts: count,
   reminder_consents_active: count,
   dossiers_total: count,
@@ -220,7 +218,6 @@ function unmeasuredSnapshot(): PilotageSnapshot {
   return {
     accountsTotal: null,
     accountsConfirmed: null,
-    launchOfferActive: null,
     launchOfferAccounts: null,
     reminderConsentsActive: null,
     dossiersTotal: null,
@@ -304,7 +301,6 @@ export function parseAdminPilotage(raw: unknown): AdminPilotage {
       ? {
           accountsTotal: orNull(snapshot.accounts_total),
           accountsConfirmed: orNull(snapshot.accounts_confirmed),
-          launchOfferActive: snapshot.launch_offer_active ?? null,
           launchOfferAccounts: orNull(snapshot.launch_offer_accounts),
           reminderConsentsActive: orNull(snapshot.reminder_consents_active),
           dossiersTotal: orNull(snapshot.dossiers_total),

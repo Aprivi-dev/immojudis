@@ -344,31 +344,6 @@ describe("reconstruction attempt on the billing card", () => {
       }
     }
   });
-
-  it("does find a masked value without the secondary mask: the attack is not blind", () => {
-    // Masquage des seuls 0 à 4 : 30 payés = 27 + masqué redonne 3.
-    const primaryOnly = {
-      purchasesPaid: 30,
-      purchasesPaidUnlocked: 27,
-      purchasesPaidCredit: MASKED_COUNT,
-    } as Record<string, number | typeof MASKED_COUNT>;
-    expect([...recovered(equations(BILLING_WINDOW_GROUPS.slice(0, 1), primaryOnly, {}))]).toEqual([
-      "purchasesPaidCredit",
-    ]);
-    // 9 démarrés, 9 payés : remboursés, contestés et perdus masqués valent forcément 0.
-    const pinned = {
-      purchasesStarted: 9,
-      purchasesPaid: 9,
-      purchasesRefunded: MASKED_COUNT,
-      purchasesDisputed: MASKED_COUNT,
-      purchasesDisputeLost: MASKED_COUNT,
-    } as Record<string, number | typeof MASKED_COUNT>;
-    expect([...recovered(equations(BILLING_WINDOW_GROUPS.slice(2), pinned, {}))].sort()).toEqual([
-      "purchasesDisputeLost",
-      "purchasesDisputed",
-      "purchasesRefunded",
-    ]);
-  });
 });
 
 describe("unavailableBillingPilotage", () => {

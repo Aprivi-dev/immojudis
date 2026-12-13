@@ -17,33 +17,40 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
  */
 export type BillingCount = MaskedCount | null;
 
-const WINDOW_KEYS = [
-  "purchasesStarted",
-  "purchasesPaid",
-  "purchasesPaidUnlocked",
-  "purchasesPaidCredit",
-  "purchasesRefunded",
-  "purchasesDisputed",
-  "purchasesDisputeLost",
-  "unlocksFree",
-  "unlocksPurchase",
-  "unlocksCredit",
-  "subscriptionsStarted",
-  "subscriptionsEnded",
-] as const;
-type WindowKey = (typeof WINDOW_KEYS)[number];
+/** Les compteurs d'une fenêtre : nom côté site, colonne de la réponse SQL. */
+const WINDOW_COUNTS = {
+  purchasesStarted: "purchases_started",
+  purchasesPaid: "purchases_paid",
+  purchasesPaidUnlocked: "purchases_paid_unlocked",
+  purchasesPaidCredit: "purchases_paid_credit",
+  purchasesRefunded: "purchases_refunded",
+  purchasesDisputed: "purchases_disputed",
+  purchasesDisputeLost: "purchases_dispute_lost",
+  unlocksFree: "unlocks_free",
+  unlocksPurchase: "unlocks_purchase",
+  unlocksCredit: "unlocks_credit",
+  subscriptionsStarted: "subscriptions_started",
+  subscriptionsEnded: "subscriptions_ended",
+} as const;
+type WindowKey = keyof typeof WINDOW_COUNTS;
 
-const SUBSCRIPTION_KEYS = [
-  "active",
-  "cancelScheduled",
-  "pastDue",
-  "paused",
-  "trialing",
-  "manualGrants",
-] as const;
-type SubscriptionKey = (typeof SUBSCRIPTION_KEYS)[number];
+/** Les abonnements Analyse à l'instant : nom côté site, colonne de la réponse SQL. */
+const SUBSCRIPTION_COUNTS = {
+  active: "active",
+  cancelScheduled: "cancel_scheduled",
+  pastDue: "past_due",
+  paused: "paused",
+  trialing: "trialing",
+  manualGrants: "manual_grants",
+} as const;
+type SubscriptionKey = keyof typeof SUBSCRIPTION_COUNTS;
 
-export type BillingWindow = { days: 7 | 30 } & Record<WindowKey, BillingCount>;
+const WINDOW_DAYS = [7, 30] as const;
+
+export type BillingWindow = { days: (typeof WINDOW_DAYS)[number] } & Record<
+  WindowKey,
+  BillingCount
+>;
 export type BillingSubscriptions = Record<SubscriptionKey, BillingCount>;
 export type AdminBillingPilotage = {
   windows: BillingWindow[];
@@ -73,43 +80,43 @@ export const BILLING_SUBSCRIPTION_GROUPS: readonly LinkedGroup<SubscriptionKey>[
   { total: "active", parts: ["cancelScheduled"], exact: false },
 ];
 
-const count = z.number().int().nonnegative();
-const windowSchema = z.object({
-  days: z.union([z.literal(7), z.literal(30)]),
-  purchases_started: count,
-  purchases_paid: count,
-  purchases_paid_unlocked: count,
-  purchases_paid_credit: count,
-  purchases_refunded: count,
-  purchases_disputed: count,
-  purchases_dispute_lost: count,
-  unlocks_free: count,
-  unlocks_purchase: count,
-  unlocks_credit: count,
-  subscriptions_started: count,
-  subscriptions_ended: count,
-});
-const billingSchema = z.object({
-  windows: z.array(windowSchema),
-  subscriptions: z.object({
-    active: count,
-    cancel_scheduled: count,
-    past_due: count,
-    paused: count,
-    trialing: count,
-    manual_grants: count,
-  }),
-});
+type Columns = Record<string, string>;
 
-const WINDOW_DAYS = [7, 30] as const;
+/** Un entier positif ou nul exigé pour chaque colonne : un compteur absent rejette la réponse. */
+function countsSchema<F extends Columns>(fields: F) {
+  const count = z.number().int().nonnegative();
+  return z.object(
+    Object.fromEntries(Object.values(fields).map((column) => [column, count])) as {
+      [C in F[keyof F]]: typeof count;
+    },
+  );
+}
+
+function readCounts<F extends Columns>(
+  fields: F,
+  row: Record<F[keyof F], number>,
+): Record<keyof F, number> {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, column]) => [key, row[column as F[keyof F]]]),
+  ) as Record<keyof F, number>;
+}
+
+function unmeasured<F extends Columns>(fields: F): Record<keyof F, null> {
+  return Object.fromEntries(Object.keys(fields).map((key) => [key, null])) as Record<keyof F, null>;
+}
+
+const windowSchema = (days: (typeof WINDOW_DAYS)[number]) =>
+  countsSchema(WINDOW_COUNTS).extend({ days: z.literal(days) });
+const billingSchema = z.object({
+  windows: z.tuple([windowSchema(WINDOW_DAYS[0]), windowSchema(WINDOW_DAYS[1])]),
+  subscriptions: countsSchema(SUBSCRIPTION_COUNTS),
+});
 
 /** Réponse quand rien n'a pu être mesuré : tout vaut « non mesuré », jamais zéro. */
 export function unavailableBillingPilotage(): AdminBillingPilotage {
-  const unmeasured = <K extends string>(keys: readonly K[]) =>
-    Object.fromEntries(keys.map((key) => [key, null])) as Record<K, null>;
   return {
-    windows: WINDOW_DAYS.map((days) => ({ days, ...unmeasured(WINDOW_KEYS) })),
-    subscriptions: unmeasured(SUBSCRIPTION_KEYS),
+    windows: WINDOW_DAYS.map((days) => ({ days, ...unmeasured(WINDOW_COUNTS) })),
+    subscriptions: unmeasured(SUBSCRIPTION_COUNTS),
   };
 }
 
@@ -120,34 +127,12 @@ export function unavailableBillingPilotage(): AdminBillingPilotage {
 export function parseBillingPilotage(raw: unknown): AdminBillingPilotage {
   const billing = billingSchema.parse(raw);
   return {
-    windows: WINDOW_DAYS.map((days) => {
-      const entry = billing.windows.find((window) => window.days === days);
-      if (!entry) throw new Error(`admin_pilotage_billing: ${days}-day window missing`);
-      const counts: Record<WindowKey, number> = {
-        purchasesStarted: entry.purchases_started,
-        purchasesPaid: entry.purchases_paid,
-        purchasesPaidUnlocked: entry.purchases_paid_unlocked,
-        purchasesPaidCredit: entry.purchases_paid_credit,
-        purchasesRefunded: entry.purchases_refunded,
-        purchasesDisputed: entry.purchases_disputed,
-        purchasesDisputeLost: entry.purchases_dispute_lost,
-        unlocksFree: entry.unlocks_free,
-        unlocksPurchase: entry.unlocks_purchase,
-        unlocksCredit: entry.unlocks_credit,
-        subscriptionsStarted: entry.subscriptions_started,
-        subscriptionsEnded: entry.subscriptions_ended,
-      };
-      return { days, ...maskLinkedCounts(counts, BILLING_WINDOW_GROUPS) };
-    }),
+    windows: billing.windows.map((window) => ({
+      days: window.days,
+      ...maskLinkedCounts(readCounts(WINDOW_COUNTS, window), BILLING_WINDOW_GROUPS),
+    })),
     subscriptions: maskLinkedCounts(
-      {
-        active: billing.subscriptions.active,
-        cancelScheduled: billing.subscriptions.cancel_scheduled,
-        pastDue: billing.subscriptions.past_due,
-        paused: billing.subscriptions.paused,
-        trialing: billing.subscriptions.trialing,
-        manualGrants: billing.subscriptions.manual_grants,
-      },
+      readCounts(SUBSCRIPTION_COUNTS, billing.subscriptions),
       BILLING_SUBSCRIPTION_GROUPS,
     ),
   };

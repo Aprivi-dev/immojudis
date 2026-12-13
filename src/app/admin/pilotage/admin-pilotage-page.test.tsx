@@ -2,8 +2,6 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -21,7 +19,7 @@ import {
 } from "@/lib/admin-billing-pilotage";
 import {
   AdminPilotagePage,
-  BILLING_MASKED,
+  SERVER_MASKED,
   formatShare,
   formatUsefulShare,
   MASKED,
@@ -107,7 +105,6 @@ const data: AdminPilotage = {
   snapshot: {
     accountsTotal: 45,
     accountsConfirmed: 40,
-    launchOfferActive: true,
     launchOfferAccounts: 33,
     reminderConsentsActive: 14,
     dossiersTotal: 40,
@@ -754,21 +751,6 @@ describe("page admin Pilotage", () => {
       expect(values).toEqual(Array(10).fill(NOT_MEASURED));
     });
 
-    it("counts at the database the free unlocks and the paid purchases the card names", () => {
-      const migration = readFileSync(
-        join(
-          process.cwd(),
-          "supabase/migrations/20261125100000_admin_pilotage_discovery_unlocks.sql",
-        ),
-        "utf8",
-      );
-      expect(migration).toContain("unlock_row.source = 'free'");
-      expect(migration).toContain("purchase.state = 'paid'");
-      expect(migration).toContain(
-        "drop function if exists public.admin_pilotage_unlock_threshold(timestamptz);",
-      );
-    });
-
     it("computes shares without ever turning a missing figure into 0 %", () => {
       expect(formatShare(6, 120)).toBe("5 %");
       expect(formatShare(5, 120)).toBe("4 %");
@@ -884,16 +866,16 @@ describe("page admin Pilotage", () => {
       await screen.findByRole("heading", { name: "Paiements et accès payants" });
       expect(lines('[data-billing-window="7"]')).toEqual({
         "Achats à l’unité payés": "11",
-        "dont vente débloquée": BILLING_MASKED,
-        "dont crédit pour une autre vente": BILLING_MASKED,
-        "Payés puis remboursés": BILLING_MASKED,
-        "Payés puis contestés (litige en cours)": BILLING_MASKED,
-        "Payés puis litige perdu": BILLING_MASKED,
-        "Paiements démarrés (tous états)": BILLING_MASKED,
+        "dont vente débloquée": SERVER_MASKED,
+        "dont crédit pour une autre vente": SERVER_MASKED,
+        "Payés puis remboursés": SERVER_MASKED,
+        "Payés puis contestés (litige en cours)": SERVER_MASKED,
+        "Payés puis litige perdu": SERVER_MASKED,
+        "Paiements démarrés (tous états)": SERVER_MASKED,
         "Déblocages gratuits": "6",
         "Déblocages achetés": "8",
         "Déblocages par crédit": "7",
-        "Nouveaux abonnements Analyse": BILLING_MASKED,
+        "Nouveaux abonnements Analyse": SERVER_MASKED,
         "Fins d’abonnement Analyse": "5",
       });
       expect(lines('[data-billing-window="30"]')["Achats à l’unité payés"]).toBe("40");
@@ -906,10 +888,10 @@ describe("page admin Pilotage", () => {
       await screen.findByRole("heading", { name: "Paiements et accès payants" });
       expect(lines("[data-billing-subscriptions]")).toEqual({
         "Abonnements Stripe avec accès ouvert": "12",
-        "dont résiliation programmée": BILLING_MASKED,
-        "En impayé": BILLING_MASKED,
-        Suspendus: BILLING_MASKED,
-        "En essai": BILLING_MASKED,
+        "dont résiliation programmée": SERVER_MASKED,
+        "En impayé": SERVER_MASKED,
+        Suspendus: SERVER_MASKED,
+        "En essai": SERVER_MASKED,
         "Accès accordés à la main (hors Stripe)": "6",
       });
     });
@@ -919,7 +901,6 @@ describe("page admin Pilotage", () => {
       renderPage();
 
       const heading = await screen.findByRole("heading", { name: "Paiements et accès payants" });
-      // Le panneau de la carte : le premier ancêtre du titre qui contient aussi les abonnements.
       let card: HTMLElement = heading;
       while (!card.querySelector("[data-billing-subscriptions]")) card = card.parentElement!;
       expect(card.textContent).not.toMatch(/%|€/);

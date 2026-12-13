@@ -8,7 +8,7 @@ import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui"
 import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } from "@/lib/format";
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
-import type { AdminBillingPilotage, BillingCount } from "@/lib/admin-billing-pilotage";
+import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -22,7 +22,7 @@ import type {
   SignalFeedbackCounts,
 } from "@/lib/admin-sale-signal-feedback";
 import { fetchAdminOfferOpeningInterviewees, fetchAdminPilotage } from "@/lib/client-api/admin";
-import { MASKED_COUNT, PILOTAGE_MASK_BELOW } from "@/lib/pilotage-masking";
+import { MASKED_COUNT, PILOTAGE_MASK_BELOW, type MaskedCount } from "@/lib/pilotage-masking";
 import { SALE_SIGNAL_REASON_LABELS, type SaleSignal } from "@/lib/sale-signal-feedback";
 
 export const PILOTAGE_QUERY_KEY = ["admin-pilotage"] as const;
@@ -197,10 +197,47 @@ const SECTIONS: Section[] = [
   },
 ];
 
-/** Un nombre à afficher : « non mesuré », « moins de 5 » ou le nombre lui-même. */
-export function formatCount(value: PilotageCount): string {
+/** Libellé d'une valeur que le serveur n'a pas transmise (de 0 à 4, ou qui en redonnerait une). */
+export const SERVER_MASKED = "masqué";
+
+/** Un nombre à afficher : « non mesuré », « masqué » par le serveur, « moins de 5 » ou le nombre. */
+export function formatCount(value: PilotageCount | MaskedCount): string {
   if (value == null) return NOT_MEASURED;
+  if (value === MASKED_COUNT) return SERVER_MASKED;
   return value < PILOTAGE_MASK_BELOW ? MASKED : formatInteger(value);
+}
+
+/**
+ * Une part en pourcentage entier, ou « moins de 5 » quand le numérateur ou le dénominateur est inférieur
+ * à 5 : avec le dénominateur affiché, la part redonnerait un numérateur masqué.
+ */
+function maskedShare(numerator: number, denominator: number): string {
+  if (numerator < PILOTAGE_MASK_BELOW || denominator < PILOTAGE_MASK_BELOW) return MASKED;
+  return formatShareAsPercent(numerator / denominator);
+}
+
+type CountLine = { label: string; text: string; detail?: boolean };
+
+/** Les lignes « libellé : nombre » d'une carte ; une donnée absente s'affiche en petit et plus pâle. */
+function CountList({ lines }: { lines: CountLine[] }) {
+  return (
+    <dl className="mt-2 grid gap-y-1.5 text-sm">
+      {lines.map((line) => (
+        <div key={line.label} className="flex items-baseline justify-between gap-3">
+          <dt className={line.detail ? "pl-4 text-brand-navy/70" : "text-brand-navy/70"}>
+            {line.label}
+          </dt>
+          <dd
+            className={`tabular-nums ${
+              line.text === NOT_MEASURED ? "text-xs text-brand-navy/70" : "font-semibold"
+            }`}
+          >
+            {line.text}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /** Critère écrit de passage des rappels à `on` (voir `docs/runbooks/activation-rappels-audience.md`). */
@@ -556,31 +593,18 @@ function BidCeilingCard({ summary }: { summary: BidCeilingSummary | null }) {
           const lines = [
             {
               label: "Comptes ayant reçu au moins une estimation",
-              value: window?.accounts ?? null,
+              text: formatCount(window?.accounts ?? null),
             },
-            { label: "Ventes concernées", value: window?.sales ?? null },
+            { label: "Ventes concernées", text: formatCount(window?.sales ?? null) },
             {
               label: "Estimations servies (une par compte, vente et jour)",
-              value: window?.occurrences ?? null,
+              text: formatCount(window?.occurrences ?? null),
             },
           ];
           return (
             <div key={days} data-window={days}>
               <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
-              <dl className="mt-2 grid gap-y-1.5 text-sm">
-                {lines.map((line) => (
-                  <div key={line.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-brand-navy/70">{line.label}</dt>
-                    <dd
-                      className={`tabular-nums ${
-                        line.value == null ? "text-xs text-brand-navy/70" : "font-semibold"
-                      }`}
-                    >
-                      {formatCount(line.value)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CountList lines={lines} />
             </div>
           );
         })}
@@ -607,14 +631,10 @@ const FEEDBACK_SIGNALS: Array<{ signal: SaleSignal; label: string; reasons: stri
   },
 ];
 
-/**
- * Part d'« Utile » en pourcentage ; « non mesuré » sans mesure. Masquée quand les retours ou les « Utile »
- * sont moins de 5 : avec le nombre de retours affiché, la part redonnerait le nombre d'« Utile ».
- */
+/** Part d'« Utile » parmi les retours ; « non mesuré » sans mesure. */
 export function formatUsefulShare(counts: SignalFeedbackCounts | null): string {
   if (!counts || counts.total == null || counts.useful == null) return NOT_MEASURED;
-  if (counts.total < PILOTAGE_MASK_BELOW || counts.useful < PILOTAGE_MASK_BELOW) return MASKED;
-  return formatShareAsPercent(counts.useful / counts.total);
+  return maskedShare(counts.useful, counts.total);
 }
 
 /**
@@ -625,23 +645,13 @@ export function formatUsefulShare(counts: SignalFeedbackCounts | null): string {
 function SignalFeedbackCard({ summary }: { summary: SaleSignalFeedbackSummary | null }) {
   const lines = (signal: SaleSignal, reasons: string[]) => {
     const counts = summary?.signals[signal] ?? null;
-    const share = formatUsefulShare(counts);
     return [
-      {
-        label: "Retours",
-        text: formatCount(counts?.total ?? null),
-        measured: counts?.total != null,
-      },
-      { label: "Part d’« Utile »", text: share, measured: share !== NOT_MEASURED },
-      {
-        label: "Comptes distincts",
-        text: formatCount(counts?.accounts ?? null),
-        measured: counts?.accounts != null,
-      },
+      { label: "Retours", text: formatCount(counts?.total ?? null) },
+      { label: "Part d’« Utile »", text: formatUsefulShare(counts) },
+      { label: "Comptes distincts", text: formatCount(counts?.accounts ?? null) },
       ...reasons.map((reason) => ({
         label: SALE_SIGNAL_REASON_LABELS[reason as keyof typeof SALE_SIGNAL_REASON_LABELS],
         text: formatCount(counts?.reasons[reason] ?? null),
-        measured: counts?.reasons[reason] != null,
       })),
     ];
   };
@@ -658,20 +668,7 @@ function SignalFeedbackCard({ summary }: { summary: SaleSignalFeedbackSummary | 
         {FEEDBACK_SIGNALS.map(({ signal, label, reasons }) => (
           <div key={signal} data-signal={signal}>
             <h3 className="text-sm font-semibold text-brand-navy">{label}</h3>
-            <dl className="mt-2 grid gap-y-1.5 text-sm">
-              {lines(signal, reasons).map((line) => (
-                <div key={line.label} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-brand-navy/70">{line.label}</dt>
-                  <dd
-                    className={`tabular-nums ${
-                      line.measured ? "font-semibold" : "text-xs text-brand-navy/70"
-                    }`}
-                  >
-                    {line.text}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <CountList lines={lines(signal, reasons)} />
             {signal === "pepite" ? (
               <RuleVersionsLine versions={summary?.signals.pepite.ruleVersions ?? {}} />
             ) : null}
@@ -697,15 +694,10 @@ function RuleVersionsLine({ versions }: { versions: Record<string, number> }) {
   );
 }
 
-/**
- * Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul), ou
- * « moins de 5 » quand le numérateur ou le dénominateur est inférieur à 5 : avec le dénominateur
- * affiché, la part redonnerait un numérateur masqué.
- */
+/** Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul). */
 export function formatShare(numerator: number | null, denominator: number | null): string {
   if (numerator == null || denominator == null || denominator <= 0) return NOT_MEASURED;
-  if (numerator < PILOTAGE_MASK_BELOW || denominator < PILOTAGE_MASK_BELOW) return MASKED;
-  return formatShareAsPercent(numerator / denominator);
+  return maskedShare(numerator, denominator);
 }
 
 /**
@@ -742,20 +734,7 @@ function ActivationCard({ activation }: { activation: AdminActivation | null }) 
           return (
             <div key={days} data-activation-window={days}>
               <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
-              <dl className="mt-2 grid gap-y-1.5 text-sm">
-                {lines.map((line) => (
-                  <div key={line.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-brand-navy/70">{line.label}</dt>
-                    <dd
-                      className={`tabular-nums ${
-                        line.text === NOT_MEASURED ? "text-xs text-brand-navy/70" : "font-semibold"
-                      }`}
-                    >
-                      {line.text}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CountList lines={lines} />
             </div>
           );
         })}
@@ -815,57 +794,12 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
                 {index === 0 ? "Mois en cours (depuis le 1er)" : "Mois précédent"}
                 {month?.monthStart ? ` · ${formatDate(month.monthStart)}` : ""}
               </h3>
-              <dl className="mt-2 grid gap-y-1.5 text-sm">
-                {lines.map((line) => (
-                  <div key={line.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-brand-navy/70">{line.label}</dt>
-                    <dd
-                      className={`tabular-nums ${
-                        line.text === NOT_MEASURED ? "text-xs text-brand-navy/70" : "font-semibold"
-                      }`}
-                    >
-                      {line.text}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CountList lines={lines} />
             </div>
           );
         })}
       </div>
     </AdminPanel>
-  );
-}
-
-/** Libellé d'une valeur que le serveur n'a pas transmise (de 0 à 4, ou qui en redonnerait une). */
-export const BILLING_MASKED = "masqué";
-
-/** Un nombre de la carte « Paiements » : « non mesuré », « masqué » ou le nombre lui-même. */
-export function formatBillingCount(value: BillingCount): string {
-  if (value === MASKED_COUNT) return BILLING_MASKED;
-  return formatCount(value);
-}
-
-type BillingLine = { label: string; value: BillingCount; detail?: boolean };
-
-function BillingLines({ lines }: { lines: BillingLine[] }) {
-  return (
-    <dl className="mt-2 grid gap-y-1.5 text-sm">
-      {lines.map((line) => (
-        <div key={line.label} className="flex items-baseline justify-between gap-3">
-          <dt className={line.detail ? "pl-4 text-brand-navy/70" : "text-brand-navy/70"}>
-            {line.label}
-          </dt>
-          <dd
-            className={`tabular-nums ${
-              line.value == null ? "text-xs text-brand-navy/70" : "font-semibold"
-            }`}
-          >
-            {formatBillingCount(line.value)}
-          </dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -883,7 +817,7 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
         Tous les comptes, administrateurs exclus. Des nombres seulement, aucun montant : les euros
         sont dans Stripe, qui reste la référence. Le serveur ne transmet aucune valeur de 0 à{" "}
         {PILOTAGE_MASK_BELOW - 1}, ni celle qui permettrait d’en retrouver une par différence :
-        elles s’affichent « {BILLING_MASKED} ».
+        elles s’affichent « {SERVER_MASKED} ».
       </p>
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         {([7, 30] as const).map((days) => {
@@ -891,37 +825,55 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
           return (
             <div key={days} data-billing-window={days}>
               <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
-              <BillingLines
+              <CountList
                 lines={[
-                  { label: "Achats à l’unité payés", value: window?.purchasesPaid ?? null },
+                  {
+                    label: "Achats à l’unité payés",
+                    text: formatCount(window?.purchasesPaid ?? null),
+                  },
                   {
                     label: "dont vente débloquée",
-                    value: window?.purchasesPaidUnlocked ?? null,
+                    text: formatCount(window?.purchasesPaidUnlocked ?? null),
                     detail: true,
                   },
                   {
                     label: "dont crédit pour une autre vente",
-                    value: window?.purchasesPaidCredit ?? null,
+                    text: formatCount(window?.purchasesPaidCredit ?? null),
                     detail: true,
                   },
-                  { label: "Payés puis remboursés", value: window?.purchasesRefunded ?? null },
+                  {
+                    label: "Payés puis remboursés",
+                    text: formatCount(window?.purchasesRefunded ?? null),
+                  },
                   {
                     label: "Payés puis contestés (litige en cours)",
-                    value: window?.purchasesDisputed ?? null,
+                    text: formatCount(window?.purchasesDisputed ?? null),
                   },
-                  { label: "Payés puis litige perdu", value: window?.purchasesDisputeLost ?? null },
+                  {
+                    label: "Payés puis litige perdu",
+                    text: formatCount(window?.purchasesDisputeLost ?? null),
+                  },
                   {
                     label: "Paiements démarrés (tous états)",
-                    value: window?.purchasesStarted ?? null,
+                    text: formatCount(window?.purchasesStarted ?? null),
                   },
-                  { label: "Déblocages gratuits", value: window?.unlocksFree ?? null },
-                  { label: "Déblocages achetés", value: window?.unlocksPurchase ?? null },
-                  { label: "Déblocages par crédit", value: window?.unlocksCredit ?? null },
+                  { label: "Déblocages gratuits", text: formatCount(window?.unlocksFree ?? null) },
+                  {
+                    label: "Déblocages achetés",
+                    text: formatCount(window?.unlocksPurchase ?? null),
+                  },
+                  {
+                    label: "Déblocages par crédit",
+                    text: formatCount(window?.unlocksCredit ?? null),
+                  },
                   {
                     label: "Nouveaux abonnements Analyse",
-                    value: window?.subscriptionsStarted ?? null,
+                    text: formatCount(window?.subscriptionsStarted ?? null),
                   },
-                  { label: "Fins d’abonnement Analyse", value: window?.subscriptionsEnded ?? null },
+                  {
+                    label: "Fins d’abonnement Analyse",
+                    text: formatCount(window?.subscriptionsEnded ?? null),
+                  },
                 ]}
               />
             </div>
@@ -930,23 +882,23 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
       </div>
       <div className="mt-5 border-t border-brand-navy/10 pt-4" data-billing-subscriptions>
         <h3 className="text-sm font-semibold text-brand-navy">Abonnements Analyse à cet instant</h3>
-        <BillingLines
+        <CountList
           lines={[
             {
               label: "Abonnements Stripe avec accès ouvert",
-              value: subscriptions?.active ?? null,
+              text: formatCount(subscriptions?.active ?? null),
             },
             {
               label: "dont résiliation programmée",
-              value: subscriptions?.cancelScheduled ?? null,
+              text: formatCount(subscriptions?.cancelScheduled ?? null),
               detail: true,
             },
-            { label: "En impayé", value: subscriptions?.pastDue ?? null },
-            { label: "Suspendus", value: subscriptions?.paused ?? null },
-            { label: "En essai", value: subscriptions?.trialing ?? null },
+            { label: "En impayé", text: formatCount(subscriptions?.pastDue ?? null) },
+            { label: "Suspendus", text: formatCount(subscriptions?.paused ?? null) },
+            { label: "En essai", text: formatCount(subscriptions?.trialing ?? null) },
             {
               label: "Accès accordés à la main (hors Stripe)",
-              value: subscriptions?.manualGrants ?? null,
+              text: formatCount(subscriptions?.manualGrants ?? null),
             },
           ]}
         />

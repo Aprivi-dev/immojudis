@@ -62,7 +62,6 @@ function nextToMask<K extends string>(
   const members = total == null ? [...parts] : [...parts, total];
   if (!members.some((key) => masked.has(key))) return null;
   if (exact && members.filter((key) => masked.has(key)).length === 1) {
-    // Parts d'abord, puis le total : le tri stable garde cet ordre à valeur égale.
     const visible = members.filter((key) => !masked.has(key));
     return visible.sort((left, right) => values[left] - values[right])[0] ?? null;
   }
