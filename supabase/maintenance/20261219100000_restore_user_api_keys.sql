@@ -19,7 +19,8 @@
 -- la garde ci-dessous refuse de la réécrire si le corps en place (pg_proc.prosrc) n'a pas l'empreinte md5 de
 -- celui que pose 20261219100000 ou de celui que ce script restaure (corps de 20260909121643, script déjà
 -- passé). Une définition plus récente, même avec les mêmes messages, n'est donc jamais écrasée. Les deux
--- empreintes sont confrontées aux définitions réelles par scripts/test-drop-user-api-keys-guard.mjs.
+-- empreintes ont été confrontées aux définitions réelles par un test de CI, retiré une fois la migration
+-- appliquée en production : aucun test ne rejoue plus ce script.
 --
 -- Verrous : SHARE ROW EXCLUSIVE sur auth.users, de la création de la clé étrangère jusqu'à la validation :
 -- auth.users se lit encore, mais toute écriture y attend (inscription, connexion qui note last_sign_in_at,
