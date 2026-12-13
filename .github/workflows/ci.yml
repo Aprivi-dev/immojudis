@@ -364,6 +364,12 @@ jobs:
       # échec ici laisserait le rôle dans la base.
       - name: Drop the lovable_readonly role when it exists (migration 20261117110000)
         run: npm run test:db-role-drop
+      # Même principe pour la migration 20261219100000 : le rejeu a déjà supprimé public.user_api_keys, la
+      # garde « clé active » n'y est jamais parcourue. Le test recrée la table par le script de retour arrière,
+      # exécute le fichier de migration avec puis sans clé active, dans une transaction annulée à la fin (la base
+      # reste telle que les migrations la laissent). À retirer une fois la migration appliquée en production.
+      - name: Refuse to drop user_api_keys while a key is active (migration 20261219100000)
+        run: npm run test:db-api-keys-drop
       - name: Check public catalogue over HTTP
         run: |
           status_path="$(mktemp)"

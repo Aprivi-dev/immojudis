@@ -514,7 +514,6 @@ export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: stri
   ["listing_publication_requests", "requester_id"],
   ["data_refresh_requests", "user_id"],
   ["feature_usage_events", "user_id"],
-  ["user_api_keys", "user_id"],
   ["user_notification_preferences", "user_id"],
   ["offer_opening_notifications", "user_id"],
   ["email_send_log", "user_id"],
