@@ -12,16 +12,25 @@ export type ActiveFilterChip = {
   clear: Partial<SalesSearchParams>;
 };
 
+/**
+ * Quitte la recherche qui suit la carte : la zone n'est plus un critère et « Rechercher en déplaçant
+ * la carte » se coupe. Tout changement de lieu l'applique : sans cela, la zone d'avant continuerait
+ * de limiter les résultats, quel que soit le lieu affiché.
+ */
+export const LEAVE_MAP_SEARCH: Readonly<Pick<SalesSearchParams, "viewport" | "searchAsMove">> = {
+  viewport: undefined,
+  searchAsMove: false,
+};
+
 /** Retire tout ce qui limite la recherche à un lieu : le reste des critères est conservé. */
 export const WHOLE_FRANCE_PATCH: Partial<SalesSearchParams> = {
   city: undefined,
   department: undefined,
   query: undefined,
   tribunal: undefined,
-  viewport: undefined,
-  searchAsMove: false,
   aroundAddress: undefined,
   aroundRadius: undefined,
+  ...LEAVE_MAP_SEARCH,
 };
 
 export function hasGeographicFilter(search: SalesSearchParams): boolean {
@@ -60,15 +69,18 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   ) => {
     if (label) chips.push({ key, label, clear });
   };
+  // Retirer un lieu est un changement de lieu ; un autre critère laisse la recherche suivre la carte.
+  const addPlace: typeof add = (key, label, clear) =>
+    add(key, label, { ...clear, ...LEAVE_MAP_SEARCH });
   const euros = (value: number) => compactPrice(value);
   const plain = (value: number) => value.toLocaleString("fr-FR");
 
-  add("city", search.city, { city: undefined });
-  add("department", search.department && `Département ${search.department}`, {
+  addPlace("city", search.city, { city: undefined });
+  addPlace("department", search.department && `Département ${search.department}`, {
     department: undefined,
   });
-  add("query", search.query, { query: undefined });
-  add("tribunal", search.tribunal && `Tribunal ${search.tribunal}`, { tribunal: undefined });
+  addPlace("query", search.query, { query: undefined });
+  addPlace("tribunal", search.tribunal && `Tribunal ${search.tribunal}`, { tribunal: undefined });
   add("saleType", search.saleType ? saleTypeFilterLabel(search.saleType) : null, {
     saleType: undefined,
   });
@@ -123,7 +135,7 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   add("houseWithLand", search.houseWithLand ? "Maison avec terrain" : null, {
     houseWithLand: undefined,
   });
-  add(
+  addPlace(
     "around",
     search.aroundAddress &&
       `Autour de ${search.aroundAddress}${search.aroundRadius != null ? ` (${plain(search.aroundRadius)} km)` : ""}`,
@@ -145,10 +157,7 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   add("visitSoon", search.visitSoon ? "Visite dans les 7 jours" : null, {
     visitSoon: undefined,
   });
-  add("viewport", search.viewport ? "Zone de la carte" : null, {
-    viewport: undefined,
-    searchAsMove: false,
-  });
+  addPlace("viewport", search.viewport ? "Zone de la carte" : null, {});
   add(
     "transactionType",
     search.transactionType && search.transactionType !== "for_sale"

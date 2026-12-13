@@ -71,6 +71,44 @@ describe("activeFilterChips", () => {
   });
 });
 
+describe("puce retirée pendant la recherche par la carte", () => {
+  const mapSearch = {
+    viewport: { north: 46, south: 45, east: 5, west: 4 },
+    searchAsMove: true,
+    maxPrice: 150_000,
+  };
+
+  it.each([
+    ["city", { city: "Lyon" }],
+    ["department", { department: "69" }],
+    ["query", { query: "Rhône" }],
+    ["tribunal", { tribunal: "Lyon" }],
+    ["around", { aroundAddress: "1 place Bellecour", aroundRadius: 5 }],
+  ])("un lieu (%s) retiré quitte aussi la zone de la carte et coupe l'option", (key, place) => {
+    const search = { ...mapSearch, ...place };
+    const chip = activeFilterChips(search).find((item) => item.key === key)!;
+    const next = mergeSalesSearch(search, chip.clear);
+    expect(hasGeographicFilter(next)).toBe(false);
+    expect(next.searchAsMove).toBe(false);
+    expect(next.maxPrice).toBe(150_000);
+  });
+
+  it.each([
+    ["price", {}],
+    ["homeTypes", { homeTypes: ["house"] }],
+    ["saleType", { saleType: "notary" as const }],
+  ])("un critère qui n'est pas un lieu (%s) garde la zone et l'option", (key, criterion) => {
+    const search = { ...mapSearch, city: "Lyon", ...criterion };
+    const chip = activeFilterChips(search).find((item) => item.key === key)!;
+    const next = mergeSalesSearch(search, chip.clear);
+    expect(next).toMatchObject({
+      city: "Lyon",
+      viewport: mapSearch.viewport,
+      searchAsMove: true,
+    });
+  });
+});
+
 describe("whole-France escape", () => {
   it("only offers itself when the search is limited to a place", () => {
     expect(hasGeographicFilter({ maxPrice: 100_000 })).toBe(false);
@@ -79,13 +117,17 @@ describe("whole-France escape", () => {
   });
 
   it("drops the place and keeps every other criterion", () => {
-    const search = { city: "Lyon", department: "69", maxPrice: 100_000, homeTypes: ["house"] };
-    expect(mergeSalesSearch(search, WHOLE_FRANCE_PATCH)).toMatchObject({
-      city: undefined,
-      department: undefined,
+    const search = {
+      city: "Lyon",
+      department: "69",
       maxPrice: 100_000,
       homeTypes: ["house"],
-    });
+      viewport: { north: 46, south: 45, east: 5, west: 4 },
+      searchAsMove: true,
+    };
+    const next = mergeSalesSearch(search, WHOLE_FRANCE_PATCH);
+    expect(hasGeographicFilter(next)).toBe(false);
+    expect(next).toMatchObject({ maxPrice: 100_000, homeTypes: ["house"], searchAsMove: false });
   });
 });
 

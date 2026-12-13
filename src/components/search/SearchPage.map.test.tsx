@@ -230,4 +230,62 @@ describe("/sales : cadrage de départ de la carte", () => {
     const urls = vi.mocked(window.history.replaceState).mock.calls.map(([, , url]) => String(url));
     expect(urls.at(-1)).toContain("bbox=-0.7%2C44.7%2C-0.5%2C44.9");
   });
+
+  it("couper « Rechercher en déplaçant la carte » retire la zone de l'adresse", async () => {
+    await startMap({ viewport: VIEWPORT, searchAsMove: true });
+    const onSearchAsMoveChange = state.mapProps!.onSearchAsMoveChange as (on: boolean) => void;
+    act(() => onSearchAsMoveChange(false));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.has("bbox")).toBe(false);
+    expect(params.has("searchAsMove")).toBe(false);
+  });
+
+  it("un autre lieu saisi retire la zone de l'adresse et coupe l'option", async () => {
+    renderPage({ viewport: VIEWPORT, searchAsMove: true });
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
+    fireEvent.change(screen.getByRole("textbox", { name: "Ville, département ou région" }), {
+      target: { value: "Lyon" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rechercher la localisation" }));
+    await waitFor(() => expect(window.location.search).toContain("city=Lyon"));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.has("bbox")).toBe(false);
+    expect(params.has("searchAsMove")).toBe(false);
+  });
+});
+
+describe("/sales sans résultat, recherche qui suit la carte : retirer un critère", () => {
+  const search = {
+    city: "Lyon",
+    maxPrice: 150_000,
+    viewport: VIEWPORT,
+    searchAsMove: true,
+  } satisfies SalesSearchParams;
+
+  beforeEach(() => {
+    state.fetchSearchResults.mockResolvedValue([]);
+    state.fetchSearchCount.mockResolvedValue(0);
+  });
+
+  async function removeCriterion(label: string) {
+    renderPage(search);
+    fireEvent.click(await screen.findByRole("button", { name: `Retirer le critère : ${label}` }));
+    return new URLSearchParams(window.location.search);
+  }
+
+  it("un lieu retiré quitte la zone de la carte et coupe l'option, comme un autre lieu choisi", async () => {
+    const params = await removeCriterion("Lyon");
+    expect(params.has("city")).toBe(false);
+    expect(params.has("bbox")).toBe(false);
+    expect(params.has("searchAsMove")).toBe(false);
+    expect(params.get("maxPrice")).toBe("150000");
+  });
+
+  it("un critère qui n'est pas un lieu garde la zone et l'option", async () => {
+    const params = await removeCriterion("Mise à prix jusqu'à 150 k€");
+    expect(params.has("maxPrice")).toBe(false);
+    expect(params.get("city")).toBe("Lyon");
+    expect(params.get("bbox")).toBe("4.6,45.6,5.1,45.9");
+    expect(params.get("searchAsMove")).toBe("true");
+  });
 });

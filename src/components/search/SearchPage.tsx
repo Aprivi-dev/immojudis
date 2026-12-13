@@ -82,7 +82,12 @@ import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
 import { useMobileMap } from "./use-mobile-map";
 import { MobileMapDialog } from "./MobileMapDialog";
-import { WHOLE_FRANCE_PATCH, activeFilterChips, hasGeographicFilter } from "./active-filter-chips";
+import {
+  LEAVE_MAP_SEARCH,
+  WHOLE_FRANCE_PATCH,
+  activeFilterChips,
+  hasGeographicFilter,
+} from "./active-filter-chips";
 import { Footer, MobileMapToggle } from "./SearchFilters";
 import {
   CsvExportButton,
@@ -327,8 +332,7 @@ export function SearchPage({
         draft.query !== (searchRef.current.query ?? "") ||
         draft.department !== (searchRef.current.department ?? "")
       ) {
-        nextSearch.viewport = undefined;
-        nextSearch.searchAsMove = false;
+        Object.assign(nextSearch, LEAVE_MAP_SEARCH);
       }
       const currentRecord = salesSearchToUrlRecord(searchRef.current);
       const nextRecord = salesSearchToUrlRecord(nextSearch);
@@ -865,10 +869,9 @@ export function SearchPage({
 
   const handleSearchAsMoveChange = useCallback(
     (enabled: boolean) => {
-      updateSearch({
-        searchAsMove: enabled,
-        viewport: enabled ? mapViewport?.bounds : undefined,
-      });
+      updateSearch(
+        enabled ? { searchAsMove: true, viewport: mapViewport?.bounds } : LEAVE_MAP_SEARCH,
+      );
     },
     [mapViewport, updateSearch],
   );
