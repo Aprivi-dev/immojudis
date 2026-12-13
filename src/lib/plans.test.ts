@@ -75,7 +75,6 @@ describe("plan matrix", () => {
       "property.neighborhoodAnalysis",
       "property.outcomeGraph",
       "property.pdfExport",
-      "property.reportEditing",
       "property.saleHistory",
       "property.savedReports",
       "property.soldComparables",

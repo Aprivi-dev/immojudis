@@ -70,7 +70,6 @@ function planFeatures(
     nearbyServices: access("property.nearbyServices"),
     savedReports: access("property.savedReports"),
     pdfExport: access("property.pdfExport"),
-    reportEditing: access("property.reportEditing"),
     urbanPlanning: access("property.urbanPlanning"),
     streetFacade: access("property.streetFacade"),
     saleHistory: access("property.saleHistory"),

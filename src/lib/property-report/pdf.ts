@@ -1,4 +1,4 @@
-import { redactPersonalData, redactPersonalText } from "@/lib/personal-data-filter";
+import { redactPersonalData } from "@/lib/personal-data-filter";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { formatDate, formatPrice, formatPricePerM2, formatStartingPrice } from "@/lib/format";
 import { cleanSaleTitle } from "@/lib/sale-title";
@@ -42,6 +42,7 @@ import {
   normalizeValuationCheckpoints,
   opportunityScoreLabel,
   reportPresumedSurfaceNote,
+  snapshotReportTitle,
 } from "./serialization";
 import { asRecord, numberValue, stringOrNumberValue } from "@/lib/guards";
 import { rentabilityLabel } from "@/lib/profitability";
@@ -92,7 +93,6 @@ export const REPORT_PDF_HEADINGS = [
   "Sources et traçabilité",
   "Limites",
   "Points d'attention",
-  "Notes",
   "Avertissement",
   // Intertitre du dossier de financement d'une vente par offres (voir `reportWording`).
   "Garantie à remettre avant votre offre",
@@ -283,7 +283,7 @@ export function reportToPdfLines(
     `Généré le: ${formatDate(String(snapshot.generatedAt ?? report.updated_at))}`,
     "",
     "Bien",
-    `Titre: ${stringOrNumberValue(cleanSaleTitle(stringOrNumberValue(sale.title, null)), redactPersonalText(report.title))}`,
+    `Titre: ${stringOrNumberValue(cleanSaleTitle(stringOrNumberValue(sale.title, null)), snapshotReportTitle(sale))}`,
     `Localisation: ${stringOrNumberValue(sale.displayAddress, null) || [sale.address, sale.city, sale.department].filter(Boolean).join(", ") || "à confirmer"}`,
     `Type: ${stringOrNumberValue(sale.propertyType, "Bien")}`,
     `Surface retenue: ${stringOrNumberValue(sale.surfaceLabel, "à confirmer")}`,
@@ -750,16 +750,13 @@ export function reportToPdfLines(
         ]
       : []),
     "",
-    "Notes",
-    report.user_notes || "Aucune note utilisateur.",
-    "",
     "Avertissement",
     complianceNotice,
     // Dernière page, détachable : à montrer à la banque.
     ...financingDossierLines({
       title: stringOrNumberValue(
         cleanSaleTitle(stringOrNumberValue(sale.title, null)),
-        redactPersonalText(report.title),
+        snapshotReportTitle(sale),
       ),
       generatedAt: stringOrNumberValue(snapshot.generatedAt, report.updated_at),
       sale,

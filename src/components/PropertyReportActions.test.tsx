@@ -271,7 +271,7 @@ describe("report export from the listing", () => {
     expect(mocks.save).toHaveBeenCalledWith({ data: expect.objectContaining({ simulation }) });
   });
 
-  it("keeps the title and notes of the saved report when the scenario is saved again", async () => {
+  it("sends neither title nor notes when the scenario is saved again", async () => {
     const simulation = {
       version: 2 as const,
       choices: { works: { key: "devis" as const, amount: 20000 }, fpt: 5000 },
@@ -286,7 +286,7 @@ describe("report export from the listing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
     expect(mocks.save).toHaveBeenCalledWith({
-      data: expect.objectContaining({ title: "Mon titre", userNotes: "Mes notes", simulation }),
+      data: { saleId: "sale-1", reportKind: "opportunity", simulation },
     });
   });
 
@@ -315,7 +315,7 @@ describe("report export from the listing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("PDF exporté."));
     expect(mocks.save).toHaveBeenCalledWith({
-      data: { saleId: "sale-1", reportKind: "opportunity", title: undefined, userNotes: undefined },
+      data: { saleId: "sale-1", reportKind: "opportunity" },
     });
     expect(mocks.exportPdf).toHaveBeenCalledWith({ reportId: "report-new" });
     expect(mocks.createUrl).toHaveBeenCalledOnce();

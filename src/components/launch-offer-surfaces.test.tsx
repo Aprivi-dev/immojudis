@@ -49,6 +49,8 @@ vi.mock("@/lib/client-api", () => ({
   fetchSaleUnlocksOverview: mocks.overview,
   fetchNotificationPreferences: vi.fn().mockResolvedValue({ preferences: {} }),
   updateNotificationPreferences: vi.fn(),
+  fetchPropertyReportShareLinks: vi.fn().mockResolvedValue({ links: [] }),
+  disablePropertyReportShare: vi.fn(),
 }));
 // /bienvenue crée l'alerte par ce crochet (chantier W5) : simulé, il est testé à part.
 vi.mock("@/hooks/use-has-analysis-access", () => ({ useHasAnalysisAccess: () => false }));

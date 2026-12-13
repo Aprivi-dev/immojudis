@@ -141,19 +141,28 @@ export function opportunitySummary({
   return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
 }
 
-export function defaultReportTitle(sale: AuctionSale): string {
+export function defaultReportTitle(
+  sale: Pick<AuctionSale, "property_type" | "city" | "department">,
+): string {
   const place = [sale.city, sale.department].filter(Boolean).join(" ");
   return `Rapport ${propertyTypeLabel(sale.property_type)}${place ? ` - ${place}` : ""}`;
+}
+
+/**
+ * Titre d'un rapport enregistré, construit de la vente de son instantané : jamais le titre stocké,
+ * qu'un ancien rapport a pu écrire librement.
+ */
+export function snapshotReportTitle(snapshotSale: Record<string, unknown>): string {
+  return defaultReportTitle({
+    property_type: stringValue(snapshotSale.propertyType),
+    city: stringValue(snapshotSale.city),
+    department: stringValue(snapshotSale.department),
+  });
 }
 
 export function saleLocation(sale: AuctionSale): string | null {
   const value = [sale.address, sale.postal_code, sale.city].filter(Boolean).join(", ");
   return value || null;
-}
-
-export function emptyToNull(value: string | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
 }
 
 export function normalizeSourceTrace(value: unknown): SourceTraceEntry[] {
@@ -491,15 +500,18 @@ export function slugify(value: string): string {
 }
 
 /**
- * Titre et nom de fichier d'un PDF de rapport. Un rapport enregistré avant le durcissement du filtre
- * peut porter un nom de particulier dans son titre : il reviendrait sinon sur chaque page, dans
- * `/Info /Title` et dans le nom du fichier téléchargé.
+ * Titre et nom de fichier (en ASCII) d'un PDF de rapport, construits de la vente de l'instantané :
+ * le titre libre d'un ancien rapport ne revient ni sur les pages, ni dans `/Info /Title`, ni dans le
+ * nom du fichier téléchargé.
  */
-export function reportPdfIdentity(report: Pick<SavedReportRow, "id" | "title">): {
+export function reportPdfIdentity(report: Pick<SavedReportRow, "id" | "report_snapshot">): {
   title: string;
   filename: string;
 } {
-  const title = redactPersonalText(report.title);
+  // Refiltré comme le reste du PDF : un instantané ancien n'est pas passé par le filtre actuel.
+  const title = redactPersonalText(
+    snapshotReportTitle(asRecord(asRecord(report.report_snapshot).sale)),
+  );
   return { title, filename: `${slugify(title)}-${report.id.slice(0, 8)}.pdf` };
 }
 

@@ -56,6 +56,7 @@ const saleRow = {
 
 /** Repères privés : aucun ne doit apparaître dans la page. */
 const PRIVATE_MARKERS = [
+  "TITRE-LIBRE-7392",
   "NOTE-PRIVEE-7391",
   "DUPONTEL",
   OWNER_ID,
@@ -72,8 +73,8 @@ function sharedRow() {
     id: "report-1",
     user_id: OWNER_ID,
     sale_id: SALE_ID,
-    // Le titre est rendu, filtré des noms de particuliers comme le texte des annonces.
-    title: "Rapport : appartement occupé par Monsieur Bernard DUPONTEL",
+    // Titre libre du rapport : jamais servi au public, la page titre le rapport d'après la vente.
+    title: "TITRE-LIBRE-7392 : appartement occupé par Monsieur Bernard DUPONTEL",
     user_notes: "NOTE-PRIVEE-7391 : plafond personnel à ne pas dire",
     report_kind: "opportunity",
     share_enabled: true,
@@ -86,7 +87,13 @@ function sharedRow() {
     report_snapshot: {
       plan: "analyse",
       sourceFingerprint: reportSourceFingerprint(appSaleRowToAuctionSale(saleRow as never)),
-      sale: { title: "Appartement à Lyon", startingPrice: 87500 },
+      sale: {
+        title: "Appartement à Lyon",
+        city: "Lyon",
+        propertyType: "Appartement",
+        saleDate: "2027-01-20T09:00:00.000Z",
+        startingPrice: 87500,
+      },
       analysis: { opportunity: { acquisitionCosts: { totalCost: 99800 } } },
       sourceTraceability: { entries: [], limitations: [] },
     },
@@ -151,7 +158,7 @@ describe("shared report page read from the database", () => {
     expect(text).toContain("Scénariopersonnelsauvegardé");
     expect(text).toMatch(/81\D?200/);
     expect(text).toMatch(/87\D?500/);
-    expect(text).toContain("Rapport:appartementoccupéparunoccupant");
+    expect(html).toMatch(/<h1[^>]*>Appartement à Lyon – vente du 20 janvier 2027<\/h1>/);
     for (const marker of PRIVATE_MARKERS) expect(html, marker).not.toContain(marker);
     expect(text).not.toMatch(/1\D?987/);
     expect(text).not.toMatch(/4\D?321/);

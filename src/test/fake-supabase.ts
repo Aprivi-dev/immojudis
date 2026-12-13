@@ -3,19 +3,19 @@ import { randomUUID } from "node:crypto";
 /**
  * Faux client Supabase en mémoire pour les tests de route des données personnelles.
  *
- * Il applique vraiment les filtres (`eq`, `neq`, `in`, `is`, `gt`, `gte`, `lt`, `lte`) aux lignes
- * des tables, sans politique RLS : une ligne d'un autre compte n'est écartée que si le code filtre
- * lui-même par propriétaire. Un test qui retire ce filtre du code voit donc la ligne d'autrui lue,
- * modifiée ou supprimée. `single()` sans ligne rend l'erreur PGRST116 de PostgREST (objet simple,
+ * Il applique vraiment les filtres (`eq`, `neq`, `in`, `is`, `not … is`, `gt`, `gte`, `lt`, `lte`,
+ * et `or` d'une liste plate de ces comparaisons écrites à la PostgREST)
+ * aux lignes des tables, sans politique RLS : une ligne d'un autre compte n'est écartée que si le
+ * code filtre lui-même par propriétaire. Un test qui retire ce filtre du code voit donc la ligne
+ * d'autrui lue, modifiée ou supprimée. `single()` sans ligne rend l'erreur PGRST116 de PostgREST (objet simple,
  * pas une `Error`), comme le vrai client.
  */
 
 export type FakeRow = Record<string, unknown>;
-type FakeFilter = {
-  op: "eq" | "neq" | "in" | "is" | "gt" | "gte" | "lt" | "lte";
-  column: string;
-  value: unknown;
-};
+type FakeComparison = "eq" | "neq" | "in" | "is" | "notIs" | "gt" | "gte" | "lt" | "lte";
+type FakeFilter =
+  | { op: FakeComparison; column: string; value: unknown }
+  | { op: "or"; column: ""; value: FakeFilter[] };
 type FakeAction = "select" | "insert" | "update" | "delete" | "upsert";
 type FakeQuery = {
   table: string;
@@ -160,6 +160,27 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
   is(column: string, value: unknown) {
     return this.filter("is", column, value);
   }
+  /** Seul `not(colonne, "is", valeur)` est simulé ; un autre opérateur est une erreur du test. */
+  not(column: string, operator: string, value: unknown) {
+    if (operator !== "is") throw new Error(`not(${operator}) n'est pas simulé`);
+    return this.filter("notIs", column, value);
+  }
+  /**
+   * `or("col.op.valeur,col.op.valeur")` : liste plate de comparaisons `eq`, `neq`, `is`, `gt`, `gte`,
+   * `lt`, `lte` (valeur `null`, `true`, `false` ou texte). Un groupe imbriqué est une erreur du test.
+   */
+  or(expression: string) {
+    const conditions = expression.split(",").map((part): FakeFilter => {
+      const match = /^([\w]+)\.(eq|neq|is|gt|gte|lt|lte)\.(.*)$/.exec(part.trim());
+      if (!match || /[()]/.test(part)) throw new Error(`or(${expression}) n'est pas simulé`);
+      const [, column, op, raw] = match;
+      const literals: Record<string, unknown> = { null: null, true: true, false: false };
+      const value = Object.hasOwn(literals, raw) ? literals[raw] : raw.replace(/^"(.*)"$/, "$1");
+      return { op: op as FakeComparison, column, value };
+    });
+    this.filters.push({ op: "or", column: "", value: conditions });
+    return this;
+  }
   gt(column: string, value: unknown) {
     return this.filter("gt", column, value);
   }
@@ -203,34 +224,13 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
       .then(onfulfilled, onrejected);
   }
 
-  private filter(op: FakeFilter["op"], column: string, value: unknown) {
+  private filter(op: FakeComparison, column: string, value: unknown) {
     this.filters.push({ op, column, value });
     return this;
   }
 
   private matches(row: FakeRow): boolean {
-    return this.filters.every(({ op, column, value }) => {
-      const current = row[column] ?? null;
-      switch (op) {
-        case "eq":
-          return current === value;
-        case "neq":
-          return current !== value;
-        case "in":
-          return (value as unknown[]).includes(current);
-        case "is":
-          return current === value;
-        // Comme en SQL, une comparaison avec NULL n'est jamais vraie : la ligne est écartée.
-        case "gt":
-          return current !== null && String(current) > String(value);
-        case "gte":
-          return current !== null && String(current) >= String(value);
-        case "lt":
-          return current !== null && String(current) < String(value);
-        case "lte":
-          return current !== null && String(current) <= String(value);
-      }
-    });
+    return this.filters.every((filter) => matchesFilter(row, filter));
   }
 
   private execute(): FakeResult {
@@ -298,6 +298,34 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
       return { data: data[0] ?? null, error: null, count };
     }
     return { data, error: null, count };
+  }
+}
+
+function matchesFilter(row: FakeRow, filter: FakeFilter): boolean {
+  if (filter.op === "or") return filter.value.some((condition) => matchesFilter(row, condition));
+  const { op, column, value } = filter;
+  // Colonne absente de la ligne : NULL, comme une colonne jamais renseignée en base.
+  const current = row[column] ?? null;
+  switch (op) {
+    case "eq":
+      return current === value;
+    case "neq":
+      return current !== value;
+    case "in":
+      return (value as unknown[]).includes(current);
+    case "is":
+      return current === value;
+    case "notIs":
+      return current !== value;
+    // Comme en SQL, une comparaison avec NULL n'est jamais vraie : la ligne est écartée.
+    case "gt":
+      return current !== null && String(current) > String(value);
+    case "gte":
+      return current !== null && String(current) >= String(value);
+    case "lt":
+      return current !== null && String(current) < String(value);
+    case "lte":
+      return current !== null && String(current) <= String(value);
   }
 }
 

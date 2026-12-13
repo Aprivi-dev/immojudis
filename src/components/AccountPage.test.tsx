@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
   preferences: vi.fn(),
   updatePreferences: vi.fn(),
+  shareLinks: vi.fn(),
+  disableShare: vi.fn(),
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "a@b.test" } }) }));
 vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.plan }));
@@ -16,6 +18,8 @@ vi.mock("@/lib/client-api", () => ({
   fetchSaleUnlocksOverview: mocks.overview,
   fetchNotificationPreferences: mocks.preferences,
   updateNotificationPreferences: mocks.updatePreferences,
+  fetchPropertyReportShareLinks: mocks.shareLinks,
+  disablePropertyReportShare: mocks.disableShare,
 }));
 vi.mock("@/components/BillingActions", () => ({ BillingActions: () => <div>Actions</div> }));
 
@@ -48,6 +52,8 @@ beforeEach(() => {
   mocks.preferences.mockReset();
   mocks.updatePreferences.mockReset();
   mocks.preferences.mockResolvedValue({ preferences: { alertEmailEnabled: false } });
+  mocks.shareLinks.mockReset();
+  mocks.shareLinks.mockResolvedValue({ links: [] });
 });
 afterEach(cleanup);
 
@@ -394,5 +400,58 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
       ).toBe("/privacy");
     }
     expect(screen.getByText(/seul notre hébergeur, Supabase, la stocke/)).toBeTruthy();
+  });
+});
+
+describe("AccountPage share links", () => {
+  it("lets an account without the offer cut a link it shared when it had one", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
+    });
+    mocks.overview.mockResolvedValue({ status: status(), sales: [] });
+    mocks.shareLinks.mockResolvedValue({
+      links: [
+        {
+          id: "report-1",
+          sharedAt: "2026-12-01T10:00:00.000Z",
+          expiresAt: "2026-12-31T10:00:00.000Z",
+          title: "Maison à Bordeaux",
+        },
+      ],
+    });
+    renderPage();
+
+    const section = await screen.findByRole("region", { name: "Mes liens de partage" });
+    expect(within(section).getByText("Maison à Bordeaux")).toBeTruthy();
+    expect(within(section).getByRole("button", { name: "Désactiver le lien" })).toBeTruthy();
+  });
+
+  it("sends the focus to the Notifications section when its last link is disabled", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "analyse", label: "Analyse", hasAnalysisAccess: true },
+    });
+    mocks.shareLinks.mockResolvedValue({
+      links: [{ id: "report-1", sharedAt: null, expiresAt: null, title: "Maison à Bordeaux" }],
+    });
+    mocks.disableShare.mockResolvedValue({ reportId: "report-1", share: { enabled: false } });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Désactiver le lien" }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Notifications" })),
+    );
+    expect(screen.queryByRole("region", { name: "Mes liens de partage" })).toBeNull();
+  });
+
+  it("has no share links section without an active link", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "analyse", label: "Analyse", hasAnalysisAccess: true },
+    });
+    renderPage();
+
+    await screen.findByText("Analyse");
+    await waitFor(() => expect(mocks.shareLinks).toHaveBeenCalled());
+    expect(screen.queryByText("Mes liens de partage")).toBeNull();
   });
 });

@@ -100,7 +100,6 @@ const auth = {
   supabase: {},
 } as unknown as SupabaseAuthContext;
 const request = new Request("https://immojudis.test/api/property-reports", { method: "POST" });
-const TITLE = "Rapport T3 de 62 m² à Bordeaux – mise à prix en €";
 
 async function pdfText(bytes: Uint8Array): Promise<string> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -131,7 +130,7 @@ function amountAfter(text: string, label: string): string {
 async function exportSavedReport() {
   await savePropertyReport({
     auth,
-    input: { saleId: SALE_ID, reportKind: "opportunity", title: TITLE } as never,
+    input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
     request,
   });
   return exportPropertyReportPdf({ auth, reportId: REPORT_ID, request });
@@ -145,7 +144,7 @@ beforeEach(() => {
 });
 
 describe("export PDF d'un rapport enregistré", () => {
-  it("rend un vrai PDF, lisible, nommé en ASCII d'après le titre et l'identifiant", async () => {
+  it("rend un vrai PDF, lisible, nommé en ASCII d'après le titre automatique et l'identifiant", async () => {
     const pdf = await exportSavedReport();
     const raw = new TextDecoder("latin1").decode(pdf.bytes);
 
@@ -154,15 +153,47 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(raw.trimEnd().endsWith("%%EOF")).toBe(true);
     expect(pdf.bytes.byteLength).toBeGreaterThan(1024);
     expect(pdf.filename).toMatch(/^[a-z0-9-]+-a1b2c3d4\.pdf$/);
-    expect(pdf.filename).toBe("rapport-t3-de-62-m-a-bordeaux-mise-a-prix-en-a1b2c3d4.pdf");
+    expect(pdf.filename).toBe("rapport-appartement-bordeaux-gironde-a1b2c3d4.pdf");
     expect(mocks.recordPdfExport).toHaveBeenCalledOnce();
     expect(mocks.recordPdfExport).toHaveBeenCalledWith(auth, mocks.savedRow);
+  });
+
+  it("n'écrit le titre libre stocké d'un ancien rapport ni dans le PDF ni dans le nom du fichier", async () => {
+    await savePropertyReport({
+      auth,
+      input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
+      request,
+    });
+    const stored = mocks.savedRow!;
+    const snapshot = stored.report_snapshot as { sale: Record<string, unknown> };
+    // Sans titre de vente dans l'instantané, le PDF se rabat sur le titre du rapport.
+    mocks.savedRow = {
+      ...stored,
+      title: "TITRE-LIBRE-5531",
+      report_snapshot: { ...snapshot, sale: { ...snapshot.sale, title: null } },
+    };
+
+    const pdf = await exportPropertyReportPdf({ auth, reportId: REPORT_ID, request });
+    const raw = new TextDecoder("latin1").decode(pdf.bytes);
+    const text = await pdfText(pdf.bytes);
+    // /Info /Title est écrit en UTF-16BE hexadécimal : on cherche aussi sous cette forme.
+    const hex = Array.from("TITRE-LIBRE", (char) =>
+      char.charCodeAt(0).toString(16).padStart(4, "0"),
+    )
+      .join("")
+      .toUpperCase();
+
+    expect(text).not.toContain("TITRE-LIBRE");
+    expect(raw).not.toContain("TITRE-LIBRE");
+    expect(raw.toUpperCase()).not.toContain(hex);
+    expect(pdf.filename).toBe("rapport-appartement-bordeaux-gironde-a1b2c3d4.pdf");
+    expect(text).toContain("Titre: Rapport Appartement - Bordeaux Gironde");
   });
 
   it("garde les accents, l'euro et le m² dans le texte lu par un lecteur PDF", async () => {
     const text = await pdfText((await exportSavedReport()).bytes);
 
-    expect(text).toContain("Rapport T3 de 62 m² à Bordeaux – mise à prix en €");
+    expect(text).toContain("Rapport Appartement - Bordeaux Gironde");
     expect(text).toMatch(/Mise à prix: [\d ]+ €/);
     expect(text).toMatch(/Référence médiane: [\d ]+ €\/m²/);
   });

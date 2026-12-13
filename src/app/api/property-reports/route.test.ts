@@ -166,6 +166,16 @@ describe("/api/property-reports", () => {
     expect(input).toEqual({ saleId: SALE, reportKind: "opportunity", includeEnvironment: false });
   });
 
+  it("takes neither a title nor notes from the body: the report title is built from the sale", async () => {
+    const response = await call(POST, "POST", {
+      body: { saleId: SALE, title: "Titre libre", userNotes: "Notes libres" },
+    });
+
+    expect(response.status).toBe(201);
+    const [{ input }] = mocks.save.mock.calls[0];
+    expect(input).toEqual({ saleId: SALE, reportKind: "opportunity", includeEnvironment: false });
+  });
+
   it("answers 500 with the generic message when the report cannot be built for an unknown reason", async () => {
     mocks.save.mockRejectedValue(new Error("upstream timeout"));
 
