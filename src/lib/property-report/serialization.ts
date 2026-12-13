@@ -142,7 +142,7 @@ export function opportunitySummary({
   return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
 }
 
-export function defaultReportTitle(
+function defaultReportTitle(
   sale: Pick<AuctionSale, "property_type" | "city" | "department">,
 ): string {
   const place = [sale.city, sale.department].filter(Boolean).join(" ");
