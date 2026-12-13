@@ -583,17 +583,42 @@ describe("mentions légales : données publiques réutilisées", () => {
   });
 });
 
-describe("mentions légales : repère « Pépite »", () => {
-  it("portent la version 2026-10-26.2, en vigueur le 26 octobre 2026 ; la 2026-10-26.1 est archivée", () => {
+describe("mentions légales : API pour des tiers retirée du site", () => {
+  it("portent la version 2026-12-13.1, en vigueur le 13 décembre 2026 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
     const text = pageText(<LegalPage />);
-    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-10-26.2");
-    expect(PREVIOUS_LEGAL_DOCUMENTS.legal.version).toBe("2026-10-26.1");
-    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("26 octobre 2026");
+    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-12-13.1");
+    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("13 décembre 2026");
     expect(text).toContain(
       `Version ${LEGAL_DOCUMENTS.legal.version}, en vigueur le ${LEGAL_DOCUMENTS.legal.effectiveDate}.`,
     );
+    const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.legal;
+    const archived = [previous, ...earlier];
+    expect(archived.map((item) => item.version)).toEqual([
+      "2026-10-26.2",
+      "2026-10-26.1",
+      "2026-07-29.1",
+    ]);
+    const newer = [LEGAL_DOCUMENTS.legal, ...archived];
+    archived.forEach((item, index) => {
+      expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
+      // Croissant au sens large : les versions 2026-10-26.1 et 2026-10-26.2 sont entrées en vigueur le
+      // même jour.
+      expect(dateDEffet(item.effectiveDate), item.version).toBeLessThanOrEqual(
+        dateDEffet(newer[index].effectiveDate),
+      );
+    });
   });
 
+  it("ne citent plus l'API parmi ce qui ne peut être extrait, redistribué ou présenté de façon trompeuse", () => {
+    const text = pageText(<LegalPage />);
+    expect(text).toContain(
+      "Les exports ne peuvent faire l’objet d’une extraction massive, d’une redistribution ou d’une présentation trompeuse sans autorisation.",
+    );
+    expect(text).not.toContain("Les exports et l’API");
+  });
+});
+
+describe("mentions légales : repère « Pépite »", () => {
   it("rangent la Pépite, les enchères et offres plafond parmi les aides à la lecture, sans conseil ni garantie", () => {
     const text = pageText(<LegalPage />);
     expect(text).toContain(

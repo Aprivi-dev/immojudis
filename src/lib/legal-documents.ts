@@ -576,11 +576,24 @@ export const PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE = "12 décembre 2026";
  */
 export const PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE = "12 décembre 2026";
 
+/**
+ * Mentions légales 2026-12-13.1 : l'API destinée à des tiers a été retirée du site (texte validé mot pour mot
+ * par le propriétaire le 13/12/2026).
+ *
+ * - Section « Propriété intellectuelle et réutilisation » : « Les exports et l’API ne peuvent faire l’objet
+ *   […] » devient « Les exports ne peuvent faire l’objet […] ». Aucun autre mot ne change.
+ *
+ * La version 2026-10-26.2 est archivée. Aucun consentement n'est redemandé : les mentions légales ne sont pas
+ * acceptées à l'inscription ni à l'achat. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à
+ * décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const LEGAL_API_REMOVAL_EFFECTIVE_DATE = "13 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
-    version: "2026-10-26.2",
-    sha256: "dde9d6be17b0ad750cb04fbcca4b51555c90324e143b9605523004ccca674247",
-    effectiveDate: FLOOD_LEGAL_EFFECTIVE_DATE,
+    version: "2026-12-13.1",
+    sha256: "3df3827f21641705a25721e0398cf8510a7b72c7283b5fdef77077cbbd7f0793",
+    effectiveDate: LEGAL_API_REMOVAL_EFFECTIVE_DATE,
     path: "/legal",
   },
   terms: {

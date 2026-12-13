@@ -176,8 +176,8 @@ export function LegalPage() {
             <p>
               La marque, l’interface, les textes originaux, rapports et éléments graphiques
               d’Immojudis sont protégés. Les sources tierces conservent leurs droits et sont citées
-              dans les fiches lorsque disponibles. Les exports et l’API ne peuvent faire l’objet
-              d’une extraction massive, d’une redistribution ou d’une présentation trompeuse sans
+              dans les fiches lorsque disponibles. Les exports ne peuvent faire l’objet d’une
+              extraction massive, d’une redistribution ou d’une présentation trompeuse sans
               autorisation.
             </p>
           </LegalSection>
