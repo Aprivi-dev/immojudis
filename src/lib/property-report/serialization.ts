@@ -142,23 +142,16 @@ export function opportunitySummary({
   return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
 }
 
-function defaultReportTitle(
-  sale: Pick<AuctionSale, "property_type" | "city" | "department">,
-): string {
-  const place = [sale.city, sale.department].filter(Boolean).join(" ");
-  return `Rapport ${propertyTypeLabel(sale.property_type)}${place ? ` - ${place}` : ""}`;
-}
-
 /**
  * Titre d'un rapport enregistré, construit de la vente de son instantané : jamais le titre stocké,
  * qu'un ancien rapport a pu écrire librement.
  */
 export function snapshotReportTitle(snapshotSale: Record<string, unknown>): string {
-  return defaultReportTitle({
-    property_type: stringValue(snapshotSale.propertyType),
-    city: stringValue(snapshotSale.city),
-    department: stringValue(snapshotSale.department),
-  });
+  const propertyType = propertyTypeLabel(stringValue(snapshotSale.propertyType));
+  const place = [stringValue(snapshotSale.city), stringValue(snapshotSale.department)]
+    .filter(Boolean)
+    .join(" ");
+  return `Rapport ${propertyType}${place ? ` - ${place}` : ""}`;
 }
 
 export function saleLocation(sale: AuctionSale): string | null {
