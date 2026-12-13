@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
-import { ListingCard, ListingMediaCarousel, SearchResultsList } from "./SearchResults";
+import { ListingCard, ListingMediaCarousel } from "./SearchResults";
+import { SearchResultsList } from "./SearchResultsList";
 
 const testState = vi.hoisted(() => ({
   user: null as { id: string } | null,

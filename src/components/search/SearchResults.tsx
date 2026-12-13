@@ -2,7 +2,7 @@ import { FloodExposedNote, PepiteInfoBadge } from "@/components/PepiteBadge";
 import { SaleCountdown } from "@/components/SaleCountdown";
 import { WellInformedBadge } from "@/components/WellInformedBadge";
 import type * as React from "react";
-import { Fragment, memo, type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/primitives";
 import { getDisplaySurface } from "@/lib/surface";
 import { SaleVisual } from "@/components/SaleVisual";
@@ -10,7 +10,7 @@ import { mayShowBuildingView } from "@/components/building-view";
 import { ListingPhoto } from "@/components/ListingPhoto";
 import { isPhotoMirrorUrl, photoMirrorForCard } from "@/lib/photo-mirror";
 import { propertyImages, shouldRejectRenderedPropertyImage } from "@/lib/sale-media";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
 import ChevronLeft from "lucide-react/dist/esm/icons/chevron-left.js";
@@ -22,7 +22,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { useFeeRegimes } from "@/components/FeeRegimesProvider";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useViewedSales } from "@/hooks/use-viewed-sales";
-import { getSupabase } from "@/integrations/supabase/lazy";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loginPathWithRedirect } from "@/lib/navigation";
@@ -32,22 +31,13 @@ import {
   FAVORITE_VERIFYING_TITLE,
   FAVORITE_REMOVE_LABEL,
 } from "@/components/favorite-feedback";
-import { fetchSaleUnlocksOverview } from "@/lib/client-api";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { departmentFromCode } from "@/lib/department-pages";
 import { saleShortHeading, seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
-import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
 import { withDisplayCity } from "@/lib/search/city-name";
-import type { ActiveFilterChip } from "./active-filter-chips";
-import { ErrorState, NoResultsState } from "./SearchFilters";
-import { LaunchOfferListBanner } from "./LaunchOfferListBanner";
-import { LaunchOfferTrialEnd } from "./LaunchOfferTrialEnd";
-import { TrialEndedOfferNote } from "./TrialEndedOfferNote";
-import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
-import dynamic from "next/dynamic";
 import {
   departmentLabel,
   LISTING_DETAIL_LINE,
@@ -76,27 +66,8 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
-import * as queryKeys from "@/lib/query-keys";
 import { toggleFavoriteSale, useFavoriteRemovalConfirmation } from "@/components/favorite-removal";
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
-import type { ResultsView } from "@/lib/search/results-view";
-
-/**
- * Le tableau des résultats n'existe que sur écran large et après l'hydratation (le serveur rend
- * toujours les cartes) : il est chargé à la demande, hors du JavaScript initial de /sales.
- */
-const SearchResultsTable = dynamic(
-  () => import("./SearchResultsTable").then((mod) => mod.SearchResultsTable),
-  {
-    loading: () => (
-      <div
-        aria-hidden="true"
-        data-testid="results-table-loading"
-        className="hidden h-96 animate-pulse rounded-lg border border-line-soft bg-white motion-reduce:animate-none lg:block"
-      />
-    ),
-  },
-);
 
 /**
  * Vignette cartographique d'une carte de résultats (ratio 4:3, comme le cadre `aspect-[4/3]`).
@@ -106,13 +77,6 @@ const SearchResultsTable = dynamic(
  * 1x elle compte 36 % de pixels en moins, en @2x (640 × 480 au lieu de 800 × 600) autant.
  */
 const LIST_MAP_THUMBNAIL = { width: 320, height: 240, framingWidth: 512 } as const;
-
-/**
- * Nombre de cartes dont l'image est chargée en priorité haute (`fetchpriority="high"`, hors
- * chargement différé). Une seule : sur mobile la deuxième carte est sous la ligne de flottaison,
- * et une seconde image prioritaire (33 Ko) ralentit celle de l'élément principal (LCP).
- */
-export const EAGER_IMAGE_COUNT = 1;
 
 /**
  * Cadre du visuel d'une carte : 4/3, ou 5/2 quand la vente n'a ni photo ni vue aérienne possible et
@@ -128,228 +92,6 @@ export function listingMediaFrameClass(
   return illustrationOnly ? "aspect-[5/2]" : "aspect-[4/3]";
 }
 
-/**
- * Rang de la carte dont l'image est prioritaire (chargée tout de suite, `fetchPriority="high"`) :
- * la première qui a une photo, pas forcément la carte 0, qui peut n'avoir qu'une case neutre et
- * perdrait le seul rang prioritaire. Aucune photo dans la liste : la carte 0, comme avant.
- */
-function eagerImageIndex(sales: readonly Pick<AuctionSale, "media">[]): number {
-  const withPhoto = sales.findIndex((sale) => propertyImages(sale.media).length > 0);
-  return withPhoto === -1 ? 0 : withPhoto;
-}
-
-export function SearchResultsList({
-  sales,
-  sponsoredPlacement,
-  returnTo,
-  locked,
-  analysisLocked,
-  isLoading,
-  error,
-  onRetry,
-  selectedSaleId,
-  hoveredSaleId,
-  onHover,
-  onSelect,
-  comparedSaleIds,
-  comparisonDisabled,
-  onToggleComparison,
-  aiReviewBySaleId,
-  aiReviewStatus = "disabled",
-  activeFilters,
-  onRemoveFilter,
-  onResetFilters,
-  onShowFrance,
-  hideEmptyState = false,
-  view = "cards",
-  pepiteSaleIds,
-  pepiteExposedSaleIds,
-  pepiteEmpty,
-  emptyAlertAction,
-  dossierBySaleId,
-  lastChangeBySaleId,
-}: {
-  /** Abonné de l'offre Analyse : « Mon dossier » des ventes suivies (cartes et colonne du tableau). */
-  dossierBySaleId?: ReadonlyMap<string, FollowedSaleDossier>;
-  /** Abonné de l'offre Analyse : dernier changement de chaque vente suivie. */
-  lastChangeBySaleId?: ReadonlyMap<string, DescribedSaleChange>;
-  sales: AuctionSale[];
-  sponsoredPlacement?: React.ReactNode;
-  returnTo: string;
-  locked: boolean;
-  analysisLocked: boolean;
-  isLoading: boolean;
-  error: Error | null;
-  onRetry?: () => void;
-  selectedSaleId: string | null;
-  hoveredSaleId: string | null;
-  onHover: (saleId: string | null) => void;
-  onSelect: (saleId: string | null) => void;
-  comparedSaleIds: string[];
-  comparisonDisabled: boolean;
-  onToggleComparison: (sale: AuctionSale) => void;
-  aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
-  aiReviewStatus?: AiReviewRequestStatus;
-  /** Critères actifs, affichés en puces retirables quand la recherche ne donne rien. */
-  activeFilters?: ActiveFilterChip[];
-  onRemoveFilter?: (filter: ActiveFilterChip) => void;
-  onResetFilters?: () => void;
-  onShowFrance?: () => void;
-  /** Page au-delà de la dernière : c'est la pagination qui l'explique, pas les critères. */
-  hideEmptyState?: boolean;
-  /** « table » : un tableau des mêmes annonces (écran large) ; les cartes sinon. */
-  view?: ResultsView;
-  /** Pépites publiables (liste publique lue une fois par page) : pastille sur la carte et le tableau. */
-  pepiteSaleIds?: ReadonlySet<string>;
-  /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */
-  pepiteExposedSaleIds?: ReadonlySet<string>;
-  /** Actions de l'état vide quand « Pépites seulement » est actif (voir `NoResultsState`). */
-  pepiteEmpty?: ComponentProps<typeof NoResultsState>["pepite"];
-  /** « Me prévenir des prochaines ventes ici » dans l'état vide (voir `NoResultsState`). */
-  emptyAlertAction?: React.ReactNode;
-}) {
-  const { user, loading: authLoading } = useAuth();
-  const saleIds = useMemo(() => sales.map(({ id }) => id), [sales]);
-  const firstEagerIndex = useMemo(() => eagerImageIndex(sales), [sales]);
-  const favoriteQueryIds = useMemo(() => [...saleIds].sort(), [saleIds]);
-  const favoriteQuery = useQuery({
-    queryKey: queryKeys.searchFavoriteStatus(user?.id ?? null, favoriteQueryIds),
-    queryFn: async () => {
-      const { data, error } = await (await getSupabase())
-        .from("user_favorites")
-        .select("sale_id")
-        .eq("user_id", user!.id)
-        .in("sale_id", saleIds);
-      if (error) throw error;
-      return data.map(({ sale_id }) => sale_id);
-    },
-    enabled: Boolean(user && !authLoading && !isLoading && !locked && saleIds.length),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const favoriteIds = useMemo(() => new Set(favoriteQuery.data ?? []), [favoriteQuery.data]);
-  // « déblocage du compte gratuit » : un compte Découverte voit lesquelles de ces ventes il a
-  // débloquées. Sans réponse (erreur, base sans le déblocage), aucune pastille : la carte reste
-  // celle d'avant.
-  const unlocksQuery = useQuery({
-    queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
-    queryFn: fetchSaleUnlocksOverview,
-    enabled: Boolean(user && !authLoading && !isLoading && !locked && analysisLocked),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const unlockedIds = useMemo(
-    () => new Set((unlocksQuery.data?.sales ?? []).map(({ id }) => id)),
-    [unlocksQuery.data],
-  );
-  const favoriteScope = user?.id ?? null;
-  // Compte reconnu sur la liste publique conservée pendant la vérification de ses droits : les
-  // cartes ne lui promettent pas un « compte gratuit » qu'il a déjà.
-  const verifying = Boolean(user) && locked;
-
-  return (
-    <div className="pb-24 lg:pb-6">
-      <LaunchOfferListBanner />
-      <LaunchOfferTrialEnd />
-      <TrialEndedOfferNote />
-      {error ? <ErrorState error={error} onRetry={onRetry} /> : null}
-
-      {/* Les titres des cartes sont des h3 : sans h2 devant eux, la page saute du h1 au h3. */}
-      {isLoading || sales.length > 0 ? <h2 className="sr-only">Résultats</h2> : null}
-
-      {!isLoading && sales.length === 0 && !error && !hideEmptyState ? (
-        <NoResultsState
-          filters={activeFilters}
-          onRemoveFilter={onRemoveFilter}
-          onReset={onResetFilters}
-          onShowFrance={onShowFrance}
-          alertAction={emptyAlertAction}
-          pepite={
-            activeFilters?.some((filter) => filter.key === "pepite") ? pepiteEmpty : undefined
-          }
-        />
-      ) : null}
-
-      {view === "table" ? (
-        <>
-          <SearchResultsTable
-            sales={sales}
-            returnTo={returnTo}
-            locked={locked}
-            analysisLocked={analysisLocked}
-            verifying={verifying}
-            isLoading={isLoading}
-            selectedSaleId={selectedSaleId}
-            hoveredSaleId={hoveredSaleId}
-            onHover={onHover}
-            onSelect={onSelect}
-            unlockedIds={unlockedIds}
-            pepiteSaleIds={pepiteSaleIds}
-            pepiteExposedSaleIds={pepiteExposedSaleIds}
-            aiReviewBySaleId={aiReviewBySaleId}
-            aiReviewStatus={aiReviewStatus}
-            favoriteIds={favoriteIds}
-            favoriteScope={favoriteScope}
-            FavoriteButton={CompactFavoriteButton}
-            dossierBySaleId={dossierBySaleId}
-          />
-        </>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
-          {isLoading
-            ? Array.from({ length: 8 }).map((_, index) => <SearchResultsSkeleton key={index} />)
-            : sales.map((sale, index) => (
-                <Fragment key={sale.id}>
-                  <ListingCard
-                    sale={sale}
-                    returnTo={returnTo}
-                    eagerImage={
-                      index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
-                    }
-                    locked={locked}
-                    verifying={verifying}
-                    analysisLocked={analysisLocked}
-                    active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
-                    onHover={onHover}
-                    onSelect={onSelect}
-                    comparisonSelected={comparedSaleIds.includes(sale.id)}
-                    comparisonDisabled={
-                      comparisonDisabled ||
-                      (comparedSaleIds.length >= MAX_COMPARED_SALES &&
-                        !comparedSaleIds.includes(sale.id))
-                    }
-                    onToggleComparison={onToggleComparison}
-                    aiReviewProjections={aiReviewBySaleId?.[sale.id]}
-                    aiReviewStatus={aiReviewStatus}
-                    favoriteScope={favoriteScope}
-                    initialFavorite={favoriteIds.has(sale.id)}
-                    unlocked={unlockedIds.has(sale.id)}
-                    pepite={pepiteSaleIds?.has(sale.id.toLowerCase()) === true}
-                    pepiteFloodExposed={
-                      pepiteSaleIds?.has(sale.id.toLowerCase()) === true &&
-                      pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
-                    }
-                    // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
-                    // Retirée des favoris depuis la carte, elle n'a plus de dossier.
-                    dossier={
-                      favoriteIds.has(sale.id) || !favoriteQuery.isSuccess
-                        ? (dossierBySaleId?.get(sale.id) ?? null)
-                        : null
-                    }
-                    lastChange={lastChangeBySaleId?.get(sale.id) ?? null}
-                  />
-                </Fragment>
-              ))}
-        </div>
-      )}
-      {/* Encart sponsorisé en fin de liste, jamais entre deux annonces ; l'appelant ne le fournit
-          que pour la première page. */}
-      {!isLoading && sales.length >= 4 && sponsoredPlacement ? (
-        <div className="mt-4">{sponsoredPlacement}</div>
-      ) : null}
-    </div>
-  );
-}
 /** Assemble les éléments présents, séparés par « · » : aucun séparateur ne reste seul. */
 function withSeparators(parts: React.ReactNode[]): React.ReactNode {
   const kept = parts.filter((part) => part != null && part !== false && part !== "");
@@ -1105,7 +847,7 @@ function ShareButton({ sale, title }: { sale: AuctionSale; title: string }) {
   );
 }
 
-function CompactFavoriteButton({
+export function CompactFavoriteButton({
   saleId,
   locked,
   favoriteScope,

@@ -5,13 +5,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
-import {
-  EAGER_IMAGE_COUNT,
-  ListingCard,
-  ListingMediaCarousel,
-  SearchResultsList,
-  listingMediaFrameClass,
-} from "./SearchResults";
+import { ListingCard, ListingMediaCarousel, listingMediaFrameClass } from "./SearchResults";
+import { EAGER_IMAGE_COUNT, SearchResultsList } from "./SearchResultsList";
 import { SearchStatisticsPanel } from "./SearchStatisticsPanel";
 import { buildSearchStatistics } from "./search-page-state";
 import * as queryKeys from "@/lib/query-keys";

@@ -8,7 +8,8 @@ import { formatStartingPrice } from "@/lib/format";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import type { AuctionSale } from "@/lib/types";
-import { ListingCard, SearchResultsList } from "./SearchResults";
+import { ListingCard } from "./SearchResults";
+import { SearchResultsList } from "./SearchResultsList";
 import { LISTING_LAUNCH_OFFER_LINE, listingAccessLine } from "./listing-text";
 
 const testState = vi.hoisted(() => {
