@@ -5,7 +5,8 @@ import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import type { MarketEstimate } from "@/lib/market-server/types";
-import type { PublicSharedPropertyReport, SavedReportRow } from "../property-reports";
+import type { PublicSharedPropertyReport } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 import { createTextPdf } from "../simple-pdf";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildPlanEntitlements } from "./entitlements";
@@ -101,8 +102,6 @@ function savedReport(
     user_id: "user-1",
     sale_id: sale.id,
     report_kind: "opportunity",
-    title: "Rapport repli",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: json(reshape(json(snapshot) as Record<string, unknown>)),
@@ -111,8 +110,6 @@ function savedReport(
     environmental_snapshot: null,
     ceiling_snapshot: json(ceiling),
     share_enabled: true,
-    share_token: null,
-    share_token_hash: null,
     shared_at: "2026-12-10T10:00:00.000Z",
     share_expires_at: null,
     share_view_count: 0,

@@ -12,16 +12,22 @@ import { reportSourceFingerprint } from "@/lib/property-report/source-integrity"
 const db = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown> | null>,
   failures: {} as Record<string, unknown>,
+  /** Colonnes demandées par la dernière lecture de chaque table. */
+  selects: {} as Record<string, string>,
   rpc: vi.fn(),
 }));
 
-// Comme supabase-js : une panne revient dans `error`, et une ligne n'est rendue que si elle
-// satisfait chaque filtre `eq` de la requête.
+// Comme supabase-js : une panne revient dans `error`, une ligne n'est rendue que si elle satisfait
+// chaque filtre `eq` de la requête, et seulement avec les colonnes d'une liste simple demandée.
 vi.mock("@/integrations/supabase/client.server", () => {
   const from = (table: string) => {
     const filters: [string, unknown][] = [];
+    let columns = "*";
     const query = {
-      select: () => query,
+      select: (selected = "*") => {
+        columns = db.selects[table] = selected;
+        return query;
+      },
       eq: (column: string, value: unknown) => {
         filters.push([column, value]);
         return query;
@@ -30,7 +36,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
         if (db.failures[table]) return { data: null, error: db.failures[table] };
         const row = db.rows[table] ?? null;
         const kept = row && filters.every(([column, value]) => row[column] === value);
-        return { data: kept ? row : null, error: null };
+        if (!kept) return { data: null, error: null };
+        if (columns === "*" || !/^[\w,]+$/.test(columns)) return { data: row, error: null };
+        const listed = columns.split(",").map((column) => [column, row[column] ?? null]);
+        return { data: Object.fromEntries(listed), error: null };
       },
     };
     return query;
@@ -146,6 +155,7 @@ beforeEach(() => {
     auction_sales: { id: SALE_ID },
   };
   db.failures = {};
+  db.selects = {};
   db.rpc.mockReset().mockResolvedValue({ data: 4, error: null });
 });
 
@@ -163,6 +173,14 @@ describe("shared report page read from the database", () => {
     expect(text).not.toMatch(/1\D?987/);
     expect(text).not.toMatch(/4\D?321/);
     expect(html).not.toContain(TOKEN);
+  });
+
+  it("reads neither the old free title nor the notes of the report: the page holds without them", async () => {
+    const html = await render();
+
+    expect(html).toMatch(/<h1[^>]*>Appartement à Lyon – vente du 20 janvier 2027<\/h1>/);
+    const columns = db.selects.saved_property_reports.split(",");
+    for (const column of ["*", "title", "user_notes"]) expect(columns).not.toContain(column);
   });
 
   it("answers 404 for a digest that matches no shared report", async () => {

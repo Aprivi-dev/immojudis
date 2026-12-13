@@ -27,9 +27,11 @@ vi.mock("@/lib/property-reports", async (importOriginal) => ({
   savePropertyReport: mocks.save,
 }));
 
+import { GET as GET_DETAIL } from "./[id]/route";
 import { GET, POST } from "./route";
 
 const SALE = "6e8a0c2d-4f6b-4d8e-9a0c-2d4e6f8a0b01";
+const OWN_REPORT = "7f9b1d3e-5a7c-4e9f-8b1d-3e5f7a9c1b02";
 const url = "https://immojudis.test/api/property-reports";
 
 function call(
@@ -55,6 +57,9 @@ function report(userId: string, id: string): FakeRow {
     report_kind: "opportunity",
     title: `Rapport de ${userId}`,
     user_notes: `Notes privées de ${userId}`,
+    share_enabled: true,
+    share_token: `LIEN-CLAIR-${userId}`,
+    share_token_hash: `EMPREINTE-${userId}`,
     updated_at: "2026-11-01T10:00:00.000Z",
   };
 }
@@ -70,7 +75,7 @@ describe("/api/property-reports", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks.db = createFakeSupabase({
-      saved_property_reports: [report("user-1", "report-own"), report("user-2", "report-other")],
+      saved_property_reports: [report("user-1", OWN_REPORT), report("user-2", "report-other")],
       auction_sales: [{ id: SALE, status: "upcoming", catalogue_quarantined: false }],
     });
     mocks.requireAuth.mockResolvedValue({
@@ -122,8 +127,35 @@ describe("/api/property-reports", () => {
       expect(response.status).toBe(200);
       expectNoStore(response);
       const body = await response.json();
-      expect(body.reports.map((item: { id: string }) => item.id)).toEqual(["report-own"]);
+      expect(body.reports.map((item: { id: string }) => item.id)).toEqual([OWN_REPORT]);
       expect(JSON.stringify(body)).not.toContain("user-2");
+    }
+  });
+
+  it("returns neither the old free title, the notes nor the stored link, listed or read", async () => {
+    const detail = await GET_DETAIL(
+      new Request(`${url}/${OWN_REPORT}`, { headers: { authorization: "Bearer token" } }),
+      { params: Promise.resolve({ id: OWN_REPORT }) },
+    );
+    const list = await call(GET, "GET");
+
+    for (const response of [detail, list]) {
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      // Le rapport est bien rendu (sinon l'absence des colonnes ne prouverait rien).
+      expect(text).toContain(OWN_REPORT);
+      for (const leftover of [
+        "Rapport de user-1",
+        "Notes privées",
+        "user_notes",
+        '"title"',
+        "LIEN-CLAIR",
+        "EMPREINTE",
+        '"share_token"',
+        '"share_token_hash"',
+      ]) {
+        expect(text, leftover).not.toContain(leftover);
+      }
     }
   });
 

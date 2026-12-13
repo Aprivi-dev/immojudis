@@ -51,7 +51,6 @@ vi.mock("@/integrations/supabase/client.server", () => {
         mocks.savedRow = {
           ...row,
           id: REPORT_ID,
-          user_notes: row.user_notes ?? null,
           export_count: 0,
           last_exported_at: null,
           share_enabled: true,

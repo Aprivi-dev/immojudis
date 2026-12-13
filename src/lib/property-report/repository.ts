@@ -16,10 +16,10 @@ import {
   ActiveComparableSales,
   AppSaleRow,
   CadastreParcelRow,
-  SavedReportRow,
   SupabaseClient,
   UrbanPlanningSignalRow,
 } from "../property-reports";
+import { SAVED_REPORT_COLUMNS, type SavedReportRow } from "./saved-report";
 import { appSaleRowToAuctionSale } from "./serialization";
 import {
   SalePublicationUnavailableError,
@@ -314,7 +314,7 @@ export async function getReport(
 ): Promise<SavedReportRow> {
   const { data, error } = await supabase
     .from("saved_property_reports")
-    .select("*")
+    .select(SAVED_REPORT_COLUMNS)
     .eq("id", reportId)
     .eq("user_id", userId)
     .maybeSingle();

@@ -7,7 +7,7 @@ import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { buildCeilingSnapshot } from "@/lib/property-report/ceiling-snapshot";
 import { buildPlanEntitlements } from "@/lib/property-report/entitlements";
 import { reportToPdfLines } from "@/lib/property-report/pdf";
-import type { SavedReportRow } from "@/lib/property-reports";
+import type { SavedReportRow } from "@/lib/property-report/saved-report";
 import { applyClientSearchFilters } from "@/lib/search/search-filters";
 import type { AuctionSale } from "@/lib/types";
 
@@ -84,8 +84,6 @@ function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
     user_id: "user-dpe",
     sale_id: sale.id,
     report_kind: "opportunity",
-    title: "Rapport DPE",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: snapshot as Json,
@@ -93,8 +91,6 @@ function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
     environmental_snapshot: null,
     ceiling_snapshot: null,
     share_enabled: false,
-    share_token: null,
-    share_token_hash: null,
     shared_at: null,
     share_expires_at: null,
     share_view_count: 0,

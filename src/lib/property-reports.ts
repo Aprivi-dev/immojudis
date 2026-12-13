@@ -65,6 +65,7 @@ import {
   getValuationBacktestForReport,
   recordPdfExport,
 } from "./property-report/repository";
+import { SAVED_REPORT_COLUMNS, type SavedReportRow } from "./property-report/saved-report";
 import {
   attachPlan,
   defaultReportTitle,
@@ -83,7 +84,6 @@ import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 export type SupabaseClient = SupabaseAuthContext["supabase"];
 export type AppSaleRow = Database["public"]["Views"]["v_auction_sales_app"]["Row"];
-export type SavedReportRow = Database["public"]["Tables"]["saved_property_reports"]["Row"];
 export type CadastreParcelRow = Database["public"]["Tables"]["auction_cadastre_parcels"]["Row"];
 export type DpeDiagnosticRow = Database["public"]["Tables"]["auction_dpe_diagnostics"]["Row"];
 export type UrbanPlanningSignalRow =
@@ -227,7 +227,7 @@ export async function listPropertyReports({
   const salePlan = planForSaleDoor(plan, door);
   let query = auth.supabase
     .from("saved_property_reports")
-    .select("*")
+    .select(SAVED_REPORT_COLUMNS)
     .eq("user_id", auth.userId)
     .order("updated_at", { ascending: false });
 
@@ -437,6 +437,8 @@ export async function savePropertyReport({
         user_id: auth.userId,
         sale_id: input.saleId,
         report_kind: input.reportKind,
+        // Titre automatique, jamais lu : la colonne reste NOT NULL sans valeur par défaut tant
+        // qu'elle existe.
         title: defaultReportTitle(sale),
         report_snapshot: asJson(reportSnapshot),
         market_snapshot: asJson(marketEstimate),
@@ -445,7 +447,7 @@ export async function savePropertyReport({
       },
       { onConflict: "user_id,sale_id,report_kind" },
     )
-    .select("*")
+    .select(SAVED_REPORT_COLUMNS)
     .single();
 
   if (error) throw error;
@@ -564,7 +566,7 @@ export async function enablePropertyReportShare({
     })
     .eq("id", reportId)
     .eq("user_id", auth.userId)
-    .select("*")
+    .select(SAVED_REPORT_COLUMNS)
     .single();
 
   if (error) throw error;
@@ -786,19 +788,14 @@ export function buildPropertyReportShare(
   report: Pick<
     SavedReportRow,
     "share_enabled" | "shared_at" | "share_expires_at" | "share_view_count"
-  > &
-    Partial<Pick<SavedReportRow, "share_token" | "share_token_hash">>,
+  >,
   origin?: string | null,
   // The clear token exists only in the response that creates the link; the database
   // keeps its digest, so an existing share cannot be re-displayed (rotate to get a new URL).
   issuedToken?: string | null,
 ): PropertyReportShare {
-  const token = issuedToken ?? report.share_token ?? null;
-  const enabled = Boolean(
-    report.share_enabled &&
-    (token || report.share_token_hash) &&
-    !shareIsExpired(report.share_expires_at),
-  );
+  const token = issuedToken ?? null;
+  const enabled = Boolean(report.share_enabled && !shareIsExpired(report.share_expires_at));
 
   return {
     enabled,

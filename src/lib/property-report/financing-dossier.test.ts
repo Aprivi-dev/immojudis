@@ -11,7 +11,7 @@ import {
   financingGuaranteeEur,
 } from "./financing-dossier";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
-import type { SavedReportRow } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 
 type Overrides = {
   sale?: Record<string, unknown>;
@@ -25,8 +25,6 @@ function report({ sale = {}, analysis = {}, ceiling = null }: Overrides = {}): S
     user_id: "user-financing",
     sale_id: "sale-financing",
     report_kind: "opportunity",
-    title: "Rapport de la maison de Pau",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: {
@@ -60,8 +58,6 @@ function report({ sale = {}, analysis = {}, ceiling = null }: Overrides = {}): S
       ? { available: true, maxBid: 80_000 }
       : ceiling) as unknown as Json,
     share_enabled: false,
-    share_token: null,
-    share_token_hash: null,
     shared_at: null,
     share_expires_at: null,
     share_view_count: 0,

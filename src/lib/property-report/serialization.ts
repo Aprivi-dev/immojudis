@@ -15,7 +15,8 @@ import type {
   SaleScoreFactor,
 } from "@/lib/types";
 import type { buildCeilingSnapshot } from "./ceiling-snapshot";
-import { AppSaleRow, SavedPropertyReport, SavedReportRow } from "../property-reports";
+import { AppSaleRow, SavedPropertyReport } from "../property-reports";
+import type { SavedReportRow } from "./saved-report";
 import type { PlanEntitlements } from "@/lib/plans";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";

@@ -1913,6 +1913,67 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
   });
 });
 
+describe("invariants de sécurité : lignes des rapports enregistrés jamais lues en entier", () => {
+  const source = (path) => readFileSync(join(repo, path), "utf8");
+
+  it("refuse « * », un select() vide ou des colonnes non résolues sur saved_property_reports, hors de l'export", () => {
+    const reportsPath = "src/lib/property-reports.ts";
+    const columns = ".select(SAVED_REPORT_COLUMNS)\n    .single();";
+    expect(source(reportsPath)).toContain(columns);
+    const leaks = {
+      [reportsPath]: source(reportsPath).replace(columns, '.select("*")\n    .single();'),
+      "src/lib/zz-star.ts":
+        'export const q = (db) => db.from("saved_property_reports").select("*").eq("id", 1);\n',
+      "src/lib/zz-empty.ts":
+        "export const q = (db) => db.from('saved_property_reports').select();\n",
+      "src/lib/zz-lines.ts": [
+        "export const q = (db, id) =>",
+        "  db",
+        '    .from("saved_property_reports")',
+        "    .update({ share_enabled: false })",
+        '    .eq("id", id)',
+        '    .select("id, *")',
+        "    .single();",
+        "",
+      ].join("\n"),
+      "src/lib/zz-parameter.ts":
+        'export const q = (db, columns) => db.from("saved_property_reports").select(columns);\n',
+      "src/lib/zz-imported-star.ts": [
+        'import { ALL } from "./zz-all";',
+        'export const q = (db) => db.from("saved_property_reports").select(ALL);',
+        "",
+      ].join("\n"),
+      "src/lib/zz-all.ts": 'export const ALL = "*";\n',
+    };
+    const refused = runInvariants({}, [], leaks);
+    expect(refused.status).toBe(1);
+    for (const path of Object.keys(leaks).filter((path) => path !== "src/lib/zz-all.ts")) {
+      expect(refused.stderr).toContain(`${path} reads whole rows of saved_property_reports`);
+    }
+    expect(refused.stderr).not.toContain("src/lib/zz-all.ts reads");
+
+    const allowed = runInvariants({}, [], {
+      "src/lib/zz-columns.ts": [
+        'import { SAVED_REPORT_COLUMNS as COLUMNS } from "@/lib/property-report/saved-report";',
+        'export const a = (db) => db.from("saved_property_reports").select(COLUMNS);',
+        'export const b = (db) => db.from("saved_property_reports").select("id,sale_id");',
+        'export const c = (db) => db.from("saved_property_reports").delete().eq("id", 1);',
+        '// db.from("saved_property_reports").select("*") : un commentaire ne compte pas.',
+        "",
+      ].join("\n"),
+      "src/app/zz-relative.ts": [
+        'import { SAVED_REPORT_COLUMNS } from "../lib/property-report/saved-report";',
+        'export const q = (db) => db.from("saved_property_reports").select(SAVED_REPORT_COLUMNS);',
+        "",
+      ].join("\n"),
+      "src/lib/zz.test.ts":
+        'export const q = (db) => db.from("saved_property_reports").select("*");\n',
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+});
+
 describe("invariants de sécurité : pas de réparation de données dans une nouvelle migration", () => {
   it("refuse toute écriture de premier niveau, un bloc do qui écrit et l'appel d'une fonction du fichier qui écrit", () => {
     const refused = {
