@@ -107,6 +107,7 @@ export {
   exportPropertyReportPdf,
   enablePropertyReportShare,
   disablePropertyReportShare,
+  fetchPropertyReportShareLinks,
 } from "@/lib/client-api/property-reports";
 
 export {

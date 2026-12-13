@@ -22,6 +22,7 @@ import { PastFollowedSales } from "./PastFollowedSales";
 import { FavoriteSaleChanges } from "./FavoriteSaleChanges";
 import { FavoritePlanning } from "./FavoritePlanning";
 import { MonDemarrage } from "./MonDemarrage";
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import * as queryKeys from "@/lib/query-keys";
 
@@ -253,7 +254,7 @@ export function FavoriteSales() {
             {data.unavailableSaleIds.map((saleId) => (
               <li key={saleId}>
                 <Card className="flex items-center justify-between gap-3 !py-3">
-                  <span>Annonce retirée du catalogue</span>
+                  <span>{WITHDRAWN_FROM_CATALOGUE_LABEL}</span>
                   <FavoriteButton saleId={saleId} />
                 </Card>
               </li>

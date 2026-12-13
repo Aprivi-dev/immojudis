@@ -145,15 +145,23 @@ describe("property report sharing", () => {
     expect(result.label).toBe("À compléter");
     expect(result.summary).not.toMatch(/score \d/);
   });
-  it("builds a public report without private user notes", () => {
-    const report = buildPublicSharedPropertyReport({
+  it("builds a public report without private user notes nor the free title of the report", () => {
+    const row = {
       id: "report-1",
-      title: "Rapport Bordeaux",
-      report_kind: "opportunity",
+      title: "TITRE-LIBRE-5521 Rapport Bordeaux",
+      user_notes: "NOTES-PRIVEES-5522",
+      report_kind: "opportunity" as const,
       report_snapshot: {
         generatedAt: "2026-07-06T09:30:00.000Z",
         plan: "analyse",
-        sale: { city: "Bordeaux", startingPrice: 120000 },
+        sale: {
+          city: "Bordeaux",
+          propertyType: "Maison",
+          saleDate: "2026-09-17T08:00:00.000Z",
+          surface: 92,
+          surfaceKind: "recorded",
+          startingPrice: 120000,
+        },
         analysis: { documentsCount: 4 },
         sourceTraceability: {
           entries: [
@@ -180,11 +188,12 @@ describe("property report sharing", () => {
       share_expires_at: null,
       share_view_count: 2,
       updated_at: "2026-07-06T10:00:00.000Z",
-    });
+    };
+    const report = buildPublicSharedPropertyReport(row);
 
     expect(report).toMatchObject({
       id: "report-1",
-      title: "Rapport Bordeaux",
+      title: "Maison de 92 m² à Bordeaux – vente du 17 septembre 2026",
       generatedAt: "2026-07-06T09:30:00.000Z",
       plan: "analyse",
       sale: { city: "Bordeaux", startingPrice: 120000 },
@@ -194,13 +203,15 @@ describe("property report sharing", () => {
       limitations: ["Limiter l'interpretation aux donnees disponibles."],
       disclaimer: "Notice test sans promesse de gain.",
     });
-    expect(JSON.stringify(report)).not.toContain("user_notes");
+    const serialized = JSON.stringify(report);
+    expect(serialized).not.toContain("user_notes");
+    expect(serialized).not.toContain("TITRE-LIBRE-5521");
+    expect(serialized).not.toContain("NOTES-PRIVEES-5522");
   });
 
   describe("fee regime switch at read time", () => {
     const row = (ceiling: Record<string, unknown>) => ({
       id: "report-regime",
-      title: "Rapport vente interactive",
       report_kind: "opportunity" as const,
       report_snapshot: {
         plan: "analyse",
@@ -278,10 +289,29 @@ describe("property report sharing", () => {
     });
   });
 
+  it("never puts an estimated surface in the title of the public report", () => {
+    const report = buildPublicSharedPropertyReport({
+      id: "report-studio",
+      report_kind: "opportunity",
+      report_snapshot: {
+        plan: "analyse",
+        sale: { city: "Lyon", propertyType: "Appartement", surface: 20, surfaceKind: "estimated" },
+      } as Json,
+      market_snapshot: {} as Json,
+      environmental_snapshot: null,
+      ceiling_snapshot: {} as Json,
+      shared_at: null,
+      share_expires_at: null,
+      share_view_count: 0,
+      updated_at: "2026-07-06T10:00:00.000Z",
+    });
+
+    expect(report.title).toBe("Appartement à Lyon");
+  });
+
   it("refiltre à la lecture les noms de particuliers d'un rapport figé avant le durcissement du filtre", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-names",
-      title: "Maison occupée par Pierre Martin",
       report_kind: "opportunity",
       report_snapshot: {
         plan: "analyse",
@@ -301,7 +331,7 @@ describe("property report sharing", () => {
     const serialized = JSON.stringify(report);
     expect(serialized).not.toContain("Martin");
     expect(serialized).not.toContain("Dupont");
-    expect(report.title).toBe("Maison occupée par un occupant");
+    expect(report.title).toBe("Bien immobilier à Bordeaux");
     expect(report.sale).toMatchObject({
       city: "Bordeaux",
       description: "Bien occupé par la famille.",
@@ -311,7 +341,6 @@ describe("property report sharing", () => {
   it("strips Analyse-only details from public Decouverte shared reports", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-locked",
-      title: "Rapport limité",
       report_kind: "opportunity",
       report_snapshot: {
         plan: "decouverte",
@@ -383,7 +412,6 @@ describe("property report sharing", () => {
   it("keeps Analyse details in public shared reports", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-analyse",
-      title: "Rapport Analyse",
       report_kind: "opportunity",
       report_snapshot: {
         plan: "analyse",
@@ -452,7 +480,6 @@ describe("property report sharing", () => {
   it("ne renvoie au lien public que la liste blanche du plafond, sans les entrées privées", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-private",
-      title: "Rapport locatif",
       report_kind: "opportunity",
       report_snapshot: {
         plan: "analyse",
@@ -550,7 +577,6 @@ describe("property report sharing", () => {
   it("expose au lien public le terme, le régime, les mentions et les libellés des frais, jamais leurs montants", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-offer",
-      title: "Rapport vente interactive",
       report_kind: "opportunity",
       report_snapshot: {} as Json,
       market_snapshot: {} as Json,
@@ -582,7 +608,6 @@ describe("property report sharing", () => {
   it("garde un plafond public sûr quand le snapshot est vide ou illisible", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-empty",
-      title: "Rapport vide",
       report_kind: "opportunity",
       report_snapshot: {} as Json,
       market_snapshot: {} as Json,

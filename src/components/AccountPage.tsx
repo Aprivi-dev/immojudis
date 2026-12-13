@@ -2,7 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRef } from "react";
 import { AccountLaunchOfferEnd } from "@/components/AccountLaunchOfferEnd";
+import { AccountShareLinks } from "@/components/AccountShareLinks";
 import { AlertEmailRecapToggle } from "@/components/AlertEmailRecapToggle";
 import { BillingActions } from "@/components/BillingActions";
 import { InvestorProfileForm } from "@/components/InvestorProfileForm";
@@ -34,6 +36,8 @@ const SPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
 
 export function AccountPage() {
   const { user } = useAuth();
+  // Section suivante : reçoit le focus quand « Mes liens de partage » disparaît avec son dernier lien.
+  const notificationsHeading = useRef<HTMLHeadingElement>(null);
   const planQuery = useAccessPlanQuery(user?.id);
   const plan = planQuery.data?.plan;
   // Le déblocage du compte gratuit : seul un compte qui n'a pas déjà toutes les ventes le consomme.
@@ -105,8 +109,15 @@ export function AccountPage() {
         </ul>
       </Card>
 
+      {user ? <AccountShareLinks userId={user.id} fallbackFocus={notificationsHeading} /> : null}
+
       <Card as="section" className="mt-6" aria-labelledby="acc-notifications">
-        <h2 id="acc-notifications" className="text-lg font-semibold text-foreground">
+        <h2
+          id="acc-notifications"
+          ref={notificationsHeading}
+          tabIndex={-1}
+          className="text-lg font-semibold text-foreground outline-none"
+        >
           Notifications
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">

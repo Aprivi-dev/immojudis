@@ -70,7 +70,6 @@ function planFeatures(
     nearbyServices: access("property.nearbyServices"),
     savedReports: access("property.savedReports"),
     pdfExport: access("property.pdfExport"),
-    reportEditing: access("property.reportEditing"),
     urbanPlanning: access("property.urbanPlanning"),
     streetFacade: access("property.streetFacade"),
     saleHistory: access("property.saleHistory"),
@@ -114,7 +113,6 @@ export function planForSaleDoor(plan: PlanEntitlements, door: SaleFeatureDoor): 
       ...plan.limits,
       propertyReportsPerMonth: null,
       pdfExportsPerMonth: null,
-      reportEditing: "full",
     },
     features: planFeatures((feature) =>
       isSaleUnlockFeature(feature) ? "included" : featureAccess(plan.plan, feature),

@@ -6,7 +6,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { getEnvironmentalContext } from "@/lib/environmental-context";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
-import { redactPersonalData, redactPersonalText } from "@/lib/personal-data-filter";
+import { redactPersonalData } from "@/lib/personal-data-filter";
 import {
   featureIncluded,
   isPlanPeriodActive,
@@ -45,6 +45,11 @@ import { reportToPdfLines, REPORT_PDF_HEADINGS } from "./property-report/pdf";
 import { reportWording } from "./property-report/report-wording";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
 import {
+  SHARE_TITLE_UNAVAILABLE,
+  shareTitle,
+  type ShareTitleSale,
+} from "./property-report/share-title";
+import {
   assertReportSourceCurrent,
   reportSourceFingerprint,
 } from "./property-report/source-integrity";
@@ -63,7 +68,6 @@ import {
 import {
   attachPlan,
   defaultReportTitle,
-  emptyToNull,
   normalizeShareExpiresAt,
   normalizeSourceTrace,
   normalizeStringList,
@@ -74,6 +78,7 @@ import {
 } from "./property-report/serialization";
 import { createShareToken, hashShareToken, normalizeShareToken } from "@/lib/share-token";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
+import { getRecordedSurface } from "@/lib/surface";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 export type SupabaseClient = SupabaseAuthContext["supabase"];
@@ -99,21 +104,13 @@ import { loadSaleRentReference } from "@/lib/rent-reference.server";
 export const propertyReportRequestSchema = z.object({
   saleId: z.string().guid(),
   reportKind: z.enum(["opportunity", "market", "bid_ceiling"]).default("opportunity"),
-  title: z.string().trim().min(3).max(140).optional(),
-  userNotes: z.string().trim().max(2500).optional(),
   includeEnvironment: z.boolean().default(false),
   // `reportSimulationSchema` est un schéma zod/mini (partagé avec le navigateur).
   simulation: z.optional(reportSimulationSchema),
 });
 
-export const propertyReportUpdateSchema = z.object({
-  title: z.string().trim().min(3).max(140).optional(),
-  userNotes: z.string().trim().max(2500).nullable().optional(),
-});
-
 export type PropertyReportRequestInput = z.input<typeof propertyReportRequestSchema>;
 export type PropertyReportRequestPayload = z.output<typeof propertyReportRequestSchema>;
-export type PropertyReportUpdatePayload = z.output<typeof propertyReportUpdateSchema>;
 
 export type SavedPropertyReport = SavedReportRow & {
   plan: PlanEntitlements;
@@ -158,6 +155,20 @@ export type PropertyReportShareDisableResponse = {
   share: PropertyReportShare;
 };
 
+/** Un lien de partage actif du compte (« Mes liens de partage ») : rien du rapport lui-même. */
+export type PropertyReportShareLink = {
+  /** Identifiant du rapport : il sert à désactiver le lien. */
+  id: string;
+  sharedAt: string | null;
+  expiresAt: string | null;
+  /** Titre construit par le serveur des faits publics de la vente (`shareTitle`). */
+  title: string;
+};
+
+export type PropertyReportShareLinksResponse = {
+  links: PropertyReportShareLink[];
+};
+
 type PublicSharedCeiling = {
   available: boolean;
   /** « Enchère plafond (simulation) » ou « Offre plafond (simulation) » ; `null` : rapport ancien. */
@@ -180,6 +191,7 @@ type PublicSharedCeiling = {
 
 export type PublicSharedPropertyReport = {
   id: string;
+  /** Titre construit de la vente (`shareTitle`), jamais le titre libre du rapport. */
   title: string;
   reportKind: SavedReportRow["report_kind"];
   updatedAt: string;
@@ -260,7 +272,7 @@ function reportOpenThrough(report: Pick<SavedReportRow, "report_snapshot">, door
 async function reportAccess(
   auth: SupabaseAuthContext,
   reportId: string,
-  feature: "property.savedReports" | "property.reportEditing" | "property.pdfExport",
+  feature: "property.savedReports" | "property.pdfExport",
   message: string,
 ): Promise<{ plan: PlanEntitlements; door: SaleFeatureDoor }> {
   return assertFeatureEntitlementVia(auth, feature, message, {
@@ -418,8 +430,6 @@ export async function savePropertyReport({
     }),
     sourceFingerprint: reportSourceFingerprint(sale),
   };
-  const title = input.title?.trim() || defaultReportTitle(sale);
-
   const { data, error } = await supabaseAdmin
     .from("saved_property_reports")
     .upsert(
@@ -427,8 +437,7 @@ export async function savePropertyReport({
         user_id: auth.userId,
         sale_id: input.saleId,
         report_kind: input.reportKind,
-        title,
-        user_notes: emptyToNull(input.userNotes),
+        title: defaultReportTitle(sale),
         report_snapshot: asJson(reportSnapshot),
         market_snapshot: asJson(marketEstimate),
         environmental_snapshot: environmentalContext ? asJson(environmentalContext.context) : null,
@@ -454,45 +463,6 @@ export async function savePropertyReport({
       },
     });
   }
-
-  const salePlan = planForSaleDoor(plan, door);
-  return {
-    report: attachPlan(data, salePlan),
-    plan: salePlan,
-  };
-}
-
-export async function updatePropertyReport({
-  auth,
-  reportId,
-  input,
-}: {
-  auth: SupabaseAuthContext;
-  reportId: string;
-  input: PropertyReportUpdatePayload;
-}): Promise<PropertyReportSaveResponse> {
-  // Resolve and publication-check the owned report before returning its
-  // snapshot through the privileged update client.
-  const { plan, door } = await reportAccess(
-    auth,
-    reportId,
-    "property.reportEditing",
-    "Édition des rapports réservée à l’offre Analyse.",
-  );
-  await getReportThrough(auth, reportId, door);
-  const patch: Database["public"]["Tables"]["saved_property_reports"]["Update"] = {};
-  if (input.title !== undefined) patch.title = input.title;
-  if (input.userNotes !== undefined) patch.user_notes = emptyToNull(input.userNotes ?? undefined);
-
-  const { data, error } = await supabaseAdmin
-    .from("saved_property_reports")
-    .update(patch)
-    .eq("id", reportId)
-    .eq("user_id", auth.userId)
-    .select("*")
-    .single();
-
-  if (error) throw error;
 
   const salePlan = planForSaleDoor(plan, door);
   return {
@@ -614,7 +584,7 @@ export async function disablePropertyReportShare({
   reportId: string;
 }): Promise<PropertyReportShareDisableResponse> {
   // La désactivation ne dépend que du propriétaire du rapport, ni de l'offre ni de la publication
-  // de la vente. Aujourd'hui, l'interface ne propose le bouton qu'à un compte qui voit le rapport.
+  // de la vente : « Mes liens de partage » la propose aussi à un compte sans offre.
   const { data, error } = await supabaseAdmin
     .from("saved_property_reports")
     .update({
@@ -634,6 +604,102 @@ export async function disablePropertyReportShare({
   return { reportId: data.id, share: buildPropertyReportShare(data) };
 }
 
+/** Liens rendus au plus par « Mes liens de partage », les plus récemment créés d'abord. */
+const SHARE_LINKS_LIMIT = 100;
+/** Identifiants par lecture de la vue des ventes : l'adresse de chaque requête reste bornée. */
+const SHARE_TITLE_SALES_BATCH_SIZE = 100;
+
+/**
+ * Les liens de partage actifs et non échus du compte. Comme la désactivation, la lecture ne dépend
+ * ni de l'offre ni de la publication de la vente : un ancien abonné doit pouvoir couper un lien qui
+ * se rouvrirait s'il reprenait l'offre. Le client de service passe outre la politique de la table :
+ * la lecture est donc filtrée ici sur le compte de la session, et ne lit que les colonnes du lien.
+ */
+export async function listPropertyReportShareLinks({
+  auth,
+}: {
+  auth: SupabaseAuthContext;
+}): Promise<PropertyReportShareLinksResponse> {
+  const { data, error } = await supabaseAdmin
+    .from("saved_property_reports")
+    .select("id,sale_id,shared_at,share_expires_at")
+    .eq("user_id", auth.userId)
+    .eq("share_enabled", true)
+    .not("share_token_hash", "is", null)
+    // Même règle que `shareIsExpired`, appliquée avant la borne : un lien échu n'y prend pas de place.
+    .or(`share_expires_at.is.null,share_expires_at.gt.${new Date().toISOString()}`)
+    .order("shared_at", { ascending: false })
+    .limit(SHARE_LINKS_LIMIT);
+  if (error) throw error;
+
+  const links = data ?? [];
+  // Sans les faits des ventes, les liens restent à couper, sous un titre qui n'affirme rien.
+  const sales = await shareTitleSales(links.map((link) => link.sale_id)).catch(
+    (factsError: unknown) => {
+      console.warn(
+        JSON.stringify({
+          scope: "property-reports.share-links",
+          event: "sale_facts_failed",
+          message: String(asRecord(factsError).message ?? "").slice(0, 200),
+        }),
+      );
+      return null;
+    },
+  );
+  return {
+    links: links.map((link) => ({
+      id: link.id,
+      sharedAt: link.shared_at,
+      expiresAt: link.share_expires_at,
+      title: sales ? shareTitle(sales.get(link.sale_id) ?? null) : SHARE_TITLE_UNAVAILABLE,
+    })),
+  };
+}
+
+/**
+ * Les faits publics qui titrent les liens, pour les ventes que la page du lien lit encore : la même
+ * vue et le même contrôle de publication que `getSale`. Une vente absente prend le titre de repli.
+ */
+async function shareTitleSales(saleIds: string[]): Promise<Map<string, ShareTitleSale>> {
+  const uniqueSaleIds = [...new Set(saleIds)];
+  if (!uniqueSaleIds.length) return new Map();
+  const readSales = async () => {
+    const rows = [];
+    for (let start = 0; start < uniqueSaleIds.length; start += SHARE_TITLE_SALES_BATCH_SIZE) {
+      const { data, error } = await supabaseAdmin
+        .from("v_auction_sales_app")
+        .select(
+          "id,property_type,city,sale_date,app_surface_m2,habitable_surface_m2,carrez_surface_m2",
+        )
+        .in("id", uniqueSaleIds.slice(start, start + SHARE_TITLE_SALES_BATCH_SIZE));
+      if (error) throw error;
+      rows.push(...(data ?? []));
+    }
+    return rows;
+  };
+  const [sales, visibleSaleIds] = await Promise.all([
+    readSales(),
+    getPublicationVisibleSaleIds(uniqueSaleIds),
+  ]);
+  return new Map(
+    sales.flatMap((sale) =>
+      sale.id && visibleSaleIds.has(sale.id)
+        ? [
+            [
+              sale.id,
+              {
+                propertyType: sale.property_type,
+                surfaceM2: getRecordedSurface(sale),
+                city: sale.city,
+                saleDate: sale.sale_date,
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+}
+
 export async function getSharedPropertyReport({
   token,
   countView = true,
@@ -647,7 +713,7 @@ export async function getSharedPropertyReport({
   const { data, error } = await supabaseAdmin
     .from("saved_property_reports")
     .select(
-      "id,user_id,sale_id,title,report_kind,report_snapshot,market_snapshot,environmental_snapshot,ceiling_snapshot,share_enabled,shared_at,share_expires_at,share_view_count,updated_at",
+      "id,user_id,sale_id,report_kind,report_snapshot,market_snapshot,environmental_snapshot,ceiling_snapshot,share_enabled,shared_at,share_expires_at,share_view_count,updated_at",
     )
     .eq("share_token_hash", hashShareToken(normalized))
     .eq("share_enabled", true)
@@ -783,7 +849,6 @@ export function buildPublicSharedPropertyReport(
   report: Pick<
     SavedReportRow,
     | "id"
-    | "title"
     | "report_kind"
     | "report_snapshot"
     | "market_snapshot"
@@ -806,11 +871,19 @@ export function buildPublicSharedPropertyReport(
   );
   const traceability = asRecord(snapshot.sourceTraceability);
   const savedCeiling = asRecord(report.ceiling_snapshot);
-
   // Lecture publique par lien : un rapport figé avant le durcissement du filtre est refiltré ici.
+  const sale = redactPersonalData(asRecord(snapshot.sale));
+
   return {
     id: report.id,
-    title: redactPersonalText(report.title),
+    // Jamais le titre libre du rapport : celui de la vente, construit de ses faits publics.
+    title: shareTitle({
+      propertyType: stringValue(sale.propertyType),
+      // La surface relevée seulement, comme dans « Mes liens de partage » : jamais une estimation.
+      surfaceM2: sale.surfaceKind === "recorded" ? numberValue(sale.surface) : null,
+      city: stringValue(sale.city),
+      saleDate: stringValue(sale.saleDate),
+    }),
     reportKind: report.report_kind,
     updatedAt: report.updated_at,
     generatedAt: stringValue(snapshot.generatedAt) ?? stringValue(traceability.generatedAt),
@@ -818,7 +891,7 @@ export function buildPublicSharedPropertyReport(
     expiresAt: report.share_expires_at,
     viewCount: report.share_view_count,
     plan: typeof snapshot.plan === "string" ? snapshot.plan : null,
-    sale: redactPersonalData(asRecord(snapshot.sale)),
+    sale,
     // Lue avec l'estimation figée, comme le PDF : ni écart ni fourchette d'une estimation non fiable.
     analysis: redactPersonalData(
       analysisForMarketSnapshot(

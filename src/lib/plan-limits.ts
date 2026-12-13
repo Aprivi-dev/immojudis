@@ -10,7 +10,6 @@ export type PlanLimits = {
   propertyReportsPerMonth: number | null;
   pdfExportsPerMonth: number | null;
   savedReports: number | null;
-  reportEditing: "limited" | "full";
   /** Favoris du compte gratuit : égal à `app_private.free_favorite_limit()` en base (un test les compare). */
   favoriteSales: number | null;
   /**
@@ -32,7 +31,6 @@ export const PLAN_LIMITS: Record<PlanCode, PlanLimits> = {
     propertyReportsPerMonth: 0,
     pdfExportsPerMonth: 0,
     savedReports: 0,
-    reportEditing: "limited",
     favoriteSales: 10,
     saleUnlocks: 1,
     watchedZones: 1,
@@ -45,7 +43,6 @@ export const PLAN_LIMITS: Record<PlanCode, PlanLimits> = {
     propertyReportsPerMonth: null,
     pdfExportsPerMonth: null,
     savedReports: null,
-    reportEditing: "full",
     favoriteSales: null,
     saleUnlocks: null,
     watchedZones: 25,

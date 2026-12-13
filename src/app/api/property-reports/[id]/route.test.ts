@@ -4,8 +4,6 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   getPropertyReport: vi.fn(),
   deletePropertyReport: vi.fn(),
-  updatePropertyReport: vi.fn(),
-  parse: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -15,11 +13,11 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 vi.mock("@/lib/property-reports", () => ({
   getPropertyReport: mocks.getPropertyReport,
   deletePropertyReport: mocks.deletePropertyReport,
-  updatePropertyReport: mocks.updatePropertyReport,
-  propertyReportUpdateSchema: { parse: mocks.parse },
 }));
 
-import { DELETE, GET } from "./route";
+import * as route from "./route";
+
+const { DELETE, GET } = route;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -61,5 +59,9 @@ describe("property report detail route", () => {
     }
     expect(mocks.getPropertyReport).not.toHaveBeenCalled();
     expect(mocks.deletePropertyReport).not.toHaveBeenCalled();
+  });
+
+  it("no longer edits a report: neither title nor notes have a route", () => {
+    expect(Object.keys(route).sort()).toEqual(["DELETE", "GET"]);
   });
 });

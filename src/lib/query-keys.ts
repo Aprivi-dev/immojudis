@@ -150,6 +150,10 @@ export const listingStatisticsPrices = (saleId: string) =>
   ["listing-statistics-prices", saleId] as const;
 export const propertyReports = (userKey: Id, saleId: string) =>
   ["property-reports", userKey, saleId] as const;
+/** Prefix of {@link propertyReports} for every sale of an account. */
+export const propertyReportsForUser = (userKey: Id) => ["property-reports", userKey] as const;
+export const propertyReportShareLinks = (userKey: Id) =>
+  ["property-report-share-links", userKey] as const;
 export const professionalPilotWorkspace = (userId: Id, saleId: string) =>
   ["professional-pilot-workspace", userId, saleId] as const;
 export const lawyerReferrals = (userKey: Id, saleId: string) =>

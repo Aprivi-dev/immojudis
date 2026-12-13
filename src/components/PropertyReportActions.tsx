@@ -67,6 +67,9 @@ function PropertyReportWorkspace({
   const router = useRouter();
   const queryClient = useQueryClient();
   const reportQueryKey = queryKeys.propertyReports(user?.id ?? "anonymous", saleId);
+  // « Mes liens de partage » (Mon compte) garde la liste des liens du compte en cache.
+  const refreshShareLinks = () =>
+    void queryClient.invalidateQueries({ queryKey: queryKeys.propertyReportShareLinks(user?.id) });
 
   const reportsQuery = useQuery({
     queryKey: reportQueryKey,
@@ -83,9 +86,6 @@ function PropertyReportWorkspace({
         data: {
           saleId,
           reportKind: "opportunity",
-          // Sans eux, le serveur remettrait le titre par défaut et effacerait les notes.
-          title: report?.title || undefined,
-          userNotes: report?.user_notes || undefined,
           ...(simulation ? { simulation } : {}),
         },
       }),
@@ -109,6 +109,7 @@ function PropertyReportWorkspace({
         reports: [response.report],
         plan: response.plan,
       });
+      refreshShareLinks();
       if (response.share.url) {
         try {
           await copyText(response.share.url);
@@ -154,6 +155,7 @@ function PropertyReportWorkspace({
             }
           : current,
       );
+      refreshShareLinks();
       toast.success("Lien de partage désactivé.");
     },
     onError: (error) => toast.error(userMessage(error, "Désactivation impossible")),

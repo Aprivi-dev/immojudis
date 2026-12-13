@@ -329,7 +329,7 @@ describe("property report rental PDF", () => {
     const text = lines.join("\n");
     expect(text).not.toContain("DUPONT");
     expect(text).not.toContain("Martin");
-    expect(text).toContain("Maison occupée par un occupant");
+    expect(text).toContain("Titre: Rapport Bien - Bordeaux 33");
   });
 
   it("prints a starting price of 0 as not communicated, never as 0 €", () => {
@@ -372,39 +372,48 @@ describe("property report rental PDF", () => {
 });
 
 describe("titre, métadonnées et nom de fichier du PDF", () => {
-  const withTitle = (title: string): SavedReportRow => ({
-    ...reportWithRentalScenario(),
-    id: "12345678-aaaa-bbbb-cccc-1234567890ab",
-    title,
+  const withTitle = (title: string, sale?: Record<string, unknown>): SavedReportRow => {
+    const report = reportWithRentalScenario();
+    const snapshot = report.report_snapshot as { sale: Record<string, unknown> };
+    return {
+      ...report,
+      id: "12345678-aaaa-bbbb-cccc-1234567890ab",
+      title,
+      report_snapshot: { ...snapshot, sale: sale ?? snapshot.sale } as Json,
+    };
+  };
+
+  it("construit le titre et le nom de fichier de la vente de l'instantané, jamais du titre stocké", () => {
+    const { title, filename } = reportPdfIdentity(withTitle("TITRE-LIBRE-4417 de Pierre Martin"));
+
+    expect(title).toBe("Rapport Bien - Bordeaux 33");
+    expect(filename).toBe("rapport-bien-bordeaux-33-12345678.pdf");
   });
 
-  it("expurge le nom d'un particulier du titre et du nom de fichier", () => {
-    const { title, filename } = reportPdfIdentity(withTitle("Maison occupée par Pierre Martin"));
-
-    expect(title).toBe("Maison occupée par un occupant");
-    expect(filename).toBe("maison-occupee-par-un-occupant-12345678.pdf");
-    expect(filename).not.toMatch(/martin|pierre/i);
-  });
-
-  it("n'écrit le nom ni sur les pages ni dans /Info /Title", () => {
-    const { title } = reportPdfIdentity(withTitle("Maison occupée par Pierre Martin"));
-    const bytes = createTextPdf({ title, lines: ["Bien", "Titre: Maison"] });
-    const raw = Buffer.from(bytes).toString("latin1");
+  it("n'écrit le titre stocké ni sur les pages ni dans /Info /Title", () => {
+    const report = withTitle("TITRE-LIBRE-4417", { city: "Bordeaux", department: "33" });
+    const { title } = reportPdfIdentity(report);
+    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    const raw = Buffer.from(createTextPdf({ title, lines })).toString("latin1");
     // /Info /Title est écrit en UTF-16BE hexadécimal : on compare aussi sous cette forme.
     const hex = (text: string) =>
       Array.from(text, (char) => char.charCodeAt(0).toString(16).padStart(4, "0"))
         .join("")
         .toUpperCase();
 
-    expect(raw).not.toContain("Martin");
-    expect(raw.toUpperCase()).not.toContain(hex("Martin"));
-    expect(raw.toUpperCase()).toContain(hex("un occupant"));
+    expect(lines).toContain("Titre: Rapport Bien - Bordeaux 33");
+    expect(raw).not.toContain("TITRE-LIBRE");
+    expect(raw.toUpperCase()).not.toContain(hex("TITRE-LIBRE"));
+    expect(raw.toUpperCase()).toContain(hex("Rapport Bien - Bordeaux 33"));
   });
 
-  it("garde un titre sans nom de personne tel quel", () => {
-    const { title, filename } = reportPdfIdentity(withTitle("Appartement Bordeaux 33"));
-    expect(title).toBe("Appartement Bordeaux 33");
-    expect(filename).toBe("appartement-bordeaux-33-12345678.pdf");
+  it("nomme le fichier en ASCII, accents retirés", () => {
+    const { title, filename } = reportPdfIdentity(
+      withTitle("Titre libre", { propertyType: "Appartement", city: "Saint-Étienne" }),
+    );
+
+    expect(title).toBe("Rapport Appartement - Saint-Étienne");
+    expect(filename).toBe("rapport-appartement-saint-etienne-12345678.pdf");
   });
 });
 
