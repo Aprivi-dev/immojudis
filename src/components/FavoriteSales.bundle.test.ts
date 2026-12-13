@@ -41,7 +41,7 @@ function reachableModules(entry: string): { reached: Set<string>; unresolved: st
     const specifiers = [
       ...source.matchAll(/^\s*(?:import|export)\s+(?!type\s)[^"';]*?from\s*["']([^"']+)["']/gmu),
       ...source.matchAll(/^\s*import\s+["']([^"']+)["']/gmu),
-      ...source.matchAll(/import\(\s*(?:\/\*[\s\S]*?\*\/\s*)*["']([^"']+)["']\s*[,)]/gu),
+      ...source.matchAll(/import\(\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*["']([^"']+)["']\s*[,)]/gu),
     ].map((match) => match[1]!);
     for (const specifier of specifiers) {
       const base = specifier.startsWith("@/")
