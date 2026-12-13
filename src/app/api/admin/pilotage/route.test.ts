@@ -61,6 +61,9 @@ import { GET } from "./route";
 
 const url = "https://example.test/api/admin/pilotage";
 
+/** Les lignes que la route a journalisées en erreur. */
+const errorLines = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+
 describe("GET /api/admin/pilotage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -262,7 +265,7 @@ describe("GET /api/admin/pilotage", () => {
     expect(body.activation).toEqual(unavailableActivation());
     expect(JSON.stringify(body)).not.toContain("failed");
     // Journal structuré : la carte et le code de l'erreur, jamais son message.
-    const lines = vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+    const lines = errorLines();
     const logged = lines.map((line) => JSON.parse(line)).find((line) => line.card === "billing");
     expect(logged).toMatchObject({
       scope: "admin.pilotage.read",
@@ -280,7 +283,7 @@ describe("GET /api/admin/pilotage", () => {
 
     await GET(new Request(url, { headers: { authorization: "Bearer admin-token" } }));
 
-    const lines = vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+    const lines = errorLines();
     expect(lines.map((line) => JSON.parse(line))).toContainEqual(
       expect.objectContaining({ card: "signal_feedback", code: "TypeError" }),
     );

@@ -226,15 +226,20 @@ function countLine(label: string, value: PilotageCount | MaskedCount, detail = f
 }
 
 /** Une part se calcule quand numérateur et dénominateur sont connus, le dénominateur non nul. */
-function shareMeasured(numerator: number | null, denominator: number | null): boolean {
-  return numerator != null && denominator != null && denominator > 0;
+function measurableShare(
+  numerator: number | null,
+  denominator: number | null,
+): [number, number] | null {
+  return numerator != null && denominator != null && denominator > 0
+    ? [numerator, denominator]
+    : null;
 }
 
 function shareLine(label: string, numerator: number | null, denominator: number | null): CountLine {
   return {
     label,
     text: formatShare(numerator, denominator),
-    measured: shareMeasured(numerator, denominator),
+    measured: measurableShare(numerator, denominator) != null,
   };
 }
 
@@ -648,10 +653,15 @@ const FEEDBACK_SIGNALS: Array<{ signal: SaleSignal; label: string; reasons: stri
   },
 ];
 
+type MeasuredFeedback = SignalFeedbackCounts & { total: number; useful: number };
+
+function usefulShareMeasured(counts: SignalFeedbackCounts | null): counts is MeasuredFeedback {
+  return counts != null && counts.total != null && counts.useful != null;
+}
+
 /** Part d'« Utile » parmi les retours ; « non mesuré » sans mesure. */
 export function formatUsefulShare(counts: SignalFeedbackCounts | null): string {
-  if (!counts || counts.total == null || counts.useful == null) return NOT_MEASURED;
-  return maskedShare(counts.useful, counts.total);
+  return usefulShareMeasured(counts) ? maskedShare(counts.useful, counts.total) : NOT_MEASURED;
 }
 
 /**
@@ -667,7 +677,7 @@ function SignalFeedbackCard({ summary }: { summary: SaleSignalFeedbackSummary | 
       {
         label: "Part d’« Utile »",
         text: formatUsefulShare(counts),
-        measured: counts?.total != null && counts.useful != null,
+        measured: usefulShareMeasured(counts),
       },
       countLine("Comptes distincts", counts?.accounts ?? null),
       ...reasons.map((reason) =>
@@ -719,10 +729,8 @@ function RuleVersionsLine({ versions }: { versions: Record<string, number> }) {
 
 /** Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul). */
 export function formatShare(numerator: number | null, denominator: number | null): string {
-  if (numerator == null || denominator == null || !shareMeasured(numerator, denominator)) {
-    return NOT_MEASURED;
-  }
-  return maskedShare(numerator, denominator);
+  const share = measurableShare(numerator, denominator);
+  return share ? maskedShare(...share) : NOT_MEASURED;
 }
 
 /**
