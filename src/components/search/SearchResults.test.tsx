@@ -5,13 +5,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
-import {
-  EAGER_IMAGE_COUNT,
-  ListingCard,
-  ListingMediaCarousel,
-  SearchResultsList,
-  listingMediaFrameClass,
-} from "./SearchResults";
+import { ListingCard, ListingMediaCarousel, listingMediaFrameClass } from "./SearchResults";
+import { SearchResultsList } from "./SearchResultsList";
 import { SearchStatisticsPanel } from "./SearchStatisticsPanel";
 import { buildSearchStatistics } from "./search-page-state";
 import * as queryKeys from "@/lib/query-keys";
@@ -195,7 +190,6 @@ describe("useful public discovery", () => {
     renderResults([sale("eager-a"), sale("eager-b"), sale("eager-c")]);
     const eager = screen.getAllByTestId("sale-visual").map((visual) => visual.dataset.eager);
     expect(eager).toEqual(["true", "false", "false"]);
-    expect(EAGER_IMAGE_COUNT).toBe(1);
   });
 
   it("gives the priority image to the first card that has a photo, not to a card without visual", () => {
@@ -845,12 +839,7 @@ describe("listing media gallery", () => {
   it("changes supplied photos with arrows and keyboard without selecting the card", () => {
     const onSelect = vi.fn();
     render(
-      <ListingMediaCarousel
-        sale={mediaSale}
-        locked={false}
-        title="Appartement à Bordeaux"
-        onSelect={onSelect}
-      />,
+      <ListingMediaCarousel sale={mediaSale} title="Appartement à Bordeaux" onSelect={onSelect} />,
     );
 
     expect(
@@ -873,12 +862,7 @@ describe("listing media gallery", () => {
   it("recognizes a horizontal touch swipe and suppresses the following card link click", () => {
     const onSelect = vi.fn();
     render(
-      <ListingMediaCarousel
-        sale={mediaSale}
-        locked={false}
-        title="Appartement à Bordeaux"
-        onSelect={onSelect}
-      />,
+      <ListingMediaCarousel sale={mediaSale} title="Appartement à Bordeaux" onSelect={onSelect} />,
     );
     const carousel = screen.getByTestId("sale-media-carousel-sale-gallery");
     const image = screen.getByRole("img", { name: "Appartement à Bordeaux", hidden: true });
@@ -927,7 +911,7 @@ describe("listing media gallery", () => {
     afterEach(() => vi.unstubAllEnvs());
 
     it("affiche la copie 640 px telle quelle, sans optimiseur", () => {
-      render(<ListingMediaCarousel sale={mirroredSale} locked={false} title="Appartement" />);
+      render(<ListingMediaCarousel sale={mirroredSale} title="Appartement" />);
 
       const image = screen.getByRole("img", { name: "Appartement", hidden: true });
       expect(image.getAttribute("src")).toBe(MIRROR_URL);
@@ -935,7 +919,7 @@ describe("listing media gallery", () => {
     });
 
     it("retombe sur la source si la copie échoue, puis sur le visuel de repli", async () => {
-      render(<ListingMediaCarousel sale={mirroredSale} locked={false} title="Appartement" />);
+      render(<ListingMediaCarousel sale={mirroredSale} title="Appartement" />);
 
       fireEvent.error(screen.getByRole("img", { name: "Appartement", hidden: true }));
       const source = await screen.findByRole("img", { name: "Appartement", hidden: true });
@@ -949,7 +933,7 @@ describe("listing media gallery", () => {
       vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(640);
       vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(230);
       try {
-        render(<ListingMediaCarousel sale={mirroredSale} locked={false} title="Appartement" />);
+        render(<ListingMediaCarousel sale={mirroredSale} title="Appartement" />);
         fireEvent.load(screen.getByRole("img", { name: "Appartement", hidden: true }));
 
         expect(screen.queryByTestId("sale-media-fallback-sale-mirrored")).toBeNull();
@@ -966,7 +950,6 @@ describe("listing media gallery", () => {
     render(
       <ListingMediaCarousel
         sale={{ ...mediaSale, id: "sale-no-photo", media: [] } as unknown as AuctionSale}
-        locked={false}
         title="Appartement à Bordeaux"
       />,
     );
@@ -980,7 +963,6 @@ describe("listing media gallery", () => {
     render(
       <ListingMediaCarousel
         sale={{ ...mediaSale, id: "sale-no-photo", media: [] } as unknown as AuctionSale}
-        locked={false}
         title="Appartement à Bordeaux"
       />,
     );

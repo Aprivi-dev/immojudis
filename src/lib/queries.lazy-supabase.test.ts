@@ -33,7 +33,7 @@ describe("requêtes du catalogue : client Supabase chargé à la demande", () =>
     const { getAlerts } = await import("./alert-queries");
     const { assertCloudConfigured } = await import("./query-configuration");
     const { fetchSearchResults } = await import("./search/search-service");
-    const { SearchResultsList } = await import("@/components/search/SearchResults");
+    const { SearchResultsList } = await import("@/components/search/SearchResultsList");
 
     for (const loaded of [
       getSales,

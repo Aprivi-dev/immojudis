@@ -4,7 +4,7 @@ import type {
   GeoJSONSource,
   LineLayerSpecification,
   Map as MapboxMap,
-  PointLike,
+  MapMouseEvent,
   SymbolLayerSpecification,
 } from "mapbox-gl";
 import type { GeographicBoundary } from "@/lib/geographic-boundary";
@@ -72,9 +72,22 @@ export function setBoundaryData(map: MapboxMap, boundary: GeographicBoundary | n
   source?.setData((boundary ?? EMPTY_BOUNDARY) as GeoJSONData);
 }
 
-/** Clic sur un regroupement : la carte zoome jusqu'au niveau où il s'ouvre. */
-export function zoomIntoCluster(map: MapboxMap, point: PointLike, maxZoom: number) {
-  const features = map.queryRenderedFeatures(point, { layers: [CLUSTER_LAYER_ID] });
+/** Vente visée par un survol ou un clic sur la cible de clic des ventes (`SALE_HIT_LAYER_ID`). */
+export function saleIdAt(event: Pick<MapMouseEvent, "features">): string | null {
+  const raw = (event.features?.[0] as QueriedMapFeature | undefined)?.properties?.saleId;
+  return typeof raw === "string" && raw ? raw : null;
+}
+
+/**
+ * Clic sur un regroupement : la carte zoome jusqu'au niveau où il s'ouvre. Le clic d'origine suit le
+ * déplacement (`originalEvent` de `movestart`) : c'est un geste de la personne.
+ */
+export function zoomIntoCluster(
+  map: MapboxMap,
+  click: Pick<MapMouseEvent, "point" | "originalEvent">,
+  maxZoom: number,
+) {
+  const features = map.queryRenderedFeatures(click.point, { layers: [CLUSTER_LAYER_ID] });
   const feature = features[0] as QueriedMapFeature | undefined;
   const clusterId = Number(feature?.properties?.cluster_id);
   if (!Number.isFinite(clusterId)) return;
@@ -86,11 +99,14 @@ export function zoomIntoCluster(map: MapboxMap, point: PointLike, maxZoom: numbe
         ? feature.geometry.coordinates
         : null;
     if (!coordinates) return;
-    map.easeTo({
-      center: [Number(coordinates[0]), Number(coordinates[1])],
-      zoom: Math.min(zoom + 0.4, maxZoom),
-      duration: 420,
-    });
+    map.easeTo(
+      {
+        center: [Number(coordinates[0]), Number(coordinates[1])],
+        zoom: Math.min(zoom + 0.4, maxZoom),
+        duration: 420,
+      },
+      { originalEvent: click.originalEvent },
+    );
   });
 }
 

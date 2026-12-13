@@ -1,19 +1,15 @@
-import { extractDpe } from "@/lib/dpe";
 import { isInFrance } from "@/lib/france-bounds";
 import { formatPrice } from "@/lib/format";
-import { saleDisplayTitle } from "@/lib/sale-title";
 import { hasCoordinates } from "@/lib/search/search-filters";
 import type { AuctionSale } from "@/lib/types";
 
+/**
+ * Seules les propriétés lues par les couches de la carte (`map-sales-layers.ts`) et par la lecture
+ * de la vente cliquée (`saleId`) : la fenêtre prend tout le reste dans la ligne de vente.
+ */
 type MapboxSaleFeatureProperties = {
   saleId: string;
-  title: string;
   priceLabel: string;
-  dpeClass: string;
-  city: string;
-  tribunal: string;
-  saleDate: string;
-  priceValue: number;
   /** 1 : pépite publiable (anneau et glyphe sur la carte) ; 0 sinon. Numérique : `clusterProperties` l'additionne. */
   pepite: 0 | 1;
   /** 1 : centre de commune ou point douteux, dessiné en pointillé (voir `isApproximatePosition`) ; 0 sinon. */
@@ -91,29 +87,19 @@ export function buildMapboxSaleFeatureCollection(
   return {
     type: "FeatureCollection",
     // Comme la fiche (`listingCoordinates`) : un point (0, 0), inversé ou hors de France n'est pas tracé.
-    features: sales.filter(hasMapPosition).map((sale) => {
-      const dpe = extractDpe(sale);
-
-      return {
-        type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [sale.longitude, sale.latitude],
-        },
-        properties: {
-          saleId: sale.id,
-          title: saleDisplayTitle(sale),
-          priceLabel: formatMapboxMarkerPrice(sale.starting_price_eur),
-          dpeClass: dpe.class ?? "",
-          city: sale.city ?? "",
-          tribunal: sale.tribunal_city ?? sale.tribunal_name ?? "",
-          saleDate: sale.sale_date ?? "",
-          priceValue: sale.starting_price_eur ?? 0,
-          pepite: sale.pepite === true ? 1 : 0,
-          approx: isApproximatePosition(sale) ? 1 : 0,
-        },
-      };
-    }),
+    features: sales.filter(hasMapPosition).map((sale) => ({
+      type: "Feature",
+      geometry: {
+        type: "Point",
+        coordinates: [sale.longitude, sale.latitude],
+      },
+      properties: {
+        saleId: sale.id,
+        priceLabel: formatMapboxMarkerPrice(sale.starting_price_eur),
+        pepite: sale.pepite === true ? 1 : 0,
+        approx: isApproximatePosition(sale) ? 1 : 0,
+      },
+    })),
   };
 }
 

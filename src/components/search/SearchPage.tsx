@@ -1,12 +1,8 @@
 "use client";
 
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import List from "lucide-react/dist/esm/icons/list.js";
 import { toast } from "@/lib/toast";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
@@ -26,8 +22,7 @@ import {
   loginPathWithRedirect,
   pathWithSearch,
 } from "@/lib/navigation";
-import { geocodeAddress, geocodeAdministrativeArea, type GeoPoint } from "@/lib/geo";
-import { departmentSearchValues, resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
+import { geocodeAddress, type GeoPoint } from "@/lib/geo";
 import type { AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import {
   DEFAULT_SEARCH_LIMIT,
@@ -84,6 +79,9 @@ import { preloadMapModules } from "./preload-map";
 import { useRestoreSaleCard } from "./use-restore-sale-card";
 import { useCompareFromAddress } from "./use-compare-from-address";
 import { useFirstGestureStart } from "./use-first-gesture-start";
+import { useLocationCenter } from "./use-location-center";
+import { useMobileMap } from "./use-mobile-map";
+import { MobileMapDialog } from "./MobileMapDialog";
 import { WHOLE_FRANCE_PATCH, activeFilterChips, hasGeographicFilter } from "./active-filter-chips";
 import { Footer, MobileMapToggle } from "./SearchFilters";
 import {
@@ -100,7 +98,7 @@ import {
 } from "./SearchHeader";
 import { ResultsHelp } from "./ResultsHelp";
 import { SalesCatalogueHead } from "./SalesCatalogueHead";
-import { SearchResultsList } from "./SearchResults";
+import { SearchResultsList } from "./SearchResultsList";
 import { FEW_RESULTS_ALERT_THRESHOLD, SectorAlertPrompt } from "./SectorAlertPrompt";
 import { useSearchAccountData, useSearchStatisticsData } from "./use-search-account-data";
 import { SaleComparisonBar } from "./SaleComparisonBar";
@@ -250,7 +248,19 @@ export function SearchPage({
     if (open && trigger) filtersTriggerRef.current = trigger;
     setFiltersOpen(open);
   }, []);
-  const [mobileMapOpen, setMobileMapOpen] = useState(Boolean(search.map));
+  const updateSearch = useCallback(
+    (patch: Partial<SalesSearchParams>, mode: HistoryMode = "replace") => {
+      const next = mergeSalesSearch(searchRef.current, patch);
+      replaceSearch(salesSearchToUrlRecord(next), mode);
+    },
+    [replaceSearch],
+  );
+  // Un choix de la personne (tri, critère retiré, page) est une étape de l'historique.
+  const chooseSearch = useCallback(
+    (patch: Partial<SalesSearchParams>) => updateSearch(patch, "push"),
+    [updateSearch],
+  );
+  const mobileMap = useMobileMap(search.map, updateSearch);
   // Fenêtre du comparateur : ouverte par la barre (bureau) ou par la pastille de la barre basse.
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -262,10 +272,8 @@ export function SearchPage({
   const latestSearchDraftRef = useRef<SearchDraft>(searchToDraft(search));
   const firstSearchDraftSync = useRef(true);
   const firstDraftSync = useRef(true);
-  const mapTriggerRef = useRef<HTMLElement | null>(null);
   const [center, setCenter] = useState<GeoPoint | null>(null);
   const [geocoding, setGeocoding] = useState(false);
-  const [locationCenter, setLocationCenter] = useState<(GeoPoint & { zoom?: number }) | null>(null);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   // Sur bureau, la carte (mapbox-gl + points) ne se télécharge ni ne s'initialise qu'au premier
   // geste fait DANS sa zone (appui, molette, toucher) ou au bouton « Afficher la carte » (voir
@@ -275,45 +283,11 @@ export function SearchPage({
   // qui arrive avec `?map=true` est une demande explicite (lien partagé) : sur bureau, la carte
   // démarre alors sans attendre un geste.
   const [desktopMapStarted, setDesktopMapStarted] = useState(() => Boolean(search.map));
-  const mapVisible = isDesktop ? desktopMapStarted : mobileMapOpen;
+  const mapVisible = isDesktop ? desktopMapStarted : mobileMap.open;
   // Le tableau n'existe que sur écran large : en dessous, toujours les cartes.
   const displayedView = effectiveResultsView(resultsView, isDesktop);
   const geographicLabel = search.city || search.department || search.query || "";
-  useEffect(() => {
-    let cancelled = false;
-    if (!mapVisible || !geographicLabel) {
-      setLocationCenter(null);
-      return;
-    }
-    const scope = resolveFrenchGeoSearch(geographicLabel);
-    // Plusieurs départements : aucun centre unique, la carte garde le cadrage des résultats.
-    if (scope.kind === "department" && scope.departments.length > 1) {
-      setLocationCenter(null);
-      return;
-    }
-    const administrative = scope.kind === "department" || scope.kind === "region";
-    const label =
-      scope.kind === "department"
-        ? (departmentSearchValues(scope.departments).find(
-            (value) => !scope.departments.includes(value),
-          ) ?? geographicLabel)
-        : geographicLabel;
-    const request = administrative ? geocodeAdministrativeArea(label) : geocodeAddress(label);
-    request.then((point) => {
-      if (!cancelled)
-        setLocationCenter(
-          point
-            ? {
-                ...point,
-                zoom: scope.kind === "region" ? 6 : scope.kind === "department" ? 7.5 : 10,
-              }
-            : null,
-        );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [geographicLabel, mapVisible]);
+  const locationCenter = useLocationCenter(geographicLabel, mapVisible);
   const page = search.page ?? 1;
   const pageSize = search.limit ?? DEFAULT_SEARCH_LIMIT;
   const pageOffset = (page - 1) * pageSize;
@@ -321,10 +295,6 @@ export function SearchPage({
   useEffect(() => {
     searchRef.current = search;
   }, [search]);
-
-  useEffect(() => {
-    setMobileMapOpen(Boolean(search.map));
-  }, [search.map]);
 
   const draftSignature = useMemo(() => JSON.stringify(draft), [draft]);
   const ownDraftNavigations = useRef(new Set<string>());
@@ -800,19 +770,6 @@ export function SearchPage({
     initialLoading: isInitialLoading,
   });
 
-  const updateSearch = useCallback(
-    (patch: Partial<SalesSearchParams>, mode: HistoryMode = "replace") => {
-      const next = mergeSalesSearch(searchRef.current, patch);
-      replaceSearch(salesSearchToUrlRecord(next), mode);
-    },
-    [replaceSearch],
-  );
-  // Un choix de la personne (tri, critère retiré, page) est une étape de l'historique.
-  const chooseSearch = useCallback(
-    (patch: Partial<SalesSearchParams>) => updateSearch(patch, "push"),
-    [updateSearch],
-  );
-
   const resetFilters = useCallback(() => {
     setDraft(emptySearchDraft());
     replaceSearch(salesSearchToUrlRecord({ sort: search.sort }), "push");
@@ -883,61 +840,6 @@ export function SearchPage({
     [chooseSearch, listBusy],
   );
 
-  // Carte mobile : l'ouvrir ajoute une entrée à l'historique, « Retour » la referme. La refermer
-  // par le bouton « Liste » défait cette entrée (au lieu d'en empiler une) quand c'est nous qui
-  // l'avons ajoutée ; une adresse ouverte directement sur la carte se referme sans quitter la page.
-  const mapOpenedByUsRef = useRef(false);
-
-  // La carte mobile se crée à la première ouverture, puis reste montée (masquée) quand on referme :
-  // chaque chargement de carte Mapbox est facturé, et le style et les tuiles se retéléchargent en 4G.
-  // Un portail la rend dans un élément qui passe du support masqué à la fenêtre ouverte, sans
-  // jamais la démonter. Masquée par `visibility: hidden` (et non `display: none`) : sa taille est
-  // celle de la fenêtre, donc aucun redimensionnement ni changement de zone ne se déclenche.
-  const [mobileMapStarted, setMobileMapStarted] = useState(false);
-  // `isDesktop` vaut `false` jusqu'au montage : sans ce garde-fou, une adresse `?map=true` ouverte
-  // sur ordinateur démarrerait d'abord la carte du mobile (second chargement Mapbox facturé).
-  const [viewportKnown, setViewportKnown] = useState(false);
-  useEffect(() => setViewportKnown(true), []);
-  if (mobileMapOpen && !isDesktop && viewportKnown && !mobileMapStarted) setMobileMapStarted(true);
-  const keepMobileMapMounted = mobileMapStarted && !isDesktop;
-  const [mobileMapHost] = useState<HTMLDivElement | null>(() => {
-    if (typeof document === "undefined") return null;
-    const host = document.createElement("div");
-    host.className = "h-full";
-    return host;
-  });
-  const mobileMapHolderRef = useRef<HTMLDivElement | null>(null);
-  const holdMobileMap = useCallback(
-    (holder: HTMLDivElement | null) => {
-      mobileMapHolderRef.current = holder;
-      if (holder && mobileMapHost && !mobileMapHost.parentNode) holder.appendChild(mobileMapHost);
-    },
-    [mobileMapHost],
-  );
-  const showMobileMap = useCallback(
-    (slot: HTMLDivElement | null) => {
-      // À la fermeture de la fenêtre, la carte retourne au support avant que la fenêtre disparaisse.
-      if (mobileMapHost) (slot ?? mobileMapHolderRef.current)?.appendChild(mobileMapHost);
-    },
-    [mobileMapHost],
-  );
-
-  const openMobileMap = useCallback(() => {
-    mapOpenedByUsRef.current = true;
-    updateSearch({ map: true }, "push");
-  }, [updateSearch]);
-  const closeMobileMap = useCallback(() => {
-    if (mapOpenedByUsRef.current) {
-      mapOpenedByUsRef.current = false;
-      window.history.back();
-      return;
-    }
-    updateSearch({ map: false });
-  }, [updateSearch]);
-  useEffect(() => {
-    if (!search.map) mapOpenedByUsRef.current = false;
-  }, [search.map]);
-
   const handleMapSelect = useCallback((saleId: string) => {
     setSelectedSaleId(saleId);
     window.setTimeout(() => scrollToSaleCard(saleId), 40);
@@ -1002,7 +904,7 @@ export function SearchPage({
     onSearchAsMoveChange: handleSearchAsMoveChange,
     // Sur mobile la carte recouvre la liste : « Voir la liste » la referme.
     onShowList: () => {
-      if (!isDesktop) closeMobileMap();
+      if (!isDesktop) mobileMap.closeMap();
     },
   };
 
@@ -1387,57 +1289,18 @@ export function SearchPage({
           // Le module de la carte (et Mapbox GL) se télécharge dès l'appui, pendant que le doigt se
           // relève : la carte est prête, ou presque, au moment du clic.
           onPreloadMap={preloadMapModules}
-          onOpenMap={openMobileMap}
+          onOpenMap={mobileMap.openMap}
         />
 
-        <DialogPrimitive.Root
-          open={mobileMapOpen && !isDesktop}
-          onOpenChange={(open) => {
-            if (!open) closeMobileMap();
-          }}
+        <MobileMapDialog
+          open={mobileMap.open}
+          desktop={isDesktop}
+          onClose={mobileMap.closeMap}
+          shownCount={mapSales.length}
+          totalCount={mappablePointsTotal}
         >
-          <DialogPrimitive.Portal>
-            <DialogPrimitive.Content
-              aria-describedby={undefined}
-              onOpenAutoFocus={() => {
-                mapTriggerRef.current = document.activeElement as HTMLElement;
-              }}
-              onCloseAutoFocus={(event) => {
-                event.preventDefault();
-                mapTriggerRef.current?.focus();
-              }}
-              className="fixed inset-0 z-50 bg-surface-tint outline-none"
-            >
-              <DialogPrimitive.Title className="sr-only">Carte des annonces</DialogPrimitive.Title>
-              <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-brand-navy/10 bg-white/95 px-3 backdrop-blur">
-                <button
-                  type="button"
-                  onClick={closeMobileMap}
-                  className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-md border border-line-soft bg-white px-3 text-sm font-semibold text-brand-navy shadow-sm"
-                >
-                  <List className="h-4 w-4" aria-hidden="true" />
-                  Liste
-                </button>
-                {/* Titre court : la phrase qui explique la limite est dans la légende de la carte. */}
-                <span className="text-sm font-semibold text-ink-strong">
-                  {mappablePointsTotal > mapSales.length
-                    ? `${mapSales.length.toLocaleString("fr-FR")} sur ${mappablePointsTotal.toLocaleString("fr-FR")} biens`
-                    : `${mapSales.length.toLocaleString("fr-FR")} biens sur la carte`}
-                </span>
-              </div>
-              <div ref={showMobileMap} className="h-full pt-14" />
-            </DialogPrimitive.Content>
-          </DialogPrimitive.Portal>
-        </DialogPrimitive.Root>
-        {keepMobileMapMounted && mobileMapHost ? (
-          <>
-            {createPortal(<LazyMapPanel {...mapPanelProps} />, mobileMapHost)}
-            <div
-              ref={holdMobileMap}
-              className="pointer-events-none invisible fixed inset-x-0 bottom-0 top-14 -z-10"
-            />
-          </>
-        ) : null}
+          <LazyMapPanel {...mapPanelProps} />
+        </MobileMapDialog>
       </main>
     </>
   );
