@@ -4,6 +4,7 @@ import type {
   GeoJSONSource,
   LineLayerSpecification,
   Map as MapboxMap,
+  MapMouseEvent,
   PointLike,
   SymbolLayerSpecification,
 } from "mapbox-gl";
@@ -70,6 +71,12 @@ export function setSalesData(map: MapboxMap, data: MapboxSaleFeatureCollection) 
 export function setBoundaryData(map: MapboxMap, boundary: GeographicBoundary | null) {
   const source = map.getSource(BOUNDARY_SOURCE_ID) as GeoJSONSource | undefined;
   source?.setData((boundary ?? EMPTY_BOUNDARY) as GeoJSONData);
+}
+
+/** Vente visée par un survol ou un clic sur la cible de clic des ventes (`SALE_HIT_LAYER_ID`). */
+export function saleIdAt(event: Pick<MapMouseEvent, "features">): string | null {
+  const raw = (event.features?.[0] as QueriedMapFeature | undefined)?.properties?.saleId;
+  return typeof raw === "string" && raw ? raw : null;
 }
 
 /** Clic sur un regroupement : la carte zoome jusqu'au niveau où il s'ouvre. */

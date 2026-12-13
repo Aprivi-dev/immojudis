@@ -681,8 +681,9 @@ describe("public map resilience", () => {
     });
     act(() => mocks.handlers.get("load")?.());
 
+    // Le simulacre émet movestart puis moveend, comme Mapbox à la fin du zoom.
     fireEvent.click(screen.getByRole("button", { name: "Zoomer" }));
-    act(() => mocks.handlers.get("moveend")?.());
+    expect(mocks.zoomIn).toHaveBeenCalledOnce();
 
     const searchButton = screen.getByTestId("search-map-viewport");
     expect(searchButton.textContent).toContain("Rechercher dans cette zone");
@@ -1086,13 +1087,6 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
   it("un défilement au clavier (flèches : ni dragstart ni zoomstart) compte comme un geste", async () => {
     await showInteractiveMap();
     fireGesture(new KeyboardEvent("keydown", { key: "ArrowLeft" }), []);
-    expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
-  });
-
-  it("le bouton « Zoomer » compte comme un geste", async () => {
-    await showInteractiveMap();
-    fireEvent.click(screen.getByRole("button", { name: "Zoomer" }));
-    expect(mocks.zoomIn).toHaveBeenCalledOnce();
     expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
   });
 

@@ -37,9 +37,9 @@ import {
   addSalesLayers,
   setBoundaryData,
   setSalesData,
+  saleIdAt,
   updateActiveLayer,
   zoomIntoCluster,
-  type QueriedMapFeature,
 } from "./map-sales-layers";
 import { firstPropertyImage } from "@/lib/sale-media";
 import { saleDisplayTitle } from "@/lib/sale-title";
@@ -126,6 +126,8 @@ export type MapViewportChange = {
 };
 
 type MapboxMap = mapboxgl.Map;
+/** Vente localisable : seules celles-ci ont un point et une fenêtre sur la carte. */
+type MappedSale = AuctionSale & { latitude: number; longitude: number };
 
 type PopupAccess = { preview: boolean; analysisLocked: boolean; detailLoading: boolean };
 
@@ -238,21 +240,11 @@ export function MapPanel({
 }: MapPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
-  const popupRef = useRef<mapboxgl.Popup | null>(null);
-  const popupSaleIdRef = useRef<string | null>(null);
-  const selectedSaleDetailRef = useRef<AuctionSale | null>(selectedSaleDetail);
-  const aiReviewBySaleIdRef = useRef(aiReviewBySaleId);
-  const aiReviewStatusRef = useRef(aiReviewStatus);
-  const previewRef = useRef(preview);
-  const popupAccessRef = useRef<PopupAccess>({
-    preview,
-    analysisLocked: !showDpeLegend,
-    detailLoading: selectedSaleDetailLoading,
-  });
+  const salePopupRef = useRef<SalePopup>(createSalePopup());
   const onHoverRef = useRef(onHover);
   const onSelectRef = useRef(onSelect);
   const onViewportChangeRef = useRef(onViewportChange);
-  const salesByIdRef = useRef<Map<string, AuctionSale>>(new Map());
+  const mappedSalesByIdRef = useRef<Map<string, MappedSale>>(new Map());
   const hasUserInteractedRef = useRef(false);
   const mapGestureRef = useRef(false);
   const boundaryLabelRef = useRef<string | null>(null);
@@ -303,11 +295,47 @@ export function MapPanel({
     [displaySales],
   );
   const geocodedSales = useMemo(() => displaySales.filter(hasCoordinates), [displaySales]);
+  const reviewedDetail = useMemo(
+    () =>
+      selectedSaleDetail
+        ? saleForMapReview(
+            selectedSaleDetail,
+            aiReviewBySaleId?.[selectedSaleDetail.id],
+            aiReviewStatus,
+            preview,
+          )
+        : null,
+    [aiReviewBySaleId, aiReviewStatus, preview, selectedSaleDetail],
+  );
+  const popupAccess = useMemo<PopupAccess>(
+    () => ({
+      preview,
+      analysisLocked: !showDpeLegend,
+      detailLoading: selectedSaleDetailLoading,
+    }),
+    [preview, selectedSaleDetailLoading, showDpeLegend],
+  );
+  // Lus par les gestionnaires de clic de la carte, créés une seule fois avec elle (mis à jour par des
+  // effets déclarés avant ceux qui les lisent : React les exécute dans l'ordre).
+  const reviewedDetailRef = useRef(reviewedDetail);
+  const popupAccessRef = useRef(popupAccess);
   const canToggleSearchAsMove = !preview && mapReady && (geocodedSales.length > 0 || searchAsMove);
   const activeId = hoveredSaleId ?? selectedSaleId;
 
   function markUserInteracted() {
     hasUserInteractedRef.current = true;
+  }
+
+  /**
+   * Déplacement demandé par la personne (boutons de la carte, ouverture d'un regroupement) : il compte
+   * comme un geste, alors que Mapbox ne lui joint pas d'`originalEvent`.
+   */
+  function moveMapForUser(move: (map: MapboxMap) => void) {
+    const map = mapRef.current;
+    if (!map) return;
+    markUserInteracted();
+    mapGestureRef.current = true;
+    move(map);
   }
 
   useEffect(() => {
@@ -327,15 +355,13 @@ export function MapPanel({
   }, [onViewportChange]);
 
   useEffect(() => {
-    salesByIdRef.current = new Map(displaySales.map((sale) => [sale.id, sale]));
-  }, [displaySales]);
+    mappedSalesByIdRef.current = new Map(geocodedSales.map((sale) => [sale.id, sale]));
+  }, [geocodedSales]);
 
   useEffect(() => {
-    selectedSaleDetailRef.current = selectedSaleDetail;
-    aiReviewBySaleIdRef.current = aiReviewBySaleId;
-    aiReviewStatusRef.current = aiReviewStatus;
-    previewRef.current = preview;
-  }, [aiReviewBySaleId, aiReviewStatus, preview, selectedSaleDetail]);
+    reviewedDetailRef.current = reviewedDetail;
+    popupAccessRef.current = popupAccess;
+  }, [popupAccess, reviewedDetail]);
 
   useEffect(() => {
     const label = geographicLabel?.trim() ?? "";
@@ -372,14 +398,6 @@ export function MapPanel({
 
     return () => controller.abort();
   }, [geographicLabel]);
-
-  useEffect(() => {
-    popupAccessRef.current = {
-      preview,
-      analysisLocked: !showDpeLegend,
-      detailLoading: selectedSaleDetailLoading,
-    };
-  }, [preview, selectedSaleDetailLoading, showDpeLegend]);
 
   useEffect(() => {
     if (!containerRef.current || !accessToken) return;
@@ -423,7 +441,7 @@ export function MapPanel({
           language: "fr",
           locale: mapboxLocaleFr("Carte interactive des annonces"),
           center: DEFAULT_MAP_CENTER,
-          zoom: defaultMapZoomForViewport(containerRef.current),
+          zoom: isMobileMap(containerRef.current) ? DEFAULT_MOBILE_MAP_ZOOM : DEFAULT_MAP_ZOOM,
           minZoom: MIN_MAP_ZOOM,
           maxZoom: MAX_MAP_ZOOM,
           attributionControl: true,
@@ -499,7 +517,7 @@ export function MapPanel({
 
       const handlePointEnter = (event: MapLayerMouseEvent) => {
         map.getCanvas().style.cursor = "pointer";
-        const saleId = saleIdFromFeature(event.features?.[0]);
+        const saleId = saleIdAt(event);
         if (saleId) onHoverRef.current(saleId);
       };
 
@@ -510,36 +528,15 @@ export function MapPanel({
 
       const handlePointClick = (event: MapLayerMouseEvent) => {
         markUserInteracted();
-        const saleId = saleIdFromFeature(event.features?.[0]);
-        if (!saleId) return;
-        const sale = salesByIdRef.current.get(saleId);
-        if (!sale || !hasCoordinates(sale)) return;
+        const saleId = saleIdAt(event);
+        const sale = saleId ? mappedSalesByIdRef.current.get(saleId) : undefined;
+        if (!sale) return;
         event.preventDefault();
-        onSelectRef.current(saleId);
-        popupSaleIdRef.current = saleId;
-        const detailSale =
-          selectedSaleDetailRef.current?.id === saleId ? selectedSaleDetailRef.current : null;
-        const popupSale = detailSale
-          ? saleForMapReview(
-              detailSale,
-              aiReviewBySaleIdRef.current?.[saleId],
-              aiReviewStatusRef.current,
-              previewRef.current,
-            )
-          : sale;
-        popupRef.current = showSalePopup(
+        onSelectRef.current(sale.id);
+        salePopupRef.current.open(
           map,
-          {
-            ...popupSale,
-            pepite: sale.pepite,
-            pepiteFloodExposed: sale.pepiteFloodExposed,
-            location_precision: sale.location_precision,
-            quality_flags: sale.quality_flags,
-            latitude: sale.latitude,
-            longitude: sale.longitude,
-          },
-          popupRef.current,
-          popupAccessRef.current,
+          sale,
+          salePopupHtml(sale, reviewedDetailRef.current, popupAccessRef.current),
         );
       };
 
@@ -552,10 +549,7 @@ export function MapPanel({
       };
 
       const handleClusterClick = (event: MapMouseEvent) => {
-        markUserInteracted();
-        // Ouvrir un regroupement est un déplacement demandé par la personne.
-        mapGestureRef.current = true;
-        zoomIntoCluster(map, event.point, MAX_MAP_ZOOM);
+        moveMapForUser((target) => zoomIntoCluster(target, event.point, MAX_MAP_ZOOM));
       };
 
       map.on("mouseenter", SALE_HIT_LAYER_ID, handlePointEnter);
@@ -568,12 +562,9 @@ export function MapPanel({
       // Un simple appui ne déplace pas la carte : il empêche seulement un cadrage de départ tardif
       // d'écraser ce que la personne a commencé ; le geste, lui, se lit sur `movestart`.
       const canvas = map.getCanvas();
-      const handleDirectMapInteraction = () => {
-        markUserInteracted();
-      };
-      canvas.addEventListener("pointerdown", handleDirectMapInteraction, { passive: true });
-      canvas.addEventListener("wheel", handleDirectMapInteraction, { passive: true });
-      canvas.addEventListener("touchstart", handleDirectMapInteraction, { passive: true });
+      canvas.addEventListener("pointerdown", markUserInteracted, { passive: true });
+      canvas.addEventListener("wheel", markUserInteracted, { passive: true });
+      canvas.addEventListener("touchstart", markUserInteracted, { passive: true });
 
       const observer = new ResizeObserver(() => {
         map.resize();
@@ -583,12 +574,10 @@ export function MapPanel({
 
       return () => {
         observer.disconnect();
-        canvas.removeEventListener("pointerdown", handleDirectMapInteraction);
-        canvas.removeEventListener("wheel", handleDirectMapInteraction);
-        canvas.removeEventListener("touchstart", handleDirectMapInteraction);
-        popupRef.current?.remove();
-        popupRef.current = null;
-        popupSaleIdRef.current = null;
+        canvas.removeEventListener("pointerdown", markUserInteracted);
+        canvas.removeEventListener("wheel", markUserInteracted);
+        canvas.removeEventListener("touchstart", markUserInteracted);
+        salePopupRef.current.close();
         map.remove();
         mapRef.current = null;
         setMapReady(false);
@@ -624,79 +613,35 @@ export function MapPanel({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (!selectedSaleId) {
-      popupRef.current?.remove();
-      popupRef.current = null;
-      popupSaleIdRef.current = null;
+    const sale = selectedSaleId ? mappedSalesByIdRef.current.get(selectedSaleId) : undefined;
+    if (!sale) {
+      salePopupRef.current.close();
       return;
     }
-    const sale = salesByIdRef.current.get(selectedSaleId);
-    if (!sale || !hasCoordinates(sale)) {
-      popupRef.current?.remove();
-      popupRef.current = null;
-      popupSaleIdRef.current = null;
-      return;
-    }
-
     markUserInteracted();
     // La sélection (clic sur la carte ou choix dans la liste) ne déplace pas la carte : la fenêtre
     // s'ouvre sur place. Déjà ouverte par le clic pour cette vente, elle n'est pas recréée.
-    if (popupSaleIdRef.current === selectedSaleId && popupRef.current?.isOpen()) return;
-    popupSaleIdRef.current = selectedSaleId;
-    popupRef.current = showSalePopup(map, sale, popupRef.current, popupAccessRef.current);
+    if (salePopupRef.current.isOpenFor(sale.id)) return;
+    salePopupRef.current.open(
+      map,
+      sale,
+      salePopupHtml(sale, reviewedDetailRef.current, popupAccessRef.current),
+    );
   }, [mapReady, selectedSaleId]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    if (selectedSaleId && salesByIdRef.current.has(selectedSaleId)) return;
-    popupRef.current?.remove();
-    popupRef.current = null;
-    popupSaleIdRef.current = null;
-  }, [displaySales, mapReady, selectedSaleId]);
+    if (!mapReady) return;
+    if (selectedSaleId && mappedSalesByIdRef.current.has(selectedSaleId)) return;
+    salePopupRef.current.close();
+  }, [geocodedSales, mapReady, selectedSaleId]);
 
+  // La ligne de carte, la fiche détaillée, la relecture ou les droits changent : la fenêtre ouverte se
+  // met à jour sur place.
   useEffect(() => {
-    if (!mapRef.current || !mapReady || !selectedSaleId) return;
-    if (popupSaleIdRef.current !== selectedSaleId || !popupRef.current) return;
-
-    const popup = popupRef.current;
-    const isOpen =
-      typeof (popup as mapboxgl.Popup & { isOpen?: () => boolean }).isOpen === "function"
-        ? (popup as mapboxgl.Popup & { isOpen: () => boolean }).isOpen()
-        : true;
-    if (!isOpen) return;
-
-    const baseSale = salesByIdRef.current.get(selectedSaleId);
-    if (!baseSale || !hasCoordinates(baseSale)) return;
-    const detailSale = selectedSaleDetail?.id === selectedSaleId ? selectedSaleDetail : null;
-    const reviewedSale = saleForMapReview(
-      detailSale ?? baseSale,
-      aiReviewBySaleId?.[selectedSaleId],
-      aiReviewStatus,
-      preview,
-    );
-    popup.setHTML(
-      buildPopupHtml(
-        {
-          ...reviewedSale,
-          location_precision: baseSale.location_precision,
-          quality_flags: baseSale.quality_flags,
-          latitude: baseSale.latitude,
-          longitude: baseSale.longitude,
-        },
-        popupAccessRef.current,
-      ),
-    );
-  }, [
-    aiReviewBySaleId,
-    aiReviewStatus,
-    mapReady,
-    preview,
-    selectedSaleDetail,
-    selectedSaleDetailLoading,
-    selectedSaleId,
-    showDpeLegend,
-  ]);
+    if (!mapReady || !selectedSaleId || !salePopupRef.current.isOpenFor(selectedSaleId)) return;
+    const sale = geocodedSales.find((candidate) => candidate.id === selectedSaleId);
+    if (sale) salePopupRef.current.setHtml(salePopupHtml(sale, reviewedDetail, popupAccess));
+  }, [geocodedSales, mapReady, popupAccess, reviewedDetail, selectedSaleId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -731,34 +676,6 @@ export function MapPanel({
     });
     setViewportDirty(false);
   }, [boundary, geographicLabel, mapReady]);
-
-  function zoomIn() {
-    markUserInteracted();
-    mapGestureRef.current = true;
-    mapRef.current?.zoomIn({ duration: 240 });
-  }
-
-  function zoomOut() {
-    markUserInteracted();
-    mapGestureRef.current = true;
-    mapRef.current?.zoomOut({ duration: 240 });
-  }
-
-  function fitVisibleSales() {
-    markUserInteracted();
-    mapGestureRef.current = true;
-    const map = mapRef.current;
-    if (!map) return;
-    fitSalesOnMap(map, geocodedSales, true, containerRef.current);
-  }
-
-  function centerOnFrance() {
-    markUserInteracted();
-    mapGestureRef.current = true;
-    const map = mapRef.current;
-    if (!map) return;
-    centerMapOnFrance(map, true, containerRef.current);
-  }
 
   if (!accessToken) {
     return (
@@ -862,17 +779,36 @@ export function MapPanel({
       </div>
 
       <div className="absolute right-4 top-4 z-30 flex flex-col overflow-hidden rounded-md border border-line-soft bg-white shadow-lg">
-        <MapIconButton label="Zoomer" onClick={zoomIn}>
+        <MapIconButton
+          label="Zoomer"
+          onClick={() => moveMapForUser((map) => map.zoomIn({ duration: 240 }))}
+        >
           <Plus className="h-4 w-4" />
         </MapIconButton>
-        <MapIconButton label="Dézoomer" onClick={zoomOut} separated>
+        <MapIconButton
+          label="Dézoomer"
+          onClick={() => moveMapForUser((map) => map.zoomOut({ duration: 240 }))}
+          separated
+        >
           <Minus className="h-4 w-4" />
         </MapIconButton>
       </div>
 
       <div className="absolute right-4 top-32 z-30 flex flex-col gap-2">
-        <MapControlButton icon={Navigation} label="Cadrer les biens" onClick={fitVisibleSales} />
-        <MapControlButton icon={MapIcon} label="Voir la France" onClick={centerOnFrance} />
+        <MapControlButton
+          icon={Navigation}
+          label="Cadrer les biens"
+          onClick={() =>
+            moveMapForUser((map) => fitSalesOnMap(map, geocodedSales, containerRef.current))
+          }
+        />
+        <MapControlButton
+          icon={MapIcon}
+          label="Voir la France"
+          onClick={() =>
+            moveMapForUser((map) => centerMapOnFrance(map, true, containerRef.current))
+          }
+        />
       </div>
 
       {/* Encart blanc au bas de la carte (maquette /sales validée) : ce que la carte montre, la
@@ -952,19 +888,15 @@ function fitViewportOnMap(map: MapboxMap, viewport: ViewportBounds) {
   );
 }
 
-function fitSalesOnMap(
-  map: MapboxMap,
-  sales: AuctionSale[],
-  animate: boolean,
-  container: HTMLDivElement | null,
-) {
+/** « Cadrer les biens » : animé, demandé par la personne. */
+function fitSalesOnMap(map: MapboxMap, sales: MappedSale[], container: HTMLDivElement | null) {
   // Seuls les points plausiblement en métropole servent au cadrage (jamais l'Afrique du Nord).
-  const points = framingPoints(sales.filter(hasCoordinates));
-  const duration = animate ? 520 : 0;
+  const points = framingPoints(sales);
+  const duration = 520;
   const padding = isMobileMap(container) ? MOBILE_FIT_PADDING : FIT_PADDING;
 
   if (points.length === 0) {
-    centerMapOnFrance(map, animate, container);
+    centerMapOnFrance(map, true, container);
     return;
   }
 
@@ -1001,28 +933,57 @@ function boundsFromMap(map: MapboxMap): ViewportBounds {
   };
 }
 
-function saleIdFromFeature(feature: unknown) {
-  const raw = (feature as QueriedMapFeature | undefined)?.properties?.saleId;
-  return typeof raw === "string" && raw ? raw : null;
+/** La fenêtre de vente de la carte : une seule à la fois, avec la vente qu'elle montre. */
+function createSalePopup() {
+  let popup: mapboxgl.Popup | null = null;
+  let saleId: string | null = null;
+  return {
+    isOpenFor: (id: string) => saleId === id && popup?.isOpen() === true,
+    open(map: MapboxMap, sale: MappedSale, html: string) {
+      popup?.remove();
+      saleId = sale.id;
+      popup = new mapboxRuntime!.Popup({
+        closeButton: true,
+        closeOnClick: true,
+        className: "immo-mapbox-popup",
+        maxWidth: "340px",
+        offset: 18,
+      })
+        .setLngLat([sale.longitude, sale.latitude])
+        .setHTML(html)
+        .addTo(map);
+    },
+    setHtml(html: string) {
+      popup?.setHTML(html);
+    },
+    close() {
+      popup?.remove();
+      popup = null;
+      saleId = null;
+    },
+  };
 }
+type SalePopup = ReturnType<typeof createSalePopup>;
 
-function showSalePopup(
-  map: MapboxMap,
-  sale: AuctionSale & { latitude: number; longitude: number },
-  currentPopup: mapboxgl.Popup | null,
-  access: PopupAccess,
-) {
-  currentPopup?.remove();
-  return new mapboxRuntime!.Popup({
-    closeButton: true,
-    closeOnClick: true,
-    className: "immo-mapbox-popup",
-    maxWidth: "340px",
-    offset: 18,
-  })
-    .setLngLat([sale.longitude, sale.latitude])
-    .setHTML(buildPopupHtml(sale, access))
-    .addTo(map);
+/**
+ * Contenu de la fenêtre : la fiche détaillée (déjà relue) quand elle est celle de cette vente, la
+ * ligne de carte sinon. La position, sa précision et le repère « Pépite » viennent toujours de la
+ * ligne de carte : la fiche détaillée ne les porte pas.
+ */
+function salePopupHtml(row: MappedSale, reviewedDetail: AuctionSale | null, access: PopupAccess) {
+  const detail = reviewedDetail?.id === row.id ? reviewedDetail : null;
+  return buildPopupHtml(
+    {
+      ...(detail ?? row),
+      pepite: row.pepite,
+      pepiteFloodExposed: row.pepiteFloodExposed,
+      location_precision: row.location_precision,
+      quality_flags: row.quality_flags,
+      latitude: row.latitude,
+      longitude: row.longitude,
+    },
+    access,
+  );
 }
 
 /**
@@ -1031,17 +992,13 @@ function showSalePopup(
  * dans le navigateur : l'origine n'entre dans aucun HTML rendu par le serveur ni pour les robots.
  */
 function popupDetailUrl(saleId: string): string {
-  if (typeof window === "undefined") return saleDetailPath(saleId);
   const search = new URLSearchParams(window.location.search);
   search.set(SALES_MAP_PARAM, "true");
   const from = safeSalesReturnTo(`${window.location.pathname}?${search.toString()}`);
   return saleDetailPath(saleId, from);
 }
 
-function buildPopupHtml(
-  row: AuctionSale & { latitude: number; longitude: number },
-  access: PopupAccess,
-) {
+function buildPopupHtml(row: MappedSale, access: PopupAccess) {
   // Nom de la commune mis en forme pour l'affichage, comme sur les cartes de la liste.
   const sale = withDisplayCity(row);
   const saleTitle = access.preview
@@ -1147,11 +1104,6 @@ function buildPopupHtml(
       </div>
     </article>
   `;
-}
-
-function defaultMapZoomForViewport(node: HTMLDivElement) {
-  if (node.clientWidth > 0 && node.clientWidth < 640) return DEFAULT_MOBILE_MAP_ZOOM;
-  return DEFAULT_MAP_ZOOM;
 }
 
 function isMobileMap(node: HTMLDivElement | null) {

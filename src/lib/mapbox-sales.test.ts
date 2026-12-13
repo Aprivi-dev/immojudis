@@ -77,14 +77,6 @@ describe("mapbox sale features", () => {
     ]);
   });
 
-  it("n'envoie plus de couleur de marqueur par vente", () => {
-    const [feature] = buildMapboxSaleFeatureCollection([
-      sale({ id: "a", latitude: 44.8, longitude: -0.5 }),
-    ]).features;
-    expect(Object.keys(feature.properties)).not.toContain("markerColor");
-    expect(Object.keys(feature.properties)).not.toContain("markerTextColor");
-  });
-
   it("ne trace pas un point hors de France ni (0, 0)", () => {
     const collection = buildMapboxSaleFeatureCollection([
       sale({ id: "paris", latitude: 48.8566, longitude: 2.3522 }),

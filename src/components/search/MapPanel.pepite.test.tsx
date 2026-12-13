@@ -127,8 +127,8 @@ function sale(id: string, extra: Partial<AuctionSale> = {}): AuctionSale {
   } as unknown as AuctionSale;
 }
 
-async function showMap(props: Partial<MapPanelProps> = {}) {
-  const view = render(
+function panel(props: Partial<MapPanelProps> = {}) {
+  return (
     <MapPanel
       sales={[]}
       preview
@@ -142,8 +142,12 @@ async function showMap(props: Partial<MapPanelProps> = {}) {
       onViewportChange={vi.fn()}
       onSearchAsMoveChange={vi.fn()}
       {...props}
-    />,
+    />
   );
+}
+
+async function showMap(props: Partial<MapPanelProps> = {}) {
+  const view = render(panel(props));
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();
@@ -307,6 +311,27 @@ describe("carte : repère « Pépite »", () => {
     expect(html).toContain("<strong>Pépite</strong> · repère calculé automatiquement");
     expect(html).not.toContain("<img src=x");
     expect(html).not.toMatch(/plafond estimée|Prix de référence|fourchette/);
+  });
+
+  it("garde la ligne « Pépite » quand la fiche détaillée arrive dans la fenêtre ouverte", async () => {
+    const props = {
+      sales: [sale("p1")],
+      pepiteSaleIds: new Set(["p1"]),
+      selectedSaleId: "p1",
+      selectedSaleDetailLoading: true,
+    };
+    const view = await showMap(props);
+    act(() => {
+      mocks.handlers.get("click:immojudis-sales-hit")?.({
+        features: [{ properties: { saleId: "p1" } }],
+        preventDefault: vi.fn(),
+      });
+    });
+    // La fiche détaillée ne porte pas le repère : il vient de la liste publique des pépites.
+    act(() =>
+      view.rerender(panel({ ...props, selectedSaleDetail: sale("p1", { title: "Détail" }) })),
+    );
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("<strong>Pépite</strong>");
   });
 
   it("n'écrit pas la ligne pour une vente qui n'est pas une pépite", async () => {
