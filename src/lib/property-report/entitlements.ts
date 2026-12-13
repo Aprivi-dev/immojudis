@@ -113,7 +113,6 @@ export function planForSaleDoor(plan: PlanEntitlements, door: SaleFeatureDoor): 
       ...plan.limits,
       propertyReportsPerMonth: null,
       pdfExportsPerMonth: null,
-      reportEditing: "full",
     },
     features: planFeatures((feature) =>
       isSaleUnlockFeature(feature) ? "included" : featureAccess(plan.plan, feature),

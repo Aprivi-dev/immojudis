@@ -584,7 +584,7 @@ export async function disablePropertyReportShare({
   reportId: string;
 }): Promise<PropertyReportShareDisableResponse> {
   // La désactivation ne dépend que du propriétaire du rapport, ni de l'offre ni de la publication
-  // de la vente. Aujourd'hui, l'interface ne propose le bouton qu'à un compte qui voit le rapport.
+  // de la vente : « Mes liens de partage » la propose aussi à un compte sans offre.
   const { data, error } = await supabaseAdmin
     .from("saved_property_reports")
     .update({

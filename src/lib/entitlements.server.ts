@@ -37,7 +37,6 @@ const ADMIN_PLAN_LIMITS: PlanEntitlements["limits"] = {
   propertyReportsPerMonth: null,
   pdfExportsPerMonth: null,
   savedReports: null,
-  reportEditing: "full",
   favoriteSales: null,
   saleUnlocks: null,
   watchedZones: null,
