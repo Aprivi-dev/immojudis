@@ -88,6 +88,23 @@ regexes = [
 '''^catalogue\.quality\.[a-z0-9_]+$'''
 ]
 
+# Kept even once these test values leave the tree: check-secrets.mjs also scans the whole git history.
+[[allowlists]]
+description = "Synthetic injected UUID used only by the tribunal statistics test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)src/lib/tribunal-statistics\.test\.ts''']
+regexes = ['''^b2a68f98-c8b8-4f50-a808-18607b442ee6$''']
+
+[[allowlists]]
+description = "Synthetic database hardening fixture identifiers with repeated test material"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)supabase/tests/030_phase_2_3_database_hardening\.sql''']
+regexes = ['''^immojudis_key_[123]$''']
+
 [[allowlists]]
 description = "Committed verifier digest; the random CI bearer token is not stored in source"
 targetRules = ["generic-api-key"]

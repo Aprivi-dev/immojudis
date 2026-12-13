@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getSales: vi.fn(),
   exported: vi.fn(),
   inserted: vi.fn(),
+  visibleSaleIds: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -42,7 +43,7 @@ vi.mock("@/lib/geo", async (importOriginal) => ({
   geocodeAddress: vi.fn(),
 }));
 vi.mock("@/lib/sale-publication-guard", () => ({
-  getPublicationVisibleSaleIds: async (ids: string[]) => new Set(ids),
+  getPublicationVisibleSaleIds: mocks.visibleSaleIds,
 }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 
@@ -73,6 +74,7 @@ describe("plafonds journaliers de l'export CSV", () => {
     mocks.userLimit.mockResolvedValue(1);
     mocks.daily.mockResolvedValue(undefined);
     mocks.getSales.mockResolvedValue(catalogue);
+    mocks.visibleSaleIds.mockImplementation(async (ids: string[]) => new Set(ids));
     alreadyExported();
   });
 
@@ -137,5 +139,19 @@ describe("plafonds journaliers de l'export CSV", () => {
     mocks.exported.mockResolvedValue({ data: null, error: new Error("base indisponible") });
     await expect(exportSalesCsv({ auth, search, request })).rejects.toThrow("base indisponible");
     expect(mocks.getSales).not.toHaveBeenCalled();
+  });
+
+  it("n'exporte ni ne compte une vente que la garde de publication écarte", async () => {
+    mocks.getSales.mockResolvedValue(catalogue.slice(0, 3));
+    mocks.visibleSaleIds.mockResolvedValue(new Set(["sale-0", "sale-2"]));
+    const result = await exportSalesCsv({ auth, search, request });
+    expect(mocks.visibleSaleIds).toHaveBeenCalledWith(["sale-0", "sale-1", "sale-2"]);
+    expect(result.rowCount).toBe(2);
+    expect(result.content.split("\n").map((row) => row.split(",")[0])).toEqual([
+      "id",
+      "sale-0",
+      "sale-2",
+    ]);
+    expect(mocks.inserted).toHaveBeenCalledWith(expect.objectContaining({ row_count: 2 }));
   });
 });

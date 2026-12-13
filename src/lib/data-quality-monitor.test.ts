@@ -301,6 +301,18 @@ describe("data quality monitor", () => {
     expect(report.sourceCoverage[0].weakCount).toBe(0);
     expect(report.prioritySales).toEqual([]);
   });
+
+  it("no longer measures the withdrawn third-party API feed", () => {
+    const report = buildDataQualityReport({
+      sales: [saleFixture({ tribunal: null, tribunal_code: null, tribunal_name: null })],
+      now: NOW,
+    });
+
+    expect(report.capabilities.map((capability) => capability.key)).not.toContain(
+      "investor_api_feed",
+    );
+    expect(report.priorityGaps.map((gap) => gap.key)).not.toContain("investor_api_feed");
+  });
 });
 
 function metric<T extends { key: string }>(items: T[], key: string): T {

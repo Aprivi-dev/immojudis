@@ -101,7 +101,7 @@ Les probabilités sont admises dans `[0,1]`. La somme `tenue + report + annulati
 
 ### Plafond
 
-Aucune probabilité n’est calculée pour un plafond, ni par le serveur ni dans le navigateur : aucune lecture du plafond n’a encore été comparée à des résultats réels. Le repository restitue toujours `ceiling: null`. Le composant propose P50 comme plafond initial et indique seulement la position du montant saisi par rapport aux repères du prix définitif estimé : sous P10, entre P10 et P50, au niveau de P50, entre P50 et P90, au-dessus de P90. Une saisie négative ou invalide n’est pas située. Ce montant n’est ni envoyé à la route Outcome Graph, ni stocké dans les cohortes ou prédictions partagées.
+Aucune probabilité n’est calculée pour un plafond, ni par le serveur ni dans le navigateur : aucune lecture du plafond n’a encore été comparée à des résultats réels. La réponse ne comporte aucun champ de plafond. Le composant propose P50 comme plafond initial et indique seulement la position du montant saisi par rapport aux repères du prix définitif estimé : sous P10, entre P10 et P50, au niveau de P50, entre P50 et P90, au-dessus de P90. Une saisie négative ou invalide n’est pas située. Ce montant n’est ni envoyé à la route Outcome Graph, ni stocké dans les cohortes ou prédictions partagées.
 
 ### Pression concurrentielle
 

@@ -101,6 +101,7 @@ export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
   listing_publication_requests: { drop: ["admin_notes", "reviewed_by"] },
   data_refresh_requests: {},
   feature_usage_events: {},
+  user_api_keys: {},
   user_notification_preferences: {},
   offer_opening_notifications: {},
   // L'adresse de la plateforme (`from_address`) n'est pas une personne ; `to_address` l'est.

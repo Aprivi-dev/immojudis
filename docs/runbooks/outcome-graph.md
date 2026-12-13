@@ -267,7 +267,7 @@ Une restauration doit être répétée d’abord hors production. RTO, RPO et re
 - aucune prédiction `outcome_graph` issue d’un modèle non actif, ni prédiction `shadow` issue d’un modèle non shadow;
 - provenance `approved_at`/`approved_by` figée dès qu’un modèle quitte `draft`;
 - report et annulation/non-réquisition toujours séparés;
-- `ceiling: null` à la sortie du repository et aucune donnée de magistrat, plafond ou preuve brute dans les logs/DTO serveur;
+- aucun champ de plafond à la sortie du repository et aucune donnée de magistrat, plafond ou preuve brute dans les logs/DTO serveur;
 - `marketValueCents: null` pour un snapshot refusé et provenance temporelle/modèle nulle lorsqu’elle n’existe pas;
 - métriques et taux de refus revenus à un niveau expliqué;
 - cause et action corrective ajoutées au journal d’incident.
