@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useEffect } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MobileMapDialog } from "./MobileMapDialog";
 
@@ -66,6 +66,62 @@ describe("MobileMapDialog", () => {
     renderDialog({ open: true, desktop: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByTestId("fake-map")).toBeNull();
+  });
+
+  // Rendu serveur et hydratation : `desktop` (useMediaQuery) vaut faux, puis vrai au premier rendu du
+  // navigateur. Effet de mise en page du parent : avant l'effet de montage du composant ; effet du
+  // parent : juste après lui.
+  it.each([
+    ["avant", useLayoutEffect],
+    ["après", useEffect],
+  ])(
+    "ne crée pas la carte du mobile quand l'écran large est connu %s l'effet de montage",
+    (_moment, useParentEffect) => {
+      function Page() {
+        const [desktop, setDesktop] = useState(false);
+        useParentEffect(() => setDesktop(true), []);
+        return (
+          <MobileMapDialog open desktop={desktop} onClose={() => {}} shownCount={1} totalCount={1}>
+            <FakeMap />
+          </MobileMapDialog>
+        );
+      }
+      render(<Page />);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByTestId("fake-map")).toBeNull();
+      expect(mounts.count).toBe(0);
+    },
+  );
+
+  it("rend le focus au bouton qui a ouvert la carte quand elle se referme", async () => {
+    function Page({ open }: { open: boolean }) {
+      return (
+        <>
+          <button type="button">Carte</button>
+          <MobileMapDialog
+            open={open}
+            desktop={false}
+            onClose={() => {}}
+            shownCount={1}
+            totalCount={1}
+          >
+            <FakeMap />
+          </MobileMapDialog>
+        </>
+      );
+    }
+    const view = render(<Page open={false} />);
+    const trigger = screen.getByRole("button", { name: "Carte" });
+    trigger.focus();
+    view.rerender(<Page open />);
+    await waitFor(
+      () => expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
+      { timeout: 5000 },
+    );
+    view.rerender(<Page open={false} />);
+    // Radix rend le focus après un délai nul, une fois la fenêtre démontée.
+    await waitFor(() => expect(document.activeElement).toBe(trigger), { timeout: 5000 });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("dit les points dessinés, et le total quand la carte en dessine moins", () => {
