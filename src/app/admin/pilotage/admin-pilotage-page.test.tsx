@@ -405,9 +405,9 @@ describe("page admin Pilotage", () => {
       windowDays: 90,
       signals: {
         market_gap_band: {
-          total: 12,
-          useful: 9,
-          notRelevant: 3,
+          total: 20,
+          useful: 15,
+          notRelevant: 5,
           accounts: 7,
           reasons: { estimate_too_high: 2, estimate_too_low: 1 },
         },
@@ -445,7 +445,7 @@ describe("page admin Pilotage", () => {
 
       await screen.findByRole("heading", { name: "Retours sur les signaux d’une vente" });
       expect(lines("Écart au marché (bande)")).toMatchObject({
-        Retours: "12",
+        Retours: "20",
         "Part d’« Utile »": "75 %",
         "Comptes distincts": "7",
       });
@@ -760,6 +760,15 @@ describe("page admin Pilotage", () => {
       expect(formatShare(2, 4)).toBe(MASKED);
     });
 
+    it("never shows a share whose complement is under 5: it would come back by difference", () => {
+      expect(formatShare(116, 120)).toBe(MASKED);
+      expect(formatShare(120, 120)).toBe(MASKED);
+      expect(formatShare(115, 120)).toBe("96 %");
+      const feedback = { notRelevant: 0, accounts: 9, reasons: {}, ruleVersions: {} };
+      expect(formatUsefulShare({ ...feedback, total: 12, useful: 9 })).toBe(MASKED);
+      expect(formatUsefulShare({ ...feedback, total: 14, useful: 9 })).toBe("64 %");
+    });
+
     it("never shows a share whose numerator is under 5, zero included", () => {
       expect(formatShare(0, 20)).toBe(MASKED);
       expect(formatShare(4, 120)).toBe(MASKED);
@@ -833,10 +842,9 @@ describe("page admin Pilotage", () => {
       purchasesDisputed: "masked" as const,
       purchasesDisputeLost: "masked" as const,
       unlocksFree: 6,
-      unlocksPurchase: 8,
       unlocksCredit: 7,
       subscriptionsStarted: "masked" as const,
-      subscriptionsEnded: 5,
+      cancellationsRequested: 5,
     };
     const billing: AdminBillingPilotage = {
       windows: [
@@ -873,12 +881,13 @@ describe("page admin Pilotage", () => {
         "Payés puis litige perdu": SERVER_MASKED,
         "Paiements démarrés (tous états)": SERVER_MASKED,
         "Déblocages gratuits": "6",
-        "Déblocages achetés": "8",
         "Déblocages par crédit": "7",
         "Nouveaux abonnements Analyse": SERVER_MASKED,
-        "Fins d’abonnement Analyse": "5",
+        "Résiliations demandées": "5",
       });
       expect(lines('[data-billing-window="30"]')["Achats à l’unité payés"]).toBe("40");
+      const cells = [...document.querySelectorAll('[data-billing-window="7"] dd')];
+      expect(cells.every((value) => value.classList.contains("font-semibold"))).toBe(true);
     });
 
     it("shows the Analyse subscriptions now, the hand-granted accesses apart", async () => {
@@ -913,10 +922,12 @@ describe("page admin Pilotage", () => {
         renderPage();
 
         await screen.findByRole("heading", { name: "Paiements et accès payants" });
-        const values = Array.from(
+        const cells = Array.from(
           document.querySelectorAll("[data-billing-window] dd, [data-billing-subscriptions] dd"),
-        ).map((value) => value.textContent);
-        expect(values).toEqual(Array(30).fill(NOT_MEASURED));
+        );
+        expect(cells.map((value) => value.textContent)).toEqual(Array(28).fill(NOT_MEASURED));
+        // Une donnée absente s'affiche en petit et plus pâle, d'après la donnée et non son libellé.
+        expect(cells.every((value) => value.classList.contains("text-xs"))).toBe(true);
         cleanup();
       }
     });

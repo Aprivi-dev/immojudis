@@ -8,7 +8,8 @@
 -- des entiers seulement : ni identifiant, ni adresse, ni montant (les euros restent dans Stripe), ni date.
 -- La table public.commercial_acceptances n'est pas lue.
 --
--- Fenêtres de 7 et 30 jours glissants (p_now - durée, p_now], comme le reste du pilotage :
+-- Fenêtres de 7 et 30 jours glissants (p_now - durée, p_now], comme le reste du pilotage ; p_now nul
+-- vaut l'instant de la requête :
 --   * purchases_started       : achats à l'unité réservés dans la fenêtre (created_at), tous états ;
 --   * purchases_paid          : payés dans la fenêtre (paid_at) et toujours à l'état 'paid' ;
 --   * purchases_paid_unlocked : dont outcome 'unlocked' (la vente achetée a été débloquée) ;
@@ -16,15 +17,20 @@
 --   * purchases_refunded, purchases_disputed, purchases_dispute_lost : payés dans la fenêtre (paid_at),
 --     aujourd'hui remboursés, contestés ou au litige perdu. Ils ne sont pas comptés dans purchases_paid
 --     (un litige gagné remet l'achat à 'paid') ;
---   * unlocks_free, unlocks_purchase, unlocks_credit : déblocages par source (user_sale_unlocks.source),
+--   * unlocks_free, unlocks_credit : déblocages gratuits et par crédit (user_sale_unlocks.source),
 --     datés par unlocked_at. Une ligne supprimée (déblocage rendu, achat remboursé ou au litige perdu)
---     n'est plus comptée ;
+--     n'est plus comptée. Les déblocages achetés ne sont pas renvoyés : ils valent à peu près
+--     purchases_paid_unlocked plus les litiges en cours, et redonneraient par différence
+--     purchases_paid_credit masqué ;
 --   * subscriptions_started : abonnements Stripe dont metadata.stripe_subscription_created_at tombe
---     dans la fenêtre ;
---   * subscriptions_ended   : abonnements Stripe résiliés ou expirés ('cancelled', 'expired') dont
---     metadata.canceled_at (date de la demande de résiliation chez Stripe) tombe dans la fenêtre.
+--     dans la fenêtre, sauf ceux à l'état 'expired' : pour une ligne Stripe, c'est un premier paiement
+--     jamais abouti (incomplete_expired, src/lib/billing.ts, stripeSubscriptionStatusToPlanStatus) ;
+--   * cancellations_requested : abonnements Stripe dont metadata.canceled_at tombe dans la fenêtre, quel
+--     que soit leur statut. Chez Stripe, canceled_at est la date de la demande de résiliation, pas celle
+--     de la fin de l'accès.
 --   Ces deux flux sont approximatifs : public.user_subscriptions est réécrite à chaque changement, un
---   réabonnement efface la fin précédente.
+--   réabonnement efface la demande précédente. Une date illisible dans metadata est ignorée
+--   (pg_input_is_valid) : elle ne fait pas tomber la fonction.
 --
 -- Abonnements Analyse à l'instant (plan_code 'analyse') :
 --   * avec un abonnement Stripe (stripe_subscription_id non nul) : active (accès ouvert,
@@ -33,6 +39,10 @@
 --     sans accès) ;
 --   * à part, manual_grants : accès ouvert sans abonnement Stripe (attribution manuelle ou prolongation
 --     d'essai par l'administrateur).
+--   Limite connue : une attribution manuelle faite sur une ligne qui garde son stripe_subscription_id est
+--   comptée côté Stripe (active, etc.), pas dans manual_grants.
+--   paused regroupe les statuts Stripe incomplete, unpaid et paused, et les abonnements Stripe suspendus
+--   par un litige (src/lib/billing.ts).
 --   « À l'instant » est celui de la requête : app_private.subscription_grants_access lit
 --   statement_timestamp(), comme l'accès lui-même.
 --
@@ -59,9 +69,16 @@ stable
 security definer
 set search_path = ''
 as $function$
-  with bounds as (
-    select window_row.days, p_now - pg_catalog.make_interval(days => window_row.days) as since
+  with clock as (
+    select coalesce(p_now, pg_catalog.statement_timestamp()) as until
+  ),
+  bounds as (
+    select
+      window_row.days,
+      clock.until - pg_catalog.make_interval(days => window_row.days) as since,
+      clock.until
     from (values (7), (30)) as window_row(days)
+    cross join clock
   ),
   purchases as (
     select purchase.state, purchase.outcome, purchase.paid_at, purchase.created_at
@@ -92,8 +109,17 @@ as $function$
         subscription.current_period_end
       ) as grants_access,
       (subscription.metadata ->> 'cancel_at_period_end') = 'true' as cancel_scheduled,
-      (subscription.metadata ->> 'stripe_subscription_created_at')::timestamptz as started_at,
-      (subscription.metadata ->> 'canceled_at')::timestamptz as canceled_at
+      case
+        when pg_catalog.pg_input_is_valid(
+          subscription.metadata ->> 'stripe_subscription_created_at',
+          'timestamptz'
+        )
+          then (subscription.metadata ->> 'stripe_subscription_created_at')::timestamptz
+      end as started_at,
+      case
+        when pg_catalog.pg_input_is_valid(subscription.metadata ->> 'canceled_at', 'timestamptz')
+          then (subscription.metadata ->> 'canceled_at')::timestamptz
+      end as canceled_at
     from public.user_subscriptions subscription
     where subscription.plan_code = 'analyse'
       and not exists (
@@ -107,39 +133,36 @@ as $function$
     select
       b.days,
       (select pg_catalog.count(*) from purchases p
-        where p.created_at > b.since and p.created_at <= p_now) as purchases_started,
+        where p.created_at > b.since and p.created_at <= b.until) as purchases_started,
       (select pg_catalog.count(*) from purchases p
-        where p.state = 'paid' and p.paid_at > b.since and p.paid_at <= p_now) as purchases_paid,
+        where p.state = 'paid' and p.paid_at > b.since and p.paid_at <= b.until) as purchases_paid,
       (select pg_catalog.count(*) from purchases p
         where p.state = 'paid' and p.outcome = 'unlocked'
-          and p.paid_at > b.since and p.paid_at <= p_now) as purchases_paid_unlocked,
+          and p.paid_at > b.since and p.paid_at <= b.until) as purchases_paid_unlocked,
       (select pg_catalog.count(*) from purchases p
         where p.state = 'paid' and p.outcome = 'credit'
-          and p.paid_at > b.since and p.paid_at <= p_now) as purchases_paid_credit,
+          and p.paid_at > b.since and p.paid_at <= b.until) as purchases_paid_credit,
       (select pg_catalog.count(*) from purchases p
-        where p.state = 'refunded' and p.paid_at > b.since and p.paid_at <= p_now)
+        where p.state = 'refunded' and p.paid_at > b.since and p.paid_at <= b.until)
         as purchases_refunded,
       (select pg_catalog.count(*) from purchases p
-        where p.state = 'disputed' and p.paid_at > b.since and p.paid_at <= p_now)
+        where p.state = 'disputed' and p.paid_at > b.since and p.paid_at <= b.until)
         as purchases_disputed,
       (select pg_catalog.count(*) from purchases p
-        where p.state = 'dispute_lost' and p.paid_at > b.since and p.paid_at <= p_now)
+        where p.state = 'dispute_lost' and p.paid_at > b.since and p.paid_at <= b.until)
         as purchases_dispute_lost,
       (select pg_catalog.count(*) from unlocks u
-        where u.source = 'free' and u.unlocked_at > b.since and u.unlocked_at <= p_now)
+        where u.source = 'free' and u.unlocked_at > b.since and u.unlocked_at <= b.until)
         as unlocks_free,
       (select pg_catalog.count(*) from unlocks u
-        where u.source = 'purchase' and u.unlocked_at > b.since and u.unlocked_at <= p_now)
-        as unlocks_purchase,
-      (select pg_catalog.count(*) from unlocks u
-        where u.source = 'credit' and u.unlocked_at > b.since and u.unlocked_at <= p_now)
+        where u.source = 'credit' and u.unlocked_at > b.since and u.unlocked_at <= b.until)
         as unlocks_credit,
       (select pg_catalog.count(*) from subscriptions s
-        where s.stripe and s.started_at > b.since and s.started_at <= p_now)
-        as subscriptions_started,
+        where s.stripe and s.status <> 'expired'
+          and s.started_at > b.since and s.started_at <= b.until) as subscriptions_started,
       (select pg_catalog.count(*) from subscriptions s
-        where s.stripe and s.status in ('cancelled', 'expired')
-          and s.canceled_at > b.since and s.canceled_at <= p_now) as subscriptions_ended
+        where s.stripe and s.canceled_at > b.since and s.canceled_at <= b.until)
+        as cancellations_requested
     from bounds b
   )
   select pg_catalog.jsonb_build_object(
@@ -155,10 +178,9 @@ as $function$
           'purchases_disputed', w.purchases_disputed,
           'purchases_dispute_lost', w.purchases_dispute_lost,
           'unlocks_free', w.unlocks_free,
-          'unlocks_purchase', w.unlocks_purchase,
           'unlocks_credit', w.unlocks_credit,
           'subscriptions_started', w.subscriptions_started,
-          'subscriptions_ended', w.subscriptions_ended
+          'cancellations_requested', w.cancellations_requested
         )
         order by w.days
       )
@@ -185,7 +207,7 @@ revoke all on function public.admin_pilotage_billing(timestamptz)
 grant execute on function public.admin_pilotage_billing(timestamptz) to service_role;
 
 comment on function public.admin_pilotage_billing(timestamptz) is
-  'Paiements et accès payants pour la page Pilotage (service_role seul) : achats à l''unité, déblocages par source et flux d''abonnements sur 7 et 30 jours, abonnements Analyse à l''instant (Stripe, et à part les accès accordés à la main). Administrateurs exclus. Des entiers seulement : aucun identifiant, aucun montant.';
+  'Paiements et accès payants pour la page Pilotage (service_role seul) : achats à l''unité, déblocages gratuits et par crédit, nouveaux abonnements et demandes de résiliation sur 7 et 30 jours, abonnements Analyse à l''instant (Stripe, et à part les accès accordés à la main). Administrateurs exclus. Des entiers seulement : aucun identifiant, aucun montant.';
 
 notify pgrst, 'reload schema';
 

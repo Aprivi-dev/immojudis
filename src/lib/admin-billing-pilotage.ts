@@ -6,13 +6,15 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
 
 /**
  * Carte « Paiements et accès payants » de la page admin « Pilotage » (audit n° 68, P1), lue par
- * `admin_pilotage_billing` (migration 20261221100000) : achats à l'unité, déblocages par source et flux
- * d'abonnements sur 7 et 30 jours, abonnements Analyse à l'instant. Tous les comptes sauf les
+ * `admin_pilotage_billing` (migration 20261221100000) : achats à l'unité, déblocages gratuits et par
+ * crédit, nouveaux abonnements et demandes de résiliation sur 7 et 30 jours, abonnements Analyse à
+ * l'instant. Tous les comptes sauf les
  * administrateurs ; des nombres seulement, aucun montant (les euros restent dans Stripe).
  *
  * La base renvoie des nombres exacts au client de service. Avant de répondre, le serveur masque toute
- * valeur de 0 à 4 et celles qui permettraient de la retrouver par différence (`maskLinkedCounts`), pour
- * chaque fenêtre séparément : la route ne transmet jamais ces valeurs. Une lecture en échec remonte ; la
+ * valeur de 0 à 4 et celles qui permettraient de retrouver un nombre de 1 à 4 par différence
+ * (`maskLinkedCounts`), pour chaque fenêtre et pour les abonnements séparément : la route ne transmet
+ * jamais ces valeurs. Une lecture en échec remonte ; la
  * route répond alors `unavailableBillingPilotage()`, tout « non mesuré », jamais zéro.
  */
 export type BillingCount = MaskedCount | null;
@@ -27,10 +29,9 @@ const WINDOW_COUNTS = {
   purchasesDisputed: "purchases_disputed",
   purchasesDisputeLost: "purchases_dispute_lost",
   unlocksFree: "unlocks_free",
-  unlocksPurchase: "unlocks_purchase",
   unlocksCredit: "unlocks_credit",
   subscriptionsStarted: "subscriptions_started",
-  subscriptionsEnded: "subscriptions_ended",
+  cancellationsRequested: "cancellations_requested",
 } as const;
 type WindowKey = keyof typeof WINDOW_COUNTS;
 
@@ -64,6 +65,8 @@ export type AdminBillingPilotage = {
  *   exacts par `admin_pilotage_summary`) compte les mêmes déblocages que gratuits plus par crédit ;
  * - les paiements démarrés contiennent, à quelques heures près, les achats payés, remboursés, contestés
  *   ou au litige perdu, et les paiements abandonnés, non renvoyés.
+ * Les déblocages achetés ne sont pas lus : ils valent à peu près les payés en vente débloquée plus les
+ * litiges en cours, un lien de plus qui redonnerait les crédits par différence.
  */
 export const BILLING_WINDOW_GROUPS: readonly LinkedGroup<WindowKey>[] = [
   { total: "purchasesPaid", parts: ["purchasesPaidUnlocked", "purchasesPaidCredit"], exact: true },
@@ -75,7 +78,10 @@ export const BILLING_WINDOW_GROUPS: readonly LinkedGroup<WindowKey>[] = [
   },
 ];
 
-/** Les abonnements à résiliation programmée sont des abonnements actifs. */
+/**
+ * Les abonnements à résiliation programmée sont des abonnements actifs ; le reste (actifs sans
+ * résiliation programmée) n'est pas renvoyé.
+ */
 export const BILLING_SUBSCRIPTION_GROUPS: readonly LinkedGroup<SubscriptionKey>[] = [
   { total: "active", parts: ["cancelScheduled"], exact: false },
 ];

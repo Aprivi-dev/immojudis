@@ -194,10 +194,9 @@ describe("GET /api/admin/pilotage", () => {
       purchases_disputed: 0,
       purchases_dispute_lost: 0,
       unlocks_free: 4,
-      unlocks_purchase: 8,
       unlocks_credit: 9,
       subscriptions_started: 2,
-      subscriptions_ended: 0,
+      cancellations_requested: 0,
     });
     mocks.rpc.mockResolvedValue({
       data: {
@@ -239,8 +238,8 @@ describe("GET /api/admin/pilotage", () => {
       purchasesStarted: "masked",
       unlocksFree: "masked",
       unlocksCredit: "masked",
-      unlocksPurchase: 8,
     });
+    expect(billing.windows[0]).not.toHaveProperty("unlocksPurchase");
     expect(billing.subscriptions).toMatchObject({ active: 12, trialing: "masked" });
   });
 
@@ -250,7 +249,7 @@ describe("GET /api/admin/pilotage", () => {
     mocks.feedback.mockResolvedValue(unavailableSaleSignalFeedback());
     mocks.rpc.mockResolvedValue({
       data: null,
-      error: { message: "function admin_pilotage_billing failed" },
+      error: { code: "42883", message: "function admin_pilotage_billing failed" },
     });
 
     const response = await GET(
@@ -262,6 +261,30 @@ describe("GET /api/admin/pilotage", () => {
     expect(body.billing).toEqual(unavailableBillingPilotage());
     expect(body.activation).toEqual(unavailableActivation());
     expect(JSON.stringify(body)).not.toContain("failed");
+    // Journal structuré : la carte et le code de l'erreur, jamais son message.
+    const lines = vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+    const logged = lines.map((line) => JSON.parse(line)).find((line) => line.card === "billing");
+    expect(logged).toMatchObject({
+      scope: "admin.pilotage.read",
+      requestId: expect.any(String),
+      card: "billing",
+      code: "42883",
+    });
+    expect(lines.join("\n")).not.toContain("failed");
+  });
+
+  it("journalise le nom d'une erreur sans code, jamais son message", async () => {
+    mocks.get.mockResolvedValue(unavailablePilotage());
+    mocks.accuracy.mockResolvedValue(unavailableSaleReminderAccuracy(new Date()));
+    mocks.feedback.mockRejectedValue(new TypeError("adresse@example.test introuvable"));
+
+    await GET(new Request(url, { headers: { authorization: "Bearer admin-token" } }));
+
+    const lines = vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+    expect(lines.map((line) => JSON.parse(line))).toContainEqual(
+      expect.objectContaining({ card: "signal_feedback", code: "TypeError" }),
+    );
+    expect(lines.join("\n")).not.toContain("example.test");
   });
 
   it("garde le pilotage quand la mesure des rappels échoue : « non mesuré »", async () => {
@@ -289,6 +312,7 @@ describe("GET /api/admin/pilotage", () => {
 
     expect(response.status).toBe(401);
     expect(mocks.get).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("refuse un compte non administrateur", async () => {
@@ -301,5 +325,6 @@ describe("GET /api/admin/pilotage", () => {
     );
 
     expect(response.status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

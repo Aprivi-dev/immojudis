@@ -1,6 +1,11 @@
 import { AdminRequiredError } from "@/lib/api-errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MASKED_COUNT, PILOTAGE_MASK_BELOW, type LinkedGroup } from "@/lib/pilotage-masking";
+import {
+  MASKED_COUNT,
+  PILOTAGE_MASK_BELOW,
+  maskLinkedCounts,
+  type LinkedGroup,
+} from "@/lib/pilotage-masking";
 
 const mocks = vi.hoisted(() => ({ requireAuth: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -22,7 +27,7 @@ import {
 function rawWindow(days: 7 | 30, overrides: Record<string, number> = {}) {
   return {
     days,
-    purchases_started: 60,
+    purchases_started: 70,
     purchases_paid: 40,
     purchases_paid_unlocked: 25,
     purchases_paid_credit: 15,
@@ -30,10 +35,9 @@ function rawWindow(days: 7 | 30, overrides: Record<string, number> = {}) {
     purchases_disputed: 5,
     purchases_dispute_lost: 7,
     unlocks_free: 20,
-    unlocks_purchase: 20,
     unlocks_credit: 20,
     subscriptions_started: 20,
-    subscriptions_ended: 20,
+    cancellations_requested: 20,
     ...overrides,
   };
 }
@@ -67,7 +71,7 @@ describe("parseBillingPilotage", () => {
     expect(billing.windows.map((window) => window.days)).toEqual([7, 30]);
     expect(billing.windows[0]).toEqual({
       days: 7,
-      purchasesStarted: 60,
+      purchasesStarted: 70,
       purchasesPaid: 40,
       purchasesPaidUnlocked: 25,
       purchasesPaidCredit: 15,
@@ -75,10 +79,9 @@ describe("parseBillingPilotage", () => {
       purchasesDisputed: 5,
       purchasesDisputeLost: 7,
       unlocksFree: 20,
-      unlocksPurchase: 20,
       unlocksCredit: 20,
       subscriptionsStarted: 20,
-      subscriptionsEnded: 20,
+      cancellationsRequested: 20,
     });
     expect(billing.subscriptions).toEqual({
       active: 30,
@@ -171,80 +174,118 @@ describe("parseBillingPilotage", () => {
 });
 
 /**
- * Tentative de reconstitution : l'attaquant connaît les liens entre les valeurs (sommes exactes,
- * inclusions avec un reste inconnu positif ou nul) et les valeurs renvoyées. Il retrouve une valeur
- * masquée si le système d'équations la fixe (addition et soustraction), ou si une équation n'a que des
- * inconnues positives ou nulles de même signe pour une somme nulle (toutes valent 0).
+ * Tentative de reconstitution. L'attaquant connaît les liens entre les valeurs (sommes exactes, inclusions
+ * dont le reste, non renvoyé, est positif ou nul, ligne exacte d'une autre carte) et les valeurs renvoyées.
+ * Il sait qu'une valeur masquée en premier vaut de 0 à 4 et qu'une valeur masquée en second vaut 5 ou plus,
+ * sans savoir laquelle est laquelle : il essaie les deux pour chacune, resserre les bornes des inconnues par
+ * les équations et garde l'union de ce qui reste possible. Deux groupes partagent au plus une valeur et ne
+ * forment pas de cycle : ce resserrement donne alors exactement les valeurs possibles. Une fuite est une
+ * valeur masquée, ou un reste, dont la seule valeur possible va de 1 à 4.
  */
-type Row = { coefficients: Map<string, number>; constant: number };
+type Returned = Record<string, number | typeof MASKED_COUNT | null>;
+type Equation = { terms: Array<[string, 1 | -1]>; constant: number };
+type Bounds = Map<string, [number, number]>;
 
+/** Une équation par groupe : total - parts (- reste) = 0, ou parts = la ligne exacte d'une autre carte. */
 function equations<K extends string>(
   groups: readonly LinkedGroup<K>[],
-  known: Record<string, number | typeof MASKED_COUNT | null>,
-  external: Record<number, number>,
-): Row[] {
-  return groups.map((group, index) => {
-    // total - somme des parts (- reste d'une inclusion) = 0, valeurs connues passées à droite.
-    const terms: Array<[string, number]> = [
-      ...group.parts.map((part): [string, number] => [part, -1]),
-      ...(group.exact ? [] : [[`rest:${index}`, -1] as [string, number]]),
+  returned: Returned,
+  external: number | null,
+): Equation[] {
+  return groups.map((group) => {
+    if (group.total == null && external == null) throw new Error("external line missing");
+    const all: Array<[string, 1 | -1]> = [
+      ...group.parts.map((part): [string, 1 | -1] => [part, -1]),
+      ...(group.exact ? [] : [[`rest:${group.total}`, -1] as [string, 1 | -1]]),
+      ...(group.total == null ? [] : [[group.total, 1] as [string, 1 | -1]]),
     ];
-    let constant = group.total == null ? -external[index] : 0;
-    if (group.total != null) terms.push([group.total, 1]);
-    const coefficients = new Map<string, number>();
-    for (const [key, coefficient] of terms) {
-      const value = known[key];
+    let constant = group.total == null ? -external! : 0;
+    const terms: Array<[string, 1 | -1]> = [];
+    for (const [key, coefficient] of all) {
+      const value = returned[key];
       if (typeof value === "number") constant -= coefficient * value;
-      else coefficients.set(key, (coefficients.get(key) ?? 0) + coefficient);
+      else terms.push([key, coefficient]);
     }
-    return { coefficients, constant };
+    return { terms, constant };
   });
 }
 
-/** Réduction de Gauss-Jordan sur des coefficients entiers petits (tolérance pour les flottants). */
-function reduce(rows: Row[]): Row[] {
-  const reduced = rows.map((row) => ({
-    coefficients: new Map(row.coefficients),
-    constant: row.constant,
-  }));
-  const variables = [...new Set(rows.flatMap((row) => [...row.coefficients.keys()]))];
-  let pivotRow = 0;
-  for (const variable of variables) {
-    const index = reduced.findIndex(
-      (row, position) =>
-        position >= pivotRow && Math.abs(row.coefficients.get(variable) ?? 0) > 1e-9,
-    );
-    if (index < 0) continue;
-    [reduced[pivotRow], reduced[index]] = [reduced[index], reduced[pivotRow]];
-    const pivot = reduced[pivotRow];
-    const factor = pivot.coefficients.get(variable)!;
-    for (const [key, value] of pivot.coefficients) pivot.coefficients.set(key, value / factor);
-    pivot.constant /= factor;
-    reduced.forEach((row, position) => {
-      const coefficient = row.coefficients.get(variable) ?? 0;
-      if (position === pivotRow || Math.abs(coefficient) < 1e-9) return;
-      for (const [key, value] of pivot.coefficients) {
-        row.coefficients.set(key, (row.coefficients.get(key) ?? 0) - coefficient * value);
+/** Resserre les bornes jusqu'à ce que plus rien ne change ; `null` si elles se contredisent. */
+function tighten(system: Equation[], start: Bounds): Bounds | null {
+  const bounds = new Map(start);
+  for (let pass = 0; pass < 1_000; pass += 1) {
+    let changed = false;
+    for (const { terms, constant } of system) {
+      if (terms.length === 0 && constant !== 0) return null;
+      for (const [key, coefficient] of terms) {
+        // coefficient × key = constant - les autres termes.
+        let low = constant;
+        let high = constant;
+        for (const [other, sign] of terms) {
+          if (other === key) continue;
+          const [otherLow, otherHigh] = bounds.get(other)!;
+          low -= sign > 0 ? otherHigh : -otherLow;
+          high -= sign > 0 ? otherLow : -otherHigh;
+        }
+        const [keyLow, keyHigh] = bounds.get(key)!;
+        const next: [number, number] =
+          coefficient > 0
+            ? [Math.max(keyLow, low), Math.min(keyHigh, high)]
+            : [Math.max(keyLow, -high), Math.min(keyHigh, -low)];
+        if (next[0] > next[1]) return null;
+        if (next[0] !== keyLow || next[1] !== keyHigh) {
+          bounds.set(key, next);
+          changed = true;
+        }
       }
-      row.constant -= coefficient * pivot.constant;
-    });
-    pivotRow += 1;
+    }
+    if (!changed) return bounds;
   }
-  return reduced;
+  throw new Error("bounds did not settle");
 }
 
-function recovered(rows: Row[]): Set<string> {
-  const found = new Set<string>();
-  for (const row of [...rows, ...reduce(rows)]) {
-    const unknown = [...row.coefficients].filter(([, value]) => Math.abs(value) > 1e-9);
-    if (unknown.length === 1) found.add(unknown[0][0]);
-    const sameSign =
-      unknown.every(([, value]) => value > 0) || unknown.every(([, value]) => value < 0);
-    if (unknown.length > 1 && sameSign && Math.abs(row.constant) < 1e-9) {
-      for (const [key] of unknown) found.add(key);
+/** Les équations regroupées par inconnues partagées : chaque paquet s'essaie à part. */
+function components(system: Equation[]): Equation[][] {
+  const packs: Array<{ keys: Set<string>; system: Equation[] }> = [];
+  for (const equation of system) {
+    const pack = { keys: new Set(equation.terms.map(([key]) => key)), system: [equation] };
+    for (const other of [...packs]) {
+      if (![...other.keys].some((key) => pack.keys.has(key))) continue;
+      other.keys.forEach((key) => pack.keys.add(key));
+      pack.system.push(...other.system);
+      packs.splice(packs.indexOf(other), 1);
+    }
+    packs.push(pack);
+  }
+  return packs.map((pack) => pack.system);
+}
+
+function leaks<K extends string>(
+  groups: readonly LinkedGroup<K>[],
+  returned: Returned,
+  external: number | null,
+): string[] {
+  const possible: Bounds = new Map();
+  for (const system of components(equations(groups, returned, external))) {
+    const keys = [...new Set(system.flatMap((equation) => equation.terms.map(([key]) => key)))];
+    const masked = keys.filter((key) => !key.startsWith("rest:"));
+    for (let classes = 0; classes < 2 ** masked.length; classes += 1) {
+      const start: Bounds = new Map(
+        keys.map((key): [string, [number, number]] => {
+          if (key.startsWith("rest:")) return [key, [0, Infinity]];
+          const second = (classes >> masked.indexOf(key)) & 1;
+          return [key, second ? [PILOTAGE_MASK_BELOW, Infinity] : [0, PILOTAGE_MASK_BELOW - 1]];
+        }),
+      );
+      for (const [key, [low, high]] of tighten(system, start) ?? []) {
+        const seen = possible.get(key);
+        possible.set(key, seen ? [Math.min(seen[0], low), Math.max(seen[1], high)] : [low, high]);
+      }
     }
   }
-  return new Set([...found].filter((key) => !key.startsWith("rest:")));
+  return [...possible]
+    .filter(([, [low, high]]) => low === high && low >= 1 && low < PILOTAGE_MASK_BELOW)
+    .map(([key]) => key);
 }
 
 /** Générateur pseudo-aléatoire reproductible (mulberry32). */
@@ -267,82 +308,204 @@ function smallCount(next: () => number): number {
   return 13 + Math.floor(next() * 40);
 }
 
+/** Ce qui se passe dans une fenêtre ; la base en tire ses compteurs (`rawWindowFrom`). */
+type WindowEvents = Record<
+  | "unlocked"
+  | "credit"
+  | "refunded"
+  | "disputed"
+  | "lost"
+  | "abandoned"
+  | "free"
+  | "creditUnlocks"
+  | "subscriptionsStarted"
+  | "cancellationsRequested",
+  number
+>;
+
+function drawEvents(next: () => number): WindowEvents {
+  return {
+    unlocked: smallCount(next),
+    credit: smallCount(next),
+    refunded: smallCount(next),
+    disputed: smallCount(next),
+    lost: smallCount(next),
+    abandoned: next() < 0.4 ? 0 : smallCount(next),
+    free: smallCount(next),
+    creditUnlocks: smallCount(next),
+    subscriptionsStarted: smallCount(next),
+    cancellationsRequested: smallCount(next),
+  };
+}
+
+/** Les 30 jours contiennent les 7 jours. */
+function addEvents(week: WindowEvents, before: WindowEvents): WindowEvents {
+  return Object.fromEntries(
+    Object.entries(week).map(([key, value]) => [key, value + before[key as keyof WindowEvents]]),
+  ) as WindowEvents;
+}
+
+/** Les compteurs de `admin_pilotage_billing` pour ces événements, avec les mêmes relations que le SQL. */
+function rawWindowFrom(days: 7 | 30, events: WindowEvents) {
+  const paid = events.unlocked + events.credit;
+  return {
+    days,
+    purchases_started: paid + events.refunded + events.disputed + events.lost + events.abandoned,
+    purchases_paid: paid,
+    purchases_paid_unlocked: events.unlocked,
+    purchases_paid_credit: events.credit,
+    purchases_refunded: events.refunded,
+    purchases_disputed: events.disputed,
+    purchases_dispute_lost: events.lost,
+    unlocks_free: events.free,
+    unlocks_credit: events.creditUnlocks,
+    subscriptions_started: events.subscriptionsStarted,
+    cancellations_requested: events.cancellationsRequested,
+  };
+}
+
+/**
+ * Abonnements à l'instant, tirés comme la base les compte : l'accès ouvert regroupe les actifs, l'essai
+ * en cours et l'impayé dans son délai de grâce ; les résiliations programmées sont parmi eux.
+ */
+function drawSubscriptions(next: () => number) {
+  const trialWithAccess = next() < 0.8 ? 0 : smallCount(next);
+  const dueInGrace = smallCount(next);
+  const withAccess = smallCount(next) + trialWithAccess + dueInGrace;
+  return {
+    active: withAccess,
+    cancel_scheduled: Math.floor(next() * (withAccess + 1)),
+    past_due: dueInGrace + smallCount(next),
+    paused: smallCount(next),
+    trialing: trialWithAccess,
+    manual_grants: smallCount(next),
+  };
+}
+
 describe("reconstruction attempt on the billing card", () => {
-  it("finds no masked value from the returned ones, on 5 000 varied data sets", () => {
+  it("finds no number from 1 to 4 on 5 000 data sets drawn like the database counts them", () => {
     const next = random(68);
     let maskedSeen = 0;
     for (let run = 0; run < 5_000; run += 1) {
-      const unlocked = smallCount(next);
-      const credit = smallCount(next);
-      const reversed = [smallCount(next), smallCount(next), smallCount(next)];
-      const abandoned = next() < 0.4 ? 0 : smallCount(next);
-      const free = smallCount(next);
-      const creditUnlocks = smallCount(next);
-      const values = {
-        purchasesPaidUnlocked: unlocked,
-        purchasesPaidCredit: credit,
-        purchasesPaid: unlocked + credit,
-        purchasesRefunded: reversed[0],
-        purchasesDisputed: reversed[1],
-        purchasesDisputeLost: reversed[2],
-        purchasesStarted: unlocked + credit + reversed[0] + reversed[1] + reversed[2] + abandoned,
-        unlocksFree: free,
-        unlocksPurchase: smallCount(next),
-        unlocksCredit: creditUnlocks,
-        subscriptionsStarted: smallCount(next),
-        subscriptionsEnded: smallCount(next),
-      };
-      // La ligne « Déblocages gratuits ou par crédit » du tableau, renvoyée exacte par une autre carte.
-      const existingLine = free + creditUnlocks;
-      const window = parseBillingPilotage({
-        windows: [7, 30].map((days) => ({
-          days,
-          purchases_started: values.purchasesStarted,
-          purchases_paid: values.purchasesPaid,
-          purchases_paid_unlocked: values.purchasesPaidUnlocked,
-          purchases_paid_credit: values.purchasesPaidCredit,
-          purchases_refunded: values.purchasesRefunded,
-          purchases_disputed: values.purchasesDisputed,
-          purchases_dispute_lost: values.purchasesDisputeLost,
-          unlocks_free: values.unlocksFree,
-          unlocks_purchase: values.unlocksPurchase,
-          unlocks_credit: values.unlocksCredit,
-          subscriptions_started: values.subscriptionsStarted,
-          subscriptions_ended: values.subscriptionsEnded,
-        })),
-        subscriptions: rawSubscriptions,
-      }).windows[0];
-      const { days: _days, ...returned } = window;
-      const externalIndex = BILLING_WINDOW_GROUPS.findIndex((group) => group.total == null);
-      const found = recovered(
-        equations(BILLING_WINDOW_GROUPS, returned, { [externalIndex]: existingLine }),
-      );
-      // Seule fuite admise : la ligne existante, déjà renvoyée exacte, vaut elle-même moins de 5.
-      if (existingLine < PILOTAGE_MASK_BELOW) {
-        found.delete("unlocksFree");
-        found.delete("unlocksCredit");
-      }
-      expect([...found], JSON.stringify(values)).toEqual([]);
-      for (const [key, value] of Object.entries(returned)) {
-        if (value === MASKED_COUNT) maskedSeen += 1;
-        else expect(value, key).toBeGreaterThanOrEqual(PILOTAGE_MASK_BELOW);
-      }
+      const week = drawEvents(next);
+      const month = addEvents(week, drawEvents(next));
+      const subscriptions = drawSubscriptions(next);
+      const billing = parseBillingPilotage({
+        windows: [rawWindowFrom(7, week), rawWindowFrom(30, month)],
+        subscriptions,
+      });
+      billing.windows.forEach(({ days: _days, ...returned }, index) => {
+        const events = [week, month][index];
+        // La ligne « Déblocages gratuits ou par crédit » du tableau, renvoyée exacte par une autre carte.
+        const existingLine = events.free + events.creditUnlocks;
+        expect(
+          leaks(BILLING_WINDOW_GROUPS, returned, existingLine),
+          JSON.stringify(events),
+        ).toEqual([]);
+        for (const [key, value] of Object.entries(returned)) {
+          if (value === MASKED_COUNT) maskedSeen += 1;
+          else expect(value, key).toBeGreaterThanOrEqual(PILOTAGE_MASK_BELOW);
+        }
+      });
+      expect(
+        leaks(BILLING_SUBSCRIPTION_GROUPS, billing.subscriptions, null),
+        JSON.stringify(subscriptions),
+      ).toEqual([]);
     }
-    expect(maskedSeen).toBeGreaterThan(10_000);
+    expect(maskedSeen).toBeGreaterThan(20_000);
   });
 
-  it("finds no masked subscription count either", () => {
-    for (let active = 0; active <= 30; active += 1) {
-      for (let cancelScheduled = 0; cancelScheduled <= active; cancelScheduled += 1) {
-        const { subscriptions } = parseBillingPilotage({
-          ...raw,
-          subscriptions: { ...rawSubscriptions, active, cancel_scheduled: cancelScheduled },
-        });
-        expect([...recovered(equations(BILLING_SUBSCRIPTION_GROUPS, subscriptions, {}))]).toEqual(
-          [],
-        );
-      }
-    }
+  it("masks what an inclusion leaves aside when it is from 1 to 4, and keeps a total that hides nothing", () => {
+    // 9 actifs dont 5 à résiliation programmée : 4 actifs sans résiliation se liraient par différence.
+    const { subscriptions } = parseBillingPilotage({
+      ...raw,
+      subscriptions: { ...rawSubscriptions, active: 9, cancel_scheduled: 5 },
+    });
+    expect(subscriptions).toMatchObject({ active: MASKED_COUNT, cancelScheduled: 5 });
+    expect(leaks(BILLING_SUBSCRIPTION_GROUPS, subscriptions, null)).toEqual([]);
+
+    const week = (overrides: Record<string, number>) => {
+      const { days: _days, ...returned } = parseBillingPilotage({
+        windows: [rawWindow(7, overrides), rawWindow(30)],
+        subscriptions: rawSubscriptions,
+      }).windows[0];
+      // Gratuits et par crédit valent 20 chacun dans `rawWindow` : la ligne du tableau vaut 40.
+      expect(leaks(BILLING_WINDOW_GROUPS, returned, 40)).toEqual([]);
+      return returned;
+    };
+    // 27 démarrés pour 10 payés, 5 remboursés, 5 contestés et 5 perdus : 2 abandons se liraient.
+    expect(
+      week({
+        purchases_started: 27,
+        purchases_paid: 10,
+        purchases_paid_unlocked: 5,
+        purchases_paid_credit: 5,
+        purchases_refunded: 5,
+        purchases_disputed: 5,
+        purchases_dispute_lost: 5,
+      }).purchasesStarted,
+    ).toBe(MASKED_COUNT);
+    // 12 démarrés, 9 payés, aucun remboursé, contesté ni perdu.
+    expect(
+      week({
+        purchases_started: 12,
+        purchases_paid: 9,
+        purchases_paid_unlocked: 5,
+        purchases_paid_credit: 4,
+        purchases_refunded: 0,
+        purchases_disputed: 0,
+        purchases_dispute_lost: 0,
+      }),
+    ).toMatchObject({ purchasesStarted: MASKED_COUNT, purchasesRefunded: MASKED_COUNT });
+    // 25 démarrés pour 10 + 5 + 5 + 5 : aucun abandon, rien de caché, le total reste visible.
+    expect(
+      week({
+        purchases_started: 25,
+        purchases_paid: 10,
+        purchases_paid_unlocked: 5,
+        purchases_paid_credit: 5,
+        purchases_refunded: 5,
+        purchases_disputed: 5,
+        purchases_dispute_lost: 5,
+      }).purchasesStarted,
+    ).toBe(25);
+  });
+
+  it("does find a number from 1 to 4 when only the values from 0 to 4 are masked: the attack is not blind", () => {
+    const week = {
+      purchasesStarted: 50,
+      purchasesPaid: 30,
+      purchasesPaidUnlocked: 27,
+      purchasesPaidCredit: 3,
+      purchasesRefunded: 5,
+      purchasesDisputed: 5,
+      purchasesDisputeLost: 5,
+      unlocksFree: 20,
+      unlocksCredit: 20,
+      subscriptionsStarted: 20,
+      cancellationsRequested: 20,
+    };
+    // 30 payés = 27 + masqué : 3 crédits.
+    expect(leaks(BILLING_WINDOW_GROUPS, maskLinkedCounts(week, []), 40)).toEqual([
+      "purchasesPaidCredit",
+    ]);
+    // 49 démarrés pour 32 payés, 5 remboursés, 5 contestés et 5 perdus : 2 abandons, non renvoyés.
+    const abandoned = { ...week, purchasesStarted: 49, purchasesPaid: 32, purchasesPaidCredit: 5 };
+    expect(leaks(BILLING_WINDOW_GROUPS, maskLinkedCounts(abandoned, []), 40)).toEqual([
+      "rest:purchasesStarted",
+    ]);
+    // 9 actifs dont 5 à résiliation programmée : 4 sans.
+    const subscriptions = {
+      active: 9,
+      cancelScheduled: 5,
+      pastDue: 5,
+      paused: 5,
+      trialing: 5,
+      manualGrants: 5,
+    };
+    expect(leaks(BILLING_SUBSCRIPTION_GROUPS, maskLinkedCounts(subscriptions, []), null)).toEqual([
+      "rest:active",
+    ]);
   });
 });
 

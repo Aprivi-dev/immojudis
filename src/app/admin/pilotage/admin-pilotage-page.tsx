@@ -208,15 +208,35 @@ export function formatCount(value: PilotageCount | MaskedCount): string {
 }
 
 /**
- * Une part en pourcentage entier, ou « moins de 5 » quand le numérateur ou le dénominateur est inférieur
- * à 5 : avec le dénominateur affiché, la part redonnerait un numérateur masqué.
+ * Une part en pourcentage entier, ou « moins de 5 » quand le numérateur, le dénominateur ou leur écart
+ * est inférieur à 5 : avec le dénominateur affiché, la part redonnerait un numérateur masqué, ou son
+ * complément.
  */
 function maskedShare(numerator: number, denominator: number): string {
-  if (numerator < PILOTAGE_MASK_BELOW || denominator < PILOTAGE_MASK_BELOW) return MASKED;
+  const smallest = Math.min(numerator, denominator, denominator - numerator);
+  if (smallest < PILOTAGE_MASK_BELOW) return MASKED;
   return formatShareAsPercent(numerator / denominator);
 }
 
-type CountLine = { label: string; text: string; detail?: boolean };
+/** Une ligne de `CountList` ; `measured: false` quand la donnée est absente (« non mesuré »). */
+type CountLine = { label: string; text: string; measured: boolean; detail?: boolean };
+
+function countLine(label: string, value: PilotageCount | MaskedCount, detail = false): CountLine {
+  return { label, text: formatCount(value), measured: value != null, detail };
+}
+
+/** Une part se calcule quand numérateur et dénominateur sont connus, le dénominateur non nul. */
+function shareMeasured(numerator: number | null, denominator: number | null): boolean {
+  return numerator != null && denominator != null && denominator > 0;
+}
+
+function shareLine(label: string, numerator: number | null, denominator: number | null): CountLine {
+  return {
+    label,
+    text: formatShare(numerator, denominator),
+    measured: shareMeasured(numerator, denominator),
+  };
+}
 
 /** Les lignes « libellé : nombre » d'une carte ; une donnée absente s'affiche en petit et plus pâle. */
 function CountList({ lines }: { lines: CountLine[] }) {
@@ -229,7 +249,7 @@ function CountList({ lines }: { lines: CountLine[] }) {
           </dt>
           <dd
             className={`tabular-nums ${
-              line.text === NOT_MEASURED ? "text-xs text-brand-navy/70" : "font-semibold"
+              line.measured ? "font-semibold" : "text-xs text-brand-navy/70"
             }`}
           >
             {line.text}
@@ -591,15 +611,12 @@ function BidCeilingCard({ summary }: { summary: BidCeilingSummary | null }) {
         {[7, 30].map((days, index) => {
           const window = windows[index];
           const lines = [
-            {
-              label: "Comptes ayant reçu au moins une estimation",
-              text: formatCount(window?.accounts ?? null),
-            },
-            { label: "Ventes concernées", text: formatCount(window?.sales ?? null) },
-            {
-              label: "Estimations servies (une par compte, vente et jour)",
-              text: formatCount(window?.occurrences ?? null),
-            },
+            countLine("Comptes ayant reçu au moins une estimation", window?.accounts ?? null),
+            countLine("Ventes concernées", window?.sales ?? null),
+            countLine(
+              "Estimations servies (une par compte, vente et jour)",
+              window?.occurrences ?? null,
+            ),
           ];
           return (
             <div key={days} data-window={days}>
@@ -646,13 +663,19 @@ function SignalFeedbackCard({ summary }: { summary: SaleSignalFeedbackSummary | 
   const lines = (signal: SaleSignal, reasons: string[]) => {
     const counts = summary?.signals[signal] ?? null;
     return [
-      { label: "Retours", text: formatCount(counts?.total ?? null) },
-      { label: "Part d’« Utile »", text: formatUsefulShare(counts) },
-      { label: "Comptes distincts", text: formatCount(counts?.accounts ?? null) },
-      ...reasons.map((reason) => ({
-        label: SALE_SIGNAL_REASON_LABELS[reason as keyof typeof SALE_SIGNAL_REASON_LABELS],
-        text: formatCount(counts?.reasons[reason] ?? null),
-      })),
+      countLine("Retours", counts?.total ?? null),
+      {
+        label: "Part d’« Utile »",
+        text: formatUsefulShare(counts),
+        measured: counts?.total != null && counts.useful != null,
+      },
+      countLine("Comptes distincts", counts?.accounts ?? null),
+      ...reasons.map((reason) =>
+        countLine(
+          SALE_SIGNAL_REASON_LABELS[reason as keyof typeof SALE_SIGNAL_REASON_LABELS],
+          counts?.reasons[reason] ?? null,
+        ),
+      ),
     ];
   };
   return (
@@ -696,7 +719,9 @@ function RuleVersionsLine({ versions }: { versions: Record<string, number> }) {
 
 /** Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul). */
 export function formatShare(numerator: number | null, denominator: number | null): string {
-  if (numerator == null || denominator == null || denominator <= 0) return NOT_MEASURED;
+  if (numerator == null || denominator == null || !shareMeasured(numerator, denominator)) {
+    return NOT_MEASURED;
+  }
   return maskedShare(numerator, denominator);
 }
 
@@ -717,19 +742,17 @@ function ActivationCard({ activation }: { activation: AdminActivation | null }) 
         {[7, 30].map((days) => {
           const window = activation?.windows.find((entry) => entry.days === days);
           const lines = [
-            { label: "Comptes créés", text: formatCount(window?.signups ?? null) },
-            { label: "dont adresse confirmée", text: formatCount(window?.confirmed ?? null) },
-            { label: "Comptes activés", text: formatCount(window?.activated ?? null) },
-            {
-              label: "Part des comptes confirmés qui sont activés",
-              text: formatShare(window?.activated ?? null, window?.confirmed ?? null),
-            },
-            {
-              label: "ont ouvert une fiche en détail",
-              text: formatCount(window?.openedDetail ?? null),
-            },
-            { label: "ont posé un favori", text: formatCount(window?.addedFavorite ?? null) },
-            { label: "ont créé une alerte", text: formatCount(window?.createdAlert ?? null) },
+            countLine("Comptes créés", window?.signups ?? null),
+            countLine("dont adresse confirmée", window?.confirmed ?? null),
+            countLine("Comptes activés", window?.activated ?? null),
+            shareLine(
+              "Part des comptes confirmés qui sont activés",
+              window?.activated ?? null,
+              window?.confirmed ?? null,
+            ),
+            countLine("ont ouvert une fiche en détail", window?.openedDetail ?? null),
+            countLine("ont posé un favori", window?.addedFavorite ?? null),
+            countLine("ont créé une alerte", window?.createdAlert ?? null),
           ];
           return (
             <div key={days} data-activation-window={days}>
@@ -767,26 +790,22 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         {(discoveryUnlocks?.months ?? [null, null]).map((month, index) => {
           const lines = [
-            {
-              label: "ont pris leur déblocage gratuit",
-              text: formatCount(month?.unlockedFree ?? null),
-            },
-            {
-              label: "Part des comptes Découverte ayant pris leur déblocage gratuit",
-              text: formatShare(month?.unlockedFree ?? null, discovery),
-            },
-            {
-              label: "ont acheté au moins une vente",
-              text: formatCount(month?.purchasedOne ?? null),
-            },
-            {
-              label: "Part des comptes Découverte ayant acheté",
-              text: formatShare(month?.purchasedOne ?? null, discovery),
-            },
-            {
-              label: "Achats payés (comptes encore Découverte aujourd’hui)",
-              text: formatCount(month?.purchases ?? null),
-            },
+            countLine("ont pris leur déblocage gratuit", month?.unlockedFree ?? null),
+            shareLine(
+              "Part des comptes Découverte ayant pris leur déblocage gratuit",
+              month?.unlockedFree ?? null,
+              discovery,
+            ),
+            countLine("ont acheté au moins une vente", month?.purchasedOne ?? null),
+            shareLine(
+              "Part des comptes Découverte ayant acheté",
+              month?.purchasedOne ?? null,
+              discovery,
+            ),
+            countLine(
+              "Achats payés (comptes encore Découverte aujourd’hui)",
+              month?.purchases ?? null,
+            ),
           ];
           return (
             <div key={index} data-discovery-month={index === 0 ? "current" : "previous"}>
@@ -805,8 +824,8 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
 
 /**
  * Paiements et accès payants (`admin_pilotage_billing`), tous les comptes sauf les administrateurs :
- * achats à l'unité, déblocages par source et flux d'abonnements sur 7 et 30 jours, abonnements Analyse à
- * cet instant. Le serveur a déjà masqué les petits nombres ; aucune part n'est calculée ici.
+ * achats à l'unité, déblocages gratuits et par crédit, nouveaux abonnements et résiliations demandées sur
+ * 7 et 30 jours, abonnements Analyse à cet instant. Le serveur a déjà masqué les petits nombres ; aucune part n'est calculée ici.
  */
 function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
   const subscriptions = billing?.subscriptions;
@@ -816,8 +835,10 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
       <p className="mt-1 text-sm text-brand-navy/70">
         Tous les comptes, administrateurs exclus. Des nombres seulement, aucun montant : les euros
         sont dans Stripe, qui reste la référence. Le serveur ne transmet aucune valeur de 0 à{" "}
-        {PILOTAGE_MASK_BELOW - 1}, ni celle qui permettrait d’en retrouver une par différence :
-        elles s’affichent « {SERVER_MASKED} ».
+        {PILOTAGE_MASK_BELOW - 1}, ni, dans une même fenêtre ou parmi les abonnements à cet instant,
+        celle dont la différence avec les autres lignes en redonnerait une : elles s’affichent «{" "}
+        {SERVER_MASKED} ». Rapprocher les fenêtres de 7 et 30 jours, les abonnements des
+        résiliations demandées, ou cette carte des autres, peut encore redonner un petit nombre.
       </p>
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         {([7, 30] as const).map((days) => {
@@ -827,53 +848,24 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
               <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
               <CountList
                 lines={[
-                  {
-                    label: "Achats à l’unité payés",
-                    text: formatCount(window?.purchasesPaid ?? null),
-                  },
-                  {
-                    label: "dont vente débloquée",
-                    text: formatCount(window?.purchasesPaidUnlocked ?? null),
-                    detail: true,
-                  },
-                  {
-                    label: "dont crédit pour une autre vente",
-                    text: formatCount(window?.purchasesPaidCredit ?? null),
-                    detail: true,
-                  },
-                  {
-                    label: "Payés puis remboursés",
-                    text: formatCount(window?.purchasesRefunded ?? null),
-                  },
-                  {
-                    label: "Payés puis contestés (litige en cours)",
-                    text: formatCount(window?.purchasesDisputed ?? null),
-                  },
-                  {
-                    label: "Payés puis litige perdu",
-                    text: formatCount(window?.purchasesDisputeLost ?? null),
-                  },
-                  {
-                    label: "Paiements démarrés (tous états)",
-                    text: formatCount(window?.purchasesStarted ?? null),
-                  },
-                  { label: "Déblocages gratuits", text: formatCount(window?.unlocksFree ?? null) },
-                  {
-                    label: "Déblocages achetés",
-                    text: formatCount(window?.unlocksPurchase ?? null),
-                  },
-                  {
-                    label: "Déblocages par crédit",
-                    text: formatCount(window?.unlocksCredit ?? null),
-                  },
-                  {
-                    label: "Nouveaux abonnements Analyse",
-                    text: formatCount(window?.subscriptionsStarted ?? null),
-                  },
-                  {
-                    label: "Fins d’abonnement Analyse",
-                    text: formatCount(window?.subscriptionsEnded ?? null),
-                  },
+                  countLine("Achats à l’unité payés", window?.purchasesPaid ?? null),
+                  countLine("dont vente débloquée", window?.purchasesPaidUnlocked ?? null, true),
+                  countLine(
+                    "dont crédit pour une autre vente",
+                    window?.purchasesPaidCredit ?? null,
+                    true,
+                  ),
+                  countLine("Payés puis remboursés", window?.purchasesRefunded ?? null),
+                  countLine(
+                    "Payés puis contestés (litige en cours)",
+                    window?.purchasesDisputed ?? null,
+                  ),
+                  countLine("Payés puis litige perdu", window?.purchasesDisputeLost ?? null),
+                  countLine("Paiements démarrés (tous états)", window?.purchasesStarted ?? null),
+                  countLine("Déblocages gratuits", window?.unlocksFree ?? null),
+                  countLine("Déblocages par crédit", window?.unlocksCredit ?? null),
+                  countLine("Nouveaux abonnements Analyse", window?.subscriptionsStarted ?? null),
+                  countLine("Résiliations demandées", window?.cancellationsRequested ?? null),
                 ]}
               />
             </div>
@@ -884,22 +876,15 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
         <h3 className="text-sm font-semibold text-brand-navy">Abonnements Analyse à cet instant</h3>
         <CountList
           lines={[
-            {
-              label: "Abonnements Stripe avec accès ouvert",
-              text: formatCount(subscriptions?.active ?? null),
-            },
-            {
-              label: "dont résiliation programmée",
-              text: formatCount(subscriptions?.cancelScheduled ?? null),
-              detail: true,
-            },
-            { label: "En impayé", text: formatCount(subscriptions?.pastDue ?? null) },
-            { label: "Suspendus", text: formatCount(subscriptions?.paused ?? null) },
-            { label: "En essai", text: formatCount(subscriptions?.trialing ?? null) },
-            {
-              label: "Accès accordés à la main (hors Stripe)",
-              text: formatCount(subscriptions?.manualGrants ?? null),
-            },
+            countLine("Abonnements Stripe avec accès ouvert", subscriptions?.active ?? null),
+            countLine("dont résiliation programmée", subscriptions?.cancelScheduled ?? null, true),
+            countLine("En impayé", subscriptions?.pastDue ?? null),
+            countLine("Suspendus", subscriptions?.paused ?? null),
+            countLine("En essai", subscriptions?.trialing ?? null),
+            countLine(
+              "Accès accordés à la main (hors Stripe)",
+              subscriptions?.manualGrants ?? null,
+            ),
           ]}
         />
       </div>
@@ -912,13 +897,16 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
         <li>
           « Avec accès ouvert » compte aussi l’essai et l’impayé encore dans son délai de grâce.
           L’essai est fermé : un nombre affiché pour « En essai » est une anomalie à vérifier dans
-          Stripe.
+          Stripe. « Suspendus » regroupe les abonnements suspendus, incomplets (premier paiement non
+          confirmé), impayés définitifs (relances épuisées) et suspendus par un litige.
         </li>
         <li>
-          Nouveaux abonnements et fins sont approximatifs : la base ne garde que l’état actuel de
-          chaque abonnement (un réabonnement efface la fin précédente), et une fin est datée par la
-          demande de résiliation. Un compte supprimé emporte ses achats ; un compte de test qui
-          n’est pas administrateur est compté.
+          Nouveaux abonnements et résiliations demandées sont approximatifs : la base ne garde que
+          l’état actuel de chaque abonnement (un réabonnement efface la demande précédente). Un
+          abonnement dont le premier paiement n’a jamais abouti n’est pas un nouvel abonnement. Une
+          résiliation demandée est datée par la demande, que l’accès soit déjà fermé ou court
+          jusqu’à la fin de la période payée. Un compte supprimé emporte ses achats ; un compte de
+          test qui n’est pas administrateur est compté.
         </li>
       </ul>
     </AdminPanel>

@@ -1,6 +1,7 @@
 import { getAdminActivation, unavailableActivation } from "@/lib/admin-activation";
 import { getAdminBidCeilings, unavailableBidCeilings } from "@/lib/admin-bid-ceilings";
 import { getAdminBillingPilotage, unavailableBillingPilotage } from "@/lib/admin-billing-pilotage";
+import type { ApiRequestContext } from "@/lib/api-observability";
 import {
   getAdminOfferOpeningSurvey,
   unavailableOfferOpeningSurvey,
@@ -19,26 +20,49 @@ import {
 // Délai maximal des routes admin : 30 s (voir src/lib/admin-route-deadline.ts).
 export const maxDuration = 30;
 
+/** Le code d'une erreur (SQLSTATE, PostgREST) ou, à défaut, son nom : jamais son message. */
+function errorCode(error: unknown): string {
+  const code = error !== null && typeof error === "object" && "code" in error ? error.code : null;
+  if (typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code)) return code;
+  return error instanceof Error ? error.name : "unknown";
+}
+
 /**
  * Une carte illisible vaut « non mesuré » sans faire tomber le reste du pilotage. C'est aussi l'état d'une
- * carte tant que la migration de sa fonction n'est pas appliquée : le site est déployé avant.
+ * carte tant que la migration de sa fonction n'est pas appliquée : le site est déployé avant. L'échec est
+ * journalisé comme les autres lignes des routes admin (JSON, `scope`, `requestId`), avec le code de
+ * l'erreur seulement.
  */
-async function orUnmeasured<T>(read: Promise<T>, card: string, unmeasured: () => T): Promise<T> {
+async function orUnmeasured<T>(
+  api: ApiRequestContext,
+  read: Promise<T>,
+  card: string,
+  unmeasured: () => T,
+): Promise<T> {
   try {
     return await read;
-  } catch {
-    console.error(`[admin-pilotage] ${card} : non mesuré`);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: api.scope,
+        requestId: api.requestId,
+        card,
+        result: "unmeasured",
+        code: errorCode(error),
+      }),
+    );
     return unmeasured();
   }
 }
 
 /**
- * Agrégats de la page « Pilotage » : administrateur seulement, jamais mis en cache. Le contrôle du rôle
- * administrateur est celui de `getAdminPilotage`, qui seul n'a pas de repli.
+ * Agrégats de la page « Pilotage » : administrateur seulement, jamais mis en cache. Le rôle administrateur
+ * est exigé par la garde de `adminRoute({ guard: "admin" })` avant le gestionnaire ; `getAdminPilotage`,
+ * qui le vérifie aussi, est la seule lecture sans repli.
  */
 export const GET = adminRoute(
   { scope: "admin.pilotage.read", fallbackMessage: "Pilotage indisponible", guard: "admin" },
-  async (_request, { authToken: token }) => {
+  async (_request, { api, authToken: token }) => {
     const now = new Date();
     const [
       pilotage,
@@ -50,30 +74,24 @@ export const GET = adminRoute(
       billing,
     ] = await Promise.all([
       getAdminPilotage(token, now),
-      orUnmeasured(getAdminSaleReminderAccuracy(token, now), "fausses alertes des rappels", () =>
+      orUnmeasured(api, getAdminSaleReminderAccuracy(token, now), "sale_reminders", () =>
         unavailableSaleReminderAccuracy(now),
       ),
       orUnmeasured(
+        api,
         getAdminSaleSignalFeedback(token, now),
-        "retours sur les signaux d'une vente",
+        "signal_feedback",
         unavailableSaleSignalFeedback,
       ),
-      orUnmeasured(getAdminBidCeilings(token, now), "estimations servies", unavailableBidCeilings),
+      orUnmeasured(api, getAdminBidCeilings(token, now), "bid_ceilings", unavailableBidCeilings),
       orUnmeasured(
+        api,
         getAdminOfferOpeningSurvey(token, now),
-        "questionnaire de la liste d'attente",
+        "offer_opening_survey",
         unavailableOfferOpeningSurvey,
       ),
-      orUnmeasured(
-        getAdminActivation(token, now),
-        "activation et déblocages des comptes Découverte",
-        unavailableActivation,
-      ),
-      orUnmeasured(
-        getAdminBillingPilotage(token, now),
-        "paiements et accès payants",
-        unavailableBillingPilotage,
-      ),
+      orUnmeasured(api, getAdminActivation(token, now), "activation", unavailableActivation),
+      orUnmeasured(api, getAdminBillingPilotage(token, now), "billing", unavailableBillingPilotage),
     ]);
     return {
       ...pilotage,

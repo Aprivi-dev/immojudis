@@ -70,6 +70,25 @@ describe("maskLinkedCounts", () => {
     expect(maskLinkedCounts({ total: 9, a: 0, b: 9, c: 0 }, [inclusion]).total).toBe(MASKED_COUNT);
   });
 
+  it("in an inclusion, masks the total when what is left, not returned, is from 1 to 4", () => {
+    // Aucune part masquée : 14 - (5 + 5) = 4 désignerait ce qui n'est pas renvoyé.
+    for (const left of [1, 2, 3, 4]) {
+      expect(maskLinkedCounts({ total: 10 + left, a: 5, b: 5, c: 0 }, [inclusion])).toMatchObject({
+        total: MASKED_COUNT,
+        a: 5,
+        b: 5,
+      });
+    }
+  });
+
+  it("in an inclusion, keeps the total when nothing is left and nothing is masked", () => {
+    expect(maskLinkedCounts({ total: 10, a: 5, b: 5, c: 0 }, [inclusion])).toMatchObject({
+      total: 10,
+      a: 5,
+      b: 5,
+    });
+  });
+
   it("never masks a total kept elsewhere, and masks the other part instead", () => {
     const external: LinkedGroup<Key> = { total: null, parts: ["a", "b"], exact: true };
     expect(maskLinkedCounts({ total: 50, a: 3, b: 30, c: 9 }, [external])).toEqual({
