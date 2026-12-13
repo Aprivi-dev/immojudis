@@ -4,8 +4,8 @@
 --     déclencheurs de quota qu'elle sert encore (comparaisons, biens d'une comparaison, collaborateurs).
 -- Le comportement du quota, après la redéfinition, est vérifié par 250 (comparaisons d'un compte gratuit) et,
 -- pour les collaborateurs, ci-dessous. Les gardes de la migration (refus s'il reste une clé active, refus d'une
--- fonction de quota modifiée à la main) ne se rejouent pas ici, où la table est déjà supprimée : l'étape de CI
--- `npm run test:db-api-keys-drop` (scripts/test-drop-user-api-keys-guard.mjs) les exerce sur la base locale.
+-- fonction de quota modifiée à la main) ne se rejouent pas ici, où la table est déjà supprimée ; un test de CI
+-- dédié les a exercées jusqu'à l'application de la migration en production, puis a été retiré.
 begin;
 
 select plan(7);
