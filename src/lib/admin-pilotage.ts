@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { asRecord, stringValue } from "@/lib/guards";
 import type { AdminActivation } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
+import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type { SaleSignalFeedbackSummary } from "@/lib/admin-sale-signal-feedback";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
@@ -84,7 +85,6 @@ type PilotageSnapshot = {
   /** Comptes hors administrateurs, et parmi eux les confirmés. */
   accountsTotal: PilotageCount;
   accountsConfirmed: PilotageCount;
-  launchOfferActive: boolean | null;
   /** Comptes qui n'ont l'accès Analyse que grâce à l'offre de lancement. */
   launchOfferAccounts: PilotageCount;
   reminderConsentsActive: PilotageCount;
@@ -113,6 +113,8 @@ export type AdminPilotageResponse = AdminPilotage & {
   offerOpeningSurvey?: OfferOpeningSurveySummary;
   /** Activation indépendante du déblocage, et déblocage gratuit et achats à l'unité des comptes Découverte. */
   activation?: AdminActivation;
+  /** Paiements et accès payants, masqués par le serveur (aucune valeur de 0 à 4). */
+  billing?: AdminBillingPilotage;
 };
 
 const count = z.number().int().nonnegative().nullish();
@@ -160,7 +162,6 @@ const windowSchema = z.object({
 const snapshotSchema = z.object({
   accounts_total: count,
   accounts_confirmed: count,
-  launch_offer_active: z.boolean().nullish(),
   launch_offer_accounts: count,
   reminder_consents_active: count,
   dossiers_total: count,
@@ -217,7 +218,6 @@ function unmeasuredSnapshot(): PilotageSnapshot {
   return {
     accountsTotal: null,
     accountsConfirmed: null,
-    launchOfferActive: null,
     launchOfferAccounts: null,
     reminderConsentsActive: null,
     dossiersTotal: null,
@@ -301,7 +301,6 @@ export function parseAdminPilotage(raw: unknown): AdminPilotage {
       ? {
           accountsTotal: orNull(snapshot.accounts_total),
           accountsConfirmed: orNull(snapshot.accounts_confirmed),
-          launchOfferActive: snapshot.launch_offer_active ?? null,
           launchOfferAccounts: orNull(snapshot.launch_offer_accounts),
           reminderConsentsActive: orNull(snapshot.reminder_consents_active),
           dossiersTotal: orNull(snapshot.dossiers_total),

@@ -117,7 +117,6 @@ describe("parseAdminPilotage", () => {
     expect(pilotage.snapshot).toEqual({
       accountsTotal: 31,
       accountsConfirmed: 29,
-      launchOfferActive: true,
       launchOfferAccounts: 27,
       reminderConsentsActive: 14,
       dossiersTotal: 40,

@@ -1,5 +1,7 @@
 import { getAdminActivation, unavailableActivation } from "@/lib/admin-activation";
 import { getAdminBidCeilings, unavailableBidCeilings } from "@/lib/admin-bid-ceilings";
+import { getAdminBillingPilotage, unavailableBillingPilotage } from "@/lib/admin-billing-pilotage";
+import type { ApiRequestContext } from "@/lib/api-observability";
 import {
   getAdminOfferOpeningSurvey,
   unavailableOfferOpeningSurvey,
@@ -18,45 +20,79 @@ import {
 // Délai maximal des routes admin : 30 s (voir src/lib/admin-route-deadline.ts).
 export const maxDuration = 30;
 
-/** Agrégats de la page « Pilotage » : administrateur seulement, jamais mis en cache. */
+/** Le code d'une erreur (SQLSTATE, PostgREST) ou, à défaut, son nom : jamais son message. */
+function errorCode(error: unknown): string {
+  const code = error !== null && typeof error === "object" && "code" in error ? error.code : null;
+  if (typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code)) return code;
+  return error instanceof Error ? error.name : "unknown";
+}
+
+/**
+ * Une carte illisible vaut « non mesuré » sans faire tomber le reste du pilotage. C'est aussi l'état d'une
+ * carte tant que la migration de sa fonction n'est pas appliquée : le site est déployé avant. L'échec est
+ * journalisé comme les autres lignes des routes admin (JSON, `scope`, `requestId`), avec le code de
+ * l'erreur seulement.
+ */
+async function orUnmeasured<T>(
+  api: ApiRequestContext,
+  read: Promise<T>,
+  card: string,
+  unmeasured: () => T,
+): Promise<T> {
+  try {
+    return await read;
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: api.scope,
+        requestId: api.requestId,
+        card,
+        result: "unmeasured",
+        code: errorCode(error),
+      }),
+    );
+    return unmeasured();
+  }
+}
+
+/**
+ * Agrégats de la page « Pilotage » : administrateur seulement, jamais mis en cache. Le rôle administrateur
+ * est exigé par la garde de `adminRoute({ guard: "admin" })` avant le gestionnaire ; `getAdminPilotage`,
+ * qui le vérifie aussi, est la seule lecture sans repli.
+ */
 export const GET = adminRoute(
   { scope: "admin.pilotage.read", fallbackMessage: "Pilotage indisponible", guard: "admin" },
-  async (_request, { authToken: token }) => {
+  async (_request, { api, authToken: token }) => {
     const now = new Date();
-    // La mesure des rappels ne doit pas faire tomber le reste du pilotage : en cas d'échec, elle vaut
-    // « non mesuré » (le contrôle du rôle administrateur est fait par `getAdminPilotage`).
-    const [pilotage, saleReminders, signalFeedback, bidCeilings, offerOpeningSurvey, activation] =
-      await Promise.all([
-        getAdminPilotage(token, now),
-        getAdminSaleReminderAccuracy(token, now).catch(() => {
-          console.error("[admin-pilotage] mesure des fausses alertes des rappels indisponible");
-          return unavailableSaleReminderAccuracy(now);
-        }),
-        // Même règle pour les retours « Utile » / « Pas pertinent » sur les signaux d'une vente.
-        getAdminSaleSignalFeedback(token, now).catch(() => {
-          console.error("[admin-pilotage] retours sur les signaux d'une vente indisponibles");
-          return unavailableSaleSignalFeedback();
-        }),
-        // Et pour les estimations servies (plafonds d'enchère).
-        getAdminBidCeilings(token, now).catch(() => {
-          console.error("[admin-pilotage] plafonds d'enchère calculés indisponibles");
-          return unavailableBidCeilings();
-        }),
-        // Et pour les réponses du questionnaire de la liste d'attente.
-        getAdminOfferOpeningSurvey(token, now).catch(() => {
-          console.error("[admin-pilotage] réponses du questionnaire d'ouverture indisponibles");
-          return unavailableOfferOpeningSurvey();
-        }),
-        // Et pour l'activation (indépendante du déblocage) et le déblocage gratuit et les achats à
-        // l'unité des comptes Découverte. Le site est déployé avant la migration 20261125100000 :
-        // jusqu'à son application, la fonction de la base manque et ces deux cartes sont « non mesuré ».
-        getAdminActivation(token, now).catch(() => {
-          console.error(
-            "[admin-pilotage] activation et déblocages des comptes Découverte indisponibles",
-          );
-          return unavailableActivation();
-        }),
-      ]);
+    const [
+      pilotage,
+      saleReminders,
+      signalFeedback,
+      bidCeilings,
+      offerOpeningSurvey,
+      activation,
+      billing,
+    ] = await Promise.all([
+      getAdminPilotage(token, now),
+      orUnmeasured(api, getAdminSaleReminderAccuracy(token, now), "sale_reminders", () =>
+        unavailableSaleReminderAccuracy(now),
+      ),
+      orUnmeasured(
+        api,
+        getAdminSaleSignalFeedback(token, now),
+        "signal_feedback",
+        unavailableSaleSignalFeedback,
+      ),
+      orUnmeasured(api, getAdminBidCeilings(token, now), "bid_ceilings", unavailableBidCeilings),
+      orUnmeasured(
+        api,
+        getAdminOfferOpeningSurvey(token, now),
+        "offer_opening_survey",
+        unavailableOfferOpeningSurvey,
+      ),
+      orUnmeasured(api, getAdminActivation(token, now), "activation", unavailableActivation),
+      orUnmeasured(api, getAdminBillingPilotage(token, now), "billing", unavailableBillingPilotage),
+    ]);
     return {
       ...pilotage,
       saleReminders,
@@ -64,6 +100,7 @@ export const GET = adminRoute(
       bidCeilings,
       offerOpeningSurvey,
       activation,
+      billing,
     };
   },
 );

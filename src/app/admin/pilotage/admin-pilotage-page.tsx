@@ -8,6 +8,7 @@ import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui"
 import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } from "@/lib/format";
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
+import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -21,6 +22,7 @@ import type {
   SignalFeedbackCounts,
 } from "@/lib/admin-sale-signal-feedback";
 import { fetchAdminOfferOpeningInterviewees, fetchAdminPilotage } from "@/lib/client-api/admin";
+import { MASKED_COUNT, PILOTAGE_MASK_BELOW, type MaskedCount } from "@/lib/pilotage-masking";
 import { SALE_SIGNAL_REASON_LABELS, type SaleSignal } from "@/lib/sale-signal-feedback";
 
 export const PILOTAGE_QUERY_KEY = ["admin-pilotage"] as const;
@@ -28,8 +30,10 @@ export const PILOTAGE_QUERY_KEY = ["admin-pilotage"] as const;
 /** Libellé d'un chiffre absent : jamais un zéro à la place. */
 export const NOT_MEASURED = "non mesuré";
 
-/** Un nombre inférieur à ce seuil n'est pas affiché : avec peu de comptes, il désigne des personnes. */
-export const PILOTAGE_MASK_BELOW = 5;
+/**
+ * Libellé d'un nombre inférieur à `PILOTAGE_MASK_BELOW`, jamais affiché : avec peu de comptes, il
+ * désigne des personnes.
+ */
 export const MASKED = `moins de ${PILOTAGE_MASK_BELOW}`;
 
 /** Sous ce nombre de comptes, les chiffres ne permettent pas de conclure. */
@@ -82,7 +86,7 @@ const SECTIONS: Section[] = [
     title: "Parcours (événements : occurrences, puis comptes distincts)",
     rows: [
       {
-        label: "Déblocages de ventes",
+        label: "Déblocages gratuits ou par crédit (hors achats)",
         value: (p) => p.events.unlocks,
         accounts: (p) => p.events.accounts.unlocks,
         event: true,
@@ -193,10 +197,72 @@ const SECTIONS: Section[] = [
   },
 ];
 
-/** Un nombre à afficher : « non mesuré », « moins de 5 » ou le nombre lui-même. */
-export function formatCount(value: PilotageCount): string {
+/** Libellé d'une valeur que le serveur n'a pas transmise (de 0 à 4, ou qui en redonnerait une). */
+export const SERVER_MASKED = "masqué";
+
+/** Un nombre à afficher : « non mesuré », « masqué » par le serveur, « moins de 5 » ou le nombre. */
+export function formatCount(value: PilotageCount | MaskedCount): string {
   if (value == null) return NOT_MEASURED;
+  if (value === MASKED_COUNT) return SERVER_MASKED;
   return value < PILOTAGE_MASK_BELOW ? MASKED : formatInteger(value);
+}
+
+/**
+ * Une part en pourcentage entier, ou « moins de 5 » quand le numérateur, le dénominateur ou leur écart
+ * est inférieur à 5 : avec le dénominateur affiché, la part redonnerait un numérateur masqué, ou son
+ * complément.
+ */
+function maskedShare(numerator: number, denominator: number): string {
+  const smallest = Math.min(numerator, denominator, denominator - numerator);
+  if (smallest < PILOTAGE_MASK_BELOW) return MASKED;
+  return formatShareAsPercent(numerator / denominator);
+}
+
+/** Une ligne de `CountList` ; `measured: false` quand la donnée est absente (« non mesuré »). */
+type CountLine = { label: string; text: string; measured: boolean; detail?: boolean };
+
+function countLine(label: string, value: PilotageCount | MaskedCount, detail = false): CountLine {
+  return { label, text: formatCount(value), measured: value != null, detail };
+}
+
+/** Une part se calcule quand numérateur et dénominateur sont connus, le dénominateur non nul. */
+function measurableShare(
+  numerator: number | null,
+  denominator: number | null,
+): [number, number] | null {
+  return numerator != null && denominator != null && denominator > 0
+    ? [numerator, denominator]
+    : null;
+}
+
+function shareLine(label: string, numerator: number | null, denominator: number | null): CountLine {
+  return {
+    label,
+    text: formatShare(numerator, denominator),
+    measured: measurableShare(numerator, denominator) != null,
+  };
+}
+
+/** Les lignes « libellé : nombre » d'une carte ; une donnée absente s'affiche en petit et plus pâle. */
+function CountList({ lines }: { lines: CountLine[] }) {
+  return (
+    <dl className="mt-2 grid gap-y-1.5 text-sm">
+      {lines.map((line) => (
+        <div key={line.label} className="flex items-baseline justify-between gap-3">
+          <dt className={line.detail ? "pl-4 text-brand-navy/70" : "text-brand-navy/70"}>
+            {line.label}
+          </dt>
+          <dd
+            className={`tabular-nums ${
+              line.measured ? "font-semibold" : "text-xs text-brand-navy/70"
+            }`}
+          >
+            {line.text}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /** Critère écrit de passage des rappels à `on` (voir `docs/runbooks/activation-rappels-audience.md`). */
@@ -278,13 +344,6 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
     },
     { label: "Dossiers enregistrés en tout", value: snapshot.dossiersTotal },
     { label: "Demandes de liste d’attente actives", value: data.waitlistActive },
-    {
-      label:
-        snapshot.launchOfferActive === false
-          ? "Comptes en essai gratuit (essai coupé)"
-          : "Comptes en essai gratuit",
-      value: snapshot.launchOfferActive === null ? null : snapshot.launchOfferAccounts,
-    },
   ];
   const lowVolume =
     snapshot.accountsTotal == null || snapshot.accountsTotal < PILOTAGE_MIN_ACCOUNTS;
@@ -416,6 +475,8 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
       <ActivationCard activation={data.activation ?? null} />
 
       <DiscoveryUnlocksCard discoveryUnlocks={data.activation?.discoveryUnlocks ?? null} />
+
+      <BillingCard billing={data.billing ?? null} />
 
       <BidCeilingCard summary={data.bidCeilings ?? null} />
 
@@ -555,33 +616,17 @@ function BidCeilingCard({ summary }: { summary: BidCeilingSummary | null }) {
         {[7, 30].map((days, index) => {
           const window = windows[index];
           const lines = [
-            {
-              label: "Comptes ayant reçu au moins une estimation",
-              value: window?.accounts ?? null,
-            },
-            { label: "Ventes concernées", value: window?.sales ?? null },
-            {
-              label: "Estimations servies (une par compte, vente et jour)",
-              value: window?.occurrences ?? null,
-            },
+            countLine("Comptes ayant reçu au moins une estimation", window?.accounts ?? null),
+            countLine("Ventes concernées", window?.sales ?? null),
+            countLine(
+              "Estimations servies (une par compte, vente et jour)",
+              window?.occurrences ?? null,
+            ),
           ];
           return (
             <div key={days} data-window={days}>
               <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
-              <dl className="mt-2 grid gap-y-1.5 text-sm">
-                {lines.map((line) => (
-                  <div key={line.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-brand-navy/70">{line.label}</dt>
-                    <dd
-                      className={`tabular-nums ${
-                        line.value == null ? "text-xs text-brand-navy/70" : "font-semibold"
-                      }`}
-                    >
-                      {formatCount(line.value)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CountList lines={lines} />
             </div>
           );
         })}
@@ -608,11 +653,15 @@ const FEEDBACK_SIGNALS: Array<{ signal: SaleSignal; label: string; reasons: stri
   },
 ];
 
-/** Part d'« Utile » en pourcentage ; masquée sous le seuil d'affichage, « non mesuré » sans mesure. */
+type MeasuredFeedback = SignalFeedbackCounts & { total: number; useful: number };
+
+function usefulShareMeasured(counts: SignalFeedbackCounts | null): counts is MeasuredFeedback {
+  return counts != null && counts.total != null && counts.useful != null;
+}
+
+/** Part d'« Utile » parmi les retours ; « non mesuré » sans mesure. */
 export function formatUsefulShare(counts: SignalFeedbackCounts | null): string {
-  if (!counts || counts.total == null || counts.useful == null) return NOT_MEASURED;
-  if (counts.total < PILOTAGE_MASK_BELOW) return MASKED;
-  return formatShareAsPercent(counts.useful / counts.total);
+  return usefulShareMeasured(counts) ? maskedShare(counts.useful, counts.total) : NOT_MEASURED;
 }
 
 /**
@@ -623,24 +672,20 @@ export function formatUsefulShare(counts: SignalFeedbackCounts | null): string {
 function SignalFeedbackCard({ summary }: { summary: SaleSignalFeedbackSummary | null }) {
   const lines = (signal: SaleSignal, reasons: string[]) => {
     const counts = summary?.signals[signal] ?? null;
-    const share = formatUsefulShare(counts);
     return [
+      countLine("Retours", counts?.total ?? null),
       {
-        label: "Retours",
-        text: formatCount(counts?.total ?? null),
-        measured: counts?.total != null,
+        label: "Part d’« Utile »",
+        text: formatUsefulShare(counts),
+        measured: usefulShareMeasured(counts),
       },
-      { label: "Part d’« Utile »", text: share, measured: share !== NOT_MEASURED },
-      {
-        label: "Comptes distincts",
-        text: formatCount(counts?.accounts ?? null),
-        measured: counts?.accounts != null,
-      },
-      ...reasons.map((reason) => ({
-        label: SALE_SIGNAL_REASON_LABELS[reason as keyof typeof SALE_SIGNAL_REASON_LABELS],
-        text: formatCount(counts?.reasons[reason] ?? null),
-        measured: counts?.reasons[reason] != null,
-      })),
+      countLine("Comptes distincts", counts?.accounts ?? null),
+      ...reasons.map((reason) =>
+        countLine(
+          SALE_SIGNAL_REASON_LABELS[reason as keyof typeof SALE_SIGNAL_REASON_LABELS],
+          counts?.reasons[reason] ?? null,
+        ),
+      ),
     ];
   };
   return (
@@ -656,20 +701,7 @@ function SignalFeedbackCard({ summary }: { summary: SaleSignalFeedbackSummary | 
         {FEEDBACK_SIGNALS.map(({ signal, label, reasons }) => (
           <div key={signal} data-signal={signal}>
             <h3 className="text-sm font-semibold text-brand-navy">{label}</h3>
-            <dl className="mt-2 grid gap-y-1.5 text-sm">
-              {lines(signal, reasons).map((line) => (
-                <div key={line.label} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-brand-navy/70">{line.label}</dt>
-                  <dd
-                    className={`tabular-nums ${
-                      line.measured ? "font-semibold" : "text-xs text-brand-navy/70"
-                    }`}
-                  >
-                    {line.text}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <CountList lines={lines(signal, reasons)} />
             {signal === "pepite" ? (
               <RuleVersionsLine versions={summary?.signals.pepite.ruleVersions ?? {}} />
             ) : null}
@@ -695,14 +727,10 @@ function RuleVersionsLine({ versions }: { versions: Record<string, number> }) {
   );
 }
 
-/**
- * Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul), ou
- * « moins de 5 » quand le dénominateur est trop petit pour ne pas désigner des personnes.
- */
+/** Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul). */
 export function formatShare(numerator: number | null, denominator: number | null): string {
-  if (numerator == null || denominator == null || denominator <= 0) return NOT_MEASURED;
-  if (denominator < PILOTAGE_MASK_BELOW) return MASKED;
-  return formatShareAsPercent(numerator / denominator);
+  const share = measurableShare(numerator, denominator);
+  return share ? maskedShare(...share) : NOT_MEASURED;
 }
 
 /**
@@ -722,37 +750,22 @@ function ActivationCard({ activation }: { activation: AdminActivation | null }) 
         {[7, 30].map((days) => {
           const window = activation?.windows.find((entry) => entry.days === days);
           const lines = [
-            { label: "Comptes créés", text: formatCount(window?.signups ?? null) },
-            { label: "dont adresse confirmée", text: formatCount(window?.confirmed ?? null) },
-            { label: "Comptes activés", text: formatCount(window?.activated ?? null) },
-            {
-              label: "Part des comptes confirmés qui sont activés",
-              text: formatShare(window?.activated ?? null, window?.confirmed ?? null),
-            },
-            {
-              label: "ont ouvert une fiche en détail",
-              text: formatCount(window?.openedDetail ?? null),
-            },
-            { label: "ont posé un favori", text: formatCount(window?.addedFavorite ?? null) },
-            { label: "ont créé une alerte", text: formatCount(window?.createdAlert ?? null) },
+            countLine("Comptes créés", window?.signups ?? null),
+            countLine("dont adresse confirmée", window?.confirmed ?? null),
+            countLine("Comptes activés", window?.activated ?? null),
+            shareLine(
+              "Part des comptes confirmés qui sont activés",
+              window?.activated ?? null,
+              window?.confirmed ?? null,
+            ),
+            countLine("ont ouvert une fiche en détail", window?.openedDetail ?? null),
+            countLine("ont posé un favori", window?.addedFavorite ?? null),
+            countLine("ont créé une alerte", window?.createdAlert ?? null),
           ];
           return (
             <div key={days} data-activation-window={days}>
               <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
-              <dl className="mt-2 grid gap-y-1.5 text-sm">
-                {lines.map((line) => (
-                  <div key={line.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-brand-navy/70">{line.label}</dt>
-                    <dd
-                      className={`tabular-nums ${
-                        line.text === NOT_MEASURED ? "text-xs text-brand-navy/70" : "font-semibold"
-                      }`}
-                    >
-                      {line.text}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CountList lines={lines} />
             </div>
           );
         })}
@@ -785,23 +798,22 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         {(discoveryUnlocks?.months ?? [null, null]).map((month, index) => {
           const lines = [
-            {
-              label: "ont pris leur déblocage gratuit",
-              text: formatCount(month?.unlockedFree ?? null),
-            },
-            {
-              label: "Part des comptes Découverte ayant pris leur déblocage gratuit",
-              text: formatShare(month?.unlockedFree ?? null, discovery),
-            },
-            {
-              label: "ont acheté au moins une vente",
-              text: formatCount(month?.purchasedOne ?? null),
-            },
-            {
-              label: "Part des comptes Découverte ayant acheté",
-              text: formatShare(month?.purchasedOne ?? null, discovery),
-            },
-            { label: "Achats payés", text: formatCount(month?.purchases ?? null) },
+            countLine("ont pris leur déblocage gratuit", month?.unlockedFree ?? null),
+            shareLine(
+              "Part des comptes Découverte ayant pris leur déblocage gratuit",
+              month?.unlockedFree ?? null,
+              discovery,
+            ),
+            countLine("ont acheté au moins une vente", month?.purchasedOne ?? null),
+            shareLine(
+              "Part des comptes Découverte ayant acheté",
+              month?.purchasedOne ?? null,
+              discovery,
+            ),
+            countLine(
+              "Achats payés (comptes encore Découverte aujourd’hui)",
+              month?.purchases ?? null,
+            ),
           ];
           return (
             <div key={index} data-discovery-month={index === 0 ? "current" : "previous"}>
@@ -809,24 +821,97 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
                 {index === 0 ? "Mois en cours (depuis le 1er)" : "Mois précédent"}
                 {month?.monthStart ? ` · ${formatDate(month.monthStart)}` : ""}
               </h3>
-              <dl className="mt-2 grid gap-y-1.5 text-sm">
-                {lines.map((line) => (
-                  <div key={line.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-brand-navy/70">{line.label}</dt>
-                    <dd
-                      className={`tabular-nums ${
-                        line.text === NOT_MEASURED ? "text-xs text-brand-navy/70" : "font-semibold"
-                      }`}
-                    >
-                      {line.text}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CountList lines={lines} />
             </div>
           );
         })}
       </div>
+    </AdminPanel>
+  );
+}
+
+/**
+ * Paiements et accès payants (`admin_pilotage_billing`), tous les comptes sauf les administrateurs :
+ * achats à l'unité, déblocages gratuits et par crédit, nouveaux abonnements et résiliations demandées sur
+ * les 30 derniers jours, abonnements Analyse à cet instant. Le serveur a déjà masqué les petits nombres ;
+ * aucune part n'est calculée ici.
+ */
+function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
+  const last30Days = billing?.last30Days;
+  const subscriptions = billing?.subscriptions;
+  return (
+    <AdminPanel className="mt-6 p-5">
+      <AdminSectionHeading title="Paiements et accès payants" />
+      <p className="mt-1 text-sm text-brand-navy/70">
+        Tous les comptes, administrateurs exclus. Des nombres seulement, aucun montant : les euros
+        sont dans Stripe, qui reste la référence. Le serveur ne transmet aucune valeur de 0 à{" "}
+        {PILOTAGE_MASK_BELOW - 1}, ni, parmi les 30 derniers jours ou parmi les abonnements à cet
+        instant, celle dont la différence avec les autres lignes en redonnerait une : elles
+        s’affichent « {SERVER_MASKED} ». Rapprocher les résiliations demandées des résiliations
+        programmées, ou cette carte des autres, peut encore redonner un petit nombre.
+      </p>
+      <div className="mt-4" data-billing-last-30-days>
+        <h3 className="text-sm font-semibold text-brand-navy">30 derniers jours</h3>
+        <CountList
+          lines={[
+            countLine("Achats à l’unité payés", last30Days?.purchasesPaid ?? null),
+            countLine("dont vente débloquée", last30Days?.purchasesPaidUnlocked ?? null, true),
+            countLine(
+              "dont crédit pour une autre vente",
+              last30Days?.purchasesPaidCredit ?? null,
+              true,
+            ),
+            countLine("Payés puis remboursés", last30Days?.purchasesRefunded ?? null),
+            countLine(
+              "Payés puis contestés (litige en cours)",
+              last30Days?.purchasesDisputed ?? null,
+            ),
+            countLine("Payés puis litige perdu", last30Days?.purchasesDisputeLost ?? null),
+            countLine("Paiements démarrés (tous états)", last30Days?.purchasesStarted ?? null),
+            countLine("Déblocages gratuits", last30Days?.unlocksFree ?? null),
+            countLine("Déblocages par crédit", last30Days?.unlocksCredit ?? null),
+            countLine("Nouveaux abonnements Analyse", last30Days?.subscriptionsStarted ?? null),
+            countLine("Résiliations demandées", last30Days?.cancellationsRequested ?? null),
+          ]}
+        />
+      </div>
+      <div className="mt-5 border-t border-brand-navy/10 pt-4" data-billing-subscriptions>
+        <h3 className="text-sm font-semibold text-brand-navy">Abonnements Analyse à cet instant</h3>
+        <CountList
+          lines={[
+            countLine("Abonnements Stripe avec accès ouvert", subscriptions?.active ?? null),
+            countLine("dont résiliation programmée", subscriptions?.cancelScheduled ?? null, true),
+            countLine("En impayé", subscriptions?.pastDue ?? null),
+            countLine("Suspendus", subscriptions?.paused ?? null),
+            countLine("En essai", subscriptions?.trialing ?? null),
+            countLine(
+              "Accès accordés à la main (hors Stripe)",
+              subscriptions?.manualGrants ?? null,
+            ),
+          ]}
+        />
+      </div>
+      <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-brand-navy/70">
+        <li>
+          Un achat compte dans la fenêtre de son paiement, selon son état d’aujourd’hui : remboursé,
+          contesté ou perdu, il n’est plus parmi les payés (un litige gagné l’y remet). Un paiement
+          démarré est une réservation faite avant la page de paiement de Stripe, payée ou non.
+        </li>
+        <li>
+          « Avec accès ouvert » compte aussi l’essai et l’impayé encore dans son délai de grâce.
+          L’essai est fermé : un nombre affiché pour « En essai » est une anomalie à vérifier dans
+          Stripe. « Suspendus » regroupe les abonnements suspendus, incomplets (premier paiement non
+          confirmé), impayés définitifs (relances épuisées) et suspendus par un litige.
+        </li>
+        <li>
+          Nouveaux abonnements et résiliations demandées sont approximatifs : la base ne garde que
+          l’état actuel de chaque abonnement (un réabonnement efface la demande précédente). Un
+          abonnement dont le premier paiement n’a jamais abouti n’est pas un nouvel abonnement. Une
+          résiliation demandée est datée par la demande, que l’accès soit déjà fermé ou court
+          jusqu’à la fin de la période payée. Un compte supprimé emporte ses achats ; un compte de
+          test qui n’est pas administrateur est compté.
+        </li>
+      </ul>
     </AdminPanel>
   );
 }
