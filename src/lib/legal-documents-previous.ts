@@ -3,6 +3,7 @@ import {
   FLOOD_LEGAL_EFFECTIVE_DATE,
   FREE_UNLOCK_EFFECTIVE_DATE,
   FULL_SALE_UNLOCK_EFFECTIVE_DATE,
+  LEGAL_API_REMOVAL_EFFECTIVE_DATE,
   PEPITE_LEGAL_EFFECTIVE_DATE,
   PEPITE_TERMS_EFFECTIVE_DATE,
   PRIVACY_ANTHROPIC_ALL_AI_EFFECTIVE_DATE,
@@ -79,13 +80,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   legal: {
-    version: "2026-10-26.1",
-    sha256: "d781161fc310eed0195caeccc50e5ef8df4d7dd986f419134baceaf8738a3b46",
-    effectiveDate: PEPITE_LEGAL_EFFECTIVE_DATE,
-    applicableUntil: FLOOD_LEGAL_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/legal-2026-10-26.1.tsx.txt",
+    version: "2026-10-26.2",
+    sha256: "dde9d6be17b0ad750cb04fbcca4b51555c90324e143b9605523004ccca674247",
+    effectiveDate: FLOOD_LEGAL_EFFECTIVE_DATE,
+    applicableUntil: LEGAL_API_REMOVAL_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/legal-2026-10-26.2.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-10-26.1",
+        sha256: "d781161fc310eed0195caeccc50e5ef8df4d7dd986f419134baceaf8738a3b46",
+        effectiveDate: PEPITE_LEGAL_EFFECTIVE_DATE,
+        applicableUntil: FLOOD_LEGAL_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/legal-2026-10-26.1.tsx.txt",
+      },
       {
         version: "2026-07-29.1",
         sha256: "c55e7cffefcf3ebc6e0807e3a234f8d155603e32344cd6ffc0f2478533538df9",
