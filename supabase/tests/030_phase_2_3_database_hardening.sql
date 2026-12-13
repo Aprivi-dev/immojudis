@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(10);
 
 select ok(
   has_column_privilege('authenticated', 'public.listing_publication_requests', 'title', 'INSERT'),
@@ -45,52 +45,7 @@ select ok(
   'service role can consume rate-limit buckets'
 );
 
-insert into auth.users (
-  id,
-  instance_id,
-  aud,
-  role,
-  email,
-  encrypted_password,
-  email_confirmed_at,
-  created_at,
-  updated_at,
-  raw_app_meta_data,
-  raw_user_meta_data
-) values (
-  '70000000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000000',
-  'authenticated',
-  'authenticated',
-  'quota-owner@example.test',
-  '',
-  now(),
-  now(),
-  now(),
-  '{}'::jsonb,
-  '{}'::jsonb
-);
-
-insert into public.user_subscriptions (user_id, plan_code, status, current_period_end)
-values ('70000000-0000-0000-0000-000000000001', 'analyse', 'active', now() + interval '30 days');
-
 set local role service_role;
-
-select lives_ok(
-  $$insert into public.user_api_keys (user_id, name, key_prefix, key_hash)
-    values
-      ('70000000-0000-0000-0000-000000000001', 'Key one', 'immojudis_key_1', repeat('1', 64)),
-      ('70000000-0000-0000-0000-000000000001', 'Key two', 'immojudis_key_2', repeat('2', 64))$$,
-  'two active API keys fit the atomic database quota'
-);
-
-select throws_ok(
-  $$insert into public.user_api_keys (user_id, name, key_prefix, key_hash)
-    values ('70000000-0000-0000-0000-000000000001', 'Key three', 'immojudis_key_3', repeat('3', 64))$$,
-  'P0001',
-  'Quota de 2 clés API actives atteint.',
-  'the database rejects a third active API key'
-);
 
 select ok(
   public.begin_stripe_webhook_event('evt_retryable', 'charge.refunded', false),

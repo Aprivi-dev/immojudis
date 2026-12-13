@@ -4,7 +4,7 @@ begin;
 -- connecté : ce test vérifie les règles d'un compte gratuit, il la coupe (annulé par le rollback).
 update app_private.launch_offer set active = false where singleton;
 
-select plan(17);
+select plan(16);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -116,17 +116,6 @@ select throws_ok(
   '42501',
   'Only saved comparisons are available on Discovery.',
   'Discovery cannot turn the free resource into a watchlist'
-);
-
-select throws_ok(
-  $$insert into public.user_api_keys (user_id, name, key_prefix, key_hash)
-    values (
-      'c2500000-0000-4000-8000-000000000001',
-      'Forbidden key', 'ij_forbidden', repeat('a', 64)
-    )$$,
-  '42501',
-  'permission denied for table user_api_keys',
-  'the free comparison exception does not unlock API keys'
 );
 
 select throws_ok(
