@@ -4474,8 +4474,8 @@ function readsWholeRowsOf(table, file, codeByPath) {
   }
 }
 
-// Rapports enregistrés (saved_property_reports) : leurs lignes portent encore l'ancien titre libre, les notes et
-// l'empreinte du lien de partage, que le code ne lit plus. Dans src/ (hors tests et commentaires), hors des lecteurs
+// Rapports enregistrés (saved_property_reports) : leurs lignes portent encore l'ancien titre libre et l'empreinte
+// du lien de partage, que le code ne lit plus. Dans src/ (hors tests et commentaires), hors des lecteurs
 // nommés, aucune instruction ne lit des lignes entières de la table (règle de `readsWholeRowsOf`) : chaque lecture
 // nomme ses colonnes, SAVED_REPORT_COLUMNS (src/lib/property-report/saved-report.ts) pour la ligne rendue au
 // propriétaire. Un nouveau lecteur des lignes entières s'ajoute à la liste, après relecture.
@@ -4491,7 +4491,7 @@ function readsWholeRowsOf(table, file, codeByPath) {
     if (wholeRowReaders.has(file.path)) continue;
     if (readsWholeRowsOf("saved_property_reports", file, codeByPath)) {
       failures.push(
-        `${file.path} reads whole rows of saved_property_reports (old free title, notes and share digest included): select SAVED_REPORT_COLUMNS or the columns it needs`,
+        `${file.path} reads whole rows of saved_property_reports (old free title and share digest included): select SAVED_REPORT_COLUMNS or the columns it needs`,
       );
     }
   }

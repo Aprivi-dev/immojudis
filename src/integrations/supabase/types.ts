@@ -11781,10 +11781,9 @@ export type Database = {
           share_token_hash: string | null;
           share_view_count: number;
           shared_at: string | null;
-          title: string;
+          title: string | null;
           updated_at: string;
           user_id: string;
-          user_notes: string | null;
         };
         Insert: {
           ceiling_snapshot?: Json;
@@ -11803,10 +11802,9 @@ export type Database = {
           share_token_hash?: string | null;
           share_view_count?: number;
           shared_at?: string | null;
-          title: string;
+          title?: string | null;
           updated_at?: string;
           user_id: string;
-          user_notes?: string | null;
         };
         Update: {
           ceiling_snapshot?: Json;
@@ -11825,10 +11823,9 @@ export type Database = {
           share_token_hash?: string | null;
           share_view_count?: number;
           shared_at?: string | null;
-          title?: string;
+          title?: string | null;
           updated_at?: string;
           user_id?: string;
-          user_notes?: string | null;
         };
         Relationships: [
           {

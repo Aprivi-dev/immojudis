@@ -90,4 +90,17 @@ describe("enregistrement d'un rapport sur une ligne existante", () => {
       expect(response, leftover).not.toContain(leftover);
     }
   });
+
+  it("écrit encore un titre automatique : la base peut avoir la colonne NOT NULL au déploiement", async () => {
+    await savePropertyReport({
+      auth,
+      input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
+      request,
+    });
+
+    const [upsert] = mocks.db.queries.filter(
+      (query) => query.table === "saved_property_reports" && query.action === "upsert",
+    );
+    expect((upsert.payload as { title?: unknown }).title).toMatch(/^Rapport \S/);
+  });
 });
