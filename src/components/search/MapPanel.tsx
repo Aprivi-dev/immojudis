@@ -126,10 +126,6 @@ export type MapViewportChange = {
 };
 
 type MapboxMap = mapboxgl.Map;
-/**
- * Événement d'origine d'un déplacement demandé par la personne, transmis à Mapbox en second argument
- * de `easeTo`/`fitBounds`/`zoomIn`… : il le joint à `movestart`, qui y lit un geste.
- */
 type GestureEventData = { originalEvent: Event };
 /** Vente localisable : seules celles-ci ont un point et une fenêtre sur la carte. */
 type MappedSale = AuctionSale & { latitude: number; longitude: number };
@@ -331,6 +327,15 @@ export function MapPanel({
     hasUserInteractedRef.current = true;
   }
 
+  /** Bouton qui déplace la carte : son clic part avec le déplacement, qui compte donc comme geste. */
+  function moveMapForUser(
+    click: React.MouseEvent<HTMLButtonElement>,
+    move: (map: MapboxMap, gesture: GestureEventData) => void,
+  ) {
+    const map = mapRef.current;
+    if (map) move(map, { originalEvent: click.nativeEvent });
+  }
+
   useEffect(() => {
     geographicLabelRef.current = geographicLabel;
   }, [geographicLabel]);
@@ -530,7 +535,6 @@ export function MapPanel({
       };
 
       const handlePointClick = (event: MapLayerMouseEvent) => {
-        markUserInteracted();
         const saleId = saleIdAt(event);
         const sale = saleId ? mappedSalesByIdRef.current.get(saleId) : undefined;
         if (!sale) return;
@@ -782,7 +786,7 @@ export function MapPanel({
         <MapIconButton
           label="Zoomer"
           onClick={(event) =>
-            mapRef.current?.zoomIn({ duration: 240 }, { originalEvent: event.nativeEvent })
+            moveMapForUser(event, (map, gesture) => map.zoomIn({ duration: 240 }, gesture))
           }
         >
           <Plus className="h-4 w-4" />
@@ -790,7 +794,7 @@ export function MapPanel({
         <MapIconButton
           label="Dézoomer"
           onClick={(event) =>
-            mapRef.current?.zoomOut({ duration: 240 }, { originalEvent: event.nativeEvent })
+            moveMapForUser(event, (map, gesture) => map.zoomOut({ duration: 240 }, gesture))
           }
           separated
         >
@@ -802,22 +806,20 @@ export function MapPanel({
         <MapControlButton
           icon={Navigation}
           label="Cadrer les biens"
-          onClick={(event) => {
-            if (!mapRef.current) return;
-            fitSalesOnMap(mapRef.current, geocodedSales, containerRef.current, {
-              originalEvent: event.nativeEvent,
-            });
-          }}
+          onClick={(event) =>
+            moveMapForUser(event, (map, gesture) =>
+              fitSalesOnMap(map, geocodedSales, containerRef.current, gesture),
+            )
+          }
         />
         <MapControlButton
           icon={MapIcon}
           label="Voir la France"
-          onClick={(event) => {
-            if (!mapRef.current) return;
-            centerMapOnFrance(mapRef.current, true, containerRef.current, {
-              originalEvent: event.nativeEvent,
-            });
-          }}
+          onClick={(event) =>
+            moveMapForUser(event, (map, gesture) =>
+              centerMapOnFrance(map, true, containerRef.current, gesture),
+            )
+          }
         />
       </div>
 
