@@ -52,8 +52,8 @@ set local lock_timeout = '2s';
 -- n'est pas obtenu ; elle se relance.
 --
 -- Retour arrière : supabase/maintenance/20261220100000_restore_saved_reports_user_notes.sql (recrée
--- user_notes VIDE, remet NOT NULL sur title s'il n'y a aucune ligne sans titre).
--- Rejouée après coup, la migration ne change rien.
+-- user_notes VIDE ; title reste facultative).
+-- Rejouée après coup, tant que title existe, la migration ne change rien.
 
 lock table public.saved_property_reports in access exclusive mode;
 
