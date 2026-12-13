@@ -89,14 +89,6 @@ regexes = [
 ]
 
 [[allowlists]]
-description = "Synthetic injected UUID used only by the tribunal statistics test"
-targetRules = ["generic-api-key"]
-condition = "AND"
-regexTarget = "secret"
-paths = ['''(?:^|/)src/lib/tribunal-statistics\.test\.ts''']
-regexes = ['''^b2a68f98-c8b8-4f50-a808-18607b442ee6$''']
-
-[[allowlists]]
 description = "Committed verifier digest; the random CI bearer token is not stored in source"
 targetRules = ["generic-api-key"]
 condition = "AND"

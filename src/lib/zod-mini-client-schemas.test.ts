@@ -6,7 +6,6 @@ import { parseLawyerStatement } from "@/lib/lawyer-statement";
 import { emptyPilotDraft, pilotDraftSchema } from "@/lib/professional-pilots";
 import { reportRentalScenarioSchema, reportSimulationSchema } from "@/lib/report-simulation";
 import { saleProcedureSchema } from "@/lib/sale-procedure-schema";
-import { tribunalJudicialActivityQuerySchema } from "@/lib/tribunal-judicial-activity";
 import { tribunalJudicialActivityDirectoryQuerySchema } from "@/lib/tribunal-judicial-activity-directory";
 import { tribunalListingStatisticsQuerySchema } from "@/lib/tribunal-listing-statistics";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
@@ -207,9 +206,9 @@ describe("scénario du rapport", () => {
 
 describe("requêtes des statistiques de tribunal", () => {
   it("normalise le code, applique la fenêtre par défaut et refuse les clés inconnues", () => {
-    expect(tribunalJudicialActivityQuerySchema.parse({ courtCode: "  TJ-Paris " })).toEqual({
+    expect(tribunalListingStatisticsQuerySchema.parse({ courtCode: "  TJ-Paris " })).toEqual({
       courtCode: "tj-paris",
-      historyMonths: 36,
+      historyMonths: 3,
     });
     expect(tribunalListingStatisticsQuerySchema.parse({ saleId: SALE_ID })).toEqual({
       saleId: SALE_ID,
@@ -219,17 +218,17 @@ describe("requêtes des statistiques de tribunal", () => {
       historyMonths: 12,
     });
     expect(
-      tribunalJudicialActivityQuerySchema.safeParse({ courtCode: "paris", extra: "1" }).success,
+      tribunalListingStatisticsQuerySchema.safeParse({ courtCode: "paris", extra: "1" }).success,
     ).toBe(false);
     expect(
       tribunalListingStatisticsQuerySchema.safeParse({ courtCode: "-paris" }).error?.issues,
     ).toMatchObject([{ code: "custom", message: "Code tribunal invalide." }]);
     expect(
-      tribunalJudicialActivityQuerySchema.safeParse({ courtCode: "paris", saleId: SALE_ID }).error
+      tribunalListingStatisticsQuerySchema.safeParse({ courtCode: "paris", saleId: SALE_ID }).error
         ?.issues,
     ).toMatchObject([{ code: "custom", message: "Fournissez exactement courtCode ou saleId." }]);
     expect(
-      tribunalJudicialActivityQuerySchema.safeParse({ courtCode: "paris", historyMonths: "6" })
+      tribunalListingStatisticsQuerySchema.safeParse({ courtCode: "paris", historyMonths: "6" })
         .success,
     ).toBe(false);
   });

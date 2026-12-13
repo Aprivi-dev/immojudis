@@ -49,33 +49,6 @@ export const tribunalJudicialActivityHistoryMonthsSchema = z.union([
   z.literal(36),
 ]);
 
-export const tribunalJudicialActivityQuerySchema = z
-  .strictObject({
-    courtCode: z.optional(
-      z
-        .pipe(
-          z.string().check(z.trim(), z.minLength(1), z.maxLength(80)),
-          z.transform((value: string) => value.toLocaleLowerCase("fr-FR")),
-        )
-        .check(
-          z.refine((value) => /^[a-z0-9][a-z0-9:._-]*$/.test(value), {
-            message: "Code tribunal invalide.",
-          }),
-        ),
-    ),
-    saleId: z.optional(z.string().check(z.guid())),
-    // `z.preprocess(fn, schema)` de zod est le tuyau `transform(fn)` puis `schema`.
-    historyMonths: z.pipe(
-      z.transform((value: unknown) => (value === undefined ? 36 : Number(value))),
-      tribunalJudicialActivityHistoryMonthsSchema,
-    ),
-  })
-  .check(
-    z.refine((value) => Boolean(value.courtCode) !== Boolean(value.saleId), {
-      message: "Fournissez exactement courtCode ou saleId.",
-    }),
-  );
-
 const publishedMetricSchema = z.strictObject({
   status: z.literal("published"),
   value: z.number().check(z.nonnegative()),
@@ -323,7 +296,6 @@ export const tribunalJudicialActivityResponseSchema = z
 export type TribunalJudicialActivityHistoryMonths = z.infer<
   typeof tribunalJudicialActivityHistoryMonthsSchema
 >;
-export type TribunalJudicialActivityQuery = z.infer<typeof tribunalJudicialActivityQuerySchema>;
 type TribunalJudicialActivityMetric = z.infer<typeof tribunalJudicialActivityMetricSchema>;
 export type TribunalJudicialActivityRangeMetric = z.infer<
   typeof tribunalJudicialActivityRangeMetricSchema

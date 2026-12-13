@@ -4,8 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { extractDpe } from "@/lib/dpe";
 import { formatDate } from "@/lib/format";
 import { geocodeAddress, pricePerM2 } from "@/lib/geo";
-import type { RentLookup } from "@/lib/rent-reference";
-import { createRentLookupSession, type RentLookupSession } from "@/lib/rent-reference.server";
+import { createRentLookupSession } from "@/lib/rent-reference.server";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { getSales } from "@/lib/queries";
@@ -38,6 +37,8 @@ import { asJson } from "@/lib/supabase-json";
 
 const EXPORT_SOURCE_LIMIT = 1_000;
 const EXPORT_ROW_LIMIT = 500;
+/** Valeur de `sale_data_exports.export_kind` pour l'export CSV. */
+const CSV_EXPORT_KIND = "sales_csv";
 
 export type SalesCsvExport = {
   content: string;
@@ -75,26 +76,16 @@ export async function exportSalesCsv({
     operation: "salesCsvExport",
     launchOffer: plan.launchOffer === true,
   });
-  const rowBudget = await remainingDailyExportRows(auth, "sales_csv", SALES_CSV_EXPORT_DAILY_ROWS);
+  const rowBudget = await remainingDailyExportRows(auth);
 
-  const { sales } = await resolveFilteredSales({
-    auth,
-    search,
-    sourceLimit: EXPORT_SOURCE_LIMIT,
-    rentSession: createRentLookupSession(),
-  });
+  const sales = await resolveFilteredSales(auth, search);
   // Les textes libres quittent le serveur : filtrés comme les rapports partagés.
   const rows = sales
     .slice(0, Math.min(EXPORT_ROW_LIMIT, rowBudget))
     .map((sale) => redactSaleTexts(sale));
   const content = buildSalesCsv(rows, origin);
 
-  await recordSalesDataExport({
-    auth,
-    search,
-    rowCount: rows.length,
-    exportKind: "sales_csv",
-  });
+  await recordSalesDataExport({ auth, search, rowCount: rows.length });
 
   return {
     content,
@@ -105,27 +96,23 @@ export async function exportSalesCsv({
 
 /**
  * Lignes que le compte peut encore exporter aujourd'hui (jour UTC, comme les plafonds du nombre
- * d'appels) : le plafond, moins les lignes déjà inscrites dans `sale_data_exports` pour ce type
- * d'export. À zéro, la demande est refusée (429, message quotidien). Deux exports simultanés peuvent
+ * d'appels) : le plafond, moins les lignes déjà inscrites dans `sale_data_exports` pour l'export
+ * CSV. À zéro, la demande est refusée (429, message quotidien). Deux exports simultanés peuvent
  * dépasser le reste de quelques lignes : le nombre d'appels par minute et par jour borne l'écart.
  */
-async function remainingDailyExportRows(
-  auth: SupabaseAuthContext,
-  exportKind: "sales_csv",
-  dailyRows: number,
-): Promise<number> {
+async function remainingDailyExportRows(auth: SupabaseAuthContext): Promise<number> {
   const startOfDay = new Date();
   startOfDay.setUTCHours(0, 0, 0, 0);
   const { data, error } = await supabaseAdmin
     .from("sale_data_exports")
     .select("row_count")
     .eq("user_id", auth.userId)
-    .eq("export_kind", exportKind)
+    .eq("export_kind", CSV_EXPORT_KIND)
     .gte("created_at", startOfDay.toISOString())
     .limit(1_000);
   if (error) throw error;
   const used = (data ?? []).reduce((sum, row) => sum + Math.max(0, row.row_count ?? 0), 0);
-  const remaining = dailyRows - used;
+  const remaining = SALES_CSV_EXPORT_DAILY_ROWS - used;
   if (remaining <= 0) {
     throw new RateLimitError(
       undefined,
@@ -175,24 +162,16 @@ async function listUnderRangeSaleIds(): Promise<Set<string>> {
   );
 }
 
-async function resolveFilteredSales({
-  auth,
-  search,
-  sourceLimit,
-  rentSession,
-}: {
-  auth: SupabaseAuthContext;
-  search: SalesSearchParams;
-  sourceLimit: number;
-  /** Session de loyers de la requête : les lectures du filtre et des lignes rendues sont partagées. */
-  rentSession: RentLookupSession;
-}): Promise<{ sales: AuctionSale[]; rents: RentLookup | undefined }> {
+async function resolveFilteredSales(
+  auth: SupabaseAuthContext,
+  search: SalesSearchParams,
+): Promise<AuctionSale[]> {
   const center = search.aroundAddress ? await geocodeAddress(search.aroundAddress) : null;
   // Le tri de l'URL s'applique aussi aux exports: par défaut (« Mieux renseignées d'abord »),
-  // l'échantillon plafonné par `sourceLimit` suit donc l'ordre par complétude puis par date.
+  // l'échantillon plafonné par `EXPORT_SOURCE_LIMIT` suit donc l'ordre par complétude puis par date.
   const sourceSales = await getSales(
     dataFiltersFromSearch(search),
-    sourceLimit,
+    EXPORT_SOURCE_LIMIT,
     dataSortFromSearch(search.sort, { allowInvestmentScore: true }),
     0,
     { client: auth.supabase },
@@ -204,7 +183,8 @@ async function resolveFilteredSales({
 
   // Loyers de la carte ANIL à la commune, lus avant le filtre « rendement minimal » (côté serveur : le
   // navigateur n'en reçoit pas).
-  const rents = search.minYield != null ? await rentSession.load(visibleSourceSales) : undefined;
+  const rents =
+    search.minYield != null ? await createRentLookupSession().load(visibleSourceSales) : undefined;
   // « Pépites seulement » et « sous la fourchette » se croisent avec leur liste publique d'identifiants, comme la
   // recherche : sans elle, le filtre ne passe aucune vente (`applyClientSearchFilters`) et l'export sortait vide.
   // Une liste illisible lève au lieu de rendre « aucune vente ».
@@ -214,7 +194,7 @@ async function resolveFilteredSales({
       : null,
     search.belowRange ? listUnderRangeSaleIds() : null,
   ]);
-  const sales = sortClientSearchResults(
+  return sortClientSearchResults(
     applyClientSearchFilters(visibleSourceSales, search, center, {
       rents,
       pepiteSaleIds,
@@ -223,24 +203,21 @@ async function resolveFilteredSales({
     search,
     center,
   );
-  return { sales, rents };
 }
 
 async function recordSalesDataExport({
   auth,
   search,
   rowCount,
-  exportKind,
 }: {
   auth: SupabaseAuthContext;
   search: SalesSearchParams;
   rowCount: number;
-  exportKind: "sales_csv";
 }) {
   const searchSnapshot = salesSearchToUrlRecord(search);
   const { error } = await supabaseAdmin.from("sale_data_exports").insert({
     user_id: auth.userId,
-    export_kind: exportKind,
+    export_kind: CSV_EXPORT_KIND,
     search_snapshot: asJson(searchSnapshot),
     row_count: rowCount,
   });
@@ -251,7 +228,7 @@ async function recordSalesDataExport({
     eventKey: "sales.csv_exported",
     subjectType: "sale_search",
     metadata: {
-      export_kind: exportKind,
+      export_kind: CSV_EXPORT_KIND,
       row_count: rowCount,
       search: searchSnapshot,
     },

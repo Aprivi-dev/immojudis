@@ -216,7 +216,7 @@ function positiveNumber(value: unknown): number | null {
 }
 
 /** Texte ou nombre réduit à une chaîne sans espaces superflus ; `null` sinon. */
-export function cleanScalarText(value: unknown): string | null {
+function cleanScalarText(value: unknown): string | null {
   if (typeof value === "string" || typeof value === "number") {
     const text = String(value).replace(/\s+/g, " ").trim();
     return text || null;

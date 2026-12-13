@@ -369,30 +369,6 @@ async function readDepartmentMedians(
   return references;
 }
 
-export type RentBasis = "anil" | "mixed" | "department";
-
-/**
- * De quoi sont faits les rendements d'un ensemble de ventes : `anil` (tous sur la carte de l'ANIL),
- * `department` (aucun, tous sur le repère départemental) ou `mixed`. Les biens sans loyer de référence
- * (non logements, département sans repère) n'entrent pas dans le compte.
- */
-export function rentBasisOf(
-  sales: readonly Pick<AuctionSale, "id" | "department" | "property_type">[],
-  rents: RentLookup | undefined,
-): RentBasis {
-  let anil = 0;
-  let department = 0;
-  for (const sale of sales) {
-    if (!isRentApplicable(sale)) continue;
-    const reference = resolveRentReference(rents?.(sale), sale.department);
-    if (!reference) continue;
-    if (reference.source.startsWith("anil_")) anil += 1;
-    else department += 1;
-  }
-  if (anil && department) return "mixed";
-  return anil ? "anil" : "department";
-}
-
 export type RentLookupSession = {
   /**
    * Charge (ou réutilise) les références de ces ventes et rend la recherche, qui couvre aussi toutes

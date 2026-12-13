@@ -149,8 +149,8 @@ Il n'y a pas de bibliothèque de graphiques : les visuels sont faits en HTML, CS
 - Méthode : `docs/model-card-tribunal-statistics.md`, `docs/runbooks/tribunal-statistics.md`,
   `docs/statistics-data-enrichment-roadmap.md`,
   `docs/statistics-pilot-readiness-2026-08-24.md`, `docs/dvf-valuation-audit-2026-07-12.md`.
-- Calculs : `src/lib/tribunal-statistics.ts`, `src/lib/tribunal-listing-statistics.ts`,
-  `src/lib/adjudication-price-statistics.ts`, `src/lib/adjudication-distributions.ts`,
+- Calculs : `src/lib/tribunal-listing-statistics.ts`, `src/lib/adjudication-price-statistics.ts`,
+  `src/lib/adjudication-distributions.ts`,
   `src/lib/adjudication-barometer.ts`, `src/lib/public-adjudication-prices.ts`,
   `src/lib/sales-statistics.ts`, `src/lib/dvf-market-statistics.ts`,
   `src/lib/market-gap.ts`, et leurs tests.

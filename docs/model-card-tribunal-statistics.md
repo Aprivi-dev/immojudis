@@ -320,13 +320,13 @@ Chaque snapshot conserve un hash canonique PostgreSQL du manifeste source — in
 
 Le snapshot national est construit avant les snapshots tribunal. Chaque enfant référence son national compatible et doit partager période, cutoff, maturité et versions méthodologiques.
 
-Le builder est dry-run par défaut. Son démarrage exige que `TRIBUNAL_STATISTICS_ENABLED` soit exactement la chaîne `true`, ainsi que la présence de `SUPABASE_DB_URL`; la persistance exige en plus l’action explicite `--persist`. Le CLI v1 n’accepte que `--round-kind initial`. L’API applique le même feature flag en lecture.
+Le builder est dry-run par défaut. Son démarrage exige que `TRIBUNAL_STATISTICS_ENABLED` soit exactement la chaîne `true`, ainsi que la présence de `SUPABASE_DB_URL`; la persistance exige en plus l’action explicite `--persist`. Le CLI v1 n’accepte que `--round-kind initial`.
 
 Le builder attend le verrou partagé des writers avant d’établir sa vue de lecture, puis lit et persiste sur une connexion et une transaction uniques. Les membres et leurs hashes sont traités par lots déterministes. Ces propriétés réduisent les courses et les allers-retours réseau; elles ne remplacent pas un benchmark représentatif en staging avant activation.
 
 ## Contrôle d’accès et confidentialité
 
-L’API est réservée au plan Analyse/Premium. L’ordre serveur est : authentification, contrôle de l’entitlement `sales.statistics`, validation des paramètres, puis lecture avec le client serveur. Les rôles `anon` et `authenticated` n’ont pas d’accès direct aux tables de snapshots, membres ou décisions d’éligibilité.
+Aucune route du site ne lit ces snapshots depuis le retrait de `GET /api/v1/tribunals/statistics` (13/12/2026). Les rôles `anon` et `authenticated` n’ont pas d’accès direct aux tables de snapshots, membres ou décisions d’éligibilité.
 
 Les revues humaines et décisions d’éligibilité passent par des RPC administrateur authentifiées. L’identité du reviewer est dérivée de `auth.uid()` et horodatée côté serveur; une clé de service ne peut pas insérer directement une décision terminale ni choisir une identité humaine.
 
@@ -396,4 +396,4 @@ Atteindre un volume ne suffit pas : ces critères doivent être mesurés, docume
 
 Le propriétaire métier doit approuver les règles d’éligibilité et de publication. Toute évolution de dénominateur, de seuil, de lissage ou de grade exige une nouvelle version et une nouvelle validation temporelle.
 
-Le kill switch `TRIBUNAL_STATISTICS_ENABLED` doit rester disponible côté API et builder. En cas d’incident, le mettre à `false`, préserver les lignes append-only et reconstruire un snapshot correct. Les procédures détaillées sont dans [`docs/runbooks/tribunal-statistics.md`](runbooks/tribunal-statistics.md).
+Le kill switch `TRIBUNAL_STATISTICS_ENABLED` doit rester disponible côté builder. En cas d’incident, le mettre à `false`, préserver les lignes append-only et reconstruire un snapshot correct. Les procédures détaillées sont dans [`docs/runbooks/tribunal-statistics.md`](runbooks/tribunal-statistics.md).
