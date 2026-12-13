@@ -42,7 +42,6 @@ const ADMIN_PLAN_LIMITS: PlanEntitlements["limits"] = {
   watchedZones: null,
   saleAnalysisSets: null,
   saleAnalysisItems: null,
-  apiKeys: null,
   workspaceCollaborators: null,
 };
 
@@ -51,13 +50,11 @@ export async function resolvePlanEntitlements(
 ): Promise<PlanEntitlements> {
   if (auth.isAdmin) {
     const admin = buildPlanEntitlements("analyse", null, ADMIN_PLAN_LIMITS);
-    // Les clés d'API et la collaboration ne sont plus dans l'offre Analyse (n° 97) : l'administrateur
-    // les garde.
+    // La collaboration n'est plus dans l'offre Analyse (n° 97) : l'administrateur la garde.
     return {
       ...admin,
       features: {
         ...admin.features,
-        salesApiAccess: "included",
         workspaceCollaboration: "included",
       },
     };

@@ -3,7 +3,7 @@
  * import server-only code: it is also used by unit tests and by client helpers.
  */
 
-/** Codes d'erreur de l'API ; la liste de `components.schemas.ApiError.code` d'openapi.yaml doit être identique. */
+/** Codes d'erreur des réponses des routes `/api`. */
 export const API_ERROR_CODES = [
   "AUTH_REQUIRED",
   "FORBIDDEN",
@@ -86,7 +86,7 @@ export class NotFoundError extends PublicApiError {
 }
 
 /**
- * 401 : no usable credential (missing or invalid session token, invalid API key). The message is
+ * 401 : no usable credential (missing or invalid session token). The message is
  * a detail for the logs; the response always says « Authentification requise. ».
  */
 export class AuthRequiredError extends Error {

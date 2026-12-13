@@ -97,14 +97,6 @@ paths = ['''(?:^|/)src/lib/tribunal-statistics\.test\.ts''']
 regexes = ['''^b2a68f98-c8b8-4f50-a808-18607b442ee6$''']
 
 [[allowlists]]
-description = "Synthetic database hardening fixture identifiers with repeated test material"
-targetRules = ["generic-api-key"]
-condition = "AND"
-regexTarget = "secret"
-paths = ['''(?:^|/)supabase/tests/030_phase_2_3_database_hardening\.sql''']
-regexes = ['''^immojudis_key_[123]$''']
-
-[[allowlists]]
 description = "Committed verifier digest; the random CI bearer token is not stored in source"
 targetRules = ["generic-api-key"]
 condition = "AND"

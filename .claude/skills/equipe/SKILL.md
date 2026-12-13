@@ -39,7 +39,7 @@ comme le reste de l'équipe, ils ne modifient aucun fichier et n'écrivent jamai
 
 | Domaine                | Agents                                                                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture et base   | `architecte-logiciel`, `expert-postgres`, `archeologue-code` (dont documentation périmée), `testeur-api` (dont API publique v1) |
+| Architecture et base   | `architecte-logiciel`, `expert-postgres`, `archeologue-code` (dont documentation périmée), `testeur-api` (dont routes internes) |
 | Exploitation           | `devops-ci`, `fiabilite-sre` (supervision, tâches planifiées et gestion des incidents)                                          |
 | Sécurité               | `securite-applicative` (dont données personnelles côté technique et défauts typiques du code écrit par des agents)              |
 | IA, modèles, chiffres  | `prompts-llm`, `qa-modeles`, `statisticien` (dont marché local DVF et graphiques)                                               |

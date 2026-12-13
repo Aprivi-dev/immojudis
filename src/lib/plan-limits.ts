@@ -22,7 +22,6 @@ export type PlanLimits = {
   watchedZones: number | null;
   saleAnalysisSets: number | null;
   saleAnalysisItems: number | null;
-  apiKeys: number | null;
   workspaceCollaborators: number | null;
 };
 
@@ -36,7 +35,6 @@ export const PLAN_LIMITS: Record<PlanCode, PlanLimits> = {
     watchedZones: 1,
     saleAnalysisSets: 1,
     saleAnalysisItems: 3,
-    apiKeys: 0,
     workspaceCollaborators: 0,
   },
   analyse: {
@@ -48,10 +46,8 @@ export const PLAN_LIMITS: Record<PlanCode, PlanLimits> = {
     watchedZones: 25,
     saleAnalysisSets: 20,
     saleAnalysisItems: 12,
-    // Plus de clés d'API ni de collaborateurs dans l'offre (n° 97). Les plafonds de la base
-    // (2 clés actives, 25 collaborateurs par dossier : `app_private.enforce_finite_resource_quota`)
-    // restent ceux de l'administration.
-    apiKeys: 0,
+    // Plus de collaborateurs dans l'offre (n° 97). Le plafond de la base (25 collaborateurs par
+    // dossier : `app_private.enforce_finite_resource_quota`) reste celui de l'administration.
     workspaceCollaborators: 0,
   },
 };

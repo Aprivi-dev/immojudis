@@ -11,8 +11,6 @@ describe("OutcomeForecast", () => {
   afterEach(cleanup);
 
   describe("prévision prête (n° 25, n° 58)", () => {
-    // Surenchère à 37 % et plafond à 42 % / 33 % : des valeurs qu'aucun déroulement n'affiche, pour
-    // prouver qu'elles ne sont jamais rendues même si une réponse les porte encore.
     const forecast: OutcomeGraphForecast = {
       saleId: "00000000-0000-4000-8000-000000000001",
       roundId: "00000000-0000-4000-8000-000000000002",
@@ -40,13 +38,7 @@ describe("OutcomeForecast", () => {
         noBidIfHeldProbability: 0.09,
       },
       initialPrice: { p10Cents: 12_300_000, p50Cents: 14_600_000, p90Cents: 17_900_000 },
-      surenchereProbability: 0.37,
       finalPrice: { p10Cents: 12_600_000, p50Cents: 15_100_000, p90Cents: 18_800_000 },
-      ceiling: {
-        amountCents: 15_100_000,
-        finalPriceBelowOrEqualIfAdjudicatedProbability: 0.42,
-        adjudicationAndFinalPriceBelowOrEqualProbability: 0.33,
-      },
       pressure: null,
       confidence: { label: "moyen", score: 0.66, sampleSize: 47, tribunalSampleSize: 19 },
       delays: null,

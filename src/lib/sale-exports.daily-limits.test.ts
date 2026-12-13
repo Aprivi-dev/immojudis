@@ -46,18 +46,11 @@ vi.mock("@/lib/sale-publication-guard", () => ({
 }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 
-import { exportSalesApiFeed, exportSalesCsv } from "@/lib/sale-exports";
-import { SALES_API_FEED_DAILY_ROWS, SALES_CSV_EXPORT_DAILY_ROWS } from "@/lib/rate-limit-policies";
+import { exportSalesCsv } from "@/lib/sale-exports";
+import { SALES_CSV_EXPORT_DAILY_ROWS } from "@/lib/rate-limit-policies";
 
 const request = new Request("https://immojudis.com/api/sales/export");
 const auth = { userId: "user-1", claims: {}, supabase: {} } as unknown as SupabaseAuthContext;
-// Le flux API est réservé à l'administration (n° 97) : une clé n'a pas `isAdmin`, le rôle du titulaire compte.
-const adminAuth = {
-  userId: "user-1",
-  claims: { api_key_id: "key-1" },
-  supabase: {},
-  userRole: "admin",
-} as unknown as SupabaseAuthContext;
 const search = validateSalesSearch({});
 const analyse = { plan: "analyse" };
 
@@ -73,7 +66,7 @@ const alreadyExported = (...rowCounts: number[]) =>
     error: null,
   });
 
-describe("plafonds journaliers de l'export CSV et du flux API", () => {
+describe("plafonds journaliers de l'export CSV", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.plan.mockResolvedValue(analyse);
@@ -83,19 +76,9 @@ describe("plafonds journaliers de l'export CSV et du flux API", () => {
     alreadyExported();
   });
 
-  it("n'use aucun compteur pour un compte sans droit (CSV et flux)", async () => {
+  it("n'use aucun compteur pour un compte sans droit", async () => {
     mocks.plan.mockResolvedValue({ plan: "decouverte" });
     await expect(exportSalesCsv({ auth, search, request })).rejects.toThrow("Export CSV réservé");
-    await expect(exportSalesApiFeed({ auth, search, request })).rejects.toThrow("API ventes");
-    expect(mocks.daily).not.toHaveBeenCalled();
-    expect(mocks.getSales).not.toHaveBeenCalled();
-  });
-
-  it("refuse le flux API à un compte Analyse qui n'est pas administrateur (n° 97), sans rien lire", async () => {
-    mocks.plan.mockResolvedValue(analyse);
-    await expect(exportSalesApiFeed({ auth, search, request })).rejects.toThrow(
-      "API ventes réservée à l’administration",
-    );
     expect(mocks.daily).not.toHaveBeenCalled();
     expect(mocks.getSales).not.toHaveBeenCalled();
   });
@@ -115,25 +98,11 @@ describe("plafonds journaliers de l'export CSV et du flux API", () => {
     );
   });
 
-  it("applique le plafond du flux après le droit, avec la part de l'offre de lancement", async () => {
-    mocks.plan.mockResolvedValue({ ...analyse, launchOffer: true });
-    await exportSalesApiFeed({ auth: adminAuth, search, request });
-    expect(mocks.daily).toHaveBeenCalledWith({
-      request,
-      userId: "user-1",
-      operation: "salesApiFeed",
-      launchOffer: true,
-    });
-  });
-
   it("refuse sans rien lire ni exporter quand le plafond journalier est atteint", async () => {
     mocks.daily.mockRejectedValue(
       new RateLimitError(undefined, 3600, "Limite quotidienne atteinte, réessayez demain."),
     );
     await expect(exportSalesCsv({ auth, search, request })).rejects.toBeInstanceOf(RateLimitError);
-    await expect(exportSalesApiFeed({ auth: adminAuth, search, request })).rejects.toBeInstanceOf(
-      RateLimitError,
-    );
     expect(mocks.getSales).not.toHaveBeenCalled();
     expect(mocks.inserted).not.toHaveBeenCalled();
   });
@@ -162,25 +131,6 @@ describe("plafonds journaliers de l'export CSV et du flux API", () => {
     expect(failure.retryAfterSeconds).toBeGreaterThanOrEqual(1);
     expect(mocks.getSales).not.toHaveBeenCalled();
     expect(mocks.inserted).not.toHaveBeenCalled();
-  });
-
-  it("borne aussi le flux API, par un plafond de lignes distinct de celui du CSV", async () => {
-    alreadyExported(SALES_API_FEED_DAILY_ROWS - 40);
-    const result = await exportSalesApiFeed({ auth: adminAuth, search, request });
-    expect(result.meta.rowCount).toBe(40);
-    expect(result.meta.limit).toBe(40);
-    // Sans loyer ANIL lu (base de service non configurée ici), les rendements sont départementaux.
-    expect(result.meta.rentBasis).toBe("department");
-    expect(result.meta.rentAttribution).toContain("Estimations ANIL");
-    // Le sens des rendements a changé : la version du schéma a monté, et la note de changement l'explique.
-    expect(result.meta.schemaVersion).toBe("2026-10-judicial-sales-v1");
-    expect(result.meta.changes.join(" ")).toMatch(/loyers de la carte ANIL/);
-    expect(result.meta.changes.join(" ")).toMatch(/frais du type de vente/);
-
-    alreadyExported(SALES_API_FEED_DAILY_ROWS);
-    await expect(exportSalesApiFeed({ auth: adminAuth, search, request })).rejects.toBeInstanceOf(
-      RateLimitError,
-    );
   });
 
   it("échoue fermé si le décompte des lignes est illisible", async () => {

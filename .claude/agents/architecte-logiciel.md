@@ -76,7 +76,7 @@ sur-architecture. Toute décision a un prix : tu le nommes.
 - **Modules de `src/lib/`** : responsabilités claires, logique pure séparée des accès
   Supabase (fichiers `*.server.ts`, `*-repository.ts`), composants qui appellent
   directement la base sans passer par une fonction de service.
-- **Contrats** : API publique `/api/v1` décrite par `openapi.yaml`, RPC Supabase, format
+- **Contrats** : routes `/api/v1` internes au site et leurs clients (`src/lib/client-api/`), RPC Supabase, format
   des artefacts de modèles, données échangées entre pipeline et application.
 - **Qualités** : fiabilité (que se passe-t-il quand Replicate, l'IGN, DVF ou Supabase
   tombe ?), observabilité, coût d'exploitation, sécurité (droits, secrets), performance

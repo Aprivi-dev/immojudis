@@ -129,22 +129,6 @@ l'accès. Avant la création de la session, l’interface présente le récapitu
 contractuelles et la demande d’exécution immédiate. Une preuve versionnée et immuable est liée à la
 session dans `commercial_acceptances`. L'abonnement se renouvelle chaque mois jusqu'à sa résiliation.
 
-### Accès API léger
-
-Les abonnés avec `sales.apiAccess` peuvent créer des clés API depuis la page
-`/accompagnement`. Les clés complètes ne sont affichées qu'une seule fois ;
-Supabase ne stocke que le hash SHA-256 et le préfixe de lookup.
-
-Le feed ventes accepte ensuite :
-
-```bash
-curl "$NEXT_PUBLIC_APP_URL/api/sales/feed?limit=50" \
-  -H "X-ImmoJudis-Api-Key: ij_live_..."
-```
-
-Le même endpoint continue aussi d'accepter le Bearer token Supabase utilisé par
-le front connecté.
-
 ### Cron alertes intelligentes
 
 `vercel.json` planifie `/api/cron/smart-alerts` tous les jours à `06:15 UTC`.

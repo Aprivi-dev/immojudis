@@ -85,19 +85,11 @@ export const DAILY_OPERATION_LIMITS = {
    */
   salesCsvExport: { perUser: 20, perIp: 50, global: 400, launchOfferGlobal: 200 },
   /**
-   * Flux API des ventes (100 lignes par appel, avec clé d'API ou session) : un script interroge le
-   * flux quelques fois par heure ; 300 appels par jour et par compte laissent de la marge à un
-   * développeur sans permettre une aspiration continue.
-   */
-  salesApiFeed: { perUser: 300, perIp: 750, global: 6_000, launchOfferGlobal: 2_000 },
-  /**
    * Demande de mise en relation avec un avocat : une demande crée un dossier traité par une
    * personne. Seules les créations comptent (une demande déjà ouverte est reprise sans compter) ; 10
    * par heure (`RATE_LIMIT_POLICIES.formSubmit`) restait un plafond de 240 par jour et par compte.
    */
   lawyerReferralCreate: { perUser: 5, perIp: 15, global: 150, launchOfferGlobal: 60 },
-  /** Création d'une clé d'API : donne un accès programmatique au flux ; le nombre de clés par compte est déjà limité par le plan. */
-  apiKeyCreate: { perUser: 5, perIp: 15, global: 100, launchOfferGlobal: 40 },
   /**
    * Question libre sur les pièces d'une vente (« Interroger le dossier ») : chaque question est un
    * appel payant à un modèle d'IA, avec le texte du dossier. Un acheteur en pose une dizaine sur une
@@ -145,9 +137,6 @@ export const DATA_REFRESH_LAUNCH_OFFER_DAILY_LIMIT = 100;
  * l'export CSV contient l'adresse de chaque vente. 2 000 lignes, soit 4 exports pleins de 500.
  */
 export const SALES_CSV_EXPORT_DAILY_ROWS = 2_000;
-
-/** Même plafond pour le flux API (100 lignes par appel au plus) : 50 appels pleins par jour. */
-export const SALES_API_FEED_DAILY_ROWS = 5_000;
 
 /** Maximum number of lawyer profiles returned by one directory call. */
 export const LAWYER_DIRECTORY_PAGE_SIZE = 50;

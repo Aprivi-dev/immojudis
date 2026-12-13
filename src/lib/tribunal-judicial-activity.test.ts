@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildTribunalJudicialActivity,
@@ -313,9 +311,7 @@ describe("tribunal judicial activity", () => {
     expect(accepts(insufficient(5))).toBe(false);
   });
 
-  it("annonce la version du calcul que déclare le contrat de l'API", () => {
-    const contract = readFileSync(join(process.cwd(), "openapi.yaml"), "utf8");
-    const declared = /const: (tribunal_judicial_activity_v\d+)/.exec(contract)?.[1];
+  it("annonce la version du calcul", () => {
     const { provenance } = buildTribunalJudicialActivity({
       court: COURT,
       sales: [],
@@ -323,7 +319,6 @@ describe("tribunal judicial activity", () => {
       historyMonths: 36,
     });
     expect(provenance.builderVersion).toBe("tribunal_judicial_activity_v4");
-    expect(provenance.builderVersion).toBe(declared);
   });
 
   it("refuse les doublons pour ne jamais compter deux fois une vente", () => {

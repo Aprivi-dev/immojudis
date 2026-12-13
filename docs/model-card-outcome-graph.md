@@ -80,8 +80,8 @@ Le stockage refuse une prévision prête sur une cohorte non éligible, conflict
 | Déroulement    | `P(audience tenue)`, `P(report)`, `P(annulation ou non requise)`, `P(adjudication \| tenue)`, `P(no-bid \| tenue)` |
 | Prix initial   | P10, P50 et P90 en centimes entiers                                                                                |
 | Prix définitif | P10, P50 et P90 en centimes entiers                                                                                |
-| Surenchère     | Probabilité conditionnelle fournie par la cohorte                                                                  |
-| Plafond        | Toujours `null`, gardé pour le contrat public v1; aucune probabilité n’est calculée pour un plafond                |
+| Surenchère     | Probabilité exigée de la prédiction pour la valider, absente de la réponse                                         |
+| Plafond        | Absent de la réponse; aucune probabilité n’est calculée pour un plafond                                            |
 | Pression       | Score 0–100, couverture et composantes disponibles                                                                 |
 | Confiance      | Libellé, score heuristique, taille de cohorte et taille tribunal                                                   |
 | Délais         | Cinq probabilités optionnelles, si présentes dans la prédiction                                                    |

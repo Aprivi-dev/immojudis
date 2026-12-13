@@ -12,7 +12,6 @@ export type FeatureKey =
   | "sales.statistics"
   | "sales.favorites"
   | "sales.csvExport"
-  | "sales.apiAccess"
   | "sales.multiPropertyAnalysis"
   | "alerts.advanced"
   | "alerts.realtimeChanges"
@@ -60,7 +59,6 @@ export const PLAN_FEATURES: Record<PlanCode, PlanFeatureMatrix> = {
     "sales.statistics": "locked",
     "sales.favorites": "limited",
     "sales.csvExport": "locked",
-    "sales.apiAccess": "locked",
     "sales.multiPropertyAnalysis": "limited",
     "alerts.advanced": "limited",
     "alerts.realtimeChanges": "locked",
@@ -98,9 +96,6 @@ export const PLAN_FEATURES: Record<PlanCode, PlanFeatureMatrix> = {
     "sales.statistics": "included",
     "sales.favorites": "included",
     "sales.csvExport": "included",
-    // Retiré de l'offre Analyse (n° 97) : aucun écran ne présente les clés d'API. L'infrastructure
-    // reste pour l'administration (`apiAccessAllowed`).
-    "sales.apiAccess": "locked",
     "sales.multiPropertyAnalysis": "included",
     "alerts.advanced": "included",
     "alerts.realtimeChanges": "included",
@@ -182,26 +177,6 @@ export function isSaleUnlockFeature(feature: FeatureKey): feature is SaleUnlockF
   return (SALE_UNLOCK_FEATURES as readonly FeatureKey[]).includes(feature);
 }
 
-/**
- * Les clés d'API et le flux `/api/sales/feed` sont réservés à l'administration (n° 97).
- * - Contexte de session : `isAdmin` est exigé (il impose aal2) ; le seul rôle `admin` du profil ne suffit pas.
- * - Contexte de clé d'API (`claims.api_key_id`) : une clé ne porte jamais `isAdmin`, le rôle du titulaire
- *   (`userRole`) est donc lu.
- * Le droit `sales.apiAccess` de la matrice ouvrirait l'accès à un plan qui l'inclurait.
- */
-export function apiAccessAllowed(
-  auth: { isAdmin?: boolean; userRole?: string; claims?: object },
-  plan: PlanCode,
-): boolean {
-  const apiKeyContext =
-    typeof (auth.claims as { api_key_id?: unknown } | undefined)?.api_key_id === "string";
-  return (
-    auth.isAdmin === true ||
-    (apiKeyContext && auth.userRole === "admin") ||
-    featureIncluded(plan, "sales.apiAccess")
-  );
-}
-
 export function normalizePlanCode(value: unknown): PlanCode {
   if (value === "analyse" || value === "investisseur") return "analyse";
   return "decouverte";
@@ -251,7 +226,6 @@ export type PlanEntitlements = {
     salesStatistics: FeatureAccess;
     saleFavorites: FeatureAccess;
     salesCsvExport: FeatureAccess;
-    salesApiAccess: FeatureAccess;
     multiPropertyAnalysis: FeatureAccess;
     smartAlerts: FeatureAccess;
     realtimeAlertChanges: FeatureAccess;

@@ -182,7 +182,9 @@ describe("decodeStoredOutcomeGraphForecast", () => {
     expect(forecast.flow.postponedProbability).toBe(0.08);
     expect(forecast.flow.cancelledOrNotRequestedProbability).toBe(0.04);
     expect(forecast.confidence).toMatchObject({ label: "moyen", sampleSize: 47 });
-    expect(forecast.ceiling).toBeNull();
+    // Ni plafond ni probabilité de surenchère dans la réponse : l'écran ne les affiche pas.
+    expect(forecast).not.toHaveProperty("ceiling");
+    expect(forecast).not.toHaveProperty("surenchereProbability");
     expect(JSON.stringify(forecast)).not.toMatch(/probabilit. de gagner/i);
   });
 
@@ -450,7 +452,7 @@ describe("decodeStoredOutcomeGraphForecast", () => {
     it("publie une cohorte de 120 résultats sans probabilité sous un plafond", () => {
       const forecast = withSample(120);
       expect(forecast).toMatchObject({ status: "ready", confidence: { label: "élevé" } });
-      expect(forecast.ceiling).toBeNull();
+      expect(forecast).not.toHaveProperty("ceiling");
     });
   });
 
@@ -501,7 +503,8 @@ describe("decodeStoredOutcomeGraphForecast", () => {
 
     expect(forecast.status).toBe("insufficient_data");
     expect(forecast.refusalReason).toBe("Seulement 7 résultats A/B vérifiés.");
-    expect(forecast.ceiling).toBeNull();
+    expect(forecast).not.toHaveProperty("ceiling");
+    expect(forecast).not.toHaveProperty("surenchereProbability");
   });
 });
 
@@ -623,29 +626,5 @@ describe("seuils de l’évaluation prospective (n° 58)", () => {
           `${literal(minScoredObservations)}\\)`,
       ),
     );
-  });
-});
-
-describe("contrat public v1 (openapi.yaml)", () => {
-  // `surenchereProbability` et `ceiling` ne sont plus lus par l'écran : ce test empêche de les
-  // retirer de la réponse tant que le contrat les déclare requis.
-  const contract = readFileSync(join(process.cwd(), "openapi.yaml"), "utf8");
-  const schema = contract.slice(contract.indexOf("\n    OutcomeGraphForecast:"));
-  const required = [
-    ...(/^ {6}required:\n((?: {8}- .+\n)+)/m.exec(schema)?.[1] ?? "").matchAll(/- (\S+)/g),
-  ].map((match) => match[1]);
-
-  it.each([
-    ["prête", decodeStoredOutcomeGraphForecast(saleId, storedRecord())],
-    [
-      "refusée",
-      buildOutcomeGraphRefusal(
-        { saleId, startingPriceCents: null, marketValueCents: null },
-        "Échantillon vérifié insuffisant.",
-      ),
-    ],
-  ])("sert chaque champ requis sur une prévision %s", (_label, forecast) => {
-    expect(required).toContain("saleId");
-    expect(Object.keys(forecast)).toEqual(expect.arrayContaining(required));
   });
 });

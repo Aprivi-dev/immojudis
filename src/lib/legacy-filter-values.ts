@@ -2,7 +2,7 @@
  * Anciennes valeurs des filtres « Occupation » (`free`) et « Type de bien » (`garage`), remplacées par
  * les codes de la base (`auction_sales.occupancy_status`, `auction_sales.property_type`). Des alertes
  * enregistrées et des adresses partagées les portent encore : elles sont lues à l'entrée, jamais
- * réécrites en base. Une recherche du catalogue (page `/sales`, routes `/api/sales/feed`, `export`,
+ * réécrites en base. Une recherche du catalogue (page `/sales`, routes `/api/sales/export`,
  * `statistics` et `/api/catalogue/preview`) passe par `catalogueSearch` ; les critères d'une alerte
  * passent par `currentFilterValue` à leur lecture (`alerts.ts`, `alert-criteria-labels.ts`).
  */

@@ -4,7 +4,9 @@ _Version 0.8 — 20 septembre 2026. Cette fonctionnalité est une restitution de
 
 ## Résumé opérateur
 
-La route `GET /api/v1/tribunals/statistics` restitue des agrégats historiques pour le sous-univers des audiences initiales matures disposant d’un snapshot de features gelé admissible, sur 12, 24 ou 36 mois. Elle est réservée aux comptes disposant de l’entitlement `sales.statistics` (offre Analyse/Premium), protégée par authentification, servie avec `Cache-Control: private, no-store` et désactivée par défaut.
+> **13/12/2026 : la route `GET /api/v1/tribunals/statistics` est retirée** (aucun écran du site ne l’appelait), avec la route `GET /api/v1/tribunals/judicial-activity`. Le builder et ses snapshots restent, leur sort est à trancher à part. Les passages ci-dessous qui parlent de « l’API » des statistiques (lecture des snapshots, interrupteur côté API, vérification de l’accès, retour arrière) décrivent la route retirée.
+
+La route `GET /api/v1/tribunals/statistics` restituait des agrégats historiques pour le sous-univers des audiences initiales matures disposant d’un snapshot de features gelé admissible, sur 12, 24 ou 36 mois. Elle est réservée aux comptes disposant de l’entitlement `sales.statistics` (offre Analyse/Premium), protégée par authentification, servie avec `Cache-Control: private, no-store` et désactivée par défaut.
 
 Le kill switch est :
 
@@ -16,10 +18,7 @@ La valeur doit être exactement `true` pour autoriser le builder à démarrer et
 
 ### Activité judiciaire publique sur les annonces
 
-La route distincte `GET /api/v1/tribunals/judicial-activity` alimente le bloc tribunal de chaque
-annonce, y compris la fiche publique anonyme. Le client fournit soit le code tribunal exact, soit
-l'identifiant de l'annonce ; dans ce second cas, le serveur résout le code sans renvoyer la ligne
-source. La route `GET /api/v1/tribunals/judicial-activity/directory` alimente l’explorateur public
+La route `GET /api/v1/tribunals/judicial-activity/directory` alimente l’explorateur public
 `/tribunaux` en chargeant une seule fois les tribunaux actifs et les annonces admissibles, puis en
 agrégeant côté serveur dans l’ordre France entière → ressort judiciaire → tribunal. Les médianes
 nationales et régionales sont recalculées sur les annonces unitaires de leur périmètre et ne sont

@@ -26,8 +26,8 @@ export type ApiRouteOptions = {
    */
   emptyBody?: Record<string, unknown>;
   /**
-   * API publique versionnée (`/api/v1`) : les messages métier levés comme simples `Error` ne sont
-   * pas rendus (contrat historique, message générique). Les erreurs typées le sont toujours.
+   * Routes `/api/v1` : les messages métier levés comme simples `Error` ne sont pas rendus (message
+   * générique, gardé du contrat public retiré le 13/12/2026). Les erreurs typées le sont toujours.
    */
   versionedApi?: boolean;
   /** En-têtes posés sur toutes les réponses de la route, erreurs comprises (`x-robots-tag`…). */

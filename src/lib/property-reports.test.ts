@@ -837,12 +837,10 @@ describe("property report sharing", () => {
     expect(plan.hasAnalysisAccess).toBe(true);
     expect(plan.features.realtimeAlertChanges).toBe("included");
     expect(plan.features.workspaceCollaboration).toBe("included");
-    // L'administrateur garde les clés d'API et la collaboration retirées de l'offre (n° 97).
-    expect(plan.features.salesApiAccess).toBe("included");
+    // L'administrateur garde la collaboration retirée de l'offre (n° 97).
     expect(plan.features.outcomeGraph).toBe("included");
     expect(plan.limits.workspaceCollaborators).toBeNull();
     expect(plan.limits.watchedZones).toBeNull();
-    expect(plan.limits.apiKeys).toBeNull();
   });
 
   it("keeps commercial Analyse quotas for a manually promoted premium user", async () => {
@@ -863,9 +861,7 @@ describe("property report sharing", () => {
 
     expect(plan.plan).toBe("analyse");
     expect(plan.features.outcomeGraph).toBe("included");
-    // Les clés d'API et les collaborateurs ont quitté l'offre Analyse (n° 97).
-    expect(plan.limits.apiKeys).toBe(0);
-    expect(plan.features.salesApiAccess).toBe("locked");
+    // Les collaborateurs ont quitté l'offre Analyse (n° 97).
     expect(plan.features.workspaceCollaboration).toBe("locked");
     expect(plan.limits.watchedZones).toBe(25);
     expect(plan.limits.workspaceCollaborators).toBe(0);

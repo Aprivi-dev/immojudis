@@ -4,9 +4,7 @@ import { AuthRequiredError, ConfigurationError, ForbiddenError } from "@/lib/api
 
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
-  apiKeyAuth: vi.fn(),
   exportCsv: vi.fn(),
-  exportFeed: vi.fn(),
   webhook: vi.fn(),
   checkout: vi.fn(),
   portal: vi.fn(),
@@ -24,12 +22,8 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
   bearerTokenFromRequest: vi.fn(() => null),
   requireSupabaseAuthContext: mocks.requireAuth,
 }));
-vi.mock("@/lib/api-keys", () => ({ apiKeyAuthContextFromRequest: mocks.apiKeyAuth }));
 vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: vi.fn(async () => 1) }));
-vi.mock("@/lib/sale-exports", () => ({
-  exportSalesCsv: mocks.exportCsv,
-  exportSalesApiFeed: mocks.exportFeed,
-}));
+vi.mock("@/lib/sale-exports", () => ({ exportSalesCsv: mocks.exportCsv }));
 vi.mock("@/lib/billing", () => ({
   handleStripeWebhook: mocks.webhook,
   createPlanCheckoutSession: mocks.checkout,
@@ -50,7 +44,6 @@ vi.mock("@/lib/property-reports", () => ({
 
 import { POST as stripeWebhook } from "@/app/api/stripe/webhook/route";
 import { GET as exportCsv } from "@/app/api/sales/export/route";
-import { GET as exportFeed } from "@/app/api/sales/feed/route";
 import { POST as requestRefresh } from "@/app/api/data-refresh/route";
 import { POST as createCheckout } from "@/app/api/billing/checkout/route";
 import { GET as listReports } from "@/app/api/property-reports/route";
@@ -96,22 +89,6 @@ describe("critical API route contracts", () => {
     expect(response.headers.get("x-immojudis-export-row-count")).toBe("1");
     expect(response.headers.get("x-request-id")).toBeTruthy();
     expect(await response.text()).toContain("id,title");
-  });
-
-  it("accepts a scoped API key for the bounded sales feed", async () => {
-    const auth = { userId: "api-user" };
-    mocks.apiKeyAuth.mockResolvedValue(auth);
-    mocks.exportFeed.mockResolvedValue({
-      ok: true,
-      data: [],
-      meta: { rowCount: 0 },
-    });
-
-    const response = await exportFeed(new Request("https://example.test/api/sales/feed"));
-
-    expect(mocks.requireAuth).not.toHaveBeenCalled();
-    expect(mocks.exportFeed).toHaveBeenCalledWith(expect.objectContaining({ auth }));
-    expect(response.headers.get("x-immojudis-export-row-count")).toBe("0");
   });
 
   it("does not expose Stripe configuration details", async () => {

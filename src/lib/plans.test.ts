@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   featureIncluded,
-  apiAccessAllowed,
   hasLiveStripeSubscription,
   hasStandingAnalysisAccess,
   isPlanPeriodActive,
@@ -107,49 +106,27 @@ describe("plan matrix", () => {
       "data.onDemandRefresh",
       "workspace.collaboration",
       "workspace.audienceTracking",
-      "sales.apiAccess",
       "lawyers.referrals",
     ] as const) {
       expect(isSaleUnlockFeature(feature)).toBe(false);
     }
   });
 
-  it("unlocks every analysis capability for Analyse, except the API keys and collaborators removed by n° 97", () => {
+  it("unlocks every analysis capability for Analyse, except the collaborators removed by n° 97", () => {
     const locked = Object.entries(PLAN_FEATURES.analyse)
       .filter(([, access]) => access !== "included")
       .map(([feature]) => feature)
       .sort();
-    // Aucun écran ne présente les clés d'API ni la collaboration : ils ne font plus partie de l'offre.
-    expect(locked).toEqual(["sales.apiAccess", "workspace.collaboration"]);
+    // Aucun écran ne présente la collaboration : elle ne fait plus partie de l'offre.
+    expect(locked).toEqual(["workspace.collaboration"]);
     expect(featureIncluded("analyse", "property.valueEstimate")).toBe(true);
     expect(featureIncluded("analyse", "alerts.realtimeChanges")).toBe(true);
     expect(featureIncluded("analyse", "property.outcomeGraph")).toBe(true);
     expect(featureIncluded("analyse", "property.weatherHistory")).toBe(true);
-    expect(featureIncluded("analyse", "sales.apiAccess")).toBe(false);
     expect(featureIncluded("analyse", "workspace.collaboration")).toBe(false);
-    expect(PLAN_LIMITS.analyse.apiKeys).toBe(0);
     expect(PLAN_LIMITS.analyse.workspaceCollaborators).toBe(0);
     // Un droit retiré n'a pas de quota : les limites suivent la matrice.
-    expect(PLAN_LIMITS.decouverte.apiKeys).toBe(0);
     expect(PLAN_LIMITS.decouverte.workspaceCollaborators).toBe(0);
-  });
-
-  it("reserves the API keys and the sales feed to administrators, whatever the key's own rights", () => {
-    expect(apiAccessAllowed({ isAdmin: true }, "analyse")).toBe(true);
-    // Session : le seul rôle « admin » du profil ne suffit pas (isAdmin impose aal2).
-    expect(apiAccessAllowed({ isAdmin: false, userRole: "admin" }, "analyse")).toBe(false);
-    expect(apiAccessAllowed({ isAdmin: false, userRole: "admin", claims: {} }, "analyse")).toBe(
-      false,
-    );
-    // Une clé d'API ne porte jamais isAdmin : le rôle de son titulaire compte.
-    const key = { api_key_id: "key-1" };
-    expect(apiAccessAllowed({ isAdmin: false, userRole: "admin", claims: key }, "analyse")).toBe(
-      true,
-    );
-    expect(apiAccessAllowed({ isAdmin: false, userRole: "user", claims: key }, "analyse")).toBe(
-      false,
-    );
-    expect(apiAccessAllowed({}, "decouverte")).toBe(false);
   });
 
   it("expires paid access at the end of its 30-day period", () => {

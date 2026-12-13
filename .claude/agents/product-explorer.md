@@ -72,7 +72,7 @@ lis les comptes-rendus récents de `docs/equipe/` pour ne pas reproposer ce qui 
 Une stratégie est d'abord un choix de ce qu'on ne fait pas ; dis les mauvaises nouvelles.
 
 - **Modèle économique** : abonnement Analyse, mise en avant payante des avocats
-  (`src/lib/featured-lawyers.ts`), offre Pro envisagée, accès API (`src/app/api/v1/`) ; coûts
+  (`src/lib/featured-lawyers.ts`), offre Pro envisagée ; coûts
   principaux : lecture des pièces par LLM
   (`docs/audits/replicate-cost-controls-2026-09-19.md`), hébergement, cartes, emails.
 - **Contraintes réelles** : droits de réutilisation des sources (licence Licitor non obtenue
