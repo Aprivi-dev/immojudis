@@ -278,7 +278,7 @@ describe("report export from the listing", () => {
       expectedMaxBid: 90000,
     };
     mocks.fetchReports.mockResolvedValue({
-      reports: [{ id: "report-existing", title: "Mon titre", user_notes: "Mes notes" }],
+      reports: [{ id: "report-existing" }],
       plan: null,
     });
     renderActions({ simulation, requireSimulation: true });

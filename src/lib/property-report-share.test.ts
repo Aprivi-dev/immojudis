@@ -132,7 +132,14 @@ describe("shared property report tokens", () => {
   });
 
   it("stores only the digest when a share is enabled and returns the clear URL once", async () => {
-    const rows = [sharedRow({ share_enabled: false, share_token_hash: null })];
+    const rows = [
+      sharedRow({
+        share_enabled: false,
+        share_token_hash: null,
+        title: "TITRE-LIBRE-4403",
+        user_notes: "NOTES-PRIVEES-4405",
+      }),
+    ];
     installMemoryTables({ saved_property_reports: rows });
     const auth = { userId: OWNER, accountTier: "premium", isAdmin: false, supabase: {} };
     mocks.getReport.mockResolvedValue({ id: "report-1", sale_id: "sale-1", report_snapshot: {} });
@@ -150,6 +157,12 @@ describe("shared property report tokens", () => {
       share_token: null,
       share_token_hash: hashShareToken(result.share.token ?? ""),
     });
+    // Le rapport renvoyé au propriétaire ne porte ni l'ancien titre libre ni ses notes.
+    expect(result.report.id).toBe("report-1");
+    const response = JSON.stringify(result);
+    for (const leftover of ["TITRE-LIBRE-4403", "NOTES-PRIVEES-4405", "user_notes", '"title"']) {
+      expect(response, leftover).not.toContain(leftover);
+    }
   });
 
   describe("revocation", () => {

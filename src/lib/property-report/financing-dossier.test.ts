@@ -25,8 +25,6 @@ function report({ sale = {}, analysis = {}, ceiling = null }: Overrides = {}): S
     user_id: "user-financing",
     sale_id: "sale-financing",
     report_kind: "opportunity",
-    title: "Rapport de la maison de Pau",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: {

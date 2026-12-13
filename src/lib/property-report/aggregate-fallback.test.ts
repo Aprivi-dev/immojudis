@@ -101,8 +101,6 @@ function savedReport(
     user_id: "user-1",
     sale_id: sale.id,
     report_kind: "opportunity",
-    title: "Rapport repli",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: json(reshape(json(snapshot) as Record<string, unknown>)),

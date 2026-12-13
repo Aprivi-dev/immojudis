@@ -33,8 +33,6 @@ function reportWithRentalScenario(
     user_id: "user-rental",
     sale_id: "sale-rental",
     report_kind: "opportunity",
-    title: "Rapport locatif",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: {
@@ -313,7 +311,6 @@ describe("property report rental PDF", () => {
     const lines = reportToPdfLines(
       {
         ...report,
-        title: "Maison occupée par Pierre Martin",
         report_snapshot: {
           ...snapshot,
           sale: {
@@ -372,6 +369,7 @@ describe("property report rental PDF", () => {
 });
 
 describe("titre, métadonnées et nom de fichier du PDF", () => {
+  // Ligne qui porterait encore l'ancien titre libre : même présent, il n'atteint pas le PDF.
   const withTitle = (title: string, sale?: Record<string, unknown>): SavedReportRow => {
     const report = reportWithRentalScenario();
     const snapshot = report.report_snapshot as { sale: Record<string, unknown> };
@@ -380,7 +378,7 @@ describe("titre, métadonnées et nom de fichier du PDF", () => {
       id: "12345678-aaaa-bbbb-cccc-1234567890ab",
       title,
       report_snapshot: { ...snapshot, sale: sale ?? snapshot.sale } as Json,
-    };
+    } as SavedReportRow;
   };
 
   it("construit le titre et le nom de fichier de la vente de l'instantané, jamais du titre stocké", () => {

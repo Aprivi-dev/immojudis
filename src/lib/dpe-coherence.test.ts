@@ -84,8 +84,6 @@ function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
     user_id: "user-dpe",
     sale_id: sale.id,
     report_kind: "opportunity",
-    title: "Rapport DPE",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: snapshot as Json,

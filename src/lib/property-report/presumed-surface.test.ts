@@ -46,8 +46,6 @@ function savedReport(sale: AuctionSale): SavedReportRow {
     user_id: "user-1",
     sale_id: sale.id,
     report_kind: "opportunity",
-    title: "Rapport studio",
-    user_notes: null,
     export_count: 0,
     last_exported_at: null,
     report_snapshot: JSON.parse(JSON.stringify(snapshot)) as Json,
