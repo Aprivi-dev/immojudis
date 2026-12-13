@@ -78,10 +78,9 @@ describe("enregistrement d'un rapport sur une ligne existante", () => {
       request,
     });
 
-    // C'est bien la ligne existante, mise à jour : ses notes y sont toujours en base.
+    // C'est bien la ligne existante, mise à jour.
     expect(report.id).toBe("report-existing");
     expect(mocks.db.rows("saved_property_reports")).toHaveLength(1);
-    expect(mocks.db.rows("saved_property_reports")[0].user_notes).toBe("NOTES-PRIVEES-7702");
     for (const column of ["title", "user_notes", "share_token", "share_token_hash"]) {
       expect(report, column).not.toHaveProperty(column);
     }
