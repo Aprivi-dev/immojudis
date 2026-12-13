@@ -254,6 +254,53 @@ describe("/sales : cadrage de départ de la carte", () => {
   });
 });
 
+describe("/sales : un lieu choisi dans le panneau des filtres quitte la recherche par la carte", () => {
+  async function openFilters(search: SalesSearchParams) {
+    renderPage({ ...search, viewport: VIEWPORT, searchAsMove: true });
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
+    fireEvent.click(screen.getByRole("button", { name: /^Tous les filtres/ }));
+    await screen.findByRole("button", { name: "Fermer" });
+  }
+
+  const urlParams = () => new URLSearchParams(window.location.search);
+
+  it.each([
+    ["un tribunal choisi", "Tribunal", "tribunal", "Lyon"],
+    ["une adresse « autour de » saisie", "Autour de", "aroundAddress", "1 place Bellecour"],
+  ])("%s retire la zone de l'adresse et coupe l'option", async (_, field, param, value) => {
+    await openFilters({});
+    fireEvent.change(screen.getByRole("textbox", { name: field }), { target: { value } });
+    await waitFor(() => expect(urlParams().get(param)).toBe(value));
+    expect(urlParams().has("bbox")).toBe(false);
+    expect(urlParams().has("searchAsMove")).toBe(false);
+  });
+
+  it("vider « autour de » retire l'adresse et son rayon, et quitte la zone", async () => {
+    await openFilters({ aroundAddress: "1 place Bellecour", aroundRadius: 15 });
+    const replaced = vi.mocked(window.history.replaceState).mock.calls.length;
+    fireEvent.change(screen.getByRole("textbox", { name: "Autour de" }), { target: { value: "" } });
+    await waitFor(() =>
+      expect(vi.mocked(window.history.replaceState).mock.calls.length).toBeGreaterThan(replaced),
+    );
+    expect(urlParams().has("aroundAddress")).toBe(false);
+    expect(urlParams().has("aroundRadius")).toBe(false);
+    expect(urlParams().has("bbox")).toBe(false);
+    expect(urlParams().has("searchAsMove")).toBe(false);
+  });
+
+  it("un rayon saisi sans adresse ne change pas la recherche : la zone et l'option restent", async () => {
+    await openFilters({});
+    const push = vi.spyOn(window.history, "pushState");
+    const replaced = vi.mocked(window.history.replaceState).mock.calls.length;
+    fireEvent.change(screen.getByRole("textbox", { name: "Rayon km" }), {
+      target: { value: "20" },
+    });
+    await flushPaint();
+    expect(push).not.toHaveBeenCalled();
+    expect(vi.mocked(window.history.replaceState).mock.calls.length).toBe(replaced);
+  });
+});
+
 describe("/sales sans résultat, recherche qui suit la carte : retirer un critère", () => {
   const search = {
     city: "Lyon",
@@ -274,12 +321,50 @@ describe("/sales sans résultat, recherche qui suit la carte : retirer un critè
   }
 
   it("un lieu retiré quitte la zone de la carte et coupe l'option, comme un autre lieu choisi", async () => {
+    const push = vi.spyOn(window.history, "pushState");
     const params = await removeCriterion("Lyon");
     expect(params.has("city")).toBe(false);
     expect(params.has("bbox")).toBe(false);
     expect(params.has("searchAsMove")).toBe(false);
     expect(params.get("maxPrice")).toBe("150000");
+    // Une seule étape d'historique, que rien ne réécrit ensuite.
+    const replaced = vi.mocked(window.history.replaceState).mock.calls.length;
+    await flushPaint();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(window.history.replaceState).mock.calls.length).toBe(replaced);
   });
+
+  it.each([
+    [
+      "en retirant la puce du lieu",
+      () => fireEvent.click(screen.getByRole("button", { name: "Retirer le critère : Lyon" })),
+    ],
+    [
+      "en coupant l'option",
+      () => act(() => (state.mapProps!.onSearchAsMoveChange as (on: boolean) => void)(false)),
+    ],
+  ])(
+    "quitter la recherche par la carte %s juste après un déplacement n'y remet pas la zone",
+    async (_, leave) => {
+      renderPage(search);
+      await screen.findByRole("button", { name: "Retirer le critère : Lyon" });
+      fireEvent.click(screen.getByRole("button", { name: "Afficher la carte" }));
+      await screen.findByTestId("map-panel");
+      vi.useFakeTimers();
+      const onViewportChange = state.mapProps!.onViewportChange as (change: unknown) => void;
+      act(() =>
+        onViewportChange({
+          bounds: { north: 44.9, south: 44.7, east: -0.5, west: -0.7 },
+          zoom: 11,
+        }),
+      );
+      leave();
+      act(() => vi.advanceTimersByTime(600));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.has("bbox")).toBe(false);
+      expect(params.has("searchAsMove")).toBe(false);
+    },
+  );
 
   it("un critère qui n'est pas un lieu garde la zone et l'option", async () => {
     const params = await removeCriterion("Mise à prix jusqu'à 150 k€");

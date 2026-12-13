@@ -44,6 +44,17 @@ describe("saisie des nombres", () => {
     expect(search.minSqft).toBeUndefined();
     expect(search.minBeds).toBe(2);
   });
+
+  it("ne garde le rayon qu'avec une adresse « autour de »", () => {
+    const around = {
+      ...emptySearchDraft(),
+      aroundAddress: "1 place Bellecour",
+      aroundRadius: "15",
+    };
+    expect(draftToSearch(around, {}).aroundRadius).toBe(15);
+    expect(draftToSearch({ ...around, aroundAddress: "" }, {}).aroundRadius).toBeUndefined();
+    expect(draftToSearch({ ...around, aroundAddress: "  " }, {}).aroundRadius).toBeUndefined();
+  });
 });
 
 describe("priceRangeError", () => {

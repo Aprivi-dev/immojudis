@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { mergeSalesSearch, salesSearchSignature } from "@/lib/search/search-url-state";
-import { WHOLE_FRANCE_PATCH, activeFilterChips, hasGeographicFilter } from "./active-filter-chips";
+import {
+  WHOLE_FRANCE_PATCH,
+  activeFilterChips,
+  hasGeographicFilter,
+  placeChanged,
+} from "./active-filter-chips";
 
 describe("activeFilterChips", () => {
   it("returns nothing for an unfiltered search, whatever the sort or page", () => {
@@ -97,6 +102,44 @@ describe("puce retirée pendant la recherche par la carte", () => {
       searchAsMove: true,
     });
   });
+
+  it("sans l'option, retirer la ville efface aussi la zone de la carte", () => {
+    const search = { city: "Lyon", viewport: mapSearch.viewport, maxPrice: 150_000 };
+    const chip = activeFilterChips(search).find((item) => item.key === "city")!;
+    expect(salesSearchSignature(mergeSalesSearch(search, chip.clear))).toBe(
+      salesSearchSignature({ maxPrice: 150_000 }),
+    );
+  });
+});
+
+describe("placeChanged", () => {
+  const around = { aroundAddress: "1 place Bellecour", aroundRadius: 5, maxPrice: 150_000 };
+
+  it.each([
+    ["une ville", {}, { city: "Lyon" }],
+    ["un département", { department: "69" }, { department: "38" }],
+    ["une recherche", { query: "Rhône" }, {}],
+    ["un tribunal", {}, { tribunal: "Lyon" }],
+    ["une adresse « autour de »", {}, { aroundAddress: "1 place Bellecour" }],
+    ["le même nom passé de la ville à la recherche", { city: "Lyon" }, { query: "Lyon" }],
+    ["le rayon d'un « autour de » déjà choisi", around, { ...around, aroundRadius: 20 }],
+  ])("voit un changement de lieu : %s", (_, previous, next) => {
+    expect(placeChanged(previous, next)).toBe(true);
+  });
+
+  it.each([
+    ["un critère qui n'est pas un lieu", around, { ...around, maxPrice: 200_000 }],
+    [
+      "la zone de la carte",
+      { city: "Lyon" },
+      { city: "Lyon", viewport: { north: 46, south: 45, east: 5, west: 4 } },
+    ],
+    ["l'option de la carte", { city: "Lyon", searchAsMove: true }, { city: "Lyon" }],
+    ["un rayon sans adresse", {}, { aroundRadius: 15 }],
+    ["un rayon sans adresse modifié", { aroundRadius: 15 }, { aroundRadius: 20 }],
+  ])("ne voit pas de changement de lieu : %s", (_, previous, next) => {
+    expect(placeChanged(previous, next)).toBe(false);
+  });
 });
 
 describe("whole-France escape", () => {
@@ -104,6 +147,11 @@ describe("whole-France escape", () => {
     expect(hasGeographicFilter({ maxPrice: 100_000 })).toBe(false);
     expect(hasGeographicFilter({ department: "69" })).toBe(true);
     expect(hasGeographicFilter({ aroundAddress: "1 rue de la Paix" })).toBe(true);
+    expect(hasGeographicFilter({ viewport: { north: 46, south: 45, east: 5, west: 4 } })).toBe(
+      true,
+    );
+    expect(hasGeographicFilter({ tribunal: "Lyon" })).toBe(true);
+    expect(hasGeographicFilter({ aroundRadius: 15 })).toBe(false);
   });
 
   it("drops the place and keeps every other criterion", () => {

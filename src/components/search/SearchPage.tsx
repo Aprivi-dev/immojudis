@@ -87,6 +87,7 @@ import {
   WHOLE_FRANCE_PATCH,
   activeFilterChips,
   hasGeographicFilter,
+  placeChanged,
 } from "./active-filter-chips";
 import { Footer, MobileMapToggle } from "./SearchFilters";
 import {
@@ -203,6 +204,8 @@ export function SearchPage({
   const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
   // Cartes ou tableau : lu dans l'adresse (`?view=table`), hors des filtres de la recherche.
   const resultsView = useResultsView();
+  // Écriture de la zone après un déplacement de la carte, en attente (`handleViewportChange`).
+  const viewportTimerRef = useRef<number | null>(null);
   // The filters live in the URL: updating them rewrites the query string in place, without a
   // server round trip. Next.js keeps `useSearchParams` in sync with `history.replaceState`.
   // L'affichage (`view`) n'est pas un filtre : il est relu dans l'adresse courante et conservé.
@@ -211,6 +214,10 @@ export function SearchPage({
   // « replace » remplace l'adresse (saisie en cours : une frappe n'empile rien).
   const replaceSearch = useCallback(
     (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
+      // Quitter la recherche par la carte annule la zone d'un déplacement pas encore écrit.
+      if (!record.searchAsMove && viewportTimerRef.current != null) {
+        window.clearTimeout(viewportTimerRef.current);
+      }
       const url = pathWithSearch(pathname, keepCurrentResultsView(record));
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
@@ -241,7 +248,6 @@ export function SearchPage({
   const { user, loading: authLoading } = useAuth();
   const isPreview = !user;
   const searchRef = useRef(search);
-  const viewportTimerRef = useRef<number | null>(null);
   const [hoveredSaleId, setHoveredSaleId] = useState<string | null>(null);
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const [mapViewport, setMapViewport] = useState<MapViewportChange | null>(null);
@@ -327,13 +333,7 @@ export function SearchPage({
 
     const timeout = window.setTimeout(() => {
       const nextSearch = draftToSearch(draft, searchRef.current);
-      if (
-        draft.city !== (searchRef.current.city ?? "") ||
-        draft.query !== (searchRef.current.query ?? "") ||
-        draft.department !== (searchRef.current.department ?? "")
-      ) {
-        Object.assign(nextSearch, LEAVE_MAP_SEARCH);
-      }
+      if (placeChanged(searchRef.current, nextSearch)) Object.assign(nextSearch, LEAVE_MAP_SEARCH);
       const currentRecord = salesSearchToUrlRecord(searchRef.current);
       const nextRecord = salesSearchToUrlRecord(nextSearch);
       if (stableUrlRecord(currentRecord) === stableUrlRecord(nextRecord)) return;

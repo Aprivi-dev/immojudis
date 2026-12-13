@@ -26,9 +26,9 @@ export const LEAVE_MAP_SEARCH: Readonly<Pick<SalesSearchParams, "viewport" | "se
 };
 
 /**
- * Les critères qui limitent la recherche à un lieu, et ce que retire chacun. En retirer un est un
- * changement de lieu (`LEAVE_MAP_SEARCH` s'y ajoute) ; un autre critère retiré laisse la recherche
- * suivre la carte.
+ * Les critères qui limitent la recherche à un lieu, et ce que retire chacun. En retirer ou en
+ * changer un est un changement de lieu (`LEAVE_MAP_SEARCH` s'y ajoute, voir `placeChanged`) ; un
+ * autre critère retiré laisse la recherche suivre la carte.
  */
 const PLACE_CLEARS = {
   city: { city: undefined },
@@ -40,15 +40,44 @@ const PLACE_CLEARS = {
   viewport: {},
 } satisfies Record<string, Partial<SalesSearchParams>>;
 
+function isPlaceKey(key: string): key is keyof typeof PLACE_CLEARS {
+  return Object.hasOwn(PLACE_CLEARS, key);
+}
+
 /** Retire tout ce qui limite la recherche à un lieu : le reste des critères est conservé. */
-export const WHOLE_FRANCE_PATCH: Partial<SalesSearchParams> = Object.assign(
-  {},
-  ...Object.values(PLACE_CLEARS),
-  LEAVE_MAP_SEARCH,
-);
+export const WHOLE_FRANCE_PATCH: Partial<SalesSearchParams> = {
+  ...Object.values(PLACE_CLEARS).reduce<Partial<SalesSearchParams>>(
+    (patch, clear) => ({ ...patch, ...clear }),
+    {},
+  ),
+  ...LEAVE_MAP_SEARCH,
+};
 
 export function hasGeographicFilter(search: SalesSearchParams): boolean {
-  return activeFilterChips(search).some((chip) => chip.key in PLACE_CLEARS);
+  return activeFilterChips(search).some((chip) => isPlaceKey(chip.key));
+}
+
+/**
+ * Le lieu de la recherche : les champs de chaque critère de lieu actif, tels que `PLACE_CLEARS` les
+ * retire. Un rayon fait partie du lieu « autour de » (on retire l'un avec l'autre), mais seul, sans
+ * adresse, il ne limite rien : pas de puce, donc pas de lieu.
+ */
+function placeOf(search: SalesSearchParams): string {
+  return JSON.stringify(
+    activeFilterChips(search).flatMap((chip) =>
+      isPlaceKey(chip.key)
+        ? (Object.keys(PLACE_CLEARS[chip.key]) as Array<keyof SalesSearchParams>).map((field) => [
+            field,
+            search[field],
+          ])
+        : [],
+    ),
+  );
+}
+
+/** Vrai quand `next` limite la recherche à un autre lieu que `previous` : elle quitte la carte. */
+export function placeChanged(previous: SalesSearchParams, next: SalesSearchParams): boolean {
+  return placeOf(previous) !== placeOf(next);
 }
 
 function range<T extends string | number>(
