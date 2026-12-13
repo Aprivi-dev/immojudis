@@ -8,8 +8,9 @@
 -- des entiers seulement : ni identifiant, ni adresse, ni montant (les euros restent dans Stripe), ni date.
 -- La table public.commercial_acceptances n'est pas lue.
 --
--- Fenêtres de 7 et 30 jours glissants (p_now - durée, p_now], comme le reste du pilotage ; p_now nul
--- vaut l'instant de la requête :
+-- Une seule fenêtre, les 30 derniers jours (p_now - 30 jours, p_now], clé last_30_days ; p_now nul vaut
+-- l'instant de la requête. Pas de fenêtre de 7 jours : incluse dans celle de 30 jours, elle redonnerait
+-- par confrontation des valeurs masquées (et, aux volumes actuels, serait presque toujours masquée) :
 --   * purchases_started       : achats à l'unité réservés dans la fenêtre (created_at), tous états ;
 --   * purchases_paid          : payés dans la fenêtre (paid_at) et toujours à l'état 'paid' ;
 --   * purchases_paid_unlocked : dont outcome 'unlocked' (la vente achetée a été débloquée) ;
@@ -73,12 +74,8 @@ as $function$
     select coalesce(p_now, pg_catalog.statement_timestamp()) as until
   ),
   bounds as (
-    select
-      window_row.days,
-      clock.until - pg_catalog.make_interval(days => window_row.days) as since,
-      clock.until
-    from (values (7), (30)) as window_row(days)
-    cross join clock
+    select clock.until - interval '30 days' as since, clock.until
+    from clock
   ),
   purchases as (
     select purchase.state, purchase.outcome, purchase.paid_at, purchase.created_at
@@ -131,7 +128,6 @@ as $function$
   ),
   window_counts as (
     select
-      b.days,
       (select pg_catalog.count(*) from purchases p
         where p.created_at > b.since and p.created_at <= b.until) as purchases_started,
       (select pg_catalog.count(*) from purchases p
@@ -166,23 +162,19 @@ as $function$
     from bounds b
   )
   select pg_catalog.jsonb_build_object(
-    'windows', (
-      select pg_catalog.jsonb_agg(
-        pg_catalog.jsonb_build_object(
-          'days', w.days,
-          'purchases_started', w.purchases_started,
-          'purchases_paid', w.purchases_paid,
-          'purchases_paid_unlocked', w.purchases_paid_unlocked,
-          'purchases_paid_credit', w.purchases_paid_credit,
-          'purchases_refunded', w.purchases_refunded,
-          'purchases_disputed', w.purchases_disputed,
-          'purchases_dispute_lost', w.purchases_dispute_lost,
-          'unlocks_free', w.unlocks_free,
-          'unlocks_credit', w.unlocks_credit,
-          'subscriptions_started', w.subscriptions_started,
-          'cancellations_requested', w.cancellations_requested
-        )
-        order by w.days
+    'last_30_days', (
+      select pg_catalog.jsonb_build_object(
+        'purchases_started', w.purchases_started,
+        'purchases_paid', w.purchases_paid,
+        'purchases_paid_unlocked', w.purchases_paid_unlocked,
+        'purchases_paid_credit', w.purchases_paid_credit,
+        'purchases_refunded', w.purchases_refunded,
+        'purchases_disputed', w.purchases_disputed,
+        'purchases_dispute_lost', w.purchases_dispute_lost,
+        'unlocks_free', w.unlocks_free,
+        'unlocks_credit', w.unlocks_credit,
+        'subscriptions_started', w.subscriptions_started,
+        'cancellations_requested', w.cancellations_requested
       )
       from window_counts w
     ),
@@ -207,7 +199,7 @@ revoke all on function public.admin_pilotage_billing(timestamptz)
 grant execute on function public.admin_pilotage_billing(timestamptz) to service_role;
 
 comment on function public.admin_pilotage_billing(timestamptz) is
-  'Paiements et accès payants pour la page Pilotage (service_role seul) : achats à l''unité, déblocages gratuits et par crédit, nouveaux abonnements et demandes de résiliation sur 7 et 30 jours, abonnements Analyse à l''instant (Stripe, et à part les accès accordés à la main). Administrateurs exclus. Des entiers seulement : aucun identifiant, aucun montant.';
+  'Paiements et accès payants pour la page Pilotage (service_role seul) : achats à l''unité, déblocages gratuits et par crédit, nouveaux abonnements et demandes de résiliation sur les 30 derniers jours, abonnements Analyse à l''instant (Stripe, et à part les accès accordés à la main). Administrateurs exclus. Des entiers seulement : aucun identifiant, aucun montant.';
 
 notify pgrst, 'reload schema';
 

@@ -187,8 +187,7 @@ describe("GET /api/admin/pilotage", () => {
     mocks.get.mockResolvedValue(unavailablePilotage());
     mocks.accuracy.mockResolvedValue(unavailableSaleReminderAccuracy(new Date()));
     mocks.feedback.mockResolvedValue(unavailableSaleSignalFeedback());
-    const window = (days: number) => ({
-      days,
+    const last30Days = {
       purchases_started: 14,
       purchases_paid: 11,
       purchases_paid_unlocked: 8,
@@ -200,10 +199,10 @@ describe("GET /api/admin/pilotage", () => {
       unlocks_credit: 9,
       subscriptions_started: 2,
       cancellations_requested: 0,
-    });
+    };
     mocks.rpc.mockResolvedValue({
       data: {
-        windows: [window(7), window(30)],
+        last_30_days: last30Days,
         subscriptions: {
           active: 12,
           cancel_scheduled: 1,
@@ -225,16 +224,11 @@ describe("GET /api/admin/pilotage", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("admin_pilotage_billing", {
       p_now: expect.any(String),
     });
-    const values = [
-      ...billing.windows.flatMap(({ days: _days, ...counts }: Record<string, unknown>) =>
-        Object.values(counts),
-      ),
-      ...Object.values(billing.subscriptions),
-    ];
+    const values = [...Object.values(billing.last30Days), ...Object.values(billing.subscriptions)];
     expect(values.some((value) => typeof value === "number" && value < 5)).toBe(false);
     // 11 payés = 8 + masqué : 8 est masqué aussi ; 14 démarrés - 11 payés = 3 : démarrés masqués ;
     // 4 gratuits face à 9 par crédit et à la ligne exacte du tableau : 9 est masqué aussi.
-    expect(billing.windows[0]).toMatchObject({
+    expect(billing.last30Days).toMatchObject({
       purchasesPaid: 11,
       purchasesPaidUnlocked: "masked",
       purchasesPaidCredit: "masked",
@@ -242,7 +236,8 @@ describe("GET /api/admin/pilotage", () => {
       unlocksFree: "masked",
       unlocksCredit: "masked",
     });
-    expect(billing.windows[0]).not.toHaveProperty("unlocksPurchase");
+    expect(billing.last30Days).not.toHaveProperty("unlocksPurchase");
+    expect(billing).not.toHaveProperty("windows");
     expect(billing.subscriptions).toMatchObject({ active: 12, trialing: "masked" });
   });
 

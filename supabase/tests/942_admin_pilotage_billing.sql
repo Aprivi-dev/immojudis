@@ -39,7 +39,7 @@ set local "request.jwt.claims" = '';
 -- admins   : après les mêmes données pour deux administrateurs ;
 -- outside  : après des données hors des fenêtres, sans accès ou à la date illisible ;
 -- edges    : après des achats payés exactement aux bornes des fenêtres.
--- p_now = 10/11/2026 12:00 UTC : 7 jours depuis le 03/11 12:00, 30 jours depuis le 11/10 12:00.
+-- p_now = 10/11/2026 12:00 UTC : les 30 derniers jours partent du 11/10 12:00 (exclu).
 create temporary table pgtap_942_billing (label text, billing jsonb) on commit drop;
 grant all on table pgtap_942_billing to public;
 
@@ -51,17 +51,15 @@ as $$
   select p_label, public.admin_pilotage_billing('2026-11-10T12:00:00Z'::timestamptz);
 $$;
 
--- Les compteurs qui ont changé entre deux relevés : « 7.clé » et « 30.clé » pour les fenêtres,
+-- Les compteurs qui ont changé entre deux relevés : « 30.clé » pour les 30 derniers jours,
 -- « now.clé » pour les abonnements à l'instant. Rien n'a changé : objet vide.
 create function pg_temp.deltas(p_from text, p_to text)
 returns jsonb
 language sql
 as $$
   with flat as (
-    select t.label, (w ->> 'days') || '.' || e.key as key, e.value::bigint as value
-    from pgtap_942_billing t,
-      jsonb_array_elements(t.billing -> 'windows') w,
-      jsonb_each_text(w - 'days') e
+    select t.label, '30.' || e.key as key, e.value::bigint as value
+    from pgtap_942_billing t, jsonb_each_text(t.billing -> 'last_30_days') e
     union all
     select t.label, 'now.' || e.key, e.value::bigint
     from pgtap_942_billing t, jsonb_each_text(t.billing -> 'subscriptions') e
@@ -95,7 +93,7 @@ select format('c9420000-1000-4000-8000-%s', lpad(n::text, 12, '0'))::uuid, 'bill
   'https://example.test/s942/' || n, 'Billing sale ' || n, 'upcoming', '2099-01-01 12:00:00Z'
 from generate_series(1, 6) as n;
 
--- Payés : 1 en vente débloquée le 08/11 (7 et 30 jours), 1 en crédit le 20/10 (30 jours).
+-- Payés : 1 en vente débloquée le 08/11, 1 en crédit le 20/10.
 insert into public.sale_unlock_purchases (
   id, user_id, sale_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at, created_at
 ) values
@@ -234,13 +232,11 @@ select lives_ok(
 );
 select pg_temp.snapshot('outside');
 
--- Bornes : payés exactement à p_now - 7 jours (dans les 30 jours seulement), à p_now (dans les deux) et à
--- p_now - 30 jours (dans aucune) ; un dernier il y a une heure, après p_now, pour le test de p_now nul.
+-- Bornes : payés exactement à p_now (compté) et à p_now - 30 jours (pas compté) ; un dernier il y a une
+-- heure, après p_now, pour le test de p_now nul.
 insert into public.sale_unlock_purchases (
   user_id, sale_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at, created_at
 ) values
-  ('c9420000-0000-4000-8000-000000000017', 'c9420000-1000-4000-8000-000000000001', 'pi_942_41',
-   1900, 'eur', 'paid', 'unlocked', '2026-11-03T12:00:00Z', '2026-11-03T12:00:00Z'),
   ('c9420000-0000-4000-8000-000000000017', 'c9420000-1000-4000-8000-000000000002', 'pi_942_42',
    1900, 'eur', 'paid', 'credit', '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z'),
   ('c9420000-0000-4000-8000-000000000017', 'c9420000-1000-4000-8000-000000000003', 'pi_942_43',
@@ -254,19 +250,15 @@ select pg_temp.snapshot('edges');
 select is(
   (select array[
      (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing) k),
-     (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'windows' -> 0) k),
-     (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'windows' -> 1) k),
-     (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'subscriptions') k),
-     (select string_agg(w ->> 'days', ',') from jsonb_array_elements(t.billing -> 'windows') w)
+     (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'last_30_days') k),
+     (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'subscriptions') k)
    ] from pgtap_942_billing t where t.label = 'edges'),
   array[
-    'subscriptions,windows',
-    'cancellations_requested,days,purchases_dispute_lost,purchases_disputed,purchases_paid,purchases_paid_credit,purchases_paid_unlocked,purchases_refunded,purchases_started,subscriptions_started,unlocks_credit,unlocks_free',
-    'cancellations_requested,days,purchases_dispute_lost,purchases_disputed,purchases_paid,purchases_paid_credit,purchases_paid_unlocked,purchases_refunded,purchases_started,subscriptions_started,unlocks_credit,unlocks_free',
-    'active,cancel_scheduled,manual_grants,past_due,paused,trialing',
-    '7,30'
+    'last_30_days,subscriptions',
+    'cancellations_requested,purchases_dispute_lost,purchases_disputed,purchases_paid,purchases_paid_credit,purchases_paid_unlocked,purchases_refunded,purchases_started,subscriptions_started,unlocks_credit,unlocks_free',
+    'active,cancel_scheduled,manual_grants,past_due,paused,trialing'
   ],
-  'the answer has a closed set of keys: the 7 and 30 day windows, then the subscriptions now'
+  'the answer has a closed set of keys: one window, the last 30 days, then the subscriptions now'
 );
 select is(
   (select bool_and(jsonb_typeof(v) = 'number' and (v #>> '{}')::numeric = trunc((v #>> '{}')::numeric)
@@ -274,7 +266,7 @@ select is(
      from pgtap_942_billing t,
        lateral (
          select e.value as v
-         from jsonb_array_elements(t.billing -> 'windows') w, jsonb_each(w) e
+         from jsonb_each(t.billing -> 'last_30_days') e
          union all
          select e.value from jsonb_each(t.billing -> 'subscriptions') e
        ) leaves),
@@ -291,26 +283,23 @@ select is(
 -- Les chiffres -----------------------------------------------------------------------------------------
 select is(
   pg_temp.deltas('before', 'paid'),
-  '{"7.purchases_started": 1, "7.purchases_paid": 1, "7.purchases_paid_unlocked": 1,
-    "30.purchases_started": 2, "30.purchases_paid": 2, "30.purchases_paid_unlocked": 1,
+  '{"30.purchases_started": 2, "30.purchases_paid": 2, "30.purchases_paid_unlocked": 1,
     "30.purchases_paid_credit": 1}'::jsonb,
   'paid purchases: dated by payment, split between the sale unlocked and the credit'
 );
 select is(
   pg_temp.deltas('paid', 'reversed'),
-  '{"7.purchases_started": 2, "7.purchases_refunded": 1, "7.purchases_dispute_lost": 1,
-    "30.purchases_started": 3, "30.purchases_refunded": 1, "30.purchases_disputed": 1,
+  '{"30.purchases_started": 3, "30.purchases_refunded": 1, "30.purchases_disputed": 1,
     "30.purchases_dispute_lost": 1}'::jsonb,
   'a refunded, disputed or lost purchase is counted apart, never as paid'
 );
 select is(
   pg_temp.deltas('reversed', 'others') - array[
     'now.active', 'now.cancel_scheduled', 'now.past_due', 'now.paused', 'now.trialing',
-    'now.manual_grants', '7.subscriptions_started', '7.cancellations_requested',
-    '30.subscriptions_started', '30.cancellations_requested'
+    'now.manual_grants', '30.subscriptions_started', '30.cancellations_requested'
   ],
-  '{"7.purchases_started": 1, "30.purchases_started": 2,
-    "7.unlocks_free": 1, "30.unlocks_free": 1, "30.unlocks_credit": 1}'::jsonb,
+  '{"30.purchases_started": 2,
+    "30.unlocks_free": 1, "30.unlocks_credit": 1}'::jsonb,
   'started payments count every state; free and credit unlocks are counted, bought ones are not returned'
 );
 select is(
@@ -323,8 +312,7 @@ select is(
 select is(
   (select jsonb_object_agg(e.key, e.value) from jsonb_each(pg_temp.deltas('reversed', 'others')) e
     where e.key like '%.subscriptions_started' or e.key like '%.cancellations_requested'),
-  '{"7.subscriptions_started": 2, "7.cancellations_requested": 2,
-    "30.subscriptions_started": 3, "30.cancellations_requested": 3}'::jsonb,
+  '{"30.subscriptions_started": 3, "30.cancellations_requested": 3}'::jsonb,
   'subscription flows: created at Stripe in the window (a never paid expired one apart), cancellation requested in the window whatever the status'
 );
 select is(
@@ -339,19 +327,12 @@ select is(
 );
 select is(
   pg_temp.deltas('outside', 'edges'),
-  '{"7.purchases_started": 1, "7.purchases_paid": 1, "7.purchases_paid_credit": 1,
-    "30.purchases_started": 2, "30.purchases_paid": 2, "30.purchases_paid_unlocked": 1,
-    "30.purchases_paid_credit": 1}'::jsonb,
-  'windows are (p_now - days, p_now]: p_now - 7 days counts in the 30 days only, p_now in both, p_now - 30 days in none'
+  '{"30.purchases_started": 1, "30.purchases_paid": 1, "30.purchases_paid_credit": 1}'::jsonb,
+  'the window is (p_now - 30 days, p_now]: p_now counts, p_now - 30 days does not'
 );
 select is(
-  (select array[(w ->> 'days')::int, (w ->> 'purchases_paid')::int]
-     from jsonb_array_elements(public.admin_pilotage_billing(null) -> 'windows') w
-    where (w ->> 'days')::int = 7)
-    = (select array[(w ->> 'days')::int, (w ->> 'purchases_paid')::int]
-         from jsonb_array_elements(public.admin_pilotage_billing() -> 'windows') w
-        where (w ->> 'days')::int = 7)
-  and (public.admin_pilotage_billing(null) -> 'windows' -> 0 ->> 'purchases_paid')::int >= 1,
+  public.admin_pilotage_billing(null) = public.admin_pilotage_billing()
+  and (public.admin_pilotage_billing(null) -> 'last_30_days' ->> 'purchases_paid')::int >= 1,
   true,
   'a null p_now is the time of the request: the purchase paid an hour ago is counted'
 );

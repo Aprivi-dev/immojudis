@@ -833,9 +833,11 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
 /**
  * Paiements et accès payants (`admin_pilotage_billing`), tous les comptes sauf les administrateurs :
  * achats à l'unité, déblocages gratuits et par crédit, nouveaux abonnements et résiliations demandées sur
- * 7 et 30 jours, abonnements Analyse à cet instant. Le serveur a déjà masqué les petits nombres ; aucune part n'est calculée ici.
+ * les 30 derniers jours, abonnements Analyse à cet instant. Le serveur a déjà masqué les petits nombres ;
+ * aucune part n'est calculée ici.
  */
 function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
+  const last30Days = billing?.last30Days;
   const subscriptions = billing?.subscriptions;
   return (
     <AdminPanel className="mt-6 p-5">
@@ -843,42 +845,35 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
       <p className="mt-1 text-sm text-brand-navy/70">
         Tous les comptes, administrateurs exclus. Des nombres seulement, aucun montant : les euros
         sont dans Stripe, qui reste la référence. Le serveur ne transmet aucune valeur de 0 à{" "}
-        {PILOTAGE_MASK_BELOW - 1}, ni, dans une même fenêtre ou parmi les abonnements à cet instant,
-        celle dont la différence avec les autres lignes en redonnerait une : elles s’affichent «{" "}
-        {SERVER_MASKED} ». Rapprocher les fenêtres de 7 et 30 jours, les abonnements des
-        résiliations demandées, ou cette carte des autres, peut encore redonner un petit nombre.
+        {PILOTAGE_MASK_BELOW - 1}, ni, parmi les 30 derniers jours ou parmi les abonnements à cet
+        instant, celle dont la différence avec les autres lignes en redonnerait une : elles
+        s’affichent « {SERVER_MASKED} ». Rapprocher les résiliations demandées des résiliations
+        programmées, ou cette carte des autres, peut encore redonner un petit nombre.
       </p>
-      <div className="mt-4 grid gap-6 sm:grid-cols-2">
-        {([7, 30] as const).map((days) => {
-          const window = billing?.windows.find((entry) => entry.days === days);
-          return (
-            <div key={days} data-billing-window={days}>
-              <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
-              <CountList
-                lines={[
-                  countLine("Achats à l’unité payés", window?.purchasesPaid ?? null),
-                  countLine("dont vente débloquée", window?.purchasesPaidUnlocked ?? null, true),
-                  countLine(
-                    "dont crédit pour une autre vente",
-                    window?.purchasesPaidCredit ?? null,
-                    true,
-                  ),
-                  countLine("Payés puis remboursés", window?.purchasesRefunded ?? null),
-                  countLine(
-                    "Payés puis contestés (litige en cours)",
-                    window?.purchasesDisputed ?? null,
-                  ),
-                  countLine("Payés puis litige perdu", window?.purchasesDisputeLost ?? null),
-                  countLine("Paiements démarrés (tous états)", window?.purchasesStarted ?? null),
-                  countLine("Déblocages gratuits", window?.unlocksFree ?? null),
-                  countLine("Déblocages par crédit", window?.unlocksCredit ?? null),
-                  countLine("Nouveaux abonnements Analyse", window?.subscriptionsStarted ?? null),
-                  countLine("Résiliations demandées", window?.cancellationsRequested ?? null),
-                ]}
-              />
-            </div>
-          );
-        })}
+      <div className="mt-4" data-billing-last-30-days>
+        <h3 className="text-sm font-semibold text-brand-navy">30 derniers jours</h3>
+        <CountList
+          lines={[
+            countLine("Achats à l’unité payés", last30Days?.purchasesPaid ?? null),
+            countLine("dont vente débloquée", last30Days?.purchasesPaidUnlocked ?? null, true),
+            countLine(
+              "dont crédit pour une autre vente",
+              last30Days?.purchasesPaidCredit ?? null,
+              true,
+            ),
+            countLine("Payés puis remboursés", last30Days?.purchasesRefunded ?? null),
+            countLine(
+              "Payés puis contestés (litige en cours)",
+              last30Days?.purchasesDisputed ?? null,
+            ),
+            countLine("Payés puis litige perdu", last30Days?.purchasesDisputeLost ?? null),
+            countLine("Paiements démarrés (tous états)", last30Days?.purchasesStarted ?? null),
+            countLine("Déblocages gratuits", last30Days?.unlocksFree ?? null),
+            countLine("Déblocages par crédit", last30Days?.unlocksCredit ?? null),
+            countLine("Nouveaux abonnements Analyse", last30Days?.subscriptionsStarted ?? null),
+            countLine("Résiliations demandées", last30Days?.cancellationsRequested ?? null),
+          ]}
+        />
       </div>
       <div className="mt-5 border-t border-brand-navy/10 pt-4" data-billing-subscriptions>
         <h3 className="text-sm font-semibold text-brand-navy">Abonnements Analyse à cet instant</h3>

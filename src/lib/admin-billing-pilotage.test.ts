@@ -23,10 +23,9 @@ import {
   unavailableBillingPilotage,
 } from "./admin-billing-pilotage";
 
-/** Une fenêtre de la réponse SQL ; les valeurs non précisées valent 20. */
-function rawWindow(days: 7 | 30, overrides: Record<string, number> = {}) {
+/** Les 30 derniers jours de la réponse SQL ; les valeurs non précisées valent 20. */
+function rawWindow(overrides: Record<string, number> = {}) {
   return {
-    days,
     purchases_started: 70,
     purchases_paid: 40,
     purchases_paid_unlocked: 25,
@@ -51,14 +50,11 @@ const rawSubscriptions = {
   manual_grants: 8,
 };
 
-const raw = { windows: [rawWindow(7), rawWindow(30)], subscriptions: rawSubscriptions };
+const raw = { last_30_days: rawWindow(), subscriptions: rawSubscriptions };
 
-/** Toutes les valeurs d'une réponse lue, fenêtres et abonnements. */
+/** Toutes les valeurs d'une réponse lue, fenêtre et abonnements. */
 function allValues(billing: ReturnType<typeof parseBillingPilotage>) {
-  return [
-    ...billing.windows.flatMap(({ days: _days, ...counts }) => Object.values(counts)),
-    ...Object.values(billing.subscriptions),
-  ];
+  return [...Object.values(billing.last30Days), ...Object.values(billing.subscriptions)];
 }
 
 beforeEach(() => {
@@ -66,11 +62,9 @@ beforeEach(() => {
 });
 
 describe("parseBillingPilotage", () => {
-  it("reads the 7 and 30 day windows and the subscriptions now, in camelCase", () => {
+  it("reads the last 30 days and the subscriptions now, in camelCase", () => {
     const billing = parseBillingPilotage(raw);
-    expect(billing.windows.map((window) => window.days)).toEqual([7, 30]);
-    expect(billing.windows[0]).toEqual({
-      days: 7,
+    expect(billing.last30Days).toEqual({
       purchasesStarted: 70,
       purchasesPaid: 40,
       purchasesPaidUnlocked: 25,
@@ -93,83 +87,85 @@ describe("parseBillingPilotage", () => {
     });
   });
 
+  it("returns one window only, the last 30 days: no other one to set against it", () => {
+    expect(Object.keys(parseBillingPilotage(raw))).toEqual(["last30Days", "subscriptions"]);
+    const twoWindows = {
+      windows: [
+        { days: 7, ...rawWindow() },
+        { days: 30, ...rawWindow() },
+      ],
+      subscriptions: rawSubscriptions,
+    };
+    expect(() => parseBillingPilotage(twoWindows)).toThrow();
+  });
+
   it("rejects an incomplete or malformed answer instead of guessing", () => {
-    expect(() => parseBillingPilotage({ ...raw, windows: [rawWindow(7)] })).toThrow();
+    expect(() => parseBillingPilotage({ subscriptions: rawSubscriptions })).toThrow();
     expect(() =>
       parseBillingPilotage({ ...raw, subscriptions: { ...rawSubscriptions, active: 2.5 } }),
     ).toThrow();
     expect(() =>
       parseBillingPilotage({ ...raw, subscriptions: { ...rawSubscriptions, active: -1 } }),
     ).toThrow();
-    const { purchases_paid: _paid, ...withoutPaid } = rawWindow(7);
-    expect(() => parseBillingPilotage({ ...raw, windows: [withoutPaid, rawWindow(30)] })).toThrow();
+    const { purchases_paid: _paid, ...withoutPaid } = rawWindow();
+    expect(() => parseBillingPilotage({ ...raw, last_30_days: withoutPaid })).toThrow();
   });
 
   it("never returns a value from 0 to 4, the trial included", () => {
-    const small = Object.fromEntries(
-      Object.entries(rawWindow(7)).map(([key, value]) => [key, key === "days" ? value : 3]),
-    );
+    const small = Object.fromEntries(Object.keys(rawWindow()).map((key) => [key, 3]));
     const billing = parseBillingPilotage({
-      windows: [small, { ...small, days: 30 }],
+      last_30_days: small,
       subscriptions: { ...rawSubscriptions, trialing: 4, past_due: 0 },
     });
     const values = allValues(billing);
-    expect(values.filter((value) => value === MASKED_COUNT).length).toBeGreaterThan(20);
+    expect(values.filter((value) => value === MASKED_COUNT).length).toBeGreaterThan(10);
     expect(values.some((value) => typeof value === "number" && value < PILOTAGE_MASK_BELOW)).toBe(
       false,
     );
     expect(billing.subscriptions.trialing).toBe(MASKED_COUNT);
   });
 
-  it("masks the 7 and 30 day windows each on its own", () => {
-    const billing = parseBillingPilotage({
-      windows: [rawWindow(7, { purchases_refunded: 2 }), rawWindow(30, { purchases_refunded: 9 })],
-      subscriptions: rawSubscriptions,
-    });
-    expect(billing.windows[0].purchasesRefunded).toBe(MASKED_COUNT);
-    expect(billing.windows[1].purchasesRefunded).toBe(9);
-  });
-
   it("masks a second value where the masked one would come back by difference", () => {
-    const billing = parseBillingPilotage({
-      windows: [
-        // 30 payés = 27 en vente débloquée + 3 en crédit ; 20 gratuits face à 2 par crédit ;
-        // 12 démarrés pour 9 payés et aucun remboursé, contesté ni perdu.
-        rawWindow(7, {
-          purchases_paid: 30,
-          purchases_paid_unlocked: 27,
-          purchases_paid_credit: 3,
-          unlocks_free: 20,
-          unlocks_credit: 2,
-        }),
-        rawWindow(30, {
-          purchases_started: 12,
-          purchases_paid: 9,
-          purchases_paid_unlocked: 5,
-          purchases_paid_credit: 4,
-          purchases_refunded: 0,
-          purchases_disputed: 0,
-          purchases_dispute_lost: 0,
-        }),
-      ],
+    // 30 payés = 27 en vente débloquée + 3 en crédit ; 20 gratuits face à 2 par crédit.
+    const paid = parseBillingPilotage({
+      last_30_days: rawWindow({
+        purchases_paid: 30,
+        purchases_paid_unlocked: 27,
+        purchases_paid_credit: 3,
+        unlocks_free: 20,
+        unlocks_credit: 2,
+      }),
       subscriptions: { ...rawSubscriptions, active: 25, cancel_scheduled: 2 },
     });
-    const [week, month] = billing.windows;
-    expect(week).toMatchObject({
+    expect(paid.last30Days).toMatchObject({
       purchasesPaid: 30,
       purchasesPaidUnlocked: MASKED_COUNT,
       purchasesPaidCredit: MASKED_COUNT,
       unlocksFree: MASKED_COUNT,
       unlocksCredit: MASKED_COUNT,
     });
-    expect(month).toMatchObject({
+    // Un sous-ensemble masqué ne se retrouve pas à partir du seul total : 25 actifs restent visibles.
+    expect(paid.subscriptions).toMatchObject({ active: 25, cancelScheduled: MASKED_COUNT });
+
+    // 12 démarrés pour 9 payés et aucun remboursé, contesté ni perdu.
+    const started = parseBillingPilotage({
+      last_30_days: rawWindow({
+        purchases_started: 12,
+        purchases_paid: 9,
+        purchases_paid_unlocked: 5,
+        purchases_paid_credit: 4,
+        purchases_refunded: 0,
+        purchases_disputed: 0,
+        purchases_dispute_lost: 0,
+      }),
+      subscriptions: rawSubscriptions,
+    });
+    expect(started.last30Days).toMatchObject({
       purchasesStarted: MASKED_COUNT,
       purchasesPaid: 9,
       purchasesPaidUnlocked: MASKED_COUNT,
       purchasesPaidCredit: MASKED_COUNT,
     });
-    // Un sous-ensemble masqué ne se retrouve pas à partir du seul total : 25 actifs restent visibles.
-    expect(billing.subscriptions).toMatchObject({ active: 25, cancelScheduled: MASKED_COUNT });
   });
 });
 
@@ -177,8 +173,10 @@ describe("parseBillingPilotage", () => {
  * Tentative de reconstitution. L'attaquant connaît les liens entre les valeurs (sommes exactes, inclusions
  * dont le reste, non renvoyé, est positif ou nul, ligne exacte d'une autre carte) et les valeurs renvoyées.
  * Il sait qu'une valeur masquée en premier vaut de 0 à 4 et qu'une valeur masquée en second vaut 5 ou plus,
- * sans savoir laquelle est laquelle : il essaie les deux pour chacune, resserre les bornes des inconnues par
- * les équations et garde l'union de ce qui reste possible. Deux groupes partagent au plus une valeur et ne
+ * sans savoir laquelle est laquelle : il essaie les deux pour chacune, sauf les combinaisons impossibles
+ * (une valeur n'est masquée en second que si une autre du même groupe l'a été en premier, ou, pour le
+ * total d'une inclusion, à cause du reste non renvoyé), resserre les bornes des inconnues par les
+ * équations et garde l'union de ce qui reste possible. Deux groupes partagent au plus une valeur et ne
  * forment pas de cycle : ce resserrement donne alors exactement les valeurs possibles. Une fuite est une
  * valeur masquée, ou un reste, dont la seule valeur possible va de 1 à 4.
  */
@@ -269,19 +267,41 @@ function leaks<K extends string>(
   for (const system of components(equations(groups, returned, external))) {
     const keys = [...new Set(system.flatMap((equation) => equation.terms.map(([key]) => key)))];
     const masked = keys.filter((key) => !key.startsWith("rest:"));
+    let feasible = 0;
     for (let classes = 0; classes < 2 ** masked.length; classes += 1) {
+      const second = (key: string) => ((classes >> masked.indexOf(key)) & 1) === 1;
+      const first = (key: string) => masked.includes(key) && !second(key);
+      const possibleClasses = masked.every(
+        (key) =>
+          !second(key) ||
+          groups.some((group) => {
+            const members: readonly string[] =
+              group.total == null ? group.parts : [...group.parts, group.total];
+            if (!members.includes(key)) return false;
+            if (!group.exact && group.total === key) return true;
+            return members.some((other) => other !== key && first(other));
+          }),
+      );
+      if (!possibleClasses) continue;
       const start: Bounds = new Map(
         keys.map((key): [string, [number, number]] => {
           if (key.startsWith("rest:")) return [key, [0, Infinity]];
-          const second = (classes >> masked.indexOf(key)) & 1;
-          return [key, second ? [PILOTAGE_MASK_BELOW, Infinity] : [0, PILOTAGE_MASK_BELOW - 1]];
+          return [
+            key,
+            second(key) ? [PILOTAGE_MASK_BELOW, Infinity] : [0, PILOTAGE_MASK_BELOW - 1],
+          ];
         }),
       );
-      for (const [key, [low, high]] of tighten(system, start) ?? []) {
+      const bounds = tighten(system, start);
+      if (!bounds) continue;
+      feasible += 1;
+      for (const [key, [low, high]] of bounds) {
         const seen = possible.get(key);
         possible.set(key, seen ? [Math.min(seen[0], low), Math.max(seen[1], high)] : [low, high]);
       }
     }
+    // Les vraies valeurs sont toujours possibles : sinon, c'est le modèle de l'attaquant qui est faux.
+    if (feasible === 0) throw new Error(`no possible values for ${keys.join(", ")}`);
   }
   return [...possible]
     .filter(([, [low, high]]) => low === high && low >= 1 && low < PILOTAGE_MASK_BELOW)
@@ -308,7 +328,7 @@ function smallCount(next: () => number): number {
   return 13 + Math.floor(next() * 40);
 }
 
-/** Ce qui se passe dans une fenêtre ; la base en tire ses compteurs (`rawWindowFrom`). */
+/** Ce qui se passe en 30 jours ; la base en tire ses compteurs (`rawWindowFrom`). */
 type WindowEvents = Record<
   | "unlocked"
   | "credit"
@@ -338,18 +358,10 @@ function drawEvents(next: () => number): WindowEvents {
   };
 }
 
-/** Les 30 jours contiennent les 7 jours. */
-function addEvents(week: WindowEvents, before: WindowEvents): WindowEvents {
-  return Object.fromEntries(
-    Object.entries(week).map(([key, value]) => [key, value + before[key as keyof WindowEvents]]),
-  ) as WindowEvents;
-}
-
 /** Les compteurs de `admin_pilotage_billing` pour ces événements, avec les mêmes relations que le SQL. */
-function rawWindowFrom(days: 7 | 30, events: WindowEvents) {
+function rawWindowFrom(events: WindowEvents) {
   const paid = events.unlocked + events.credit;
   return {
-    days,
     purchases_started: paid + events.refunded + events.disputed + events.lost + events.abandoned,
     purchases_paid: paid,
     purchases_paid_unlocked: events.unlocked,
@@ -387,32 +399,26 @@ describe("reconstruction attempt on the billing card", () => {
     const next = random(68);
     let maskedSeen = 0;
     for (let run = 0; run < 5_000; run += 1) {
-      const week = drawEvents(next);
-      const month = addEvents(week, drawEvents(next));
+      const events = drawEvents(next);
       const subscriptions = drawSubscriptions(next);
-      const billing = parseBillingPilotage({
-        windows: [rawWindowFrom(7, week), rawWindowFrom(30, month)],
-        subscriptions,
-      });
-      billing.windows.forEach(({ days: _days, ...returned }, index) => {
-        const events = [week, month][index];
-        // La ligne « Déblocages gratuits ou par crédit » du tableau, renvoyée exacte par une autre carte.
-        const existingLine = events.free + events.creditUnlocks;
-        expect(
-          leaks(BILLING_WINDOW_GROUPS, returned, existingLine),
-          JSON.stringify(events),
-        ).toEqual([]);
-        for (const [key, value] of Object.entries(returned)) {
-          if (value === MASKED_COUNT) maskedSeen += 1;
-          else expect(value, key).toBeGreaterThanOrEqual(PILOTAGE_MASK_BELOW);
-        }
-      });
+      const billing = parseBillingPilotage({ last_30_days: rawWindowFrom(events), subscriptions });
+      // La ligne « Déblocages gratuits ou par crédit » du tableau sur 30 jours, renvoyée exacte par une
+      // autre carte.
+      const existingLine = events.free + events.creditUnlocks;
+      expect(
+        leaks(BILLING_WINDOW_GROUPS, billing.last30Days, existingLine),
+        JSON.stringify(events),
+      ).toEqual([]);
+      for (const [key, value] of Object.entries(billing.last30Days)) {
+        if (value === MASKED_COUNT) maskedSeen += 1;
+        else expect(value, key).toBeGreaterThanOrEqual(PILOTAGE_MASK_BELOW);
+      }
       expect(
         leaks(BILLING_SUBSCRIPTION_GROUPS, billing.subscriptions, null),
         JSON.stringify(subscriptions),
       ).toEqual([]);
     }
-    expect(maskedSeen).toBeGreaterThan(20_000);
+    expect(maskedSeen).toBeGreaterThan(10_000);
   });
 
   it("masks what an inclusion leaves aside when it is from 1 to 4, and keeps a total that hides nothing", () => {
@@ -424,18 +430,18 @@ describe("reconstruction attempt on the billing card", () => {
     expect(subscriptions).toMatchObject({ active: MASKED_COUNT, cancelScheduled: 5 });
     expect(leaks(BILLING_SUBSCRIPTION_GROUPS, subscriptions, null)).toEqual([]);
 
-    const week = (overrides: Record<string, number>) => {
-      const { days: _days, ...returned } = parseBillingPilotage({
-        windows: [rawWindow(7, overrides), rawWindow(30)],
+    const last30Days = (overrides: Record<string, number>) => {
+      const returned = parseBillingPilotage({
+        last_30_days: rawWindow(overrides),
         subscriptions: rawSubscriptions,
-      }).windows[0];
+      }).last30Days;
       // Gratuits et par crédit valent 20 chacun dans `rawWindow` : la ligne du tableau vaut 40.
       expect(leaks(BILLING_WINDOW_GROUPS, returned, 40)).toEqual([]);
       return returned;
     };
     // 27 démarrés pour 10 payés, 5 remboursés, 5 contestés et 5 perdus : 2 abandons se liraient.
     expect(
-      week({
+      last30Days({
         purchases_started: 27,
         purchases_paid: 10,
         purchases_paid_unlocked: 5,
@@ -447,7 +453,7 @@ describe("reconstruction attempt on the billing card", () => {
     ).toBe(MASKED_COUNT);
     // 12 démarrés, 9 payés, aucun remboursé, contesté ni perdu.
     expect(
-      week({
+      last30Days({
         purchases_started: 12,
         purchases_paid: 9,
         purchases_paid_unlocked: 5,
@@ -459,7 +465,7 @@ describe("reconstruction attempt on the billing card", () => {
     ).toMatchObject({ purchasesStarted: MASKED_COUNT, purchasesRefunded: MASKED_COUNT });
     // 25 démarrés pour 10 + 5 + 5 + 5 : aucun abandon, rien de caché, le total reste visible.
     expect(
-      week({
+      last30Days({
         purchases_started: 25,
         purchases_paid: 10,
         purchases_paid_unlocked: 5,
@@ -471,8 +477,27 @@ describe("reconstruction attempt on the billing card", () => {
     ).toBe(25);
   });
 
+  it("finds neither part of 10 paid purchases split 4 and 6, both masked", () => {
+    // Contre-exemple de la relecture, ramené à la seule fenêtre : sans fenêtre de 7 jours à confronter,
+    // 10 payés et deux parts masquées laissent 0 + 10, 1 + 9, …, 10 + 0 tous possibles.
+    const { last30Days: returned } = parseBillingPilotage({
+      last_30_days: rawWindow({
+        purchases_paid: 10,
+        purchases_paid_unlocked: 4,
+        purchases_paid_credit: 6,
+      }),
+      subscriptions: rawSubscriptions,
+    });
+    expect(returned).toMatchObject({
+      purchasesPaid: 10,
+      purchasesPaidUnlocked: MASKED_COUNT,
+      purchasesPaidCredit: MASKED_COUNT,
+    });
+    expect(leaks(BILLING_WINDOW_GROUPS, returned, 40)).toEqual([]);
+  });
+
   it("does find a number from 1 to 4 when only the values from 0 to 4 are masked: the attack is not blind", () => {
-    const week = {
+    const counts = {
       purchasesStarted: 50,
       purchasesPaid: 30,
       purchasesPaidUnlocked: 27,
@@ -486,11 +511,16 @@ describe("reconstruction attempt on the billing card", () => {
       cancellationsRequested: 20,
     };
     // 30 payés = 27 + masqué : 3 crédits.
-    expect(leaks(BILLING_WINDOW_GROUPS, maskLinkedCounts(week, []), 40)).toEqual([
+    expect(leaks(BILLING_WINDOW_GROUPS, maskLinkedCounts(counts, []), 40)).toEqual([
       "purchasesPaidCredit",
     ]);
     // 49 démarrés pour 32 payés, 5 remboursés, 5 contestés et 5 perdus : 2 abandons, non renvoyés.
-    const abandoned = { ...week, purchasesStarted: 49, purchasesPaid: 32, purchasesPaidCredit: 5 };
+    const abandoned = {
+      ...counts,
+      purchasesStarted: 49,
+      purchasesPaid: 32,
+      purchasesPaidCredit: 5,
+    };
     expect(leaks(BILLING_WINDOW_GROUPS, maskLinkedCounts(abandoned, []), 40)).toEqual([
       "rest:purchasesStarted",
     ]);
@@ -512,10 +542,9 @@ describe("reconstruction attempt on the billing card", () => {
 describe("unavailableBillingPilotage", () => {
   it("says « non mesuré » for every figure, never zero", () => {
     const unavailable = unavailableBillingPilotage();
-    expect(unavailable.windows.map((window) => window.days)).toEqual([7, 30]);
     expect(new Set(allValues(unavailable))).toEqual(new Set([null]));
-    expect(Object.keys(unavailable.windows[0])).toEqual(
-      Object.keys(parseBillingPilotage(raw).windows[0]),
+    expect(Object.keys(unavailable.last30Days)).toEqual(
+      Object.keys(parseBillingPilotage(raw).last30Days),
     );
   });
 });
@@ -533,7 +562,7 @@ describe("getAdminBillingPilotage", () => {
     const now = new Date("2026-11-10T12:00:00Z");
     const billing = await getAdminBillingPilotage("token", now);
     expect(mocks.rpc).toHaveBeenCalledWith("admin_pilotage_billing", { p_now: now.toISOString() });
-    expect(billing.windows[1].purchasesPaid).toBe(40);
+    expect(billing.last30Days.purchasesPaid).toBe(40);
     expect(billing.subscriptions.trialing).toBe(MASKED_COUNT);
   });
 
@@ -541,7 +570,7 @@ describe("getAdminBillingPilotage", () => {
     mocks.requireAuth.mockResolvedValue({ isAdmin: true });
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
     await expect(getAdminBillingPilotage("token")).rejects.toMatchObject({ code: "PGRST202" });
-    mocks.rpc.mockResolvedValue({ data: { windows: [] }, error: null });
+    mocks.rpc.mockResolvedValue({ data: { last_30_days: {} }, error: null });
     await expect(getAdminBillingPilotage("token")).rejects.toThrow();
   });
 });

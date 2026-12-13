@@ -847,10 +847,7 @@ describe("page admin Pilotage", () => {
       cancellationsRequested: 5,
     };
     const billing: AdminBillingPilotage = {
-      windows: [
-        { days: 7, ...counts },
-        { days: 30, ...counts, purchasesPaid: 40 },
-      ],
+      last30Days: counts,
       subscriptions: {
         active: 12,
         cancelScheduled: "masked",
@@ -867,12 +864,12 @@ describe("page admin Pilotage", () => {
         ),
       );
 
-    it("shows the purchases, unlocks and subscription flows per window, masked by the server", async () => {
+    it("shows the purchases, unlocks and subscription flows of the last 30 days, masked by the server", async () => {
       mocks.fetchPilotage.mockResolvedValue({ ...data, billing });
       renderPage();
 
       await screen.findByRole("heading", { name: "Paiements et accès payants" });
-      expect(lines('[data-billing-window="7"]')).toEqual({
+      expect(lines("[data-billing-last-30-days]")).toEqual({
         "Achats à l’unité payés": "11",
         "dont vente débloquée": SERVER_MASKED,
         "dont crédit pour une autre vente": SERVER_MASKED,
@@ -885,8 +882,12 @@ describe("page admin Pilotage", () => {
         "Nouveaux abonnements Analyse": SERVER_MASKED,
         "Résiliations demandées": "5",
       });
-      expect(lines('[data-billing-window="30"]')["Achats à l’unité payés"]).toBe("40");
-      const cells = [...document.querySelectorAll('[data-billing-window="7"] dd')];
+      // Une seule fenêtre : rien sur 7 jours, que l'on pourrait confronter aux 30 jours.
+      expect(document.querySelectorAll("[data-billing-last-30-days] h3")).toHaveLength(1);
+      expect(document.querySelector("[data-billing-last-30-days] h3")?.textContent).toBe(
+        "30 derniers jours",
+      );
+      const cells = [...document.querySelectorAll("[data-billing-last-30-days] dd")];
       expect(cells.every((value) => value.classList.contains("font-semibold"))).toBe(true);
     });
 
@@ -912,7 +913,7 @@ describe("page admin Pilotage", () => {
       const heading = await screen.findByRole("heading", { name: "Paiements et accès payants" });
       let card: HTMLElement = heading;
       while (!card.querySelector("[data-billing-subscriptions]")) card = card.parentElement!;
-      expect(card.textContent).not.toMatch(/%|€/);
+      expect(card.textContent).not.toMatch(/%|€|7 jours/);
       expect(card.textContent).toContain("aucun montant");
     });
 
@@ -923,9 +924,11 @@ describe("page admin Pilotage", () => {
 
         await screen.findByRole("heading", { name: "Paiements et accès payants" });
         const cells = Array.from(
-          document.querySelectorAll("[data-billing-window] dd, [data-billing-subscriptions] dd"),
+          document.querySelectorAll(
+            "[data-billing-last-30-days] dd, [data-billing-subscriptions] dd",
+          ),
         );
-        expect(cells.map((value) => value.textContent)).toEqual(Array(28).fill(NOT_MEASURED));
+        expect(cells.map((value) => value.textContent)).toEqual(Array(17).fill(NOT_MEASURED));
         // Une donnée absente s'affiche en petit et plus pâle, d'après la donnée et non son libellé.
         expect(cells.every((value) => value.classList.contains("text-xs"))).toBe(true);
         cleanup();

@@ -7,19 +7,20 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
 /**
  * Carte « Paiements et accès payants » de la page admin « Pilotage » (audit n° 68, P1), lue par
  * `admin_pilotage_billing` (migration 20261221100000) : achats à l'unité, déblocages gratuits et par
- * crédit, nouveaux abonnements et demandes de résiliation sur 7 et 30 jours, abonnements Analyse à
- * l'instant. Tous les comptes sauf les
- * administrateurs ; des nombres seulement, aucun montant (les euros restent dans Stripe).
+ * crédit, nouveaux abonnements et demandes de résiliation sur les 30 derniers jours, abonnements Analyse
+ * à l'instant. Tous les comptes sauf les administrateurs ; des nombres seulement, aucun montant (les
+ * euros restent dans Stripe). Une seule fenêtre : une fenêtre de 7 jours, incluse dans celle de 30 jours,
+ * redonnerait des valeurs masquées par confrontation des deux.
  *
  * La base renvoie des nombres exacts au client de service. Avant de répondre, le serveur masque toute
  * valeur de 0 à 4 et celles qui permettraient de retrouver un nombre de 1 à 4 par différence
- * (`maskLinkedCounts`), pour chaque fenêtre et pour les abonnements séparément : la route ne transmet
- * jamais ces valeurs. Une lecture en échec remonte ; la
- * route répond alors `unavailableBillingPilotage()`, tout « non mesuré », jamais zéro.
+ * (`maskLinkedCounts`), pour la fenêtre et pour les abonnements séparément : la route ne transmet jamais
+ * ces valeurs. Une lecture en échec remonte ; la route répond alors `unavailableBillingPilotage()`, tout
+ * « non mesuré », jamais zéro.
  */
 export type BillingCount = MaskedCount | null;
 
-/** Les compteurs d'une fenêtre : nom côté site, colonne de la réponse SQL. */
+/** Les compteurs des 30 derniers jours : nom côté site, colonne de la réponse SQL. */
 const WINDOW_COUNTS = {
   purchasesStarted: "purchases_started",
   purchasesPaid: "purchases_paid",
@@ -46,23 +47,19 @@ const SUBSCRIPTION_COUNTS = {
 } as const;
 type SubscriptionKey = keyof typeof SUBSCRIPTION_COUNTS;
 
-const WINDOW_DAYS = [7, 30] as const;
-
-export type BillingWindow = { days: (typeof WINDOW_DAYS)[number] } & Record<
-  WindowKey,
-  BillingCount
->;
+export type BillingWindow = Record<WindowKey, BillingCount>;
 export type BillingSubscriptions = Record<SubscriptionKey, BillingCount>;
 export type AdminBillingPilotage = {
-  windows: BillingWindow[];
+  last30Days: BillingWindow;
   subscriptions: BillingSubscriptions;
 };
 
 /**
- * Les valeurs liées d'une fenêtre :
+ * Les valeurs liées des 30 derniers jours :
  * - les achats payés sont ceux qui ont débloqué leur vente plus ceux devenus crédit ;
- * - la ligne « Déblocages gratuits ou par crédit » du tableau (événements `sale_unlocked`, renvoyés
- *   exacts par `admin_pilotage_summary`) compte les mêmes déblocages que gratuits plus par crédit ;
+ * - la ligne « Déblocages gratuits ou par crédit » du tableau sur 30 jours (événements `sale_unlocked`,
+ *   renvoyés exacts par `admin_pilotage_summary`) compte les mêmes déblocages que gratuits plus par
+ *   crédit ;
  * - les paiements démarrés contiennent, à quelques heures près, les achats payés, remboursés, contestés
  *   ou au litige perdu, et les paiements abandonnés, non renvoyés.
  * Les déblocages achetés ne sont pas lus : ils valent à peu près les payés en vente débloquée plus les
@@ -111,32 +108,30 @@ function unmeasured<F extends Columns>(fields: F): Record<keyof F, null> {
   return Object.fromEntries(Object.keys(fields).map((key) => [key, null])) as Record<keyof F, null>;
 }
 
-const windowSchema = (days: (typeof WINDOW_DAYS)[number]) =>
-  countsSchema(WINDOW_COUNTS).extend({ days: z.literal(days) });
 const billingSchema = z.object({
-  windows: z.tuple([windowSchema(WINDOW_DAYS[0]), windowSchema(WINDOW_DAYS[1])]),
+  last_30_days: countsSchema(WINDOW_COUNTS),
   subscriptions: countsSchema(SUBSCRIPTION_COUNTS),
 });
 
 /** Réponse quand rien n'a pu être mesuré : tout vaut « non mesuré », jamais zéro. */
 export function unavailableBillingPilotage(): AdminBillingPilotage {
   return {
-    windows: WINDOW_DAYS.map((days) => ({ days, ...unmeasured(WINDOW_COUNTS) })),
+    last30Days: unmeasured(WINDOW_COUNTS),
     subscriptions: unmeasured(SUBSCRIPTION_COUNTS),
   };
 }
 
 /**
- * Lit et masque la réponse JSON de `admin_pilotage_billing`. Une réponse incomplète (une fenêtre ou un
+ * Lit et masque la réponse JSON de `admin_pilotage_billing`. Une réponse incomplète (la fenêtre ou un
  * compteur absent) est rejetée : la carte vaut alors « non mesuré » en entier.
  */
 export function parseBillingPilotage(raw: unknown): AdminBillingPilotage {
   const billing = billingSchema.parse(raw);
   return {
-    windows: billing.windows.map((window) => ({
-      days: window.days,
-      ...maskLinkedCounts(readCounts(WINDOW_COUNTS, window), BILLING_WINDOW_GROUPS),
-    })),
+    last30Days: maskLinkedCounts(
+      readCounts(WINDOW_COUNTS, billing.last_30_days),
+      BILLING_WINDOW_GROUPS,
+    ),
     subscriptions: maskLinkedCounts(
       readCounts(SUBSCRIPTION_COUNTS, billing.subscriptions),
       BILLING_SUBSCRIPTION_GROUPS,
