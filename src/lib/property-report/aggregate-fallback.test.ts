@@ -110,8 +110,6 @@ function savedReport(
     environmental_snapshot: null,
     ceiling_snapshot: json(ceiling),
     share_enabled: true,
-    share_token: null,
-    share_token_hash: null,
     shared_at: "2026-12-10T10:00:00.000Z",
     share_expires_at: null,
     share_view_count: 0,

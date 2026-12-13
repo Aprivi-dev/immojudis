@@ -68,8 +68,6 @@ function reportWithRentalScenario(
       },
     } as Json,
     share_enabled: false,
-    share_token: null,
-    share_token_hash: null,
     shared_at: null,
     share_expires_at: null,
     share_view_count: 0,
@@ -311,6 +309,8 @@ describe("property report rental PDF", () => {
     const lines = reportToPdfLines(
       {
         ...report,
+        // Ancien titre libre encore stocké dans la ligne : il n'atteint pas le PDF.
+        title: "Maison occupée par Pierre Martin",
         report_snapshot: {
           ...snapshot,
           sale: {
@@ -319,7 +319,7 @@ describe("property report rental PDF", () => {
             description: "Bien appartenant à Monsieur DUPONT Jean-Claude, retraité.",
           },
         } as Json,
-      },
+      } as SavedReportRow,
       buildPlanEntitlements("analyse"),
     );
 

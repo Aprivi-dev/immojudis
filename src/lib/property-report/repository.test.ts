@@ -16,15 +16,27 @@ import { getReport } from "./repository";
 
 afterEach(() => vi.resetAllMocks());
 
+/**
+ * 51 rapports du même propriétaire : `report-51`, le plus ancien par `updated_at`, sort des 50
+ * derniers que borne la liste.
+ */
 function reportsTable() {
+  const newer = Array.from({ length: 50 }, (_, index) => ({
+    id: `report-${index + 1}`,
+    user_id: "owner-1",
+    sale_id: `sale-${index + 1}`,
+    updated_at: new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString(),
+  }));
   const db = createFakeSupabase({
     saved_property_reports: [
+      ...newer,
       {
         id: "report-51",
         user_id: "owner-1",
         sale_id: "sale-51",
         title: "TITRE-LIBRE-5151",
         user_notes: "NOTES-PRIVEES-5152",
+        updated_at: "2026-10-01T10:00:00.000Z",
       },
     ],
   });
@@ -32,7 +44,7 @@ function reportsTable() {
 }
 
 describe("property report repository", () => {
-  it("loads the 51st report directly by its identifier, for its owner only, publication-checked", async () => {
+  it("loads the 51st report, its owner's oldest, by its identifier, for its owner only, publication-checked", async () => {
     const supabase = reportsTable();
 
     await expect(getReport(supabase, "owner-1", "report-51")).resolves.toMatchObject({

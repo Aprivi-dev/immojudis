@@ -4177,19 +4177,96 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
+// Lecture de lignes entières d'une table, pour les invariants qui l'interdisent hors de lecteurs nommés.
+// `.from(` de la table (texte littéral ou constante) suivi, dans la même instruction (jusqu'au « ; »), d'un `.select`
+// dont les colonnes comptent `*`, d'un `.select()` sans argument, d'un `.select` dont l'argument ne se résout pas en
+// texte littéral, ou d'un `.select` après `.delete(`. Un fichier qui nomme ERASURE_TABLES (où figurent ces tables)
+// et lit une table de nom variable (`.from(table)`) est tenu pour lecteur : c'est ainsi que l'export
+// (privacy-account-export.ts) lit chaque table. Une instruction coupée par un « ; » intérieur (corps de fonction
+// fléchée en argument) n'est lue que jusqu'à lui.
+let srcCodeByPathRead;
+function srcCodeByPath() {
+  srcCodeByPathRead ??= srcCodeFiles().then(
+    (files) => new Map(files.map(({ path, code }) => [path, code])),
+  );
+  return srcCodeByPathRead;
+}
+
+// Argument d'un `.from(` ou d'un `.select(` : un texte littéral, ou une constante qui en vaut un, déclarée dans le
+// fichier (`const COLUMNS = "…"`) ou importée par son nom d'un module de src/ qui l'exporte ainsi
+// (`import { COLUMNS } from "@/…"` ou chemin relatif) ; null pour tout autre argument, qui ne se vérifie pas.
+function literalText(text) {
+  const literal = /^(["'`])([^"'`]*)\1/.exec(text);
+  if (!literal || (literal[1] === "`" && literal[2].includes("${"))) return null;
+  return literal[2];
+}
+function constantValue(code, name, exported) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const prefix = exported ? "\\bexport\\s+" : "\\b";
+  const value = new RegExp(`${prefix}const\\s+${escaped}\\s*=\\s*`).exec(code);
+  return value ? literalText(code.slice(value.index + value[0].length)) : null;
+}
+function importedConstant(file, name, codeByPath) {
+  for (const match of file.code.matchAll(/\bimport\s+\{([^}]*)\}\s+from\s+["']([^"']+)["']/g)) {
+    const imported = match[1]
+      .split(",")
+      .map((entry) => entry.trim().split(/\s+as\s+/))
+      .find((parts) => (parts[1] ?? parts[0]) === name)?.[0];
+    if (!imported || imported.startsWith("type ")) continue;
+    const specifier = match[2];
+    let base;
+    if (specifier.startsWith("@/")) base = `src/${specifier.slice(2)}`;
+    else if (specifier.startsWith(".")) {
+      base = new URL(specifier, `file:///${file.path}`).pathname.slice(1);
+    } else return null;
+    for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, base]) {
+      const code = codeByPath.get(candidate);
+      if (code !== undefined) return constantValue(code, imported, true);
+    }
+    return null;
+  }
+  return null;
+}
+function constantOrLiteral(file, argument, codeByPath) {
+  const constant = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(argument)?.[1];
+  if (!constant) return literalText(argument);
+  return constantValue(file.code, constant, false) ?? importedConstant(file, constant, codeByPath);
+}
+function readsWholeRows(file, statement, codeByPath) {
+  const deleteIndex = statement.search(/\.delete\(/);
+  for (const select of statement.matchAll(/\.select\(/g)) {
+    if (deleteIndex !== -1 && deleteIndex < select.index) return true;
+    const argument = statement.slice(select.index + ".select(".length).trimStart();
+    const columns = argument.startsWith(")") ? "" : constantOrLiteral(file, argument, codeByPath);
+    if (columns === null || columns.trim() === "") return true;
+    let topLevel = columns;
+    while (/\([^()]*\)/.test(topLevel)) topLevel = topLevel.replace(/\([^()]*\)/g, "");
+    if (topLevel.split(",").some((column) => column.trim() === "*")) return true;
+  }
+  return false;
+}
+/** Une instruction de `file` ({ path, code } sans commentaires) lit-elle des lignes entières de `table` ? */
+function readsWholeRowsOf(table, file, codeByPath) {
+  const readsErasureTables = /\bERASURE_TABLES\b/.test(file.code);
+  for (const from of file.code.matchAll(/\.from\(\s*/g)) {
+    // La table : un texte littéral ou une constante ; null pour un nom variable.
+    const name = constantOrLiteral(file, file.code.slice(from.index + from[0].length), codeByPath);
+    if (name !== table && !(name === null && readsErasureTables)) continue;
+    const end = file.code.indexOf(";", from.index);
+    const statement = file.code.slice(from.index, end === -1 ? undefined : end);
+    if (readsWholeRows(file, statement, codeByPath)) return true;
+  }
+  return false;
+}
+
 // Réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite » (20261217100000 ; droit d'écrire tenu aussi par
 // la base, 20261218100000). Elles ne vont que vers la personne : sa fiche, et la copie de ses données. Ce contrôle
 // vérifie quatre règles, et rien d'autre (ni les imports indirects, ni ce que devient une donnée une fois lue) :
 //   1. dans src/ (.ts, .tsx, .js, .jsx, .mjs, .cjs, hors tests et commentaires), seuls les fichiers de
 //      `named` nomment la colonne (`visit_checks`) ou le champ (`visitChecks`). Le nom du droit, écrit en
 //      littéral exact "workspace.visitChecks", ne compte pas ;
-//   2. dans src/, hors `wholeRowReaders`, aucune instruction ne lit les lignes de user_favorites en entier :
-//      `.from("user_favorites")` (texte littéral ou constante du même fichier) suivi, dans la même instruction
-//      (jusqu'au « ; »), d'un `.select` dont les colonnes comptent `*`, d'un `.select()` sans argument, d'un
-//      `.select` dont l'argument n'est ni un texte littéral ni une telle constante, ou d'un `.select` après
-//      `.delete(`. Un fichier qui nomme ERASURE_TABLES (où figure user_favorites) et lit une table de nom variable
-//      (`.from(table)`) est tenu pour lecteur de user_favorites : c'est ainsi que l'export
-//      (privacy-account-export.ts) lit la table, d'où sa place dans la liste ;
+//   2. dans src/, hors `wholeRowReaders`, aucune instruction ne lit les lignes de user_favorites en entier (règle
+//      de `readsWholeRowsOf`) ; l'export (privacy-account-export.ts) les lit ainsi, d'où sa place dans la liste ;
 //   3. aucun module d'envoi de `sendingModules` (emails, IA, journaux, événements produit nominatifs,
 //      instantanés, rapports, alertes) n'importe un module `favorite-dossier*`, sauf, de favorite-dossier-shared,
 //      les seuls noms de `sharedVocabulary` (statuts et format d'un montant : aucune réponse). Chaque chemin de la
@@ -4300,36 +4377,7 @@ function functionSignature(schema, name, argumentText) {
     }
   }
 
-  // Argument d'un `.from(` ou d'un `.select(` : un texte littéral, ou une constante du même fichier qui en vaut un
-  // (`const COLUMNS = "…"`) ; null pour tout autre argument, qui ne se vérifie pas.
-  const literalText = (text) => {
-    const literal = /^(["'`])([^"'`]*)\1/.exec(text);
-    if (!literal || (literal[1] === "`" && literal[2].includes("${"))) return null;
-    return literal[2];
-  };
-  const constantOrLiteral = (code, argument) => {
-    const constant = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(argument)?.[1];
-    if (!constant) return literalText(argument);
-    const escaped = constant.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const value = new RegExp(`\\bconst\\s+${escaped}\\s*=\\s*`).exec(code);
-    return value ? literalText(code.slice(value.index + value[0].length)) : null;
-  };
-  const selectedColumns = (code, statement, index) => {
-    const argument = statement.slice(index + ".select(".length).trimStart();
-    return argument.startsWith(")") ? "" : constantOrLiteral(code, argument);
-  };
-  const readsWholeRows = (code, statement) => {
-    const deleteIndex = statement.search(/\.delete\(/);
-    for (const select of statement.matchAll(/\.select\(/g)) {
-      if (deleteIndex !== -1 && deleteIndex < select.index) return true;
-      const columns = selectedColumns(code, statement, select.index);
-      if (columns === null || columns.trim() === "") return true;
-      let topLevel = columns;
-      while (/\([^()]*\)/.test(topLevel)) topLevel = topLevel.replace(/\([^()]*\)/g, "");
-      if (topLevel.split(",").some((column) => column.trim() === "*")) return true;
-    }
-    return false;
-  };
+  const codeByPath = await srcCodeByPath();
   const dossierModule = /(?:^|\/)favorite-dossier(?:-[\w.-]+)?$/;
   const importsOf = (code) => [
     ...[
@@ -4369,20 +4417,13 @@ function functionSignature(schema, name, argumentText) {
       }
     }
 
-    if (!wholeRowReaders.has(relativePath)) {
-      const readsErasureTables = /\bERASURE_TABLES\b/.test(code);
-      for (const from of code.matchAll(/\.from\(\s*/g)) {
-        // La table : un texte littéral ou une constante du même fichier ; null pour un nom variable.
-        const table = constantOrLiteral(code, code.slice(from.index + from[0].length));
-        if (table !== "user_favorites" && !(table === null && readsErasureTables)) continue;
-        const end = code.indexOf(";", from.index);
-        if (readsWholeRows(code, code.slice(from.index, end === -1 ? undefined : end))) {
-          failures.push(
-            `${relativePath} reads whole rows of user_favorites (visit checklist answers included): select the columns it needs`,
-          );
-          break;
-        }
-      }
+    if (
+      !wholeRowReaders.has(relativePath) &&
+      readsWholeRowsOf("user_favorites", { path: relativePath, code }, codeByPath)
+    ) {
+      failures.push(
+        `${relativePath} reads whole rows of user_favorites (visit checklist answers included): select the columns it needs`,
+      );
     }
 
     if (
@@ -4429,6 +4470,29 @@ function functionSignature(schema, name, argumentText) {
           `${root.path}${name} names visit_checks: only the migrations of the visit checklist answers may (no email, log, report, statistic, alert, snapshot or AI call)`,
         );
       }
+    }
+  }
+}
+
+// Rapports enregistrés (saved_property_reports) : leurs lignes portent encore l'ancien titre libre, les notes et
+// l'empreinte du lien de partage, que le code ne lit plus. Dans src/ (hors tests et commentaires), hors des lecteurs
+// nommés, aucune instruction ne lit des lignes entières de la table (règle de `readsWholeRowsOf`) : chaque lecture
+// nomme ses colonnes, SAVED_REPORT_COLUMNS (src/lib/property-report/saved-report.ts) pour la ligne rendue au
+// propriétaire. Un nouveau lecteur des lignes entières s'ajoute à la liste, après relecture.
+{
+  const wholeRowReaders = new Map([
+    [
+      "src/lib/privacy-account-export.ts",
+      'copie des données remise à la personne : chaque table de ERASURE_TABLES lue en select("*")',
+    ],
+  ]);
+  const codeByPath = await srcCodeByPath();
+  for (const file of await srcCodeFiles()) {
+    if (wholeRowReaders.has(file.path)) continue;
+    if (readsWholeRowsOf("saved_property_reports", file, codeByPath)) {
+      failures.push(
+        `${file.path} reads whole rows of saved_property_reports (old free title, notes and share digest included): select SAVED_REPORT_COLUMNS or the columns it needs`,
+      );
     }
   }
 }
@@ -4503,6 +4567,7 @@ console.log(
       "privacy-requests-service-role-only",
       "followed-sale-dossier-purge-wired",
       "visit-checks-only-in-account-dossier",
+      "saved-reports-never-read-whole",
       "information-agent-publication-journal-and-core-service-only",
       "information-agent-single-automatic-publication-path",
       ...factRegistryInvariantNames,

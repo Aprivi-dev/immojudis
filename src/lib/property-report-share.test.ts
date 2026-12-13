@@ -157,10 +157,19 @@ describe("shared property report tokens", () => {
       share_token: null,
       share_token_hash: hashShareToken(result.share.token ?? ""),
     });
-    // Le rapport renvoyé au propriétaire ne porte ni l'ancien titre libre ni ses notes.
+    // Le rapport renvoyé au propriétaire ne porte ni l'ancien titre libre, ni ses notes, ni les
+    // colonnes du lien stocké (le lien en clair n'est que dans `share`).
     expect(result.report.id).toBe("report-1");
     const response = JSON.stringify(result);
-    for (const leftover of ["TITRE-LIBRE-4403", "NOTES-PRIVEES-4405", "user_notes", '"title"']) {
+    for (const leftover of [
+      "TITRE-LIBRE-4403",
+      "NOTES-PRIVEES-4405",
+      "user_notes",
+      '"title"',
+      '"share_token"',
+      '"share_token_hash"',
+      hashShareToken(result.share.token ?? ""),
+    ]) {
       expect(response, leftover).not.toContain(leftover);
     }
   });
@@ -325,12 +334,10 @@ describe("shared property report tokens", () => {
     });
   });
 
-  it("keeps an existing digest-only share enabled but cannot re-display its URL", () => {
+  it("keeps an existing share enabled but cannot re-display its URL", () => {
     const share = buildPropertyReportShare(
       {
         share_enabled: true,
-        share_token: null,
-        share_token_hash: hashShareToken(TOKEN),
         shared_at: "2026-10-01T10:00:00.000Z",
         share_expires_at: null,
         share_view_count: 3,

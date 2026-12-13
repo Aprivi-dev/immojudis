@@ -263,7 +263,11 @@ describe("report export from the listing", () => {
       choices: { works: { key: "devis" as const, amount: 20000 }, fpt: 5000 },
       expectedMaxBid: 90000,
     };
-    mocks.fetchReports.mockResolvedValue({ reports: [{ id: "report-existing" }], plan: null });
+    // Rapport en cache qui porterait encore l'ancien titre libre et des notes : rien n'est renvoyé.
+    mocks.fetchReports.mockResolvedValue({
+      reports: [{ id: "report-existing", title: "Mon titre", user_notes: "Mes notes" }],
+      plan: null,
+    });
     renderActions({ simulation, requireSimulation: true });
     await screen.findByRole("button", { name: "Rapport sauvegardé" });
     fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));

@@ -788,19 +788,14 @@ export function buildPropertyReportShare(
   report: Pick<
     SavedReportRow,
     "share_enabled" | "shared_at" | "share_expires_at" | "share_view_count"
-  > &
-    Partial<Pick<SavedReportRow, "share_token" | "share_token_hash">>,
+  >,
   origin?: string | null,
   // The clear token exists only in the response that creates the link; the database
   // keeps its digest, so an existing share cannot be re-displayed (rotate to get a new URL).
   issuedToken?: string | null,
 ): PropertyReportShare {
-  const token = issuedToken ?? report.share_token ?? null;
-  const enabled = Boolean(
-    report.share_enabled &&
-    (token || report.share_token_hash) &&
-    !shareIsExpired(report.share_expires_at),
-  );
+  const token = issuedToken ?? null;
+  const enabled = Boolean(report.share_enabled && !shareIsExpired(report.share_expires_at));
 
   return {
     enabled,

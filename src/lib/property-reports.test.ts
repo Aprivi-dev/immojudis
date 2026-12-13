@@ -636,23 +636,23 @@ describe("property report sharing", () => {
     const active = buildPropertyReportShare(
       {
         share_enabled: true,
-        share_token: "abcDEF123_-abcDEF123_-abcDEF123",
         shared_at: "2026-07-06T10:00:00.000Z",
         share_expires_at: null,
         share_view_count: 0,
       },
       "https://app.immojudis.test",
+      "abcDEF123_-abcDEF123_-abcDEF123",
     );
 
     const disabled = buildPropertyReportShare(
       {
         share_enabled: false,
-        share_token: "abcDEF123_-abcDEF123_-abcDEF123",
         shared_at: null,
         share_expires_at: null,
         share_view_count: 0,
       },
       "https://app.immojudis.test",
+      "abcDEF123_-abcDEF123_-abcDEF123",
     );
 
     expect(active.url).toBe(
