@@ -480,6 +480,14 @@ export function MapPanel({
         framingDoneRef.current = true;
         setMapReady(true);
       });
+      // Mapbox ne joint `originalEvent` qu'aux déplacements nés d'une action de la personne
+      // (glisser, molette, double-clic, pincement, clavier, boutons de ses contrôles) ; les siens
+      // (`easeTo`, `fitBounds`, `resize`) n'en portent pas. `movestart` couvre aussi le défilement
+      // au clavier, qui n'émet ni `dragstart` ni `zoomstart`.
+      map.on("movestart", (event) => {
+        if (event.originalEvent) mapGestureRef.current = true;
+      });
+      // Mapbox émet toujours `moveend` juste après `zoomend` : un seul écouteur suffit.
       map.on("moveend", () => {
         emitViewport();
         if (mapGestureRef.current) {
@@ -487,7 +495,6 @@ export function MapPanel({
           mapGestureRef.current = false;
         }
       });
-      map.on("zoomend", emitViewport);
       map.on("error", handleMapError);
 
       const handlePointEnter = (event: MapLayerMouseEvent) => {
@@ -546,6 +553,8 @@ export function MapPanel({
 
       const handleClusterClick = (event: MapMouseEvent) => {
         markUserInteracted();
+        // Ouvrir un regroupement est un déplacement demandé par la personne.
+        mapGestureRef.current = true;
         zoomIntoCluster(map, event.point, MAX_MAP_ZOOM);
       };
 
@@ -556,10 +565,11 @@ export function MapPanel({
       map.on("mouseleave", CLUSTER_LAYER_ID, handleClusterLeave);
       map.on("click", CLUSTER_LAYER_ID, handleClusterClick);
 
+      // Un simple appui ne déplace pas la carte : il empêche seulement un cadrage de départ tardif
+      // d'écraser ce que la personne a commencé ; le geste, lui, se lit sur `movestart`.
       const canvas = map.getCanvas();
       const handleDirectMapInteraction = () => {
         markUserInteracted();
-        mapGestureRef.current = true;
       };
       canvas.addEventListener("pointerdown", handleDirectMapInteraction, { passive: true });
       canvas.addEventListener("wheel", handleDirectMapInteraction, { passive: true });
@@ -629,12 +639,9 @@ export function MapPanel({
     }
 
     markUserInteracted();
-    const zoom = Math.max(map.getZoom(), 12);
-    map.easeTo({
-      center: [sale.longitude, sale.latitude],
-      zoom,
-      duration: 360,
-    });
+    // La sélection (clic sur la carte ou choix dans la liste) ne déplace pas la carte : la fenêtre
+    // s'ouvre sur place. Déjà ouverte par le clic pour cette vente, elle n'est pas recréée.
+    if (popupSaleIdRef.current === selectedSaleId && popupRef.current?.isOpen()) return;
     popupSaleIdRef.current = selectedSaleId;
     popupRef.current = showSalePopup(map, sale, popupRef.current, popupAccessRef.current);
   }, [mapReady, selectedSaleId]);

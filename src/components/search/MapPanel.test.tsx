@@ -15,10 +15,13 @@ const mocks = vi.hoisted(() => ({
   setData: vi.fn(),
   setHtml: vi.fn(),
   easeTo: vi.fn(),
+  flyTo: vi.fn(),
+  jumpTo: vi.fn(),
   zoomIn: vi.fn(),
   zoomOut: vi.fn(),
   popupOpen: true,
   mapOptions: [] as Array<Record<string, unknown>>,
+  canvas: null as HTMLCanvasElement | null,
 }));
 vi.mock("@/lib/mapbox", () => ({
   getMapboxAccessToken: () => mocks.token,
@@ -34,11 +37,19 @@ vi.mock("@/lib/mapbox", () => ({
   }),
 }));
 vi.mock("mapbox-gl", () => {
+  // Comme Mapbox, un déplacement demandé par le code émet movestart, zoomstart, zoomend puis moveend,
+  // avec les données d'événement reçues (aucun `originalEvent` sans action de la personne).
+  const fireCameraMove = (eventData: Record<string, unknown> = {}) => {
+    for (const type of ["movestart", "zoomstart", "zoomend", "moveend"]) {
+      mocks.handlers.get(type)?.({ type, ...eventData });
+    }
+  };
   const runtime = {
     Map: class {
       canvas = document.createElement("canvas");
       constructor(options: Record<string, unknown>) {
         mocks.mapOptions.push(options);
+        mocks.canvas = this.canvas;
         if (mocks.throws) throw new Error("WebGL unavailable");
       }
       on(event: string, layerOrCallback: unknown, maybeCallback?: unknown) {
@@ -51,10 +62,22 @@ vi.mock("mapbox-gl", () => {
         return this.canvas;
       }
       getSource() {
-        return { setData: mocks.setData };
+        return {
+          setData: mocks.setData,
+          getClusterExpansionZoom: (_id: number, done: (error: null, zoom: number) => void) =>
+            done(null, 9),
+        };
       }
       getLayer() {
         return undefined;
+      }
+      queryRenderedFeatures() {
+        return [
+          {
+            geometry: { type: "Point", coordinates: [2.35, 48.85] },
+            properties: { cluster_id: 1 },
+          },
+        ];
       }
       getBounds() {
         return null;
@@ -62,17 +85,29 @@ vi.mock("mapbox-gl", () => {
       getZoom() {
         return 6;
       }
-      zoomIn() {
+      zoomIn(_options?: unknown, eventData?: Record<string, unknown>) {
         mocks.zoomIn();
+        fireCameraMove(eventData);
       }
-      zoomOut() {
+      zoomOut(_options?: unknown, eventData?: Record<string, unknown>) {
         mocks.zoomOut();
+        fireCameraMove(eventData);
       }
-      fitBounds(...args: unknown[]) {
-        mocks.fitBounds(...args);
+      fitBounds(bounds: unknown, options?: unknown, eventData?: Record<string, unknown>) {
+        mocks.fitBounds(bounds, options);
+        fireCameraMove(eventData);
       }
-      easeTo() {
-        mocks.easeTo();
+      easeTo(options: unknown, eventData?: Record<string, unknown>) {
+        mocks.easeTo(options);
+        fireCameraMove(eventData);
+      }
+      flyTo(options: unknown) {
+        mocks.flyTo(options);
+        fireCameraMove();
+      }
+      jumpTo(options: unknown) {
+        mocks.jumpTo(options);
+        fireCameraMove();
       }
       resize() {}
       remove() {
@@ -943,5 +978,179 @@ describe("regroupements et légende", () => {
     expect(list.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("la carte ne bouge que sous les gestes de la personne", () => {
+  const sale = {
+    id: "vente-1",
+    city: "Bordeaux",
+    property_type: "apartment",
+    latitude: 44.84,
+    longitude: -0.58,
+    starting_price_eur: 90_000,
+    media: [],
+  } as unknown as AuctionSale;
+
+  async function showInteractiveMap(props: Partial<MapPanelProps> = {}) {
+    const onViewportChange = vi.fn();
+    const onSelect = vi.fn();
+    const base = {
+      sales: [sale],
+      preview: false,
+      showDpeLegend: true,
+      onSearchViewport: vi.fn(),
+      onViewportChange,
+      onSelect,
+      ...props,
+    };
+    const view = await showMap(base);
+    act(() => mocks.handlers.get("load")?.());
+    onViewportChange.mockClear();
+    mocks.easeTo.mockClear();
+    mocks.flyTo.mockClear();
+    mocks.jumpTo.mockClear();
+    mocks.fitBounds.mockClear();
+    mocks.addTo.mockClear();
+    const select = (selectedSaleId: string | null) =>
+      act(() => view.rerender(mapElement({ ...base, selectedSaleId })));
+    return { view, onViewportChange, onSelect, select };
+  }
+
+  // Séquences d'événements que Mapbox émet pour un geste : `originalEvent` est l'événement du DOM.
+  function fireGesture(originalEvent: Event, types: string[]) {
+    act(() => {
+      for (const type of ["movestart", ...types, "moveend"]) {
+        mocks.handlers.get(type)?.({ type, originalEvent });
+      }
+    });
+  }
+
+  function expectNoCameraMove() {
+    expect(mocks.easeTo).not.toHaveBeenCalled();
+    expect(mocks.flyTo).not.toHaveBeenCalled();
+    expect(mocks.jumpTo).not.toHaveBeenCalled();
+    expect(mocks.fitBounds).not.toHaveBeenCalled();
+  }
+
+  it("au clic sur une vente, ouvre une seule fenêtre sur place sans déplacer la carte", async () => {
+    const { onViewportChange, onSelect, select } = await showInteractiveMap({ searchAsMove: true });
+    const canvas = mocks.canvas!;
+    fireEvent.pointerDown(canvas);
+    act(() => {
+      mocks.handlers.get("click:immojudis-sales-hit")?.({
+        features: [{ properties: { saleId: sale.id } }],
+        preventDefault: vi.fn(),
+        originalEvent: new MouseEvent("click"),
+      });
+    });
+    expect(onSelect).toHaveBeenCalledWith(sale.id);
+    select(sale.id);
+
+    expectNoCameraMove();
+    expect(mocks.addTo).toHaveBeenCalledTimes(1);
+    expect(onViewportChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("search-map-viewport")).toBeNull();
+  });
+
+  it("une vente choisie dans la liste ouvre sa fenêtre sans déplacer la carte", async () => {
+    const { onViewportChange, select } = await showInteractiveMap();
+    select(sale.id);
+    expectNoCameraMove();
+    expect(mocks.addTo).toHaveBeenCalledTimes(1);
+    expect(onViewportChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("search-map-viewport")).toBeNull();
+  });
+
+  it("un glissement propose « Rechercher dans cette zone » et émet le déplacement", async () => {
+    const { onViewportChange } = await showInteractiveMap();
+    fireGesture(new MouseEvent("mousemove"), ["dragstart", "dragend"]);
+    expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
+    expect(onViewportChange).toHaveBeenCalledTimes(1);
+    expect(onViewportChange.mock.calls[0][0].initial).toBe(false);
+  });
+
+  it("un zoom à la molette, au double-clic ou au clavier compte comme un geste", async () => {
+    for (const originalEvent of [
+      new WheelEvent("wheel"),
+      new MouseEvent("dblclick"),
+      new KeyboardEvent("keydown", { key: "+" }),
+    ]) {
+      await showInteractiveMap();
+      fireGesture(originalEvent, ["zoomstart", "zoomend"]);
+      expect(screen.getByTestId("search-map-viewport"), originalEvent.type).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("un défilement au clavier (flèches : ni dragstart ni zoomstart) compte comme un geste", async () => {
+    await showInteractiveMap();
+    fireGesture(new KeyboardEvent("keydown", { key: "ArrowLeft" }), []);
+    expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
+  });
+
+  it("le bouton « Zoomer » compte comme un geste", async () => {
+    await showInteractiveMap();
+    fireEvent.click(screen.getByRole("button", { name: "Zoomer" }));
+    expect(mocks.zoomIn).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
+  });
+
+  it("un zoom fait par le code (nouveau lieu, contour) ne compte pas comme un geste", async () => {
+    const { view, onViewportChange } = await showInteractiveMap({ geographicLabel: "Lyon" });
+    act(() => {
+      view.rerender(
+        mapElement({
+          sales: [sale],
+          preview: false,
+          onSearchViewport: vi.fn(),
+          onViewportChange,
+          geographicLabel: "Pau",
+          locationCenter: { lat: 43.3, lng: -0.37, zoom: 10 },
+        }),
+      );
+    });
+    expect(mocks.easeTo).toHaveBeenCalled();
+    expect(screen.queryByTestId("search-map-viewport")).toBeNull();
+  });
+
+  it("un simple appui sans déplacement ne compte pas, même avant un déplacement du code", async () => {
+    const { view, onViewportChange } = await showInteractiveMap({ geographicLabel: "Lyon" });
+    const canvas = mocks.canvas!;
+    fireEvent.pointerDown(canvas);
+    fireEvent.pointerUp(canvas);
+    fireEvent.wheel(canvas);
+    fireEvent.touchStart(canvas);
+    act(() => {
+      view.rerender(
+        mapElement({
+          sales: [sale],
+          preview: false,
+          onSearchViewport: vi.fn(),
+          onViewportChange,
+          geographicLabel: "Pau",
+          locationCenter: { lat: 43.3, lng: -0.37, zoom: 10 },
+        }),
+      );
+    });
+    expect(screen.queryByTestId("search-map-viewport")).toBeNull();
+  });
+
+  it("le clic sur un regroupement reste un geste : il zoome et propose la recherche", async () => {
+    await showInteractiveMap();
+    act(() => {
+      mocks.handlers.get("click:immojudis-sales-clusters")?.({
+        point: { x: 10, y: 20 },
+        originalEvent: new MouseEvent("click"),
+      });
+    });
+    expect(mocks.easeTo).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
+  });
+
+  it("n'écoute plus zoomend : chaque déplacement n'est émis qu'une fois, sur moveend", async () => {
+    const { onViewportChange } = await showInteractiveMap();
+    fireGesture(new WheelEvent("wheel"), ["zoomstart", "zoomend"]);
+    expect(onViewportChange).toHaveBeenCalledTimes(1);
   });
 });

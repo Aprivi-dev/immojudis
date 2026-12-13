@@ -47,17 +47,34 @@ describe("mapbox sale features", () => {
       },
       properties: {
         saleId: "sale-geocoded",
-        title: "Maison familiale",
         priceLabel: "180K€",
-        dpeClass: "D",
-        city: "Bordeaux",
-        tribunal: "Bordeaux",
-        saleDate: "2026-10-12",
-        priceValue: 180_000,
         pepite: 0,
         approx: 0,
       },
     });
+  });
+
+  it("n'émet que les propriétés lues par les couches et le clic, rien de la fiche", () => {
+    const [feature] = buildMapboxSaleFeatureCollection([
+      sale({
+        id: "a",
+        title: "Maison",
+        city: "Bordeaux",
+        tribunal_city: "Bordeaux",
+        sale_date: "2026-10-12",
+        starting_price_eur: 90_000,
+        latitude: 44.8,
+        longitude: -0.5,
+        source_blocks: { dpe_classe: "D" },
+        pepite: true,
+      }),
+    ]).features;
+    expect(Object.keys(feature.properties).sort()).toEqual([
+      "approx",
+      "pepite",
+      "priceLabel",
+      "saleId",
+    ]);
   });
 
   it("n'envoie plus de couleur de marqueur par vente", () => {
