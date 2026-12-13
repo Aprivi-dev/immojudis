@@ -16,11 +16,15 @@
 -- nouvelle migration qui recrée la table (et ce script devient alors inutile).
 --
 -- Valable tant que 20261219100000 est la dernière définition de app_private.enforce_finite_resource_quota() :
--- la garde ci-dessous refuse de la réécrire si la définition en place n'a pas cette forme (les sept messages
--- communs, et le message de la branche user_api_keys si cette branche est déjà revenue).
+-- la garde ci-dessous refuse de la réécrire si le corps en place (pg_proc.prosrc) n'a pas l'empreinte md5 de
+-- celui que pose 20261219100000 ou de celui que ce script restaure (corps de 20260909121643, script déjà
+-- passé). Une définition plus récente, même avec les mêmes messages, n'est donc jamais écrasée. Les deux
+-- empreintes sont confrontées aux définitions réelles par scripts/test-drop-user-api-keys-guard.mjs.
 --
--- Verrous : brefs, sur auth.users (nouvelle clé étrangère) ; lock_timeout (5 s) fait échouer la transaction
--- sans effet si le verrou n'est pas obtenu.
+-- Verrous : SHARE ROW EXCLUSIVE sur auth.users, de la création de la clé étrangère jusqu'à la validation :
+-- auth.users se lit encore, mais toute écriture y attend (inscription, connexion qui note last_sign_in_at,
+-- mise à jour de compte). L'appliquer à un moment calme. lock_timeout (2 s) fait échouer la transaction sans
+-- effet si un verrou n'est pas obtenu ; elle se relance.
 --
 --   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/maintenance/20261219100000_restore_user_api_keys.sql
 --
@@ -30,28 +34,26 @@
 
 begin;
 
-set local lock_timeout = '5s';
+set local lock_timeout = '2s';
 
 do $guard$
 declare
-  definition text := pg_catalog.pg_get_functiondef(
-    'app_private.enforce_finite_resource_quota()'::regprocedure
+  fingerprint text := (
+    select pg_catalog.md5(p.prosrc)
+    from pg_catalog.pg_proc p
+    where p.oid = 'app_private.enforce_finite_resource_quota()'::regprocedure
   );
 begin
-  -- Branche des clés absente : forme posée par 20261219100000. Branche présente (script déjà passé) : son
-  -- message doit y être. Dans les deux cas, les sept messages communs.
-  if (position('user_api_keys' in definition) > 0
-      and position('Quota de 2 clés API actives atteint.' in definition) = 0)
-    or position('Quota de 25 zones surveillées atteint.' in definition) = 0
-    or position('Quota de 25 alertes actives atteint.' in definition) = 0
-    or position('Quota de %s comparaison(s) active(s) atteint.' in definition) = 0
-    or position('Quota de %s biens par comparaison atteint.' in definition) = 0
-    or position('Quota de 25 collaborateurs par dossier atteint.' in definition) = 0
-    or position('Only saved comparisons are available on Discovery.' in definition) = 0
-    or position('Unsupported quota trigger table.' in definition) = 0 then
+  if fingerprint not in (
+    '5e5a3267dfdda6806f68cad6d89a54d3', -- corps de 20261219100000
+    'e1cbeae2b2b4178504094e3695a2a5c7' -- corps de 20260909121643 (restauré, script déjà passé)
+  ) then
     raise exception using
       errcode = '55000',
-      message = 'app_private.enforce_finite_resource_quota() changed since 20261219100000; review before redefining it.';
+      message = format(
+        'app_private.enforce_finite_resource_quota() changed since 20261219100000 (body md5 %s); review before redefining it.',
+        fingerprint
+      );
   end if;
 end;
 $guard$;

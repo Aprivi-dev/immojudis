@@ -8,7 +8,7 @@
 -- `npm run test:db-api-keys-drop` (scripts/test-drop-user-api-keys-guard.mjs) les exerce sur la base locale.
 begin;
 
-select plan(6);
+select plan(7);
 
 select hasnt_table('public', 'user_api_keys', 'the API keys table is dropped');
 
@@ -34,6 +34,17 @@ select is(
     'enforce_user_sale_analysis_sets_quota'
   ],
   'the quota function still guards comparisons, their items and collaborators'
+);
+
+select is(
+  (
+    select p.proconfig
+    from pg_catalog.pg_proc p
+    where p.oid = 'app_private.enforce_finite_resource_quota()'::regprocedure
+      and p.prosecdef
+  ),
+  array['search_path=""'],
+  'the redefined quota function stays security definer with an empty search_path'
 );
 
 -- La fonction s'exécute encore pour les collaborateurs : son premier contrôle (propriétaire requis) précède les
