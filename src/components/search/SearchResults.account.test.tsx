@@ -187,7 +187,6 @@ describe("lien vers la fiche : l'origine s'ajoute au toucher, pas dans le HTML",
           sale={sale("sale-a", {
             media: [{ type: "image", url: "https://cdn.example.com/a.jpg" }],
           })}
-          locked={false}
           title="Appartement"
           returnTo="/sales?page=3"
         />,
@@ -211,7 +210,6 @@ describe("clavier : un seul lien et un seul arrêt par carte pour la fiche", () 
               { type: "image", url: "https://cdn.example.com/b.jpg" },
             ],
           })}
-          locked={false}
           title="Appartement à Bordeaux"
         />,
       ),

@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { Fragment, type ComponentProps, useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
@@ -46,7 +46,7 @@ const SearchResultsTable = dynamic(
  * chargement différé). Une seule : sur mobile la deuxième carte est sous la ligne de flottaison,
  * et une seconde image prioritaire (33 Ko) ralentit celle de l'élément principal (LCP).
  */
-export const EAGER_IMAGE_COUNT = 1;
+const EAGER_IMAGE_COUNT = 1;
 
 /**
  * Rang de la carte dont l'image est prioritaire (chargée tout de suite, `fetchPriority="high"`) :
@@ -191,74 +191,71 @@ export function SearchResultsList({
       ) : null}
 
       {view === "table" ? (
-        <>
-          <SearchResultsTable
-            sales={sales}
-            returnTo={returnTo}
-            locked={locked}
-            analysisLocked={analysisLocked}
-            verifying={verifying}
-            isLoading={isLoading}
-            selectedSaleId={selectedSaleId}
-            hoveredSaleId={hoveredSaleId}
-            onHover={onHover}
-            onSelect={onSelect}
-            unlockedIds={unlockedIds}
-            pepiteSaleIds={pepiteSaleIds}
-            pepiteExposedSaleIds={pepiteExposedSaleIds}
-            aiReviewBySaleId={aiReviewBySaleId}
-            aiReviewStatus={aiReviewStatus}
-            favoriteIds={favoriteIds}
-            favoriteScope={favoriteScope}
-            FavoriteButton={CompactFavoriteButton}
-            dossierBySaleId={dossierBySaleId}
-          />
-        </>
+        <SearchResultsTable
+          sales={sales}
+          returnTo={returnTo}
+          locked={locked}
+          analysisLocked={analysisLocked}
+          verifying={verifying}
+          isLoading={isLoading}
+          selectedSaleId={selectedSaleId}
+          hoveredSaleId={hoveredSaleId}
+          onHover={onHover}
+          onSelect={onSelect}
+          unlockedIds={unlockedIds}
+          pepiteSaleIds={pepiteSaleIds}
+          pepiteExposedSaleIds={pepiteExposedSaleIds}
+          aiReviewBySaleId={aiReviewBySaleId}
+          aiReviewStatus={aiReviewStatus}
+          favoriteIds={favoriteIds}
+          favoriteScope={favoriteScope}
+          FavoriteButton={CompactFavoriteButton}
+          dossierBySaleId={dossierBySaleId}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
           {isLoading
             ? Array.from({ length: 8 }).map((_, index) => <SearchResultsSkeleton key={index} />)
             : sales.map((sale, index) => (
-                <Fragment key={sale.id}>
-                  <ListingCard
-                    sale={sale}
-                    returnTo={returnTo}
-                    eagerImage={
-                      index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
-                    }
-                    locked={locked}
-                    verifying={verifying}
-                    analysisLocked={analysisLocked}
-                    active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
-                    onHover={onHover}
-                    onSelect={onSelect}
-                    comparisonSelected={comparedSaleIds.includes(sale.id)}
-                    comparisonDisabled={
-                      comparisonDisabled ||
-                      (comparedSaleIds.length >= MAX_COMPARED_SALES &&
-                        !comparedSaleIds.includes(sale.id))
-                    }
-                    onToggleComparison={onToggleComparison}
-                    aiReviewProjections={aiReviewBySaleId?.[sale.id]}
-                    aiReviewStatus={aiReviewStatus}
-                    favoriteScope={favoriteScope}
-                    initialFavorite={favoriteIds.has(sale.id)}
-                    unlocked={unlockedIds.has(sale.id)}
-                    pepite={pepiteSaleIds?.has(sale.id.toLowerCase()) === true}
-                    pepiteFloodExposed={
-                      pepiteSaleIds?.has(sale.id.toLowerCase()) === true &&
-                      pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
-                    }
-                    // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
-                    // Retirée des favoris depuis la carte, elle n'a plus de dossier.
-                    dossier={
-                      favoriteIds.has(sale.id) || !favoriteQuery.isSuccess
-                        ? (dossierBySaleId?.get(sale.id) ?? null)
-                        : null
-                    }
-                    lastChange={lastChangeBySaleId?.get(sale.id) ?? null}
-                  />
-                </Fragment>
+                <ListingCard
+                  key={sale.id}
+                  sale={sale}
+                  returnTo={returnTo}
+                  eagerImage={
+                    index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
+                  }
+                  locked={locked}
+                  verifying={verifying}
+                  analysisLocked={analysisLocked}
+                  active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
+                  onHover={onHover}
+                  onSelect={onSelect}
+                  comparisonSelected={comparedSaleIds.includes(sale.id)}
+                  comparisonDisabled={
+                    comparisonDisabled ||
+                    (comparedSaleIds.length >= MAX_COMPARED_SALES &&
+                      !comparedSaleIds.includes(sale.id))
+                  }
+                  onToggleComparison={onToggleComparison}
+                  aiReviewProjections={aiReviewBySaleId?.[sale.id]}
+                  aiReviewStatus={aiReviewStatus}
+                  favoriteScope={favoriteScope}
+                  initialFavorite={favoriteIds.has(sale.id)}
+                  unlocked={unlockedIds.has(sale.id)}
+                  pepite={pepiteSaleIds?.has(sale.id.toLowerCase()) === true}
+                  pepiteFloodExposed={
+                    pepiteSaleIds?.has(sale.id.toLowerCase()) === true &&
+                    pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
+                  }
+                  // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
+                  // Retirée des favoris depuis la carte, elle n'a plus de dossier.
+                  dossier={
+                    favoriteIds.has(sale.id) || !favoriteQuery.isSuccess
+                      ? (dossierBySaleId?.get(sale.id) ?? null)
+                      : null
+                  }
+                  lastChange={lastChangeBySaleId?.get(sale.id) ?? null}
+                />
               ))}
         </div>
       )}

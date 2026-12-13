@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import type { HistoryMode } from "./search-page-state";
 
@@ -12,11 +12,6 @@ export function useMobileMap(
   mapInAddress: SalesSearchParams["map"],
   updateSearch: (patch: Partial<SalesSearchParams>, mode?: HistoryMode) => void,
 ) {
-  const [open, setOpen] = useState(Boolean(mapInAddress));
-  useEffect(() => {
-    setOpen(Boolean(mapInAddress));
-  }, [mapInAddress]);
-
   const openedByUsRef = useRef(false);
   const openMap = useCallback(() => {
     openedByUsRef.current = true;
@@ -34,5 +29,5 @@ export function useMobileMap(
     if (!mapInAddress) openedByUsRef.current = false;
   }, [mapInAddress]);
 
-  return { open, openMap, closeMap };
+  return { open: Boolean(mapInAddress), openMap, closeMap };
 }

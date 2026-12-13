@@ -335,9 +335,8 @@ export const ListingCard = memo(function ListingCard({
         className={`relative ${listingMediaFrameClass(sale)} overflow-hidden bg-surface-tint`}
         data-testid={`sale-media-frame-${sale.id}`}
       >
-        <ListingImage
+        <ListingMediaCarousel
           sale={sale}
-          locked={false}
           eager={eagerImage}
           title={title}
           returnTo={returnTo}
@@ -546,37 +545,6 @@ export const ListingCard = memo(function ListingCard({
   );
 });
 
-function ListingImage({
-  sale,
-  locked,
-  eager = false,
-  title,
-  returnTo,
-  onSelect,
-  placeLabel = null,
-}: {
-  sale: AuctionSale;
-  locked: boolean;
-  eager?: boolean;
-  title: string;
-  returnTo?: string;
-  onSelect?: (saleId: string) => void;
-  /** Ville écrite dans la case neutre ; `null` quand elle est en cours de vérification. */
-  placeLabel?: string | null;
-}) {
-  return (
-    <ListingMediaCarousel
-      sale={sale}
-      locked={locked}
-      eager={eager}
-      title={title}
-      returnTo={returnTo}
-      onSelect={onSelect}
-      placeLabel={placeLabel}
-    />
-  );
-}
-
 type PointerGesture = {
   id: number;
   x: number;
@@ -590,7 +558,6 @@ type PointerGesture = {
  */
 export function ListingMediaCarousel({
   sale,
-  locked,
   eager = false,
   title,
   returnTo,
@@ -598,11 +565,11 @@ export function ListingMediaCarousel({
   placeLabel = null,
 }: {
   sale: AuctionSale;
-  locked: boolean;
   eager?: boolean;
   title: string;
   returnTo?: string;
   onSelect?: (saleId: string) => void;
+  /** Ville écrite dans la case neutre ; `null` quand elle est en cours de vérification. */
   placeLabel?: string | null;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -698,7 +665,6 @@ export function ListingMediaCarousel({
         <SaleVisual
           sale={sale}
           title={title}
-          locked={locked}
           eager={eager}
           preferPhoto
           thumbnail
