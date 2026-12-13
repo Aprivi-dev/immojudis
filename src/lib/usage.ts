@@ -11,7 +11,6 @@ export type UsageEventKey =
   | "property_report.created"
   | "property_report.pdf_exported"
   | "sales.csv_exported"
-  | "sales.api_feed_requested"
   | "sale_history.viewed"
   | "dpe.explorer_viewed"
   | "sales.favorite_added"

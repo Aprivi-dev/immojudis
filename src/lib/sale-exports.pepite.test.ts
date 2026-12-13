@@ -40,16 +40,10 @@ vi.mock("@/lib/sale-publication-guard", () => ({
 }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 
-import { exportSalesApiFeed } from "@/lib/sale-exports";
+import { exportSalesCsv } from "@/lib/sale-exports";
 
-const request = new Request("https://immojudis.com/api/sales/feed");
-// Le flux API est réservé à l’administration (n° 97) : le rôle du titulaire compte (une clé n’a pas isAdmin).
-const auth = {
-  userId: "user-1",
-  claims: { api_key_id: "key-1" },
-  supabase: {},
-  userRole: "admin",
-} as unknown as SupabaseAuthContext;
+const request = new Request("https://immojudis.com/api/sales/export");
+const auth = { userId: "user-1", claims: {}, supabase: {} } as unknown as SupabaseAuthContext;
 const catalogue = ["Sale-A", "sale-b", "sale-c"].map((id) => ({
   ...EXAMPLE_SALE,
   // L'exemple est occupé ; « sous la fourchette » écarte toujours un bien occupé.
@@ -57,12 +51,14 @@ const catalogue = ["Sale-A", "sale-b", "sale-c"].map((id) => ({
   id: id.toLowerCase(),
 }));
 
-const feedIds = async (search: Record<string, unknown>) =>
-  (await exportSalesApiFeed({ auth, search: validateSalesSearch(search), request })).data.map(
-    (item) => item.id,
-  );
+/** Identifiants exportés : première colonne de chaque ligne du CSV, sans l'en-tête. */
+const exportedIds = async (search: Record<string, unknown>) =>
+  (await exportSalesCsv({ auth, search: validateSalesSearch(search), request })).content
+    .split("\n")
+    .slice(1)
+    .map((row) => row.split(",")[0]);
 
-describe("flux /api/sales/feed : filtres « Pépites seulement » et « sous la fourchette » (n° 32)", () => {
+describe("export CSV : filtres « Pépites seulement » et « sous la fourchette » (n° 32)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.plan.mockResolvedValue({ plan: "analyse" });
@@ -79,29 +75,29 @@ describe("flux /api/sales/feed : filtres « Pépites seulement » et « sous la 
   });
 
   it("?pepite=1 ne rend que les pépites de la liste publique", async () => {
-    expect(await feedIds({ pepite: "1" })).toEqual(["sale-a", "sale-c"]);
+    expect(await exportedIds({ pepite: "1" })).toEqual(["sale-a", "sale-c"]);
     expect(mocks.rpc).toHaveBeenCalledWith("list_public_pepite_sale_ids");
     expect(mocks.rpc).not.toHaveBeenCalledWith("list_public_sale_ids_under_market_range");
   });
 
   it("?belowRange=1 ne rend que les ventes de la liste « sous la fourchette »", async () => {
-    expect(await feedIds({ belowRange: "1" })).toEqual(["sale-b"]);
+    expect(await exportedIds({ belowRange: "1" })).toEqual(["sale-b"]);
     expect(mocks.rpc).not.toHaveBeenCalledWith("list_public_pepite_sale_ids");
   });
 
   it("sans filtre, aucune liste n'est lue", async () => {
-    expect(await feedIds({})).toHaveLength(3);
+    expect(await exportedIds({})).toHaveLength(3);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("une panne de la liste des pépites est une erreur, jamais « aucune vente »", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "57014", message: "timeout" } });
-    await expect(feedIds({ pepite: "1" })).rejects.toMatchObject({ code: "57014" });
-    await expect(feedIds({ belowRange: "1" })).rejects.toMatchObject({ code: "57014" });
+    await expect(exportedIds({ pepite: "1" })).rejects.toMatchObject({ code: "57014" });
+    await expect(exportedIds({ belowRange: "1" })).rejects.toMatchObject({ code: "57014" });
   });
 
-  it("une base sans la fonction des pépites : l'erreur remonte, aucun flux vide servi", async () => {
+  it("une base sans la fonction des pépites : l'erreur remonte, aucun export vide servi", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
-    await expect(feedIds({ pepite: "1" })).rejects.toMatchObject({ code: "PGRST202" });
+    await expect(exportedIds({ pepite: "1" })).rejects.toMatchObject({ code: "PGRST202" });
   });
 });

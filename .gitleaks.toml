@@ -88,6 +88,7 @@ regexes = [
 '''^catalogue\.quality\.[a-z0-9_]+$'''
 ]
 
+# Kept even once these test values leave the tree: check-secrets.mjs also scans the whole git history.
 [[allowlists]]
 description = "Synthetic injected UUID used only by the tribunal statistics test"
 targetRules = ["generic-api-key"]

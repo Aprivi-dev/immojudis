@@ -233,26 +233,26 @@ describe("plafonds journaliers des opérations coûteuses", () => {
     await enforceDailyOperationLimits({
       request: requestFrom("198.51.100.8"),
       userId: "launch-user",
-      operation: "apiKeyCreate",
+      operation: "salesCsvExport",
       launchOffer: true,
     });
     await enforceDailyOperationLimits({
       request: requestFrom("198.51.100.9"),
       userId: "subscriber",
-      operation: "apiKeyCreate",
+      operation: "salesCsvExport",
     });
     const keys = mocks.rpc.mock.calls.map(([, args]) => args.p_bucket_key);
     expect(keys).toEqual([
-      "daily.apiKeyCreate",
-      "daily.apiKeyCreate",
-      "global.daily.apiKeyCreate.launch-offer",
-      "global.daily.apiKeyCreate",
-      "daily.apiKeyCreate",
-      "daily.apiKeyCreate",
-      "global.daily.apiKeyCreate",
+      "daily.salesCsvExport",
+      "daily.salesCsvExport",
+      "global.daily.salesCsvExport.launch-offer",
+      "global.daily.salesCsvExport",
+      "daily.salesCsvExport",
+      "daily.salesCsvExport",
+      "global.daily.salesCsvExport",
     ]);
     const launchCall = mocks.rpc.mock.calls[2][1];
-    expect(launchCall.p_limit).toBe(DAILY_OPERATION_LIMITS.apiKeyCreate.launchOfferGlobal);
+    expect(launchCall.p_limit).toBe(DAILY_OPERATION_LIMITS.salesCsvExport.launchOfferGlobal);
   });
 
   it("les comptes de l'offre de lancement n'épuisent pas la réserve des abonnés et des administrateurs", async () => {
@@ -517,12 +517,7 @@ describe("seuils des plafonds journaliers", () => {
 
   it("couvre les opérations coûteuses ouvertes à tout compte confirmé", () => {
     expect(Object.keys(DAILY_OPERATION_LIMITS)).toEqual(
-      expect.arrayContaining([
-        "salesCsvExport",
-        "salesApiFeed",
-        "lawyerReferralCreate",
-        "apiKeyCreate",
-      ]),
+      expect.arrayContaining(["salesCsvExport", "lawyerReferralCreate"]),
     );
   });
 

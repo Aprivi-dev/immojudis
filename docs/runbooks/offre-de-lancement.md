@@ -137,12 +137,12 @@ juridique.
   « Me prévenir de l'ouverture » (avec les trois questions facultatives de la liste d'attente) et le tarif
   prévu. Quand le paiement est ouvert, la souscription se fait comme décrit dans `docs/vercel_setup.md`.
 - Les **données créées pendant l'essai sont conservées** (alertes, favoris au-delà de 10, rapports enregistrés,
-  comparaisons, ensembles d'analyse, clés d'API). Elles ne sont ni supprimées ni modifiées :
+  comparaisons, ensembles d'analyse). Elles ne sont ni supprimées ni modifiées :
   - les favoris au-delà de 10 restent visibles, aucun ajout n'est possible tant qu'on est au-dessus du quota ;
   - les alertes à critères avancés ou quotidiennes existent encore, mais la base refuse leur modification ;
     la création de nouvelles zones ou alertes retombe sur le quota gratuit ;
-  - les rapports enregistrés, leurs exports, les espaces de travail et les clés d'API se ferment (politiques RLS
-    restrictives et droits de l'API réservés à Analyse) ; les données restent en base et se rouvrent si le compte
+  - les rapports enregistrés, leurs exports et les espaces de travail se ferment (politiques RLS
+    restrictives) ; les données restent en base et se rouvrent si le compte
     s'abonne. Exception : le rapport enregistré de la vente que le compte a débloquée reste lisible tant que le
     déblocage compte (`20261121100000`) ;
   - les liens de partage de rapports d'un compte gratuit cessent de répondre (`shareOwnerKeepsSavedReports`).
@@ -259,7 +259,7 @@ avait l'offre Analyse, sans limite de durée.
   désinscrits et la portée du jeton de désinscription sont conservées.
 - **Bandeau d'annonce de fin configurable** : jamais implémenté.
 - **Mode « lecture et export seulement » après la coupure** : n'a jamais existé (la coupure ferme les rapports
-  enregistrés, les exports et les clés d'API).
+  enregistrés et les exports).
 
 ## Textes juridiques d'alors
 

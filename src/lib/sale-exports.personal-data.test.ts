@@ -38,17 +38,10 @@ vi.mock("@/lib/sale-publication-guard", () => ({
 }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 
-import { exportSalesApiFeed, exportSalesCsv } from "@/lib/sale-exports";
+import { exportSalesCsv } from "@/lib/sale-exports";
 
 const request = new Request("https://immojudis.com/api/sales/export");
 const auth = { userId: "user-1", claims: {}, supabase: {} } as unknown as SupabaseAuthContext;
-// Le flux API est réservé à l'administration (n° 97).
-const adminAuth = {
-  userId: "user-1",
-  claims: { api_key_id: "key-1" },
-  supabase: {},
-  userRole: "admin",
-} as unknown as SupabaseAuthContext;
 const search = validateSalesSearch({});
 
 // Nom inventé, dans le titre et dans la synthèse.
@@ -67,7 +60,7 @@ const sale = {
   ],
 };
 
-describe("export CSV et flux API : filtre des noms de personnes", () => {
+describe("export CSV : filtre des noms de personnes", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.plan.mockResolvedValue({ plan: "analyse" });
@@ -79,15 +72,5 @@ describe("export CSV et flux API : filtre des noms de personnes", () => {
     expect(content).toContain("Maison occupée par un occupant à Lyon");
     expect(content).not.toContain("VERNOLET");
     expect(content).not.toContain("Gaspard");
-  });
-
-  it("ne laisse sortir aucun nom dans le flux API", async () => {
-    const feed = await exportSalesApiFeed({ auth: adminAuth, search, request });
-    const [item] = feed.data;
-    expect(item.title).toBe("Maison occupée par un occupant à Lyon");
-    expect(item.scoring.summary).toBe("Bien loué à un locataire, loyer de 600 euros.");
-    expect(item.documents.items[0].label).toBe("Pièce jointe");
-    // L'adresse de la pièce reste celle de la source (elle n'est pas un texte affiché).
-    expect(JSON.stringify({ ...item, documents: null })).not.toContain("VERNOLET");
   });
 });

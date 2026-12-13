@@ -5,15 +5,14 @@ import { occupancyClass } from "@/lib/occupancy-status";
 import type { SaleFilters } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({
-  apiKeyAuth: vi.fn(),
+  auth: vi.fn(),
   plan: vi.fn(),
   getSales: vi.fn(),
 }));
 
-vi.mock("@/lib/api-keys", () => ({ apiKeyAuthContextFromRequest: mocks.apiKeyAuth }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
-  bearerTokenFromRequest: () => null,
-  requireSupabaseAuthContext: vi.fn(),
+  bearerTokenFromRequest: () => "token",
+  requireSupabaseAuthContext: mocks.auth,
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -50,27 +49,22 @@ const CATALOGUE = [
   { id: "box", occupancy_status: "unknown", property_type: "parking" },
 ].map((sale) => ({ ...EXAMPLE_SALE, ...sale }));
 
-async function feed(query: string) {
-  const response = await GET(new Request(`https://immojudis.com/api/sales/feed?${query}`));
+/** Identifiants exportés : première colonne de chaque ligne du CSV, sans l'en-tête. */
+async function exportedIds(query: string) {
+  const response = await GET(new Request(`https://immojudis.com/api/sales/export?${query}`));
   expect(response.status).toBe(200);
-  return (await response.json()) as {
-    data: Array<{ id: string }>;
-    meta: { filters: Record<string, unknown> };
-  };
+  return (await response.text())
+    .split("\n")
+    .slice(1)
+    .map((row) => row.split(",")[0]);
 }
 
-// Avant le lot 12, la route lisait l'adresse sans `catalogueSearch` : une ancienne valeur de filtre
-// d'une alerte ou d'une adresse partagée (`occupancy=free`, `homeTypes=garage`) ne rendait rien.
-describe("GET /api/sales/feed : anciennes valeurs des filtres", () => {
+// La route passe l'adresse par `catalogueSearch` : une ancienne valeur de filtre d'une alerte ou d'une
+// adresse partagée (`occupancy=free`, `homeTypes=garage`) doit encore filtrer, pas tout rendre ni rien.
+describe("GET /api/sales/export : anciennes valeurs des filtres", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Le flux est réservé à l'administration (n° 97) : le rôle du titulaire de la clé compte.
-    mocks.apiKeyAuth.mockResolvedValue({
-      userId: "user-1",
-      claims: { api_key_id: "key-1" },
-      supabase: {},
-      userRole: "admin",
-    });
+    mocks.auth.mockResolvedValue({ userId: "user-1", claims: {}, supabase: {} });
     mocks.plan.mockResolvedValue({ plan: "analyse" });
     // Comme la requête de la base (`queries.ts`) : la colonne comparée aux codes du filtre.
     mocks.getSales.mockImplementation(async (filters: SaleFilters) => {
@@ -85,15 +79,10 @@ describe("GET /api/sales/feed : anciennes valeurs des filtres", () => {
   });
 
   it("?occupancy=free rend les ventes libres", async () => {
-    const body = await feed("occupancy=free");
-
-    expect(body.data.map((item) => item.id)).toEqual(["libre"]);
-    expect(body.meta.filters).toMatchObject({ occupancy: "vacant" });
+    expect(await exportedIds("occupancy=free")).toEqual(["libre"]);
   });
 
   it("?homeTypes=garage rend les parkings", async () => {
-    const body = await feed("homeTypes=garage");
-
-    expect(body.data.map((item) => item.id)).toEqual(["box"]);
+    expect(await exportedIds("homeTypes=garage")).toEqual(["box"]);
   });
 });

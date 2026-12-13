@@ -110,9 +110,7 @@ import { GET as pepiteIdsGet } from "./catalogue/pepites/route";
 import { GET as v1OutcomeGraph } from "./v1/sales/[id]/outcome-graph/route";
 import { GET as v1SaleAdjudicationStatistics } from "./v1/sales/[id]/adjudication-statistics/route";
 import { GET as v1SaleUrbanismeCadastre } from "./v1/sales/[id]/urbanisme-cadastre/route";
-import { GET as v1JudicialActivity } from "./v1/tribunals/judicial-activity/route";
 import { GET as v1JudicialActivityDirectory } from "./v1/tribunals/judicial-activity/directory/route";
-import { GET as v1TribunalStatistics } from "./v1/tribunals/statistics/route";
 import { GET as v1ListingStatistics } from "./v1/tribunals/listing-statistics/route";
 import { GET as v1AuctionSummaries } from "./v1/tribunals/auction-summaries/route";
 import { GET as v1AdjudicationStatistics } from "./v1/tribunals/adjudication-statistics/route";
@@ -405,19 +403,9 @@ describe("rate limit on every /api/v1 route", () => {
       () => v1SaleUrbanismeCadastre(v1Request("sales/x/urbanisme-cadastre"), withSaleId),
     ],
     [
-      "v1.tribunal-judicial-activity",
-      "tribunals/judicial-activity",
-      () => v1JudicialActivity(v1Request("tribunals/judicial-activity")),
-    ],
-    [
       "v1.tribunal-judicial-activity-directory",
       "tribunals/judicial-activity/directory",
       () => v1JudicialActivityDirectory(v1Request("tribunals/judicial-activity/directory")),
-    ],
-    [
-      "v1.tribunal-statistics",
-      "tribunals/statistics",
-      () => v1TribunalStatistics(v1Request("tribunals/statistics")),
     ],
     [
       "v1.tribunal-listing-statistics",

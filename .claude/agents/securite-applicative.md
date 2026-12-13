@@ -62,7 +62,7 @@ locaux, puis tu proposes le correctif le plus simple qui rend la bonne pratique 
 ## Méthode
 
 1. **Modèle de menaces** (STRIDE) sur le périmètre de la mission : actifs (comptes,
-   déblocages, rapports, données de l'agent d'information, clés d'API), frontières de
+   déblocages, rapports, données de l'agent d'information), frontières de
    confiance (navigateur → `src/proxy.ts` → routes `src/app/api/**` → Supabase avec clé
    publique et RLS, ou clé secrète côté serveur ; GitHub Actions → Supabase ; webhooks
    Stripe et Resend entrants ; crons ; relais `supabase/functions/source-fetch-relay/`).
@@ -81,8 +81,7 @@ src/app/api/critical-routes.test.ts`), `npm run check:secrets` si Docker est
 
 - **Contrôle d'accès** : authentification et propriété de la ressource sur chaque route
   (pas d'IDOR sur favoris, alertes, rapports, espaces de travail, déblocages) ; rôle
-  admin et MFA (`src/lib/admin.server.ts`, `src/lib/admin-mfa.ts`) ; clés d'API de
-  `/api/v1` (`src/lib/api-keys.ts`) ; crons protégés (`src/lib/cron-auth.ts`,
+  admin et MFA (`src/lib/admin.server.ts`, `src/lib/admin-mfa.ts`) ; crons protégés (`src/lib/cron-auth.ts`,
   `src/lib/system-auth.ts`) avec comparaison à temps constant ; jamais d'autorisation
   fondée sur `user_metadata` ou sur un champ envoyé par le client.
 - **Supabase** : RLS active et politiques fondées sur `auth.uid()`, pas de

@@ -99,7 +99,6 @@ import {
   loadRentLookup,
   loadSaleHousingTension,
   loadSaleRentReference,
-  rentBasisOf,
   resetRentReferenceCachesForTests,
 } from "./rent-reference.server";
 
@@ -775,45 +774,6 @@ describe("loadSaleRentReference", () => {
     await expect(loadSaleRentReference("sale-a")).resolves.toBeNull();
     state.configured = false;
     await expect(loadSaleRentReference("sale-a")).resolves.toBeNull();
-  });
-});
-
-describe("rentBasisOf", () => {
-  const reference = (source: string) => ({ rentPerM2: 12, source, reliability: "reliable" });
-  const sale = (id: string, extra: Record<string, unknown> = {}) => ({
-    id,
-    department: "33",
-    property_type: "apartment",
-    ...extra,
-  });
-  const lookupOf = (table: Record<string, unknown>) => (item: { id: string }) =>
-    (table[item.id] ?? null) as never;
-
-  it("says whether the yields come from the ANIL, the department table, or both", () => {
-    const rents = lookupOf({ a: reference("anil_commune"), b: reference("anil_epci") });
-    expect(rentBasisOf([sale("a"), sale("b")], rents)).toBe("anil");
-
-    const mixed = lookupOf({ a: reference("anil_commune"), b: reference("department_estimate") });
-    expect(rentBasisOf([sale("a"), sale("b")], mixed)).toBe("mixed");
-    // A sale with no reference in the lookup still has the department rent when its department has one.
-    expect(rentBasisOf([sale("a"), sale("c")], lookupOf({ a: reference("anil_commune") }))).toBe(
-      "mixed",
-    );
-
-    expect(rentBasisOf([sale("a")], undefined)).toBe("department");
-    expect(rentBasisOf([], undefined)).toBe("department");
-  });
-
-  it("does not count a property without a rent reference", () => {
-    const rents = lookupOf({ a: reference("anil_commune") });
-    const sales = [
-      sale("a"),
-      sale("land", { property_type: "land" }),
-      // Department 23 has no department rent: no yield, so no vote.
-      sale("creuse", { department: "23" }),
-    ];
-
-    expect(rentBasisOf(sales, rents)).toBe("anil");
   });
 });
 

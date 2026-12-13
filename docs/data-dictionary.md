@@ -616,7 +616,6 @@ La réponse de lecture d’une audience expose logiquement :
     "p90Cents": 17900000,
     "p95Cents": 19000000
   },
-  "surenchere": { "filedGivenInitialAdjudication": 0.1 },
   "finalPrice": {
     "p05Cents": 11800000,
     "p10Cents": 12600000,
@@ -630,7 +629,6 @@ La réponse de lecture d’une audience expose logiquement :
     "p90Cents": 18800000,
     "p95Cents": 20100000
   },
-  "ceiling": null,
   "pressure": {
     "score": 76,
     "label": "élevée",
@@ -664,15 +662,13 @@ La réponse de lecture d’une audience expose logiquement :
 }
 ```
 
-Ce JSON illustre les types et distinctions, pas un droit de retourner des valeurs inventées. Le repository laisse toujours `ceiling` nul (champ gardé pour le contrat public v1); l’UI ne calcule aucune probabilité pour un plafond et situe seulement un montant privé par rapport aux repères P10, P50 et P90 du prix définitif estimé. Si une composante est indisponible, la réponse porte un objet de refus avec code, message, échantillon et prochaine condition d’éligibilité.
+Ce JSON illustre les types et distinctions, pas un droit de retourner des valeurs inventées. La réponse ne porte ni plafond ni probabilité de surenchère (cette dernière reste exigée de la prédiction pour la valider, mais n’est pas servie); l’UI ne calcule aucune probabilité pour un plafond et situe seulement un montant privé par rapport aux repères P10, P50 et P90 du prix définitif estimé. Si une composante est indisponible, la réponse porte un objet de refus avec code, message, échantillon et prochaine condition d’éligibilité.
 
 ### Scénario de plafond privé
 
 Entrée : montant saisi dans le navigateur, jamais envoyé à la route Outcome Graph.
 
 Sortie : une position seulement, sans probabilité : sous la fourchette estimée, entre le bas de la fourchette et le prix médian estimé, au niveau du prix médian estimé, entre le prix médian estimé et le haut de la fourchette, au-dessus de la fourchette estimée. Une saisie négative ou invalide n’est pas située.
-
-Les champs `finalPriceBelowOrEqualIfAdjudicatedProbability` et `adjudicationAndFinalPriceBelowOrEqualProbability` restent décrits par le contrat public v1, mais ne sont pas servis : `ceiling` vaut toujours `null`.
 
 Le plafond n’est écrit ni dans `auction_feature_snapshots`, ni dans `cohort_statistics`, ni dans les données d’un autre utilisateur. La formulation « probabilité de gagner » est interdite.
 

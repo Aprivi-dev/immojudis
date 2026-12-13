@@ -52,18 +52,7 @@ export type OutcomeGraphForecast = {
     noBidIfHeldProbability: OutcomeGraphProbability;
   };
   initialPrice: OutcomeGraphQuantiles | null;
-  /**
-   * `surenchereProbability` et `ceiling` sont gardés pour le contrat public v1 (`openapi.yaml`, qui
-   * les déclare requis) : ne pas les retirer sans le préavis prévu par sa politique de
-   * versionnement. `ceiling` est toujours `null`. L'écran ne lit ni l'un ni l'autre.
-   */
-  surenchereProbability: OutcomeGraphProbability;
   finalPrice: OutcomeGraphQuantiles | null;
-  ceiling: {
-    amountCents: number;
-    finalPriceBelowOrEqualIfAdjudicatedProbability: number;
-    adjudicationAndFinalPriceBelowOrEqualProbability: number;
-  } | null;
   pressure: {
     score: number;
     label: "faible" | "modérée" | "élevée";

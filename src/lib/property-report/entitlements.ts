@@ -57,7 +57,6 @@ function planFeatures(
     salesStatistics: access("sales.statistics"),
     saleFavorites: access("sales.favorites"),
     salesCsvExport: access("sales.csvExport"),
-    salesApiAccess: access("sales.apiAccess"),
     multiPropertyAnalysis: access("sales.multiPropertyAnalysis"),
     smartAlerts: access("alerts.advanced"),
     realtimeAlertChanges: access("alerts.realtimeChanges"),

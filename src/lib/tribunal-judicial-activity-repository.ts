@@ -3,11 +3,8 @@ import { NotFoundError, ServiceUnavailableError } from "@/lib/api-errors";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
-  buildTribunalJudicialActivity,
   judicialActivityPeriod,
   TribunalCourtUnresolvedError,
-  type TribunalJudicialActivityQuery,
-  type TribunalJudicialActivityResponse,
   type TribunalJudicialActivitySale,
 } from "@/lib/tribunal-judicial-activity";
 import {
@@ -28,7 +25,6 @@ import {
 import { labelFingerprint as courtNameFingerprint } from "@/lib/label-fingerprint";
 
 const PAGE_SIZE = 1_000;
-const MAX_SALES_PER_COURT = 5_000;
 // Keep a fail-closed bound while covering the current verified national corpus.
 const MAX_DIRECTORY_SALES = 25_000;
 const MAX_DIRECTORY_COURTS = 250;
@@ -120,53 +116,6 @@ export class TribunalJudicialSaleNotFoundError extends NotFoundError {
   }
 }
 
-export async function getTribunalJudicialActivity(
-  input: TribunalJudicialActivityQuery,
-  options: { asOf?: Date } = {},
-): Promise<TribunalJudicialActivityResponse> {
-  const asOf = options.asOf ?? new Date();
-  const courtCode = input.courtCode ?? (await resolveCourtCodeFromSale(input.saleId!));
-  const { historyStart, upcomingEnd } = judicialActivityPeriod(asOf, input.historyMonths);
-  const courtResult = await supabaseAdmin
-    .from("outcome_courts")
-    .select("code,name,judicial_region")
-    .eq("code", courtCode)
-    .eq("active", true)
-    .limit(1)
-    .maybeSingle();
-
-  if (courtResult.error) {
-    throw new TribunalJudicialActivityUnavailableError(
-      `Court reference lookup failed: ${courtResult.error.message}`,
-    );
-  }
-  if (!courtResult.data) {
-    throw new TribunalCourtUnresolvedError(
-      "No active exact official court reference is available.",
-    );
-  }
-
-  const court = storedCourtSchema.parse(courtResult.data);
-  const [saleRows, archived] = await Promise.all([
-    loadEligibleSales({
-      courtCode,
-      historyStart,
-      upcomingEnd,
-    }),
-    loadArchivedHistory({ historyStart, asOf, courtCode: court.code }),
-  ]);
-  return buildTribunalJudicialActivity({
-    court: {
-      code: court.code,
-      name: court.name,
-      judicialRegion: court.judicial_region,
-    },
-    sales: [...saleRows, ...archived.map(archivedHearingSale)],
-    asOf,
-    historyMonths: input.historyMonths,
-  });
-}
-
 export async function getTribunalJudicialActivityDirectory(
   input: TribunalJudicialActivityDirectoryQuery,
   options: { asOf?: Date } = {},
@@ -195,7 +144,6 @@ export async function getTribunalJudicialActivityDirectory(
 async function loadArchivedHistory(input: {
   historyStart: Date;
   asOf: Date;
-  courtCode?: string;
 }): Promise<ArchivedHearing[]> {
   try {
     const result = await loadArchivedPastHearings(input);
@@ -342,46 +290,6 @@ export async function courtCodeOfJudicialSale(
 
 export function normalizeCourtCode(value: string): string {
   return value.trim().toLocaleLowerCase("fr-FR");
-}
-
-async function loadEligibleSales(input: {
-  courtCode: string;
-  historyStart: Date;
-  upcomingEnd: Date;
-}): Promise<TribunalJudicialActivitySale[]> {
-  const rows: TribunalJudicialActivitySale[] = [];
-  for (let offset = 0; offset < MAX_SALES_PER_COURT; offset += PAGE_SIZE) {
-    const result = await supabaseAdmin
-      .from("auction_sales")
-      .select(SALE_COLUMNS)
-      .eq("tribunal_code", input.courtCode)
-      .eq("sale_venue_type", "tribunal")
-      .in("sale_verification_status", ["verified", "cross_checked"])
-      .in("status", ["upcoming", "past", "adjudicated"])
-      .gte("sale_date", input.historyStart.toISOString())
-      .lt("sale_date", input.upcomingEnd.toISOString())
-      .order("sale_date", { ascending: true })
-      .order("id", { ascending: true })
-      .range(offset, offset + PAGE_SIZE - 1);
-
-    if (result.error) {
-      throw new TribunalJudicialActivityUnavailableError(
-        `Judicial sale activity lookup failed: ${result.error.message}`,
-      );
-    }
-    const page = z.array(storedSaleSchema).parse(result.data ?? []);
-    for (const row of page.filter(
-      (candidate) =>
-        !isPublicationQuarantinedMarker(candidate.publication_quarantine, candidate.status),
-    )) {
-      rows.push(mapStoredSale(row));
-    }
-    if (page.length < PAGE_SIZE) return rows;
-  }
-
-  throw new TribunalJudicialActivityUnavailableError(
-    "The bounded court activity scan exceeded 5,000 sales.",
-  );
 }
 
 async function loadActiveCourts() {

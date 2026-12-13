@@ -1,11 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildTribunalJudicialActivity,
   tribunalJudicialActivityRangeMetricSchema,
   judicialActivityPeriod,
-  tribunalJudicialActivityQuerySchema,
   tribunalJudicialActivityResponseSchema,
   type TribunalJudicialActivitySale,
 } from "@/lib/tribunal-judicial-activity";
@@ -313,19 +310,6 @@ describe("tribunal judicial activity", () => {
     expect(accepts(insufficient(5))).toBe(false);
   });
 
-  it("annonce la version du calcul que déclare le contrat de l'API", () => {
-    const contract = readFileSync(join(process.cwd(), "openapi.yaml"), "utf8");
-    const declared = /const: (tribunal_judicial_activity_v\d+)/.exec(contract)?.[1];
-    const { provenance } = buildTribunalJudicialActivity({
-      court: COURT,
-      sales: [],
-      asOf: AS_OF,
-      historyMonths: 36,
-    });
-    expect(provenance.builderVersion).toBe("tribunal_judicial_activity_v4");
-    expect(provenance.builderVersion).toBe(declared);
-  });
-
   it("refuse les doublons pour ne jamais compter deux fois une vente", () => {
     const duplicate = sale("duplicate", "2026-09-01T09:00:00.000Z", 50_000, "apartment", true, 20);
     expect(() =>
@@ -336,28 +320,6 @@ describe("tribunal judicial activity", () => {
         historyMonths: 36,
       }),
     ).toThrow("Duplicate sale");
-  });
-
-  it("normalise strictement le code tribunal et les fenêtres autorisées", () => {
-    expect(
-      tribunalJudicialActivityQuerySchema.parse({
-        courtCode: " Justice_TJ_1_59 ",
-        historyMonths: "24",
-      }),
-    ).toEqual({ courtCode: "justice_tj_1_59", historyMonths: 24 });
-    expect(() =>
-      tribunalJudicialActivityQuerySchema.parse({ courtCode: "marseille,paris" }),
-    ).toThrow();
-    expect(() =>
-      tribunalJudicialActivityQuerySchema.parse({ courtCode: "marseille", historyMonths: 18 }),
-    ).toThrow();
-    expect(() => tribunalJudicialActivityQuerySchema.parse({})).toThrow();
-    expect(() =>
-      tribunalJudicialActivityQuerySchema.parse({
-        courtCode: "marseille",
-        saleId: "11111111-1111-4111-8111-111111111111",
-      }),
-    ).toThrow();
   });
 
   it("calcule une période historique au début du mois sans dérive calendaire", () => {
@@ -605,12 +567,6 @@ describe("tribunal judicial activity", () => {
   });
 
   it("accepte la fenêtre d’activité de trois mois en conservant le début du mois", () => {
-    expect(
-      tribunalJudicialActivityQuerySchema.parse({
-        courtCode: "justice_tj_1_59",
-        historyMonths: "3",
-      }),
-    ).toEqual({ courtCode: "justice_tj_1_59", historyMonths: 3 });
     expect(judicialActivityPeriod(AS_OF, 3).historyStart.toISOString()).toBe(
       "2026-05-20T12:00:00.000Z",
     );

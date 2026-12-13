@@ -52,8 +52,6 @@ const EXEMPTIONS: Record<string, Exemption> = {
   "alerts/matches GET": { why: OWN_ROWS },
   "alerts/notifications GET": { why: OWN_ROWS },
   "alerts/notifications PATCH": { why: OWN_ROWS },
-  "api-keys GET": { why: OWN_ROWS },
-  "api-keys/[id] DELETE": { why: OWN_ROWS },
   "billing/opening-notification GET": { why: OWN_ROWS },
   "data-refresh GET": { why: OWN_ROWS },
   "favorites GET": { why: OWN_ROWS },
@@ -104,7 +102,6 @@ const EXEMPTIONS: Record<string, Exemption> = {
   "watched-zones/[id] DELETE": { why: OWN_ROWS },
 
   // Limitées par le module qu'elles appellent (le plafond y est décidé avec l'opération).
-  "api-keys POST": { why: "Plafond journalier de création de clés.", limitedIn: "@/lib/api-keys" },
   "data-refresh POST": {
     why: "Plafonds par compte et par adresse, puis admission bornée en base.",
     limitedIn: "@/lib/data-refresh",
@@ -127,10 +124,6 @@ const EXEMPTIONS: Record<string, Exemption> = {
   },
   "sales/export GET": {
     why: "Plafonds par minute et journaliers de l'export CSV.",
-    limitedIn: "@/lib/sale-exports",
-  },
-  "sales/feed GET": {
-    why: "Plafonds par minute et journaliers du flux API.",
     limitedIn: "@/lib/sale-exports",
   },
 

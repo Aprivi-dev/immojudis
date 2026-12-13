@@ -382,20 +382,6 @@ function buildCapabilityMetrics(sales: AuctionSale[]): DataQualityMetric[] {
       warningPct: 80,
       healthyPct: 94,
     }),
-    metric({
-      key: "investor_api_feed",
-      label: "API ventes judiciaires enrichies",
-      sales,
-      predicate: (sale) =>
-        hasSourceTrace(sale) &&
-        hasPrice(sale) &&
-        hasAudienceDate(sale) &&
-        Boolean(sale.tribunal || sale.tribunal_name || sale.tribunal_code),
-      productImpact: "Défend l'offre API payante par donnée judiciaire enrichie et traçable.",
-      nextAction: "Compléter tribunal, source, audience et mise à prix.",
-      warningPct: 80,
-      healthyPct: 94,
-    }),
   ];
 }
 
