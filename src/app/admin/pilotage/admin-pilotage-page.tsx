@@ -8,6 +8,7 @@ import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui"
 import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } from "@/lib/format";
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
+import type { AdminBillingPilotage, BillingCount } from "@/lib/admin-billing-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -21,6 +22,7 @@ import type {
   SignalFeedbackCounts,
 } from "@/lib/admin-sale-signal-feedback";
 import { fetchAdminOfferOpeningInterviewees, fetchAdminPilotage } from "@/lib/client-api/admin";
+import { MASKED_COUNT, PILOTAGE_MASK_BELOW } from "@/lib/pilotage-masking";
 import { SALE_SIGNAL_REASON_LABELS, type SaleSignal } from "@/lib/sale-signal-feedback";
 
 export const PILOTAGE_QUERY_KEY = ["admin-pilotage"] as const;
@@ -28,8 +30,10 @@ export const PILOTAGE_QUERY_KEY = ["admin-pilotage"] as const;
 /** Libellé d'un chiffre absent : jamais un zéro à la place. */
 export const NOT_MEASURED = "non mesuré";
 
-/** Un nombre inférieur à ce seuil n'est pas affiché : avec peu de comptes, il désigne des personnes. */
-export const PILOTAGE_MASK_BELOW = 5;
+/**
+ * Libellé d'un nombre inférieur à `PILOTAGE_MASK_BELOW`, jamais affiché : avec peu de comptes, il
+ * désigne des personnes.
+ */
 export const MASKED = `moins de ${PILOTAGE_MASK_BELOW}`;
 
 /** Sous ce nombre de comptes, les chiffres ne permettent pas de conclure. */
@@ -82,7 +86,7 @@ const SECTIONS: Section[] = [
     title: "Parcours (événements : occurrences, puis comptes distincts)",
     rows: [
       {
-        label: "Déblocages de ventes",
+        label: "Déblocages gratuits ou par crédit (hors achats)",
         value: (p) => p.events.unlocks,
         accounts: (p) => p.events.accounts.unlocks,
         event: true,
@@ -278,13 +282,6 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
     },
     { label: "Dossiers enregistrés en tout", value: snapshot.dossiersTotal },
     { label: "Demandes de liste d’attente actives", value: data.waitlistActive },
-    {
-      label:
-        snapshot.launchOfferActive === false
-          ? "Comptes en essai gratuit (essai coupé)"
-          : "Comptes en essai gratuit",
-      value: snapshot.launchOfferActive === null ? null : snapshot.launchOfferAccounts,
-    },
   ];
   const lowVolume =
     snapshot.accountsTotal == null || snapshot.accountsTotal < PILOTAGE_MIN_ACCOUNTS;
@@ -416,6 +413,8 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
       <ActivationCard activation={data.activation ?? null} />
 
       <DiscoveryUnlocksCard discoveryUnlocks={data.activation?.discoveryUnlocks ?? null} />
+
+      <BillingCard billing={data.billing ?? null} />
 
       <BidCeilingCard summary={data.bidCeilings ?? null} />
 
@@ -608,10 +607,13 @@ const FEEDBACK_SIGNALS: Array<{ signal: SaleSignal; label: string; reasons: stri
   },
 ];
 
-/** Part d'« Utile » en pourcentage ; masquée sous le seuil d'affichage, « non mesuré » sans mesure. */
+/**
+ * Part d'« Utile » en pourcentage ; « non mesuré » sans mesure. Masquée quand les retours ou les « Utile »
+ * sont moins de 5 : avec le nombre de retours affiché, la part redonnerait le nombre d'« Utile ».
+ */
 export function formatUsefulShare(counts: SignalFeedbackCounts | null): string {
   if (!counts || counts.total == null || counts.useful == null) return NOT_MEASURED;
-  if (counts.total < PILOTAGE_MASK_BELOW) return MASKED;
+  if (counts.total < PILOTAGE_MASK_BELOW || counts.useful < PILOTAGE_MASK_BELOW) return MASKED;
   return formatShareAsPercent(counts.useful / counts.total);
 }
 
@@ -697,11 +699,12 @@ function RuleVersionsLine({ versions }: { versions: Record<string, number> }) {
 
 /**
  * Part en pourcentage entier, ou « non mesuré » (une valeur inconnue, un dénominateur nul), ou
- * « moins de 5 » quand le dénominateur est trop petit pour ne pas désigner des personnes.
+ * « moins de 5 » quand le numérateur ou le dénominateur est inférieur à 5 : avec le dénominateur
+ * affiché, la part redonnerait un numérateur masqué.
  */
 export function formatShare(numerator: number | null, denominator: number | null): string {
   if (numerator == null || denominator == null || denominator <= 0) return NOT_MEASURED;
-  if (denominator < PILOTAGE_MASK_BELOW) return MASKED;
+  if (numerator < PILOTAGE_MASK_BELOW || denominator < PILOTAGE_MASK_BELOW) return MASKED;
   return formatShareAsPercent(numerator / denominator);
 }
 
@@ -801,7 +804,10 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
               label: "Part des comptes Découverte ayant acheté",
               text: formatShare(month?.purchasedOne ?? null, discovery),
             },
-            { label: "Achats payés", text: formatCount(month?.purchases ?? null) },
+            {
+              label: "Achats payés (comptes encore Découverte aujourd’hui)",
+              text: formatCount(month?.purchases ?? null),
+            },
           ];
           return (
             <div key={index} data-discovery-month={index === 0 ? "current" : "previous"}>
@@ -827,6 +833,142 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
           );
         })}
       </div>
+    </AdminPanel>
+  );
+}
+
+/** Libellé d'une valeur que le serveur n'a pas transmise (de 0 à 4, ou qui en redonnerait une). */
+export const BILLING_MASKED = "masqué";
+
+/** Un nombre de la carte « Paiements » : « non mesuré », « masqué » ou le nombre lui-même. */
+export function formatBillingCount(value: BillingCount): string {
+  if (value === MASKED_COUNT) return BILLING_MASKED;
+  return formatCount(value);
+}
+
+type BillingLine = { label: string; value: BillingCount; detail?: boolean };
+
+function BillingLines({ lines }: { lines: BillingLine[] }) {
+  return (
+    <dl className="mt-2 grid gap-y-1.5 text-sm">
+      {lines.map((line) => (
+        <div key={line.label} className="flex items-baseline justify-between gap-3">
+          <dt className={line.detail ? "pl-4 text-brand-navy/70" : "text-brand-navy/70"}>
+            {line.label}
+          </dt>
+          <dd
+            className={`tabular-nums ${
+              line.value == null ? "text-xs text-brand-navy/70" : "font-semibold"
+            }`}
+          >
+            {formatBillingCount(line.value)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Paiements et accès payants (`admin_pilotage_billing`), tous les comptes sauf les administrateurs :
+ * achats à l'unité, déblocages par source et flux d'abonnements sur 7 et 30 jours, abonnements Analyse à
+ * cet instant. Le serveur a déjà masqué les petits nombres ; aucune part n'est calculée ici.
+ */
+function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
+  const subscriptions = billing?.subscriptions;
+  return (
+    <AdminPanel className="mt-6 p-5">
+      <AdminSectionHeading title="Paiements et accès payants" />
+      <p className="mt-1 text-sm text-brand-navy/70">
+        Tous les comptes, administrateurs exclus. Des nombres seulement, aucun montant : les euros
+        sont dans Stripe, qui reste la référence. Le serveur ne transmet aucune valeur de 0 à{" "}
+        {PILOTAGE_MASK_BELOW - 1}, ni celle qui permettrait d’en retrouver une par différence :
+        elles s’affichent « {BILLING_MASKED} ».
+      </p>
+      <div className="mt-4 grid gap-6 sm:grid-cols-2">
+        {([7, 30] as const).map((days) => {
+          const window = billing?.windows.find((entry) => entry.days === days);
+          return (
+            <div key={days} data-billing-window={days}>
+              <h3 className="text-sm font-semibold text-brand-navy">{days} jours</h3>
+              <BillingLines
+                lines={[
+                  { label: "Achats à l’unité payés", value: window?.purchasesPaid ?? null },
+                  {
+                    label: "dont vente débloquée",
+                    value: window?.purchasesPaidUnlocked ?? null,
+                    detail: true,
+                  },
+                  {
+                    label: "dont crédit pour une autre vente",
+                    value: window?.purchasesPaidCredit ?? null,
+                    detail: true,
+                  },
+                  { label: "Payés puis remboursés", value: window?.purchasesRefunded ?? null },
+                  {
+                    label: "Payés puis contestés (litige en cours)",
+                    value: window?.purchasesDisputed ?? null,
+                  },
+                  { label: "Payés puis litige perdu", value: window?.purchasesDisputeLost ?? null },
+                  {
+                    label: "Paiements démarrés (tous états)",
+                    value: window?.purchasesStarted ?? null,
+                  },
+                  { label: "Déblocages gratuits", value: window?.unlocksFree ?? null },
+                  { label: "Déblocages achetés", value: window?.unlocksPurchase ?? null },
+                  { label: "Déblocages par crédit", value: window?.unlocksCredit ?? null },
+                  {
+                    label: "Nouveaux abonnements Analyse",
+                    value: window?.subscriptionsStarted ?? null,
+                  },
+                  { label: "Fins d’abonnement Analyse", value: window?.subscriptionsEnded ?? null },
+                ]}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-5 border-t border-brand-navy/10 pt-4" data-billing-subscriptions>
+        <h3 className="text-sm font-semibold text-brand-navy">Abonnements Analyse à cet instant</h3>
+        <BillingLines
+          lines={[
+            {
+              label: "Abonnements Stripe avec accès ouvert",
+              value: subscriptions?.active ?? null,
+            },
+            {
+              label: "dont résiliation programmée",
+              value: subscriptions?.cancelScheduled ?? null,
+              detail: true,
+            },
+            { label: "En impayé", value: subscriptions?.pastDue ?? null },
+            { label: "Suspendus", value: subscriptions?.paused ?? null },
+            { label: "En essai", value: subscriptions?.trialing ?? null },
+            {
+              label: "Accès accordés à la main (hors Stripe)",
+              value: subscriptions?.manualGrants ?? null,
+            },
+          ]}
+        />
+      </div>
+      <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-brand-navy/70">
+        <li>
+          Un achat compte dans la fenêtre de son paiement, selon son état d’aujourd’hui : remboursé,
+          contesté ou perdu, il n’est plus parmi les payés (un litige gagné l’y remet). Un paiement
+          démarré est une réservation faite avant la page de paiement de Stripe, payée ou non.
+        </li>
+        <li>
+          « Avec accès ouvert » compte aussi l’essai et l’impayé encore dans son délai de grâce.
+          L’essai est fermé : un nombre affiché pour « En essai » est une anomalie à vérifier dans
+          Stripe.
+        </li>
+        <li>
+          Nouveaux abonnements et fins sont approximatifs : la base ne garde que l’état actuel de
+          chaque abonnement (un réabonnement efface la fin précédente), et une fin est datée par la
+          demande de résiliation. Un compte supprimé emporte ses achats ; un compte de test qui
+          n’est pas administrateur est compté.
+        </li>
+      </ul>
     </AdminPanel>
   );
 }

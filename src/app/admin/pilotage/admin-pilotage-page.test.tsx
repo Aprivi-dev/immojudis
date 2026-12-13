@@ -16,8 +16,14 @@ import {
 } from "@/lib/admin-pilotage";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import {
+  unavailableBillingPilotage,
+  type AdminBillingPilotage,
+} from "@/lib/admin-billing-pilotage";
+import {
   AdminPilotagePage,
+  BILLING_MASKED,
   formatShare,
+  formatUsefulShare,
   MASKED,
   NOT_MEASURED,
   REMINDER_VERDICT_LABELS,
@@ -146,8 +152,10 @@ describe("page admin Pilotage", () => {
     mocks.fetchPilotage.mockResolvedValue(data);
     renderPage();
 
-    await screen.findByRole("rowheader", { name: "Déblocages de ventes" });
-    const [week, previous] = cells("Déblocages de ventes");
+    await screen.findByRole("rowheader", {
+      name: "Déblocages gratuits ou par crédit (hors achats)",
+    });
+    const [week, previous] = cells("Déblocages gratuits ou par crédit (hors achats)");
     expect(week).toBe("69 comptes");
     expect(previous).toBe("1215 comptes");
     expect(cells("Quotas atteints")[0]).toBe("1015 comptes");
@@ -237,7 +245,7 @@ describe("page admin Pilotage", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
-  it("shows the snapshot: consents, dossiers, launch offer accounts", async () => {
+  it("shows the snapshot: consents, dossiers, and no longer the closed launch offer", async () => {
     mocks.fetchPilotage.mockResolvedValue(data);
     renderPage();
 
@@ -245,7 +253,7 @@ describe("page admin Pilotage", () => {
     const term = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
     expect(term("Consentements actifs aux rappels d’audience")).toBe("14");
     expect(term("Dossiers enregistrés en tout")).toBe("40");
-    expect(term("Comptes en essai gratuit")).toBe("33");
+    expect(screen.queryByText(/Comptes en essai gratuit/)).toBeNull();
     expect(term("Demandes de liste d’attente actives")).toBe("12");
   });
 
@@ -253,8 +261,10 @@ describe("page admin Pilotage", () => {
     mocks.fetchPilotage.mockResolvedValue(data);
     renderPage();
 
-    await screen.findByRole("rowheader", { name: "Déblocages de ventes" });
-    const [week, , month] = cells("Déblocages de ventes");
+    await screen.findByRole("rowheader", {
+      name: "Déblocages gratuits ou par crédit (hors achats)",
+    });
+    const [week, , month] = cells("Déblocages gratuits ou par crédit (hors achats)");
     expect(month).toMatch(/depuis le 25 octobre 2026/);
     expect(week).not.toMatch(/depuis le/);
     expect(cells("Inscriptions (comptes créés)")[2]).toBe("40");
@@ -278,7 +288,7 @@ describe("page admin Pilotage", () => {
     for (const label of [
       "Inscriptions (comptes créés)",
       "Comptes actifs (au moins une connexion)",
-      "Déblocages de ventes",
+      "Déblocages gratuits ou par crédit (hors achats)",
       "Quotas atteints",
       "Fiches avec valeur de référence servie",
       "Exports agenda (.ics)",
@@ -444,7 +454,8 @@ describe("page admin Pilotage", () => {
       });
       expect(lines("Points à vérifier")).toMatchObject({
         Retours: "8",
-        "Part d’« Utile »": "50 %",
+        // 4 « Utile » sur 8 : la part redonnerait le 4 masqué.
+        "Part d’« Utile »": MASKED,
         "Comptes distincts": "5",
       });
     });
@@ -456,7 +467,7 @@ describe("page admin Pilotage", () => {
       await screen.findByRole("heading", { name: "Retours sur les signaux d’une vente" });
       expect(lines("Repère Pépite")).toMatchObject({
         Retours: "10",
-        "Part d’« Utile »": "40 %",
+        "Part d’« Utile »": MASKED,
         "Comptes distincts": "6",
         "Montant trop haut": MASKED,
         "Un critère est faux": MASKED,
@@ -723,11 +734,11 @@ describe("page admin Pilotage", () => {
       );
       expect(inside(current, "ont acheté au moins une vente")).toBe("6");
       expect(inside(current, "Part des comptes Découverte ayant acheté")).toBe("5 %");
-      expect(inside(current, "Achats payés")).toBe("9");
+      expect(inside(current, "Achats payés (comptes encore Découverte aujourd’hui)")).toBe("9");
       const previous = '[data-discovery-month="previous"]';
       expect(inside(previous, "ont pris leur déblocage gratuit")).toBe("30");
       expect(inside(previous, "ont acheté au moins une vente")).toBe(MASKED);
-      expect(inside(previous, "Achats payés")).toBe(MASKED);
+      expect(inside(previous, "Achats payés (comptes encore Découverte aujourd’hui)")).toBe(MASKED);
     });
 
     it("says « non mesuré » for the Discovery unlocks and purchases without the aggregate", async () => {
@@ -760,11 +771,22 @@ describe("page admin Pilotage", () => {
 
     it("computes shares without ever turning a missing figure into 0 %", () => {
       expect(formatShare(6, 120)).toBe("5 %");
-      expect(formatShare(0, 20)).toBe("0 %");
+      expect(formatShare(5, 120)).toBe("4 %");
       expect(formatShare(null, 20)).toBe(NOT_MEASURED);
       expect(formatShare(3, null)).toBe(NOT_MEASURED);
       expect(formatShare(3, 0)).toBe(NOT_MEASURED);
       expect(formatShare(2, 4)).toBe(MASKED);
+    });
+
+    it("never shows a share whose numerator is under 5, zero included", () => {
+      expect(formatShare(0, 20)).toBe(MASKED);
+      expect(formatShare(4, 120)).toBe(MASKED);
+      const feedback = { notRelevant: 0, accounts: 9, reasons: {}, ruleVersions: {} };
+      expect(formatUsefulShare({ ...feedback, total: 40, useful: 4 })).toBe(MASKED);
+      expect(formatUsefulShare({ ...feedback, total: 40, useful: 0 })).toBe(MASKED);
+      expect(formatUsefulShare({ ...feedback, total: 40, useful: 5 })).toBe("13 %");
+      expect(formatUsefulShare({ ...feedback, total: 3, useful: 3 })).toBe(MASKED);
+      expect(formatUsefulShare(null)).toBe(NOT_MEASURED);
     });
 
     it("loads the people who accepted an interview only when the administrator asks", async () => {
@@ -816,6 +838,116 @@ describe("page admin Pilotage", () => {
       await screen.findByRole("heading", { name: "Questionnaire de la liste d’attente" });
       fireEvent.click(screen.getByRole("button", { name: "Afficher la liste" }));
       expect((await screen.findByRole("alert")).textContent).toContain("Liste indisponible");
+    });
+  });
+
+  describe("carte « Paiements et accès payants »", () => {
+    const counts = {
+      purchasesStarted: "masked" as const,
+      purchasesPaid: 11,
+      purchasesPaidUnlocked: "masked" as const,
+      purchasesPaidCredit: "masked" as const,
+      purchasesRefunded: "masked" as const,
+      purchasesDisputed: "masked" as const,
+      purchasesDisputeLost: "masked" as const,
+      unlocksFree: 6,
+      unlocksPurchase: 8,
+      unlocksCredit: 7,
+      subscriptionsStarted: "masked" as const,
+      subscriptionsEnded: 5,
+    };
+    const billing: AdminBillingPilotage = {
+      windows: [
+        { days: 7, ...counts },
+        { days: 30, ...counts, purchasesPaid: 40 },
+      ],
+      subscriptions: {
+        active: 12,
+        cancelScheduled: "masked",
+        pastDue: "masked",
+        paused: "masked",
+        trialing: "masked",
+        manualGrants: 6,
+      },
+    };
+    const lines = (selector: string) =>
+      Object.fromEntries(
+        [...(document.querySelector(selector) as HTMLElement).querySelectorAll("dt")].map(
+          (term) => [term.textContent, term.nextElementSibling?.textContent],
+        ),
+      );
+
+    it("shows the purchases, unlocks and subscription flows per window, masked by the server", async () => {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, billing });
+      renderPage();
+
+      await screen.findByRole("heading", { name: "Paiements et accès payants" });
+      expect(lines('[data-billing-window="7"]')).toEqual({
+        "Achats à l’unité payés": "11",
+        "dont vente débloquée": BILLING_MASKED,
+        "dont crédit pour une autre vente": BILLING_MASKED,
+        "Payés puis remboursés": BILLING_MASKED,
+        "Payés puis contestés (litige en cours)": BILLING_MASKED,
+        "Payés puis litige perdu": BILLING_MASKED,
+        "Paiements démarrés (tous états)": BILLING_MASKED,
+        "Déblocages gratuits": "6",
+        "Déblocages achetés": "8",
+        "Déblocages par crédit": "7",
+        "Nouveaux abonnements Analyse": BILLING_MASKED,
+        "Fins d’abonnement Analyse": "5",
+      });
+      expect(lines('[data-billing-window="30"]')["Achats à l’unité payés"]).toBe("40");
+    });
+
+    it("shows the Analyse subscriptions now, the hand-granted accesses apart", async () => {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, billing });
+      renderPage();
+
+      await screen.findByRole("heading", { name: "Paiements et accès payants" });
+      expect(lines("[data-billing-subscriptions]")).toEqual({
+        "Abonnements Stripe avec accès ouvert": "12",
+        "dont résiliation programmée": BILLING_MASKED,
+        "En impayé": BILLING_MASKED,
+        Suspendus: BILLING_MASKED,
+        "En essai": BILLING_MASKED,
+        "Accès accordés à la main (hors Stripe)": "6",
+      });
+    });
+
+    it("computes no share and names no amount", async () => {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, billing });
+      renderPage();
+
+      const heading = await screen.findByRole("heading", { name: "Paiements et accès payants" });
+      // Le panneau de la carte : le premier ancêtre du titre qui contient aussi les abonnements.
+      let card: HTMLElement = heading;
+      while (!card.querySelector("[data-billing-subscriptions]")) card = card.parentElement!;
+      expect(card.textContent).not.toMatch(/%|€/);
+      expect(card.textContent).toContain("aucun montant");
+    });
+
+    it("says « non mesuré » without the aggregate or when it could not be read", async () => {
+      for (const response of [data, { ...data, billing: unavailableBillingPilotage() }]) {
+        mocks.fetchPilotage.mockResolvedValue(response);
+        renderPage();
+
+        await screen.findByRole("heading", { name: "Paiements et accès payants" });
+        const values = Array.from(
+          document.querySelectorAll("[data-billing-window] dd, [data-billing-subscriptions] dd"),
+        ).map((value) => value.textContent);
+        expect(values).toEqual(Array(30).fill(NOT_MEASURED));
+        cleanup();
+      }
+    });
+
+    it("uses none of the words the site never displays", async () => {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, billing });
+      renderPage();
+
+      await screen.findByRole("heading", { name: "Paiements et accès payants" });
+      expect(document.body.textContent).not.toMatch(
+        /conseil|recommand|garanti|décote|bonne affaire/i,
+      );
     });
   });
 

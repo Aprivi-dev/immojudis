@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { asRecord, stringValue } from "@/lib/guards";
 import type { AdminActivation } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
+import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type { SaleSignalFeedbackSummary } from "@/lib/admin-sale-signal-feedback";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
@@ -113,6 +114,8 @@ export type AdminPilotageResponse = AdminPilotage & {
   offerOpeningSurvey?: OfferOpeningSurveySummary;
   /** Activation indépendante du déblocage, et déblocage gratuit et achats à l'unité des comptes Découverte. */
   activation?: AdminActivation;
+  /** Paiements et accès payants, masqués par le serveur (aucune valeur de 0 à 4). */
+  billing?: AdminBillingPilotage;
 };
 
 const count = z.number().int().nonnegative().nullish();

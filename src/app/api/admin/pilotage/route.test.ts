@@ -9,7 +9,11 @@ const mocks = vi.hoisted(() => ({
   ceilings: vi.fn(),
   survey: vi.fn(),
   activation: vi.fn(),
+  rpc: vi.fn(),
 }));
+// La carte « Paiements » passe par la vraie lecture (`getAdminBillingPilotage`) : seule la base est
+// simulée, pour vérifier ce que la route transmet.
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
   bearerTokenFromRequest: (request: Request) => {
     const header = request.headers.get("authorization");
@@ -50,6 +54,7 @@ vi.mock("@/lib/admin-sale-signal-feedback", async (importOriginal) => ({
 
 import { unavailableActivation } from "@/lib/admin-activation";
 import { unavailableBidCeilings } from "@/lib/admin-bid-ceilings";
+import { unavailableBillingPilotage } from "@/lib/admin-billing-pilotage";
 import { unavailableOfferOpeningSurvey } from "@/lib/admin-offer-opening-survey";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import { GET } from "./route";
@@ -62,6 +67,7 @@ describe("GET /api/admin/pilotage", () => {
     mocks.ceilings.mockResolvedValue(unavailableBidCeilings());
     mocks.survey.mockResolvedValue(unavailableOfferOpeningSurvey());
     mocks.activation.mockResolvedValue(unavailableActivation());
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -103,6 +109,7 @@ describe("GET /api/admin/pilotage", () => {
       bidCeilings,
       offerOpeningSurvey: unavailableOfferOpeningSurvey(),
       activation: unavailableActivation(),
+      billing: unavailableBillingPilotage(),
     });
     expect(mocks.ceilings).toHaveBeenCalledWith("admin-token", expect.any(Date));
     expect(mocks.get).toHaveBeenCalledWith("admin-token", expect.any(Date));
@@ -169,6 +176,90 @@ describe("GET /api/admin/pilotage", () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
+    expect(body.activation).toEqual(unavailableActivation());
+    expect(JSON.stringify(body)).not.toContain("failed");
+  });
+
+  it("ne transmet aucun paiement de 0 à 4 : le serveur les masque avant de répondre", async () => {
+    mocks.get.mockResolvedValue(unavailablePilotage());
+    mocks.accuracy.mockResolvedValue(unavailableSaleReminderAccuracy(new Date()));
+    mocks.feedback.mockResolvedValue(unavailableSaleSignalFeedback());
+    const window = (days: number) => ({
+      days,
+      purchases_started: 14,
+      purchases_paid: 11,
+      purchases_paid_unlocked: 8,
+      purchases_paid_credit: 3,
+      purchases_refunded: 1,
+      purchases_disputed: 0,
+      purchases_dispute_lost: 0,
+      unlocks_free: 4,
+      unlocks_purchase: 8,
+      unlocks_credit: 9,
+      subscriptions_started: 2,
+      subscriptions_ended: 0,
+    });
+    mocks.rpc.mockResolvedValue({
+      data: {
+        windows: [window(7), window(30)],
+        subscriptions: {
+          active: 12,
+          cancel_scheduled: 1,
+          past_due: 0,
+          paused: 0,
+          trialing: 0,
+          manual_grants: 3,
+        },
+      },
+      error: null,
+    });
+
+    const response = await GET(
+      new Request(url, { headers: { authorization: "Bearer admin-token" } }),
+    );
+
+    expect(response.status).toBe(200);
+    const { billing } = await response.json();
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_pilotage_billing", {
+      p_now: expect.any(String),
+    });
+    const values = [
+      ...billing.windows.flatMap(({ days: _days, ...counts }: Record<string, unknown>) =>
+        Object.values(counts),
+      ),
+      ...Object.values(billing.subscriptions),
+    ];
+    expect(values.some((value) => typeof value === "number" && value < 5)).toBe(false);
+    // 11 payés = 8 + masqué : 8 est masqué aussi ; 14 démarrés - 11 payés = 3 : démarrés masqués ;
+    // 4 gratuits face à 9 par crédit et à la ligne exacte du tableau : 9 est masqué aussi.
+    expect(billing.windows[0]).toMatchObject({
+      purchasesPaid: 11,
+      purchasesPaidUnlocked: "masked",
+      purchasesPaidCredit: "masked",
+      purchasesStarted: "masked",
+      unlocksFree: "masked",
+      unlocksCredit: "masked",
+      unlocksPurchase: 8,
+    });
+    expect(billing.subscriptions).toMatchObject({ active: 12, trialing: "masked" });
+  });
+
+  it("garde le pilotage quand les paiements sont illisibles : « non mesuré »", async () => {
+    mocks.get.mockResolvedValue(unavailablePilotage());
+    mocks.accuracy.mockResolvedValue(unavailableSaleReminderAccuracy(new Date()));
+    mocks.feedback.mockResolvedValue(unavailableSaleSignalFeedback());
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: "function admin_pilotage_billing failed" },
+    });
+
+    const response = await GET(
+      new Request(url, { headers: { authorization: "Bearer admin-token" } }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.billing).toEqual(unavailableBillingPilotage());
     expect(body.activation).toEqual(unavailableActivation());
     expect(JSON.stringify(body)).not.toContain("failed");
   });
