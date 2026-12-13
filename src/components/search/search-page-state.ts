@@ -156,7 +156,8 @@ export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): S
     minMarketDiscount: draftNumber(draft.minMarketDiscount),
     houseWithLand: draft.houseWithLand || undefined,
     aroundAddress: cleanString(draft.aroundAddress),
-    aroundRadius: draftNumber(draft.aroundRadius),
+    // Le rayon n'a de sens qu'autour d'une adresse : seul, il ne serait qu'un paramètre orphelin.
+    aroundRadius: cleanString(draft.aroundAddress) ? draftNumber(draft.aroundRadius) : undefined,
     yearBuilt: draftNumber(draft.yearBuilt),
     openHouse: draft.openHouse || undefined,
     belowRange: draft.belowRange || undefined,
