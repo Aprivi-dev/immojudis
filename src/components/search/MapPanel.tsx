@@ -126,6 +126,11 @@ export type MapViewportChange = {
 };
 
 type MapboxMap = mapboxgl.Map;
+/**
+ * Événement d'origine d'un déplacement demandé par la personne, transmis à Mapbox en second argument
+ * de `easeTo`/`fitBounds`/`zoomIn`… : il le joint à `movestart`, qui y lit un geste.
+ */
+type GestureEventData = { originalEvent: Event };
 /** Vente localisable : seules celles-ci ont un point et une fenêtre sur la carte. */
 type MappedSale = AuctionSale & { latitude: number; longitude: number };
 
@@ -240,7 +245,7 @@ export function MapPanel({
 }: MapPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
-  const salePopupRef = useRef<SalePopup>(createSalePopup());
+  const [salePopup] = useState(createSalePopup);
   const onHoverRef = useRef(onHover);
   const onSelectRef = useRef(onSelect);
   const onViewportChangeRef = useRef(onViewportChange);
@@ -324,18 +329,6 @@ export function MapPanel({
 
   function markUserInteracted() {
     hasUserInteractedRef.current = true;
-  }
-
-  /**
-   * Déplacement demandé par la personne (boutons de la carte, ouverture d'un regroupement) : il compte
-   * comme un geste, alors que Mapbox ne lui joint pas d'`originalEvent`.
-   */
-  function moveMapForUser(move: (map: MapboxMap) => void) {
-    const map = mapRef.current;
-    if (!map) return;
-    markUserInteracted();
-    mapGestureRef.current = true;
-    move(map);
   }
 
   useEffect(() => {
@@ -453,6 +446,13 @@ export function MapPanel({
           // minimal (4, France) ne laisse de toute façon jamais apparaître.
           fadeDuration: 0,
           renderWorldCopies: false,
+          // Mapbox suit lui-même les `resize`, `orientationchange` et `fullscreenchange` de la
+          // fenêtre et leur joint l'événement en `originalEvent` : tourner le téléphone passerait
+          // pour un geste. Le ResizeObserver plus bas redimensionne déjà la carte.
+          trackResize: false,
+          // Le zoom par cadre (Maj + glisser) n'a pas d'`originalEvent` : il ne compterait pas comme
+          // un geste.
+          boxZoom: false,
         });
       } catch {
         setMapError("La carte n’a pas pu démarrer sur cet appareil.");
@@ -498,12 +498,15 @@ export function MapPanel({
         framingDoneRef.current = true;
         setMapReady(true);
       });
-      // Mapbox ne joint `originalEvent` qu'aux déplacements nés d'une action de la personne
-      // (glisser, molette, double-clic, pincement, clavier, boutons de ses contrôles) ; les siens
-      // (`easeTo`, `fitBounds`, `resize`) n'en portent pas. `movestart` couvre aussi le défilement
-      // au clavier, qui n'émet ni `dragstart` ni `zoomstart`.
+      // Seul signe d'un geste : l'`originalEvent` que Mapbox joint à `movestart`. Ses gestionnaires
+      // (glisser, molette, double-clic, pincement, clavier) l'y mettent, et les déplacements demandés
+      // par la personne (boutons, regroupement) lui transmettent leur événement d'origine. Les
+      // déplacements du code (`easeTo`, `fitBounds`, `map.resize()`) n'en portent pas. `movestart`
+      // couvre aussi le défilement au clavier, qui n'émet ni `dragstart` ni `zoomstart`.
       map.on("movestart", (event) => {
-        if (event.originalEvent) mapGestureRef.current = true;
+        if (!event.originalEvent) return;
+        markUserInteracted();
+        mapGestureRef.current = true;
       });
       // Mapbox émet toujours `moveend` juste après `zoomend` : un seul écouteur suffit.
       map.on("moveend", () => {
@@ -533,7 +536,7 @@ export function MapPanel({
         if (!sale) return;
         event.preventDefault();
         onSelectRef.current(sale.id);
-        salePopupRef.current.open(
+        salePopup.open(
           map,
           sale,
           salePopupHtml(sale, reviewedDetailRef.current, popupAccessRef.current),
@@ -549,7 +552,7 @@ export function MapPanel({
       };
 
       const handleClusterClick = (event: MapMouseEvent) => {
-        moveMapForUser((target) => zoomIntoCluster(target, event.point, MAX_MAP_ZOOM));
+        zoomIntoCluster(map, event, MAX_MAP_ZOOM);
       };
 
       map.on("mouseenter", SALE_HIT_LAYER_ID, handlePointEnter);
@@ -577,7 +580,7 @@ export function MapPanel({
         canvas.removeEventListener("pointerdown", markUserInteracted);
         canvas.removeEventListener("wheel", markUserInteracted);
         canvas.removeEventListener("touchstart", markUserInteracted);
-        salePopupRef.current.close();
+        salePopup.close();
         map.remove();
         mapRef.current = null;
         setMapReady(false);
@@ -614,34 +617,31 @@ export function MapPanel({
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const sale = selectedSaleId ? mappedSalesByIdRef.current.get(selectedSaleId) : undefined;
-    if (!sale) {
-      salePopupRef.current.close();
-      return;
-    }
-    markUserInteracted();
+    // Vente absente de la carte : l'effet suivant ferme la fenêtre.
+    if (!sale) return;
     // La sélection (clic sur la carte ou choix dans la liste) ne déplace pas la carte : la fenêtre
     // s'ouvre sur place. Déjà ouverte par le clic pour cette vente, elle n'est pas recréée.
-    if (salePopupRef.current.isOpenFor(sale.id)) return;
-    salePopupRef.current.open(
+    if (salePopup.isOpenFor(sale.id)) return;
+    salePopup.open(
       map,
       sale,
       salePopupHtml(sale, reviewedDetailRef.current, popupAccessRef.current),
     );
-  }, [mapReady, selectedSaleId]);
+  }, [mapReady, salePopup, selectedSaleId]);
 
   useEffect(() => {
     if (!mapReady) return;
     if (selectedSaleId && mappedSalesByIdRef.current.has(selectedSaleId)) return;
-    salePopupRef.current.close();
-  }, [geocodedSales, mapReady, selectedSaleId]);
+    salePopup.close();
+  }, [geocodedSales, mapReady, salePopup, selectedSaleId]);
 
   // La ligne de carte, la fiche détaillée, la relecture ou les droits changent : la fenêtre ouverte se
   // met à jour sur place.
   useEffect(() => {
-    if (!mapReady || !selectedSaleId || !salePopupRef.current.isOpenFor(selectedSaleId)) return;
+    if (!mapReady || !selectedSaleId || !salePopup.isOpenFor(selectedSaleId)) return;
     const sale = geocodedSales.find((candidate) => candidate.id === selectedSaleId);
-    if (sale) salePopupRef.current.setHtml(salePopupHtml(sale, reviewedDetail, popupAccess));
-  }, [geocodedSales, mapReady, popupAccess, reviewedDetail, selectedSaleId]);
+    if (sale) salePopup.setHtml(salePopupHtml(sale, reviewedDetail, popupAccess));
+  }, [geocodedSales, mapReady, popupAccess, reviewedDetail, salePopup, selectedSaleId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -781,13 +781,17 @@ export function MapPanel({
       <div className="absolute right-4 top-4 z-30 flex flex-col overflow-hidden rounded-md border border-line-soft bg-white shadow-lg">
         <MapIconButton
           label="Zoomer"
-          onClick={() => moveMapForUser((map) => map.zoomIn({ duration: 240 }))}
+          onClick={(event) =>
+            mapRef.current?.zoomIn({ duration: 240 }, { originalEvent: event.nativeEvent })
+          }
         >
           <Plus className="h-4 w-4" />
         </MapIconButton>
         <MapIconButton
           label="Dézoomer"
-          onClick={() => moveMapForUser((map) => map.zoomOut({ duration: 240 }))}
+          onClick={(event) =>
+            mapRef.current?.zoomOut({ duration: 240 }, { originalEvent: event.nativeEvent })
+          }
           separated
         >
           <Minus className="h-4 w-4" />
@@ -798,16 +802,22 @@ export function MapPanel({
         <MapControlButton
           icon={Navigation}
           label="Cadrer les biens"
-          onClick={() =>
-            moveMapForUser((map) => fitSalesOnMap(map, geocodedSales, containerRef.current))
-          }
+          onClick={(event) => {
+            if (!mapRef.current) return;
+            fitSalesOnMap(mapRef.current, geocodedSales, containerRef.current, {
+              originalEvent: event.nativeEvent,
+            });
+          }}
         />
         <MapControlButton
           icon={MapIcon}
           label="Voir la France"
-          onClick={() =>
-            moveMapForUser((map) => centerMapOnFrance(map, true, containerRef.current))
-          }
+          onClick={(event) => {
+            if (!mapRef.current) return;
+            centerMapOnFrance(mapRef.current, true, containerRef.current, {
+              originalEvent: event.nativeEvent,
+            });
+          }}
         />
       </div>
 
@@ -870,11 +880,20 @@ export function MapPanel({
   );
 }
 
-function centerMapOnFrance(map: MapboxMap, animate: boolean, container: HTMLDivElement | null) {
-  map.fitBounds(FRANCE_BOUNDS, {
-    duration: animate ? 480 : 0,
-    padding: isMobileMap(container) ? 18 : 28,
-  });
+function centerMapOnFrance(
+  map: MapboxMap,
+  animate: boolean,
+  container: HTMLDivElement | null,
+  gesture?: GestureEventData,
+) {
+  map.fitBounds(
+    FRANCE_BOUNDS,
+    {
+      duration: animate ? 480 : 0,
+      padding: isMobileMap(container) ? 18 : 28,
+    },
+    gesture,
+  );
 }
 
 /** Cadre la carte sur la zone de l'adresse, sans animation (la personne retrouve sa recherche telle quelle). */
@@ -889,34 +908,46 @@ function fitViewportOnMap(map: MapboxMap, viewport: ViewportBounds) {
 }
 
 /** « Cadrer les biens » : animé, demandé par la personne. */
-function fitSalesOnMap(map: MapboxMap, sales: MappedSale[], container: HTMLDivElement | null) {
+function fitSalesOnMap(
+  map: MapboxMap,
+  sales: MappedSale[],
+  container: HTMLDivElement | null,
+  gesture: GestureEventData,
+) {
   // Seuls les points plausiblement en métropole servent au cadrage (jamais l'Afrique du Nord).
   const points = framingPoints(sales);
   const duration = 520;
   const padding = isMobileMap(container) ? MOBILE_FIT_PADDING : FIT_PADDING;
 
   if (points.length === 0) {
-    centerMapOnFrance(map, true, container);
+    centerMapOnFrance(map, true, container, gesture);
     return;
   }
 
   if (points.length === 1) {
     const [sale] = points;
-    map.easeTo({
-      center: [sale.longitude, sale.latitude],
-      zoom: 12,
-      duration,
-    });
+    map.easeTo(
+      {
+        center: [sale.longitude, sale.latitude],
+        zoom: 12,
+        duration,
+      },
+      gesture,
+    );
     return;
   }
 
   const bounds = new mapboxRuntime!.LngLatBounds();
   points.forEach((sale) => bounds.extend([sale.longitude, sale.latitude]));
-  map.fitBounds(bounds, {
-    duration,
-    maxZoom: MAX_FIT_ZOOM,
-    padding,
-  });
+  map.fitBounds(
+    bounds,
+    {
+      duration,
+      maxZoom: MAX_FIT_ZOOM,
+      padding,
+    },
+    gesture,
+  );
 }
 
 function boundsFromMap(map: MapboxMap): ViewportBounds {
@@ -963,7 +994,6 @@ function createSalePopup() {
     },
   };
 }
-type SalePopup = ReturnType<typeof createSalePopup>;
 
 /**
  * Contenu de la fenêtre : la fiche détaillée (déjà relue) quand elle est celle de cette vente, la
@@ -1118,7 +1148,7 @@ function MapIconButton({
 }: {
   children: React.ReactNode;
   label: string;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   separated?: boolean;
 }) {
   return (
@@ -1143,7 +1173,7 @@ function MapControlButton({
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button

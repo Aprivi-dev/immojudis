@@ -38,19 +38,29 @@ vi.mock("@/lib/mapbox", () => ({
 }));
 vi.mock("mapbox-gl", () => {
   // Comme Mapbox, un déplacement demandé par le code émet movestart, zoomstart, zoomend puis moveend,
-  // avec les données d'événement reçues (aucun `originalEvent` sans action de la personne).
-  const fireCameraMove = (eventData: Record<string, unknown> = {}) => {
-    for (const type of ["movestart", "zoomstart", "zoomend", "moveend"]) {
-      mocks.handlers.get(type)?.({ type, ...eventData });
-    }
+  // avec les données d'événement reçues en second argument (`eventData`) : un `originalEvent` n'y
+  // figure que si l'appelant le transmet.
+  const fireEvents = (types: string[], eventData: Record<string, unknown> = {}) => {
+    for (const type of types) mocks.handlers.get(type)?.({ type, ...eventData });
   };
+  const fireCameraMove = (eventData?: Record<string, unknown>) =>
+    fireEvents(["movestart", "zoomstart", "zoomend", "moveend"], eventData);
+  const WINDOW_RESIZE_EVENTS = ["resize", "orientationchange", "fullscreenchange"];
   const runtime = {
     Map: class {
       canvas = document.createElement("canvas");
+      // Sauf `trackResize: false`, Mapbox suit les changements de taille de la fenêtre et appelle
+      // `this.resize({ originalEvent: event })`, qui émet movestart et moveend avec cet événement.
+      onWindowResize = (event: Event) =>
+        fireEvents(["movestart", "resize", "moveend"], { originalEvent: event });
       constructor(options: Record<string, unknown>) {
         mocks.mapOptions.push(options);
         mocks.canvas = this.canvas;
         if (mocks.throws) throw new Error("WebGL unavailable");
+        if (options.trackResize !== false) {
+          for (const type of WINDOW_RESIZE_EVENTS)
+            window.addEventListener(type, this.onWindowResize);
+        }
       }
       on(event: string, layerOrCallback: unknown, maybeCallback?: unknown) {
         const callback = typeof layerOrCallback === "function" ? layerOrCallback : maybeCallback;
@@ -101,16 +111,19 @@ vi.mock("mapbox-gl", () => {
         mocks.easeTo(options);
         fireCameraMove(eventData);
       }
-      flyTo(options: unknown) {
+      flyTo(options: unknown, eventData?: Record<string, unknown>) {
         mocks.flyTo(options);
-        fireCameraMove();
+        fireCameraMove(eventData);
       }
-      jumpTo(options: unknown) {
+      jumpTo(options: unknown, eventData?: Record<string, unknown>) {
         mocks.jumpTo(options);
-        fireCameraMove();
+        fireCameraMove(eventData);
       }
       resize() {}
       remove() {
+        for (const type of WINDOW_RESIZE_EVENTS) {
+          window.removeEventListener(type, this.onWindowResize);
+        }
         mocks.remove();
       }
     },
@@ -1140,6 +1153,81 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
     });
     expect(mocks.easeTo).toHaveBeenCalledOnce();
     expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
+  });
+
+  it("chaque bouton qui déplace la carte compte comme un geste et propose la recherche", async () => {
+    for (const label of ["Zoomer", "Dézoomer", "Cadrer les biens", "Voir la France"]) {
+      await showInteractiveMap();
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(screen.queryByTestId("search-map-viewport"), label).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("le recadrage sur un nouveau contour n'est animé qu'après un geste, pas après un choix de vente", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const label = new URL(url, "http://localhost").searchParams.get("label");
+        const boundary = {
+          type: "FeatureCollection",
+          features: [],
+          label,
+          level: "commune",
+          bbox: [-0.7, 44.8, -0.5, 44.95],
+          sourceUrl: "https://example.test/contours",
+        };
+        return new Response(JSON.stringify({ boundary }), { status: 200 });
+      }),
+    );
+    const props = { sales: [sale], preview: false, onSearchViewport: vi.fn() };
+    const { view } = await showInteractiveMap({ geographicLabel: "Lyon" });
+    const fitOnNewLabel = async (geographicLabel: string) => {
+      mocks.fitBounds.mockClear();
+      act(() => view.rerender(mapElement({ ...props, geographicLabel, selectedSaleId: sale.id })));
+      await act(async () => {
+        for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+      });
+      return mocks.fitBounds.mock.calls.at(-1)?.[1];
+    };
+
+    act(() =>
+      view.rerender(mapElement({ ...props, geographicLabel: "Lyon", selectedSaleId: sale.id })),
+    );
+    expect(await fitOnNewLabel("Pau")).toMatchObject({ duration: 0 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoomer" }));
+    expect(await fitOnNewLabel("Bordeaux")).toMatchObject({ duration: 420 });
+  });
+
+  it("tourner le téléphone ou redimensionner la fenêtre ne compte pas comme un geste", async () => {
+    const { onViewportChange } = await showInteractiveMap();
+    expect(mocks.mapOptions[0].trackResize).toBe(false);
+    act(() => {
+      for (const type of ["resize", "orientationchange", "fullscreenchange"]) {
+        window.dispatchEvent(new Event(type));
+      }
+    });
+    expect(screen.queryByTestId("search-map-viewport")).toBeNull();
+    expect(onViewportChange).not.toHaveBeenCalled();
+  });
+
+  it("désactive le zoom par cadre (Maj + glisser), qui n'a pas d'événement d'origine", async () => {
+    await showInteractiveMap();
+    expect(mocks.mapOptions[0].boxZoom).toBe(false);
+  });
+
+  it("ferme la fenêtre quand la vente choisie n'est plus sur la carte", async () => {
+    const { select } = await showInteractiveMap();
+    select(sale.id);
+    expect(mocks.popupOpen).toBe(true);
+    select(null);
+    expect(mocks.popupOpen).toBe(false);
+
+    select(sale.id);
+    expect(mocks.popupOpen).toBe(true);
+    select("vente-sans-position");
+    expect(mocks.popupOpen).toBe(false);
   });
 
   it("n'écoute plus zoomend : chaque déplacement n'est émis qu'une fois, sur moveend", async () => {

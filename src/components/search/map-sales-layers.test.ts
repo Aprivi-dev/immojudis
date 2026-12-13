@@ -42,17 +42,26 @@ describe("map-sales-layers", () => {
       ],
       expansionZoom: 17.9,
     });
-    zoomIntoCluster(asMap, { x: 10, y: 20 } as never, 18);
+    const originalEvent = new Event("click") as MouseEvent;
+    zoomIntoCluster(asMap, { point: { x: 10, y: 20 } as never, originalEvent }, 18);
     expect(map.queryRenderedFeatures).toHaveBeenCalledWith(
       { x: 10, y: 20 },
       { layers: [CLUSTER_LAYER_ID] },
     );
-    expect(map.easeTo).toHaveBeenCalledWith({ center: [2.35, 48.85], zoom: 18, duration: 420 });
+    // Le clic d'origine accompagne le déplacement : Mapbox le joint à `movestart` (geste).
+    expect(map.easeTo).toHaveBeenCalledWith(
+      { center: [2.35, 48.85], zoom: 18, duration: 420 },
+      { originalEvent },
+    );
   });
 
   it("ne bouge pas la carte hors d'un regroupement", () => {
     const { map, asMap } = fakeMap({ features: [{ properties: {} }] });
-    zoomIntoCluster(asMap, { x: 0, y: 0 } as never, 18);
+    zoomIntoCluster(
+      asMap,
+      { point: { x: 0, y: 0 } as never, originalEvent: new Event("click") as MouseEvent },
+      18,
+    );
     expect(map.easeTo).not.toHaveBeenCalled();
   });
 
