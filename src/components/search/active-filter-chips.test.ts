@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeSalesSearch } from "@/lib/search/search-url-state";
+import { mergeSalesSearch, salesSearchSignature } from "@/lib/search/search-url-state";
 import { WHOLE_FRANCE_PATCH, activeFilterChips, hasGeographicFilter } from "./active-filter-chips";
 
 describe("activeFilterChips", () => {
@@ -51,16 +51,6 @@ describe("activeFilterChips", () => {
     expect(chips[0].clear).toEqual({ minPrice: undefined, maxPrice: undefined });
   });
 
-  it("removes only the chosen criterion", () => {
-    const search = { city: "Lyon", maxPrice: 150_000, sort: "price_asc" as const };
-    const priceChip = activeFilterChips(search).find((chip) => chip.key === "price")!;
-    expect(mergeSalesSearch(search, priceChip.clear)).toMatchObject({
-      city: "Lyon",
-      sort: "price_asc",
-      maxPrice: undefined,
-    });
-  });
-
   it("leaves the map-driven search when its chip is removed", () => {
     const chips = activeFilterChips({
       viewport: { north: 46, south: 45, east: 5, west: 4 },
@@ -88,9 +78,7 @@ describe("puce retirée pendant la recherche par la carte", () => {
     const search = { ...mapSearch, ...place };
     const chip = activeFilterChips(search).find((item) => item.key === key)!;
     const next = mergeSalesSearch(search, chip.clear);
-    expect(hasGeographicFilter(next)).toBe(false);
-    expect(next.searchAsMove).toBe(false);
-    expect(next.maxPrice).toBe(150_000);
+    expect(salesSearchSignature(next)).toBe(salesSearchSignature({ maxPrice: 150_000 }));
   });
 
   it.each([
@@ -98,11 +86,13 @@ describe("puce retirée pendant la recherche par la carte", () => {
     ["homeTypes", { homeTypes: ["house"] }],
     ["saleType", { saleType: "notary" as const }],
   ])("un critère qui n'est pas un lieu (%s) garde la zone et l'option", (key, criterion) => {
-    const search = { ...mapSearch, city: "Lyon", ...criterion };
+    const search = { ...mapSearch, city: "Lyon", sort: "price_asc" as const, ...criterion };
     const chip = activeFilterChips(search).find((item) => item.key === key)!;
     const next = mergeSalesSearch(search, chip.clear);
+    expect(activeFilterChips(next).map((item) => item.key)).not.toContain(key);
     expect(next).toMatchObject({
       city: "Lyon",
+      sort: "price_asc",
       viewport: mapSearch.viewport,
       searchAsMove: true,
     });
@@ -120,14 +110,18 @@ describe("whole-France escape", () => {
     const search = {
       city: "Lyon",
       department: "69",
+      query: "Rhône",
+      tribunal: "Lyon",
+      aroundAddress: "1 place Bellecour",
+      aroundRadius: 5,
       maxPrice: 100_000,
       homeTypes: ["house"],
       viewport: { north: 46, south: 45, east: 5, west: 4 },
       searchAsMove: true,
     };
-    const next = mergeSalesSearch(search, WHOLE_FRANCE_PATCH);
-    expect(hasGeographicFilter(next)).toBe(false);
-    expect(next).toMatchObject({ maxPrice: 100_000, homeTypes: ["house"], searchAsMove: false });
+    expect(salesSearchSignature(mergeSalesSearch(search, WHOLE_FRANCE_PATCH))).toBe(
+      salesSearchSignature({ maxPrice: 100_000, homeTypes: ["house"] }),
+    );
   });
 });
 

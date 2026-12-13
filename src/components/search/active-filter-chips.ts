@@ -8,7 +8,10 @@ import type { SalesSearchParams } from "@/lib/search/search-url-state";
 export type ActiveFilterChip = {
   key: string;
   label: string;
-  /** À passer à `updateSearch` pour retirer ce critère (et lui seul). */
+  /**
+   * À passer à `updateSearch` pour retirer ce critère, et lui seul ; un lieu retiré quitte aussi la
+   * recherche par la carte (`LEAVE_MAP_SEARCH`).
+   */
   clear: Partial<SalesSearchParams>;
 };
 
@@ -22,26 +25,30 @@ export const LEAVE_MAP_SEARCH: Readonly<Pick<SalesSearchParams, "viewport" | "se
   searchAsMove: false,
 };
 
+/**
+ * Les critères qui limitent la recherche à un lieu, et ce que retire chacun. En retirer un est un
+ * changement de lieu (`LEAVE_MAP_SEARCH` s'y ajoute) ; un autre critère retiré laisse la recherche
+ * suivre la carte.
+ */
+const PLACE_CLEARS = {
+  city: { city: undefined },
+  department: { department: undefined },
+  query: { query: undefined },
+  tribunal: { tribunal: undefined },
+  around: { aroundAddress: undefined, aroundRadius: undefined },
+  // La zone de la carte elle-même : `LEAVE_MAP_SEARCH` suffit à la retirer.
+  viewport: {},
+} satisfies Record<string, Partial<SalesSearchParams>>;
+
 /** Retire tout ce qui limite la recherche à un lieu : le reste des critères est conservé. */
-export const WHOLE_FRANCE_PATCH: Partial<SalesSearchParams> = {
-  city: undefined,
-  department: undefined,
-  query: undefined,
-  tribunal: undefined,
-  aroundAddress: undefined,
-  aroundRadius: undefined,
-  ...LEAVE_MAP_SEARCH,
-};
+export const WHOLE_FRANCE_PATCH: Partial<SalesSearchParams> = Object.assign(
+  {},
+  ...Object.values(PLACE_CLEARS),
+  LEAVE_MAP_SEARCH,
+);
 
 export function hasGeographicFilter(search: SalesSearchParams): boolean {
-  return Boolean(
-    search.city ||
-    search.department ||
-    search.query ||
-    search.tribunal ||
-    search.viewport ||
-    search.aroundAddress,
-  );
+  return activeFilterChips(search).some((chip) => chip.key in PLACE_CLEARS);
 }
 
 function range<T extends string | number>(
@@ -69,18 +76,15 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   ) => {
     if (label) chips.push({ key, label, clear });
   };
-  // Retirer un lieu est un changement de lieu ; un autre critère laisse la recherche suivre la carte.
-  const addPlace: typeof add = (key, label, clear) =>
-    add(key, label, { ...clear, ...LEAVE_MAP_SEARCH });
+  const addPlace = (key: keyof typeof PLACE_CLEARS, label: string | null | undefined) =>
+    add(key, label, { ...PLACE_CLEARS[key], ...LEAVE_MAP_SEARCH });
   const euros = (value: number) => compactPrice(value);
   const plain = (value: number) => value.toLocaleString("fr-FR");
 
-  addPlace("city", search.city, { city: undefined });
-  addPlace("department", search.department && `Département ${search.department}`, {
-    department: undefined,
-  });
-  addPlace("query", search.query, { query: undefined });
-  addPlace("tribunal", search.tribunal && `Tribunal ${search.tribunal}`, { tribunal: undefined });
+  addPlace("city", search.city);
+  addPlace("department", search.department && `Département ${search.department}`);
+  addPlace("query", search.query);
+  addPlace("tribunal", search.tribunal && `Tribunal ${search.tribunal}`);
   add("saleType", search.saleType ? saleTypeFilterLabel(search.saleType) : null, {
     saleType: undefined,
   });
@@ -139,7 +143,6 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
     "around",
     search.aroundAddress &&
       `Autour de ${search.aroundAddress}${search.aroundRadius != null ? ` (${plain(search.aroundRadius)} km)` : ""}`,
-    { aroundAddress: undefined, aroundRadius: undefined },
   );
   add("yearBuilt", search.yearBuilt != null ? `Construit en ${search.yearBuilt}` : null, {
     yearBuilt: undefined,
@@ -157,7 +160,7 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   add("visitSoon", search.visitSoon ? "Visite dans les 7 jours" : null, {
     visitSoon: undefined,
   });
-  addPlace("viewport", search.viewport ? "Zone de la carte" : null, {});
+  addPlace("viewport", search.viewport ? "Zone de la carte" : null);
   add(
     "transactionType",
     search.transactionType && search.transactionType !== "for_sale"
