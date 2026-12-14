@@ -53,8 +53,13 @@
     pointer-events: none;
     --intro-window-w: min(190px, 34vw);
     --intro-window-h: min(140px, 25vw);
+    --intro-window-gap: 22px;
     animation: intro-out 400ms linear 2300ms forwards;
   }
+
+  /* Tout le mouvement de l'ouverture passe par `transform` et `opacity` : chaque élément est posé à
+     sa place d'arrivée, et part d'un déplacement ou d'une échelle (aucun décalage de mise en page,
+     audit du 07/12, n° 36). */
 
   .introRow {
     display: grid;
@@ -62,8 +67,6 @@
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     width: max-content;
-    /* Plus large que l'écran quand la fenêtre s'élargit : les marges négatives la gardent centrée. */
-    margin-inline: -100vw;
     font-family: var(--home-display);
     font-size: clamp(28px, 3vw, 40px);
     font-weight: 600;
@@ -74,18 +77,36 @@
       intro-hide 300ms linear 1700ms forwards;
   }
 
-  .introRow > :first-child {
-    justify-self: end;
+  /* « immo » et « judis », posés de part et d'autre de la fenêtre ouverte : collés l'un à l'autre
+     tant qu'elle est fermée, ils s'écartent quand elle s'ouvre (le mot), puis quand la fenêtre
+     vidée s'élargit à tout l'écran (son bloc). */
+  .introSide {
+    animation: intro-part 700ms var(--home-ease) 1600ms forwards;
   }
 
+  .introSide:first-child {
+    justify-self: end;
+    --intro-side: -1;
+  }
+
+  .introSide:last-child {
+    --intro-side: 1;
+  }
+
+  .introSide > span {
+    display: block;
+    animation: intro-side-open 500ms var(--home-ease) 500ms both;
+  }
+
+  /* La fenêtre grandit depuis son centre ; ses vues gardent leur cadrage (même format à toute
+     taille). Vidée, elle n'a plus rien à montrer quand elle s'élargit : seuls les mots bougent. */
   .introWindow {
     position: relative;
-    width: 0;
-    height: 0;
+    width: var(--intro-window-w);
+    height: var(--intro-window-h);
+    margin-inline: var(--intro-window-gap);
     overflow: hidden;
-    animation:
-      intro-open 500ms var(--home-ease) 500ms forwards,
-      intro-part 700ms var(--home-ease) 1600ms forwards;
+    animation: intro-open 500ms var(--home-ease) 500ms both;
   }
 
   /* Les deux premières vues ; elles s'effacent dès que la dernière les recouvre. */
@@ -106,19 +127,40 @@
 
   /* La dernière vue est la peinture du premier écran. Posée sur la fenêtre, elle va ensuite se
      ranger exactement sur la vraie peinture, dont `HomeIntro` mesure la place (`--intro-landing-*`) :
-     quand le voile s'efface, rien ne bouge. Sans script, elle remplit l'écran. */
+     quand le voile s'efface, rien ne bouge. Elle est posée à cette place d'arrivée ; son cadre part
+     de la fenêtre en deux découpes qui se déplacent (bords haut et gauche, puis bas et droit), et
+     l'image, cadrée comme `object-fit: cover`, part de sa taille dans la fenêtre. Sans script, la
+     fenêtre s'ouvre sur la peinture en plein écran. */
   .introLanding {
     position: absolute;
-    top: calc(50% - var(--intro-window-h) / 2);
-    left: calc(50% - var(--intro-window-w) / 2);
-    width: var(--intro-window-w);
-    height: var(--intro-window-h);
-    background-position: var(--intro-landing-position, right bottom);
-    background-size: cover;
+    top: var(--intro-landing-y, 0px);
+    left: var(--intro-landing-x, 0px);
+    width: var(--intro-landing-w, 100%);
+    height: var(--intro-landing-h, 100%);
+    overflow: hidden;
     opacity: 0;
     animation:
       intro-show 1ms linear 1300ms forwards,
-      intro-land 700ms var(--home-ease) 1600ms forwards;
+      intro-land 700ms var(--home-ease) 1600ms both;
+  }
+
+  .introLanding > span {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    animation: intro-land-cut 700ms var(--home-ease) 1600ms both;
+  }
+
+  .introLanding > span > span {
+    position: absolute;
+    top: var(--intro-image-y, 0px);
+    left: var(--intro-image-x, 0px);
+    width: var(--intro-image-w, 100%);
+    height: var(--intro-image-h, 100%);
+    background-position: var(--intro-landing-position, right bottom);
+    background-size: cover;
+    transform-origin: 0 0;
+    animation: intro-land-image 700ms var(--home-ease) 1600ms both;
   }
 
   /* Le texte du premier écran monte quand le voile se lève. Sans opacité : le navigateur doit
@@ -152,36 +194,48 @@
 }
 
 @keyframes intro-open {
-  to {
-    width: var(--intro-window-w);
-    height: var(--intro-window-h);
-    margin-inline: 22px;
+  from {
+    transform: scale(0);
   }
 }
 
-/* La fenêtre, vidée, s'élargit : elle écarte « immo » et « judis », qui s'effacent. */
-@keyframes intro-part {
-  from,
-  to {
-    height: var(--intro-window-h);
-    margin-inline: 22px;
-  }
-
+/* Fenêtre fermée : chaque mot touche le centre. */
+@keyframes intro-side-open {
   from {
-    width: var(--intro-window-w);
+    transform: translateX(
+      calc(var(--intro-side) * (var(--intro-window-w) / -2 - var(--intro-window-gap)))
+    );
   }
+}
 
+/* La fenêtre, vidée, s'élargit à tout l'écran : elle écarte « immo » et « judis », qui s'effacent. */
+@keyframes intro-part {
   to {
-    width: 100vw;
+    transform: translateX(calc(var(--intro-side) * (100vw - var(--intro-window-w)) / 2));
   }
 }
 
 @keyframes intro-land {
-  to {
-    top: var(--intro-landing-y, 0px);
-    left: var(--intro-landing-x, 0px);
-    width: var(--intro-landing-w, 100%);
-    height: var(--intro-landing-h, 100%);
+  from {
+    transform: translate(
+      var(--intro-landing-from-x, calc(50% - var(--intro-window-w) / 2)),
+      var(--intro-landing-from-y, calc(50% - var(--intro-window-h) / 2))
+    );
+  }
+}
+
+/* La découpe des bords bas et droit, rapportée au cadre : au départ, son coin est celui de la
+   fenêtre. */
+@keyframes intro-land-cut {
+  from {
+    transform: translate(calc(var(--intro-window-w) - 100%), calc(var(--intro-window-h) - 100%));
+  }
+}
+
+@keyframes intro-land-image {
+  from {
+    transform: translate(var(--intro-image-from-x, 0px), var(--intro-image-from-y, 0px))
+      scale(var(--intro-image-from-scale, 1));
   }
 }
 
