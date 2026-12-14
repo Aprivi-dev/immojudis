@@ -14,6 +14,13 @@ type MapboxSaleFeatureProperties = {
   pepite: 0 | 1;
   /** 1 : centre de commune ou point douteux, dessiné en pointillé (voir `isApproximatePosition`) ; 0 sinon. */
   approx: 0 | 1;
+  /** Nombre de ventes tracées aux mêmes coordonnées (affichées) que celle-ci, elle comprise. */
+  stackSize: number;
+  /**
+   * Rang dans cette pile : seule la vente de rang 0 est dessinée (disque, prix, pastille du nombre).
+   * Les pépites passent d'abord, pour que l'anneau doré reste visible ; puis l'ordre reçu.
+   */
+  stackRank: number;
 };
 
 type MapboxSaleFeature = {
@@ -79,15 +86,32 @@ export function isMunicipalityCenter(sale: Partial<Pick<AuctionSale, "location_p
 
 /**
  * `AuctionSale.pepite` marque les pépites (liste publique, lue une fois par page de résultats). Jamais un
- * montant : la carte ne reçoit que ce drapeau.
+ * montant : la carte ne reçoit que ce drapeau. Les piles (`stackSize`, `stackRank`) se calculent sur
+ * les coordonnées reçues, celles que la carte affiche : jamais sur une position plus précise.
  */
 export function buildMapboxSaleFeatureCollection(
   sales: AuctionSale[],
 ): MapboxSaleFeatureCollection {
+  // Comme la fiche (`listingCoordinates`) : un point (0, 0), inversé ou hors de France n'est pas tracé.
+  const mapped = sales.filter(hasMapPosition);
+  const stacks = new Map<string, typeof mapped>();
+  for (const sale of mapped) {
+    const key = positionKey([sale.longitude, sale.latitude]);
+    const stack = stacks.get(key);
+    if (stack) stack.push(sale);
+    else stacks.set(key, [sale]);
+  }
+  const ranks = new Map<AuctionSale, { stackSize: number; stackRank: number }>();
+  for (const stack of stacks.values()) {
+    const ordered = [
+      ...stack.filter((sale) => sale.pepite === true),
+      ...stack.filter((sale) => sale.pepite !== true),
+    ];
+    ordered.forEach((sale, stackRank) => ranks.set(sale, { stackSize: stack.length, stackRank }));
+  }
   return {
     type: "FeatureCollection",
-    // Comme la fiche (`listingCoordinates`) : un point (0, 0), inversé ou hors de France n'est pas tracé.
-    features: sales.filter(hasMapPosition).map((sale) => ({
+    features: mapped.map((sale) => ({
       type: "Feature",
       geometry: {
         type: "Point",
@@ -98,9 +122,37 @@ export function buildMapboxSaleFeatureCollection(
         priceLabel: formatMapboxMarkerPrice(sale.starting_price_eur),
         pepite: sale.pepite === true ? 1 : 0,
         approx: isApproximatePosition(sale) ? 1 : 0,
+        ...ranks.get(sale)!,
       },
     })),
   };
+}
+
+/**
+ * Ventes tracées aux mêmes points que `saleIds` (le point cliqué peut cacher une pile) : chaque pile
+ * dans l'ordre de `saleIds`, ses ventes par rang, sans doublon.
+ */
+export function saleIdsAtSamePositions(
+  collection: MapboxSaleFeatureCollection,
+  saleIds: readonly string[],
+): string[] {
+  const keyBySaleId = new Map(
+    collection.features.map((feature) => [
+      feature.properties.saleId,
+      positionKey(feature.geometry.coordinates),
+    ]),
+  );
+  const keys = new Set(saleIds.flatMap((saleId) => keyBySaleId.get(saleId) ?? []));
+  return [...keys].flatMap((key) =>
+    collection.features
+      .filter((feature) => positionKey(feature.geometry.coordinates) === key)
+      .sort((a, b) => a.properties.stackRank - b.properties.stackRank)
+      .map((feature) => feature.properties.saleId),
+  );
+}
+
+function positionKey([longitude, latitude]: readonly [number, number]): string {
+  return `${longitude},${latitude}`;
 }
 
 function hasMapPosition(

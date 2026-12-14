@@ -49,6 +49,29 @@ export const PEPITE_GLYPH_OFFSET: ExpressionSpecification = [
   }),
 ];
 /**
+ * Pastille du nombre de ventes d'un même point, centrée sur le bord du disque en bas à gauche
+ * (diagonale opposée au glyphe de pépite). Décalage en pixels (`circle-translate`, `text-translate`).
+ */
+export const STACK_BADGE_OFFSET: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  ...POINT_RADIUS_STOPS.flatMap(([zoom, radius]) => {
+    const offset = Math.round(radius * 0.71);
+    return [zoom, ["literal", [-offset, offset]]];
+  }),
+];
+/** Rayon de la pastille : le nombre (12 px) y tient jusqu'à trois chiffres. */
+export const STACK_BADGE_RADIUS: ExpressionSpecification = [
+  "step",
+  ["get", "stackSize"],
+  9,
+  10,
+  11,
+  100,
+  13,
+];
+/**
  * Même règle pour un regroupement, dont le rayon dépend du nombre de ventes : 18 px sous 10 ventes,
  * 24 px jusqu'à 29, 30 px jusqu'à 99, 36 px à partir de 100 (un grand regroupement se lit au premier coup d'œil).
  */

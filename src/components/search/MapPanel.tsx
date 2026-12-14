@@ -24,10 +24,12 @@ import {
   mapboxSatelliteImageUrl,
 } from "@/lib/mapbox";
 import {
+  type MapboxSaleFeatureCollection,
   buildMapboxSaleFeatureCollection,
   isApproximatePosition,
   isMunicipalityCenter,
   isUnverifiedPrecision,
+  saleIdsAtSamePositions,
 } from "@/lib/mapbox-sales";
 import { MAP_PALETTE } from "@/lib/map-palette";
 import {
@@ -35,12 +37,14 @@ import {
   SALE_HIT_LAYER_ID,
   addBoundaryLayers,
   addSalesLayers,
+  openCluster,
   setBoundaryData,
   setSalesData,
   saleIdAt,
+  saleIdsAt,
   updateActiveLayer,
-  zoomIntoCluster,
 } from "./map-sales-layers";
+import { openSaleStackPopup } from "./map-stack-popup";
 import { firstPropertyImage } from "@/lib/sale-media";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { getDisplaySurface, getSaleSurface } from "@/lib/surface";
@@ -246,6 +250,7 @@ export function MapPanel({
   const onSelectRef = useRef(onSelect);
   const onViewportChangeRef = useRef(onViewportChange);
   const mappedSalesByIdRef = useRef<Map<string, MappedSale>>(new Map());
+  const featureCollectionRef = useRef<MapboxSaleFeatureCollection | null>(null);
   const hasUserInteractedRef = useRef(false);
   const mapGestureRef = useRef(false);
   const boundaryLabelRef = useRef<string | null>(null);
@@ -294,6 +299,10 @@ export function MapPanel({
   const featureCollection = useMemo(
     () => buildMapboxSaleFeatureCollection(displaySales),
     [displaySales],
+  );
+  const hasStacks = useMemo(
+    () => featureCollection.features.some((feature) => feature.properties.stackSize > 1),
+    [featureCollection],
   );
   const geocodedSales = useMemo(() => displaySales.filter(hasCoordinates), [displaySales]);
   const reviewedDetail = useMemo(
@@ -355,6 +364,10 @@ export function MapPanel({
   useEffect(() => {
     mappedSalesByIdRef.current = new Map(geocodedSales.map((sale) => [sale.id, sale]));
   }, [geocodedSales]);
+
+  useEffect(() => {
+    featureCollectionRef.current = featureCollection;
+  }, [featureCollection]);
 
   useEffect(() => {
     reviewedDetailRef.current = reviewedDetail;
@@ -534,17 +547,35 @@ export function MapPanel({
         onHoverRef.current(null);
       };
 
-      const handlePointClick = (event: MapLayerMouseEvent) => {
-        const saleId = saleIdAt(event);
-        const sale = saleId ? mappedSalesByIdRef.current.get(saleId) : undefined;
+      // Ventes du point cliqué : celles des disques sous le pointeur et des piles qu'ils cachent.
+      const salesAt = (saleIds: readonly string[]) =>
+        featureCollectionRef.current
+          ? saleIdsAtSamePositions(featureCollectionRef.current, saleIds).flatMap(
+              (saleId) => mappedSalesByIdRef.current.get(saleId) ?? [],
+            )
+          : [];
+
+      // Une vente : sa bulle et sa sélection. Plusieurs : leur liste, sans sélection.
+      const showSales = (sales: MappedSale[]) => {
+        const [sale] = sales;
         if (!sale) return;
-        event.preventDefault();
+        if (sales.length > 1) {
+          salePopup.openStack(map, sales, popupAccessRef.current.preview);
+          return;
+        }
         onSelectRef.current(sale.id);
         salePopup.open(
           map,
           sale,
           salePopupHtml(sale, reviewedDetailRef.current, popupAccessRef.current),
         );
+      };
+
+      const handlePointClick = (event: MapLayerMouseEvent) => {
+        const sales = salesAt(saleIdsAt(event));
+        if (sales.length === 0) return;
+        event.preventDefault();
+        showSales(sales);
       };
 
       const handleClusterEnter = () => {
@@ -556,7 +587,7 @@ export function MapPanel({
       };
 
       const handleClusterClick = (event: MapMouseEvent) => {
-        zoomIntoCluster(map, event, MAX_MAP_ZOOM);
+        openCluster(map, event, MAX_MAP_ZOOM, (saleId) => showSales(salesAt([saleId])));
       };
 
       map.on("mouseenter", SALE_HIT_LAYER_ID, handlePointEnter);
@@ -633,9 +664,12 @@ export function MapPanel({
     );
   }, [mapReady, salePopup, selectedSaleId]);
 
+  // Une liste de ventes d'un même point se ferme aussi quand les lignes de carte changent : elle ne
+  // se met pas à jour sur place.
   useEffect(() => {
     if (!mapReady) return;
-    if (selectedSaleId && mappedSalesByIdRef.current.has(selectedSaleId)) return;
+    const selectedOnMap = selectedSaleId && mappedSalesByIdRef.current.has(selectedSaleId);
+    if (selectedOnMap && !salePopup.isStackOpen()) return;
     salePopup.close();
   }, [geocodedSales, mapReady, salePopup, selectedSaleId]);
 
@@ -849,7 +883,7 @@ export function MapPanel({
                 : ""}
             </span>
           </p>
-          <MapLegend pepiteCount={pepiteCount} />
+          <MapLegend pepiteCount={pepiteCount} hasStacks={hasStacks} />
         </div>
         {!preview ? (
           <button
@@ -966,25 +1000,36 @@ function boundsFromMap(map: MapboxMap): ViewportBounds {
   };
 }
 
-/** La fenêtre de vente de la carte : une seule à la fois, avec la vente qu'elle montre. */
+/**
+ * La fenêtre de la carte : une seule à la fois, avec la vente qu'elle montre, ou la liste des ventes
+ * d'un même point (`saleId` nul). Elle se place sur la ligne de carte, jamais sur la fiche détaillée.
+ */
 function createSalePopup() {
   let popup: mapboxgl.Popup | null = null;
   let saleId: string | null = null;
+  const replace = (at: MappedSale, id: string | null) => {
+    popup?.remove();
+    saleId = id;
+    popup = new mapboxRuntime!.Popup({
+      closeButton: true,
+      closeOnClick: true,
+      className: "immo-mapbox-popup",
+      maxWidth: "340px",
+      offset: 18,
+    }).setLngLat([at.longitude, at.latitude]);
+    return popup;
+  };
   return {
     isOpenFor: (id: string) => saleId === id && popup?.isOpen() === true,
+    isStackOpen: () => saleId === null && popup?.isOpen() === true,
     open(map: MapboxMap, sale: MappedSale, html: string) {
-      popup?.remove();
-      saleId = sale.id;
-      popup = new mapboxRuntime!.Popup({
-        closeButton: true,
-        closeOnClick: true,
-        className: "immo-mapbox-popup",
-        maxWidth: "340px",
-        offset: 18,
-      })
-        .setLngLat([sale.longitude, sale.latitude])
-        .setHTML(html)
-        .addTo(map);
+      replace(sale, sale.id).setHTML(html).addTo(map);
+    },
+    openStack(map: MapboxMap, sales: MappedSale[], preview: boolean) {
+      openSaleStackPopup(replace(sales[0], null), map, sales, {
+        preview,
+        detailUrl: popupDetailUrl,
+      });
     },
     setHtml(html: string) {
       popup?.setHTML(html);

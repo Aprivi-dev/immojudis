@@ -1009,6 +1009,66 @@ html:has([data-sale-tabs]) {
   color: var(--gold-text, var(--gold-text));
 }
 
+/* Plusieurs ventes au point cliqué (`map-stack-popup.ts`) : une ligne compacte et un lien par vente. */
+.immo-mapbox-stack {
+  width: min(21rem, calc(100vw - 2rem));
+  color: var(--brand-navy);
+  font-family: var(--font-sans);
+  font-size-adjust: none;
+}
+
+.immo-mapbox-stack-title {
+  /* La croix de fermeture de Mapbox occupe le coin haut droit. */
+  padding: 0.8rem 2.75rem 0.6rem 0.85rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.immo-mapbox-stack-list {
+  max-height: min(50vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line-soft);
+}
+
+.immo-mapbox-stack-list li + li {
+  border-top: 1px solid var(--line-soft);
+}
+
+.immo-mapbox-stack-row {
+  display: flex;
+  min-height: 2.75rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0.85rem;
+  color: var(--brand-navy);
+  text-decoration: none;
+}
+
+.immo-mapbox-stack-row:hover {
+  background: var(--surface-tint);
+}
+
+.immo-mapbox-stack-row:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: -2px;
+}
+
+.immo-mapbox-stack-price {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.immo-mapbox-stack-facts {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 .mapboxgl-ctrl-logo,
 .mapboxgl-ctrl-attrib {
   filter: drop-shadow(0 3px 8px rgb(69 32 26 / 12%));

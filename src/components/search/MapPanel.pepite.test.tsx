@@ -166,7 +166,7 @@ describe("carte : repère « Pépite »", () => {
     const features = (source.data as { features: Array<{ properties: Record<string, unknown> }> })
       .features;
     expect(features.map((feature) => feature.properties.pepite)).toEqual([1, 0]);
-    expect(source.clusterProperties).toEqual({ pepites: ["+", ["get", "pepite"]] });
+    expect(source.clusterProperties).toMatchObject({ pepites: ["+", ["get", "pepite"]] });
     // Rien d'autre que le drapeau : aucun montant autre que le prix affiché de la mise à prix.
     expect(JSON.stringify(features)).not.toMatch(/plafond|ceiling|probable/i);
   });

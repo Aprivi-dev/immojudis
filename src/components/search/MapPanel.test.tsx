@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => ({
   zoomIn: vi.fn(),
   zoomOut: vi.fn(),
   popupOpen: true,
+  setLngLat: vi.fn(),
+  clusterFeature: {
+    geometry: { type: "Point", coordinates: [2.35, 48.85] },
+    properties: { cluster_id: 1 } as Record<string, unknown>,
+  },
+  clusterLeaves: [] as Array<{ properties: Record<string, unknown> }>,
   mapOptions: [] as Array<Record<string, unknown>>,
   canvas: null as HTMLCanvasElement | null,
 }));
@@ -57,6 +63,9 @@ vi.mock("mapbox-gl", () => {
         mocks.mapOptions.push(options);
         mocks.canvas = this.canvas;
         if (mocks.throws) throw new Error("WebGL unavailable");
+        // Comme Mapbox pour une carte interactive : le canevas est dans le conteneur, focalisable.
+        this.canvas.tabIndex = 0;
+        (options.container as HTMLElement).append(this.canvas);
         if (options.trackResize !== false) {
           for (const type of WINDOW_RESIZE_EVENTS)
             window.addEventListener(type, this.onWindowResize);
@@ -76,18 +85,19 @@ vi.mock("mapbox-gl", () => {
           setData: mocks.setData,
           getClusterExpansionZoom: (_id: number, done: (error: null, zoom: number) => void) =>
             done(null, 9),
+          getClusterLeaves: (
+            _id: number,
+            limit: number,
+            _offset: number,
+            done: (error: null, leaves: unknown[]) => void,
+          ) => done(null, mocks.clusterLeaves.slice(0, limit)),
         };
       }
       getLayer() {
         return undefined;
       }
       queryRenderedFeatures() {
-        return [
-          {
-            geometry: { type: "Point", coordinates: [2.35, 48.85] },
-            properties: { cluster_id: 1 },
-          },
-        ];
+        return [mocks.clusterFeature];
       }
       getBounds() {
         return null;
@@ -128,11 +138,24 @@ vi.mock("mapbox-gl", () => {
       }
     },
     Popup: class {
-      setLngLat() {
+      content: ChildNode | null = null;
+      closeListeners: Array<() => void> = [];
+      setLngLat(lngLat: unknown) {
+        mocks.setLngLat(lngLat);
         return this;
       }
       setHTML(html: string) {
         mocks.setHtml(html);
+        return this;
+      }
+      // Comme Mapbox, le contenu entre dans le document : la liste se lit et se parcourt au clavier.
+      setDOMContent(node: ChildNode) {
+        this.content = node;
+        document.body.append(node);
+        return this;
+      }
+      once(type: string, listener: () => void) {
+        if (type === "close") this.closeListeners.push(listener);
         return this;
       }
       addTo() {
@@ -142,6 +165,8 @@ vi.mock("mapbox-gl", () => {
       }
       remove() {
         mocks.popupOpen = false;
+        this.content?.remove();
+        for (const listener of this.closeListeners.splice(0)) listener();
       }
       isOpen() {
         return mocks.popupOpen;
@@ -163,6 +188,11 @@ beforeEach(() => {
   mocks.importFails = false;
   mocks.handlers.clear();
   mocks.popupOpen = true;
+  mocks.clusterFeature = {
+    geometry: { type: "Point", coordinates: [2.35, 48.85] },
+    properties: { cluster_id: 1 },
+  };
+  mocks.clusterLeaves = [];
   mocks.mapOptions.length = 0;
   vi.clearAllMocks();
   vi.stubGlobal(
@@ -1234,5 +1264,225 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
     const { onViewportChange } = await showInteractiveMap();
     fireGesture(new WheelEvent("wheel"), ["zoomstart", "zoomend"]);
     expect(onViewportChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("plusieurs ventes à un même point (décision 60)", () => {
+  const at = { latitude: 45.764043, longitude: 4.835659 };
+  const base = { city: "Lyon", media: [], ...at };
+  const stacked = [
+    {
+      ...base,
+      id: "pile-a",
+      title: "Titre de la source A",
+      property_type: "apartment",
+      starting_price_eur: 80_000,
+      app_surface_m2: 42,
+      sale_date: "2027-01-12",
+      investment_score: 85,
+      risks: ["Occupation"],
+    },
+    {
+      ...base,
+      id: "pile-b",
+      property_type: "house",
+      starting_price_eur: 150_000,
+      app_surface_m2: 95,
+      sale_date: "2027-02-03",
+    },
+    { ...base, id: "pile-c", property_type: "parking", starting_price_eur: 9_000 },
+  ] as unknown as AuctionSale[];
+
+  async function showStackMap(props: Partial<MapPanelProps> = {}) {
+    const onSelect = vi.fn();
+    const view = await showMap({
+      sales: stacked,
+      preview: false,
+      showDpeLegend: true,
+      onSelect,
+      ...props,
+    });
+    act(() => mocks.handlers.get("load")?.());
+    mocks.setHtml.mockClear();
+    mocks.setLngLat.mockClear();
+    return { view, onSelect };
+  }
+
+  // La cible de clic ne dessine que la vente de rang 0 de chaque pile : c'est elle que Mapbox rend.
+  function clickPoint(...saleIds: string[]) {
+    act(() => {
+      mocks.handlers.get("click:immojudis-sales-hit")?.({
+        features: saleIds.map((saleId) => ({ properties: { saleId } })),
+        preventDefault: vi.fn(),
+      });
+    });
+  }
+
+  const stackList = () => screen.queryByRole("list", { name: /^\d+ ventes / });
+  const rowLinks = () => within(stackList()!).getAllByRole("link") as HTMLAnchorElement[];
+  const linkedSaleIds = () => rowLinks().map((link) => new URL(link.href).pathname.split("/")[2]);
+
+  it("ouvre la liste des ventes du point : titre, une ligne et un vrai lien par vente", async () => {
+    window.history.pushState({}, "", "/sales?city=Lyon");
+    const { onSelect } = await showStackMap();
+    clickPoint("pile-a");
+
+    const list = stackList()!;
+    expect(list.tagName).toBe("UL");
+    expect(screen.getByText("3 ventes à cet endroit")).toBeTruthy();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(linkedSaleIds()).toEqual(["pile-a", "pile-b", "pile-c"]);
+    for (const link of rowLinks()) {
+      expect(new URL(link.href).searchParams.get("from")).toBe("/sales?city=Lyon&map=true");
+    }
+    const [first, second, third] = rowLinks().map((link) => link.textContent);
+    expect(first).toMatch(/80\s000\s€/);
+    expect(first).toContain("Appartement · 42 m² · 12 janvier 2027");
+    expect(second).toContain("Maison · 95 m² · 3 février 2027");
+    expect(third).toContain("Garage / Parking");
+    // Focus sur la première ligne ; pas de fiche dans la bulle, pas de sélection.
+    expect(document.activeElement).toBe(rowLinks()[0]);
+    expect(mocks.setHtml).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(mocks.setLngLat).toHaveBeenCalledWith([at.longitude, at.latitude]);
+    window.history.pushState({}, "", "/");
+  });
+
+  it("une seule vente sous le pointeur, même rendue deux fois : sa bulle, comme avant", async () => {
+    const alone = { ...stacked[1], latitude: 45.75, longitude: 4.85 } as AuctionSale;
+    const { onSelect } = await showStackMap({ sales: [stacked[0], alone] });
+    clickPoint("pile-b", "pile-b");
+    expect(stackList()).toBeNull();
+    expect(onSelect).toHaveBeenCalledWith("pile-b");
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir le détail");
+  });
+
+  it("des disques voisins qui se chevauchent sous le pointeur ouvrent aussi la liste", async () => {
+    const neighbour = { ...stacked[1], latitude: 45.7641, longitude: 4.8357 } as AuctionSale;
+    await showStackMap({ sales: [stacked[0], neighbour] });
+    clickPoint("pile-a", "pile-b");
+    expect(screen.getByText("2 ventes à cet endroit")).toBeTruthy();
+    expect(linkedSaleIds()).toEqual(["pile-a", "pile-b"]);
+  });
+
+  it("dit « au centre de la commune » quand c'est le cas de toutes, jamais dans l'aperçu", async () => {
+    const centre = stacked.map((sale) => ({ ...sale, location_precision: "municipality" }));
+    await showStackMap({ sales: centre });
+    clickPoint("pile-a");
+    expect(screen.getByText("3 ventes au centre de la commune")).toBeTruthy();
+    cleanup();
+
+    const mixed = centre.map((sale, index) =>
+      index === 2 ? { ...sale, location_precision: "address" } : sale,
+    );
+    await showStackMap({ sales: mixed });
+    clickPoint("pile-a");
+    expect(screen.getByText("3 ventes à cet endroit")).toBeTruthy();
+    cleanup();
+
+    await showStackMap({ sales: centre, preview: true, showDpeLegend: false });
+    clickPoint("pile-a");
+    expect(screen.getByText("3 ventes à cet endroit")).toBeTruthy();
+  });
+
+  it("aperçu sans compte : les lignes ne montrent que ce que montre déjà la bulle d'aperçu", async () => {
+    await showStackMap({ preview: true, showDpeLegend: false });
+    clickPoint("pile-a");
+    const text = stackList()!.textContent ?? "";
+    expect(text).toMatch(/80\s000\s€/);
+    expect(text).not.toContain("Titre de la source A");
+    expect(text).not.toMatch(/Indice|Risques|85|Occupation|DPE/);
+    expect(text).not.toMatch(/même adresse|conseil|recommand|garanti|décote|bonne affaire/i);
+  });
+
+  it("laisse hors de la liste une vente dont la commune est bloquée, masque un prix bloqué", async () => {
+    const blocked = (saleId: string, fieldKey: string) => ({
+      auction_sale_id: saleId,
+      field_key: fieldKey,
+      review_state: "unresolved",
+      citation_status: "not_required",
+      is_publishable: false,
+      source_name: "AGRASC",
+      source_url: "https://example.test/source/1",
+    });
+    await showStackMap({
+      aiReviewStatus: "ready",
+      aiReviewBySaleId: {
+        "pile-a": [blocked("pile-a", "sale.starting_price_eur")],
+        "pile-b": [blocked("pile-b", "property.city")],
+      } as unknown as MapPanelProps["aiReviewBySaleId"],
+    });
+    clickPoint("pile-a", "pile-b", "pile-c");
+    expect(screen.getByText("2 ventes à cet endroit")).toBeTruthy();
+    expect(linkedSaleIds()).toEqual(["pile-a", "pile-c"]);
+    expect(rowLinks()[0].textContent).toContain("Prix non communiqué");
+    expect(stackList()!.textContent).not.toMatch(/80\s000/);
+  });
+
+  it("prend les lignes de carte, jamais la fiche détaillée de la vente sélectionnée", async () => {
+    const detail = { ...stacked[0], starting_price_eur: 99_999, property_type: "house" };
+    await showStackMap({
+      selectedSaleId: "pile-a",
+      selectedSaleDetail: detail as AuctionSale,
+    });
+    mocks.setLngLat.mockClear();
+    clickPoint("pile-a");
+    expect(rowLinks()[0].textContent).toMatch(/80\s000\s€/);
+    expect(stackList()!.textContent).not.toMatch(/99\s999/);
+    expect(mocks.setLngLat).toHaveBeenCalledWith([at.longitude, at.latitude]);
+  });
+
+  it("Échap dans la liste la referme et rend le focus à la carte ; ailleurs, rien", async () => {
+    await showStackMap();
+    clickPoint("pile-a");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(stackList()).not.toBeNull();
+    fireEvent.keyDown(rowLinks()[1], { key: "Escape" });
+    expect(stackList()).toBeNull();
+    expect(mocks.popupOpen).toBe(false);
+    expect(document.activeElement).toBe(mocks.canvas);
+  });
+
+  it("un regroupement dont toutes les ventes sont au même point ouvre la liste sans zoomer", async () => {
+    await showStackMap();
+    mocks.clusterFeature = {
+      geometry: { type: "Point", coordinates: [at.longitude, at.latitude] },
+      properties: { cluster_id: 4, point_count: 3, stackMax: 3 },
+    };
+    mocks.clusterLeaves = [{ properties: { saleId: "pile-b" } }];
+    mocks.easeTo.mockClear();
+    act(() => {
+      mocks.handlers.get("click:immojudis-sales-clusters")?.({
+        point: { x: 10, y: 20 },
+        originalEvent: new MouseEvent("click"),
+      });
+    });
+    expect(linkedSaleIds()).toEqual(["pile-a", "pile-b", "pile-c"]);
+    expect(mocks.easeTo).not.toHaveBeenCalled();
+  });
+
+  it("se ferme quand les lignes de carte changent, même avec une vente sélectionnée", async () => {
+    const { view } = await showStackMap({ selectedSaleId: "pile-c" });
+    clickPoint("pile-a");
+    expect(stackList()).not.toBeNull();
+    act(() =>
+      view.rerender(
+        mapElement({
+          sales: stacked.map((sale) => ({ ...sale })),
+          preview: false,
+          showDpeLegend: true,
+          selectedSaleId: "pile-c",
+        }),
+      ),
+    );
+    expect(stackList()).toBeNull();
+  });
+
+  it("ajoute à la légende « Plusieurs ventes au même endroit » quand un point en cache plusieurs", async () => {
+    await showStackMap();
+    const legend = screen.getByRole("list", { name: "Légende de la carte" });
+    expect([...legend.querySelectorAll("li")].map((item) => item.textContent)).toContain(
+      "Plusieurs ventes au même endroit",
+    );
   });
 });

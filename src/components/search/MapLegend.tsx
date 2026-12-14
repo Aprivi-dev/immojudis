@@ -9,10 +9,10 @@ import { PEPITE_LABEL } from "@/lib/pepite-copy";
 
 /**
  * Légende de la carte de /sales (encart du bas de `MapPanel`) : vente, vente survolée, regroupement,
- * position approximative et, s'il y en a, les pépites. Chaque pastille reprend le dessin de sa couche
- * (`map-sales-layers.ts`).
+ * position approximative et, s'il y en a, les points qui cachent plusieurs ventes et les pépites.
+ * Chaque pastille reprend le dessin de sa couche (`map-sales-layers.ts`).
  */
-export function MapLegend({ pepiteCount }: { pepiteCount: number }) {
+export function MapLegend({ pepiteCount, hasStacks }: { pepiteCount: number; hasStacks: boolean }) {
   const [legendOpen, setLegendOpen] = useState(false);
   const legendId = useId();
   return (
@@ -76,6 +76,22 @@ export function MapLegend({ pepiteCount }: { pepiteCount: number }) {
           </span>
           Position approximative
         </li>
+        {hasStacks ? (
+          <li className="inline-flex items-center gap-1.5">
+            {/* Disque marine et, en bas à gauche, la pastille blanche liserée marine du nombre. */}
+            <span
+              aria-hidden="true"
+              className="relative inline-block size-3 shrink-0 rounded-full"
+              style={{ backgroundColor: MAP_PALETTE.navy }}
+            >
+              <span
+                className="absolute -bottom-0.5 -left-0.5 block size-2 rounded-full border-[1.5px] bg-white"
+                style={{ borderColor: MAP_PALETTE.navy }}
+              />
+            </span>
+            Plusieurs ventes au même endroit
+          </li>
+        ) : null}
         {pepiteCount > 0 ? (
           <li className="inline-flex items-center gap-1.5 font-semibold text-gold-text">
             <PepiteIcon className="size-4 shrink-0" />
