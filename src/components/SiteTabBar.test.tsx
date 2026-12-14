@@ -171,18 +171,18 @@ describe("SiteTabBar : place dans la page", () => {
     const { container } = render(<SiteTabBar />);
     expect(container.firstElementChild).toBe(tabBar());
     const css = readFileSync("src/styles.css", "utf8");
+    // Le bandeau des cookies, fixé, s'y ajoute : la fin de page passe au-dessus des deux.
     expect(css).toMatch(
-      /:root:has\(\[data-site-tab-bar\]\) body \{\s*padding-bottom: var\(--site-tab-bar-height\);/,
+      /\nbody \{\s*padding-bottom: calc\(var\(--cookie-banner-height, 0px\) \+ var\(--site-tab-bar-height\)\);/,
     );
   });
 
-  it("publie sa hauteur dans src/styles.css, zone sûre comprise, et la réserve au défilement", () => {
+  it("publie sa hauteur dans src/styles.css, zone sûre comprise", () => {
     const css = readFileSync("src/styles.css", "utf8");
     expect(css).toContain(":root:has([data-site-tab-bar])");
     expect(css).toContain(
       "--site-tab-bar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));",
     );
-    expect(css).toMatch(/scroll-padding-bottom: calc\([^;]*\+ var\(--site-tab-bar-height\) \+/);
   });
 });
 

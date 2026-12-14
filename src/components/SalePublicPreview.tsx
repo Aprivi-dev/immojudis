@@ -358,8 +358,7 @@ export function SalePublicPreview({
   // Le bloc « Pourquoi cette pépite » existe-t-il ? La pastille du haut ne propose « Pourquoi ? » (ancre
   // `#pepite`) qu'à ce moment, sinon elle renvoie à la méthode.
   const [pepiteBlockLoaded, setPepiteBlockLoaded] = useState(false);
-  // Le bouton d'inscription de la fiche, que la barre du bas observe : en état, la barre suit le
-  // nœud monté, même s'il est remplacé.
+  // Le bouton d'inscription de la fiche, que la barre du bas observe.
   const [signup, setSignup] = useState<HTMLAnchorElement | null>(null);
   // The ceiling is promised only when the fee regime of the sale is open (the tribunal for now). Only
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.

@@ -44,29 +44,24 @@ afterEach(() => {
 });
 
 describe("CookieConsentBanner : accessibilité et mise en page", () => {
-  it("réserve sa hauteur tant qu'il est affiché en bas de l'écran, puis la rend", () => {
+  it("publie sa hauteur tant qu'il est affiché en bas de l'écran, puis la retire", () => {
     stubBannerLayout("fixed", 212.4);
     render(<CookieConsentBanner />);
 
+    // `src/styles.css` l'ajoute aux réserves du bas de l'écran.
     const root = document.documentElement;
-    // Publiée : `src/styles.css` l'ajoute à la réserve de défilement, sans écriture en ligne.
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("213px");
-    expect(root.style.scrollPaddingBottom).toBe("");
-    // Sur `body` aussi : la marge de la barre d'onglets (`src/styles.css`) s'y ajoute.
-    expect(document.body.style.paddingBottom).toBe("calc(213px + var(--site-tab-bar-height, 0px))");
 
-    // Le bandeau change de taille (texte replié, autre largeur) : la réserve suit.
+    // Le bandeau change de taille (texte replié, autre largeur) : la hauteur publiée suit.
     vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({
       height: 140,
     } as DOMRect);
     act(() => resizeCallbacks.forEach((callback) => callback()));
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("140px");
-    expect(document.body.style.paddingBottom).toBe("calc(140px + var(--site-tab-bar-height, 0px))");
 
     fireEvent.click(screen.getByRole("button", { name: "Refuser" }));
     expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("");
-    expect(document.body.style.paddingBottom).toBe("");
   });
 
   it("ne réserve rien quand il reste dans le flux (écran peu haut)", () => {
@@ -74,7 +69,6 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     render(<CookieConsentBanner />);
 
     expect(document.documentElement.style.getPropertyValue("--cookie-banner-height")).toBe("0px");
-    expect(document.body.style.paddingBottom).toBe("");
   });
 
   it("repasse en flux sous 30 rem de hauteur et se pose sur le contenu au-delà", () => {
