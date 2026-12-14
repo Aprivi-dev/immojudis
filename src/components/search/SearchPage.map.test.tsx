@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   fetchSearchResults: vi.fn(),
   fetchSearchCount: vi.fn(),
   fetchSearchMapResults: vi.fn(),
+  fetchSalesAiReviewProjections: vi.fn(),
   mapProps: null as null | Record<string, unknown>,
   mapMounts: 0,
 }));
@@ -48,7 +49,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
-  fetchSalesAiReviewProjections: vi.fn(async () => ({ projections: [] })),
+  fetchSalesAiReviewProjections: state.fetchSalesAiReviewProjections,
   fetchNotificationPreferences: vi.fn(async () => ({ preferences: { alertEmailEnabled: false } })),
 }));
 vi.mock("@/lib/client-billing", async (importOriginal) => ({
@@ -110,6 +111,7 @@ beforeEach(() => {
   state.fetchSearchResults.mockReset().mockResolvedValue(rows);
   state.fetchSearchCount.mockReset().mockResolvedValue(rows.length);
   state.fetchSearchMapResults.mockReset().mockResolvedValue(rows);
+  state.fetchSalesAiReviewProjections.mockReset().mockResolvedValue({ projections: [] });
   window.matchMedia = ((query: string) => ({
     matches: state.desktop && query.includes("min-width: 1024px"),
     media: query,
@@ -236,12 +238,30 @@ describe("/sales : cadrage de départ de la carte", () => {
     const onViewportChange = state.mapProps!.onViewportChange as (change: unknown) => void;
     const before = vi.mocked(window.history.replaceState).mock.calls.length;
     const moved = { bounds: { north: 44.9, south: 44.7, east: -0.5, west: -0.7 }, zoom: 11 };
-    await act(async () => {
+    vi.useFakeTimers();
+    act(() => {
       onViewportChange({ ...moved, initial: false });
       window.dispatchEvent(new PopStateEvent("popstate"));
-      await new Promise((resolve) => setTimeout(resolve, 700));
+      vi.advanceTimersByTime(600);
     });
     expect(vi.mocked(window.history.replaceState).mock.calls.length).toBe(before);
+  });
+
+  it("au plafond de 500 points, garde les ventes de la page, même d'identifiant le plus grand", async () => {
+    // Les points arrivent triés par identifiant : les ventes de la page (« sale-… ») en dernier.
+    const others = Array.from({ length: 500 }, (_, index) => ({
+      ...rows[0],
+      id: `pt-${String(index).padStart(3, "0")}`,
+    }));
+    state.fetchSearchMapResults.mockResolvedValue([...others, ...rows]);
+    await startMap({});
+    await waitFor(() => expect((state.mapProps?.sales as AuctionSale[]).length).toBe(500));
+    const drawn = (state.mapProps!.sales as AuctionSale[]).map((sale) => sale.id);
+    expect(drawn).toEqual(expect.arrayContaining(["sale-a", "sale-b"]));
+    // Page et carte réunies : la relecture IA ne demande pas plus que les 500 points dessinés.
+    await waitFor(() =>
+      expect(state.fetchSalesAiReviewProjections.mock.calls.at(-1)?.[0]).toHaveLength(500),
+    );
   });
 
   it("couper « Rechercher en déplaçant la carte » retire la zone de l'adresse", async () => {

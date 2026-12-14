@@ -612,8 +612,9 @@ export function SearchPage({
   );
   const displayedSales = filteredSales;
   const mapSales = useMemo(
-    () => capMapPoints(mappableSales, MAP_POINT_LIMIT, pepiteSaleIds, displayedSales),
-    [displayedSales, mappableSales, pepiteSaleIds],
+    () =>
+      capMapPoints(mappableSales, MAP_POINT_LIMIT, pepiteSaleIds, selectedSaleId, displayedSales),
+    [displayedSales, mappableSales, pepiteSaleIds, selectedSaleId],
   );
   const mappablePointsTotal = mappableSales.length;
 
