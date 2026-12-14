@@ -145,11 +145,9 @@ describe("property report sharing", () => {
     expect(result.label).toBe("À compléter");
     expect(result.summary).not.toMatch(/score \d/);
   });
-  it("builds a public report without private user notes nor the free title of the report", () => {
+  it("builds a public report titled from the sale of its snapshot", () => {
     const row = {
       id: "report-1",
-      title: "TITRE-LIBRE-5521 Rapport Bordeaux",
-      user_notes: "NOTES-PRIVEES-5522",
       report_kind: "opportunity" as const,
       report_snapshot: {
         generatedAt: "2026-07-06T09:30:00.000Z",
@@ -203,10 +201,6 @@ describe("property report sharing", () => {
       limitations: ["Limiter l'interpretation aux donnees disponibles."],
       disclaimer: "Notice test sans promesse de gain.",
     });
-    const serialized = JSON.stringify(report);
-    expect(serialized).not.toContain("user_notes");
-    expect(serialized).not.toContain("TITRE-LIBRE-5521");
-    expect(serialized).not.toContain("NOTES-PRIVEES-5522");
   });
 
   describe("fee regime switch at read time", () => {

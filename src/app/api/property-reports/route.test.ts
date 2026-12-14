@@ -55,8 +55,6 @@ function report(userId: string, id: string): FakeRow {
     user_id: userId,
     sale_id: SALE,
     report_kind: "opportunity",
-    title: `Rapport de ${userId}`,
-    user_notes: `Notes privées de ${userId}`,
     share_enabled: true,
     share_token: `LIEN-CLAIR-${userId}`,
     share_token_hash: `EMPREINTE-${userId}`,
@@ -132,7 +130,7 @@ describe("/api/property-reports", () => {
     }
   });
 
-  it("returns neither the old free title, the notes nor the stored link, listed or read", async () => {
+  it("returns neither the stored link nor its digest, listed or read", async () => {
     const detail = await GET_DETAIL(
       new Request(`${url}/${OWN_REPORT}`, { headers: { authorization: "Bearer token" } }),
       { params: Promise.resolve({ id: OWN_REPORT }) },
@@ -144,16 +142,7 @@ describe("/api/property-reports", () => {
       const text = await response.text();
       // Le rapport est bien rendu (sinon l'absence des colonnes ne prouverait rien).
       expect(text).toContain(OWN_REPORT);
-      for (const leftover of [
-        "Rapport de user-1",
-        "Notes privées",
-        "user_notes",
-        '"title"',
-        "LIEN-CLAIR",
-        "EMPREINTE",
-        '"share_token"',
-        '"share_token_hash"',
-      ]) {
+      for (const leftover of ["LIEN-CLAIR", "EMPREINTE", '"share_token"', '"share_token_hash"']) {
         expect(text, leftover).not.toContain(leftover);
       }
     }

@@ -22,8 +22,8 @@ export type ShareTitleSale = {
 /**
  * Titre d'un rapport partagé, sur la page publique du lien comme dans « Mes liens de partage » :
  * « Appartement de 42 m² à Paris – vente du 20 janvier 2027 ». Il vient des faits publics de la
- * vente, jamais du titre libre du rapport ; la surface, quand elle est connue, distingue deux lots
- * d'une même audience. `null` : la vente n'est plus lisible.
+ * vente ; la surface, quand elle est connue, distingue deux lots d'une même audience. `null` : la
+ * vente n'est plus lisible.
  */
 export function shareTitle(sale: ShareTitleSale | null): string {
   if (!sale) return WITHDRAWN_FROM_CATALOGUE_LABEL;

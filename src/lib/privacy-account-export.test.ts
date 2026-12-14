@@ -6,6 +6,7 @@ const REQUEST_ID = "22222222-2222-4222-8222-222222222222";
 
 const state = vi.hoisted(() => ({
   reads: [] as Array<{ table: string; column: string; value: string }>,
+  selects: [] as Array<{ table: string; columns: string }>,
   requestRow: {} as Record<string, unknown>,
   email: "Client@Example.test",
   rows: {} as Record<string, Array<Record<string, unknown>>>,
@@ -32,7 +33,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     from(table: string) {
       let filter: { column: string; value: string } | null = null;
       const builder: Record<string, unknown> = {
-        select: () => builder,
+        select: (columns: string) => {
+          state.selects.push({ table, columns });
+          return builder;
+        },
         eq: (column: string, value: string) => {
           filter = { column, value };
           return builder;
@@ -80,6 +84,7 @@ const admin = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthConte
 
 beforeEach(() => {
   state.reads = [];
+  state.selects = [];
   state.email = "Client@Example.test";
   state.rows = {};
   state.requestRow = {
@@ -99,6 +104,16 @@ describe("collectAccountData (M3)", () => {
       expect(state.reads).toContainEqual({ table, column, value: USER_ID });
     }
     expect(Object.keys(result.tables)).toHaveLength(ERASURE_TABLES.length);
+  });
+
+  it("lit chaque table en entier sans nommer de colonne : la suppression d'une colonne ne la casse pas", async () => {
+    await collectAccountData(USER_ID);
+    const copied = new Set(ERASURE_TABLES.map(([table]) => table));
+    const reads = state.selects.filter(({ table }) => copied.has(table));
+
+    // Les rapports enregistrés ont perdu `title` (20261225100000) : la copie n'en dépend pas.
+    expect(reads).toContainEqual({ table: "saved_property_reports", columns: "*" });
+    expect(reads.filter(({ columns }) => columns !== "*")).toEqual([]);
   });
 
   it("reprend aussi ce que l'effacement retrouve par l'adresse, en minuscules", async () => {

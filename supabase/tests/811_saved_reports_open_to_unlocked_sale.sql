@@ -53,21 +53,21 @@ values
 -- Rapports écrits par le serveur. Porte déblocage (door = 'unlock') : a1 (A, s1), a2 (A, s2), b1 (B, s1).
 -- Sans cette porte : a3 (A, s1, enregistré pendant un essai : score et sources dans l'aperçu), c1 et c2
 -- (abonné, s1 et s2).
-insert into public.saved_property_reports (id, user_id, sale_id, title, report_kind, report_snapshot)
+insert into public.saved_property_reports (id, user_id, sale_id, report_kind, report_snapshot)
 values
   ('c8110000-2000-4000-8000-0000000000a1', 'c8110000-0000-4000-8000-000000000001',
-   'c8110000-1000-4000-8000-000000000001', 'A on s1', 'bid_ceiling', '{"door": "unlock"}'::jsonb),
+   'c8110000-1000-4000-8000-000000000001', 'bid_ceiling', '{"door": "unlock"}'::jsonb),
   ('c8110000-2000-4000-8000-0000000000a2', 'c8110000-0000-4000-8000-000000000001',
-   'c8110000-1000-4000-8000-000000000002', 'A on s2', 'bid_ceiling', '{"door": "unlock"}'::jsonb),
+   'c8110000-1000-4000-8000-000000000002', 'bid_ceiling', '{"door": "unlock"}'::jsonb),
   ('c8110000-2000-4000-8000-0000000000a3', 'c8110000-0000-4000-8000-000000000001',
-   'c8110000-1000-4000-8000-000000000001', 'A on s1 during a trial', 'market',
+   'c8110000-1000-4000-8000-000000000001', 'market',
    '{"door": "plan", "investmentScore": 72}'::jsonb),
   ('c8110000-2000-4000-8000-0000000000b1', 'c8110000-0000-4000-8000-000000000002',
-   'c8110000-1000-4000-8000-000000000001', 'B on s1', 'bid_ceiling', '{"door": "unlock"}'::jsonb),
+   'c8110000-1000-4000-8000-000000000001', 'bid_ceiling', '{"door": "unlock"}'::jsonb),
   ('c8110000-2000-4000-8000-0000000000c1', 'c8110000-0000-4000-8000-000000000003',
-   'c8110000-1000-4000-8000-000000000001', 'Analyse on s1', 'bid_ceiling', '{}'::jsonb),
+   'c8110000-1000-4000-8000-000000000001', 'bid_ceiling', '{}'::jsonb),
   ('c8110000-2000-4000-8000-0000000000c2', 'c8110000-0000-4000-8000-000000000003',
-   'c8110000-1000-4000-8000-000000000002', 'Analyse on s2', 'bid_ceiling', '{}'::jsonb);
+   'c8110000-1000-4000-8000-000000000002', 'bid_ceiling', '{}'::jsonb);
 
 -- Structure -------------------------------------------------------------------------------------------
 select is(

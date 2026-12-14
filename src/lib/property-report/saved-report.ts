@@ -3,13 +3,12 @@ import type { Database } from "@/integrations/supabase/types";
 type SavedReportTableRow = Database["public"]["Tables"]["saved_property_reports"]["Row"];
 
 /**
- * Colonnes que le code ne lit jamais. `title` : a porté une saisie libre autrefois ; le code ne la
- * lit ni ne l'écrit plus (le titre affiché vient de l'instantané), et sa suppression suit dans une
- * migration. `share_token` et `share_token_hash` : le lien en clair n'est rendu qu'à sa création, et
- * la page partagée lit l'empreinte par sa propre requête. Seules la copie des données remise à la
- * personne et l'effacement les couvrent encore, par leur lecture de chaque table entière.
+ * Colonnes que le code ne lit jamais. `share_token` et `share_token_hash` : le lien en clair n'est
+ * rendu qu'à sa création, et la page partagée lit l'empreinte par sa propre requête. Seules la copie
+ * des données remise à la personne et l'effacement les couvrent encore, par leur lecture de chaque
+ * table entière.
  */
-type UnreadColumn = "title" | "share_token" | "share_token_hash";
+type UnreadColumn = "share_token" | "share_token_hash";
 
 /**
  * Colonnes de toute lecture de la ligne complète rendue au propriétaire (liste, détail,

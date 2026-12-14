@@ -11802,7 +11802,6 @@ export type Database = {
           share_token_hash: string | null;
           share_view_count: number;
           shared_at: string | null;
-          title: string | null;
           updated_at: string;
           user_id: string;
         };
@@ -11823,7 +11822,6 @@ export type Database = {
           share_token_hash?: string | null;
           share_view_count?: number;
           shared_at?: string | null;
-          title?: string | null;
           updated_at?: string;
           user_id: string;
         };
@@ -11844,7 +11842,6 @@ export type Database = {
           share_token_hash?: string | null;
           share_view_count?: number;
           shared_at?: string | null;
-          title?: string | null;
           updated_at?: string;
           user_id?: string;
         };

@@ -65,9 +65,6 @@ const saleRow = {
 
 /** Repères privés : aucun ne doit apparaître dans la page. */
 const PRIVATE_MARKERS = [
-  "TITRE-LIBRE-7392",
-  "NOTE-PRIVEE-7391",
-  "DUPONTEL",
   OWNER_ID,
   hashShareToken(TOKEN),
   "MARCHE-BRUT-4402",
@@ -82,9 +79,6 @@ function sharedRow() {
     id: "report-1",
     user_id: OWNER_ID,
     sale_id: SALE_ID,
-    // Titre libre du rapport : jamais servi au public, la page titre le rapport d'après la vente.
-    title: "TITRE-LIBRE-7392 : appartement occupé par Monsieur Bernard DUPONTEL",
-    user_notes: "NOTE-PRIVEE-7391 : plafond personnel à ne pas dire",
     report_kind: "opportunity",
     share_enabled: true,
     share_token: null,
@@ -175,12 +169,10 @@ describe("shared report page read from the database", () => {
     expect(html).not.toContain(TOKEN);
   });
 
-  it("reads neither the old free title nor the notes of the report: the page holds without them", async () => {
-    const html = await render();
+  it("reads named columns of the report, never the whole row", async () => {
+    await render();
 
-    expect(html).toMatch(/<h1[^>]*>Appartement à Lyon – vente du 20 janvier 2027<\/h1>/);
-    const columns = db.selects.saved_property_reports.split(",");
-    for (const column of ["*", "title", "user_notes"]) expect(columns).not.toContain(column);
+    expect(db.selects.saved_property_reports.split(",")).not.toContain("*");
   });
 
   it("answers 404 for a digest that matches no shared report", async () => {

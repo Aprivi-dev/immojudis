@@ -1,13 +1,14 @@
 -- 20261220100000 : rapports enregistrés, étape 1 (colonne user_notes supprimée, title facultative).
---   * user_notes n'existe plus ; title existe encore (le code en ligne l'écrit) mais n'est plus obligatoire ;
---   * le serveur enregistre un rapport avec ou sans titre ;
+--   * user_notes n'existe plus (title, rendue facultative par cette migration, est supprimée par l'étape 2 :
+--     943) ;
+--   * le serveur enregistre un rapport sans titre ;
 --   * ce qui sert la table marche toujours : compteur du lien de partage, effacement en cascade avec le compte ;
 --   * aucune fonction ne nomme plus user_notes.
 -- Les gardes de la migration (refus devant une note réelle ou une fonction qui nomme la colonne) ne se
 -- rejouent pas ici, où la colonne est déjà supprimée.
 begin;
 
-select plan(9);
+select plan(5);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -29,28 +30,12 @@ values (
 );
 
 select hasnt_column('public', 'saved_property_reports', 'user_notes', 'user_notes is dropped');
-select has_column(
-  'public', 'saved_property_reports', 'title', 'title stays until step 2 (the online code writes it)'
-);
-select col_is_null('public', 'saved_property_reports', 'title', 'title is no longer required');
 
 select lives_ok(
   $$insert into public.saved_property_reports (id, user_id, sale_id, report_kind)
     values ('c9410000-2000-4000-8000-000000000001', 'c9410000-0000-4000-8000-000000000001',
             'c9410000-1000-4000-8000-000000000001', 'opportunity')$$,
   'the server saves a report without a title'
-);
-select is(
-  (select count(*) from public.saved_property_reports
-    where id = 'c9410000-2000-4000-8000-000000000001' and title is null),
-  1::bigint,
-  'a report saved without a title has none'
-);
-select lives_ok(
-  $$insert into public.saved_property_reports (id, user_id, sale_id, report_kind, title)
-    values ('c9410000-2000-4000-8000-000000000002', 'c9410000-0000-4000-8000-000000000001',
-            'c9410000-1000-4000-8000-000000000001', 'market', 'Rapport Appartement - Bordeaux 33')$$,
-  'the online code still saves a report with its automatic title'
 );
 
 update public.saved_property_reports

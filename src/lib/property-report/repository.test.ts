@@ -34,8 +34,6 @@ function reportsTable() {
         id: "report-51",
         user_id: "owner-1",
         sale_id: "sale-51",
-        title: "TITRE-LIBRE-5151",
-        user_notes: "NOTES-PRIVEES-5152",
         updated_at: "2026-10-01T10:00:00.000Z",
       },
     ],
@@ -53,12 +51,5 @@ describe("property report repository", () => {
     });
     expect(mocks.assertSalePublicationVisible).toHaveBeenCalledWith("sale-51");
     await expect(getReport(supabase, "owner-2", "report-51")).rejects.toBeInstanceOf(NotFoundError);
-  });
-
-  it("reads neither the old free title nor the notes: the detail, the PDF and the share never get them", async () => {
-    const report = await getReport(reportsTable(), "owner-1", "report-51");
-
-    expect(report).not.toHaveProperty("title");
-    expect(report).not.toHaveProperty("user_notes");
   });
 });

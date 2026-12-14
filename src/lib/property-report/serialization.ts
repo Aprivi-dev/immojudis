@@ -142,10 +142,7 @@ export function opportunitySummary({
   return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
 }
 
-/**
- * Titre d'un rapport enregistré, construit de la vente de son instantané : jamais le titre stocké,
- * qu'un ancien rapport a pu écrire librement.
- */
+/** Titre d'un rapport enregistré, construit de la vente de son instantané. */
 export function snapshotReportTitle(snapshotSale: Record<string, unknown>): string {
   const propertyType = propertyTypeLabel(stringValue(snapshotSale.propertyType));
   const place = [stringValue(snapshotSale.city), stringValue(snapshotSale.department)]
@@ -493,11 +490,7 @@ export function slugify(value: string): string {
   );
 }
 
-/**
- * Titre et nom de fichier (en ASCII) d'un PDF de rapport, construits de la vente de l'instantané :
- * le titre libre d'un ancien rapport ne revient ni sur les pages, ni dans `/Info /Title`, ni dans le
- * nom du fichier téléchargé.
- */
+/** Titre et nom de fichier (en ASCII) d'un PDF de rapport, construits de la vente de l'instantané. */
 export function reportPdfIdentity(report: Pick<SavedReportRow, "id" | "report_snapshot">): {
   title: string;
   filename: string;

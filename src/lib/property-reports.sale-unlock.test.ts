@@ -360,7 +360,6 @@ describe("rapport d'une vente débloquée par un compte Découverte", () => {
       id: "report-1",
       user_id: "user-1",
       sale_id: saleId,
-      title: "Rapport",
       report_kind: "opportunity",
       report_snapshot: snapshot,
       ceiling_snapshot: {},
@@ -528,7 +527,6 @@ describe("the listing source inside sale_procedure, through an unlock", () => {
     const lines = reportToPdfLines(
       {
         id: "report-1",
-        title: "Rapport",
         report_snapshot: built,
         ceiling_snapshot: {},
         updated_at: "2026-11-15T10:00:00Z",

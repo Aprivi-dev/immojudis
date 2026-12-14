@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   invitations: [] as Array<{ id: string; invited_email: string }>,
   invitationPatterns: [] as string[],
   deletes: [] as Array<{ table: string; column: string; value: string }>,
+  selectedTables: [] as string[],
   deleteErrors: {} as Record<string, { code?: string; message?: string }>,
   updates: [] as Array<Record<string, unknown>>,
   metadataUpdates: [] as Array<Record<string, unknown>>,
@@ -57,6 +58,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       };
       const builder: Record<string, unknown> = {
         select: (_columns: string, options?: { head?: boolean }) => {
+          state.selectedTables.push(table);
           if (options?.head) mode = "count";
           return builder;
         },
@@ -159,6 +161,7 @@ describe("erasure execution (P4-10)", () => {
     state.invitations = [{ id: "inv-1", invited_email: "Client@Example.test" }];
     state.invitationPatterns = [];
     state.deletes = [];
+    state.selectedTables = [];
     state.deleteErrors = {};
     state.updates = [];
     state.metadataUpdates = [];
@@ -174,6 +177,16 @@ describe("erasure execution (P4-10)", () => {
     });
     state.storageList.mockResolvedValue({ data: [], error: null });
     state.storageRemove.mockResolvedValue({ error: null });
+  });
+
+  it("efface les rapports enregistrés par le seul compte, sans lire ni nommer leurs colonnes", async () => {
+    await executePrivacyErasure({ auth: admin, input });
+
+    // Les rapports ont perdu `title` (20261225100000) : l'effacement n'en dépend pas.
+    expect(state.deletes.filter((entry) => entry.table === "saved_property_reports")).toEqual([
+      { table: "saved_property_reports", column: "user_id", value: USER_ID },
+    ]);
+    expect(state.selectedTables).not.toContain("saved_property_reports");
   });
 
   it("deletes the Stripe customer, then application data, then the auth user, then closes the request", async () => {

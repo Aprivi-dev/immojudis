@@ -99,10 +99,10 @@ insert into public.sale_workspace_annotations (id, workspace_id, sale_id, author
   ('c4750000-3100-4000-8000-000000000001', 'c4750000-3000-4000-8000-000000000001', 'c4750000-1000-4000-8000-000000000002', 'c4750000-0000-4000-8000-000000000001', 'Question au greffe');
 
 -- Rapport enregistré du compte 1 sur s1 ; le compte 2 en a un de même nature sur s1 et sur c1.
-insert into public.saved_property_reports (id, user_id, sale_id, report_kind, title) values
-  ('c4750000-4000-4000-8000-000000000001', 'c4750000-0000-4000-8000-000000000001', 'c4750000-1000-4000-8000-000000000002', 'opportunity', 'Rapport 1'),
-  ('c4750000-4000-4000-8000-000000000002', 'c4750000-0000-4000-8000-000000000002', 'c4750000-1000-4000-8000-000000000002', 'opportunity', 'Rapport 2 sur s1'),
-  ('c4750000-4000-4000-8000-000000000003', 'c4750000-0000-4000-8000-000000000002', 'c4750000-1000-4000-8000-000000000001', 'opportunity', 'Rapport 2 sur c1');
+insert into public.saved_property_reports (id, user_id, sale_id, report_kind) values
+  ('c4750000-4000-4000-8000-000000000001', 'c4750000-0000-4000-8000-000000000001', 'c4750000-1000-4000-8000-000000000002', 'opportunity'),
+  ('c4750000-4000-4000-8000-000000000002', 'c4750000-0000-4000-8000-000000000002', 'c4750000-1000-4000-8000-000000000002', 'opportunity'),
+  ('c4750000-4000-4000-8000-000000000003', 'c4750000-0000-4000-8000-000000000002', 'c4750000-1000-4000-8000-000000000001', 'opportunity');
 
 -- Alertes : le compte 1 a une correspondance sur s1 et sur c1 (même alerte : un doublon), le compte 2 une
 -- correspondance sur s1 seulement, avec sa notification.

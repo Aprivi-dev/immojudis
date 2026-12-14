@@ -51,7 +51,6 @@ function sharedRow(overrides: Record<string, unknown> = {}) {
     id: "report-1",
     user_id: OWNER,
     sale_id: "sale-1",
-    title: "Rapport",
     report_kind: "opportunity",
     report_snapshot: { plan: "analyse", sale: {}, analysis: {} },
     market_snapshot: {},
@@ -136,8 +135,6 @@ describe("shared property report tokens", () => {
       sharedRow({
         share_enabled: false,
         share_token_hash: null,
-        title: "TITRE-LIBRE-4403",
-        user_notes: "NOTES-PRIVEES-4405",
       }),
     ];
     installMemoryTables({ saved_property_reports: rows });
@@ -157,15 +154,11 @@ describe("shared property report tokens", () => {
       share_token: null,
       share_token_hash: hashShareToken(result.share.token ?? ""),
     });
-    // Le rapport renvoyé au propriétaire ne porte ni l'ancien titre libre, ni ses notes, ni les
-    // colonnes du lien stocké (le lien en clair n'est que dans `share`).
+    // Le rapport renvoyé au propriétaire ne porte pas les colonnes du lien stocké (le lien en clair
+    // n'est que dans `share`).
     expect(result.report.id).toBe("report-1");
     const response = JSON.stringify(result);
     for (const leftover of [
-      "TITRE-LIBRE-4403",
-      "NOTES-PRIVEES-4405",
-      "user_notes",
-      '"title"',
       '"share_token"',
       '"share_token_hash"',
       hashShareToken(result.share.token ?? ""),
@@ -226,7 +219,6 @@ describe("shared property report tokens", () => {
           report_snapshot: { marker: "RAPPORT-PRIVE-1101" },
           ceiling_snapshot: { marker: "PLAFOND-PRIVE-2202" },
           market_snapshot: { marker: "MARCHE-PRIVE-3303" },
-          user_notes: "NOTES-PRIVEES-4404",
         },
       });
       installTables({ saved_property_reports: reports });
@@ -257,12 +249,7 @@ describe("shared property report tokens", () => {
       expect(reports.eq).toHaveBeenCalledWith("user_id", OWNER);
       // La réponse ne porte que l'état du lien, lu dans les seules colonnes du lien.
       const response = JSON.stringify(result);
-      for (const marker of [
-        "RAPPORT-PRIVE-1101",
-        "PLAFOND-PRIVE-2202",
-        "MARCHE-PRIVE-3303",
-        "NOTES-PRIVEES-4404",
-      ]) {
+      for (const marker of ["RAPPORT-PRIVE-1101", "PLAFOND-PRIVE-2202", "MARCHE-PRIVE-3303"]) {
         expect(response, marker).not.toContain(marker);
       }
       expect(reports.select).toHaveBeenCalledOnce();
