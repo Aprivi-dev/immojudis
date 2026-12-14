@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MapPanel, type MapPanelProps } from "./MapPanel";
@@ -20,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   zoomIn: vi.fn(),
   zoomOut: vi.fn(),
   popupOpen: true,
+  popupOptions: [] as Array<Record<string, unknown>>,
   setLngLat: vi.fn(),
   clusterFeature: {
     geometry: { type: "Point", coordinates: [2.35, 48.85] },
@@ -140,6 +143,9 @@ vi.mock("mapbox-gl", () => {
     Popup: class {
       content: ChildNode | null = null;
       closeListeners: Array<() => void> = [];
+      constructor(options: Record<string, unknown>) {
+        mocks.popupOptions.push(options);
+      }
       setLngLat(lngLat: unknown) {
         mocks.setLngLat(lngLat);
         return this;
@@ -194,6 +200,7 @@ beforeEach(() => {
   };
   mocks.clusterLeaves = [];
   mocks.mapOptions.length = 0;
+  mocks.popupOptions.length = 0;
   vi.clearAllMocks();
   vi.stubGlobal(
     "ResizeObserver",
@@ -1564,5 +1571,74 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     expect([...legend.querySelectorAll("li")].map((item) => item.textContent)).toContain(
       "Plusieurs ventes au même endroit",
     );
+  });
+});
+
+describe("la croix de la fenêtre reste atteignable sur téléphone", () => {
+  const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+
+  /** Déclarations de la règle de `src/styles.css` dont le sélecteur est exactement `selector`. */
+  function rule(selector: string): Record<string, string> {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const body = css.match(new RegExp(`^${escaped} \\{([^}]*)\\}`, "m"))?.[1];
+    if (body == null) throw new Error(`Règle ${selector} introuvable`);
+    return Object.fromEntries(
+      body
+        .split(";")
+        .map((declaration) => declaration.split(":").map((part) => part.trim()))
+        .filter(([name, value]) => name && value)
+        .map(([name, value]) => [name, value]),
+    );
+  }
+
+  /** Une longueur en px : `1rem`, `calc(-1 * 1rem)`, avec les variables lues dans `scope`. */
+  function px(value: string, scope: Record<string, string> = {}): number {
+    const resolved = value.replace(/var\((--[\w-]+)\)/g, (_match, name: string) => scope[name]);
+    const product = resolved.match(/^calc\((-?[\d.]+) \* (-?[\d.]+)rem\)$/);
+    if (product) return Number(product[1]) * Number(product[2]) * 16;
+    const length = resolved.match(/^(-?[\d.]+)rem$/);
+    if (!length) throw new Error(`Longueur non lue : ${value}`);
+    return Number(length[1]) * 16;
+  }
+
+  it("la fenêtre ouverte passe au-dessus de chaque bouton flottant de la carte", async () => {
+    const sale = {
+      id: "au-bord",
+      city: "Lyon",
+      property_type: "apartment",
+      latitude: 45.76,
+      longitude: 4.83,
+      media: [],
+    } as unknown as AuctionSale;
+    const props = { sales: [sale], preview: false, onSearchViewport: vi.fn() };
+    const { rerender } = await showMap(props);
+    act(() => mocks.handlers.get("load")?.());
+    rerender(mapElement({ ...props, selectedSaleId: sale.id }));
+    expect(mocks.addTo).toHaveBeenCalledTimes(1);
+    expect(mocks.popupOptions.at(-1)?.className).toBe("immo-mapbox-popup");
+
+    const map = screen.getByRole("region", { name: "Carte des annonces" });
+    const floating = [...map.parentElement!.children].filter((child) => child !== map);
+    // Commandes de zoom, « Cadrer les biens » / « Voir la France », coin haut gauche, légende.
+    expect(floating.length).toBeGreaterThanOrEqual(4);
+    const popupLayer = Number(rule(".immo-mapbox-popup")["z-index"]);
+    for (const element of floating) {
+      const layer = Number(element.className.match(/(?:^|\s)z-(\d+)(?:\s|$)/)?.[1] ?? 0);
+      expect(popupLayer).toBeGreaterThan(layer);
+    }
+  });
+
+  it("la croix garde une cible de 44 px que le bord de la fenêtre ne coupe pas", () => {
+    const content = rule(".immo-mapbox-popup .mapboxgl-popup-content");
+    const button = rule(".immo-mapbox-popup .mapboxgl-popup-close-button");
+    const target = rule(".immo-mapbox-popup .mapboxgl-popup-close-button::after");
+    // La fenêtre coupe ce qui dépasse : la cible doit tenir dedans, depuis le coin haut droit.
+    expect(content.overflow).toBe("hidden");
+    expect(target.position).toBe("absolute");
+    expect(px(target.width)).toBeGreaterThanOrEqual(44);
+    expect(px(target.height)).toBeGreaterThanOrEqual(44);
+    for (const side of ["top", "right"] as const) {
+      expect(px(button[side], button) + px(target[side], button)).toBeGreaterThanOrEqual(0);
+    }
   });
 });

@@ -870,6 +870,12 @@ html:has([data-sale-tabs]) {
   }
 }
 
+/* Au-dessus des boutons flottants de la carte (`z-30`, `MapPanel.tsx`), qui couvraient la croix sur
+   téléphone. Le cadre de la carte (fenêtre mobile, colonne du bureau) borne cet empilement. */
+.immo-mapbox-popup {
+  z-index: 40;
+}
+
 .immo-mapbox-popup .mapboxgl-popup-content {
   overflow: hidden;
   border: 1px solid rgb(69 32 26 / 12%);
@@ -880,9 +886,10 @@ html:has([data-sale-tabs]) {
 }
 
 .immo-mapbox-popup .mapboxgl-popup-close-button {
+  --close-offset: 0.45rem;
   z-index: 2;
-  top: 0.45rem;
-  right: 0.45rem;
+  top: var(--close-offset);
+  right: var(--close-offset);
   display: grid;
   width: 1.75rem;
   height: 1.75rem;
@@ -894,6 +901,16 @@ html:has([data-sale-tabs]) {
   font-weight: 600;
   line-height: 1;
   box-shadow: var(--shadow-float);
+}
+
+/* Cible tactile de 44 px, invisible, calée dans le coin de la fenêtre (qui coupe ce qui dépasse). */
+.immo-mapbox-popup .mapboxgl-popup-close-button::after {
+  position: absolute;
+  top: calc(-1 * var(--close-offset));
+  right: calc(-1 * var(--close-offset));
+  width: 2.75rem;
+  height: 2.75rem;
+  content: "";
 }
 
 .immo-mapbox-popup .mapboxgl-popup-tip {
