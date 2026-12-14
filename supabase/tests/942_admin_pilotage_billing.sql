@@ -1,11 +1,12 @@
--- Paiements et accès payants (20261221100000) pour la page « Pilotage » : service_role seul, jeu de clés
--- exact, des entiers seulement, aucun identifiant ni adresse dans la réponse, administrateurs exclus de
--- chaque compteur, achat remboursé jamais compté comme payé, accès accordé à la main compté à part, bornes
--- des fenêtres, date illisible ignorée, p_now nul. Les chiffres sont des écarts entre des relevés pris
--- entre les étapes des données de test, pour ne pas dépendre de ce que la base contient.
+-- Paiements et accès payants (20261221100000, fenêtre de 20261224100000) pour la page « Pilotage » :
+-- service_role seul, jeu de clés exact, des entiers seulement, aucun identifiant ni adresse dans la réponse,
+-- administrateurs exclus de chaque compteur, achat remboursé jamais compté comme payé, accès accordé à la
+-- main compté à part, fenêtre de 30 jours civils complets de Paris hors aujourd'hui (bornes, minuit à Paris
+-- en heure d'été et d'hiver), date illisible ignorée, p_now nul. Les chiffres sont des écarts entre des
+-- relevés pris entre les étapes des données de test, pour ne pas dépendre de ce que la base contient.
 begin;
 
-select plan(17);
+select plan(20);
 
 -- Structure et droits ------------------------------------------------------------------------------
 select ok(
@@ -37,9 +38,9 @@ set local "request.jwt.claims" = '';
 -- reversed : après trois achats payés puis remboursé, contesté et au litige perdu ;
 -- others   : après les achats non payés, les déblocages et les abonnements ;
 -- admins   : après les mêmes données pour deux administrateurs ;
--- outside  : après des données hors des fenêtres, sans accès ou à la date illisible ;
--- edges    : après des achats payés exactement aux bornes des fenêtres.
--- p_now = 10/11/2026 12:00 UTC : les 30 derniers jours partent du 11/10 12:00 (exclu).
+-- outside  : après des données hors des fenêtres, sans accès ou à la date illisible.
+-- p_now = 10/11/2026 12:00 UTC (13 h à Paris) : la fenêtre va du 11/10 au 09/11 compris, en jours civils
+-- de Paris.
 create temporary table pgtap_942_billing (label text, billing jsonb) on commit drop;
 grant all on table pgtap_942_billing to public;
 
@@ -74,7 +75,8 @@ select pg_temp.snapshot('before');
 
 -- Comptes : 1 à 3 achètent ; 4 à 11 ont un abonnement Analyse (11 sans abonnement Stripe, accès accordé à
 -- la main) ; 12 a un abonnement dont la période est finie ; 13 et 14 sont administrateurs ; 15 a un
--- abonnement Stripe sur l'offre Découverte ; 16 a des dates illisibles ; 17 achète aux bornes.
+-- abonnement Stripe sur l'offre Découverte ; 16 a des dates illisibles ; 17 a payé il y a deux jours ; 18
+-- sert aux sondes des bornes de la fenêtre.
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   created_at, updated_at, raw_app_meta_data, raw_user_meta_data
@@ -83,7 +85,7 @@ select format('c9420000-0000-4000-8000-%s', lpad(n::text, 12, '0'))::uuid,
   '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
   format('billing-%s@example.test', n), '', '2026-01-05T08:00:00Z',
   '2026-01-05T08:00:00Z', now(), '{}'::jsonb, '{}'::jsonb
-from generate_series(1, 17) as n;
+from generate_series(1, 18) as n;
 
 update public.user_profiles set user_role = 'admin'
 where user_id in ('c9420000-0000-4000-8000-000000000013', 'c9420000-0000-4000-8000-000000000014');
@@ -232,19 +234,66 @@ select lives_ok(
 );
 select pg_temp.snapshot('outside');
 
--- Bornes : payés exactement à p_now (compté) et à p_now - 30 jours (pas compté) ; un dernier il y a une
--- heure, après p_now, pour le test de p_now nul.
+-- Payé il y a deux jours, après p_now, pour le test de p_now nul : toujours avant aujourd'hui à Paris.
 insert into public.sale_unlock_purchases (
   user_id, sale_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at, created_at
 ) values
-  ('c9420000-0000-4000-8000-000000000017', 'c9420000-1000-4000-8000-000000000002', 'pi_942_42',
-   1900, 'eur', 'paid', 'credit', '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z'),
-  ('c9420000-0000-4000-8000-000000000017', 'c9420000-1000-4000-8000-000000000003', 'pi_942_43',
-   1900, 'eur', 'paid', 'unlocked', '2026-10-11T12:00:00Z', '2026-10-11T12:00:00Z'),
   ('c9420000-0000-4000-8000-000000000017', 'c9420000-1000-4000-8000-000000000004', 'pi_942_44',
-   1900, 'eur', 'paid', 'credit', now() - interval '1 hour', now() - interval '1 hour');
+   1900, 'eur', 'paid', 'credit', now() - interval '2 days', now() - interval '2 days');
 
-select pg_temp.snapshot('edges');
+-- Sonde des bornes : le compte 18 fait, à l'instant p_at, un événement pour chacun des 11 compteurs (achats
+-- payés en vente débloquée et en crédit, remboursé, contesté, au litige perdu, déblocages gratuit et par
+-- crédit, abonnement créé chez Stripe et résiliation demandée), lus à p_now, puis effacés. « all » : les 11
+-- compteurs ont bougé ensemble ; « none » : aucun ; sinon, les écarts eux-mêmes.
+create function pg_temp.probe(p_at timestamptz, p_now timestamptz)
+returns text
+language plpgsql
+as $$
+declare
+  before jsonb := public.admin_pilotage_billing(p_now) -> 'last_30_days';
+  after jsonb;
+  deltas jsonb;
+begin
+  insert into public.sale_unlock_purchases (
+    user_id, sale_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at, created_at
+  )
+  select 'c9420000-0000-4000-8000-000000000018',
+    format('c9420000-1000-4000-8000-%s', lpad(n::text, 12, '0'))::uuid, 'pi_942_probe_' || n, 1900,
+    'eur', state, outcome, p_at, p_at
+  from (values (1, 'paid', 'unlocked'), (2, 'paid', 'credit'), (3, 'refunded', 'unlocked'),
+               (4, 'disputed', 'unlocked'), (5, 'dispute_lost', 'credit')) as p(n, state, outcome);
+  insert into public.user_sale_unlocks (user_id, sale_id, unlocked_at, source)
+  values ('c9420000-0000-4000-8000-000000000018', 'c9420000-1000-4000-8000-000000000001', p_at, 'free'),
+         ('c9420000-0000-4000-8000-000000000018', 'c9420000-1000-4000-8000-000000000002', p_at, 'credit');
+  insert into public.user_subscriptions (
+    user_id, plan_code, status, stripe_subscription_id, current_period_end, metadata
+  ) values (
+    'c9420000-0000-4000-8000-000000000018', 'analyse', 'cancelled', 'sub_942_probe', p_at,
+    jsonb_build_object('stripe_subscription_created_at', p_at, 'canceled_at', p_at)
+  );
+
+  after := public.admin_pilotage_billing(p_now) -> 'last_30_days';
+
+  delete from public.sale_unlock_purchases where user_id = 'c9420000-0000-4000-8000-000000000018';
+  delete from public.user_sale_unlocks where user_id = 'c9420000-0000-4000-8000-000000000018';
+  delete from public.user_subscriptions where user_id = 'c9420000-0000-4000-8000-000000000018';
+
+  select coalesce(jsonb_object_agg(a.key, a.value::bigint - b.value::bigint), '{}'::jsonb)
+  into deltas
+  from jsonb_each_text(after) a
+  join jsonb_each_text(before) b on b.key = a.key
+  where a.value <> b.value;
+
+  return case
+    when deltas = '{}'::jsonb then 'none'
+    when deltas = '{"purchases_started": 5, "purchases_paid": 2, "purchases_paid_unlocked": 1,
+                    "purchases_paid_credit": 1, "purchases_refunded": 1, "purchases_disputed": 1,
+                    "purchases_dispute_lost": 1, "unlocks_free": 1, "unlocks_credit": 1,
+                    "subscriptions_started": 1, "cancellations_requested": 1}'::jsonb then 'all'
+    else deltas::text
+  end;
+end;
+$$;
 
 -- La réponse -------------------------------------------------------------------------------------------
 select is(
@@ -252,7 +301,7 @@ select is(
      (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing) k),
      (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'last_30_days') k),
      (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(t.billing -> 'subscriptions') k)
-   ] from pgtap_942_billing t where t.label = 'edges'),
+   ] from pgtap_942_billing t where t.label = 'outside'),
   array[
     'last_30_days,subscriptions',
     'cancellations_requested,purchases_dispute_lost,purchases_disputed,purchases_paid,purchases_paid_credit,purchases_paid_unlocked,purchases_refunded,purchases_started,subscriptions_started,unlocks_credit,unlocks_free',
@@ -326,16 +375,60 @@ select is(
   'a purchase paid after p_now or before the 30 days, an old unlock, an ended period, a Découverte subscription and unreadable dates are not counted'
 );
 select is(
-  pg_temp.deltas('outside', 'edges'),
-  '{"30.purchases_started": 1, "30.purchases_paid": 1, "30.purchases_paid_credit": 1}'::jsonb,
-  'the window is (p_now - 30 days, p_now]: p_now counts, p_now - 30 days does not'
-);
-select is(
   public.admin_pilotage_billing(null) = public.admin_pilotage_billing()
   and (public.admin_pilotage_billing(null) -> 'last_30_days' ->> 'purchases_paid')::int >= 1,
   true,
-  'a null p_now is the time of the request: the purchase paid an hour ago is counted'
+  'a null p_now is the time of the request: the purchase paid two days ago is counted'
 );
+
+-- La fenêtre : 30 jours civils complets de Paris, hors aujourd'hui ----------------------------------------
+-- Les instants sont écrits à l'heure de Paris, avec son décalage (+01 en hiver, +02 en été).
+-- p_now = 10/11/2026 13 h à Paris : aujourd'hui est le 10/11, la fenêtre va du 11/10 (encore à l'heure
+-- d'été) au 09/11 compris.
+select is(
+  array[
+    pg_temp.probe('2026-11-10 13:00:00+01', '2026-11-10 13:00:00+01'),
+    pg_temp.probe('2026-11-10 00:00:00+01', '2026-11-10 13:00:00+01'),
+    pg_temp.probe('2026-11-09 23:59:59+01', '2026-11-10 13:00:00+01'),
+    pg_temp.probe('2026-10-11 00:00:00+02', '2026-11-10 13:00:00+01'),
+    pg_temp.probe('2026-10-10 23:59:59+02', '2026-11-10 13:00:00+01')
+  ],
+  array['none', 'none', 'all', 'all', 'none'],
+  'today in Paris is not counted, even before p_now; yesterday 23:59 and day -30 at midnight are; day -31 23:59 is not'
+);
+-- Juste après minuit à Paris (00 h 30), le jour UTC est encore la veille.
+select is(
+  array[
+    pg_temp.probe('2026-07-15 00:00:00+02', '2026-07-15 00:30:00+02'),
+    pg_temp.probe('2026-07-14 23:59:59+02', '2026-07-15 00:30:00+02'),
+    pg_temp.probe('2026-06-15 00:00:00+02', '2026-07-15 00:30:00+02'),
+    pg_temp.probe('2026-06-14 23:59:59+02', '2026-07-15 00:30:00+02')
+  ],
+  array['none', 'all', 'all', 'none'],
+  'at 00:30 in Paris in summer time, the window is the 30 Paris days before: Paris midnights, not UTC ones'
+);
+select is(
+  array[
+    pg_temp.probe('2026-01-15 00:00:00+01', '2026-01-15 00:30:00+01'),
+    pg_temp.probe('2026-01-14 23:59:59+01', '2026-01-15 00:30:00+01'),
+    pg_temp.probe('2025-12-16 00:00:00+01', '2026-01-15 00:30:00+01'),
+    pg_temp.probe('2025-12-15 23:59:59+01', '2026-01-15 00:30:00+01')
+  ],
+  array['none', 'all', 'all', 'none'],
+  'at 00:30 in Paris in winter time, the window is the 30 Paris days before: Paris midnights, not UTC ones'
+);
+set local timezone = 'Pacific/Auckland';
+select is(
+  array[
+    pg_temp.probe('2026-07-15 00:00:00+02', '2026-07-15 00:30:00+02'),
+    pg_temp.probe('2026-07-14 23:59:59+02', '2026-07-15 00:30:00+02'),
+    pg_temp.probe('2026-06-15 00:00:00+02', '2026-07-15 00:30:00+02'),
+    pg_temp.probe('2026-06-14 23:59:59+02', '2026-07-15 00:30:00+02')
+  ],
+  array['none', 'all', 'all', 'none'],
+  'the window does not depend on the time zone of the session'
+);
+reset timezone;
 select is(
   (select (billing -> 'subscriptions' ->> 'manual_grants')::bigint from pgtap_942_billing where label = 'others')
     - (select (billing -> 'subscriptions' ->> 'manual_grants')::bigint from pgtap_942_billing where label = 'reversed'),

@@ -201,6 +201,13 @@ const SECTIONS: Section[] = [
 /** Libellé d'une valeur que le serveur n'a pas transmise (de 0 à 4, ou qui en redonnerait une). */
 export const SERVER_MASKED = "masqué";
 
+/**
+ * Fenêtre commune des cartes « Paiements et accès payants » et « Lecture par IA des dossiers », calculée
+ * en base (`admin_pilotage_billing`, `admin_pilotage_dossier_ai_requests`) : un rechargement ne date pas
+ * un événement du jour.
+ */
+const FULL_DAYS_WINDOW = "30 derniers jours complets, hors aujourd’hui (jours civils de Paris)";
+
 /** Un nombre à afficher : « non mesuré », « masqué » par le serveur, « moins de 5 » ou le nombre. */
 export function formatCount(value: PilotageCount | MaskedCount): string {
   if (value == null) return NOT_MEASURED;
@@ -836,8 +843,8 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
 /**
  * Paiements et accès payants (`admin_pilotage_billing`), tous les comptes sauf les administrateurs :
  * achats à l'unité, déblocages gratuits et par crédit, nouveaux abonnements et résiliations demandées sur
- * les 30 derniers jours, abonnements Analyse à cet instant. Le serveur a déjà masqué les petits nombres ;
- * aucune part n'est calculée ici.
+ * les 30 derniers jours complets de Paris, hors aujourd'hui, abonnements Analyse à cet instant. Le serveur
+ * a déjà masqué les petits nombres ; aucune part n'est calculée ici.
  */
 function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
   const last30Days = billing?.last30Days;
@@ -854,7 +861,7 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
         programmées, ou cette carte des autres, peut encore redonner un petit nombre.
       </p>
       <div className="mt-4" data-billing-last-30-days>
-        <h3 className="text-sm font-semibold text-brand-navy">30 derniers jours</h3>
+        <h3 className="text-sm font-semibold text-brand-navy">{FULL_DAYS_WINDOW}</h3>
         <CountList
           lines={[
             countLine("Achats à l’unité payés", last30Days?.purchasesPaid ?? null),
@@ -982,11 +989,10 @@ function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null
     <AdminPanel className="mt-6 p-5">
       <AdminSectionHeading title="Lecture par IA des dossiers" />
       <p className="mt-1 text-sm text-brand-navy/70">
-        Les demandes des 30 derniers jours complets, hors aujourd’hui (jours civils de Paris), selon
-        leur issue, administrateurs exclus. Le décompte est sans identifiant : ni compte, ni vente,
-        ni texte. Le serveur ne transmet aucune valeur de 0 à {PILOTAGE_MASK_BELOW - 1}, ni celle
-        dont la différence avec le total ou les autres issues en redonnerait une : elles s’affichent
-        « {SERVER_MASKED} ».
+        Les demandes des {FULL_DAYS_WINDOW}, selon leur issue, administrateurs exclus. Le décompte
+        est sans identifiant : ni compte, ni vente, ni texte. Le serveur ne transmet aucune valeur
+        de 0 à {PILOTAGE_MASK_BELOW - 1}, ni celle dont la différence avec le total ou les autres
+        issues en redonnerait une : elles s’affichent « {SERVER_MASKED} ».
       </p>
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         <div data-dossier-ai="dossier_question">
