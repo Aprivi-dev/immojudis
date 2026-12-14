@@ -1009,7 +1009,7 @@ html:has([data-sale-tabs]) {
   color: var(--gold-text, var(--gold-text));
 }
 
-/* Plusieurs ventes au point cliqué (`map-stack-popup.ts`) : une ligne compacte et un lien par vente. */
+/* Plusieurs ventes au point cliqué (`map-sale-popup.ts`) : une ligne compacte et un lien par vente. */
 .immo-mapbox-stack {
   width: min(21rem, calc(100vw - 2rem));
   color: var(--brand-navy);

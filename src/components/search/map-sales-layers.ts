@@ -93,13 +93,8 @@ function featureSaleId(feature: QueriedMapFeature | undefined): string | null {
   return typeof raw === "string" && raw ? raw : null;
 }
 
-/** Vente survolée sur la cible de clic des ventes (`SALE_HIT_LAYER_ID`) : la première sous le pointeur. */
-export function saleIdAt(event: Pick<MapMouseEvent, "features">): string | null {
-  return featureSaleId(event.features?.[0] as QueriedMapFeature | undefined);
-}
-
 /**
- * Ventes sous le pointeur sur la cible de clic des ventes : toutes celles des disques qui se
+ * Ventes sous le pointeur sur la cible de clic des ventes (`SALE_HIT_LAYER_ID`) : toutes celles des disques qui se
  * chevauchent, sans doublon (Mapbox rend une même vente deux fois quand elle touche deux tuiles).
  * Chaque disque ne compte que sa vente de rang 0 : les autres ventes de sa pile se retrouvent par
  * `saleIdsAtSamePositions`.
