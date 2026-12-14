@@ -228,7 +228,10 @@
    fenêtre. */
 @keyframes intro-land-cut {
   from {
-    transform: translate(calc(var(--intro-window-w) - 100%), calc(var(--intro-window-h) - 100%));
+    transform: translate(
+      var(--intro-landing-cut-x, calc(var(--intro-window-w) - 100%)),
+      var(--intro-landing-cut-y, calc(var(--intro-window-h) - 100%))
+    );
   }
 }
 

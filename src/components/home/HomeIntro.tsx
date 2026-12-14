@@ -31,6 +31,41 @@ function cover(box: Box, ratio: number, [x = "50%", y = "50%"]: string[]): Box {
 }
 
 /**
+ * Les variables que lisent `.introLanding` et ses `@keyframes` : la place d'arrivée (la peinture du
+ * premier écran) et, depuis elle, le départ (la fenêtre ouverte) en déplacements et en échelle.
+ * `ratio` et `position` sont le format de l'image et son `object-position`.
+ */
+function landingVariables(start: Box, landing: Box, ratio: number, position: string) {
+  const image = cover(landing, ratio, position.split(" "));
+  const startImage = cover(start, ratio, position.split(" "));
+  // Le cadre part du coin haut gauche de la fenêtre ; la découpe des bords bas et droit, qu'il
+  // déplace avec lui, part du coin bas droit ; l'image, qu'elle déplace à son tour, de sa place
+  // dans la fenêtre.
+  const frame = { x: start.left - landing.left, y: start.top - landing.top };
+  const cut = { x: start.width - landing.width, y: start.height - landing.height };
+  const imageX = image.left - landing.left;
+  const imageY = image.top - landing.top;
+  return {
+    "--intro-landing-x": `${landing.left}px`,
+    "--intro-landing-y": `${landing.top}px`,
+    "--intro-landing-w": `${landing.width}px`,
+    "--intro-landing-h": `${landing.height}px`,
+    "--intro-landing-position": position,
+    "--intro-landing-from-x": `${frame.x}px`,
+    "--intro-landing-from-y": `${frame.y}px`,
+    "--intro-landing-cut-x": `${cut.x}px`,
+    "--intro-landing-cut-y": `${cut.y}px`,
+    "--intro-image-x": `${imageX}px`,
+    "--intro-image-y": `${imageY}px`,
+    "--intro-image-w": `${image.width}px`,
+    "--intro-image-h": `${image.height}px`,
+    "--intro-image-from-x": `${startImage.left - landing.left - frame.x - cut.x - imageX}px`,
+    "--intro-image-from-y": `${startImage.top - landing.top - frame.y - cut.y - imageY}px`,
+    "--intro-image-from-scale": `${startImage.width / image.width}`,
+  };
+}
+
+/**
  * L'ouverture de l'accueil, une fois par session de navigation : le nom s'écarte, une fenêtre
  * s'ouvre sur les peintures, et la dernière va se poser sur la peinture du premier écran. Le
  * mouvement est en CSS et n'anime que `transform` et `opacity` (rien ne bouge dans la mise en page,
@@ -62,9 +97,7 @@ export function HomeIntro() {
       return;
     }
     // La dernière vue se range sur la vraie peinture du premier écran : sa place est relue à chaque
-    // image (elle bouge quand une police arrive ou que la fenêtre change de taille). La vue est posée
-    // à cette place, et son départ (la fenêtre ouverte au centre du voile) s'exprime en déplacements
-    // et en échelle depuis elle ; les champs de `.introLanding` disent qui lit quoi.
+    // image (elle bouge quand une police arrive ou que la fenêtre change de taille).
     const painting = document.querySelector<HTMLImageElement>(`.${scenes.heroPainting} img`);
     let frame = 0;
     const follow = () => {
@@ -72,38 +105,20 @@ export function HomeIntro() {
       const windowBox = opening.current;
       if (screen && windowBox && painting) {
         const landing = painting.getBoundingClientRect();
-        const { width, height } = getComputedStyle(windowBox);
+        // La fenêtre ouverte, au centre du voile ; sa taille hors de l'échelle qui l'ouvre.
+        const width = parseFloat(getComputedStyle(windowBox).width);
+        const height = parseFloat(getComputedStyle(windowBox).height);
         const start: Box = {
-          width: parseFloat(width),
-          height: parseFloat(height),
-          left: (screen.clientWidth - parseFloat(width)) / 2,
-          top: (screen.clientHeight - parseFloat(height)) / 2,
+          left: (screen.clientWidth - width) / 2,
+          top: (screen.clientHeight - height) / 2,
+          width,
+          height,
         };
-        const position = getComputedStyle(painting).objectPosition;
         // Avant le chargement de l'image, son format est inconnu : celui de la peinture en tient lieu.
         const ratio =
           painting.naturalWidth / painting.naturalHeight || landing.width / landing.height;
-        const image = cover(landing, ratio, position.split(" "));
-        const startImage = cover(start, ratio, position.split(" "));
-        // Coin de la deuxième découpe au départ, voir `.introLanding > span`.
-        const cutLeft = start.left + start.width - landing.width;
-        const cutTop = start.top + start.height - landing.height;
-        const values: Record<string, string> = {
-          "--intro-landing-x": `${landing.left}px`,
-          "--intro-landing-y": `${landing.top}px`,
-          "--intro-landing-w": `${landing.width}px`,
-          "--intro-landing-h": `${landing.height}px`,
-          "--intro-landing-position": position,
-          "--intro-landing-from-x": `${start.left - landing.left}px`,
-          "--intro-landing-from-y": `${start.top - landing.top}px`,
-          "--intro-image-x": `${image.left - landing.left}px`,
-          "--intro-image-y": `${image.top - landing.top}px`,
-          "--intro-image-w": `${image.width}px`,
-          "--intro-image-h": `${image.height}px`,
-          "--intro-image-from-x": `${startImage.left - cutLeft - (image.left - landing.left)}px`,
-          "--intro-image-from-y": `${startImage.top - cutTop - (image.top - landing.top)}px`,
-          "--intro-image-from-scale": `${startImage.width / image.width}`,
-        };
+        const position = getComputedStyle(painting).objectPosition;
+        const values = landingVariables(start, landing, ratio, position);
         for (const [name, value] of Object.entries(values)) screen.style.setProperty(name, value);
       }
       frame = requestAnimationFrame(follow);
