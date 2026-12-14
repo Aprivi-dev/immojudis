@@ -68,7 +68,6 @@ import {
 import { SAVED_REPORT_COLUMNS, type SavedReportRow } from "./property-report/saved-report";
 import {
   attachPlan,
-  defaultReportTitle,
   normalizeShareExpiresAt,
   normalizeSourceTrace,
   normalizeStringList,
@@ -437,10 +436,6 @@ export async function savePropertyReport({
         user_id: auth.userId,
         sale_id: input.saleId,
         report_kind: input.reportKind,
-        // Titre automatique, jamais lu. Facultatif depuis 20261220100000, il reste écrit jusqu'à
-        // l'étape 2 : ce code se déploie dès la fusion, avant que la migration ne soit appliquée,
-        // quand la colonne est encore NOT NULL sans valeur par défaut.
-        title: defaultReportTitle(sale),
         report_snapshot: asJson(reportSnapshot),
         market_snapshot: asJson(marketEstimate),
         environmental_snapshot: environmentalContext ? asJson(environmentalContext.context) : null,

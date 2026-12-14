@@ -85,12 +85,12 @@ describe("enregistrement d'un rapport sur une ligne existante", () => {
       expect(report, column).not.toHaveProperty(column);
     }
     const response = JSON.stringify(report);
-    for (const leftover of ["NOTES-PRIVEES", "LIEN-CLAIR", "EMPREINTE"]) {
+    for (const leftover of ["TITRE-LIBRE", "NOTES-PRIVEES", "LIEN-CLAIR", "EMPREINTE"]) {
       expect(response, leftover).not.toContain(leftover);
     }
   });
 
-  it("écrit encore un titre automatique : la base peut avoir la colonne NOT NULL au déploiement", async () => {
+  it("n'écrit plus de titre : la colonne, facultative, n'est plus ni lue ni écrite", async () => {
     await savePropertyReport({
       auth,
       input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
@@ -100,6 +100,6 @@ describe("enregistrement d'un rapport sur une ligne existante", () => {
     const [upsert] = mocks.db.queries.filter(
       (query) => query.table === "saved_property_reports" && query.action === "upsert",
     );
-    expect((upsert.payload as { title?: unknown }).title).toMatch(/^Rapport \S/);
+    expect(upsert.payload).not.toHaveProperty("title");
   });
 });
