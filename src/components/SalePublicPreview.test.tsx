@@ -1865,6 +1865,16 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
     expect(document.querySelector("[class*=mobileBar]")).toBeNull();
   });
 
+  it("n'imprime pas la barre du bas, ni ne réserve sa hauteur, quelle que soit la largeur du papier", async () => {
+    // Le papier est moins large que 1024 px : sans règle d'impression, la barre fixe s'imprime sur
+    // chaque page, même depuis une fenêtre d'ordinateur où elle est rendue mais masquée.
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
+    expect(css.slice(css.lastIndexOf("@media print {"))).toMatch(
+      /^@media print \{\s*\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
+    );
+  });
+
   it("règle la barre du bas sur le bouton « Créer mon compte gratuit » de la fiche (n° 74)", () => {
     const observed: Element[] = [];
     vi.stubGlobal(

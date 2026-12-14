@@ -542,7 +542,7 @@
 
 /* Affichée, la barre publie sa hauteur : `src/styles.css` la réserve au défilement. */
 :root:has(.mobileBar) {
-  --sale-mobile-bar-height: 88px;
+  --sale-mobile-bar-height: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .mobileBarPrices {

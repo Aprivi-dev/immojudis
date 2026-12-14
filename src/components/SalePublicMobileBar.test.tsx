@@ -139,6 +139,16 @@ describe("barre du bas de la fiche visiteur", () => {
     expect(observer().rootMargin).toBe("0px 0px -218px 0px");
     expect(observer().target?.textContent).toBe("Créer mon compte gratuit");
 
+    // Une hauteur qui ne serait pas en px ferait lever `IntersectionObserver` : elle compte pour rien.
+    await act(async () => {
+      document.documentElement.style.setProperty("--cookie-banner-height", "12rem");
+    });
+    expect(observer().rootMargin).toBe("0px 0px -0px 0px");
+
+    await act(async () => {
+      document.documentElement.style.setProperty("--cookie-banner-height", "218px");
+    });
+    expect(observer().rootMargin).toBe("0px 0px -218px 0px");
     await act(async () => {
       document.documentElement.style.removeProperty("--cookie-banner-height");
     });
@@ -151,13 +161,14 @@ describe("barre du bas de la fiche visiteur", () => {
     expect(screen.getByTestId("public-mobile-bar")).toBeTruthy();
   });
 
-  it("cohabite avec le bandeau des cookies : ni l'un ni l'autre n'écrit la réserve de défilement", async () => {
-    // La réserve se calcule dans `src/styles.css` à partir des hauteurs publiées : écrite en ligne,
-    // celle du dernier venu écrasait l'autre, et chacun la remettait à vide en partant.
+  it("cohabite avec le bandeau des cookies : ni l'un ni l'autre n'écrit les réserves du bas de l'écran", async () => {
+    // Les réserves (défilement, fin de page) se calculent dans `src/styles.css` à partir des hauteurs
+    // publiées : écrite en ligne, celle du dernier venu écrasait l'autre, et chacun la remettait à
+    // vide en partant.
     stubFixedCookieBanner();
     const observer = mockIntersectionObserver();
     const root = document.documentElement;
-    const reserve = () => root.style.scrollPaddingBottom;
+    const reserve = () => [root.style.scrollPaddingBottom, document.body.style.paddingBottom];
     const mountBar = () => {
       const view = render(<Page />);
       act(() => observer().callback([{ isIntersecting: false }]));
@@ -167,26 +178,26 @@ describe("barre du bas de la fiche visiteur", () => {
 
     // La barre d'abord (premier écran), le bandeau ensuite ; la barre s'efface la première.
     let bar = mountBar();
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
     let banner = render(<CookieConsentBanner />);
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("218px");
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
     bar.unmount();
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
     banner.unmount();
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("");
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
 
     // Le bandeau d'abord, la barre ensuite ; le bandeau s'en va le premier (réponse du visiteur).
     banner = render(<CookieConsentBanner />);
     await act(async () => {});
     bar = mountBar();
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
     banner.unmount();
     await act(async () => {});
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("");
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
     bar.unmount();
-    expect(reserve()).toBe("");
+    expect(reserve()).toEqual(["", ""]);
   });
 });

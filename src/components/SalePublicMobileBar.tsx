@@ -32,16 +32,18 @@ export function SalePublicMobileBar({
     }
     const root = document.documentElement;
     let observer: IntersectionObserver | null = null;
-    let coveredByBanner: string | null = null;
+    let coveredByBanner: number | null = null;
     const observe = () => {
-      const banner = root.style.getPropertyValue("--cookie-banner-height") || "0px";
+      // Autre chose qu'un nombre de px ferait lever le constructeur (`rootMargin`) : compte pour 0.
+      const published = root.style.getPropertyValue("--cookie-banner-height").trim();
+      const banner = /^\d+(\.\d+)?px$/.test(published) ? parseFloat(published) : 0;
       if (banner === coveredByBanner) return;
       coveredByBanner = banner;
       observer?.disconnect();
       // Un rappel peut regrouper plusieurs passages du bouton, du plus ancien au plus récent.
       observer = new IntersectionObserver(
         (entries) => setSignupOffScreen(!entries[entries.length - 1].isIntersecting),
-        { rootMargin: `0px 0px -${banner} 0px` },
+        { rootMargin: `0px 0px -${banner}px 0px` },
       );
       observer.observe(signup);
     };

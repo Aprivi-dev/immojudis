@@ -189,3 +189,34 @@ test.describe("repère « Pépite » de la fiche publique", () => {
     await expect(page).toHaveURL(/#pepite$/);
   });
 });
+
+test.describe("barre du bas et bandeau des cookies, au premier écran d'un téléphone", () => {
+  // Premier visiteur : personne n'a encore répondu au bandeau.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("le défilement réserve la hauteur du bandeau plus celle de la barre", async ({ page }) => {
+    await mockBrowser(page);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openSale(page, ids.tribunal);
+    await expect(page.getByTestId("cookie-consent-banner")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("public-mobile-bar")).toBeVisible();
+
+    const reserve = await page.evaluate(() => {
+      const root = document.documentElement;
+      // La hauteur que publie la barre, mesurée sur un élément témoin.
+      const probe = document.createElement("div");
+      probe.style.height = "var(--sale-mobile-bar-height)";
+      document.body.append(probe);
+      const bar = probe.getBoundingClientRect().height;
+      probe.remove();
+      return {
+        scrollPadding: getComputedStyle(root).scrollPaddingBottom,
+        banner: root.style.getPropertyValue("--cookie-banner-height"),
+        bar,
+      };
+    });
+    expect(reserve.banner).toMatch(/^[1-9]\d*px$/);
+    expect(reserve.bar).toBe(88);
+    expect(reserve.scrollPadding).toBe(`${parseFloat(reserve.banner) + reserve.bar}px`);
+  });
+});

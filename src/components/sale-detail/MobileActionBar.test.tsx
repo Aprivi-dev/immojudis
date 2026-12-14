@@ -250,7 +250,10 @@ describe("barres du bas et bandeau des cookies (P3)", () => {
       "src/components/SalePublicPreview.module.css",
     ]) {
       const css = readFileSync(file, "utf8");
-      expect(css, file).toMatch(/\n:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 88px;/);
+      // 72 px de barre, sa marge, et la zone sûre du bas, comme la hauteur minimale de la barre.
+      expect(css, file).toMatch(
+        /\n:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\);/,
+      );
       const desktop = css.slice(css.lastIndexOf("@media (min-width: 1024px) {"));
       // Dans la règle qui la masque à partir de 1024 px, juste après.
       expect(desktop, file).toMatch(
@@ -261,6 +264,7 @@ describe("barres du bas et bandeau des cookies (P3)", () => {
     render(<MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} ceiling={1} />);
     hideHeroActions();
     expect(screen.getByTestId("mobile-action-bar")).toBeTruthy();
+    // Barre affichée, rien en ligne sur `html` : échoue si la barre se remet à écrire sa réserve.
     expect(document.documentElement.style.scrollPaddingBottom).toBe("");
   });
 });

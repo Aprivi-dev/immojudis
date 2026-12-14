@@ -1413,7 +1413,7 @@
 
 /* Affichée, la barre publie sa hauteur : `src/styles.css` la réserve au défilement. */
 :root:has(.mobileBar) {
-  --sale-mobile-bar-height: 88px;
+  --sale-mobile-bar-height: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .mobileBarPrice {
@@ -1644,6 +1644,17 @@
     scrollbar-width: thin;
   }
 
+  .mobileBar {
+    display: none;
+  }
+
+  :root:has(.mobileBar) {
+    --sale-mobile-bar-height: 0px;
+  }
+}
+
+/* La barre fixe n'a rien à faire sur papier, quelle que soit la largeur de la page imprimée. */
+@media print {
   .mobileBar {
     display: none;
   }
