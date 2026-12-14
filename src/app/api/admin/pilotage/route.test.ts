@@ -55,6 +55,7 @@ vi.mock("@/lib/admin-sale-signal-feedback", async (importOriginal) => ({
 import { unavailableActivation } from "@/lib/admin-activation";
 import { unavailableBidCeilings } from "@/lib/admin-bid-ceilings";
 import { unavailableBillingPilotage } from "@/lib/admin-billing-pilotage";
+import { unavailableDossierAiPilotage } from "@/lib/admin-dossier-ai-pilotage";
 import { unavailableOfferOpeningSurvey } from "@/lib/admin-offer-opening-survey";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import { GET } from "./route";
@@ -113,6 +114,7 @@ describe("GET /api/admin/pilotage", () => {
       offerOpeningSurvey: unavailableOfferOpeningSurvey(),
       activation: unavailableActivation(),
       billing: unavailableBillingPilotage(),
+      dossierAi: unavailableDossierAiPilotage(),
     });
     expect(mocks.ceilings).toHaveBeenCalledWith("admin-token", expect.any(Date));
     expect(mocks.get).toHaveBeenCalledWith("admin-token", expect.any(Date));
@@ -148,7 +150,7 @@ describe("GET /api/admin/pilotage", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.bidCeilings).toEqual(unavailableBidCeilings());
-    expect(JSON.stringify(body)).not.toContain("failed");
+    expect(JSON.stringify(body)).not.toContain("admin_pilotage_bid_ceilings failed");
   });
 
   it("garde le pilotage quand les réponses du questionnaire sont illisibles : « non mesuré »", async () => {
@@ -164,7 +166,7 @@ describe("GET /api/admin/pilotage", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.offerOpeningSurvey).toEqual(unavailableOfferOpeningSurvey());
-    expect(JSON.stringify(body)).not.toContain("failed");
+    expect(JSON.stringify(body)).not.toContain("admin_offer_opening_survey_summary failed");
   });
 
   it("garde le pilotage quand l'activation est illisible : « non mesuré »", async () => {
@@ -180,7 +182,7 @@ describe("GET /api/admin/pilotage", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.activation).toEqual(unavailableActivation());
-    expect(JSON.stringify(body)).not.toContain("failed");
+    expect(JSON.stringify(body)).not.toContain("admin_pilotage_activation failed");
   });
 
   it("ne transmet aucun paiement de 0 à 4 : le serveur les masque avant de répondre", async () => {
@@ -258,7 +260,7 @@ describe("GET /api/admin/pilotage", () => {
     const body = await response.json();
     expect(body.billing).toEqual(unavailableBillingPilotage());
     expect(body.activation).toEqual(unavailableActivation());
-    expect(JSON.stringify(body)).not.toContain("failed");
+    expect(JSON.stringify(body)).not.toContain("admin_pilotage_billing failed");
     // Journal structuré : la carte et le code de l'erreur, jamais son message.
     const lines = errorLines();
     const logged = lines.map((line) => JSON.parse(line)).find((line) => line.card === "billing");
@@ -268,7 +270,84 @@ describe("GET /api/admin/pilotage", () => {
       card: "billing",
       code: "42883",
     });
-    expect(lines.join("\n")).not.toContain("failed");
+    expect(lines.join("\n")).not.toContain("admin_pilotage_billing failed");
+  });
+
+  it("ne transmet aucune demande à l'IA de 0 à 4 : le serveur les masque avant de répondre", async () => {
+    mocks.get.mockResolvedValue(unavailablePilotage());
+    mocks.accuracy.mockResolvedValue(unavailableSaleReminderAccuracy(new Date()));
+    mocks.feedback.mockResolvedValue(unavailableSaleSignalFeedback());
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === "admin_pilotage_dossier_ai_requests"
+        ? {
+            data: {
+              last_30_days: [
+                { operation: "dossier_question", outcome: "served", count: 30 },
+                { operation: "dossier_question", outcome: "no_access", count: 7 },
+                { operation: "dossier_question", outcome: "failed", count: 2 },
+                { operation: "listing_gaps", outcome: "served_cached", count: 12 },
+                { operation: "listing_gaps", outcome: "withheld", count: 3 },
+              ],
+            },
+            error: null,
+          }
+        : { data: null, error: { code: "PGRST202" } },
+    );
+
+    const response = await GET(
+      new Request(url, { headers: { authorization: "Bearer admin-token" } }),
+    );
+
+    expect(response.status).toBe(200);
+    const { dossierAi, billing } = await response.json();
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_pilotage_dossier_ai_requests", {
+      p_now: expect.any(String),
+    });
+    const values = Object.values(dossierAi.last30Days).flatMap((counts) =>
+      Object.values(counts as Record<string, unknown>),
+    );
+    expect(values.some((value) => typeof value === "number" && value < 5)).toBe(false);
+    expect(dossierAi.last30Days.dossier_question).toMatchObject({
+      served: 30,
+      no_access: 7,
+      failed: "masked",
+    });
+    expect(dossierAi.last30Days.listing_gaps).toMatchObject({
+      served_cached: 12,
+      withheld: "masked",
+    });
+    expect(dossierAi).not.toHaveProperty("windows");
+    // Une carte illisible ne fait pas tomber l'autre.
+    expect(billing).toEqual(unavailableBillingPilotage());
+  });
+
+  it("garde le pilotage quand les demandes à l'IA sont illisibles : « non mesuré »", async () => {
+    mocks.get.mockResolvedValue(unavailablePilotage());
+    mocks.accuracy.mockResolvedValue(unavailableSaleReminderAccuracy(new Date()));
+    mocks.feedback.mockResolvedValue(unavailableSaleSignalFeedback());
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "42883", message: "function admin_pilotage_dossier_ai_requests failed" },
+    });
+
+    const response = await GET(
+      new Request(url, { headers: { authorization: "Bearer admin-token" } }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.dossierAi).toEqual(unavailableDossierAiPilotage());
+    expect(JSON.stringify(body)).not.toContain("admin_pilotage_dossier_ai_requests failed");
+    const lines = errorLines();
+    expect(lines.map((line) => JSON.parse(line))).toContainEqual(
+      expect.objectContaining({
+        scope: "admin.pilotage.read",
+        card: "dossier_ai",
+        result: "unmeasured",
+        code: "42883",
+      }),
+    );
+    expect(lines.join("\n")).not.toContain("admin_pilotage_dossier_ai_requests failed");
   });
 
   it("journalise le nom d'une erreur sans code, jamais son message", async () => {

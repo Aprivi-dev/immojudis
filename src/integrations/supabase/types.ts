@@ -6511,6 +6511,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      dossier_ai_request_outcomes: {
+        Row: {
+          access_kind: string | null;
+          count: number;
+          day: string;
+          operation: string;
+          outcome: string;
+        };
+        Insert: {
+          access_kind?: string | null;
+          count: number;
+          day: string;
+          operation: string;
+          outcome: string;
+        };
+        Update: {
+          access_kind?: string | null;
+          count?: number;
+          day?: string;
+          operation?: string;
+          outcome?: string;
+        };
+        Relationships: [];
+      };
       dvf_court_adjudications: {
         Row: {
           built_surface_m2: number | null;
@@ -15802,6 +15826,10 @@ export type Database = {
         Args: { p_now?: string };
         Returns: Json;
       };
+      admin_pilotage_dossier_ai_requests: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
       admin_pilotage_summary: { Args: { p_now?: string }; Returns: Json };
       admin_sale_signal_feedback_by_sale: {
         Args: { p_limit?: number; p_now?: string };
@@ -17064,6 +17092,10 @@ export type Database = {
         Args: { p_now?: string };
         Returns: number;
       };
+      purge_dossier_ai_request_outcomes: {
+        Args: { p_now?: string };
+        Returns: number;
+      };
       purge_expired_auction_sales: {
         Args: { p_limit?: number; p_now?: string };
         Returns: Json;
@@ -17146,6 +17178,10 @@ export type Database = {
           p_status?: number;
         };
         Returns: Json;
+      };
+      record_dossier_ai_request_outcome: {
+        Args: { p_access_kind: string | null; p_operation: string; p_outcome: string };
+        Returns: undefined;
       };
       record_email_delivery_event: {
         Args: {

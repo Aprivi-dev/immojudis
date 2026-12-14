@@ -168,7 +168,7 @@ const processingRows = [
     basis:
       "Exécution du contrat pour le compte qui pose la question ; intérêt légitime à vérifier l’annonce à partir des pièces publiées pour les personnes citées dans ces pièces, qui peuvent s’y opposer (voir « Votre droit de vous opposer à la lecture automatique des pièces ») : une vente exclue de la lecture automatique n’est lue pour aucune question",
     retention:
-      "Question et réponse : non conservées par Immojudis au-delà de l’affichage ; compteurs de demandes rattachés au compte et à une empreinte de l’adresse IP, sans le texte. Résultat de la comparaison : 180 jours. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Question et réponse : non conservées par Immojudis au-delà de l’affichage ; compteurs de demandes rattachés au compte et à une empreinte de l’adresse IP, sans le texte ; décompte quotidien des demandes selon leur issue (réponse servie, retenue par nos contrôles, indisponible, refusée), sans compte, sans vente ni texte : 90 jours. Résultat de la comparaison : 180 jours. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Lecture automatique des pièces des ventes",

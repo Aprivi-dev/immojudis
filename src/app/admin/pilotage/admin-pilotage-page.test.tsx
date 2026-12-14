@@ -18,6 +18,10 @@ import {
   type AdminBillingPilotage,
 } from "@/lib/admin-billing-pilotage";
 import {
+  unavailableDossierAiPilotage,
+  type AdminDossierAiPilotage,
+} from "@/lib/admin-dossier-ai-pilotage";
+import {
   AdminPilotagePage,
   SERVER_MASKED,
   formatShare,
@@ -943,6 +947,101 @@ describe("page admin Pilotage", () => {
       expect(document.body.textContent).not.toMatch(
         /conseil|recommand|garanti|décote|bonne affaire/i,
       );
+    });
+  });
+
+  describe("carte « Lecture par IA des dossiers »", () => {
+    const dossierAi: AdminDossierAiPilotage = {
+      last30Days: {
+        dossier_question: {
+          total: 41,
+          served: 30,
+          no_documents: "masked",
+          invalid_question: "masked",
+          no_access: 6,
+          quota_reached: "masked",
+          not_configured: "masked",
+          failed: "masked",
+        },
+        listing_gaps: {
+          total: "masked",
+          served: 9,
+          served_cached: 120,
+          withheld: "masked",
+          pending: 5,
+          excluded: "masked",
+          no_documents: 7,
+          quota_reached: "masked",
+          not_configured: "masked",
+          failed: "masked",
+        },
+      },
+    };
+    const lines = (selector: string) =>
+      Object.fromEntries(
+        [...(document.querySelector(selector) as HTMLElement).querySelectorAll("dt")].map(
+          (term) => [term.textContent, term.nextElementSibling?.textContent],
+        ),
+      );
+    const card = async () => {
+      const heading = await screen.findByRole("heading", { name: "Lecture par IA des dossiers" });
+      let element: HTMLElement = heading;
+      while (!element.querySelector("[data-dossier-ai]")) element = element.parentElement!;
+      return element;
+    };
+
+    it("shows, for each operation, the requests of the last 30 days by outcome, masked by the server", async () => {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAi });
+      renderPage();
+
+      await card();
+      expect(lines('[data-dossier-ai="dossier_question"]')).toEqual({
+        "Questions envoyées": "41",
+        "dont réponse rendue": "30",
+        "dont aucune pièce lisible": SERVER_MASKED,
+        "dont question vide, trop courte ou trop longue": SERVER_MASKED,
+        "dont compte sans accès à la vente": "6",
+        "dont plafond du jour atteint": SERVER_MASKED,
+        "dont fonction coupée (pas de clé)": SERVER_MASKED,
+        "dont échec (panne du modèle ou du site)": SERVER_MASKED,
+      });
+      expect(lines('[data-dossier-ai="listing_gaps"]')).toEqual({
+        "Comparaisons demandées": SERVER_MASKED,
+        "dont calculée et rendue": "9",
+        "dont rendue depuis le résultat gardé": "120",
+        "dont retenue par nos contrôles": SERVER_MASKED,
+        "dont lecture des pièces pas encore faite": "5",
+        "dont vente exclue de la lecture automatique": SERVER_MASKED,
+        "dont aucune pièce lue ou aucun point relevé": "7",
+        "dont plafond du jour atteint": SERVER_MASKED,
+        "dont fonction coupée (pas de clé)": SERVER_MASKED,
+        "dont échec (panne du modèle ou du site)": SERVER_MASKED,
+      });
+    });
+
+    it("computes no share, shows one window only and says the count is anonymous", async () => {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAi });
+      renderPage();
+
+      const element = await card();
+      expect(element.textContent).not.toMatch(/%|7 jours/);
+      expect(element.textContent).toContain("30 derniers jours");
+      expect(element.textContent).toContain("ni compte, ni vente, ni texte");
+      expect(element.textContent).toContain(`s’affichent « ${SERVER_MASKED} »`);
+      expect(element.textContent).not.toMatch(/conseil|recommand|garanti|décote|bonne affaire/i);
+    });
+
+    it("says « non mesuré » without the aggregate or when it could not be read", async () => {
+      for (const response of [data, { ...data, dossierAi: unavailableDossierAiPilotage() }]) {
+        mocks.fetchPilotage.mockResolvedValue(response);
+        renderPage();
+
+        await card();
+        const cells = Array.from(document.querySelectorAll("[data-dossier-ai] dd"));
+        expect(cells.map((value) => value.textContent)).toEqual(Array(18).fill(NOT_MEASURED));
+        expect(cells.every((value) => value.classList.contains("text-xs"))).toBe(true);
+        cleanup();
+      }
     });
   });
 

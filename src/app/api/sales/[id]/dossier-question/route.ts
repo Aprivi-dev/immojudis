@@ -7,6 +7,10 @@ import { PublicApiError } from "@/lib/api-errors";
 import { addApiLogFields } from "@/lib/api-observability";
 import { apiRoute } from "@/lib/api-route";
 import {
+  countDossierAiRequest,
+  recordDossierQuestionRefusal,
+} from "@/lib/dossier-ai-request-outcomes.server";
+import {
   DossierAiUnavailableError,
   chargedDossierAiCall,
   dossierAiConfigured,
@@ -67,6 +71,10 @@ export const GET = apiRoute<{ id: string }>(
  * Une question, une réponse qui cite la page. Le droit et la visibilité de la vente sont vérifiés
  * avant toute lecture des pièces ; le plafond journalier borne la dépense (par compte, par adresse,
  * pour tout le site). Rien n'est gardé de la question ni de la réponse.
+ *
+ * L'issue de la question est comptée, sans le compte ni la vente (`dossier-ai-request-outcomes.server`),
+ * à partir de la lecture de la question ; un compte non connecté, une vente introuvable ou un trop grand
+ * nombre de questions à la minute ne sont pas comptés.
  */
 export const POST = apiRoute<{ id: string }>(
   { scope: "dossier-question", fallbackMessage: UNAVAILABLE_MESSAGE },
@@ -82,33 +90,44 @@ export const POST = apiRoute<{ id: string }>(
     const question = normalizeDossierQuestion(
       bodySchema.safeParse(await request.json().catch(() => null)).data?.question,
     );
-    if (!question) throw new PublicApiError("Écrivez une question de 8 à 400 caractères.", 400);
+    if (!question) {
+      recordDossierQuestionRefusal(auth, "invalid_question");
+      throw new PublicApiError("Écrivez une question de 8 à 400 caractères.", 400);
+    }
 
     const door = await saleFeatureDoor(auth, "property.documentReading", saleId);
     await readSaleThroughDoor(auth, saleId, door, "id");
-    if (door === null)
+    if (door === null) {
+      recordDossierQuestionRefusal(auth, "no_access");
       throw new PublicApiError(
         "Les questions sur le dossier sont comprises dans l’offre Analyse, ou en débloquant cette vente.",
         403,
       );
-    // Répond 503 avec `UNAVAILABLE_MESSAGE` ; la catégorie va au journal.
-    if (!dossierAiConfigured()) throw new DossierAiUnavailableError("not_configured");
+    }
 
-    const documents = await getDossierDocuments(saleId);
-    if (!documents.length)
-      throw new PublicApiError("Aucune pièce lisible n’est publiée avec cette vente.", 404);
+    const result = await countDossierAiRequest(auth, "dossier_question", door, async () => {
+      // Répond 503 avec `UNAVAILABLE_MESSAGE` ; la catégorie va au journal.
+      if (!dossierAiConfigured()) throw new DossierAiUnavailableError("not_configured");
 
-    const plan = await resolvePlanEntitlements(auth);
-    const charge = await enforceDailyOperationLimits({
-      request,
-      userId: auth.userId,
-      operation: "dossierQuestion",
-      launchOffer: plan.launchOffer === true,
+      const documents = await getDossierDocuments(saleId);
+      if (!documents.length) return { outcome: "no_documents", value: null };
+
+      const plan = await resolvePlanEntitlements(auth);
+      const charge = await enforceDailyOperationLimits({
+        request,
+        userId: auth.userId,
+        operation: "dossierQuestion",
+        launchOffer: plan.launchOffer === true,
+      });
+      // Une panne du modèle répond 503 avec `UNAVAILABLE_MESSAGE` ; si le fournisseur n'a rien produit,
+      // le décompte du jour est rendu.
+      const answer = await chargedDossierAiCall(charge, () =>
+        answerDossierQuestion(documents, question),
+      );
+      return { outcome: "served", value: answer };
     });
-    // Une panne du modèle répond 503 avec `UNAVAILABLE_MESSAGE` ; si le fournisseur n'a rien produit,
-    // le décompte du jour est rendu.
-    return {
-      result: await chargedDossierAiCall(charge, () => answerDossierQuestion(documents, question)),
-    };
+    if (!result)
+      throw new PublicApiError("Aucune pièce lisible n’est publiée avec cette vente.", 404);
+    return { result };
   },
 );

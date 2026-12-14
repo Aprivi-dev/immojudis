@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   compute: vi.fn(),
   source: vi.fn(),
   refund: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -42,6 +43,8 @@ vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
     dossierAiConfigured: mocks.configured,
   };
 });
+// Décompte des demandes (`record_dossier_ai_request_outcome`) : aucune écriture réelle.
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
 vi.mock("@/lib/document-reading.server", () => ({ getDocumentReading: mocks.reading }));
 vi.mock("@/lib/dossier-question.server", () => ({ saleReadingSource: mocks.source }));
 vi.mock("@/lib/listing-gaps.server", () => ({
@@ -59,6 +62,12 @@ const gaps = [{ kind: "omission", title: "Bail non annoncé", quote: "loué selo
 const ready = { status: "ready", gaps };
 /** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
 const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
+
+/** Les issues comptées pour les demandes faites depuis le début du test : [issue, type d'accès]. */
+const counted = () =>
+  mocks.rpc.mock.calls
+    .filter(([name]) => name === "record_dossier_ai_request_outcome")
+    .map(([, args]) => [args.p_outcome, args.p_access_kind]);
 
 /** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
 const logLine = (level: "info" | "error") =>
@@ -89,6 +98,7 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     mocks.cached.mockResolvedValue(null);
     mocks.compute.mockResolvedValue(ready);
     mocks.source.mockResolvedValue({ sourceUrl: "https://example.test/vente", excluded: false });
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
   });
 
   it("tells an account without the right only that the comparison exists, and computes nothing", async () => {
@@ -243,5 +253,135 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     mocks.daily.mockRejectedValue(new RateLimitError("Limite quotidienne atteinte."));
     expect((await call()).status).toBe(429);
     expect(mocks.compute).not.toHaveBeenCalled();
+  });
+
+  describe("anonymous count of the requests (one outcome per request)", () => {
+    const withheld = { status: "withheld" };
+
+    it.each([
+      ["a comparison computed through the Analyse offer", () => {}, 200, ["served", "analyse"]],
+      [
+        "a comparison computed on an unlocked sale",
+        () => mocks.saleFeatureDoor.mockResolvedValue("unlock"),
+        200,
+        ["served", "unlocked_sale"],
+      ],
+      [
+        "a stored comparison",
+        () => mocks.cached.mockResolvedValue(ready),
+        200,
+        ["served_cached", "analyse"],
+      ],
+      [
+        "a stored refusal of our checks",
+        () => mocks.cached.mockResolvedValue(withheld),
+        200,
+        ["withheld", "analyse"],
+      ],
+      [
+        "a computed refusal of our checks",
+        () => mocks.compute.mockResolvedValue(withheld),
+        200,
+        ["withheld", "analyse"],
+      ],
+      [
+        "a reading still pending",
+        () => mocks.reading.mockResolvedValue({ status: "pending", points: [] }),
+        200,
+        ["pending", "analyse"],
+      ],
+      [
+        "a sale excluded from automatic reading",
+        () =>
+          mocks.source.mockResolvedValue({
+            sourceUrl: "https://example.test/vente",
+            excluded: true,
+          }),
+        200,
+        ["excluded", "analyse"],
+      ],
+      [
+        "a reading without any point",
+        () => mocks.reading.mockResolvedValue({ status: "completed", points: [] }),
+        200,
+        ["no_documents", "analyse"],
+      ],
+      [
+        "a failed reading",
+        () => mocks.reading.mockResolvedValue({ status: "failed", points: [] }),
+        200,
+        ["no_documents", "analyse"],
+      ],
+      ["no key", () => mocks.configured.mockReturnValue(false), 200, ["not_configured", "analyse"]],
+      [
+        "the daily cap",
+        () => mocks.daily.mockRejectedValue(new RateLimitError("Limite quotidienne atteinte.")),
+        429,
+        ["quota_reached", "analyse"],
+      ],
+      [
+        "a model failure",
+        () => mocks.compute.mockRejectedValue(new DossierAiUnavailableError("unreadable")),
+        503,
+        ["failed", "analyse"],
+      ],
+      [
+        "another error once the right is known",
+        () => mocks.reading.mockRejectedValue(new Error("Connection terminated unexpectedly")),
+        500,
+        ["failed", "analyse"],
+      ],
+    ] as const)("counts %s", async (_name, arrange, status, outcome) => {
+      arrange();
+      expect((await call()).status).toBe(status);
+      expect(counted()).toEqual([outcome]);
+    });
+
+    it.each([
+      [
+        "the teaser of an account without the right",
+        () => mocks.saleFeatureDoor.mockResolvedValue(null),
+        200,
+      ],
+      [
+        "too many requests in the minute",
+        () => mocks.enforce.mockRejectedValue(new RateLimitError()),
+        429,
+      ],
+      [
+        "a sale the account cannot see",
+        () => mocks.getSale.mockRejectedValue(new NotFoundError("Vente introuvable.")),
+        404,
+      ],
+      [
+        "an administrator",
+        () => mocks.auth.mockResolvedValue({ userId: "admin-1", isAdmin: true }),
+        200,
+      ],
+    ] as const)("counts nothing for %s", async (_name, arrange, status) => {
+      arrange();
+      expect((await call()).status).toBe(status);
+      expect(counted()).toEqual([]);
+    });
+
+    it("keeps the comparison when the count cannot be written, and logs it without the outcome", async () => {
+      mocks.rpc.mockRejectedValue(new Error("fetch failed"));
+      const response = await call();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ access: "full", status: "ready", gaps });
+      await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+      const lines = vi
+        .mocked(console.warn)
+        .mock.calls.map(([line]) => JSON.parse(String(line)))
+        .filter((line) => line.event === "request_outcome_write_failed");
+      expect(lines).toEqual([
+        {
+          scope: "dossier-ai",
+          event: "request_outcome_write_failed",
+          reason: "exception",
+          code: null,
+        },
+      ]);
+    });
   });
 });

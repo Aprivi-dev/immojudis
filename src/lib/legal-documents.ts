@@ -589,6 +589,23 @@ export const PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE = "12 décembre 2026";
  */
 export const LEGAL_API_REMOVAL_EFFECTIVE_DATE = "13 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-14.1 : décompte anonyme de l'usage des lectures par IA de la fiche
+ * (audit n° 68, palier P3 ; demi-phrase recommandée par l'avis `juridique-rgpd` du 13/12/2026, condition P3-14,
+ * texte validé mot pour mot par le propriétaire, décision 55). À publier avec le code qui écrit ce décompte
+ * (table `dossier_ai_request_outcomes`, migration 20261223100000), pas avant.
+ *
+ * - Ligne « Questions sur le dossier et comparaison de l'annonce aux pièces », colonne de conservation, après
+ *   « sans le texte » : « ; décompte quotidien des demandes selon leur issue (réponse servie, retenue par nos
+ *   contrôles, indisponible, refusée), sans compte, sans vente ni texte : 90 jours ». Aucun autre mot ne change.
+ *
+ * La version 2026-12-12.2 est archivée. Aucun consentement n'est redemandé : la version n'est qu'enregistrée
+ * avec l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux comptes existants de la
+ * ré-accepter. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la date réelle de
+ * mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE = "14 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-13.1",
@@ -603,9 +620,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-12.2",
-    sha256: "0e63b3365b0811533e192eaaf197daa8fada479e94ad612be6f2dbd8d8fadc39",
-    effectiveDate: PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
+    version: "2026-12-14.1",
+    sha256: "4c4bdc05f195eab2ceecdd11c0439227c62497b09c9d88b5cbeb2d4bb06c1975",
+    effectiveDate: PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

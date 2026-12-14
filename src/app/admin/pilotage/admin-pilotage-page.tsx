@@ -9,6 +9,7 @@ import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } fr
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
 import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
+import type { AdminDossierAiPilotage, DossierAiCount } from "@/lib/admin-dossier-ai-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -478,6 +479,8 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
 
       <BillingCard billing={data.billing ?? null} />
 
+      <DossierAiCard dossierAi={data.dossierAi ?? null} />
+
       <BidCeilingCard summary={data.bidCeilings ?? null} />
 
       <SignalFeedbackCard summary={data.signalFeedback ?? null} />
@@ -910,6 +913,112 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
           résiliation demandée est datée par la demande, que l’accès soit déjà fermé ou court
           jusqu’à la fin de la période payée. Un compte supprimé emporte ses achats ; un compte de
           test qui n’est pas administrateur est compté.
+        </li>
+      </ul>
+    </AdminPanel>
+  );
+}
+
+/** Une opération de la carte « Lecture par IA des dossiers » : son total, puis une ligne par issue. */
+type DossierAiSection<C extends Record<string, DossierAiCount>> = {
+  title: string;
+  total: string;
+  lines: { [K in Exclude<keyof C, "total">]: string };
+};
+
+const DOSSIER_QUESTION_SECTION: DossierAiSection<
+  AdminDossierAiPilotage["last30Days"]["dossier_question"]
+> = {
+  title: "« Interroger le dossier » (questions sur les pièces)",
+  total: "Questions envoyées",
+  lines: {
+    served: "dont réponse rendue",
+    no_documents: "dont aucune pièce lisible",
+    invalid_question: "dont question vide, trop courte ou trop longue",
+    no_access: "dont compte sans accès à la vente",
+    quota_reached: "dont plafond du jour atteint",
+    not_configured: "dont fonction coupée (pas de clé)",
+    failed: "dont échec (panne du modèle ou du site)",
+  },
+};
+
+const LISTING_GAPS_SECTION: DossierAiSection<AdminDossierAiPilotage["last30Days"]["listing_gaps"]> =
+  {
+    title: "« Ce que l’annonce ne dit pas » (comparaison de l’annonce aux pièces)",
+    total: "Comparaisons demandées",
+    lines: {
+      served: "dont calculée et rendue",
+      served_cached: "dont rendue depuis le résultat gardé",
+      withheld: "dont retenue par nos contrôles",
+      pending: "dont lecture des pièces pas encore faite",
+      excluded: "dont vente exclue de la lecture automatique",
+      no_documents: "dont aucune pièce lue ou aucun point relevé",
+      quota_reached: "dont plafond du jour atteint",
+      not_configured: "dont fonction coupée (pas de clé)",
+      failed: "dont échec (panne du modèle ou du site)",
+    },
+  };
+
+function dossierAiLines<C extends Record<string, DossierAiCount>>(
+  section: DossierAiSection<C>,
+  counts: C | null,
+): CountLine[] {
+  return [
+    countLine(section.total, counts?.total ?? null),
+    ...Object.entries<string>(section.lines).map(([outcome, label]) =>
+      countLine(label, counts?.[outcome] ?? null, true),
+    ),
+  ];
+}
+
+/**
+ * Demandes aux deux lectures par IA de la fiche (`admin_pilotage_dossier_ai_requests`) sur les 30 derniers
+ * jours de Paris, administrateurs exclus. Le serveur a déjà masqué les petits nombres ; aucune part n'est
+ * calculée ici.
+ */
+function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null }) {
+  const last30Days = dossierAi?.last30Days;
+  return (
+    <AdminPanel className="mt-6 p-5">
+      <AdminSectionHeading title="Lecture par IA des dossiers" />
+      <p className="mt-1 text-sm text-brand-navy/70">
+        Les demandes des 30 derniers jours (jours civils de Paris, aujourd’hui compris), selon leur
+        issue, administrateurs exclus. Le décompte est anonyme : ni compte, ni vente, ni texte. Le
+        serveur ne transmet aucune valeur de 0 à {PILOTAGE_MASK_BELOW - 1}, ni celle dont la
+        différence avec le total ou les autres issues en redonnerait une : elles s’affichent «{" "}
+        {SERVER_MASKED} ».
+      </p>
+      <div className="mt-4 grid gap-6 sm:grid-cols-2">
+        <div data-dossier-ai="dossier_question">
+          <h3 className="text-sm font-semibold text-brand-navy">
+            {DOSSIER_QUESTION_SECTION.title}
+          </h3>
+          <CountList
+            lines={dossierAiLines(DOSSIER_QUESTION_SECTION, last30Days?.dossier_question ?? null)}
+          />
+        </div>
+        <div data-dossier-ai="listing_gaps">
+          <h3 className="text-sm font-semibold text-brand-navy">{LISTING_GAPS_SECTION.title}</h3>
+          <CountList
+            lines={dossierAiLines(LISTING_GAPS_SECTION, last30Days?.listing_gaps ?? null)}
+          />
+        </div>
+      </div>
+      <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-brand-navy/70">
+        <li>
+          Une question compte une fois par envoi. « Réponse rendue » comprend « les pièces ne
+          permettent pas de répondre », y compris quand nos contrôles ont retenu la réponse du
+          modèle. Une question n’est pas comptée quand le compte n’est pas connecté, que la vente
+          est introuvable ou que la limite de questions à la minute l’arrête.
+        </li>
+        <li>
+          La comparaison est demandée à l’ouverture de la fiche par un compte qui y a accès (offre
+          Analyse ou vente débloquée) : une même personne qui revient sur la fiche compte à chaque
+          fois. L’aperçu montré aux autres comptes n’est pas compté.
+        </li>
+        <li>
+          Le décompte commence à la mise en ligne de cette mesure : tant qu’elle a moins de 30
+          jours, les nombres sont exacts mais partiels. Chaque jour est conservé 90 jours.
         </li>
       </ul>
     </AdminPanel>
