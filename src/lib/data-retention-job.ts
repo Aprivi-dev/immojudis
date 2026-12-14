@@ -44,6 +44,8 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
   const autopilotPurge = await purge("purge_information_agent_autopilot");
   // Issues des appels au modèle des lectures par IA, 7 jours (migration 20261213100200).
   const dossierAiPurge = await purge("purge_dossier_ai_call_outcomes", { p_now });
+  // Décompte quotidien des demandes aux lectures par IA, 90 jours (migration 20261223100000).
+  const dossierAiRequestPurge = await purge("purge_dossier_ai_request_outcomes", { p_now });
   // « Mon dossier » des ventes suivies, 6 mois après l'audience (migration 20261215100000).
   const dossierPurge = await purge("purge_followed_sale_dossiers", { p_now });
 
@@ -58,6 +60,7 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
       launch_offer_end_notices: noticePurge ?? 0,
       onboarding_email_notices: onboardingPurge ?? 0,
       dossier_ai_call_outcomes: dossierAiPurge ?? 0,
+      dossier_ai_request_outcomes: dossierAiRequestPurge ?? 0,
       ...report(autopilotPurge),
       ...report(dossierPurge),
     },

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { NotFoundError, RateLimitError } from "@/lib/api-errors";
+import { AuthRequiredError, NotFoundError, RateLimitError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
   refund: vi.fn(),
   insert: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -39,9 +40,10 @@ vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
     dossierAiConfigured: mocks.configured,
   };
 });
-// Issue de l'appel au modèle (`dossier_ai_call_outcomes`) : aucune écriture réelle.
+// Issue de l'appel au modèle (`dossier_ai_call_outcomes`) et décompte des demandes
+// (`record_dossier_ai_request_outcome`) : aucune écriture réelle.
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: () => ({ insert: mocks.insert }) },
+  supabaseAdmin: { from: () => ({ insert: mocks.insert }), rpc: mocks.rpc },
 }));
 vi.mock("@/lib/dossier-question.server", () => ({
   getDossierDocuments: mocks.documents,
@@ -58,6 +60,12 @@ const documents = [{ index: 1, label: "PV", url: null, documentType: "pv_huissie
 const result = { status: "answered", answer: "Oui.", citations: [], partial: false };
 /** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
 const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
+
+/** Les issues comptées pour les demandes faites depuis le début du test. */
+const counted = () =>
+  mocks.rpc.mock.calls
+    .filter(([name]) => name === "record_dossier_ai_request_outcome")
+    .map(([, args]) => args.p_outcome);
 
 /** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
 const logLine = (level: "info" | "error") =>
@@ -89,6 +97,7 @@ describe("/api/sales/[id]/dossier-question", () => {
     mocks.documents.mockResolvedValue(documents);
     mocks.answer.mockResolvedValue(result);
     mocks.saleFeatureDoor.mockResolvedValue("unlock");
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
   });
 
   describe("GET", () => {
@@ -128,6 +137,15 @@ describe("/api/sales/[id]/dossier-question", () => {
     it("answers 404 for a sale the account cannot see", async () => {
       mocks.readSale.mockRejectedValue(new NotFoundError("Vente introuvable ou inaccessible."));
       expect((await GET(new Request(url), context)).status).toBe(404);
+    });
+
+    it("counts no request: neither the teaser nor the availability of the box asks the model", async () => {
+      await GET(new Request(url), context);
+      mocks.configured.mockReturnValue(false);
+      await GET(new Request(url), context);
+      mocks.saleFeatureDoor.mockResolvedValue(null);
+      expect(await (await GET(new Request(url), context)).json()).toEqual({ access: "teaser" });
+      expect(counted()).toEqual([]);
     });
   });
 
@@ -305,6 +323,129 @@ describe("/api/sales/[id]/dossier-question", () => {
       mocks.daily.mockRejectedValue(new RateLimitError("Limite quotidienne atteinte."));
       expect((await ask({ question: "Le bien est-il loué ?" })).status).toBe(429);
       expect(mocks.answer).not.toHaveBeenCalled();
+    });
+
+    describe("count without identifier of the questions (one outcome per question)", () => {
+      const question = { question: "Le bien est-il loué ?" };
+      const notFound = {
+        status: "not_found",
+        answer: "Les pièces…",
+        citations: [],
+        partial: false,
+      };
+
+      it.each([
+        ["an answer on an unlocked sale", () => {}, question, 200, "served"],
+        [
+          "an answer through the Analyse offer",
+          () => mocks.saleFeatureDoor.mockResolvedValue("plan"),
+          question,
+          200,
+          "served",
+        ],
+        [
+          "« the documents do not tell », withheld by our checks or not",
+          () => mocks.answer.mockResolvedValue(notFound),
+          question,
+          200,
+          "served",
+        ],
+        ["an unreadable question", () => {}, { question: "Loué ?" }, 400, "invalid_question"],
+        [
+          "an unreadable question, before the sale is read",
+          () => mocks.readSale.mockRejectedValue(new NotFoundError("Vente introuvable.")),
+          { question: "Loué ?" },
+          400,
+          "invalid_question",
+        ],
+        [
+          "an account without the right",
+          () => mocks.saleFeatureDoor.mockResolvedValue(null),
+          question,
+          403,
+          "no_access",
+        ],
+        ["no key", () => mocks.configured.mockReturnValue(false), question, 503, "not_configured"],
+        [
+          "no readable document",
+          () => mocks.documents.mockResolvedValue([]),
+          question,
+          404,
+          "no_documents",
+        ],
+        [
+          "the daily cap",
+          () => mocks.daily.mockRejectedValue(new RateLimitError("Limite quotidienne atteinte.")),
+          question,
+          429,
+          "quota_reached",
+        ],
+        [
+          "a model failure",
+          () => mocks.answer.mockRejectedValue(new DossierAiUnavailableError("timeout")),
+          question,
+          503,
+          "failed",
+        ],
+        [
+          "another error once the right is known",
+          () => mocks.documents.mockRejectedValue(new Error("Connection terminated unexpectedly")),
+          question,
+          500,
+          "failed",
+        ],
+      ] as const)("counts %s", async (_name, arrange, body, status, outcome) => {
+        arrange();
+        expect((await ask(body)).status).toBe(status);
+        expect(counted()).toEqual([outcome]);
+      });
+
+      it.each([
+        [
+          "an account that is not signed in",
+          () => mocks.auth.mockRejectedValue(new AuthRequiredError("Unauthorized")),
+          401,
+        ],
+        [
+          "too many questions in the minute",
+          () => mocks.enforce.mockRejectedValue(new RateLimitError()),
+          429,
+        ],
+        [
+          "a readable question on a sale the account cannot see",
+          () => mocks.readSale.mockRejectedValue(new NotFoundError("Vente introuvable.")),
+          404,
+        ],
+        [
+          "an administrator",
+          () => mocks.auth.mockResolvedValue({ userId: "admin-1", isAdmin: true }),
+          200,
+        ],
+      ] as const)("counts nothing for %s", async (_name, arrange, status) => {
+        arrange();
+        expect((await ask(question)).status).toBe(status);
+        expect(counted()).toEqual([]);
+      });
+
+      it("keeps the answer when the count cannot be written, and logs it without the outcome", async () => {
+        mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "absent" } });
+        const response = await ask(question);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ result });
+        await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+        const lines = vi
+          .mocked(console.warn)
+          .mock.calls.map(([line]) => JSON.parse(String(line)))
+          .filter((line) => line.event === "request_outcome_write_failed");
+        expect(lines).toEqual([
+          {
+            scope: "dossier-ai",
+            event: "request_outcome_write_failed",
+            reason: "rpc_error",
+            code: "PGRST202",
+          },
+        ]);
+      });
     });
   });
 });

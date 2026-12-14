@@ -1,6 +1,10 @@
 import { getAdminActivation, unavailableActivation } from "@/lib/admin-activation";
 import { getAdminBidCeilings, unavailableBidCeilings } from "@/lib/admin-bid-ceilings";
 import { getAdminBillingPilotage, unavailableBillingPilotage } from "@/lib/admin-billing-pilotage";
+import {
+  getAdminDossierAiPilotage,
+  unavailableDossierAiPilotage,
+} from "@/lib/admin-dossier-ai-pilotage";
 import type { ApiRequestContext } from "@/lib/api-observability";
 import {
   getAdminOfferOpeningSurvey,
@@ -16,16 +20,10 @@ import {
   getAdminSaleSignalFeedback,
   unavailableSaleSignalFeedback,
 } from "@/lib/admin-sale-signal-feedback";
+import { errorCode } from "@/lib/log-error-code";
 
 // Délai maximal des routes admin : 30 s (voir src/lib/admin-route-deadline.ts).
 export const maxDuration = 30;
-
-/** Le code d'une erreur (SQLSTATE, PostgREST) ou, à défaut, son nom : jamais son message. */
-function errorCode(error: unknown): string {
-  const code = error !== null && typeof error === "object" && "code" in error ? error.code : null;
-  if (typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code)) return code;
-  return error instanceof Error ? error.name : "unknown";
-}
 
 /**
  * Une carte illisible vaut « non mesuré » sans faire tomber le reste du pilotage. C'est aussi l'état d'une
@@ -72,6 +70,7 @@ export const GET = adminRoute(
       offerOpeningSurvey,
       activation,
       billing,
+      dossierAi,
     ] = await Promise.all([
       getAdminPilotage(token, now),
       orUnmeasured(api, getAdminSaleReminderAccuracy(token, now), "sale_reminders", () =>
@@ -92,6 +91,12 @@ export const GET = adminRoute(
       ),
       orUnmeasured(api, getAdminActivation(token, now), "activation", unavailableActivation),
       orUnmeasured(api, getAdminBillingPilotage(token, now), "billing", unavailableBillingPilotage),
+      orUnmeasured(
+        api,
+        getAdminDossierAiPilotage(token, now),
+        "dossier_ai",
+        unavailableDossierAiPilotage,
+      ),
     ]);
     return {
       ...pilotage,
@@ -101,6 +106,7 @@ export const GET = adminRoute(
       offerOpeningSurvey,
       activation,
       billing,
+      dossierAi,
     };
   },
 );

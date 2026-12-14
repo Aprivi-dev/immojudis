@@ -10,6 +10,7 @@ import {
   LEGAL_DOCUMENTS,
   PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
   PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
+  PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
@@ -240,13 +241,14 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-12.2 (réponses « Vu » / « Pas pu voir » dans « Mon dossier ») ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-12.2");
+  it("la politique de confidentialité est en version 2026-12-14.1 (décompte quotidien des demandes aux lectures par IA) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-14.1");
     // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-12.2",
       "2026-12-12.1",
       "2026-12-04.1",
       "2026-11-29.1",
@@ -266,8 +268,9 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
+      PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
     );
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -787,6 +790,23 @@ describe("politique de confidentialité", () => {
       "votre statut, votre enchère plafond et le prix final noté sont effacés du résumé 6 mois après la date d’audience",
     );
     expect(text).toContain("suppression à tout moment par la personne");
+  });
+
+  it("garde 90 jours le décompte quotidien des demandes aux lectures par IA, sans compte, sans vente ni texte (version 2026-12-14.1, texte validé mot pour mot)", () => {
+    const { container } = render(<PrivacyPage />);
+    const row = [...container.querySelectorAll("tr")]
+      .map((line) =>
+        [...line.querySelectorAll("td, th")].map((cell) =>
+          (cell.textContent ?? "").replace(/\s+/g, " ").trim(),
+        ),
+      )
+      .find(
+        ([purpose]) =>
+          purpose === "Questions sur le dossier et comparaison de l’annonce aux pièces",
+      );
+    expect(row?.[3]).toBe(
+      "Question et réponse : non conservées par Immojudis au-delà de l’affichage ; compteurs de demandes rattachés au compte et à une empreinte de l’adresse IP, sans le texte ; décompte quotidien des demandes selon leur issue (réponse servie, retenue par nos contrôles, indisponible, refusée), sans compte, sans vente ni texte : 90 jours. Résultat de la comparaison : 180 jours. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+    );
   });
 
   it("décrit « Mon dossier » d'une vente suivie, juste après les fonctions qui y renvoient : contenu, base contractuelle, effacement 6 mois après l'audience", () => {
