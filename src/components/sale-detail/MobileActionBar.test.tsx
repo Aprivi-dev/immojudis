@@ -219,28 +219,52 @@ describe("montants de la barre du bas (P-D13)", () => {
 describe("barres du bas et bandeau des cookies (P3)", () => {
   it("posent les deux barres sur le bandeau des cookies, pas dessous", async () => {
     const { readFileSync } = await import("node:fs");
+    // La barre visiteur est là dès le premier écran (n° 74), avant le bandeau : elle s'élève par une
+    // transformation, qui ne décale pas la page (CLS) quand le bandeau publie sa hauteur.
+    for (const [file, placement] of [
+      [
+        "src/components/sale-detail/SaleOverview.module.css",
+        "bottom: var(--cookie-banner-height, 0px);",
+      ],
+      [
+        "src/components/SalePublicPreview.module.css",
+        "transform: translateY(calc(var(--cookie-banner-height, 0px) * -1));",
+      ],
+    ]) {
+      const css = readFileSync(file, "utf8");
+      const rule = css.slice(css.indexOf(".mobileBar {"));
+      expect(rule.slice(0, rule.indexOf("}")), file).toContain(placement);
+    }
+  });
+
+  it("réservent au défilement la hauteur de la barre affichée, ajoutée à celle du bandeau", async () => {
+    const { readFileSync } = await import("node:fs");
+    // Un seul calcul, en CSS, à partir des hauteurs publiées : rien ne s'écrit en ligne sur `html`,
+    // où la barre et le bandeau s'écrasaient l'un l'autre.
+    expect(readFileSync("src/styles.css", "utf8")).toMatch(
+      /:root \{\s*scroll-padding-bottom: calc\(\s*var\(--cookie-banner-height, 0px\) \+ var\(--site-tab-bar-height\) \+\s*var\(--sale-mobile-bar-height, 0px\)\s*\);/,
+    );
+    // Chaque barre publie sa hauteur tant qu'elle est là, et plus rien là où elle est masquée.
     for (const file of [
       "src/components/sale-detail/SaleOverview.module.css",
       "src/components/SalePublicPreview.module.css",
     ]) {
       const css = readFileSync(file, "utf8");
-      const rule = css.slice(css.indexOf(".mobileBar {"));
-      expect(rule.slice(0, rule.indexOf("}")), file).toContain(
-        "bottom: var(--cookie-banner-height, 0px);",
+      // 72 px de barre, sa marge, et la zone sûre du bas, comme la hauteur minimale de la barre.
+      expect(css, file).toMatch(
+        /\n:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\);/,
+      );
+      const desktop = css.slice(css.lastIndexOf("@media (min-width: 1024px) {"));
+      // Dans la règle qui la masque à partir de 1024 px, juste après.
+      expect(desktop, file).toMatch(
+        /\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
       );
     }
-  });
 
-  it("réserve au défilement la hauteur de la barre et celle du bandeau", () => {
-    document.documentElement.style.scrollPaddingBottom = "";
-    const { unmount } = render(
-      <MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} ceiling={1} />,
-    );
+    render(<MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} ceiling={1} />);
     hideHeroActions();
-    expect(document.documentElement.style.scrollPaddingBottom).toBe(
-      "calc(88px + var(--cookie-banner-height, 0px))",
-    );
-    unmount();
+    expect(screen.getByTestId("mobile-action-bar")).toBeTruthy();
+    // Barre affichée, rien en ligne sur `html` : échoue si la barre se remet à écrire sa réserve.
     expect(document.documentElement.style.scrollPaddingBottom).toBe("");
   });
 });

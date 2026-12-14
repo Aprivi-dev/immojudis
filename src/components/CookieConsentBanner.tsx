@@ -24,9 +24,9 @@ const MOBILE_TEXT =
  * décale pas la page et ne concurrence pas l'affichage du contenu.
  *
  * Tant qu'il est affiché en bas de l'écran, il ne doit pas masquer l'élément qui a le focus
- * (WCAG 2.4.11) ni les barres fixes du bas : sa hauteur est mesurée et publiée dans
- * `--cookie-banner-height` (les barres fixes s'élèvent d'autant), `scroll-padding-bottom` de `html`
- * et le `padding-bottom` de `body` la réservent, avec la hauteur de la barre d'onglets du site.
+ * (WCAG 2.4.11), la fin de la page ni les barres fixes du bas : sa hauteur est mesurée et publiée
+ * dans `--cookie-banner-height` ; les barres fixes s'élèvent d'autant et `src/styles.css` l'ajoute
+ * aux réserves du bas de l'écran.
  * Sur un écran très peu haut (moins de 30 rem), il reste dans le flux, en fin de page, au lieu de
  * recouvrir le contenu : la marge de `body` (`src/styles.css`) le garde au-dessus de la barre
  * d'onglets. Après le choix, le focus
@@ -46,30 +46,23 @@ export function CookieConsentBanner() {
     const section = sectionRef.current;
     if (!shown || !section) return;
     const root = document.documentElement;
-    const reserve = () => {
+    const publish = () => {
       // Dans le flux (écran peu haut), le bandeau ne recouvre rien : rien à réserver.
       const height =
         window.getComputedStyle(section).position === "fixed"
           ? Math.ceil(section.getBoundingClientRect().height)
           : 0;
       root.style.setProperty("--cookie-banner-height", `${height}px`);
-      // La barre d'onglets du site, s'il y en a une, s'élève au-dessus du bandeau : sa hauteur
-      // s'ajoute à la réserve (ces valeurs remplacent celles de `src/styles.css` tant qu'il est là).
-      const reserved = height ? `calc(${height}px + var(--site-tab-bar-height, 0px))` : "";
-      root.style.scrollPaddingBottom = reserved;
-      document.body.style.paddingBottom = reserved;
     };
-    reserve();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reserve);
+    publish();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
     observer?.observe(section);
     // Le passage de `fixed` à `static` (hauteur de fenêtre) ne change pas toujours la taille.
-    window.addEventListener("resize", reserve);
+    window.addEventListener("resize", publish);
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", reserve);
+      window.removeEventListener("resize", publish);
       root.style.removeProperty("--cookie-banner-height");
-      root.style.scrollPaddingBottom = "";
-      document.body.style.paddingBottom = "";
     };
   }, [shown]);
 

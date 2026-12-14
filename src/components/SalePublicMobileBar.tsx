@@ -2,52 +2,62 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-/** Repère de la synthèse de la fiche visiteur (prix et inscription), observé par la barre du bas. */
-const SALE_PUBLIC_SYNTHESIS_ATTRIBUTE = "data-sale-synthesis";
-
 /**
- * Barre du bas de la fiche visiteur (mobile et tablette ; la feuille de style la masque sur
- * ordinateur). Elle n'apparaît qu'une fois la synthèse (`[data-sale-synthesis]`) passée au-dessus de
- * l'écran : tant que le prix et l'inscription sont visibles ou à venir, elle ne les répète pas
- * (repasse design n° 43).
- * Visible, elle réserve sa hauteur au défilement (`scroll-padding-bottom`, comme `MobileActionBar`) :
- * un élément pris au clavier ne passe pas dessous (WCAG 2.4.11, repasse n° 8).
+ * Barre du bas de la fiche visiteur, sous 1024 px (téléphone et tablette ;
+ * `SalePublicPreview.module.css` la masque au-delà). Elle apparaît dès que le bouton d'inscription
+ * de la fiche (`signup`) n'est pas à l'écran, au-dessous comme au-dessus : au premier écran, il est
+ * sous la photo, le titre et la mise à prix (audit n° 74).
+ * Elle s'efface tant qu'il est à l'écran : jamais deux boutons d'inscription en vue (repasse n° 43).
+ * Caché par le bandeau des cookies, il n'est pas à l'écran : la bande que couvre le bandeau (hauteur
+ * publiée dans `--cookie-banner-height`) est retirée de la zone observée.
+ * Sa feuille de style publie sa hauteur, que `src/styles.css` réserve au défilement : un élément
+ * pris au clavier ne passe pas dessous (WCAG 2.4.11, repasse n° 8).
  */
 export function SalePublicMobileBar({
+  signup,
   className,
   children,
 }: {
+  signup: Element | null;
   className: string;
   children: ReactNode;
 }) {
-  // Au premier rendu (serveur compris), la synthèse, sous le titre, n'est pas encore passée.
-  const [synthesisPassed, setSynthesisPassed] = useState(false);
+  // Au premier rendu (serveur compris), rien : la position du bouton n'est connue qu'à l'écran.
+  const [signupOffScreen, setSignupOffScreen] = useState(false);
   useEffect(() => {
-    const target = document.querySelector(`[${SALE_PUBLIC_SYNTHESIS_ATTRIBUTE}]`);
-    if (!target || typeof IntersectionObserver === "undefined") {
-      setSynthesisPassed(true);
+    if (!signup) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setSignupOffScreen(true);
       return;
     }
-    const observer = new IntersectionObserver(([entry]) =>
-      setSynthesisPassed(!entry.isIntersecting && entry.boundingClientRect.top < 0),
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, []);
-
-  const visible = synthesisPassed;
-  useEffect(() => {
-    if (!visible) return;
     const root = document.documentElement;
-    const previous = root.style.scrollPaddingBottom;
-    // La barre est posée sur le bandeau des cookies tant qu'il est là : sa hauteur s'ajoute.
-    root.style.scrollPaddingBottom = "calc(88px + var(--cookie-banner-height, 0px))";
-    return () => {
-      root.style.scrollPaddingBottom = previous;
+    let observer: IntersectionObserver | null = null;
+    let coveredByBanner: number | null = null;
+    const observe = () => {
+      // Autre chose qu'un nombre de px ferait lever le constructeur (`rootMargin`) : compte pour 0.
+      const published = root.style.getPropertyValue("--cookie-banner-height").trim();
+      const banner = /^\d+(\.\d+)?px$/.test(published) ? parseFloat(published) : 0;
+      if (banner === coveredByBanner) return;
+      coveredByBanner = banner;
+      observer?.disconnect();
+      // Un rappel peut regrouper plusieurs passages du bouton, du plus ancien au plus récent.
+      observer = new IntersectionObserver(
+        (entries) => setSignupOffScreen(!entries[entries.length - 1].isIntersecting),
+        { rootMargin: `0px 0px -${banner}px 0px` },
+      );
+      observer.observe(signup);
     };
-  }, [visible]);
+    observe();
+    // Le bandeau arrive après l'hydratation, change de taille et s'en va : la zone observée suit.
+    const bannerHeight = new MutationObserver(observe);
+    bannerHeight.observe(root, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      bannerHeight.disconnect();
+      observer?.disconnect();
+    };
+  }, [signup]);
 
-  if (!visible) return null;
+  if (!signupOffScreen) return null;
   return (
     <div className={className} data-testid="public-mobile-bar">
       {children}

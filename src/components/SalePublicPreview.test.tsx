@@ -1865,6 +1865,42 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
     expect(document.querySelector("[class*=mobileBar]")).toBeNull();
   });
 
+  it("n'imprime pas la barre du bas, ni ne réserve sa hauteur, quelle que soit la largeur du papier", async () => {
+    // Le papier est moins large que 1024 px : sans règle d'impression, la barre fixe s'imprime sur
+    // chaque page, même depuis une fenêtre d'ordinateur où elle est rendue mais masquée.
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
+    expect(css.slice(css.lastIndexOf("@media print {"))).toMatch(
+      /^@media print \{\s*\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
+    );
+  });
+
+  it("règle la barre du bas sur le bouton « Créer mon compte gratuit » de la fiche (n° 74)", () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe(target: Element) {
+          observed.push(target);
+        }
+        unobserve() {}
+        disconnect() {}
+        takeRecords() {
+          return [];
+        }
+      },
+    );
+    try {
+      renderFull();
+      const signup = within(screen.getByTestId("public-signup")).getByRole("link", {
+        name: /Créer mon compte gratuit/,
+      });
+      expect(observed).toContain(signup);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("montre la frise de la vente en trois étapes, le jour de la vente au milieu", () => {
     renderFull({ sale_venue_type: "tribunal", sale_date: "2026-11-20T09:00:00Z" });
     const steps = screen.getByRole("list", { name: "Déroulement de la vente" });

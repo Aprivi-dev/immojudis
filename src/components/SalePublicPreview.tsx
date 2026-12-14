@@ -358,6 +358,8 @@ export function SalePublicPreview({
   // Le bloc « Pourquoi cette pépite » existe-t-il ? La pastille du haut ne propose « Pourquoi ? » (ancre
   // `#pepite`) qu'à ce moment, sinon elle renvoie à la méthode.
   const [pepiteBlockLoaded, setPepiteBlockLoaded] = useState(false);
+  // Le bouton d'inscription de la fiche, que la barre du bas observe.
+  const [signup, setSignup] = useState<HTMLAnchorElement | null>(null);
   // The ceiling is promised only when the fee regime of the sale is open (the tribunal for now). Only
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.
   const feeRegimeKeys = feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes);
@@ -630,7 +632,7 @@ export function SalePublicPreview({
         </p>
       ) : (
         <>
-          <Link href={accountLink} className={`${styles.primary} ${styles.block}`}>
+          <Link href={accountLink} className={`${styles.primary} ${styles.block}`} ref={setSignup}>
             Créer mon compte gratuit
             <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
@@ -788,7 +790,7 @@ export function SalePublicPreview({
           </div>
 
           {/* Fiche de vente : sous le titre sur mobile, à droite et suivant le défilement sur ordinateur. */}
-          <aside className={styles.side} aria-label="Synthèse de la vente" data-sale-synthesis>
+          <aside className={styles.side} aria-label="Synthèse de la vente">
             <div className={styles.panel}>
               <p className={styles.eyebrow}>Fiche de vente</p>
               {priceBlock}
@@ -945,10 +947,10 @@ export function SalePublicPreview({
         </div>
       </div>
 
-      {/* Mobile : la mise à prix et l'inscription restent à portée de pouce, une fois la synthèse
-          passée. */}
+      {/* Mobile : la mise à prix et l'inscription restent à portée de pouce, dès le premier écran,
+          tant que le bouton d'inscription de la fiche n'est pas à l'écran. */}
       {verifyingAccount ? null : (
-        <SalePublicMobileBar className={styles.mobileBar}>
+        <SalePublicMobileBar signup={signup} className={styles.mobileBar}>
           <div>
             <p className={styles.mobileBarPrice}>
               {price

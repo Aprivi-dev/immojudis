@@ -1394,8 +1394,10 @@
 .mobileBar {
   position: fixed;
   inset: auto 0 0;
-  /* Au-dessus du bandeau des cookies tant qu'il est affiché (hauteur publiée par le bandeau). */
-  bottom: var(--cookie-banner-height, 0px);
+  /* Au-dessus du bandeau des cookies tant qu'il est affiché (hauteur publiée par le bandeau), par
+     une transformation comme la barre d'onglets du site : la barre est là dès le premier écran, et
+     changer `bottom` à l'arrivée du bandeau décalerait la page (CLS). */
+  transform: translateY(calc(var(--cookie-banner-height, 0px) * -1));
   z-index: 40;
   display: flex;
   min-height: calc(72px + env(safe-area-inset-bottom, 0px));
@@ -1407,6 +1409,11 @@
   padding: 0 16px env(safe-area-inset-bottom, 0px);
   /* La seule ombre de la page : ce qui flotte au-dessus d'elle. */
   box-shadow: var(--shadow-float);
+}
+
+/* Affichée, la barre publie sa hauteur : `src/styles.css` la réserve au défilement. */
+:root:has(.mobileBar) {
+  --sale-mobile-bar-height: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .mobileBarPrice {
@@ -1639,6 +1646,21 @@
 
   .mobileBar {
     display: none;
+  }
+
+  :root:has(.mobileBar) {
+    --sale-mobile-bar-height: 0px;
+  }
+}
+
+/* La barre fixe n'a rien à faire sur papier, quelle que soit la largeur de la page imprimée. */
+@media print {
+  .mobileBar {
+    display: none;
+  }
+
+  :root:has(.mobileBar) {
+    --sale-mobile-bar-height: 0px;
   }
 }
 
