@@ -123,21 +123,25 @@ function outcomeOfError(error: unknown): "quota_reached" | "not_configured" | "f
 }
 
 /**
- * La suite d'une demande dont le droit est établi par `door` : `run` rend la réponse et son issue, ou lève.
- * Exactement une issue est comptée : celle que `run` rend, ou celle de l'erreur, qui est relancée telle
- * quelle (plafond journalier : `quota_reached` ; clé absente : `not_configured` ; toute autre : `failed`).
+ * La suite d'une demande dont le droit est établi par `door` : `run` rend son issue avec ce qu'il faut
+ * répondre, ou lève. Exactement une issue est comptée : celle que `run` rend, ou celle de l'erreur, qui est
+ * relancée telle quelle (plafond journalier : `quota_reached` ; clé absente : `not_configured` ; toute
+ * autre : `failed`). Le résultat de `run` est rendu tel quel : l'appelant répond selon l'issue.
  */
-export async function countDossierAiRequest<O extends DossierAiOperation, T>(
+export async function countDossierAiRequest<
+  O extends DossierAiOperation,
+  R extends { outcome: OpenedOutcome<O> },
+>(
   auth: SupabaseAuthContext,
   operation: O,
   door: SaleFeatureDoor,
-  run: () => Promise<{ outcome: OpenedOutcome<O>; value: T }>,
-): Promise<T> {
+  run: () => Promise<R>,
+): Promise<R> {
   const accessKind = ACCESS_KINDS[door];
   try {
-    const { outcome, value } = await run();
-    record(auth, operation, outcome, accessKind);
-    return value;
+    const result = await run();
+    record(auth, operation, result.outcome, accessKind);
+    return result;
   } catch (error) {
     record(auth, operation, outcomeOfError(error), accessKind);
     throw error;

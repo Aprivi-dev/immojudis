@@ -105,12 +105,12 @@ export const POST = apiRoute<{ id: string }>(
       );
     }
 
-    const result = await countDossierAiRequest(auth, "dossier_question", door, async () => {
+    const asked = await countDossierAiRequest(auth, "dossier_question", door, async () => {
       // Répond 503 avec `UNAVAILABLE_MESSAGE` ; la catégorie va au journal.
       if (!dossierAiConfigured()) throw new DossierAiUnavailableError("not_configured");
 
       const documents = await getDossierDocuments(saleId);
-      if (!documents.length) return { outcome: "no_documents", value: null };
+      if (!documents.length) return { outcome: "no_documents" as const };
 
       const plan = await resolvePlanEntitlements(auth);
       const charge = await enforceDailyOperationLimits({
@@ -124,10 +124,10 @@ export const POST = apiRoute<{ id: string }>(
       const answer = await chargedDossierAiCall(charge, () =>
         answerDossierQuestion(documents, question),
       );
-      return { outcome: "served", value: answer };
+      return { outcome: "served" as const, answer };
     });
-    if (!result)
+    if (asked.outcome === "no_documents")
       throw new PublicApiError("Aucune pièce lisible n’est publiée avec cette vente.", 404);
-    return { result };
+    return { result: asked.answer };
   },
 );

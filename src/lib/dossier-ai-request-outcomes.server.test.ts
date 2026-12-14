@@ -42,11 +42,11 @@ beforeEach(() => {
 
 describe("countDossierAiRequest", () => {
   it("counts the outcome the request returns, with the access kind of the door, after the response", async () => {
-    const value = await countDossierAiRequest(account, "listing_gaps", "plan", async () => ({
+    const read = await countDossierAiRequest(account, "listing_gaps", "plan", async () => ({
       outcome: "served_cached",
       value: "réponse",
     }));
-    expect(value).toBe("réponse");
+    expect(read).toEqual({ outcome: "served_cached", value: "réponse" });
     // Rien n'est écrit avant que la réponse soit partie.
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(await written()).toEqual([
@@ -112,11 +112,11 @@ describe("a failed write", () => {
 
   it("never changes the answer and logs fixed fields only: no outcome, access kind, account or sale", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "42883", message: "user-1 vente" } });
-    const value = await countDossierAiRequest(account, "listing_gaps", "unlock", async () => ({
+    const read = await countDossierAiRequest(account, "listing_gaps", "unlock", async () => ({
       outcome: "withheld",
       value: "réponse",
     }));
-    expect(value).toBe("réponse");
+    expect(read).toEqual({ outcome: "withheld", value: "réponse" });
     await written();
 
     mocks.rpc.mockRejectedValue(new Error("fetch failed for user-1"));
