@@ -138,7 +138,8 @@
      l'image, cadrée comme `object-fit: cover`, part de sa taille dans la fenêtre. Sans mesure (sans
      script, ou avant qu'il arrive), la peinture se pose sur tout l'écran. Elle est invisible plutôt
      que transparente jusqu'à son entrée : le navigateur ne la peint pas, et l'image qu'elle partage
-     avec la peinture du premier écran n'est pas peinte deux fois quand elle arrive (LCP). */
+     avec la peinture du premier écran n'est pas peinte deux fois quand elle arrive (LCP). Elle
+     reprend ensuite la visibilité du voile, et disparaît avec lui. */
   .introLanding {
     position: absolute;
     top: var(--intro-landing-y, 0px);
@@ -146,9 +147,8 @@
     width: var(--intro-landing-w, 100%);
     height: var(--intro-landing-h, 100%);
     overflow: hidden;
-    visibility: hidden;
     animation:
-      intro-reveal 1ms linear 1300ms forwards,
+      intro-conceal 1ms linear 1300ms backwards,
       intro-land var(--intro-land-timing) both;
   }
 
@@ -276,9 +276,12 @@
   }
 }
 
-@keyframes intro-reveal {
+/* Cachée pendant le délai (remplissage `backwards`), puis plus rien n'est imposé : l'élément suit la
+   visibilité de son parent (une visibilité déclarée l'emporterait sur celle du voile qui se cache). */
+@keyframes intro-conceal {
+  from,
   to {
-    visibility: visible;
+    visibility: hidden;
   }
 }
 
@@ -675,6 +678,8 @@
   padding-block: 120px;
 }
 
+/* Deux colonnes, écart et marges (`--home-gutter`) recopiés dans le `sizes` de la peinture des
+   règles (`HomeRules`) : les changer ensemble. */
 .rulesTop {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

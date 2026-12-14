@@ -3,7 +3,7 @@ import { formatNumber, formatNumericDate } from "@/lib/format";
 import type { HomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
-import { HERO_PAINTING_SIZES, HomePainting } from "./HomePainting";
+import { HERO_PAINTING, HomePainting } from "./HomePainting";
 import { HomeHeroActions } from "./HomePrimaryAction";
 import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
@@ -41,10 +41,8 @@ export function HomeHero({
   return (
     <section className={scenes.hero} aria-labelledby="home-title">
       <HomePainting
-        name="01-hero"
+        {...HERO_PAINTING}
         alt="Peinture : la Justice, assise de profil, travaille sur un ordinateur portable ; une balance est posée près d’elle."
-        sizes={HERO_PAINTING_SIZES}
-        eager
         className={scenes.heroPainting}
       />
       <div className={`${styles.container} ${scenes.heroCopy}`} data-home-scene="hero-copy">

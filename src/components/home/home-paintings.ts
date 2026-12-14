@@ -7,7 +7,10 @@ import { getImageProps } from "next/image";
 
 const MEDIA = "/media/landing/accueil";
 
-/** Qualité demandée à l'optimiseur d'images (une des `images.qualities` de `next.config.ts`). */
+/**
+ * Qualité demandée à l'optimiseur d'images : elle doit figurer dans `images.qualities` de
+ * `next.config.ts`, sinon il la ramène à la plus proche (`home-paintings.test.tsx` le vérifie).
+ */
 export const HOME_PAINTING_QUALITY = 85;
 
 export type HomePaintingName =
@@ -34,9 +37,11 @@ export function homePaintingLoopUrl(name: HomePaintingName): string {
 /**
  * Une peinture posée sans `sizes` (fonds des recadrages et de l'ouverture, frise du pied de page) :
  * servie par l'optimiseur d'images comme les `<img>` de l'accueil, au format que le navigateur
- * accepte (AVIF, WebP), à sa taille d'origine (la plus grande largeur proposée, que l'optimiseur
- * n'agrandit pas). Les recadrages grossissent en traversant l'écran : une variante réduite s'y
- * verrait floue. Une seule adresse par peinture : ses emplois se partagent le même téléchargement.
+ * accepte (AVIF, WebP), à sa taille d'origine : sans `sizes`, l'adresse demande la plus grande des
+ * `images.deviceSizes` de `next.config.ts` (3 840 px par défaut), que l'optimiseur n'agrandit pas.
+ * Si cette largeur passait sous celle des fichiers, il les réduirait (`home-paintings.test.tsx` le
+ * vérifie). Les recadrages grossissent en traversant l'écran : une variante réduite s'y verrait
+ * floue. Une seule adresse par peinture : ses emplois se partagent le même téléchargement.
  */
 export function homePaintingFullSizeUrl(name: HomePaintingName): string {
   return getImageProps({
