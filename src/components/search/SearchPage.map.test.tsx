@@ -231,6 +231,19 @@ describe("/sales : cadrage de départ de la carte", () => {
     expect(urls.at(-1)).toContain("bbox=-0.7%2C44.7%2C-0.5%2C44.9");
   });
 
+  it("un « Retour » juste après un déplacement n'écrit pas sa zone dans l'entrée retrouvée", async () => {
+    await startMap({ viewport: VIEWPORT, searchAsMove: true });
+    const onViewportChange = state.mapProps!.onViewportChange as (change: unknown) => void;
+    const before = vi.mocked(window.history.replaceState).mock.calls.length;
+    const moved = { bounds: { north: 44.9, south: 44.7, east: -0.5, west: -0.7 }, zoom: 11 };
+    await act(async () => {
+      onViewportChange({ ...moved, initial: false });
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    expect(vi.mocked(window.history.replaceState).mock.calls.length).toBe(before);
+  });
+
   it("couper « Rechercher en déplaçant la carte » retire la zone de l'adresse", async () => {
     await startMap({ viewport: VIEWPORT, searchAsMove: true });
     const onSearchAsMoveChange = state.mapProps!.onSearchAsMoveChange as (on: boolean) => void;

@@ -364,12 +364,18 @@ export function SearchPage({
     };
   }, [search.aroundAddress]);
 
-  useEffect(
-    () => () => {
+  // Un « Retour » (ou « Liste » de la carte mobile) abandonne la zone pas encore écrite : elle
+  // réécrirait l'entrée retrouvée, ou y remettrait la recherche quittée.
+  useEffect(() => {
+    const cancel = () => {
       if (viewportTimerRef.current != null) window.clearTimeout(viewportTimerRef.current);
-    },
-    [],
-  );
+    };
+    window.addEventListener("popstate", cancel);
+    return () => {
+      window.removeEventListener("popstate", cancel);
+      cancel();
+    };
+  }, []);
 
   const searchKey = useMemo(() => salesSearchToUrlRecord(search), [search]);
   const searchKeySignature = useMemo(() => stableUrlRecord(searchKey), [searchKey]);
@@ -620,10 +626,10 @@ export function SearchPage({
       rawSales,
     ],
   );
-  // Au plafond, les pépites passent avant les autres ventes : elles ne sont jamais coupées en premier.
+  // Au plafond, les pépites puis les ventes de la page affichée passent avant les autres.
   const mapSales = useMemo(
-    () => capMapPoints(mappableSales, MAP_POINT_LIMIT, pepiteSaleIds),
-    [mappableSales, pepiteSaleIds],
+    () => capMapPoints(mappableSales, MAP_POINT_LIMIT, pepiteSaleIds, filteredSales),
+    [filteredSales, mappableSales, pepiteSaleIds],
   );
   const mappablePointsTotal = mappableSales.length;
 
