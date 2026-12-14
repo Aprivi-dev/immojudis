@@ -219,15 +219,21 @@ describe("montants de la barre du bas (P-D13)", () => {
 describe("barres du bas et bandeau des cookies (P3)", () => {
   it("posent les deux barres sur le bandeau des cookies, pas dessous", async () => {
     const { readFileSync } = await import("node:fs");
-    for (const file of [
-      "src/components/sale-detail/SaleOverview.module.css",
-      "src/components/SalePublicPreview.module.css",
+    // La barre visiteur est là dès le premier écran (n° 74), avant le bandeau : elle s'élève par une
+    // transformation, qui ne décale pas la page (CLS) quand le bandeau publie sa hauteur.
+    for (const [file, placement] of [
+      [
+        "src/components/sale-detail/SaleOverview.module.css",
+        "bottom: var(--cookie-banner-height, 0px);",
+      ],
+      [
+        "src/components/SalePublicPreview.module.css",
+        "transform: translateY(calc(var(--cookie-banner-height, 0px) * -1));",
+      ],
     ]) {
       const css = readFileSync(file, "utf8");
       const rule = css.slice(css.indexOf(".mobileBar {"));
-      expect(rule.slice(0, rule.indexOf("}")), file).toContain(
-        "bottom: var(--cookie-banner-height, 0px);",
-      );
+      expect(rule.slice(0, rule.indexOf("}")), file).toContain(placement);
     }
   });
 

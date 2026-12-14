@@ -1394,8 +1394,10 @@
 .mobileBar {
   position: fixed;
   inset: auto 0 0;
-  /* Au-dessus du bandeau des cookies tant qu'il est affiché (hauteur publiée par le bandeau). */
-  bottom: var(--cookie-banner-height, 0px);
+  /* Au-dessus du bandeau des cookies tant qu'il est affiché (hauteur publiée par le bandeau), par
+     une transformation comme la barre d'onglets du site : la barre est là dès le premier écran, et
+     changer `bottom` à l'arrivée du bandeau décalerait la page (CLS). */
+  transform: translateY(calc(var(--cookie-banner-height, 0px) * -1));
   z-index: 40;
   display: flex;
   min-height: calc(72px + env(safe-area-inset-bottom, 0px));

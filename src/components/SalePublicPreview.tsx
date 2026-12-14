@@ -630,7 +630,7 @@ export function SalePublicPreview({
         </p>
       ) : (
         <>
-          <Link href={accountLink} className={`${styles.primary} ${styles.block}`}>
+          <Link href={accountLink} className={`${styles.primary} ${styles.block}`} data-sale-signup>
             Créer mon compte gratuit
             <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
@@ -788,7 +788,7 @@ export function SalePublicPreview({
           </div>
 
           {/* Fiche de vente : sous le titre sur mobile, à droite et suivant le défilement sur ordinateur. */}
-          <aside className={styles.side} aria-label="Synthèse de la vente" data-sale-synthesis>
+          <aside className={styles.side} aria-label="Synthèse de la vente">
             <div className={styles.panel}>
               <p className={styles.eyebrow}>Fiche de vente</p>
               {priceBlock}
@@ -945,8 +945,8 @@ export function SalePublicPreview({
         </div>
       </div>
 
-      {/* Mobile : la mise à prix et l'inscription restent à portée de pouce, une fois la synthèse
-          passée. */}
+      {/* Mobile : la mise à prix et l'inscription restent à portée de pouce, dès le premier écran,
+          tant que le bouton d'inscription de la fiche n'est pas à l'écran. */}
       {verifyingAccount ? null : (
         <SalePublicMobileBar className={styles.mobileBar}>
           <div>
