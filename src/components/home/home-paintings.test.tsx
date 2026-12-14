@@ -19,16 +19,12 @@ function parse(element: ReactElement): DocumentFragment {
   return template.content;
 }
 
-/** Adresses des fonds peints, avec le nom de la peinture que chacune sert. */
 function backgrounds(root: DocumentFragment): Array<{ painting: string; url: string }> {
   return [...root.querySelectorAll("[style*='background-image']")].map((element) => {
     const url = /url\(([^)]+)\)/.exec(element.getAttribute("style") ?? "")?.[1] ?? "";
-    return { painting: paintingOf(url), url };
+    const painting = /\/accueil\/([\w-]+)\.webp/.exec(decodeURIComponent(url))?.[1] ?? "";
+    return { painting, url };
   });
-}
-
-function paintingOf(url: string): string {
-  return /\/accueil\/([\w-]+)\.webp/.exec(decodeURIComponent(url))?.[1] ?? "";
 }
 
 describe("home paintings", () => {
@@ -59,7 +55,6 @@ describe("home paintings", () => {
         2000,
       );
     }
-    // Les vues de l'ouverture et la frise reprennent l'adresse du recadrage de la même peinture.
     const cropUrl = (painting: string) => crops.find((crop) => crop.painting === painting)?.url;
     for (const { painting, url } of opening) expect(url).toBe(cropUrl(painting));
     expect(frieze).toBe(cropUrl("09-frise"));

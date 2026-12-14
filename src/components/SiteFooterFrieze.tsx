@@ -1,4 +1,4 @@
-import { homePaintingFullSizeUrl } from "./home/home-paintings";
+import { homePaintingFullSizeUrl, homePaintingLoopUrl } from "./home/home-paintings";
 
 /**
  * Fond du pied de page de l'accueil : la frise peinte, sa boucle vidéo et un voile bordeaux pour
@@ -16,7 +16,7 @@ export function SiteFooterFrieze() {
       <img src={homePaintingFullSizeUrl("09-frise")} alt="" loading="lazy" decoding="async" />
       <video
         data-home-loop=""
-        data-src="/media/landing/accueil/09-frise.mp4"
+        data-src={homePaintingLoopUrl("09-frise")}
         muted
         loop
         playsInline

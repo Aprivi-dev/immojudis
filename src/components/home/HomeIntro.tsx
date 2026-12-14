@@ -110,8 +110,6 @@ export function HomeIntro() {
           <span>judis</span>
         </span>
       </div>
-      {/* La même image que la peinture du premier écran, mêmes tailles proposées : le navigateur y
-          choisit la même variante, et ne la télécharge qu'une fois. */}
       <span className={scenes.introLanding}>
         <span>
           <span>

@@ -13,7 +13,6 @@ import scenes from "./HomeScenes.module.css";
  */
 export const HERO_PAINTING_SIZES = "(max-width: 960px) 200vw, 100vw";
 
-/** L'image fixe d'une peinture, qui remplit son bloc ; servie par l'optimiseur selon `sizes`. */
 export function HomePaintingImage({
   name,
   alt,
@@ -23,7 +22,6 @@ export function HomePaintingImage({
   name: HomePaintingName;
   alt: string;
   sizes: string;
-  /** Peinture du premier écran : chargée tout de suite, en priorité. */
   eager?: boolean;
 }) {
   return (
