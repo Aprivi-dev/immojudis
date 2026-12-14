@@ -129,13 +129,13 @@ export function buildMapboxSaleFeatureCollection(
 }
 
 /**
- * Ventes tracées aux mêmes points que `saleIds` (le point cliqué peut cacher une pile) : chaque pile
- * dans l'ordre de `saleIds`, ses ventes par rang, sans doublon.
+ * Ventes tracées aux mêmes points que `saleIds` (le point cliqué peut cacher une pile), groupées par
+ * position : chaque pile dans l'ordre de `saleIds`, ses ventes par rang, sans doublon.
  */
-export function saleIdsAtSamePositions(
+export function saleIdsByPosition(
   collection: MapboxSaleFeatureCollection,
   saleIds: readonly string[],
-): string[] {
+): string[][] {
   const keyBySaleId = new Map(
     collection.features.map((feature) => [
       feature.properties.saleId,
@@ -143,7 +143,7 @@ export function saleIdsAtSamePositions(
     ]),
   );
   const keys = new Set(saleIds.flatMap((saleId) => keyBySaleId.get(saleId) ?? []));
-  return [...keys].flatMap((key) =>
+  return [...keys].map((key) =>
     collection.features
       .filter((feature) => positionKey(feature.geometry.coordinates) === key)
       .sort((a, b) => a.properties.stackRank - b.properties.stackRank)

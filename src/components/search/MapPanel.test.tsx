@@ -221,6 +221,7 @@ function mapElement(props: Partial<MapPanelProps> = {}) {
       searchAsMove={false}
       onHover={vi.fn()}
       onSelect={vi.fn()}
+      onDeselect={vi.fn()}
       onViewportChange={vi.fn()}
       onSearchAsMoveChange={vi.fn()}
       {...props}
@@ -1295,17 +1296,15 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
 
   async function showStackMap(props: Partial<MapPanelProps> = {}) {
     const onSelect = vi.fn();
-    const view = await showMap({
-      sales: stacked,
-      preview: false,
-      showDpeLegend: true,
-      onSelect,
-      ...props,
-    });
+    const onDeselect = vi.fn();
+    const base = { sales: stacked, preview: false, showDpeLegend: true, onSelect, onDeselect };
+    const view = await showMap({ ...base, ...props });
     act(() => mocks.handlers.get("load")?.());
     mocks.setHtml.mockClear();
     mocks.setLngLat.mockClear();
-    return { view, onSelect };
+    const rerender = (next: Partial<MapPanelProps>) =>
+      act(() => view.rerender(mapElement({ ...base, ...props, ...next })));
+    return { view, onSelect, onDeselect, rerender };
   }
 
   // La cible de clic ne dessine que la vente de rang 0 de chaque pile : c'est elle que Mapbox rend.
@@ -1324,7 +1323,7 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
 
   it("ouvre la liste des ventes du point : titre, une ligne et un vrai lien par vente", async () => {
     window.history.pushState({}, "", "/sales?city=Lyon");
-    const { onSelect } = await showStackMap();
+    const { onSelect, onDeselect } = await showStackMap();
     clickPoint("pile-a");
 
     const list = stackList()!;
@@ -1340,29 +1339,44 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     expect(first).toContain("Appartement · 42 m² · 12 janvier 2027");
     expect(second).toContain("Maison · 95 m² · 3 février 2027");
     expect(third).toContain("Garage / Parking");
+    // Nom accessible : le prix et les faits ne sont pas collés.
+    expect(first).toMatch(/€, Appartement/);
+    expect(screen.queryByText(/Positions approximatives/)).toBeNull();
     // Focus sur la première ligne ; pas de fiche dans la bulle, pas de sélection.
     expect(document.activeElement).toBe(rowLinks()[0]);
     expect(mocks.setHtml).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
+    expect(onDeselect).toHaveBeenCalledOnce();
     expect(mocks.setLngLat).toHaveBeenCalledWith([at.longitude, at.latitude]);
     window.history.pushState({}, "", "/");
   });
 
   it("une seule vente sous le pointeur, même rendue deux fois : sa bulle, comme avant", async () => {
     const alone = { ...stacked[1], latitude: 45.75, longitude: 4.85 } as AuctionSale;
-    const { onSelect } = await showStackMap({ sales: [stacked[0], alone] });
+    const { onSelect, onDeselect } = await showStackMap({ sales: [stacked[0], alone] });
     clickPoint("pile-b", "pile-b");
     expect(stackList()).toBeNull();
     expect(onSelect).toHaveBeenCalledWith("pile-b");
+    expect(onDeselect).not.toHaveBeenCalled();
     expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir le détail");
   });
 
-  it("des disques voisins qui se chevauchent sous le pointeur ouvrent aussi la liste", async () => {
+  it("des disques voisins qui se chevauchent ouvrent la liste « autour de ce point »", async () => {
     const neighbour = { ...stacked[1], latitude: 45.7641, longitude: 4.8357 } as AuctionSale;
     await showStackMap({ sales: [stacked[0], neighbour] });
     clickPoint("pile-a", "pile-b");
-    expect(screen.getByText("2 ventes à cet endroit")).toBeTruthy();
+    expect(screen.getByText("2 ventes autour de ce point")).toBeTruthy();
     expect(linkedSaleIds()).toEqual(["pile-a", "pile-b"]);
+    cleanup();
+
+    // Deux centres de commune touchés : ce n'est pas « le » centre de la commune.
+    const centres = [stacked[0], neighbour].map((sale) => ({
+      ...sale,
+      location_precision: "municipality",
+    }));
+    await showStackMap({ sales: centres });
+    clickPoint("pile-a", "pile-b");
+    expect(screen.getByText("2 ventes autour de ce point")).toBeTruthy();
   });
 
   it("dit « au centre de la commune » quand c'est le cas de toutes, jamais dans l'aperçu", async () => {
@@ -1382,7 +1396,33 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
 
     await showStackMap({ sales: centre, preview: true, showDpeLegend: false });
     clickPoint("pile-a");
-    expect(screen.getByText("3 ventes à cet endroit")).toBeTruthy();
+    expect(screen.getByText("3 ventes dans ce secteur")).toBeTruthy();
+  });
+
+  it("aperçu sans compte : « dans ce secteur », positions approximatives, légende du secteur", async () => {
+    await showStackMap({ preview: true, showDpeLegend: false });
+    clickPoint("pile-a");
+    expect(screen.getByText("3 ventes dans ce secteur")).toBeTruthy();
+    expect(
+      screen.getByText("Positions approximatives · fiches complètes avec un compte gratuit"),
+    ).toBeTruthy();
+    const legend = screen.getByRole("list", { name: "Légende de la carte" });
+    expect(legend.textContent).toContain("Plusieurs ventes dans un même secteur");
+    expect(legend.textContent).not.toContain("au même endroit");
+  });
+
+  it("signale une pépite dans sa ligne, et sa mention d'inondation, comme la bulle d'une vente", async () => {
+    await showStackMap({
+      pepiteSaleIds: new Set(["pile-b"]),
+      pepiteExposedSaleIds: new Set(["pile-b"]),
+    });
+    clickPoint("pile-b");
+    // La pépite est la vente dessinée de la pile (rang 0) : elle ouvre la liste.
+    expect(linkedSaleIds()).toEqual(["pile-b", "pile-a", "pile-c"]);
+    const [pepite, other] = rowLinks().map((link) => link.textContent ?? "");
+    expect(pepite).toContain("Pépite · Maison · 95 m²");
+    expect(pepite).toContain("plan de prévention des risques d’inondation");
+    expect(other).not.toMatch(/Pépite|inondation/);
   });
 
   it("aperçu sans compte : les lignes ne montrent que ce que montre déjà la bulle d'aperçu", async () => {
@@ -1461,21 +1501,61 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     expect(mocks.easeTo).not.toHaveBeenCalled();
   });
 
-  it("se ferme quand les lignes de carte changent, même avec une vente sélectionnée", async () => {
-    const { view } = await showStackMap({ selectedSaleId: "pile-c" });
+  it("reste ouverte quand on lui repasse les mêmes ventes (nouveau tableau, nouvelles lignes)", async () => {
+    const { view } = await showStackMap({ preview: true, showDpeLegend: false });
     clickPoint("pile-a");
+    const rerender = (sales: AuctionSale[]) =>
+      act(() =>
+        view.rerender(
+          mapElement({ sales, preview: true, showDpeLegend: false, hoveredSaleId: null }),
+        ),
+      );
+    rerender([...stacked]);
+    rerender(stacked.map((sale) => ({ ...sale })));
     expect(stackList()).not.toBeNull();
-    act(() =>
-      view.rerender(
-        mapElement({
-          sales: stacked.map((sale) => ({ ...sale })),
-          preview: false,
-          showDpeLegend: true,
-          selectedSaleId: "pile-c",
-        }),
-      ),
-    );
+    expect(linkedSaleIds()).toEqual(["pile-a", "pile-b", "pile-c"]);
+  });
+
+  it("se redessine quand un prix est masqué après coup, et se ferme s'il ne reste qu'une vente", async () => {
+    const { rerender } = await showStackMap();
+    clickPoint("pile-a");
+    rowLinks()[1].focus();
+    rerender({
+      aiReviewStatus: "ready",
+      aiReviewBySaleId: {
+        "pile-a": [
+          {
+            auction_sale_id: "pile-a",
+            field_key: "sale.starting_price_eur",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "AGRASC",
+            source_url: "https://example.test/source/1",
+          },
+        ],
+      } as unknown as MapPanelProps["aiReviewBySaleId"],
+    });
+    expect(rowLinks()[0].textContent).toContain("Prix non communiqué");
+    // Redessinée sans perdre la ligne qui avait le focus.
+    expect(document.activeElement).toBe(rowLinks()[1]);
+
+    rerender({ sales: stacked.slice(0, 2) });
+    expect(screen.getByText("2 ventes à cet endroit")).toBeTruthy();
+    rerender({ sales: stacked.slice(0, 1) });
     expect(stackList()).toBeNull();
+    expect(mocks.popupOpen).toBe(false);
+  });
+
+  it("après la liste, choisir dans les résultats une vente de la pile ouvre sa bulle", async () => {
+    const { rerender, onDeselect } = await showStackMap({ selectedSaleId: "pile-a" });
+    clickPoint("pile-a");
+    expect(onDeselect).toHaveBeenCalledOnce();
+    rerender({ selectedSaleId: null });
+    expect(stackList()).not.toBeNull();
+    rerender({ selectedSaleId: "pile-a" });
+    expect(stackList()).toBeNull();
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir le détail");
   });
 
   it("ajoute à la légende « Plusieurs ventes au même endroit » quand un point en cache plusieurs", async () => {

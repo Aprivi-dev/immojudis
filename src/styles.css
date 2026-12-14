@@ -1025,6 +1025,15 @@ html:has([data-sale-tabs]) {
   line-height: 1.25;
 }
 
+.immo-mapbox-stack-note {
+  margin-top: -0.35rem;
+  padding: 0 0.85rem 0.6rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 .immo-mapbox-stack-list {
   max-height: min(50vh, 320px);
   overflow-y: auto;

@@ -5,7 +5,7 @@ import {
   isApproximatePosition,
   isUnverifiedPrecision,
   isMunicipalityCenter,
-  saleIdsAtSamePositions,
+  saleIdsByPosition,
 } from "@/lib/mapbox-sales";
 import type { AuctionSale } from "@/lib/types";
 
@@ -143,21 +143,20 @@ describe("mapbox sale features", () => {
       ]);
     });
 
-    it("retrouve toutes les ventes des points visés, pile par pile, par rang et sans doublon", () => {
+    it("retrouve toutes les ventes des points visés, groupées par position, par rang et sans doublon", () => {
       const collection = buildMapboxSaleFeatureCollection([
         sale({ id: "a", ...at }),
         sale({ id: "voisine", latitude: 45.7641, longitude: 4.8357 }),
         sale({ id: "pepite", ...at, pepite: true }),
         sale({ id: "loin", latitude: 43.3, longitude: 5.4 }),
       ]);
-      expect(saleIdsAtSamePositions(collection, ["pepite"])).toEqual(["pepite", "a"]);
-      expect(saleIdsAtSamePositions(collection, ["voisine", "a", "pepite", "inconnue"])).toEqual([
-        "voisine",
-        "pepite",
-        "a",
+      expect(saleIdsByPosition(collection, ["pepite"])).toEqual([["pepite", "a"]]);
+      expect(saleIdsByPosition(collection, ["voisine", "a", "pepite", "inconnue"])).toEqual([
+        ["voisine"],
+        ["pepite", "a"],
       ]);
-      expect(saleIdsAtSamePositions(collection, ["loin"])).toEqual(["loin"]);
-      expect(saleIdsAtSamePositions(collection, ["inconnue"])).toEqual([]);
+      expect(saleIdsByPosition(collection, ["loin"])).toEqual([["loin"]]);
+      expect(saleIdsByPosition(collection, ["inconnue"])).toEqual([]);
     });
   });
 

@@ -25,8 +25,19 @@ const zoomStops = (offset: number): ExpressionSpecification => [
 export const POINT_RADIUS = zoomStops(0);
 /** Point sélectionné : le rayon du point + 6 px, pour rester visible sous l'anneau de pépite. */
 export const ACTIVE_RADIUS = zoomStops(6);
-/** Cible de clic : le rayon du point + 4 px. */
-export const HIT_RADIUS = zoomStops(4);
+/**
+ * Cible de clic : le rayon du point + 4 px ; pour une pile, + 15 px, pour couvrir aussi la pastille du
+ * nombre (posée sur le bord du disque, rayon jusqu'à 13 px et son trait).
+ */
+export const HIT_RADIUS: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  ...POINT_RADIUS_STOPS.flatMap(([zoom, radius]) => [
+    zoom,
+    ["case", [">", ["get", "stackSize"], 1], radius + 15, radius + 4],
+  ]),
+];
 /** Anneau en pointillé d'une position approximative, juste hors du trait du point. */
 const APPROX_RING_LOGICAL_RADIUS = 29;
 export const APPROX_RING_SIZE: ExpressionSpecification = [

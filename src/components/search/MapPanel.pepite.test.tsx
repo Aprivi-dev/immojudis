@@ -139,6 +139,7 @@ function panel(props: Partial<MapPanelProps> = {}) {
       searchAsMove={false}
       onHover={vi.fn()}
       onSelect={vi.fn()}
+      onDeselect={vi.fn()}
       onViewportChange={vi.fn()}
       onSearchAsMoveChange={vi.fn()}
       {...props}
@@ -227,7 +228,7 @@ describe("carte : repère « Pépite »", () => {
     expect((offsets.length - 3) / 2).toBe(((radius as unknown[]).length - 3) / 2);
   });
 
-  it("donne à la cible de clic le rayon du point + 4 px, au moins 24 px à chaque zoom", async () => {
+  it("donne à la cible de clic d'une vente seule le rayon du point + 4 px, au moins 24 px à chaque zoom", async () => {
     await showMap({ sales: [sale("pepite-1")], pepiteSaleIds: new Set(["pepite-1"]) });
     const point = mocks.layers.find((layer) => layer.id === "immojudis-sales-points")!;
     const hit = mocks.layers.find((layer) => layer.id === "immojudis-sales-hit")!;
@@ -235,10 +236,12 @@ describe("carte : repère « Pépite »", () => {
       (layer.paint as Record<string, unknown[]>)["circle-radius"];
     const pointRadius = radius(point);
     const hitRadius = radius(hit);
-    // ["interpolate", ["linear"], ["zoom"], z1, r1, z2, r2, ...]
+    // ["interpolate", ["linear"], ["zoom"], z1, r1, z2, r2, ...] ; pour la cible, chaque rayon est
+    // ["case", pile, rayon de pile, rayon d'une vente seule].
     for (let index = 4; index < pointRadius.length; index += 2) {
-      expect(hitRadius[index]).toBe((pointRadius[index] as number) + 4);
-      expect(hitRadius[index] as number).toBeGreaterThanOrEqual(24);
+      const single = (hitRadius[index] as unknown[])[3] as number;
+      expect(single).toBe((pointRadius[index] as number) + 4);
+      expect(single).toBeGreaterThanOrEqual(24);
     }
   });
 

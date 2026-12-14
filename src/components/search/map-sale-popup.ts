@@ -23,8 +23,8 @@ import type { AuctionSale } from "@/lib/types";
  * Contenu de la bulle de la carte de /sales (`MapPanel` la place et l'ouvre) : la fiche d'une vente,
  * ou, quand le point cliqué en cache plusieurs (décision 60), une ligne compacte par vente (mise à
  * prix, type, surface, date d'audience) et son lien vers la fiche. Les deux suivent les mêmes droits
- * (`PopupAccess`) et mènent à la même adresse de fiche : la liste ne montre rien que la bulle d'une
- * vente ne montre déjà au même visiteur.
+ * (`PopupAccess`) et mènent au même lien de fiche : la liste ne montre rien que la bulle d'une vente
+ * ne montre déjà au même visiteur.
  */
 
 /** Vente localisable : seules celles-ci ont un point et une bulle sur la carte. */
@@ -33,10 +33,19 @@ export type MappedSale = AuctionSale & { latitude: number; longitude: number };
 /** Ce que l'offre du visiteur lui montre dans la bulle. */
 export type PopupAccess = { preview: boolean; analysisLocked: boolean; detailLoading: boolean };
 
-/** Précision de la position (centre de la commune, point douteux) : jamais dans l'aperçu sans compte. */
+/**
+ * Précision de la position (centre de la commune, point douteux, même endroit) : jamais dans l'aperçu
+ * sans compte, dont les positions sont arrondies à environ 1 km.
+ */
 function showsPositionPrecision(access: PopupAccess): boolean {
   return !access.preview;
 }
+
+/** Aperçu sans compte : positions arrondies, fiche réservée aux comptes (une vente, plusieurs). */
+const PREVIEW_POSITION_NOTE = {
+  one: "Position approximative · fiche complète avec un compte gratuit",
+  many: "Positions approximatives · fiches complètes avec un compte gratuit",
+};
 
 /** Cadenas (tracé lucide « lock ») suivi de « Offre Analyse », pour une valeur réservée. */
 const ANALYSIS_LOCK_HTML =
@@ -180,7 +189,7 @@ function buildPopupHtml(row: MappedSale, access: PopupAccess) {
             ? `<p class="immo-mapbox-popup-location">${escapeHtml(positionNote)}</p>`
             : ""
         }
-        ${access.preview ? '<p class="immo-mapbox-popup-location">Position approximative · fiche complète avec un compte gratuit</p>' : ""}
+        ${access.preview ? `<p class="immo-mapbox-popup-location">${PREVIEW_POSITION_NOTE.one}</p>` : ""}
         <a class="immo-mapbox-popup-link" href="${escapeHtml(detailUrl)}">Voir le détail</a>
       </div>
     </article>
@@ -189,66 +198,123 @@ function buildPopupHtml(row: MappedSale, access: PopupAccess) {
 
 let nextTitleId = 0;
 
-/** « 3 ventes à cet endroit », ou « au centre de la commune » quand c'est le cas de toutes. */
-function saleStackTitle(sales: readonly AuctionSale[], access: PopupAccess): string {
-  const place =
-    showsPositionPrecision(access) && sales.every(isMunicipalityCenter)
-      ? "au centre de la commune"
-      : "à cet endroit";
-  return `${sales.length} ventes ${place}`;
+/** Ventes du point cliqué, groupées par position affichée (voir `saleIdsByPosition`). */
+export type SaleGroups = readonly (readonly MappedSale[])[];
+
+/** Ce que la liste affiche : deux listes au contenu égal ne se redessinent pas. */
+type StackView = {
+  title: string;
+  note: string | null;
+  rows: Array<{ saleId: string; href: string; price: string; facts: string; flood: string | null }>;
+};
+
+/** Liste ouverte : `update` la redessine si son contenu change, la ferme s'il reste moins de deux ventes. */
+export type SaleStackPopup = { update(groups: SaleGroups, access: PopupAccess): boolean };
+
+function stackPlace(groups: SaleGroups, access: PopupAccess): string {
+  if (!showsPositionPrecision(access)) return "dans ce secteur";
+  if (groups.length > 1) return "autour de ce point";
+  return groups[0].every(isMunicipalityCenter) ? "au centre de la commune" : "à cet endroit";
+}
+
+function saleStackView(groups: SaleGroups, access: PopupAccess): StackView {
+  const sales = groups.flat();
+  return {
+    title: `${sales.length} ventes ${stackPlace(groups, access)}`,
+    note: access.preview ? PREVIEW_POSITION_NOTE.many : null,
+    rows: sales.map((sale) => ({
+      saleId: sale.id,
+      href: popupDetailUrl(sale.id),
+      price: formatStartingPrice(sale.starting_price_eur),
+      facts: saleFacts(sale),
+      flood: sale.pepite && sale.pepiteFloodExposed ? FLOOD_EXPOSED_SHORT : null,
+    })),
+  };
 }
 
 /**
- * Remplit `popup` avec la liste et l'ouvre : le premier lien prend le focus, Échap referme la bulle
- * et rend le focus à la carte.
+ * Remplit `popup` avec la liste et l'ouvre, sur la ligne de carte de la première vente : le premier
+ * lien prend le focus, Échap referme la bulle et rend le focus à la carte.
  */
 export function openSaleStackPopup(
   popup: Popup,
   map: MapboxMap,
-  sales: readonly AuctionSale[],
+  groups: SaleGroups,
   access: PopupAccess,
-) {
-  const content = saleStackElement(sales, access);
-  popup.setDOMContent(content).addTo(map);
-  content.querySelector("a")?.focus();
+): SaleStackPopup {
+  let view = saleStackView(groups, access);
+  const root = element("div", "immo-mapbox-stack");
+  root.append(...stackNodes(view));
+  popup.setDOMContent(root).addTo(map);
+  root.querySelector("a")?.focus({ preventScroll: true });
   // Écouté sur `window` à la capture : sur mobile, la carte est dans une fenêtre Radix qui lit Échap
   // sur `document` à la capture, et se fermerait avec la bulle.
   const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !content.contains(event.target as Node | null)) return;
+    if (event.key !== "Escape" || !root.contains(event.target as Node | null)) return;
     event.stopPropagation();
     popup.remove();
-    map.getCanvas().focus();
+    map.getCanvas().focus({ preventScroll: true });
   };
   window.addEventListener("keydown", closeOnEscape, true);
   popup.once("close", () => window.removeEventListener("keydown", closeOnEscape, true));
+  return {
+    update(nextGroups, nextAccess) {
+      const next = saleStackView(nextGroups, nextAccess);
+      if (next.rows.length < 2) {
+        popup.remove();
+        return false;
+      }
+      if (JSON.stringify(next) === JSON.stringify(view)) return true;
+      view = next;
+      const active = document.activeElement;
+      const focused =
+        active instanceof HTMLElement && root.contains(active) && active.dataset.saleId;
+      root.replaceChildren(...stackNodes(view));
+      const [first] = nextGroups.flat();
+      popup.setLngLat([first.longitude, first.latitude]);
+      [...root.querySelectorAll("a")]
+        .find((link) => focused && link.dataset.saleId === focused)
+        ?.focus({ preventScroll: true });
+      return true;
+    },
+  };
 }
 
-function saleStackElement(sales: readonly AuctionSale[], access: PopupAccess) {
+function stackNodes(view: StackView): HTMLElement[] {
   nextTitleId += 1;
   const titleId = `immo-mapbox-stack-title-${nextTitleId}`;
-  const title = element("p", "immo-mapbox-stack-title", saleStackTitle(sales, access));
+  const title = element("p", "immo-mapbox-stack-title", view.title);
   title.id = titleId;
   const list = element("ul", "immo-mapbox-stack-list");
   list.setAttribute("aria-labelledby", titleId);
-  for (const sale of sales) {
+  for (const row of view.rows) {
     const link = element("a", "immo-mapbox-stack-row");
-    link.href = popupDetailUrl(sale.id);
+    link.href = row.href;
+    link.dataset.saleId = row.saleId;
+    // Séparateurs lus seulement : le nom du lien ne colle pas le prix aux faits.
     link.append(
-      element("strong", "immo-mapbox-stack-price", formatStartingPrice(sale.starting_price_eur)),
-      element("span", "immo-mapbox-stack-facts", saleFacts(sale)),
+      element("strong", "immo-mapbox-stack-price", row.price),
+      element("span", "sr-only", ", "),
+      element("span", "immo-mapbox-stack-facts", row.facts),
     );
+    if (row.flood) {
+      link.append(
+        element("span", "sr-only", ", "),
+        element("span", "immo-mapbox-stack-facts", row.flood),
+      );
+    }
     const item = document.createElement("li");
     item.append(link);
     list.append(item);
   }
-  const root = element("div", "immo-mapbox-stack");
-  root.append(title, list);
-  return root;
+  const note = view.note ? [element("p", "immo-mapbox-stack-note", view.note)] : [];
+  return [title, ...note, list];
 }
 
 function saleFacts(sale: AuctionSale): string {
   const surface = getDisplaySurface(sale);
   return [
+    sale.pepite ? PEPITE_LABEL : null,
     propertyTypeLabel(sale.property_type),
     surface.value == null ? null : surface.label,
     sale.sale_date ? formatDate(sale.sale_date) : null,

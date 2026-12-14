@@ -19,7 +19,11 @@ import {
   getMapboxStyleUrl,
   mapboxLocaleFr,
 } from "@/lib/mapbox";
-import { buildMapboxSaleFeatureCollection, saleIdsAtSamePositions } from "@/lib/mapbox-sales";
+import {
+  type MapboxSaleFeatureCollection,
+  buildMapboxSaleFeatureCollection,
+  saleIdsByPosition,
+} from "@/lib/mapbox-sales";
 import {
   CLUSTER_LAYER_ID,
   SALE_HIT_LAYER_ID,
@@ -34,6 +38,8 @@ import {
 import {
   type MappedSale,
   type PopupAccess,
+  type SaleGroups,
+  type SaleStackPopup,
   openSaleStackPopup,
   salePopupHtml,
 } from "./map-sale-popup";
@@ -96,6 +102,8 @@ export type MapPanelProps = {
   pepiteExposedSaleIds?: ReadonlySet<string>;
   onHover: (saleId: string | null) => void;
   onSelect: (saleId: string) => void;
+  /** Liste des ventes d'un même point ouverte : plus aucune vente n'est sélectionnée. */
+  onDeselect: () => void;
   onViewportChange: (viewport: MapViewportChange) => void;
   onSearchAsMoveChange: (enabled: boolean) => void;
   onSearchViewport?: () => void;
@@ -213,6 +221,7 @@ export function MapPanel({
   pepiteExposedSaleIds,
   onHover,
   onSelect,
+  onDeselect,
   onViewportChange,
   onSearchAsMoveChange,
   onSearchViewport,
@@ -223,6 +232,7 @@ export function MapPanel({
   const [salePopup] = useState(createSalePopup);
   const onHoverRef = useRef(onHover);
   const onSelectRef = useRef(onSelect);
+  const onDeselectRef = useRef(onDeselect);
   const onViewportChangeRef = useRef(onViewportChange);
   const mappedSalesByIdRef = useRef<Map<string, MappedSale>>(new Map());
   const hasUserInteractedRef = useRef(false);
@@ -331,6 +341,10 @@ export function MapPanel({
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
+
+  useEffect(() => {
+    onDeselectRef.current = onDeselect;
+  }, [onDeselect]);
 
   useEffect(() => {
     onViewportChangeRef.current = onViewportChange;
@@ -522,17 +536,15 @@ export function MapPanel({
         onHoverRef.current(null);
       };
 
-      // Ventes du point cliqué : celles des disques sous le pointeur et des piles qu'ils cachent.
       const salesAt = (saleIds: readonly string[]) =>
-        saleIdsAtSamePositions(featureCollectionRef.current, saleIds).flatMap(
-          (saleId) => mappedSalesByIdRef.current.get(saleId) ?? [],
-        );
+        groupedSales(featureCollectionRef.current, mappedSalesByIdRef.current, saleIds);
 
-      const showSales = (sales: MappedSale[]) => {
-        const [sale] = sales;
+      const showSales = (groups: SaleGroups) => {
+        const [sale, ...others] = groups.flat();
         if (!sale) return;
-        if (sales.length > 1) {
-          salePopup.openStack(map, sales, popupAccessRef.current);
+        if (others.length > 0) {
+          salePopup.openStack(map, groups, popupAccessRef.current);
+          onDeselectRef.current();
           return;
         }
         onSelectRef.current(sale.id);
@@ -544,10 +556,10 @@ export function MapPanel({
       };
 
       const handlePointClick = (event: MapLayerMouseEvent) => {
-        const sales = salesAt(saleIdsAt(event));
-        if (sales.length === 0) return;
+        const groups = salesAt(saleIdsAt(event));
+        if (groups.length === 0) return;
         event.preventDefault();
-        showSales(sales);
+        showSales(groups);
       };
 
       const handleClusterEnter = () => {
@@ -636,14 +648,21 @@ export function MapPanel({
     );
   }, [mapReady, salePopup, selectedSaleId]);
 
-  // Une liste de ventes d'un même point se ferme aussi quand les lignes de carte changent : elle ne
-  // se met pas à jour sur place.
   useEffect(() => {
     if (!mapReady) return;
-    const selectedOnMap = selectedSaleId && mappedSalesByIdRef.current.has(selectedSaleId);
-    if (selectedOnMap && !salePopup.isStackOpen()) return;
-    salePopup.close();
+    if (selectedSaleId && mappedSalesByIdRef.current.has(selectedSaleId)) return;
+    salePopup.closeSale();
   }, [geocodedSales, mapReady, salePopup, selectedSaleId]);
+
+  // Les lignes de carte ou les droits changent : la liste ouverte est recalculée, et redessinée
+  // seulement si ce qu'elle affiche change (un nouveau tableau des mêmes ventes ne la touche pas).
+  useEffect(() => {
+    if (!mapReady) return;
+    salePopup.updateStack(
+      (saleIds) => groupedSales(featureCollection, mappedSalesByIdRef.current, saleIds),
+      popupAccess,
+    );
+  }, [featureCollection, geocodedSales, mapReady, popupAccess, salePopup]);
 
   // La ligne de carte, la fiche détaillée, la relecture ou les droits changent : la fenêtre ouverte se
   // met à jour sur place.
@@ -855,7 +874,7 @@ export function MapPanel({
                 : ""}
             </span>
           </p>
-          <MapLegend pepiteCount={pepiteCount} hasStacks={hasStacks} />
+          <MapLegend pepiteCount={pepiteCount} hasStacks={hasStacks} preview={preview} />
         </div>
         {!preview ? (
           <button
@@ -972,16 +991,30 @@ function boundsFromMap(map: MapboxMap): ViewportBounds {
   };
 }
 
+/** Ventes des points visés par `saleIds` (piles comprises), groupées par position, en lignes de carte. */
+function groupedSales(
+  collection: MapboxSaleFeatureCollection,
+  rowsById: ReadonlyMap<string, MappedSale>,
+  saleIds: readonly string[],
+): MappedSale[][] {
+  return saleIdsByPosition(collection, saleIds)
+    .map((ids) => ids.flatMap((saleId) => rowsById.get(saleId) ?? []))
+    .filter((group) => group.length > 0);
+}
+
 /**
- * La fenêtre de la carte : une seule à la fois, avec la vente qu'elle montre, ou la liste des ventes
- * d'un même point (`saleId` nul). Elle se place sur la ligne de carte, jamais sur la fiche détaillée.
+ * La fenêtre de la carte : une seule à la fois. Elle montre une vente, qui suit la sélection, ou la
+ * liste des ventes d'un point, qui suit les lignes de carte. Elle se place sur la ligne de carte,
+ * jamais sur la fiche détaillée.
  */
 function createSalePopup() {
   let popup: mapboxgl.Popup | null = null;
-  let saleId: string | null = null;
-  const replace = (at: MappedSale, id: string | null) => {
+  let shown:
+    | { kind: "sale"; saleId: string }
+    | { kind: "stack"; saleIds: string[]; stack: SaleStackPopup }
+    | null = null;
+  const replace = (at: MappedSale) => {
     popup?.remove();
-    saleId = id;
     popup = new mapboxRuntime!.Popup({
       closeButton: true,
       closeOnClick: true,
@@ -991,23 +1024,38 @@ function createSalePopup() {
     }).setLngLat([at.longitude, at.latitude]);
     return popup;
   };
+  const close = () => {
+    popup?.remove();
+    popup = null;
+    shown = null;
+  };
   return {
-    isOpenFor: (id: string) => saleId === id && popup?.isOpen() === true,
-    isStackOpen: () => saleId === null && popup?.isOpen() === true,
+    isOpenFor: (id: string) =>
+      shown?.kind === "sale" && shown.saleId === id && popup?.isOpen() === true,
     open(map: MapboxMap, sale: MappedSale, html: string) {
-      replace(sale, sale.id).setHTML(html).addTo(map);
+      replace(sale).setHTML(html).addTo(map);
+      shown = { kind: "sale", saleId: sale.id };
     },
-    openStack(map: MapboxMap, sales: MappedSale[], access: PopupAccess) {
-      openSaleStackPopup(replace(sales[0], null), map, sales, access);
+    openStack(map: MapboxMap, groups: SaleGroups, access: PopupAccess) {
+      const stack = openSaleStackPopup(replace(groups[0][0]), map, groups, access);
+      shown = { kind: "stack", saleIds: groups.flat().map((sale) => sale.id), stack };
+    },
+    /** Recalcule la liste ouverte avec `groupsOf` (ses ventes d'après les lignes de carte du moment). */
+    updateStack(groupsOf: (saleIds: readonly string[]) => SaleGroups, access: PopupAccess) {
+      if (shown?.kind !== "stack" || popup?.isOpen() !== true) return;
+      const groups = groupsOf(shown.saleIds);
+      if (shown.stack.update(groups, access)) {
+        shown.saleIds = groups.flat().map((sale) => sale.id);
+      } else close();
     },
     setHtml(html: string) {
       popup?.setHTML(html);
     },
-    close() {
-      popup?.remove();
-      popup = null;
-      saleId = null;
+    /** Ferme la bulle d'une vente ; une liste ne dépend pas de la sélection. */
+    closeSale() {
+      if (shown?.kind === "sale") close();
     },
+    close,
   };
 }
 

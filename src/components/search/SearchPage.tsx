@@ -529,7 +529,7 @@ export function SearchPage({
   );
 
   const {
-    data: rawMapSales = [],
+    data: rawMapSales = NO_SALES,
     isLoading: isMapLoading,
     isFetching: isMapFetching,
     isPlaceholderData: isMapPlaceholder,
@@ -890,6 +890,7 @@ export function SearchPage({
     pepiteExposedSaleIds,
     onHover: setHoveredSaleId,
     onSelect: handleMapSelect,
+    onDeselect: () => setSelectedSaleId(null),
     onViewportChange: handleViewportChange,
     onSearchAsMoveChange: handleSearchAsMoveChange,
     // Sur mobile la carte recouvre la liste : « Voir la liste » la referme.

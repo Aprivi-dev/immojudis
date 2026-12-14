@@ -9,6 +9,7 @@ import {
   updateActiveLayer,
   type QueriedMapFeature,
 } from "./map-sales-layers";
+import { HIT_RADIUS, STACK_BADGE_OFFSET, STACK_BADGE_RADIUS } from "./map-sales-style";
 
 function fakeMap({
   features = [],
@@ -180,5 +181,23 @@ describe("map-sales-layers", () => {
     const { source, asMap } = fakeMap();
     setBoundaryData(asMap, null);
     expect(source.setData).toHaveBeenCalledWith({ type: "FeatureCollection", features: [] });
+  });
+
+  it("la cible de clic d'une pile couvre sa pastille du nombre, à chaque palier de zoom", () => {
+    const stops = (expression: unknown[]) => expression.slice(3);
+    const hit = stops(HIT_RADIUS as unknown[]);
+    const offsets = stops(STACK_BADGE_OFFSET as unknown[]);
+    const badgeRadius = Math.max(
+      ...(STACK_BADGE_RADIUS as unknown[]).filter((value) => typeof value === "number").slice(-1),
+    );
+    for (let index = 0; index < hit.length; index += 2) {
+      const [, , stackRadius, singleRadius] = hit[index + 1] as [string, unknown, number, number];
+      const [, [dx, dy]] = offsets[index + 1] as [string, [number, number]];
+      // Bord extérieur de la pastille : son centre, son rayon et la moitié de son trait (1,5 px).
+      expect(stackRadius, `zoom ${hit[index]}`).toBeGreaterThanOrEqual(
+        Math.hypot(dx, dy) + badgeRadius + 0.75,
+      );
+      expect(singleRadius).toBeLessThan(stackRadius);
+    }
   });
 });

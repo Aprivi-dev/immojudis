@@ -12,7 +12,16 @@ import { PEPITE_LABEL } from "@/lib/pepite-copy";
  * position approximative et, s'il y en a, les points qui cachent plusieurs ventes et les pépites.
  * Chaque pastille reprend le dessin de sa couche (`map-sales-layers.ts`).
  */
-export function MapLegend({ pepiteCount, hasStacks }: { pepiteCount: number; hasStacks: boolean }) {
+export function MapLegend({
+  pepiteCount,
+  hasStacks,
+  preview,
+}: {
+  pepiteCount: number;
+  hasStacks: boolean;
+  /** Aperçu sans compte : positions arrondies à environ 1 km, une pile est un secteur. */
+  preview: boolean;
+}) {
   const [legendOpen, setLegendOpen] = useState(false);
   const legendId = useId();
   return (
@@ -89,7 +98,7 @@ export function MapLegend({ pepiteCount, hasStacks }: { pepiteCount: number; has
                 style={{ borderColor: MAP_PALETTE.navy }}
               />
             </span>
-            Plusieurs ventes au même endroit
+            {preview ? "Plusieurs ventes dans un même secteur" : "Plusieurs ventes au même endroit"}
           </li>
         ) : null}
         {pepiteCount > 0 ? (
