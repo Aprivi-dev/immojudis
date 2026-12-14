@@ -8,10 +8,15 @@ import {
 import scenes from "./HomeScenes.module.css";
 
 /**
- * Tailles affichées de la peinture du premier écran (`.heroPainting`). La vue de l'ouverture qui se
- * pose dessus reprend les mêmes : le navigateur y choisit la même variante, téléchargée une fois.
+ * La peinture du premier écran : chargée tout de suite, en priorité, aux tailles affichées de
+ * `.heroPainting`. La vue de l'ouverture qui se pose dessus reprend les mêmes réglages : le
+ * navigateur y choisit la même variante, téléchargée une fois.
  */
-export const HERO_PAINTING_SIZES = "(max-width: 960px) 200vw, 100vw";
+export const HERO_PAINTING = {
+  name: "01-hero",
+  sizes: "(max-width: 960px) 200vw, 100vw",
+  eager: true,
+} as const satisfies { name: HomePaintingName; sizes: string; eager: boolean };
 
 export function HomePaintingImage({
   name,

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homePaintingFullSizeUrl } from "./home-paintings";
-import { HERO_PAINTING_SIZES, HomePaintingImage } from "./HomePainting";
+import { HERO_PAINTING, HomePaintingImage } from "./HomePainting";
 import scenes from "./HomeScenes.module.css";
 import { landingVariables, type Box } from "./intro-landing";
 
@@ -103,7 +103,10 @@ export function HomeIntro() {
         </span>
         <span ref={opening} className={scenes.introWindow}>
           {(["06-bougies", "07-audience"] as const).map((name) => (
-            <span key={name} style={{ backgroundImage: `url(${homePaintingFullSizeUrl(name)})` }} />
+            <span
+              key={name}
+              style={{ backgroundImage: `url("${homePaintingFullSizeUrl(name)}")` }}
+            />
           ))}
         </span>
         <span className={scenes.introSide}>
@@ -113,7 +116,7 @@ export function HomeIntro() {
       <span className={scenes.introLanding}>
         <span>
           <span>
-            <HomePaintingImage name="01-hero" alt="" sizes={HERO_PAINTING_SIZES} eager />
+            <HomePaintingImage {...HERO_PAINTING} alt="" />
           </span>
         </span>
       </span>

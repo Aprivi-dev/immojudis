@@ -39,3 +39,15 @@ describe("accueil : les @keyframes des scènes n'animent rien de la mise en page
     },
   );
 });
+
+// Une visibilité déclarée l'emporte sur celle du parent : un élément de l'ouverture rendu `visible`
+// par une animation resterait affiché et peint une fois le voile caché.
+it("accueil : aucune @keyframes des scènes n'impose visibility: visible", () => {
+  const forced: string[] = [];
+  postcss.parse(css).walkAtRules(/keyframes$/i, (rule) => {
+    rule.walkDecls("visibility", (declaration) => {
+      if (declaration.value.trim() === "visible") forced.push(rule.params);
+    });
+  });
+  expect(forced).toEqual([]);
+});

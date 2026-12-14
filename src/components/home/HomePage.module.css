@@ -19,7 +19,8 @@
   --home-band-soft: var(--band-dark-soft);
   --home-olive: var(--olive);
   /* Marge de la page, comme sur le site de référence : un douzième de la largeur de l'écran, sans
-     largeur maximale du contenu (120 px à 1 440, 160 px à 1 920) ; 20 px sur écran étroit. */
+     largeur maximale du contenu (120 px à 1 440, 160 px à 1 920) ; 20 px sur écran étroit. Recopiée
+     dans le `sizes` de la peinture des règles (`HomeRules`). */
   --home-gutter: max(20px, 8.3333vw);
   --home-button: var(--ink-black);
   --home-button-fg: var(--band-dark-fg);
