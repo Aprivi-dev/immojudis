@@ -1019,14 +1019,17 @@ describe("page admin Pilotage", () => {
       });
     });
 
-    it("computes no share, shows one window only and says the count is anonymous", async () => {
+    it("computes no share, shows one window of full days only and says the count has no identifier", async () => {
       mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAi });
       renderPage();
 
       const element = await card();
       expect(element.textContent).not.toMatch(/%|7 jours/);
-      expect(element.textContent).toContain("30 derniers jours");
-      expect(element.textContent).toContain("ni compte, ni vente, ni texte");
+      expect(element.textContent).toContain("30 derniers jours complets, hors aujourd’hui");
+      expect(element.textContent).not.toContain("aujourd’hui compris");
+      expect(element.textContent).toContain("sans identifiant : ni compte, ni vente, ni texte");
+      expect(element.textContent).not.toMatch(/anonyme/);
+      expect(element.textContent).toContain("Une question illisible est comptée avant la lecture");
       expect(element.textContent).toContain(`s’affichent « ${SERVER_MASKED} »`);
       expect(element.textContent).not.toMatch(/conseil|recommand|garanti|décote|bonne affaire/i);
     });

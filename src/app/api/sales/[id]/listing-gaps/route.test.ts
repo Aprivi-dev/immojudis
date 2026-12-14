@@ -63,11 +63,11 @@ const ready = { status: "ready", gaps };
 /** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
 const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
 
-/** Les issues comptées pour les demandes faites depuis le début du test : [issue, type d'accès]. */
+/** Les issues comptées pour les demandes faites depuis le début du test. */
 const counted = () =>
   mocks.rpc.mock.calls
     .filter(([name]) => name === "record_dossier_ai_request_outcome")
-    .map(([, args]) => [args.p_outcome, args.p_access_kind]);
+    .map(([, args]) => args.p_outcome);
 
 /** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
 const logLine = (level: "info" | "error") =>
@@ -255,40 +255,35 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
     expect(mocks.compute).not.toHaveBeenCalled();
   });
 
-  describe("anonymous count of the requests (one outcome per request)", () => {
+  describe("count without identifier of the requests (one outcome per request)", () => {
     const withheld = { status: "withheld" };
 
     it.each([
-      ["a comparison computed through the Analyse offer", () => {}, 200, ["served", "analyse"]],
+      ["a comparison computed through the Analyse offer", () => {}, 200, "served"],
       [
         "a comparison computed on an unlocked sale",
         () => mocks.saleFeatureDoor.mockResolvedValue("unlock"),
         200,
-        ["served", "unlocked_sale"],
+        "served",
       ],
-      [
-        "a stored comparison",
-        () => mocks.cached.mockResolvedValue(ready),
-        200,
-        ["served_cached", "analyse"],
-      ],
+      ["a stored comparison", () => mocks.cached.mockResolvedValue(ready), 200, "served_cached"],
       [
         "a stored refusal of our checks",
         () => mocks.cached.mockResolvedValue(withheld),
         200,
-        ["withheld", "analyse"],
+        "withheld",
       ],
       [
         "a computed refusal of our checks",
         () => mocks.compute.mockResolvedValue(withheld),
         200,
-        ["withheld", "analyse"],
+        "withheld",
       ],
       [
         "a reading still pending",
         () => mocks.reading.mockResolvedValue({ status: "pending", points: [] }),
         200,
-        ["pending", "analyse"],
+        "pending",
       ],
       [
         "a sale excluded from automatic reading",
@@ -298,38 +293,38 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
             excluded: true,
           }),
         200,
-        ["excluded", "analyse"],
+        "excluded",
       ],
       [
         "a reading without any point",
         () => mocks.reading.mockResolvedValue({ status: "completed", points: [] }),
         200,
-        ["no_documents", "analyse"],
+        "no_documents",
       ],
       [
         "a failed reading",
         () => mocks.reading.mockResolvedValue({ status: "failed", points: [] }),
         200,
-        ["no_documents", "analyse"],
+        "no_documents",
       ],
-      ["no key", () => mocks.configured.mockReturnValue(false), 200, ["not_configured", "analyse"]],
+      ["no key", () => mocks.configured.mockReturnValue(false), 200, "not_configured"],
       [
         "the daily cap",
         () => mocks.daily.mockRejectedValue(new RateLimitError("Limite quotidienne atteinte.")),
         429,
-        ["quota_reached", "analyse"],
+        "quota_reached",
       ],
       [
         "a model failure",
         () => mocks.compute.mockRejectedValue(new DossierAiUnavailableError("unreadable")),
         503,
-        ["failed", "analyse"],
+        "failed",
       ],
       [
         "another error once the right is known",
         () => mocks.reading.mockRejectedValue(new Error("Connection terminated unexpectedly")),
         500,
-        ["failed", "analyse"],
+        "failed",
       ],
     ] as const)("counts %s", async (_name, arrange, status, outcome) => {
       arrange();
@@ -379,7 +374,7 @@ describe("GET /api/sales/[id]/listing-gaps", () => {
           scope: "dossier-ai",
           event: "request_outcome_write_failed",
           reason: "exception",
-          code: null,
+          code: "Error",
         },
       ]);
     });

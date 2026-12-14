@@ -973,8 +973,8 @@ function dossierAiLines<C extends Record<string, DossierAiCount>>(
 
 /**
  * Demandes aux deux lectures par IA de la fiche (`admin_pilotage_dossier_ai_requests`) sur les 30 derniers
- * jours de Paris, administrateurs exclus. Le serveur a déjà masqué les petits nombres ; aucune part n'est
- * calculée ici.
+ * jours complets de Paris, hors aujourd'hui, administrateurs exclus. Le serveur a déjà masqué les petits
+ * nombres ; aucune part n'est calculée ici.
  */
 function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null }) {
   const last30Days = dossierAi?.last30Days;
@@ -982,11 +982,11 @@ function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null
     <AdminPanel className="mt-6 p-5">
       <AdminSectionHeading title="Lecture par IA des dossiers" />
       <p className="mt-1 text-sm text-brand-navy/70">
-        Les demandes des 30 derniers jours (jours civils de Paris, aujourd’hui compris), selon leur
-        issue, administrateurs exclus. Le décompte est anonyme : ni compte, ni vente, ni texte. Le
-        serveur ne transmet aucune valeur de 0 à {PILOTAGE_MASK_BELOW - 1}, ni celle dont la
-        différence avec le total ou les autres issues en redonnerait une : elles s’affichent «{" "}
-        {SERVER_MASKED} ».
+        Les demandes des 30 derniers jours complets, hors aujourd’hui (jours civils de Paris), selon
+        leur issue, administrateurs exclus. Le décompte est sans identifiant : ni compte, ni vente,
+        ni texte. Le serveur ne transmet aucune valeur de 0 à {PILOTAGE_MASK_BELOW - 1}, ni celle
+        dont la différence avec le total ou les autres issues en redonnerait une : elles s’affichent
+        « {SERVER_MASKED} ».
       </p>
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         <div data-dossier-ai="dossier_question">
@@ -1008,8 +1008,9 @@ function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null
         <li>
           Une question compte une fois par envoi. « Réponse rendue » comprend « les pièces ne
           permettent pas de répondre », y compris quand nos contrôles ont retenu la réponse du
-          modèle. Une question n’est pas comptée quand le compte n’est pas connecté, que la vente
-          est introuvable ou que la limite de questions à la minute l’arrête.
+          modèle. Une question illisible est comptée avant la lecture de la vente, même introuvable.
+          Une question n’est pas comptée quand le compte n’est pas connecté, quand elle est lisible
+          et que la vente est introuvable, ou quand la limite de questions à la minute l’arrête.
         </li>
         <li>
           La comparaison est demandée à l’ouverture de la fiche par un compte qui y a accès (offre

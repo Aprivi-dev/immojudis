@@ -61,11 +61,11 @@ const result = { status: "answered", answer: "Oui.", citations: [], partial: fal
 /** Ce que `enforceDailyOperationLimits` a compté pour l'appel. */
 const charge = { windowStartedAt: "2026-12-10T00:00:00.000Z", user: {}, buckets: [] };
 
-/** Les issues comptées pour les demandes faites depuis le début du test : [issue, type d'accès]. */
+/** Les issues comptées pour les demandes faites depuis le début du test. */
 const counted = () =>
   mocks.rpc.mock.calls
     .filter(([name]) => name === "record_dossier_ai_request_outcome")
-    .map(([, args]) => [args.p_outcome, args.p_access_kind]);
+    .map(([, args]) => args.p_outcome);
 
 /** La ligne de fin de requête écrite par `apiRoute`, au niveau donné. */
 const logLine = (level: "info" | "error") =>
@@ -325,7 +325,7 @@ describe("/api/sales/[id]/dossier-question", () => {
       expect(mocks.answer).not.toHaveBeenCalled();
     });
 
-    describe("anonymous count of the questions (one outcome per question)", () => {
+    describe("count without identifier of the questions (one outcome per question)", () => {
       const question = { question: "Le bien est-il loué ?" };
       const notFound = {
         status: "not_found",
@@ -335,69 +335,64 @@ describe("/api/sales/[id]/dossier-question", () => {
       };
 
       it.each([
-        ["an answer on an unlocked sale", () => {}, question, 200, ["served", "unlocked_sale"]],
+        ["an answer on an unlocked sale", () => {}, question, 200, "served"],
         [
           "an answer through the Analyse offer",
           () => mocks.saleFeatureDoor.mockResolvedValue("plan"),
           question,
           200,
-          ["served", "analyse"],
+          "served",
         ],
         [
           "« the documents do not tell », withheld by our checks or not",
           () => mocks.answer.mockResolvedValue(notFound),
           question,
           200,
-          ["served", "unlocked_sale"],
+          "served",
         ],
+        ["an unreadable question", () => {}, { question: "Loué ?" }, 400, "invalid_question"],
         [
-          "an unreadable question",
-          () => {},
+          "an unreadable question, before the sale is read",
+          () => mocks.readSale.mockRejectedValue(new NotFoundError("Vente introuvable.")),
           { question: "Loué ?" },
           400,
-          ["invalid_question", null],
+          "invalid_question",
         ],
         [
           "an account without the right",
           () => mocks.saleFeatureDoor.mockResolvedValue(null),
           question,
           403,
-          ["no_access", null],
+          "no_access",
         ],
-        [
-          "no key",
-          () => mocks.configured.mockReturnValue(false),
-          question,
-          503,
-          ["not_configured", "unlocked_sale"],
-        ],
+        ["no key", () => mocks.configured.mockReturnValue(false), question, 503, "not_configured"],
         [
           "no readable document",
           () => mocks.documents.mockResolvedValue([]),
           question,
           404,
-          ["no_documents", "unlocked_sale"],
+          "no_documents",
         ],
         [
           "the daily cap",
           () => mocks.daily.mockRejectedValue(new RateLimitError("Limite quotidienne atteinte.")),
           question,
           429,
-          ["quota_reached", "unlocked_sale"],
+          "quota_reached",
         ],
         [
           "a model failure",
           () => mocks.answer.mockRejectedValue(new DossierAiUnavailableError("timeout")),
           question,
           503,
-          ["failed", "unlocked_sale"],
+          "failed",
         ],
         [
           "another error once the right is known",
           () => mocks.documents.mockRejectedValue(new Error("Connection terminated unexpectedly")),
           question,
           500,
-          ["failed", "unlocked_sale"],
+          "failed",
         ],
       ] as const)("counts %s", async (_name, arrange, body, status, outcome) => {
         arrange();
@@ -417,7 +412,7 @@ describe("/api/sales/[id]/dossier-question", () => {
           429,
         ],
         [
-          "a sale the account cannot see",
+          "a readable question on a sale the account cannot see",
           () => mocks.readSale.mockRejectedValue(new NotFoundError("Vente introuvable.")),
           404,
         ],

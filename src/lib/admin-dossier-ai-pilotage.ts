@@ -12,7 +12,7 @@ import { maskLinkedCounts, type MaskedCount } from "@/lib/pilotage-masking";
 /**
  * Carte « Lecture par IA des dossiers » de la page admin « Pilotage » (audit n° 68, P3), lue par
  * `admin_pilotage_dossier_ai_requests` (migration 20261223100000) : les demandes aux deux lectures par IA
- * de la fiche sur les 30 derniers jours civils de Paris, par opération et issue, types d'accès confondus.
+ * de la fiche sur les 30 derniers jours civils complets de Paris, hors aujourd'hui, par opération et issue.
  * Administrateurs exclus à l'écriture. Une seule fenêtre, comme la carte des paiements.
  *
  * Pour chaque opération : le total des demandes et une ligne par issue que sa route peut écrire

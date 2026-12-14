@@ -87,47 +87,42 @@ export const GET = apiRoute<{ id: string }>(
     }
     const { sale } = await getSaleForDoor(auth, saleId, door);
 
-    const read = await countDossierAiRequest(
-      auth,
-      "listing_gaps",
-      door,
-      async (): Promise<GapsRead> => {
-        // Opposition d'une personne nommée : aucune lecture par un modèle, même à partir de points déjà
-        // relevés.
-        if ((await saleReadingSource(saleId)).excluded)
-          return { outcome: "excluded", value: UNAVAILABLE };
-        const reading = await getDocumentReading(saleId);
-        if (reading.status === "pending")
-          return { outcome: "pending", value: { access: "full", status: "pending", gaps: [] } };
-        if (reading.status !== "completed" || reading.points.length === 0)
-          return { outcome: "no_documents", value: UNAVAILABLE };
+    const read = await countDossierAiRequest(auth, "listing_gaps", async (): Promise<GapsRead> => {
+      // Opposition d'une personne nommée : aucune lecture par un modèle, même à partir de points déjà
+      // relevés.
+      if ((await saleReadingSource(saleId)).excluded)
+        return { outcome: "excluded", value: UNAVAILABLE };
+      const reading = await getDocumentReading(saleId);
+      if (reading.status === "pending")
+        return { outcome: "pending", value: { access: "full", status: "pending", gaps: [] } };
+      if (reading.status !== "completed" || reading.points.length === 0)
+        return { outcome: "no_documents", value: UNAVAILABLE };
 
-        const listingText = listingTextForGaps(sale);
-        // Avant le plafond journalier : un résultat gardé, refus compris, ne coûte rien.
-        const cached = await readCachedListingGaps(listingText, reading.points);
-        if (cached) return gapsAnswer(api, cached, "served_cached");
-        if (!dossierAiConfigured()) {
-          // Sans clé, le bloc ne s'affiche pas ; la ligne de journal le dit.
-          addApiLogFields(api, dossierAiLogFields("not_configured"));
-          return { outcome: "not_configured", value: UNAVAILABLE };
-        }
+      const listingText = listingTextForGaps(sale);
+      // Avant le plafond journalier : un résultat gardé, refus compris, ne coûte rien.
+      const cached = await readCachedListingGaps(listingText, reading.points);
+      if (cached) return gapsAnswer(api, cached, "served_cached");
+      if (!dossierAiConfigured()) {
+        // Sans clé, le bloc ne s'affiche pas ; la ligne de journal le dit.
+        addApiLogFields(api, dossierAiLogFields("not_configured"));
+        return { outcome: "not_configured", value: UNAVAILABLE };
+      }
 
-        const plan = await resolvePlanEntitlements(auth);
-        const charge = await enforceDailyOperationLimits({
-          request,
-          userId: auth.userId,
-          operation: "listingGaps",
-          launchOffer: plan.launchOffer === true,
-        });
-        // Une panne du modèle répond 503 (`DossierAiUnavailableError`) : la fiche dit que l'analyse est
-        // indisponible ; si le fournisseur n'a rien produit, le décompte du jour est rendu.
-        return gapsAnswer(
-          api,
-          await chargedDossierAiCall(charge, () => computeListingGaps(listingText, reading.points)),
-          "served",
-        );
-      },
-    );
+      const plan = await resolvePlanEntitlements(auth);
+      const charge = await enforceDailyOperationLimits({
+        request,
+        userId: auth.userId,
+        operation: "listingGaps",
+        launchOffer: plan.launchOffer === true,
+      });
+      // Une panne du modèle répond 503 (`DossierAiUnavailableError`) : la fiche dit que l'analyse est
+      // indisponible ; si le fournisseur n'a rien produit, le décompte du jour est rendu.
+      return gapsAnswer(
+        api,
+        await chargedDossierAiCall(charge, () => computeListingGaps(listingText, reading.points)),
+        "served",
+      );
+    });
     return read.value;
   },
 );

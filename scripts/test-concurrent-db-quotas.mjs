@@ -72,9 +72,18 @@ try {
 
   const unlocks = await verifyConcurrentSaleUnlocks();
   const credits = await verifyConcurrentCreditRedeems();
+  const aiRequestCount = await verifyConcurrentAiRequestCount();
 
   console.log(
-    JSON.stringify({ ok: true, fulfilled, rejected, activeAlerts: count, unlocks, credits }),
+    JSON.stringify({
+      ok: true,
+      fulfilled,
+      rejected,
+      activeAlerts: count,
+      unlocks,
+      credits,
+      aiRequestCount,
+    }),
   );
 } finally {
   if (launchOfferWasActive !== null) {
@@ -232,6 +241,63 @@ async function verifyConcurrentCreditRedeems() {
     return { fulfilled, noCredit, rows: count };
   } finally {
     await Promise.all(clients.map((client) => client.end()));
+  }
+}
+
+/**
+ * Décompte des demandes d'IA (20261223100000) : deux écritures simultanées de la même clé, première
+ * insertion comprise, ne lèvent rien et comptent deux demandes (`on conflict … do update`). La première
+ * transaction garde sa ligne non validée jusqu'à ce que la seconde soit lancée sur la même clé. Les lignes
+ * de la clé à partir d'aujourd'hui sont mises de côté avant, et remises ensuite.
+ */
+async function verifyConcurrentAiRequestCount() {
+  const [{ today }] = await admin`
+    select (statement_timestamp() at time zone 'Europe/Paris')::date::text as today
+  `;
+  const keyRows = (sql) => sql`
+    delete from public.dossier_ai_request_outcomes
+    where day >= ${today}::date and operation = 'listing_gaps' and outcome = 'pending'
+    returning day, count
+  `;
+  const saved = await keyRows(admin);
+  try {
+    const record = (client, afterWrite) =>
+      client.begin(async (sql) => {
+        await sql.unsafe("set local role service_role");
+        await sql`select public.record_dossier_ai_request_outcome('listing_gaps', 'pending')`;
+        await afterWrite(sql);
+      });
+    let written;
+    const firstWritten = new Promise((resolve) => (written = resolve));
+    const firstWrite = record(first, async (sql) => {
+      written();
+      await sql`select pg_sleep(0.5)`;
+    });
+    await Promise.race([firstWritten, firstWrite]);
+    const outcomes = await Promise.allSettled([firstWrite, record(second, async () => undefined)]);
+    const [{ total }] = await admin`
+      select coalesce(sum(count), 0)::integer as total from public.dossier_ai_request_outcomes
+      where day >= ${today}::date and operation = 'listing_gaps' and outcome = 'pending'
+    `;
+    const reasons = outcomes
+      .filter((outcome) => outcome.status === "rejected")
+      .map((outcome) => outcome.reason?.code ?? String(outcome.reason));
+    if (reasons.length || total !== 2) {
+      throw new Error(
+        `Concurrent AI request count failed: total=${total}, errors=${JSON.stringify(reasons)}`,
+      );
+    }
+    return { total };
+  } finally {
+    await admin.begin(async (sql) => {
+      await keyRows(sql);
+      for (const row of saved) {
+        await sql`
+          insert into public.dossier_ai_request_outcomes (day, operation, outcome, count)
+          values (${row.day}, 'listing_gaps', 'pending', ${row.count})
+        `;
+      }
+    });
   }
 }
 

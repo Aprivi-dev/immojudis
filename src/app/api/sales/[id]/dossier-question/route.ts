@@ -73,7 +73,8 @@ export const GET = apiRoute<{ id: string }>(
  * pour tout le site). Rien n'est gardé de la question ni de la réponse.
  *
  * L'issue de la question est comptée, sans le compte ni la vente (`dossier-ai-request-outcomes.server`),
- * à partir de la lecture de la question ; un compte non connecté, une vente introuvable ou un trop grand
+ * à partir de la lecture de la question : une question illisible est comptée avant la lecture de la vente,
+ * même introuvable. Un compte non connecté, une question lisible sur une vente introuvable ou un trop grand
  * nombre de questions à la minute ne sont pas comptés.
  */
 export const POST = apiRoute<{ id: string }>(
@@ -105,7 +106,7 @@ export const POST = apiRoute<{ id: string }>(
       );
     }
 
-    const asked = await countDossierAiRequest(auth, "dossier_question", door, async () => {
+    const asked = await countDossierAiRequest(auth, "dossier_question", async () => {
       // Répond 503 avec `UNAVAILABLE_MESSAGE` ; la catégorie va au journal.
       if (!dossierAiConfigured()) throw new DossierAiUnavailableError("not_configured");
 

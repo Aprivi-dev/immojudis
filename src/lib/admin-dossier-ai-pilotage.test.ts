@@ -75,7 +75,7 @@ describe("parseDossierAiPilotage", () => {
     expect(Object.keys(last30Days)).toEqual(["dossier_question", "listing_gaps"]);
   });
 
-  it("never returns a value from 0 to 4, nor the access kind", () => {
+  it("never returns a value from 0 to 4", () => {
     const small = Object.entries(DOSSIER_AI_REQUEST_OUTCOMES).flatMap(([operation, outcomes]) =>
       outcomes.map((outcome, index) => ({ operation, outcome, count: 1 + (index % 4) })),
     );
@@ -84,7 +84,6 @@ describe("parseDossierAiPilotage", () => {
     expect(values.some((value) => typeof value === "number" && value < PILOTAGE_MASK_BELOW)).toBe(
       false,
     );
-    expect(JSON.stringify(parsed)).not.toMatch(/analyse|unlocked_sale|access_kind/);
   });
 
   it("masks the total or a second outcome where a masked one would come back by difference", () => {

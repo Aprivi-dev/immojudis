@@ -4327,7 +4327,7 @@ function readsWholeRowsOf(table, file, codeByPath) {
     "src/lib/offer-opening-notification.ts",
     "src/lib/admin-offer-opening-notifier.ts",
     "src/app/api/cron/",
-    // IA, et le décompte anonyme de ses demandes (audit n° 68, P3).
+    // IA, et le décompte sans identifiant de ses demandes (audit n° 68, P3).
     "src/lib/dossier-ai.server.ts",
     "src/lib/dossier-ai-request-outcomes.server.ts",
     "src/lib/information-agent-ai-provider.ts",
