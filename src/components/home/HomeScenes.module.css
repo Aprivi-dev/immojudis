@@ -276,8 +276,8 @@
   }
 }
 
-/* Cachée pendant le délai (remplissage `backwards`), puis plus rien n'est imposé : l'élément suit la
-   visibilité de son parent (une visibilité déclarée l'emporterait sur celle du voile qui se cache). */
+/* Pas de `visibility: visible` à la fin : une visibilité déclarée l'emporterait sur celle du voile
+   quand il se cache. */
 @keyframes intro-conceal {
   from,
   to {

@@ -15,7 +15,6 @@ import scenes from "./HomeScenes.module.css";
  * les attributs `data-home-*` posés ici.
  */
 
-/** Ce qu'une fiche peut réunir. `x`, `y` : place dans la scène (en %) ; `d` : départ dans la scène. */
 /**
  * Écran étroit : les éléments de la scène du dossier s'accrochent au bord le plus proche (une
  * étiquette placée à 84 % de la gauche sortirait de l'écran) et s'écartent du centre, où se lit la
@@ -29,6 +28,7 @@ function narrowPlace(x: number, y: number): Record<string, string> {
   return { ...side, "--my": `${Math.round(y < 50 ? 9 + y * 0.52 : 100 - (100 - y) * 0.6 - 8)}%` };
 }
 
+/** Ce qu'une fiche peut réunir. `x`, `y` : place dans la scène (en %) ; `d` : départ dans la scène. */
 const DOSSIER_ITEMS: ReadonlyArray<{ label: string; x: number; y: number; d: number }> = [
   { label: "Cahier des conditions de vente", x: 4, y: 14, d: 0 },
   { label: "Procès-verbal descriptif", x: 70, y: 9, d: 0.05 },
