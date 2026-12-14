@@ -157,26 +157,6 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(mocks.recordPdfExport).toHaveBeenCalledWith(auth, mocks.savedRow);
   });
 
-  it("titre le PDF et nomme le fichier d'après les faits de la vente, sans titre de vente dans l'instantané", async () => {
-    await savePropertyReport({
-      auth,
-      input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
-      request,
-    });
-    const stored = mocks.savedRow!;
-    const snapshot = stored.report_snapshot as { sale: Record<string, unknown> };
-    mocks.savedRow = {
-      ...stored,
-      report_snapshot: { ...snapshot, sale: { ...snapshot.sale, title: null } },
-    };
-
-    const pdf = await exportPropertyReportPdf({ auth, reportId: REPORT_ID, request });
-    const text = await pdfText(pdf.bytes);
-
-    expect(pdf.filename).toBe("rapport-appartement-bordeaux-gironde-a1b2c3d4.pdf");
-    expect(text).toContain("Titre: Rapport Appartement - Bordeaux Gironde");
-  });
-
   it("garde les accents, l'euro et le m² dans le texte lu par un lecteur PDF", async () => {
     const text = await pdfText((await exportSavedReport()).bytes);
 

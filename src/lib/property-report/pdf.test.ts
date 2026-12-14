@@ -317,7 +317,7 @@ describe("property report rental PDF", () => {
             description: "Bien appartenant à Monsieur DUPONT Jean-Claude, retraité.",
           },
         } as Json,
-      } as SavedReportRow,
+      },
       buildPlanEntitlements("analyse"),
     );
 
@@ -383,7 +383,7 @@ describe("titre, métadonnées et nom de fichier du PDF", () => {
     expect(filename).toBe("rapport-bien-bordeaux-33-12345678.pdf");
   });
 
-  it("écrit le titre de la vente sur les pages et dans /Info /Title", () => {
+  it("écrit le titre construit de la vente sur les pages et dans /Info /Title", () => {
     const report = reportOf({ city: "Bordeaux", department: "33" });
     const { title } = reportPdfIdentity(report);
     const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));

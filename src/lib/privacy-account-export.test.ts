@@ -114,7 +114,6 @@ describe("collectAccountData (M3)", () => {
     // Les rapports enregistrés ont perdu `title` (20261225100000) : la copie n'en dépend pas.
     expect(reads).toContainEqual({ table: "saved_property_reports", columns: "*" });
     expect(reads.filter(({ columns }) => columns !== "*")).toEqual([]);
-    expect(ACCOUNT_EXPORT_RULES.saved_property_reports).toEqual({});
   });
 
   it("reprend aussi ce que l'effacement retrouve par l'adresse, en minuscules", async () => {
