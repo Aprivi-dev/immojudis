@@ -836,8 +836,8 @@ function DiscoveryUnlocksCard({ discoveryUnlocks }: { discoveryUnlocks: Discover
 /**
  * Paiements et accès payants (`admin_pilotage_billing`), tous les comptes sauf les administrateurs :
  * achats à l'unité, déblocages gratuits et par crédit, nouveaux abonnements et résiliations demandées sur
- * les 30 derniers jours, abonnements Analyse à cet instant. Le serveur a déjà masqué les petits nombres ;
- * aucune part n'est calculée ici.
+ * les 30 derniers jours complets de Paris, hors aujourd'hui, abonnements Analyse à cet instant. Le serveur
+ * a déjà masqué les petits nombres ; aucune part n'est calculée ici.
  */
 function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
   const last30Days = billing?.last30Days;
@@ -854,7 +854,9 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
         programmées, ou cette carte des autres, peut encore redonner un petit nombre.
       </p>
       <div className="mt-4" data-billing-last-30-days>
-        <h3 className="text-sm font-semibold text-brand-navy">30 derniers jours</h3>
+        <h3 className="text-sm font-semibold text-brand-navy">
+          30 derniers jours complets, hors aujourd’hui (jours civils de Paris)
+        </h3>
         <CountList
           lines={[
             countLine("Achats à l’unité payés", last30Days?.purchasesPaid ?? null),

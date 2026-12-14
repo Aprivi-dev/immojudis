@@ -886,10 +886,10 @@ describe("page admin Pilotage", () => {
         "Nouveaux abonnements Analyse": SERVER_MASKED,
         "Résiliations demandées": "5",
       });
-      // Une seule fenêtre : rien sur 7 jours, que l'on pourrait confronter aux 30 jours.
+      // Une seule fenêtre, de jours complets : rien sur 7 jours, que l'on pourrait confronter aux 30 jours.
       expect(document.querySelectorAll("[data-billing-last-30-days] h3")).toHaveLength(1);
       expect(document.querySelector("[data-billing-last-30-days] h3")?.textContent).toBe(
-        "30 derniers jours",
+        "30 derniers jours complets, hors aujourd’hui (jours civils de Paris)",
       );
       const cells = [...document.querySelectorAll("[data-billing-last-30-days] dd")];
       expect(cells.every((value) => value.classList.contains("font-semibold"))).toBe(true);

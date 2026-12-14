@@ -6,11 +6,12 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
 
 /**
  * Carte « Paiements et accès payants » de la page admin « Pilotage » (audit n° 68, P1), lue par
- * `admin_pilotage_billing` (migration 20261221100000) : achats à l'unité, déblocages gratuits et par
- * crédit, nouveaux abonnements et demandes de résiliation sur les 30 derniers jours, abonnements Analyse
- * à l'instant. Tous les comptes sauf les administrateurs ; des nombres seulement, aucun montant (les
- * euros restent dans Stripe). Une seule fenêtre : une fenêtre de 7 jours, incluse dans celle de 30 jours,
- * redonnerait des valeurs masquées par confrontation des deux.
+ * `admin_pilotage_billing` (migrations 20261221100000 et 20261224100000) : achats à l'unité, déblocages
+ * gratuits et par crédit, nouveaux abonnements et demandes de résiliation sur les 30 derniers jours civils
+ * complets de Paris, hors aujourd'hui (recharger la carte ne date pas un paiement du jour), abonnements
+ * Analyse à l'instant. Tous les comptes sauf les administrateurs ; des nombres seulement, aucun montant
+ * (les euros restent dans Stripe). Une seule fenêtre : une fenêtre de 7 jours, incluse dans celle de 30
+ * jours, redonnerait des valeurs masquées par confrontation des deux.
  *
  * La base renvoie des nombres exacts au client de service. Avant de répondre, le serveur masque toute
  * valeur de 0 à 4 et celles qui permettraient de retrouver un nombre de 1 à 4 par différence
@@ -20,7 +21,7 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
  */
 export type BillingCount = MaskedCount | null;
 
-/** Les compteurs des 30 derniers jours : nom côté site, colonne de la réponse SQL. */
+/** Les compteurs des 30 derniers jours complets : nom côté site, colonne de la réponse SQL. */
 const WINDOW_COUNTS = {
   purchasesStarted: "purchases_started",
   purchasesPaid: "purchases_paid",
@@ -59,7 +60,8 @@ export type AdminBillingPilotage = {
  * - les achats payés sont ceux qui ont débloqué leur vente plus ceux devenus crédit ;
  * - la ligne « Déblocages gratuits ou par crédit » du tableau sur 30 jours (événements `sale_unlocked`,
  *   renvoyés exacts par `admin_pilotage_summary`) compte les mêmes déblocages que gratuits plus par
- *   crédit ;
+ *   crédit, à la fenêtre près : celle du tableau glisse et comprend aujourd'hui. Le groupe reste traité
+ *   comme une somme exacte, le cas le plus prudent ;
  * - les paiements démarrés contiennent, à quelques heures près, les achats payés, remboursés, contestés
  *   ou au litige perdu, et les paiements abandonnés, non renvoyés.
  * Les déblocages achetés ne sont pas lus : ils valent à peu près les payés en vente débloquée plus les
