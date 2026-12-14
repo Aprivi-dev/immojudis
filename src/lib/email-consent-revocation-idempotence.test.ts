@@ -143,7 +143,6 @@ describe("retrait des consentements : idempotent quand Resend rejoue l'évèneme
     expect(store.tables.get("user_notification_preferences")?.size).toBe(1);
     expect(store.tables.get("user_notification_preferences")?.get("user-1")).toMatchObject({
       alert_email_enabled: false,
-      // La voie du retrait est notée ; la source du consentement retiré n'est pas réécrite.
       alert_email_revocation_source: "email_bounce",
       consent_source: "alert_creation",
       sale_reminders_enabled: false,

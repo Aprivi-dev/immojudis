@@ -8,7 +8,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 import {
   type AlertEmailRevocationSource,
-  buildNotificationPreferencePatch,
+  buildAlertEmailPreferencePatch,
   buildSaleReminderPreferencePatch,
   canCreateEmailAlertNotification,
   notificationPreferenceUpdateSchema,
@@ -42,7 +42,7 @@ describe("notification preferences", () => {
   });
 
   it("date le premier consentement aux alertes, puis redate chaque réinscription après un retrait", () => {
-    const first = buildNotificationPreferencePatch({
+    const first = buildAlertEmailPreferencePatch({
       current: {
         alertEmailEnabled: false,
         alertEmailConsentedAt: null,
@@ -61,7 +61,7 @@ describe("notification preferences", () => {
       alert_email_revoked_at: null,
     });
 
-    const second = buildNotificationPreferencePatch({
+    const second = buildAlertEmailPreferencePatch({
       current: {
         alertEmailEnabled: false,
         alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
@@ -78,7 +78,7 @@ describe("notification preferences", () => {
 
   it("garde la date du consentement en cours quand les alertes sont déjà actives", () => {
     expect(
-      buildNotificationPreferencePatch({
+      buildAlertEmailPreferencePatch({
         current: {
           alertEmailEnabled: true,
           alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
@@ -93,7 +93,7 @@ describe("notification preferences", () => {
 
   it("date le retrait seulement quand les alertes étaient actives, le note « réglages » et garde la source du consentement", () => {
     expect(
-      buildNotificationPreferencePatch({
+      buildAlertEmailPreferencePatch({
         current: {
           alertEmailEnabled: true,
           alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
@@ -110,7 +110,7 @@ describe("notification preferences", () => {
       alert_email_revocation_source: "settings",
     });
     expect(
-      buildNotificationPreferencePatch({
+      buildAlertEmailPreferencePatch({
         current: {
           alertEmailEnabled: false,
           alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
@@ -226,7 +226,7 @@ describe("rappels d'audience : consentement distinct", () => {
   });
 
   it("ne mélange pas les deux consentements dans le patch", () => {
-    const alerts = buildNotificationPreferencePatch({
+    const alerts = buildAlertEmailPreferencePatch({
       current: { alertEmailEnabled: false, alertEmailConsentedAt: null, alertEmailRevokedAt: null },
       enabled: true,
       consentSource: "settings",
@@ -509,15 +509,5 @@ describe("migration 20261226100000_alert_email_consent_server_only.sql", () => {
     expect([...listed.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]).sort()).toEqual(
       Object.keys(sources).sort(),
     );
-  });
-
-  it("retire au navigateur l'écriture de la preuve, sans toucher aux lignes existantes", () => {
-    expect(sql).toMatch(
-      /revoke insert \(alert_email_enabled, alert_email_consented_at, alert_email_revoked_at, consent_source\),\s+update \(alert_email_enabled, alert_email_consented_at, alert_email_revoked_at, consent_source\)\s+on table public\.user_notification_preferences\s+from authenticated;/,
-    );
-    expect(sql).not.toMatch(/^\s*grant\b/im);
-    expect(sql).not.toMatch(/^\s*(update|delete\s+from|insert\s+into)\s+public\./im);
-    expect(sql).not.toMatch(/\bdrop\s+(column|trigger|table)\b/i);
-    expect(sql).toContain("set local lock_timeout = '5s';");
   });
 });

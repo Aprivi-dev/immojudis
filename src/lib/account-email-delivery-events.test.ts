@@ -414,7 +414,6 @@ describe("revokeAllEmailConsents", () => {
   it("retire les cinq consentements email, l'alerte annulant aussi les envois en file", async () => {
     await revokeAllEmailConsents("user-1", "complaint", new Date("2026-10-31T10:00:00.000Z"));
 
-    // Le retrait des alertes note sa voie : une plainte, ou un rebond définitif.
     expect(mocks.revokeAlert).toHaveBeenCalledWith({
       userId: "user-1",
       source: "email_complaint",

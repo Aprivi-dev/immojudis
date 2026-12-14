@@ -117,8 +117,7 @@ export async function revokeAllEmailConsents(
   now = new Date(),
 ): Promise<void> {
   const results = await Promise.allSettled([
-    // Annule aussi les envois d'alerte en file (`cancelQueuedEmailNotifications`). La voie du retrait
-    // est notée : rebond définitif ou plainte.
+    // Annule aussi les envois d'alerte en file (`cancelQueuedEmailNotifications`).
     revokeEmailAlertConsent({ userId, source: REVOCATION_SOURCE[kind], now }),
     revokeSaleReminderConsent({ userId, now }),
     revokeWeeklyDigestConsent({ userId, now }),

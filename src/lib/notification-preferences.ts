@@ -193,7 +193,7 @@ export async function updateNotificationPreferences({
     // `immojudis_user_notification_preferences_alert_email_consent`, migration 20261226100000) ;
     // celles du patch ne servent que tant que la migration n'est pas appliquée.
     ...(input.alertEmailEnabled !== undefined
-      ? buildNotificationPreferencePatch({
+      ? buildAlertEmailPreferencePatch({
           current: existing.preferences,
           enabled: input.alertEmailEnabled,
           consentSource: input.consentSource,
@@ -304,7 +304,7 @@ export function canCreateEmailAlertNotification(
  * consentement ne s'écrit qu'avec un consentement : un retrait ne la réécrit pas. Un retrait par cette
  * route vient des réglages du compte (cloche des notifications, « Mon compte ») : il est noté comme tel.
  */
-export function buildNotificationPreferencePatch({
+export function buildAlertEmailPreferencePatch({
   current,
   enabled,
   consentSource,
