@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SalePublicMobileBar } from "./SalePublicMobileBar";
 
@@ -38,17 +39,22 @@ function mockDesktopScreen() {
   }));
 }
 
-function renderBar() {
-  return render(
+function Page() {
+  const signup = useRef<HTMLAnchorElement>(null);
+  return (
     <>
-      <a href="/login" data-sale-signup>
+      <a href="/login" ref={signup}>
         Créer mon compte gratuit
       </a>
-      <SalePublicMobileBar className="bar">
+      <SalePublicMobileBar signup={signup} className="bar">
         <a href="/login">Créer mon compte</a>
       </SalePublicMobileBar>
-    </>,
+    </>
   );
+}
+
+function renderBar() {
+  return render(<Page />);
 }
 
 afterEach(() => {
@@ -58,7 +64,7 @@ afterEach(() => {
 });
 
 describe("barre du bas de la fiche visiteur", () => {
-  it("apparaît dès le premier écran quand le bouton d'inscription est plus bas (n° 74)", () => {
+  it("apparaît dès le premier écran quand le bouton d'inscription est plus bas (n° 74), s'efface tant qu'il est à l'écran (n° 43)", () => {
     const observers = mockIntersectionObserver();
     renderBar();
     // Avant la première mesure (rendu serveur compris) : rien.
@@ -69,18 +75,8 @@ describe("barre du bas de la fiche visiteur", () => {
     act(() =>
       observers[0].callback([{ isIntersecting: false, boundingClientRect: { top: 1200 } }]),
     );
-    const bar = screen.getByTestId("public-mobile-bar");
-    expect(bar.className).toBe("bar");
+    expect(screen.getByTestId("public-mobile-bar").className).toBe("bar");
     expect(screen.getByRole("link", { name: "Créer mon compte" })).toBeTruthy();
-  });
-
-  it("s'efface tant que le bouton d'inscription est à l'écran, revient une fois passé (n° 43)", () => {
-    const observers = mockIntersectionObserver();
-    renderBar();
-    act(() =>
-      observers[0].callback([{ isIntersecting: false, boundingClientRect: { top: 1200 } }]),
-    );
-    expect(screen.getByTestId("public-mobile-bar")).toBeTruthy();
 
     act(() => observers[0].callback([{ isIntersecting: true, boundingClientRect: { top: 400 } }]));
     expect(screen.queryByTestId("public-mobile-bar")).toBeNull();
