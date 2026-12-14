@@ -142,7 +142,7 @@ describe("processAccountEmailDeliveryWebhook", () => {
 
     expect(result).toEqual({ accepted: true, kind: "bounce_permanent", revokedAccounts: 1 });
     expect(findAccount).toHaveBeenCalledWith("alice@example.test");
-    expect(revoke).toHaveBeenCalledWith("user-1");
+    expect(revoke).toHaveBeenCalledWith("user-1", "bounce_permanent");
   });
 
   it("traite une plainte comme un retrait de consentement", async () => {
@@ -153,6 +153,7 @@ describe("processAccountEmailDeliveryWebhook", () => {
       revoke,
     });
     expect(result).toMatchObject({ accepted: true, kind: "complaint", revokedAccounts: 1 });
+    expect(revoke).toHaveBeenCalledWith("user-1", "complaint");
   });
 
   it("n'écrit rien pour un rebond passager, un email de l'agent ou une adresse inconnue", async () => {
@@ -294,7 +295,7 @@ describe("processAccountEmailDeliveryWebhook", () => {
       );
       await vi.advanceTimersByTimeAsync(2_900);
       // Le retrait est déjà fait pendant que le journal attend.
-      expect(revoke).toHaveBeenCalledWith("user-1");
+      expect(revoke).toHaveBeenCalledWith("user-1", "complaint");
       await vi.advanceTimersByTimeAsync(200);
       expect(await outcome).toContain("délai dépassé");
     } finally {
@@ -324,7 +325,10 @@ describe("processAccountEmailDeliveryWebhook", () => {
       recordDelivery,
     });
     expect(replay).toMatchObject({ accepted: true, kind: "complaint", revokedAccounts: 1 });
-    expect(revoke.mock.calls).toEqual([["user-1"], ["user-1"]]);
+    expect(revoke.mock.calls).toEqual([
+      ["user-1", "complaint"],
+      ["user-1", "complaint"],
+    ]);
   });
 
   it("retire les consentements même si le journal est en panne, puis fait rejouer l'évènement", async () => {
@@ -338,7 +342,7 @@ describe("processAccountEmailDeliveryWebhook", () => {
         recordDelivery,
       }),
     ).rejects.toThrow("journal indisponible");
-    expect(revoke).toHaveBeenCalledWith("user-1");
+    expect(revoke).toHaveBeenCalledWith("user-1", "complaint");
   });
 
   it("n'abonne ni n'écrit les ouvertures et les clics", async () => {
@@ -368,7 +372,7 @@ describe("processAccountEmailDeliveryWebhook", () => {
     });
     const names = mocks.rpc.mock.calls.map((call) => call[0]);
     expect(names).toEqual(["record_email_delivery_event"]);
-    expect(revoke).toHaveBeenCalledWith("user-1");
+    expect(revoke).toHaveBeenCalledWith("user-1", "bounce_permanent");
   });
 
   it("cherche le compte par la fonction SQL réservée au rôle de service", async () => {
@@ -408,10 +412,20 @@ describe("revokeAllEmailConsents", () => {
   });
 
   it("retire les cinq consentements email, l'alerte annulant aussi les envois en file", async () => {
-    await revokeAllEmailConsents("user-1", new Date("2026-10-31T10:00:00.000Z"));
+    await revokeAllEmailConsents("user-1", "complaint", new Date("2026-10-31T10:00:00.000Z"));
+
+    // Le retrait des alertes note sa voie : une plainte, ou un rebond définitif.
+    expect(mocks.revokeAlert).toHaveBeenCalledWith({
+      userId: "user-1",
+      source: "email_complaint",
+      now: new Date("2026-10-31T10:00:00.000Z"),
+    });
+    await revokeAllEmailConsents("user-2", "bounce_permanent");
+    expect(mocks.revokeAlert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ userId: "user-2", source: "email_bounce" }),
+    );
 
     for (const mock of [
-      mocks.revokeAlert,
       mocks.revokeReminder,
       mocks.revokeDigest,
       mocks.revokeResults,
@@ -425,7 +439,7 @@ describe("revokeAllEmailConsents", () => {
   });
 
   it("arrête aussi l'avis de fin d'essai (J+5) et l'email d'ouverture de l'offre Analyse (C8)", async () => {
-    await revokeAllEmailConsents("user-1", new Date("2026-10-31T10:00:00.000Z"));
+    await revokeAllEmailConsents("user-1", "complaint", new Date("2026-10-31T10:00:00.000Z"));
 
     expect(mocks.revokeTrialEnd).toHaveBeenCalledWith({ userId: "user-1" });
     expect(mocks.revokeOpening).toHaveBeenCalledWith({
@@ -437,7 +451,7 @@ describe("revokeAllEmailConsents", () => {
   it("tente tous les retraits même si l'un échoue, puis signale l'échec", async () => {
     mocks.revokeReminder.mockRejectedValue(new Error("boom"));
 
-    await expect(revokeAllEmailConsents("user-1")).rejects.toThrow("boom");
+    await expect(revokeAllEmailConsents("user-1", "complaint")).rejects.toThrow("boom");
 
     expect(mocks.revokeAlert).toHaveBeenCalled();
     expect(mocks.revokeDigest).toHaveBeenCalled();
@@ -449,7 +463,7 @@ describe("revokeAllEmailConsents", () => {
   });
 
   it("arrête aussi l'email unique de prise en main, par sa liste d'exclusion", async () => {
-    await revokeAllEmailConsents("user-1", new Date("2026-10-31T10:00:00.000Z"));
+    await revokeAllEmailConsents("user-1", "complaint", new Date("2026-10-31T10:00:00.000Z"));
 
     expect(mocks.revokeOnboarding).toHaveBeenCalledWith({ userId: "user-1" });
   });

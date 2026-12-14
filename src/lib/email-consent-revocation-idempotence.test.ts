@@ -97,6 +97,7 @@ describe("retrait des consentements : idempotent quand Resend rejoue l'évèneme
           {
             user_id: "user-1",
             alert_email_enabled: true,
+            consent_source: "alert_creation",
             sale_reminders_enabled: true,
             weekly_digest_enabled: true,
             sale_results_enabled: true,
@@ -125,15 +126,26 @@ describe("retrait des consentements : idempotent quand Resend rejoue l'évèneme
       { user_id: "user-2", delivery_channel: "email", delivery_status: "queued" },
     );
 
-    await revokeAllEmailConsents("user-1", new Date("2026-11-01T10:00:00.000Z"));
+    await revokeAllEmailConsents(
+      "user-1",
+      "bounce_permanent",
+      new Date("2026-11-01T10:00:00.000Z"),
+    );
     const afterFirst = snapshot();
-    await revokeAllEmailConsents("user-1", new Date("2026-11-01T10:00:00.000Z"));
+    await revokeAllEmailConsents(
+      "user-1",
+      "bounce_permanent",
+      new Date("2026-11-01T10:00:00.000Z"),
+    );
     const afterReplay = snapshot();
 
     expect(afterReplay).toBe(afterFirst);
     expect(store.tables.get("user_notification_preferences")?.size).toBe(1);
     expect(store.tables.get("user_notification_preferences")?.get("user-1")).toMatchObject({
       alert_email_enabled: false,
+      // La voie du retrait est notée ; la source du consentement retiré n'est pas réécrite.
+      alert_email_revocation_source: "email_bounce",
+      consent_source: "alert_creation",
       sale_reminders_enabled: false,
       weekly_digest_enabled: false,
       sale_results_enabled: false,
@@ -194,9 +206,9 @@ describe("retrait de la demande d'ouverture et de l'avis de fin d'essai (C8)", (
       store.tables.get("user_notification_preferences")?.get("user-2"),
     ]);
 
-    await revokeAllEmailConsents("user-1", FIRST);
+    await revokeAllEmailConsents("user-1", "complaint", FIRST);
     // Resend rejoue l'évènement le lendemain (ou un second rebond arrive) : rien ne se redate.
-    await revokeAllEmailConsents("user-1", NEXT_DAY);
+    await revokeAllEmailConsents("user-1", "complaint", NEXT_DAY);
 
     const withdrawn = store.tables.get("offer_opening_notifications")?.get("user-1");
     expect(withdrawn).toMatchObject({

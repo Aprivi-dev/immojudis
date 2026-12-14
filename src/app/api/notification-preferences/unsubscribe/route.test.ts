@@ -83,7 +83,7 @@ describe("unsubscribe route", () => {
       ),
     );
     expect(response.status).toBe(200);
-    expect(revokeEmailAlertConsent).toHaveBeenCalledWith({ userId });
+    expect(revokeEmailAlertConsent).toHaveBeenCalledWith({ userId, source: "unsubscribe_link" });
   });
 
   it("désactive une seule alerte pour un jeton par alerte", async () => {

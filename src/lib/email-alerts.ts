@@ -8,7 +8,11 @@ import { NotFoundError } from "@/lib/api-errors";
 import { emailClickUrl, isEmailClickSaleId } from "@/lib/email-click-token";
 import { createUnsubscribeToken } from "@/lib/email-unsubscribe-token";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
-import { canCreateEmailAlertNotification } from "@/lib/notification-preferences";
+import {
+  canCreateEmailAlertNotification,
+  upsertNotificationPreferences,
+  type AlertEmailRevocationSource,
+} from "@/lib/notification-preferences";
 import { setOfferOpeningNotification } from "@/lib/offer-opening-notification";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { cleanSaleTitle } from "@/lib/sale-title";
@@ -271,24 +275,27 @@ export async function dispatchQueuedEmailAlertNotifications({
   };
 }
 
-/** Switch email alerts off for a user (global unsubscribe). */
+/**
+ * Retire le consentement aux alertes par email (lien de désinscription global, rebond ou plainte), en
+ * notant la voie du retrait. La date du retrait est posée par la base (déclencheur de la migration
+ * 20261226100000) ; la source du consentement retiré n'est pas réécrite.
+ */
 export async function revokeEmailAlertConsent({
   userId,
+  source,
   now = new Date(),
 }: {
   userId: string;
+  source: AlertEmailRevocationSource;
   now?: Date;
 }): Promise<{ userId: string; revokedAt: string }> {
   const revokedAt = now.toISOString();
-  const { error } = await supabaseAdmin.from("user_notification_preferences").upsert(
-    {
-      user_id: userId,
-      alert_email_enabled: false,
-      alert_email_revoked_at: revokedAt,
-      consent_source: "settings",
-    },
-    { onConflict: "user_id" },
-  );
+  const { error } = await upsertNotificationPreferences({
+    user_id: userId,
+    alert_email_enabled: false,
+    alert_email_revoked_at: revokedAt,
+    alert_email_revocation_source: source,
+  });
   if (error) throw error;
   await cancelQueuedEmailNotifications({ userId, now, reason: "unsubscribed" });
   return { userId, revokedAt };
@@ -474,7 +481,7 @@ export async function unsubscribeEmailAlertsByNotificationId({
 
   if (notificationError) throw notificationError;
   if (!notification) throw new NotFoundError("Lien de désinscription invalide ou expiré.");
-  return revokeEmailAlertConsent({ userId: notification.user_id, now });
+  return revokeEmailAlertConsent({ userId: notification.user_id, source: "unsubscribe_link", now });
 }
 
 async function cancelQueuedEmailNotifications({

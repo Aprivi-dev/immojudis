@@ -13209,8 +13209,10 @@ export type Database = {
       };
       user_notification_preferences: {
         Row: {
+          alert_email_consent_text_version: string | null;
           alert_email_consented_at: string | null;
           alert_email_enabled: boolean;
+          alert_email_revocation_source: string | null;
           alert_email_revoked_at: string | null;
           consent_source: string;
           created_at: string;
@@ -13235,8 +13237,10 @@ export type Database = {
           weekly_digest_weekday: number;
         };
         Insert: {
+          alert_email_consent_text_version?: string | null;
           alert_email_consented_at?: string | null;
           alert_email_enabled?: boolean;
+          alert_email_revocation_source?: string | null;
           alert_email_revoked_at?: string | null;
           consent_source?: string;
           created_at?: string;
@@ -13261,8 +13265,10 @@ export type Database = {
           weekly_digest_weekday?: number;
         };
         Update: {
+          alert_email_consent_text_version?: string | null;
           alert_email_consented_at?: string | null;
           alert_email_enabled?: boolean;
+          alert_email_revocation_source?: string | null;
           alert_email_revoked_at?: string | null;
           consent_source?: string;
           created_at?: string;

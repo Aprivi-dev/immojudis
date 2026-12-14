@@ -204,7 +204,7 @@ export async function POST(request: Request) {
           { href: "/compte", label: "Voir mon compte" },
         );
       }
-      await revokeEmailAlertConsent({ userId: claims.userId });
+      await revokeEmailAlertConsent({ userId: claims.userId, source: "unsubscribe_link" });
     } else if (isUuid(legacyNotificationId)) {
       await unsubscribeEmailAlertsByNotificationId({ notificationId: legacyNotificationId });
     } else {

@@ -138,10 +138,11 @@ select throws_ok(
 );
 
 -- La RLS garde la ligne d'une autre personne hors de portée même sur une colonne que le navigateur
--- écrit encore : l'UPDATE ne trouve aucune ligne (le dernier contrôle le prouve).
+-- écrit encore (le jour du récapitulatif ; depuis 20261226100000, il n'écrit plus le consentement aux
+-- alertes par email) : l'UPDATE ne trouve aucune ligne (le dernier contrôle le prouve).
 select lives_ok(
   $$update public.user_notification_preferences
-    set alert_email_enabled = true, alert_email_consented_at = now()
+    set weekly_digest_weekday = 4
     where user_id = '48500000-0000-4000-8000-000000000002'$$,
   'elle ne peut pas modifier la ligne d''une autre personne (aucune ligne visible)'
 );
