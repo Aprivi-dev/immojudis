@@ -54,6 +54,12 @@
     --intro-window-w: min(190px, 34vw);
     --intro-window-h: min(140px, 25vw);
     --intro-window-gap: 22px;
+    /* Les deux temps de l'ouverture : la fenêtre s'ouvre ; puis la dernière vue se pose pendant que
+       les mots s'écartent. */
+    --intro-open-timing: 500ms var(--home-ease) 500ms;
+    --intro-land-timing: 700ms var(--home-ease) 1600ms;
+    /* Les replis de la vue qui se pose se rapportent à la taille du voile (`cqw`, `cqh`). */
+    container-type: size;
     animation: intro-out 400ms linear 2300ms forwards;
   }
 
@@ -78,10 +84,10 @@
   }
 
   /* « immo » et « judis », posés de part et d'autre de la fenêtre ouverte : collés l'un à l'autre
-     tant qu'elle est fermée, ils s'écartent quand elle s'ouvre (le mot), puis quand la fenêtre
-     vidée s'élargit à tout l'écran (son bloc). */
+     tant qu'elle est fermée, ils s'écartent quand elle s'ouvre (le mot), puis jusqu'aux bords de
+     l'écran (son bloc). */
   .introSide {
-    animation: intro-part 700ms var(--home-ease) 1600ms forwards;
+    animation: intro-part var(--intro-land-timing) forwards;
   }
 
   .introSide:first-child {
@@ -95,18 +101,18 @@
 
   .introSide > span {
     display: block;
-    animation: intro-side-open 500ms var(--home-ease) 500ms both;
+    animation: intro-side-open var(--intro-open-timing) both;
   }
 
   /* La fenêtre grandit depuis son centre ; ses vues gardent leur cadrage (même format à toute
-     taille). Vidée, elle n'a plus rien à montrer quand elle s'élargit : seuls les mots bougent. */
+     taille). Vidée, elle ne bouge plus : seuls les mots s'écartent. */
   .introWindow {
     position: relative;
     width: var(--intro-window-w);
     height: var(--intro-window-h);
     margin-inline: var(--intro-window-gap);
     overflow: hidden;
-    animation: intro-open 500ms var(--home-ease) 500ms both;
+    animation: intro-open var(--intro-open-timing) both;
   }
 
   /* Les deux premières vues ; elles s'effacent dès que la dernière les recouvre. */
@@ -129,8 +135,8 @@
      ranger exactement sur la vraie peinture, dont `HomeIntro` mesure la place (`--intro-landing-*`) :
      quand le voile s'efface, rien ne bouge. Elle est posée à cette place d'arrivée ; son cadre part
      de la fenêtre en deux découpes qui se déplacent (bords haut et gauche, puis bas et droit), et
-     l'image, cadrée comme `object-fit: cover`, part de sa taille dans la fenêtre. Sans script, la
-     fenêtre s'ouvre sur la peinture en plein écran. */
+     l'image, cadrée comme `object-fit: cover`, part de sa taille dans la fenêtre. Sans mesure (sans
+     script, ou avant qu'il arrive), la peinture se pose sur tout l'écran. */
   .introLanding {
     position: absolute;
     top: var(--intro-landing-y, 0px);
@@ -141,26 +147,34 @@
     opacity: 0;
     animation:
       intro-show 1ms linear 1300ms forwards,
-      intro-land 700ms var(--home-ease) 1600ms both;
+      intro-land var(--intro-land-timing) both;
   }
 
   .introLanding > span {
     position: absolute;
     inset: 0;
     overflow: hidden;
-    animation: intro-land-cut 700ms var(--home-ease) 1600ms both;
+    animation: intro-land-cut var(--intro-land-timing) both;
   }
 
+  /* Sans mesure, l'image a le format de la fenêtre, agrandi juste assez pour couvrir l'écran
+     (`--intro-cover` fois) et calé en bas à droite comme son fond : au départ, réduite à la taille
+     de la fenêtre, elle y montre toute la peinture. `tan(atan2(a, b))` vaut a / b : le rapport de
+     deux longueurs, que `calc()` ne sait pas encore diviser dans tous les navigateurs. */
   .introLanding > span > span {
+    --intro-cover: max(
+      tan(atan2(100cqw, var(--intro-window-w))),
+      tan(atan2(100cqh, var(--intro-window-h)))
+    );
     position: absolute;
-    top: var(--intro-image-y, 0px);
-    left: var(--intro-image-x, 0px);
-    width: var(--intro-image-w, 100%);
-    height: var(--intro-image-h, 100%);
+    top: var(--intro-image-y, calc(100% - var(--intro-window-h) * var(--intro-cover)));
+    left: var(--intro-image-x, calc(100% - var(--intro-window-w) * var(--intro-cover)));
+    width: var(--intro-image-w, calc(var(--intro-window-w) * var(--intro-cover)));
+    height: var(--intro-image-h, calc(var(--intro-window-h) * var(--intro-cover)));
     background-position: var(--intro-landing-position, right bottom);
     background-size: cover;
     transform-origin: 0 0;
-    animation: intro-land-image 700ms var(--home-ease) 1600ms both;
+    animation: intro-land-image var(--intro-land-timing) both;
   }
 
   /* Le texte du premier écran monte quand le voile se lève. Sans opacité : le navigateur doit
@@ -208,13 +222,17 @@
   }
 }
 
-/* La fenêtre, vidée, s'élargit à tout l'écran : elle écarte « immo » et « judis », qui s'effacent. */
+/* « immo » et « judis » s'écartent jusqu'aux bords de l'écran, de part et d'autre de la fenêtre
+   vidée, et s'effacent. */
 @keyframes intro-part {
   to {
     transform: translateX(calc(var(--intro-side) * (100vw - var(--intro-window-w)) / 2));
   }
 }
 
+/* `HomeIntro` écrit les points de départ de la vue qui se pose, calculés par `landingVariables`
+   (`intro-landing.ts`). Les replis qui suivent (et ceux de `.introLanding` et de ses vues) font le
+   même calcul en CSS pour une arrivée sur tout l'écran : les changer ensemble. */
 @keyframes intro-land {
   from {
     transform: translate(
@@ -235,10 +253,14 @@
   }
 }
 
+/* L'image, rapportée à la découpe : au départ, à sa place et à sa taille dans la fenêtre. */
 @keyframes intro-land-image {
   from {
-    transform: translate(var(--intro-image-from-x, 0px), var(--intro-image-from-y, 0px))
-      scale(var(--intro-image-from-scale, 1));
+    transform: translate(
+        var(--intro-image-from-x, calc(100% - var(--intro-window-w))),
+        var(--intro-image-from-y, calc(100% - var(--intro-window-h)))
+      )
+      scale(var(--intro-image-from-scale, calc(1 / var(--intro-cover))));
   }
 }
 

@@ -1,15 +1,20 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import postcss from "postcss";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(resolve("src/components/home/HomeScenes.module.css"), "utf8");
+const css = readFileSync(new URL("./HomeScenes.module.css", import.meta.url), "utf8");
 
-/** Les propriétés animées par chaque `@keyframes` de la feuille. */
+/** Les propriétés déclarées dans chaque `@keyframes` de la feuille, à toute profondeur. */
 function animatedProperties(): Array<[name: string, properties: string[]]> {
-  return [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g)].map(([, name, body]) => [
-    name,
-    [...body.matchAll(/^\s*([a-z-]+)\s*:/gm)].map(([, property]) => property),
-  ]);
+  const keyframes: Array<[string, string[]]> = [];
+  postcss.parse(css).walkAtRules(/keyframes$/i, (rule) => {
+    const properties: string[] = [];
+    rule.walkDecls((declaration) => {
+      properties.push(declaration.prop.toLowerCase());
+    });
+    keyframes.push([rule.params, properties]);
+  });
+  return keyframes;
 }
 
 // Ni `transform`, ni `opacity`, ni `visibility` ne déplacent la mise en page : animer une autre
@@ -17,7 +22,7 @@ function animatedProperties(): Array<[name: string, properties: string[]]> {
 // 1 440 px, audit du 07/12, n° 36).
 const LAYOUT_FREE = new Set(["transform", "opacity", "visibility"]);
 
-describe("accueil : l'ouverture et les scènes ne décalent pas la page (audit n° 36)", () => {
+describe("accueil : les @keyframes des scènes n'animent rien de la mise en page (audit n° 36)", () => {
   const keyframes = animatedProperties();
 
   it("la feuille déclare les animations de l'ouverture", () => {
@@ -27,7 +32,7 @@ describe("accueil : l'ouverture et les scènes ne décalent pas la page (audit n
   });
 
   it.each(keyframes)(
-    "@keyframes %s n'anime que transform, opacity ou visibility",
+    "@keyframes %s ne déclare que transform, opacity ou visibility",
     (_name, properties) => {
       expect(properties.length).toBeGreaterThan(0);
       expect(properties.filter((property) => !LAYOUT_FREE.has(property))).toEqual([]);
