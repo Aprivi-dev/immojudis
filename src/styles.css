@@ -870,6 +870,12 @@ html:has([data-sale-tabs]) {
   }
 }
 
+/* Coin de la croix : sa marge et sa cible tactile (44 px), que le titre de la liste laisse vide. */
+.immo-mapbox-popup {
+  --close-offset: 0.45rem;
+  --close-target: 2.75rem;
+}
+
 .immo-mapbox-popup .mapboxgl-popup-content {
   overflow: hidden;
   border: 1px solid rgb(69 32 26 / 12%);
@@ -881,8 +887,8 @@ html:has([data-sale-tabs]) {
 
 .immo-mapbox-popup .mapboxgl-popup-close-button {
   z-index: 2;
-  top: 0.45rem;
-  right: 0.45rem;
+  top: var(--close-offset);
+  right: var(--close-offset);
   display: grid;
   width: 1.75rem;
   height: 1.75rem;
@@ -894,6 +900,16 @@ html:has([data-sale-tabs]) {
   font-weight: 600;
   line-height: 1;
   box-shadow: var(--shadow-float);
+}
+
+/* Cible invisible, calée dans le coin de la fenêtre, qui coupe ce qui dépasse. */
+.immo-mapbox-popup .mapboxgl-popup-close-button::after {
+  position: absolute;
+  top: calc(-1 * var(--close-offset));
+  right: calc(-1 * var(--close-offset));
+  width: var(--close-target);
+  height: var(--close-target);
+  content: "";
 }
 
 .immo-mapbox-popup .mapboxgl-popup-tip {
@@ -1018,8 +1034,7 @@ html:has([data-sale-tabs]) {
 }
 
 .immo-mapbox-stack-title {
-  /* La croix de fermeture de Mapbox occupe le coin haut droit. */
-  padding: 0.8rem 2.75rem 0.6rem 0.85rem;
+  padding: 0.8rem var(--close-target) 0.6rem 0.85rem;
   font-size: 0.86rem;
   font-weight: 600;
   line-height: 1.25;
