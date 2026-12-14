@@ -309,8 +309,6 @@ describe("property report rental PDF", () => {
     const lines = reportToPdfLines(
       {
         ...report,
-        // Ancien titre libre encore stocké dans la ligne : il n'atteint pas le PDF.
-        title: "Maison occupée par Pierre Martin",
         report_snapshot: {
           ...snapshot,
           sale: {
@@ -325,7 +323,6 @@ describe("property report rental PDF", () => {
 
     const text = lines.join("\n");
     expect(text).not.toContain("DUPONT");
-    expect(text).not.toContain("Martin");
     expect(text).toContain("Titre: Rapport Bien - Bordeaux 33");
   });
 
@@ -369,27 +366,25 @@ describe("property report rental PDF", () => {
 });
 
 describe("titre, métadonnées et nom de fichier du PDF", () => {
-  // Ligne qui porterait encore l'ancien titre libre : même présent, il n'atteint pas le PDF.
-  const withTitle = (title: string, sale?: Record<string, unknown>): SavedReportRow => {
+  const reportOf = (sale?: Record<string, unknown>): SavedReportRow => {
     const report = reportWithRentalScenario();
     const snapshot = report.report_snapshot as { sale: Record<string, unknown> };
     return {
       ...report,
       id: "12345678-aaaa-bbbb-cccc-1234567890ab",
-      title,
       report_snapshot: { ...snapshot, sale: sale ?? snapshot.sale } as Json,
-    } as SavedReportRow;
+    };
   };
 
-  it("construit le titre et le nom de fichier de la vente de l'instantané, jamais du titre stocké", () => {
-    const { title, filename } = reportPdfIdentity(withTitle("TITRE-LIBRE-4417 de Pierre Martin"));
+  it("construit le titre et le nom de fichier de la vente de l'instantané", () => {
+    const { title, filename } = reportPdfIdentity(reportOf());
 
     expect(title).toBe("Rapport Bien - Bordeaux 33");
     expect(filename).toBe("rapport-bien-bordeaux-33-12345678.pdf");
   });
 
-  it("n'écrit le titre stocké ni sur les pages ni dans /Info /Title", () => {
-    const report = withTitle("TITRE-LIBRE-4417", { city: "Bordeaux", department: "33" });
+  it("écrit le titre de la vente sur les pages et dans /Info /Title", () => {
+    const report = reportOf({ city: "Bordeaux", department: "33" });
     const { title } = reportPdfIdentity(report);
     const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
     const raw = Buffer.from(createTextPdf({ title, lines })).toString("latin1");
@@ -400,14 +395,12 @@ describe("titre, métadonnées et nom de fichier du PDF", () => {
         .toUpperCase();
 
     expect(lines).toContain("Titre: Rapport Bien - Bordeaux 33");
-    expect(raw).not.toContain("TITRE-LIBRE");
-    expect(raw.toUpperCase()).not.toContain(hex("TITRE-LIBRE"));
     expect(raw.toUpperCase()).toContain(hex("Rapport Bien - Bordeaux 33"));
   });
 
   it("nomme le fichier en ASCII, accents retirés", () => {
     const { title, filename } = reportPdfIdentity(
-      withTitle("Titre libre", { propertyType: "Appartement", city: "Saint-Étienne" }),
+      reportOf({ propertyType: "Appartement", city: "Saint-Étienne" }),
     );
 
     expect(title).toBe("Rapport Appartement - Saint-Étienne");

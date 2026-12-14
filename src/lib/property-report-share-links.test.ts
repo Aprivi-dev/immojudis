@@ -43,8 +43,6 @@ function report(overrides: FakeRow): FakeRow {
   return {
     user_id: OWNER,
     sale_id: SALE,
-    title: "TITRE-LIBRE-8842",
-    user_notes: "NOTES-PRIVEES-8843",
     report_snapshot: { marker: "CONTENU-8844" },
     ceiling_snapshot: { marker: "PLAFOND-8845" },
     share_enabled: true,
@@ -210,7 +208,7 @@ describe("listPropertyReportShareLinks", () => {
       table: "saved_property_reports",
       columns: "id,sale_id,shared_at,share_expires_at",
     });
-    for (const marker of ["TITRE-LIBRE", "NOTES-PRIVEES", "CONTENU", "PLAFOND", "aaaa", SALE]) {
+    for (const marker of ["CONTENU", "PLAFOND", "aaaa", SALE]) {
       expect(serialized).not.toContain(marker);
     }
   });

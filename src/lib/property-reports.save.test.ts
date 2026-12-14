@@ -59,8 +59,6 @@ beforeEach(() => {
         user_id: "user-1",
         sale_id: SALE_ID,
         report_kind: "opportunity",
-        title: "TITRE-LIBRE-7701",
-        user_notes: "NOTES-PRIVEES-7702",
         share_enabled: true,
         share_token: "LIEN-CLAIR-7703",
         share_token_hash: "EMPREINTE-7704",
@@ -71,7 +69,7 @@ beforeEach(() => {
 });
 
 describe("enregistrement d'un rapport sur une ligne existante", () => {
-  it("renvoie la ligne mise à jour sans ancien titre libre, notes ni colonnes du lien stocké", async () => {
+  it("renvoie la ligne mise à jour sans les colonnes du lien stocké", async () => {
     const { report } = await savePropertyReport({
       auth,
       input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
@@ -81,11 +79,11 @@ describe("enregistrement d'un rapport sur une ligne existante", () => {
     // C'est bien la ligne existante, mise à jour.
     expect(report.id).toBe("report-existing");
     expect(mocks.db.rows("saved_property_reports")).toHaveLength(1);
-    for (const column of ["title", "user_notes", "share_token", "share_token_hash"]) {
+    for (const column of ["share_token", "share_token_hash"]) {
       expect(report, column).not.toHaveProperty(column);
     }
     const response = JSON.stringify(report);
-    for (const leftover of ["TITRE-LIBRE", "NOTES-PRIVEES", "LIEN-CLAIR", "EMPREINTE"]) {
+    for (const leftover of ["LIEN-CLAIR", "EMPREINTE"]) {
       expect(response, leftover).not.toContain(leftover);
     }
   });

@@ -18,7 +18,7 @@ insert into auth.users(id) values ('ffffffff-ffff-ffff-ffff-ffffffffff70');
 insert into public.auction_sales(id,source_name,source_url,status,starting_price_eur,sale_date) values
 ('ffffffff-ffff-ffff-ffff-ffffffffff71','retention-test','https://example.test/retention/1','upcoming',10000,'2000-01-02 12:00Z'),
 ('ffffffff-ffff-ffff-ffff-ffffffffff72','retention-test','https://example.test/retention/2','upcoming',10000,'2000-01-03 12:00Z');
-insert into public.saved_property_reports(user_id,sale_id,title,report_kind) values ('ffffffff-ffff-ffff-ffff-ffffffffff70','ffffffff-ffff-ffff-ffff-ffffffffff71','Personal simulation','bid_ceiling');
+insert into public.saved_property_reports(user_id,sale_id,report_kind) values ('ffffffff-ffff-ffff-ffff-ffffffffff70','ffffffff-ffff-ffff-ffff-ffffffffff71','bid_ceiling');
 insert into public.sale_workspaces(user_id,sale_id,user_max_bid_eur) values ('ffffffff-ffff-ffff-ffff-ffffffffff70','ffffffff-ffff-ffff-ffff-ffffffffff71',50000);
 insert into public.valuation_estimates(auction_sale_id,engine_version,engine_kind,segment) values ('ffffffff-ffff-ffff-ffff-ffffffffff71','test','comparable_ensemble','house');
 insert into public.outcome_courts(code,name,court_type) values ('retention:test','Retention test court','unknown');

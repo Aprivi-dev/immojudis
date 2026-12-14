@@ -157,7 +157,7 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(mocks.recordPdfExport).toHaveBeenCalledWith(auth, mocks.savedRow);
   });
 
-  it("n'écrit le titre libre stocké d'un ancien rapport ni dans le PDF ni dans le nom du fichier", async () => {
+  it("titre le PDF et nomme le fichier d'après les faits de la vente, sans titre de vente dans l'instantané", async () => {
     await savePropertyReport({
       auth,
       input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
@@ -165,26 +165,14 @@ describe("export PDF d'un rapport enregistré", () => {
     });
     const stored = mocks.savedRow!;
     const snapshot = stored.report_snapshot as { sale: Record<string, unknown> };
-    // Sans titre de vente dans l'instantané, le PDF se rabat sur le titre du rapport.
     mocks.savedRow = {
       ...stored,
-      title: "TITRE-LIBRE-5531",
       report_snapshot: { ...snapshot, sale: { ...snapshot.sale, title: null } },
     };
 
     const pdf = await exportPropertyReportPdf({ auth, reportId: REPORT_ID, request });
-    const raw = new TextDecoder("latin1").decode(pdf.bytes);
     const text = await pdfText(pdf.bytes);
-    // /Info /Title est écrit en UTF-16BE hexadécimal : on cherche aussi sous cette forme.
-    const hex = Array.from("TITRE-LIBRE", (char) =>
-      char.charCodeAt(0).toString(16).padStart(4, "0"),
-    )
-      .join("")
-      .toUpperCase();
 
-    expect(text).not.toContain("TITRE-LIBRE");
-    expect(raw).not.toContain("TITRE-LIBRE");
-    expect(raw.toUpperCase()).not.toContain(hex);
     expect(pdf.filename).toBe("rapport-appartement-bordeaux-gironde-a1b2c3d4.pdf");
     expect(text).toContain("Titre: Rapport Appartement - Bordeaux Gironde");
   });

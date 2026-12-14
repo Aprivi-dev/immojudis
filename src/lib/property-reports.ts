@@ -190,7 +190,7 @@ type PublicSharedCeiling = {
 
 export type PublicSharedPropertyReport = {
   id: string;
-  /** Titre construit de la vente (`shareTitle`), jamais le titre libre du rapport. */
+  /** Titre construit de la vente (`shareTitle`). */
   title: string;
   reportKind: SavedReportRow["report_kind"];
   updatedAt: string;
@@ -869,7 +869,6 @@ export function buildPublicSharedPropertyReport(
 
   return {
     id: report.id,
-    // Jamais le titre libre du rapport : celui de la vente, construit de ses faits publics.
     title: shareTitle({
       propertyType: stringValue(sale.propertyType),
       // La surface relevée seulement, comme dans « Mes liens de partage » : jamais une estimation.
