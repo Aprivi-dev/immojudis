@@ -23,11 +23,12 @@ const state = vi.hoisted(() => ({
   fetchSalesAiReviewProjections: vi.fn(),
   mapProps: null as null | Record<string, unknown>,
   mapMounts: 0,
+  user: { id: "user-1" } as { id: string } | null,
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({
-    user: { id: "user-1" },
+    user: state.user,
     loading: false,
     session: null,
     authError: null,
@@ -95,6 +96,7 @@ beforeEach(() => {
   state.desktop = true;
   state.mapProps = null;
   state.mapMounts = 0;
+  state.user = { id: "user-1" };
   state.fetchAccessPlan.mockReset().mockResolvedValue({
     plan: {
       plan: "analyse",
@@ -405,5 +407,21 @@ describe("/sales sans résultat, recherche qui suit la carte : retirer un critè
     expect(params.get("city")).toBe("Lyon");
     expect(params.get("bbox")).toBe("4.6,45.6,5.1,45.9");
     expect(params.get("searchAsMove")).toBe("true");
+  });
+});
+
+describe("/sales en aperçu sans compte : les points de la carte ne changent pas à chaque rendu", () => {
+  it("un survol (puis sa fin) repasse à la carte le même tableau de ventes", async () => {
+    state.user = null;
+    renderPage({ map: true });
+    await screen.findByTestId("map-panel", {}, { timeout: 5_000 });
+    await waitFor(() => expect((state.mapProps?.sales as AuctionSale[]).length).toBe(rows.length));
+    expect(state.mapProps?.preview).toBe(true);
+    const sales = state.mapProps?.sales;
+    const onHover = state.mapProps?.onHover as (saleId: string | null) => void;
+    act(() => onHover(rows[0].id));
+    act(() => onHover(null));
+    // Un nouveau tableau fermerait la liste des ventes d'un même point ouverte sur la carte.
+    expect(state.mapProps?.sales).toBe(sales);
   });
 });

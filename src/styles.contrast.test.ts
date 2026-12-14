@@ -64,6 +64,18 @@ describe("contraste des jetons dorés (WCAG AA)", () => {
   });
 });
 
+describe("carte : plusieurs ventes au même point", () => {
+  // Même couple de couleurs : le nombre sur la pastille (texte, 4,5:1) et la pastille sur le disque.
+  it("le nombre marine sur la pastille blanche tient 4,5:1, et la pastille sur le disque", () => {
+    expect(contrastRatio(token("brand-navy"), "#ffffff")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("les lignes de la liste restent lisibles au survol (fond teinte chaude)", () => {
+    expect(contrastRatio(token("brand-navy"), token("surface-tint"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(token("ink-soft"), token("surface-tint"))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("indicateur de focus", () => {
   it("le contour doré foncé tient 3:1 sur le blanc, le fond du site, la crème et le sable (WCAG 1.4.11)", () => {
     for (const background of [

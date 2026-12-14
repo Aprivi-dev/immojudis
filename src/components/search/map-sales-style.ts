@@ -25,8 +25,19 @@ const zoomStops = (offset: number): ExpressionSpecification => [
 export const POINT_RADIUS = zoomStops(0);
 /** Point sélectionné : le rayon du point + 6 px, pour rester visible sous l'anneau de pépite. */
 export const ACTIVE_RADIUS = zoomStops(6);
-/** Cible de clic : le rayon du point + 4 px. */
-export const HIT_RADIUS = zoomStops(4);
+/**
+ * Cible de clic : le rayon du point + 4 px ; pour une pile, + 15 px, pour couvrir aussi la pastille du
+ * nombre (posée sur le bord du disque, rayon jusqu'à 13 px et son trait).
+ */
+export const HIT_RADIUS: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  ...POINT_RADIUS_STOPS.flatMap(([zoom, radius]) => [
+    zoom,
+    ["case", [">", ["get", "stackSize"], 1], radius + 15, radius + 4],
+  ]),
+];
 /** Anneau en pointillé d'une position approximative, juste hors du trait du point. */
 const APPROX_RING_LOGICAL_RADIUS = 29;
 export const APPROX_RING_SIZE: ExpressionSpecification = [
@@ -47,6 +58,29 @@ export const PEPITE_GLYPH_OFFSET: ExpressionSpecification = [
     const offset = Math.round(radius * 0.71);
     return [zoom, ["literal", [offset, -offset]]];
   }),
+];
+/**
+ * Pastille du nombre de ventes d'un même point, centrée sur le bord du disque en bas à gauche
+ * (diagonale opposée au glyphe de pépite). Décalage en pixels (`circle-translate`, `text-translate`).
+ */
+export const STACK_BADGE_OFFSET: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  ...POINT_RADIUS_STOPS.flatMap(([zoom, radius]) => {
+    const offset = Math.round(radius * 0.71);
+    return [zoom, ["literal", [-offset, offset]]];
+  }),
+];
+/** Rayon de la pastille : le nombre (12 px) y tient jusqu'à trois chiffres. */
+export const STACK_BADGE_RADIUS: ExpressionSpecification = [
+  "step",
+  ["get", "stackSize"],
+  9,
+  10,
+  11,
+  100,
+  13,
 ];
 /**
  * Même règle pour un regroupement, dont le rayon dépend du nombre de ventes : 18 px sous 10 ventes,

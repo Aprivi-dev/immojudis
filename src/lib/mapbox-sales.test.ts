@@ -5,6 +5,7 @@ import {
   isApproximatePosition,
   isUnverifiedPrecision,
   isMunicipalityCenter,
+  saleIdsByPosition,
 } from "@/lib/mapbox-sales";
 import type { AuctionSale } from "@/lib/types";
 
@@ -50,6 +51,8 @@ describe("mapbox sale features", () => {
         priceLabel: "180K€",
         pepite: 0,
         approx: 0,
+        stackSize: 1,
+        stackRank: 0,
       },
     });
   });
@@ -74,7 +77,87 @@ describe("mapbox sale features", () => {
       "pepite",
       "priceLabel",
       "saleId",
+      "stackRank",
+      "stackSize",
     ]);
+  });
+
+  describe("plusieurs ventes au même point", () => {
+    const at = { latitude: 45.764043, longitude: 4.835659 };
+    const stack = (sales: AuctionSale[]) =>
+      buildMapboxSaleFeatureCollection(sales).features.map(({ properties }) => [
+        properties.saleId,
+        properties.stackSize,
+        properties.stackRank,
+      ]);
+
+    it("compte les ventes d'une même position affichée ; seule la première a le rang 0", () => {
+      expect(
+        stack([
+          sale({ id: "a", ...at }),
+          sale({ id: "seule", latitude: 45.75, longitude: 4.85 }),
+          sale({ id: "b", ...at }),
+          sale({ id: "c", ...at }),
+        ]),
+      ).toEqual([
+        ["a", 3, 0],
+        ["seule", 1, 0],
+        ["b", 3, 1],
+        ["c", 3, 2],
+      ]);
+    });
+
+    it("ne rapproche que des coordonnées identiques, sans arrondi de son cru", () => {
+      expect(
+        stack([sale({ id: "a", ...at }), sale({ id: "b", ...at, latitude: at.latitude + 1e-6 })]),
+      ).toEqual([
+        ["a", 1, 0],
+        ["b", 1, 0],
+      ]);
+    });
+
+    it("dessine une pépite de la pile en premier, pour que son anneau reste visible", () => {
+      expect(
+        stack([
+          sale({ id: "a", ...at }),
+          sale({ id: "pepite", ...at, pepite: true }),
+          sale({ id: "c", ...at }),
+        ]),
+      ).toEqual([
+        ["a", 3, 1],
+        ["pepite", 3, 0],
+        ["c", 3, 2],
+      ]);
+    });
+
+    it("ne compte pas une vente sans position ou hors de France", () => {
+      expect(
+        stack([
+          sale({ id: "a", ...at }),
+          sale({ id: "commune-bloquee", latitude: null, longitude: null }),
+          sale({ id: "b", ...at }),
+        ]),
+      ).toEqual([
+        ["a", 2, 0],
+        ["b", 2, 1],
+      ]);
+    });
+
+    it("retrouve toutes les ventes des points visés, groupées par position, par rang et sans doublon", () => {
+      const collection = buildMapboxSaleFeatureCollection([
+        sale({ id: "a", ...at }),
+        sale({ id: "voisine", latitude: 45.7641, longitude: 4.8357 }),
+        sale({ id: "pepite", ...at, pepite: true }),
+        sale({ id: "loin", latitude: 43.3, longitude: 5.4 }),
+      ]);
+      expect(saleIdsByPosition(collection, ["pepite"])).toEqual([["pepite", "a"]]);
+      expect(saleIdsByPosition(collection, ["voisine", "a", "pepite", "inconnue"])).toEqual([
+        ["voisine"],
+        ["pepite", "a"],
+      ]);
+      expect(saleIdsByPosition(collection, ["loin"])).toEqual([["loin"]]);
+      expect(saleIdsByPosition(collection, ["inconnue"])).toEqual([]);
+    });
   });
 
   it("ne trace pas un point hors de France ni (0, 0)", () => {
