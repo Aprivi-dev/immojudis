@@ -1218,7 +1218,7 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
         return new Response(JSON.stringify({ boundary }), { status: 200 });
       }),
     );
-    const props = { sales: [sale], preview: false, onSearchViewport: vi.fn() };
+    const props = { sales: [sale], preview: false };
     const { view } = await showInteractiveMap({ geographicLabel: "Lyon" });
     const fitOnNewLabel = async (geographicLabel: string) => {
       mocks.fitBounds.mockClear();
@@ -1586,9 +1586,13 @@ describe("la croix de la fenêtre reste atteignable sur téléphone", () => {
       body
         .split(";")
         .map((declaration) => declaration.split(":").map((part) => part.trim()))
-        .filter(([name, value]) => name && value)
-        .map(([name, value]) => [name, value]),
+        .filter(([name, value]) => name && value),
     );
+  }
+
+  /** La couche Tailwind (`z-30`…) d'une liste de classes, 0 sans couche. */
+  function layer(classes: string): number {
+    return Number(classes.match(/(?:^|\s)z-(\d+)(?:\s|$)/)?.[1] ?? 0);
   }
 
   /** Une longueur en px : `1rem`, `calc(-1 * 1rem)`, avec les variables lues dans `scope`. */
@@ -1615,30 +1619,29 @@ describe("la croix de la fenêtre reste atteignable sur téléphone", () => {
     act(() => mocks.handlers.get("load")?.());
     rerender(mapElement({ ...props, selectedSaleId: sale.id }));
     expect(mocks.addTo).toHaveBeenCalledTimes(1);
-    expect(mocks.popupOptions.at(-1)?.className).toBe("immo-mapbox-popup");
+    const popupClasses = String(mocks.popupOptions.at(-1)?.className);
+    expect(popupClasses.split(" ")).toContain("immo-mapbox-popup");
 
     const map = screen.getByRole("region", { name: "Carte des annonces" });
     const floating = [...map.parentElement!.children].filter((child) => child !== map);
     // Commandes de zoom, « Cadrer les biens » / « Voir la France », coin haut gauche, légende.
     expect(floating.length).toBeGreaterThanOrEqual(4);
-    const popupLayer = Number(rule(".immo-mapbox-popup")["z-index"]);
-    for (const element of floating) {
-      const layer = Number(element.className.match(/(?:^|\s)z-(\d+)(?:\s|$)/)?.[1] ?? 0);
-      expect(popupLayer).toBeGreaterThan(layer);
-    }
+    const popupLayer = layer(popupClasses);
+    for (const element of floating) expect(popupLayer).toBeGreaterThan(layer(element.className));
   });
 
   it("la croix garde une cible de 44 px que le bord de la fenêtre ne coupe pas", () => {
+    const popup = rule(".immo-mapbox-popup");
     const content = rule(".immo-mapbox-popup .mapboxgl-popup-content");
     const button = rule(".immo-mapbox-popup .mapboxgl-popup-close-button");
     const target = rule(".immo-mapbox-popup .mapboxgl-popup-close-button::after");
     // La fenêtre coupe ce qui dépasse : la cible doit tenir dedans, depuis le coin haut droit.
     expect(content.overflow).toBe("hidden");
     expect(target.position).toBe("absolute");
-    expect(px(target.width)).toBeGreaterThanOrEqual(44);
-    expect(px(target.height)).toBeGreaterThanOrEqual(44);
+    expect(px(target.width, popup)).toBeGreaterThanOrEqual(44);
+    expect(px(target.height, popup)).toBeGreaterThanOrEqual(44);
     for (const side of ["top", "right"] as const) {
-      expect(px(button[side], button) + px(target[side], button)).toBeGreaterThanOrEqual(0);
+      expect(px(button[side], popup) + px(target[side], popup)).toBeGreaterThanOrEqual(0);
     }
   });
 });

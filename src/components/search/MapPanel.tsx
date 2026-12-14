@@ -1018,7 +1018,8 @@ function createSalePopup() {
     popup = new mapboxRuntime!.Popup({
       closeButton: true,
       closeOnClick: true,
-      className: "immo-mapbox-popup",
+      // Au-dessus des boutons flottants du cadre (`z-30`), qui couvraient sa croix sur téléphone.
+      className: "immo-mapbox-popup z-40",
       maxWidth: "340px",
       offset: 18,
     }).setLngLat([at.longitude, at.latitude]);
