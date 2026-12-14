@@ -3,7 +3,7 @@ import { formatNumber, formatNumericDate } from "@/lib/format";
 import type { HomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
-import { HomePainting } from "./HomePainting";
+import { HERO_PAINTING_SIZES, HomePainting } from "./HomePainting";
 import { HomeHeroActions } from "./HomePrimaryAction";
 import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
@@ -43,7 +43,7 @@ export function HomeHero({
       <HomePainting
         name="01-hero"
         alt="Peinture : la Justice, assise de profil, travaille sur un ordinateur portable ; une balance est posée près d’elle."
-        sizes="(max-width: 960px) 200vw, 100vw"
+        sizes={HERO_PAINTING_SIZES}
         eager
         className={scenes.heroPainting}
       />

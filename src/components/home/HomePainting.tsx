@@ -1,22 +1,41 @@
 import Image from "next/image";
+import {
+  HOME_PAINTING_QUALITY,
+  homePaintingLoopUrl,
+  homePaintingUrl,
+  type HomePaintingName,
+} from "./home-paintings";
 import scenes from "./HomeScenes.module.css";
 
-const MEDIA = "/media/landing/accueil";
+/**
+ * Tailles affichées de la peinture du premier écran (`.heroPainting`). La vue de l'ouverture qui se
+ * pose dessus reprend les mêmes : le navigateur y choisit la même variante, téléchargée une fois.
+ */
+export const HERO_PAINTING_SIZES = "(max-width: 960px) 200vw, 100vw";
 
-export type HomePaintingName =
-  | "01-hero"
-  | "02-pieces"
-  | "03-quartier"
-  | "04-plafond"
-  | "05-alertes"
-  | "06-bougies"
-  | "07-audience"
-  | "08-cle"
-  | "09-frise";
-
-/** Adresse de l'image fixe d'une peinture (recadrages en fond d'élément). */
-export function homePaintingUrl(name: HomePaintingName): string {
-  return `${MEDIA}/${name}.webp`;
+/** L'image fixe d'une peinture, qui remplit son bloc ; servie par l'optimiseur selon `sizes`. */
+export function HomePaintingImage({
+  name,
+  alt,
+  sizes,
+  eager = false,
+}: {
+  name: HomePaintingName;
+  alt: string;
+  sizes: string;
+  /** Peinture du premier écran : chargée tout de suite, en priorité. */
+  eager?: boolean;
+}) {
+  return (
+    <Image
+      src={homePaintingUrl(name)}
+      alt={alt}
+      fill
+      sizes={sizes}
+      quality={HOME_PAINTING_QUALITY}
+      {...(eager ? { loading: "eager", fetchPriority: "high" } : {})}
+    />
+  );
 }
 
 /**
@@ -42,17 +61,10 @@ export function HomePainting({
 }) {
   return (
     <div className={className ? `${scenes.painting} ${className}` : scenes.painting}>
-      <Image
-        src={homePaintingUrl(name)}
-        alt={alt}
-        fill
-        sizes={sizes}
-        quality={85}
-        {...(eager ? { loading: "eager", fetchPriority: "high" } : {})}
-      />
+      <HomePaintingImage name={name} alt={alt} sizes={sizes} eager={eager} />
       <video
         data-home-loop=""
-        data-src={`${MEDIA}/${name}.mp4`}
+        data-src={homePaintingLoopUrl(name)}
         muted
         loop
         playsInline

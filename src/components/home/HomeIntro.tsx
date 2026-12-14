@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { homePaintingUrl } from "./HomePainting";
+import { homePaintingFullSizeUrl } from "./home-paintings";
+import { HERO_PAINTING_SIZES, HomePaintingImage } from "./HomePainting";
 import scenes from "./HomeScenes.module.css";
 import { landingVariables, type Box } from "./intro-landing";
 
@@ -102,16 +103,20 @@ export function HomeIntro() {
         </span>
         <span ref={opening} className={scenes.introWindow}>
           {(["06-bougies", "07-audience"] as const).map((name) => (
-            <span key={name} style={{ backgroundImage: `url(${homePaintingUrl(name)})` }} />
+            <span key={name} style={{ backgroundImage: `url(${homePaintingFullSizeUrl(name)})` }} />
           ))}
         </span>
         <span className={scenes.introSide}>
           <span>judis</span>
         </span>
       </div>
+      {/* La même image que la peinture du premier écran, mêmes tailles proposées : le navigateur y
+          choisit la même variante, et ne la télécharge qu'une fois. */}
       <span className={scenes.introLanding}>
         <span>
-          <span style={{ backgroundImage: `url(${homePaintingUrl("01-hero")})` }} />
+          <span>
+            <HomePaintingImage name="01-hero" alt="" sizes={HERO_PAINTING_SIZES} eager />
+          </span>
         </span>
       </span>
     </div>
