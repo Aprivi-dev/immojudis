@@ -49,9 +49,9 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     render(<CookieConsentBanner />);
 
     const root = document.documentElement;
-    // La barre d'onglets du site, quand il y en a une, s'élève au-dessus du bandeau.
-    expect(root.style.scrollPaddingBottom).toBe("calc(213px + var(--site-tab-bar-height, 0px))");
+    // Publiée : `src/styles.css` l'ajoute à la réserve de défilement, sans écriture en ligne.
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("213px");
+    expect(root.style.scrollPaddingBottom).toBe("");
     // Sur `body` aussi : la marge de la barre d'onglets (`src/styles.css`) s'y ajoute.
     expect(document.body.style.paddingBottom).toBe("calc(213px + var(--site-tab-bar-height, 0px))");
 
@@ -60,12 +60,11 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
       height: 140,
     } as DOMRect);
     act(() => resizeCallbacks.forEach((callback) => callback()));
-    expect(root.style.scrollPaddingBottom).toBe("calc(140px + var(--site-tab-bar-height, 0px))");
+    expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("140px");
     expect(document.body.style.paddingBottom).toBe("calc(140px + var(--site-tab-bar-height, 0px))");
 
     fireEvent.click(screen.getByRole("button", { name: "Refuser" }));
     expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-    expect(root.style.scrollPaddingBottom).toBe("");
     expect(root.style.getPropertyValue("--cookie-banner-height")).toBe("");
     expect(document.body.style.paddingBottom).toBe("");
   });
@@ -74,7 +73,6 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     stubBannerLayout("static", 300);
     render(<CookieConsentBanner />);
 
-    expect(document.documentElement.style.scrollPaddingBottom).toBe("");
     expect(document.documentElement.style.getPropertyValue("--cookie-banner-height")).toBe("0px");
     expect(document.body.style.paddingBottom).toBe("");
   });

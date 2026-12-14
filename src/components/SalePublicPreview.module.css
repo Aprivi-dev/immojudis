@@ -1411,6 +1411,11 @@
   box-shadow: var(--shadow-float);
 }
 
+/* Affichée, la barre publie sa hauteur : `src/styles.css` la réserve au défilement. */
+:root:has(.mobileBar) {
+  --sale-mobile-bar-height: 88px;
+}
+
 .mobileBarPrice {
   color: var(--brand-navy);
   font-size: 18px;
@@ -1641,6 +1646,10 @@
 
   .mobileBar {
     display: none;
+  }
+
+  :root:has(.mobileBar) {
+    --sale-mobile-bar-height: 0px;
   }
 }
 

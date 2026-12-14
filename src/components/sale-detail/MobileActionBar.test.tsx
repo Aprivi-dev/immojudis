@@ -237,16 +237,30 @@ describe("barres du bas et bandeau des cookies (P3)", () => {
     }
   });
 
-  it("réserve au défilement la hauteur de la barre et celle du bandeau", () => {
-    document.documentElement.style.scrollPaddingBottom = "";
-    const { unmount } = render(
-      <MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} ceiling={1} />,
+  it("réservent au défilement la hauteur de la barre affichée, ajoutée à celle du bandeau", async () => {
+    const { readFileSync } = await import("node:fs");
+    // Un seul calcul, en CSS, à partir des hauteurs publiées : rien ne s'écrit en ligne sur `html`,
+    // où la barre et le bandeau s'écrasaient l'un l'autre.
+    expect(readFileSync("src/styles.css", "utf8")).toMatch(
+      /:root \{\s*scroll-padding-bottom: calc\(\s*var\(--cookie-banner-height, 0px\) \+ var\(--site-tab-bar-height\) \+\s*var\(--sale-mobile-bar-height, 0px\)\s*\);/,
     );
+    // Chaque barre publie sa hauteur tant qu'elle est là, et plus rien là où elle est masquée.
+    for (const file of [
+      "src/components/sale-detail/SaleOverview.module.css",
+      "src/components/SalePublicPreview.module.css",
+    ]) {
+      const css = readFileSync(file, "utf8");
+      expect(css, file).toMatch(/\n:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 88px;/);
+      const desktop = css.slice(css.lastIndexOf("@media (min-width: 1024px) {"));
+      // Dans la règle qui la masque à partir de 1024 px, juste après.
+      expect(desktop, file).toMatch(
+        /\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
+      );
+    }
+
+    render(<MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} ceiling={1} />);
     hideHeroActions();
-    expect(document.documentElement.style.scrollPaddingBottom).toBe(
-      "calc(88px + var(--cookie-banner-height, 0px))",
-    );
-    unmount();
+    expect(screen.getByTestId("mobile-action-bar")).toBeTruthy();
     expect(document.documentElement.style.scrollPaddingBottom).toBe("");
   });
 });

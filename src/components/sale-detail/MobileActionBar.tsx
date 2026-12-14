@@ -15,7 +15,8 @@ const MOBILE_BAR_MEDIA = "(max-width: 1023.98px)";
  * passés au-dessus de l'écran ; pas avant de les avoir atteints (repasse design n° 43). Au-delà, le
  * panneau de droite garde les montants en vue quand la fenêtre est assez haute pour qu'il colle.
  * Sans action (section du calcul), la barre garde les deux montants : on ajuste les hypothèses sans
- * perdre le plafond de vue.
+ * perdre le plafond de vue. Sa feuille de style publie sa hauteur, que `src/styles.css` réserve au
+ * défilement : un élément pris au clavier ne passe pas dessous (WCAG 2.4.11).
  */
 export function MobileActionBar({
   priceLabel,
@@ -67,18 +68,6 @@ export function MobileActionBar({
   }, []);
 
   const visible = (Boolean(action) || ceiling != null || Boolean(dossier)) && heroActionsPassed;
-  // Un élément pris au clavier en bas d'écran ne passe pas sous la barre (WCAG 2.4.11).
-  useEffect(() => {
-    if (!visible) return;
-    const root = document.documentElement;
-    const previous = root.style.scrollPaddingBottom;
-    // La barre est posée sur le bandeau des cookies tant qu'il est là : sa hauteur s'ajoute.
-    root.style.scrollPaddingBottom = "calc(88px + var(--cookie-banner-height, 0px))";
-    return () => {
-      root.style.scrollPaddingBottom = previous;
-    };
-  }, [visible]);
-
   if (!visible) return null;
   return (
     <>

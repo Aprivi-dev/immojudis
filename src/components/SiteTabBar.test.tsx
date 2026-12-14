@@ -182,7 +182,7 @@ describe("SiteTabBar : place dans la page", () => {
     expect(css).toContain(
       "--site-tab-bar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));",
     );
-    expect(css).toContain("scroll-padding-bottom: var(--site-tab-bar-height);");
+    expect(css).toMatch(/scroll-padding-bottom: calc\([^;]*\+ var\(--site-tab-bar-height\) \+/);
   });
 });
 
