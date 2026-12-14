@@ -81,6 +81,7 @@ import { useCompareFromAddress } from "./use-compare-from-address";
 import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
 import { useMobileMap } from "./use-mobile-map";
+import { useViewportWrite } from "./use-viewport-write";
 import { MobileMapDialog } from "./MobileMapDialog";
 import {
   LEAVE_MAP_SEARCH,
@@ -204,8 +205,7 @@ export function SearchPage({
   const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
   // Cartes ou tableau : lu dans l'adresse (`?view=table`), hors des filtres de la recherche.
   const resultsView = useResultsView();
-  // Écriture de la zone après un déplacement de la carte, en attente (`handleViewportChange`).
-  const viewportTimerRef = useRef<number | null>(null);
+  const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
   // The filters live in the URL: updating them rewrites the query string in place, without a
   // server round trip. Next.js keeps `useSearchParams` in sync with `history.replaceState`.
   // L'affichage (`view`) n'est pas un filtre : il est relu dans l'adresse courante et conservé.
@@ -214,15 +214,12 @@ export function SearchPage({
   // « replace » remplace l'adresse (saisie en cours : une frappe n'empile rien).
   const replaceSearch = useCallback(
     (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
-      // Quitter la recherche par la carte annule la zone d'un déplacement pas encore écrit.
-      if (!record.searchAsMove && viewportTimerRef.current != null) {
-        window.clearTimeout(viewportTimerRef.current);
-      }
+      if (!record.searchAsMove) cancelViewportWrite();
       const url = pathWithSearch(pathname, keepCurrentResultsView(record));
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
-    [pathname],
+    [cancelViewportWrite, pathname],
   );
   // Une adresse qui porte une valeur ignorée (`minPrice=-5`, `maxPrice=1e30`, `page=1`) est
   // ramenée à ce que la recherche retient réellement : l'adresse partagée dit la même chose que
@@ -363,19 +360,6 @@ export function SearchPage({
       cancelled = true;
     };
   }, [search.aroundAddress]);
-
-  // Un « Retour » (ou « Liste » de la carte mobile) abandonne la zone pas encore écrite : elle
-  // réécrirait l'entrée retrouvée, ou y remettrait la recherche quittée.
-  useEffect(() => {
-    const cancel = () => {
-      if (viewportTimerRef.current != null) window.clearTimeout(viewportTimerRef.current);
-    };
-    window.addEventListener("popstate", cancel);
-    return () => {
-      window.removeEventListener("popstate", cancel);
-      cancel();
-    };
-  }, []);
 
   const searchKey = useMemo(() => salesSearchToUrlRecord(search), [search]);
   const searchKeySignature = useMemo(() => stableUrlRecord(searchKey), [searchKey]);
@@ -626,10 +610,10 @@ export function SearchPage({
       rawSales,
     ],
   );
-  // Au plafond, les pépites puis les ventes de la page affichée passent avant les autres.
+  const displayedSales = filteredSales;
   const mapSales = useMemo(
-    () => capMapPoints(mappableSales, MAP_POINT_LIMIT, pepiteSaleIds, filteredSales),
-    [filteredSales, mappableSales, pepiteSaleIds],
+    () => capMapPoints(mappableSales, MAP_POINT_LIMIT, pepiteSaleIds, displayedSales),
+    [displayedSales, mappableSales, pepiteSaleIds],
   );
   const mappablePointsTotal = mappableSales.length;
 
@@ -637,7 +621,6 @@ export function SearchPage({
     selectedSaleId && mapSales.some((sale) => sale.id === selectedSaleId) ? selectedSaleId : null;
 
   const mapListFollowsViewport = false;
-  const displayedSales = filteredSales;
   const aiReviewSaleIds = useMemo(
     () => [...new Set([...displayedSales, ...mapSales].map((sale) => sale.id).filter(Boolean))],
     [displayedSales, mapSales],
@@ -865,12 +848,9 @@ export function SearchPage({
       // la personne, l'adresse de la recherche n'est pas réécrite.
       if (viewport.initial) return;
       if (isPreview || !searchRef.current.searchAsMove) return;
-      if (viewportTimerRef.current != null) window.clearTimeout(viewportTimerRef.current);
-      viewportTimerRef.current = window.setTimeout(() => {
-        updateSearch({ viewport: viewport.bounds });
-      }, 520);
+      scheduleViewportWrite(() => updateSearch({ viewport: viewport.bounds }));
     },
-    [isPreview, updateSearch],
+    [isPreview, scheduleViewportWrite, updateSearch],
   );
 
   const handleSearchAsMoveChange = useCallback(
