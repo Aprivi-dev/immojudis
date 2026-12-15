@@ -17,10 +17,12 @@ import {
 import {
   consignationRuleOf,
   labelsOf,
+  ruleGuarantee,
   TRIBUNAL_CONSIGNATION_RULE,
   type ConsignationRule,
   type FeeRegime,
 } from "@/lib/fee-regime-definitions";
+import { formatPercent } from "@/lib/format/numbers";
 
 /**
  * Version des règles de calcul du plafond. À incrémenter dès qu'un résultat change volontairement
@@ -164,12 +166,13 @@ export type CeilingHypotheses = {
   /**
    * Une source par poste de frais. `fpt` : frais préalables (tribunal). `consignation` : la garantie,
    * `regle` quand elle suit un texte de loi (tribunal), `defaut` quand elle est une valeur par
-   * défaut (vente à la bougie). `negotiation` et `advertising` : honoraires de négociation et frais
-   * de publicité de l'acquéreur (vente interactive).
+   * défaut (vente à la bougie), `absente` quand son montant n'est pas connu (vente au tribunal non
+   * confirmée ou sans mise à prix : rien n'est compté, à confirmer). `negotiation` et `advertising` :
+   * honoraires de négociation et frais de publicité de l'acquéreur (vente interactive).
    */
   feesSource: {
     fpt: FeeSource;
-    consignation: FeeSource | "regle";
+    consignation: FeeSource | "regle" | "absente";
     negotiation?: FeeSource;
     advertising?: FeeSource;
   };
@@ -196,6 +199,11 @@ export type CeilingHypotheses = {
   };
   resale: { sellingCostsPct: number };
   consignation: number | null;
+  /**
+   * Taux de la garantie lu dans l'annonce (en % de la mise à prix), appliqué à la place de celui de
+   * la règle quand aucun montant n'est lu ni saisi. Absent des hypothèses enregistrées avant ce champ.
+   */
+  consignationRatePct?: number | null;
 };
 
 export type CeilingStep = {
@@ -656,14 +664,22 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
   const duties = Math.round(fees.registrationDuties + fees.csi + fees.vatOnPrice);
   const steps: CashStep[] = [];
   if (cash.consignation) {
+    const source = h.feesSource.consignation;
+    const rate = positive(h.consignationRatePct);
     steps.push({
       when: cash.consignation.when,
       label: cash.consignation.label,
       amount: consignation,
       detail:
-        h.feesSource.consignation === "document" || h.feesSource.consignation === "saisie"
-          ? cash.consignation.documentDetail
-          : cash.consignation.detail,
+        consignation == null
+          ? cash.consignation.unknownDetail
+          : source === "document" && rate && cash.consignation.rateDetail
+            ? cash.consignation.rateDetail(formatPercent(rate, 1))
+            : source === "saisie"
+              ? cash.consignation.enteredDetail
+              : source === "document"
+                ? cash.consignation.documentDetail
+                : cash.consignation.detail,
     });
   }
   if (cash.offers) {
@@ -706,7 +722,7 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
     when: cash.balance.when,
     label: cash.balance.label,
     amount: Math.round(
-      Math.max(0, price - consignation) +
+      Math.max(0, price - (consignation ?? 0)) +
         duties +
         fees.emolumentsTTC +
         fees.organizationFees +
@@ -757,18 +773,20 @@ export function summarizeCashPlan(steps: readonly CashStep[]): {
 
 /**
  * Consignation à prévoir : le montant lu dans l'annonce, sinon la règle du régime (par défaut celle
- * du tribunal). Une règle `null` : le régime n'exige pas de consignation, 0 quand l'annonce n'en
- * indique pas.
+ * du tribunal) appliquée à la mise à prix, avec le taux lu dans l'annonce quand il y en a un. Une
+ * règle `null` : le régime n'exige pas de consignation, 0 quand l'annonce n'en indique pas. `null` :
+ * montant inconnu (source `absente`, ou pas de mise à prix), rien n'est inventé.
  */
 export function consignationAmount(
-  h: Pick<CeilingHypotheses, "consignation" | "startingPrice">,
+  h: Pick<CeilingHypotheses, "consignation" | "startingPrice"> &
+    Partial<Pick<CeilingHypotheses, "consignationRatePct" | "feesSource">>,
   rule: ConsignationRule | null = TRIBUNAL_CONSIGNATION_RULE,
-) {
+): number | null {
   const found = positive(h.consignation);
   if (found) return Math.round(found);
   if (!rule) return 0;
-  const start = positive(h.startingPrice) ?? 0;
-  return Math.max(rule.minimum, Math.round(start * rule.rate));
+  if (h.feesSource?.consignation === "absente") return null;
+  return ruleGuarantee(rule, h.startingPrice, positive(h.consignationRatePct))?.amountEur ?? null;
 }
 
 export type WorksCeiling = {

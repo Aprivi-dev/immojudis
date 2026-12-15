@@ -171,6 +171,36 @@ describe("audience readiness analysis", () => {
     );
   });
 
+  it.each([
+    [
+      2_000,
+      "watch",
+      "Montant de l’annonce (2\u202f000 €) inférieur à la règle : à vérifier dans le cahier.",
+    ],
+    [3_000, "to_do", "Montant, bénéficiaire ou forme de la garantie non confirmés."],
+  ])(
+    "does not mark done a published guarantee of %s € that the legal rule sets aside",
+    (amount, status, detail) => {
+      const analysis = buildAudienceReadinessAnalysis({
+        sale: { ...EXAMPLE_SALE, source_blocks: { consignation: amount } },
+        documents: [],
+        auctionCostAnalysis: {
+          ...costAnalysis({ withConsignation: true }),
+          consignation: { amountEur: amount, label: "Garantie", source: "Données source" },
+        },
+        occupancyAnalysis: occupancyAnalysis("free"),
+        renovationAnalysis: renovationAnalysis("good"),
+        legalAttentionAnalysis: legalAttentionAnalysis("low"),
+        bidCeilingAvailable: true,
+        now,
+      });
+      expect(analysis.checklist.find((item) => item.key === "consignation")).toMatchObject({
+        status,
+        detail,
+      });
+    },
+  );
+
   it("flags urgent preparation when the audience is close and priority controls are open", () => {
     const analysis = buildAudienceReadinessAnalysis({
       sale: {

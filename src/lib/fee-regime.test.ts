@@ -35,6 +35,7 @@ import {
   EMOLUMENT_SCALE_DATE,
   EMOLUMENT_SCALE_REFERENCE,
 } from "@/lib/profitability";
+import { ruleGuarantee } from "@/lib/fee-regime-definitions";
 import type { AuctionSale } from "@/lib/types";
 
 function sale(overrides: Record<string, unknown> = {}): AuctionSale {
@@ -117,6 +118,29 @@ describe("régime de frais du tribunal", () => {
     );
     expect(ceilingTermWithScopeText(["tribunal"])).toBe("enchère plafond (ventes au tribunal)");
   });
+});
+
+describe("ruleGuarantee", () => {
+  it("retient un taux lu de 0 exclu à 100 % inclus, sans minimum", () => {
+    expect(ruleGuarantee(null, 100_000, 7)).toEqual({
+      ratePct: 7,
+      minimumEur: 0,
+      amountEur: 7_000,
+    });
+    expect(ruleGuarantee(null, 100_000, 100)).toMatchObject({ ratePct: 100, amountEur: 100_000 });
+  });
+
+  it.each([0, -5, 150, Number.NaN, Number.POSITIVE_INFINITY])(
+    "écarte le taux lu %s : la règle s'applique, ou rien",
+    (rate) => {
+      expect(ruleGuarantee(TRIBUNAL_CONSIGNATION_RULE, 100_000, rate)).toEqual({
+        ratePct: 10,
+        minimumEur: 3_000,
+        amountEur: 10_000,
+      });
+      expect(ruleGuarantee(null, 100_000, rate)).toBeNull();
+    },
+  );
 });
 
 describe("tables de régimes", () => {
@@ -393,7 +417,10 @@ describe("points d'accroche d'un régime", () => {
   });
 
   it("lit les frais par défaut, le barème, la consignation et les textes du régime donné", () => {
-    const hypotheses = buildCeilingHypotheses(sale(), estimate, {}, DEMO_REGIME);
+    // La règle d'un régime ne donne un montant que pour une vente dont la garantie se calcule par
+    // la règle (`saleGuarantee`) : ici, une vente au tribunal confirmée.
+    const confirmed = sale({ sale_venue_type: "tribunal", sale_verification_status: "verified" });
+    const hypotheses = buildCeilingHypotheses(confirmed, estimate, {}, DEMO_REGIME);
     expect(hypotheses.regime).toBe(DEMO_REGIME);
     expect(hypotheses.fees.fpt).toBe(1_000);
     expect(hypotheses.fees.lawyerFees).toBe(0);

@@ -20,6 +20,8 @@ import {
   FINANCING_DOSSIER_HEADINGS,
   FINANCING_NOT_PROVIDED,
   financingDossierLines,
+  reportGuarantee,
+  reportGuaranteeText,
 } from "./financing-dossier";
 import type { SavedReportRow } from "./saved-report";
 import type { SaleFeatureDoor } from "@/lib/entitlements.server";
@@ -469,9 +471,7 @@ export function reportToPdfLines(
       "frais et garantie à confirmer",
     )}`,
     `Confiance frais: ${stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "à confirmer")}`,
-    consignation.amountEur
-      ? `Garantie source: ${formatPrice(numberValue(consignation.amountEur))}`
-      : "Garantie source: à confirmer",
+    `Garantie: ${reportGuaranteeText(reportGuarantee(sale, consignation)) ?? "à confirmer"}`,
     acquisitionCosts.acquisitionFeesTotal
       ? `Frais estimés hors travaux: ${formatPrice(numberValue(acquisitionCosts.acquisitionFeesTotal))}`
       : "Frais estimés hors travaux: à compléter",

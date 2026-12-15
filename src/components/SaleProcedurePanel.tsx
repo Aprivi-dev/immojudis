@@ -7,9 +7,14 @@ import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
 import Scale from "lucide-react/dist/esm/icons/scale.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import WalletCards from "lucide-react/dist/esm/icons/wallet-cards.js";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatPrice } from "@/lib/format";
+import { saleGuarantee } from "@/lib/auction-cost-analysis";
 import { safeExternalHttpUrl } from "@/lib/external-url";
-import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
+import {
+  getSaleProcedure,
+  type SaleGuarantee,
+  type SaleProcedurePresentation,
+} from "@/lib/sale-procedure";
 import {
   guaranteeFactLabel,
   guaranteeLabel,
@@ -77,7 +82,8 @@ export function SaleProcedureSummary({
 
 export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
   const procedure = getSaleProcedure(sale);
-  const steps = participationSteps(procedure);
+  const guarantee = saleGuarantee(sale);
+  const steps = participationSteps(procedure, guarantee);
   const verificationTone = verificationClasses(procedure.verificationStatus);
 
   return (
@@ -153,8 +159,8 @@ export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
             <ProcedureFact
               icon={WalletCards}
               label={guaranteeFactLabel(procedure.venueType)}
-              value={guaranteeLabel(procedure)}
-              detail={procedure.guaranteeNote}
+              value={guaranteeLabel(procedure, guarantee)}
+              detail={guaranteeDetail(procedure, guarantee)}
             />
             <ProcedureFact
               icon={CalendarClock}
@@ -384,7 +390,32 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
   );
 }
 
-function participationSteps(procedure: SaleProcedurePresentation) {
+/**
+ * Le détail du fait de la garantie : d'où vient le montant, à confirmer dans le cahier (tribunal) ou
+ * les conditions de vente, modalités à confirmer tant qu'une vente au tribunal n'est pas confirmée ;
+ * la note de la procédure quand le montant est lu pour la vente ou absent.
+ */
+function guaranteeDetail(
+  procedure: SaleProcedurePresentation,
+  guarantee: SaleGuarantee | null,
+): string {
+  const tribunal = procedure.venueType === "tribunal";
+  const conditions = tribunal ? "le cahier des conditions de vente" : "les conditions de vente";
+  if (guarantee?.origin === "published") {
+    return `Montant indiqué dans l’annonce : ${
+      tribunal && !saleProcedureIsConfirmed(procedure)
+        ? "modalités à confirmer"
+        : `à confirmer dans ${conditions}`
+    }.`;
+  }
+  if (guarantee?.origin !== "calculated") return procedure.guaranteeNote;
+  if (guarantee.publishedEur != null) {
+    return `L’annonce indique ${formatPrice(guarantee.publishedEur)} : écart à vérifier dans ${conditions}.`;
+  }
+  return `Calculé sur ${guarantee.rateRead ? "le taux indiqué dans l’annonce" : "la règle légale"} : à confirmer dans ${conditions}.`;
+}
+
+function participationSteps(procedure: SaleProcedurePresentation, guarantee: SaleGuarantee | null) {
   if (procedure.venueType === "tribunal" && saleProcedureIsConfirmed(procedure)) {
     return [
       {
@@ -398,7 +429,7 @@ function participationSteps(procedure: SaleProcedurePresentation) {
       },
       {
         title: "Remettre le mandat et la garantie",
-        detail: `${guaranteeLabel(procedure)} selon les instructions exactes du cahier des conditions de vente.`,
+        detail: `${guaranteeLabel(procedure, guarantee)} selon les instructions exactes du cahier des conditions de vente.`,
       },
       {
         title: "L’avocat porte les enchères",
@@ -422,7 +453,7 @@ function participationSteps(procedure: SaleProcedurePresentation) {
       },
       {
         title: "Préparer la consignation",
-        detail: guaranteeLabel(procedure),
+        detail: guaranteeLabel(procedure, guarantee),
       },
       {
         title: "S’enregistrer et enchérir",

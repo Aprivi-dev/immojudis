@@ -35,6 +35,7 @@ import {
   opportunityScoreLabel,
   reportPresumedSurfaceNote,
 } from "@/lib/property-report/serialization";
+import { reportGuarantee, reportGuaranteeText } from "@/lib/property-report/financing-dossier";
 import {
   activeComparableLines,
   audienceChecklistLines,
@@ -959,7 +960,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric
                 label="Garantie"
-                value={formatKnownPrice(numberValue(consignation.amountEur))}
+                value={reportGuaranteeText(reportGuarantee(sale, consignation)) ?? "À confirmer"}
               />
               <SharedMetric
                 label="Émoluments TTC"

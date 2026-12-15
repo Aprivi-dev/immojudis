@@ -244,7 +244,7 @@ describe("export PDF d'un rapport enregistré", () => {
     const { text, page, analyses } = await guaranteeWording();
 
     expect(sale.sale_venue_type).toBe("tribunal");
-    expect(text).toContain("Garantie source:");
+    expect(text).toContain("Garantie: ");
     expect(withoutRightConsignation(text)).not.toMatch(misnamed);
     expect(page).toContain("Frais et garantie");
     expect(withoutRightConsignation(page)).not.toMatch(misnamed);
@@ -258,7 +258,8 @@ describe("export PDF d'un rapport enregistré", () => {
     const { text, page, analyses } = await guaranteeWording();
 
     expect(sale.sale_venue_type).toBe("tribunal");
-    expect(text).toContain("Garantie source: à confirmer");
+    // Rien de relevé : le montant calculé sur la mise à prix, dit calculé (`reportGuarantee`).
+    expect(text).toMatch(/Garantie: 9.500 € \(montant calculé\)/);
     expect(withoutRightConsignation(text)).not.toMatch(misnamed);
     expect(page).toContain("Frais et garantie");
     expect(withoutRightConsignation(page)).not.toMatch(misnamed);

@@ -73,7 +73,6 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     publicDemo: false,
     userId: "user-1",
     isTribunalSale: true,
-    priceBlocked: false,
     dateBlocked: false,
     aiReviewProjections: null,
     aiReviewStatus: "ready",

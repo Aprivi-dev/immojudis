@@ -43,10 +43,12 @@ import {
   listingVisits,
   positiveListingNumber,
 } from "@/lib/sale-listing";
+import { guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   announcedSaleEventLabel,
   participationModeLabel,
+  saleProcedureIsConfirmed,
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
 import { saleDisplayTitle } from "@/lib/sale-title";
@@ -239,10 +241,10 @@ export function ListingOverview({
   );
   const showDateFact = Boolean(eventDate || saleStatus || dateReliability.status !== "observed");
   const keyFacts = saleKeyFacts(sale);
-  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Elle se
-  // calcule sur la mise à prix : pas de montant tant que celle-ci est en cours de vérification.
-  const guarantee =
-    tribunal && !priceReview.blocked && !saleStatus ? procedure.guaranteeAmountEur : null;
+  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Mise à prix
+  // en cours de vérification : la fiche la retire de la vente (`saleForAiReviewDisplay`), aucun
+  // montant n'est donc calculé sur elle.
+  const guarantee = tribunal && !saleStatus ? saleGuarantee(sale) : null;
   const publicOccupancyFact = occupancyReview.blocked
     ? null
     : publicFactsById.get("occupancy_status");
@@ -421,14 +423,18 @@ export function ListingOverview({
               <Terme terme="garantie-encherir">Garantie pour enchérir</Terme>
             </dt>
             <dd>
-              <span className={styles.heroFactValue}>{formatPrice(guarantee)}</span>
+              <span className={styles.heroFactValue}>{formatPrice(guarantee.amountEur)}</span>
               <span className={styles.heroFactNote}>
-                {procedure.guaranteeAmountFromSale
-                  ? "montant indiqué pour cette vente"
-                  : procedure.guaranteeRatePct === 10 && procedure.guaranteeMinimumEur === 3000
-                    ? "10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier"
-                    : "montant calculé : à confirmer dans le cahier"}
-                , chèque de banque ou caution bancaire remis à votre avocat
+                {guaranteeOrigin(guarantee)}
+                {!saleProcedureIsConfirmed(procedure)
+                  ? " : modalités à confirmer"
+                  : `${
+                      guarantee.origin === "sale"
+                        ? ""
+                        : guarantee.origin === "calculated" && guarantee.publishedEur != null
+                          ? " : écart à vérifier dans le cahier"
+                          : " : à confirmer dans le cahier"
+                    }, chèque de banque ou caution bancaire irrévocable remis à votre avocat`}
               </span>
             </dd>
           </div>

@@ -1,7 +1,7 @@
 import type { AuctionSale, SaleVenueType } from "./types";
 import { formatDate, formatDateTime, formatPrice } from "./format";
 import { asRecordOrNull, stringValue } from "./guards";
-import { guaranteeFactLabel } from "./sale-procedure-labels";
+import { consignationMention, guaranteeFactLabel } from "./sale-procedure-labels";
 
 /**
  * Modèle d'affichage du bloc « Caractéristiques du bien ».
@@ -117,23 +117,16 @@ const GENERIC_LABELS: Record<string, string> = {
 
 const STATE_SOURCES = new Set(["cessions_etat"]);
 
-/** Clé de la tuile « Consignation pour enchérir » écrite par l'extracteur Licitor. */
-const DEPOSIT_ITEM_KEY = "deposit";
-
-/** Valeur d'une « Consignation » qui désigne la consignation du prix, pas la somme pour enchérir. */
-const PRICE_CONSIGNMENT = /^\s*du\s+prix\b/i;
-
 /**
- * Au tribunal, la somme remise avant d'enchérir est une garantie : le prix `deposit_eur`, les
- * notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de clé `deposit`.
- * Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
+ * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix
+ * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
+ * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
  */
 function collectedLabel(
   item: CharacteristicItem & { key?: string | null },
   venueType: SaleVenueType,
 ): string {
-  const deposit = item.key === DEPOSIT_ITEM_KEY || item.label === PRICE_LABELS.deposit_eur;
-  return venueType === "tribunal" && deposit && !PRICE_CONSIGNMENT.test(item.value)
+  return venueType === "tribunal" && consignationMention(item) === "guarantee"
     ? guaranteeFactLabel(venueType)
     : item.label;
 }
@@ -265,13 +258,17 @@ function sourceCharacteristics(
     }
     const soldOn = dateText(procedureRecord.sold_on);
     if (soldOn) facts.push({ label: "Vendu le", value: soldOn });
-    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…).
+    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…). Une note
+    // « Consignation » qui vise le prix : le prix `deposit_eur`, tiré du même texte, n'est pas la
+    // garantie, aucune mention n'est renommée.
+    let priceConsignation = false;
     for (const entry of Array.isArray(procedureRecord.notes) ? procedureRecord.notes : []) {
       const note = asRecordOrNull(entry);
       const label = text(note?.label);
       const value = text(note?.value);
-      if (label && value && !facts.some((fact) => fact.label === label))
-        facts.push({ label, value });
+      if (!label || !value) continue;
+      priceConsignation ||= consignationMention({ label, value }) === "price";
+      if (!facts.some((fact) => fact.label === label)) facts.push({ label, value });
     }
     const visits = (Array.isArray(procedureRecord.visits) ? procedureRecord.visits : [])
       .map(text)
@@ -280,7 +277,9 @@ function sourceCharacteristics(
     procedure = {
       method: text(procedureRecord.method_label) ?? text(procedureRecord.method_source_label),
       pending: procedureRecord.pending === true && !deadlineValue,
-      facts: facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
+      facts: priceConsignation
+        ? facts
+        : facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)

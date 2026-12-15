@@ -2,7 +2,7 @@ import { collectSaleDocuments } from "@/lib/sale-documents";
 import { saleSession, saleWindow } from "@/lib/sale-window";
 import { buildActiveComparablesAnalysis } from "@/lib/active-comparables-analysis";
 import { buildAudienceReadinessAnalysis } from "@/lib/audience-readiness-analysis";
-import { buildAuctionCostAnalysis } from "@/lib/auction-cost-analysis";
+import { buildAuctionCostAnalysis, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { buildCadastralAnalysis, type StructuredCadastralParcel } from "@/lib/cadastre-analysis";
 import { buildDemographicAnalysis } from "@/lib/demographic-analysis";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
@@ -313,6 +313,7 @@ export function buildReportSnapshot({
         scopeLabel: activeComparables.scopeLabel,
       })
     : lockedActiveComparablesAnalysis();
+  const guarantee = saleGuarantee(sale);
   const auctionCostAnalysis = buildAuctionCostAnalysis({
     sale,
     acquisition: ceilingSnapshot.acquisition,
@@ -378,6 +379,10 @@ export function buildReportSnapshot({
       // Cadre juridique (saisie immobilière, liquidation judiciaire…) : le délai de paiement du prix
       // de la même page en dépend ; absent ou « unknown », aucun délai n'y est présenté comme acquis.
       legalFramework: getSaleProcedure(sale).legalFramework,
+      // Taux de la garantie indiqué dans l'annonce (vente notariale…) quand la fiche en calcule le
+      // montant (`saleGuarantee`) : la même page le calcule sur la mise à prix.
+      guaranteeRatePct:
+        guarantee?.origin === "calculated" && guarantee.rateRead ? guarantee.ratePct : null,
       surface: surface.value,
       surfaceLabel: surface.label,
       // Nature de la surface : présumée, le PDF et la page partagée le disent à côté des chiffres

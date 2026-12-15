@@ -78,8 +78,17 @@ export type FeeRegimeLabels = FeeRegimeTerms & {
    * pas écrite (pas de consignation, d'avocat ou de surenchère dans une vente interactive).
    */
   cash: {
-    /** `detail` : règle du régime ; `documentDetail` : montant lu dans l'annonce. */
-    consignation?: CashStepText & { documentDetail: string };
+    /**
+     * `detail` : règle du régime ; `documentDetail` : montant lu dans l'annonce ; `enteredDetail` :
+     * montant saisi ; `unknownDetail` : montant inconnu (rien n'est compté) ; `rateDetail` : taux lu
+     * dans l'annonce (« 10 % »), défini par les régimes dont l'annonce peut publier un taux.
+     */
+    consignation?: CashStepText & {
+      documentDetail: string;
+      enteredDetail: string;
+      unknownDetail: string;
+      rateDetail?: (rate: string) => string;
+    };
     lawyer?: CashStepText;
     /** Écrite seulement quand la surenchère est prévue (toujours au tribunal). */
     overbid?: CashStepText;
@@ -131,9 +140,13 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
       when: "Avant l’audience",
       label: "Garantie pour enchérir",
       documentDetail:
-        "Montant indiqué dans l’annonce, à remettre à votre avocat (chèque de banque ou caution bancaire). Restituée si vous ne l’emportez pas.",
+        "Montant indiqué dans l’annonce, à remettre à votre avocat (chèque de banque ou caution bancaire irrévocable) : à confirmer dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.",
+      enteredDetail:
+        "Montant que vous avez saisi : à confirmer dans le cahier des conditions de vente.",
       detail:
-        "10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire. Restituée si vous ne l’emportez pas.",
+        "10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire irrévocable : à confirmer dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.",
+      unknownDetail:
+        "Montant à confirmer dans le cahier des conditions de vente, à remettre à votre avocat (chèque de banque ou caution bancaire irrévocable). Restituée si vous ne l’emportez pas.",
     },
     lawyer: {
       when: "Avant l’audience",
@@ -250,6 +263,54 @@ export const TRIBUNAL_ONLY_FEE_REGIMES: Readonly<Partial<Record<FeeRegimeKey, Fe
 /** Textes du régime d'une hypothèse ; sans régime, ceux du tribunal (comportement d'origine). */
 export function labelsOf(source: { regime?: FeeRegime | null }): FeeRegimeLabels {
   return (source.regime ?? TRIBUNAL_FEE_REGIME).labels;
+}
+
+/** La règle de garantie appliquée (taux en % de la mise à prix, minimum) et le montant qu'elle donne. */
+export type RuleGuarantee = { ratePct: number; minimumEur: number; amountEur: number };
+
+/**
+ * La garantie que donne une règle pour une mise à prix : sa part de la mise à prix, au moins son
+ * minimum. Un taux lu dans l'annonce (`readRatePct`, retenu de 0 exclu à 100 %) remplace la règle,
+ * sans minimum : le minimum de 3 000 € est celui du tribunal. `null` sans règle ni taux, ou sans mise
+ * à prix connue (aucun montant n'est inventé). Seul calcul de la garantie : le plafond
+ * (`consignationAmount`), la fiche (`saleGuarantee`) et le dossier de financement.
+ */
+export function ruleGuarantee(
+  rule: Pick<ConsignationRule, "rate" | "minimum"> | null,
+  startingPrice: number | null | undefined,
+  readRatePct?: number | null,
+): RuleGuarantee | null {
+  const readRate = readRatePct && readRatePct > 0 && readRatePct <= 100 ? readRatePct : null;
+  const effective = readRate ? { rate: readRate / 100, minimum: 0 } : rule;
+  if (
+    !effective ||
+    startingPrice == null ||
+    !Number.isFinite(startingPrice) ||
+    startingPrice <= 0
+  ) {
+    return null;
+  }
+  return {
+    ratePct: readRate ?? effective.rate * 100,
+    minimumEur: effective.minimum,
+    amountEur: Math.max(effective.minimum, Math.round(startingPrice * effective.rate)),
+  };
+}
+
+/**
+ * Au tribunal, le montant que publie l'annonce ne remplace la règle légale que s'il l'atteint : en
+ * dessous, c'est la règle qui s'affiche, avec le montant publié en note (`publishedEur` : écart à
+ * vérifier dans le cahier des conditions de vente), sauf s'il n'est que le minimum de la règle
+ * (3 000 €) : l'annonce rappelle alors la règle (« 10 %, minimum 3 000 € »), sans écart. `undefined`
+ * quand le montant publié s'affiche. Seule règle de la fiche (`saleGuarantee`) et du rapport
+ * (`reportGuarantee`).
+ */
+export function publishedBelowRule(
+  publishedEur: number,
+  rule: RuleGuarantee | null,
+): { publishedEur?: number } | undefined {
+  if (!rule || publishedEur >= rule.amountEur) return undefined;
+  return publishedEur === rule.minimumEur ? {} : { publishedEur };
 }
 
 /** Règle de consignation du régime d'une hypothèse ; sans régime, celle du tribunal. */

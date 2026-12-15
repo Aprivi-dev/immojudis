@@ -784,7 +784,6 @@ function SaleDetailWorkspace({
           sale: displaySale,
           ceiling: preparationCeiling,
           dateBlocked,
-          priceBlocked,
         })?.steps ?? [],
         accountPreparation,
       )
@@ -1004,7 +1003,6 @@ function SaleDetailWorkspace({
         publicDemo={publicDemo}
         userId={user?.id}
         isTribunalSale={isTribunalSale}
-        priceBlocked={priceBlocked}
         dateBlocked={dateBlocked}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
