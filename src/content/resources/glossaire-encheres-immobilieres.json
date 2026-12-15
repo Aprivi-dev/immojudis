@@ -449,5 +449,28 @@
       "label": "Immojudis — Guide des ventes immobilières judiciaires : lexique",
       "url": "/ventes-immobilieres-judiciaires#lexique"
     }
+  ],
+  "directAnswer": "L’adjudication est l’attribution du bien au dernier enchérisseur à l’audience ; la mise à prix est le prix de départ des enchères, fixé par le créancier poursuivant, qui n’est pas une estimation de la valeur du bien. Avant les enchères, vous remettez à l’avocat une garantie pour enchérir de 10 % de la mise à prix, avec un minimum de 3 000 € ; après l’adjudication, une surenchère d’au moins un dixième du prix principal reste possible pendant dix jours. Ces définitions décrivent surtout la saisie immobilière au tribunal : chez un notaire ou pour une vente de l’État, le cahier des charges de chaque vente fait foi.",
+  "faq": [
+    {
+      "question": "Quelle différence entre la mise à prix et le prix final ?",
+      "answer": "La mise à prix est le prix de départ des enchères, fixé par le créancier poursuivant ; ce n’est pas une estimation de la valeur du bien. Le bien est ensuite attribué au dernier enchérisseur (l’adjudication), et une surenchère d’au moins un dixième du prix principal peut encore être déposée dans les dix jours."
+    },
+    {
+      "question": "Quelle différence entre émoluments, honoraires et débours ?",
+      "answer": "Les émoluments rémunèrent les avocats selon un barème réglementaire, proportionnel au prix d’adjudication. Les honoraires sont librement convenus avec votre avocat et distincts de ces émoluments tarifés. Les débours sont les sommes qu’un professionnel avance pour votre compte et vous refacture au réel."
+    },
+    {
+      "question": "Que sont les frais taxés ?",
+      "answer": "Ce sont les frais de poursuite dont le juge a fixé le montant. Ils sont annoncés avant les enchères et payés par l’adjudicataire en plus du prix, comme les droits de mutation, l’impôt dû à l’achat d’un bien immobilier et calculé sur le prix."
+    },
+    {
+      "question": "L’adjudicataire est-il propriétaire dès l’audience ?",
+      "answer": "Il remporte la vente et devient propriétaire, sous réserve d’une éventuelle surenchère. Le prix est ensuite déposé sur un compte séquestre ou à la Caisse des dépôts dans les deux mois de l’adjudication définitive ; s’il ne l’est pas, le bien est remis en vente (réitération des enchères) et l’adjudicataire peut devoir la différence de prix."
+    },
+    {
+      "question": "Ces définitions valent-elles pour une vente chez le notaire ?",
+      "answer": "Elles décrivent surtout la saisie immobilière au tribunal. Une vente chez le notaire ou de l’État suit d’autres règles, et le cahier des charges de chaque vente fait foi. Par exemple, la vente interactive des notaires se fait par offres, suivie d’un avant-contrat, sans adjudication."
+    }
   ]
 }

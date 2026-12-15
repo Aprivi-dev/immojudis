@@ -238,5 +238,28 @@
       "label": "Immojudis — Guide des ventes immobilières judiciaires : lexique (surenchère)",
       "url": "/ventes-immobilieres-judiciaires#lexique-surenchere"
     }
+  ],
+  "directAnswer": "La licitation est la vente aux enchères d’un bien détenu à plusieurs (en indivision) lorsqu’il ne peut pas être partagé commodément ; le prix est ensuite réparti entre les indivisaires (art. 1686 du Code civil). Pour l’acheteur, les enchères suivent en grande partie les règles de la saisie immobilière, mais c’est le tribunal qui détermine la mise à prix, et des enchères reçues par un notaire commis peuvent être faites sans avocat (art. 1273 et 1278 du Code de procédure civile). L’occupation, les frais et le délai de paiement se lisent dans le cahier des charges : le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion.",
+  "faq": [
+    {
+      "question": "Quelle différence entre une licitation et une saisie immobilière ?",
+      "answer": "En saisie immobilière, un créancier fait vendre le bien de son débiteur pour être payé et fixe la mise à prix (art. L. 311-2 et L. 322-6 du Code des procédures civiles d’exécution). En licitation, la vente organise en principe un partage entre indivisaires : il n’y a ni créancier impayé ni débiteur saisi, et c’est le tribunal qui détermine la mise à prix (art. 1273 du Code de procédure civile)."
+    },
+    {
+      "question": "La surenchère existe-t-elle en licitation ?",
+      "answer": "Oui : une surenchère d’un dixième reste possible dans les dix jours qui suivent l’adjudication définitive (art. 1279 du Code de procédure civile, qui renvoie aux art. R. 322-50 à R. 322-55 du Code des procédures civiles d’exécution). Le surenchérisseur doit disposer d’une caution bancaire irrévocable ou d’un chèque de banque du dixième du prix principal ; devant notaire, la forme exacte est à confirmer avec l’avocat ou le notaire."
+    },
+    {
+      "question": "Le jugement d’adjudication permet-il de faire partir un occupant ?",
+      "answer": "Non : la Cour de cassation a jugé que le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022, n° 20-18.047). Si un occupant reste dans les lieux, sa libération peut supposer une procédure distincte, avec ses délais et son coût : lisez le cahier des charges et interrogez l’avocat ou le notaire."
+    },
+    {
+      "question": "Que se passe-t-il si aucune enchère n’atteint la mise à prix ?",
+      "answer": "Le juge ou le notaire peut constater l’offre la plus élevée et adjuger à titre provisoire. Sauf renonciation du vendeur, le tribunal décide ensuite d’une adjudication définitive ou d’une nouvelle vente (art. 1277 du Code de procédure civile) ; il peut aussi avoir prévu une mise à prix inférieure à défaut d’enchères (art. 1273)."
+    },
+    {
+      "question": "Une personne extérieure à l’indivision peut-elle enchérir ?",
+      "answer": "En principe, oui : les tiers sont admis aux enchères, sauf si tous les indivisaires, capables et présents ou représentés, décident à l’unanimité qu’elles se dérouleront entre eux (art. 1378 du Code de procédure civile). Les tiers sont nécessairement appelés si l’un des indivisaires est mineur (art. 1687 du Code civil)."
+    }
   ]
 }

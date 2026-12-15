@@ -245,5 +245,28 @@
       "label": "Légifrance — Code de la consommation, article L722-4 (report de la date d’adjudication)",
       "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032224528"
     }
+  ],
+  "directAnswer": "Une vente forcée au tribunal ne peut être reportée que pour un cas de force majeure ou à la demande de la commission de surendettement (art. R. 322-28 du Code des procédures civiles d’exécution), avec des cas particuliers comme l’appel du jugement d’orientation. Elle peut aussi ne pas avoir lieu parce que la procédure s’arrête ou change de voie : dette payée, vente amiable autorisée par le juge, caducité du commandement de payer. Avant de vous déplacer, faites confirmer la date par l’avocat du créancier poursuivant ou par le greffe du juge de l’exécution : une nouvelle date n’est fiable qu’une fois publiée.",
+  "faq": [
+    {
+      "question": "Quelle différence entre une vente reportée et une vente retirée ?",
+      "answer": "Dans une vente reportée ou renvoyée, la procédure continue : seule la date de l’audience change, et l’audience est annoncée de nouveau (art. R. 322-29). Une vente retirée est abandonnée, par exemple parce que la dette est payée ou qu’un accord de vente de gré à gré est trouvé (art. L. 322-1) ; elle n’a pas lieu, sauf si la procédure reprend. « Retirée » et « annulée » sont des statuts d’annonce que le Code ne définit pas."
+    },
+    {
+      "question": "Pour quelles raisons une vente forcée peut-elle être reportée ?",
+      "answer": "Le Code ne permet le report que pour un cas de force majeure, apprécié par le juge au cas par cas, ou à la demande de la commission de surendettement (art. R. 322-28). Si la cour d’appel n’a pas statué sur l’appel du jugement ordonnant la vente au plus tard un mois avant la date prévue, le juge de l’exécution peut aussi, à la demande du créancier poursuivant, reporter l’audience (art. R. 322-19)."
+    },
+    {
+      "question": "Une vente reportée est-elle annoncée de nouveau ?",
+      "answer": "Oui. Quand la vente est renvoyée à une audience ultérieure, une nouvelle publicité est faite dans les formes et délais de la première (art. R. 322-29) : l’avis de vente est affiché au tribunal et publié dans un journal d’annonces légales entre un et deux mois avant l’audience (art. R. 322-31). Demandez aussi si la mise à prix, le cahier des conditions de vente ou les dates de visite ont changé."
+    },
+    {
+      "question": "Quand préparer la garantie pour enchérir si la date est incertaine ?",
+      "answer": "La garantie pour enchérir, un chèque de banque ou une caution bancaire irrévocable de 10 % de la mise à prix (au moins 3 000 €), se remet à l’avocat avant les enchères (art. R. 322-41). Demandez-lui à quel moment la préparer, pour ne pas immobiliser des fonds en vue d’une date incertaine."
+    },
+    {
+      "question": "Une fiche qui disparaît d’Immojudis signifie-t-elle que le bien est vendu ?",
+      "answer": "Pas forcément. Une vente retirée, annulée ou adjugée n’est plus affichée dans les résultats dès que l’information est connue, puis sa fiche est supprimée, et ces mises à jour peuvent prendre du retard. Ne supposez ni une vente ni un retrait : demandez à l’avocat."
+    }
   ]
 }

@@ -364,5 +364,28 @@
       "label": "Légifrance — Code des procédures civiles d’exécution, article R322-64 (effets de l’adjudication sur l’occupation)",
       "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939222"
     }
+  ],
+  "directAnswer": "Quand une entreprise en liquidation judiciaire possède un immeuble, le liquidateur le vend sous le contrôle du juge-commissaire, qui ordonne la vente aux enchères ou autorise une vente de gré à gré et fixe la mise à prix (art. L. 642-18 du Code de commerce). La vente peut se faire à l’audience du juge de l’exécution, chez un notaire, où les enchères se font sans avocat (adjudication amiable), ou de gré à gré, sans enchères. Le prix se paie au liquidateur dans les trois mois de l’adjudication (art. R. 643-3), et le débiteur, ses dirigeants et certains proches ne peuvent pas acheter.",
+  "faq": [
+    {
+      "question": "Qui fixe la mise à prix en liquidation judiciaire ?",
+      "answer": "Le juge-commissaire, et non un créancier : son ordonnance fixe la mise à prix, les conditions essentielles de la vente, la publicité et les visites (art. L. 642-18 et R. 642-22 du Code de commerce). Elle peut prévoir une mise à prix inférieure à défaut d’enchères atteignant la première ; la règle de la saisie selon laquelle le créancier devient adjudicataire d’office est écartée."
+    },
+    {
+      "question": "Quel délai pour payer le prix après une adjudication en liquidation ?",
+      "answer": "Trois mois à compter de l’adjudication, sur le compte ouvert par le liquidateur à la Caisse des dépôts, avec les intérêts au taux légal à compter du jour où la vente est devenue définitive. Passé ce délai, le liquidateur met l’adjudicataire en demeure, à peine de réitération des enchères (art. R. 643-3)."
+    },
+    {
+      "question": "La surenchère existe-t-elle en liquidation judiciaire ?",
+      "answer": "Oui. À l’audience du juge de l’exécution, les règles de la saisie s’appliquent : dix jours, au moins un dixième du prix principal (art. R. 642-29-2). Après une adjudication amiable chez le notaire, le délai est de quinze jours, par requête remise au greffe du juge de l’exécution du lieu de résidence du notaire (art. R. 642-33)."
+    },
+    {
+      "question": "Qui ne peut pas acheter l’immeuble ?",
+      "answer": "Notamment le débiteur, ses dirigeants, les parents et alliés jusqu’au deuxième degré du débiteur ou des dirigeants, et les contrôleurs ; une dérogation du juge-commissaire n’est possible que dans des cas limités, sur requête du ministère public, et jamais pour le débiteur ni pour les contrôleurs (art. L. 642-20 et L. 642-3). Le liquidateur ne peut pas non plus être adjudicataire (art. R. 642-26)."
+    },
+    {
+      "question": "Quels documents lire en premier ?",
+      "answer": "L’ordonnance du juge-commissaire, le cahier des conditions de vente et l’état des inscriptions sur l’immeuble, qui se lisent ensemble. Vérifiez que l’ordonnance a été publiée au fichier immobilier (art. R. 642-23) et demandez si un recours est en cours devant la cour d’appel (art. R. 642-37-1)."
+    }
   ]
 }

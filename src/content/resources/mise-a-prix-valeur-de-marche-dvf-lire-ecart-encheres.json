@@ -222,5 +222,28 @@
       "label": "Immojudis — Comment est calculé l’écart avec le marché",
       "url": "/methode-ecart-marche"
     }
+  ],
+  "directAnswer": "En saisie immobilière, la mise à prix est fixée par le créancier poursuivant, qui devient adjudicataire d’office à ce prix faute d’enchère : le Code ne la rattache pas à la valeur du bien (art. L. 322-6 du Code des procédures civiles d’exécution). Un écart avec les prix du marché est donc habituel et n’annonce ni un prix final bas, ni un gain. La base DVF, qui sert à estimer cette valeur, recense des prix de vente déclarés mais ignore l’état du bien, ses travaux et son occupation.",
+  "faq": [
+    {
+      "question": "Qui fixe la mise à prix d’une vente aux enchères ?",
+      "answer": "En saisie immobilière, le créancier poursuivant, dans le cahier des conditions de vente (art. L. 322-6 et R. 322-10). Seul le débiteur peut demander au juge, en cas d’insuffisance manifeste, une mise à prix en rapport avec la valeur vénale du bien. En liquidation judiciaire, c’est le juge-commissaire ; chez un notaire ou dans une vente de l’État, d’autres règles s’appliquent."
+    },
+    {
+      "question": "Que contient la base DVF ?",
+      "answer": "DVF (« demandes de valeurs foncières ») est une base de l’administration fiscale qui recense les ventes immobilières à titre onéreux des cinq dernières années, à partir des actes notariés et des informations cadastrales. Elle est mise à jour deux fois par an, en avril et en octobre, et ne couvre ni l’Alsace, ni la Moselle, ni Mayotte. Elle ne dit ni l’état du bien, ni ses travaux, ni s’il était libre ou occupé."
+    },
+    {
+      "question": "Un grand écart entre la mise à prix et la valeur estimée annonce-t-il un prix bas ?",
+      "answer": "Non. Le prix payé sera celui de la dernière enchère, inconnu à l’avance, et l’écart se resserre à mesure que les enchères montent. Dans l’exemple fictif de l’article, un studio estimé 170 000 € et mis à prix 70 000 € (écart de 59 %) n’a plus que 18 % d’écart s’il atteint 140 000 €, frais et travaux restant à ajouter."
+    },
+    {
+      "question": "Les adjudications passées servent-elles de référence ?",
+      "answer": "Non. La base DVF distingue plusieurs natures de ventes, dont l’adjudication, et Immojudis ne garde que les ventes de nature « Vente ». Une mise à prix d’enchères est donc comparée à des prix de vente ordinaires."
+    },
+    {
+      "question": "Pourquoi la fiche d’un bien occupé ne le dit-elle pas sous la fourchette ?",
+      "answer": "Parce que les ventes DVF ne disent pas si le bien était libre et que l’estimation ne corrige pas l’occupation. Comparer un bien occupé ou loué à des biens vendus sans cette contrainte donnerait une image trompeuse : la fiche indique donc que la comparaison avec les ventes de biens libres n’est pas pertinente."
+    }
   ]
 }

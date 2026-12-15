@@ -287,5 +287,28 @@
       "url": "https://www.georisques.gouv.fr/consulter-les-dossiers-thematiques/dossier-expert-sur-les-inondations"
     }
   ],
-  "updatedAt": "2026-10-28"
+  "updatedAt": "2026-10-28",
+  "directAnswer": "Avant d’enchérir, cherchez parmi les diagnostics du cahier des conditions de vente l’état des risques, établi quand le bien se trouve dans une zone listée par le Code de l’environnement (plan de prévention des risques, sismicité de niveau 2 à 5, radon de niveau 3, recul du trait de côte, débroussaillement), puis comparez-le à ce que donne Géorisques par adresse ou par parcelle (art. L. 125-5 et R. 125-23). Un plan de prévention des risques approuvé vaut servitude d’utilité publique et peut interdire de construire ou imposer des travaux. Rien d’affiché ne prouve l’absence de risque : un état des risques ne chiffre ni la probabilité d’un dommage ni le coût des travaux.",
+  "faq": [
+    {
+      "question": "Où trouver l’état des risques dans une vente aux enchères ?",
+      "answer": "En cas de vente publique, le dossier de diagnostic technique, qui comprend l’état des risques dans les zones concernées, est annexé au cahier des charges (art. L. 271-4 du Code de la construction et de l’habitation) ; en saisie immobilière, cherchez-le parmi les diagnostics du cahier des conditions de vente. Pour un terrain non bâti, le Code de l’environnement ne vise que la promesse et l’acte de vente : demandez à l’avocat où figure le document."
+    },
+    {
+      "question": "Que contient l’état des risques ?",
+      "answer": "Sa date, le numéro des parcelles et les zones où se situe le bien ; pour chaque plan de prévention, un extrait du plan et du règlement, et l’indication des travaux prescrits et de leur réalisation ; la liste des arrêtés de catastrophe naturelle qui ont affecté le bien et donné lieu à une indemnisation (art. R. 125-24 du Code de l’environnement)."
+    },
+    {
+      "question": "Un plan de prévention peut-il imposer des travaux sur un bâtiment existant ?",
+      "answer": "Oui : des mesures de prévention peuvent être rendues obligatoires dans un délai de cinq ans (art. L. 562-1, III). Pour un bien construit régulièrement avant l’approbation du plan, elles ne peuvent porter que sur des aménagements limités, dont le coût est inférieur à 10 % de la valeur vénale ou estimée du bien à la date d’approbation (art. R. 562-5)."
+    },
+    {
+      "question": "Les données de Géorisques sur la commune décrivent-elles le bien ?",
+      "answer": "Non. Un profil de commune recense les risques présents sur le territoire, pas ceux qui touchent le bien : une même commune peut comprendre des zones exposées et d’autres qui ne le sont pas. Lancez la recherche par adresse ou par parcelle et lisez l’état des risques du bien."
+    },
+    {
+      "question": "L’absence d’état des risques prouve-t-elle que le bien n’est pas exposé ?",
+      "answer": "Non. L’obligation ne vise que les zones listées à l’article R. 125-23 du Code de l’environnement : un bien situé hors de ces zones n’a pas à en avoir un, ce qui ne prouve pas qu’il n’est exposé à aucun aléa. De même, les cartes d’inondation des territoires à risque important, précises au 1/25 000, aident à situer un secteur, pas à conclure pour une parcelle."
+    }
+  ]
 }

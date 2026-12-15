@@ -250,5 +250,28 @@
       "label": "Immojudis — Les ventes à venir : le bloc « Urbanisme & cadastre » de chaque fiche",
       "url": "/sales"
     }
+  ],
+  "directAnswer": "Pour situer un bien vendu aux enchères, partez des références cadastrales (préfixe, section et numéro, par exemple « 000 AB 121 ») de la désignation du cahier des conditions de vente, de l’avis de vente ou des diagnostics, plutôt que de l’adresse seule, qui ne délimite pas une parcelle. Le plan cadastral se consulte sans inscription sur cadastre.gouv.fr, par adresse ou par références. Il a une valeur fiscale : il ne fixe pas les limites de propriété, qui relèvent d’un bornage par un géomètre-expert.",
+  "faq": [
+    {
+      "question": "Quelle différence entre une adresse, une parcelle et un lot ?",
+      "answer": "L’adresse est un numéro et un nom de voie, dont la commune est l’autorité responsable. La parcelle est une portion de terrain repérée au cadastre par un préfixe de section, une section et un numéro. Le lot est une partie d’un immeuble en copropriété, avec sa quote-part de parties communes : plusieurs lots partagent le même terrain."
+    },
+    {
+      "question": "Où trouver les références cadastrales d’un bien vendu aux enchères ?",
+      "answer": "Dans la désignation du cahier des conditions de vente, de l’avis de vente et des diagnostics ; l’état des risques mentionne aussi le numéro des parcelles concernées (art. R. 125-24 du Code de l’environnement). À défaut, cadastre.gouv.fr permet de chercher par adresse ; en cas de doute, demandez les références exactes à l’avocat poursuivant."
+    },
+    {
+      "question": "Le plan cadastral montre-t-il les limites exactes du terrain ?",
+      "answer": "Non. Selon service-public.fr, il a une valeur fiscale et ne fixe pas les limites de propriété : pour délimiter un terrain, il faut un bornage établi par un géomètre-expert. Tout propriétaire peut obliger son voisin au bornage de leurs propriétés contiguës, à frais communs (art. 646 du Code civil)."
+    },
+    {
+      "question": "Pourquoi une construction n’apparaît-elle pas sur le plan cadastral ?",
+      "answer": "Le plan est mis à jour par étapes : déclaration des travaux à l’administration fiscale, mesures d’un géomètre sur place, puis intégration au plan en ligne. Le passage du géomètre est annuel dans les communes les plus importantes et moins fréquent ailleurs : une construction récente peut donc manquer (cadastre.gouv.fr)."
+    },
+    {
+      "question": "Le cadastre indique-t-il le nom du propriétaire ?",
+      "answer": "Non : le nom des propriétaires ne figure pas sur le plan (service-public.fr), et les fichiers des propriétés et des propriétaires ne sont pas ouverts sur cadastre.data.gouv.fr. Le cadastre peut constituer une présomption de propriété, mais un litige de propriété entre particuliers relève des juridictions civiles."
+    }
   ]
 }

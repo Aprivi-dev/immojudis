@@ -190,5 +190,28 @@
       "label": "Service-public.fr — État daté d’une copropriété (vérifié le 18/02/2026)",
       "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F37294"
     }
+  ],
+  "directAnswer": "Acheter un lot de copropriété aux enchères, c’est entrer dans une collectivité qui a ses charges, ses décisions d’assemblée générale et parfois ses dettes ou ses travaux à venir. La loi organise le paiement des charges impayées du propriétaire saisi sur le prix de vente, par l’hypothèque légale du syndicat et l’opposition du syndic (art. 19-1 et 20 de la loi du 10 juillet 1965), mais des travaux votés avant l’adjudication et appelés après peuvent vous revenir (art. 6-2 du décret du 17 mars 1967). Réclamez les pièces de la copropriété avant d’enchérir et chiffrez ces coûts dans votre enchère plafond.",
+  "faq": [
+    {
+      "question": "Quels documents de copropriété demander avant d’enchérir ?",
+      "answer": "En cas de vente publique d’un lot d’habitation, les documents sur l’organisation et les finances de l’immeuble sont annexés au cahier des charges (art. L. 721-2 du Code de la construction et de l’habitation) : fiche synthétique, règlement de copropriété, procès-verbaux des assemblées des trois dernières années, charges payées par le vendeur, état des impayés, fonds de travaux, carnet d’entretien. Vérifiez avec l’avocat qu’ils sont bien joints au cahier de votre vente."
+    },
+    {
+      "question": "Vais-je payer les charges impayées de l’ancien propriétaire ?",
+      "answer": "La loi organise leur paiement sur le prix : le syndic peut, dans les quinze jours de l’avis de mutation, faire opposition au versement des fonds pour obtenir les sommes restant dues par l’ancien propriétaire (art. 20 de la loi de 1965). Les textes consultés ne permettent toutefois pas d’affirmer qu’aucune somme ne pourrait être mise à la charge de l’adjudicataire par le cahier des conditions de vente : lisez-le et demandez à l’avocat le montant des impayés connu."
+    },
+    {
+      "question": "Qui paie les travaux votés avant l’adjudication ?",
+      "answer": "Les provisions des dépenses hors budget incombent à celui qui est copropriétaire au moment où elles deviennent exigibles (art. 6-2 du décret de 1967). Un appel de fonds exigible après votre achat peut donc vous revenir, même si les travaux ont été votés avant ; une convention contraire n’a d’effet qu’entre le vendeur et l’acquéreur et ne s’impose pas au syndicat (art. 6-3)."
+    },
+    {
+      "question": "Le fonds de travaux est-il remboursé lors de la vente ?",
+      "answer": "Non. Les sommes versées sont attachées aux lots, entrent définitivement dans le patrimoine du syndicat et ne donnent pas lieu à remboursement lors de la cession d’un lot (art. 14-2-1 de la loi de 1965). Vous ne recevrez pas ce que le vendeur y a versé, mais la part rattachée au lot reste utile à connaître."
+    },
+    {
+      "question": "Où trouver les travaux votés et à venir ?",
+      "answer": "Dans les procès-verbaux d’assemblée générale, qui indiquent les travaux votés, leur montant, le calendrier des appels de fonds, le budget et le fonds de travaux. Le projet de plan pluriannuel de travaux, quand il existe, comprend une estimation sommaire du coût des travaux et une proposition d’échéancier pour les dix prochaines années (art. 14-2 de la loi de 1965)."
+    }
   ]
 }

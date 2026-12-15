@@ -180,7 +180,7 @@ describe("article page", () => {
     expect(html).toContain("Pour approfondir");
     expect(html).toContain("Source : ");
     expect(html).toContain('href="/ressources/jour-audience-encheres-role-avocat"');
-    expect(html).not.toContain("Questions fréquentes");
+    expect(html).toContain('<a href="#questions-frequentes">Questions fréquentes</a>');
   });
 
   it("rend les trois nouveaux articles sans erreur, avec FAQPage pour la fiscalité et le DPE", async () => {

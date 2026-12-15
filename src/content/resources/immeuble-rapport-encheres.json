@@ -130,5 +130,28 @@
       "label": "DGFiP — Demandes de valeurs foncières (DVF)",
       "url": "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres"
     }
+  ],
+  "directAnswer": "Sur un immeuble de rapport, la valeur en bloc ne se déduit pas mécaniquement de la somme des lots, ni d’une mise à prix comparée à quelques loyers. Analysez chaque lot comme une petite opération (surface, occupation, bail, loyer, état, travaux) et vérifiez les parties communes, le DPE, l’urbanisme et une éventuelle mise en copropriété. Fixez ensuite l’enchère plafond à partir d’un coût complet et d’un scénario défavorable, en ne retenant que les loyers justifiables.",
+  "faq": [
+    {
+      "question": "Comment vérifier ce qui est vendu exactement ?",
+      "answer": "Rapprochez la désignation du cahier de l’adresse, des plans, du cadastre et des surfaces : immeuble ou lots, parcelle, caves, garages, local, dépendances et droits de passage. Une surface globale peut inclure des espaces qui ne produisent pas de loyer ou dont l’usage n’est pas librement transformable."
+    },
+    {
+      "question": "Quels loyers retenir dans le calcul ?",
+      "answer": "Seulement les loyers justifiables. Pour chaque logement, relevez le terme du bail, le loyer hors charges, les impayés signalés, les quittances disponibles et l’occupation ; ne remplacez pas un revenu prouvé par un loyer de marché sans vérifier la relocation et l’état."
+    },
+    {
+      "question": "Le DPE peut-il limiter la mise en location des logements ?",
+      "answer": "Oui, pour les logements loués comme résidence principale en France métropolitaine : pour les baux signés, renouvelés ou reconduits entre 2025 et 2027, la classe doit être de A à F ; le seuil devient A à E entre 2028 et 2033, puis A à D à partir de 2034. Relisez le diagnostic complet de chaque logement, sans déduire une classe de l’annonce."
+    },
+    {
+      "question": "Que vérifier avant de compter sur une division en lots ?",
+      "answer": "Pour un immeuble d’habitation construit depuis plus de dix ans, le Code de la construction et de l’habitation prévoit un diagnostic technique global préalable à la mise en copropriété. Ajoutez géomètre, règlement, tantièmes et réseaux communs, et consultez le PLU avant tout changement d’usage ou création de logement."
+    },
+    {
+      "question": "Que préparer avec l’avocat avant l’audience ?",
+      "answer": "En saisie immobilière, l’enchérisseur remet à l’avocat, avant l’audience, une garantie de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-41). Préparez avec lui les frais, le paiement du prix et le financement dans les délais, sans compter sur un loyer ou une revente hypothétique."
+    }
   ]
 }

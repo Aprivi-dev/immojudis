@@ -370,5 +370,28 @@
       "label": "Immojudis — Les offres d’accès, dont le dossier « PLU et risques »",
       "url": "/offres"
     }
+  ],
+  "directAnswer": "Lire le PLU d’un bien vendu aux enchères, c’est repérer sa zone (urbaine U, à urbaniser AU, agricole A ou naturelle N), puis lire le règlement de cette zone, les servitudes et les annexes : les travaux doivent être conformes au règlement et compatibles avec les orientations d’aménagement (art. L. 152-1 du Code de l’urbanisme). En saisie immobilière, le zonage et le règlement du PLU ne figurent pas parmi les mentions obligatoires du cahier des conditions de vente : vérifiez-les auprès de la mairie ou de l’intercommunalité, car les données du Géoportail de l’urbanisme ont un caractère informatif. Pour une réponse officielle, demandez tôt un certificat d’urbanisme, gratuit, qui gèle les règles pendant 18 mois sans valoir autorisation de construire.",
+  "faq": [
+    {
+      "question": "Une zone U permet-elle de tout construire ?",
+      "answer": "Non. Une zone urbaine regroupe des secteurs déjà urbanisés ou suffisamment desservis par les équipements publics (art. R. 151-18), mais elle impose des règles de hauteur, d’implantation ou de destination. Lisez le règlement du secteur et repérez les emplacements réservés."
+    },
+    {
+      "question": "Peut-on construire en zone A ou N ?",
+      "answer": "Parfois : ces zones ne sont pas fermées à toute construction. En zone agricole, le règlement peut autoriser les constructions nécessaires à l’exploitation agricole ainsi que certaines extensions, annexes et changements de destination prévus aux articles L. 151-11 à L. 151-13 ; en zone naturelle, les autorisations possibles sont du même ordre (art. R. 151-23 et R. 151-25). Seul le règlement de la zone le dit."
+    },
+    {
+      "question": "Le cahier des conditions de vente indique-t-il le zonage du bien ?",
+      "answer": "Pas forcément. En saisie immobilière, la liste des mentions obligatoires du cahier ne cite ni le zonage ni le règlement du PLU (art. R. 322-10 du Code des procédures civiles d’exécution). Un cahier peut contenir des informations d’urbanisme, mais elles ne remplacent pas le document officiel : vérifiez auprès de la mairie."
+    },
+    {
+      "question": "Le Géoportail de l’urbanisme fait-il foi ?",
+      "answer": "Non. Le site précise lui-même que les données chargées ont un caractère informatif et que seuls les documents détenus au siège de la commune, de l’intercommunalité ou de la préfecture font foi. Il permet de trouver et de lire ; la mairie permet de confirmer."
+    },
+    {
+      "question": "Le certificat d’urbanisme arrivera-t-il avant l’audience ?",
+      "answer": "Pas toujours. La mairie dispose d’un mois pour un certificat d’information et de deux mois pour un certificat opérationnel (art. R*410-9 et R*410-10), alors qu’en saisie immobilière l’avis de vente est publié entre un et deux mois avant l’audience (art. R. 322-31). Toute personne peut le demander, gratuitement : faites-le dès que le dossier est connu."
+    }
   ]
 }
