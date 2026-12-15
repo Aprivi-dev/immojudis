@@ -126,8 +126,9 @@ export function InvestorOnboarding({
     maxPrice: "",
     homeType: "",
   });
-  // Jamais pré-cochée : la première alerte et son email récapitulatif sont un choix explicite.
+  // Jamais pré-cochées : la première alerte, puis son email récapitulatif, sont deux choix explicites.
   const [wantsAlert, setWantsAlert] = useState(false);
+  const [wantsEmailRecap, setWantsEmailRecap] = useState(false);
   // Jamais pré-cochée non plus : les nouveautés et offres ont leur propre consentement (prospection
   // commerciale), proposé seulement quand `MARKETING_EMAILS_MODE` l'ouvre à cette personne.
   const [wantsMarketing, setWantsMarketing] = useState(false);
@@ -159,6 +160,8 @@ export function InvestorOnboarding({
         ? "L’alerte gratuite suit un département : indiquez son nom, son numéro (ex. 33) ou un code postal pour la créer."
         : null;
   const alertWanted = wantsAlert && alertUnavailable === null;
+  // Seule la case de l'email vaut consentement, et elle n'a de sens qu'avec l'alerte.
+  const emailRecapWanted = alertWanted && wantsEmailRecap;
   // Pendant l'essai, la première alerte est quotidienne ; après l'essai, elle repasse en hebdomadaire
   // (`alert-matches.ts`).
   const dailyDuringTrial = trialRunning(plan, now);
@@ -187,11 +190,12 @@ export function InvestorOnboarding({
    */
   async function finish(destination: "sale" | "catalogue") {
     if (alertWanted) {
-      // Un seul geste : l'alerte (un récapitulatif par jour pendant l'essai, sinon par semaine) puis le
-      // catalogue filtré. En cas d'échec le message est affiché et la personne reste ici pour réessayer ou décocher.
+      // Un seul geste : l'alerte, avec son email récapitulatif s'il est demandé (un par jour pendant
+      // l'essai, sinon par semaine), puis la suite. En cas d'échec le message est affiché et la
+      // personne reste ici pour réessayer ou décocher.
       const result = await createAlertFromSearch(alertSearch, {
         frequency: firstAlert.frequency,
-        emailRecap: firstAlert.consentText.version,
+        ...(emailRecapWanted ? { emailRecap: firstAlert.consentText.version } : {}),
         // Sans département, le secteur saisi sert de nom à l'alerte.
         nameSearch: alertSearch.query ? { ...alertSearch, city: alertSearch.query } : alertSearch,
       });
@@ -374,29 +378,58 @@ export function InvestorOnboarding({
                     type="checkbox"
                     checked={alertWanted}
                     disabled={alertUnavailable !== null || saving}
-                    onChange={(event) => setWantsAlert(event.target.checked)}
+                    onChange={(event) => {
+                      setWantsAlert(event.target.checked);
+                      // Sans alerte, pas d'email : la case de l'email repart décochée.
+                      if (!event.target.checked) setWantsEmailRecap(false);
+                    }}
                     aria-describedby="first-alert-help"
                     className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
                   />
-                  <span>{firstAlert.consentText.label}</span>
+                  <span>Créer ma première alerte avec ces critères</span>
                 </label>
                 <p
                   id="first-alert-help"
                   className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
                 >
-                  {alertUnavailable ?? firstAlert.consentText.help}
+                  {alertUnavailable ??
+                    "Facultatif. Les nouvelles ventes qui correspondent à ces critères apparaîtront dans les alertes de votre compte."}
                 </p>
-                {alertWanted ? (
-                  // Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond ne doit pas attendre.
-                  <p
-                    data-testid="first-alert-timing"
-                    className="mt-2 pl-8 text-sm leading-relaxed text-foreground"
+                {/* Sous l'alerte, en retrait : visible d'emblée, active seulement avec l'alerte. */}
+                <div className="mt-3 pl-8">
+                  <label
+                    className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
+                      alertWanted ? "cursor-pointer text-foreground" : "text-muted-foreground"
+                    }`}
                   >
-                    {dailyDuringTrial
-                      ? "Pendant votre essai, le récapitulatif part chaque jour, puis chaque lundi après l’essai, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond."
-                      : "Le récapitulatif part le lundi, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond."}
+                    <input
+                      type="checkbox"
+                      checked={emailRecapWanted}
+                      disabled={!alertWanted || saving}
+                      onChange={(event) => setWantsEmailRecap(event.target.checked)}
+                      aria-describedby="first-alert-email-help"
+                      className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
+                    />
+                    <span>{firstAlert.consentText.label}</span>
+                  </label>
+                  <p
+                    id="first-alert-email-help"
+                    className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {firstAlert.consentText.help}
                   </p>
-                ) : null}
+                  {emailRecapWanted ? (
+                    // Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond ne doit pas attendre.
+                    <p
+                      data-testid="first-alert-timing"
+                      className="mt-2 pl-8 text-sm leading-relaxed text-foreground"
+                    >
+                      {dailyDuringTrial
+                        ? "Pendant votre essai, le récapitulatif part chaque jour, puis chaque lundi après l’essai, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond."
+                        : "Le récapitulatif part le lundi, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond."}
+                    </p>
+                  ) : null}
+                </div>
                 {marketingOffered ? (
                   <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 text-sm font-medium text-foreground">
                     <input

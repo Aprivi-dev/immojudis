@@ -81,10 +81,10 @@ function goToLastStep(area: string, extra: { homeType?: string; maxPrice?: strin
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
 }
 
-const ALERT_LABEL =
-  "Créer ma première alerte avec ces critères (un email récapitulatif par semaine)";
-const TRIAL_ALERT_LABEL =
-  "Créer ma première alerte avec ces critères (un email par jour pendant votre essai, puis chaque semaine)";
+const ALERT_LABEL = "Créer ma première alerte avec ces critères";
+const EMAIL_LABEL = "Recevoir aussi un email récapitulatif (un par semaine)";
+const TRIAL_EMAIL_LABEL =
+  "Recevoir aussi un email récapitulatif (un par jour pendant votre essai, puis chaque semaine)";
 
 /** Droits d'un compte dont l'essai de l'offre Analyse est en cours (fin dans 3 jours). */
 function runningTrialPlan(): Record<string, unknown> {
@@ -367,22 +367,38 @@ describe("investor welcome flow", () => {
   });
 
   describe("première alerte à la dernière étape", () => {
-    it("propose la case, jamais pré-cochée, avec la mention de l'email hebdomadaire", () => {
+    function boxes() {
+      return {
+        alert: screen.getByRole("checkbox", { name: ALERT_LABEL }) as HTMLInputElement,
+        email: screen.getByRole("checkbox", { name: EMAIL_LABEL }) as HTMLInputElement,
+      };
+    }
+    function helpOf(checkbox: HTMLElement) {
+      return document.getElementById(checkbox.getAttribute("aria-describedby")!)?.textContent;
+    }
+
+    it("propose deux cases jamais pré-cochées : l'alerte, puis l'email, inactif sans l'alerte", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33", { maxPrice: "150000" });
-      const checkbox = screen.getByRole("checkbox", { name: ALERT_LABEL }) as HTMLInputElement;
-      expect(checkbox.checked).toBe(false);
-      expect(checkbox.disabled).toBe(false);
-      const help = document.getElementById(checkbox.getAttribute("aria-describedby")!);
-      expect(help?.textContent).toContain("récapitulatif hebdomadaire");
-      expect(help?.textContent).toContain("à tout moment");
+      const { alert, email } = boxes();
+      expect([alert.checked, alert.disabled]).toEqual([false, false]);
+      expect(helpOf(alert)).toBe(
+        "Facultatif. Les nouvelles ventes qui correspondent à ces critères apparaîtront dans les alertes de votre compte.",
+      );
+      expect([email.checked, email.disabled]).toEqual([false, true]);
+      expect(helpOf(email)).toBe(
+        "Facultatif. En cochant cette case, vous acceptez de recevoir par email un récapitulatif des nouvelles ventes correspondant à ces critères, seulement s’il y en a : au plus un par semaine, le lundi. Vous pourrez le désactiver à tout moment depuis votre compte ou par le lien de désinscription de chaque email.",
+      );
+      fireEvent.click(alert);
+      expect([email.checked, email.disabled]).toEqual([false, false]);
     });
 
-    it("dit quand arrive l'alerte et renvoie vers une fiche pour voir un plafond, une fois la case cochée", () => {
+    it("dit quand arrive le récapitulatif une fois l'email demandé, pas pour l'alerte seule", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33");
+      fireEvent.click(boxes().alert);
       expect(screen.queryByTestId("first-alert-timing")).toBeNull();
-      fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
+      fireEvent.click(boxes().email);
       expect(screen.getByTestId("first-alert-timing").textContent).toBe(
         "Le récapitulatif part le lundi, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond.",
       );
@@ -396,10 +412,23 @@ describe("investor welcome flow", () => {
       expect(navigate).toHaveBeenCalledWith("/sales?department=33");
     });
 
+    it("crée l'alerte seule, sans email récapitulatif, quand seule sa case est cochée", async () => {
+      render(<InvestorOnboarding />);
+      goToLastStep("33");
+      fireEvent.click(boxes().alert);
+      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      await waitFor(() => expect(navigate).toHaveBeenCalled());
+      expect(alerts.create).toHaveBeenCalledTimes(1);
+      const options = alerts.create.mock.calls[0][1];
+      expect(options).toMatchObject({ frequency: "weekly" });
+      expect(options).not.toHaveProperty("emailRecap");
+    });
+
     it("crée l'alerte hebdomadaire avec le consentement, puis ouvre le catalogue filtré", async () => {
       render(<InvestorOnboarding />);
       goToLastStep("33", { homeType: "apartment", maxPrice: "150000" });
-      fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
+      fireEvent.click(boxes().alert);
+      fireEvent.click(boxes().email);
       fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create).toHaveBeenCalledTimes(1);
@@ -410,27 +439,40 @@ describe("investor welcome flow", () => {
         homeTypes: ["apartment"],
       });
       // La version envoyée est celle du texte de la case affichée hors essai.
-      expect(options).toMatchObject({
-        frequency: "weekly",
-        emailRecap: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
-      });
+      expect(options).toMatchObject({ frequency: "weekly", emailRecap: "2026-12-15.10" });
       expect(navigate).toHaveBeenCalledWith(
         "/sales?department=33&maxPrice=150000&homeTypes=apartment",
       );
     });
 
-    it("crée la première alerte en quotidien pendant l'essai, et le dit dans la case, le consentement et le délai", async () => {
+    it("décocher l'alerte décoche et désactive aussi l'email, qui ne revient pas seul", async () => {
+      render(<InvestorOnboarding />);
+      goToLastStep("33");
+      fireEvent.click(boxes().alert);
+      fireEvent.click(boxes().email);
+      expect(boxes().email.checked).toBe(true);
+      fireEvent.click(boxes().alert);
+      expect([boxes().email.checked, boxes().email.disabled]).toEqual([false, true]);
+      expect(screen.queryByTestId("first-alert-timing")).toBeNull();
+      fireEvent.click(boxes().alert);
+      expect([boxes().email.checked, boxes().email.disabled]).toEqual([false, false]);
+      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      await waitFor(() => expect(alerts.create).toHaveBeenCalled());
+      expect(alerts.create.mock.calls[0][1]).not.toHaveProperty("emailRecap");
+    });
+
+    it("crée la première alerte en quotidien pendant l'essai, et le dit dans la case de l'email, le consentement et le délai", async () => {
       alerts.analysis = true;
       alerts.plan = runningTrialPlan();
       render(<InvestorOnboarding />);
       goToLastStep("33");
-      expect(screen.queryByRole("checkbox", { name: ALERT_LABEL })).toBeNull();
-      const checkbox = screen.getByRole("checkbox", { name: TRIAL_ALERT_LABEL });
-      const help = document.getElementById(checkbox.getAttribute("aria-describedby")!);
-      expect(help?.textContent).toBe(
+      expect(screen.queryByRole("checkbox", { name: EMAIL_LABEL })).toBeNull();
+      fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
+      const email = screen.getByRole("checkbox", { name: TRIAL_EMAIL_LABEL });
+      expect(helpOf(email)).toBe(
         "Facultatif. En cochant cette case, vous acceptez de recevoir par email un récapitulatif des nouvelles ventes correspondant à ces critères, seulement s’il y en a : au plus un par jour pendant votre essai, puis au plus un par semaine, le lundi, quand votre compte repasse en Découverte. Vous pourrez le désactiver à tout moment depuis votre compte ou par le lien de désinscription de chaque email.",
       );
-      fireEvent.click(checkbox);
+      fireEvent.click(email);
       expect(screen.getByTestId("first-alert-timing").textContent).toBe(
         "Pendant votre essai, le récapitulatif part chaque jour, puis chaque lundi après l’essai, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond.",
       );
@@ -438,7 +480,7 @@ describe("investor welcome flow", () => {
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create.mock.calls[0][1]).toMatchObject({
         frequency: "daily",
-        emailRecap: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial.version,
+        emailRecap: "2026-12-15.9",
       });
     });
 
@@ -451,8 +493,9 @@ describe("investor welcome flow", () => {
         alerts.plan = plan;
         render(<InvestorOnboarding />);
         goToLastStep("33");
-        expect(screen.queryByRole("checkbox", { name: TRIAL_ALERT_LABEL })).toBeNull();
-        fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
+        expect(screen.queryByRole("checkbox", { name: TRIAL_EMAIL_LABEL })).toBeNull();
+        fireEvent.click(boxes().alert);
+        fireEvent.click(boxes().email);
         fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
         await waitFor(() => expect(alerts.create).toHaveBeenCalled());
         expect(alerts.create.mock.calls[0][1]).toMatchObject({
@@ -475,11 +518,11 @@ describe("investor welcome flow", () => {
       expect(screen.getByRole("button", { name: "Voir les biens" })).toBeTruthy();
     });
 
-    it("grise la case sans aucun critère et dit pourquoi", () => {
+    it("grise les deux cases sans aucun critère et dit pourquoi", () => {
       render(<InvestorOnboarding />);
       goToLastStep("");
-      const checkbox = screen.getByRole("checkbox", { name: ALERT_LABEL }) as HTMLInputElement;
-      expect(checkbox.disabled).toBe(true);
+      const { alert, email } = boxes();
+      expect([alert.disabled, email.disabled]).toEqual([true, true]);
       expect(document.body.textContent).toContain("Indiquez un secteur, un type de bien");
     });
 
@@ -527,9 +570,7 @@ describe("investor welcome flow", () => {
     it("grise la case pour un secteur en texte libre avec l'offre gratuite, pas avec Analyse", () => {
       const { unmount } = render(<InvestorOnboarding />);
       goToLastStep("Bordeaux");
-      expect(
-        (screen.getByRole("checkbox", { name: ALERT_LABEL }) as HTMLInputElement).disabled,
-      ).toBe(true);
+      expect([boxes().alert.disabled, boxes().email.disabled]).toEqual([true, true]);
       expect(document.body.textContent).toContain(
         "indiquez son nom, son numéro (ex. 33) ou un code postal",
       );
@@ -560,18 +601,18 @@ describe("investor welcome flow", () => {
         render(<InvestorOnboarding />);
         goToLastStep("33");
         expect(screen.queryByRole("checkbox", { name: MARKETING_EMAILS_CONSENT_TEXT })).toBeNull();
-        expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+        expect(screen.getAllByRole("checkbox")).toHaveLength(2);
         cleanup();
       }
     });
 
-    it("propose la case sous celle de la première alerte, jamais pré-cochée, avec le texte exact", () => {
+    it("propose la case sous celles de la première alerte, jamais pré-cochée, avec le texte exact", () => {
       offered();
       render(<InvestorOnboarding />);
       goToLastStep("33");
       const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(boxes.map((box) => box.checked)).toEqual([false, false]);
-      expect(boxes[1]).toBe(screen.getByRole("checkbox", { name: MARKETING_EMAILS_CONSENT_TEXT }));
+      expect(boxes.map((box) => box.checked)).toEqual([false, false, false]);
+      expect(boxes[2]).toBe(screen.getByRole("checkbox", { name: MARKETING_EMAILS_CONSENT_TEXT }));
       expect(MARKETING_EMAILS_CONSENT_TEXT).toBe(
         "Recevoir par email les nouveautés et les offres d’Immojudis (au plus deux messages par mois). Vous pouvez vous désinscrire à tout moment depuis votre compte ou par le lien de chaque email.",
       );
