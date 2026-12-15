@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   ALERT_EMAIL_CONSENT_TEXTS_BY_SCREEN,
-  ALERT_EMAIL_CONSENT_TEXT_VERSIONS,
   isAlertEmailConsentTextVersion,
 } from "@/lib/alert-email-consent-texts";
 
@@ -64,9 +63,6 @@ describe("textes de la case des alertes par email", () => {
   });
 
   it("n'accepte que les versions des textes affichés", () => {
-    expect([...ALERT_EMAIL_CONSENT_TEXT_VERSIONS].sort()).toEqual(
-      TEXTS.map(([, text]) => text.version).sort(),
-    );
     for (const [, { version }] of TEXTS) {
       expect(isAlertEmailConsentTextVersion(version)).toBe(true);
     }

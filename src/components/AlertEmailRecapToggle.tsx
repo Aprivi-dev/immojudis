@@ -24,7 +24,6 @@ export function AlertEmailRecapToggle({
     failed: "Préférences impossibles",
   });
 
-  // Le texte de la case décochée et la version envoyée avec le consentement viennent du même objet.
   const consentText = hasAnalysisAccess
     ? SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.analysis
     : SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.weekly;

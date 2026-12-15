@@ -672,7 +672,6 @@ export function SaveSearchButton({
   const [frequency, setFrequency] = useState<AlertFrequencyChoice>(
     dailyAllowed ? "daily" : "weekly",
   );
-  // Le texte affiché de la case et la version envoyée avec le consentement viennent du même objet.
   const emailConsentText =
     frequency === "daily"
       ? SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.daily

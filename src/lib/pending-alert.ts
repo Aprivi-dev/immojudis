@@ -20,11 +20,17 @@ import {
 export const PENDING_ALERT_STORAGE_KEY = "immojudis:alerte-en-attente";
 export const PENDING_ALERT_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** Options d'une création d'alerte (`useCreateAlert`), toutes gardées avec la demande en attente. */
 export type PendingAlertOptions = {
   frequency?: "daily" | "weekly";
-  /** Case « email récapitulatif » cochée au moment de la demande : version du texte accepté. */
+  /**
+   * Case « email récapitulatif » cochée : version du texte accepté, le consentement est donné à la
+   * création de l'alerte.
+   */
   emailRecap?: AlertEmailConsentTextVersion;
+  /** Nom de l'alerte quand celui construit à partir des critères ne convient pas. */
   name?: string;
+  /** Critères dont on tire le nom quand `name` n'est pas donné (par défaut, ceux de l'alerte). */
   nameSearch?: SalesSearchParams;
 };
 

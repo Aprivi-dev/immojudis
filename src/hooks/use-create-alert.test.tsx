@@ -214,6 +214,8 @@ describe("useCreateAlert", () => {
       alertEmailConsentTextVersion: TEXT_VERSION,
       consentSource: "alert_creation",
     });
+    // Les préférences sont relues : la case des réglages montre le consentement donné.
+    await waitFor(() => expect(mocks.preferences).toHaveBeenCalledTimes(2));
     expect(mocks.toast.success).toHaveBeenCalledWith(
       "Zone surveillée et alerte créées. Email récapitulatif activé.",
       { action: { label: "Voir mes alertes", onClick: expect.any(Function) } },
@@ -233,6 +235,7 @@ describe("useCreateAlert", () => {
     expect(mocks.toast.error).toHaveBeenCalledWith(
       expect.stringContaining("l'email récapitulatif n'a pas pu être activé"),
     );
+    expect(mocks.preferences).toHaveBeenCalledTimes(1);
   });
 
   it("demande un filtre avant d'enregistrer une recherche vide", async () => {

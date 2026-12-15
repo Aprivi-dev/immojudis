@@ -248,7 +248,7 @@ export async function updateNotificationPreferences({
   // aux alertes email, et inversement.
   const patch: NotificationPreferenceInsert = {
     user_id: auth.userId,
-    ...(input.alertEmailEnabled !== undefined ? buildAlertEmailPreferencePatch(input) : {}),
+    ...buildAlertEmailPreferencePatch(input),
     // Le jour choisi n'est pas une preuve : il s'enregistre tel quel (1 à 7, validé par le schéma).
     ...(input.weeklyDigestWeekday !== undefined
       ? { weekly_digest_weekday: input.weeklyDigestWeekday }
@@ -309,16 +309,18 @@ export function canCreateEmailAlertNotification(
 }
 
 /**
- * Consentement aux alertes par email. Les dates du consentement et du retrait sont posées par la base
- * (voir `upsertNotificationPreferences`) : elles ne s'envoient pas. La source du consentement et
- * la version du texte accepté ne s'écrivent qu'avec un consentement : un retrait ne les réécrit pas.
- * La version est envoyée à chaque inscription, y compris à la réinscription après un retrait : un
- * nouveau consentement ne reprend jamais la version d'un précédent. Un retrait par cette route vient
- * des réglages du compte (cloche des notifications, « Mon compte ») : il est noté comme tel.
+ * Consentement aux alertes par email, rien quand la demande n'y touche pas. Les dates du consentement
+ * et du retrait sont posées par la base (voir `upsertNotificationPreferences`) : elles ne s'envoient
+ * pas. La source du consentement et la version du texte accepté ne s'écrivent qu'avec un
+ * consentement : un retrait ne les réécrit pas. La version est envoyée à chaque inscription, y
+ * compris à la réinscription après un retrait : un nouveau consentement ne reprend jamais la version
+ * d'un précédent. Un retrait par cette route vient des réglages du compte (cloche des notifications,
+ * « Mon compte ») : il est noté comme tel.
  */
 export function buildAlertEmailPreferencePatch(
   input: NotificationPreferenceUpdatePayload,
 ): Omit<NotificationPreferenceInsert, "user_id"> {
+  if (input.alertEmailEnabled === undefined) return {};
   if (input.alertEmailEnabled) {
     return {
       alert_email_enabled: true,

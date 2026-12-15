@@ -4,18 +4,20 @@ import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { enableAlertEmailRecap } from "@/components/search/alert-email-consent";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
 import { isAnalysisOfferOpen } from "@/hooks/use-billing-offer";
-import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
-import { createWatchedZone as createWatchedZoneRequest } from "@/lib/client-api";
+import {
+  createWatchedZone as createWatchedZoneRequest,
+  updateNotificationPreferences,
+} from "@/lib/client-api";
 import { ALERT_CREATION_PATH } from "@/lib/discovery-alerts";
 import type { GeoPoint } from "@/lib/geo";
 import { OFFERS_PATH, loginPathWithRedirect } from "@/lib/navigation";
 import { trackProductEvent, type AlertSurface } from "@/lib/product-events";
-import { savePendingAlert } from "@/lib/pending-alert";
+import { savePendingAlert, type PendingAlertOptions } from "@/lib/pending-alert";
+import * as queryKeys from "@/lib/query-keys";
 import { createAlert } from "@/lib/alert-queries";
 import { departmentFromSearchText, resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import {
@@ -35,19 +37,6 @@ const ALERTS_PATH = "/alertes";
  */
 const RESERVED_ALERT_CRITERIA_TEXT =
   "Les critères avancés (écart avec le marché, rendement, occupation, DPE…) font partie des alertes de l’offre Analyse. Avec le compte gratuit : zone, type de vente, type de bien, budget, surface…";
-
-export type CreateAlertOptions = {
-  frequency?: "daily" | "weekly";
-  /**
-   * Case « email récapitulatif » cochée : version du texte accepté, le consentement est donné à la
-   * création de l'alerte.
-   */
-  emailRecap?: AlertEmailConsentTextVersion;
-  /** Nom de l'alerte quand celui construit à partir des critères ne convient pas. */
-  name?: string;
-  /** Critères dont on tire le nom quand `name` n'est pas donné (par défaut, ceux de l'alerte). */
-  nameSearch?: SalesSearchParams;
-};
 
 /**
  * Issue d'une demande d'alerte :
@@ -119,7 +108,8 @@ export function useCreateAlert({
   const createAlertFromSearch = useCallback(
     async (
       search: SalesSearchParams,
-      options: CreateAlertOptions = {},
+      // Les options que garde aussi la demande d'un visiteur : elle se recrée à l'identique.
+      options: PendingAlertOptions = {},
     ): Promise<CreateAlertResult> => {
       if (authLoading) {
         toast.message("Vérification de votre compte en cours. Réessayez dans un instant.");
@@ -240,8 +230,20 @@ export function useCreateAlert({
         };
         let emailConsent = emailRecapEnabled;
         if (options.emailRecap && !emailRecapEnabled) {
-          // Le consentement est explicite (case non pré-cochée) et horodaté côté serveur.
-          if (await enableAlertEmailRecap(queryClient, user.id, options.emailRecap)) {
+          // Le consentement est explicite (case non pré-cochée), avec la version du texte accepté, et
+          // horodaté côté serveur. L'alerte est déjà enregistrée : un échec ne la défait pas, il est dit.
+          const consented = await updateNotificationPreferences({
+            alertEmailEnabled: true,
+            alertEmailConsentTextVersion: options.emailRecap,
+            consentSource: "alert_creation",
+          }).then(
+            () => true,
+            () => false,
+          );
+          if (consented) {
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.notificationPreferences(user.id),
+            });
             emailConsent = true;
             toast.success(`${saved}. Email récapitulatif activé.`, seeAlerts);
           } else {

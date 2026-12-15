@@ -66,7 +66,6 @@ export function SectorAlertForm({
   });
   // Jamais pré-cochée : l'email part seulement si la personne le demande.
   const [emailRecap, setEmailRecap] = useState(false);
-  // Le texte affiché de la case et la version envoyée avec le consentement viennent du même objet.
   const emailConsentText = hasAnalysisAccess
     ? SECTOR_ALERT_EMAIL_CONSENT_TEXTS.daily
     : SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly;

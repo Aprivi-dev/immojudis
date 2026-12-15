@@ -162,7 +162,6 @@ export function InvestorOnboarding({
   // Pendant l'essai, la première alerte est quotidienne ; après l'essai, elle repasse en hebdomadaire
   // (`alert-matches.ts`).
   const dailyDuringTrial = trialRunning(plan, now);
-  // Le texte affiché de la case et la version envoyée avec le consentement viennent du même objet.
   const alertConsentText = dailyDuringTrial
     ? ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial
     : ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly;
