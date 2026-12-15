@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  revokeEmailAlertConsent: vi.fn(async ({ userId }: { userId: string }) => ({
-    userId,
-    revokedAt: "2026-10-09T10:00:00.000Z",
-  })),
+  revokeEmailAlertConsent: vi.fn(async (_input: { userId: string; source: string }) => undefined),
   revokeSaleReminderConsent: vi.fn(async ({ userId }: { userId: string }) => ({
     userId,
     revokedAt: "2026-10-19T10:00:00.000Z",
@@ -15,10 +12,9 @@ const mocks = vi.hoisted(() => ({
   })),
   revokeLaunchOfferEndNotice: vi.fn(async (_input: { userId: string }) => undefined),
   deactivateAlertForUser: vi.fn(async (_input: { userId: string; alertId: string }) => undefined),
-  unsubscribeEmailAlertsByNotificationId: vi.fn(async (_input: { notificationId: string }) => ({
-    userId: "u",
-    revokedAt: "x",
-  })),
+  unsubscribeEmailAlertsByNotificationId: vi.fn(
+    async (_input: { notificationId: string }) => undefined,
+  ),
 }));
 const {
   revokeEmailAlertConsent,
@@ -83,7 +79,7 @@ describe("unsubscribe route", () => {
       ),
     );
     expect(response.status).toBe(200);
-    expect(revokeEmailAlertConsent).toHaveBeenCalledWith({ userId });
+    expect(revokeEmailAlertConsent).toHaveBeenCalledWith({ userId, source: "unsubscribe_link" });
   });
 
   it("désactive une seule alerte pour un jeton par alerte", async () => {

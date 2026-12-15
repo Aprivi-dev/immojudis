@@ -19,6 +19,7 @@ import {
 import { ConfigurationError } from "@/lib/api-errors";
 import { readVerifiedResendWebhook } from "@/lib/resend-webhook";
 import { normalizeEmail } from "@/lib/account";
+import type { AlertEmailRevocationSource } from "@/lib/notification-preferences";
 
 /**
  * Rebonds et plaintes des emails envoyés aux comptes (alertes, rappels d'audience, récapitulatif,
@@ -95,6 +96,12 @@ export function accountEmailActionOf(
   return { kind: "bounce_permanent", emails };
 }
 
+/** Voie du retrait notée avec le consentement aux alertes par email, selon l'évènement reçu. */
+const REVOCATION_SOURCE = {
+  bounce_permanent: "email_bounce",
+  complaint: "email_complaint",
+} as const satisfies Record<AccountEmailDeliveryAction["kind"], AlertEmailRevocationSource>;
+
 /**
  * Retire tous les consentements email du compte et annule les envois d'alerte en file. Depuis C8
  * (14/11), cela couvre aussi les deux emails qui ne dépendent d'aucune préférence de notification :
@@ -104,10 +111,14 @@ export function accountEmailActionOf(
  * files d'envoi excluent déjà ces comptes, en base. L'email unique de prise en main suit la même règle,
  * par sa propre liste d'exclusion.
  */
-export async function revokeAllEmailConsents(userId: string, now = new Date()): Promise<void> {
+export async function revokeAllEmailConsents(
+  userId: string,
+  kind: AccountEmailDeliveryAction["kind"],
+  now = new Date(),
+): Promise<void> {
   const results = await Promise.allSettled([
     // Annule aussi les envois d'alerte en file (`cancelQueuedEmailNotifications`).
-    revokeEmailAlertConsent({ userId, now }),
+    revokeEmailAlertConsent({ userId, source: REVOCATION_SOURCE[kind], now }),
     revokeSaleReminderConsent({ userId, now }),
     revokeWeeklyDigestConsent({ userId, now }),
     revokeSaleResultsConsent({ userId, now }),
@@ -137,7 +148,7 @@ export async function processAccountEmailDeliveryWebhook({
   request: Request;
   env?: Readonly<Record<string, string | undefined>>;
   findAccount?: (email: string) => Promise<string | null>;
-  revoke?: (userId: string) => Promise<void>;
+  revoke?: (userId: string, kind: AccountEmailDeliveryAction["kind"]) => Promise<void>;
   recordDelivery?: (event: { type: string; created_at?: string; data?: unknown }) => Promise<void>;
 }): Promise<AccountEmailWebhookResult> {
   const webhookSecret = env.RESEND_ACCOUNT_WEBHOOK_SECRET?.trim();
@@ -162,7 +173,7 @@ export async function processAccountEmailDeliveryWebhook({
     const userId = await findAccount(email);
     if (userId) accounts.add(userId);
   }
-  for (const userId of accounts) await revoke(userId);
+  for (const userId of accounts) await revoke(userId, action.kind);
 
   console.warn(
     JSON.stringify({

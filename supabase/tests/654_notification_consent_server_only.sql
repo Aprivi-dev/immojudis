@@ -2,7 +2,8 @@
 -- forgeable par le client, et l'activation des trois consentements (rappels d'audience, « Ma semaine »,
 -- alerte de résultat) passe par la route serveur seule.
 --   * droits : le rôle authenticated ne peut plus écrire (insert, update) les colonnes de ces trois
---     consentements ; il écrit encore le consentement aux alertes par email et le jour du récapitulatif ;
+--     consentements ; il écrit encore le jour du récapitulatif (le consentement aux alertes par email
+--     lui est retiré à son tour par 20261226100000, test 945) ;
 --     il lit sa ligne et peut la supprimer ; service_role écrit tout ;
 --   * déclencheurs : ils ne prennent la version du texte que du rôle service_role (comportement vérifié
 --     en écriture par les tests 550 et 630) ;
@@ -26,14 +27,11 @@ from unnest(array[
 ]) as c(name);
 
 select ok(
-  has_column_privilege('authenticated', 'public.user_notification_preferences', 'alert_email_enabled', 'UPDATE')
-  and has_column_privilege('authenticated', 'public.user_notification_preferences', 'alert_email_consented_at', 'UPDATE')
-  and has_column_privilege('authenticated', 'public.user_notification_preferences', 'consent_source', 'UPDATE')
-  and has_column_privilege('authenticated', 'public.user_notification_preferences', 'weekly_digest_weekday', 'UPDATE')
+  has_column_privilege('authenticated', 'public.user_notification_preferences', 'weekly_digest_weekday', 'UPDATE')
   and has_column_privilege('authenticated', 'public.user_notification_preferences', 'user_id', 'UPDATE')
-  and has_column_privilege('authenticated', 'public.user_notification_preferences', 'alert_email_enabled', 'INSERT')
+  and has_column_privilege('authenticated', 'public.user_notification_preferences', 'weekly_digest_weekday', 'INSERT')
   and has_column_privilege('authenticated', 'public.user_notification_preferences', 'user_id', 'INSERT'),
-  'authenticated still writes the email alert consent, the digest weekday and the owner column (upsert)'
+  'authenticated still writes the digest weekday and the owner column (upsert)'
 );
 
 select ok(

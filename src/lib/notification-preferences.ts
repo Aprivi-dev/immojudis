@@ -34,6 +34,26 @@ export const SALE_REMINDERS_CONSENT_TEXT_VERSION = "2026-10-20.2";
 export const WEEKLY_DIGEST_CONSENT_TEXT_VERSION = "2026-10-20.2";
 export const SALE_RESULTS_CONSENT_TEXT_VERSION = "2026-10-20.2";
 
+/**
+ * Version du texte de consentement aux alertes par email, envoyée à chaque inscription, y compris à la
+ * réinscription après un retrait : un nouveau consentement ne reprend jamais la version d'un précédent.
+ * Nulle tant que le propriétaire n'a pas choisi les versions (plusieurs libellés de la case coexistent :
+ * réglages, création d'alerte, accueil). Posée ici, côté serveur, jamais par le client.
+ */
+const ALERT_EMAIL_CONSENT_TEXT_VERSION: string | null = null;
+
+/**
+ * Voie du retrait du consentement aux alertes par email, notée avec sa date
+ * (`alert_email_revocation_source`) : réglages du compte, lien de désinscription d'un email, rebond
+ * définitif ou plainte pour indésirable (webhook des emails de compte). La contrainte de la migration
+ * 20261226100000 porte la même liste.
+ */
+export type AlertEmailRevocationSource =
+  | "settings"
+  | "unsubscribe_link"
+  | "email_bounce"
+  | "email_complaint";
+
 /** Jour d'envoi du récapitulatif tant que la personne n'a rien choisi : le mardi (ISO 8601 : 2). */
 const DEFAULT_WEEKLY_DIGEST_WEEKDAY = 2;
 
@@ -61,7 +81,11 @@ export const notificationPreferenceUpdateSchema = z
     saleResultsEnabled: z.boolean().optional(),
     /** Consentement distinct aux emails de nouveautés et d'offres d'Immojudis. */
     marketingEmailsEnabled: z.boolean().optional(),
-    consentSource: z.enum(["settings", "alert_creation", "import", "admin"]).default("settings"),
+    /**
+     * Voie du consentement, choisie par le composant qui l'envoie. La contrainte de la base accepte
+     * aussi `import` et `admin` (lignes existantes) : le navigateur ne peut pas les écrire.
+     */
+    consentSource: z.enum(["settings", "alert_creation"]).default("settings"),
   })
   .refine(
     (value) =>
@@ -177,8 +201,11 @@ export async function updateNotificationPreferences({
   // aux alertes email, et inversement.
   const patch: NotificationPreferenceInsert = {
     user_id: auth.userId,
+    // Alertes par email : la base pose les dates (déclencheur
+    // `immojudis_user_notification_preferences_alert_email_consent`, migration 20261226100000) ;
+    // celles du patch ne servent que tant que la migration n'est pas appliquée.
     ...(input.alertEmailEnabled !== undefined
-      ? buildNotificationPreferencePatch({
+      ? buildAlertEmailPreferencePatch({
           current: existing.preferences,
           enabled: input.alertEmailEnabled,
           consentSource: input.consentSource,
@@ -228,22 +255,56 @@ export async function updateNotificationPreferences({
 
   // L'écriture se fait avec le rôle de service, après l'authentification de la personne (`user_id` est
   // celui du jeton) : le rôle `authenticated` n'a plus le droit d'écrire les colonnes des consentements
-  // aux rappels, à « Ma semaine », à l'alerte de résultat (migration 20261031100400) et aux emails de
-  // nouveautés et d'offres (migration 20261210100100), et la base
-  // n'accepte la version du texte consenti que d'un écrivain `service_role`. Ainsi un compte ne peut pas
-  // activer un consentement en appelant PostgREST directement, ni choisir la version du texte. La
-  // lecture reste faite avec le rôle de la personne (politique de sa propre ligne).
-  const { data, error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .upsert(patch, { onConflict: "user_id" })
-    .select("*")
-    .single();
+  // aux rappels, à « Ma semaine », à l'alerte de résultat (migration 20261031100400), aux emails de
+  // nouveautés et d'offres (migration 20261210100100) et aux alertes par email (migration
+  // 20261226100000), et la base n'accepte la version du texte consenti que d'un écrivain
+  // `service_role`. Ainsi un compte ne peut pas activer un consentement en appelant PostgREST
+  // directement, ni choisir la version du texte. La lecture reste faite avec le rôle de la personne
+  // (politique de sa propre ligne).
+  const { data, error } = await upsertNotificationPreferences(patch);
 
   if (error) throw error;
   return {
     preferences: rowToPreferences(data, auth.userId),
     ...availability(auth),
   };
+}
+
+/** Colonnes ajoutées par la migration 20261226100000 (repli de `upsertNotificationPreferences`). */
+const COLUMNS_ADDED_BY_20261226100000 = [
+  "alert_email_revocation_source",
+  "alert_email_consent_text_version",
+] as const satisfies ReadonlyArray<keyof NotificationPreferenceInsert>;
+
+/**
+ * Écrit la ligne de préférences avec le rôle de service (route des réglages, retraits par lien ou par
+ * webhook).
+ *
+ * Repli temporaire : le code se déploie à la fusion, la migration 20261226100000 s'applique ensuite
+ * depuis `main`. Entre les deux, PostgREST ne connaît pas les deux colonnes qu'elle ajoute (source du
+ * retrait, version du texte) et refuse toute l'écriture (PGRST204, colonne nommée dans le message) :
+ * elle est alors refaite une seule fois sans ces colonnes, comme avant la migration, pour que ni
+ * l'inscription ni le retrait ne tombent. Toute autre erreur, y compris celle du second essai, remonte.
+ * À retirer une fois la migration appliquée en production.
+ */
+export async function upsertNotificationPreferences(patch: NotificationPreferenceInsert) {
+  const write = (row: NotificationPreferenceInsert) =>
+    supabaseAdmin
+      .from("user_notification_preferences")
+      .upsert(row, { onConflict: "user_id" })
+      .select("*")
+      .single();
+  const result = await write(patch);
+  const { error } = result;
+  const columnNotYetMigrated =
+    error?.code === "PGRST204" &&
+    COLUMNS_ADDED_BY_20261226100000.some((column) =>
+      new RegExp(`\\b${column}\\b`).test(error.message),
+    );
+  if (!columnNotYetMigrated) return result;
+  const withoutNewColumns = { ...patch };
+  for (const column of COLUMNS_ADDED_BY_20261226100000) delete withoutNewColumns[column];
+  return write(withoutNewColumns);
 }
 
 export async function emailAlertConsentEnabled(auth: SupabaseAuthContext): Promise<boolean> {
@@ -257,7 +318,13 @@ export function canCreateEmailAlertNotification(
   return Boolean(preferences.alertEmailEnabled && preferences.alertEmailConsentedAt);
 }
 
-export function buildNotificationPreferencePatch({
+/**
+ * Consentement aux alertes par email, même règle que les rappels d'audience : daté à chaque nouvelle
+ * activation, y compris après un retrait ; réenregistrer « actif » garde la date en cours. La source du
+ * consentement ne s'écrit qu'avec un consentement : un retrait ne la réécrit pas. Un retrait par cette
+ * route vient des réglages du compte (cloche des notifications, « Mon compte ») : il est noté comme tel.
+ */
+export function buildAlertEmailPreferencePatch({
   current,
   enabled,
   consentSource,
@@ -271,17 +338,22 @@ export function buildNotificationPreferencePatch({
   consentSource: NotificationPreferenceRow["consent_source"];
   timestamp: string;
 }): Omit<NotificationPreferenceInsert, "user_id"> {
+  if (enabled) {
+    return {
+      alert_email_enabled: true,
+      consent_source: consentSource,
+      alert_email_consent_text_version: ALERT_EMAIL_CONSENT_TEXT_VERSION,
+      alert_email_consented_at: current.alertEmailEnabled
+        ? (current.alertEmailConsentedAt ?? timestamp)
+        : timestamp,
+      alert_email_revoked_at: null,
+    };
+  }
   return {
-    alert_email_enabled: enabled,
-    consent_source: consentSource,
-    alert_email_consented_at: enabled
-      ? (current.alertEmailConsentedAt ?? timestamp)
-      : current.alertEmailConsentedAt,
-    alert_email_revoked_at: enabled
-      ? null
-      : current.alertEmailEnabled
-        ? timestamp
-        : current.alertEmailRevokedAt,
+    alert_email_enabled: false,
+    alert_email_consented_at: current.alertEmailConsentedAt,
+    alert_email_revoked_at: current.alertEmailEnabled ? timestamp : current.alertEmailRevokedAt,
+    alert_email_revocation_source: "settings" satisfies AlertEmailRevocationSource,
   };
 }
 

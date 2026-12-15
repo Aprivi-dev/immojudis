@@ -388,11 +388,13 @@ select throws_ok(
   'ni créer sa ligne avec ces colonnes'
 );
 
+-- Depuis 20261226100000, le consentement aux alertes par email ne s'écrit plus non plus depuis le
+-- navigateur (test 945) : seul le jour du récapitulatif reste.
 select lives_ok(
   $$update public.user_notification_preferences
-    set alert_email_enabled = true, alert_email_consented_at = now(), weekly_digest_weekday = 4
+    set weekly_digest_weekday = 4
     where user_id = '55000000-0000-4000-8000-000000000003'$$,
-  'elle peut toujours écrire le consentement aux alertes par email et le jour du récapitulatif'
+  'elle peut toujours écrire le jour du récapitulatif'
 );
 
 select ok(
@@ -400,7 +402,7 @@ select ok(
     select not sale_reminders_enabled
       and sale_reminders_consented_at is null
       and sale_reminders_consent_text_version is null
-      and alert_email_enabled
+      and weekly_digest_weekday = 4
     from public.user_notification_preferences
     where user_id = '55000000-0000-4000-8000-000000000003'
   ),
