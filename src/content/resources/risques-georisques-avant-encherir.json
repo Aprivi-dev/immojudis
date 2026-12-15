@@ -296,11 +296,11 @@
     },
     {
       "question": "Que contient l’état des risques ?",
-      "answer": "Sa date, le numéro des parcelles et les zones où se situe le bien ; pour chaque plan de prévention, un extrait du plan et du règlement, et l’indication des travaux prescrits et de leur réalisation ; la liste des arrêtés de catastrophe naturelle qui ont affecté le bien et donné lieu à une indemnisation (art. R. 125-24 du Code de l’environnement)."
+      "answer": "Notamment : sa date, le numéro des parcelles et les zones où se situe le bien ; pour chaque plan de prévention, un extrait du plan et du règlement, et l’indication des travaux prescrits et de leur réalisation ; selon la zone, les fiches d’information sur le risque sismique et sur le radon disponibles sur Géorisques ; la liste des arrêtés de catastrophe naturelle qui ont affecté le bien et donné lieu à une indemnisation (art. R. 125-24 du Code de l’environnement)."
     },
     {
       "question": "Un plan de prévention peut-il imposer des travaux sur un bâtiment existant ?",
-      "answer": "Oui : des mesures de prévention peuvent être rendues obligatoires dans un délai de cinq ans (art. L. 562-1, III). Pour un bien construit régulièrement avant l’approbation du plan, elles ne peuvent porter que sur des aménagements limités, dont le coût est inférieur à 10 % de la valeur vénale ou estimée du bien à la date d’approbation (art. R. 562-5)."
+      "answer": "Oui : des mesures de prévention peuvent être rendues obligatoires dans un délai de cinq ans, qui peut être réduit en cas d’urgence (art. L. 562-1, III). Pour un bien construit régulièrement avant l’approbation du plan, elles ne peuvent porter que sur des aménagements limités, dont le coût est inférieur à 10 % de la valeur vénale ou estimée du bien à la date d’approbation (art. R. 562-5)."
     },
     {
       "question": "Les données de Géorisques sur la commune décrivent-elles le bien ?",
@@ -308,7 +308,7 @@
     },
     {
       "question": "L’absence d’état des risques prouve-t-elle que le bien n’est pas exposé ?",
-      "answer": "Non. L’obligation ne vise que les zones listées à l’article R. 125-23 du Code de l’environnement : un bien situé hors de ces zones n’a pas à en avoir un, ce qui ne prouve pas qu’il n’est exposé à aucun aléa. De même, les cartes d’inondation des territoires à risque important, précises au 1/25 000, aident à situer un secteur, pas à conclure pour une parcelle."
+      "answer": "Non. Si vous ne trouvez pas l’état des risques, comparez avec Géorisques et demandez à l’avocat si le document figure au dossier. L’obligation ne vise que les zones listées à l’article R. 125-23 du Code de l’environnement, et le fait qu’un bien n’ait pas à en avoir un ne prouve pas qu’il n’est exposé à aucun aléa. Les cartes d’inondation des territoires à risque important, d’une précision de l’ordre du 1/25 000, aident à situer un secteur, pas à conclure pour une parcelle."
     }
   ]
 }

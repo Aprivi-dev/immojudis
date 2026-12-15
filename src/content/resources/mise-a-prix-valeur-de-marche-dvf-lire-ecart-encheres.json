@@ -223,7 +223,7 @@
       "url": "/methode-ecart-marche"
     }
   ],
-  "directAnswer": "En saisie immobilière, la mise à prix est fixée par le créancier poursuivant, qui devient adjudicataire d’office à ce prix faute d’enchère : le Code ne la rattache pas à la valeur du bien (art. L. 322-6 du Code des procédures civiles d’exécution). Un écart avec les prix du marché est donc habituel et n’annonce ni un prix final bas, ni un gain. La base DVF, qui sert à estimer cette valeur, recense des prix de vente déclarés mais ignore l’état du bien, ses travaux et son occupation.",
+  "directAnswer": "En saisie immobilière, la mise à prix est fixée par le créancier poursuivant, qui devient adjudicataire d’office à ce prix faute d’enchère : le Code ne la rattache pas à la valeur du bien, sauf si le débiteur demande au juge de la modifier en cas d’insuffisance manifeste (art. L. 322-6 du Code des procédures civiles d’exécution). Un écart avec les prix du marché est donc habituel et n’annonce ni un prix final bas, ni un gain. La base DVF, qui sert à estimer cette valeur, recense des prix de vente déclarés mais ignore l’état du bien, ses travaux et son occupation.",
   "faq": [
     {
       "question": "Qui fixe la mise à prix d’une vente aux enchères ?",
@@ -238,7 +238,7 @@
       "answer": "Non. Le prix payé sera celui de la dernière enchère, inconnu à l’avance, et l’écart se resserre à mesure que les enchères montent. Dans l’exemple fictif de l’article, un studio estimé 170 000 € et mis à prix 70 000 € (écart de 59 %) n’a plus que 18 % d’écart s’il atteint 140 000 €, frais et travaux restant à ajouter."
     },
     {
-      "question": "Les adjudications passées servent-elles de référence ?",
+      "question": "Les adjudications passées servent-elles de référence dans l’estimation d’Immojudis ?",
       "answer": "Non. La base DVF distingue plusieurs natures de ventes, dont l’adjudication, et Immojudis ne garde que les ventes de nature « Vente ». Une mise à prix d’enchères est donc comparée à des prix de vente ordinaires."
     },
     {

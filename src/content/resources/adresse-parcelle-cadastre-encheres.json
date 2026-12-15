@@ -259,7 +259,7 @@
     },
     {
       "question": "Où trouver les références cadastrales d’un bien vendu aux enchères ?",
-      "answer": "Dans la désignation du cahier des conditions de vente, de l’avis de vente et des diagnostics ; l’état des risques mentionne aussi le numéro des parcelles concernées (art. R. 125-24 du Code de l’environnement). À défaut, cadastre.gouv.fr permet de chercher par adresse ; en cas de doute, demandez les références exactes à l’avocat poursuivant."
+      "answer": "Dans la désignation du cahier des conditions de vente, de l’avis de vente et des diagnostics ; l’état des risques mentionne aussi le numéro des parcelles concernées (art. R. 125-24 du Code de l’environnement). À défaut, cadastre.gouv.fr permet de chercher par adresse, mais ne déduisez pas la parcelle de l’adresse seule : vérifiez que la commune, la section, la surface, la forme de la parcelle et le bâtiment correspondent à l’annonce et à ce que vous voyez à la visite. En cas de doute, ou si l’adresse recouvre plusieurs parcelles, demandez les références exactes à l’avocat poursuivant."
     },
     {
       "question": "Le plan cadastral montre-t-il les limites exactes du terrain ?",
@@ -271,7 +271,7 @@
     },
     {
       "question": "Le cadastre indique-t-il le nom du propriétaire ?",
-      "answer": "Non : le nom des propriétaires ne figure pas sur le plan (service-public.fr), et les fichiers des propriétés et des propriétaires ne sont pas ouverts sur cadastre.data.gouv.fr. Le cadastre peut constituer une présomption de propriété, mais un litige de propriété entre particuliers relève des juridictions civiles."
+      "answer": "Non. Le cadastre ne prouve pas à lui seul la propriété, même s’il peut constituer une présomption de propriété, et un litige de propriété entre particuliers relève des juridictions civiles. Le nom des propriétaires ne figure pas sur le plan (service-public.fr), et les fichiers des propriétés et des propriétaires ne sont pas ouverts sur cadastre.data.gouv.fr."
     }
   ]
 }

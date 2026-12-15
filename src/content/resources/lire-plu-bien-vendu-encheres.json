@@ -371,7 +371,7 @@
       "url": "/offres"
     }
   ],
-  "directAnswer": "Lire le PLU d’un bien vendu aux enchères, c’est repérer sa zone (urbaine U, à urbaniser AU, agricole A ou naturelle N), puis lire le règlement de cette zone, les servitudes et les annexes : les travaux doivent être conformes au règlement et compatibles avec les orientations d’aménagement (art. L. 152-1 du Code de l’urbanisme). En saisie immobilière, le zonage et le règlement du PLU ne figurent pas parmi les mentions obligatoires du cahier des conditions de vente : vérifiez-les auprès de la mairie ou de l’intercommunalité, car les données du Géoportail de l’urbanisme ont un caractère informatif. Pour une réponse officielle, demandez tôt un certificat d’urbanisme, gratuit, qui gèle les règles pendant 18 mois sans valoir autorisation de construire.",
+  "directAnswer": "Lire le PLU d’un bien vendu aux enchères, c’est repérer sa zone (urbaine U, à urbaniser AU, agricole A ou naturelle N), puis lire le règlement de cette zone, les servitudes et les annexes : les travaux doivent être conformes au règlement et compatibles avec les orientations d’aménagement (art. L. 152-1 du Code de l’urbanisme). En saisie immobilière, le zonage et le règlement du PLU ne figurent pas parmi les mentions obligatoires du cahier des conditions de vente : vérifiez-les auprès de la mairie ou de l’intercommunalité, car les données du Géoportail de l’urbanisme ont un caractère informatif. Pour une réponse officielle, demandez tôt un certificat d’urbanisme, gratuit, qui ne vaut pas autorisation de construire : si une demande d’autorisation est déposée dans les 18 mois, les règles qu’il indique ne peuvent pas être remises en cause, sauf pour préserver la sécurité ou la salubrité publiques (art. L. 410-1).",
   "faq": [
     {
       "question": "Une zone U permet-elle de tout construire ?",
@@ -387,7 +387,7 @@
     },
     {
       "question": "Le Géoportail de l’urbanisme fait-il foi ?",
-      "answer": "Non. Le site précise lui-même que les données chargées ont un caractère informatif et que seuls les documents détenus au siège de la commune, de l’intercommunalité ou de la préfecture font foi. Il permet de trouver et de lire ; la mairie permet de confirmer."
+      "answer": "Pas à lui seul. Le site précise que les données chargées ont un caractère informatif et que seuls les documents détenus au siège de la commune, de l’intercommunalité ou de la préfecture font foi. Depuis le 1er janvier 2023, un PLU nouvellement approuvé ou modifié doit toutefois y être publié pour devenir exécutoire, sauf difficulté technique avérée du portail (art. L. 153-23) ; les versions entrées en vigueur avant cette date restent exécutoires même si elles n’y figurent pas. Le Géoportail permet de trouver et de lire ; la mairie permet de confirmer."
     },
     {
       "question": "Le certificat d’urbanisme arrivera-t-il avant l’audience ?",
