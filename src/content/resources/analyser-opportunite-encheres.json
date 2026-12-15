@@ -139,5 +139,28 @@
       "label": "Immojudis — Comment repérons-nous les pépites ?",
       "url": "/methode-pepites"
     }
+  ],
+  "directAnswer": "Analyser une opportunité aux enchères, c’est confronter l’identité du bien, le marché local, les pièces du dossier, l’occupation et le coût complet avant de retenir une enchère plafond. La méthode Immojudis avance par sept contrôles successifs : chacun peut renforcer le dossier, réduire la confiance ou arrêter l’analyse. Les ventes comparables issues de DVF servent de repère, pas de promesse, et un repère automatique comme le repère « Pépite » ne dispense pas de lire les pièces.",
+  "faq": [
+    {
+      "question": "Par quoi commencer l’analyse d’une vente aux enchères ?",
+      "answer": "Par les faits vérifiables de la fiche : lieu de vente, procédure, date, mise à prix, localisation, surface et occupation. Si une donnée manque, écrivez « à confirmer » au lieu de supposer, et gardez la source de chaque donnée."
+    },
+    {
+      "question": "Comment utiliser les ventes DVF pour situer le prix ?",
+      "answer": "Constituez un ensemble de ventes qui ressemblent au bien : même type, surfaces proches, secteur comparable et période cohérente. Regardez le nombre de comparables, le rayon et la confiance : une médiane ou une fourchette n’est utile qu’une fois ces choix expliqués, et une seule vente ne permet pas de déduire un résultat d’enchère."
+    },
+    {
+      "question": "Que faire des risques qu’on ne peut pas encore chiffrer ?",
+      "answer": "Traduisez chaque sujet (occupation inconnue, DPE à relire, travaux de copropriété, surface provisoire) en action et, si possible, en montant : devis, enveloppe de remise en état, coût de financement, délai de libération. Pour des travaux inconnus, séparez le certain, le probable et l’aléa, et gardez ouverts les postes que vous n’avez pas pu lire."
+    },
+    {
+      "question": "Quand faut-il arrêter l’analyse d’un dossier ?",
+      "answer": "Quand un blocage empêche de figer une enchère plafond : identité du bien incertaine, comparables hétérogènes, coût majeur impossible à borner ou financement non préparé. Cherchez d’abord l’action qui lèverait le blocage (obtenir une pièce, vérifier une surface, visiter, appeler l’avocat, demander un devis) ; à défaut, suspendez le dossier ou arrêtez l’analyse. De même, si l’enchère plafond passe sous la mise à prix, si l’enveloppe de travaux tombe à zéro ou si le marché est inexploitable, collectez une preuve ou arrêtez l’analyse."
+    },
+    {
+      "question": "Que transmettre à l’avocat avant l’audience ?",
+      "answer": "Une note qui reprend votre enchère plafond en euros, le scénario retenu, le coût complet, les pièces lues, les incertitudes et vos conditions d’arrêt. Vérifiez avec l’avocat du dossier le calendrier et les formalités ; pour une saisie immobilière, elles comprennent la garantie remise avant les enchères : 10 % de la mise à prix, minimum 3 000 € (art. R. 322-41 du Code des procédures civiles d’exécution)."
+    }
   ]
 }

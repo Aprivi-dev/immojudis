@@ -205,5 +205,28 @@
       "label": "Géoportail de l’urbanisme — portail national de l’urbanisme",
       "url": "https://www.geoportail-urbanisme.gouv.fr/"
     }
+  ],
+  "directAnswer": "Oui, si le bien se trouve dans un périmètre de préemption : quand l’adjudication est autorisée ou ordonnée par un juge, comme en saisie immobilière ou en licitation, et sauf exceptions prévues par la loi, la collectivité titulaire du droit de préemption, en premier lieu la commune, peut se substituer à l’adjudicataire au prix de la dernière enchère ou de la surenchère (art. L. 213-1 et R. 213-15 du Code de l’urbanisme). Elle dispose pour cela de trente jours à compter de l’adjudication. Vous perdez alors le bien, mais le prix ne change pas : interrogez l’avocat poursuivant et la mairie avant l’audience.",
+  "faq": [
+    {
+      "question": "Quelles ventes aux enchères sont concernées par la préemption ?",
+      "answer": "Les adjudications autorisées ou ordonnées par un juge, comme la saisie immobilière ou la licitation, lorsque le bien est situé dans un périmètre de préemption (art. L. 213-1 du Code de l’urbanisme), avec des exceptions. Notamment, la règle de substitution à l’adjudicataire ne s’applique pas à une vente qui met fin à une indivision créée volontairement, sauf donation-partage ; un bien compris dans un plan de cession arrêté en redressement ou en liquidation judiciaire est exclu du droit de préemption ; le droit de préemption urbain ne s’applique pas, sauf délibération motivée de la commune, à certains lots uniques d’habitation ou à usage professionnel en copropriété, selon l’ancienneté de la copropriété, ni à un immeuble bâti dans les quatre ans suivant son achèvement (art. L. 211-4). Faites confirmer le point par l’avocat."
+    },
+    {
+      "question": "Combien de temps la collectivité a-t-elle pour décider ?",
+      "answer": "Trente jours à compter de l’adjudication pour informer le greffier ou le notaire de sa décision de se substituer à l’adjudicataire (art. R. 213-15). La vente a été déclarée au maire au moins trente jours avant la date fixée. Tant que ce délai n’est pas écoulé, évitez d’engager des dépenses irrécupérables sur la seule base de votre enchère."
+    },
+    {
+      "question": "La commune peut-elle payer moins que la dernière enchère ?",
+      "answer": "Non. La substitution ne peut intervenir qu’au prix de la dernière enchère ou de la surenchère (art. L. 213-1 et R. 213-15) : la collectivité ne choisit pas le prix, elle prend votre place d’adjudicataire."
+    },
+    {
+      "question": "Que deviennent la garantie et les honoraires si la collectivité se substitue ?",
+      "answer": "Les textes consultés ne disent pas ce que deviennent la garantie remise avant les enchères ni les honoraires de l’avocat dans ce cas. Posez la question à l’avocat avant l’audience et notez sa réponse."
+    },
+    {
+      "question": "Comment savoir si un bien est dans un périmètre de préemption ?",
+      "answer": "Croisez plusieurs vérifications : le cahier des conditions de vente et l’avocat poursuivant, le service de l’urbanisme de la mairie, les annexes du plan local d’urbanisme, où figurent les périmètres de préemption urbaine et les ZAD (art. R. 151-52 du Code de l’urbanisme), et le Géoportail de l’urbanisme."
+    }
   ]
 }

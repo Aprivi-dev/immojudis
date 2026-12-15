@@ -182,5 +182,28 @@
       "label": "Service-public.fr — Chèque de banque, chèque certifié, chèque barré (vérifié le 17/11/2025)",
       "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2403"
     }
+  ],
+  "directAnswer": "Pour enchérir à l’audience d’une saisie immobilière, vous remettez à votre avocat, avant les enchères, une garantie de 10 % de la mise à prix, jamais moins de 3 000 € (art. R. 322-41 du Code des procédures civiles d’exécution). Elle prend la forme d’un chèque de banque, à l’ordre du séquestre ou de la Caisse des dépôts selon le cahier des conditions de vente, ou d’une caution bancaire irrévocable : le texte ne choisit pas entre les deux. Si vous perdez, la somme encaissée est restituée dès l’issue de l’audience ; si vous gagnez sans payer, elle est acquise aux créanciers et, le cas échéant, au débiteur, et vous pouvez devoir la différence entre votre enchère et le prix de la revente, si celui-ci est moindre (art. L. 322-12).",
+  "faq": [
+    {
+      "question": "La garantie se calcule-t-elle sur la mise à prix ou sur mon enchère ?",
+      "answer": "Sur la mise à prix, c’est-à-dire le prix de départ des enchères, pas sur le montant de votre enchère. Elle représente 10 % de cette mise à prix, avec un minimum de 3 000 € (art. R. 322-41) : pour une mise à prix de 12 000 €, vous remettez donc 3 000 € ; pour 80 000 €, 8 000 €."
+    },
+    {
+      "question": "Quelle différence entre un chèque de banque et une caution bancaire ?",
+      "answer": "Le chèque de banque est émis par votre banque à votre demande : selon service-public.fr, la somme est prélevée sur votre compte dès l’émission. La caution bancaire irrévocable est un engagement de la banque de payer si l’adjudicataire est défaillant ; son coût, son délai et sa contrepartie se demandent à la banque, et le modèle accepté à l’avocat."
+    },
+    {
+      "question": "Que devient la garantie si je ne remporte pas la vente ?",
+      "answer": "La somme encaissée par le séquestre ou la Caisse des dépôts est restituée dès l’issue de l’audience d’adjudication (art. R. 322-41). Pour une caution, le texte ne parle que de la somme encaissée : demandez à votre banque comment l’engagement prend fin."
+    },
+    {
+      "question": "Que se passe-t-il si je gagne mais ne paie pas le prix ?",
+      "answer": "La vente est résolue de plein droit et le bien est remis en vente. La somme versée ou la caution apportée est acquise aux créanciers et, le cas échéant, au débiteur (art. R. 322-41), et vous pouvez devoir la différence entre votre enchère et le prix de la revente, si celui-ci est moindre (art. L. 322-12)."
+    },
+    {
+      "question": "La somme versée est-elle déduite du prix à payer ?",
+      "answer": "Les textes consultés ne disent pas expressément comment la somme versée au titre de la garantie s’impute sur le prix. Le cahier des conditions de vente ou le séquestre fixent la pratique : posez la question à l’avocat et au séquestre avant l’audience, et notez la réponse."
+    }
   ]
 }
