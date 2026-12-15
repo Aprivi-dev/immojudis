@@ -163,11 +163,21 @@ export function InvestorOnboarding({
   // Seule la case de l'email vaut consentement, et elle n'a de sens qu'avec l'alerte.
   const emailRecapWanted = alertWanted && wantsEmailRecap;
   // Pendant l'essai, la première alerte est quotidienne ; après l'essai, elle repasse en hebdomadaire
-  // (`alert-matches.ts`).
-  const dailyDuringTrial = trialRunning(plan, now);
-  const firstAlert = dailyDuringTrial
-    ? { frequency: "daily" as const, consentText: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial }
-    : { frequency: "weekly" as const, consentText: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly };
+  // (`alert-matches.ts`). Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond
+  // ne doit pas attendre (`timing`, sous la case de l'email).
+  const firstAlert = trialRunning(plan, now)
+    ? {
+        frequency: "daily" as const,
+        consentText: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial,
+        timing:
+          "Pendant votre essai, le récapitulatif part chaque jour, puis chaque lundi après l’essai, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond.",
+      }
+    : {
+        frequency: "weekly" as const,
+        consentText: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly,
+        timing:
+          "Le récapitulatif part le lundi, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond.",
+      };
   // Inscription lancée depuis une fiche : c'est elle que l'on retrouve, aucune autre n'est proposée.
   const suggestedSale = useSuggestedSale(
     step === steps.length - 1 && !returnTo
@@ -190,9 +200,8 @@ export function InvestorOnboarding({
    */
   async function finish(destination: "sale" | "catalogue") {
     if (alertWanted) {
-      // Un seul geste : l'alerte, avec son email récapitulatif s'il est demandé (un par jour pendant
-      // l'essai, sinon par semaine), puis la suite. En cas d'échec le message est affiché et la
-      // personne reste ici pour réessayer ou décocher.
+      // En cas d'échec, `createAlertFromSearch` a déjà affiché le message : la personne reste ici pour
+      // réessayer ou décocher.
       const result = await createAlertFromSearch(alertSearch, {
         frequency: firstAlert.frequency,
         ...(emailRecapWanted ? { emailRecap: firstAlert.consentText.version } : {}),
@@ -380,7 +389,6 @@ export function InvestorOnboarding({
                     disabled={alertUnavailable !== null || saving}
                     onChange={(event) => {
                       setWantsAlert(event.target.checked);
-                      // Sans alerte, pas d'email : la case de l'email repart décochée.
                       if (!event.target.checked) setWantsEmailRecap(false);
                     }}
                     aria-describedby="first-alert-help"
@@ -395,7 +403,6 @@ export function InvestorOnboarding({
                   {alertUnavailable ??
                     "Facultatif. Les nouvelles ventes qui correspondent à ces critères apparaîtront dans les alertes de votre compte."}
                 </p>
-                {/* Sous l'alerte, en retrait : visible d'emblée, active seulement avec l'alerte. */}
                 <div className="mt-3 pl-8">
                   <label
                     className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
@@ -419,14 +426,11 @@ export function InvestorOnboarding({
                     {firstAlert.consentText.help}
                   </p>
                   {emailRecapWanted ? (
-                    // Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond ne doit pas attendre.
                     <p
                       data-testid="first-alert-timing"
                       className="mt-2 pl-8 text-sm leading-relaxed text-foreground"
                     >
-                      {dailyDuringTrial
-                        ? "Pendant votre essai, le récapitulatif part chaque jour, puis chaque lundi après l’essai, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond."
-                        : "Le récapitulatif part le lundi, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond."}
+                      {firstAlert.timing}
                     </p>
                   ) : null}
                 </div>
