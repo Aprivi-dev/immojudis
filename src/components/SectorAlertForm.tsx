@@ -66,9 +66,9 @@ export function SectorAlertForm({
   });
   // Jamais pré-cochée : l'email part seulement si la personne le demande.
   const [emailRecap, setEmailRecap] = useState(false);
-  const emailConsentText = hasAnalysisAccess
-    ? SECTOR_ALERT_EMAIL_CONSENT_TEXTS.daily
-    : SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly;
+  // L'offre Analyse reçoit un récapitulatif quotidien, l'offre gratuite un par semaine.
+  const frequency = hasAnalysisAccess ? "daily" : "weekly";
+  const emailConsentText = SECTOR_ALERT_EMAIL_CONSENT_TEXTS[frequency];
   const [created, setCreated] = useState(false);
 
   // Le panneau « Alerte créée » remplace le formulaire dont le bouton vient de disparaître : le
@@ -101,8 +101,7 @@ export function SectorAlertForm({
   async function create() {
     const result = await createAlertFromSearch(search, {
       ...(emailRecap ? { emailRecap: emailConsentText.version } : {}),
-      // L'offre Analyse reçoit un récapitulatif quotidien, l'offre gratuite un par semaine.
-      frequency: hasAnalysisAccess ? "daily" : "weekly",
+      frequency,
     });
     if (result.status === "created") setCreated(true);
   }

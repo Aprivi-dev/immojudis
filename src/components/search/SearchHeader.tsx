@@ -672,10 +672,7 @@ export function SaveSearchButton({
   const [frequency, setFrequency] = useState<AlertFrequencyChoice>(
     dailyAllowed ? "daily" : "weekly",
   );
-  const emailConsentText =
-    frequency === "daily"
-      ? SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.daily
-      : SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.weekly;
+  const emailConsentText = SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS[frequency];
   const button = (
     <button
       type="button"

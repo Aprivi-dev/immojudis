@@ -162,9 +162,9 @@ export function InvestorOnboarding({
   // Pendant l'essai, la première alerte est quotidienne ; après l'essai, elle repasse en hebdomadaire
   // (`alert-matches.ts`).
   const dailyDuringTrial = trialRunning(plan, now);
-  const alertConsentText = dailyDuringTrial
-    ? ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial
-    : ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly;
+  const firstAlert = dailyDuringTrial
+    ? { frequency: "daily" as const, consentText: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial }
+    : { frequency: "weekly" as const, consentText: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly };
   // Inscription lancée depuis une fiche : c'est elle que l'on retrouve, aucune autre n'est proposée.
   const suggestedSale = useSuggestedSale(
     step === steps.length - 1 && !returnTo
@@ -190,8 +190,8 @@ export function InvestorOnboarding({
       // Un seul geste : l'alerte (un récapitulatif par jour pendant l'essai, sinon par semaine) puis le
       // catalogue filtré. En cas d'échec le message est affiché et la personne reste ici pour réessayer ou décocher.
       const result = await createAlertFromSearch(alertSearch, {
-        frequency: dailyDuringTrial ? "daily" : "weekly",
-        emailRecap: alertConsentText.version,
+        frequency: firstAlert.frequency,
+        emailRecap: firstAlert.consentText.version,
         // Sans département, le secteur saisi sert de nom à l'alerte.
         nameSearch: alertSearch.query ? { ...alertSearch, city: alertSearch.query } : alertSearch,
       });
@@ -378,13 +378,13 @@ export function InvestorOnboarding({
                     aria-describedby="first-alert-help"
                     className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
                   />
-                  <span>{alertConsentText.label}</span>
+                  <span>{firstAlert.consentText.label}</span>
                 </label>
                 <p
                   id="first-alert-help"
                   className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
                 >
-                  {alertUnavailable ?? alertConsentText.help}
+                  {alertUnavailable ?? firstAlert.consentText.help}
                 </p>
                 {alertWanted ? (
                   // Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond ne doit pas attendre.

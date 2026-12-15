@@ -2,7 +2,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import * as queryKeys from "@/lib/query-keys";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 
 const mocks = vi.hoisted(() => ({
@@ -229,13 +230,19 @@ describe("useCreateAlert", () => {
 
   it("garde l'alerte et le dit quand l'email récapitulatif n'a pas pu être activé", async () => {
     mocks.updatePreferences.mockRejectedValue(new Error("hors ligne"));
+    // L'invalidation est appelée avant que la création ne rende la main : l'espion le voit sans
+    // attendre de relecture asynchrone.
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    onTestFinished(() => invalidate.mockRestore());
     const hook = setup();
     const outcome = await create(hook, { department: "33" }, { emailRecap: TEXT_VERSION });
     expect(outcome).toEqual({ status: "created", emailConsent: false });
     expect(mocks.toast.error).toHaveBeenCalledWith(
       expect.stringContaining("l'email récapitulatif n'a pas pu être activé"),
     );
-    expect(mocks.preferences).toHaveBeenCalledTimes(1);
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: queryKeys.notificationPreferences("user-1"),
+    });
   });
 
   it("demande un filtre avant d'enregistrer une recherche vide", async () => {

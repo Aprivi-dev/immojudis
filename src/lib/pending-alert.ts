@@ -35,9 +35,10 @@ export type PendingAlertOptions = {
 };
 
 /**
- * La demande relue. La version du texte accepté est celle qui a été gardée, sans être comparée aux
- * versions connues : `PendingAlertCreator` le fait, pour que la liste des textes ne soit chargée
- * qu'avec la création (ce module est lu sur toutes les pages par `PendingAlertRunner`).
+ * La demande relue. La version du texte accepté est celle qui a été gardée (une chaîne non vide, ce
+ * qui écarte la trace `true` d'avant les versions), sans être comparée aux versions connues :
+ * `PendingAlertCreator` le fait, pour que la liste des textes ne soit chargée qu'avec la création
+ * (ce module est lu sur toutes les pages par `PendingAlertRunner`).
  */
 export type PendingAlert = {
   search: SalesSearchParams;

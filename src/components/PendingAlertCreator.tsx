@@ -20,8 +20,9 @@ export function PendingAlertCreator() {
     started.current = true;
     const pending = takePendingAlert();
     if (!pending) return;
-    // Seule une version connue vaut consentement : une trace d'avant les versions (`true`) ou une
-    // version retirée depuis ne dit pas quel texte a été accepté, l'alerte est créée sans email.
+    // Seule une version connue vaut consentement : une version retirée depuis la demande ne dit pas
+    // quel texte a été accepté, l'alerte est créée sans email. Une trace d'avant les versions
+    // (`true`) n'arrive pas jusqu'ici : `peekPendingAlert` ne garde qu'une chaîne non vide.
     const { emailRecap, ...options } = pending.options;
     void createAlertFromSearch(pending.search, {
       ...options,
