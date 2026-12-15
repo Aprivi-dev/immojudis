@@ -4,7 +4,6 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { EXAMPLE_SALE_RECORDS } from "@/lib/example-sale";
 import { hashShareToken } from "@/lib/share-token";
 import type { AuctionSale } from "@/lib/types";
-import { misnamedConsignations } from "@/test/guarantee-wording";
 import { buildPlanEntitlements } from "./entitlements";
 
 /**
@@ -147,6 +146,19 @@ async function exportSavedReport() {
     request,
   });
   return exportPropertyReportPdf({ auth, reportId: REPORT_ID, request });
+}
+
+/**
+ * « Consignation » ne nomme que la consignation du prix, versée après la vente, et la Caisse des
+ * dépôts et consignations : la somme remise avant d'enchérir est une garantie. Les passages de
+ * `text` qui emploient le mot autrement ; `[]` quand il n'y en a aucun.
+ */
+function misnamedConsignations(text: string): string[] {
+  return (
+    text
+      .replace(/dépôts et consignations|consignation du prix/gi, "")
+      .match(/.{0,40}consignation.{0,40}/gi) ?? []
+  );
 }
 
 /** Le texte du PDF, le HTML de la page partagée et les textes des analyses du rapport enregistré. */

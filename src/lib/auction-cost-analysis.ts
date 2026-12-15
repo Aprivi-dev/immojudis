@@ -16,7 +16,8 @@ import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 
 /**
  * La garantie pour enchérir lue dans les sources (`findConsignation`) : `sale`, lue pour cette vente ;
- * `published`, indiquée dans l'annonce. Enregistrée telle quelle dans les rapports.
+ * `published`, indiquée dans l'annonce. Enregistrée telle quelle dans les rapports : `origin` manque
+ * à ceux enregistrés avant ce champ, que `reportGuarantee` relit comme un `Record`.
  */
 type ReadGuarantee = {
   amountEur: number;

@@ -31,7 +31,6 @@ import {
 } from "@/lib/profitability";
 import { ruleGuarantee } from "@/lib/fee-regime-definitions";
 import type { AuctionSale } from "@/lib/types";
-import { misnamedConsignations } from "@/test/guarantee-wording";
 
 function sale(overrides: Record<string, unknown> = {}): AuctionSale {
   return {
@@ -92,7 +91,7 @@ describe("régime de frais du tribunal", () => {
     };
     const labels = texts(TRIBUNAL_FEE_REGIME.labels);
     expect(labels).toContain("Garantie pour enchérir");
-    expect(labels.flatMap(misnamedConsignations)).toEqual([]);
+    expect(labels.filter((text) => /consignation(?! du prix)/i.test(text))).toEqual([]);
   });
 
   it("nomme le montant selon les régimes ouverts : tous ceux qui sont définis par défaut", () => {

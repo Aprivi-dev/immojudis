@@ -8,7 +8,6 @@ import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
-import { misnamedConsignations } from "@/test/guarantee-wording";
 
 describe("sale procedure identity", () => {
   afterEach(cleanup);
@@ -78,7 +77,7 @@ describe("sale procedure identity", () => {
         />,
       );
       expect(screen.getByText("Garantie pour enchérir")).toBeTruthy();
-      expect(misnamedConsignations(container.textContent ?? "")).toEqual([]);
+      expect(container.textContent).not.toMatch(/consignation/i);
     },
   );
 
