@@ -273,7 +273,7 @@ function nextActions({
     "Comparer les mises à prix au m² avec le plafond calculé du bien étudié.",
   ];
   if (items.some((item) => item.saleDate)) {
-    actions.push("Prioriser les audiences selon date, consignation et niveau d'opportunité.");
+    actions.push("Prioriser les audiences selon date, garantie et niveau d'opportunité.");
   }
   return actions;
 }

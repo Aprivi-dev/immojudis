@@ -164,7 +164,7 @@ describe("audience readiness analysis", () => {
       status: "done",
     });
     expect(analysis.limitations).toContain(
-      "Les modalités d'audience, de consignation et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
+      "Les modalités d'audience, de garantie et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
     );
   });
 
@@ -192,7 +192,7 @@ describe("audience readiness analysis", () => {
       daysUntilAudience: 3,
     });
     expect(analysis.highPriorityOpenCount).toBeGreaterThanOrEqual(4);
-    expect(analysis.nextActions[0]).toContain("consignation");
+    expect(analysis.nextActions[0]).toContain("garantie");
   });
 
   it("keeps missing audience dates explicit", () => {
@@ -225,7 +225,7 @@ function costAnalysis({ withConsignation }: { withConsignation: boolean }): Auct
     status: withConsignation ? "costed_with_consignation" : "costed",
     confidence: withConsignation ? "high" : "medium",
     confidenceLabel: withConsignation
-      ? "Simulation frais + consignation source"
+      ? "Simulation frais + garantie source"
       : "Simulation frais à la mise à prix",
     startingPriceEur: 92_000,
     estimatedFeesEur: 14_000,
@@ -238,14 +238,14 @@ function costAnalysis({ withConsignation }: { withConsignation: boolean }): Auct
     consignation: withConsignation
       ? {
           amountEur: 9_200,
-          label: "Consignation",
+          label: "Garantie",
           source: "Données source",
         }
       : null,
     paymentTerms: [],
     sourceFeeSignals: [],
     summary: withConsignation
-      ? "frais simulés 14 000 € · consignation repérée 9 200 €."
+      ? "frais simulés 14 000 € · garantie repérée 9 200 €."
       : "frais simulés 14 000 €.",
     nextActions: [],
     limitations: [],

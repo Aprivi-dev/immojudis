@@ -160,7 +160,7 @@ describe("auction cost analysis", () => {
 
     expect(analysis.consignation).toMatchObject({
       amountEur: 9_200,
-      label: "Consignation",
+      label: "Garantie",
       source: "Données source source",
     });
     expect(analysis.sourceFeeSignals.length).toBeGreaterThan(0);
@@ -186,7 +186,7 @@ describe("auction cost analysis", () => {
       totalCostAtStartingPriceEur: null,
     });
     expect(analysis.nextActions).toEqual(
-      expect.arrayContaining(["Identifier le montant de consignation exigé avant l'audience."]),
+      expect.arrayContaining(["Identifier le montant de la garantie exigée avant l'audience."]),
     );
   });
 });
@@ -242,7 +242,7 @@ describe("findConsignation: typed facts before text", () => {
 
     expect(findConsignation(sale)).toEqual({
       amountEur: 12_000,
-      label: "Consignation",
+      label: "Garantie",
       source: "Procédure de vente vérifiée",
     });
   });
@@ -274,7 +274,7 @@ describe("findConsignation: typed facts before text", () => {
 
     expect(findConsignation(sale)).toEqual({
       amountEur: 12_000,
-      label: "Consignation",
+      label: "Garantie",
       source: "Annonce notariale",
     });
   });
@@ -293,7 +293,7 @@ describe("findConsignation: typed facts before text", () => {
     ]) {
       expect(findConsignation(projected(value))).toEqual({
         amountEur: 12_000,
-        label: "Consignation",
+        label: "Garantie",
         source: "Annonce notariale",
       });
     }

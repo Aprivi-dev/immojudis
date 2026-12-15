@@ -110,7 +110,7 @@ function resolveConfidence(
 
 function confidenceLabel(status: AuctionCostAnalysis["status"]): string {
   if (status === "costed_with_consignation") {
-    return "Simulation frais + consignation source";
+    return "Simulation frais + garantie source";
   }
   if (status === "costed") return "Simulation des frais";
   if (status === "source_signals") return "Signaux de frais à chiffrer";
@@ -131,8 +131,8 @@ function summary({
   if (totalCostAtSimulatedPriceEur != null) {
     parts.push(`coût complet au prix simulé ${formatMoney(totalCostAtSimulatedPriceEur)}`);
   }
-  if (consignation) parts.push(`consignation repérée ${formatMoney(consignation.amountEur)}`);
-  return parts.length ? `${parts.join(" · ")}.` : "Frais et consignation à confirmer.";
+  if (consignation) parts.push(`garantie repérée ${formatMoney(consignation.amountEur)}`);
+  return parts.length ? `${parts.join(" · ")}.` : "Frais et garantie à confirmer.";
 }
 
 function nextActions({
@@ -148,9 +148,9 @@ function nextActions({
     "Relire le cahier des conditions pour confirmer frais taxés, frais préalables et frais particuliers.",
   ];
   if (consignation) {
-    actions.push("Vérifier le montant, le bénéficiaire et la forme exacte de la consignation.");
+    actions.push("Vérifier le montant, le bénéficiaire et la forme exacte de la garantie.");
   } else {
-    actions.push("Identifier le montant de consignation exigé avant l'audience.");
+    actions.push("Identifier le montant de la garantie exigée avant l'audience.");
   }
   if (paymentTerms.length) {
     actions.push("Reporter les délais de paiement et de surenchère dans le dossier de suivi.");
@@ -174,7 +174,7 @@ function limitations(status: AuctionCostAnalysis["status"]): string[] {
   ];
   if (status !== "costed_with_consignation") {
     items.unshift(
-      "Le montant de consignation ou certains frais source ne sont pas encore confirmés.",
+      "Le montant de la garantie ou certains frais source ne sont pas encore confirmés.",
     );
   }
   return items;
@@ -197,7 +197,7 @@ function structuredConsignation(sale: AuctionSale): AuctionCostSourceAmount | nu
     if (amount != null) {
       return {
         amountEur: Math.round(amount),
-        label: "Consignation",
+        label: "Garantie",
         source: "Procédure de vente vérifiée",
       };
     }
@@ -206,7 +206,7 @@ function structuredConsignation(sale: AuctionSale): AuctionCostSourceAmount | nu
   if (deposit != null) {
     return {
       amountEur: Math.round(deposit),
-      label: "Consignation",
+      label: "Garantie",
       source: "Annonce notariale",
     };
   }
@@ -246,7 +246,7 @@ function saleConditions(sale: AuctionSale): Record<string, unknown> | null {
 function consignationFromSourceText(sale: AuctionSale): AuctionCostSourceAmount | null {
   const amounts = new Map<number, AuctionCostSourceAmount>();
   const add = (amount: number | null, source: string) => {
-    if (amount != null) amounts.set(amount, { amountEur: amount, label: "Consignation", source });
+    if (amount != null) amounts.set(amount, { amountEur: amount, label: "Garantie", source });
   };
   const sources = dedicatedFeeSources(sale);
   for (const item of sources) {

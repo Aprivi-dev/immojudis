@@ -951,14 +951,14 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {auctionCostAnalysis.available ? (
           <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Frais et consignation</p>
+            <p className="text-xs font-semibold text-muted-foreground">Frais et garantie</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "À confirmer")}
               />
               <SharedMetric
-                label="Consignation"
+                label="Garantie"
                 value={formatKnownPrice(numberValue(consignation.amountEur))}
               />
               <SharedMetric

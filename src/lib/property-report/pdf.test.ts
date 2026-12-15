@@ -187,7 +187,7 @@ describe("property report rental PDF", () => {
     const text = lines.join("\n");
 
     expect(lines.some((line) => line.startsWith("Première offre possible: 150"))).toBe(true);
-    expect(lines).toContain("Frais de l’opération: frais et consignation à confirmer");
+    expect(lines).toContain("Frais de l’opération: frais et garantie à confirmer");
     expect(lines).toContain("Coût complet à la première offre possible: à compléter");
     expect(lines).toContain(
       "Plafond inférieur à la première offre possible : ce scénario ne permet pas de faire une offre.",

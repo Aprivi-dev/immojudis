@@ -200,4 +200,27 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(onPage("Prix/m² médian")).toBe(median);
     expect(onPage("Coût complet")).toBe(totalCost);
   });
+
+  it("appelle « garantie » la somme remise avant d'enchérir, au tribunal : PDF, page et analyses", async () => {
+    const text = await pdfText((await exportSavedReport()).bytes);
+    const page = renderToStaticMarkup(
+      await SharedReportPage({ params: Promise.resolve({ token: TOKEN }) }),
+    );
+    // Les textes des analyses, sans les identifiants en minuscules (`costed_with_consignation`).
+    const texts = (value: unknown): string[] => {
+      if (typeof value === "string") return /^[a-z_]+$/.test(value) ? [] : [value];
+      if (value && typeof value === "object") return Object.values(value).flatMap(texts);
+      return [];
+    };
+    const analyses = texts((mocks.savedRow?.report_snapshot as { analysis: unknown }).analysis);
+    // « Consignation du prix » et « Caisse des dépôts et consignations » restent justes.
+    const misnamed = /consignation(?! du prix|s\b)/i;
+
+    expect(sale.sale_venue_type).toBe("tribunal");
+    expect(text).toContain("Garantie source:");
+    expect(text).not.toMatch(misnamed);
+    expect(page).toContain("Frais et garantie");
+    expect(page).not.toMatch(misnamed);
+    expect(analyses.filter((entry) => misnamed.test(entry))).toEqual([]);
+  });
 });

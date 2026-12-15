@@ -165,11 +165,11 @@ function auctionCostItems(costs: AuctionCostAnalysis): LegalAttentionItem[] {
   if (!costs.consignation) {
     items.push({
       key: "consignation_missing",
-      label: "Consignation",
+      label: "Garantie",
       priority: "high",
       status: "missing",
       source: "Analyse frais",
-      reason: "Le montant exact de consignation n'est pas confirmé dans les sources exploitées.",
+      reason: "Le montant exact de la garantie n'est pas confirmé dans les sources exploitées.",
       action: "Identifier montant, bénéficiaire et forme de paiement exigés avant l'audience.",
     });
   }

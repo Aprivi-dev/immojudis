@@ -466,12 +466,12 @@ export function reportToPdfLines(
         ]),
     `${wording.feesHeading}: ${stringOrNumberValue(
       auctionCostAnalysis.summary,
-      "frais et consignation à confirmer",
+      "frais et garantie à confirmer",
     )}`,
     `Confiance frais: ${stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "à confirmer")}`,
     consignation.amountEur
-      ? `Consignation source: ${formatPrice(numberValue(consignation.amountEur))}`
-      : "Consignation source: à confirmer",
+      ? `Garantie source: ${formatPrice(numberValue(consignation.amountEur))}`
+      : "Garantie source: à confirmer",
     acquisitionCosts.acquisitionFeesTotal
       ? `Frais estimés hors travaux: ${formatPrice(numberValue(acquisitionCosts.acquisitionFeesTotal))}`
       : "Frais estimés hors travaux: à compléter",

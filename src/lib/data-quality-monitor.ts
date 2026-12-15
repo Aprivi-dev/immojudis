@@ -257,7 +257,7 @@ function buildFieldMetrics(sales: AuctionSale[]): DataQualityMetric[] {
       sales,
       predicate: hasVerifiedSaleProcedure,
       productImpact:
-        "Conditionne le lieu de vente, le recours à un avocat, la consignation et les délais affichés au visiteur.",
+        "Conditionne le lieu de vente, le recours à un avocat, la garantie et les délais affichés au visiteur.",
       nextAction:
         "Rapprocher l'annonce, les pièces et le référentiel officiel avant de publier une qualification définitive.",
       warningPct: 90,
