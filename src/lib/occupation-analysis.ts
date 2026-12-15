@@ -370,9 +370,7 @@ function nextActions({
       "Confirmer l'absence d'occupation le jour de la visite ou auprès de votre avocat.",
     );
   }
-  actions.push(
-    "Demander à votre avocat les conséquences pratiques avant de déposer la consignation.",
-  );
+  actions.push("Demander à votre avocat les conséquences pratiques avant de déposer la garantie.");
   return actions.slice(0, 4);
 }
 

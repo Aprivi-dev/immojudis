@@ -156,7 +156,7 @@ describe("occupation analysis", () => {
       "Confirmer l'absence d'occupation le jour de la visite ou auprès de votre avocat.",
     );
     expect(analysis.nextActions).toContain(
-      "Demander à votre avocat les conséquences pratiques avant de déposer la consignation.",
+      "Demander à votre avocat les conséquences pratiques avant de déposer la garantie.",
     );
   });
 

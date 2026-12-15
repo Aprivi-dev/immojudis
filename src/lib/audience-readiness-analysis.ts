@@ -112,7 +112,7 @@ export function buildAudienceReadinessAnalysis({
     nextActions: nextActions(checklist, status),
     limitations: [
       "Cette préparation est déduite des données du dossier ; elle ne confirme pas que l'utilisateur a réellement accompli chaque action.",
-      "Les modalités d'audience, de consignation et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
+      "Les modalités d'audience, de garantie et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
     ],
   };
 }
@@ -189,16 +189,16 @@ function buildChecklist({
     },
     {
       key: "consignation",
-      label: "Consignation",
+      label: "Garantie",
       status: auctionCostAnalysis.consignation ? "done" : "to_do",
       priority: "high",
       source: "Analyse frais",
       detail: auctionCostAnalysis.consignation
         ? `Montant repéré : ${formatMoney(auctionCostAnalysis.consignation.amountEur)}.`
-        : "Montant, bénéficiaire ou forme de consignation non confirmés.",
+        : "Montant, bénéficiaire ou forme de la garantie non confirmés.",
       action: auctionCostAnalysis.consignation
         ? "Contrôler forme de paiement, bénéficiaire et délai de remise."
-        : "Identifier la consignation exigée avant audience.",
+        : "Identifier la garantie exigée avant audience.",
     },
     {
       key: "conditions",
@@ -378,7 +378,7 @@ function decisionImpact(status: AudienceReadinessStatus): string {
     return "Le dossier semble suffisamment cadré pour arbitrer la stratégie d'enchère, sous réserve de confirmation des pièces.";
   }
   if (status === "urgent") {
-    return "Ne pas déposer de consignation sans traiter les points prioritaires restants.";
+    return "Ne pas déposer de garantie sans traiter les points prioritaires restants.";
   }
   if (status === "missing_date") {
     return "Le suivi d'audience et les rappels ne sont pas fiables sans date stabilisée.";
@@ -401,9 +401,7 @@ function nextActions(
     .map((item) => item.action);
   const actions = [...urgent, ...medium];
   if (!actions.length && status === "ready") {
-    actions.push(
-      "Planifier un dernier contrôle des pièces et de la consignation avant l'audience.",
-    );
+    actions.push("Planifier un dernier contrôle des pièces et de la garantie avant l'audience.");
   }
   return dedupeStrings(actions).slice(0, 5);
 }
