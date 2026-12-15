@@ -1,3 +1,4 @@
+import { saleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { safeDocumentUrl } from "@/lib/documents";
 import { collectSaleDocuments } from "@/lib/sale-documents";
@@ -316,15 +317,16 @@ function notarialGuarantee(
   const raw = knownText(sourceBlock(sale, "consignation"));
   if (raw) return raw;
   const rules = procedure.procedure?.rules?.guarantee;
+  const guarantee = saleGuarantee(sale);
   if (
-    procedure.guaranteeAmountEur != null ||
+    guarantee != null ||
     procedure.guaranteeRatePct != null ||
     procedure.guaranteeMinimumEur != null
   ) {
-    return guaranteeLabel(procedure);
+    return guaranteeLabel(procedure, guarantee);
   }
   if (rules && (rules.amount_eur != null || rules.rate_pct != null || rules.minimum_eur != null)) {
-    return guaranteeLabel(procedure);
+    return guaranteeLabel(procedure, guarantee);
   }
   return null;
 }

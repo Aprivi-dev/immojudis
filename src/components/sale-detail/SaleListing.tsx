@@ -31,7 +31,7 @@ import { Terme } from "@/components/ceiling/Terme";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { saleSourceLinks } from "@/lib/sale-source-links";
-import { formatPrice } from "@/lib/format";
+import { formatPercent, formatPrice } from "@/lib/format";
 import { isMunicipalityCenter, isUnverifiedPrecision } from "@/lib/mapbox-sales";
 import type { CeilingStartGapTerms } from "@/lib/ceiling-start-gap";
 import { buildStructuredDescription } from "@/lib/sale-description";
@@ -43,6 +43,7 @@ import {
   listingVisits,
   positiveListingNumber,
 } from "@/lib/sale-listing";
+import { saleGuarantee } from "@/lib/auction-cost-analysis";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   announcedSaleEventLabel,
@@ -239,10 +240,9 @@ export function ListingOverview({
   );
   const showDateFact = Boolean(eventDate || saleStatus || dateReliability.status !== "observed");
   const keyFacts = saleKeyFacts(sale);
-  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Elle se
-  // calcule sur la mise à prix : pas de montant tant que celle-ci est en cours de vérification.
-  const guarantee =
-    tribunal && !priceReview.blocked && !saleStatus ? procedure.guaranteeAmountEur : null;
+  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Pas de
+  // montant tant que la mise à prix est en cours de vérification.
+  const guarantee = tribunal && !priceReview.blocked && !saleStatus ? saleGuarantee(sale) : null;
   const publicOccupancyFact = occupancyReview.blocked
     ? null
     : publicFactsById.get("occupancy_status");
@@ -421,13 +421,13 @@ export function ListingOverview({
               <Terme terme="garantie-encherir">Garantie pour enchérir</Terme>
             </dt>
             <dd>
-              <span className={styles.heroFactValue}>{formatPrice(guarantee)}</span>
+              <span className={styles.heroFactValue}>{formatPrice(guarantee.amountEur)}</span>
               <span className={styles.heroFactNote}>
-                {procedure.guaranteeAmountFromSale
-                  ? "montant indiqué pour cette vente"
-                  : procedure.guaranteeRatePct === 10 && procedure.guaranteeMinimumEur === 3000
-                    ? "10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier"
-                    : "montant calculé : à confirmer dans le cahier"}
+                {guarantee.origin === "calculated"
+                  ? `${formatPercent(guarantee.ratePct, 1)} de la mise à prix, ${formatPrice(guarantee.minimumEur)} minimum : à confirmer dans le cahier`
+                  : guarantee.origin === "sale"
+                    ? "montant indiqué pour cette vente"
+                    : "montant indiqué dans l’annonce : à confirmer dans le cahier"}
                 , chèque de banque ou caution bancaire remis à votre avocat
               </span>
             </dd>

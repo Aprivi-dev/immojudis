@@ -1,6 +1,6 @@
 // Hypothèses de départ du plafond, tirées de la vente elle-même : surface,
 // occupation, état, montants lus dans l'annonce, loyer et charges du secteur.
-import { findConsignation } from "@/lib/auction-cost-analysis";
+import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import {
   WORKS_CONTINGENCY_PCT,
   WORKS_MONTHS,
@@ -12,7 +12,7 @@ import {
   type OccupationCase,
   type ValueReliability,
 } from "@/lib/bid-ceiling-engine";
-import type { FeeRegime } from "@/lib/fee-regime-definitions";
+import { consignationRuleOf, type FeeRegime } from "@/lib/fee-regime-definitions";
 import { readNotarySaleConditions } from "@/lib/notary-sale-conditions";
 import type { CeilingMarketEstimate } from "@/lib/market-estimate-ceiling";
 import { occupancyClass, occupancyDetail } from "@/lib/occupancy-status";
@@ -160,12 +160,21 @@ export function buildCeilingHypotheses(
   const preliminary = notarial ? null : preliminaryFeesFromSale(sale);
   const conditions = notarial ? readNotarySaleConditions(sale) : null;
   const enteredDeposit = positive(choices.consignation);
+  const consignationRule = consignationRuleOf({ regime });
   // Un régime sans garantie (vente interactive) ne lit aucune consignation dans le texte de l'annonce :
   // un montant parasite (« garantie de 3 000 € » d'une autre mention) ne devient pas une garantie.
+  // Sinon, la garantie de la fiche (`saleGuarantee`) : un montant lu ou publié est repris tel quel ;
+  // un montant calculé l'est par `consignationAmount`, avec la même règle (ou le taux de l'annonce).
+  const guarantee = consignationRule === null ? null : saleGuarantee(sale);
   const consignation =
-    regime?.consignation === null
+    consignationRule === null
       ? null
-      : (enteredDeposit ?? findConsignation(sale)?.amountEur ?? null);
+      : (enteredDeposit ??
+        (guarantee && guarantee.origin !== "calculated" ? guarantee.amountEur : null));
+  const consignationRatePct =
+    consignation == null && guarantee?.origin === "calculated" && guarantee.rateRead
+      ? guarantee.ratePct
+      : null;
   const works = choices.works ?? { key: "aucun" as const, amount: 0 };
   // 0 n'est pas un loyer : un champ vidé ou à 0 revient au loyer de référence, ou à « absent ».
   const manualRent = positive(choices.monthlyRent);
@@ -248,11 +257,7 @@ export function buildCeilingHypotheses(
           : preliminary != null
             ? "document"
             : "defaut",
-      consignation: consignationSource({
-        entered: enteredDeposit != null,
-        found: consignation != null,
-        estimated: regime?.consignation?.estimated === true,
-      }),
+      consignation: consignationSource(enteredDeposit != null, guarantee, consignationRule),
       ...(buyerFees
         ? { negotiation: buyerFees.negotiationSource, advertising: buyerFees.advertisingSource }
         : {}),
@@ -276,23 +281,26 @@ export function buildCeilingHypotheses(
     },
     resale: { sellingCostsPct: choices.sellingCostsPct ?? DEFAULT_SELLING_COSTS_PCT },
     consignation,
+    ...(consignationRatePct != null ? { consignationRatePct } : {}),
   };
 }
 
-function consignationSource({
-  entered,
-  found,
-  estimated,
-}: {
-  entered: boolean;
-  found: boolean;
-  estimated: boolean;
-}): FeeSource | "regle" {
+function consignationSource(
+  entered: boolean,
+  guarantee: SaleGuarantee | null,
+  rule: ReturnType<typeof consignationRuleOf>,
+): CeilingHypotheses["feesSource"]["consignation"] {
   if (entered) return "saisie";
-  if (found) return "document";
-  // Une valeur par défaut qui n'est pas une règle de loi est à confirmer ; au tribunal, la règle
-  // légale (10 % de la mise à prix) s'applique.
-  return estimated ? "defaut" : "regle";
+  // Lu pour la vente, publié par l'annonce ou calculé avec le taux qu'elle indique : lu ; calculé
+  // avec la règle légale du tribunal : la règle.
+  if (guarantee) {
+    return guarantee.origin !== "calculated" || guarantee.rateRead ? "document" : "regle";
+  }
+  // Rien de connu. Une valeur par défaut qui n'est pas une règle de loi (vente à la bougie) est à
+  // confirmer ; la règle légale ne donne aucun montant pour une vente au tribunal non confirmée ou
+  // sans mise à prix. Une vente sans garantie (règle `null`) garde la source de la règle.
+  if (rule?.estimated) return "defaut";
+  return rule === null ? "regle" : "absente";
 }
 
 type BuyerFeesHypothesis = {

@@ -113,18 +113,41 @@ describe("page « Dossier de financement » d'un rapport complet", () => {
     expect(valueOf(lines, "Frais estimés hors travaux")).toContain("estimation par défaut");
   });
 
-  it("calcule la garantie sur la mise à prix et rappelle le montant de l'annonce", () => {
+  it("donne le montant indiqué dans l'annonce, pas le minimum calculé", () => {
+    expect(valueOf(lines, "Garantie pour enchérir")).toBe(
+      `${formatPrice(9_500)} (montant indiqué dans l’annonce : à confirmer dans le cahier des conditions de vente)`,
+    );
+    expect(lines.join("\n")).not.toContain(formatPrice(9_200));
+  });
+
+  it("sans montant dans l'annonce, calcule la garantie sur la mise à prix, à confirmer", () => {
+    const computed = dossierLines({ analysis: { auctionCostAnalysis: {} } });
     expect(
-      valueOf(lines, "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)"),
-    ).toBe(formatPrice(9_200));
-    expect(valueOf(lines, "Montant indiqué dans l’annonce")).toBe(formatPrice(9_500));
+      valueOf(computed, "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)"),
+    ).toBe(
+      `${formatPrice(9_200)} (montant calculé : à confirmer dans le cahier des conditions de vente)`,
+    );
+    expect(computed.join("\n")).not.toContain("Montant indiqué dans l’annonce");
   });
 
   it("met le minimum de 3 000 € quand 10 % ne l'atteignent pas", () => {
-    const small = dossierLines({ sale: { startingPrice: 12_000 } });
+    const small = dossierLines({
+      sale: { startingPrice: 12_000 },
+      analysis: { auctionCostAnalysis: {} },
+    });
     expect(
       valueOf(small, "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)"),
-    ).toBe(formatPrice(3_000));
+    ).toMatch(new RegExp(`^${formatPrice(3_000)} `));
+  });
+
+  it("ne calcule rien pour une vente au tribunal encore en cours de vérification", () => {
+    const pending = dossierLines({
+      sale: { venueVerificationStatus: "pending" },
+      analysis: { auctionCostAnalysis: {} },
+    });
+    expect(
+      valueOf(pending, "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)"),
+    ).toBe(FINANCING_NOT_PROVIDED);
   });
 
   it("donne le délai de paiement d'une saisie immobilière, sous peine de réitération des enchères", () => {
@@ -221,7 +244,6 @@ describe("valeurs absentes", () => {
     "Enchère plafond (simulation)",
     "Frais estimés hors travaux",
     "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)",
-    "Montant indiqué dans l’annonce",
   ])("affiche « non renseigné » pour %s", (label) => {
     expect(valueOf(empty, label)).toBe(FINANCING_NOT_PROVIDED);
   });
@@ -451,7 +473,7 @@ describe("dans le PDF", () => {
     expect(text).toContain("Garantie \\340 remettre avant les ench\\350res");
     expect(text).toContain("Synth\\350se \\340 remettre");
     // Espace insécable (0xA0) entre les milliers et avant l'euro.
-    expect(text).toContain("9\\240200\\240\\200");
+    expect(text).toContain("9\\240500\\240\\200");
     expect(text).toContain("l\\222adjudication d\\351finitive");
     expect([...text].every((character) => character.charCodeAt(0) < 128)).toBe(true);
   });

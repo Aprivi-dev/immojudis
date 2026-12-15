@@ -393,7 +393,10 @@ describe("points d'accroche d'un régime", () => {
   });
 
   it("lit les frais par défaut, le barème, la consignation et les textes du régime donné", () => {
-    const hypotheses = buildCeilingHypotheses(sale(), estimate, {}, DEMO_REGIME);
+    // La règle d'un régime ne donne un montant que pour une vente dont la garantie se calcule par
+    // la règle (`saleGuarantee`) : ici, une vente au tribunal confirmée.
+    const confirmed = sale({ sale_venue_type: "tribunal", sale_verification_status: "verified" });
+    const hypotheses = buildCeilingHypotheses(confirmed, estimate, {}, DEMO_REGIME);
     expect(hypotheses.regime).toBe(DEMO_REGIME);
     expect(hypotheses.fees.fpt).toBe(1_000);
     expect(hypotheses.fees.lawyerFees).toBe(0);

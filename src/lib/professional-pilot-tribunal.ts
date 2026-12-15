@@ -1,4 +1,5 @@
-import { occupancyLabel, propertyTypeLabel } from "@/lib/format";
+import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
+import { formatPercent, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
@@ -118,14 +119,13 @@ export function buildTribunalPilot(sale: AuctionSale): PilotDefinition {
         detailValue: procedureConfirmed ? (procedure.organizerName ?? sale.lawyer_name) : null,
       },
     ),
-    fact(
-      "Garantie pour enchérir",
-      explicitRules?.guarantee && hasExplicitGuarantee(explicitRules.guarantee)
-        ? guaranteeValue(explicitRules.guarantee)
-        : null,
-      conditionsSource ?? structuredSource,
-      "Montant, bénéficiaire et forme de remise à contrôler dans le cahier des conditions.",
-    ),
+    guaranteeFact(saleGuarantee(sale), {
+      read: procedureSource ?? listingSource,
+      rule: firstSafeUrl(
+        ...(procedure.procedure?.verification.regulatory_sources ?? []).map((source) => source.url),
+      ),
+      conditions: conditionsSource ?? structuredSource,
+    }),
     fact(
       "Délai de paiement",
       explicitRules?.payment_deadline_days != null
@@ -298,26 +298,38 @@ function moneyValue(value: number | null | undefined): string | null {
     : null;
 }
 
-function guaranteeValue(guarantee: {
-  amount_eur: number | null;
-  rate_pct: number | null;
-  minimum_eur: number | null;
-}): string | null {
-  if (guarantee.amount_eur != null) return moneyValue(guarantee.amount_eur);
-  if (guarantee.rate_pct != null) {
-    const minimum =
-      guarantee.minimum_eur != null ? ` · minimum ${moneyValue(guarantee.minimum_eur)}` : "";
-    return `${guarantee.rate_pct} % de la mise à prix${minimum}`;
+/**
+ * La garantie de la fiche (`saleGuarantee`). Lue ou publiée : un fait du dossier, sourcé par la
+ * procédure ou l'annonce. Calculée : la règle légale, sourcée par le texte réglementaire, jamais par
+ * le cahier. Inconnue : à confirmer dans le cahier.
+ */
+function guaranteeFact(
+  guarantee: SaleGuarantee | null,
+  sources: { read: string | null; rule: string | null; conditions: string | null },
+): PilotFact {
+  const label = "Garantie pour enchérir";
+  if (guarantee == null) {
+    return fact(
+      label,
+      null,
+      sources.conditions,
+      "Montant, bénéficiaire et forme de remise à contrôler dans le cahier des conditions.",
+    );
   }
-  return null;
-}
-
-function hasExplicitGuarantee(value: {
-  amount_eur: number | null;
-  rate_pct: number | null;
-  minimum_eur: number | null;
-}): boolean {
-  return value.amount_eur != null || value.rate_pct != null || value.minimum_eur != null;
+  if (guarantee.origin !== "calculated") {
+    return fact(
+      label,
+      moneyValue(guarantee.amountEur),
+      sources.read,
+      "Montant indiqué dans l'annonce ; bénéficiaire et forme de remise à contrôler dans le cahier des conditions.",
+    );
+  }
+  return fact(
+    label,
+    `${moneyValue(guarantee.amountEur)} (${formatPercent(guarantee.ratePct, 1)} de la mise à prix, minimum ${moneyValue(guarantee.minimumEur)})`,
+    sources.rule,
+    "Minimum légal calculé sur la mise à prix, pas un montant lu dans le dossier : à confirmer dans le cahier des conditions.",
+  );
 }
 
 function hasExplicitOverbid(value: {

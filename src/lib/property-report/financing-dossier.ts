@@ -1,4 +1,4 @@
-import { CONSIGNATION_MINIMUM, CONSIGNATION_RATE } from "@/lib/bid-ceiling-engine";
+import { ruleGuaranteeEur, TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
 import { formatDate, formatPrice, isQualifiedPropertyType } from "@/lib/format";
 import { numberValue, stringOrNumberValue } from "@/lib/guards";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
@@ -10,7 +10,9 @@ import { reportWording } from "./report-wording";
  * la mise à prix, l'enchère plafond simulée, les frais estimés, la garantie à remettre avant les
  * enchères, le délai de paiement et les pièces utiles. Toutes les valeurs viennent du rapport déjà
  * enregistré (rien n'est recalculé, hormis la garantie de 10 % que la règle fixe sur la mise à
- * prix) ; une valeur absente s'affiche « non renseigné ».
+ * prix) ; une valeur absente s'affiche « non renseigné ». La garantie suit la règle de la fiche
+ * (`saleGuarantee`) : le montant indiqué dans l'annonce quand le rapport en a relevé un, sinon le
+ * minimum légal calculé, sauf pour une vente au tribunal encore en cours de vérification.
  *
  * Les règles citées sont celles de l'article de /ressources « Garantie de 10 % : chèque de banque ou
  * caution ? » (CPCE, art. R. 322-41, R. 322-56, R. 322-58). Elles visent les ventes au tribunal
@@ -82,10 +84,7 @@ function text(value: unknown): string {
 
 /** Garantie de l'article R. 322-41 : 10 % de la mise à prix, jamais moins de 3 000 €. */
 export function financingGuaranteeEur(startingPrice: unknown): number | null {
-  const price = positive(startingPrice);
-  return price == null
-    ? null
-    : Math.max(CONSIGNATION_MINIMUM, Math.round(price * CONSIGNATION_RATE));
+  return ruleGuaranteeEur(TRIBUNAL_CONSIGNATION_RULE, positive(startingPrice));
 }
 
 export function financingDossierLines(input: FinancingDossierInput): string[] {
@@ -111,7 +110,7 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     ceiling.available === true && positive(ceiling.maxBid) != null ? ceiling.maxBid : null;
   // Sans mise à prix, les frais ne reposent sur aucun prix : ils ne sont pas annoncés.
   const fees = startingPrice == null ? null : positive(acquisitionCosts.acquisitionFeesTotal);
-  const guarantee = financingGuaranteeEur(startingPrice);
+  const announced = positive(announcedGuarantee.amountEur);
   const documents = positive(input.documentsCount);
 
   // Type de vente inconnu ou en conflit entre les sources : aucune règle du tribunal n'est appliquée.
@@ -123,6 +122,10 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
   const legalFramework = typeof sale.legalFramework === "string" ? sale.legalFramework : null;
   const insolvency = tribunalRules && legalFramework === "insolvency";
   const seizure = tribunalRules && legalFramework === "judicial_seizure";
+  // Le minimum légal ne vaut que pour une vente au tribunal confirmée (statut absent : rapport
+  // antérieur à ce champ, la règle s'applique comme alors).
+  const guarantee =
+    sale.venueVerificationStatus === "pending" ? null : financingGuaranteeEur(startingPrice);
   const propertyType = text(sale.propertyType);
   return [
     PDF_PAGE_BREAK,
@@ -156,8 +159,13 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     wording.guaranteeHeading,
     ...(tribunalRules
       ? [
-          `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(guarantee)}`,
-          `Montant indiqué dans l’annonce: ${euros(announcedGuarantee.amountEur)}`,
+          announced != null
+            ? `Garantie pour enchérir: ${euros(announced)} (montant indiqué dans l’annonce : à confirmer dans le cahier des conditions de vente)`
+            : `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(guarantee)}${
+                guarantee == null
+                  ? ""
+                  : " (montant calculé : à confirmer dans le cahier des conditions de vente)"
+              }`,
           ...(insolvency
             ? [
                 "Forme: chèque de banque ou caution bancaire irrévocable (art. R. 642-29-2 du Code de commerce, renvoi à R. 322-41 du CPCE).",

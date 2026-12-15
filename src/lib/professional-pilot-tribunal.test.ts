@@ -7,6 +7,7 @@ const LISTING_URL = "https://avoventes.example/vente/123";
 const CCV_URL = "https://avoventes.example/vente/123/ccv.pdf";
 const PV_URL = "https://avoventes.example/vente/123/pv-descriptif.pdf";
 const DIAGNOSTICS_URL = "https://avoventes.example/vente/123/diagnostics.pdf";
+const RULE_URL = "https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000025024948/";
 
 it("does not cite a jurisdiction reference as proof of sale-specific payment rules", () => {
   // The example's evidence now points to its own fictitious documents; this case keeps the generic
@@ -207,7 +208,11 @@ describe("tribunal professional pilot", () => {
       value: "Avocat obligatoire pour enchérir",
       detail: expect.stringContaining("Barreau de Bordeaux"),
     });
-    expect(fact(definition, "Garantie pour enchérir")?.value).toContain("8");
+    // Minimum légal calculé, sans texte réglementaire cité par la procédure : rien n'est sourcé.
+    expect(fact(definition, "Garantie pour enchérir")).toMatchObject({
+      value: null,
+      sourceUrl: null,
+    });
     expect(fact(definition, "Délai de paiement")?.value).toContain("2 mois");
     expect(fact(definition, "Surenchère")?.value).toContain("10");
     expect(fact(definition, "Occupation")).toMatchObject({ value: "Libre", sourceUrl: PV_URL });
@@ -244,6 +249,37 @@ describe("tribunal professional pilot", () => {
       ...definition.checks.map((item) => item.sourceUrl),
     ].filter((value): value is string => Boolean(value));
     expect(sourceUrls.every((value) => /^https?:\/\//.test(value))).toBe(true);
+  });
+
+  it("cites the legal rule, never the conditions of sale, for the computed guarantee", () => {
+    const base = sale();
+    const procedure = base.sale_procedure as { verification: Record<string, unknown> };
+    const definition = buildTribunalPilot(
+      sale({
+        sale_procedure: {
+          ...procedure,
+          verification: {
+            ...procedure.verification,
+            regulatory_sources: [{ kind: "regulation", label: "CPCE", url: RULE_URL }],
+          },
+        },
+      }),
+    );
+    const guarantee = fact(definition, "Garantie pour enchérir");
+
+    expect(guarantee?.value).toMatch(/^8\s000\s€ \(10\s% de la mise à prix, minimum 3\s000\s€\)$/);
+    expect(guarantee?.sourceUrl).toBe(RULE_URL);
+    expect(guarantee?.detail).toContain("pas un montant lu dans le dossier");
+  });
+
+  it("presents a published guarantee as a fact sourced by the listing", () => {
+    const definition = buildTribunalPilot(sale({ source_blocks: { consignation: 12_500 } }));
+
+    expect(fact(definition, "Garantie pour enchérir")).toMatchObject({
+      value: expect.stringMatching(/^12\s500\s€$/),
+      sourceUrl: LISTING_URL,
+      detail: expect.stringContaining("Montant indiqué dans l'annonce"),
+    });
   });
 
   it("keeps procedure-specific claims unknown while qualification is pending", () => {

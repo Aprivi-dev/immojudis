@@ -307,9 +307,6 @@ export type SaleProcedurePresentation = {
   participationMode: "in_person" | "online" | "hybrid" | "unknown";
   lawyerRequired: boolean | null;
   lawyerNote: string;
-  guaranteeAmountEur: number | null;
-  /** Le montant est lu pour cette vente (`guaranteeAmountReadFromSale`) ; faux : calculé ou absent. */
-  guaranteeAmountFromSale: boolean;
   guaranteeRatePct: number | null;
   guaranteeMinimumEur: number | null;
   guaranteeNote: string;
@@ -375,12 +372,6 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
       (venueType === "tribunal" && venueIsConfirmed
         ? "Les enchères sont portées par un avocat du barreau compétent. Cette règle doit encore être rapprochée des pièces de la vente."
         : "Les modalités de représentation doivent être confirmées dans les conditions de vente."),
-    guaranteeAmountEur:
-      rules?.guarantee.amount_eur ??
-      (venueType === "tribunal" && venueIsConfirmed
-        ? judicialGuarantee(sale.starting_price_eur)
-        : null),
-    guaranteeAmountFromSale: guaranteeAmountReadFromSale(rules?.guarantee) != null,
     guaranteeRatePct:
       rules?.guarantee.rate_pct ?? (venueType === "tribunal" && venueIsConfirmed ? 10 : null),
     guaranteeMinimumEur:
@@ -404,14 +395,26 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
 }
 
 /**
- * Le montant de la garantie lu pour cette vente (statut `case_verified`), ou `null`. Pour un
- * tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix (statut
- * `regulatory_verified`) : ce montant n'est pas lu.
+ * Le montant de la garantie lu pour cette vente (statut `case_verified`, nombre fini et positif), ou
+ * `null`. Pour un tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix
+ * (statut `regulatory_verified`) : ce montant n'est pas lu. Le montant affiché est celui de
+ * `saleGuarantee` (`auction-cost-analysis.ts`).
  */
 export function guaranteeAmountReadFromSale(
   guarantee: SaleProcedure["rules"]["guarantee"] | undefined,
 ): number | null {
-  return guarantee?.status === "case_verified" ? guarantee.amount_eur : null;
+  return guarantee?.status === "case_verified" ? positiveOrNull(guarantee.amount_eur) : null;
+}
+
+/** Le taux de la garantie lu pour cette vente (en % de la mise à prix), mêmes règles. */
+export function guaranteeRateReadFromSale(
+  guarantee: SaleProcedure["rules"]["guarantee"] | undefined,
+): number | null {
+  return guarantee?.status === "case_verified" ? positiveOrNull(guarantee.rate_pct) : null;
+}
+
+function positiveOrNull(value: number | null): number | null {
+  return value != null && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 /**
@@ -525,11 +528,6 @@ function parseVerificationStatus(value: unknown): SaleVerificationStatus | null 
 function legacyEligibleBar(sale: AuctionSale): string | null {
   const city = sale.tribunal_city ?? sale.tribunal_name?.replace(/^TJ\s+/i, "") ?? null;
   return city ? `Barreau de ${city}` : null;
-}
-
-function judicialGuarantee(startingPrice: number | null): number | null {
-  if (startingPrice == null || !Number.isFinite(startingPrice)) return null;
-  return Math.max(3000, startingPrice * 0.1);
 }
 
 function nonEmpty(value: unknown): string | null {

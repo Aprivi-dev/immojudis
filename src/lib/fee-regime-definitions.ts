@@ -78,8 +78,16 @@ export type FeeRegimeLabels = FeeRegimeTerms & {
    * pas écrite (pas de consignation, d'avocat ou de surenchère dans une vente interactive).
    */
   cash: {
-    /** `detail` : règle du régime ; `documentDetail` : montant lu dans l'annonce. */
-    consignation?: CashStepText & { documentDetail: string };
+    /**
+     * `detail` : règle du régime ; `documentDetail` : montant lu dans l'annonce ; `unknownDetail` :
+     * montant inconnu (rien n'est compté) ; `rateDetail` : taux lu dans l'annonce (« 10 % »), défini
+     * par les régimes dont l'annonce peut publier un taux.
+     */
+    consignation?: CashStepText & {
+      documentDetail: string;
+      unknownDetail: string;
+      rateDetail?: (rate: string) => string;
+    };
     lawyer?: CashStepText;
     /** Écrite seulement quand la surenchère est prévue (toujours au tribunal). */
     overbid?: CashStepText;
@@ -134,6 +142,8 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
         "Montant indiqué dans l’annonce, à remettre à votre avocat (chèque de banque ou caution bancaire). Restituée si vous ne l’emportez pas.",
       detail:
         "10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire. Restituée si vous ne l’emportez pas.",
+      unknownDetail:
+        "Montant à confirmer dans le cahier des conditions de vente, à remettre à votre avocat (chèque de banque ou caution bancaire). Restituée si vous ne l’emportez pas.",
     },
     lawyer: {
       when: "Avant l’audience",
@@ -250,6 +260,19 @@ export const TRIBUNAL_ONLY_FEE_REGIMES: Readonly<Partial<Record<FeeRegimeKey, Fe
 /** Textes du régime d'une hypothèse ; sans régime, ceux du tribunal (comportement d'origine). */
 export function labelsOf(source: { regime?: FeeRegime | null }): FeeRegimeLabels {
   return (source.regime ?? TRIBUNAL_FEE_REGIME).labels;
+}
+
+/**
+ * La garantie que donne une règle pour une mise à prix : sa part de la mise à prix, au moins son
+ * minimum ; `null` sans mise à prix connue (aucun montant n'est inventé). Seul calcul de la garantie :
+ * le plafond (`consignationAmount`), la fiche (`saleGuarantee`) et le dossier de financement.
+ */
+export function ruleGuaranteeEur(
+  rule: Pick<ConsignationRule, "rate" | "minimum">,
+  startingPrice: number | null | undefined,
+): number | null {
+  if (startingPrice == null || !Number.isFinite(startingPrice) || startingPrice <= 0) return null;
+  return Math.max(rule.minimum, Math.round(startingPrice * rule.rate));
 }
 
 /** Règle de consignation du régime d'une hypothèse ; sans régime, celle du tribunal. */

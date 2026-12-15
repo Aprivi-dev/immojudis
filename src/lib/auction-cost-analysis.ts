@@ -1,7 +1,13 @@
 import type { AcquisitionCostResult } from "@/lib/profitability";
 import { excerpt, flattenKeyValues } from "@/lib/analysis-text";
+import { ruleGuaranteeEur, TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
 import { asRecordOrNull } from "@/lib/guards";
-import { getSaleProcedure, guaranteeAmountReadFromSale } from "@/lib/sale-procedure";
+import {
+  getSaleProcedure,
+  guaranteeAmountReadFromSale,
+  guaranteeRateReadFromSale,
+} from "@/lib/sale-procedure";
+import { saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
@@ -11,7 +17,29 @@ export type AuctionCostSourceAmount = {
   amountEur: number;
   label: string;
   source: string;
+  /**
+   * `sale` : montant lu pour cette vente (procédure vérifiée) ; `published` : montant indiqué dans
+   * l'annonce. Absent des rapports enregistrés avant ce champ.
+   */
+  origin?: "sale" | "published";
 };
+
+/** Le montant lu pour la vente ou publié par l'annonce (`findConsignation`). */
+type ReadGuarantee = Required<AuctionCostSourceAmount>;
+
+/**
+ * La garantie pour enchérir d'une vente, telle que la fiche (tête, panneau, étapes), le rapport et
+ * le plafond l'affichent. `calculated` : la règle appliquée à la mise à prix, avec son taux (en %),
+ * son minimum et `rateRead` quand le taux est celui que l'annonce indique.
+ */
+export type SaleGuarantee =
+  | ReadGuarantee
+  | (Omit<AuctionCostSourceAmount, "origin"> & {
+      origin: "calculated";
+      ratePct: number;
+      minimumEur: number;
+      rateRead: boolean;
+    });
 
 export type AuctionCostAnalysis = {
   available: boolean;
@@ -181,33 +209,82 @@ function limitations(status: AuctionCostAnalysis["status"]): string[] {
 }
 
 /**
- * Garantie exigée pour enchérir. On lit d'abord les faits typés (montant vérifié dans la
- * procédure de la vente, puis `deposit_eur` lu par le pipeline dans l'annonce notariale), puis le
- * texte et les blocs de la source : ceux-ci ne donnent un montant que s'il est sans ambiguïté.
+ * La garantie pour enchérir à afficher pour une vente, seule règle de la fiche, du rapport et du
+ * plafond : le montant lu pour la vente, sinon celui que l'annonce publie (`findConsignation`), sinon
+ * le montant calculé sur la mise à prix (`calculatedGuarantee`) ; `null` quand rien n'est connu.
+ */
+export function saleGuarantee(sale: AuctionSale): SaleGuarantee | null {
+  return findConsignation(sale) ?? calculatedGuarantee(sale);
+}
+
+/**
+ * Garantie calculée sur la mise à prix : au tribunal, la règle légale (10 %, 3 000 € minimum) pour
+ * une vente confirmée ; ailleurs, le taux que l'annonce indique (`case_verified`). Sans mise à prix,
+ * aucun montant.
+ */
+function calculatedGuarantee(sale: AuctionSale): SaleGuarantee | null {
+  const procedure = getSaleProcedure(sale);
+  const tribunal = procedure.venueType === "tribunal";
+  const ratePct = tribunal
+    ? saleProcedureIsConfirmed(procedure)
+      ? TRIBUNAL_CONSIGNATION_RULE.rate * 100
+      : null
+    : guaranteeRateReadFromSale(procedure.procedure?.rules.guarantee);
+  if (ratePct == null) return null;
+  const minimumEur = tribunal ? TRIBUNAL_CONSIGNATION_RULE.minimum : 0;
+  const amountEur = ruleGuaranteeEur(
+    { rate: ratePct / 100, minimum: minimumEur },
+    sale.starting_price_eur,
+  );
+  if (amountEur == null) return null;
+  return {
+    amountEur,
+    label: "Garantie",
+    source: tribunal
+      ? `Règle légale (${TRIBUNAL_CONSIGNATION_RULE.reference})`
+      : "Taux indiqué dans l’annonce",
+    origin: "calculated",
+    ratePct,
+    minimumEur,
+    rateRead: !tribunal,
+  };
+}
+
+/**
+ * Garantie exigée pour enchérir, lue pour la vente ou publiée par l'annonce. On lit d'abord les
+ * faits typés (montant vérifié dans la procédure de la vente, puis `deposit_eur` lu par le pipeline
+ * dans les conditions de la vente), puis le texte, les blocs et les caractéristiques de la source :
+ * ceux-ci ne donnent un montant que s'il est sans ambiguïté.
  *
  * Les identifiants gardent le nom historique « consignation » (certains sont enregistrés dans les
  * rapports) ; le texte affiché dit « garantie ».
  */
-export function findConsignation(sale: AuctionSale): AuctionCostSourceAmount | null {
+export function findConsignation(sale: AuctionSale): ReadGuarantee | null {
   return structuredConsignation(sale) ?? consignationFromSourceText(sale);
 }
 
-function structuredConsignation(sale: AuctionSale): AuctionCostSourceAmount | null {
-  const amount = positiveNumber(
-    guaranteeAmountReadFromSale(getSaleProcedure(sale).procedure?.rules.guarantee),
-  );
+function structuredConsignation(sale: AuctionSale): ReadGuarantee | null {
+  const procedure = getSaleProcedure(sale);
+  const amount = guaranteeAmountReadFromSale(procedure.procedure?.rules.guarantee);
   if (amount != null) {
-    return guaranteeFound(Math.round(amount), "Procédure de vente vérifiée");
+    return guaranteeFound(Math.round(amount), "Procédure de vente vérifiée", "sale");
   }
   const deposit = positiveNumber(saleConditions(sale)?.deposit_eur);
   if (deposit != null) {
-    return guaranteeFound(Math.round(deposit), "Annonce notariale");
+    return guaranteeFound(
+      Math.round(deposit),
+      procedure.venueType === "notary" ? "Annonce notariale" : "Annonce de la vente",
+    );
   }
   return null;
 }
 
-function guaranteeFound(amountEur: number, source: string): AuctionCostSourceAmount {
-  return { amountEur, label: "Garantie", source };
+function guaranteeFound(
+  amountEur: number,
+  source: string,
+  origin: ReadGuarantee["origin"] = "published",
+): ReadGuarantee {
+  return { amountEur, label: "Garantie", source, origin };
 }
 
 /**
@@ -240,8 +317,8 @@ function saleConditions(sale: AuctionSale): Record<string, unknown> | null {
   return projected.state === "observed" ? asRecordOrNull(projected.value) : null;
 }
 
-function consignationFromSourceText(sale: AuctionSale): AuctionCostSourceAmount | null {
-  const amounts = new Map<number, AuctionCostSourceAmount>();
+function consignationFromSourceText(sale: AuctionSale): ReadGuarantee | null {
+  const amounts = new Map<number, ReadGuarantee>();
   const add = (amount: number | null, source: string) => {
     if (amount != null) amounts.set(amount, guaranteeFound(amount, source));
   };
@@ -252,8 +329,18 @@ function consignationFromSourceText(sale: AuctionSale): AuctionCostSourceAmount 
       add(moneyValue(item.value), item.source);
     }
   }
+  const published = characteristicsGuarantee(sale);
+  // Un texte publié qui donne un pourcentage (« 10 % de la mise à prix, minimum 3 000 € ») ne donne
+  // pas le montant : le seul montant qu'il cite, que l'extracteur a pu écrire dans `deposit_eur`, est
+  // le minimum.
+  if (!published.texts.some((text) => /\d\s*%/.test(text))) {
+    for (const value of [published.depositEur, ...published.texts]) {
+      add(moneyValue(value), CHARACTERISTICS_SOURCE);
+    }
+  }
   const texts = [
     ...sources.map((item) => ({ text: cleanText(item.value), source: item.source })),
+    ...published.texts.map((text) => ({ text, source: CHARACTERISTICS_SOURCE })),
     ...collectSaleTextCandidates(sale, { descriptions: "one" }),
   ];
   for (const { text, source } of texts) {
@@ -265,6 +352,30 @@ function consignationFromSourceText(sale: AuctionSale): AuctionCostSourceAmount 
     for (const match of text.matchAll(pattern)) add(moneyValue(match[1]), source);
   }
   return amounts.size === 1 ? [...amounts.values()][0] : null;
+}
+
+const CHARACTERISTICS_SOURCE = "Caractéristiques de l’annonce";
+
+/**
+ * La garantie que publient les caractéristiques de l'annonce (`caracteristiques_bien`, affichées par
+ * `property-characteristics.ts`) : le prix `deposit_eur` (Licitor, Vench, Avoventes, Info-Enchères),
+ * et les textes de la tuile Licitor de clé `deposit` et des mentions « Consignation » (Vench,
+ * Avoventes).
+ */
+function characteristicsGuarantee(sale: AuctionSale): { depositEur: unknown; texts: string[] } {
+  const block = asRecordOrNull(sale.source_blocks?.caracteristiques_bien);
+  const procedure = asRecordOrNull(block?.procedure);
+  const entries = (value: unknown) =>
+    (Array.isArray(value) ? value : []).flatMap<Record<string, unknown>>(
+      (entry) => asRecordOrNull(entry) ?? [],
+    );
+  const texts = [
+    ...entries(block?.items).filter((item) => item.key === "deposit"),
+    ...entries(procedure?.notes).filter((note) =>
+      /consignation/i.test(cleanText(note.label) ?? ""),
+    ),
+  ].flatMap((entry) => cleanText(entry.value) ?? []);
+  return { depositEur: asRecordOrNull(procedure?.prices)?.deposit_eur, texts };
 }
 
 function collectPaymentTerms(sale: AuctionSale): string[] {

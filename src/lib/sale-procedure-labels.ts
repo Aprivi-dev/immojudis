@@ -1,6 +1,7 @@
 // Textes et règles d'affichage d'une procédure déjà lue par `getSaleProcedure`. Aucun schéma ici : un
 // composant du navigateur qui reçoit la procédure déjà validée par le serveur (fiche publique) les
 // importe sans charger zod (budget de JavaScript client, voir `check-build-budgets.mjs`).
+import type { SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPercent, formatPrice } from "@/lib/format";
 import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
 import type { SaleLegalFramework, SaleVenueType, SaleVerificationStatus } from "@/lib/types";
@@ -122,14 +123,23 @@ export function guaranteeFactLabel(venueType: SaleVenueType): string {
   }[venueType];
 }
 
-export function guaranteeLabel(procedure: SaleProcedurePresentation): string {
-  const amount = procedure.guaranteeAmountEur;
+/**
+ * Le montant de la garantie (`saleGuarantee`), avec son taux seulement quand il est calculé avec lui :
+ * jamais un taux de repli à côté d'un montant lu ou publié. Sans montant, la règle de la procédure.
+ */
+export function guaranteeLabel(
+  procedure: Pick<SaleProcedurePresentation, "guaranteeRatePct" | "guaranteeMinimumEur">,
+  guarantee: SaleGuarantee | null,
+): string {
+  if (guarantee) {
+    const suffix =
+      guarantee.origin === "calculated"
+        ? ` · ${formatPercent(guarantee.ratePct, 1)} de la mise à prix`
+        : "";
+    return `${formatPrice(guarantee.amountEur)}${suffix}`;
+  }
   const rate = procedure.guaranteeRatePct;
   const minimum = procedure.guaranteeMinimumEur;
-  if (amount != null) {
-    const suffix = rate != null ? ` · ${formatPercent(rate, 1)} de la mise à prix` : "";
-    return `${formatPrice(amount)}${suffix}`;
-  }
   if (rate != null) {
     return `${formatPercent(rate, 1)} de la mise à prix${
       minimum != null ? ` · minimum ${formatPrice(minimum)}` : ""

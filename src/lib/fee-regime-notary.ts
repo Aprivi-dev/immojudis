@@ -89,6 +89,10 @@ const NOTARY_AUCTION_FEE_REGIME_LABELS: FeeRegimeLabels = {
       documentDetail:
         "Montant indiqué dans l’annonce, à déposer avant les enchères selon les conditions de la vente.",
       detail: "Par défaut 20 % de la mise à prix : montant à lire dans les conditions de la vente.",
+      unknownDetail:
+        "Montant à lire dans les conditions de la vente, à déposer avant les enchères.",
+      rateDetail: (rate) =>
+        `${rate} de la mise à prix, taux indiqué dans l’annonce : montant à confirmer dans les conditions de la vente.`,
     },
     overbid: {
       when: `${NOTARY_AUCTION_OVERBID.windowDays} jours après`,

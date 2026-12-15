@@ -188,14 +188,37 @@ describe("readable listing sections", () => {
     );
   });
   it("presents the guarantee computed by the court rule as to be confirmed", () => {
-    // L'exemple porte le minimum légal calculé par le pipeline (`regulatory_verified`).
-    render(<ListingOverview sale={item({ sale_date: "2099-06-15T09:30:00+02:00" })} />);
+    // Rien de publié : le minimum légal calculé sur la mise à prix de l'exemple.
+    render(
+      <ListingOverview
+        sale={item({
+          sale_date: "2099-06-15T09:30:00+02:00",
+          source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: undefined },
+        })}
+      />,
+    );
     const guarantee = screen.getByText("9 500 €").closest("dd");
 
-    expect(guarantee?.textContent).toContain(
-      "10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire remis à votre avocat",
+    expect(guarantee?.textContent).toMatch(
+      /10\s%\sde la mise à prix, 3\s000\s€ minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire remis à votre avocat/,
     );
     expect(guarantee?.textContent).not.toContain("montant indiqué pour cette vente");
+  });
+  it("presents the amount published by the listing, not the computed minimum", () => {
+    render(
+      <ListingOverview
+        sale={item({
+          sale_date: "2099-06-15T09:30:00+02:00",
+          source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: 12_000 },
+        })}
+      />,
+    );
+    const guarantee = screen.getByText("12 000 €").closest("dd");
+
+    expect(guarantee?.textContent).toContain(
+      "montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire remis à votre avocat",
+    );
+    expect(screen.queryByText("9 500 €")).toBeNull();
   });
   it("presents a guarantee read for this sale as indicated for it", () => {
     const procedure = EXAMPLE_SALE.source_blocks.sale_procedure;
@@ -394,7 +417,8 @@ describe("readable listing sections", () => {
           postal_code: null,
           sale_date: null,
           starting_price_eur: null,
-          // Sans mise à prix, le pipeline n'écrit pas de garantie calculée.
+          // Sans mise à prix ni montant publié, aucune garantie n'est calculée.
+          source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: undefined },
           sale_procedure: {
             ...procedure,
             rules: {

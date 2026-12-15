@@ -5,6 +5,7 @@ import type { CeilingHypotheses, OccupationCase } from "@/lib/bid-ceiling-engine
 import { consignationAmount, marginPctFor, targetYieldPct } from "@/lib/bid-ceiling-engine";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { consignationRuleOf, labelsOf } from "@/lib/fee-regime-definitions";
+import { formatPercent } from "@/lib/format/numbers";
 import { LazyRentSourceNotice } from "@/components/LazyRentSourceNotice";
 
 type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
@@ -165,7 +166,9 @@ export function CeilingHypothesesPanel({
             value={consignationAmount(h, consignationRuleOf(h))}
             hint={
               h.feesSource.consignation === "document"
-                ? "Montant lu dans l’annonce."
+                ? h.consignationRatePct
+                  ? `${formatPercent(h.consignationRatePct, 1)} de la mise à prix, taux indiqué dans l’annonce.`
+                  : "Montant lu dans l’annonce."
                 : h.feesSource.consignation === "saisie"
                   ? "Montant que vous avez saisi."
                   : "Valeur par défaut (20 % de la mise à prix) : montant à lire dans les conditions de la vente. Saisissez le montant lu : il remplace la valeur par défaut et le poste n’est plus signalé comme estimé."

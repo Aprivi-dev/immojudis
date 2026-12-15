@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAuctionCostAnalysis, findConsignation } from "@/lib/auction-cost-analysis";
+import { guaranteeAmountReadFromSale, guaranteeRateReadFromSale } from "@/lib/sale-procedure";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 import type { AuctionSale } from "@/lib/types";
@@ -244,6 +245,7 @@ describe("findConsignation: typed facts before text", () => {
       amountEur: 12_000,
       label: "Garantie",
       source: "Procédure de vente vérifiée",
+      origin: "sale",
     });
   });
 
@@ -276,10 +278,12 @@ describe("findConsignation: typed facts before text", () => {
       amountEur: 12_000,
       label: "Garantie",
       source: "Annonce notariale",
+      origin: "published",
     });
   });
 
   it("reads deposit_eur from the projection the browser receives, as a record or an observed claim", () => {
+    // Sans procédure, la vente d'exemple est une vente au tribunal : la source n'est pas « notariale ».
     const projected = (value: unknown) =>
       textSale({
         source_blocks: {
@@ -294,7 +298,8 @@ describe("findConsignation: typed facts before text", () => {
       expect(findConsignation(projected(value))).toEqual({
         amountEur: 12_000,
         label: "Garantie",
-        source: "Annonce notariale",
+        source: "Annonce de la vente",
+        origin: "published",
       });
     }
     // A claim that is not observed is not a fact: back to the text.
@@ -320,5 +325,91 @@ describe("findConsignation: typed facts before text", () => {
         textSale({ source_description: "Consignation : 5 000 €. Consignation : 7 000 €." }),
       ),
     ).toBeNull();
+  });
+
+  it("takes only a finite, positive case-verified amount or rate", () => {
+    for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const guarantee = { amount_eur: value, rate_pct: value, minimum_eur: null, note: "" };
+      expect(guaranteeAmountReadFromSale({ ...guarantee, status: "case_verified" })).toBeNull();
+      expect(guaranteeRateReadFromSale({ ...guarantee, status: "case_verified" })).toBeNull();
+    }
+    const read = { amount_eur: 12_000, rate_pct: 10, minimum_eur: null, note: "" };
+    expect(guaranteeAmountReadFromSale({ ...read, status: "case_verified" })).toBe(12_000);
+    expect(guaranteeRateReadFromSale({ ...read, status: "case_verified" })).toBe(10);
+    expect(guaranteeAmountReadFromSale({ ...read, status: "regulatory_verified" })).toBeNull();
+  });
+});
+
+describe("findConsignation: the characteristics of the listing", () => {
+  const characteristics = (block: Record<string, unknown>, description: string | null = null) => ({
+    ...EXAMPLE_SALE,
+    source_blocks: { caracteristiques_bien: block },
+    source_blocks_by_source: null,
+    description: null,
+    source_description: description,
+  });
+
+  it("reads deposit_eur of the procedure prices (Vench, Avoventes, Info-Enchères)", () => {
+    const sale = characteristics({
+      procedure: {
+        prices: { deposit_eur: "9000" },
+        notes: [{ label: "Consignation", value: "9.000 euros (chèque de banque)" }],
+      },
+    });
+    expect(findConsignation(sale)).toEqual({
+      amountEur: 9_000,
+      label: "Garantie",
+      source: "Caractéristiques de l’annonce",
+      origin: "published",
+    });
+  });
+
+  it("reads the Licitor tile of key deposit, alone or with deposit_eur", () => {
+    const tile = { key: "deposit", label: "Consignation pour enchérir", group: "conditions" };
+    expect(
+      findConsignation(characteristics({ items: [{ ...tile, value: "18 950 €" }] })),
+    ).toMatchObject({
+      amountEur: 18_950,
+      origin: "published",
+    });
+    expect(
+      findConsignation(
+        characteristics({
+          items: [{ ...tile, value: "Consignation : 18 950 € par chèque de banque" }],
+          procedure: { prices: { deposit_eur: 18_950 } },
+        }),
+      ),
+    ).toMatchObject({ amountEur: 18_950 });
+  });
+
+  it("does not take the minimum of a published percentage for the amount", () => {
+    const sale = characteristics({
+      procedure: {
+        prices: { deposit_eur: "3000" },
+        notes: [
+          {
+            label: "Consignation",
+            value: "10 % du montant de la mise à prix avec un minimum de 3 000 €",
+          },
+        ],
+      },
+    });
+    expect(findConsignation(sale)).toBeNull();
+  });
+
+  it("retains no amount when the characteristics and the text disagree", () => {
+    const sale = characteristics(
+      { procedure: { prices: { deposit_eur: 10_500 } } },
+      "Consignation : 11 000 €.",
+    );
+    expect(findConsignation(sale)).toBeNull();
+    expect(
+      findConsignation(
+        characteristics(
+          { procedure: { prices: { deposit_eur: 11_000 } } },
+          "Consignation : 11 000 €.",
+        ),
+      ),
+    ).toMatchObject({ amountEur: 11_000 });
   });
 });
