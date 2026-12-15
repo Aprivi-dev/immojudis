@@ -163,6 +163,9 @@ describe("audience readiness analysis", () => {
     expect(analysis.checklist.find((item) => item.key === "consignation")).toMatchObject({
       status: "done",
     });
+    expect(analysis.nextActions).toEqual([
+      "Planifier un dernier contrôle des pièces et de la garantie avant l'audience.",
+    ]);
     expect(analysis.limitations).toContain(
       "Les modalités d'audience, de garantie et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
     );
@@ -193,6 +196,9 @@ describe("audience readiness analysis", () => {
     });
     expect(analysis.highPriorityOpenCount).toBeGreaterThanOrEqual(4);
     expect(analysis.nextActions[0]).toContain("garantie");
+    expect(analysis.decisionImpact).toBe(
+      "Ne pas déposer de garantie sans traiter les points prioritaires restants.",
+    );
   });
 
   it("keeps missing audience dates explicit", () => {

@@ -23,7 +23,20 @@ const REPORT_ID = "a1b2c3d4-0000-4000-8000-00000000beef";
 const TOKEN = "abcDEF123_-abcDEF123_-abcDEF123";
 const ANALYSIS = buildPlanEntitlements("analyse");
 const { sale: exampleSale, marketEstimate } = EXAMPLE_SALE_RECORDS.bordeaux;
-const sale = { ...exampleSale, id: SALE_ID } as AuctionSale;
+const saleWithGuarantee = { ...exampleSale, id: SALE_ID } as AuctionSale;
+let sale = saleWithGuarantee;
+
+/** La même vente sans aucun montant de garantie : ni procédure, ni bloc source, ni annonce. */
+function saleWithoutGuarantee(): AuctionSale {
+  const copy = structuredClone(saleWithGuarantee);
+  const blocks = copy.source_blocks as {
+    consignation?: unknown;
+    sale_procedure: { rules: { guarantee: { amount_eur?: unknown } } };
+  };
+  delete blocks.consignation;
+  delete blocks.sale_procedure.rules.guarantee.amount_eur;
+  return copy;
+}
 
 vi.mock("@/lib/entitlements.server", () => ({
   assertFeatureEntitlementVia: async () => ({ plan: ANALYSIS, door: "plan" }),
@@ -135,7 +148,33 @@ async function exportSavedReport() {
   return exportPropertyReportPdf({ auth, reportId: REPORT_ID, request });
 }
 
+/**
+ * Le texte sans « consignation du prix » ni « Caisse des dépôts et consignations », seuls emplois
+ * justes du mot : la somme remise avant d'enchérir est une garantie.
+ */
+function withoutRightConsignation(text: string): string {
+  return text.replace(/dépôts et consignations|consignation du prix/gi, "");
+}
+const misnamed = /consignation/i;
+
+/** Le texte du PDF, le HTML de la page partagée et les textes des analyses du rapport enregistré. */
+async function guaranteeWording() {
+  const text = await pdfText((await exportSavedReport()).bytes);
+  const page = renderToStaticMarkup(
+    await SharedReportPage({ params: Promise.resolve({ token: TOKEN }) }),
+  );
+  // Les textes des analyses, sans les identifiants en minuscules (`costed_with_consignation`).
+  const texts = (value: unknown): string[] => {
+    if (typeof value === "string") return /^[a-z_]+$/.test(value) ? [] : [value];
+    if (value && typeof value === "object") return Object.values(value).flatMap(texts);
+    return [];
+  };
+  const analyses = texts((mocks.savedRow?.report_snapshot as { analysis: unknown }).analysis);
+  return { text, page, analyses };
+}
+
 beforeEach(() => {
+  sale = saleWithGuarantee;
   mocks.savedRow = null;
   mocks.recordPdfExport.mockReset().mockResolvedValue(undefined);
   mocks.rpc.mockReset().mockResolvedValue({ data: 1, error: null });
@@ -202,25 +241,36 @@ describe("export PDF d'un rapport enregistré", () => {
   });
 
   it("appelle « garantie » la somme remise avant d'enchérir, au tribunal : PDF, page et analyses", async () => {
-    const text = await pdfText((await exportSavedReport()).bytes);
-    const page = renderToStaticMarkup(
-      await SharedReportPage({ params: Promise.resolve({ token: TOKEN }) }),
-    );
-    // Les textes des analyses, sans les identifiants en minuscules (`costed_with_consignation`).
-    const texts = (value: unknown): string[] => {
-      if (typeof value === "string") return /^[a-z_]+$/.test(value) ? [] : [value];
-      if (value && typeof value === "object") return Object.values(value).flatMap(texts);
-      return [];
-    };
-    const analyses = texts((mocks.savedRow?.report_snapshot as { analysis: unknown }).analysis);
-    // « Consignation du prix » et « Caisse des dépôts et consignations » restent justes.
-    const misnamed = /consignation(?! du prix|s\b)/i;
+    const { text, page, analyses } = await guaranteeWording();
 
     expect(sale.sale_venue_type).toBe("tribunal");
     expect(text).toContain("Garantie source:");
-    expect(text).not.toMatch(misnamed);
+    expect(withoutRightConsignation(text)).not.toMatch(misnamed);
     expect(page).toContain("Frais et garantie");
-    expect(page).not.toMatch(misnamed);
-    expect(analyses.filter((entry) => misnamed.test(entry))).toEqual([]);
+    expect(withoutRightConsignation(page)).not.toMatch(misnamed);
+    expect(analyses.map(withoutRightConsignation).filter((entry) => misnamed.test(entry))).toEqual(
+      [],
+    );
+  });
+
+  it("appelle aussi « garantie » une garantie introuvable : PDF, page et analyses", async () => {
+    sale = saleWithoutGuarantee();
+    const { text, page, analyses } = await guaranteeWording();
+
+    expect(sale.sale_venue_type).toBe("tribunal");
+    expect(text).toContain("Garantie source: à confirmer");
+    expect(withoutRightConsignation(text)).not.toMatch(misnamed);
+    expect(page).toContain("Frais et garantie");
+    expect(withoutRightConsignation(page)).not.toMatch(misnamed);
+    expect(analyses).toEqual(
+      expect.arrayContaining([
+        "Le montant exact de la garantie n'est pas confirmé dans les sources exploitées.",
+        "Le montant de la garantie ou certains frais source ne sont pas encore confirmés.",
+        "Montant, bénéficiaire ou forme de la garantie non confirmés.",
+      ]),
+    );
+    expect(analyses.map(withoutRightConsignation).filter((entry) => misnamed.test(entry))).toEqual(
+      [],
+    );
   });
 });

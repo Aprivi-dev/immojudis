@@ -99,8 +99,7 @@ describe("régime de frais du tribunal", () => {
     };
     const labels = texts(TRIBUNAL_FEE_REGIME.labels);
     expect(labels).toContain("Garantie pour enchérir");
-    // « Caisse des dépôts et consignations » reste juste.
-    expect(labels.filter((text) => /consignation(?! du prix|s\b)/i.test(text))).toEqual([]);
+    expect(labels.filter((text) => /consignation(?! du prix)/i.test(text))).toEqual([]);
   });
 
   it("nomme le montant selon les régimes ouverts : tous ceux qui sont définis par défaut", () => {

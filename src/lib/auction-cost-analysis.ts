@@ -181,9 +181,12 @@ function limitations(status: AuctionCostAnalysis["status"]): string[] {
 }
 
 /**
- * Consignation exigée pour enchérir. On lit d'abord les faits typés (montant vérifié dans la
+ * Garantie exigée pour enchérir. On lit d'abord les faits typés (montant vérifié dans la
  * procédure de la vente, puis `deposit_eur` lu par le pipeline dans l'annonce notariale), puis le
  * texte et les blocs de la source : ceux-ci ne donnent un montant que s'il est sans ambiguïté.
+ *
+ * Les identifiants gardent le nom historique « consignation » (certains sont enregistrés dans les
+ * rapports) ; le texte affiché dit « garantie ».
  */
 export function findConsignation(sale: AuctionSale): AuctionCostSourceAmount | null {
   return structuredConsignation(sale) ?? consignationFromSourceText(sale);

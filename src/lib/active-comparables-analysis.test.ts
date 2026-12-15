@@ -86,6 +86,9 @@ describe("active comparables analysis", () => {
     });
     expect(analysis.items[0].matchScore).toBeGreaterThan(analysis.items[1].matchScore);
     expect(analysis.items[0].reasons).toEqual(expect.arrayContaining(["Surface très proche"]));
+    expect(analysis.nextActions).toContain(
+      "Prioriser les audiences selon date, garantie et niveau d'opportunité.",
+    );
   });
 
   it("keeps weak candidates visible without overstating confidence", () => {
