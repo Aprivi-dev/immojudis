@@ -417,12 +417,25 @@ describe("autres types de vente", () => {
   );
 
   it("un type de vente « tribunal » confirmé ou en attente garde les règles du tribunal", () => {
-    for (const status of ["verified", "cross_checked", "pending", undefined]) {
+    for (const status of ["verified", "cross_checked", undefined]) {
       const confirmed = dossierLines({
         sale: { venueType: "tribunal", venueVerificationStatus: status },
       });
       expect(confirmed.join("\n")).toContain("R. 322-41");
     }
+    const pending = dossierLines({
+      sale: { venueType: "tribunal", venueVerificationStatus: "pending" },
+      analysis: { auctionCostAnalysis: {} },
+    });
+    expect(pending.join("\n")).toContain("R. 322-41");
+  });
+
+  it("en attente, un montant publié : ni forme ni article, modalités à confirmer", () => {
+    const pending = dossierLines({ sale: { venueVerificationStatus: "pending" } });
+    expect(valueOf(pending, "Garantie pour enchérir")).toBe(
+      `${formatPrice(9_500)} (montant indiqué dans l’annonce : modalités à confirmer)`,
+    );
+    expect(pending.join("\n")).not.toMatch(/R\. 322-41|Forme:|chèque de banque à l’ordre/);
   });
 });
 

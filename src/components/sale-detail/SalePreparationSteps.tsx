@@ -15,7 +15,7 @@ import {
   type PreparationStepKey,
   type PreparationStepsDone,
 } from "@/lib/favorite-dossier-shared";
-import { saleGuarantee } from "@/lib/auction-cost-analysis";
+import { guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatDayMonth, formatPrice, lowerFirst } from "@/lib/format";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
@@ -201,7 +201,9 @@ export function preparationSteps({
     // Heure contredite par le texte source : le jour reste avec la mention du haut de page, mais la
     // liste n'écrit pas l'heure contestée.
     const time = readable && !keyFacts.timeConflict ? saleHearingTime(date) : null;
-    const guarantee = priceBlocked ? null : (saleGuarantee(sale)?.amountEur ?? null);
+    // Pas de montant calculé tant que la mise à prix est en cours de vérification (tête de fiche).
+    const found = saleGuarantee(sale);
+    const guarantee = priceBlocked && found?.origin === "calculated" ? null : found;
     const overbidDays = procedure.overbidAllowed === false ? null : procedure.overbidWindowDays;
     const paymentDays =
       procedure.legalFramework === "judicial_seizure" ? procedure.paymentDeadlineDays : null;
@@ -255,7 +257,11 @@ export function preparationSteps({
               detail: (
                 <>
                   {guarantee != null
-                    ? `chèque de banque ou caution bancaire d’au moins ${formatPrice(guarantee)}, remis à votre avocat`
+                    ? `chèque de banque ou caution bancaire irrévocable de ${formatPrice(guarantee.amountEur)} (${guaranteeOrigin(guarantee)}), remis à votre avocat : ${
+                        guarantee.origin === "calculated" && guarantee.publishedEur != null
+                          ? "écart à vérifier"
+                          : "à confirmer"
+                      } dans le cahier des conditions de vente`
                     : "chèque de banque ou caution bancaire, remis à votre avocat"}{" "}
                   <Terme terme="garantie-encherir" bare />
                 </>

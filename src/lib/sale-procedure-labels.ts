@@ -123,8 +123,23 @@ export function guaranteeFactLabel(venueType: SaleVenueType): string {
 }
 
 /**
- * Le montant de la garantie (`saleGuarantee`), avec son taux seulement quand il est calculé avec lui :
- * jamais un taux de repli à côté d'un montant lu ou publié. Sans montant, la règle de la procédure.
+ * Une mention des caractéristiques de l'annonce (`caracteristiques_bien`) est-elle la garantie pour
+ * enchérir ? `"guarantee"` : la tuile Licitor de clé `deposit` ou une mention « Consignation » (prix
+ * `deposit_eur`, notes Vench et Avoventes) ; `"price"` : une mention « Consignation » dont la valeur
+ * vise la consignation du prix, versée après la vente (« du prix… ») ; `null` : toute autre mention
+ * (« Consignation du prix »…). Seule règle des Caractéristiques et de la garantie publiée
+ * (`auction-cost-analysis.ts`).
+ */
+export function consignationMention(mention: { key?: unknown; label?: unknown; value?: unknown }) {
+  if (mention.key !== "deposit" && !/^\s*consignation\s*$/i.test(String(mention.label)))
+    return null;
+  return /^\s*du\s+prix\b/i.test(String(mention.value)) ? "price" : "guarantee";
+}
+
+/**
+ * Le montant de la garantie (`saleGuarantee`), avec son taux et son minimum seulement quand il est
+ * calculé avec eux : jamais un taux de repli à côté d'un montant lu ou publié. Sans montant, la
+ * règle de la procédure.
  */
 export function guaranteeLabel(
   procedure: Pick<SaleProcedurePresentation, "guaranteeRatePct" | "guaranteeMinimumEur">,
@@ -133,7 +148,9 @@ export function guaranteeLabel(
   if (guarantee) {
     const suffix =
       guarantee.origin === "calculated"
-        ? ` · ${formatPercent(guarantee.ratePct, 1)} de la mise à prix`
+        ? ` · ${formatPercent(guarantee.ratePct, 1)} de la mise à prix${
+            guarantee.minimumEur ? `, minimum ${formatPrice(guarantee.minimumEur)}` : ""
+          }`
         : "";
     return `${formatPrice(guarantee.amountEur)}${suffix}`;
   }

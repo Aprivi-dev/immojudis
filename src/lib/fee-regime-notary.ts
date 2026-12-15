@@ -88,6 +88,7 @@ const NOTARY_AUCTION_FEE_REGIME_LABELS: FeeRegimeLabels = {
       label: "Garantie à déposer",
       documentDetail:
         "Montant indiqué dans l’annonce, à déposer avant les enchères selon les conditions de la vente.",
+      enteredDetail: "Montant que vous avez saisi : à confirmer dans les conditions de la vente.",
       detail: "Par défaut 20 % de la mise à prix : montant à lire dans les conditions de la vente.",
       unknownDetail:
         "Montant à lire dans les conditions de la vente, à déposer avant les enchères.",

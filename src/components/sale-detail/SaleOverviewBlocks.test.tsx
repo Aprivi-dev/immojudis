@@ -355,7 +355,7 @@ describe("SalePreparationSteps", () => {
     ).toBe(true);
     expect(
       steps().some((step) =>
-        /Avant l’audience.*Préparer la garantie pour enchérir.*chèque de banque ou caution bancaire d’au moins 9.500\s€, remis à votre avocat/.test(
+        /Avant l’audience.*Préparer la garantie pour enchérir.*chèque de banque ou caution bancaire irrévocable de 9.500\s€ \(montant indiqué dans l’annonce\), remis à votre avocat : à confirmer dans le cahier des conditions de vente/.test(
           step,
         ),
       ),
@@ -570,8 +570,12 @@ describe("SalePreparationSteps", () => {
     expect(hearing.textContent).not.toMatch(/\d h \d/);
   });
 
-  it("leaves the guarantee amount out while the starting price is under review", () => {
-    render(<SalePreparationSteps sale={upcoming()} ceiling={SUMMARY} priceBlocked />);
+  it("leaves the computed guarantee amount out while the starting price is under review", () => {
+    // Sans montant publié : la garantie serait calculée sur la mise à prix en cours de vérification.
+    const computed = upcoming({
+      source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: undefined },
+    });
+    render(<SalePreparationSteps sale={computed} ceiling={SUMMARY} priceBlocked />);
     const lawyer = step("Mandater un avocat");
     expect(lawyer.textContent).not.toMatch(/9.500/);
     expect(lawyer.textContent).not.toContain("garantie");

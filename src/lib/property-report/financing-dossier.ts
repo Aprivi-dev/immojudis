@@ -1,5 +1,9 @@
-import { ruleGuaranteeEur, TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
-import { formatDate, formatPrice, isQualifiedPropertyType } from "@/lib/format";
+import {
+  publishedBelowRule,
+  ruleGuarantee,
+  TRIBUNAL_CONSIGNATION_RULE,
+} from "@/lib/fee-regime-definitions";
+import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
 import { numberValue, stringOrNumberValue } from "@/lib/guards";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { PDF_PAGE_BREAK } from "@/lib/simple-pdf";
@@ -9,10 +13,12 @@ import { reportWording } from "./report-wording";
  * Page « Dossier de financement » du rapport PDF : de quoi montrer à un banquier ou à un courtier
  * la mise à prix, l'enchère plafond simulée, les frais estimés, la garantie à remettre avant les
  * enchères, le délai de paiement et les pièces utiles. Toutes les valeurs viennent du rapport déjà
- * enregistré (rien n'est recalculé, hormis la garantie de 10 % que la règle fixe sur la mise à
- * prix) ; une valeur absente s'affiche « non renseigné ». La garantie suit la règle de la fiche
- * (`saleGuarantee`) : le montant indiqué dans l'annonce quand le rapport en a relevé un, sinon le
- * minimum légal calculé, sauf pour une vente au tribunal encore en cours de vérification.
+ * enregistré (rien n'est recalculé, hormis la garantie que la règle ou le taux de l'annonce fixe
+ * sur la mise à prix) ; une valeur absente s'affiche « non renseigné ». La garantie suit la règle de
+ * la fiche (`saleGuarantee`) : le montant indiqué dans l'annonce quand le rapport en a relevé un,
+ * sinon le minimum légal calculé, sauf pour une vente au tribunal encore en cours de vérification ;
+ * au tribunal, un montant publié inférieur au minimum légal est écarté (`publishedBelowRule`). Hors
+ * du tribunal, sans montant publié, le montant calculé sur le taux que l'annonce indique.
  *
  * Les règles citées sont celles de l'article de /ressources « Garantie de 10 % : chèque de banque ou
  * caution ? » (CPCE, art. R. 322-41, R. 322-56, R. 322-58). Elles visent les ventes au tribunal
@@ -84,7 +90,7 @@ function text(value: unknown): string {
 
 /** Garantie de l'article R. 322-41 : 10 % de la mise à prix, jamais moins de 3 000 €. */
 export function financingGuaranteeEur(startingPrice: unknown): number | null {
-  return ruleGuaranteeEur(TRIBUNAL_CONSIGNATION_RULE, positive(startingPrice));
+  return ruleGuarantee(TRIBUNAL_CONSIGNATION_RULE, positive(startingPrice))?.amountEur ?? null;
 }
 
 export function financingDossierLines(input: FinancingDossierInput): string[] {
@@ -124,8 +130,18 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
   const seizure = tribunalRules && legalFramework === "judicial_seizure";
   // Le minimum légal ne vaut que pour une vente au tribunal confirmée (statut absent : rapport
   // antérieur à ce champ, la règle s'applique comme alors).
-  const guarantee =
-    sale.venueVerificationStatus === "pending" ? null : financingGuaranteeEur(startingPrice);
+  const confirmed = sale.venueVerificationStatus !== "pending";
+  const guarantee = confirmed ? financingGuaranteeEur(startingPrice) : null;
+  // Montant publié inférieur au minimum légal : écarté, le minimum s'affiche (`saleGuarantee`).
+  const discarded =
+    announced != null &&
+    announcedGuarantee.origin !== "sale" &&
+    publishedBelowRule(announced, guarantee)
+      ? announced
+      : null;
+  // Hors du tribunal, sans montant publié : le taux que l'annonce indique (rapport récent).
+  const rated =
+    announced == null ? ruleGuarantee(null, startingPrice, positive(sale.guaranteeRatePct)) : null;
   const propertyType = text(sale.propertyType);
   return [
     PDF_PAGE_BREAK,
@@ -159,28 +175,40 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     wording.guaranteeHeading,
     ...(tribunalRules
       ? [
-          announced != null
-            ? `Garantie pour enchérir: ${euros(announced)} (montant indiqué dans l’annonce : à confirmer dans le cahier des conditions de vente)`
+          announced != null && discarded == null
+            ? `Garantie pour enchérir: ${euros(announced)} (montant indiqué dans l’annonce : ${
+                confirmed
+                  ? "à confirmer dans le cahier des conditions de vente"
+                  : "modalités à confirmer"
+              })`
             : `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(guarantee)}${
                 guarantee == null
                   ? ""
-                  : " (montant calculé : à confirmer dans le cahier des conditions de vente)"
+                  : discarded != null
+                    ? ` (montant calculé ; l’annonce indique ${euros(discarded)} : écart à vérifier dans le cahier des conditions de vente)`
+                    : " (montant calculé : à confirmer dans le cahier des conditions de vente)"
               }`,
-          ...(insolvency
-            ? [
-                "Forme: chèque de banque ou caution bancaire irrévocable (art. R. 642-29-2 du Code de commerce, renvoi à R. 322-41 du CPCE).",
-                "Bénéficiaire du chèque: à lire dans le cahier des conditions de vente.",
-              ]
-            : [
-                "Forme: chèque de banque à l’ordre du séquestre (tiers qui garde les fonds) ou de la Caisse des dépôts (selon le cahier), ou caution bancaire irrévocable (art. R. 322-41 du CPCE).",
-              ]),
+          // Vente au tribunal non confirmée, montant publié : ni forme ni article tant que la
+          // procédure n'est pas établie.
+          ...(!confirmed && announced != null
+            ? []
+            : insolvency
+              ? [
+                  "Forme: chèque de banque ou caution bancaire irrévocable (art. R. 642-29-2 du Code de commerce, renvoi à R. 322-41 du CPCE).",
+                  "Bénéficiaire du chèque: à lire dans le cahier des conditions de vente.",
+                ]
+              : [
+                  "Forme: chèque de banque à l’ordre du séquestre (tiers qui garde les fonds) ou de la Caisse des dépôts (selon le cahier), ou caution bancaire irrévocable (art. R. 322-41 du CPCE).",
+                ]),
           "Sur la mise à prix, non sur l’enchère. Restituée à l’issue de l’audience si vous n’êtes pas adjudicataire ; acquise aux créanciers et, le cas échéant, au débiteur si l’adjudicataire est défaillant ; la différence avec le prix de revente peut en plus être due.",
         ]
       : [
           venueUncertain
             ? `Garantie de 10 % de la mise à prix, minimum 3 000 €: ${FINANCING_NOT_PROVIDED} (le type de vente n’est pas établi ; cette règle ne vise que les ventes au tribunal).`
             : `Garantie de 10 % de la mise à prix, minimum 3 000 €: ne vise que les ventes au tribunal (${venueLabel ?? FINANCING_NOT_PROVIDED}).`,
-          `Montant indiqué dans l’annonce: ${euros(announcedGuarantee.amountEur)}`,
+          rated
+            ? `Montant calculé sur le taux indiqué dans l’annonce (${formatPercent(rated.ratePct, 1)} de la mise à prix): ${euros(rated.amountEur)} (à confirmer dans les conditions de vente)`
+            : `Montant indiqué dans l’annonce: ${euros(announcedGuarantee.amountEur)}`,
           "Montant, forme et restitution: à lire dans l’annonce et à demander à l’organisateur de la vente.",
         ]),
     "",

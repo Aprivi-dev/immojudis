@@ -200,7 +200,7 @@ describe("readable listing sections", () => {
     const guarantee = screen.getByText("9 500 €").closest("dd");
 
     expect(guarantee?.textContent).toMatch(
-      /10\s%\sde la mise à prix, 3\s000\s€ minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire remis à votre avocat/,
+      /10\s%\sde la mise à prix, 3\s000\s€ minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat/,
     );
     expect(guarantee?.textContent).not.toContain("montant indiqué pour cette vente");
   });
@@ -216,7 +216,7 @@ describe("readable listing sections", () => {
     const guarantee = screen.getByText("12 000 €").closest("dd");
 
     expect(guarantee?.textContent).toContain(
-      "montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire remis à votre avocat",
+      "montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat",
     );
     expect(screen.queryByText("9 500 €")).toBeNull();
   });
@@ -244,7 +244,7 @@ describe("readable listing sections", () => {
     );
 
     expect(screen.getByText("12 000 €").closest("dd")?.textContent).toContain(
-      "montant indiqué pour cette vente, chèque de banque ou caution bancaire remis à votre avocat",
+      "montant indiqué pour cette vente, chèque de banque ou caution bancaire irrévocable remis à votre avocat",
     );
   });
   it("keeps the bid ceiling, the price scenario and the surface out of the hero", () => {

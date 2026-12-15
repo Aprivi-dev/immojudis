@@ -7,7 +7,7 @@ import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
 import Scale from "lucide-react/dist/esm/icons/scale.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import WalletCards from "lucide-react/dist/esm/icons/wallet-cards.js";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatPrice } from "@/lib/format";
 import { saleGuarantee } from "@/lib/auction-cost-analysis";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import {
@@ -160,15 +160,7 @@ export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
               icon={WalletCards}
               label={guaranteeFactLabel(procedure.venueType)}
               value={guaranteeLabel(procedure, guarantee)}
-              detail={
-                guarantee?.origin === "published"
-                  ? `Montant indiqué dans l’annonce : à confirmer dans ${
-                      procedure.venueType === "tribunal"
-                        ? "le cahier des conditions de vente"
-                        : "les conditions de vente"
-                    }.`
-                  : procedure.guaranteeNote
-              }
+              detail={guaranteeDetail(procedure, guarantee)}
             />
             <ProcedureFact
               icon={CalendarClock}
@@ -396,6 +388,28 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
       </div>
     </details>
   );
+}
+
+/**
+ * Le détail du fait de la garantie : d'où vient le montant, à confirmer dans le cahier (tribunal) ou
+ * les conditions de vente ; la note de la procédure quand le montant est lu pour la vente ou absent.
+ */
+function guaranteeDetail(
+  procedure: SaleProcedurePresentation,
+  guarantee: SaleGuarantee | null,
+): string {
+  const conditions =
+    procedure.venueType === "tribunal"
+      ? "le cahier des conditions de vente"
+      : "les conditions de vente";
+  if (guarantee?.origin === "published") {
+    return `Montant indiqué dans l’annonce : à confirmer dans ${conditions}.`;
+  }
+  if (guarantee?.origin !== "calculated") return procedure.guaranteeNote;
+  if (guarantee.publishedEur != null) {
+    return `L’annonce indique ${formatPrice(guarantee.publishedEur)} : écart à vérifier dans ${conditions}.`;
+  }
+  return `Calculé sur ${guarantee.rateRead ? "le taux indiqué dans l’annonce" : "la règle légale"} : à confirmer dans ${conditions}.`;
 }
 
 function participationSteps(procedure: SaleProcedurePresentation, guarantee: SaleGuarantee | null) {

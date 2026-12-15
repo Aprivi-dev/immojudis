@@ -1,7 +1,7 @@
 import type { AuctionSale, SaleVenueType } from "./types";
 import { formatDate, formatDateTime, formatPrice } from "./format";
 import { asRecordOrNull, stringValue } from "./guards";
-import { guaranteeFactLabel } from "./sale-procedure-labels";
+import { consignationMention, guaranteeFactLabel } from "./sale-procedure-labels";
 
 /**
  * Modèle d'affichage du bloc « Caractéristiques du bien ».
@@ -117,23 +117,16 @@ const GENERIC_LABELS: Record<string, string> = {
 
 const STATE_SOURCES = new Set(["cessions_etat"]);
 
-/** Clé de la tuile « Consignation pour enchérir » écrite par l'extracteur Licitor. */
-const DEPOSIT_ITEM_KEY = "deposit";
-
-/** Valeur d'une « Consignation » qui désigne la consignation du prix, pas la somme pour enchérir. */
-const PRICE_CONSIGNMENT = /^\s*du\s+prix\b/i;
-
 /**
- * Au tribunal, la somme remise avant d'enchérir est une garantie : le prix `deposit_eur`, les
- * notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de clé `deposit`.
- * Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
+ * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix
+ * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
+ * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
  */
 function collectedLabel(
   item: CharacteristicItem & { key?: string | null },
   venueType: SaleVenueType,
 ): string {
-  const deposit = item.key === DEPOSIT_ITEM_KEY || item.label === PRICE_LABELS.deposit_eur;
-  return venueType === "tribunal" && deposit && !PRICE_CONSIGNMENT.test(item.value)
+  return venueType === "tribunal" && consignationMention(item) === "guarantee"
     ? guaranteeFactLabel(venueType)
     : item.label;
 }

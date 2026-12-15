@@ -17,7 +17,7 @@ import {
 import {
   consignationRuleOf,
   labelsOf,
-  ruleGuaranteeEur,
+  ruleGuarantee,
   TRIBUNAL_CONSIGNATION_RULE,
   type ConsignationRule,
   type FeeRegime,
@@ -675,9 +675,11 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
           ? cash.consignation.unknownDetail
           : source === "document" && rate && cash.consignation.rateDetail
             ? cash.consignation.rateDetail(formatPercent(rate, 1))
-            : source === "document" || source === "saisie"
-              ? cash.consignation.documentDetail
-              : cash.consignation.detail,
+            : source === "saisie"
+              ? cash.consignation.enteredDetail
+              : source === "document"
+                ? cash.consignation.documentDetail
+                : cash.consignation.detail,
     });
   }
   if (cash.offers) {
@@ -784,8 +786,7 @@ export function consignationAmount(
   if (found) return Math.round(found);
   if (!rule) return 0;
   if (h.feesSource?.consignation === "absente") return null;
-  const rate = positive(h.consignationRatePct);
-  return ruleGuaranteeEur(rate ? { rate: rate / 100, minimum: 0 } : rule, h.startingPrice);
+  return ruleGuarantee(rule, h.startingPrice, positive(h.consignationRatePct))?.amountEur ?? null;
 }
 
 export type WorksCeiling = {

@@ -398,11 +398,18 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
  * La garantie pour enchérir d'une vente, telle que la fiche (tête, panneau, étapes), le rapport et
  * le plafond l'affichent ; seule règle : `saleGuarantee` (`auction-cost-analysis.ts`). `sale` : lue
  * pour cette vente ; `published` : indiquée dans l'annonce ; `calculated` : la règle appliquée à la
- * mise à prix, avec son taux (en %), son minimum et `rateRead` quand le taux est celui de l'annonce.
+ * mise à prix, avec son taux (en %), son minimum, `rateRead` quand le taux est celui de l'annonce et
+ * `publishedEur` quand l'annonce publie un montant inférieur à la règle légale, écarté.
  */
 export type SaleGuarantee = { amountEur: number; label: string; source: string } & (
   | { origin: "sale" | "published" }
-  | { origin: "calculated"; ratePct: number; minimumEur: number; rateRead: boolean }
+  | {
+      origin: "calculated";
+      ratePct: number;
+      minimumEur: number;
+      rateRead: boolean;
+      publishedEur?: number;
+    }
 );
 
 /**
