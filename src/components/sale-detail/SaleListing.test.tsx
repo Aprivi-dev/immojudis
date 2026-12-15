@@ -187,6 +187,43 @@ describe("readable listing sections", () => {
       "Les données de cette fiche viennent de l’annonce, des pièces ou de réponses de professionnels. Comme toute donnée de la fiche, elles sont à confirmer dans le cahier des conditions de vente (ou le cahier des charges d’une vente notariale) et les pièces officielles, qui seuls font foi.",
     );
   });
+  it("presents the guarantee computed by the court rule as to be confirmed", () => {
+    // L'exemple porte le minimum légal calculé par le pipeline (`regulatory_verified`).
+    render(<ListingOverview sale={item({ sale_date: "2099-06-15T09:30:00+02:00" })} />);
+    const guarantee = screen.getByText("9 500 €").closest("dd");
+
+    expect(guarantee?.textContent).toContain(
+      "10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire remis à votre avocat",
+    );
+    expect(guarantee?.textContent).not.toContain("montant indiqué pour cette vente");
+  });
+  it("presents a guarantee read for this sale as indicated for it", () => {
+    const procedure = EXAMPLE_SALE.source_blocks.sale_procedure;
+    render(
+      <ListingOverview
+        sale={item({
+          sale_date: "2099-06-15T09:30:00+02:00",
+          sale_procedure: {
+            ...procedure,
+            rules: {
+              ...procedure.rules,
+              guarantee: {
+                amount_eur: 12_000,
+                rate_pct: null,
+                minimum_eur: null,
+                status: "case_verified",
+                note: "Montant relevé dans les informations de la vente.",
+              },
+            },
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText("12 000 €").closest("dd")?.textContent).toContain(
+      "montant indiqué pour cette vente, chèque de banque ou caution bancaire remis à votre avocat",
+    );
+  });
   it("keeps the bid ceiling, the price scenario and the surface out of the hero", () => {
     const { container } = render(<ListingOverview sale={item()} />);
 
@@ -347,6 +384,7 @@ describe("readable listing sections", () => {
     expect(container.textContent).not.toContain("NaN");
   });
   it("labels absent listing facts without presenting them as pending review", () => {
+    const procedure = EXAMPLE_SALE.source_blocks.sale_procedure;
     render(
       <ListingOverview
         sale={item({
@@ -356,6 +394,14 @@ describe("readable listing sections", () => {
           postal_code: null,
           sale_date: null,
           starting_price_eur: null,
+          // Sans mise à prix, le pipeline n'écrit pas de garantie calculée.
+          sale_procedure: {
+            ...procedure,
+            rules: {
+              ...procedure.rules,
+              guarantee: { ...procedure.rules.guarantee, amount_eur: null },
+            },
+          },
           rooms_count: null,
           occupancy_status: null,
           app_surface_m2: null,
