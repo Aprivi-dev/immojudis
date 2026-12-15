@@ -677,7 +677,10 @@ describe("page d'un tribunal : bloc « Enchérir devant ce tribunal »", () => {
     expect(text).toContain("10 % de la mise à prix");
     expect(text).toContain("jamais moins de 3 000 €");
     expect(text).toContain("ne remplacent pas l’avis d’un avocat sur une vente donnée.");
-    expect(text).not.toMatch(/recommand|décote|bonne affaire|consignation|garanti(?!e)/i);
+    expect(text).toContain("signalés «\u00a0Publicité\u00a0» et");
+    expect(text).toContain("(art.\u00a0R. 322-40 du Code");
+    expect(text).not.toMatch(/\bart\. /);
+    expect(text).not.toMatch(/conseil|recommand|décote|bonne affaire|consignation|garanti(?!e)/i);
     expect(text).not.toContain("'");
     const hrefs = Object.fromEntries(
       within(block)
@@ -785,6 +788,12 @@ describe("page d'un tribunal : bloc « Enchérir devant ce tribunal »", () => {
     expect(text).not.toContain("dans le catalogue Immojudis :");
     cleanup();
     text = await citiesOf(2, [sale("a", { city: null }), sale("b", { city: "  " })]);
+    expect(text).toContain("Repères généraux");
+    expect(text).not.toContain("dans le catalogue Immojudis :");
+  });
+
+  it("ne nomme pas de commune dès qu'une vente listée n'en a pas", async () => {
+    const text = await citiesOf(2, [sale("a"), sale("b", { city: null })]);
     expect(text).toContain("Repères généraux");
     expect(text).not.toContain("dans le catalogue Immojudis :");
   });

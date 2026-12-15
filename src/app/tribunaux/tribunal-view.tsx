@@ -30,7 +30,7 @@ import {
   tribunalPlaceName,
 } from "@/lib/tribunal-pages";
 import { TribunalAlert } from "./tribunal-alert";
-import { TribunalBidding } from "./tribunal-bidding";
+import { TribunalBidding, type TribunalLawyersLink } from "./tribunal-bidding";
 
 const count = new Intl.NumberFormat("fr-FR");
 
@@ -80,13 +80,18 @@ export function TribunalView({
     ? pathWithSearch("/sales", { tribunal: tribunal.searchName })
     : "/sales";
   const listed = sales.length;
-  // L'annuaire filtré sur le barreau du tribunal (« Tribunal judiciaire de Bobigny » → Bobigny). À
-  // défaut de barreau lisible (tribunal sans nom, tribunal de première instance), le département.
+  const partialList = listed > 0 && listed < total;
+  // L'annuaire filtré sur le barreau du tribunal (« Tribunal judiciaire de Bobigny » → Bobigny,
+  // « Tribunal de première instance de Papeete » → Papeete). À défaut de barreau lisible (tribunal
+  // sans nom, nom dont le siège ne se lit pas), le département, sinon l'annuaire entier.
   const bar = hasReadableTribunalName(tribunal) ? tribunalBarAssociation(longName) : null;
   // Format de l'annuaire : `/avocats?bar=<barreau encodé>` (voir `lawyer-directory-search.ts`).
-  const lawyersHref = bar
-    ? `/avocats?bar=${encodeURIComponent(bar)}`
-    : pathWithSearch("/avocats", { department: department?.code });
+  const lawyers: TribunalLawyersLink = bar
+    ? { href: `/avocats?bar=${encodeURIComponent(bar)}`, scope: "bar" }
+    : {
+        href: pathWithSearch("/avocats", { department: department?.code }),
+        scope: department ? "department" : "all",
+      };
   const where = department ? departmentIn(department) : null;
 
   const nearby: UnderstandLink[] = [
@@ -226,9 +231,7 @@ export function TribunalView({
 
         <Card as="section" aria-labelledby="ventes">
           <h2 id="ventes" className="font-display text-2xl font-semibold">
-            {listed > 0 && listed < total
-              ? `Les ${count.format(listed)} prochaines ventes`
-              : "Les ventes à venir"}
+            {partialList ? `Les ${count.format(listed)} prochaines ventes` : "Les ventes à venir"}
           </h2>
           {listed > 0 ? (
             <ul className="mt-3 divide-y divide-line">
@@ -285,7 +288,7 @@ export function TribunalView({
               .
             </p>
           )}
-          {listed > 0 && listed < total ? (
+          {partialList ? (
             <p className="mt-4 text-sm text-ink-soft">
               Les autres ventes sont dans{" "}
               <Link href={searchHref} className="font-semibold text-gold-text underline">
@@ -298,11 +301,10 @@ export function TribunalView({
 
         <TribunalBidding
           tribunal={tribunal}
-          lawyersHref={lawyersHref}
-          lawyersByBar={bar !== null}
+          lawyers={lawyers}
           department={department}
           sales={sales}
-          total={total}
+          partial={partialList}
         />
 
         <TribunalAlert
@@ -324,7 +326,7 @@ export function TribunalView({
           <Link href={TRIBUNAL_PAGES_PATH} className="font-semibold text-gold-text underline">
             Tous les tribunaux
           </Link>
-          <Link href={lawyersHref} className="font-semibold text-gold-text underline">
+          <Link href={lawyers.href} className="font-semibold text-gold-text underline">
             Avocats
           </Link>
         </p>

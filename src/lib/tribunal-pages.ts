@@ -1,3 +1,4 @@
+import { departmentCode } from "@/lib/department-code";
 import { DEPARTMENT_PAGE_LISTED_SALES, type DepartmentSale } from "@/lib/department-pages";
 import {
   courtShortName,
@@ -340,7 +341,7 @@ export function atTribunalPhrase(
 }
 
 const ALSACE_MOSELLE_DEPARTMENTS = new Set(["57", "67", "68"]);
-/** Tribunaux judiciaires d'Alsace-Moselle, reconnus par leur code quand le département manque. */
+/** Tribunaux judiciaires d'Alsace-Moselle : reconnus aussi quand leur département manque ou est faux. */
 const ALSACE_MOSELLE_TRIBUNAL_CODES = new Set([
   "justice_tj_1_137",
   "justice_tj_1_138",
@@ -359,14 +360,14 @@ const ALSACE_MOSELLE_TRIBUNAL_CODES = new Set([
  * Un tribunal sans nom lisible non plus : les phrases nomment le tribunal.
  */
 export function showsTribunalBiddingGuide(
-  tribunal: Pick<PublicTribunalActivity, "code" | "name" | "searchName">,
-  departmentCode: string | null,
+  tribunal: Pick<PublicTribunalActivity, "code" | "name" | "searchName" | "department">,
 ): boolean {
   if (!hasReadableTribunalName(tribunal)) return false;
   if (isFirstInstanceTribunalName(tribunal.searchName || tribunal.name)) return false;
-  return departmentCode
-    ? !ALSACE_MOSELLE_DEPARTMENTS.has(departmentCode)
-    : !ALSACE_MOSELLE_TRIBUNAL_CODES.has(tribunal.code);
+  const inAlsaceMoselle =
+    ALSACE_MOSELLE_DEPARTMENTS.has(departmentCode(tribunal.department) ?? "") ||
+    ALSACE_MOSELLE_TRIBUNAL_CODES.has(tribunal.code.toLowerCase());
+  return !inAlsaceMoselle;
 }
 
 /** « à Bobigny », « au Puy-en-Velay », « aux Sables-d’Olonne », « à La Rochelle ». */
