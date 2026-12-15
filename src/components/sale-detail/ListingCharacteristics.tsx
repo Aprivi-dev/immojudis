@@ -1,4 +1,5 @@
 import type { AuctionSale } from "@/lib/types";
+import { guaranteeCheck, saleGuarantee } from "@/lib/auction-cost-analysis";
 import {
   getPropertyCharacteristics,
   stateListingStatus,
@@ -23,10 +24,18 @@ function Facts({ items }: { items: CharacteristicItem[] }) {
 /**
  * Bloc « Caractéristiques du bien » : tuiles libellé/valeur publiées par la
  * source, surfaces par portée, procédure, pièces et service gestionnaire.
- * Rien n'est affiché quand la source ne publie aucune caractéristique.
+ * Rien n'est affiché quand la source ne publie aucune caractéristique. Une garantie publiée que la
+ * règle légale écarte porte la mention d'écart du reste de la fiche.
  */
 export function ListingCharacteristics({ sale }: { sale: AuctionSale }) {
-  const model = getPropertyCharacteristics(sale, getSaleProcedure(sale).venueType);
+  const guarantee = saleGuarantee(sale);
+  const model = getPropertyCharacteristics(
+    sale,
+    getSaleProcedure(sale).venueType,
+    guarantee?.origin === "calculated" && guarantee.publishedEur != null
+      ? `${guaranteeCheck(guarantee)} dans le cahier des conditions de vente`
+      : null,
+  );
   if (!model) return null;
   const listing = stateListingStatus(sale);
   const [primaryGroup, ...otherGroups] = model.groups;

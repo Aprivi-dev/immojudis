@@ -120,15 +120,21 @@ const STATE_SOURCES = new Set(["cessions_etat"]);
 /**
  * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix
  * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
- * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
+ * clé `deposit`. Elle prend alors le libellé de la garantie, et `guaranteeNote` à la suite de sa
+ * valeur. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
  */
-function collectedLabel(
+function collectedFact(
   item: CharacteristicItem & { key?: string | null },
   venueType: SaleVenueType,
-): string {
-  return venueType === "tribunal" && consignationMention(item) === "guarantee"
-    ? guaranteeFactLabel(venueType)
-    : item.label;
+  guaranteeNote: string | null,
+): CharacteristicItem {
+  if (venueType !== "tribunal" || consignationMention(item) !== "guarantee") {
+    return { label: item.label, value: item.value };
+  }
+  return {
+    label: guaranteeFactLabel(venueType),
+    value: guaranteeNote ? `${item.value} : ${guaranteeNote}` : item.value,
+  };
 }
 
 function text(value: unknown): string | null {
@@ -161,6 +167,7 @@ function sourceCharacteristics(
   block: Record<string, unknown>,
   saleSource: string | null | undefined,
   venueType: SaleVenueType,
+  guaranteeNote: string | null,
 ): PropertyCharacteristics | null {
   const groupTitles = {
     ...DEFAULT_GROUPS,
@@ -175,8 +182,8 @@ function sourceCharacteristics(
     const group = text(record.group) ?? "divers";
     const nature = text(record.nature);
     const items = grouped.get(group) ?? [];
-    const shown = collectedLabel({ key: text(record.key), label, value }, venueType);
-    items.push({ label: nature ? `${shown} (${nature})` : shown, value });
+    const shown = collectedFact({ key: text(record.key), label, value }, venueType, guaranteeNote);
+    items.push({ label: nature ? `${shown.label} (${nature})` : shown.label, value: shown.value });
     grouped.set(group, items);
   }
   const groups = Object.keys(groupTitles)
@@ -279,7 +286,7 @@ function sourceCharacteristics(
       pending: procedureRecord.pending === true && !deadlineValue,
       facts: priceConsignation
         ? facts
-        : facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
+        : facts.map((fact) => collectedFact(fact, venueType, guaranteeNote)),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)
@@ -380,15 +387,19 @@ function hasContent(model: PropertyCharacteristics): boolean {
   );
 }
 
-/** `venueType` : le type de lieu lu par `getSaleProcedure`. */
+/**
+ * `venueType` : le type de lieu lu par `getSaleProcedure`. `guaranteeNote` : la mention écrite à la
+ * suite de la garantie publiée, quand la garantie de la fiche l'écarte (`saleGuarantee`).
+ */
 export function getPropertyCharacteristics(
   sale: AuctionSale,
   venueType: SaleVenueType,
+  guaranteeNote: string | null = null,
 ): PropertyCharacteristics | null {
   const blocks = asRecordOrNull(sale.source_blocks);
   const block = asRecordOrNull(blocks?.caracteristiques_bien);
   if (block) {
-    const model = sourceCharacteristics(block, sale.source_name, venueType);
+    const model = sourceCharacteristics(block, sale.source_name, venueType, guaranteeNote);
     if (model) return model;
   }
   return genericCharacteristics(sale);

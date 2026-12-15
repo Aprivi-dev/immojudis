@@ -22,7 +22,7 @@ import {
   type ConsignationRule,
   type FeeRegime,
 } from "@/lib/fee-regime-definitions";
-import { formatPercent } from "@/lib/format/numbers";
+import { formatPercent, formatPrice } from "@/lib/format/numbers";
 
 /**
  * Version des règles de calcul du plafond. À incrémenter dès qu'un résultat change volontairement
@@ -201,6 +201,11 @@ export type CeilingHypotheses = {
    * la règle quand aucun montant n'est lu ni saisi. Absent des hypothèses enregistrées avant ce champ.
    */
   consignationRatePct?: number | null;
+  /**
+   * Montant de la garantie publié par l'annonce que la règle légale écarte (`saleGuarantee`) : le
+   * calendrier de trésorerie l'écrit à côté de la règle. Absent sans écart.
+   */
+  consignationPublishedEur?: number;
 };
 
 export type CeilingStep = {
@@ -663,6 +668,7 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
   if (cash.consignation) {
     const source = h.feesSource.consignation;
     const rate = positive(h.consignationRatePct);
+    const published = positive(h.consignationPublishedEur);
     steps.push({
       when: cash.consignation.when,
       label: cash.consignation.label,
@@ -676,7 +682,9 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
               ? cash.consignation.enteredDetail
               : source === "document"
                 ? cash.consignation.documentDetail
-                : cash.consignation.detail,
+                : published && cash.consignation.publishedDetail
+                  ? cash.consignation.publishedDetail(formatPrice(published))
+                  : cash.consignation.detail,
     });
   }
   if (cash.offers) {

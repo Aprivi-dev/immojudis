@@ -15,13 +15,13 @@ import { buildCashPlan, computeCeilingPlan } from "@/lib/bid-ceiling-engine";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { NOTARY_AUCTION_FEE_REGIME, TRIBUNAL_FEE_REGIME, type FeeRegime } from "@/lib/fee-regime";
 import { financingDossierLines } from "@/lib/property-report/financing-dossier";
-import { getPropertyCharacteristics } from "@/lib/property-characteristics";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 import { buildTribunalPilot } from "@/lib/professional-pilot-tribunal";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { saleForAiReviewDisplay } from "@/lib/ai-review-display";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
+import { ListingCharacteristics } from "./ListingCharacteristics";
 import { ListingOverview } from "./SaleListing";
 import { SalePreparationSteps } from "./SalePreparationSteps";
 
@@ -120,6 +120,16 @@ function steps(item: AuctionSale, priceBlocked = false): string | null {
   const text = plain(step?.textContent);
   cleanup();
   return text;
+}
+
+/** Caractéristiques du bien : les valeurs des faits « Garantie pour enchérir ». */
+function characteristics(item: AuctionSale): Array<string | null> {
+  const { container } = render(<ListingCharacteristics sale={item} />);
+  const values = [...container.querySelectorAll("dt")]
+    .filter((dt) => dt.textContent === "Garantie pour enchérir")
+    .map((dt) => plain(dt.nextElementSibling?.textContent));
+  cleanup();
+  return values;
 }
 
 /** Rapport : ce que `findConsignation` enregistre et la ligne du dossier de financement. */
@@ -228,13 +238,9 @@ describe("garantie publiée par l'annonce", () => {
     );
   });
 
-  it("montre dans les Caractéristiques le montant de la tête de fiche", () => {
+  it("montre dans les Caractéristiques le montant de la tête de fiche, sans mention d'écart", () => {
     const [, item, amount] = cases[2];
-    const characteristics = getPropertyCharacteristics(item, "tribunal");
-    expect(characteristics?.procedure?.facts).toContainEqual({
-      label: "Garantie pour enchérir",
-      value: expect.stringMatching(new RegExp(`^${euros(amount).replace(/ /g, "\\s")}$`)),
-    });
+    expect(characteristics(item)).toEqual([euros(amount)]);
   });
 
   it("deux montants publiés qui se contredisent : aucun n'est choisi, le minimum calculé est à confirmer", () => {
@@ -375,9 +381,44 @@ describe("montant publié inférieur à la règle légale", () => {
       `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(MINIMUM)} (montant calculé ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente)`,
     );
 
-    expect(ceiling(item)).toMatchObject({ amount: MINIMUM, source: "regle" });
+    expect(ceiling(item)).toEqual({
+      amount: MINIMUM,
+      source: "regle",
+      detail: `10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire irrévocable ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.`,
+    });
     const pilot = buildTribunalPilot(item).facts.find((f) => f.label === "Garantie pour enchérir");
     expect(plain(pilot?.detail)).toContain(`l'annonce indique ${euros(low)} : écart à vérifier`);
+  });
+
+  it.each([
+    [
+      "le prix deposit_eur (Info-Enchères)",
+      { procedure: { prices: { deposit_eur: 2_000 } } },
+      [`${euros(2_000)} : écart à vérifier dans le cahier des conditions de vente`],
+    ],
+    [
+      "la tuile Licitor",
+      {
+        groups: { conditions: "Conditions de la vente" },
+        items: [
+          {
+            key: "deposit",
+            label: "Consignation pour enchérir",
+            value: "Chèque de banque de 2 000 € à l'ordre de la CARPA",
+            group: "conditions",
+          },
+        ],
+        procedure: { prices: { deposit_eur: 2_000 } },
+      },
+      [
+        "Chèque de banque de 2 000 € à l'ordre de la CARPA : écart à vérifier dans le cahier des conditions de vente",
+        `${euros(2_000)} : écart à vérifier dans le cahier des conditions de vente`,
+      ],
+    ],
+  ])("Caractéristiques : %s porte la mention d'écart de la fiche", (_l, block, values) => {
+    const item = below({ caracteristiques_bien: block });
+    expect(saleGuarantee(item)).toMatchObject({ origin: "calculated", publishedEur: 2_000 });
+    expect(characteristics(item)).toEqual(values);
   });
 
   it.each([
@@ -413,6 +454,7 @@ describe("montant publié inférieur à la règle légale", () => {
       acquisition: computeAcquisitionCosts({ price: 95_000 }),
     });
     expect(analysis.summary).not.toContain("écart");
+    expect(characteristics(item)).toEqual([euros(3_000)]);
   });
 
   it("un montant lu pour la vente, même inférieur à la règle, reste affiché", () => {

@@ -282,6 +282,9 @@ export function buildCeilingHypotheses(
     resale: { sellingCostsPct: choices.sellingCostsPct ?? DEFAULT_SELLING_COSTS_PCT },
     consignation,
     ...(consignationRatePct != null ? { consignationRatePct } : {}),
+    ...(guarantee?.origin === "calculated" && guarantee.publishedEur != null
+      ? { consignationPublishedEur: guarantee.publishedEur }
+      : {}),
   };
 }
 
