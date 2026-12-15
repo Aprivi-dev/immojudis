@@ -629,6 +629,198 @@ describe("page d'un tribunal : contenu", () => {
   });
 });
 
+describe("page d'un tribunal : bloc « Enchérir devant ce tribunal »", () => {
+  const TITLE = "Enchérir devant ce tribunal";
+
+  /** Rend la page d'un seul tribunal (absent du référentiel) et renvoie son bloc, s'il y en a un. */
+  async function renderBlock(court: ReturnType<typeof activity>, slug: string) {
+    mocks.directory.mockResolvedValue({ status: "ok", items: [] });
+    mocks.activity.mockResolvedValue({ status: "ok", items: [court] });
+    render(await Page(params(slug)));
+    return screen.queryByRole("region", { name: TITLE });
+  }
+
+  /** Bobigny avec `count` ventes à venir et ces ventes listées. */
+  async function citiesOf(count: number, sales: DepartmentSale[]) {
+    mockSales({ status: "ok", sales });
+    const block = await renderBlock(
+      { ...BOBIGNY, upcomingCount: count },
+      "tribunal-judiciaire-bobigny",
+    );
+    return block?.textContent ?? "";
+  }
+
+  it("se place entre la liste des ventes et l'alerte, et nomme le tribunal", async () => {
+    render(await Page(params("tribunal-judiciaire-bobigny")));
+    const block = screen.getByRole("region", { name: TITLE });
+    const heading = within(block).getByRole("heading", { level: 2 });
+    expect(heading.id).toBe("encherir");
+    expect(
+      within(block)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual([
+      "Un avocat enchérit pour vous",
+      "La garantie à remettre avant les enchères",
+      "L’audience et le greffe",
+    ]);
+    const list = screen.getByRole("region", { name: "Les 3 prochaines ventes" });
+    const alert = screen.getByRole("region", { name: "Être prévenu des ventes de ce tribunal" });
+    expect(list.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const text = block.textContent ?? "";
+    expect(text).toContain("Repères généraux pour une vente au tribunal judiciaire de Bobigny.");
+    expect(text).toContain(
+      "un avocat inscrit au barreau du tribunal judiciaire de Bobigny le fait pour vous.",
+    );
+    expect(text).toContain("10 % de la mise à prix");
+    expect(text).toContain("jamais moins de 3 000 €");
+    expect(text).toContain("ne remplacent pas l’avis d’un avocat sur une vente donnée.");
+    expect(text).toContain("signalés «\u00a0Publicité\u00a0» et");
+    expect(text).toContain("(art.\u00a0R. 322-40 du Code");
+    expect(text).not.toMatch(/\bart\. /);
+    expect(text).not.toMatch(/conseil|recommand|décote|bonne affaire|consignation|garanti(?!e)/i);
+    expect(text).not.toContain("'");
+    const hrefs = Object.fromEntries(
+      within(block)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    );
+    expect(hrefs).toEqual({
+      "Trouver un avocat de ce barreau dans l’annuaire": "/avocats?bar=Bobigny",
+      "Comment sont classés les avocats ?": "/avocats#lawyer-ranking-title",
+      "Garantie de 10 % : chèque de banque ou caution ?":
+        "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres",
+    });
+  });
+
+  it("n'apparaît pas en Alsace-Moselle (département 57, 67 ou 68)", async () => {
+    for (const department of ["57", "67", "68"]) {
+      cleanup();
+      const block = await renderBlock({ ...BOBIGNY, department }, "tribunal-judiciaire-bobigny");
+      expect(block, department).toBeNull();
+      expect(screen.getByRole("region", { name: "Les 3 prochaines ventes" })).toBeTruthy();
+    }
+  });
+
+  it("n'apparaît pas pour un tribunal d'Alsace-Moselle reconnu par son code, sans département", async () => {
+    const block = await renderBlock(
+      activity("TJ Strasbourg", { code: "justice_tj_1_164", department: null }),
+      "tribunal-judiciaire-strasbourg",
+    );
+    expect(block).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Strasbourg");
+  });
+
+  it("n'apparaît ni pour un tribunal de première instance ni pour un tribunal sans nom lisible", async () => {
+    let block = await renderBlock(
+      activity("Tribunal de première instance de Papeete", {
+        code: "justice_tpi_1_987",
+        department: "987",
+      }),
+      "tribunal-de-premiere-instance-papeete",
+    );
+    expect(block).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Papeete");
+
+    cleanup();
+    block = await renderBlock(
+      activity("justice_tj_1_210", { code: "justice_tj_1_210", name: "Tribunal à confirmer" }),
+      "justice-tj-1-210",
+    );
+    expect(block).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("nom à confirmer");
+  });
+
+  it("nomme les communes des ventes listées, avec leur nombre de ventes au-delà d'une", async () => {
+    const text = await citiesOf(3, [
+      sale("a"),
+      sale("b", { city: "Pantin" }),
+      sale("c", { city: " bobigny " }),
+    ]);
+    expect(text).toContain(
+      "Communes des prochaines ventes dans le catalogue Immojudis : Bobigny (2), Pantin.",
+    );
+  });
+
+  it("nomme au plus cinq communes et compte les autres", async () => {
+    const cities = ["Aulnay", "Bondy", "Drancy", "Montreuil", "Pantin", "Saint-Denis", "Sevran"];
+    let text = await citiesOf(
+      8,
+      [...cities, "Aulnay"].map((city, index) => sale(`s${index}`, { city })),
+    );
+    expect(text).toContain(
+      "Communes des prochaines ventes dans le catalogue Immojudis : Aulnay (2), Bondy, Drancy, Montreuil, Pantin et 2 autres communes.",
+    );
+    cleanup();
+    text = await citiesOf(
+      6,
+      cities.slice(0, 6).map((city, index) => sale(`s${index}`, { city })),
+    );
+    expect(text).toContain("Montreuil, Pantin et 1 autre commune.");
+  });
+
+  it("annonce une liste partielle par le nombre de ventes listées", async () => {
+    let text = await citiesOf(12, [sale("a"), sale("b", { city: "Pantin" }), sale("c")]);
+    expect(text).toContain(
+      "Communes des 3 prochaines ventes dans le catalogue Immojudis : Bobigny (2), Pantin.",
+    );
+    cleanup();
+    text = await citiesOf(12, [sale("a"), sale("b"), sale("c")]);
+    expect(text).toContain(
+      "Commune des 3 prochaines ventes dans le catalogue Immojudis : Bobigny.",
+    );
+  });
+
+  it("écrit au singulier une seule commune, et une seule vente", async () => {
+    let text = await citiesOf(2, [sale("a"), sale("b")]);
+    expect(text).toContain("Commune des prochaines ventes dans le catalogue Immojudis : Bobigny.");
+    expect(text).not.toContain("Communes des");
+    cleanup();
+    text = await citiesOf(1, [sale("a")]);
+    expect(text).toContain("Commune de la prochaine vente dans le catalogue Immojudis : Bobigny.");
+  });
+
+  it("ne parle pas des communes sans vente listée ou sans commune connue", async () => {
+    let text = await citiesOf(12, []);
+    expect(text).toContain("Repères généraux");
+    expect(text).not.toContain("dans le catalogue Immojudis :");
+    cleanup();
+    text = await citiesOf(2, [sale("a", { city: null }), sale("b", { city: "  " })]);
+    expect(text).toContain("Repères généraux");
+    expect(text).not.toContain("dans le catalogue Immojudis :");
+  });
+
+  it("ne nomme pas de commune dès qu'une vente listée n'en a pas", async () => {
+    const text = await citiesOf(2, [sale("a"), sale("b", { city: null })]);
+    expect(text).toContain("Repères généraux");
+    expect(text).not.toContain("dans le catalogue Immojudis :");
+  });
+
+  it("renvoie à l'annuaire du département, puis à l'annuaire entier, sans barreau lisible", async () => {
+    // Un nom dont le barreau ne se lit pas (virgule) : le lien suit le département.
+    let block = await renderBlock(
+      activity("TJ Paris, siège", { code: "justice_tj_1_75", department: "75" }),
+      "tribunal-judiciaire-paris-siege",
+    );
+    expect(block?.textContent).toContain("un avocat inscrit au barreau de ce tribunal le fait");
+    let link = within(block!).getByRole("link", { name: /^Trouver un avocat/ });
+    expect(link.textContent).toBe("Trouver un avocat dans l’annuaire (Paris)");
+    expect(link.getAttribute("href")).toBe("/avocats?department=75");
+
+    cleanup();
+    block = await renderBlock(
+      activity("TJ Paris, siège", { code: "justice_tj_1_75", department: null }),
+      "tribunal-judiciaire-paris-siege",
+    );
+    expect(block?.textContent).toContain("un avocat inscrit au barreau de ce tribunal le fait");
+    link = within(block!).getByRole("link", { name: /^Trouver un avocat/ });
+    expect(link.textContent).toBe("Trouver un avocat dans l’annuaire");
+    expect(link.getAttribute("href")).toBe("/avocats");
+  });
+});
+
 describe("page d'un tribunal : données structurées", () => {
   it("émet un fil d'Ariane et la liste des ventes en adresses absolues", async () => {
     const { container } = render(await Page(params("tribunal-judiciaire-bobigny")));

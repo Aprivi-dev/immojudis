@@ -1,3 +1,4 @@
+import { departmentCode } from "@/lib/department-code";
 import { DEPARTMENT_PAGE_LISTED_SALES, type DepartmentSale } from "@/lib/department-pages";
 import {
   courtShortName,
@@ -85,6 +86,11 @@ export function normalizeTribunalSlug(raw: string): string {
 type TribunalNames = Pick<PublicTribunalDirectoryEntry, "name" | "searchName">;
 type TribunalIdentity = TribunalNames & Pick<PublicTribunalDirectoryEntry, "code">;
 
+/** Tribunal de première instance (outre-mer) plutôt que tribunal judiciaire, d'après son nom. */
+function isFirstInstanceTribunalName(raw: string): boolean {
+  return /tribunal de premi[èe]re instance/i.test(raw);
+}
+
 /**
  * Adresse lisible d'un tribunal, tirée de son nom : « tribunal-judiciaire-grasse »,
  * « tribunal-judiciaire-le-puy-en-velay », « tribunal-de-premiere-instance-papeete ». `null` quand
@@ -96,7 +102,7 @@ export function tribunalReadableSlug(entry: TribunalIdentity): string | null {
   if (!raw || raw === entry.code || isRawTribunalCode(raw)) return null;
   const place = tribunalSlugBase(raw);
   if (!place) return null;
-  const kind = /tribunal de premi[èe]re instance/i.test(raw)
+  const kind = isFirstInstanceTribunalName(raw)
     ? "tribunal-de-premiere-instance"
     : "tribunal-judiciaire";
   return `${kind}-${place}`;
@@ -308,7 +314,7 @@ export function tribunalLongNameFromRaw(raw: string): string {
   const name = raw.trim();
   // Un code brut à la place du nom (`canonical_name` nul) : jamais affiché comme un nom.
   if (isRawTribunalCode(name)) return UNKNOWN_TRIBUNAL_LONG_NAME;
-  const kind = /tribunal de premi[èe]re instance/i.test(name)
+  const kind = isFirstInstanceTribunalName(name)
     ? "Tribunal de première instance"
     : "Tribunal judiciaire";
   return `${kind} ${withArticle(tribunalPlaceName(name))}`;
@@ -320,11 +326,48 @@ export function tribunalLongName(
   return tribunalLongNameFromRaw(activity.searchName || activity.name);
 }
 
+/** « tribunal judiciaire de Bobigny » : le nom long au fil d'une phrase. */
+export function tribunalNameInSentence(
+  activity: Pick<PublicTribunalActivity, "name" | "searchName">,
+): string {
+  return lowerFirst(tribunalLongName(activity));
+}
+
 /** « au tribunal judiciaire de Bobigny » : le tribunal nommé dans une phrase. */
 export function atTribunalPhrase(
   activity: Pick<PublicTribunalActivity, "name" | "searchName">,
 ): string {
-  return `au ${lowerFirst(tribunalLongName(activity))}`;
+  return `au ${tribunalNameInSentence(activity)}`;
+}
+
+const ALSACE_MOSELLE_DEPARTMENTS = new Set(["57", "67", "68"]);
+/** Tribunaux judiciaires d'Alsace-Moselle : reconnus aussi quand leur département manque ou est faux. */
+const ALSACE_MOSELLE_TRIBUNAL_CODES = new Set([
+  "justice_tj_1_137",
+  "justice_tj_1_138",
+  "justice_tj_1_139",
+  "justice_tj_1_163",
+  "justice_tj_1_164",
+  "justice_tj_1_165",
+  "justice_tj_1_166",
+]);
+
+/**
+ * Vrai quand la page d'un tribunal affiche ses repères pour enchérir (avocat, garantie, audience).
+ * Ces repères décrivent la vente à l'audience d'un tribunal judiciaire selon le Code des procédures
+ * civiles d'exécution : le régime des juridictions d'Alsace-Moselle (droit local) et des tribunaux
+ * de première instance d'outre-mer n'est pas décrit par ces repères, ils n'y sont donc pas affichés.
+ * Un tribunal sans nom lisible non plus : les phrases nomment le tribunal.
+ */
+export function showsTribunalBiddingGuide(
+  tribunal: Pick<PublicTribunalActivity, "code" | "name" | "searchName" | "department">,
+): boolean {
+  if (!hasReadableTribunalName(tribunal)) return false;
+  if (isFirstInstanceTribunalName(tribunal.searchName || tribunal.name)) return false;
+  const inAlsaceMoselle =
+    ALSACE_MOSELLE_DEPARTMENTS.has(departmentCode(tribunal.department) ?? "") ||
+    ALSACE_MOSELLE_TRIBUNAL_CODES.has(tribunal.code.toLowerCase());
+  return !inAlsaceMoselle;
 }
 
 /** « à Bobigny », « au Puy-en-Velay », « aux Sables-d’Olonne », « à La Rochelle ». */
