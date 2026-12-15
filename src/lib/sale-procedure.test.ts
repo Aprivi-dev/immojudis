@@ -5,8 +5,8 @@ import {
   saleIsTribunalVenue,
   salePublicPreview,
 } from "@/lib/sale-procedure";
+import { guaranteeLabel } from "@/lib/auction-cost-analysis";
 import {
-  guaranteeLabel,
   lawyerRequirementLabel,
   overbidLabel,
   saleVerificationLabel,

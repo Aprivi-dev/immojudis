@@ -1,6 +1,6 @@
 // Hypothèses de départ du plafond, tirées de la vente elle-même : surface,
 // occupation, état, montants lus dans l'annonce, loyer et charges du secteur.
-import { saleGuarantee } from "@/lib/auction-cost-analysis";
+import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import {
   WORKS_CONTINGENCY_PCT,
   WORKS_MONTHS,
@@ -29,7 +29,6 @@ import {
   getMarketValuationSurfaces,
   validEnteredSurface,
 } from "@/lib/surface";
-import type { SaleGuarantee } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 /*
  * Statut des valeurs par défaut du plafond (état au 31/10/2026).

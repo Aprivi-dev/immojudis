@@ -343,7 +343,6 @@ export function buildReportSnapshot({
   const audienceReadinessAnalysis = buildAudienceReadinessAnalysis({
     sale,
     documents,
-    auctionCostAnalysis,
     occupancyAnalysis,
     renovationAnalysis,
     legalAttentionAnalysis,

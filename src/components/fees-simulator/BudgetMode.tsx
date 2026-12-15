@@ -4,11 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card, buttonClasses } from "@/components/ui/primitives";
 import { MAX_BID_BUDGET_EUR, maxPriceForBudget } from "@/lib/bid-budget";
-import {
-  CONSIGNATION_MINIMUM,
-  CONSIGNATION_RATE,
-  consignationAmount,
-} from "@/lib/bid-ceiling-engine";
+import { consignationAmount } from "@/lib/bid-ceiling-engine";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
 import { formatPrice, formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
 import { CostLines, AmountField, toAmount } from "./fields";
 import { HypothesesFields, type Hypotheses } from "./hypotheses";
@@ -185,5 +182,6 @@ export function BudgetMode({
 }
 
 function consignationRule(): string {
-  return `${formatShareAsPercent(CONSIGNATION_RATE)} de la mise à prix, ${formatPrice(CONSIGNATION_MINIMUM)} au minimum,`;
+  const { rate, minimum } = TRIBUNAL_CONSIGNATION_RULE;
+  return `${formatShareAsPercent(rate)} de la mise à prix, ${formatPrice(minimum)} au minimum,`;
 }

@@ -1,9 +1,8 @@
-import { saleGuarantee, type AuctionCostAnalysis } from "@/lib/auction-cost-analysis";
+import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import type { LegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
 import type { RenovationAnalysis } from "@/lib/renovation-analysis";
-import type { SaleGuarantee } from "@/lib/sale-procedure";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
 
 type AudienceReadinessStatus = "ready" | "needs_work" | "urgent" | "missing_date" | "past";
@@ -49,7 +48,6 @@ import { parisDateKey } from "@/lib/paris-time";
 export function buildAudienceReadinessAnalysis({
   sale,
   documents,
-  auctionCostAnalysis,
   occupancyAnalysis,
   renovationAnalysis,
   legalAttentionAnalysis,
@@ -58,7 +56,6 @@ export function buildAudienceReadinessAnalysis({
 }: {
   sale: AuctionSale;
   documents: SaleDocumentRich[];
-  auctionCostAnalysis: AuctionCostAnalysis;
   occupancyAnalysis: OccupancyAnalysis;
   renovationAnalysis: RenovationAnalysis;
   legalAttentionAnalysis: LegalAttentionAnalysis;
@@ -70,7 +67,6 @@ export function buildAudienceReadinessAnalysis({
   const visitDates = normalizeVisitDates(sale);
   const checklist = buildChecklist({
     documents,
-    auctionCostAnalysis,
     guarantee: saleGuarantee(sale),
     occupancyAnalysis,
     renovationAnalysis,
@@ -121,7 +117,6 @@ export function buildAudienceReadinessAnalysis({
 
 function buildChecklist({
   documents,
-  auctionCostAnalysis,
   guarantee,
   occupancyAnalysis,
   renovationAnalysis,
@@ -133,7 +128,6 @@ function buildChecklist({
   now,
 }: {
   documents: SaleDocumentRich[];
-  auctionCostAnalysis: AuctionCostAnalysis;
   guarantee: SaleGuarantee | null;
   occupancyAnalysis: OccupancyAnalysis;
   renovationAnalysis: RenovationAnalysis;
@@ -155,11 +149,11 @@ function buildChecklist({
     (value) => publishedDay(value) && !visitHasPassed(value, now),
   );
   const pastVisits = visitDates.filter((value) => visitHasPassed(value, now));
-  // La garantie de la fiche (`saleGuarantee`) : un montant publié que la règle légale écarte n'est
-  // pas un montant repéré ; s'il diffère du minimum de la règle, l'écart reste à vérifier.
+  // Un montant calculé n'est pas un montant repéré ; quand la règle légale écarte un montant publié
+  // autre que son minimum, l'écart reste à vérifier.
   const calculated = guarantee?.origin === "calculated";
-  const consignation = calculated ? null : auctionCostAnalysis.consignation;
-  const discardedEur = calculated ? guarantee.publishedEur : undefined;
+  const read = calculated ? null : guarantee;
+  const publishedEur = calculated ? guarantee.publishedEur : undefined;
 
   return [
     {
@@ -199,16 +193,16 @@ function buildChecklist({
     {
       key: "consignation",
       label: "Garantie",
-      status: discardedEur != null ? "watch" : consignation ? "done" : "to_do",
+      status: publishedEur != null ? "watch" : read ? "done" : "to_do",
       priority: "high",
       source: "Analyse frais",
       detail:
-        discardedEur != null
-          ? `Montant de l’annonce (${formatMoney(discardedEur)}) inférieur à la règle : à vérifier dans le cahier.`
-          : consignation
-            ? `Montant repéré : ${formatMoney(consignation.amountEur)}.`
+        publishedEur != null
+          ? `Montant de l’annonce (${formatMoney(publishedEur)}) inférieur à la règle : à vérifier dans le cahier.`
+          : read
+            ? `Montant repéré : ${formatMoney(read.amountEur)}.`
             : "Montant, bénéficiaire ou forme de la garantie non confirmés.",
-      action: consignation
+      action: read
         ? "Contrôler forme de paiement, bénéficiaire et délai de remise."
         : "Identifier la garantie exigée avant audience.",
     },

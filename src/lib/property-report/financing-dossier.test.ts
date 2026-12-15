@@ -111,7 +111,7 @@ describe("garantie d'un rapport enregistré (`reportGuarantee`)", () => {
     ],
   ])("un montant %s n'est jamais écarté par la règle légale", (_label, consignation) => {
     expect(reportGuarantee({ venueType: "tribunal", startingPrice: 92_000 }, consignation)).toEqual(
-      { amountEur: 2_000, rule: null, discardedEur: null },
+      { amountEur: 2_000, rule: null, publishedEur: null },
     );
     expect(valueOf(guaranteeOf(consignation), "Garantie pour enchérir")).toContain(
       formatPrice(2_000),

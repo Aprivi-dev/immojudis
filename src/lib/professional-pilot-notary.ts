@@ -1,11 +1,10 @@
-import { saleGuarantee } from "@/lib/auction-cost-analysis";
+import { guaranteeLabel, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { safeDocumentUrl } from "@/lib/documents";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { listingDate, listingVisits } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
-  guaranteeLabel,
   overbidLabel,
   participationModeLabel,
   paymentDeadlineLabel,
