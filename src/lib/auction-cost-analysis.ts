@@ -1,7 +1,7 @@
 import type { AcquisitionCostResult } from "@/lib/profitability";
 import { excerpt, flattenKeyValues } from "@/lib/analysis-text";
 import { asRecordOrNull } from "@/lib/guards";
-import { getSaleProcedure } from "@/lib/sale-procedure";
+import { getSaleProcedure, guaranteeAmountReadFromSale } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
@@ -193,13 +193,11 @@ export function findConsignation(sale: AuctionSale): AuctionCostSourceAmount | n
 }
 
 function structuredConsignation(sale: AuctionSale): AuctionCostSourceAmount | null {
-  const guarantee = getSaleProcedure(sale).procedure?.rules.guarantee;
-  // `regulatory_verified` (minimum légal calculé sur la mise à prix) n'est pas un montant lu.
-  if (guarantee?.status === "case_verified") {
-    const amount = positiveNumber(guarantee.amount_eur);
-    if (amount != null) {
-      return guaranteeFound(Math.round(amount), "Procédure de vente vérifiée");
-    }
+  const amount = positiveNumber(
+    guaranteeAmountReadFromSale(getSaleProcedure(sale).procedure?.rules.guarantee),
+  );
+  if (amount != null) {
+    return guaranteeFound(Math.round(amount), "Procédure de vente vérifiée");
   }
   const deposit = positiveNumber(saleConditions(sale)?.deposit_eur);
   if (deposit != null) {

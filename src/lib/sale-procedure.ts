@@ -308,7 +308,7 @@ export type SaleProcedurePresentation = {
   lawyerRequired: boolean | null;
   lawyerNote: string;
   guaranteeAmountEur: number | null;
-  /** Le montant vient des règles lues pour cette vente ; faux : il est calculé par la règle du tribunal. */
+  /** Le montant est lu pour cette vente (`guaranteeAmountReadFromSale`) ; faux : calculé ou absent. */
   guaranteeAmountFromSale: boolean;
   guaranteeRatePct: number | null;
   guaranteeMinimumEur: number | null;
@@ -380,7 +380,7 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
       (venueType === "tribunal" && venueIsConfirmed
         ? judicialGuarantee(sale.starting_price_eur)
         : null),
-    guaranteeAmountFromSale: rules?.guarantee.amount_eur != null,
+    guaranteeAmountFromSale: guaranteeAmountReadFromSale(rules?.guarantee) != null,
     guaranteeRatePct:
       rules?.guarantee.rate_pct ?? (venueType === "tribunal" && venueIsConfirmed ? 10 : null),
     guaranteeMinimumEur:
@@ -401,6 +401,17 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
       : [],
     issues: procedure?.verification.issues ?? ["Qualification détaillée en cours de vérification."],
   };
+}
+
+/**
+ * Le montant de la garantie lu pour cette vente (statut `case_verified`), ou `null`. Pour un
+ * tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix (statut
+ * `regulatory_verified`) : ce montant n'est pas lu.
+ */
+export function guaranteeAmountReadFromSale(
+  guarantee: SaleProcedure["rules"]["guarantee"] | undefined,
+): number | null {
+  return guarantee?.status === "case_verified" ? guarantee.amount_eur : null;
 }
 
 /**
