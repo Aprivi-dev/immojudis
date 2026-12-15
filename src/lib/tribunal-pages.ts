@@ -327,6 +327,43 @@ export function atTribunalPhrase(
   return `au ${lowerFirst(tribunalLongName(activity))}`;
 }
 
+/** « du tribunal judiciaire de Bobigny » (« un avocat inscrit au barreau du … »). */
+export function ofTribunalPhrase(
+  activity: Pick<PublicTribunalActivity, "name" | "searchName">,
+): string {
+  return `du ${lowerFirst(tribunalLongName(activity))}`;
+}
+
+const ALSACE_MOSELLE_DEPARTMENTS = new Set(["57", "67", "68"]);
+/** Tribunaux judiciaires d'Alsace-Moselle, reconnus par leur code quand le département manque. */
+const ALSACE_MOSELLE_TRIBUNAL_CODES = new Set([
+  "justice_tj_1_137",
+  "justice_tj_1_138",
+  "justice_tj_1_139",
+  "justice_tj_1_163",
+  "justice_tj_1_164",
+  "justice_tj_1_165",
+  "justice_tj_1_166",
+]);
+
+/**
+ * Vrai quand la page d'un tribunal affiche ses repères pour enchérir (avocat, garantie, audience).
+ * Ces repères décrivent la vente à l'audience d'un tribunal judiciaire selon le Code des procédures
+ * civiles d'exécution : le régime des juridictions d'Alsace-Moselle (droit local) et des tribunaux
+ * de première instance d'outre-mer n'est pas décrit par ces repères, ils n'y sont donc pas affichés.
+ * Un tribunal sans nom lisible non plus : les phrases nomment le tribunal.
+ */
+export function showsTribunalBiddingGuide(
+  tribunal: Pick<PublicTribunalActivity, "code" | "name" | "searchName">,
+  departmentCode: string | null,
+): boolean {
+  if (!hasReadableTribunalName(tribunal)) return false;
+  if (tribunalLongName(tribunal).startsWith("Tribunal de première instance")) return false;
+  return departmentCode
+    ? !ALSACE_MOSELLE_DEPARTMENTS.has(departmentCode)
+    : !ALSACE_MOSELLE_TRIBUNAL_CODES.has(tribunal.code);
+}
+
 /** « à Bobigny », « au Puy-en-Velay », « aux Sables-d’Olonne », « à La Rochelle ». */
 function atPlace(place: string): string {
   if (/^Le\s/i.test(place)) return `au ${place.slice(3)}`;

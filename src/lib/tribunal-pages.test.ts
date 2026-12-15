@@ -19,6 +19,8 @@ import {
   legacyTribunalRedirectPath,
   nextAudienceDate,
   normalizeTribunalSlug,
+  ofTribunalPhrase,
+  showsTribunalBiddingGuide,
   tribunalActivityWithoutDuplicates,
   tribunalCodeSlug,
   tribunalLongName,
@@ -606,5 +608,44 @@ describe("tribunalPageTitle : « Prochaines ventes aux enchères à X »", () =>
       expect(title.length, name).toBeLessThanOrEqual(48);
       expect(title, name).toContain("entes aux enchères");
     }
+  });
+});
+
+describe("showsTribunalBiddingGuide : repères pour enchérir", () => {
+  it("s'affiche pour un tribunal judiciaire nommé, hors Alsace-Moselle", () => {
+    expect(showsTribunalBiddingGuide(court("TJ Bobigny", { code: "justice_tj_1_93" }), "93")).toBe(
+      true,
+    );
+    // Sans département, un code qui n'est pas d'Alsace-Moselle.
+    expect(showsTribunalBiddingGuide(court("TJ Bobigny", { code: "justice_tj_1_93" }), null)).toBe(
+      true,
+    );
+    expect(ofTribunalPhrase(court("TJ Le Mans"))).toBe("du tribunal judiciaire du Mans");
+  });
+
+  it("ne s'affiche pas en Alsace-Moselle : par le département, sinon par le code", () => {
+    for (const department of ["57", "67", "68"]) {
+      expect(showsTribunalBiddingGuide(court("TJ Metz"), department), department).toBe(false);
+    }
+    for (const code of [
+      "justice_tj_1_137",
+      "justice_tj_1_138",
+      "justice_tj_1_139",
+      "justice_tj_1_163",
+      "justice_tj_1_164",
+      "justice_tj_1_165",
+      "justice_tj_1_166",
+    ]) {
+      expect(showsTribunalBiddingGuide(court("TJ Strasbourg", { code }), null), code).toBe(false);
+    }
+  });
+
+  it("ne s'affiche ni pour un tribunal de première instance ni pour un tribunal sans nom lisible", () => {
+    expect(
+      showsTribunalBiddingGuide(court("Tribunal de première instance de Papeete"), "987"),
+    ).toBe(false);
+    expect(
+      showsTribunalBiddingGuide(court("justice_tj_1_210", { code: "justice_tj_1_210" }), "93"),
+    ).toBe(false);
   });
 });

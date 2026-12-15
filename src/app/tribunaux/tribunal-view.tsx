@@ -29,6 +29,7 @@ import {
   tribunalPlaceName,
 } from "@/lib/tribunal-pages";
 import { TribunalAlert } from "./tribunal-alert";
+import { TribunalBidding } from "./tribunal-bidding";
 
 const count = new Intl.NumberFormat("fr-FR");
 
@@ -293,6 +294,15 @@ export function TribunalView({
             </p>
           ) : null}
         </Card>
+
+        <TribunalBidding
+          tribunal={tribunal}
+          lawyersHref={lawyersHref}
+          lawyersByBar={bar !== null}
+          department={department}
+          sales={sales}
+          total={total}
+        />
 
         <TribunalAlert
           tribunal={
