@@ -2,22 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   revokeEmailAlertConsent: vi.fn(async (_input: { userId: string; source: string }) => undefined),
-  revokeSaleReminderConsent: vi.fn(async ({ userId }: { userId: string }) => ({
-    userId,
-    revokedAt: "2026-10-19T10:00:00.000Z",
-  })),
-  revokeWeeklyDigestConsent: vi.fn(async ({ userId }: { userId: string }) => ({
-    userId,
-    revokedAt: "2026-10-21T10:00:00.000Z",
-  })),
-  revokeSaleResultsConsent: vi.fn(async ({ userId }: { userId: string }) => ({
-    userId,
-    revokedAt: "2026-10-21T10:00:00.000Z",
-  })),
-  revokeMarketingEmailsConsent: vi.fn(async ({ userId }: { userId: string }) => ({
-    userId,
-    revokedAt: "2026-11-26T10:00:00.000Z",
-  })),
+  revokeSaleReminderConsent: vi.fn(async (_input: { userId: string }) => undefined),
+  revokeWeeklyDigestConsent: vi.fn(async (_input: { userId: string }) => undefined),
+  revokeSaleResultsConsent: vi.fn(async (_input: { userId: string }) => undefined),
+  revokeMarketingEmailsConsent: vi.fn(async (_input: { userId: string }) => undefined),
   revokeOfferOpeningRequest: vi.fn(),
   deactivateAlertForUser: vi.fn(),
   unsubscribeEmailAlertsByNotificationId: vi.fn(),

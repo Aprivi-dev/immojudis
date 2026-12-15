@@ -80,6 +80,12 @@ vi.mock("@/integrations/supabase/client.server", () => {
 });
 
 import { revokeAllEmailConsents } from "@/lib/account-email-delivery-events";
+import {
+  revokeMarketingEmailsConsent,
+  revokeSaleReminderConsent,
+  revokeSaleResultsConsent,
+  revokeWeeklyDigestConsent,
+} from "@/lib/email-alerts";
 
 beforeEach(() => {
   store.tables.clear();
@@ -251,4 +257,21 @@ describe("retrait de la demande d'ouverture et de l'avis de fin d'essai (C8)", (
     ).toBe(otherAccountBefore);
     expect(store.tables.get("launch_offer_end_notice_optouts")?.has("user-2")).toBe(false);
   });
+});
+
+describe("retrait d'un consentement par le lien de son email", () => {
+  it.each([
+    ["rappels d'audience", revokeSaleReminderConsent, "sale_reminders_enabled"],
+    ["« Ma semaine »", revokeWeeklyDigestConsent, "weekly_digest_enabled"],
+    ["alerte de résultat", revokeSaleResultsConsent, "sale_results_enabled"],
+    ["nouveautés et offres", revokeMarketingEmailsConsent, "marketing_emails_enabled"],
+  ])(
+    "%s : écrit seulement l'état décoché de ce consentement, sans date",
+    async (_label, revoke, column) => {
+      await revoke({ userId: "user-1" });
+      expect(store.writes).toEqual([
+        { table: "user_notification_preferences", row: { user_id: "user-1", [column]: false } },
+      ]);
+    },
+  );
 });

@@ -142,13 +142,69 @@ export type NotificationPreferencesResponse = {
   marketingEmailsAvailable: boolean;
 };
 
-function availability(auth: Pick<SupabaseAuthContext, "isAdmin">) {
-  return {
-    saleRemindersAvailable: saleRemindersOfferedTo({ isAdmin: auth.isAdmin }),
-    weeklyDigestAvailable: weeklyDigestOfferedTo({ isAdmin: auth.isAdmin }),
-    saleResultsAvailable: saleResultsOfferedTo({ isAdmin: auth.isAdmin }),
-    marketingEmailsAvailable: marketingEmailsOfferedTo({ isAdmin: auth.isAdmin }),
-  };
+/**
+ * Consentements aux envois proposés selon leur mode (`SALE_REMINDERS_MODE`, `WEEKLY_DIGEST_MODE`,
+ * `SALE_RESULTS_MODE`, `MARKETING_EMAILS_MODE`), tous sur la même règle. On ne recueille pas de
+ * consentement pour un envoi qui n'a pas lieu (mode `off`, ou `internal` pour une personne qui n'est
+ * pas administratrice) ; le retrait reste toujours possible. L'état « actif » s'écrit tel quel, avec
+ * la version du texte à l'activation ; la base fait le reste (voir `upsertNotificationPreferences`).
+ */
+const OFFERED_CONSENTS = [
+  {
+    input: "saleRemindersEnabled",
+    available: "saleRemindersAvailable",
+    offeredTo: saleRemindersOfferedTo,
+    notOfferedMessage: SALE_REMINDERS_NOT_OFFERED_MESSAGE,
+    enabledColumn: "sale_reminders_enabled",
+    textVersionColumn: "sale_reminders_consent_text_version",
+    textVersion: SALE_REMINDERS_CONSENT_TEXT_VERSION,
+  },
+  {
+    input: "weeklyDigestEnabled",
+    available: "weeklyDigestAvailable",
+    offeredTo: weeklyDigestOfferedTo,
+    notOfferedMessage: WEEKLY_DIGEST_NOT_OFFERED_MESSAGE,
+    enabledColumn: "weekly_digest_enabled",
+    textVersionColumn: "weekly_digest_consent_text_version",
+    textVersion: WEEKLY_DIGEST_CONSENT_TEXT_VERSION,
+  },
+  {
+    input: "saleResultsEnabled",
+    available: "saleResultsAvailable",
+    offeredTo: saleResultsOfferedTo,
+    notOfferedMessage: SALE_RESULTS_NOT_OFFERED_MESSAGE,
+    enabledColumn: "sale_results_enabled",
+    textVersionColumn: "sale_results_consent_text_version",
+    textVersion: SALE_RESULTS_CONSENT_TEXT_VERSION,
+  },
+  {
+    input: "marketingEmailsEnabled",
+    available: "marketingEmailsAvailable",
+    offeredTo: marketingEmailsOfferedTo,
+    notOfferedMessage: MARKETING_EMAILS_NOT_OFFERED_MESSAGE,
+    enabledColumn: "marketing_emails_enabled",
+    textVersionColumn: "marketing_emails_consent_text_version",
+    textVersion: MARKETING_EMAILS_CONSENT_TEXT_VERSION,
+  },
+] as const satisfies ReadonlyArray<{
+  input: keyof NotificationPreferenceUpdatePayload;
+  available: Exclude<keyof NotificationPreferencesResponse, "preferences">;
+  offeredTo: (options: { isAdmin: boolean }) => boolean;
+  notOfferedMessage: string;
+  enabledColumn: keyof NotificationPreferenceInsert;
+  textVersionColumn: keyof NotificationPreferenceInsert;
+  textVersion: string;
+}>;
+
+type Availability = Omit<NotificationPreferencesResponse, "preferences">;
+
+function availability(auth: Pick<SupabaseAuthContext, "isAdmin">): Availability {
+  return Object.fromEntries(
+    OFFERED_CONSENTS.map((consent) => [
+      consent.available,
+      consent.offeredTo({ isAdmin: auth.isAdmin }),
+    ]),
+  ) as Availability;
 }
 
 export async function getNotificationPreferences({
@@ -172,139 +228,71 @@ export async function getNotificationPreferences({
 export async function updateNotificationPreferences({
   auth,
   input,
-  now = new Date(),
 }: {
   auth: SupabaseAuthContext;
   input: NotificationPreferenceUpdatePayload;
-  now?: Date;
 }): Promise<NotificationPreferencesResponse> {
-  // On ne recueille pas de consentement pour un envoi qui n'a pas lieu (mode `off`, ou `internal`
-  // pour une personne qui n'est pas administratrice). Le retrait reste toujours possible.
-  if (input.saleRemindersEnabled === true && !saleRemindersOfferedTo({ isAdmin: auth.isAdmin })) {
-    throw new PublicApiError(SALE_REMINDERS_NOT_OFFERED_MESSAGE, 409);
+  for (const consent of OFFERED_CONSENTS) {
+    if (input[consent.input] === true && !consent.offeredTo({ isAdmin: auth.isAdmin })) {
+      throw new PublicApiError(consent.notOfferedMessage, 409);
+    }
   }
-  if (input.weeklyDigestEnabled === true && !weeklyDigestOfferedTo({ isAdmin: auth.isAdmin })) {
-    throw new PublicApiError(WEEKLY_DIGEST_NOT_OFFERED_MESSAGE, 409);
-  }
-  if (input.saleResultsEnabled === true && !saleResultsOfferedTo({ isAdmin: auth.isAdmin })) {
-    throw new PublicApiError(SALE_RESULTS_NOT_OFFERED_MESSAGE, 409);
-  }
-  if (
-    input.marketingEmailsEnabled === true &&
-    !marketingEmailsOfferedTo({ isAdmin: auth.isAdmin })
-  ) {
-    throw new PublicApiError(MARKETING_EMAILS_NOT_OFFERED_MESSAGE, 409);
-  }
-  const existing = await getNotificationPreferences({ auth });
-  const timestamp = now.toISOString();
   // Seules les préférences envoyées sont écrites: cocher les rappels ne touche pas au consentement
   // aux alertes email, et inversement.
   const patch: NotificationPreferenceInsert = {
     user_id: auth.userId,
-    // Alertes par email : la base pose les dates (déclencheur
-    // `immojudis_user_notification_preferences_alert_email_consent`, migration 20261226100000) ;
-    // celles du patch ne servent que tant que la migration n'est pas appliquée.
     ...(input.alertEmailEnabled !== undefined
       ? buildAlertEmailPreferencePatch({
-          current: existing.preferences,
           enabled: input.alertEmailEnabled,
           consentSource: input.consentSource,
-          timestamp,
         })
-      : {}),
-    ...(input.saleRemindersEnabled !== undefined
-      ? buildSaleReminderPreferencePatch({
-          current: existing.preferences,
-          enabled: input.saleRemindersEnabled,
-          timestamp,
-        })
-      : {}),
-    // Les dates du consentement et du retrait sont posées par la base (déclencheur
-    // `immojudis_user_notification_preferences_reminder_consent`) : celles du patch ci-dessus sont
-    // ignorées. Seule la version du texte vient d'ici, et la base ne la garde qu'à la bascule vers
-    // « actif » et seulement d'un écrivain `service_role` (ce qu'est cette route, voir plus bas).
-    ...(input.saleRemindersEnabled === true
-      ? { sale_reminders_consent_text_version: SALE_REMINDERS_CONSENT_TEXT_VERSION }
-      : {}),
-    // Récapitulatif hebdomadaire et alerte de résultat : même règle. L'état « actif » est écrit tel
-    // quel, la base pose les dates de consentement et de retrait ; seule la version du texte vient d'ici.
-    ...(input.weeklyDigestEnabled !== undefined
-      ? { weekly_digest_enabled: input.weeklyDigestEnabled }
-      : {}),
-    ...(input.weeklyDigestEnabled === true
-      ? { weekly_digest_consent_text_version: WEEKLY_DIGEST_CONSENT_TEXT_VERSION }
       : {}),
     // Le jour choisi n'est pas une preuve : il s'enregistre tel quel (1 à 7, validé par le schéma).
     ...(input.weeklyDigestWeekday !== undefined
       ? { weekly_digest_weekday: input.weeklyDigestWeekday }
       : {}),
-    ...(input.saleResultsEnabled !== undefined
-      ? { sale_results_enabled: input.saleResultsEnabled }
-      : {}),
-    ...(input.saleResultsEnabled === true
-      ? { sale_results_consent_text_version: SALE_RESULTS_CONSENT_TEXT_VERSION }
-      : {}),
-    // Emails de nouveautés et d'offres : même règle (déclencheur de la migration 20261210100100).
-    ...(input.marketingEmailsEnabled !== undefined
-      ? { marketing_emails_enabled: input.marketingEmailsEnabled }
-      : {}),
-    ...(input.marketingEmailsEnabled === true
-      ? { marketing_emails_consent_text_version: MARKETING_EMAILS_CONSENT_TEXT_VERSION }
-      : {}),
   };
+  for (const consent of OFFERED_CONSENTS) {
+    const enabled = input[consent.input];
+    if (enabled === undefined) continue;
+    patch[consent.enabledColumn] = enabled;
+    if (enabled) patch[consent.textVersionColumn] = consent.textVersion;
+  }
 
-  // L'écriture se fait avec le rôle de service, après l'authentification de la personne (`user_id` est
-  // celui du jeton) : le rôle `authenticated` n'a plus le droit d'écrire les colonnes des consentements
-  // aux rappels, à « Ma semaine », à l'alerte de résultat (migration 20261031100400), aux emails de
-  // nouveautés et d'offres (migration 20261210100100) et aux alertes par email (migration
-  // 20261226100000), et la base n'accepte la version du texte consenti que d'un écrivain
-  // `service_role`. Ainsi un compte ne peut pas activer un consentement en appelant PostgREST
-  // directement, ni choisir la version du texte. La lecture reste faite avec le rôle de la personne
-  // (politique de sa propre ligne).
-  const { data, error } = await upsertNotificationPreferences(patch);
-
-  if (error) throw error;
+  // Écrite avec le rôle de service, après l'authentification de la personne : `user_id` est celui du
+  // jeton (voir `upsertNotificationPreferences`). La réponse est la ligne écrite.
+  const row = await upsertNotificationPreferences(patch);
   return {
-    preferences: rowToPreferences(data, auth.userId),
+    preferences: rowToPreferences(row, auth.userId),
     ...availability(auth),
   };
 }
 
-/** Colonnes ajoutées par la migration 20261226100000 (repli de `upsertNotificationPreferences`). */
-const COLUMNS_ADDED_BY_20261226100000 = [
-  "alert_email_revocation_source",
-  "alert_email_consent_text_version",
-] as const satisfies ReadonlyArray<keyof NotificationPreferenceInsert>;
-
 /**
- * Écrit la ligne de préférences avec le rôle de service (route des réglages, retraits par lien ou par
- * webhook).
+ * Seul écrivain de la ligne de préférences, avec le rôle de service (route des réglages, retraits par
+ * lien ou par webhook). Rend la ligne écrite ; toute erreur remonte.
  *
- * Repli temporaire : le code se déploie à la fusion, la migration 20261226100000 s'applique ensuite
- * depuis `main`. Entre les deux, PostgREST ne connaît pas les deux colonnes qu'elle ajoute (source du
- * retrait, version du texte) et refuse toute l'écriture (PGRST204, colonne nommée dans le message) :
- * elle est alors refaite une seule fois sans ces colonnes, comme avant la migration, pour que ni
- * l'inscription ni le retrait ne tombent. Toute autre erreur, y compris celle du second essai, remonte.
- * À retirer une fois la migration appliquée en production.
+ * Ce que la base fait de chaque écriture :
+ * - elle pose elle-même les dates de consentement et de retrait, et ignore celles qu'on lui enverrait
+ *   (déclencheurs : rappels d'audience 20261029130000, « Ma semaine » et alerte de résultat
+ *   20261030120000, revus en 20261031100400 ; nouveautés et offres 20261210100100 ; alertes par
+ *   email 20261226100000) ;
+ * - elle ne garde la version du texte consenti, et la voie du retrait des alertes par email, que d'un
+ *   écrivain `service_role`, et la version seulement à la bascule vers « actif » ;
+ * - le rôle `authenticated` ne peut plus écrire les colonnes des consentements (migrations
+ *   20261031100400, 20261210100100 et 20261226100000) : un compte ne peut ni activer un consentement
+ *   en appelant PostgREST directement, ni choisir la version du texte.
  */
-export async function upsertNotificationPreferences(patch: NotificationPreferenceInsert) {
-  const write = (row: NotificationPreferenceInsert) =>
-    supabaseAdmin
-      .from("user_notification_preferences")
-      .upsert(row, { onConflict: "user_id" })
-      .select("*")
-      .single();
-  const result = await write(patch);
-  const { error } = result;
-  const columnNotYetMigrated =
-    error?.code === "PGRST204" &&
-    COLUMNS_ADDED_BY_20261226100000.some((column) =>
-      new RegExp(`\\b${column}\\b`).test(error.message),
-    );
-  if (!columnNotYetMigrated) return result;
-  const withoutNewColumns = { ...patch };
-  for (const column of COLUMNS_ADDED_BY_20261226100000) delete withoutNewColumns[column];
-  return write(withoutNewColumns);
+export async function upsertNotificationPreferences(
+  patch: NotificationPreferenceInsert,
+): Promise<NotificationPreferenceRow> {
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .upsert(patch, { onConflict: "user_id" })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
 }
 
 export async function emailAlertConsentEnabled(auth: SupabaseAuthContext): Promise<boolean> {
@@ -319,77 +307,29 @@ export function canCreateEmailAlertNotification(
 }
 
 /**
- * Consentement aux alertes par email, même règle que les rappels d'audience : daté à chaque nouvelle
- * activation, y compris après un retrait ; réenregistrer « actif » garde la date en cours. La source du
- * consentement ne s'écrit qu'avec un consentement : un retrait ne la réécrit pas. Un retrait par cette
- * route vient des réglages du compte (cloche des notifications, « Mon compte ») : il est noté comme tel.
+ * Consentement aux alertes par email. Les dates du consentement et du retrait sont posées par la base
+ * (voir `upsertNotificationPreferences`) : elles ne s'envoient pas. La source du consentement et
+ * la version du texte ne s'écrivent qu'avec un consentement : un retrait ne les réécrit pas. Un retrait
+ * par cette route vient des réglages du compte (cloche des notifications, « Mon compte ») : il est noté
+ * comme tel.
  */
 export function buildAlertEmailPreferencePatch({
-  current,
   enabled,
   consentSource,
-  timestamp,
 }: {
-  current: Pick<
-    NotificationPreferences,
-    "alertEmailEnabled" | "alertEmailConsentedAt" | "alertEmailRevokedAt"
-  >;
   enabled: boolean;
   consentSource: NotificationPreferenceRow["consent_source"];
-  timestamp: string;
 }): Omit<NotificationPreferenceInsert, "user_id"> {
   if (enabled) {
     return {
       alert_email_enabled: true,
       consent_source: consentSource,
       alert_email_consent_text_version: ALERT_EMAIL_CONSENT_TEXT_VERSION,
-      alert_email_consented_at: current.alertEmailEnabled
-        ? (current.alertEmailConsentedAt ?? timestamp)
-        : timestamp,
-      alert_email_revoked_at: null,
     };
   }
   return {
     alert_email_enabled: false,
-    alert_email_consented_at: current.alertEmailConsentedAt,
-    alert_email_revoked_at: current.alertEmailEnabled ? timestamp : current.alertEmailRevokedAt,
     alert_email_revocation_source: "settings" satisfies AlertEmailRevocationSource,
-  };
-}
-
-/**
- * Le consentement est daté à chaque nouvelle activation, y compris après un retrait : la preuve
- * porte sur le consentement en cours, pas sur un ancien. Réenregistrer « actif » alors que les
- * rappels le sont déjà garde la date d'origine. La date du retrait est conservée jusqu'au
- * consentement suivant.
- */
-export function buildSaleReminderPreferencePatch({
-  current,
-  enabled,
-  timestamp,
-}: {
-  current: Pick<
-    NotificationPreferences,
-    "saleRemindersEnabled" | "saleRemindersConsentedAt" | "saleRemindersRevokedAt"
-  >;
-  enabled: boolean;
-  timestamp: string;
-}): Pick<
-  NotificationPreferenceInsert,
-  "sale_reminders_enabled" | "sale_reminders_consented_at" | "sale_reminders_revoked_at"
-> {
-  return {
-    sale_reminders_enabled: enabled,
-    sale_reminders_consented_at: enabled
-      ? current.saleRemindersEnabled
-        ? (current.saleRemindersConsentedAt ?? timestamp)
-        : timestamp
-      : current.saleRemindersConsentedAt,
-    sale_reminders_revoked_at: enabled
-      ? null
-      : current.saleRemindersEnabled
-        ? timestamp
-        : current.saleRemindersRevokedAt,
   };
 }
 

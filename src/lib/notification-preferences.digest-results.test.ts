@@ -19,7 +19,7 @@ import {
 describe("récapitulatif hebdomadaire et alerte de résultat : consentements distincts", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function fakeAuth(isAdmin: boolean, row: Record<string, unknown> | null = null) {
+  function fakeAuth(isAdmin: boolean) {
     const upsert = mocks.upsert;
     upsert.mockReset();
     upsert.mockImplementation((patch: Record<string, unknown>) => ({
@@ -32,7 +32,9 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
       isAdmin,
       supabase: {
         from: () => ({
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
+          select: () => ({
+            eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+          }),
           upsert: userUpsert,
         }),
       },
@@ -40,7 +42,6 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
     return { auth: auth as never, upsert, userUpsert };
   }
 
-  const NOW = new Date("2026-10-21T10:00:00.000Z");
   const weekly = { weeklyDigestEnabled: true, consentSource: "settings" as const };
   const results = { saleResultsEnabled: true, consentSource: "settings" as const };
 
@@ -108,7 +109,7 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
     const weeklyCase = variable === "WEEKLY_DIGEST_MODE";
     const { auth, upsert } = fakeAuth(isAdmin);
     await expect(
-      updateNotificationPreferences({ auth, input: weeklyCase ? weekly : results, now: NOW }),
+      updateNotificationPreferences({ auth, input: weeklyCase ? weekly : results }),
     ).rejects.toMatchObject({
       status: 409,
       message: weeklyCase ? WEEKLY_DIGEST_NOT_OFFERED_MESSAGE : SALE_RESULTS_NOT_OFFERED_MESSAGE,
@@ -123,7 +124,6 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
     await updateNotificationPreferences({
       auth: enabling.auth,
       input: { ...weekly, saleResultsEnabled: true },
-      now: NOW,
     });
     const patch = enabling.upsert.mock.calls[0][0];
     expect(patch).toMatchObject({
@@ -151,7 +151,6 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
     await updateNotificationPreferences({
       auth,
       input: { weeklyDigestEnabled: false, saleResultsEnabled: false, consentSource: "settings" },
-      now: NOW,
     });
     const patch = upsert.mock.calls[0][0];
     expect(patch).toMatchObject({ weekly_digest_enabled: false, sale_results_enabled: false });
@@ -164,7 +163,6 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
     await updateNotificationPreferences({
       auth,
       input: { weeklyDigestWeekday: 4, consentSource: "settings" },
-      now: NOW,
     });
     const patch = upsert.mock.calls[0][0];
     expect(Object.keys(patch).sort()).toEqual(["user_id", "weekly_digest_weekday"]);
@@ -174,7 +172,7 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
   it("ne touche ni aux alertes, ni aux rappels, ni à l'autre email en cochant le récapitulatif", async () => {
     vi.stubEnv("WEEKLY_DIGEST_MODE", "on");
     const { auth, upsert } = fakeAuth(false);
-    await updateNotificationPreferences({ auth, input: weekly, now: NOW });
+    await updateNotificationPreferences({ auth, input: weekly });
     const keys = Object.keys(upsert.mock.calls[0][0]);
     expect(
       keys.some(

@@ -57,8 +57,16 @@ vi.mock("next/dynamic", () => ({
 }));
 
 // Every lazy module (the pépite block, the alert form) finishes loading before the first test,
-// never after the environment is torn down.
-beforeAll(() => Promise.all(dynamicLoads));
+// never after the environment is torn down. A lazy module can declare another one while it loads
+// (`SectorAlertCta` evaluates `SectorAlertFormLazy`), after a first `Promise.all` has read the list:
+// wait again until no load has been added.
+beforeAll(async () => {
+  for (let awaited = 0; awaited < dynamicLoads.length; ) {
+    const pending = dynamicLoads.slice(awaited);
+    awaited = dynamicLoads.length;
+    await Promise.all(pending);
+  }
+});
 afterEach(cleanup);
 
 describe("SalePublicPreview", () => {

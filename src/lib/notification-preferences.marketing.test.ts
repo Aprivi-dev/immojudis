@@ -17,7 +17,7 @@ import { MARKETING_EMAILS_CONSENT_TEXT_VERSION } from "@/lib/marketing-emails-co
 describe("nouveautés et offres par email : consentement distinct", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function fakeAuth(isAdmin: boolean, row: Record<string, unknown> | null = null) {
+  function fakeAuth(isAdmin: boolean) {
     const upsert = mocks.upsert;
     upsert.mockReset();
     upsert.mockImplementation((patch: Record<string, unknown>) => ({
@@ -30,7 +30,9 @@ describe("nouveautés et offres par email : consentement distinct", () => {
       isAdmin,
       supabase: {
         from: () => ({
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
+          select: () => ({
+            eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+          }),
           upsert: userUpsert,
         }),
       },
@@ -38,7 +40,6 @@ describe("nouveautés et offres par email : consentement distinct", () => {
     return { auth: auth as never, upsert, userUpsert };
   }
 
-  const NOW = new Date("2026-11-26T10:00:00.000Z");
   const marketing = { marketingEmailsEnabled: true, consentSource: "settings" as const };
 
   it("accepte cette mise à jour seule", () => {
@@ -94,16 +95,17 @@ describe("nouveautés et offres par email : consentement distinct", () => {
     vi.stubEnv("SALE_RESULTS_MODE", "on");
     if (mode) vi.stubEnv("MARKETING_EMAILS_MODE", mode);
     const { auth, upsert } = fakeAuth(isAdmin);
-    await expect(
-      updateNotificationPreferences({ auth, input: marketing, now: NOW }),
-    ).rejects.toMatchObject({ status: 409, message: MARKETING_EMAILS_NOT_OFFERED_MESSAGE });
+    await expect(updateNotificationPreferences({ auth, input: marketing })).rejects.toMatchObject({
+      status: 409,
+      message: MARKETING_EMAILS_NOT_OFFERED_MESSAGE,
+    });
     expect(upsert).not.toHaveBeenCalled();
   });
 
   it("enregistre l'état et la version du texte côté serveur, avec le rôle de service, sans date", async () => {
     vi.stubEnv("MARKETING_EMAILS_MODE", "on");
     const { auth, upsert, userUpsert } = fakeAuth(false);
-    const response = await updateNotificationPreferences({ auth, input: marketing, now: NOW });
+    const response = await updateNotificationPreferences({ auth, input: marketing });
     const patch = upsert.mock.calls[0][0];
     expect(patch).toEqual({
       user_id: "user-1",
@@ -120,7 +122,6 @@ describe("nouveautés et offres par email : consentement distinct", () => {
     await updateNotificationPreferences({
       auth,
       input: { marketingEmailsEnabled: false, consentSource: "settings" },
-      now: NOW,
     });
     expect(upsert.mock.calls[0][0]).toEqual({
       user_id: "user-1",
@@ -131,7 +132,7 @@ describe("nouveautés et offres par email : consentement distinct", () => {
   it("ne touche à aucun autre consentement en cochant cette case", async () => {
     vi.stubEnv("MARKETING_EMAILS_MODE", "on");
     const { auth, upsert } = fakeAuth(false);
-    await updateNotificationPreferences({ auth, input: marketing, now: NOW });
+    await updateNotificationPreferences({ auth, input: marketing });
     expect(
       Object.keys(upsert.mock.calls[0][0]).filter(
         (key) => key !== "user_id" && !key.startsWith("marketing_emails"),

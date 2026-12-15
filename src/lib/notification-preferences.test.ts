@@ -9,7 +9,6 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 import {
   type AlertEmailRevocationSource,
   buildAlertEmailPreferencePatch,
-  buildSaleReminderPreferencePatch,
   canCreateEmailAlertNotification,
   notificationPreferenceUpdateSchema,
   SALE_REMINDERS_CONSENT_TEXT_VERSION,
@@ -19,6 +18,7 @@ import {
   updateNotificationPreferences,
   upsertNotificationPreferences,
 } from "@/lib/notification-preferences";
+import { MARKETING_EMAILS_CONSENT_TEXT_VERSION } from "@/lib/marketing-emails-consent";
 
 describe("versions des textes de consentement", () => {
   it("ont changé avec les libellés de la relecture juridique du 20/10/2026 (retrait avant la case, aucun envoi garanti)", () => {
@@ -41,89 +41,21 @@ describe("notification preferences", () => {
     });
   });
 
-  it("date le premier consentement aux alertes, puis redate chaque réinscription après un retrait", () => {
-    const first = buildAlertEmailPreferencePatch({
-      current: {
-        alertEmailEnabled: false,
-        alertEmailConsentedAt: null,
-        alertEmailRevokedAt: null,
-      },
-      enabled: true,
-      consentSource: "alert_creation",
-      timestamp: "2026-07-06T10:00:00.000Z",
-    });
-
+  it("n'envoie ni la date du consentement ni celle du retrait aux alertes : la base les pose", () => {
     // La source du consentement s'écrit avec lui. La version du texte est toujours envoyée, nulle tant
     // que le propriétaire n'a pas choisi les versions : une réinscription ne reprend pas celle d'avant.
-    expect(first).toEqual({
+    expect(
+      buildAlertEmailPreferencePatch({ enabled: true, consentSource: "alert_creation" }),
+    ).toEqual({
       alert_email_enabled: true,
       consent_source: "alert_creation",
       alert_email_consent_text_version: null,
-      alert_email_consented_at: "2026-07-06T10:00:00.000Z",
-      alert_email_revoked_at: null,
     });
-
-    const second = buildAlertEmailPreferencePatch({
-      current: {
-        alertEmailEnabled: false,
-        alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
-        alertEmailRevokedAt: "2026-07-06T12:00:00.000Z",
-      },
-      enabled: true,
-      consentSource: "settings",
-      timestamp: "2026-07-07T10:00:00.000Z",
-    });
-
-    expect(second.alert_email_consented_at).toBe("2026-07-07T10:00:00.000Z");
-    expect(second.alert_email_revoked_at).toBeNull();
-    expect(second).toHaveProperty("alert_email_consent_text_version", null);
-  });
-
-  it("garde la date du consentement en cours quand les alertes sont déjà actives", () => {
-    expect(
-      buildAlertEmailPreferencePatch({
-        current: {
-          alertEmailEnabled: true,
-          alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
-          alertEmailRevokedAt: null,
-        },
-        enabled: true,
-        consentSource: "settings",
-        timestamp: "2026-07-07T10:00:00.000Z",
-      }).alert_email_consented_at,
-    ).toBe("2026-07-06T10:00:00.000Z");
-  });
-
-  it("date le retrait seulement quand les alertes étaient actives, le note « réglages » et garde la source du consentement", () => {
-    expect(
-      buildAlertEmailPreferencePatch({
-        current: {
-          alertEmailEnabled: true,
-          alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
-          alertEmailRevokedAt: null,
-        },
-        enabled: false,
-        consentSource: "settings",
-        timestamp: "2026-07-06T12:00:00.000Z",
-      }),
-    ).toEqual({
+    // Un retrait est noté « réglages » et ne réécrit ni la source du consentement ni sa version.
+    expect(buildAlertEmailPreferencePatch({ enabled: false, consentSource: "settings" })).toEqual({
       alert_email_enabled: false,
-      alert_email_consented_at: "2026-07-06T10:00:00.000Z",
-      alert_email_revoked_at: "2026-07-06T12:00:00.000Z",
       alert_email_revocation_source: "settings",
     });
-    expect(
-      buildAlertEmailPreferencePatch({
-        current: {
-          alertEmailEnabled: false,
-          alertEmailConsentedAt: "2026-07-06T10:00:00.000Z",
-          alertEmailRevokedAt: "2026-07-06T12:00:00.000Z",
-        },
-        enabled: false,
-        consentSource: "settings",
-        timestamp: "2026-07-08T12:00:00.000Z",
-      }).alert_email_revoked_at,
-    ).toBe("2026-07-06T12:00:00.000Z");
   });
 
   it("allows email notification creation only with enabled consent timestamp", () => {
@@ -162,102 +94,10 @@ describe("notification preferences", () => {
   });
 });
 
-describe("rappels d'audience : consentement distinct", () => {
-  const never = {
-    saleRemindersEnabled: false,
-    saleRemindersConsentedAt: null,
-    saleRemindersRevokedAt: null,
-  };
-
-  it("date le premier consentement, puis redate chaque nouveau consentement après un retrait", () => {
-    expect(
-      buildSaleReminderPreferencePatch({
-        current: never,
-        enabled: true,
-        timestamp: "2026-10-19T10:00:00.000Z",
-      }),
-    ).toEqual({
-      sale_reminders_enabled: true,
-      sale_reminders_consented_at: "2026-10-19T10:00:00.000Z",
-      sale_reminders_revoked_at: null,
-    });
-
-    expect(
-      buildSaleReminderPreferencePatch({
-        current: {
-          saleRemindersEnabled: false,
-          saleRemindersConsentedAt: "2026-10-19T10:00:00.000Z",
-          saleRemindersRevokedAt: "2026-10-20T10:00:00.000Z",
-        },
-        enabled: true,
-        timestamp: "2026-10-21T10:00:00.000Z",
-      }),
-    ).toMatchObject({
-      sale_reminders_consented_at: "2026-10-21T10:00:00.000Z",
-      sale_reminders_revoked_at: null,
-    });
-  });
-
-  it("garde la date d'origine quand les rappels sont déjà actifs", () => {
-    expect(
-      buildSaleReminderPreferencePatch({
-        current: {
-          saleRemindersEnabled: true,
-          saleRemindersConsentedAt: "2026-10-19T10:00:00.000Z",
-          saleRemindersRevokedAt: null,
-        },
-        enabled: true,
-        timestamp: "2026-10-21T10:00:00.000Z",
-      }).sale_reminders_consented_at,
-    ).toBe("2026-10-19T10:00:00.000Z");
-  });
-
-  it("date le retrait seulement quand les rappels étaient actifs", () => {
-    expect(
-      buildSaleReminderPreferencePatch({
-        current: {
-          saleRemindersEnabled: true,
-          saleRemindersConsentedAt: "2026-10-19T10:00:00.000Z",
-          saleRemindersRevokedAt: null,
-        },
-        enabled: false,
-        timestamp: "2026-10-20T10:00:00.000Z",
-      }),
-    ).toEqual({
-      sale_reminders_enabled: false,
-      sale_reminders_consented_at: "2026-10-19T10:00:00.000Z",
-      sale_reminders_revoked_at: "2026-10-20T10:00:00.000Z",
-    });
-    expect(
-      buildSaleReminderPreferencePatch({
-        current: never,
-        enabled: false,
-        timestamp: "2026-10-20T10:00:00.000Z",
-      }).sale_reminders_revoked_at,
-    ).toBeNull();
-  });
-
-  it("ne mélange pas les deux consentements dans le patch", () => {
-    const alerts = buildAlertEmailPreferencePatch({
-      current: { alertEmailEnabled: false, alertEmailConsentedAt: null, alertEmailRevokedAt: null },
-      enabled: true,
-      consentSource: "settings",
-      timestamp: "2026-10-19T10:00:00.000Z",
-    });
-    expect(Object.keys(alerts).some((key) => key.startsWith("sale_reminders"))).toBe(false);
-    const reminders = buildSaleReminderPreferencePatch({
-      current: never,
-      enabled: true,
-      timestamp: "2026-10-19T10:00:00.000Z",
-    });
-    expect(Object.keys(reminders).some((key) => key.startsWith("alert_email"))).toBe(false);
-  });
-});
-
 describe("rappels d'audience : activation seulement quand l'envoi est proposé", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function fakeAuth(isAdmin: boolean, row: Record<string, unknown> | null = null) {
+  function fakeAuth(isAdmin: boolean) {
     const upsert = mocks.upsert;
     upsert.mockReset();
     upsert.mockImplementation((patch: Record<string, unknown>) => ({
@@ -265,21 +105,11 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
     }));
     // Une écriture avec le rôle de la personne serait refusée par la base : elle ne doit pas avoir lieu.
     const userUpsert = vi.fn();
-    const auth = {
-      userId: "user-1",
-      isAdmin,
-      supabase: {
-        from: () => ({
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
-          upsert: userUpsert,
-        }),
-      },
-    };
+    const auth = { userId: "user-1", isAdmin, supabase: { from: () => ({ upsert: userUpsert }) } };
     return { auth: auth as never, upsert, userUpsert };
   }
 
   const activate = { saleRemindersEnabled: true, consentSource: "settings" as const };
-  const NOW = new Date("2026-10-21T10:00:00.000Z");
 
   it.each([
     ["sans variable (off)", undefined, false],
@@ -288,9 +118,7 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
   ])("refuse l'activation : %s", async (_label, mode, isAdmin) => {
     if (mode) vi.stubEnv("SALE_REMINDERS_MODE", mode);
     const { auth, upsert } = fakeAuth(isAdmin);
-    await expect(
-      updateNotificationPreferences({ auth, input: activate, now: NOW }),
-    ).rejects.toMatchObject({
+    await expect(updateNotificationPreferences({ auth, input: activate })).rejects.toMatchObject({
       status: 409,
       message: SALE_REMINDERS_NOT_OFFERED_MESSAGE,
     });
@@ -300,25 +128,22 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
   it("accepte l'activation en mode internal pour un administrateur et en mode on", async () => {
     vi.stubEnv("SALE_REMINDERS_MODE", "internal");
     const admin = fakeAuth(true);
-    await updateNotificationPreferences({ auth: admin.auth, input: activate, now: NOW });
+    await updateNotificationPreferences({ auth: admin.auth, input: activate });
     expect(admin.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sale_reminders_enabled: true,
-        sale_reminders_consented_at: NOW.toISOString(),
-      }),
+      expect.objectContaining({ sale_reminders_enabled: true }),
       { onConflict: "user_id" },
     );
 
     vi.stubEnv("SALE_REMINDERS_MODE", "on");
     const user = fakeAuth(false);
-    await updateNotificationPreferences({ auth: user.auth, input: activate, now: NOW });
+    await updateNotificationPreferences({ auth: user.auth, input: activate });
     expect(user.upsert).toHaveBeenCalledTimes(1);
   });
 
   it("écrit avec le rôle de service, jamais avec celui de la personne (consentements, version du texte)", async () => {
     vi.stubEnv("SALE_REMINDERS_MODE", "on");
     const { auth, upsert, userUpsert } = fakeAuth(false);
-    await updateNotificationPreferences({ auth, input: activate, now: NOW });
+    await updateNotificationPreferences({ auth, input: activate });
     expect(upsert).toHaveBeenCalledTimes(1);
     expect(upsert.mock.calls[0][0]).toMatchObject({ user_id: "user-1" });
     expect(userUpsert).not.toHaveBeenCalled();
@@ -328,7 +153,6 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
     await updateNotificationPreferences({
       auth: alerts.auth,
       input: { alertEmailEnabled: true, consentSource: "settings" },
-      now: NOW,
     });
     expect(alerts.upsert.mock.calls[0][0]).toMatchObject({ user_id: "user-1" });
     expect(alerts.userUpsert).not.toHaveBeenCalled();
@@ -337,7 +161,7 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
   it("renseigne côté serveur la version du texte consenti, seulement à l'activation", async () => {
     vi.stubEnv("SALE_REMINDERS_MODE", "on");
     const enabling = fakeAuth(false);
-    await updateNotificationPreferences({ auth: enabling.auth, input: activate, now: NOW });
+    await updateNotificationPreferences({ auth: enabling.auth, input: activate });
     expect(enabling.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         sale_reminders_consent_text_version: SALE_REMINDERS_CONSENT_TEXT_VERSION,
@@ -345,15 +169,10 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
       { onConflict: "user_id" },
     );
 
-    const revoking = fakeAuth(false, {
-      sale_reminders_enabled: true,
-      sale_reminders_consented_at: "2026-10-19T10:00:00.000Z",
-      sale_reminders_revoked_at: null,
-    });
+    const revoking = fakeAuth(false);
     await updateNotificationPreferences({
       auth: revoking.auth,
       input: { saleRemindersEnabled: false, consentSource: "settings" },
-      now: NOW,
     });
     expect(revoking.upsert.mock.calls[0][0]).not.toHaveProperty(
       "sale_reminders_consent_text_version",
@@ -364,7 +183,6 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
     await updateNotificationPreferences({
       auth: alertsOnly.auth,
       input: { alertEmailEnabled: true, consentSource: "settings" },
-      now: NOW,
     });
     expect(alertsOnly.upsert.mock.calls[0][0]).not.toHaveProperty(
       "sale_reminders_consent_text_version",
@@ -372,44 +190,99 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
   });
 
   it("permet toujours de retirer le consentement, même quand l'envoi est fermé", async () => {
-    const { auth, upsert } = fakeAuth(false, {
-      sale_reminders_enabled: true,
-      sale_reminders_consented_at: "2026-10-19T10:00:00.000Z",
-      sale_reminders_revoked_at: null,
-    });
+    const { auth, upsert } = fakeAuth(false);
     await updateNotificationPreferences({
       auth,
       input: { saleRemindersEnabled: false, consentSource: "settings" },
-      now: NOW,
     });
     expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sale_reminders_enabled: false,
-        sale_reminders_revoked_at: NOW.toISOString(),
-      }),
+      expect.objectContaining({ sale_reminders_enabled: false }),
       { onConflict: "user_id" },
     );
   });
 
-  it("redate le consentement quand la personne reconsent après un retrait", async () => {
+  it("n'envoie aucune date de consentement ni de retrait : la base les pose (déclencheurs)", async () => {
     vi.stubEnv("SALE_REMINDERS_MODE", "on");
-    const { auth, upsert } = fakeAuth(false, {
-      sale_reminders_enabled: false,
-      sale_reminders_consented_at: "2026-10-19T10:00:00.000Z",
-      sale_reminders_revoked_at: "2026-10-20T10:00:00.000Z",
-    });
-    await updateNotificationPreferences({ auth, input: activate, now: NOW });
-    expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sale_reminders_consented_at: NOW.toISOString(),
-        sale_reminders_revoked_at: null,
-      }),
-      { onConflict: "user_id" },
-    );
+    for (const input of [
+      { saleRemindersEnabled: true, alertEmailEnabled: true },
+      { saleRemindersEnabled: false, alertEmailEnabled: false },
+    ]) {
+      const { auth, upsert } = fakeAuth(false);
+      await updateNotificationPreferences({ auth, input: { ...input, consentSource: "settings" } });
+      const sentDates = Object.keys(upsert.mock.calls[0][0]).filter(
+        (column) => column.endsWith("_consented_at") || column.endsWith("_revoked_at"),
+      );
+      expect(sentDates).toEqual([]);
+    }
   });
+
+  it.each([
+    [
+      { saleRemindersEnabled: true },
+      {
+        sale_reminders_enabled: true,
+        sale_reminders_consent_text_version: SALE_REMINDERS_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ saleRemindersEnabled: false }, { sale_reminders_enabled: false }],
+    [
+      { weeklyDigestEnabled: true },
+      {
+        weekly_digest_enabled: true,
+        weekly_digest_consent_text_version: WEEKLY_DIGEST_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ weeklyDigestEnabled: false }, { weekly_digest_enabled: false }],
+    [
+      { saleResultsEnabled: true },
+      {
+        sale_results_enabled: true,
+        sale_results_consent_text_version: SALE_RESULTS_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ saleResultsEnabled: false }, { sale_results_enabled: false }],
+    [
+      { marketingEmailsEnabled: true },
+      {
+        marketing_emails_enabled: true,
+        marketing_emails_consent_text_version: MARKETING_EMAILS_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ marketingEmailsEnabled: false }, { marketing_emails_enabled: false }],
+    [
+      { alertEmailEnabled: true },
+      {
+        alert_email_enabled: true,
+        consent_source: "settings",
+        alert_email_consent_text_version: null,
+      },
+    ],
+    [
+      { alertEmailEnabled: false },
+      { alert_email_enabled: false, alert_email_revocation_source: "settings" },
+    ],
+  ])(
+    "n'écrit que le consentement changé %o : ni autre consentement ni date",
+    async (change, columns) => {
+      for (const mode of [
+        "SALE_REMINDERS_MODE",
+        "WEEKLY_DIGEST_MODE",
+        "SALE_RESULTS_MODE",
+        "MARKETING_EMAILS_MODE",
+      ]) {
+        vi.stubEnv(mode, "on");
+      }
+      const { auth, upsert } = fakeAuth(false);
+      await updateNotificationPreferences({
+        auth,
+        input: { ...change, consentSource: "settings" },
+      });
+      expect(upsert.mock.calls[0][0]).toEqual({ user_id: "user-1", ...columns });
+    },
+  );
 });
 
-describe("écriture des préférences : avant et après la migration 20261226100000", () => {
+describe("écriture des préférences avec le rôle de service", () => {
   const revocation = {
     user_id: "user-1",
     alert_email_enabled: false,
@@ -425,78 +298,20 @@ describe("écriture des préférences : avant et après la migration 20261226100
     }
   }
 
-  it("écrit la source du retrait quand la base la connaît", async () => {
+  it("écrit la ligne en une fois et la rend", async () => {
     answers({ data: revocation, error: null });
-    await expect(upsertNotificationPreferences(revocation)).resolves.toEqual({
-      data: revocation,
-      error: null,
-    });
+    await expect(upsertNotificationPreferences(revocation)).resolves.toEqual(revocation);
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
     expect(mocks.upsert).toHaveBeenCalledWith(revocation, { onConflict: "user_id" });
   });
 
-  it("réécrit sans la source du retrait tant que la colonne manque (code déployé avant la migration)", async () => {
-    const missing = {
-      code: "PGRST204",
-      message:
-        "Could not find the 'alert_email_revocation_source' column of 'user_notification_preferences' in the schema cache",
-    };
-    answers({ data: null, error: missing }, { data: { user_id: "user-1" }, error: null });
-    const result = await upsertNotificationPreferences(revocation);
-    expect(result.error).toBeNull();
-    expect(mocks.upsert).toHaveBeenCalledTimes(2);
-    expect(mocks.upsert.mock.calls[1][0]).toEqual({
-      user_id: "user-1",
-      alert_email_enabled: false,
-    });
-  });
-
-  it("reconnaît la colonne manquante avec ou sans guillemets, et la version du texte aussi", async () => {
-    for (const message of [
-      "Could not find the alert_email_revocation_source column of 'user_notification_preferences'",
-      'Could not find the "alert_email_revocation_source" column',
-      "Could not find the 'alert_email_consent_text_version' column of 'user_notification_preferences'",
-    ]) {
-      answers(
-        { data: null, error: { code: "PGRST204", message } },
-        { data: { user_id: "user-1" }, error: null },
-      );
-      const result = await upsertNotificationPreferences({
-        ...revocation,
-        alert_email_consent_text_version: null,
-      });
-      expect(result.error).toBeNull();
-      expect(mocks.upsert).toHaveBeenCalledTimes(2);
-      expect(mocks.upsert.mock.calls[1][0]).toEqual({
-        user_id: "user-1",
-        alert_email_enabled: false,
-      });
-    }
-  });
-
-  it("rend à l'appelant l'erreur du second essai : un retrait n'échoue jamais en silence", async () => {
-    const missing = {
-      code: "PGRST204",
-      message: "Could not find the 'alert_email_revocation_source' column",
-    };
-    const secondFailure = { code: "08006", message: "connection failure" };
-    answers({ data: null, error: missing }, { data: null, error: secondFailure });
-    await expect(upsertNotificationPreferences(revocation)).resolves.toMatchObject({
-      error: secondFailure,
-    });
-    expect(mocks.upsert).toHaveBeenCalledTimes(2);
-  });
-
-  it("ne réécrit pas pour une autre colonne absente ni pour une autre erreur", async () => {
+  it("lève toute erreur, sans réécrire, même une colonne inconnue de PostgREST", async () => {
     for (const failure of [
-      { code: "PGRST204", message: "Could not find the 'autre_colonne' column" },
-      { code: "PGRST204", message: "Could not find the 'alert_email_revocation_source_x' column" },
+      { code: "PGRST204", message: "Could not find the 'alert_email_revocation_source' column" },
       { code: "42501", message: "permission denied for alert_email_revocation_source" },
     ]) {
-      answers({ data: null, error: failure });
-      await expect(upsertNotificationPreferences(revocation)).resolves.toMatchObject({
-        error: failure,
-      });
+      answers({ data: null, error: failure }, { data: revocation, error: null });
+      await expect(upsertNotificationPreferences(revocation)).rejects.toBe(failure);
       expect(mocks.upsert).toHaveBeenCalledTimes(1);
     }
   });
@@ -506,30 +321,9 @@ describe("écriture des préférences : avant et après la migration 20261226100
     mocks.upsert.mockImplementation((patch: Record<string, unknown>) => ({
       select: () => ({ single: async () => ({ data: { ...patch }, error: null }) }),
     }));
-    const auth = {
-      userId: "user-1",
-      isAdmin: false,
-      supabase: {
-        from: () => ({
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: {
-                  alert_email_enabled: true,
-                  alert_email_consented_at: "2026-07-06T10:00:00.000Z",
-                  consent_source: "alert_creation",
-                },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      },
-    };
     await updateNotificationPreferences({
-      auth: auth as never,
+      auth: { userId: "user-1", isAdmin: false } as never,
       input: { alertEmailEnabled: false, consentSource: "alert_creation" },
-      now: new Date("2026-07-08T10:00:00.000Z"),
     });
     const patch = mocks.upsert.mock.calls[0][0];
     expect(patch).toMatchObject({

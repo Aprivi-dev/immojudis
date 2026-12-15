@@ -430,10 +430,7 @@ describe("revokeAllEmailConsents", () => {
       mocks.revokeResults,
       mocks.revokeMarketing,
     ]) {
-      expect(mock).toHaveBeenCalledWith({
-        userId: "user-1",
-        now: new Date("2026-10-31T10:00:00.000Z"),
-      });
+      expect(mock).toHaveBeenCalledWith({ userId: "user-1" });
     }
   });
 
