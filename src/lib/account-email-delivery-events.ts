@@ -119,10 +119,10 @@ export async function revokeAllEmailConsents(
   const results = await Promise.allSettled([
     // Annule aussi les envois d'alerte en file (`cancelQueuedEmailNotifications`).
     revokeEmailAlertConsent({ userId, source: REVOCATION_SOURCE[kind], now }),
-    revokeSaleReminderConsent({ userId, now }),
-    revokeWeeklyDigestConsent({ userId, now }),
-    revokeSaleResultsConsent({ userId, now }),
-    revokeMarketingEmailsConsent({ userId, now }),
+    revokeSaleReminderConsent({ userId }),
+    revokeWeeklyDigestConsent({ userId }),
+    revokeSaleResultsConsent({ userId }),
+    revokeMarketingEmailsConsent({ userId }),
     revokeLaunchOfferEndNotice({ userId }),
     revokeOfferOpeningRequest({ userId, now }),
     revokeOnboardingEmail({ userId }),

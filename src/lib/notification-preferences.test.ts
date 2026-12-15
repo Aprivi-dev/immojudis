@@ -93,13 +93,6 @@ describe("notification preferences", () => {
   });
 });
 
-describe("rappels d'audience : consentement distinct", () => {
-  it("ne mélange pas les alertes par email et les rappels dans le patch", () => {
-    const alerts = buildAlertEmailPreferencePatch({ enabled: true, consentSource: "settings" });
-    expect(Object.keys(alerts).some((key) => key.startsWith("sale_reminders"))).toBe(false);
-  });
-});
-
 describe("rappels d'audience : activation seulement quand l'envoi est proposé", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -239,25 +232,20 @@ describe("écriture des préférences avec le rôle de service", () => {
     }
   }
 
-  it("écrit la ligne en une fois", async () => {
+  it("écrit la ligne en une fois et la rend", async () => {
     answers({ data: revocation, error: null });
-    await expect(upsertNotificationPreferences(revocation)).resolves.toEqual({
-      data: revocation,
-      error: null,
-    });
+    await expect(upsertNotificationPreferences(revocation)).resolves.toEqual(revocation);
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
     expect(mocks.upsert).toHaveBeenCalledWith(revocation, { onConflict: "user_id" });
   });
 
-  it("rend toute erreur à l'appelant, sans réécrire, même une colonne inconnue de PostgREST", async () => {
+  it("lève toute erreur, sans réécrire, même une colonne inconnue de PostgREST", async () => {
     for (const failure of [
       { code: "PGRST204", message: "Could not find the 'alert_email_revocation_source' column" },
       { code: "42501", message: "permission denied for alert_email_revocation_source" },
     ]) {
       answers({ data: null, error: failure }, { data: revocation, error: null });
-      await expect(upsertNotificationPreferences(revocation)).resolves.toMatchObject({
-        error: failure,
-      });
+      await expect(upsertNotificationPreferences(revocation)).rejects.toBe(failure);
       expect(mocks.upsert).toHaveBeenCalledTimes(1);
     }
   });

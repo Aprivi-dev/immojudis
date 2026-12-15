@@ -17,7 +17,7 @@ import { MARKETING_EMAILS_CONSENT_TEXT_VERSION } from "@/lib/marketing-emails-co
 describe("nouveautés et offres par email : consentement distinct", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function fakeAuth(isAdmin: boolean, row: Record<string, unknown> | null = null) {
+  function fakeAuth(isAdmin: boolean) {
     const upsert = mocks.upsert;
     upsert.mockReset();
     upsert.mockImplementation((patch: Record<string, unknown>) => ({
@@ -30,7 +30,9 @@ describe("nouveautés et offres par email : consentement distinct", () => {
       isAdmin,
       supabase: {
         from: () => ({
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
+          select: () => ({
+            eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+          }),
           upsert: userUpsert,
         }),
       },

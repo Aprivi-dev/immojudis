@@ -289,110 +289,41 @@ export async function revokeEmailAlertConsent({
   source: AlertEmailRevocationSource;
   now?: Date;
 }): Promise<void> {
-  const { error } = await upsertNotificationPreferences({
+  await upsertNotificationPreferences({
     user_id: userId,
     alert_email_enabled: false,
     alert_email_revocation_source: source,
   });
-  if (error) throw error;
   await cancelQueuedEmailNotifications({ userId, now, reason: "unsubscribed" });
 }
 
-/**
- * Retire le consentement aux rappels d'audience et avertissements graves (désinscription par le
- * lien signé de chaque email). Le consentement aux alertes email n'est pas touché ; la date du
- * retrait est posée par la base (déclencheur de la migration 20261029130000).
+/*
+ * Retraits par le lien signé de chaque email : chacun ne touche que son consentement, et la date du
+ * retrait est posée par la base (déclencheurs des migrations 20261029130000, 20261030120000 et
+ * 20261210100100).
  */
-export async function revokeSaleReminderConsent({
-  userId,
-  now = new Date(),
-}: {
-  userId: string;
-  now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
-  const revokedAt = now.toISOString();
-  const { error } = await supabaseAdmin.from("user_notification_preferences").upsert(
-    {
-      user_id: userId,
-      sale_reminders_enabled: false,
-    },
-    { onConflict: "user_id" },
-  );
-  if (error) throw error;
-  return { userId, revokedAt };
+
+/** Rappels d'audience et avertissements graves (portée « reminders »). */
+export async function revokeSaleReminderConsent({ userId }: { userId: string }): Promise<void> {
+  await upsertNotificationPreferences({ user_id: userId, sale_reminders_enabled: false });
+}
+
+/** Récapitulatif hebdomadaire « Ma semaine » (portée « weekly-digest »). */
+export async function revokeWeeklyDigestConsent({ userId }: { userId: string }): Promise<void> {
+  await upsertNotificationPreferences({ user_id: userId, weekly_digest_enabled: false });
+}
+
+/** Alerte de résultat ou de remise en vente (portée « sale-results »). */
+export async function revokeSaleResultsConsent({ userId }: { userId: string }): Promise<void> {
+  await upsertNotificationPreferences({ user_id: userId, sale_results_enabled: false });
 }
 
 /**
- * Retire le consentement au récapitulatif hebdomadaire « Ma semaine » (désinscription par le lien
- * signé de chaque email, portée « weekly-digest »). Les autres consentements ne sont pas touchés ; la
- * date du retrait est posée par la base (déclencheur de la migration 20261030120000).
+ * Emails de nouveautés et d'offres (portée « marketing-emails »). Toujours possible, même quand
+ * `MARKETING_EMAILS_MODE` vaut `off`.
  */
-export async function revokeWeeklyDigestConsent({
-  userId,
-  now = new Date(),
-}: {
-  userId: string;
-  now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
-  const revokedAt = now.toISOString();
-  const { error } = await supabaseAdmin.from("user_notification_preferences").upsert(
-    {
-      user_id: userId,
-      weekly_digest_enabled: false,
-    },
-    { onConflict: "user_id" },
-  );
-  if (error) throw error;
-  return { userId, revokedAt };
-}
-
-/**
- * Retire le consentement à l'alerte de résultat ou de remise en vente (désinscription par le lien
- * signé de chaque email, portée « sale-results »). Les autres consentements ne sont pas touchés ; la
- * date du retrait est posée par la base (déclencheur de la migration 20261030120000).
- */
-export async function revokeSaleResultsConsent({
-  userId,
-  now = new Date(),
-}: {
-  userId: string;
-  now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
-  const revokedAt = now.toISOString();
-  const { error } = await supabaseAdmin.from("user_notification_preferences").upsert(
-    {
-      user_id: userId,
-      sale_results_enabled: false,
-    },
-    { onConflict: "user_id" },
-  );
-  if (error) throw error;
-  return { userId, revokedAt };
-}
-
-/**
- * Retire le consentement aux emails de nouveautés et d'offres (désinscription par le lien signé de
- * chaque email, portée « marketing-emails »). Toujours possible, même quand `MARKETING_EMAILS_MODE`
- * vaut `off`. Les autres consentements ne sont pas touchés ; la date du retrait est posée par la base
- * (déclencheur de la migration 20261210100100).
- */
-export async function revokeMarketingEmailsConsent({
-  userId,
-  now = new Date(),
-}: {
-  userId: string;
-  now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
-  const revokedAt = now.toISOString();
-  const { error } = await supabaseAdmin.from("user_notification_preferences").upsert(
-    {
-      user_id: userId,
-      marketing_emails_enabled: false,
-    },
-    { onConflict: "user_id" },
-  );
-  if (error) throw error;
-  return { userId, revokedAt };
+export async function revokeMarketingEmailsConsent({ userId }: { userId: string }): Promise<void> {
+  await upsertNotificationPreferences({ user_id: userId, marketing_emails_enabled: false });
 }
 
 /**
@@ -406,14 +337,13 @@ export async function revokeOfferOpeningRequest({
 }: {
   userId: string;
   now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
+}): Promise<void> {
   await setOfferOpeningNotification({
     auth: { userId },
     admin: supabaseAdmin,
     input: { enabled: false },
     now,
   });
-  return { userId, revokedAt: now.toISOString() };
 }
 
 /**

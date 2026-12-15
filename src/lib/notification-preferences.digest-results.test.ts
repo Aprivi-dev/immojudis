@@ -19,7 +19,7 @@ import {
 describe("récapitulatif hebdomadaire et alerte de résultat : consentements distincts", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function fakeAuth(isAdmin: boolean, row: Record<string, unknown> | null = null) {
+  function fakeAuth(isAdmin: boolean) {
     const upsert = mocks.upsert;
     upsert.mockReset();
     upsert.mockImplementation((patch: Record<string, unknown>) => ({
@@ -32,7 +32,9 @@ describe("récapitulatif hebdomadaire et alerte de résultat : consentements dis
       isAdmin,
       supabase: {
         from: () => ({
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
+          select: () => ({
+            eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+          }),
           upsert: userUpsert,
         }),
       },
