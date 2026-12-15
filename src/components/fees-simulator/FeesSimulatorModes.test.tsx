@@ -219,10 +219,10 @@ describe("mode inverse : budget vers prix maximal", () => {
     expect(live()).toContain("€");
   });
 
-  it("rappelle la consignation du moteur, et la chiffre quand la mise à prix est saisie", () => {
+  it("rappelle la garantie du moteur, et la chiffre quand la mise à prix est saisie", () => {
     render(<FeesSimulator />);
     choose(/Budget vers prix maximal/);
-    const box = screen.getByText("Consignation à prévoir avant l’audience").parentElement!;
+    const box = screen.getByText("Garantie à prévoir avant l’audience").parentElement!;
     expect(box.textContent).toContain("10 % de la mise à prix");
     expect(box.textContent).toContain(euroWhole.format(CONSIGNATION_MINIMUM));
     expect(box.textContent).toContain("Saisissez la mise à prix pour la chiffrer");

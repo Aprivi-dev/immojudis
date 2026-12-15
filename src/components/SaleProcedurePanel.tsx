@@ -23,7 +23,7 @@ import {
   saleVenueLabel,
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
-import type { AuctionSale, SaleVerificationStatus } from "@/lib/types";
+import type { AuctionSale, SaleVenueType, SaleVerificationStatus } from "@/lib/types";
 import type { ReactNode } from "react";
 import { Terme } from "@/components/ceiling/Terme";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
@@ -151,7 +151,7 @@ export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
             )}
             <ProcedureFact
               icon={WalletCards}
-              label={procedure.venueType === "state" ? "Dépôt ou garantie" : "Consignation"}
+              label={guaranteeFactLabel(procedure.venueType)}
               value={guaranteeLabel(procedure)}
               detail={procedure.guaranteeNote}
             />
@@ -393,7 +393,7 @@ function participationSteps(procedure: SaleProcedurePresentation) {
       },
       {
         title: "Faire relire le dossier",
-        detail: "Valider occupation, frais, consignation, clauses et pouvoir avec l’avocat.",
+        detail: "Valider occupation, frais, garantie, clauses et pouvoir avec l’avocat.",
       },
       {
         title: "Remettre le mandat et la garantie",
@@ -459,7 +459,7 @@ function participationSteps(procedure: SaleProcedurePresentation) {
     {
       title: "Consulter les conditions de vente",
       detail:
-        "Ne verser aucune consignation tant que son montant et son bénéficiaire ne sont pas confirmés.",
+        "Ne verser aucune garantie tant que son montant et son bénéficiaire ne sont pas confirmés.",
     },
     {
       title: "Sécuriser le financement",
@@ -470,6 +470,17 @@ function participationSteps(procedure: SaleProcedurePresentation) {
       detail: "Contrôler les éventuels reports ou changements publiés avant la vente.",
     },
   ];
+}
+
+/** Au tribunal, la somme remise à l’avocat avant d’enchérir est une garantie, pas une consignation. */
+function guaranteeFactLabel(venueType: SaleVenueType): string {
+  return {
+    tribunal: "Garantie pour enchérir",
+    notary: "Consignation",
+    state: "Dépôt ou garantie",
+    online: "Consignation",
+    unknown: "Consignation",
+  }[venueType];
 }
 
 function verificationClasses(status: SaleVerificationStatus): string {

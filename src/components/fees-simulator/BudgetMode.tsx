@@ -76,7 +76,7 @@ export function BudgetMode({
           />
           <AmountField
             label="Mise à prix (facultatif)"
-            hint="Pour chiffrer la consignation à remettre à votre avocat avant l’audience."
+            hint="Pour chiffrer la garantie à remettre à votre avocat avant l’audience."
             value={startingPrice}
             onChange={setStartingPrice}
           />
@@ -148,7 +148,7 @@ export function BudgetMode({
         ) : null}
 
         <div className="mt-4 rounded-lg border border-line bg-white p-4 text-sm">
-          <p className="font-semibold">Consignation à prévoir avant l’audience</p>
+          <p className="font-semibold">Garantie à prévoir avant l’audience</p>
           <p className="mt-1 text-ink-soft">
             Pour pouvoir enchérir, vous remettez à votre avocat {consignationRule()} par chèque de
             banque ou caution bancaire. Elle est restituée si vous n’êtes pas adjudicataire.

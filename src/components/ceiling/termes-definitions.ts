@@ -107,7 +107,7 @@ export const TERMES: Record<TermeKey, TermeEntry> = {
   "garantie-encherir": {
     label: "garantie pour enchérir",
     definition:
-      "Chèque de banque ou caution bancaire irrévocable remis à l’avocat avant les enchères (en saisie immobilière : 10 % de la mise à prix, 3 000 € au minimum). Elle est restituée à l’enchérisseur qui ne l’emporte pas. Le plan de trésorerie l’appelle aussi « consignation » ; ne la confondez pas avec la consignation du prix, versée après la vente.",
+      "Chèque de banque ou caution bancaire irrévocable remis à l’avocat avant les enchères (en saisie immobilière : 10 % de la mise à prix, 3 000 € au minimum). Elle est restituée à l’enchérisseur qui ne l’emporte pas. Ne la confondez pas avec la consignation du prix, versée après la vente.",
     anchor: "lexique-garantie-pour-encherir",
   },
   "frais-prealables": {

@@ -67,6 +67,29 @@ describe("sale procedure identity", () => {
     );
     expect(screen.getByRole("button", { name: "Définition : surenchère" })).toBeTruthy();
   });
+
+  it.each(["verified", "pending"] as const)(
+    "appelle « garantie » la somme remise avant une vente au tribunal (%s)",
+    (status) => {
+      const { container } = render(
+        <SaleProcedurePanel
+          sale={{ sale_venue_type: "tribunal", sale_verification_status: status } as AuctionSale}
+        />,
+      );
+      expect(screen.getByText("Garantie pour enchérir")).toBeTruthy();
+      expect(container.textContent).not.toMatch(/consignation/i);
+    },
+  );
+
+  it("garde « Consignation » pour une vente notariale", () => {
+    render(
+      <SaleProcedurePanel
+        sale={{ sale_venue_type: "notary", sale_verification_status: "verified" } as AuctionSale}
+      />,
+    );
+    expect(screen.getByText("Consignation")).toBeTruthy();
+    expect(screen.getByText("Préparer la consignation")).toBeTruthy();
+  });
 });
 
 /**

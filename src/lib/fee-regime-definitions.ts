@@ -129,7 +129,7 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
   cash: {
     consignation: {
       when: "Avant l’audience",
-      label: "Consignation",
+      label: "Garantie pour enchérir",
       documentDetail:
         "Montant indiqué dans l’annonce, à remettre à votre avocat (chèque de banque ou caution bancaire). Restituée si vous ne l’emportez pas.",
       detail:
@@ -161,7 +161,7 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
       when: "Sous 2 mois",
       label: "Solde du prix et droits",
       detail:
-        "Prix moins la consignation, droits d’enregistrement et émoluments. Passé 2 mois, le prix porte intérêt au taux légal, majoré de 5 points deux mois plus tard.",
+        "Prix moins la garantie, droits d’enregistrement et émoluments. Passé 2 mois, le prix porte intérêt au taux légal, majoré de 5 points deux mois plus tard.",
     },
   },
 };
@@ -194,7 +194,10 @@ export type FeeRegime = {
    * surenchère de 10 jours) ou « notarial » (vente chez le notaire : ni avocat, ni frais préalables).
    */
   kind: "judicial" | "notarial";
-  /** À changer avec toute règle du régime (barème, frais par défaut, consignation, textes). */
+  /**
+   * À changer avec toute règle ou tout montant du régime (barème, frais par défaut, consignation),
+   * pas avec une reformulation des textes : elle ne rend pas obsolètes les évaluations existantes.
+   */
   version: string;
   emolumentScale: EmolumentScale;
   /** Frais préalables retenus quand l'annonce ne les chiffre pas (0 : ce régime n'en a pas). */

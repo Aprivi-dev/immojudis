@@ -365,7 +365,7 @@ export const EXAMPLE_SALE = {
     dpe_classe: "D",
     consignation: 9_500,
     mode_vente: "Audience d'adjudication",
-    seance_paiement: "Frais et consignation selon cahier des conditions",
+    seance_paiement: "Frais et garantie selon cahier des conditions",
     auction_location: "Tribunal judiciaire de Bordeaux",
     source_updated_at: "2026-06-20T10:20:00+02:00",
     // Source of each figure shown on the example (all fictitious, like the sale).
