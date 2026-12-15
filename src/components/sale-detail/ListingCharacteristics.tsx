@@ -4,6 +4,7 @@ import {
   stateListingStatus,
   type CharacteristicItem,
 } from "@/lib/property-characteristics";
+import { getSaleProcedure } from "@/lib/sale-procedure";
 import styles from "./ListingCharacteristics.module.css";
 
 function Facts({ items }: { items: CharacteristicItem[] }) {
@@ -25,7 +26,7 @@ function Facts({ items }: { items: CharacteristicItem[] }) {
  * Rien n'est affiché quand la source ne publie aucune caractéristique.
  */
 export function ListingCharacteristics({ sale }: { sale: AuctionSale }) {
-  const model = getPropertyCharacteristics(sale);
+  const model = getPropertyCharacteristics(sale, getSaleProcedure(sale).venueType);
   if (!model) return null;
   const listing = stateListingStatus(sale);
   const [primaryGroup, ...otherGroups] = model.groups;

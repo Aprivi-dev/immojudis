@@ -1,6 +1,7 @@
-import type { AuctionSale } from "./types";
+import type { AuctionSale, SaleVenueType } from "./types";
 import { formatDate, formatDateTime, formatPrice } from "./format";
 import { asRecordOrNull, stringValue } from "./guards";
+import { guaranteeFactLabel } from "./sale-procedure-labels";
 
 /**
  * Modèle d'affichage du bloc « Caractéristiques du bien ».
@@ -12,6 +13,8 @@ import { asRecordOrNull, stringValue } from "./guards";
  * Info-Enchères (caractéristiques, consignation, frais, visites, pièces, parcelles).
  * Source générique : les faits typés de `source_blocks.listing_completeness
  * .source_property_features` qu'une autre source aurait observés.
+ * Au tribunal, les libellés de la somme remise avant d'enchérir prennent le
+ * terme du panneau de procédure (`collectedLabel`) ; les données ne changent pas.
  * Fonction pure, sans accès réseau ; une valeur absente n'est jamais inventée.
  */
 
@@ -116,6 +119,23 @@ const GENERIC_LABELS: Record<string, string> = {
 
 const STATE_SOURCES = new Set(["cessions_etat"]);
 
+/**
+ * Libellés exacts de la somme remise avant d'enchérir : le prix `deposit_eur`, les notes
+ * « Consignation » des extracteurs Vench et Avoventes, la tuile de l'extracteur Licitor.
+ */
+const DEPOSIT_LABELS = new Set([PRICE_LABELS.deposit_eur, "Consignation pour enchérir"]);
+
+/**
+ * Libellé affiché d'un libellé de la collecte : au tribunal, la somme remise avant d'enchérir est
+ * une garantie. Seuls les libellés exacts ci-dessus changent ; « Consignation du prix » et tout
+ * autre libellé recopié de l'annonce restent tels quels.
+ */
+function collectedLabel(label: string, venueType: SaleVenueType): string {
+  return venueType === "tribunal" && DEPOSIT_LABELS.has(label)
+    ? guaranteeFactLabel(venueType)
+    : label;
+}
+
 function text(value: unknown): string | null {
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   if (typeof value === "boolean") return value ? "Oui" : "Non";
@@ -145,6 +165,7 @@ function humanize(key: string): string {
 function sourceCharacteristics(
   block: Record<string, unknown>,
   saleSource: string | null | undefined,
+  venueType: SaleVenueType,
 ): PropertyCharacteristics | null {
   const groupTitles = {
     ...DEFAULT_GROUPS,
@@ -159,7 +180,8 @@ function sourceCharacteristics(
     const group = text(record.group) ?? "divers";
     const nature = text(record.nature);
     const items = grouped.get(group) ?? [];
-    items.push({ label: nature ? `${label} (${nature})` : label, value });
+    const shown = collectedLabel(label, venueType);
+    items.push({ label: nature ? `${shown} (${nature})` : shown, value });
     grouped.set(group, items);
   }
   const groups = Object.keys(groupTitles)
@@ -241,7 +263,8 @@ function sourceCharacteristics(
     }
     const soldOn = dateText(procedureRecord.sold_on);
     if (soldOn) facts.push({ label: "Vendu le", value: soldOn });
-    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…).
+    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…). Le
+    // dédoublonnage compare les libellés de la collecte, avant `collectedLabel`.
     for (const entry of Array.isArray(procedureRecord.notes) ? procedureRecord.notes : []) {
       const note = asRecordOrNull(entry);
       const label = text(note?.label);
@@ -256,7 +279,7 @@ function sourceCharacteristics(
     procedure = {
       method: text(procedureRecord.method_label) ?? text(procedureRecord.method_source_label),
       pending: procedureRecord.pending === true && !deadlineValue,
-      facts,
+      facts: facts.map((fact) => ({ ...fact, label: collectedLabel(fact.label, venueType) })),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)
@@ -357,11 +380,15 @@ function hasContent(model: PropertyCharacteristics): boolean {
   );
 }
 
-export function getPropertyCharacteristics(sale: AuctionSale): PropertyCharacteristics | null {
+/** `venueType` : le type de lieu lu par `getSaleProcedure`. */
+export function getPropertyCharacteristics(
+  sale: AuctionSale,
+  venueType: SaleVenueType,
+): PropertyCharacteristics | null {
   const blocks = asRecordOrNull(sale.source_blocks);
   const block = asRecordOrNull(blocks?.caracteristiques_bien);
   if (block) {
-    const model = sourceCharacteristics(block, sale.source_name);
+    const model = sourceCharacteristics(block, sale.source_name, venueType);
     if (model) return model;
   }
   return genericCharacteristics(sale);

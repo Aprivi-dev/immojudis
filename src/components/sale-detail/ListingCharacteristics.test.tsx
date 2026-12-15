@@ -146,6 +146,8 @@ describe("ListingCharacteristics", () => {
     ).toBeTruthy();
     expect(within(section).queryByText("Informations publiées sur la fiche officielle")).toBeNull();
     expect(within(section).getByText("Bien libre")).toBeTruthy();
+    expect(within(section).getByText("Garantie pour enchérir")).toBeTruthy();
+    expect(within(section).queryByText("Consignation")).toBeNull();
     expect(within(section).getByText("8 000 € chèque de banque")).toBeTruthy();
   });
 
