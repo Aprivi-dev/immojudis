@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCharacteristics } from "./ListingCharacteristics";
 
@@ -149,6 +150,30 @@ describe("ListingCharacteristics", () => {
     expect(within(section).getByText("Garantie pour enchérir")).toBeTruthy();
     expect(within(section).queryByText("Consignation")).toBeNull();
     expect(within(section).getByText("8 000 € chèque de banque")).toBeTruthy();
+  });
+
+  it("names the deposit after the venue of the embedded procedure, not the venue column", () => {
+    const procedure = EXAMPLE_SALE.source_blocks.sale_procedure;
+    const label = (venue: "tribunal" | "notary", column: "tribunal" | "notary") => {
+      const block = {
+        procedure: { notes: [{ label: "Consignation", value: "Chèque de banque" }] },
+      };
+      render(
+        <ListingCharacteristics
+          sale={{
+            ...sale({ caracteristiques_bien: block }),
+            sale_venue_type: column,
+            sale_procedure: { ...procedure, venue_type: venue },
+          }}
+        />,
+      );
+      const section = screen.getByRole("region", { name: "Caractéristiques du bien" });
+      const shown = within(section).getByText("Chèque de banque").previousSibling?.textContent;
+      cleanup();
+      return shown;
+    };
+    expect(label("tribunal", "notary")).toBe("Garantie pour enchérir");
+    expect(label("notary", "tribunal")).toBe("Consignation");
   });
 
   it("renders nothing when the source publishes no characteristic", () => {

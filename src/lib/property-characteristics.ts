@@ -117,20 +117,25 @@ const GENERIC_LABELS: Record<string, string> = {
 
 const STATE_SOURCES = new Set(["cessions_etat"]);
 
-/**
- * Libellés exacts de la somme remise avant d'enchérir : le prix `deposit_eur`, les notes
- * « Consignation » des extracteurs Vench et Avoventes, la tuile de l'extracteur Licitor.
- */
-const DEPOSIT_LABELS = new Set([PRICE_LABELS.deposit_eur, "Consignation pour enchérir"]);
+/** Clé de la tuile « Consignation pour enchérir » écrite par l'extracteur Licitor. */
+const DEPOSIT_ITEM_KEY = "deposit";
+
+/** Valeur d'une « Consignation » qui désigne la consignation du prix, pas la somme pour enchérir. */
+const PRICE_CONSIGNMENT = /^\s*du\s+prix\b/i;
 
 /**
- * Au tribunal, la somme remise avant d'enchérir est une garantie. Un libellé recopié de l'annonce
- * (« Consignation du prix »…) reste tel quel.
+ * Au tribunal, la somme remise avant d'enchérir est une garantie : le prix `deposit_eur`, les
+ * notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de clé `deposit`.
+ * Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
  */
-function collectedLabel(label: string, venueType: SaleVenueType): string {
-  return venueType === "tribunal" && DEPOSIT_LABELS.has(label)
+function collectedLabel(
+  item: CharacteristicItem & { key?: string | null },
+  venueType: SaleVenueType,
+): string {
+  const deposit = item.key === DEPOSIT_ITEM_KEY || item.label === PRICE_LABELS.deposit_eur;
+  return venueType === "tribunal" && deposit && !PRICE_CONSIGNMENT.test(item.value)
     ? guaranteeFactLabel(venueType)
-    : label;
+    : item.label;
 }
 
 function text(value: unknown): string | null {
@@ -177,7 +182,7 @@ function sourceCharacteristics(
     const group = text(record.group) ?? "divers";
     const nature = text(record.nature);
     const items = grouped.get(group) ?? [];
-    const shown = collectedLabel(label, venueType);
+    const shown = collectedLabel({ key: text(record.key), label, value }, venueType);
     items.push({ label: nature ? `${shown} (${nature})` : shown, value });
     grouped.set(group, items);
   }
@@ -275,7 +280,7 @@ function sourceCharacteristics(
     procedure = {
       method: text(procedureRecord.method_label) ?? text(procedureRecord.method_source_label),
       pending: procedureRecord.pending === true && !deadlineValue,
-      facts: facts.map((fact) => ({ ...fact, label: collectedLabel(fact.label, venueType) })),
+      facts: facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)

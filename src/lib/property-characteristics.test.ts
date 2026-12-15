@@ -258,6 +258,19 @@ describe("property characteristics", () => {
       ]);
     });
 
+    it("keeps the label of a deposit note that speaks of paying the price", () => {
+      const notes = (value: string) => ({ notes: [{ label: "Consignation", value }] });
+      expect(factsOf("tribunal", notes("du prix dans les deux mois"))).toEqual([
+        { label: "Consignation", value: "du prix dans les deux mois" },
+      ]);
+      expect(factsOf("tribunal", notes("Du prix et des frais")).map((fact) => fact.label)).toEqual([
+        "Consignation",
+      ]);
+      expect(factsOf("tribunal", notes("10 % de la mise à prix"))).toEqual([
+        { label: "Garantie pour enchérir", value: "10 % de la mise à prix" },
+      ]);
+    });
+
     it("dedupes on the collected labels, so renaming adds or drops no line", () => {
       // Une note déjà intitulée « Garantie pour enchérir » reste à côté du prix renommé.
       const procedure = {
@@ -277,19 +290,37 @@ describe("property characteristics", () => {
       expect(tribunal.map((fact) => fact.value)).toEqual(notary.map((fact) => fact.value));
     });
 
-    it("renames the Licitor tile at the tribunal only", () => {
+    describe("Licitor tile", () => {
       const tile = {
         key: "deposit",
         label: "Consignation pour enchérir",
         value: "Chèque de banque de 3 000 €",
         group: "divers",
       };
-      const labels = (venue: SaleVenueType) =>
-        getPropertyCharacteristics(vench({}, [tile]), venue)?.groups[0].items.map(
-          (item) => item.label,
+      const labels = (venue: SaleVenueType, item: Record<string, unknown> = tile) =>
+        getPropertyCharacteristics(vench({}, [item]), venue)?.groups[0].items.map(
+          (shown) => shown.label,
         );
-      expect(labels("tribunal")).toEqual(["Garantie pour enchérir"]);
-      expect(labels("notary")).toEqual(["Consignation pour enchérir"]);
+
+      it("renames the tile keyed `deposit` at the tribunal only", () => {
+        expect(labels("tribunal")).toEqual(["Garantie pour enchérir"]);
+        expect(labels("notary")).toEqual(["Consignation pour enchérir"]);
+        expect(labels("tribunal", { ...tile, key: "other_conditions" })).toEqual([
+          "Consignation pour enchérir",
+        ]);
+      });
+
+      it("renames before the nature suffix", () => {
+        expect(labels("tribunal", { ...tile, nature: "lot 1" })).toEqual([
+          "Garantie pour enchérir (lot 1)",
+        ]);
+      });
+
+      it("keeps the tile label when its value speaks of paying the price", () => {
+        expect(labels("tribunal", { ...tile, value: "Du prix dans les deux mois" })).toEqual([
+          "Consignation pour enchérir",
+        ]);
+      });
     });
   });
 
