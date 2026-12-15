@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { getPropertyCharacteristics, stateListingStatus } from "@/lib/property-characteristics";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
+const GAP_NOTE = "écart avec le montant calculé, à vérifier dans le cahier des conditions de vente";
+
 // Bloc fictif au format écrit par la pipeline pour les cessions de l'État.
 const BLOCK = {
   schema_version: "property_characteristics_v1",
@@ -297,6 +299,67 @@ describe("property characteristics", () => {
         "Garantie pour enchérir",
       ]);
       expect(tribunal.map((fact) => fact.value)).toEqual(notary.map((fact) => fact.value));
+    });
+
+    it("notes the gap on the guarantee mentions that cite the published amount only", () => {
+      // La tuile sans montant, les frais préalables et la consignation du prix citent ou non 2 000 € :
+      // seul le prix `deposit_eur` porte la note.
+      const deposit = {
+        key: "deposit",
+        label: "Consignation pour enchérir",
+        value: "Chèque de banque à l'ordre de la CARPA",
+        group: "divers",
+      };
+      const other = { key: "occupancy", label: "Occupation", value: "Libre", group: "divers" };
+      const model = getPropertyCharacteristics(
+        vench(
+          {
+            prices: { preliminary_fees_eur: 2_000, deposit_eur: 2_000 },
+            notes: [{ label: "Consignation du prix", value: "2 000 € dans les deux mois" }],
+          },
+          [deposit, other],
+        ),
+        "tribunal",
+        2_000,
+      );
+      const shown = [...(model?.groups[0].items ?? []), ...(model?.procedure?.facts ?? [])];
+      expect(shown.map(({ label, note }) => [label, note ?? null])).toEqual([
+        ["Garantie pour enchérir", null],
+        ["Occupation", null],
+        ["Frais préalables", null],
+        ["Garantie pour enchérir", GAP_NOTE],
+        ["Consignation du prix", null],
+      ]);
+      // Le prix `deposit_eur` d'une note qui vise le prix n'est pas la garantie.
+      const price = getPropertyCharacteristics(
+        vench({
+          prices: { deposit_eur: 12_000 },
+          notes: [{ label: "Consignation", value: "du prix d'adjudication, soit 12 000 €" }],
+        }),
+        "tribunal",
+        12_000,
+      );
+      expect(price?.procedure?.facts).toEqual([
+        { label: "Consignation", value: expect.stringMatching(/^12\s000\s€$/) },
+      ]);
+    });
+
+    it.each([
+      ["2 000 €", true],
+      ["2\u00a0000 €", true],
+      ["2\u202f000 €", true],
+      ["2000 €", true],
+      ["2.000 €", true],
+      ["Chèque de banque de 2 000 à l'ordre de la CARPA", true],
+      ["12 000 €", false],
+      ["2 000 000 €", false],
+      ["20 000 €", false],
+      ["Chèque de banque à l'ordre de la CARPA", false],
+      ["10 % de la mise à prix, minimum 3 000 €", false],
+    ])("notes the gap on « %s » when 2 000 € is the published amount: %s", (value, noted) => {
+      const tile = { key: "deposit", label: "Consignation pour enchérir", value, group: "divers" };
+      const model = getPropertyCharacteristics(vench({}, [tile]), "tribunal", 2_000);
+      expect(model?.groups[0].items[0].note ?? null).toBe(noted ? GAP_NOTE : null);
     });
 
     describe("Licitor tile", () => {

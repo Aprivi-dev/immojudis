@@ -16,7 +16,8 @@ import { consignationMention, guaranteeFactLabel } from "./sale-procedure-labels
  * Fonction pure, sans accès réseau ; une valeur absente n'est jamais inventée.
  */
 
-export type CharacteristicItem = { label: string; value: string };
+/** `note` : écrite sous la valeur, à part d'elle. */
+export type CharacteristicItem = { label: string; value: string; note?: string };
 type CharacteristicGroup = { key: string; title: string; items: CharacteristicItem[] };
 type CharacteristicAttachment = { label: string; count: number };
 type CharacteristicsProcedure = {
@@ -117,18 +118,35 @@ const GENERIC_LABELS: Record<string, string> = {
 
 const STATE_SOURCES = new Set(["cessions_etat"]);
 
+const GUARANTEE_GAP_NOTE =
+  "écart avec le montant calculé, à vérifier dans le cahier des conditions de vente";
+
 /**
  * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix
  * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
  * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
+ * Seule la mention qui cite le montant publié que la règle légale écarte (`publishedEur`) porte la
+ * note d'écart : une mention sans montant ou d'un autre montant reste telle quelle.
  */
-function collectedLabel(
+function collectedFact(
   item: CharacteristicItem & { key?: string | null },
   venueType: SaleVenueType,
-): string {
-  return venueType === "tribunal" && consignationMention(item) === "guarantee"
-    ? guaranteeFactLabel(venueType)
-    : item.label;
+  publishedEur: number | null,
+): CharacteristicItem {
+  if (venueType !== "tribunal" || consignationMention(item) !== "guarantee") return item;
+  const fact = { label: guaranteeFactLabel(venueType), value: item.value };
+  return publishedEur != null && citesAmount(item.value, publishedEur)
+    ? { ...fact, note: GUARANTEE_GAP_NOTE }
+    : fact;
+}
+
+/**
+ * Vrai quand `text` cite `amountEur`, quel que soit le séparateur des milliers (espace, insécable,
+ * insécable fine, point ou aucun) : « 2 000 € », « 2000 », « 2.000 », mais pas « 12 000 € ».
+ */
+function citesAmount(text: string, amountEur: number): boolean {
+  const joined = text.replace(/(\d)[\s.](?=\d{3}(?!\d))/g, "$1");
+  return (joined.match(/\d+/g) ?? []).some((digits) => Number(digits) === amountEur);
 }
 
 function text(value: unknown): string | null {
@@ -161,6 +179,7 @@ function sourceCharacteristics(
   block: Record<string, unknown>,
   saleSource: string | null | undefined,
   venueType: SaleVenueType,
+  publishedEur: number | null,
 ): PropertyCharacteristics | null {
   const groupTitles = {
     ...DEFAULT_GROUPS,
@@ -175,8 +194,12 @@ function sourceCharacteristics(
     const group = text(record.group) ?? "divers";
     const nature = text(record.nature);
     const items = grouped.get(group) ?? [];
-    const shown = collectedLabel({ key: text(record.key), label, value }, venueType);
-    items.push({ label: nature ? `${shown} (${nature})` : shown, value });
+    const shown = collectedFact({ key: text(record.key), label, value }, venueType, publishedEur);
+    items.push({
+      label: nature ? `${shown.label} (${nature})` : shown.label,
+      value: shown.value,
+      ...(shown.note ? { note: shown.note } : {}),
+    });
     grouped.set(group, items);
   }
   const groups = Object.keys(groupTitles)
@@ -279,7 +302,7 @@ function sourceCharacteristics(
       pending: procedureRecord.pending === true && !deadlineValue,
       facts: priceConsignation
         ? facts
-        : facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
+        : facts.map((fact) => collectedFact(fact, venueType, publishedEur)),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)
@@ -380,15 +403,19 @@ function hasContent(model: PropertyCharacteristics): boolean {
   );
 }
 
-/** `venueType` : le type de lieu lu par `getSaleProcedure`. */
+/**
+ * `venueType` : le type de lieu lu par `getSaleProcedure`. `publishedEur` : le montant de garantie
+ * publié que la règle légale écarte (`guaranteeGapEur`), signalé sur la mention qui le cite.
+ */
 export function getPropertyCharacteristics(
   sale: AuctionSale,
   venueType: SaleVenueType,
+  publishedEur: number | null = null,
 ): PropertyCharacteristics | null {
   const blocks = asRecordOrNull(sale.source_blocks);
   const block = asRecordOrNull(blocks?.caracteristiques_bien);
   if (block) {
-    const model = sourceCharacteristics(block, sale.source_name, venueType);
+    const model = sourceCharacteristics(block, sale.source_name, venueType, publishedEur);
     if (model) return model;
   }
   return genericCharacteristics(sale);

@@ -1,4 +1,5 @@
 import type { AuctionSale } from "@/lib/types";
+import { guaranteeGapEur, saleGuarantee } from "@/lib/auction-cost-analysis";
 import {
   getPropertyCharacteristics,
   stateListingStatus,
@@ -13,7 +14,10 @@ function Facts({ items }: { items: CharacteristicItem[] }) {
       {items.map((item) => (
         <div key={`${item.label}:${item.value}`}>
           <dt>{item.label}</dt>
-          <dd>{item.value}</dd>
+          <dd>
+            {item.value}
+            {item.note ? <p className={`${styles.note} font-normal`}>{item.note}</p> : null}
+          </dd>
         </div>
       ))}
     </dl>
@@ -23,10 +27,15 @@ function Facts({ items }: { items: CharacteristicItem[] }) {
 /**
  * Bloc « Caractéristiques du bien » : tuiles libellé/valeur publiées par la
  * source, surfaces par portée, procédure, pièces et service gestionnaire.
- * Rien n'est affiché quand la source ne publie aucune caractéristique.
+ * Rien n'est affiché quand la source ne publie aucune caractéristique. La mention qui cite une
+ * garantie publiée que la règle légale écarte porte, sous sa valeur, la note d'écart.
  */
 export function ListingCharacteristics({ sale }: { sale: AuctionSale }) {
-  const model = getPropertyCharacteristics(sale, getSaleProcedure(sale).venueType);
+  const model = getPropertyCharacteristics(
+    sale,
+    getSaleProcedure(sale).venueType,
+    guaranteeGapEur(saleGuarantee(sale)),
+  );
   if (!model) return null;
   const listing = stateListingStatus(sale);
   const [primaryGroup, ...otherGroups] = model.groups;

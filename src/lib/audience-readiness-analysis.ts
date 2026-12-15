@@ -1,4 +1,4 @@
-import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
+import { guaranteeGapEur, saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import type { LegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
@@ -151,9 +151,8 @@ function buildChecklist({
   const pastVisits = visitDates.filter((value) => visitHasPassed(value, now));
   // Un montant calculé n'est pas un montant repéré ; quand la règle légale écarte un montant publié
   // autre que son minimum, l'écart reste à vérifier.
-  const calculated = guarantee?.origin === "calculated";
-  const read = calculated ? null : guarantee;
-  const publishedEur = calculated ? guarantee.publishedEur : undefined;
+  const read = guarantee?.origin === "calculated" ? null : guarantee;
+  const publishedEur = guaranteeGapEur(guarantee);
 
   return [
     {

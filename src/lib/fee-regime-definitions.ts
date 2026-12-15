@@ -81,13 +81,16 @@ export type FeeRegimeLabels = FeeRegimeTerms & {
     /**
      * `detail` : règle du régime ; `documentDetail` : montant lu dans l'annonce ; `enteredDetail` :
      * montant saisi ; `unknownDetail` : montant inconnu (rien n'est compté) ; `rateDetail` : taux lu
-     * dans l'annonce (« 10 % »), défini par les régimes dont l'annonce peut publier un taux.
+     * dans l'annonce (« 10 % »), défini par les régimes dont l'annonce peut publier un taux ;
+     * `publishedDetail` : la règle, avec le montant publié qu'elle écarte (« 2 000 € »), défini par
+     * les régimes dont la règle peut écarter un montant publié.
      */
     consignation?: CashStepText & {
       documentDetail: string;
       enteredDetail: string;
       unknownDetail: string;
       rateDetail?: (rate: string) => string;
+      publishedDetail?: (published: string) => string;
     };
     lawyer?: CashStepText;
     /** Écrite seulement quand la surenchère est prévue (toujours au tribunal). */
@@ -100,6 +103,10 @@ export type FeeRegimeLabels = FeeRegimeTerms & {
     balance: CashStepText;
   };
 };
+
+/** La règle et la forme de la garantie au tribunal, en tête du détail de la garantie calculée. */
+const TRIBUNAL_GUARANTEE_RULE =
+  "10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire irrévocable";
 
 /** Textes du régime tribunal : ceux qui étaient écrits dans le moteur et dans le planificateur. */
 const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
@@ -143,8 +150,9 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
         "Montant indiqué dans l’annonce, à remettre à votre avocat (chèque de banque ou caution bancaire irrévocable) : à confirmer dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.",
       enteredDetail:
         "Montant que vous avez saisi : à confirmer dans le cahier des conditions de vente.",
-      detail:
-        "10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire irrévocable : à confirmer dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.",
+      detail: `${TRIBUNAL_GUARANTEE_RULE} : à confirmer dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.`,
+      publishedDetail: (published) =>
+        `${TRIBUNAL_GUARANTEE_RULE} ; l’annonce indique ${published} : écart à vérifier dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.`,
       unknownDetail:
         "Montant à confirmer dans le cahier des conditions de vente, à remettre à votre avocat (chèque de banque ou caution bancaire irrévocable). Restituée si vous ne l’emportez pas.",
     },
