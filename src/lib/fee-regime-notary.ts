@@ -30,7 +30,6 @@ export {
 const NOTARY_AUCTION_CONSIGNATION_RULE: ConsignationRule = {
   rate: 0.2,
   minimum: 0,
-  reference: "valeur par défaut (conditions de la vente)",
   estimated: true,
 };
 

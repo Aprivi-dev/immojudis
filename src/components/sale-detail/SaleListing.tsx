@@ -43,7 +43,7 @@ import {
   listingVisits,
   positiveListingNumber,
 } from "@/lib/sale-listing";
-import { guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
+import { guaranteeCheck, guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   announcedSaleEventLabel,
@@ -431,9 +431,7 @@ export function ListingOverview({
                   : `${
                       guarantee.origin === "sale"
                         ? ""
-                        : guarantee.origin === "calculated" && guarantee.publishedEur != null
-                          ? " : écart à vérifier dans le cahier"
-                          : " : à confirmer dans le cahier"
+                        : ` : ${guaranteeCheck(guarantee)} dans le cahier`
                     }, chèque de banque ou caution bancaire irrévocable remis à votre avocat`}
               </span>
             </dd>

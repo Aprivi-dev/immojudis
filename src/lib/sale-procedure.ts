@@ -372,6 +372,8 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
       (venueType === "tribunal" && venueIsConfirmed
         ? "Les enchères sont portées par un avocat du barreau compétent. Cette règle doit encore être rapprochée des pièces de la vente."
         : "Les modalités de représentation doivent être confirmées dans les conditions de vente."),
+    // Règle légale du tribunal (`TRIBUNAL_CONSIGNATION_RULE`), recopiée : importer le régime de
+    // frais chargerait ses barèmes et ses textes partout où la procédure est lue.
     guaranteeRatePct:
       rules?.guarantee.rate_pct ?? (venueType === "tribunal" && venueIsConfirmed ? 10 : null),
     guaranteeMinimumEur:
@@ -393,24 +395,6 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
     issues: procedure?.verification.issues ?? ["Qualification détaillée en cours de vérification."],
   };
 }
-
-/**
- * La garantie pour enchérir d'une vente, telle que la fiche (tête, panneau, étapes), le rapport et
- * le plafond l'affichent ; seule règle : `saleGuarantee` (`auction-cost-analysis.ts`). `sale` : lue
- * pour cette vente ; `published` : indiquée dans l'annonce ; `calculated` : la règle appliquée à la
- * mise à prix, avec son taux (en %), son minimum, `rateRead` quand le taux est celui de l'annonce et
- * `publishedEur` quand l'annonce publie un montant inférieur à la règle légale, écarté.
- */
-export type SaleGuarantee = { amountEur: number; label: string; source: string } & (
-  | { origin: "sale" | "published" }
-  | {
-      origin: "calculated";
-      ratePct: number;
-      minimumEur: number;
-      rateRead: boolean;
-      publishedEur?: number;
-    }
-);
 
 /**
  * Ce que la fiche publique lit de la procédure : seuls ces champs sont envoyés au navigateur avec

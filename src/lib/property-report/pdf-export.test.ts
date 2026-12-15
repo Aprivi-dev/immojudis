@@ -149,13 +149,17 @@ async function exportSavedReport() {
 }
 
 /**
- * Le texte sans « consignation du prix » ni « Caisse des dépôts et consignations », seuls emplois
- * justes du mot : la somme remise avant d'enchérir est une garantie.
+ * « Consignation » ne nomme que la consignation du prix, versée après la vente, et la Caisse des
+ * dépôts et consignations : la somme remise avant d'enchérir est une garantie. Les passages de
+ * `text` qui emploient le mot autrement ; `[]` quand il n'y en a aucun.
  */
-function withoutRightConsignation(text: string): string {
-  return text.replace(/dépôts et consignations|consignation du prix/gi, "");
+function misnamedConsignations(text: string): string[] {
+  return (
+    text
+      .replace(/dépôts et consignations|consignation du prix/gi, "")
+      .match(/.{0,40}consignation.{0,40}/gi) ?? []
+  );
 }
-const misnamed = /consignation/i;
 
 /** Le texte du PDF, le HTML de la page partagée et les textes des analyses du rapport enregistré. */
 async function guaranteeWording() {
@@ -245,12 +249,10 @@ describe("export PDF d'un rapport enregistré", () => {
 
     expect(sale.sale_venue_type).toBe("tribunal");
     expect(text).toContain("Garantie: ");
-    expect(withoutRightConsignation(text)).not.toMatch(misnamed);
+    expect(misnamedConsignations(text)).toEqual([]);
     expect(page).toContain("Frais et garantie");
-    expect(withoutRightConsignation(page)).not.toMatch(misnamed);
-    expect(analyses.map(withoutRightConsignation).filter((entry) => misnamed.test(entry))).toEqual(
-      [],
-    );
+    expect(misnamedConsignations(page)).toEqual([]);
+    expect(analyses.flatMap(misnamedConsignations)).toEqual([]);
   });
 
   it("appelle aussi « garantie » une garantie introuvable : PDF, page et analyses", async () => {
@@ -260,9 +262,9 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(sale.sale_venue_type).toBe("tribunal");
     // Rien de relevé : le montant calculé sur la mise à prix, dit calculé (`reportGuarantee`).
     expect(text).toMatch(/Garantie: 9.500 € \(montant calculé\)/);
-    expect(withoutRightConsignation(text)).not.toMatch(misnamed);
+    expect(misnamedConsignations(text)).toEqual([]);
     expect(page).toContain("Frais et garantie");
-    expect(withoutRightConsignation(page)).not.toMatch(misnamed);
+    expect(misnamedConsignations(page)).toEqual([]);
     expect(analyses).toEqual(
       expect.arrayContaining([
         "Le montant exact de la garantie n'est pas confirmé dans les sources exploitées.",
@@ -270,8 +272,6 @@ describe("export PDF d'un rapport enregistré", () => {
         "Montant, bénéficiaire ou forme de la garantie non confirmés.",
       ]),
     );
-    expect(analyses.map(withoutRightConsignation).filter((entry) => misnamed.test(entry))).toEqual(
-      [],
-    );
+    expect(analyses.flatMap(misnamedConsignations)).toEqual([]);
   });
 });

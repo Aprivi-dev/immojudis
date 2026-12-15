@@ -15,7 +15,7 @@ import {
   type PreparationStepKey,
   type PreparationStepsDone,
 } from "@/lib/favorite-dossier-shared";
-import { guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
+import { guaranteeCheck, guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatDayMonth, formatPrice, lowerFirst } from "@/lib/format";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
@@ -254,11 +254,7 @@ export function preparationSteps({
               detail: (
                 <>
                   {guarantee != null
-                    ? `chèque de banque ou caution bancaire irrévocable de ${formatPrice(guarantee.amountEur)} (${guaranteeOrigin(guarantee)}), remis à votre avocat : ${
-                        guarantee.origin === "calculated" && guarantee.publishedEur != null
-                          ? "écart à vérifier"
-                          : "à confirmer"
-                      } dans le cahier des conditions de vente`
+                    ? `chèque de banque ou caution bancaire irrévocable de ${formatPrice(guarantee.amountEur)} (${guaranteeOrigin(guarantee)}), remis à votre avocat : ${guaranteeCheck(guarantee)} dans le cahier des conditions de vente`
                     : "chèque de banque ou caution bancaire, remis à votre avocat"}{" "}
                   <Terme terme="garantie-encherir" bare />
                 </>

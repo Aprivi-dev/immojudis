@@ -183,8 +183,6 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
 export type ConsignationRule = {
   rate: number;
   minimum: number;
-  /** Texte de loi, pour les mentions et les tests. */
-  reference: string;
   /**
    * Vrai quand la règle n'est pas un texte de loi mais une valeur par défaut (vente notariale :
    * 20 % de la mise à prix, montant à lire dans les conditions de la vente) : sans montant lu dans
@@ -227,11 +225,7 @@ export type FeeRegime = {
 };
 
 /** Consignation exigée pour enchérir (art. R322-41 CPCE) : 10 % de la mise à prix, 3 000 € minimum. */
-export const TRIBUNAL_CONSIGNATION_RULE: ConsignationRule = {
-  rate: 0.1,
-  minimum: 3_000,
-  reference: "art. R322-41 CPCE",
-};
+export const TRIBUNAL_CONSIGNATION_RULE: ConsignationRule = { rate: 0.1, minimum: 3_000 };
 
 export const TRIBUNAL_FEE_REGIME: FeeRegime = {
   key: "tribunal",
@@ -272,8 +266,7 @@ export type RuleGuarantee = { ratePct: number; minimumEur: number; amountEur: nu
  * La garantie que donne une règle pour une mise à prix : sa part de la mise à prix, au moins son
  * minimum. Un taux lu dans l'annonce (`readRatePct`, retenu de 0 exclu à 100 %) remplace la règle,
  * sans minimum : le minimum de 3 000 € est celui du tribunal. `null` sans règle ni taux, ou sans mise
- * à prix connue (aucun montant n'est inventé). Seul calcul de la garantie : le plafond
- * (`consignationAmount`), la fiche (`saleGuarantee`) et le dossier de financement.
+ * à prix connue (aucun montant n'est inventé). Seul calcul de la garantie.
  */
 export function ruleGuarantee(
   rule: Pick<ConsignationRule, "rate" | "minimum"> | null,
@@ -295,22 +288,6 @@ export function ruleGuarantee(
     minimumEur: effective.minimum,
     amountEur: Math.max(effective.minimum, Math.round(startingPrice * effective.rate)),
   };
-}
-
-/**
- * Au tribunal, le montant que publie l'annonce ne remplace la règle légale que s'il l'atteint : en
- * dessous, c'est la règle qui s'affiche, avec le montant publié en note (`publishedEur` : écart à
- * vérifier dans le cahier des conditions de vente), sauf s'il n'est que le minimum de la règle
- * (3 000 €) : l'annonce rappelle alors la règle (« 10 %, minimum 3 000 € »), sans écart. `undefined`
- * quand le montant publié s'affiche. Seule règle de la fiche (`saleGuarantee`) et du rapport
- * (`reportGuarantee`).
- */
-export function publishedBelowRule(
-  publishedEur: number,
-  rule: RuleGuarantee | null,
-): { publishedEur?: number } | undefined {
-  if (!rule || publishedEur >= rule.amountEur) return undefined;
-  return publishedEur === rule.minimumEur ? {} : { publishedEur };
 }
 
 /** Règle de consignation du régime d'une hypothèse ; sans régime, celle du tribunal. */

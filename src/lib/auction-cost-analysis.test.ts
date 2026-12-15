@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAuctionCostAnalysis,
   findConsignation,
-  guaranteeAmountReadFromSale,
-  guaranteeRateReadFromSale,
+  saleGuarantee,
 } from "@/lib/auction-cost-analysis";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { computeAcquisitionCosts } from "@/lib/profitability";
@@ -350,16 +349,17 @@ describe("findConsignation: typed facts before text", () => {
     ).toBeNull();
   });
 
-  it("takes only a finite, positive case-verified amount or rate", () => {
-    for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const guarantee = { amount_eur: value, rate_pct: value, minimum_eur: null, note: "" };
-      expect(guaranteeAmountReadFromSale({ ...guarantee, status: "case_verified" })).toBeNull();
-      expect(guaranteeRateReadFromSale({ ...guarantee, status: "case_verified" })).toBeNull();
-    }
-    const read = { amount_eur: 12_000, rate_pct: 10, minimum_eur: null, note: "" };
-    expect(guaranteeAmountReadFromSale({ ...read, status: "case_verified" })).toBe(12_000);
-    expect(guaranteeRateReadFromSale({ ...read, status: "case_verified" })).toBe(10);
-    expect(guaranteeAmountReadFromSale({ ...read, status: "regulatory_verified" })).toBeNull();
+  it("takes only a positive case-verified amount or rate", () => {
+    const zero = procedure({ amount_eur: 0, rate_pct: 0, status: "case_verified" });
+    expect(findConsignation(textSale({ sale_procedure: zero }))).toMatchObject({
+      amountEur: 5_000,
+      source: "Description source",
+    });
+    expect(saleGuarantee(textSale({ sale_procedure: zero, source_description: null }))).toBeNull();
+    const rate = procedure({ amount_eur: null, rate_pct: 10, status: "case_verified" });
+    expect(
+      saleGuarantee(textSale({ sale_procedure: rate, source_description: null })),
+    ).toMatchObject({ origin: "calculated", ratePct: 10, rateRead: true });
   });
 });
 

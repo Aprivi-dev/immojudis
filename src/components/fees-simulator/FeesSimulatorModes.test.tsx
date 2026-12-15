@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
 import { MAX_BID_BUDGET_EUR, maxPriceForBudget } from "@/lib/bid-budget";
-import { CONSIGNATION_MINIMUM } from "@/lib/bid-ceiling-engine";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
 import { MAX_SURENCHERE_PRICE_EUR } from "@/lib/surenchere";
 import { getSurenchereReminder } from "@/lib/surenchere-reminder";
@@ -224,7 +224,7 @@ describe("mode inverse : budget vers prix maximal", () => {
     choose(/Budget vers prix maximal/);
     const box = screen.getByText("Garantie à prévoir avant l’audience").parentElement!;
     expect(box.textContent).toContain("10 % de la mise à prix");
-    expect(box.textContent).toContain(euroWhole.format(CONSIGNATION_MINIMUM));
+    expect(box.textContent).toContain(euroWhole.format(TRIBUNAL_CONSIGNATION_RULE.minimum));
     expect(box.textContent).toContain("Saisissez la mise à prix pour la chiffrer");
 
     fireEvent.change(field("Mise à prix (facultatif)"), { target: { value: "200000" } });
@@ -233,7 +233,7 @@ describe("mode inverse : budget vers prix maximal", () => {
     // Sous 30 000 € de mise à prix, c'est le minimum qui s'applique.
     fireEvent.change(field("Mise à prix (facultatif)"), { target: { value: "12000" } });
     expect(box.textContent).toContain(
-      `${euroWhole.format(12_000)} : ${euroWhole.format(CONSIGNATION_MINIMUM)}`,
+      `${euroWhole.format(12_000)} : ${euroWhole.format(TRIBUNAL_CONSIGNATION_RULE.minimum)}`,
     );
   });
 

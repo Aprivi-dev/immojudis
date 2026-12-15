@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { AuctionCostAnalysis } from "@/lib/auction-cost-analysis";
 import { buildAudienceReadinessAnalysis } from "@/lib/audience-readiness-analysis";
 import type { LegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
@@ -20,7 +19,6 @@ describe("audience readiness analysis", () => {
     const analysis = buildAudienceReadinessAnalysis({
       sale: { ...EXAMPLE_SALE, sale_date: saleDate },
       documents: [],
-      auctionCostAnalysis: costAnalysis({ withConsignation: true }),
       occupancyAnalysis: occupancyAnalysis("free"),
       renovationAnalysis: renovationAnalysis("good"),
       legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -54,7 +52,6 @@ describe("audience readiness analysis", () => {
       const analysis = buildAudienceReadinessAnalysis({
         sale: EXAMPLE_SALE,
         documents,
-        auctionCostAnalysis: costAnalysis({ withConsignation: true }),
         occupancyAnalysis: occupancyAnalysis("free"),
         renovationAnalysis: renovationAnalysis("good"),
         legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -80,7 +77,6 @@ describe("audience readiness analysis", () => {
             extraction_status: null,
           },
         ],
-        auctionCostAnalysis: costAnalysis({ withConsignation: true }),
         occupancyAnalysis: occupancyAnalysis("free"),
         renovationAnalysis: renovationAnalysis("light_refresh"),
         legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -102,7 +98,6 @@ describe("audience readiness analysis", () => {
         source_blocks_by_source: {},
       },
       documents: [],
-      auctionCostAnalysis: costAnalysis({ withConsignation: true }),
       occupancyAnalysis: occupancyAnalysis("free"),
       renovationAnalysis: renovationAnalysis("light_refresh"),
       legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -129,7 +124,6 @@ describe("audience readiness analysis", () => {
         source_blocks_by_source: {},
       },
       documents: [],
-      auctionCostAnalysis: costAnalysis({ withConsignation: true }),
       occupancyAnalysis: occupancyAnalysis("free"),
       renovationAnalysis: renovationAnalysis("light_refresh"),
       legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -146,7 +140,6 @@ describe("audience readiness analysis", () => {
         ...document,
         url: `https://example.test/document-${index}.pdf`,
       })),
-      auctionCostAnalysis: costAnalysis({ withConsignation: true }),
       occupancyAnalysis: occupancyAnalysis("free"),
       renovationAnalysis: renovationAnalysis("light_refresh"),
       legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -184,10 +177,6 @@ describe("audience readiness analysis", () => {
       const analysis = buildAudienceReadinessAnalysis({
         sale: { ...EXAMPLE_SALE, source_blocks: { consignation: amount } },
         documents: [],
-        auctionCostAnalysis: {
-          ...costAnalysis({ withConsignation: true }),
-          consignation: { amountEur: amount, label: "Garantie", source: "Données source" },
-        },
         occupancyAnalysis: occupancyAnalysis("free"),
         renovationAnalysis: renovationAnalysis("good"),
         legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -209,9 +198,9 @@ describe("audience readiness analysis", () => {
         visit_dates: [],
         documents_rich: [],
         occupancy_status: "unknown",
+        source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: undefined },
       },
       documents: [],
-      auctionCostAnalysis: costAnalysis({ withConsignation: false }),
       occupancyAnalysis: occupancyAnalysis("to_confirm"),
       renovationAnalysis: renovationAnalysis("unknown"),
       legalAttentionAnalysis: legalAttentionAnalysis("high"),
@@ -238,7 +227,6 @@ describe("audience readiness analysis", () => {
         sale_date: null,
       },
       documents: EXAMPLE_SALE.documents_rich ?? [],
-      auctionCostAnalysis: costAnalysis({ withConsignation: true }),
       occupancyAnalysis: occupancyAnalysis("free"),
       renovationAnalysis: renovationAnalysis("good"),
       legalAttentionAnalysis: legalAttentionAnalysis("low"),
@@ -254,39 +242,6 @@ describe("audience readiness analysis", () => {
     expect(analysis.decisionImpact).toContain("date stabilisée");
   });
 });
-
-function costAnalysis({ withConsignation }: { withConsignation: boolean }): AuctionCostAnalysis {
-  return {
-    available: true,
-    status: withConsignation ? "costed_with_consignation" : "costed",
-    confidence: withConsignation ? "high" : "medium",
-    confidenceLabel: withConsignation
-      ? "Simulation frais + garantie source"
-      : "Simulation frais à la mise à prix",
-    startingPriceEur: 92_000,
-    estimatedFeesEur: 14_000,
-    estimatedFeesPct: 15.2,
-    totalCostAtStartingPriceEur: 106_000,
-    totalCostAtSimulatedPriceEur: 106_000,
-    emolumentsTtcEur: 3_500,
-    registrationDutiesEur: 5_800,
-    forfaitFraisPoursuiteEur: 3_000,
-    consignation: withConsignation
-      ? {
-          amountEur: 9_200,
-          label: "Garantie",
-          source: "Données source",
-        }
-      : null,
-    paymentTerms: [],
-    sourceFeeSignals: [],
-    summary: withConsignation
-      ? "frais simulés 14 000 € · garantie repérée 9 200 €."
-      : "frais simulés 14 000 €.",
-    nextActions: [],
-    limitations: [],
-  };
-}
 
 function occupancyAnalysis(status: OccupancyAnalysis["status"]): OccupancyAnalysis {
   return {

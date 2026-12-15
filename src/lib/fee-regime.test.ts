@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCeilingHypotheses } from "@/lib/bid-ceiling-defaults";
-import {
-  buildCashPlan,
-  CONSIGNATION_MINIMUM,
-  CONSIGNATION_RATE,
-  computeCeilingPlan,
-  consignationAmount,
-} from "@/lib/bid-ceiling-engine";
+import { buildCashPlan, computeCeilingPlan, consignationAmount } from "@/lib/bid-ceiling-engine";
 import {
   ceilingTermText,
   ceilingTermsFor,
@@ -62,10 +56,7 @@ describe("régime de frais du tribunal", () => {
     expect(TRIBUNAL_FEE_REGIME.consignation).toEqual({
       rate: 0.1,
       minimum: 3_000,
-      reference: "art. R322-41 CPCE",
     });
-    expect(CONSIGNATION_RATE).toBe(TRIBUNAL_CONSIGNATION_RULE.rate);
-    expect(CONSIGNATION_MINIMUM).toBe(TRIBUNAL_CONSIGNATION_RULE.minimum);
   });
 
   it("applique le barème A444-191 tranche par tranche, avec ou sans le barème passé en option", () => {
@@ -368,7 +359,7 @@ const DEMO_REGIME: FeeRegime = {
   },
   defaultPreliminaryFees: 1_000,
   defaultLawyerFees: 0,
-  consignation: { rate: 0.05, minimum: 500, reference: "test" },
+  consignation: { rate: 0.05, minimum: 500 },
   organizationFeeRate: 0,
   buyerFeesFromListing: false,
   labels: {
@@ -442,7 +433,7 @@ describe("points d'accroche d'un régime", () => {
   });
 
   it("accepte une règle de consignation, ou aucune", () => {
-    const rule = { rate: 0.05, minimum: 500, reference: "test" };
+    const rule = { rate: 0.05, minimum: 500 };
     expect(consignationAmount({ consignation: null, startingPrice: 100_000 }, rule)).toBe(5_000);
     expect(consignationAmount({ consignation: null, startingPrice: 4_000 }, rule)).toBe(500);
     expect(consignationAmount({ consignation: null, startingPrice: 100_000 }, null)).toBe(0);

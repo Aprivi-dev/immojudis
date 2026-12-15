@@ -398,7 +398,7 @@ describe("montant publié inférieur à la règle légale", () => {
   ])("le seul minimum de 3 000 € publié %s : la règle, sans note d'écart", (_l, item) => {
     const guarantee = saleGuarantee(item);
     expect(guarantee).toMatchObject({ amountEur: MINIMUM, origin: "calculated" });
-    expect(guarantee).not.toHaveProperty("publishedEur");
+    expect(steps(item)).not.toContain("écart");
     expect(hero(item)).toMatch(
       new RegExp(`^${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum : à confirmer`),
     );

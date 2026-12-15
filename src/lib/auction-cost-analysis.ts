@@ -1,36 +1,39 @@
 import type { AcquisitionCostResult } from "@/lib/profitability";
 import { excerpt, flattenKeyValues } from "@/lib/analysis-text";
 import {
-  publishedBelowRule,
   ruleGuarantee,
   TRIBUNAL_CONSIGNATION_RULE,
+  type RuleGuarantee,
 } from "@/lib/fee-regime-definitions";
-import { formatPrice } from "@/lib/format";
+import { formatPercent, formatPrice } from "@/lib/format";
 import { asRecordOrNull } from "@/lib/guards";
-import { getSaleProcedure, type SaleGuarantee, type SaleProcedure } from "@/lib/sale-procedure";
-import {
-  consignationMention,
-  guaranteeRuleText,
-  saleProcedureIsConfirmed,
-} from "@/lib/sale-procedure-labels";
+import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
+import { consignationMention, saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 
-export type AuctionCostSourceAmount = {
+/**
+ * La garantie pour enchérir lue dans les sources (`findConsignation`) : `sale`, lue pour cette vente ;
+ * `published`, indiquée dans l'annonce. Enregistrée telle quelle dans les rapports : `origin` manque
+ * à ceux enregistrés avant ce champ, que `reportGuarantee` relit comme un `Record`.
+ */
+type ReadGuarantee = {
   amountEur: number;
   label: string;
   source: string;
-  /**
-   * `sale` : montant lu pour cette vente (procédure vérifiée) ; `published` : montant indiqué dans
-   * l'annonce. Absent des rapports enregistrés avant ce champ.
-   */
-  origin?: "sale" | "published";
+  origin: "sale" | "published";
 };
 
-/** Le montant lu pour la vente ou publié par l'annonce (`findConsignation`). */
-type ReadGuarantee = Extract<SaleGuarantee, { origin: "sale" | "published" }>;
+/**
+ * La garantie que la fiche, le rapport et le plafond affichent (`saleGuarantee`) : lue, ou
+ * `calculated`, la règle appliquée à la mise à prix (`rateRead` : le taux est celui de l'annonce ;
+ * `publishedEur` : le montant publié que la règle légale écarte).
+ */
+export type SaleGuarantee =
+  | ReadGuarantee
+  | (RuleGuarantee & { origin: "calculated"; rateRead: boolean; publishedEur?: number });
 
 export type AuctionCostAnalysis = {
   available: boolean;
@@ -45,7 +48,7 @@ export type AuctionCostAnalysis = {
   emolumentsTtcEur: number | null;
   registrationDutiesEur: number | null;
   forfaitFraisPoursuiteEur: number | null;
-  consignation: AuctionCostSourceAmount | null;
+  consignation: ReadGuarantee | null;
   paymentTerms: string[];
   sourceFeeSignals: string[];
   summary: string;
@@ -78,7 +81,7 @@ export function buildAuctionCostAnalysis({
   const guarantee = saleGuarantee(sale);
   const paymentTerms = collectPaymentTerms(sale);
   const sourceFeeSignals = collectSourceFeeSignals(sale);
-  // Un montant publié que la règle légale écarte (`saleGuarantee`) n'est pas une garantie confirmée.
+  // Un montant publié que la règle légale écarte n'est pas une garantie confirmée.
   const status = resolveStatus({
     estimatedFeesEur,
     consignation: guarantee?.origin === "calculated" ? null : consignation,
@@ -120,7 +123,7 @@ function resolveStatus({
   paymentTerms,
 }: {
   estimatedFeesEur: number | null;
-  consignation: AuctionCostSourceAmount | null;
+  consignation: ReadGuarantee | null;
   sourceFeeSignals: string[];
   paymentTerms: string[];
 }): AuctionCostAnalysis["status"] {
@@ -147,10 +150,6 @@ function confidenceLabel(status: AuctionCostAnalysis["status"]): string {
   return "Frais non qualifiés";
 }
 
-/**
- * La synthèse suit la garantie de la fiche (`saleGuarantee`) : le montant repéré dans les sources,
- * sauf s'il est inférieur à la règle légale du tribunal (montant calculé, écart en note).
- */
 function summary({
   estimatedFeesEur,
   totalCostAtSimulatedPriceEur,
@@ -180,7 +179,7 @@ function nextActions({
   paymentTerms,
   sourceFeeSignals,
 }: {
-  consignation: AuctionCostSourceAmount | null;
+  consignation: ReadGuarantee | null;
   paymentTerms: string[];
   sourceFeeSignals: string[];
 }): string[] {
@@ -221,28 +220,35 @@ function limitations(status: AuctionCostAnalysis["status"]): string[] {
 }
 
 /**
- * La garantie pour enchérir à afficher pour une vente, seule règle de la fiche, du rapport et du
- * plafond : le montant lu pour la vente, sinon celui que l'annonce publie (`findConsignation`), sinon
- * le montant calculé sur la mise à prix (`calculatedGuarantee`) ; `null` quand rien n'est connu. Au
- * tribunal, un montant publié inférieur à la règle légale ne la remplace pas (`publishedBelowRule`) :
- * le montant calculé s'affiche, avec le montant publié écarté (`publishedEur`) pour la note, sauf
- * quand l'annonce ne publie que le minimum de la règle.
+ * La garantie pour enchérir d'une vente, seule règle de la fiche, du rapport et du plafond : le
+ * montant lu pour la vente, sinon celui que l'annonce publie, sinon le montant calculé sur la mise à
+ * prix ; `null` quand rien n'est connu. Seule la règle légale (tribunal) écarte un montant publié
+ * (`ruleOverPublished`), pas un taux lu dans l'annonce.
  */
 export function saleGuarantee(sale: AuctionSale): SaleGuarantee | null {
   const read = findConsignation(sale);
   const calculated = calculatedGuarantee(sale);
-  const below =
+  const overridden =
     read?.origin === "published" && !calculated?.rateRead
-      ? publishedBelowRule(read.amountEur, calculated)
-      : undefined;
-  return below ? { ...calculated!, ...below } : (read ?? calculated);
+      ? ruleOverPublished(read.amountEur, calculated)
+      : null;
+  return overridden ?? read ?? calculated;
 }
 
 /**
- * D'où vient le montant de la garantie (`saleGuarantee`), écrit à côté de lui en tête de fiche et
- * dans les étapes : « montant indiqué dans l’annonce », « 10 % de la mise à prix, 3 000 € minimum »,
- * suivi du montant publié écarté (« ; l’annonce indique 3 000 € »).
+ * Au tribunal, un montant publié inférieur à la règle légale ne la remplace pas : `null` quand le
+ * montant publié s'affiche ; sinon la règle, avec le montant publié à vérifier (`publishedEur`), sauf
+ * quand l'annonce ne publie que le minimum de la règle : elle la rappelle, sans écart.
  */
+export function ruleOverPublished<R extends RuleGuarantee>(
+  publishedEur: number,
+  rule: R | null,
+): (R & { publishedEur?: number }) | null {
+  if (!rule || publishedEur >= rule.amountEur) return null;
+  return publishedEur === rule.minimumEur ? rule : { ...rule, publishedEur };
+}
+
+/** D'où vient le montant, écrit à côté de lui en tête de fiche et dans les étapes. */
 export function guaranteeOrigin(guarantee: SaleGuarantee): string {
   if (guarantee.origin !== "calculated") {
     return guarantee.origin === "sale"
@@ -256,10 +262,44 @@ export function guaranteeOrigin(guarantee: SaleGuarantee): string {
   return `${guaranteeRuleText(guarantee.ratePct, guarantee.minimumEur)}${published}`;
 }
 
+/** Ce qu'il reste à faire du montant dans le cahier, à la suite de `guaranteeOrigin`. */
+export function guaranteeCheck(guarantee: SaleGuarantee): string {
+  return guarantee.origin === "calculated" && guarantee.publishedEur != null
+    ? "écart à vérifier"
+    : "à confirmer";
+}
+
+/** La règle de la garantie en mots : « 10 % de la mise à prix, 3 000 € minimum ». */
+function guaranteeRuleText(ratePct: number, minimumEur?: number | null): string {
+  return `${formatPercent(ratePct, 1)} de la mise à prix${
+    minimumEur ? `, ${formatPrice(minimumEur)} minimum` : ""
+  }`;
+}
+
 /**
- * Garantie calculée sur la mise à prix : au tribunal, la règle légale (10 %, 3 000 € minimum) pour
- * une vente confirmée ; ailleurs, le taux que l'annonce indique (`case_verified`). Sans mise à prix,
- * aucun montant.
+ * Le montant de la garantie, avec son taux et son minimum seulement quand il est calculé avec eux :
+ * jamais un taux de repli à côté d'un montant lu ou publié. Sans montant, la règle de la procédure.
+ */
+export function guaranteeLabel(
+  procedure: Pick<SaleProcedurePresentation, "guaranteeRatePct" | "guaranteeMinimumEur">,
+  guarantee: SaleGuarantee | null,
+): string {
+  if (guarantee) {
+    const suffix =
+      guarantee.origin === "calculated"
+        ? ` · ${guaranteeRuleText(guarantee.ratePct, guarantee.minimumEur)}`
+        : "";
+    return `${formatPrice(guarantee.amountEur)}${suffix}`;
+  }
+  const rate = procedure.guaranteeRatePct;
+  return rate != null
+    ? guaranteeRuleText(rate, procedure.guaranteeMinimumEur)
+    : "Montant à confirmer";
+}
+
+/**
+ * Garantie calculée sur la mise à prix : au tribunal, la règle légale pour une vente confirmée ;
+ * ailleurs, le taux que l'annonce indique. Sans mise à prix, aucun montant.
  */
 function calculatedGuarantee(
   sale: AuctionSale,
@@ -270,37 +310,18 @@ function calculatedGuarantee(
     ? saleProcedureIsConfirmed(procedure)
       ? ruleGuarantee(TRIBUNAL_CONSIGNATION_RULE, sale.starting_price_eur)
       : null
-    : ruleGuarantee(
-        null,
-        sale.starting_price_eur,
-        guaranteeRateReadFromSale(procedure.procedure?.rules.guarantee),
-      );
-  if (!rule) return null;
-  return {
-    ...rule,
-    label: "Garantie",
-    source: tribunal
-      ? `Règle légale (${TRIBUNAL_CONSIGNATION_RULE.reference})`
-      : "Taux indiqué dans l’annonce",
-    origin: "calculated",
-    rateRead: !tribunal,
-  };
+    : ruleGuarantee(null, sale.starting_price_eur, guaranteeReadForSale(procedure)?.rate_pct);
+  return rule && { ...rule, origin: "calculated", rateRead: !tribunal };
 }
-
-type ProcedureGuarantee = SaleProcedure["rules"]["guarantee"] | undefined;
 
 /**
- * Le montant de la garantie lu pour cette vente (statut `case_verified`, nombre fini et positif), ou
- * `null`. Pour un tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix
- * (statut `regulatory_verified`) : ce montant n'est pas lu.
+ * La garantie de la procédure lue pour cette vente (statut `case_verified`), ou `null`. Pour un
+ * tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix (statut
+ * `regulatory_verified`) : il n'est pas lu.
  */
-export function guaranteeAmountReadFromSale(guarantee: ProcedureGuarantee): number | null {
-  return guarantee?.status === "case_verified" ? positiveNumber(guarantee.amount_eur) : null;
-}
-
-/** Le taux de la garantie lu pour cette vente (en % de la mise à prix), mêmes règles. */
-export function guaranteeRateReadFromSale(guarantee: ProcedureGuarantee): number | null {
-  return guarantee?.status === "case_verified" ? positiveNumber(guarantee.rate_pct) : null;
+function guaranteeReadForSale(procedure: SaleProcedurePresentation) {
+  const guarantee = procedure.procedure?.rules.guarantee;
+  return guarantee?.status === "case_verified" ? guarantee : null;
 }
 
 /**
@@ -324,7 +345,7 @@ export const SALE_GUARANTEE_SOURCE = "Procédure de vente vérifiée";
 
 function structuredConsignation(sale: AuctionSale): ReadGuarantee | null {
   const procedure = getSaleProcedure(sale);
-  const amount = guaranteeAmountReadFromSale(procedure.procedure?.rules.guarantee);
+  const amount = positiveNumber(guaranteeReadForSale(procedure)?.amount_eur);
   if (amount != null) {
     return guaranteeFound(Math.round(amount), SALE_GUARANTEE_SOURCE, "sale");
   }
