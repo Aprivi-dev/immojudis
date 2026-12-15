@@ -11,7 +11,9 @@ import { useCreateAlert } from "@/hooks/use-create-alert";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
+import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/onboarding";
+import { ALERT_EMAIL_RECAP_ENABLED_TEXT } from "@/lib/alert-email-recap-enabled";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { updateNotificationPreferences } from "@/lib/client-api";
 import {
@@ -73,9 +75,8 @@ export const ONBOARDING_PREVIEW_PATH = "/api/catalogue/preview";
 
 /**
  * La première vente du catalogue public qui correspond à la première recherche, lue quand la dernière
- * étape s'affiche (`url` non nul). L'accueil se termine sur elle plutôt que sur la liste (décision du
- * 25/11/2026) : le déblocage du compte gratuit sert surtout le jour de l'inscription. Même route
- * d'aperçu que le catalogue d'un visiteur : rien de réservé, réponse mise en cache. Appel direct,
+ * étape s'affiche (`url` non nul). L'accueil se termine sur elle plutôt que sur la liste : le
+ * déblocage du compte gratuit sert surtout le jour de l'inscription. Même route d'aperçu que le catalogue d'un visiteur : rien de réservé, réponse mise en cache. Appel direct,
  * sans le service de recherche (requêtes Supabase, carte, copies de photos : une centaine de Ko pour
  * lire une seule vente).
  * `null` tant qu'elle n'est pas lue, sans résultat, si la route refuse les critères ou en cas de
@@ -128,7 +129,11 @@ export function InvestorOnboarding({
   });
   // Jamais pré-cochées : la première alerte, puis son email récapitulatif, sont deux choix explicites.
   const [wantsAlert, setWantsAlert] = useState(false);
-  const [wantsEmailRecap, setWantsEmailRecap] = useState(false);
+  // La version du texte sous lequel la case de l'email a été cochée : c'est elle qui est envoyée, et
+  // une autre variante affichée ensuite (droits lus après coup) n'est pas cochée sans nouveau geste.
+  const [emailRecapVersion, setEmailRecapVersion] = useState<AlertEmailConsentTextVersion | null>(
+    null,
+  );
   // Jamais pré-cochée non plus : les nouveautés et offres ont leur propre consentement (prospection
   // commerciale), proposé seulement quand `MARKETING_EMAILS_MODE` l'ouvre à cette personne.
   const [wantsMarketing, setWantsMarketing] = useState(false);
@@ -144,6 +149,9 @@ export function InvestorOnboarding({
   // L'heure de l'ouverture de la page suffit pour juger si l'essai est en cours.
   const [now] = useState(() => Date.now());
   const { createAlertFromSearch, saving } = useCreateAlert({ returnTo: "/bienvenue" });
+  // Posé dès le début de `finish` : un second clic ne relance ni l'alerte ni la navigation.
+  const [finishing, setFinishing] = useState(false);
+  const busy = saving || finishing;
 
   useEffect(() => {
     heading.current?.focus();
@@ -159,9 +167,16 @@ export function InvestorOnboarding({
       : hasAnalysisAccess === false && alertSearch.query
         ? "L’alerte gratuite suit un département : indiquez son nom, son numéro (ex. 33) ou un code postal pour la créer."
         : null;
+  // Alerte devenue indisponible (critères changés, droits lus après coup) : les choix faits pour
+  // d'autres critères ne reviennent pas cochés sans nouveau geste.
+  if (alertUnavailable !== null && (wantsAlert || emailRecapVersion !== null)) {
+    setWantsAlert(false);
+    setEmailRecapVersion(null);
+  }
   const alertWanted = wantsAlert && alertUnavailable === null;
-  // Seule la case de l'email vaut consentement, et elle n'a de sens qu'avec l'alerte.
-  const emailRecapWanted = alertWanted && wantsEmailRecap;
+  // Le consentement vaut pour le compte : déjà donné, la nouvelle alerte part aussi par email et la
+  // case laisse place à une phrase. Tant que les préférences ne sont pas lues, la case reste inactive.
+  const alertEmailEnabled = preferences?.preferences.alertEmailEnabled === true;
   // Pendant l'essai, la première alerte est quotidienne ; après l'essai, elle repasse en hebdomadaire
   // (`alert-matches.ts`). Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond
   // ne doit pas attendre (`timing`, sous la case de l'email).
@@ -178,6 +193,10 @@ export function InvestorOnboarding({
         timing:
           "Le récapitulatif part le lundi, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond.",
       };
+  // Seule la case de l'email vaut consentement, et elle n'a de sens qu'avec l'alerte.
+  const emailRecapWanted =
+    alertWanted && !alertEmailEnabled && emailRecapVersion === firstAlert.consentText.version;
+  const emailBoxDisabled = !alertWanted || preferences === undefined || busy;
   // Inscription lancée depuis une fiche : c'est elle que l'on retrouve, aucune autre n'est proposée.
   const suggestedSale = useSuggestedSale(
     step === steps.length - 1 && !returnTo
@@ -199,16 +218,21 @@ export function InvestorOnboarding({
    * principal) ou le catalogue filtré (`catalogue`, « Voir toutes les ventes »).
    */
   async function finish(destination: "sale" | "catalogue") {
+    if (finishing) return;
+    setFinishing(true);
     if (alertWanted) {
       // En cas d'échec, `createAlertFromSearch` a déjà affiché le message : la personne reste ici pour
       // réessayer ou décocher.
       const result = await createAlertFromSearch(alertSearch, {
         frequency: firstAlert.frequency,
-        ...(emailRecapWanted ? { emailRecap: firstAlert.consentText.version } : {}),
+        ...(emailRecapWanted && emailRecapVersion ? { emailRecap: emailRecapVersion } : {}),
         // Sans département, le secteur saisi sert de nom à l'alerte.
         nameSearch: alertSearch.query ? { ...alertSearch, city: alertSearch.query } : alertSearch,
       });
-      if (result.status !== "created") return;
+      if (result.status !== "created") {
+        setFinishing(false);
+        return;
+      }
     }
     if (user && marketingOffered && wantsMarketing) {
       // Case facultative, retrouvée dans « Mon compte » : un échec d'enregistrement ne bloque pas la
@@ -380,16 +404,18 @@ export function InvestorOnboarding({
               <div className="rounded-lg border border-border bg-background/70 p-4">
                 <label
                   className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
-                    alertUnavailable ? "text-muted-foreground" : "cursor-pointer text-foreground"
+                    alertUnavailable !== null || busy
+                      ? "text-muted-foreground"
+                      : "cursor-pointer text-foreground"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={alertWanted}
-                    disabled={alertUnavailable !== null || saving}
+                    disabled={alertUnavailable !== null || busy}
                     onChange={(event) => {
                       setWantsAlert(event.target.checked);
-                      if (!event.target.checked) setWantsEmailRecap(false);
+                      if (!event.target.checked) setEmailRecapVersion(null);
                     }}
                     aria-describedby="first-alert-help"
                     className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
@@ -404,42 +430,74 @@ export function InvestorOnboarding({
                     "Facultatif. Les nouvelles ventes qui correspondent à ces critères apparaîtront dans les alertes de votre compte."}
                 </p>
                 <div className="mt-3 pl-8">
-                  <label
-                    className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
-                      alertWanted ? "cursor-pointer text-foreground" : "text-muted-foreground"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={emailRecapWanted}
-                      disabled={!alertWanted || saving}
-                      onChange={(event) => setWantsEmailRecap(event.target.checked)}
-                      aria-describedby="first-alert-email-help"
-                      className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-                    />
-                    <span>{firstAlert.consentText.label}</span>
-                  </label>
-                  <p
-                    id="first-alert-email-help"
-                    className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
-                  >
-                    {firstAlert.consentText.help}
-                  </p>
-                  {emailRecapWanted ? (
+                  {alertEmailEnabled ? (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {ALERT_EMAIL_RECAP_ENABLED_TEXT}
+                    </p>
+                  ) : (
+                    <>
+                      <label
+                        className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
+                          emailBoxDisabled
+                            ? "text-muted-foreground"
+                            : "cursor-pointer text-foreground"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={emailRecapWanted}
+                          disabled={emailBoxDisabled}
+                          onChange={(event) =>
+                            setEmailRecapVersion(
+                              event.target.checked ? firstAlert.consentText.version : null,
+                            )
+                          }
+                          aria-describedby={
+                            alertWanted
+                              ? "first-alert-email-help"
+                              : "first-alert-email-prerequisite first-alert-email-help"
+                          }
+                          className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
+                        />
+                        <span>{firstAlert.consentText.label}</span>
+                      </label>
+                      {alertWanted ? null : (
+                        <p
+                          id="first-alert-email-prerequisite"
+                          className="mt-1 pl-8 text-xs font-medium leading-relaxed text-muted-foreground"
+                        >
+                          Cochez d’abord la case de l’alerte.
+                        </p>
+                      )}
+                      <p
+                        id="first-alert-email-help"
+                        className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
+                      >
+                        {firstAlert.consentText.help}
+                      </p>
+                    </>
+                  )}
+                  {emailRecapWanted || (alertWanted && alertEmailEnabled) ? (
                     <p
                       data-testid="first-alert-timing"
-                      className="mt-2 pl-8 text-sm leading-relaxed text-foreground"
+                      className={`mt-2 text-sm leading-relaxed text-foreground ${
+                        alertEmailEnabled ? "" : "pl-8"
+                      }`}
                     >
                       {firstAlert.timing}
                     </p>
                   ) : null}
                 </div>
                 {marketingOffered ? (
-                  <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 text-sm font-medium text-foreground">
+                  <label
+                    className={`mt-4 flex min-h-11 items-start gap-3 text-sm font-medium ${
+                      busy ? "text-muted-foreground" : "cursor-pointer text-foreground"
+                    }`}
+                  >
                     <input
                       type="checkbox"
                       checked={wantsMarketing}
-                      disabled={saving}
+                      disabled={busy}
                       onChange={(event) => setWantsMarketing(event.target.checked)}
                       className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
                     />
@@ -492,11 +550,11 @@ export function InvestorOnboarding({
             )}
             <div className="flex flex-wrap items-center justify-end gap-3">
               {suggestedSale ? (
-                <Button onClick={() => void finish("catalogue")} disabled={saving}>
+                <Button onClick={() => void finish("catalogue")} disabled={busy}>
                   Voir toutes les ventes
                 </Button>
               ) : null}
-              <Button type="submit" variant="primary" disabled={saving}>
+              <Button type="submit" variant="primary" disabled={busy}>
                 {saving
                   ? "Création de l’alerte…"
                   : step === steps.length - 1

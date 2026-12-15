@@ -20,6 +20,7 @@ import {
 } from "@/lib/search/search-filters";
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
+import { ALERT_EMAIL_RECAP_ENABLED_TEXT } from "@/lib/alert-email-recap-enabled";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import type { ResultsView } from "@/lib/search/results-view";
@@ -746,10 +747,7 @@ export function SaveSearchButton({
             </label>
           </fieldset>
           {emailRecapEnabled ? (
-            <p className="mt-2 text-xs text-ink-soft">
-              L’email récapitulatif est activé. Vous pouvez le désactiver depuis la cloche des
-              notifications.
-            </p>
+            <p className="mt-2 text-xs text-ink-soft">{ALERT_EMAIL_RECAP_ENABLED_TEXT}</p>
           ) : (
             <label className="mt-2 flex min-h-11 cursor-pointer items-start gap-2">
               <input
