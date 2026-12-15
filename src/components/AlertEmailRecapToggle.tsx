@@ -1,6 +1,7 @@
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useNotificationPreferenceToggle } from "@/hooks/use-notification-preference-toggle";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
+import { SETTINGS_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/settings";
 
 /**
  * Interrupteur de l'email récapitulatif des alertes, partagé par la cloche des notifications et
@@ -23,18 +24,20 @@ export function AlertEmailRecapToggle({
     failed: "Préférences impossibles",
   });
 
+  const consentText = hasAnalysisAccess
+    ? SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.analysis
+    : SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.weekly;
+
   return (
     <label className={className}>
       <span>
-        <span className="block font-semibold text-foreground">Alertes email</span>
+        <span className="block font-semibold text-foreground">{consentText.label}</span>
         <span className="block text-xs text-muted-foreground">
           {emailEnabled
             ? hasAnalysisAccess
               ? "Consentement actif"
               : "Consentement actif : un email récapitulatif par semaine"
-            : hasAnalysisAccess
-              ? "Notifications dans l’application uniquement"
-              : "Cochez pour recevoir un email récapitulatif chaque semaine"}
+            : consentText.help}
         </span>
       </span>
       <input
@@ -42,10 +45,15 @@ export function AlertEmailRecapToggle({
         checked={emailEnabled}
         disabled={preferencesQuery.isLoading || preferencesMutation.isPending}
         onChange={(event) =>
-          preferencesMutation.mutate({
-            alertEmailEnabled: event.target.checked,
-            consentSource: "settings",
-          })
+          preferencesMutation.mutate(
+            event.target.checked
+              ? {
+                  alertEmailEnabled: true,
+                  alertEmailConsentTextVersion: consentText.version,
+                  consentSource: "settings",
+                }
+              : { alertEmailEnabled: false, consentSource: "settings" },
+          )
         }
         className="h-4 w-4 accent-[var(--gold)]"
       />

@@ -405,8 +405,8 @@ select ok(
   'second retrait par upsert avec une source : ni la date ni la voie du retrait ne changent'
 );
 
--- d) Réinscription par upsert, comme la route : elle envoie toujours la version du texte, nulle tant
--- qu'aucune n'est choisie (ALERT_EMAIL_CONSENT_TEXT_VERSION) : l'ancienne version n'est pas reprise.
+-- d) Réinscription par upsert, comme la route : elle envoie toujours la version du texte (ici nulle) :
+-- l'ancienne version n'est pas reprise.
 select pg_sleep(0.05);
 
 insert into public.user_notification_preferences (

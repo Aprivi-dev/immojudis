@@ -14,7 +14,10 @@ vi.mock("@/hooks/use-create-alert", () => ({
 }));
 
 import { PendingAlertRunner } from "./PendingAlertRunner";
-import { peekPendingAlert, savePendingAlert } from "@/lib/pending-alert";
+import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
+import { PENDING_ALERT_STORAGE_KEY, peekPendingAlert, savePendingAlert } from "@/lib/pending-alert";
+
+const TEXT_VERSION = SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.weekly.version;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -29,7 +32,7 @@ afterEach(() => {
 
 describe("PendingAlertRunner", () => {
   it("ne fait rien tant que la personne n'est pas connectée, et garde la demande", async () => {
-    savePendingAlert({ department: "33" }, { emailRecap: true });
+    savePendingAlert({ department: "33" }, { emailRecap: TEXT_VERSION });
     render(<PendingAlertRunner />);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mocks.create).not.toHaveBeenCalled();
@@ -37,18 +40,39 @@ describe("PendingAlertRunner", () => {
   });
 
   it("crée l'alerte demandée avant l'inscription dès la connexion, une seule fois", async () => {
-    savePendingAlert({ department: "33", maxPrice: 150000 }, { emailRecap: true });
+    savePendingAlert({ department: "33", maxPrice: 150000 }, { emailRecap: TEXT_VERSION });
     mocks.auth = { user: { id: "user-1" }, loading: false };
     const { rerender } = render(<PendingAlertRunner />);
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ department: "33", maxPrice: 150000 }),
-      { emailRecap: true },
+      { emailRecap: TEXT_VERSION },
     );
     expect(peekPendingAlert()).toBeNull();
     rerender(<PendingAlertRunner />);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("crée l'alerte sans email quand la version du texte accepté n'est pas connue", async () => {
+    // Une trace d'avant les versions (`true`) ou une version retirée depuis ne dit pas quel texte
+    // a été accepté.
+    for (const emailRecap of [true, "2026-12-15.99"]) {
+      window.localStorage.setItem(
+        PENDING_ALERT_STORAGE_KEY,
+        JSON.stringify({
+          savedAt: Date.now(),
+          search: { department: "33" },
+          options: { emailRecap },
+        }),
+      );
+      mocks.auth = { user: { id: "user-1" }, loading: false };
+      render(<PendingAlertRunner />);
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+      expect(mocks.create.mock.calls[0][1]).toEqual({});
+      cleanup();
+      mocks.create.mockClear();
+    }
   });
 
   it("attend que les droits du compte soient lus avant de créer", async () => {

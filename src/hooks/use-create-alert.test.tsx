@@ -2,7 +2,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import * as queryKeys from "@/lib/query-keys";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 
 const mocks = vi.hoisted(() => ({
@@ -35,6 +36,9 @@ vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
 
 import { peekPendingAlert, clearPendingAlert } from "@/lib/pending-alert";
 import { alertSurfaceFromPath, useCreateAlert } from "./use-create-alert";
+import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/sector-alert";
+
+const TEXT_VERSION = SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly.version;
 
 function freePlan() {
   return {
@@ -107,12 +111,12 @@ describe("useCreateAlert", () => {
     await act(async () => {
       await hook.result.current.createAlertFromSearch(
         { department: "33", maxPrice: 150000 },
-        { emailRecap: true, frequency: "weekly" },
+        { emailRecap: TEXT_VERSION, frequency: "weekly" },
       );
     });
     expect(peekPendingAlert()).toEqual({
       search: expect.objectContaining({ department: "33", maxPrice: 150000 }),
-      options: { emailRecap: true, frequency: "weekly" },
+      options: { emailRecap: TEXT_VERSION, frequency: "weekly" },
     });
   });
 
@@ -203,12 +207,16 @@ describe("useCreateAlert", () => {
 
   it("n'active l'email récapitulatif que si la case a été cochée", async () => {
     const hook = setup();
-    const outcome = await create(hook, { department: "33" }, { emailRecap: true });
+    const outcome = await create(hook, { department: "33" }, { emailRecap: TEXT_VERSION });
     expect(outcome).toEqual({ status: "created", emailConsent: true });
+    // La version du texte de la case cochée part avec le consentement.
     expect(mocks.updatePreferences).toHaveBeenCalledWith({
       alertEmailEnabled: true,
+      alertEmailConsentTextVersion: TEXT_VERSION,
       consentSource: "alert_creation",
     });
+    // Les préférences sont relues : la case des réglages montre le consentement donné.
+    await waitFor(() => expect(mocks.preferences).toHaveBeenCalledTimes(2));
     expect(mocks.toast.success).toHaveBeenCalledWith(
       "Zone surveillée et alerte créées. Email récapitulatif activé.",
       { action: { label: "Voir mes alertes", onClick: expect.any(Function) } },
@@ -222,12 +230,19 @@ describe("useCreateAlert", () => {
 
   it("garde l'alerte et le dit quand l'email récapitulatif n'a pas pu être activé", async () => {
     mocks.updatePreferences.mockRejectedValue(new Error("hors ligne"));
+    // L'invalidation est appelée avant que la création ne rende la main : l'espion le voit sans
+    // attendre de relecture asynchrone.
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    onTestFinished(() => invalidate.mockRestore());
     const hook = setup();
-    const outcome = await create(hook, { department: "33" }, { emailRecap: true });
+    const outcome = await create(hook, { department: "33" }, { emailRecap: TEXT_VERSION });
     expect(outcome).toEqual({ status: "created", emailConsent: false });
     expect(mocks.toast.error).toHaveBeenCalledWith(
       expect.stringContaining("l'email récapitulatif n'a pas pu être activé"),
     );
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: queryKeys.notificationPreferences("user-1"),
+    });
   });
 
   it("demande un filtre avant d'enregistrer une recherche vide", async () => {
@@ -353,7 +368,8 @@ describe("useCreateAlert", () => {
 
     mocks.auth = { user: { id: "user-1" }, loading: false };
     const member = setup("/sales?q=26");
-    const outcome = await create(member, pending!.search, pending!.options);
+    expect(pending?.options).toEqual({});
+    const outcome = await create(member, pending!.search);
     expect(outcome.status).toBe("created");
     expect(mocks.createAlert).toHaveBeenCalledWith(
       "user-1",

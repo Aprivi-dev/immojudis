@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/onboarding";
 import { MARKETING_EMAILS_CONSENT_TEXT } from "@/lib/marketing-emails-consent";
 import { unlockHighlightsInlineText } from "@/lib/sale-unlocks";
 import { PREVIEW_SEARCH_API_PATH } from "@/lib/search/preview-search-request";
@@ -408,7 +409,11 @@ describe("investor welcome flow", () => {
         maxPrice: 150000,
         homeTypes: ["apartment"],
       });
-      expect(options).toMatchObject({ frequency: "weekly", emailRecap: true });
+      // La version envoyée est celle du texte de la case affichée hors essai.
+      expect(options).toMatchObject({
+        frequency: "weekly",
+        emailRecap: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
+      });
       expect(navigate).toHaveBeenCalledWith(
         "/sales?department=33&maxPrice=150000&homeTypes=apartment",
       );
@@ -433,7 +438,7 @@ describe("investor welcome flow", () => {
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create.mock.calls[0][1]).toMatchObject({
         frequency: "daily",
-        emailRecap: true,
+        emailRecap: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial.version,
       });
     });
 
@@ -450,7 +455,10 @@ describe("investor welcome flow", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
         fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
         await waitFor(() => expect(alerts.create).toHaveBeenCalled());
-        expect(alerts.create.mock.calls[0][1]).toMatchObject({ frequency: "weekly" });
+        expect(alerts.create.mock.calls[0][1]).toMatchObject({
+          frequency: "weekly",
+          emailRecap: ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
+        });
         alerts.create.mockClear();
         cleanup();
       }

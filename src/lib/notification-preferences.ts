@@ -10,6 +10,7 @@ import {
   saleResultsOfferedTo,
   weeklyDigestOfferedTo,
 } from "@/lib/email-feature-mode";
+import { ALERT_EMAIL_CONSENT_TEXT_VERSIONS } from "@/lib/alert-email-consent-texts";
 import { MARKETING_EMAILS_CONSENT_TEXT_VERSION } from "@/lib/marketing-emails-consent";
 
 type NotificationPreferenceRow =
@@ -33,14 +34,6 @@ export const SALE_REMINDERS_CONSENT_TEXT_VERSION = "2026-10-20.2";
  */
 export const WEEKLY_DIGEST_CONSENT_TEXT_VERSION = "2026-10-20.2";
 export const SALE_RESULTS_CONSENT_TEXT_VERSION = "2026-10-20.2";
-
-/**
- * Version du texte de consentement aux alertes par email, envoyée à chaque inscription, y compris à la
- * réinscription après un retrait : un nouveau consentement ne reprend jamais la version d'un précédent.
- * Nulle tant que le propriétaire n'a pas choisi les versions (plusieurs libellés de la case coexistent :
- * réglages, création d'alerte, accueil). Posée ici, côté serveur, jamais par le client.
- */
-const ALERT_EMAIL_CONSENT_TEXT_VERSION: string | null = null;
 
 /**
  * Voie du retrait du consentement aux alertes par email, notée avec sa date
@@ -68,9 +61,22 @@ export const MARKETING_EMAILS_NOT_OFFERED_MESSAGE =
 export const SALE_REMINDERS_NOT_OFFERED_MESSAGE =
   "Les rappels d’audience ne sont pas encore proposés : votre consentement ne peut pas être enregistré pour le moment.";
 
+/**
+ * Consentement aux alertes par email : il porte la version du texte de la case que la personne a
+ * acceptée, déclarée par l'écran qui l'affiche (`alert-email-consent-texts.ts`). Seules les versions de
+ * cette liste sont acceptées, et un consentement sans version est refusé, comme une voie inconnue.
+ * Un retrait n'a pas de version (celle qu'on enverrait est ignorée).
+ */
+const alertEmailUpdateSchema = z.union([
+  z.object({
+    alertEmailEnabled: z.literal(true),
+    alertEmailConsentTextVersion: z.enum(ALERT_EMAIL_CONSENT_TEXT_VERSIONS),
+  }),
+  z.object({ alertEmailEnabled: z.literal(false).optional() }),
+]);
+
 export const notificationPreferenceUpdateSchema = z
   .object({
-    alertEmailEnabled: z.boolean().optional(),
     /** Consentement distinct aux rappels d'audience et avertissements graves. */
     saleRemindersEnabled: z.boolean().optional(),
     /** Consentement distinct au récapitulatif hebdomadaire « Ma semaine ». */
@@ -87,6 +93,7 @@ export const notificationPreferenceUpdateSchema = z
      */
     consentSource: z.enum(["settings", "alert_creation"]).default("settings"),
   })
+  .and(alertEmailUpdateSchema)
   .refine(
     (value) =>
       value.alertEmailEnabled !== undefined ||
@@ -241,12 +248,7 @@ export async function updateNotificationPreferences({
   // aux alertes email, et inversement.
   const patch: NotificationPreferenceInsert = {
     user_id: auth.userId,
-    ...(input.alertEmailEnabled !== undefined
-      ? buildAlertEmailPreferencePatch({
-          enabled: input.alertEmailEnabled,
-          consentSource: input.consentSource,
-        })
-      : {}),
+    ...buildAlertEmailPreferencePatch(input),
     // Le jour choisi n'est pas une preuve : il s'enregistre tel quel (1 à 7, validé par le schéma).
     ...(input.weeklyDigestWeekday !== undefined
       ? { weekly_digest_weekday: input.weeklyDigestWeekday }
@@ -307,24 +309,23 @@ export function canCreateEmailAlertNotification(
 }
 
 /**
- * Consentement aux alertes par email. Les dates du consentement et du retrait sont posées par la base
- * (voir `upsertNotificationPreferences`) : elles ne s'envoient pas. La source du consentement et
- * la version du texte ne s'écrivent qu'avec un consentement : un retrait ne les réécrit pas. Un retrait
- * par cette route vient des réglages du compte (cloche des notifications, « Mon compte ») : il est noté
- * comme tel.
+ * Consentement aux alertes par email, rien quand la demande n'y touche pas. Les dates du consentement
+ * et du retrait sont posées par la base (voir `upsertNotificationPreferences`) : elles ne s'envoient
+ * pas. La source du consentement et la version du texte accepté ne s'écrivent qu'avec un
+ * consentement : un retrait ne les réécrit pas. La version est envoyée à chaque inscription, y
+ * compris à la réinscription après un retrait : un nouveau consentement ne reprend jamais la version
+ * d'un précédent. Un retrait par cette route vient des réglages du compte (cloche des notifications,
+ * « Mon compte ») : il est noté comme tel.
  */
-export function buildAlertEmailPreferencePatch({
-  enabled,
-  consentSource,
-}: {
-  enabled: boolean;
-  consentSource: NotificationPreferenceRow["consent_source"];
-}): Omit<NotificationPreferenceInsert, "user_id"> {
-  if (enabled) {
+export function buildAlertEmailPreferencePatch(
+  input: NotificationPreferenceUpdatePayload,
+): Omit<NotificationPreferenceInsert, "user_id"> {
+  if (input.alertEmailEnabled === undefined) return {};
+  if (input.alertEmailEnabled) {
     return {
       alert_email_enabled: true,
-      consent_source: consentSource,
-      alert_email_consent_text_version: ALERT_EMAIL_CONSENT_TEXT_VERSION,
+      consent_source: input.consentSource,
+      alert_email_consent_text_version: input.alertEmailConsentTextVersion,
     };
   }
   return {

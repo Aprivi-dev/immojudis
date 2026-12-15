@@ -1,3 +1,4 @@
+import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import {
   salesSearchToUrlRecord,
   validateSalesSearch,
@@ -19,17 +20,29 @@ import {
 export const PENDING_ALERT_STORAGE_KEY = "immojudis:alerte-en-attente";
 export const PENDING_ALERT_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** Options d'une création d'alerte (`useCreateAlert`), toutes gardées avec la demande en attente. */
 export type PendingAlertOptions = {
   frequency?: "daily" | "weekly";
-  /** Case « email récapitulatif » cochée au moment de la demande. */
-  emailRecap?: boolean;
+  /**
+   * Case « email récapitulatif » cochée : version du texte accepté, le consentement est donné à la
+   * création de l'alerte.
+   */
+  emailRecap?: AlertEmailConsentTextVersion;
+  /** Nom de l'alerte quand celui construit à partir des critères ne convient pas. */
   name?: string;
+  /** Critères dont on tire le nom quand `name` n'est pas donné (par défaut, ceux de l'alerte). */
   nameSearch?: SalesSearchParams;
 };
 
+/**
+ * La demande relue. La version du texte accepté est celle qui a été gardée (une chaîne non vide, ce
+ * qui écarte la trace `true` d'avant les versions), sans être comparée aux versions connues :
+ * `PendingAlertCreator` le fait, pour que la liste des textes ne soit chargée qu'avec la création
+ * (ce module est lu sur toutes les pages par `PendingAlertRunner`).
+ */
 export type PendingAlert = {
   search: SalesSearchParams;
-  options: PendingAlertOptions;
+  options: Omit<PendingAlertOptions, "emailRecap"> & { emailRecap?: string };
 };
 
 type StoredPendingAlert = {
@@ -37,7 +50,7 @@ type StoredPendingAlert = {
   search: SalesSearchUrlRecord;
   options: {
     frequency?: "daily" | "weekly";
-    emailRecap?: boolean;
+    emailRecap?: string;
     name?: string;
     nameSearch?: SalesSearchUrlRecord;
   };
@@ -64,7 +77,7 @@ export function savePendingAlert(
     search: salesSearchToUrlRecord(search),
     options: {
       ...(options.frequency ? { frequency: options.frequency } : {}),
-      ...(options.emailRecap ? { emailRecap: true } : {}),
+      ...(options.emailRecap ? { emailRecap: options.emailRecap } : {}),
       ...(options.name ? { name: options.name.slice(0, 200) } : {}),
       ...(options.nameSearch ? { nameSearch: salesSearchToUrlRecord(options.nameSearch) } : {}),
     },
@@ -113,11 +126,13 @@ export function peekPendingAlert(now = Date.now()): PendingAlert | null {
       return null;
     }
     const stored = isRecord(parsed.options) ? parsed.options : {};
-    const options: PendingAlertOptions = {
+    const options: PendingAlert["options"] = {
       ...(stored.frequency === "daily" || stored.frequency === "weekly"
         ? { frequency: stored.frequency }
         : {}),
-      ...(stored.emailRecap === true ? { emailRecap: true } : {}),
+      ...(typeof stored.emailRecap === "string" && stored.emailRecap
+        ? { emailRecap: stored.emailRecap }
+        : {}),
       ...(typeof stored.name === "string" && stored.name
         ? { name: stored.name.slice(0, 200) }
         : {}),

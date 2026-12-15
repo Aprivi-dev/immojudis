@@ -20,6 +20,7 @@ vi.mock("@/hooks/use-create-alert", () => ({
 }));
 
 import { SectorAlertForm } from "./SectorAlertForm";
+import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/sector-alert";
 
 beforeEach(() => {
   state.create.mockReset();
@@ -49,14 +50,14 @@ describe("SectorAlertForm", () => {
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));
     const [search, options] = state.create.mock.calls[0];
     expect(search).toEqual({ department: "33" });
-    expect(options).toEqual({ emailRecap: false, frequency: "weekly" });
+    expect(options).toEqual({ frequency: "weekly" });
     expect(await screen.findByText("Alerte créée.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Voir mes alertes" }).getAttribute("href")).toBe(
       "/alertes",
     );
   });
 
-  it("transmet le consentement seulement quand la case est cochée", async () => {
+  it("transmet le consentement seulement quand la case est cochée, avec la version du texte vu", async () => {
     render(
       <SectorAlertForm
         criteria={{ department: "33" }}
@@ -68,7 +69,10 @@ describe("SectorAlertForm", () => {
       screen.getByRole("button", { name: "Recevoir les nouvelles ventes de ce secteur" }),
     );
     await waitFor(() => expect(state.create).toHaveBeenCalled());
-    expect(state.create.mock.calls[0][1]).toMatchObject({ emailRecap: true });
+    expect(state.create.mock.calls[0][1]).toEqual({
+      emailRecap: SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
+      frequency: "weekly",
+    });
     expect((await screen.findByRole("status")).textContent).toContain("email récapitulatif");
   });
 
@@ -94,6 +98,21 @@ describe("SectorAlertForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
     await waitFor(() => expect(state.create).toHaveBeenCalled());
     expect(state.create.mock.calls[0][1]).toMatchObject({ frequency: "daily" });
+  });
+
+  it.each([
+    ["compte gratuit", false, SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly],
+    ["droits pas encore lus", undefined, SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly],
+    ["offre Analyse", true, SECTOR_ALERT_EMAIL_CONSENT_TEXTS.daily],
+  ])("envoie la version du texte affiché dans la case (%s)", async (_label, analysis, text) => {
+    state.analysis = analysis;
+    render(<SectorAlertForm criteria={{ department: "33" }} />);
+    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(checkbox.labels?.[0].textContent).toBe(`${text.label}${text.help}`);
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
+    await waitFor(() => expect(state.create).toHaveBeenCalled());
+    expect(state.create.mock.calls[0][1]).toMatchObject({ emailRecap: text.version });
   });
 
   it("reste sur le formulaire quand la création échoue", async () => {
