@@ -5,10 +5,14 @@ import {
   ruleGuarantee,
   TRIBUNAL_CONSIGNATION_RULE,
 } from "@/lib/fee-regime-definitions";
-import { formatPercent, formatPrice } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import { asRecordOrNull } from "@/lib/guards";
 import { getSaleProcedure, type SaleGuarantee, type SaleProcedure } from "@/lib/sale-procedure";
-import { consignationMention, saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
+import {
+  consignationMention,
+  guaranteeRuleText,
+  saleProcedureIsConfirmed,
+} from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
@@ -71,9 +75,16 @@ export function buildAuctionCostAnalysis({
   const totalCostAtStartingPriceEur =
     acquisition.price === startingPriceEur ? totalCostAtSimulatedPriceEur : null;
   const consignation = findConsignation(sale);
+  const guarantee = saleGuarantee(sale);
   const paymentTerms = collectPaymentTerms(sale);
   const sourceFeeSignals = collectSourceFeeSignals(sale);
-  const status = resolveStatus({ estimatedFeesEur, consignation, sourceFeeSignals, paymentTerms });
+  // Un montant publié que la règle légale écarte (`saleGuarantee`) n'est pas une garantie confirmée.
+  const status = resolveStatus({
+    estimatedFeesEur,
+    consignation: guarantee?.origin === "calculated" ? null : consignation,
+    sourceFeeSignals,
+    paymentTerms,
+  });
   const confidence = resolveConfidence(status);
 
   return {
@@ -95,7 +106,7 @@ export function buildAuctionCostAnalysis({
     summary: summary({
       estimatedFeesEur,
       totalCostAtSimulatedPriceEur,
-      guarantee: saleGuarantee(sale),
+      guarantee,
     }),
     nextActions: nextActions({ consignation, paymentTerms, sourceFeeSignals }),
     limitations: limitations(status),
@@ -214,20 +225,17 @@ function limitations(status: AuctionCostAnalysis["status"]): string[] {
  * plafond : le montant lu pour la vente, sinon celui que l'annonce publie (`findConsignation`), sinon
  * le montant calculé sur la mise à prix (`calculatedGuarantee`) ; `null` quand rien n'est connu. Au
  * tribunal, un montant publié inférieur à la règle légale ne la remplace pas (`publishedBelowRule`) :
- * le montant calculé s'affiche, avec le montant publié écarté (`publishedEur`) pour la note.
+ * le montant calculé s'affiche, avec le montant publié écarté (`publishedEur`) pour la note, sauf
+ * quand l'annonce ne publie que le minimum de la règle.
  */
 export function saleGuarantee(sale: AuctionSale): SaleGuarantee | null {
   const read = findConsignation(sale);
   const calculated = calculatedGuarantee(sale);
-  if (
-    read?.origin === "published" &&
-    calculated &&
-    !calculated.rateRead &&
-    publishedBelowRule(read.amountEur, calculated.amountEur)
-  ) {
-    return { ...calculated, publishedEur: read.amountEur };
-  }
-  return read ?? calculated;
+  const below =
+    read?.origin === "published" && !calculated?.rateRead
+      ? publishedBelowRule(read.amountEur, calculated)
+      : undefined;
+  return below ? { ...calculated!, ...below } : (read ?? calculated);
 }
 
 /**
@@ -241,12 +249,11 @@ export function guaranteeOrigin(guarantee: SaleGuarantee): string {
       ? "montant indiqué pour cette vente"
       : "montant indiqué dans l’annonce";
   }
-  const minimum = guarantee.minimumEur ? `, ${formatPrice(guarantee.minimumEur)} minimum` : "";
   const published =
     guarantee.publishedEur != null
       ? ` ; l’annonce indique ${formatPrice(guarantee.publishedEur)}`
       : "";
-  return `${formatPercent(guarantee.ratePct, 1)} de la mise à prix${minimum}${published}`;
+  return `${guaranteeRuleText(guarantee.ratePct, guarantee.minimumEur)}${published}`;
 }
 
 /**
@@ -309,11 +316,17 @@ export function findConsignation(sale: AuctionSale): ReadGuarantee | null {
   return structuredConsignation(sale) ?? consignationFromSourceText(sale);
 }
 
+/**
+ * Source d'un montant lu pour la vente : un rapport enregistré avant le champ `origin` ne le
+ * reconnaît qu'à elle (`reportGuarantee`).
+ */
+export const SALE_GUARANTEE_SOURCE = "Procédure de vente vérifiée";
+
 function structuredConsignation(sale: AuctionSale): ReadGuarantee | null {
   const procedure = getSaleProcedure(sale);
   const amount = guaranteeAmountReadFromSale(procedure.procedure?.rules.guarantee);
   if (amount != null) {
-    return guaranteeFound(Math.round(amount), "Procédure de vente vérifiée", "sale");
+    return guaranteeFound(Math.round(amount), SALE_GUARANTEE_SOURCE, "sale");
   }
   const deposit = positiveNumber(saleConditions(sale)?.deposit_eur);
   if (deposit != null) {
@@ -376,10 +389,14 @@ function consignationFromSourceText(sale: AuctionSale): ReadGuarantee | null {
     }
   }
   const published = characteristicsGuarantee(sale);
-  // Un texte publié qui donne un pourcentage (« 10 % de la mise à prix, minimum 3 000 € ») ne donne
-  // pas le montant : le seul montant qu'il cite, que l'extracteur a pu écrire dans `deposit_eur`, est
-  // le minimum.
-  if (!published.texts.some((text) => /\d\s*%/.test(text))) {
+  const descriptions = collectSaleTextCandidates(sale, { descriptions: "one" });
+  // Un texte publié qui donne un pourcentage (« 10 % de la mise à prix, minimum 3 000 € »), mention
+  // de la garantie ou description, ne donne pas le montant : le seul montant qu'il cite, que
+  // l'extracteur a pu écrire dans `deposit_eur`, est le minimum.
+  if (
+    !published.texts.some((text) => /\d\s*%/.test(text)) &&
+    !descriptions.some(({ text }) => /(?:consignation|garantie)[^.;]{0,40}\d\s*%/i.test(text))
+  ) {
     for (const value of [published.depositEur, ...published.texts]) {
       add(moneyValue(value), CHARACTERISTICS_SOURCE);
     }
@@ -387,7 +404,7 @@ function consignationFromSourceText(sale: AuctionSale): ReadGuarantee | null {
   const texts = [
     ...sources.map((item) => ({ text: cleanText(item.value), source: item.source })),
     ...published.texts.map((text) => ({ text, source: CHARACTERISTICS_SOURCE })),
-    ...collectSaleTextCandidates(sale, { descriptions: "one" }),
+    ...descriptions,
   ];
   for (const { text, source } of texts) {
     if (!text) continue;

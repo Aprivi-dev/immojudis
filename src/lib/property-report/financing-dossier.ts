@@ -1,7 +1,9 @@
+import { SALE_GUARANTEE_SOURCE } from "@/lib/auction-cost-analysis";
 import {
   publishedBelowRule,
   ruleGuarantee,
   TRIBUNAL_CONSIGNATION_RULE,
+  type RuleGuarantee,
 } from "@/lib/fee-regime-definitions";
 import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
 import { numberValue, stringOrNumberValue } from "@/lib/guards";
@@ -15,10 +17,7 @@ import { reportWording } from "./report-wording";
  * enchères, le délai de paiement et les pièces utiles. Toutes les valeurs viennent du rapport déjà
  * enregistré (rien n'est recalculé, hormis la garantie que la règle ou le taux de l'annonce fixe
  * sur la mise à prix) ; une valeur absente s'affiche « non renseigné ». La garantie suit la règle de
- * la fiche (`saleGuarantee`) : le montant indiqué dans l'annonce quand le rapport en a relevé un,
- * sinon le minimum légal calculé, sauf pour une vente au tribunal encore en cours de vérification ;
- * au tribunal, un montant publié inférieur au minimum légal est écarté (`publishedBelowRule`). Hors
- * du tribunal, sans montant publié, le montant calculé sur le taux que l'annonce indique.
+ * la fiche (`reportGuarantee`).
  *
  * Les règles citées sont celles de l'article de /ressources « Garantie de 10 % : chèque de banque ou
  * caution ? » (CPCE, art. R. 322-41, R. 322-56, R. 322-58). Elles visent les ventes au tribunal
@@ -88,9 +87,65 @@ function text(value: unknown): string {
   return clean || FINANCING_NOT_PROVIDED;
 }
 
-/** Garantie de l'article R. 322-41 : 10 % de la mise à prix, jamais moins de 3 000 €. */
-export function financingGuaranteeEur(startingPrice: unknown): number | null {
-  return ruleGuarantee(TRIBUNAL_CONSIGNATION_RULE, positive(startingPrice))?.amountEur ?? null;
+/** La garantie de la fiche (`saleGuarantee`), refaite sur l'instantané d'un rapport. */
+export type ReportGuarantee = {
+  /** Le montant affiché ; `null` : aucun. */
+  amountEur: number | null;
+  /** La règle légale ou le taux de l'annonce appliqué à la mise à prix ; `null` : montant relevé. */
+  rule: RuleGuarantee | null;
+  /** Montant publié écarté par la règle légale, à signaler (écart à vérifier) ; sinon `null`. */
+  discardedEur: number | null;
+};
+
+/**
+ * La garantie de la fiche (`saleGuarantee`) refaite sur l'instantané d'un rapport, anciens rapports
+ * compris : le montant relevé (`announcedGuarantee`), sauf, au tribunal confirmé, un montant publié
+ * inférieur à la règle légale (`publishedBelowRule`) ; sans montant relevé, le minimum légal au
+ * tribunal confirmé (statut absent : rapport antérieur à ce champ, la règle s'applique comme alors),
+ * ailleurs le taux que l'annonce indique. Seule règle du dossier de financement et de la garantie
+ * de la page partagée et du PDF.
+ */
+export function reportGuarantee(
+  sale: Record<string, unknown>,
+  announcedGuarantee: Record<string, unknown>,
+): ReportGuarantee {
+  const announced = positive(announcedGuarantee.amountEur);
+  const startingPrice = positive(sale.startingPrice);
+  const rule = tribunalRulesApply(sale)
+    ? sale.venueVerificationStatus === "pending"
+      ? null
+      : ruleGuarantee(TRIBUNAL_CONSIGNATION_RULE, startingPrice)
+    : announced == null
+      ? ruleGuarantee(null, startingPrice, positive(sale.guaranteeRatePct))
+      : null;
+  // Un montant lu pour la vente n'est jamais écarté ; un rapport antérieur au champ `origin` le
+  // reconnaît à sa source.
+  const readForSale =
+    announcedGuarantee.origin === "sale" || announcedGuarantee.source === SALE_GUARANTEE_SOURCE;
+  const below = announced != null && !readForSale ? publishedBelowRule(announced, rule) : undefined;
+  return announced != null && !below
+    ? { amountEur: announced, rule: null, discardedEur: null }
+    : { amountEur: rule?.amountEur ?? null, rule, discardedEur: below?.publishedEur ?? null };
+}
+
+/**
+ * La garantie du rapport en quelques mots (page partagée, PDF) : le montant, dit calculé quand il
+ * l'est, avec le montant publié écarté ; `null` sans montant.
+ */
+export function reportGuaranteeText(guarantee: ReportGuarantee): string | null {
+  const { amountEur, rule, discardedEur } = guarantee;
+  if (amountEur == null) return null;
+  if (!rule) return formatPrice(amountEur);
+  return `${formatPrice(amountEur)} (montant calculé${
+    discardedEur == null
+      ? ""
+      : ` ; l’annonce indique ${formatPrice(discardedEur)} : écart à vérifier dans le cahier`
+  })`;
+}
+
+/** Les règles du tribunal s'appliquent : vente au tribunal dont les sources ne se contredisent pas. */
+function tribunalRulesApply(sale: Record<string, unknown>): boolean {
+  return sale.venueType === "tribunal" && sale.venueVerificationStatus !== "conflict";
 }
 
 export function financingDossierLines(input: FinancingDossierInput): string[] {
@@ -100,7 +155,6 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
   const startingPrice = positive(sale.startingPrice);
   const venue = typeof sale.venueType === "string" ? sale.venueType : null;
   const venueLabel = venue ? (VENUE_LABELS[venue] ?? null) : null;
-  const tribunal = venue === "tribunal";
   const location =
     text(sale.displayAddress) !== FINANCING_NOT_PROVIDED
       ? text(sale.displayAddress)
@@ -116,32 +170,20 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     ceiling.available === true && positive(ceiling.maxBid) != null ? ceiling.maxBid : null;
   // Sans mise à prix, les frais ne reposent sur aucun prix : ils ne sont pas annoncés.
   const fees = startingPrice == null ? null : positive(acquisitionCosts.acquisitionFeesTotal);
-  const announced = positive(announcedGuarantee.amountEur);
   const documents = positive(input.documentsCount);
 
   // Type de vente inconnu ou en conflit entre les sources : aucune règle du tribunal n'est appliquée.
   const venueUncertain =
     venue == null || venue === "unknown" || sale.venueVerificationStatus === "conflict";
-  const tribunalRules = tribunal && !venueUncertain;
+  const tribunalRules = tribunalRulesApply(sale);
   // Cadre juridique de la vente (`sale-procedure.ts`) : le délai de paiement en dépend. Un cadre
   // absent (rapport antérieur) ou inconnu n'est jamais traité comme une saisie immobilière.
   const legalFramework = typeof sale.legalFramework === "string" ? sale.legalFramework : null;
   const insolvency = tribunalRules && legalFramework === "insolvency";
   const seizure = tribunalRules && legalFramework === "judicial_seizure";
-  // Le minimum légal ne vaut que pour une vente au tribunal confirmée (statut absent : rapport
-  // antérieur à ce champ, la règle s'applique comme alors).
+  // Vente au tribunal non confirmée : ni forme ni article tant que la procédure n'est pas établie.
   const confirmed = sale.venueVerificationStatus !== "pending";
-  const guarantee = confirmed ? financingGuaranteeEur(startingPrice) : null;
-  // Montant publié inférieur au minimum légal : écarté, le minimum s'affiche (`saleGuarantee`).
-  const discarded =
-    announced != null &&
-    announcedGuarantee.origin !== "sale" &&
-    publishedBelowRule(announced, guarantee)
-      ? announced
-      : null;
-  // Hors du tribunal, sans montant publié : le taux que l'annonce indique (rapport récent).
-  const rated =
-    announced == null ? ruleGuarantee(null, startingPrice, positive(sale.guaranteeRatePct)) : null;
+  const guarantee = reportGuarantee(sale, announcedGuarantee);
   const propertyType = text(sale.propertyType);
   return [
     PDF_PAGE_BREAK,
@@ -175,22 +217,20 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     wording.guaranteeHeading,
     ...(tribunalRules
       ? [
-          announced != null && discarded == null
-            ? `Garantie pour enchérir: ${euros(announced)} (montant indiqué dans l’annonce : ${
+          guarantee.amountEur != null && !guarantee.rule
+            ? `Garantie pour enchérir: ${euros(guarantee.amountEur)} (montant indiqué dans l’annonce : ${
                 confirmed
                   ? "à confirmer dans le cahier des conditions de vente"
                   : "modalités à confirmer"
               })`
-            : `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(guarantee)}${
-                guarantee == null
+            : `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(guarantee.amountEur)}${
+                guarantee.amountEur == null
                   ? ""
-                  : discarded != null
-                    ? ` (montant calculé ; l’annonce indique ${euros(discarded)} : écart à vérifier dans le cahier des conditions de vente)`
+                  : guarantee.discardedEur != null
+                    ? ` (montant calculé ; l’annonce indique ${euros(guarantee.discardedEur)} : écart à vérifier dans le cahier des conditions de vente)`
                     : " (montant calculé : à confirmer dans le cahier des conditions de vente)"
               }`,
-          // Vente au tribunal non confirmée, montant publié : ni forme ni article tant que la
-          // procédure n'est pas établie.
-          ...(!confirmed && announced != null
+          ...(!confirmed
             ? []
             : insolvency
               ? [
@@ -206,9 +246,9 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
           venueUncertain
             ? `Garantie de 10 % de la mise à prix, minimum 3 000 €: ${FINANCING_NOT_PROVIDED} (le type de vente n’est pas établi ; cette règle ne vise que les ventes au tribunal).`
             : `Garantie de 10 % de la mise à prix, minimum 3 000 €: ne vise que les ventes au tribunal (${venueLabel ?? FINANCING_NOT_PROVIDED}).`,
-          rated
-            ? `Montant calculé sur le taux indiqué dans l’annonce (${formatPercent(rated.ratePct, 1)} de la mise à prix): ${euros(rated.amountEur)} (à confirmer dans les conditions de vente)`
-            : `Montant indiqué dans l’annonce: ${euros(announcedGuarantee.amountEur)}`,
+          guarantee.rule
+            ? `Montant calculé sur le taux indiqué dans l’annonce (${formatPercent(guarantee.rule.ratePct, 1)} de la mise à prix): ${euros(guarantee.amountEur)} (à confirmer dans les conditions de vente)`
+            : `Montant indiqué dans l’annonce: ${euros(guarantee.amountEur)}`,
           "Montant, forme et restitution: à lire dans l’annonce et à demander à l’organisateur de la vente.",
         ]),
     "",

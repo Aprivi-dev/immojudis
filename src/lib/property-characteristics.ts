@@ -258,13 +258,17 @@ function sourceCharacteristics(
     }
     const soldOn = dateText(procedureRecord.sold_on);
     if (soldOn) facts.push({ label: "Vendu le", value: soldOn });
-    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…).
+    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…). Une note
+    // « Consignation » qui vise le prix : le prix `deposit_eur`, tiré du même texte, n'est pas la
+    // garantie, aucune mention n'est renommée.
+    let priceConsignation = false;
     for (const entry of Array.isArray(procedureRecord.notes) ? procedureRecord.notes : []) {
       const note = asRecordOrNull(entry);
       const label = text(note?.label);
       const value = text(note?.value);
-      if (label && value && !facts.some((fact) => fact.label === label))
-        facts.push({ label, value });
+      if (!label || !value) continue;
+      priceConsignation ||= consignationMention({ label, value }) === "price";
+      if (!facts.some((fact) => fact.label === label)) facts.push({ label, value });
     }
     const visits = (Array.isArray(procedureRecord.visits) ? procedureRecord.visits : [])
       .map(text)
@@ -273,7 +277,9 @@ function sourceCharacteristics(
     procedure = {
       method: text(procedureRecord.method_label) ?? text(procedureRecord.method_source_label),
       pending: procedureRecord.pending === true && !deadlineValue,
-      facts: facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
+      facts: priceConsignation
+        ? facts
+        : facts.map((fact) => ({ ...fact, label: collectedLabel(fact, venueType) })),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)

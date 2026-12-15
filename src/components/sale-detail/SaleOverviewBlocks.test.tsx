@@ -571,11 +571,13 @@ describe("SalePreparationSteps", () => {
   });
 
   it("leaves the computed guarantee amount out while the starting price is under review", () => {
-    // Sans montant publié : la garantie serait calculée sur la mise à prix en cours de vérification.
+    // Sans montant publié : la garantie serait calculée sur la mise à prix en cours de vérification,
+    // que la fiche retire de la vente qu'elle transmet (`saleForAiReviewDisplay`).
     const computed = upcoming({
+      starting_price_eur: null,
       source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: undefined },
     });
-    render(<SalePreparationSteps sale={computed} ceiling={SUMMARY} priceBlocked />);
+    render(<SalePreparationSteps sale={computed} ceiling={SUMMARY} />);
     const lawyer = step("Mandater un avocat");
     expect(lawyer.textContent).not.toMatch(/9.500/);
     expect(lawyer.textContent).not.toContain("garantie");

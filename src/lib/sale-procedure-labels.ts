@@ -136,6 +136,13 @@ export function consignationMention(mention: { key?: unknown; label?: unknown; v
   return /^\s*du\s+prix\b/i.test(String(mention.value)) ? "price" : "guarantee";
 }
 
+/** La règle de la garantie en mots : « 10 % de la mise à prix, 3 000 € minimum ». */
+export function guaranteeRuleText(ratePct: number, minimumEur?: number | null): string {
+  return `${formatPercent(ratePct, 1)} de la mise à prix${
+    minimumEur ? `, ${formatPrice(minimumEur)} minimum` : ""
+  }`;
+}
+
 /**
  * Le montant de la garantie (`saleGuarantee`), avec son taux et son minimum seulement quand il est
  * calculé avec eux : jamais un taux de repli à côté d'un montant lu ou publié. Sans montant, la
@@ -148,20 +155,14 @@ export function guaranteeLabel(
   if (guarantee) {
     const suffix =
       guarantee.origin === "calculated"
-        ? ` · ${formatPercent(guarantee.ratePct, 1)} de la mise à prix${
-            guarantee.minimumEur ? `, minimum ${formatPrice(guarantee.minimumEur)}` : ""
-          }`
+        ? ` · ${guaranteeRuleText(guarantee.ratePct, guarantee.minimumEur)}`
         : "";
     return `${formatPrice(guarantee.amountEur)}${suffix}`;
   }
   const rate = procedure.guaranteeRatePct;
-  const minimum = procedure.guaranteeMinimumEur;
-  if (rate != null) {
-    return `${formatPercent(rate, 1)} de la mise à prix${
-      minimum != null ? ` · minimum ${formatPrice(minimum)}` : ""
-    }`;
-  }
-  return "Montant à confirmer";
+  return rate != null
+    ? guaranteeRuleText(rate, procedure.guaranteeMinimumEur)
+    : "Montant à confirmer";
 }
 
 /** Délai de paiement de la saisie immobilière : deux mois après l'adjudication définitive. */

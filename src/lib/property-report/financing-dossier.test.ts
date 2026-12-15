@@ -8,7 +8,7 @@ import {
   FINANCING_DOSSIER_TITLE,
   FINANCING_NOT_PROVIDED,
   financingDossierLines,
-  financingGuaranteeEur,
+  reportGuarantee,
 } from "./financing-dossier";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
 import type { SavedReportRow } from "./saved-report";
@@ -81,17 +81,68 @@ function valueOf(lines: string[], label: string): string {
 }
 
 describe("garantie de 10 % (art. R. 322-41 du CPCE)", () => {
+  const ruleEur = (startingPrice: unknown) =>
+    reportGuarantee({ venueType: "tribunal", startingPrice }, {}).amountEur;
+
   it("suit le tableau de l'article de /ressources : 10 % de la mise à prix, 3 000 € au minimum", () => {
-    expect(financingGuaranteeEur(12_000)).toBe(3_000);
-    expect(financingGuaranteeEur(30_000)).toBe(3_000);
-    expect(financingGuaranteeEur(80_000)).toBe(8_000);
-    expect(financingGuaranteeEur(250_000)).toBe(25_000);
+    expect(ruleEur(12_000)).toBe(3_000);
+    expect(ruleEur(30_000)).toBe(3_000);
+    expect(ruleEur(80_000)).toBe(8_000);
+    expect(ruleEur(250_000)).toBe(25_000);
   });
 
   it("n'invente rien sans mise à prix", () => {
     for (const price of [null, undefined, 0, -5, Number.NaN, "92000"]) {
-      expect(financingGuaranteeEur(price)).toBeNull();
+      expect(ruleEur(price)).toBeNull();
     }
+  });
+});
+
+describe("garantie d'un rapport enregistré (`reportGuarantee`)", () => {
+  const guaranteeOf = (consignation: Record<string, unknown>) =>
+    dossierLines({ analysis: { auctionCostAnalysis: { consignation } } });
+  const rule = "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)";
+
+  it.each([
+    ["lu pour la vente", { amountEur: 2_000, origin: "sale" }],
+    [
+      "lu pour la vente, rapport antérieur au champ origin",
+      { amountEur: 2_000, source: "Procédure de vente vérifiée" },
+    ],
+  ])("un montant %s n'est jamais écarté par la règle légale", (_label, consignation) => {
+    expect(reportGuarantee({ venueType: "tribunal", startingPrice: 92_000 }, consignation)).toEqual(
+      { amountEur: 2_000, rule: null, discardedEur: null },
+    );
+    expect(valueOf(guaranteeOf(consignation), "Garantie pour enchérir")).toContain(
+      formatPrice(2_000),
+    );
+  });
+
+  it("un montant publié inférieur à la règle : le montant calculé, l'écart en note, page et PDF", () => {
+    const lines = reportToPdfLines(
+      report({
+        analysis: {
+          auctionCostAnalysis: {
+            consignation: { amountEur: 2_000, source: "Annonce de la vente" },
+          },
+        },
+      }),
+      plan,
+    );
+    expect(lines).toContain(
+      `Garantie: ${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier)`,
+    );
+    const dossier = lines.slice(lines.indexOf(PDF_PAGE_BREAK) + 1);
+    expect(valueOf(dossier, rule)).toBe(
+      `${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier des conditions de vente)`,
+    );
+  });
+
+  it("le seul minimum de 3 000 € publié : le montant calculé, sans écart", () => {
+    const lines = guaranteeOf({ amountEur: 3_000, origin: "published" });
+    expect(valueOf(lines, rule)).toBe(
+      `${formatPrice(9_200)} (montant calculé : à confirmer dans le cahier des conditions de vente)`,
+    );
   });
 });
 
@@ -416,18 +467,24 @@ describe("autres types de vente", () => {
     },
   );
 
-  it("un type de vente « tribunal » confirmé ou en attente garde les règles du tribunal", () => {
+  it("un type de vente « tribunal » confirmé garde les règles du tribunal", () => {
     for (const status of ["verified", "cross_checked", undefined]) {
       const confirmed = dossierLines({
         sale: { venueType: "tribunal", venueVerificationStatus: status },
       });
       expect(confirmed.join("\n")).toContain("R. 322-41");
     }
+  });
+
+  it("en attente, sans montant publié : ni montant, ni forme, ni article", () => {
     const pending = dossierLines({
       sale: { venueType: "tribunal", venueVerificationStatus: "pending" },
       analysis: { auctionCostAnalysis: {} },
     });
-    expect(pending.join("\n")).toContain("R. 322-41");
+    expect(
+      valueOf(pending, "Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal)"),
+    ).toBe(FINANCING_NOT_PROVIDED);
+    expect(pending.join("\n")).not.toMatch(/R\. 322-41|Forme:|chèque de banque à l’ordre/);
   });
 
   it("en attente, un montant publié : ni forme ni article, modalités à confirmer", () => {

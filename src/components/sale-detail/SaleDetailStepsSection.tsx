@@ -70,7 +70,6 @@ export function SaleDetailStepsSection({
   publicDemo,
   userId,
   isTribunalSale,
-  priceBlocked,
   dateBlocked,
   aiReviewProjections,
   aiReviewStatus,
@@ -93,7 +92,6 @@ export function SaleDetailStepsSection({
   publicDemo: boolean;
   userId: string | undefined;
   isTribunalSale: boolean;
-  priceBlocked: boolean;
   dateBlocked: boolean;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
@@ -132,16 +130,10 @@ export function SaleDetailStepsSection({
           saleId={saleId}
           sale={displaySale}
           ceiling={ceiling}
-          priceBlocked={priceBlocked}
           dateBlocked={dateBlocked}
         />
       ) : (
-        <SalePreparationSteps
-          sale={displaySale}
-          ceiling={ceiling}
-          priceBlocked={priceBlocked}
-          dateBlocked={dateBlocked}
-        />
+        <SalePreparationSteps sale={displaySale} ceiling={ceiling} dateBlocked={dateBlocked} />
       )}
       <div className={panelStyles.practical}>
         <ListingPracticalDetails

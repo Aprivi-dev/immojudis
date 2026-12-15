@@ -271,6 +271,15 @@ describe("property characteristics", () => {
       ]);
     });
 
+    it("keeps the deposit price label when a deposit note of the sale speaks of the price", () => {
+      // Le prix `deposit_eur` est tiré du même texte : c'est la consignation du prix, pas la garantie.
+      const facts = factsOf("tribunal", {
+        prices: { deposit_eur: 12_000 },
+        notes: [{ label: "Consignation", value: "du prix d'adjudication, soit 12 000 €" }],
+      });
+      expect(facts.map((fact) => fact.label)).toEqual(["Consignation"]);
+    });
+
     it("dedupes on the collected labels, so renaming adds or drops no line", () => {
       // Une note déjà intitulée « Garantie pour enchérir » reste à côté du prix renommé.
       const procedure = {

@@ -131,8 +131,6 @@ type PreparationStepsInput = {
   ceiling: { href: string; term: string } | null;
   /** La date est en cours de vérification (relecture IA) : ni jour, ni heure, ni créneau de visite. */
   dateBlocked?: boolean;
-  /** La mise à prix est en cours de vérification : la garantie, qui en dépend, n'est pas chiffrée. */
-  priceBlocked?: boolean;
   /** La préparation enregistrée par le compte ; `null` sans vente suivie. */
   progress?: Pick<PreparationState, "ceilingSaved" | "hearingOver"> | null;
 };
@@ -145,7 +143,6 @@ export function preparationSteps({
   sale,
   ceiling,
   dateBlocked = false,
-  priceBlocked = false,
   progress = null,
 }: PreparationStepsInput) {
   const visitPlan = visitToPrepare(sale, { dateBlocked });
@@ -201,9 +198,9 @@ export function preparationSteps({
     // Heure contredite par le texte source : le jour reste avec la mention du haut de page, mais la
     // liste n'écrit pas l'heure contestée.
     const time = readable && !keyFacts.timeConflict ? saleHearingTime(date) : null;
-    // Pas de montant calculé tant que la mise à prix est en cours de vérification (tête de fiche).
-    const found = saleGuarantee(sale);
-    const guarantee = priceBlocked && found?.origin === "calculated" ? null : found;
+    // Mise à prix en cours de vérification : la fiche la retire de la vente (`saleForAiReviewDisplay`),
+    // aucun montant n'est donc calculé sur elle.
+    const guarantee = saleGuarantee(sale);
     const overbidDays = procedure.overbidAllowed === false ? null : procedure.overbidWindowDays;
     const paymentDays =
       procedure.legalFramework === "judicial_seizure" ? procedure.paymentDeadlineDays : null;
@@ -331,13 +328,12 @@ export function SalePreparationSteps({
   sale,
   ceiling,
   dateBlocked = false,
-  priceBlocked = false,
   progress = null,
 }: Omit<PreparationStepsInput, "progress"> & {
   /** La préparation enregistrée par le compte ; `null` sans vente suivie. */
   progress?: PreparationProgress | null;
 }) {
-  const plan = preparationSteps({ sale, ceiling, dateBlocked, priceBlocked, progress });
+  const plan = preparationSteps({ sale, ceiling, dateBlocked, progress });
   if (!plan) return null;
   const { steps, procedure, tribunal, rulesToConfirm } = plan;
   const checks = progress?.checks ?? null;

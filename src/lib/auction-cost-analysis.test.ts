@@ -171,6 +171,25 @@ describe("auction cost analysis", () => {
     expect(analysis.sourceFeeSignals.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["inférieur à la règle légale", 2_000],
+    ["seul minimum de la règle", 3_000],
+  ])("ne compte pas comme garantie confirmée un montant publié %s", (_label, amount) => {
+    const analysis = buildAuctionCostAnalysis({
+      sale: { ...EXAMPLE_SALE, source_blocks: { consignation: amount } },
+      acquisition: computeAcquisitionCosts({ price: 95_000 }),
+    });
+    // Le montant reste le fait de source enregistré ; la confiance suit la garantie de la fiche.
+    expect(analysis).toMatchObject({
+      consignation: { amountEur: amount },
+      status: "costed",
+      confidenceLabel: "Simulation des frais",
+    });
+    expect(analysis.limitations).toContain(
+      "Le montant de la garantie ou certains frais source ne sont pas encore confirmés.",
+    );
+  });
+
   it("keeps source-only fee signals explicit when the starting price is unavailable", () => {
     const analysis = buildAuctionCostAnalysis({
       sale: {

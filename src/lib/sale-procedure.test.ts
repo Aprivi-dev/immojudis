@@ -167,7 +167,7 @@ describe("sale procedure presentation", () => {
     // Sans montant (`saleGuarantee`), la règle de la procédure ; le montant écrit par le pipeline
     // (`regulatory_verified`) n'est pas un montant lu.
     expect(guaranteeLabel(procedure, null)).toMatch(
-      /^10\s%\sde la mise à prix · minimum 3\s000\s€$/,
+      /^10\s%\sde la mise à prix, 3\s000\s€ minimum$/,
     );
     expect(overbidLabel(procedure)).toBe("+10 % minimum · dans les 10 jours");
     expect(saleVerificationLabel(procedure.verificationStatus)).toBe("Recoupé");

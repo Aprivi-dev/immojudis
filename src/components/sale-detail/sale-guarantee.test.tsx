@@ -19,6 +19,7 @@ import { getPropertyCharacteristics } from "@/lib/property-characteristics";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 import { buildTribunalPilot } from "@/lib/professional-pilot-tribunal";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { saleForAiReviewDisplay } from "@/lib/ai-review-display";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { ListingOverview } from "./SaleListing";
@@ -73,11 +74,15 @@ const PRICE_UNDER_REVIEW: AiReviewProjectionReadModel = {
   source_url: "https://avoventes.fr/vente/1",
 };
 
+/** La vente que la fiche transmet à ses lecteurs quand la mise à prix est en cours de vérification. */
+const priceUnderReview = (item: AuctionSale) =>
+  saleForAiReviewDisplay(item, [PRICE_UNDER_REVIEW], "ready");
+
 /** Tête de fiche : la valeur et la note du fait « Garantie pour enchérir » ; `null` sans ce fait. */
 function hero(item: AuctionSale, priceBlocked = false): string | null {
   const { container } = render(
     <ListingOverview
-      sale={item}
+      sale={priceBlocked ? priceUnderReview(item) : item}
       aiReviewProjections={priceBlocked ? [PRICE_UNDER_REVIEW] : undefined}
     />,
   );
@@ -107,7 +112,7 @@ function panel(item: AuctionSale): { value: string | null; detail: string | null
 /** Étapes de préparation : la ligne « Préparer la garantie pour enchérir » ; `null` sans elle. */
 function steps(item: AuctionSale, priceBlocked = false): string | null {
   const { container } = render(
-    <SalePreparationSteps sale={item} ceiling={null} priceBlocked={priceBlocked} />,
+    <SalePreparationSteps sale={priceBlocked ? priceUnderReview(item) : item} ceiling={null} />,
   );
   const step = [...container.querySelectorAll("li")].find((li) =>
     li.textContent?.includes("Préparer la garantie pour enchérir"),
@@ -255,7 +260,7 @@ describe("garantie calculée ou inconnue au tribunal", () => {
       `${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
     );
     expect(panel(item)).toEqual({
-      value: `${euros(MINIMUM)} · 10 % de la mise à prix, minimum 3 000 €`,
+      value: `${euros(MINIMUM)} · 10 % de la mise à prix, 3 000 € minimum`,
       detail: "Calculé sur la règle légale : à confirmer dans le cahier des conditions de vente.",
     });
     expect(steps(item)).toContain(
@@ -281,7 +286,7 @@ describe("garantie calculée ou inconnue au tribunal", () => {
     expect(saleGuarantee(item)).toMatchObject({ amountEur: 3_000, origin: "calculated" });
 
     expect(hero(item)).toMatch(/^3 000 €10 % de la mise à prix, 3 000 € minimum : à confirmer/);
-    expect(panel(item).value).toBe("3 000 € · 10 % de la mise à prix, minimum 3 000 €");
+    expect(panel(item).value).toBe("3 000 € · 10 % de la mise à prix, 3 000 € minimum");
     expect(steps(item)).toContain(
       "irrévocable de 3 000 € (10 % de la mise à prix, 3 000 € minimum)",
     );
@@ -306,7 +311,7 @@ describe("garantie calculée ou inconnue au tribunal", () => {
 
     expect(hero(item)).toBeNull();
     // La règle de la procédure, sans montant.
-    expect(panel(item).value).toBe("10 % de la mise à prix · minimum 3 000 €");
+    expect(panel(item).value).toBe("10 % de la mise à prix, 3 000 € minimum");
     const step = steps(item);
     if (step) expect(step).not.toMatch(/\d/);
 
@@ -333,9 +338,9 @@ describe("montant publié inférieur à la règle légale", () => {
   it.each([
     ["dans un bloc source", below({ consignation: 4_000 }), 4_000],
     [
-      "le seul minimum de 3 000 € dans deposit_eur (Info-Enchères)",
-      below({ caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } } }),
-      3_000,
+      "dans deposit_eur",
+      below({ caracteristiques_bien: { procedure: { prices: { deposit_eur: 2_000 } } } }),
+      2_000,
     ],
   ])("%s : le montant calculé partout, avec le montant de l'annonce en note", (_l, item, low) => {
     expect(saleGuarantee(item)).toMatchObject({
@@ -348,7 +353,7 @@ describe("montant publié inférieur à la règle légale", () => {
       `${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
     );
     expect(panel(item)).toEqual({
-      value: `${euros(MINIMUM)} · 10 % de la mise à prix, minimum 3 000 €`,
+      value: `${euros(MINIMUM)} · 10 % de la mise à prix, 3 000 € minimum`,
       detail: `L’annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente.`,
     });
     expect(steps(item)).toContain(
@@ -373,6 +378,56 @@ describe("montant publié inférieur à la règle légale", () => {
     expect(ceiling(item)).toMatchObject({ amount: MINIMUM, source: "regle" });
     const pilot = buildTribunalPilot(item).facts.find((f) => f.label === "Garantie pour enchérir");
     expect(plain(pilot?.detail)).toContain(`l'annonce indique ${euros(low)} : écart à vérifier`);
+  });
+
+  it.each([
+    [
+      "dans deposit_eur (Info-Enchères)",
+      below({ caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } } }),
+    ],
+    [
+      "dans deposit_eur, la description donnant la règle (Info-Enchères)",
+      below(
+        { caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } } },
+        {
+          source_description:
+            "Consignation : 10 % de la mise à prix avec un minimum de 3 000 €. Visites sur place.",
+        },
+      ),
+    ],
+  ])("le seul minimum de 3 000 € publié %s : la règle, sans note d'écart", (_l, item) => {
+    const guarantee = saleGuarantee(item);
+    expect(guarantee).toMatchObject({ amountEur: MINIMUM, origin: "calculated" });
+    expect(guarantee).not.toHaveProperty("publishedEur");
+    expect(hero(item)).toMatch(
+      new RegExp(`^${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum : à confirmer`),
+    );
+    expect(panel(item).detail).toBe(
+      "Calculé sur la règle légale : à confirmer dans le cahier des conditions de vente.",
+    );
+    expect(report(item).line).toBe(
+      `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(MINIMUM)} (montant calculé : à confirmer dans le cahier des conditions de vente)`,
+    );
+    const analysis = buildAuctionCostAnalysis({
+      sale: item,
+      acquisition: computeAcquisitionCosts({ price: 95_000 }),
+    });
+    expect(analysis.summary).not.toContain("écart");
+  });
+
+  it("un montant lu pour la vente, même inférieur à la règle, reste affiché", () => {
+    const item = sale({
+      sale_procedure: {
+        ...PROCEDURE,
+        rules: {
+          ...PROCEDURE.rules,
+          guarantee: { ...PROCEDURE.rules.guarantee, amount_eur: 2_000, status: "case_verified" },
+        },
+      },
+    });
+    expect(saleGuarantee(item)).toMatchObject({ amountEur: 2_000, origin: "sale" });
+    expect(panel(item).value).toBe(euros(2_000));
+    expect(report(item).line).toContain(`Garantie pour enchérir: ${euros(2_000)}`);
   });
 
   it("chez le notaire, le montant publié reste affiché", () => {
@@ -405,7 +460,10 @@ describe("montant publié inférieur à la règle légale", () => {
     expect(hero(item)).toBe(
       `${euros(4_000)}montant indiqué dans l’annonce : modalités à confirmer`,
     );
-    expect(panel(item).value).toBe(euros(4_000));
+    expect(panel(item)).toEqual({
+      value: euros(4_000),
+      detail: "Montant indiqué dans l’annonce : modalités à confirmer.",
+    });
     expect(report(item).line).toBe(
       `Garantie pour enchérir: ${euros(4_000)} (montant indiqué dans l’annonce : modalités à confirmer)`,
     );
@@ -432,6 +490,22 @@ describe("lecture des sources", () => {
     expect(saleGuarantee(item)).toMatchObject({ amountEur: MINIMUM, origin: "calculated" });
   });
 
+  it("le minimum de deposit_eur n'est pas lu quand la description donne la règle en pourcentage", () => {
+    const item = sale(
+      {
+        source_description:
+          "Consignation : 10 % de la mise à prix avec un minimum de 3 000 €. Visites sur place.",
+      },
+      { caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } } },
+    );
+    expect(findConsignation(item)).toBeNull();
+    // Sans la description, le même prix est lu comme publié.
+    expect(findConsignation({ ...item, source_description: null })).toMatchObject({
+      amountEur: 3_000,
+      origin: "published",
+    });
+  });
+
   it("le dépôt de garantie d'un bail n'est pas la garantie pour enchérir", () => {
     const lease = "Bien loué, bail du 1er mars 2020, dépôt de garantie de 1 200 € versé.";
     expect(findConsignation(sale({ source_description: lease }))).toBeNull();
@@ -448,15 +522,26 @@ describe("lecture des sources", () => {
 });
 
 describe("mise à prix en cours de vérification", () => {
-  it("un montant publié s'affiche sur les quatre lecteurs", () => {
-    const item = sale({}, { consignation: 12_000 });
-    // La fiche reçoit la vente sans la mise à prix bloquée (`saleForAiReviewDisplay`).
-    const shown = { ...item, starting_price_eur: null } as AuctionSale;
+  // La fiche transmet aux quatre lecteurs la même vente, sans la mise à prix bloquée
+  // (`saleForAiReviewDisplay`) : aucun montant n'est calculé ni comparé sur elle.
+  it.each([
+    ["supérieur à la règle", 12_000],
+    ["inférieur à la règle", 2_000],
+  ])("un montant publié %s s'affiche comme publié sur les quatre lecteurs", (_l, amount) => {
+    const item = sale({}, { consignation: amount });
+    const shown = priceUnderReview(item);
 
-    expect(hero(item, true)).toMatch(new RegExp(`^${euros(12_000)}montant indiqué dans l’annonce`));
-    expect(panel(shown).value).toBe(euros(12_000));
-    expect(steps(item, true)).toContain(`irrévocable de ${euros(12_000)} (montant indiqué`);
-    expect(ceiling(shown)).toMatchObject({ amount: 12_000, source: "document" });
+    expect(saleGuarantee(shown)).toMatchObject({ amountEur: amount, origin: "published" });
+    expect(hero(item, true)).toBe(
+      `${euros(amount)}montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
+    );
+    expect(panel(shown)).toEqual({
+      value: euros(amount),
+      detail:
+        "Montant indiqué dans l’annonce : à confirmer dans le cahier des conditions de vente.",
+    });
+    expect(steps(item, true)).toContain(`irrévocable de ${euros(amount)} (montant indiqué`);
+    expect(ceiling(shown)).toMatchObject({ amount, source: "document" });
   });
 
   it("un montant calculé ne s'affiche ni en tête de fiche ni dans les étapes", () => {

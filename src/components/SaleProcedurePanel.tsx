@@ -392,18 +392,21 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
 
 /**
  * Le détail du fait de la garantie : d'où vient le montant, à confirmer dans le cahier (tribunal) ou
- * les conditions de vente ; la note de la procédure quand le montant est lu pour la vente ou absent.
+ * les conditions de vente, modalités à confirmer tant qu'une vente au tribunal n'est pas confirmée ;
+ * la note de la procédure quand le montant est lu pour la vente ou absent.
  */
 function guaranteeDetail(
   procedure: SaleProcedurePresentation,
   guarantee: SaleGuarantee | null,
 ): string {
-  const conditions =
-    procedure.venueType === "tribunal"
-      ? "le cahier des conditions de vente"
-      : "les conditions de vente";
+  const tribunal = procedure.venueType === "tribunal";
+  const conditions = tribunal ? "le cahier des conditions de vente" : "les conditions de vente";
   if (guarantee?.origin === "published") {
-    return `Montant indiqué dans l’annonce : à confirmer dans ${conditions}.`;
+    return `Montant indiqué dans l’annonce : ${
+      tribunal && !saleProcedureIsConfirmed(procedure)
+        ? "modalités à confirmer"
+        : `à confirmer dans ${conditions}`
+    }.`;
   }
   if (guarantee?.origin !== "calculated") return procedure.guaranteeNote;
   if (guarantee.publishedEur != null) {

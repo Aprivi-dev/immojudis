@@ -241,10 +241,10 @@ export function ListingOverview({
   );
   const showDateFact = Boolean(eventDate || saleStatus || dateReliability.status !== "observed");
   const keyFacts = saleKeyFacts(sale);
-  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Pas de
-  // montant calculé tant que la mise à prix est en cours de vérification.
-  const found = tribunal && !saleStatus ? saleGuarantee(sale) : null;
-  const guarantee = priceReview.blocked && found?.origin === "calculated" ? null : found;
+  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Mise à prix
+  // en cours de vérification : la fiche la retire de la vente (`saleForAiReviewDisplay`), aucun
+  // montant n'est donc calculé sur elle.
+  const guarantee = tribunal && !saleStatus ? saleGuarantee(sale) : null;
   const publicOccupancyFact = occupancyReview.blocked
     ? null
     : publicFactsById.get("occupancy_status");
