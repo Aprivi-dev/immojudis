@@ -13,8 +13,6 @@ import { guaranteeFactLabel } from "./sale-procedure-labels";
  * Info-Enchères (caractéristiques, consignation, frais, visites, pièces, parcelles).
  * Source générique : les faits typés de `source_blocks.listing_completeness
  * .source_property_features` qu'une autre source aurait observés.
- * Au tribunal, les libellés de la somme remise avant d'enchérir prennent le
- * terme du panneau de procédure (`collectedLabel`) ; les données ne changent pas.
  * Fonction pure, sans accès réseau ; une valeur absente n'est jamais inventée.
  */
 
@@ -126,9 +124,8 @@ const STATE_SOURCES = new Set(["cessions_etat"]);
 const DEPOSIT_LABELS = new Set([PRICE_LABELS.deposit_eur, "Consignation pour enchérir"]);
 
 /**
- * Libellé affiché d'un libellé de la collecte : au tribunal, la somme remise avant d'enchérir est
- * une garantie. Seuls les libellés exacts ci-dessus changent ; « Consignation du prix » et tout
- * autre libellé recopié de l'annonce restent tels quels.
+ * Au tribunal, la somme remise avant d'enchérir est une garantie. Un libellé recopié de l'annonce
+ * (« Consignation du prix »…) reste tel quel.
  */
 function collectedLabel(label: string, venueType: SaleVenueType): string {
   return venueType === "tribunal" && DEPOSIT_LABELS.has(label)
@@ -263,8 +260,7 @@ function sourceCharacteristics(
     }
     const soldOn = dateText(procedureRecord.sold_on);
     if (soldOn) facts.push({ label: "Vendu le", value: soldOn });
-    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…). Le
-    // dédoublonnage compare les libellés de la collecte, avant `collectedLabel`.
+    // Mentions publiées en clair (consignation par chèque, faculté de baisse, audience…).
     for (const entry of Array.isArray(procedureRecord.notes) ? procedureRecord.notes : []) {
       const note = asRecordOrNull(entry);
       const label = text(note?.label);
