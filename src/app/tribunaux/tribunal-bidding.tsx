@@ -6,8 +6,8 @@ import { LAWYER_RANKING_HREF, LAWYER_RANKING_LINK_LABEL } from "@/lib/lawyer-pla
 import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
 import {
   atTribunalPhrase,
-  ofTribunalPhrase,
   showsTribunalBiddingGuide,
+  tribunalNameInSentence,
 } from "@/lib/tribunal-pages";
 
 /** Communes nommées au plus ; les autres sont comptées (« et 3 autres communes »). */
@@ -24,13 +24,13 @@ function upcomingCitiesSentence(sales: readonly DepartmentSale[], total: number)
   const [first] = cities;
   if (!first) return null;
   if (sales.length === 1) {
-    return `Commune de la prochaine vente dans le catalogue Immojudis : ${first.city}`;
+    return `Commune de la prochaine vente dans le catalogue Immojudis : ${first.city}.`;
   }
   const which =
     sales.length < total
       ? `des ${formatNumber(sales.length)} prochaines ventes`
       : "des prochaines ventes";
-  if (cities.length === 1) return `Commune ${which} dans le catalogue Immojudis : ${first.city}`;
+  if (cities.length === 1) return `Commune ${which} dans le catalogue Immojudis : ${first.city}.`;
   const named = cities
     .slice(0, CITIES_SHOWN)
     .map(({ city, count }) => (count > 1 ? `${city} (${formatNumber(count)})` : city))
@@ -88,9 +88,10 @@ export function TribunalBidding({
       <h3 className="mt-5 font-semibold">Un avocat enchérit pour vous</h3>
       <p className="mt-2">
         Vous ne portez pas les enchères vous-même : un avocat inscrit au barreau{" "}
-        {lawyersByBar ? ofTribunalPhrase(tribunal) : "de ce tribunal"} le fait pour vous. Il ne peut
-        être porteur que d’un seul mandat (art. R. 322-40 du Code des procédures civiles
-        d’exécution) : demandez-lui tôt s’il est disponible pour la vente qui vous intéresse.
+        {lawyersByBar ? `du ${tribunalNameInSentence(tribunal)}` : "de ce tribunal"} le fait pour
+        vous. Il ne peut être porteur que d’un seul mandat (art. R. 322-40 du Code des procédures
+        civiles d’exécution) : demandez-lui tôt s’il est disponible pour la vente qui vous
+        intéresse.
       </p>
       <p className="mt-2">
         <Link href={lawyersHref} className="font-semibold text-gold-text underline">

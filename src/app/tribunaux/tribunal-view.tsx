@@ -25,6 +25,7 @@ import {
   atTribunalPhrase,
   hasReadableTribunalName,
   tribunalLongName,
+  tribunalNameInSentence,
   tribunalPagePath,
   tribunalPlaceName,
 } from "@/lib/tribunal-pages";
@@ -111,10 +112,10 @@ export function TribunalView({
       description={
         <>
           Cette page rassemble les ventes immobilières aux enchères à venir référencées par
-          Immojudis pour le {longName.charAt(0).toLowerCase() + longName.slice(1)}. Les chiffres
-          sont calculés sur le catalogue public{updated ? ` au ${updated}` : ""} et peuvent évoluer
-          ; seuls le cahier des conditions de vente et les pièces officielles font foi. Ces
-          informations ne constituent pas un conseil juridique.
+          Immojudis pour le {tribunalNameInSentence(tribunal)}. Les chiffres sont calculés sur le
+          catalogue public{updated ? ` au ${updated}` : ""} et peuvent évoluer ; seuls le cahier des
+          conditions de vente et les pièces officielles font foi. Ces informations ne constituent
+          pas un conseil juridique.
         </>
       }
     >

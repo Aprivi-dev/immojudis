@@ -19,11 +19,11 @@ import {
   legacyTribunalRedirectPath,
   nextAudienceDate,
   normalizeTribunalSlug,
-  ofTribunalPhrase,
   showsTribunalBiddingGuide,
   tribunalActivityWithoutDuplicates,
   tribunalCodeSlug,
   tribunalLongName,
+  tribunalNameInSentence,
   tribunalPageDescription,
   tribunalPageFromSlug,
   tribunalPagePath,
@@ -620,7 +620,7 @@ describe("showsTribunalBiddingGuide : repères pour enchérir", () => {
     expect(showsTribunalBiddingGuide(court("TJ Bobigny", { code: "justice_tj_1_93" }), null)).toBe(
       true,
     );
-    expect(ofTribunalPhrase(court("TJ Le Mans"))).toBe("du tribunal judiciaire du Mans");
+    expect(tribunalNameInSentence(court("TJ Le Mans"))).toBe("tribunal judiciaire du Mans");
   });
 
   it("ne s'affiche pas en Alsace-Moselle : par le département, sinon par le code", () => {

@@ -765,16 +765,18 @@ describe("page d'un tribunal : bloc « Enchérir devant ce tribunal »", () => {
     );
     cleanup();
     text = await citiesOf(12, [sale("a"), sale("b"), sale("c")]);
-    expect(text).toContain("Commune des 3 prochaines ventes dans le catalogue Immojudis : Bobigny");
+    expect(text).toContain(
+      "Commune des 3 prochaines ventes dans le catalogue Immojudis : Bobigny.",
+    );
   });
 
   it("écrit au singulier une seule commune, et une seule vente", async () => {
     let text = await citiesOf(2, [sale("a"), sale("b")]);
-    expect(text).toContain("Commune des prochaines ventes dans le catalogue Immojudis : Bobigny");
+    expect(text).toContain("Commune des prochaines ventes dans le catalogue Immojudis : Bobigny.");
     expect(text).not.toContain("Communes des");
     cleanup();
     text = await citiesOf(1, [sale("a")]);
-    expect(text).toContain("Commune de la prochaine vente dans le catalogue Immojudis : Bobigny");
+    expect(text).toContain("Commune de la prochaine vente dans le catalogue Immojudis : Bobigny.");
   });
 
   it("ne parle pas des communes sans vente listée ou sans commune connue", async () => {
