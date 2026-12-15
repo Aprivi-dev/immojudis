@@ -316,19 +316,12 @@ function notarialGuarantee(
 ): string | null {
   const raw = knownText(sourceBlock(sale, "consignation"));
   if (raw) return raw;
-  const rules = procedure.procedure?.rules?.guarantee;
   const guarantee = saleGuarantee(sale);
-  if (
-    guarantee != null ||
+  return guarantee != null ||
     procedure.guaranteeRatePct != null ||
     procedure.guaranteeMinimumEur != null
-  ) {
-    return guaranteeLabel(procedure, guarantee);
-  }
-  if (rules && (rules.amount_eur != null || rules.rate_pct != null || rules.minimum_eur != null)) {
-    return guaranteeLabel(procedure, guarantee);
-  }
-  return null;
+    ? guaranteeLabel(procedure, guarantee)
+    : null;
 }
 
 function notarialPayment(

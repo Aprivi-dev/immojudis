@@ -2,11 +2,7 @@ import type { AcquisitionCostResult } from "@/lib/profitability";
 import { excerpt, flattenKeyValues } from "@/lib/analysis-text";
 import { ruleGuaranteeEur, TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
 import { asRecordOrNull } from "@/lib/guards";
-import {
-  getSaleProcedure,
-  guaranteeAmountReadFromSale,
-  guaranteeRateReadFromSale,
-} from "@/lib/sale-procedure";
+import { getSaleProcedure, type SaleGuarantee, type SaleProcedure } from "@/lib/sale-procedure";
 import { saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
@@ -25,21 +21,7 @@ export type AuctionCostSourceAmount = {
 };
 
 /** Le montant lu pour la vente ou publié par l'annonce (`findConsignation`). */
-type ReadGuarantee = Required<AuctionCostSourceAmount>;
-
-/**
- * La garantie pour enchérir d'une vente, telle que la fiche (tête, panneau, étapes), le rapport et
- * le plafond l'affichent. `calculated` : la règle appliquée à la mise à prix, avec son taux (en %),
- * son minimum et `rateRead` quand le taux est celui que l'annonce indique.
- */
-export type SaleGuarantee =
-  | ReadGuarantee
-  | (Omit<AuctionCostSourceAmount, "origin"> & {
-      origin: "calculated";
-      ratePct: number;
-      minimumEur: number;
-      rateRead: boolean;
-    });
+type ReadGuarantee = Extract<SaleGuarantee, { origin: "sale" | "published" }>;
 
 export type AuctionCostAnalysis = {
   available: boolean;
@@ -248,6 +230,22 @@ function calculatedGuarantee(sale: AuctionSale): SaleGuarantee | null {
     minimumEur,
     rateRead: !tribunal,
   };
+}
+
+type ProcedureGuarantee = SaleProcedure["rules"]["guarantee"] | undefined;
+
+/**
+ * Le montant de la garantie lu pour cette vente (statut `case_verified`, nombre fini et positif), ou
+ * `null`. Pour un tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix
+ * (statut `regulatory_verified`) : ce montant n'est pas lu.
+ */
+export function guaranteeAmountReadFromSale(guarantee: ProcedureGuarantee): number | null {
+  return guarantee?.status === "case_verified" ? positiveNumber(guarantee.amount_eur) : null;
+}
+
+/** Le taux de la garantie lu pour cette vente (en % de la mise à prix), mêmes règles. */
+export function guaranteeRateReadFromSale(guarantee: ProcedureGuarantee): number | null {
+  return guarantee?.status === "case_verified" ? positiveNumber(guarantee.rate_pct) : null;
 }
 
 /**

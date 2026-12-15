@@ -395,27 +395,15 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
 }
 
 /**
- * Le montant de la garantie lu pour cette vente (statut `case_verified`, nombre fini et positif), ou
- * `null`. Pour un tribunal, le pipeline écrit aussi le minimum légal calculé sur la mise à prix
- * (statut `regulatory_verified`) : ce montant n'est pas lu. Le montant affiché est celui de
- * `saleGuarantee` (`auction-cost-analysis.ts`).
+ * La garantie pour enchérir d'une vente, telle que la fiche (tête, panneau, étapes), le rapport et
+ * le plafond l'affichent ; seule règle : `saleGuarantee` (`auction-cost-analysis.ts`). `sale` : lue
+ * pour cette vente ; `published` : indiquée dans l'annonce ; `calculated` : la règle appliquée à la
+ * mise à prix, avec son taux (en %), son minimum et `rateRead` quand le taux est celui de l'annonce.
  */
-export function guaranteeAmountReadFromSale(
-  guarantee: SaleProcedure["rules"]["guarantee"] | undefined,
-): number | null {
-  return guarantee?.status === "case_verified" ? positiveOrNull(guarantee.amount_eur) : null;
-}
-
-/** Le taux de la garantie lu pour cette vente (en % de la mise à prix), mêmes règles. */
-export function guaranteeRateReadFromSale(
-  guarantee: SaleProcedure["rules"]["guarantee"] | undefined,
-): number | null {
-  return guarantee?.status === "case_verified" ? positiveOrNull(guarantee.rate_pct) : null;
-}
-
-function positiveOrNull(value: number | null): number | null {
-  return value != null && Number.isFinite(value) && value > 0 ? value : null;
-}
+export type SaleGuarantee = { amountEur: number; label: string; source: string } & (
+  | { origin: "sale" | "published" }
+  | { origin: "calculated"; ratePct: number; minimumEur: number; rateRead: boolean }
+);
 
 /**
  * Ce que la fiche publique lit de la procédure : seuls ces champs sont envoyés au navigateur avec

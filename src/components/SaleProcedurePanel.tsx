@@ -8,9 +8,13 @@ import Scale from "lucide-react/dist/esm/icons/scale.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import WalletCards from "lucide-react/dist/esm/icons/wallet-cards.js";
 import { formatDateTime } from "@/lib/format";
-import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
+import { saleGuarantee } from "@/lib/auction-cost-analysis";
 import { safeExternalHttpUrl } from "@/lib/external-url";
-import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
+import {
+  getSaleProcedure,
+  type SaleGuarantee,
+  type SaleProcedurePresentation,
+} from "@/lib/sale-procedure";
 import {
   guaranteeFactLabel,
   guaranteeLabel,

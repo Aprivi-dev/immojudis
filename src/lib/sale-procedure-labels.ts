@@ -1,9 +1,8 @@
 // Textes et règles d'affichage d'une procédure déjà lue par `getSaleProcedure`. Aucun schéma ici : un
 // composant du navigateur qui reçoit la procédure déjà validée par le serveur (fiche publique) les
 // importe sans charger zod (budget de JavaScript client, voir `check-build-budgets.mjs`).
-import type { SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPercent, formatPrice } from "@/lib/format";
-import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
+import type { SaleGuarantee, SaleProcedurePresentation } from "@/lib/sale-procedure";
 import type { SaleLegalFramework, SaleVenueType, SaleVerificationStatus } from "@/lib/types";
 
 export function saleVenueLabel(venueType: SaleVenueType): string {

@@ -1,7 +1,7 @@
-import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
+import { saleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPercent, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { collectSaleDocuments } from "@/lib/sale-documents";
-import { getSaleProcedure } from "@/lib/sale-procedure";
+import { getSaleProcedure, type SaleGuarantee } from "@/lib/sale-procedure";
 import {
   lawyerRequirementLabel,
   overbidLabel,

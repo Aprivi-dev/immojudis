@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildAuctionCostAnalysis, findConsignation } from "@/lib/auction-cost-analysis";
-import { guaranteeAmountReadFromSale, guaranteeRateReadFromSale } from "@/lib/sale-procedure";
+import {
+  buildAuctionCostAnalysis,
+  findConsignation,
+  guaranteeAmountReadFromSale,
+  guaranteeRateReadFromSale,
+} from "@/lib/auction-cost-analysis";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 import type { AuctionSale } from "@/lib/types";
