@@ -195,22 +195,18 @@ function structuredConsignation(sale: AuctionSale): AuctionCostSourceAmount | nu
   if (guarantee?.status === "case_verified") {
     const amount = positiveNumber(guarantee.amount_eur);
     if (amount != null) {
-      return {
-        amountEur: Math.round(amount),
-        label: "Garantie",
-        source: "Procédure de vente vérifiée",
-      };
+      return guaranteeFound(Math.round(amount), "Procédure de vente vérifiée");
     }
   }
   const deposit = positiveNumber(saleConditions(sale)?.deposit_eur);
   if (deposit != null) {
-    return {
-      amountEur: Math.round(deposit),
-      label: "Garantie",
-      source: "Annonce notariale",
-    };
+    return guaranteeFound(Math.round(deposit), "Annonce notariale");
   }
   return null;
+}
+
+function guaranteeFound(amountEur: number, source: string): AuctionCostSourceAmount {
+  return { amountEur, label: "Garantie", source };
 }
 
 /**
@@ -246,7 +242,7 @@ function saleConditions(sale: AuctionSale): Record<string, unknown> | null {
 function consignationFromSourceText(sale: AuctionSale): AuctionCostSourceAmount | null {
   const amounts = new Map<number, AuctionCostSourceAmount>();
   const add = (amount: number | null, source: string) => {
-    if (amount != null) amounts.set(amount, { amountEur: amount, label: "Garantie", source });
+    if (amount != null) amounts.set(amount, guaranteeFound(amount, source));
   };
   const sources = dedicatedFeeSources(sale);
   for (const item of sources) {
