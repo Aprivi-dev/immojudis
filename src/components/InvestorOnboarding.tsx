@@ -11,6 +11,7 @@ import { useCreateAlert } from "@/hooks/use-create-alert";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
+import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/onboarding";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { updateNotificationPreferences } from "@/lib/client-api";
 import {
@@ -161,6 +162,10 @@ export function InvestorOnboarding({
   // Pendant l'essai, la première alerte est quotidienne ; après l'essai, elle repasse en hebdomadaire
   // (`alert-matches.ts`).
   const dailyDuringTrial = trialRunning(plan, now);
+  // Le texte affiché de la case et la version envoyée avec le consentement viennent du même objet.
+  const alertConsentText = dailyDuringTrial
+    ? ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial
+    : ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly;
   // Inscription lancée depuis une fiche : c'est elle que l'on retrouve, aucune autre n'est proposée.
   const suggestedSale = useSuggestedSale(
     step === steps.length - 1 && !returnTo
@@ -187,7 +192,7 @@ export function InvestorOnboarding({
       // catalogue filtré. En cas d'échec le message est affiché et la personne reste ici pour réessayer ou décocher.
       const result = await createAlertFromSearch(alertSearch, {
         frequency: dailyDuringTrial ? "daily" : "weekly",
-        emailRecap: true,
+        emailRecap: alertConsentText.version,
         // Sans département, le secteur saisi sert de nom à l'alerte.
         nameSearch: alertSearch.query ? { ...alertSearch, city: alertSearch.query } : alertSearch,
       });
@@ -374,20 +379,13 @@ export function InvestorOnboarding({
                     aria-describedby="first-alert-help"
                     className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
                   />
-                  <span>
-                    {dailyDuringTrial
-                      ? "Créer ma première alerte avec ces critères (un email par jour pendant votre essai, puis chaque semaine)"
-                      : "Créer ma première alerte avec ces critères (un email récapitulatif par semaine)"}
-                  </span>
+                  <span>{alertConsentText.label}</span>
                 </label>
                 <p
                   id="first-alert-help"
                   className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
                 >
-                  {alertUnavailable ??
-                    (dailyDuringTrial
-                      ? "Facultatif. En cochant cette case, vous acceptez de recevoir par email un récapitulatif des nouvelles ventes correspondant à ces critères, seulement s’il y en a : au plus un par jour pendant votre essai, puis au plus un par semaine, le lundi, quand votre compte repasse en Découverte. Vous pourrez le désactiver à tout moment depuis votre compte ou par le lien de désinscription de chaque email."
-                      : "Facultatif. En cochant cette case, vous acceptez de recevoir par email un récapitulatif hebdomadaire des nouvelles ventes correspondant à ces critères. Vous pourrez le désactiver à tout moment depuis votre compte ou le lien de désinscription de chaque email.")}
+                  {alertUnavailable ?? alertConsentText.help}
                 </p>
                 {alertWanted ? (
                   // Le récapitulatif part le lendemain ou le lundi suivant : le premier plafond ne doit pas attendre.

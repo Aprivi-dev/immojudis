@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { toastMessage } from "./support/toast";
+import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import { mapPreviewRows, type PreviewSearchRow } from "@/lib/search/preview-search";
 import { parsePreviewSearchRequest } from "@/lib/search/preview-search-request";
 
@@ -375,7 +376,13 @@ test.describe("compte gratuit connecté", () => {
       .check();
     await page.getByRole("button", { name: "Créer l’alerte" }).click();
     await expect(toastMessage(page, /Email récapitulatif activé/)).toBeVisible();
-    expect(consents).toEqual([{ alertEmailEnabled: true, consentSource: "alert_creation" }]);
+    expect(consents).toEqual([
+      {
+        alertEmailEnabled: true,
+        alertEmailConsentTextVersion: SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
+        consentSource: "alert_creation",
+      },
+    ]);
   });
 });
 

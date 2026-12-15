@@ -19,6 +19,12 @@ import {
   upsertNotificationPreferences,
 } from "@/lib/notification-preferences";
 import { MARKETING_EMAILS_CONSENT_TEXT_VERSION } from "@/lib/marketing-emails-consent";
+import { ALERT_EMAIL_CONSENT_TEXT_VERSIONS } from "@/lib/alert-email-consent-texts";
+import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/sector-alert";
+import { SETTINGS_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/settings";
+
+/** Une version connue de la case des alertes par email (réglages, compte gratuit). */
+const ALERT_TEXT_VERSION = SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.weekly.version;
 
 describe("versions des textes de consentement", () => {
   it("ont changé avec les libellés de la relecture juridique du 20/10/2026 (retrait avant la case, aucun envoi garanti)", () => {
@@ -34,25 +40,68 @@ describe("notification preferences", () => {
     expect(
       notificationPreferenceUpdateSchema.parse({
         alertEmailEnabled: true,
+        alertEmailConsentTextVersion: ALERT_TEXT_VERSION,
       }),
     ).toEqual({
       alertEmailEnabled: true,
+      alertEmailConsentTextVersion: ALERT_TEXT_VERSION,
       consentSource: "settings",
     });
   });
 
-  it("n'envoie ni la date du consentement ni celle du retrait aux alertes : la base les pose", () => {
-    // La source du consentement s'écrit avec lui. La version du texte est toujours envoyée, nulle tant
-    // que le propriétaire n'a pas choisi les versions : une réinscription ne reprend pas celle d'avant.
+  it("accepte chaque version des textes de la case des alertes, et seulement elles", () => {
+    for (const version of ALERT_EMAIL_CONSENT_TEXT_VERSIONS) {
+      expect(
+        notificationPreferenceUpdateSchema.safeParse({
+          alertEmailEnabled: true,
+          alertEmailConsentTextVersion: version,
+        }).success,
+      ).toBe(true);
+    }
+    // Un consentement sans version, ou avec une version inconnue, est refusé : rien n'est écrit sans
+    // savoir à quel texte la personne a consenti.
+    for (const alertEmailConsentTextVersion of [
+      undefined,
+      null,
+      "",
+      "2026-10-20.2",
+      "2026-12-15.99",
+      1,
+    ]) {
+      expect(
+        notificationPreferenceUpdateSchema.safeParse({
+          alertEmailEnabled: true,
+          alertEmailConsentTextVersion,
+        }).success,
+      ).toBe(false);
+    }
+    // Un retrait n'a pas de version : celle qu'on enverrait est ignorée.
     expect(
-      buildAlertEmailPreferencePatch({ enabled: true, consentSource: "alert_creation" }),
+      notificationPreferenceUpdateSchema.parse({
+        alertEmailEnabled: false,
+        alertEmailConsentTextVersion: ALERT_TEXT_VERSION,
+      }),
+    ).toEqual({ alertEmailEnabled: false, consentSource: "settings" });
+  });
+
+  it("n'envoie ni la date du consentement ni celle du retrait aux alertes : la base les pose", () => {
+    // La source du consentement et la version du texte accepté s'écrivent avec lui, à chaque
+    // inscription : une réinscription ne reprend pas la version d'avant.
+    expect(
+      buildAlertEmailPreferencePatch({
+        alertEmailEnabled: true,
+        alertEmailConsentTextVersion: SECTOR_ALERT_EMAIL_CONSENT_TEXTS.daily.version,
+        consentSource: "alert_creation",
+      }),
     ).toEqual({
       alert_email_enabled: true,
       consent_source: "alert_creation",
-      alert_email_consent_text_version: null,
+      alert_email_consent_text_version: SECTOR_ALERT_EMAIL_CONSENT_TEXTS.daily.version,
     });
     // Un retrait est noté « réglages » et ne réécrit ni la source du consentement ni sa version.
-    expect(buildAlertEmailPreferencePatch({ enabled: false, consentSource: "settings" })).toEqual({
+    expect(
+      buildAlertEmailPreferencePatch({ alertEmailEnabled: false, consentSource: "settings" }),
+    ).toEqual({
       alert_email_enabled: false,
       alert_email_revocation_source: "settings",
     });
@@ -152,7 +201,11 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
     const alerts = fakeAuth(false);
     await updateNotificationPreferences({
       auth: alerts.auth,
-      input: { alertEmailEnabled: true, consentSource: "settings" },
+      input: {
+        alertEmailEnabled: true,
+        alertEmailConsentTextVersion: ALERT_TEXT_VERSION,
+        consentSource: "settings",
+      },
     });
     expect(alerts.upsert.mock.calls[0][0]).toMatchObject({ user_id: "user-1" });
     expect(alerts.userUpsert).not.toHaveBeenCalled();
@@ -182,7 +235,11 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
     const alertsOnly = fakeAuth(false);
     await updateNotificationPreferences({
       auth: alertsOnly.auth,
-      input: { alertEmailEnabled: true, consentSource: "settings" },
+      input: {
+        alertEmailEnabled: true,
+        alertEmailConsentTextVersion: ALERT_TEXT_VERSION,
+        consentSource: "settings",
+      },
     });
     expect(alertsOnly.upsert.mock.calls[0][0]).not.toHaveProperty(
       "sale_reminders_consent_text_version",
@@ -204,8 +261,12 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
   it("n'envoie aucune date de consentement ni de retrait : la base les pose (déclencheurs)", async () => {
     vi.stubEnv("SALE_REMINDERS_MODE", "on");
     for (const input of [
-      { saleRemindersEnabled: true, alertEmailEnabled: true },
-      { saleRemindersEnabled: false, alertEmailEnabled: false },
+      {
+        saleRemindersEnabled: true,
+        alertEmailEnabled: true as const,
+        alertEmailConsentTextVersion: ALERT_TEXT_VERSION,
+      },
+      { saleRemindersEnabled: false, alertEmailEnabled: false as const },
     ]) {
       const { auth, upsert } = fakeAuth(false);
       await updateNotificationPreferences({ auth, input: { ...input, consentSource: "settings" } });
@@ -250,15 +311,15 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
     ],
     [{ marketingEmailsEnabled: false }, { marketing_emails_enabled: false }],
     [
-      { alertEmailEnabled: true },
+      { alertEmailEnabled: true as const, alertEmailConsentTextVersion: ALERT_TEXT_VERSION },
       {
         alert_email_enabled: true,
         consent_source: "settings",
-        alert_email_consent_text_version: null,
+        alert_email_consent_text_version: ALERT_TEXT_VERSION,
       },
     ],
     [
-      { alertEmailEnabled: false },
+      { alertEmailEnabled: false as const },
       { alert_email_enabled: false, alert_email_revocation_source: "settings" },
     ],
   ])(

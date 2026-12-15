@@ -18,6 +18,8 @@ import {
   HOME_TYPE_OPTIONS,
   SORT_OPTIONS,
 } from "@/lib/search/search-filters";
+import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
+import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import type { ResultsView } from "@/lib/search/results-view";
@@ -627,8 +629,11 @@ function freeAlertUsageText({ used, limit }: FreeAlertUsage): string {
 
 export type SaveSearchOptions = {
   frequency: AlertFrequencyChoice;
-  /** Case « email récapitulatif » cochée : le consentement est donné à la création de l'alerte. */
-  emailRecap?: boolean;
+  /**
+   * Case « email récapitulatif » cochée : version du texte accepté, le consentement est donné à la
+   * création de l'alerte. Absente quand la case n'est pas cochée.
+   */
+  emailRecap?: AlertEmailConsentTextVersion;
 };
 
 export function SaveSearchButton({
@@ -667,6 +672,11 @@ export function SaveSearchButton({
   const [frequency, setFrequency] = useState<AlertFrequencyChoice>(
     dailyAllowed ? "daily" : "weekly",
   );
+  // Le texte affiché de la case et la version envoyée avec le consentement viennent du même objet.
+  const emailConsentText =
+    frequency === "daily"
+      ? SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.daily
+      : SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.weekly;
   const button = (
     <button
       type="button"
@@ -701,10 +711,7 @@ export function SaveSearchButton({
           className="z-[70] w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-white p-4 text-sm text-foreground shadow-xl outline-none"
         >
           <p className="font-display text-xl font-semibold">Créer une alerte</p>
-          <p className="mt-1 text-ink-soft">
-            Les nouvelles ventes qui correspondent à cette recherche apparaissent dans vos alertes.
-            Vous pouvez aussi les recevoir dans un seul email récapitulatif.
-          </p>
+          <p className="mt-1 text-ink-soft">{emailConsentText.intro}</p>
           {freeAlertUsage ? (
             <p className="mt-2 font-semibold text-brand-navy" data-testid="free-alert-usage">
               {freeAlertUsageText(freeAlertUsage)}
@@ -756,12 +763,8 @@ export function SaveSearchButton({
                 className="mt-1"
               />
               <span>
-                {frequency === "daily"
-                  ? "Recevoir un email récapitulatif chaque jour"
-                  : "Recevoir un email récapitulatif chaque semaine"}
-                <span className="block text-xs text-ink-soft">
-                  Facultatif. Vous pouvez vous désinscrire à tout moment.
-                </span>
+                {emailConsentText.label}
+                <span className="block text-xs text-ink-soft">{emailConsentText.help}</span>
               </span>
             </label>
           )}
@@ -769,7 +772,12 @@ export function SaveSearchButton({
             type="button"
             onClick={() => {
               setOpen(false);
-              onClick({ frequency, emailRecap: !emailRecapEnabled && emailRecap });
+              onClick({
+                frequency,
+                ...(!emailRecapEnabled && emailRecap
+                  ? { emailRecap: emailConsentText.version }
+                  : {}),
+              });
               setEmailRecap(false);
             }}
             className="mt-3 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-md bg-gold font-semibold text-brand-navy hover:bg-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"

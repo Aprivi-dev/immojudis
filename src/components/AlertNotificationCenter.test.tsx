@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SETTINGS_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/settings";
 import { requestOpenNotifications } from "@/lib/notification-center-events";
 import { AlertNotificationCenter } from "./AlertNotificationCenter";
 import * as queryKeys from "@/lib/query-keys";
@@ -87,6 +88,7 @@ describe("notification panel", () => {
     await waitFor(() => expect(state.updatePreferences).toHaveBeenCalled());
     expect(state.updatePreferences.mock.calls[0][0]).toEqual({
       alertEmailEnabled: true,
+      alertEmailConsentTextVersion: SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
       consentSource: "settings",
     });
   });

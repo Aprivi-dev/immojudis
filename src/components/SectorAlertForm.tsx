@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCreateAlert } from "@/hooks/use-create-alert";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { alertCriteriaSummary } from "@/lib/alert-criteria-labels";
+import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/sector-alert";
 import { FEES_SIMULATOR_DEPARTMENTS } from "@/components/fees-simulator/departments";
 import { alertCreationPath, publicAlertCriteria } from "@/lib/discovery-alerts";
 import type { SalesSearchUrlRecord } from "@/lib/search/search-url-state";
@@ -65,6 +66,10 @@ export function SectorAlertForm({
   });
   // Jamais pré-cochée : l'email part seulement si la personne le demande.
   const [emailRecap, setEmailRecap] = useState(false);
+  // Le texte affiché de la case et la version envoyée avec le consentement viennent du même objet.
+  const emailConsentText = hasAnalysisAccess
+    ? SECTOR_ALERT_EMAIL_CONSENT_TEXTS.daily
+    : SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly;
   const [created, setCreated] = useState(false);
 
   // Le panneau « Alerte créée » remplace le formulaire dont le bouton vient de disparaître : le
@@ -96,7 +101,7 @@ export function SectorAlertForm({
 
   async function create() {
     const result = await createAlertFromSearch(search, {
-      emailRecap,
+      ...(emailRecap ? { emailRecap: emailConsentText.version } : {}),
       // L'offre Analyse reçoit un récapitulatif quotidien, l'offre gratuite un par semaine.
       frequency: hasAnalysisAccess ? "daily" : "weekly",
     });
@@ -128,14 +133,8 @@ export function SectorAlertForm({
           className="mt-1 size-5 shrink-0 accent-[var(--gold)]"
         />
         <label htmlFor={checkboxId} className="min-h-11 text-sm">
-          <span className="font-semibold">
-            Recevoir aussi un email récapitulatif (
-            {hasAnalysisAccess ? "un par jour" : "un par semaine"})
-          </span>
-          <span className="block text-ink-soft">
-            Facultatif. Vous pouvez le désactiver à tout moment depuis votre compte ou le lien de
-            désinscription de chaque email.
-          </span>
+          <span className="font-semibold">{emailConsentText.label}</span>
+          <span className="block text-ink-soft">{emailConsentText.help}</span>
         </label>
       </div>
       <div>

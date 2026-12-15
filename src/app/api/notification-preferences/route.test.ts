@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, type FakeRow, type FakeSupabase } from "@/test/fake-supabase";
 import { AuthRequiredError } from "@/lib/api-errors";
+import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/onboarding";
 
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
@@ -24,6 +25,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 import { GET, PATCH } from "./route";
 
 const url = "https://immojudis.test/api/notification-preferences";
+/** Version d'un texte affiché de la case des alertes par email (accueil du compte, essai en cours). */
+const TEXT_VERSION = ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.trial.version;
 
 function call(
   handler: (request: Request) => Promise<Response>,
@@ -73,7 +76,10 @@ describe("/api/notification-preferences", () => {
   it("answers 401 without a token on both methods, before any query", async () => {
     for (const response of [
       await call(GET, "GET", { token: false }),
-      await call(PATCH, "PATCH", { body: { alertEmailEnabled: true }, token: false }),
+      await call(PATCH, "PATCH", {
+        body: { alertEmailEnabled: true, alertEmailConsentTextVersion: TEXT_VERSION },
+        token: false,
+      }),
     ]) {
       expect(response.status).toBe(401);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -89,6 +95,10 @@ describe("/api/notification-preferences", () => {
       {},
       { alertEmailEnabled: "oui" },
       { weeklyDigestWeekday: 9 },
+      // Un consentement aux alertes sans version du texte, ou avec une version inconnue.
+      { alertEmailEnabled: true },
+      { alertEmailEnabled: true, alertEmailConsentTextVersion: "2026-12-15.99" },
+      { alertEmailEnabled: true, alertEmailConsentTextVersion: null },
     ]) {
       const response = await call(PATCH, "PATCH", { body });
       expect(response.status).toBe(400);
@@ -111,7 +121,12 @@ describe("/api/notification-preferences", () => {
 
   it("writes the token's account, never an account named in the body", async () => {
     const response = await call(PATCH, "PATCH", {
-      body: { alertEmailEnabled: true, userId: "user-2", user_id: "user-2" },
+      body: {
+        alertEmailEnabled: true,
+        alertEmailConsentTextVersion: TEXT_VERSION,
+        userId: "user-2",
+        user_id: "user-2",
+      },
     });
 
     expect(response.status).toBe(200);
@@ -121,7 +136,10 @@ describe("/api/notification-preferences", () => {
       alertEmailEnabled: true,
     });
     expect(mocks.db.rows("user_notification_preferences", { user_id: "user-1" })).toEqual([
-      expect.objectContaining({ alert_email_enabled: true }),
+      expect.objectContaining({
+        alert_email_enabled: true,
+        alert_email_consent_text_version: TEXT_VERSION,
+      }),
     ]);
     expect(mocks.db.rows("user_notification_preferences", { user_id: "user-2" })).toEqual([
       preferences("user-2", true),

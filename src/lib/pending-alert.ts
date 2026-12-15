@@ -1,3 +1,4 @@
+import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import {
   salesSearchToUrlRecord,
   validateSalesSearch,
@@ -21,15 +22,20 @@ export const PENDING_ALERT_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type PendingAlertOptions = {
   frequency?: "daily" | "weekly";
-  /** Case « email récapitulatif » cochée au moment de la demande. */
-  emailRecap?: boolean;
+  /** Case « email récapitulatif » cochée au moment de la demande : version du texte accepté. */
+  emailRecap?: AlertEmailConsentTextVersion;
   name?: string;
   nameSearch?: SalesSearchParams;
 };
 
+/**
+ * La demande relue. La version du texte accepté est celle qui a été gardée, sans être comparée aux
+ * versions connues : `PendingAlertCreator` le fait, pour que la liste des textes ne soit chargée
+ * qu'avec la création (ce module est lu sur toutes les pages par `PendingAlertRunner`).
+ */
 export type PendingAlert = {
   search: SalesSearchParams;
-  options: PendingAlertOptions;
+  options: Omit<PendingAlertOptions, "emailRecap"> & { emailRecap?: string };
 };
 
 type StoredPendingAlert = {
@@ -37,7 +43,7 @@ type StoredPendingAlert = {
   search: SalesSearchUrlRecord;
   options: {
     frequency?: "daily" | "weekly";
-    emailRecap?: boolean;
+    emailRecap?: string;
     name?: string;
     nameSearch?: SalesSearchUrlRecord;
   };
@@ -64,7 +70,7 @@ export function savePendingAlert(
     search: salesSearchToUrlRecord(search),
     options: {
       ...(options.frequency ? { frequency: options.frequency } : {}),
-      ...(options.emailRecap ? { emailRecap: true } : {}),
+      ...(options.emailRecap ? { emailRecap: options.emailRecap } : {}),
       ...(options.name ? { name: options.name.slice(0, 200) } : {}),
       ...(options.nameSearch ? { nameSearch: salesSearchToUrlRecord(options.nameSearch) } : {}),
     },
@@ -113,11 +119,13 @@ export function peekPendingAlert(now = Date.now()): PendingAlert | null {
       return null;
     }
     const stored = isRecord(parsed.options) ? parsed.options : {};
-    const options: PendingAlertOptions = {
+    const options: PendingAlert["options"] = {
       ...(stored.frequency === "daily" || stored.frequency === "weekly"
         ? { frequency: stored.frequency }
         : {}),
-      ...(stored.emailRecap === true ? { emailRecap: true } : {}),
+      ...(typeof stored.emailRecap === "string" && stored.emailRecap
+        ? { emailRecap: stored.emailRecap }
+        : {}),
       ...(typeof stored.name === "string" && stored.name
         ? { name: stored.name.slice(0, 200) }
         : {}),

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useCreateAlert } from "@/hooks/use-create-alert";
+import { isAlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import { takePendingAlert } from "@/lib/pending-alert";
 
 /**
@@ -19,7 +20,13 @@ export function PendingAlertCreator() {
     started.current = true;
     const pending = takePendingAlert();
     if (!pending) return;
-    void createAlertFromSearch(pending.search, pending.options).finally(() => setDone(true));
+    // Seule une version connue vaut consentement : une trace d'avant les versions (`true`) ou une
+    // version retirée depuis ne dit pas quel texte a été accepté, l'alerte est créée sans email.
+    const { emailRecap, ...options } = pending.options;
+    void createAlertFromSearch(pending.search, {
+      ...options,
+      ...(isAlertEmailConsentTextVersion(emailRecap) ? { emailRecap } : {}),
+    }).finally(() => setDone(true));
   }, [ready, createAlertFromSearch]);
 
   return null;

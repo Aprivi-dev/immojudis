@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SETTINGS_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/settings";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 
 const mocks = vi.hoisted(() => ({
@@ -236,6 +237,7 @@ describe("AccountPage unlocks", () => {
     await waitFor(() => expect(mocks.updatePreferences).toHaveBeenCalled());
     expect(mocks.updatePreferences.mock.calls[0][0]).toEqual({
       alertEmailEnabled: true,
+      alertEmailConsentTextVersion: SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,
       consentSource: "settings",
     });
   });

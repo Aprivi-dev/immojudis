@@ -35,6 +35,9 @@ vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
 
 import { peekPendingAlert, clearPendingAlert } from "@/lib/pending-alert";
 import { alertSurfaceFromPath, useCreateAlert } from "./use-create-alert";
+import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/sector-alert";
+
+const TEXT_VERSION = SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly.version;
 
 function freePlan() {
   return {
@@ -107,12 +110,12 @@ describe("useCreateAlert", () => {
     await act(async () => {
       await hook.result.current.createAlertFromSearch(
         { department: "33", maxPrice: 150000 },
-        { emailRecap: true, frequency: "weekly" },
+        { emailRecap: TEXT_VERSION, frequency: "weekly" },
       );
     });
     expect(peekPendingAlert()).toEqual({
       search: expect.objectContaining({ department: "33", maxPrice: 150000 }),
-      options: { emailRecap: true, frequency: "weekly" },
+      options: { emailRecap: TEXT_VERSION, frequency: "weekly" },
     });
   });
 
@@ -203,10 +206,12 @@ describe("useCreateAlert", () => {
 
   it("n'active l'email récapitulatif que si la case a été cochée", async () => {
     const hook = setup();
-    const outcome = await create(hook, { department: "33" }, { emailRecap: true });
+    const outcome = await create(hook, { department: "33" }, { emailRecap: TEXT_VERSION });
     expect(outcome).toEqual({ status: "created", emailConsent: true });
+    // La version du texte de la case cochée part avec le consentement.
     expect(mocks.updatePreferences).toHaveBeenCalledWith({
       alertEmailEnabled: true,
+      alertEmailConsentTextVersion: TEXT_VERSION,
       consentSource: "alert_creation",
     });
     expect(mocks.toast.success).toHaveBeenCalledWith(
@@ -223,7 +228,7 @@ describe("useCreateAlert", () => {
   it("garde l'alerte et le dit quand l'email récapitulatif n'a pas pu être activé", async () => {
     mocks.updatePreferences.mockRejectedValue(new Error("hors ligne"));
     const hook = setup();
-    const outcome = await create(hook, { department: "33" }, { emailRecap: true });
+    const outcome = await create(hook, { department: "33" }, { emailRecap: TEXT_VERSION });
     expect(outcome).toEqual({ status: "created", emailConsent: false });
     expect(mocks.toast.error).toHaveBeenCalledWith(
       expect.stringContaining("l'email récapitulatif n'a pas pu être activé"),
@@ -353,7 +358,8 @@ describe("useCreateAlert", () => {
 
     mocks.auth = { user: { id: "user-1" }, loading: false };
     const member = setup("/sales?q=26");
-    const outcome = await create(member, pending!.search, pending!.options);
+    expect(pending?.options).toEqual({});
+    const outcome = await create(member, pending!.search);
     expect(outcome.status).toBe("created");
     expect(mocks.createAlert).toHaveBeenCalledWith(
       "user-1",

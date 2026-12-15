@@ -8,6 +8,9 @@ import {
   savePendingAlert,
   takePendingAlert,
 } from "./pending-alert";
+import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
+
+const TEXT_VERSION = SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.daily.version;
 
 const NOW = Date.UTC(2026, 9, 23, 10, 0, 0);
 
@@ -18,7 +21,7 @@ describe("alerte en attente", () => {
   it("garde les critères et le choix d'email récapitulatif, et les rend validés", () => {
     savePendingAlert(
       { department: "33", homeTypes: ["house"], maxPrice: 150000, belowRange: true },
-      { emailRecap: true, frequency: "weekly", name: "Gironde" },
+      { emailRecap: TEXT_VERSION, frequency: "weekly", name: "Gironde" },
       NOW,
     );
     expect(peekPendingAlert(NOW + 1000)).toEqual({
@@ -28,12 +31,12 @@ describe("alerte en attente", () => {
         maxPrice: 150000,
         belowRange: true,
       }),
-      options: { emailRecap: true, frequency: "weekly", name: "Gironde" },
+      options: { emailRecap: TEXT_VERSION, frequency: "weekly", name: "Gironde" },
     });
   });
 
   it("ne garde aucune donnée personnelle : seulement les critères et le choix d'email", () => {
-    savePendingAlert({ department: "33" }, { emailRecap: true }, NOW);
+    savePendingAlert({ department: "33" }, { emailRecap: TEXT_VERSION }, NOW);
     const raw = window.localStorage.getItem(PENDING_ALERT_STORAGE_KEY) ?? "";
     expect(Object.keys(JSON.parse(raw)).sort()).toEqual(["options", "savedAt", "search"]);
     expect(raw).not.toMatch(/@|user|email":/);
@@ -67,7 +70,9 @@ describe("alerte en attente", () => {
       JSON.stringify({
         savedAt: NOW,
         search: { department: "33", maxPrice: "abc", page: -4 },
-        options: { frequency: "hourly", emailRecap: "oui" },
+        // La version du texte accepté n'est comparée aux versions connues qu'à la création
+        // (`PendingAlertCreator`) ; ici, seule une chaîne est gardée.
+        options: { frequency: "hourly", emailRecap: 42 },
       }),
     );
     const pending = peekPendingAlert(NOW);

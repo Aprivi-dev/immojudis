@@ -14,6 +14,7 @@ import {
   SearchHeader,
   SortDropdown,
 } from "./SearchHeader";
+import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { emptySearchDraft, type SearchDraft } from "./search-page-state";
 
@@ -105,7 +106,7 @@ describe("SaveSearchButton avec compte", () => {
       true,
     );
     fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
-    expect(onClick).toHaveBeenCalledWith({ frequency: "weekly", emailRecap: false });
+    expect(onClick.mock.calls[0][0]).toEqual({ frequency: "weekly" });
   });
 
   it("propose le quotidien par défaut avec l'offre Analyse", () => {
@@ -117,12 +118,12 @@ describe("SaveSearchButton avec compte", () => {
     );
     fireEvent.click(screen.getByRole("radio", { name: /Hebdomadaire/ }));
     fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
-    expect(onClick).toHaveBeenCalledWith({ frequency: "weekly", emailRecap: false });
+    expect(onClick.mock.calls[0][0]).toEqual({ frequency: "weekly" });
   });
 });
 
 describe("SaveSearchButton : email récapitulatif", () => {
-  it("propose une case non cochée et transmet le choix à la création", () => {
+  it("propose une case non cochée et transmet le choix à la création, avec la version du texte vu", () => {
     const onClick = vi.fn();
     render(<SaveSearchButton signedIn saving={false} onClick={onClick} />);
     fireEvent.click(screen.getByRole("button", { name: "Créer une alerte" }));
@@ -130,15 +131,25 @@ describe("SaveSearchButton : email récapitulatif", () => {
       name: /Recevoir un email récapitulatif chaque semaine/,
     }) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
+    const text = SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.weekly;
+    expect(screen.getByText(text.intro)).toBeTruthy();
+    expect(checkbox.labels?.[0].textContent).toBe(`${text.label}${text.help}`);
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
-    expect(onClick).toHaveBeenCalledWith({ frequency: "weekly", emailRecap: true });
+    expect(onClick.mock.calls[0][0]).toEqual({ frequency: "weekly", emailRecap: text.version });
   });
 
-  it("annonce un email quotidien quand la fréquence quotidienne est choisie", () => {
-    render(<SaveSearchButton signedIn dailyAllowed saving={false} onClick={vi.fn()} />);
+  it("annonce un email quotidien quand la fréquence quotidienne est choisie, et en envoie la version", () => {
+    const onClick = vi.fn();
+    render(<SaveSearchButton signedIn dailyAllowed saving={false} onClick={onClick} />);
     fireEvent.click(screen.getByRole("button", { name: "Créer une alerte" }));
-    expect(screen.getByRole("checkbox", { name: /chaque jour/ })).toBeTruthy();
+    const checkbox = screen.getByRole("checkbox", { name: /chaque jour/ }) as HTMLInputElement;
+    const text = SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS.daily;
+    expect(screen.getByText(text.intro)).toBeTruthy();
+    expect(checkbox.labels?.[0].textContent).toBe(`${text.label}${text.help}`);
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
+    expect(onClick.mock.calls[0][0]).toEqual({ frequency: "daily", emailRecap: text.version });
   });
 
   it("ne redemande pas le consentement s'il est déjà donné", () => {
@@ -148,7 +159,7 @@ describe("SaveSearchButton : email récapitulatif", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText(/L’email récapitulatif est activé/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
-    expect(onClick).toHaveBeenCalledWith({ frequency: "weekly", emailRecap: false });
+    expect(onClick.mock.calls[0][0]).toEqual({ frequency: "weekly" });
   });
 });
 

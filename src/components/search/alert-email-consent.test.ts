@@ -6,19 +6,23 @@ vi.mock("@/lib/client-api", () => ({ updateNotificationPreferences: mocks.update
 
 import { enableAlertEmailRecap } from "./alert-email-consent";
 import * as queryKeys from "@/lib/query-keys";
+import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/onboarding";
+
+const TEXT_VERSION = ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS.weekly.version;
 
 beforeEach(() => vi.clearAllMocks());
 
 describe("enableAlertEmailRecap", () => {
-  it("records the consent with the alert-creation source and refreshes the preferences", async () => {
+  it("records the consent with the alert-creation source and the accepted text version, then refreshes the preferences", async () => {
     mocks.update.mockResolvedValue({ preferences: { alertEmailEnabled: true } });
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, "invalidateQueries");
 
-    await expect(enableAlertEmailRecap(client, "user-1")).resolves.toBe(true);
+    await expect(enableAlertEmailRecap(client, "user-1", TEXT_VERSION)).resolves.toBe(true);
 
     expect(mocks.update).toHaveBeenCalledWith({
       alertEmailEnabled: true,
+      alertEmailConsentTextVersion: TEXT_VERSION,
       consentSource: "alert_creation",
     });
     expect(invalidate).toHaveBeenCalledWith({
@@ -31,7 +35,7 @@ describe("enableAlertEmailRecap", () => {
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, "invalidateQueries");
 
-    await expect(enableAlertEmailRecap(client, "user-1")).resolves.toBe(false);
+    await expect(enableAlertEmailRecap(client, "user-1", TEXT_VERSION)).resolves.toBe(false);
     expect(invalidate).not.toHaveBeenCalled();
   });
 });
