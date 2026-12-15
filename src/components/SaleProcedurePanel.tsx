@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import {
+  guaranteeFactLabel,
   guaranteeLabel,
   lawyerRequirementLabel,
   overbidLabel,
@@ -23,7 +24,7 @@ import {
   saleVenueLabel,
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
-import type { AuctionSale, SaleVenueType, SaleVerificationStatus } from "@/lib/types";
+import type { AuctionSale, SaleVerificationStatus } from "@/lib/types";
 import type { ReactNode } from "react";
 import { Terme } from "@/components/ceiling/Terme";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
@@ -470,17 +471,6 @@ function participationSteps(procedure: SaleProcedurePresentation) {
       detail: "Contrôler les éventuels reports ou changements publiés avant la vente.",
     },
   ];
-}
-
-/** Au tribunal, la somme remise à l’avocat avant d’enchérir est une garantie, pas une consignation. */
-function guaranteeFactLabel(venueType: SaleVenueType): string {
-  return {
-    tribunal: "Garantie pour enchérir",
-    notary: "Consignation",
-    state: "Dépôt ou garantie",
-    online: "Consignation",
-    unknown: "Consignation",
-  }[venueType];
 }
 
 function verificationClasses(status: SaleVerificationStatus): string {

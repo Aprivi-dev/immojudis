@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getPropertyCharacteristics, stateListingStatus } from "@/lib/property-characteristics";
-import type { AuctionSale } from "@/lib/types";
+import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
 // Bloc fictif au format écrit par la pipeline pour les cessions de l'État.
 const BLOCK = {
@@ -59,7 +59,7 @@ function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {
 
 describe("property characteristics", () => {
   it("builds groups, surfaces, procedure and attachments from the source block", () => {
-    const model = getPropertyCharacteristics(sale())!;
+    const model = getPropertyCharacteristics(sale(), "state")!;
 
     expect(model.origin).toBe("source");
     expect(model.official).toBe(true);
@@ -141,6 +141,7 @@ describe("property characteristics", () => {
           },
         },
       }),
+      "notary",
     )!;
     expect(model.attachments).toEqual([{ label: "Diagnostic amiante", count: 2 }]);
     expect(model.attachmentsAccess).toEqual({
@@ -190,6 +191,7 @@ describe("property characteristics", () => {
           },
         },
       }),
+      "tribunal",
     )!;
 
     expect(model.official).toBe(false);
@@ -199,9 +201,10 @@ describe("property characteristics", () => {
       "Diagnostics",
     ]);
     expect(model.surfaces.map((item) => item.label)).toEqual(["Superficie publiée", "Terrain"]);
+    // Le prix `deposit_eur` et la note « Consignation » ne font qu'une ligne, au terme du tribunal.
     expect(model.procedure?.facts.map((fact) => fact.label)).toEqual([
       "Frais préalables",
-      "Consignation",
+      "Garantie pour enchérir",
       "Faculté de baisse de prix",
     ]);
     expect(model.procedure?.visits).toEqual(["Le lundi 5 octobre 2026 de 9h00 à 9h30"]);
@@ -210,6 +213,115 @@ describe("property characteristics", () => {
     expect(
       stateListingStatus({ ...sale(), source_name: "avoventes", sale_venue_type: "tribunal" }),
     ).toBeNull();
+  });
+
+  describe("sum handed over before bidding", () => {
+    function vench(procedure: Record<string, unknown>, items: unknown[] = []): AuctionSale {
+      return sale({
+        source_name: "vench",
+        source_blocks: { caracteristiques_bien: { source: "vench", items, procedure } },
+      });
+    }
+    const factsOf = (venue: SaleVenueType, procedure: Record<string, unknown>) =>
+      getPropertyCharacteristics(vench(procedure), venue)?.procedure?.facts ?? [];
+
+    it("names the collected deposit note a guarantee at the tribunal only", () => {
+      const note = { notes: [{ label: "Consignation", value: "Chèque de banque de 10 %" }] };
+      expect(factsOf("tribunal", note)).toEqual([
+        { label: "Garantie pour enchérir", value: "Chèque de banque de 10 %" },
+      ]);
+      for (const venue of ["notary", "online", "unknown"] as const) {
+        expect(factsOf(venue, note)).toEqual([
+          { label: "Consignation", value: "Chèque de banque de 10 %" },
+        ]);
+      }
+    });
+
+    it("keeps the deposit price label outside the tribunal", () => {
+      const prices = { prices: { deposit_eur: 5000 } };
+      expect(factsOf("tribunal", prices).map((fact) => fact.label)).toEqual([
+        "Garantie pour enchérir",
+      ]);
+      expect(factsOf("state", prices).map((fact) => fact.label)).toEqual(["Consignation"]);
+    });
+
+    it("leaves any other wording of the listing as published", () => {
+      const facts = factsOf("tribunal", {
+        notes: [
+          { label: "Consignation du prix", value: "Dans les deux mois" },
+          { label: "Renseignements", value: "Consignation par chèque de banque" },
+        ],
+      });
+      expect(facts).toEqual([
+        { label: "Consignation du prix", value: "Dans les deux mois" },
+        { label: "Renseignements", value: "Consignation par chèque de banque" },
+      ]);
+    });
+
+    it("keeps the label of a deposit note that speaks of paying the price", () => {
+      const notes = (value: string) => ({ notes: [{ label: "Consignation", value }] });
+      expect(factsOf("tribunal", notes("du prix dans les deux mois"))).toEqual([
+        { label: "Consignation", value: "du prix dans les deux mois" },
+      ]);
+      expect(factsOf("tribunal", notes("Du prix et des frais")).map((fact) => fact.label)).toEqual([
+        "Consignation",
+      ]);
+      expect(factsOf("tribunal", notes("10 % de la mise à prix"))).toEqual([
+        { label: "Garantie pour enchérir", value: "10 % de la mise à prix" },
+      ]);
+    });
+
+    it("dedupes on the collected labels, so renaming adds or drops no line", () => {
+      // Une note déjà intitulée « Garantie pour enchérir » reste à côté du prix renommé.
+      const procedure = {
+        prices: { deposit_eur: 5000 },
+        notes: [
+          { label: "Garantie pour enchérir", value: "Caution bancaire" },
+          { label: "Consignation", value: "5 000 € (chèque de banque)" },
+        ],
+      };
+      const tribunal = factsOf("tribunal", procedure);
+      const notary = factsOf("notary", procedure);
+      expect(notary.map((fact) => fact.label)).toEqual(["Consignation", "Garantie pour enchérir"]);
+      expect(tribunal.map((fact) => fact.label)).toEqual([
+        "Garantie pour enchérir",
+        "Garantie pour enchérir",
+      ]);
+      expect(tribunal.map((fact) => fact.value)).toEqual(notary.map((fact) => fact.value));
+    });
+
+    describe("Licitor tile", () => {
+      const tile = {
+        key: "deposit",
+        label: "Consignation pour enchérir",
+        value: "Chèque de banque de 3 000 €",
+        group: "divers",
+      };
+      const labels = (venue: SaleVenueType, item: Record<string, unknown> = tile) =>
+        getPropertyCharacteristics(vench({}, [item]), venue)?.groups[0].items.map(
+          (shown) => shown.label,
+        );
+
+      it("renames the tile keyed `deposit` at the tribunal only", () => {
+        expect(labels("tribunal")).toEqual(["Garantie pour enchérir"]);
+        expect(labels("notary")).toEqual(["Consignation pour enchérir"]);
+        expect(labels("tribunal", { ...tile, key: "other_conditions" })).toEqual([
+          "Consignation pour enchérir",
+        ]);
+      });
+
+      it("renames before the nature suffix", () => {
+        expect(labels("tribunal", { ...tile, nature: "lot 1" })).toEqual([
+          "Garantie pour enchérir (lot 1)",
+        ]);
+      });
+
+      it("keeps the tile label when its value speaks of paying the price", () => {
+        expect(labels("tribunal", { ...tile, value: "Du prix dans les deux mois" })).toEqual([
+          "Consignation pour enchérir",
+        ]);
+      });
+    });
   });
 
   it("falls back on observed typed facts of any other source", () => {
@@ -227,6 +339,7 @@ describe("property characteristics", () => {
           },
         },
       }),
+      "tribunal",
     )!;
     expect(model.origin).toBe("generic");
     expect(model.groups[0].items).toEqual([
@@ -236,9 +349,9 @@ describe("property characteristics", () => {
   });
 
   it("renders nothing without published characteristics", () => {
-    expect(getPropertyCharacteristics(sale({ source_blocks: null }))).toBeNull();
+    expect(getPropertyCharacteristics(sale({ source_blocks: null }), "state")).toBeNull();
     expect(
-      getPropertyCharacteristics(sale({ source_blocks: { caracteristiques_bien: {} } })),
+      getPropertyCharacteristics(sale({ source_blocks: { caracteristiques_bien: {} } }), "state"),
     ).toBeNull();
   });
 });

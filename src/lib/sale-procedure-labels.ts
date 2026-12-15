@@ -111,6 +111,17 @@ export function lawyerRequirementLabel(
   return "Représentation à confirmer";
 }
 
+/** Au tribunal, la somme remise à l’avocat avant d’enchérir est une garantie, pas une consignation. */
+export function guaranteeFactLabel(venueType: SaleVenueType): string {
+  return {
+    tribunal: "Garantie pour enchérir",
+    notary: "Consignation",
+    state: "Dépôt ou garantie",
+    online: "Consignation",
+    unknown: "Consignation",
+  }[venueType];
+}
+
 export function guaranteeLabel(procedure: SaleProcedurePresentation): string {
   const amount = procedure.guaranteeAmountEur;
   const rate = procedure.guaranteeRatePct;
