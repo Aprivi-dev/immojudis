@@ -668,7 +668,6 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
   if (cash.consignation) {
     const source = h.feesSource.consignation;
     const rate = positive(h.consignationRatePct);
-    const published = positive(h.consignationPublishedEur);
     steps.push({
       when: cash.consignation.when,
       label: cash.consignation.label,
@@ -682,8 +681,8 @@ export function buildCashPlan(h: CeilingHypotheses, plan: CeilingPlan, price: nu
               ? cash.consignation.enteredDetail
               : source === "document"
                 ? cash.consignation.documentDetail
-                : published && cash.consignation.publishedDetail
-                  ? cash.consignation.publishedDetail(formatPrice(published))
+                : h.consignationPublishedEur && cash.consignation.publishedDetail
+                  ? cash.consignation.publishedDetail(formatPrice(h.consignationPublishedEur))
                   : cash.consignation.detail,
     });
   }

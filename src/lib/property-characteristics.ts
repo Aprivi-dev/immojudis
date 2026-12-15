@@ -120,17 +120,14 @@ const STATE_SOURCES = new Set(["cessions_etat"]);
 /**
  * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix
  * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
- * clé `deposit`. Elle prend alors le libellé de la garantie, et `guaranteeNote` à la suite de sa
- * valeur. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
+ * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
  */
 function collectedFact(
   item: CharacteristicItem & { key?: string | null },
   venueType: SaleVenueType,
   guaranteeNote: string | null,
 ): CharacteristicItem {
-  if (venueType !== "tribunal" || consignationMention(item) !== "guarantee") {
-    return { label: item.label, value: item.value };
-  }
+  if (venueType !== "tribunal" || consignationMention(item) !== "guarantee") return item;
   return {
     label: guaranteeFactLabel(venueType),
     value: guaranteeNote ? `${item.value} : ${guaranteeNote}` : item.value,

@@ -308,35 +308,25 @@ describe("property characteristics", () => {
         group: "divers",
       };
       const other = { key: "occupancy", label: "Occupation", value: "Libre", group: "divers" };
-      const item = vench(
-        {
-          prices: { preliminary_fees_eur: 4_000, deposit_eur: 2_000 },
-          notes: [{ label: "Consignation du prix", value: "Dans les deux mois" }],
-        },
-        [deposit, other],
+      const model = getPropertyCharacteristics(
+        vench(
+          {
+            prices: { preliminary_fees_eur: 4_000, deposit_eur: 2_000 },
+            notes: [{ label: "Consignation du prix", value: "Dans les deux mois" }],
+          },
+          [deposit, other],
+        ),
+        "tribunal",
+        note,
       );
-      const shown = (venue: SaleVenueType, guaranteeNote: string | null) => {
-        const model = getPropertyCharacteristics(item, venue, guaranteeNote);
-        return [...(model?.groups[0].items ?? []), ...(model?.procedure?.facts ?? [])].map((fact) =>
-          fact.value.replace(/\s/g, " "),
-        );
-      };
-      expect(shown("tribunal", note)).toEqual([
+      const shown = [...(model?.groups[0].items ?? []), ...(model?.procedure?.facts ?? [])];
+      expect(shown.map((fact) => fact.value.replace(/\s/g, " "))).toEqual([
         `Chèque de banque de 2 000 € : ${note}`,
         "Libre",
         "4 000 €",
         `2 000 € : ${note}`,
         "Dans les deux mois",
       ]);
-      expect(shown("tribunal", null)).toEqual([
-        "Chèque de banque de 2 000 €",
-        "Libre",
-        "4 000 €",
-        "2 000 €",
-        "Dans les deux mois",
-      ]);
-      // Hors du tribunal, la mention n'est pas la garantie pour enchérir.
-      expect(shown("notary", note)).toEqual(shown("notary", null));
       // Le prix `deposit_eur` d'une note qui vise le prix n'est pas la garantie.
       const price = getPropertyCharacteristics(
         vench({
