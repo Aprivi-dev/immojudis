@@ -1,6 +1,6 @@
 // Hypothèses de départ du plafond, tirées de la vente elle-même : surface,
 // occupation, état, montants lus dans l'annonce, loyer et charges du secteur.
-import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
+import { guaranteeGapEur, saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import {
   WORKS_CONTINGENCY_PCT,
   WORKS_MONTHS,
@@ -175,6 +175,7 @@ export function buildCeilingHypotheses(
     consignation == null && guarantee?.origin === "calculated" && guarantee.rateRead
       ? guarantee.ratePct
       : null;
+  const consignationPublishedEur = consignation == null ? guaranteeGapEur(guarantee) : null;
   const works = choices.works ?? { key: "aucun" as const, amount: 0 };
   // 0 n'est pas un loyer : un champ vidé ou à 0 revient au loyer de référence, ou à « absent ».
   const manualRent = positive(choices.monthlyRent);
@@ -282,9 +283,7 @@ export function buildCeilingHypotheses(
     resale: { sellingCostsPct: choices.sellingCostsPct ?? DEFAULT_SELLING_COSTS_PCT },
     consignation,
     ...(consignationRatePct != null ? { consignationRatePct } : {}),
-    ...(guarantee?.origin === "calculated" && guarantee.publishedEur != null
-      ? { consignationPublishedEur: guarantee.publishedEur }
-      : {}),
+    ...(consignationPublishedEur != null ? { consignationPublishedEur } : {}),
   };
 }
 

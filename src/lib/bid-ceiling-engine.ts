@@ -203,7 +203,8 @@ export type CeilingHypotheses = {
   consignationRatePct?: number | null;
   /**
    * Montant de la garantie publié par l'annonce que la règle légale écarte (`saleGuarantee`) : le
-   * calendrier de trésorerie l'écrit à côté de la règle. Absent sans écart.
+   * calendrier de trésorerie l'écrit à côté de la règle. Absent sans écart ou quand l'utilisateur a
+   * saisi un montant.
    */
   consignationPublishedEur?: number;
 };

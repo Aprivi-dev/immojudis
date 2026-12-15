@@ -262,11 +262,14 @@ export function guaranteeOrigin(guarantee: SaleGuarantee): string {
   return `${guaranteeRuleText(guarantee.ratePct, guarantee.minimumEur)}${published}`;
 }
 
+/** Le montant publié que la règle légale écarte, seul écart à signaler ; `null` sans écart. */
+export function guaranteeGapEur(guarantee: SaleGuarantee | null): number | null {
+  return guarantee?.origin === "calculated" ? (guarantee.publishedEur ?? null) : null;
+}
+
 /** Ce qu'il reste à faire du montant dans le cahier, à la suite de `guaranteeOrigin`. */
 export function guaranteeCheck(guarantee: SaleGuarantee): string {
-  return guarantee.origin === "calculated" && guarantee.publishedEur != null
-    ? "écart à vérifier"
-    : "à confirmer";
+  return guaranteeGapEur(guarantee) != null ? "écart à vérifier" : "à confirmer";
 }
 
 /** La règle de la garantie en mots : « 10 % de la mise à prix, 3 000 € minimum ». */

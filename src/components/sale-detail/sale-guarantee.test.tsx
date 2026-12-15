@@ -122,14 +122,20 @@ function steps(item: AuctionSale, priceBlocked = false): string | null {
   return text;
 }
 
-/** Caractéristiques du bien : les valeurs des faits « Garantie pour enchérir ». */
-function characteristics(item: AuctionSale): Array<string | null> {
+/** Note d'écart des Caractéristiques, sous la valeur de la mention qui cite le montant publié. */
+const GAP_NOTE = "écart avec le montant calculé, à vérifier dans le cahier des conditions de vente";
+
+/** Caractéristiques du bien : la valeur et la note des faits de libellé `label`. */
+function characteristics(item: AuctionSale, label = "Garantie pour enchérir") {
   const { container } = render(<ListingCharacteristics sale={item} />);
-  const values = [...container.querySelectorAll("dt")]
-    .filter((dt) => dt.textContent === "Garantie pour enchérir")
-    .map((dt) => plain(dt.nextElementSibling?.textContent));
+  const facts = [...container.querySelectorAll("dt")]
+    .filter((dt) => dt.textContent === label)
+    .map((dt) => ({
+      value: plain(dt.nextElementSibling?.firstChild?.textContent),
+      note: plain(dt.nextElementSibling?.querySelector("p")?.textContent),
+    }));
   cleanup();
-  return values;
+  return facts;
 }
 
 /** Rapport : ce que `findConsignation` enregistre et la ligne du dossier de financement. */
@@ -240,7 +246,7 @@ describe("garantie publiée par l'annonce", () => {
 
   it("montre dans les Caractéristiques le montant de la tête de fiche, sans mention d'écart", () => {
     const [, item, amount] = cases[2];
-    expect(characteristics(item)).toEqual([euros(amount)]);
+    expect(characteristics(item)).toEqual([{ value: euros(amount), note: null }]);
   });
 
   it("deux montants publiés qui se contredisent : aucun n'est choisi, le minimum calculé est à confirmer", () => {
@@ -394,7 +400,7 @@ describe("montant publié inférieur à la règle légale", () => {
     [
       "le prix deposit_eur (Info-Enchères)",
       { procedure: { prices: { deposit_eur: 2_000 } } },
-      [`${euros(2_000)} : écart à vérifier dans le cahier des conditions de vente`],
+      [{ value: euros(2_000), note: GAP_NOTE }],
     ],
     [
       "la tuile Licitor",
@@ -411,14 +417,64 @@ describe("montant publié inférieur à la règle légale", () => {
         procedure: { prices: { deposit_eur: 2_000 } },
       },
       [
-        "Chèque de banque de 2 000 € à l'ordre de la CARPA : écart à vérifier dans le cahier des conditions de vente",
-        `${euros(2_000)} : écart à vérifier dans le cahier des conditions de vente`,
+        { value: "Chèque de banque de 2 000 € à l'ordre de la CARPA", note: GAP_NOTE },
+        { value: euros(2_000), note: GAP_NOTE },
       ],
     ],
-  ])("Caractéristiques : %s porte la mention d'écart de la fiche", (_l, block, values) => {
+  ])("Caractéristiques : %s porte la note d'écart sous sa valeur", (_l, block, facts) => {
     const item = below({ caracteristiques_bien: block });
     expect(saleGuarantee(item)).toMatchObject({ origin: "calculated", publishedEur: 2_000 });
-    expect(characteristics(item)).toEqual(values);
+    expect(characteristics(item)).toEqual(facts);
+  });
+
+  it.each([
+    [
+      "une tuile sans montant, le montant publié étant dans la description",
+      below(
+        {
+          caracteristiques_bien: {
+            groups: { conditions: "Conditions de la vente" },
+            items: [
+              {
+                key: "deposit",
+                label: "Consignation pour enchérir",
+                value: "Chèque de banque à l'ordre de la CARPA",
+                group: "conditions",
+              },
+            ],
+          },
+        },
+        { source_description: "Vente sur saisie. Consignation : 2 000 €." },
+      ),
+      2_000,
+      [{ value: "Chèque de banque à l'ordre de la CARPA", note: null }],
+    ],
+    [
+      "la règle et son minimum, le montant publié étant dans un bloc source",
+      below({
+        consignation: 4_000,
+        caracteristiques_bien: {
+          groups: { conditions: "Conditions de la vente" },
+          items: [
+            {
+              key: "deposit",
+              label: "Consignation pour enchérir",
+              value: "10 % de la mise à prix, minimum 3 000 €",
+              group: "conditions",
+            },
+          ],
+          procedure: { prices: { deposit_eur: 3_000 } },
+        },
+      }),
+      4_000,
+      [
+        { value: "10 % de la mise à prix, minimum 3 000 €", note: null },
+        { value: euros(3_000), note: null },
+      ],
+    ],
+  ])("Caractéristiques : %s, sans note d'écart", (_l, item, published, facts) => {
+    expect(saleGuarantee(item)).toMatchObject({ origin: "calculated", publishedEur: published });
+    expect(characteristics(item)).toEqual(facts);
   });
 
   it.each([
@@ -454,7 +510,7 @@ describe("montant publié inférieur à la règle légale", () => {
       acquisition: computeAcquisitionCosts({ price: 95_000 }),
     });
     expect(analysis.summary).not.toContain("écart");
-    expect(characteristics(item)).toEqual([euros(3_000)]);
+    expect(characteristics(item)).toEqual([{ value: euros(3_000), note: null }]);
   });
 
   it("un montant lu pour la vente, même inférieur à la règle, reste affiché", () => {
@@ -586,6 +642,15 @@ describe("mise à prix en cours de vérification", () => {
     expect(ceiling(shown)).toMatchObject({ amount, source: "document" });
   });
 
+  it("un montant publié inférieur à la règle ne porte pas de note dans les Caractéristiques", () => {
+    const item = sale(
+      {},
+      { caracteristiques_bien: { procedure: { prices: { deposit_eur: 2_000 } } } },
+    );
+    expect(saleGuarantee(item)).toMatchObject({ origin: "calculated", publishedEur: 2_000 });
+    expect(characteristics(priceUnderReview(item))).toEqual([{ value: euros(2_000), note: null }]);
+  });
+
   it("un montant calculé ne s'affiche ni en tête de fiche ni dans les étapes", () => {
     const item = sale();
     expect(hero(item, true)).toBeNull();
@@ -609,6 +674,32 @@ describe("montant saisi", () => {
       source: "saisie",
       detail,
     });
+  });
+
+  it("un montant publié inférieur à la règle ne change pas le texte du montant saisi", () => {
+    const item = sale({}, { consignation: 2_000 });
+    expect(saleGuarantee(item)).toMatchObject({ origin: "calculated", publishedEur: 2_000 });
+    const detail =
+      "Montant que vous avez saisi : à confirmer dans le cahier des conditions de vente.";
+    expect(ceiling(item, TRIBUNAL_FEE_REGIME, { consignation: 7_000 })).toEqual({
+      amount: 7_000,
+      source: "saisie",
+      detail,
+    });
+
+    const hypotheses = buildCeilingHypotheses(
+      item,
+      null,
+      { consignation: 7_000 },
+      TRIBUNAL_FEE_REGIME,
+    );
+    expect(hypotheses).not.toHaveProperty("consignationPublishedEur");
+    // Des hypothèses qui portent aussi le montant publié gardent le texte du montant saisi.
+    const both = { ...hypotheses, consignationPublishedEur: 2_000 };
+    const step = buildCashPlan(both, computeCeilingPlan(both), 100_000).find(
+      (entry) => entry.label === TRIBUNAL_FEE_REGIME.labels.cash.consignation?.label,
+    );
+    expect(plain(step?.detail)).toBe(detail);
   });
 });
 
@@ -669,5 +760,17 @@ describe("vente notariale", () => {
       amount: 19_000,
       source: "defaut",
     });
+  });
+  it("un montant publié inférieur au taux ne porte pas de note dans les Caractéristiques", () => {
+    const base = notarySale({ rate_pct: 10, status: "case_verified" });
+    const item = {
+      ...base,
+      source_blocks: {
+        ...base.source_blocks,
+        caracteristiques_bien: { procedure: { prices: { deposit_eur: 2_000 } } },
+      },
+    } as AuctionSale;
+    expect(saleGuarantee(item)).toMatchObject({ amountEur: 2_000, origin: "published" });
+    expect(characteristics(item, "Consignation")).toEqual([{ value: euros(2_000), note: null }]);
   });
 });
