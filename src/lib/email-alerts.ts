@@ -292,8 +292,6 @@ export async function revokeEmailAlertConsent({
   const { error } = await upsertNotificationPreferences({
     user_id: userId,
     alert_email_enabled: false,
-    // Ne sert que tant que la migration 20261226100000 n'est pas appliquée : la base la remplace ensuite.
-    alert_email_revoked_at: now.toISOString(),
     alert_email_revocation_source: source,
   });
   if (error) throw error;
@@ -302,7 +300,8 @@ export async function revokeEmailAlertConsent({
 
 /**
  * Retire le consentement aux rappels d'audience et avertissements graves (désinscription par le
- * lien signé de chaque email). Le consentement aux alertes email n'est pas touché.
+ * lien signé de chaque email). Le consentement aux alertes email n'est pas touché ; la date du
+ * retrait est posée par la base (déclencheur de la migration 20261029130000).
  */
 export async function revokeSaleReminderConsent({
   userId,
@@ -316,7 +315,6 @@ export async function revokeSaleReminderConsent({
     {
       user_id: userId,
       sale_reminders_enabled: false,
-      sale_reminders_revoked_at: revokedAt,
     },
     { onConflict: "user_id" },
   );
@@ -341,7 +339,6 @@ export async function revokeWeeklyDigestConsent({
     {
       user_id: userId,
       weekly_digest_enabled: false,
-      weekly_digest_revoked_at: revokedAt,
     },
     { onConflict: "user_id" },
   );
@@ -351,7 +348,8 @@ export async function revokeWeeklyDigestConsent({
 
 /**
  * Retire le consentement à l'alerte de résultat ou de remise en vente (désinscription par le lien
- * signé de chaque email, portée « sale-results »). Les autres consentements ne sont pas touchés.
+ * signé de chaque email, portée « sale-results »). Les autres consentements ne sont pas touchés ; la
+ * date du retrait est posée par la base (déclencheur de la migration 20261030120000).
  */
 export async function revokeSaleResultsConsent({
   userId,
@@ -365,7 +363,6 @@ export async function revokeSaleResultsConsent({
     {
       user_id: userId,
       sale_results_enabled: false,
-      sale_results_revoked_at: revokedAt,
     },
     { onConflict: "user_id" },
   );
@@ -391,7 +388,6 @@ export async function revokeMarketingEmailsConsent({
     {
       user_id: userId,
       marketing_emails_enabled: false,
-      marketing_emails_revoked_at: revokedAt,
     },
     { onConflict: "user_id" },
   );

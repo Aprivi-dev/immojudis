@@ -137,7 +137,7 @@ describe("/api/notification-preferences", () => {
     expect(mocks.db.rows("user_notification_preferences", { user_id: "user-1" })).toEqual([
       expect.objectContaining({
         alert_email_enabled: false,
-        alert_email_revoked_at: expect.any(String),
+        alert_email_revocation_source: "settings",
       }),
     ]);
     expect(mocks.db.rows("user_notification_preferences", { user_id: "user-2" })).toEqual([
