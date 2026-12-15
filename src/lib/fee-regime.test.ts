@@ -90,6 +90,18 @@ describe("régime de frais du tribunal", () => {
     expect(labelsOf({})).toBe(TRIBUNAL_FEE_REGIME.labels);
   });
 
+  it("appelle « garantie » la somme remise avant d'enchérir : « consignation » vise le prix", () => {
+    const texts = (value: unknown): string[] => {
+      if (typeof value === "string") return [value];
+      if (typeof value === "function") return texts(value("120 000 €"));
+      if (value && typeof value === "object") return Object.values(value).flatMap(texts);
+      return [];
+    };
+    const labels = texts(TRIBUNAL_FEE_REGIME.labels);
+    expect(labels).toContain("Garantie pour enchérir");
+    expect(labels.filter((text) => /consignation(?! du prix)/i.test(text))).toEqual([]);
+  });
+
   it("nomme le montant selon les régimes ouverts : tous ceux qui sont définis par défaut", () => {
     expect(ceilingTermText()).toBe("enchère plafond ou offre plafond");
     expect(ceilingTermWithArticleText()).toBe("l’enchère plafond ou l’offre plafond");

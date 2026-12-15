@@ -119,7 +119,7 @@ export function buildTribunalPilot(sale: AuctionSale): PilotDefinition {
       },
     ),
     fact(
-      "Consignation",
+      "Garantie pour enchérir",
       explicitRules?.guarantee && hasExplicitGuarantee(explicitRules.guarantee)
         ? guaranteeValue(explicitRules.guarantee)
         : null,
@@ -206,8 +206,8 @@ export function buildTribunalPilot(sale: AuctionSale): PilotDefinition {
     ),
     check(
       "consignation_confirmation",
-      "Vérifier montant, bénéficiaire, forme et délai de remise de la consignation.",
-      "Une consignation non confirmée bloque la préparation opérationnelle de l'audience.",
+      "Vérifier montant, bénéficiaire, forme et délai de remise de la garantie.",
+      "Une garantie non confirmée bloque la préparation opérationnelle de l'audience.",
       conditionsSource ?? structuredSource,
     ),
     check(

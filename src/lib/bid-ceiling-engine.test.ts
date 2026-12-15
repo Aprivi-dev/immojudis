@@ -255,7 +255,7 @@ describe("buildCashPlan", () => {
     const plan = computeCeilingPlan(h);
     const cash = buildCashPlan(h, plan, 50_000);
 
-    expect(cash[0]).toMatchObject({ label: "Consignation", amount: 3_000 });
+    expect(cash[0]).toMatchObject({ label: "Garantie pour enchérir", amount: 3_000 });
     expect(cash.find((step) => step.label === "Frais préalables")?.amount).toBe(5_000);
     expect(cash.find((step) => step.label === "Solde du prix et droits")?.amount).toBeGreaterThan(
       47_000,
@@ -266,7 +266,7 @@ describe("buildCashPlan", () => {
 describe("summarizeCashPlan", () => {
   it("groups the sums by deadline, in the order they are due, and totals them", () => {
     const summary = summarizeCashPlan([
-      { when: "Avant l’audience", label: "Consignation", amount: 3_000, detail: "" },
+      { when: "Avant l’audience", label: "Garantie pour enchérir", amount: 3_000, detail: "" },
       { when: "Avant l’audience", label: "Honoraires de votre avocat", amount: 1_500, detail: "" },
       { when: "10 jours après", label: "Fin du délai de surenchère", amount: null, detail: "" },
       { when: "Sous 2 mois", label: "Solde du prix et droits", amount: 50_000, detail: "" },
@@ -288,7 +288,7 @@ describe("summarizeCashPlan", () => {
     const { deadlines, total } = summarizeCashPlan(steps);
 
     // 3 000 € de consignation avant l'audience, puis 47 000 € de prix restant dans le solde.
-    expect(amount("Consignation")).toBe(3_000);
+    expect(amount("Garantie pour enchérir")).toBe(3_000);
     expect(deadlines[0]).toEqual({
       when: "Avant l’audience",
       amount: 3_000 + amount("Honoraires de votre avocat"),

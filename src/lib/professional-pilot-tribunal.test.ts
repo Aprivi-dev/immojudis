@@ -18,7 +18,7 @@ it("does not cite a jurisdiction reference as proof of sale-specific payment rul
     ),
   ) as AuctionSale;
   const pilot = buildTribunalPilot(referenceOnly);
-  const guarantee = pilot.facts.find((fact) => fact.label === "Consignation");
+  const guarantee = pilot.facts.find((fact) => fact.label === "Garantie pour enchérir");
   expect(guarantee?.value).toBeNull();
   expect(guarantee?.sourceUrl).toBeNull();
 });
@@ -207,7 +207,7 @@ describe("tribunal professional pilot", () => {
       value: "Avocat obligatoire pour enchérir",
       detail: expect.stringContaining("Barreau de Bordeaux"),
     });
-    expect(fact(definition, "Consignation")?.value).toContain("8");
+    expect(fact(definition, "Garantie pour enchérir")?.value).toContain("8");
     expect(fact(definition, "Délai de paiement")?.value).toContain("2 mois");
     expect(fact(definition, "Surenchère")?.value).toContain("10");
     expect(fact(definition, "Occupation")).toMatchObject({ value: "Libre", sourceUrl: PV_URL });
@@ -258,7 +258,7 @@ describe("tribunal professional pilot", () => {
     expect(fact(definition, "Tribunal compétent")?.value).toBeNull();
     expect(fact(definition, "Cadre juridique")?.value).toBeNull();
     expect(fact(definition, "Avocat / représentation")?.value).toBeNull();
-    expect(fact(definition, "Consignation")?.value).toBeNull();
+    expect(fact(definition, "Garantie pour enchérir")?.value).toBeNull();
     expect(fact(definition, "Délai de paiement")?.value).toBeNull();
     expect(fact(definition, "Surenchère")?.value).toBeNull();
     expect(fact(definition, "Mode de participation")?.value).toBeNull();
