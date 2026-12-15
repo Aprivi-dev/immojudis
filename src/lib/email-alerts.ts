@@ -277,8 +277,8 @@ export async function dispatchQueuedEmailAlertNotifications({
 
 /**
  * Retire le consentement aux alertes par email (lien de désinscription global, rebond ou plainte), en
- * notant la voie du retrait. La date du retrait est posée par la base (déclencheur de la migration
- * 20261226100000) ; la source du consentement retiré n'est pas réécrite.
+ * notant la voie du retrait. La date du retrait est posée par la base (voir
+ * `upsertNotificationPreferences`) ; la source du consentement retiré n'est pas réécrite.
  */
 export async function revokeEmailAlertConsent({
   userId,
@@ -299,8 +299,7 @@ export async function revokeEmailAlertConsent({
 
 /*
  * Retraits par le lien signé de chaque email : chacun ne touche que son consentement, et la date du
- * retrait est posée par la base (déclencheurs des migrations 20261029130000, 20261030120000 et
- * 20261210100100).
+ * retrait est posée par la base (voir `upsertNotificationPreferences`).
  */
 
 /** Rappels d'audience et avertissements graves (portée « reminders »). */

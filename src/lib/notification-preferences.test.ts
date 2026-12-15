@@ -18,6 +18,7 @@ import {
   updateNotificationPreferences,
   upsertNotificationPreferences,
 } from "@/lib/notification-preferences";
+import { MARKETING_EMAILS_CONSENT_TEXT_VERSION } from "@/lib/marketing-emails-consent";
 
 describe("versions des textes de consentement", () => {
   it("ont changé avec les libellés de la relecture juridique du 20/10/2026 (retrait avant la case, aucun envoi garanti)", () => {
@@ -214,6 +215,71 @@ describe("rappels d'audience : activation seulement quand l'envoi est proposé",
       expect(sentDates).toEqual([]);
     }
   });
+
+  it.each([
+    [
+      { saleRemindersEnabled: true },
+      {
+        sale_reminders_enabled: true,
+        sale_reminders_consent_text_version: SALE_REMINDERS_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ saleRemindersEnabled: false }, { sale_reminders_enabled: false }],
+    [
+      { weeklyDigestEnabled: true },
+      {
+        weekly_digest_enabled: true,
+        weekly_digest_consent_text_version: WEEKLY_DIGEST_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ weeklyDigestEnabled: false }, { weekly_digest_enabled: false }],
+    [
+      { saleResultsEnabled: true },
+      {
+        sale_results_enabled: true,
+        sale_results_consent_text_version: SALE_RESULTS_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ saleResultsEnabled: false }, { sale_results_enabled: false }],
+    [
+      { marketingEmailsEnabled: true },
+      {
+        marketing_emails_enabled: true,
+        marketing_emails_consent_text_version: MARKETING_EMAILS_CONSENT_TEXT_VERSION,
+      },
+    ],
+    [{ marketingEmailsEnabled: false }, { marketing_emails_enabled: false }],
+    [
+      { alertEmailEnabled: true },
+      {
+        alert_email_enabled: true,
+        consent_source: "settings",
+        alert_email_consent_text_version: null,
+      },
+    ],
+    [
+      { alertEmailEnabled: false },
+      { alert_email_enabled: false, alert_email_revocation_source: "settings" },
+    ],
+  ])(
+    "n'écrit que le consentement changé %o : ni autre consentement ni date",
+    async (change, columns) => {
+      for (const mode of [
+        "SALE_REMINDERS_MODE",
+        "WEEKLY_DIGEST_MODE",
+        "SALE_RESULTS_MODE",
+        "MARKETING_EMAILS_MODE",
+      ]) {
+        vi.stubEnv(mode, "on");
+      }
+      const { auth, upsert } = fakeAuth(false);
+      await updateNotificationPreferences({
+        auth,
+        input: { ...change, consentSource: "settings" },
+      });
+      expect(upsert.mock.calls[0][0]).toEqual({ user_id: "user-1", ...columns });
+    },
+  );
 });
 
 describe("écriture des préférences avec le rôle de service", () => {

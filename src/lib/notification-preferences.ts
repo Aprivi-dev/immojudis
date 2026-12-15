@@ -146,10 +146,8 @@ export type NotificationPreferencesResponse = {
  * Consentements aux envois proposés selon leur mode (`SALE_REMINDERS_MODE`, `WEEKLY_DIGEST_MODE`,
  * `SALE_RESULTS_MODE`, `MARKETING_EMAILS_MODE`), tous sur la même règle. On ne recueille pas de
  * consentement pour un envoi qui n'a pas lieu (mode `off`, ou `internal` pour une personne qui n'est
- * pas administratrice) ; le retrait reste toujours possible. L'état « actif » s'écrit tel quel : la
- * base pose les dates du consentement et du retrait (déclencheurs des migrations 20261029130000,
- * 20261030120000 et 20261210100100) et ne garde la version du texte qu'à la bascule vers « actif »,
- * d'un écrivain `service_role`.
+ * pas administratrice) ; le retrait reste toujours possible. L'état « actif » s'écrit tel quel, avec
+ * la version du texte à l'activation ; la base fait le reste (voir `upsertNotificationPreferences`).
  */
 const OFFERED_CONSENTS = [
   {
@@ -261,14 +259,8 @@ export async function updateNotificationPreferences({
     if (enabled) patch[consent.textVersionColumn] = consent.textVersion;
   }
 
-  // L'écriture se fait avec le rôle de service, après l'authentification de la personne (`user_id` est
-  // celui du jeton) : le rôle `authenticated` n'a plus le droit d'écrire les colonnes des consentements
-  // aux rappels, à « Ma semaine », à l'alerte de résultat (migration 20261031100400), aux emails de
-  // nouveautés et d'offres (migration 20261210100100) et aux alertes par email (migration
-  // 20261226100000), et la base n'accepte la version du texte consenti que d'un écrivain
-  // `service_role`. Ainsi un compte ne peut pas activer un consentement en appelant PostgREST
-  // directement, ni choisir la version du texte. La lecture reste faite avec le rôle de la personne
-  // (politique de sa propre ligne).
+  // Écrite avec le rôle de service, après l'authentification de la personne : `user_id` est celui du
+  // jeton (voir `upsertNotificationPreferences`). La réponse est la ligne écrite.
   const row = await upsertNotificationPreferences(patch);
   return {
     preferences: rowToPreferences(row, auth.userId),
@@ -279,6 +271,17 @@ export async function updateNotificationPreferences({
 /**
  * Seul écrivain de la ligne de préférences, avec le rôle de service (route des réglages, retraits par
  * lien ou par webhook). Rend la ligne écrite ; toute erreur remonte.
+ *
+ * Ce que la base fait de chaque écriture :
+ * - elle pose elle-même les dates de consentement et de retrait, et ignore celles qu'on lui enverrait
+ *   (déclencheurs : rappels d'audience 20261029130000, « Ma semaine » et alerte de résultat
+ *   20261030120000, revus en 20261031100400 ; nouveautés et offres 20261210100100 ; alertes par
+ *   email 20261226100000) ;
+ * - elle ne garde la version du texte consenti, et la voie du retrait des alertes par email, que d'un
+ *   écrivain `service_role`, et la version seulement à la bascule vers « actif » ;
+ * - le rôle `authenticated` ne peut plus écrire les colonnes des consentements (migrations
+ *   20261031100400, 20261210100100 et 20261226100000) : un compte ne peut ni activer un consentement
+ *   en appelant PostgREST directement, ni choisir la version du texte.
  */
 export async function upsertNotificationPreferences(
   patch: NotificationPreferenceInsert,
@@ -305,7 +308,7 @@ export function canCreateEmailAlertNotification(
 
 /**
  * Consentement aux alertes par email. Les dates du consentement et du retrait sont posées par la base
- * (déclencheur de la migration 20261226100000) : elles ne s'envoient pas. La source du consentement et
+ * (voir `upsertNotificationPreferences`) : elles ne s'envoient pas. La source du consentement et
  * la version du texte ne s'écrivent qu'avec un consentement : un retrait ne les réécrit pas. Un retrait
  * par cette route vient des réglages du compte (cloche des notifications, « Mon compte ») : il est noté
  * comme tel.
