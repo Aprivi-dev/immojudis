@@ -10,9 +10,8 @@ set local lock_timeout = '5s';
 -- Constat sur le code et les migrations au 14/12/2026 :
 --   * les dates alert_email_consented_at et alert_email_revoked_at étaient calculées par la route
 --     serveur, sans déclencheur : rien ne les protégeait d'un autre écrivain ;
---   * le rôle authenticated pouvait encore écrire alert_email_enabled, les deux dates et
---     consent_source (20261031100400 les lui avait laissées) : un compte pouvait, en appelant PostgREST
---     directement, s'inscrire ou dater son consentement à sa guise ;
+--   * le rôle authenticated gardait l'écriture de alert_email_enabled, des deux dates et de
+--     consent_source (20261031100400 les lui avait laissées) ;
 --   * une réinscription après un retrait gardait la date du premier consentement ;
 --   * aucune version du texte consenti ;
 --   * un retrait par le lien d'un email réécrivait consent_source à « settings » : la source du
@@ -22,9 +21,10 @@ set local lock_timeout = '5s';
 --   1. deux colonnes, nulles pour toutes les lignes existantes :
 --      * alert_email_consent_text_version : version du texte présenté, que seule la route serveur
 --        (rôle service_role) peut poser, à la bascule false -> true, comme pour les autres
---        consentements. À l'écriture de cette migration, le code ne la pose pas encore : plusieurs
---        libellés de la case coexistent (réglages, création d'alerte, accueil) et le choix des versions
---        revient au propriétaire ; elle reste nulle d'ici là ;
+--        consentements. La route l'envoie à chaque inscription (constante
+--        ALERT_EMAIL_CONSENT_TEXT_VERSION, src/lib/notification-preferences.ts), nulle tant que le
+--        propriétaire n'a pas choisi les versions (plusieurs libellés de la case coexistent : réglages,
+--        création d'alerte, accueil) ;
 --      * alert_email_revocation_source : voie du retrait, une valeur fermée (réglages du compte, lien
 --        de désinscription d'un email, rebond définitif, plainte pour indésirable), jamais un texte
 --        libre ;
@@ -37,7 +37,9 @@ set local lock_timeout = '5s';
 --                     par la mise à jour en cas de conflit, PostgreSQL passant la ligne proposée après
 --                     ce déclencheur), sinon revoked_at et source du retrait = null ;
 --      * bascule false -> true : consented_at = maintenant (nouvelle date, même après un retrait),
---                     revoked_at et source du retrait = null, version du seul service_role ;
+--                     revoked_at et source du retrait = null ; version envoyée par service_role
+--                     (toujours envoyée par la route, même nulle), null pour tout autre écrivain : la
+--                     version d'un consentement retiré n'est jamais rattachée au nouveau ;
 --      * bascule true -> false : revoked_at = maintenant, source du retrait du seul service_role,
 --                     consented_at, version et consent_source conservés (preuve du consentement
 --                     retiré) ;
@@ -49,12 +51,30 @@ set local lock_timeout = '5s';
 --      de sa ligne, la suppression (droit à l'effacement) et l'écriture de user_id et
 --      weekly_digest_weekday. Tout passe par la route serveur (service_role).
 --
+-- Retrait par upsert d'un compte sans ligne (comportement assumé). Les retraits de la route
+-- (revokeEmailAlertConsent : lien de désinscription, rebond, plainte) arrivent par upsert. La ligne
+-- proposée doit porter la voie du retrait jusqu'à la mise à jour en cas de conflit (PostgreSQL passe
+-- la ligne proposée par ce déclencheur avant de détecter le conflit, puis la mise à jour lit
+-- excluded) : l'insertion garde donc la voie et date le retrait, même sans consentement préalable. Un
+-- compte sans ligne reçoit ainsi un retrait daté, avec sa voie, sans aucun consentement. Conséquence :
+-- pour un même évènement, la trace dépend de l'existence de la ligne (sans ligne : retrait daté et voie
+-- notée ; avec une ligne jamais cochée : ni date ni voie, rien ne bascule). Lors d'un rebond ou d'une
+-- plainte, les retraits des différents consentements partent en parallèle (revokeAllEmailConsents) :
+-- si un autre retrait crée la ligne d'abord, celui des alertes devient une mise à jour sans bascule,
+-- et la voie n'est pas notée alors qu'il n'y avait aucun consentement à retirer.
+--
 -- Ordre migration / déploiement. Le code de la même PR se déploie à la fusion, avant cette migration
--- (appliquée ensuite depuis main) : il tourne avant comme après. Avant la migration, la colonne de la
--- source du retrait manque : le code réécrit sans elle (repli de upsertNotificationPreferences,
+-- (appliquée ensuite depuis main) : il tourne avant comme après. Avant la migration, les deux colonnes
+-- manquent : le code réécrit sans elles (repli de upsertNotificationPreferences,
 -- src/lib/notification-preferences.ts) et les dates restent celles qu'il calcule. Après la migration,
 -- l'ancien code fonctionne aussi : il écrit avec service_role (dates remplacées par la base, source du
--- retrait laissée nulle).
+-- retrait et version laissées nulles).
+--
+-- Écart assumé à la règle 8 de supabase/README.md (resserrer un droit en deux temps : le code qui
+-- n'utilise plus l'ancien droit, déployé, puis la migration dans une PR suivante). Ici le code et le
+-- retrait des droits d'authenticated partent dans la même PR, sans risque : l'ancien code en ligne
+-- écrivait déjà ces colonnes avec le rôle de service (supabaseAdmin), jamais avec celui de la
+-- personne ; aucun écrivain en ligne ne perd donc un droit dont il se sert.
 
 -- 1. Colonnes ----------------------------------------------------------------------------------------
 alter table public.user_notification_preferences
@@ -145,7 +165,7 @@ begin
     new.alert_email_revoked_at := null;
     new.alert_email_revocation_source := null;
     if not v_trusted then
-      new.alert_email_consent_text_version := old.alert_email_consent_text_version;
+      new.alert_email_consent_text_version := null;
     end if;
   elsif old.alert_email_enabled and not new.alert_email_enabled then
     -- Retrait : la preuve du consentement donné est gardée, la date du retrait est celle d'ici.
@@ -198,22 +218,25 @@ revoke insert (alert_email_enabled, alert_email_consented_at, alert_email_revoke
   on table public.user_notification_preferences
   from authenticated;
 
--- Garde : si un droit d'écriture sur la table entière subsistait, le retrait par colonne ne
--- suffirait pas. La migration refuse alors de s'appliquer au lieu de laisser le navigateur écrire la
--- preuve.
+-- Garde : si un droit d'écriture sur la table entière subsistait (pour authenticated ou anon), le
+-- retrait par colonne ne suffirait pas. La migration refuse alors de s'appliquer au lieu de laisser le
+-- navigateur écrire la preuve.
 do $$
 declare
+  v_role text;
   v_column text;
 begin
-  foreach v_column in array array[
-    'alert_email_enabled', 'alert_email_consented_at', 'alert_email_revoked_at', 'consent_source',
-    'alert_email_consent_text_version', 'alert_email_revocation_source'
-  ] loop
-    if has_column_privilege('authenticated', 'public.user_notification_preferences', v_column, 'INSERT')
-      or has_column_privilege('authenticated', 'public.user_notification_preferences', v_column, 'UPDATE')
-    then
-      raise exception 'authenticated peut encore écrire user_notification_preferences.% : droit sur la table entière à retirer d''abord', v_column;
-    end if;
+  foreach v_role in array array['authenticated', 'anon'] loop
+    foreach v_column in array array[
+      'alert_email_enabled', 'alert_email_consented_at', 'alert_email_revoked_at', 'consent_source',
+      'alert_email_consent_text_version', 'alert_email_revocation_source'
+    ] loop
+      if has_column_privilege(v_role, 'public.user_notification_preferences', v_column, 'INSERT')
+        or has_column_privilege(v_role, 'public.user_notification_preferences', v_column, 'UPDATE')
+      then
+        raise exception '% peut encore écrire user_notification_preferences.% : droit (sur la table ou la colonne) à retirer d''abord', v_role, v_column;
+      end if;
+    end loop;
   end loop;
 end $$;
 

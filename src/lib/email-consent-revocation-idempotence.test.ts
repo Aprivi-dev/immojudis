@@ -7,10 +7,15 @@ const store = vi.hoisted(() => ({
   /** Lignes par table, une par compte (`user_id`), comme les tables touchées par les retraits. */
   tables: new Map<string, Map<string, Record<string, unknown>>>(),
   notifications: [] as Record<string, unknown>[],
+  /** Chaque objet envoyé par `upsert`, avec sa table : ce que le code écrit, tel quel. */
+  writes: [] as Array<{ table: string; row: Record<string, unknown> }>,
 }));
 
 // Base minimale en mémoire : `upsert` fusionne par compte dans sa table, `select().eq().maybeSingle()`
-// lit la ligne du compte, `update().eq()…` modifie les envois d'alerte qui correspondent.
+// lit la ligne du compte, `update().eq()…` modifie les envois d'alerte qui correspondent. Elle ne
+// reproduit aucun déclencheur : les dates que la base pose elle-même (retraits de
+// `user_notification_preferences`) ne se vérifient pas ici mais dans les tests pgTAP (945 pour les
+// alertes par email). Ce fichier prouve ce que le code TypeScript écrit, et ce qu'il décide seul.
 vi.mock("@/integrations/supabase/client.server", () => {
   const table = (name: string) => {
     if (!store.tables.has(name)) store.tables.set(name, new Map());
@@ -21,6 +26,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
       from(name: string) {
         return {
           upsert(row: Row) {
+            store.writes.push({ table: name, row });
             const key = String(row.user_id);
             const merged = { ...table(name).get(key), ...row };
             table(name).set(key, merged);
@@ -78,17 +84,11 @@ import { revokeAllEmailConsents } from "@/lib/account-email-delivery-events";
 beforeEach(() => {
   store.tables.clear();
   store.notifications.length = 0;
+  store.writes.length = 0;
 });
 
-function snapshot() {
-  return JSON.stringify([
-    [...store.tables.entries()].map(([name, rows]) => [name, [...rows.entries()]]),
-    store.notifications,
-  ]);
-}
-
-describe("retrait des consentements : idempotent quand Resend rejoue l'évènement", () => {
-  it("rejouer le retrait laisse le même état final", async () => {
+describe("retrait des consentements : ce que le code écrit quand Resend rejoue l'évènement", () => {
+  it("au rejeu du lendemain, n'écrit aucune preuve de consentement et n'annule que les envois en file du compte", async () => {
     store.tables.set(
       "user_notification_preferences",
       new Map([
@@ -131,15 +131,28 @@ describe("retrait des consentements : idempotent quand Resend rejoue l'évèneme
       "bounce_permanent",
       new Date("2026-11-01T10:00:00.000Z"),
     );
-    const afterFirst = snapshot();
     await revokeAllEmailConsents(
       "user-1",
       "bounce_permanent",
-      new Date("2026-11-01T10:00:00.000Z"),
+      new Date("2026-11-02T10:00:00.000Z"),
     );
-    const afterReplay = snapshot();
 
-    expect(afterReplay).toBe(afterFirst);
+    // Le code n'écrase ni n'invente aucune preuve d'un consentement donné : ni sa date, ni la version
+    // du texte, ni sa source. La date du retrait, elle, est celle de la base (pgTAP 945, 550, 630, 922).
+    const preferenceWrites = store.writes.filter(
+      (write) => write.table === "user_notification_preferences",
+    );
+    expect(preferenceWrites.length).toBeGreaterThan(0);
+    for (const { row } of preferenceWrites) {
+      expect(
+        Object.keys(row).filter(
+          (column) =>
+            column === "consent_source" ||
+            column.endsWith("_consented_at") ||
+            column.endsWith("_consent_text_version"),
+        ),
+      ).toEqual([]);
+    }
     expect(store.tables.get("user_notification_preferences")?.size).toBe(1);
     expect(store.tables.get("user_notification_preferences")?.get("user-1")).toMatchObject({
       alert_email_enabled: false,
@@ -156,6 +169,7 @@ describe("retrait des consentements : idempotent quand Resend rejoue l'évèneme
     ]);
     // L'email unique de prise en main non plus, par sa propre liste d'exclusion.
     expect([...(store.tables.get("onboarding_email_optouts")?.keys() ?? [])]).toEqual(["user-1"]);
+    // La demande d'ouverture, elle, garde par le code la date du premier retrait.
     expect(store.tables.get("offer_opening_notifications")?.get("user-1")).toMatchObject({
       notify_enabled: false,
       revoked_at: "2026-11-01T10:00:00.000Z",

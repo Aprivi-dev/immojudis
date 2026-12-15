@@ -288,17 +288,16 @@ export async function revokeEmailAlertConsent({
   userId: string;
   source: AlertEmailRevocationSource;
   now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
-  const revokedAt = now.toISOString();
+}): Promise<void> {
   const { error } = await upsertNotificationPreferences({
     user_id: userId,
     alert_email_enabled: false,
-    alert_email_revoked_at: revokedAt,
+    // Ne sert que tant que la migration 20261226100000 n'est pas appliquée : la base la remplace ensuite.
+    alert_email_revoked_at: now.toISOString(),
     alert_email_revocation_source: source,
   });
   if (error) throw error;
   await cancelQueuedEmailNotifications({ userId, now, reason: "unsubscribed" });
-  return { userId, revokedAt };
 }
 
 /**
@@ -470,7 +469,7 @@ export async function unsubscribeEmailAlertsByNotificationId({
 }: {
   notificationId: string;
   now?: Date;
-}): Promise<{ userId: string; revokedAt: string }> {
+}): Promise<void> {
   const parsedNotificationId = notificationIdSchema.parse(notificationId);
   const { data: notification, error: notificationError } = await supabaseAdmin
     .from("user_alert_notifications")

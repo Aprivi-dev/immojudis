@@ -35,6 +35,14 @@ export const WEEKLY_DIGEST_CONSENT_TEXT_VERSION = "2026-10-20.2";
 export const SALE_RESULTS_CONSENT_TEXT_VERSION = "2026-10-20.2";
 
 /**
+ * Version du texte de consentement aux alertes par email, envoyée à chaque inscription, y compris à la
+ * réinscription après un retrait : un nouveau consentement ne reprend jamais la version d'un précédent.
+ * Nulle tant que le propriétaire n'a pas choisi les versions (plusieurs libellés de la case coexistent :
+ * réglages, création d'alerte, accueil). Posée ici, côté serveur, jamais par le client.
+ */
+const ALERT_EMAIL_CONSENT_TEXT_VERSION: string | null = null;
+
+/**
  * Voie du retrait du consentement aux alertes par email, notée avec sa date
  * (`alert_email_revocation_source`) : réglages du compte, lien de désinscription d'un email, rebond
  * définitif ou plainte pour indésirable (webhook des emails de compte). La contrainte de la migration
@@ -73,7 +81,11 @@ export const notificationPreferenceUpdateSchema = z
     saleResultsEnabled: z.boolean().optional(),
     /** Consentement distinct aux emails de nouveautés et d'offres d'Immojudis. */
     marketingEmailsEnabled: z.boolean().optional(),
-    consentSource: z.enum(["settings", "alert_creation", "import", "admin"]).default("settings"),
+    /**
+     * Voie du consentement, choisie par le composant qui l'envoie. La contrainte de la base accepte
+     * aussi `import` et `admin` (lignes existantes) : le navigateur ne peut pas les écrire.
+     */
+    consentSource: z.enum(["settings", "alert_creation"]).default("settings"),
   })
   .refine(
     (value) =>
@@ -258,15 +270,22 @@ export async function updateNotificationPreferences({
   };
 }
 
+/** Colonnes ajoutées par la migration 20261226100000 (repli de `upsertNotificationPreferences`). */
+const COLUMNS_ADDED_BY_20261226100000 = [
+  "alert_email_revocation_source",
+  "alert_email_consent_text_version",
+] as const satisfies ReadonlyArray<keyof NotificationPreferenceInsert>;
+
 /**
  * Écrit la ligne de préférences avec le rôle de service (route des réglages, retraits par lien ou par
  * webhook).
  *
  * Repli temporaire : le code se déploie à la fusion, la migration 20261226100000 s'applique ensuite
- * depuis `main`. Entre les deux, PostgREST ne connaît pas `alert_email_revocation_source` et refuse
- * toute l'écriture (PGRST204) : elle est alors refaite sans cette colonne, comme avant la migration,
- * pour que ni l'inscription ni le retrait ne tombent. Toute autre erreur remonte. À retirer une fois la
- * migration appliquée en production.
+ * depuis `main`. Entre les deux, PostgREST ne connaît pas les deux colonnes qu'elle ajoute (source du
+ * retrait, version du texte) et refuse toute l'écriture (PGRST204, colonne nommée dans le message) :
+ * elle est alors refaite une seule fois sans ces colonnes, comme avant la migration, pour que ni
+ * l'inscription ni le retrait ne tombent. Toute autre erreur, y compris celle du second essai, remonte.
+ * À retirer une fois la migration appliquée en production.
  */
 export async function upsertNotificationPreferences(patch: NotificationPreferenceInsert) {
   const write = (row: NotificationPreferenceInsert) =>
@@ -276,15 +295,16 @@ export async function upsertNotificationPreferences(patch: NotificationPreferenc
       .select("*")
       .single();
   const result = await write(patch);
-  if (
-    result.error?.code !== "PGRST204" ||
-    !result.error.message.includes("'alert_email_revocation_source'")
-  ) {
-    return result;
-  }
-  const withoutRevocationSource = { ...patch };
-  delete withoutRevocationSource.alert_email_revocation_source;
-  return write(withoutRevocationSource);
+  const { error } = result;
+  const columnNotYetMigrated =
+    error?.code === "PGRST204" &&
+    COLUMNS_ADDED_BY_20261226100000.some((column) =>
+      new RegExp(`\\b${column}\\b`).test(error.message),
+    );
+  if (!columnNotYetMigrated) return result;
+  const withoutNewColumns = { ...patch };
+  for (const column of COLUMNS_ADDED_BY_20261226100000) delete withoutNewColumns[column];
+  return write(withoutNewColumns);
 }
 
 export async function emailAlertConsentEnabled(auth: SupabaseAuthContext): Promise<boolean> {
@@ -322,6 +342,7 @@ export function buildAlertEmailPreferencePatch({
     return {
       alert_email_enabled: true,
       consent_source: consentSource,
+      alert_email_consent_text_version: ALERT_EMAIL_CONSENT_TEXT_VERSION,
       alert_email_consented_at: current.alertEmailEnabled
         ? (current.alertEmailConsentedAt ?? timestamp)
         : timestamp,

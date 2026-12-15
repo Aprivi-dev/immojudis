@@ -53,10 +53,12 @@ describe("notification preferences", () => {
       timestamp: "2026-07-06T10:00:00.000Z",
     });
 
-    // La source du consentement s'écrit avec lui ; aucune version du texte n'est inventée.
+    // La source du consentement s'écrit avec lui. La version du texte est toujours envoyée, nulle tant
+    // que le propriétaire n'a pas choisi les versions : une réinscription ne reprend pas celle d'avant.
     expect(first).toEqual({
       alert_email_enabled: true,
       consent_source: "alert_creation",
+      alert_email_consent_text_version: null,
       alert_email_consented_at: "2026-07-06T10:00:00.000Z",
       alert_email_revoked_at: null,
     });
@@ -74,6 +76,7 @@ describe("notification preferences", () => {
 
     expect(second.alert_email_consented_at).toBe("2026-07-07T10:00:00.000Z");
     expect(second.alert_email_revoked_at).toBeNull();
+    expect(second).toHaveProperty("alert_email_consent_text_version", null);
   });
 
   it("garde la date du consentement en cours quand les alertes sont déjà actives", () => {
@@ -147,6 +150,15 @@ describe("notification preferences", () => {
     expect(
       notificationPreferenceUpdateSchema.safeParse({ consentSource: "settings" }).success,
     ).toBe(false);
+  });
+
+  it("refuse les voies de consentement « import » et « admin » venant du navigateur", () => {
+    for (const consentSource of ["import", "admin"]) {
+      expect(
+        notificationPreferenceUpdateSchema.safeParse({ alertEmailEnabled: true, consentSource })
+          .success,
+      ).toBe(false);
+    }
   });
 });
 
@@ -439,9 +451,46 @@ describe("écriture des préférences : avant et après la migration 20261226100
     });
   });
 
+  it("reconnaît la colonne manquante avec ou sans guillemets, et la version du texte aussi", async () => {
+    for (const message of [
+      "Could not find the alert_email_revocation_source column of 'user_notification_preferences'",
+      'Could not find the "alert_email_revocation_source" column',
+      "Could not find the 'alert_email_consent_text_version' column of 'user_notification_preferences'",
+    ]) {
+      answers(
+        { data: null, error: { code: "PGRST204", message } },
+        { data: { user_id: "user-1" }, error: null },
+      );
+      const result = await upsertNotificationPreferences({
+        ...revocation,
+        alert_email_consent_text_version: null,
+      });
+      expect(result.error).toBeNull();
+      expect(mocks.upsert).toHaveBeenCalledTimes(2);
+      expect(mocks.upsert.mock.calls[1][0]).toEqual({
+        user_id: "user-1",
+        alert_email_enabled: false,
+      });
+    }
+  });
+
+  it("rend à l'appelant l'erreur du second essai : un retrait n'échoue jamais en silence", async () => {
+    const missing = {
+      code: "PGRST204",
+      message: "Could not find the 'alert_email_revocation_source' column",
+    };
+    const secondFailure = { code: "08006", message: "connection failure" };
+    answers({ data: null, error: missing }, { data: null, error: secondFailure });
+    await expect(upsertNotificationPreferences(revocation)).resolves.toMatchObject({
+      error: secondFailure,
+    });
+    expect(mocks.upsert).toHaveBeenCalledTimes(2);
+  });
+
   it("ne réécrit pas pour une autre colonne absente ni pour une autre erreur", async () => {
     for (const failure of [
       { code: "PGRST204", message: "Could not find the 'autre_colonne' column" },
+      { code: "PGRST204", message: "Could not find the 'alert_email_revocation_source_x' column" },
       { code: "42501", message: "permission denied for alert_email_revocation_source" },
     ]) {
       answers({ data: null, error: failure });
