@@ -60,9 +60,11 @@ const normalize = (value: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-const ISO_DAY = /\b(\d{4})-(\d{2})-(\d{2})\b/;
-const FRENCH_DAY =
-  /\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})\b/;
+// Un jour écrit (normalisé), lu par `publishedDay` et par les formes niées (`DENIED_SENTENCE`).
+const ISO = "(\\d{4})-(\\d{2})-(\\d{2})";
+const frenchDay = (space: string) => `(\\d{1,2})${space}(${months.join("|")})${space}(\\d{4})`;
+const ISO_DAY = new RegExp(`\\b${ISO}\\b`);
+const FRENCH_DAY = new RegExp(`\\b${frenchDay("\\s+")}\\b`);
 
 /** The day written in a normalized text (ISO first, then French), not yet checked. */
 function dayIn(text: string): string | null {
@@ -109,14 +111,14 @@ export function visitHasPassed(value: string, now = new Date()): boolean {
 /** Le premier jour écrit dans un texte normalisé. */
 const ANY_DAY = new RegExp(`${ISO_DAY.source}|${FRENCH_DAY.source}`);
 const WEEKDAYS = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche";
-const WEEKDAY = `(?:(?:${WEEKDAYS})\\s+)?`;
+const weekday = (space: string) => `(?:(?:${WEEKDAYS})${space})?`;
 const SENTENCE_BREAK = /[.;!?\n]/;
 
 // Les éléments d'une forme niée, jamais séparés par un retour à la ligne.
 const SPACE = "[ \\t]+";
-const DAY = `(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}${SPACE}(?:${months.join("|")})${SPACE}\\d{4})`;
+const DAY = `(?:${ISO}|${frenchDay(SPACE)})`;
 const ON = `(?:(?:le|du)${SPACE})?`;
-const ON_WEEKDAY = `(?:(?:${WEEKDAYS})${SPACE})?`;
+const ON_WEEKDAY = weekday(SPACE);
 
 /**
  * Les seules phrases qui nient une visite datée, en entier (texte normalisé) : rien ne suit le
@@ -202,7 +204,7 @@ export function visitDay(visit: PublishedVisit): string | null {
 }
 
 const SOURCE_VISIT = new RegExp(
-  `\\bvisite(?:s)?\\s+(?:(?:sur place|pr[ée]vue)\\s+)?(?:sur place\\s+)?(?:le\\s*)?:?\\s*(${WEEKDAY}(\\d{1,2}\\s+[a-zà-ÿ]+\\s+\\d{4})[^.\\n]{0,60})`,
+  `\\bvisite(?:s)?\\s+(?:(?:sur place|pr[ée]vue)\\s+)?(?:sur place\\s+)?(?:le\\s*)?:?\\s*(${weekday("\\s+")}(\\d{1,2}\\s+[a-zà-ÿ]+\\s+\\d{4})[^.\\n]{0,60})`,
   "gi",
 );
 
