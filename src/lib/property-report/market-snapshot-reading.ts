@@ -6,7 +6,8 @@ import {
   NO_MARKET_PRICE_SENTENCE,
   unreliableEstimateReason,
 } from "@/lib/market-estimate-display";
-import { DEVIATION_CHECKPOINT_KEY, unreliableDeviationCheckpoint } from "@/lib/valuation-audit";
+import { unreliableDeviationCheckpoint } from "@/lib/valuation-audit";
+import { DEVIATION_CHECKPOINT_KEY } from "@/lib/valuation-checkpoint-label";
 
 /**
  * Ce que le rapport dit, à la place d'un écart et d'une valeur du bien, quand l'estimation n'est pas

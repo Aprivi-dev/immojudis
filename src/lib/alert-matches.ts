@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { isDiscoveryAlertEvaluable } from "@/lib/discovery-alerts";
 import { alertMatchesSale } from "@/lib/alerts";
+import { PEPITE_ALERT_REASON } from "@/lib/alert-reasons";
 import {
   createAlertNotificationsForMatches,
   suppressAlertNotificationsForMatches,
@@ -540,7 +541,7 @@ async function collectAlertMatches({
       summary.saleTitle = "Vente immobilière";
       summary.marketDiscountPct = null;
       summary.reasons = isPepiteAlert(alert)
-        ? ["Critères publics correspondants", "pépite"]
+        ? ["Critères publics correspondants", PEPITE_ALERT_REASON]
         : ["Critères publics correspondants"];
     }
     entry.matches.push(summary);
@@ -1099,8 +1100,8 @@ export function buildAlertMatchSnapshot({
       },
       match: {
         // Seule la mention « pépite » (texte, sans montant) s'ajoute au motif public.
-        reasons: summary.reasons.includes("pépite")
-          ? ["Critères publics correspondants", "pépite"]
+        reasons: summary.reasons.includes(PEPITE_ALERT_REASON)
+          ? ["Critères publics correspondants", PEPITE_ALERT_REASON]
           : ["Critères publics correspondants"],
         marketDiscountPct: null,
         matchedAt: summary.matchedAt,

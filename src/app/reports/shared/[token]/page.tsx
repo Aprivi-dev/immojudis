@@ -52,6 +52,7 @@ import {
   valuationCheckpointLines,
 } from "@/lib/property-report/shared-report-view";
 import { rentabilityLabel } from "@/lib/profitability";
+import { savedCheckpointLabel } from "@/lib/valuation-checkpoint-label";
 
 type PageParams = {
   params: Promise<{ token: string }>;
@@ -130,7 +131,9 @@ export default async function SharedReportPage({ params }: PageParams) {
   const valuationAudit = asRecord(analysis.valuationAudit);
   const valuationCheckpoints = valuationCheckpointLines(valuationAudit.checkpoints);
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
-  const valuationRiskFlags = normalizeStringList(valuationAudit.riskFlags);
+  const valuationRiskFlags = normalizeStringList(valuationAudit.riskFlags).map((label) =>
+    savedCheckpointLabel({ label }),
+  );
   const valuationLimitations = normalizeStringList(valuationAudit.limitations);
   const opportunity = asRecord(analysis.opportunity);
   const rentabilityScore = asRecord(opportunity.rentabilityScore);

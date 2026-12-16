@@ -1,5 +1,5 @@
 import { validCalendarDay } from "./calendar-day";
-import { MARKET_GAP_ALERT_REASON } from "./alert-reasons";
+import { MARKET_GAP_ALERT_REASON, PEPITE_ALERT_REASON } from "./alert-reasons";
 import { saleDateBoundary } from "./search/sale-date-range";
 import { departmentCode } from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
@@ -149,7 +149,7 @@ export function alertMatchesSale(
   if (alert.min_market_discount_pct != null) reasons.push(MARKET_GAP_ALERT_REASON);
   if (context.watchedZone) reasons.push(watchedZoneSummary(context.watchedZone));
   // Texte seulement : jamais un montant dans une alerte (voir `email-alerts.ts`).
-  if (alert.advanced_criteria?.pepite_only === true) reasons.push("pépite");
+  if (alert.advanced_criteria?.pepite_only === true) reasons.push(PEPITE_ALERT_REASON);
   if (alertTribunalTerms(alert.advanced_criteria?.tribunal).length) reasons.push("tribunal");
 
   return { matches: true, reasons };

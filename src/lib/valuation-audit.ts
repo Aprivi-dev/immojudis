@@ -1,13 +1,16 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import type { AuctionSale } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
-import { stringOrNumberValue } from "@/lib/guards";
 import { describeMarketGap, isSignificantMarketGap } from "@/lib/market-gap";
 import {
   aggregateScopeLabel,
   isAggregateFallbackEstimate,
   unreliableEstimateReason,
 } from "@/lib/market-estimate-display";
+import {
+  DEVIATION_CHECKPOINT_KEY,
+  DEVIATION_CHECKPOINT_LABEL,
+} from "@/lib/valuation-checkpoint-label";
 
 type ValuationAuditStatus = "robust" | "usable" | "fragile" | "missing";
 type ValuationCheckpointStatus = "ok" | "watch" | "risk" | "missing";
@@ -297,20 +300,6 @@ function outlierCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
   };
 }
 
-/** Contrôle qui compare le prix au m² de la mise à prix à la médiane DVF. */
-export const DEVIATION_CHECKPOINT_KEY = "deviation";
-export const DEVIATION_CHECKPOINT_LABEL = "Mise à prix vs médiane DVF";
-
-/**
- * Libellé affiché d'un point de contrôle enregistré dans un rapport (PDF et lien partagé). Pour ce
- * contrôle, le libellé courant : un rapport ancien porte un libellé retiré depuis. Le libellé
- * enregistré pour les autres.
- */
-export function savedCheckpointLabel(checkpoint: Record<string, unknown>): string {
-  if (checkpoint.key === DEVIATION_CHECKPOINT_KEY) return DEVIATION_CHECKPOINT_LABEL;
-  return stringOrNumberValue(checkpoint.label, "");
-}
-
 function discountCheckpoint({
   sale,
   surfaceM2,
@@ -330,7 +319,7 @@ function discountCheckpoint({
       label: DEVIATION_CHECKPOINT_LABEL,
       status: "missing",
       detail: "Mise à prix, surface ou médiane incomplète.",
-      action: "Compléter ces données avant de qualifier l’écart avec le marché.",
+      action: "Compléter ces données avant de comparer la mise à prix à la médiane DVF.",
     };
   }
   // Le garde-fou de la fiche (`isSignificantMarketGap`, écart compté en part de la valeur estimée) :

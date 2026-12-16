@@ -130,7 +130,7 @@ describe("garantie d'un rapport enregistré (`reportGuarantee`)", () => {
       plan,
     );
     expect(lines).toContain(
-      `Garantie: ${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier)`,
+      `Garantie: ${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier des conditions de vente)`,
     );
     const dossier = lines.slice(lines.indexOf(PDF_PAGE_BREAK) + 1);
     expect(valueOf(dossier, rule)).toBe(

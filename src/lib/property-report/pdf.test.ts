@@ -542,12 +542,16 @@ describe("rapport au snapshot clairsemé", () => {
             },
             { key: "sample_size", label: "Taille d'échantillon", status: "ok", detail: "40." },
           ],
+          riskFlags: ["Décote vs marché", "Rayon de marché"],
         },
       },
     } as Json;
     const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
     expect(out).toContain("OK | Mise à prix vs médiane DVF | 30 % sous la médiane DVF.");
     expect(out).toContain("OK | Taille d'échantillon | 40.");
+    expect(out).toContain(
+      "Points estimation à risque\n- Mise à prix vs médiane DVF\n- Rayon de marché",
+    );
     expect(out).not.toContain("Décote");
   });
 });

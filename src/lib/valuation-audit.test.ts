@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
-import { buildValuationAudit, savedCheckpointLabel } from "@/lib/valuation-audit";
+import { buildValuationAudit } from "@/lib/valuation-audit";
 
 describe("valuation audit", () => {
   it.each([6, 7])("does not call a short sample of %s robust", (sampleSize) => {
@@ -151,15 +151,18 @@ describe("valuation audit", () => {
     expect(audit.riskFlags).toContain("Mise à prix vs médiane DVF");
   });
 
-  it("garde le libellé enregistré des autres contrôles, le courant pour celui de l'écart", () => {
-    expect(savedCheckpointLabel({ key: "deviation", label: "Décote vs marché" })).toBe(
-      "Mise à prix vs médiane DVF",
-    );
-    expect(savedCheckpointLabel({ key: "deviation" })).toBe("Mise à prix vs médiane DVF");
-    expect(savedCheckpointLabel({ key: "radius", label: "Rayon de marché" })).toBe(
-      "Rayon de marché",
-    );
-    expect(savedCheckpointLabel({ key: "radius" })).toBe("");
+  it("asks for the missing data in the words of the gap check", () => {
+    const audit = buildValuationAudit({
+      sale: EXAMPLE_SALE,
+      surfaceM2: null,
+      marketEstimate: { ...EXAMPLE_MARKET_ESTIMATE, deviationPct: null },
+    });
+    const deviation = audit.checkpoints.find((checkpoint) => checkpoint.key === "deviation")!;
+    expect(deviation).toMatchObject({
+      label: "Mise à prix vs médiane DVF",
+      status: "missing",
+      action: "Compléter ces données avant de comparer la mise à prix à la médiane DVF.",
+    });
   });
 
   it("keeps missing valuation explicit", () => {

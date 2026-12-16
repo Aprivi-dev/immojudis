@@ -49,6 +49,7 @@ import {
 } from "./serialization";
 import { asRecord, numberValue, stringOrNumberValue } from "@/lib/guards";
 import { rentabilityLabel } from "@/lib/profitability";
+import { savedCheckpointLabel } from "@/lib/valuation-checkpoint-label";
 export const REPORT_PDF_HEADINGS = [
   "Bien",
   "Estimation marché",
@@ -177,7 +178,9 @@ export function reportToPdfLines(
   const valuationBacktestActions = normalizeStringList(valuationBacktest.nextActions);
   const valuationCheckpoints = normalizeValuationCheckpoints(valuationAudit.checkpoints);
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
-  const valuationRiskFlags = normalizeStringList(valuationAudit.riskFlags);
+  const valuationRiskFlags = normalizeStringList(valuationAudit.riskFlags).map((label) =>
+    savedCheckpointLabel({ label }),
+  );
   const opportunity = asRecord(analysis.opportunity);
   const rentabilityScore = asRecord(opportunity.rentabilityScore);
   // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore

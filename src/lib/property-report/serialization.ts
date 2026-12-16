@@ -22,7 +22,7 @@ import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/g
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
-import { savedCheckpointLabel } from "@/lib/valuation-audit";
+import { savedCheckpointLabel } from "@/lib/valuation-checkpoint-label";
 export function pdfWatermarkForPlan(plan: PlanEntitlements): string | null {
   return plan.features.pdfExport === "limited" ? "VERSION DECOUVERTE - EXTRAIT LIMITE" : null;
 }

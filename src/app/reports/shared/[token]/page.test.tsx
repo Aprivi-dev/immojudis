@@ -528,10 +528,12 @@ describe("shared report market gap", () => {
           },
           { key: "sample_size", label: "Taille d'échantillon", status: "ok", detail: "40." },
         ],
+        riskFlags: ["Décote vs marché", "Rayon de marché"],
       },
     });
     expect(html).toContain("À surveiller · Mise à prix vs médiane DVF · 5 % sous la médiane DVF.");
     expect(html).toContain("OK · Taille d&#x27;échantillon · 40.");
+    expect(html).toContain("Points à risque : Mise à prix vs médiane DVF · Rayon de marché");
     expect(html).not.toContain("Décote");
   });
 });

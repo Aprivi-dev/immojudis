@@ -2,6 +2,7 @@ import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPercent, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
 import {
   lawyerRequirementLabel,
   overbidLabel,
@@ -329,7 +330,7 @@ function guaranteeFact(
     `${moneyValue(guarantee.amountEur)} (${formatPercent(guarantee.ratePct, 1)} de la mise à prix, minimum ${moneyValue(guarantee.minimumEur)})`,
     sources.rule,
     guarantee.publishedEur != null
-      ? `Minimum légal calculé sur la mise à prix ; l'annonce indique ${moneyValue(guarantee.publishedEur)} : écart à vérifier dans le cahier des conditions.`
+      ? `Minimum légal calculé sur la mise à prix ; l'annonce indique ${moneyValue(guarantee.publishedEur)} : ${GUARANTEE_GAP_CHECK}.`
       : "Minimum légal calculé sur la mise à prix, pas un montant lu dans le dossier : à confirmer dans le cahier des conditions.",
   );
 }

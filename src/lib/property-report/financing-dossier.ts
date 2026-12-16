@@ -7,6 +7,7 @@ import {
 import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
 import { numberValue, stringOrNumberValue } from "@/lib/guards";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
+import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
 import { PDF_PAGE_BREAK } from "@/lib/simple-pdf";
 import { reportWording } from "./report-wording";
 
@@ -141,7 +142,7 @@ export function reportGuaranteeText(guarantee: ReportGuarantee): string | null {
   return `${formatPrice(amountEur)} (montant calculé${
     publishedEur == null
       ? ""
-      : ` ; l’annonce indique ${formatPrice(publishedEur)} : écart à vérifier dans le cahier`
+      : ` ; l’annonce indique ${formatPrice(publishedEur)} : ${GUARANTEE_GAP_CHECK}`
   })`;
 }
 
@@ -229,7 +230,7 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
                 guarantee.amountEur == null
                   ? ""
                   : guarantee.publishedEur != null
-                    ? ` (montant calculé ; l’annonce indique ${euros(guarantee.publishedEur)} : écart à vérifier dans le cahier des conditions de vente)`
+                    ? ` (montant calculé ; l’annonce indique ${euros(guarantee.publishedEur)} : ${GUARANTEE_GAP_CHECK})`
                     : " (montant calculé : à confirmer dans le cahier des conditions de vente)"
               }`,
           ...(!confirmed

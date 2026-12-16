@@ -4,8 +4,11 @@ import type { CeilingPlan } from "@/lib/bid-ceiling-engine";
 import type { FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
 
-/** Sous cette part de la mise à prix, l'écart au-dessus de la mise à prix est une marge étroite. */
-const NARROW_MARGIN_RATIO = 0.05;
+/**
+ * Sous cette part de la mise à prix, l'écart au-dessus de la mise à prix est une marge étroite (ici
+ * et dans « La vente en une phrase », `sale-verdict.ts`).
+ */
+export const NARROW_MARGIN_RATIO = 0.05;
 
 type CeilingStartGapKind = "above" | "narrow" | "below";
 
