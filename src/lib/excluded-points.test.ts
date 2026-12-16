@@ -112,35 +112,28 @@ describe("licitation", () => {
     }
   });
 
-  // Ce que le pipeline rend pour « vente sur licitation… poursuivie selon les règles de la saisie
-  // immobilière » : la saisie, cherchée d'abord, et un statut « vérifié » qui porte sur le lieu.
-  it("une saisie relevée sur une vente « vérifiée » : inconnu, jamais compatible", () => {
-    const sale = {
+  /** La fiche d'exemple (colonnes : saisie « recoupée »), avec ce cadre dans sa procédure. */
+  const readByTheSalePage = (legal_framework: string) => ({
+    procedure: getSaleProcedure({
       ...EXAMPLE_SALE,
-      sale_legal_framework: "judicial_seizure",
-      sale_verification_status: "verified",
       sale_procedure: {
         ...(EXAMPLE_SALE.source_blocks?.sale_procedure as object),
-        legal_framework: "judicial_seizure",
+        legal_framework,
       },
-    } as AuctionSale;
-    expect(judge("judicial_partition", { procedure: getSaleProcedure(sale) })).toEqual({
+    } as AuctionSale),
+  });
+
+  // Ce que le pipeline rend pour « vente sur licitation… poursuivie selon les règles de la saisie
+  // immobilière » : la saisie, cherchée d'abord, et un statut confirmé qui porte sur le lieu.
+  it("une saisie relevée sur une vente au statut confirmé : inconnu, jamais compatible", () => {
+    expect(judge("judicial_partition", readByTheSalePage("judicial_seizure"))).toEqual({
       state: "unknown",
       reason: "Type de vente relevé : Saisie immobilière",
     });
   });
 
   it("lit le cadre comme la fiche : celui de la procédure avant celui de la colonne", () => {
-    const sale = {
-      ...EXAMPLE_SALE,
-      sale_legal_framework: "judicial_seizure",
-      sale_verification_status: "cross_checked",
-      sale_procedure: {
-        ...(EXAMPLE_SALE.source_blocks?.sale_procedure as object),
-        legal_framework: "judicial_partition",
-      },
-    } as AuctionSale;
-    expect(judge("judicial_partition", { procedure: getSaleProcedure(sale) })).toEqual({
+    expect(judge("judicial_partition", readByTheSalePage("judicial_partition"))).toEqual({
       state: "contrary",
       reason: "Licitation relevée",
     });

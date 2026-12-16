@@ -159,10 +159,8 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
 }
 
 /**
- * Seule une visite à venir dont le jour se lit est compatible (`next`) : un texte de visite sans tel
- * jour (date passée, illisible, en cours de vérification, ou visite niée ou annulée) n'en est pas
- * une. Une absence de visite annoncée ne prouve pas qu'il n'y en aura pas : le point n'est jamais
- * « contraire ».
+ * Seule une visite que `visitToPrepare` annonce comme prochaine (`next`) est compatible. Une absence
+ * de visite annoncée ne prouve pas qu'il n'y en aura pas : le point n'est jamais « contraire ».
  */
 function judgeNoVisit({ visit }: ExcludedPointsSale): Verdict {
   if (visit === undefined) return NOT_AVAILABLE;

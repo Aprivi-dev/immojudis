@@ -64,20 +64,26 @@ const ISO_DAY = /\b(\d{4})-(\d{2})-(\d{2})\b/;
 const FRENCH_DAY =
   /\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})\b/;
 
+/** The day written in a normalized text (ISO first, then French), and where it starts. */
+function dayIn(text: string): { day: string; index: number } | null {
+  const iso = ISO_DAY.exec(text);
+  if (iso) return { day: `${iso[1]}-${iso[2]}-${iso[3]}`, index: iso.index };
+  const french = FRENCH_DAY.exec(text);
+  return french
+    ? {
+        day: `${french[3]}-${String(months.indexOf(french[2]) + 1).padStart(2, "0")}-${french[1].padStart(2, "0")}`,
+        index: french.index,
+      }
+    : null;
+}
+
 /** Calendar dates only: a visit remains current for its whole published day. */
 export function publishedDay(value: string): string | null {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
     const instant = new Date(value);
     return Number.isFinite(instant.getTime()) ? parisDateKey(instant) : null;
   }
-  const text = normalize(value);
-  const iso = ISO_DAY.exec(text);
-  const french = FRENCH_DAY.exec(text);
-  const day = iso
-    ? `${iso[1]}-${iso[2]}-${iso[3]}`
-    : french
-      ? `${french[3]}-${String(months.indexOf(french[2]) + 1).padStart(2, "0")}-${french[1].padStart(2, "0")}`
-      : null;
+  const day = dayIn(normalize(value))?.day;
   if (!day) return null;
   const date = new Date(`${day}T12:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : null;
@@ -103,9 +109,8 @@ export function visitHasPassed(value: string, now = new Date()): boolean {
   return day != null && day < parisDateKey(now);
 }
 
-/** Ce qui sépare deux propositions d'un texte de visite, et la dernière d'un texte. */
+/** Ce qui sépare deux propositions d'un texte de visite. */
 const CLAUSE_BREAK = /[,;.()\n]/;
-const LAST_CLAUSE = /[^,;.()\n]*$/;
 const VISIT_WORD = /\bvisites?\b/g;
 /** Ce qui nie la visite nommée juste après : « pas de visite », « aucune visite », « sans visite ». */
 const DENIAL_BEFORE_VISIT = /\b(?:pas\s+de|aucune|sans)\s+$/;
@@ -118,16 +123,16 @@ const CANCELLED = /\bannulee?s?\b/;
  * 12 janvier 2027, pas de visite libre ») ne compte pas.
  */
 export function visitIsDenied(value: string): boolean {
-  const clause = normalize(value)
-    .split(CLAUSE_BREAK)
-    .find((part) => publishedDay(part) != null);
-  if (clause === undefined) return false;
-  if (CANCELLED.test(clause)) return true;
-  const day = ISO_DAY.test(clause) ? clause.search(ISO_DAY) : clause.search(FRENCH_DAY);
-  const words = [...clause.matchAll(VISIT_WORD)];
-  const visit =
-    words.filter((word) => word.index < day).at(-1) ?? words.find((word) => word.index > day);
-  return visit !== undefined && DENIAL_BEFORE_VISIT.test(clause.slice(0, visit.index));
+  for (const clause of normalize(value).split(CLAUSE_BREAK)) {
+    const day = dayIn(clause)?.index;
+    if (day === undefined) continue;
+    if (CANCELLED.test(clause)) return true;
+    const words = [...clause.matchAll(VISIT_WORD)];
+    const visit =
+      words.filter((word) => word.index < day).at(-1) ?? words.find((word) => word.index > day);
+    return visit !== undefined && DENIAL_BEFORE_VISIT.test(clause.slice(0, visit.index));
+  }
+  return false;
 }
 
 const SOURCE_VISIT =
@@ -140,8 +145,8 @@ const SOURCE_VISIT =
 export function sourceVisitExcerpt(sale: AuctionSale): string | null {
   const source = sale.source_description ?? sale.description ?? "";
   for (const match of source.matchAll(SOURCE_VISIT)) {
-    const clauseStart = source.slice(0, match.index).search(LAST_CLAUSE);
-    if (visitIsDenied(source.slice(clauseStart, match.index + match[0].length))) continue;
+    const before = source.slice(0, match.index).split(CLAUSE_BREAK).at(-1);
+    if (visitIsDenied(`${before}${match[0]}`)) continue;
     return publishedDay(match[1]) ? match[1].trim() : null;
   }
   return null;
