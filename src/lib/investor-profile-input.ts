@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { EXCLUDED_POINTS, excludedPointsInOrder } from "@/lib/excluded-points-list";
 import {
+  HYPOTHESIS_REQUIRED_MESSAGE,
+  hasInvestorHypothesis,
   INVESTOR_DOWN_PAYMENT_MAX_EUR,
   INVESTOR_MARGIN_MAX_PCT,
   INVESTOR_STRATEGIES,
@@ -42,14 +44,7 @@ export const investorProfileInputSchema = z
     strategy: z.enum(INVESTOR_STRATEGIES).nullable().optional(),
   })
   .strict()
-  .refine(
-    (value) =>
-      value.downPaymentEur != null ||
-      value.targetMarginPct != null ||
-      value.worksPerM2Eur != null ||
-      value.strategy != null,
-    { message: "Renseignez au moins une hypothèse, ou effacez votre profil." },
-  );
+  .refine(hasInvestorHypothesis, { message: HYPOTHESIS_REQUIRED_MESSAGE });
 
 export type InvestorProfileInput = z.input<typeof investorProfileInputSchema>;
 export type InvestorProfilePayload = z.output<typeof investorProfileInputSchema>;

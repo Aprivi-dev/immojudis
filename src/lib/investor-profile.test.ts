@@ -70,18 +70,15 @@ describe("points à écarter et contrainte de la base", () => {
     expect(counted.map((match) => match[1])).toEqual([...EXCLUDED_POINTS]);
   });
 
-  it("nomme les mêmes hypothèses que la contrainte de profil vide, puis les points", () => {
-    const sql = lastConstraintDefinition("user_investor_profiles_not_empty_check") ?? "";
-    const columns = [...sql.matchAll(/(\w+) is not null/g)].map((match) => match[1]);
-    expect(columns).toEqual([
-      ...INVESTOR_HYPOTHESES.map(([, column]) => column),
-      "excluded_points",
-    ]);
-  });
-
-  it("admet un profil qui n'a que des points à écarter", () => {
-    const sql = lastConstraintDefinition("user_investor_profiles_not_empty_check") ?? "";
-    expect(sql).toContain("or excluded_points is not null");
+  it("suit la contrainte de profil vide : une hypothèse ou des points à écarter", () => {
+    const sql = (lastConstraintDefinition("user_investor_profiles_not_empty_check") ?? "").replace(
+      /\s+/g,
+      " ",
+    );
+    const columns = [...INVESTOR_HYPOTHESES.map(([, column]) => column), "excluded_points"];
+    expect(sql).toContain(
+      `check ( ${columns.map((column) => `${column} is not null`).join(" or ")} )`,
+    );
   });
 });
 
@@ -136,6 +133,20 @@ describe("investorProfileIsEmpty", () => {
     expect(investorProfileIsEmpty({ ...noHypothesis, excludedPoints: [] })).toBe(true);
     expect(investorProfileIsEmpty(full)).toBe(false);
     expect(investorProfileIsEmpty({ ...noHypothesis, excludedPoints: ["no_visit"] })).toBe(false);
+  });
+
+  it("compte chaque hypothèse, seule, comme un profil enregistrable", () => {
+    for (const hypothesis of [
+      { downPaymentEur: 1 },
+      { targetMarginPct: 1 },
+      { worksPerM2Eur: 1 },
+      { strategy: "louer" as const },
+    ]) {
+      expect(investorProfileIsEmpty({ ...noHypothesis, ...hypothesis, excludedPoints: [] })).toBe(
+        false,
+      );
+      expect(investorProfileInputSchema.safeParse(hypothesis).success).toBe(true);
+    }
   });
 });
 

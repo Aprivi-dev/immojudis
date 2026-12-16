@@ -44,6 +44,21 @@ export const INVESTOR_HYPOTHESES = [
   ["strategy", "strategy"],
 ] as const;
 
+type InvestorHypothesisField = (typeof INVESTOR_HYPOTHESES)[number][0];
+
+/**
+ * Le formulaire et `PUT /api/investor-profile` demandent une hypothèse au moins ; pour tout effacer,
+ * la personne supprime son profil.
+ */
+export const HYPOTHESIS_REQUIRED_MESSAGE =
+  "Renseignez au moins une hypothèse, ou effacez votre profil.";
+
+export function hasInvestorHypothesis(values: {
+  [field in InvestorHypothesisField]?: unknown;
+}): boolean {
+  return INVESTOR_HYPOTHESES.some(([field]) => values[field] != null);
+}
+
 export type InvestorProfile = {
   /** Apport personnel, en euros. */
   downPaymentEur: number | null;
@@ -87,14 +102,7 @@ export function toInvestorProfile(row: InvestorProfileRow): InvestorProfile {
 
 /** Vrai quand le profil ne contient aucune hypothèse ni aucun point à écarter. */
 export function investorProfileIsEmpty(profile: InvestorProfile | null | undefined): boolean {
-  return (
-    !profile ||
-    (profile.downPaymentEur == null &&
-      profile.targetMarginPct == null &&
-      profile.worksPerM2Eur == null &&
-      profile.strategy == null &&
-      profile.excludedPoints.length === 0)
-  );
+  return !profile || (!hasInvestorHypothesis(profile) && profile.excludedPoints.length === 0);
 }
 
 /**

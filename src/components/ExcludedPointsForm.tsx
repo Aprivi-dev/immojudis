@@ -91,7 +91,6 @@ function PointsFields({
   const locked = hasAnalysisAccess !== true;
   const reserved = hasAnalysisAccess === false;
   const choice = excludedPointsInOrder(checked);
-  // Rien à envoyer tant que les cases cochées sont celles qui sont enregistrées.
   const unchanged = choice.join(",") === saved.join(",");
   const save = useMutation({
     mutationFn: (excludedPoints: ExcludedPoint[]) =>

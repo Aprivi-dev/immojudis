@@ -4540,12 +4540,7 @@ await checkPersonalChoiceStaysWithAccount({
 // nomme ses colonnes, SAVED_REPORT_COLUMNS (src/lib/property-report/saved-report.ts) pour la ligne rendue au
 // propriétaire. Un nouveau lecteur des lignes entières s'ajoute à la liste, après relecture.
 {
-  const wholeRowReaders = new Map([
-    [
-      "src/lib/privacy-account-export.ts",
-      'copie des données remise à la personne : chaque table de ERASURE_TABLES lue en select("*")',
-    ],
-  ]);
+  const wholeRowReaders = new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]);
   const codeByPath = await srcCodeByPath();
   for (const file of await srcCodeFiles()) {
     if (wholeRowReaders.has(file.path)) continue;

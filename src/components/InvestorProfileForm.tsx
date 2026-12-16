@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/primitives";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { deleteInvestorProfile, saveInvestorProfile } from "@/lib/client-api";
 import {
+  HYPOTHESIS_REQUIRED_MESSAGE,
+  hasInvestorHypothesis,
   INVESTOR_DOWN_PAYMENT_MAX_EUR,
   INVESTOR_HYPOTHESES,
   INVESTOR_MARGIN_MAX_PCT,
@@ -111,13 +113,8 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
       worksPerM2Eur: worksPerM2.ok ? worksPerM2.value : null,
       strategy: strategy || null,
     };
-    if (
-      input.downPaymentEur == null &&
-      input.targetMarginPct == null &&
-      input.worksPerM2Eur == null &&
-      input.strategy == null
-    ) {
-      setError("Renseignez au moins une hypothèse, ou effacez votre profil.");
+    if (!hasInvestorHypothesis(input)) {
+      setError(HYPOTHESIS_REQUIRED_MESSAGE);
       return;
     }
     setError(null);
