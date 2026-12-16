@@ -18,8 +18,10 @@ import { describe, expect, it } from "vitest";
 const ROOT = process.cwd();
 
 // Fichiers dont le texte est figé ou relève d'un autre périmètre (pages légales dont
-// l'empreinte est verrouillée, routes API, facturation, e-mails d'alerte).
+// l'empreinte est verrouillée, routes API, facturation, e-mails d'alerte, anciennes phrases des
+// rapports enregistrés).
 const EXEMPT = [
+  /^src\/lib\/property-report\/saved-wording\.ts$/,
   /^src\/app\/api\//,
   /^src\/routes\/legal\.tsx$/,
   /^src\/lib\/legal-documents/,
@@ -99,8 +101,8 @@ const BANNED_WORDING_EXEMPT: Record<string, string> = {
   "src/app/methode-ecart-marche/page.tsx": "cite le libellé « Décote de départ », venu des données",
   "src/lib/alerts.ts": "raison de non-correspondance d'une alerte, jamais affichée",
   "src/lib/alert-reasons.ts": "reconnaît l'ancien nom de la raison des notifications enregistrées",
-  "src/lib/valuation-checkpoint-label.ts":
-    "reconnaît l'ancien libellé du contrôle d'écart des rapports enregistrés",
+  "src/lib/property-report/saved-wording.ts":
+    "reconnaît les anciennes phrases et l'ancien libellé du contrôle d'écart des rapports enregistrés",
   "src/lib/data-quality-monitor.ts": "texte de l'administration",
 };
 

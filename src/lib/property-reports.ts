@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database, Json } from "@/integrations/supabase/types";
+import type { Database } from "@/integrations/supabase/types";
 import { getEnvironmentalContext } from "@/lib/environmental-context";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
@@ -39,8 +39,7 @@ import {
   sanitizeReportSnapshotForPlan,
   urbanPlanningSignalsForDoor,
 } from "./property-report/entitlements";
-import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./property-report/ceiling-switch";
-import { analysisForMarketSnapshot } from "./property-report/market-snapshot-reading";
+import { savedReportForDisplay } from "./property-report/saved-report-reading";
 import { reportToPdfLines, REPORT_PDF_HEADINGS } from "./property-report/pdf";
 import { reportWording } from "./property-report/report-wording";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
@@ -808,14 +807,9 @@ export function buildPropertyReportShare(
  * entrées privées du propriétaire (loyer, mensualité, charges, taxe foncière) : seuls les champs
  * que la page partagée affiche sont recopiés. `market_snapshot` et `environmental_snapshot` ne
  * sont pas rendus par cette page et ne sont donc pas renvoyés (`market_snapshot` est seulement lu,
- * par `analysisForMarketSnapshot`).
+ * par `savedReportForDisplay`). `ceiling` : le plafond tel que `savedReportForDisplay` le rend.
  */
-function buildPublicSharedCeiling(
-  snapshot: Json,
-  regimes: readonly FeeRegimeKey[] = DEFAULT_OPEN_FEE_REGIMES,
-): PublicSharedCeiling {
-  // Régime fermé depuis l'enregistrement du rapport : plafond indisponible, montants masqués.
-  const ceiling = ceilingForOpenRegimes(asRecord(snapshot), regimes);
+function buildPublicSharedCeiling(ceiling: Record<string, unknown>): PublicSharedCeiling {
   const personalSimulation = publicReportSimulation(ceiling.personalSimulation);
   const estimatedFees = Array.isArray(ceiling.estimatedFees)
     ? ceiling.estimatedFees.flatMap((fee) => {
@@ -863,7 +857,12 @@ export function buildPublicSharedPropertyReport(
     "plan",
   );
   const traceability = asRecord(snapshot.sourceTraceability);
-  const savedCeiling = asRecord(report.ceiling_snapshot);
+  const { analysis, ceiling } = savedReportForDisplay({
+    analysis: snapshot.analysis,
+    ceiling: report.ceiling_snapshot,
+    market: report.market_snapshot,
+    regimes,
+  });
   // Lecture publique par lien : un rapport figé avant le durcissement du filtre est refiltré ici.
   const sale = redactPersonalData(asRecord(snapshot.sale));
 
@@ -884,14 +883,8 @@ export function buildPublicSharedPropertyReport(
     viewCount: report.share_view_count,
     plan: typeof snapshot.plan === "string" ? snapshot.plan : null,
     sale,
-    // Lue avec l'estimation figée, comme le PDF : ni écart ni fourchette d'une estimation non fiable.
-    analysis: redactPersonalData(
-      analysisForMarketSnapshot(
-        analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes),
-        report.market_snapshot,
-      ),
-    ),
-    ceiling: buildPublicSharedCeiling(report.ceiling_snapshot, regimes),
+    analysis: redactPersonalData(analysis),
+    ceiling: buildPublicSharedCeiling(ceiling),
     sourceTrace: normalizeSourceTrace(traceability.entries),
     limitations: normalizeStringList(traceability.limitations),
     disclaimer: stringOrNumberValue(traceability.complianceNotice, REPORT_COMPLIANCE_NOTICE),
