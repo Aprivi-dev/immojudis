@@ -99,7 +99,7 @@ describe("licitation", () => {
   ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, label) => {
     expect(judge("judicial_partition", procedure(framework))).toEqual({
       state: "unknown",
-      reason: `Type de vente relevé (${label})`,
+      reason: `Type de vente relevé (${label}) ; une licitation n’est pas exclue`,
     });
   });
 
@@ -128,7 +128,7 @@ describe("licitation", () => {
   it("une saisie relevée sur une vente au statut confirmé : inconnu, jamais compatible", () => {
     expect(judge("judicial_partition", readByTheSalePage("judicial_seizure"))).toEqual({
       state: "unknown",
-      reason: "Type de vente relevé (Saisie immobilière)",
+      reason: "Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
     });
   });
 
@@ -370,7 +370,7 @@ describe("judgeExcludedPoints", () => {
       {
         key: "judicial_partition",
         state: "unknown",
-        reason: "Type de vente relevé (Saisie immobilière)",
+        reason: "Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
       },
       { key: "no_visit", state: "compatible", reason: "Visite à venir annoncée" },
     ]);

@@ -154,7 +154,7 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
   }
   return {
     state: "unknown",
-    reason: `Type de vente relevé (${saleLegalFrameworkLabel(framework)})`,
+    reason: `Type de vente relevé (${saleLegalFrameworkLabel(framework)}) ; une licitation n’est pas exclue`,
   };
 }
 

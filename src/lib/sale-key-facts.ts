@@ -53,7 +53,7 @@ export function nextVisit(sale: AuctionSale, now: Date = new Date()): string | n
     .map((visit) => ({ text: visit.text, day: visitDay(visit) }))
     .filter(
       (visit): visit is { text: string; day: string } =>
-        visit.day != null && !visitHasPassed(visit.text, now),
+        visit.day != null && !visitHasPassed(visit.day, now),
     )
     .sort((a, b) => a.day.localeCompare(b.day));
   const slot = upcoming[0] ? visitSlot(upcoming[0].text) : "";

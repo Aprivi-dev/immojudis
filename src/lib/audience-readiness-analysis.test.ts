@@ -133,6 +133,27 @@ describe("audience readiness analysis", () => {
     expect(analysis.checklist.find((item) => item.key === "visits")?.status).toBe(status);
   });
 
+  it("ne compte qu'une fois une mention publiée à la fois dans les visites et dans les blocs", () => {
+    const analysis = buildAudienceReadinessAnalysis({
+      sale: {
+        ...EXAMPLE_SALE,
+        visit_dates: ["2026-07-09 à 11:00"],
+        source_blocks: { visite: "2026-07-09 à 11:00" },
+        source_blocks_by_source: {},
+      },
+      documents: [],
+      occupancyAnalysis: occupancyAnalysis("free"),
+      renovationAnalysis: renovationAnalysis("light_refresh"),
+      legalAttentionAnalysis: legalAttentionAnalysis("low"),
+      bidCeilingAvailable: true,
+      now,
+    });
+    expect(analysis.visitDates).toEqual(["2026-07-09 à 11:00"]);
+    expect(analysis.checklist.find((item) => item.key === "visits")?.detail).toMatch(
+      /^1 créneau\(x\) daté\(s\)/,
+    );
+  });
+
   it("ne compte pas une visite que son texte nie comme un créneau à venir", () => {
     const visits = (overrides: Partial<typeof EXAMPLE_SALE>) =>
       buildAudienceReadinessAnalysis({
