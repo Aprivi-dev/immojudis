@@ -127,7 +127,7 @@ export function CeilingHypothesesPanel({
         ) : null}
         {h.occupation.case === "loue" && h.project !== "louer" ? (
           <NumberField
-            label="Décote d’un bien loué"
+            label="Réduction pour bien loué"
             suffix="%"
             value={h.occupation.rentedDiscountPct}
             onChange={(value) => set("rentedDiscountPct", value)}

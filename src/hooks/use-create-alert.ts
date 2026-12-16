@@ -261,7 +261,7 @@ export function useCreateAlert({
         }
         if (search.minMarketDiscount != null) {
           toast.message(
-            "La décote minimale ne s'applique qu'aux biens déclarés libres : les biens occupés ou d'occupation inconnue n'y correspondent pas.",
+            "L'écart minimal avec le marché ne s'applique qu'aux biens déclarés libres : les biens occupés ou d'occupation inconnue n'y correspondent pas.",
           );
         }
         trackProductEvent("alert_created", {

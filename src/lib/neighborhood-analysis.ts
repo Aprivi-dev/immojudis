@@ -326,7 +326,7 @@ function summary({
 
 function decisionImpact(status: NeighborhoodStatus): string {
   if (status === "profiled") {
-    return "Croiser marché, services, façade/rue et signaux source pour ajuster décote, liquidité et stratégie de plafond.";
+    return "Croiser marché, services, façade/rue et signaux source pour ajuster valeur, liquidité et stratégie de plafond.";
   }
   if (status === "market_only") {
     return "Le marché local existe, mais il faut compléter l'environnement visible et les services avant décision.";

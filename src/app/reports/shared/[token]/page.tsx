@@ -536,7 +536,7 @@ export default async function SharedReportPage({ params }: PageParams) {
           {/* Comme le PDF : sans pourcentage, la phrase qui dit pourquoi (estimation non fiable, bien
               occupé, écart non significatif). */}
           <SharedMetric
-            label="Décote apparente"
+            label="Écart avec le marché"
             value={
               numberValue(opportunity.apparentDiscountPct) != null
                 ? formatReportPercent(opportunity.apparentDiscountPct)

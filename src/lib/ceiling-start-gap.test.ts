@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
+import { NOTARY_AUCTION_FEE_REGIME, NOTARY_ONLINE_FEE_REGIME } from "@/lib/fee-regime-notary";
 
 const plan = (maxBid: number, startingPrice: number | null) => ({
   available: true,
@@ -18,7 +19,7 @@ describe("describeCeilingStartGap", () => {
 
     expect(result?.kind).toBe("above");
     expect(normalized(result?.text)).toBe(
-      "Selon vos hypothèses, vous pouvez enchérir jusqu’à 160 000 €, soit 60 000 € au-dessus de la mise à prix.",
+      "Selon vos hypothèses, votre enchère plafond est de 160 000 €, soit 60 000 € au-dessus de la mise à prix.",
     );
   });
 
@@ -27,7 +28,34 @@ describe("describeCeilingStartGap", () => {
 
     expect(result?.kind).toBe("narrow");
     expect(normalized(result?.text)).toBe(
-      "Peu d’écart avec la mise à prix : selon vos hypothèses, vous pouvez enchérir jusqu’à 104 500 €, soit 4 500 € au-dessus de la mise à prix.",
+      "Peu d’écart avec la mise à prix : selon vos hypothèses, votre enchère plafond est de 104 500 €, soit 4 500 € au-dessus de la mise à prix.",
+    );
+  });
+
+  it("uses the wording of the sale regime", () => {
+    expect(
+      normalized(
+        describeCeilingStartGap(plan(160_000, 100_000), 100_000, NOTARY_AUCTION_FEE_REGIME.labels)
+          ?.text,
+      ),
+    ).toBe(
+      "Selon vos hypothèses, votre enchère plafond est de 160 000 €, soit 60 000 € au-dessus de la mise à prix.",
+    );
+    expect(
+      normalized(
+        describeCeilingStartGap(plan(160_000, 100_000), 100_000, NOTARY_ONLINE_FEE_REGIME.labels)
+          ?.text,
+      ),
+    ).toBe(
+      "Selon vos hypothèses, votre offre plafond est de 160 000 €, soit 60 000 € au-dessus de la première offre possible.",
+    );
+    expect(
+      normalized(
+        describeCeilingStartGap(plan(104_500, 100_000), 100_000, NOTARY_ONLINE_FEE_REGIME.labels)
+          ?.text,
+      ),
+    ).toBe(
+      "Peu d’écart avec la première offre possible : selon vos hypothèses, votre offre plafond est de 104 500 €, soit 4 500 € au-dessus de la première offre possible.",
     );
   });
 
@@ -40,7 +68,7 @@ describe("describeCeilingStartGap", () => {
 
     expect(result?.kind).toBe("narrow");
     expect(normalized(result?.text)).toBe(
-      "Peu d’écart avec la mise à prix : selon vos hypothèses, vous pouvez enchérir jusqu’à 100 000 €, soit exactement la mise à prix.",
+      "Peu d’écart avec la mise à prix : selon vos hypothèses, votre enchère plafond est de 100 000 €, soit exactement la mise à prix.",
     );
   });
 

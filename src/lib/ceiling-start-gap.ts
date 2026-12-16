@@ -23,20 +23,17 @@ export type CeilingStartGapTerms = {
   ceilingTerm: string;
   /** Le prix de départ, sans article : « mise à prix », « première offre possible ». */
   referencePriceTerm: string;
-  /** Ce que le plafond permet : « enchérir » (enchères) ou « faire une offre allant » (offres). */
-  bidVerb: string;
 };
 
 const TRIBUNAL_START_GAP_TERMS: CeilingStartGapTerms = {
   ceilingTerm: "enchère plafond",
   referencePriceTerm: "mise à prix",
-  bidVerb: "enchérir",
 };
 
 /**
  * `null` quand la comparaison n'a pas de sens : plafond non chiffré ou inatteignable, mise à prix
  * absente ou nulle. `terms` : le vocabulaire du régime de la vente (« offre plafond », « première
- * offre possible », « faire une offre allant » pour une vente par offres).
+ * offre possible » pour une vente par offres).
  */
 export function describeCeilingStartGap(
   plan: Pick<CeilingPlan, "available" | "reachable" | "maxBid" | "startingPriceGap">,
@@ -62,13 +59,13 @@ export function describeCeilingStartGap(
     return {
       kind: "narrow",
       gap,
-      text: `Peu d’écart avec ${start} : selon vos hypothèses, vous pouvez ${terms.bidVerb} jusqu’à ${ceiling}, ${above}.`,
+      text: `Peu d’écart avec ${start} : selon vos hypothèses, votre ${terms.ceilingTerm} est de ${ceiling}, ${above}.`,
     };
   }
   return {
     kind: "above",
     gap,
-    text: `Selon vos hypothèses, vous pouvez ${terms.bidVerb} jusqu’à ${ceiling}, soit ${formatPrice(gap)} au-dessus de ${start}.`,
+    text: `Selon vos hypothèses, votre ${terms.ceilingTerm} est de ${ceiling}, soit ${formatPrice(gap)} au-dessus de ${start}.`,
   };
 }
 

@@ -254,7 +254,7 @@ export function pepiteDetailView(
   // Bien loué : la valeur de comparaison est celle d'un bien libre diminuée de la décote d'un bien loué.
   const valueWord =
     discountPct != null && discountPct > 0
-      ? `de la valeur estimée, diminuée de la décote d'un bien loué (${percent(discountPct / 100)} %)`
+      ? `de la valeur estimée, réduite de ${percent(discountPct / 100)} % pour un bien loué`
       : "de la valeur estimée";
   const chanceShare = numberOrNull(details.chanceShare);
 

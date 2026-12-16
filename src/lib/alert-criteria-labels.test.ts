@@ -47,7 +47,7 @@ describe("alertCriteriaSummary", () => {
 
   it("précise que la décote minimale ne vaut que pour les biens déclarés libres", () => {
     expect(alertCriteriaSummary({ ...base, min_market_discount_pct: 20 })).toEqual([
-      "Décote minimale : 20 % (seulement pour les biens déclarés libres)",
+      "Écart minimal avec le marché : 20 % (seulement pour les biens déclarés libres)",
     ]);
   });
 

@@ -135,7 +135,7 @@ export function opportunitySummary({
   const parts: string[] = [];
   if (score != null) parts.push(`score ${score}/100`);
   if (apparentDiscountPct != null)
-    parts.push(`décote apparente ${formatReportPercent(apparentDiscountPct)}`);
+    parts.push(`écart avec le marché ${formatReportPercent(apparentDiscountPct)}`);
   if (grossYieldPct != null)
     parts.push(`rendement brut estimé ${formatReportPercent(grossYieldPct)}`);
   if (!ceilingAvailable) parts.push("plafond à compléter");

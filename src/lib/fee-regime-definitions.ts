@@ -29,8 +29,6 @@ type CashStepText = { when: string; label: string; detail: string };
 export type FeeRegimeLabels = FeeRegimeTerms & {
   /** Le prix de départ de la vente, sans article : « mise à prix », « première offre possible ». */
   referencePriceTerm: string;
-  /** Le verbe de ce que le montant permet : « enchérir » (enchères) ou « faire une offre allant » (offres). */
-  bidVerb: string;
   /** Une vente par offres : ni enchère ni adjudication dans aucun titre ni aucune étape. */
   byOffers: boolean;
   /** Dernière étape du calcul. */
@@ -112,7 +110,6 @@ const TRIBUNAL_GUARANTEE_RULE =
 const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
   ...TRIBUNAL_FEE_REGIME_TERMS,
   referencePriceTerm: "mise à prix",
-  bidVerb: "enchérir",
   byOffers: false,
   ceilingStepLabel: "Enchère plafond",
   ceilingStepDetail:

@@ -245,10 +245,10 @@ function PageContent() {
           </p>
           <p>
             La même plage s’applique dans les <strong>alertes</strong> : une vente dont l’écart la
-            dépasse ne remplit jamais un critère de décote minimale et son résumé n’affiche aucun
-            pourcentage. Elle s’applique aussi au facteur « Décote de départ » de la prévision de
-            résultat de la fiche, qui indique alors seulement « {MARKET_GAP_NOT_SIGNIFICANT_LABEL}{" "}
-            ».
+            dépasse ne remplit jamais un critère d’écart minimal avec le marché et son résumé
+            n’affiche aucun pourcentage. Elle s’applique aussi au facteur « Décote de départ » de la
+            prévision de résultat de la fiche, qui indique alors seulement «{" "}
+            {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ».
           </p>
         </Section>
 

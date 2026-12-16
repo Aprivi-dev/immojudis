@@ -282,7 +282,7 @@ function decisionImpact({
   budgetRange: RenovationBudgetRange | null;
 }): string {
   if (status === "heavy_works") {
-    return "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber toute la décote.";
+    return "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.";
   }
   if (status === "works_to_budget") {
     return "Transformer les travaux repérés en enveloppe basse, médiane et haute avant stratégie d'enchère.";

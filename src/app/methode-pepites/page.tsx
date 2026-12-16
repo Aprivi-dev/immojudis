@@ -156,7 +156,7 @@ function PageContent() {
             celle d’un bien comparable, d’après les ventes passées de la base Demande de valeurs
             foncières (DVF) ; elle ne tient compte ni de l’état du bien ni de son occupation. Pour
             le second critère, la valeur estimée d’un bien vendu loué est toutefois diminuée de la
-            décote d’un bien loué ({DEFAULT_RENTED_DISCOUNT_PCT} %, fixée dans les hypothèses par
+            réduction pour bien loué ({DEFAULT_RENTED_DISCOUNT_PCT} %, fixée dans les hypothèses par
             défaut) : un bien loué se vend en général moins cher qu’un bien libre.
           </p>
           <p>
@@ -200,7 +200,7 @@ function PageContent() {
             plancher (« au moins ») doit atteindre le seuil, et la part doit reposer sur assez de
             ventes pour entrer. Une mise à prix inférieure à{" "}
             {PEPITE_RULE_PARAMS.lowStartingPricePct} % de la valeur estimée demande une fiabilité
-            forte. La décote d’un bien loué entre dans le second critère. En vente notariale, les
+            forte. La réduction pour bien loué entre dans le second critère. En vente notariale, les
             honoraires de négociation et les frais de publicité doivent avoir été lus. Pendant les{" "}
             {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} derniers jours avant la vente, une estimation
             qui se dégrade fait sortir le repère.
@@ -501,7 +501,8 @@ function PageContent() {
           <p>
             L’estimation de valeur repose sur les ventes passées de la base DVF (demandes de valeurs
             foncières) : elle n’intègre ni l’état du bien ni son occupation, à la seule exception de
-            la décote d’un bien loué, appliquée au second critère. Ses limites sont détaillées sur{" "}
+            la réduction pour bien loué, appliquée au second critère. Ses limites sont détaillées
+            sur{" "}
             <Link href={MARKET_GAP_METHOD_PATH} className="font-semibold text-gold-text underline">
               la page de méthode de l’écart avec le marché
             </Link>

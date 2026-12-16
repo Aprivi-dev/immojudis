@@ -412,7 +412,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
   if (plan.rentedDiscount > 0) {
     steps.push({
       key: "rented",
-      label: "Décote du bien loué",
+      label: "Réduction pour bien loué",
       amount: -plan.rentedDiscount,
       kind: "minus",
       detail: `Un bien vendu avec son locataire se négocie environ ${h.occupation.rentedDiscountPct} % moins cher : vous ne pourrez ni l’habiter ni le revendre libre avant la fin du bail.`,

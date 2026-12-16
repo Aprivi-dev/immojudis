@@ -98,7 +98,7 @@ function missingAudit(): ValuationAudit {
     decisionImpact:
       "Ne pas utiliser la médiane comme base de plafond tant que l'estimation manque.",
     nextActions: ["Calculer une estimation DVF ou renseigner une hypothèse de marché documentée."],
-    limitations: ["Sans référence marché, toute décote apparente reste indicative."],
+    limitations: ["Sans référence marché, tout écart avec le marché reste indicatif."],
   };
 }
 
@@ -292,7 +292,7 @@ function outlierCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
     label: "Valeurs écartées",
     status: "risk",
     detail: `${Math.round(ratio)} % de valeurs écartées, marché dispersé.`,
-    action: "Augmenter la décote de sécurité ou segmenter le périmètre.",
+    action: "Augmenter la marge de sécurité ou segmenter le périmètre.",
   };
 }
 
@@ -312,10 +312,10 @@ function discountCheckpoint({
   if (deviationPct == null) {
     return {
       key: "deviation",
-      label: "Décote vs marché",
+      label: "Écart avec le marché",
       status: "missing",
       detail: "Mise à prix, surface ou médiane incomplète.",
-      action: "Compléter ces données avant de qualifier la décote apparente.",
+      action: "Compléter ces données avant de qualifier l’écart avec le marché.",
     };
   }
   // Le garde-fou de la fiche (`isSignificantMarketGap`, écart compté en part de la valeur estimée) :
@@ -323,7 +323,7 @@ function discountCheckpoint({
   if (!isSignificantMarketGap(Math.round(-deviationPct))) {
     return {
       key: "deviation",
-      label: "Décote vs marché",
+      label: "Écart avec le marché",
       status: "risk",
       detail: describeMarketGap({ discountPct: null, discountNotSignificant: true }) ?? "",
       action:
@@ -333,7 +333,7 @@ function discountCheckpoint({
   if (deviationPct <= -25) {
     return {
       key: "deviation",
-      label: "Décote vs marché",
+      label: "Écart avec le marché",
       status: "ok",
       detail: `${Math.round(Math.abs(deviationPct))} % sous la médiane DVF.`,
       action: "Tester le plafond avec frais, travaux et concurrence d'audience.",
@@ -342,7 +342,7 @@ function discountCheckpoint({
   if (deviationPct <= 10) {
     return {
       key: "deviation",
-      label: "Décote vs marché",
+      label: "Écart avec le marché",
       status: "watch",
       detail:
         deviationPct < 0
@@ -353,10 +353,10 @@ function discountCheckpoint({
   }
   return {
     key: "deviation",
-    label: "Décote vs marché",
+    label: "Écart avec le marché",
     status: "risk",
     detail: `${Math.round(deviationPct)} % au-dessus de la médiane DVF.`,
-    action: "Revoir la stratégie : la mise à prix ne présente pas de décote apparente.",
+    action: "La mise à prix n’est pas sous la médiane DVF.",
   };
 }
 
@@ -368,7 +368,7 @@ function discountCheckpoint({
 export function unreliableDeviationCheckpoint(reason: string): ValuationCheckpoint {
   return {
     key: "deviation",
-    label: "Décote vs marché",
+    label: "Écart avec le marché",
     status: "missing",
     detail: `Écart non calculé : ${reason}.`,
     action: "Comparer la mise à prix à des ventes comparables avant de fixer l’enchère plafond.",
@@ -462,7 +462,7 @@ function decisionImpact(status: ValuationAuditStatus): string {
     return "La médiane DVF peut cadrer le scénario, en gardant une marge pour frais, travaux et audience.";
   }
   if (status === "usable") {
-    return "Utiliser la médiane comme repère, mais appliquer une décote de prudence avant le plafond.";
+    return "Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.";
   }
   if (status === "fragile") {
     return "Ne pas fonder le plafond uniquement sur cette fourchette : recouper avec d'autres références.";

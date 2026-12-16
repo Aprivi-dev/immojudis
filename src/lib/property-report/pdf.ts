@@ -411,7 +411,7 @@ export function reportToPdfLines(
     `Score du dossier, distinct du scénario personnel: ${opportunityScore != null ? `${opportunityScore}/100 - ${opportunityScoreLabel(opportunityScore)}` : "à compléter"}`,
     // Écart absent : la phrase de `describeMarketGap` (bien occupé, écart non significatif) plutôt
     // qu'un tiret.
-    `Décote apparente: ${
+    `Écart avec le marché: ${
       numberValue(opportunity.apparentDiscountPct) != null
         ? formatPercent(opportunity.apparentDiscountPct)
         : stringOrNumberValue(opportunity.apparentDiscountNote, NOT_PROVIDED)

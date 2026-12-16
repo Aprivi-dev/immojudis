@@ -231,7 +231,7 @@ function summary({
 }): string {
   if (!items.length) return "Aucun bien comparable en vente repéré dans le périmètre actuel.";
   if (!strongMatches.length) {
-    return `${items.length} candidat(s) dans "${scopeLabel}". Aucun bien retenu selon les critères de comparaison ; aucune référence recommandée.`;
+    return `${items.length} candidat(s) dans "${scopeLabel}". Aucun bien retenu selon les critères de comparaison.`;
   }
   const best = strongMatches[0];
   const price = best.startingPriceEur != null ? `, ${formatPrice(best.startingPriceEur)}` : "";

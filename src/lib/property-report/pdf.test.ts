@@ -510,7 +510,7 @@ describe("rapport au snapshot clairsemé", () => {
       },
     } as Json;
     const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
-    expect(lines).toContain("Décote apparente: Bien occupé : l’écart n’est pas indiqué.");
+    expect(lines).toContain("Écart avec le marché: Bien occupé : l’écart n’est pas indiqué.");
   });
 });
 

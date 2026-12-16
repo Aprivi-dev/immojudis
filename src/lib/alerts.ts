@@ -145,7 +145,7 @@ export function alertMatchesSale(
   if (alert.min_yield_pct != null && yieldPct != null) reasons.push("rendement");
   if (acceptedDpeClasses.length && dpe) reasons.push(`DPE ${dpe}`);
   if (alert.require_house_with_land) reasons.push("terrain");
-  if (alert.min_market_discount_pct != null) reasons.push("décote");
+  if (alert.min_market_discount_pct != null) reasons.push("écart marché");
   if (context.watchedZone) reasons.push(watchedZoneSummary(context.watchedZone));
   // Texte seulement : jamais un montant dans une alerte (voir `email-alerts.ts`).
   if (alert.advanced_criteria?.pepite_only === true) reasons.push("pépite");

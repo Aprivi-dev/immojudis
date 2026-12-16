@@ -48,7 +48,6 @@ const NOTARY_ONLINE_RESERVE_NOTICE =
 const NOTARY_AUCTION_FEE_REGIME_LABELS: FeeRegimeLabels = {
   ...NOTARY_AUCTION_FEE_REGIME_TERMS,
   referencePriceTerm: "mise à prix",
-  bidVerb: "enchérir",
   byOffers: false,
   ceilingStepLabel: "Enchère plafond",
   ceilingStepDetail:
@@ -110,7 +109,6 @@ const NOTARY_AUCTION_FEE_REGIME_LABELS: FeeRegimeLabels = {
 const NOTARY_ONLINE_FEE_REGIME_LABELS: FeeRegimeLabels = {
   ...NOTARY_ONLINE_FEE_REGIME_TERMS,
   referencePriceTerm: "première offre possible",
-  bidVerb: "faire une offre allant",
   byOffers: true,
   ceilingStepLabel: "Offre plafond",
   ceilingStepDetail: `Arrondie aux 500 € inférieurs. Au-delà, l’opération ne respecte plus vos objectifs. ${NOTARY_ONLINE_RESERVE_NOTICE}`,

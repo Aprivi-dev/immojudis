@@ -924,7 +924,7 @@ const TOULOUSE_EXAMPLE_CONFIG = {
   longitude: 1.444209,
   score: 69,
   investmentSummary:
-    "Décote apparente élevée, mais le budget travaux et la situation d'occupation doivent être sécurisés avant l'audience.",
+    "Écart avec le marché élevé, mais le budget travaux et la situation d'occupation doivent être sécurisés avant l'audience.",
   hasGarden: true,
   hasTerrace: false,
   media: [

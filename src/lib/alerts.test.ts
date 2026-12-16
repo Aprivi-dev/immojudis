@@ -266,7 +266,7 @@ describe("smart alert matching", () => {
 
     expect(result.matches).toBe(true);
     expect(result.reasons).toEqual(
-      expect.arrayContaining(["prix au m²", "rendement", "DPE B", "terrain", "décote"]),
+      expect.arrayContaining(["prix au m²", "rendement", "DPE B", "terrain", "écart marché"]),
     );
   });
 
