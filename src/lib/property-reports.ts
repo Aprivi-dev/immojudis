@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database, Json } from "@/integrations/supabase/types";
+import type { Database } from "@/integrations/supabase/types";
 import { getEnvironmentalContext } from "@/lib/environmental-context";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
@@ -41,6 +41,7 @@ import {
 } from "./property-report/entitlements";
 import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./property-report/ceiling-switch";
 import { analysisForMarketSnapshot } from "./property-report/market-snapshot-reading";
+import { inCurrentWording } from "./property-report/saved-wording";
 import { reportToPdfLines, REPORT_PDF_HEADINGS } from "./property-report/pdf";
 import { reportWording } from "./property-report/report-wording";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
@@ -811,11 +812,11 @@ export function buildPropertyReportShare(
  * par `analysisForMarketSnapshot`).
  */
 function buildPublicSharedCeiling(
-  snapshot: Json,
+  snapshot: Record<string, unknown>,
   regimes: readonly FeeRegimeKey[] = DEFAULT_OPEN_FEE_REGIMES,
 ): PublicSharedCeiling {
   // Régime fermé depuis l'enregistrement du rapport : plafond indisponible, montants masqués.
-  const ceiling = ceilingForOpenRegimes(asRecord(snapshot), regimes);
+  const ceiling = ceilingForOpenRegimes(snapshot, regimes);
   const personalSimulation = publicReportSimulation(ceiling.personalSimulation);
   const estimatedFees = Array.isArray(ceiling.estimatedFees)
     ? ceiling.estimatedFees.flatMap((fee) => {
@@ -863,7 +864,7 @@ export function buildPublicSharedPropertyReport(
     "plan",
   );
   const traceability = asRecord(snapshot.sourceTraceability);
-  const savedCeiling = asRecord(report.ceiling_snapshot);
+  const savedCeiling = asRecord(inCurrentWording(report.ceiling_snapshot));
   // Lecture publique par lien : un rapport figé avant le durcissement du filtre est refiltré ici.
   const sale = redactPersonalData(asRecord(snapshot.sale));
 
@@ -887,11 +888,15 @@ export function buildPublicSharedPropertyReport(
     // Lue avec l'estimation figée, comme le PDF : ni écart ni fourchette d'une estimation non fiable.
     analysis: redactPersonalData(
       analysisForMarketSnapshot(
-        analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes),
+        analysisForOpenRegimes(
+          asRecord(inCurrentWording(snapshot.analysis)),
+          savedCeiling,
+          regimes,
+        ),
         report.market_snapshot,
       ),
     ),
-    ceiling: buildPublicSharedCeiling(report.ceiling_snapshot, regimes),
+    ceiling: buildPublicSharedCeiling(savedCeiling, regimes),
     sourceTrace: normalizeSourceTrace(traceability.entries),
     limitations: normalizeStringList(traceability.limitations),
     disclaimer: stringOrNumberValue(traceability.complianceNotice, REPORT_COMPLIANCE_NOTICE),

@@ -10,6 +10,7 @@ import WalletCards from "lucide-react/dist/esm/icons/wallet-cards.js";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { guaranteeLabel, saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { safeExternalHttpUrl } from "@/lib/external-url";
+import { GUARANTEE_GAP_TO_CHECK, SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import {
   guaranteeFactLabel,
@@ -395,7 +396,7 @@ function guaranteeDetail(
   guarantee: SaleGuarantee | null,
 ): string {
   const tribunal = procedure.venueType === "tribunal";
-  const conditions = tribunal ? "le cahier des conditions de vente" : "les conditions de vente";
+  const conditions = tribunal ? SALE_CONDITIONS_BOOK : "les conditions de vente";
   if (guarantee?.origin === "published") {
     return `Montant indiqué dans l’annonce : ${
       tribunal && !saleProcedureIsConfirmed(procedure)
@@ -405,7 +406,7 @@ function guaranteeDetail(
   }
   if (guarantee?.origin !== "calculated") return procedure.guaranteeNote;
   if (guarantee.publishedEur != null) {
-    return `L’annonce indique ${formatPrice(guarantee.publishedEur)} : écart à vérifier dans ${conditions}.`;
+    return `L’annonce indique ${formatPrice(guarantee.publishedEur)} : ${GUARANTEE_GAP_TO_CHECK} dans ${conditions}.`;
   }
   return `Calculé sur ${guarantee.rateRead ? "le taux indiqué dans l’annonce" : "la règle légale"} : à confirmer dans ${conditions}.`;
 }

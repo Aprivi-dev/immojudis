@@ -534,6 +534,71 @@ describe("shared report market gap", () => {
     expect(html).toContain("À surveiller · Mise à prix vs médiane DVF · 5 % sous la médiane DVF.");
     expect(html).toContain("OK · Taille d&#x27;échantillon · 40.");
     expect(html).toContain("Points à risque : Mise à prix vs médiane DVF · Rayon de marché");
-    expect(html).not.toContain("Décote");
+    expect(html).not.toMatch(/décote/i);
+  });
+
+  it("shows the current phrases of a report saved before their renaming, never « décote »", async () => {
+    const { buildPublicSharedPropertyReport } =
+      await vi.importActual<typeof import("@/lib/property-reports")>("@/lib/property-reports");
+    mocks.report.mockResolvedValue(
+      buildPublicSharedPropertyReport({
+        id: "report-old",
+        report_kind: "opportunity",
+        report_snapshot: {
+          plan: "analyse",
+          sale: { city: "Bordeaux" },
+          analysis: {
+            valuationAudit: {
+              available: true,
+              checkpoints: [
+                {
+                  key: "deviation",
+                  label: "Décote vs marché",
+                  status: "missing",
+                  detail: "Mise à prix, surface ou médiane incomplète.",
+                  action: "Compléter ces données avant de qualifier la décote apparente.",
+                },
+              ],
+              decisionImpact:
+                "Utiliser la médiane comme repère, mais appliquer une décote de prudence avant le plafond.",
+              nextActions: ["Compléter ces données avant de qualifier la décote apparente."],
+              limitations: ["Sans référence marché, toute décote apparente reste indicative."],
+            },
+            renovationAnalysis: {
+              available: true,
+              decisionImpact:
+                "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber toute la décote.",
+            },
+            neighborhoodAnalysis: {
+              available: true,
+              decisionImpact:
+                "Croiser marché, services, façade/rue et signaux source pour ajuster décote, liquidité et stratégie de plafond.",
+            },
+          },
+          sourceTraceability: { entries: [], limitations: [], complianceNotice: "Notice" },
+        },
+        market_snapshot: {},
+        environmental_snapshot: null,
+        ceiling_snapshot: { available: false },
+        shared_at: null,
+        share_expires_at: null,
+        share_view_count: 0,
+        updated_at: "2026-11-01T10:00:00.000Z",
+      }),
+    );
+    const html = renderToStaticMarkup(
+      await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
+    ).replace(/&#x27;/g, "'");
+
+    for (const phrase of [
+      "Action : Compléter ces données avant de comparer la mise à prix à la médiane DVF.",
+      "Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.",
+      "Sans référence marché, tout écart avec le marché reste indicatif.",
+      "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
+      "Croiser marché, services, façade/rue et signaux source pour ajuster valeur, liquidité et stratégie de plafond.",
+    ]) {
+      expect(html).toContain(phrase);
+    }
+    expect(html).not.toMatch(/décote/i);
   });
 });

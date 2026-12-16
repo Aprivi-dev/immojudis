@@ -1206,6 +1206,8 @@ describe("alertes « Seulement les pépites »", () => {
     state.pepiteError = null;
     state.rpcCalls = [];
     state.tablesRead = [];
+    state.discovery = false;
+    state.existingNotifications = [];
     resetPepiteSaleIdsForAlertsCache();
   });
 
@@ -1227,6 +1229,24 @@ describe("alertes « Seulement les pépites »", () => {
     expect(rows[0].match_reasons).toContain("pépite");
     // Aucun montant dans le résumé enregistré.
     expect(JSON.stringify(rows[0])).not.toMatch(/plafond|ceiling|probable|referenceCeiling/i);
+  });
+
+  it("compte Découverte : critères publics et mention « pépite », dans le résumé et dans l'instantané", async () => {
+    state.discovery = true;
+    state.userAlerts = [pepiteAlert(1, { alert_frequency: "weekly" })];
+    state.pepiteIds = ["sale-b"];
+    state.salesPool = [{ id: "sale-a" }, { id: "sale-b" }];
+
+    await runSmartAlertEvaluationBatch();
+
+    const rows = state.upserts.flat();
+    expect(rows.map((row) => row.sale_id)).toEqual(["sale-b"]);
+    const reasons = ["Critères publics correspondants", "pépite"];
+    expect(rows[0].match_reasons).toEqual(reasons);
+    expect(rows[0].match_snapshot).toMatchObject({
+      audience: "discovery",
+      match: { reasons },
+    });
   });
 
   it("lit la liste PUBLIQUE (vide hors mode « on »), jamais la table privée, une seule fois pour tous les comptes", async () => {

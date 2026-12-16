@@ -15,7 +15,7 @@ import type { NeighborhoodAnalysis } from "@/lib/neighborhood-analysis";
 import type { RenovationAnalysis } from "@/lib/renovation-analysis";
 import type { UrbanPlanningItem } from "@/lib/urban-planning-analysis";
 import type { ValuationAudit } from "@/lib/valuation-audit";
-import { savedCheckpointLabel } from "@/lib/valuation-checkpoint-label";
+import { savedCheckpointLabel } from "./saved-wording";
 
 /**
  * Lecture, pour la page du rapport partagé, des listes de l'analyse figée dans `report_snapshot`

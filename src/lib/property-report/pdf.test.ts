@@ -552,7 +552,70 @@ describe("rapport au snapshot clairsemé", () => {
     expect(out).toContain(
       "Points estimation à risque\n- Mise à prix vs médiane DVF\n- Rayon de marché",
     );
-    expect(out).not.toContain("Décote");
+    expect(out).not.toMatch(/décote/i);
+  });
+
+  it("écrit dans les mots courants les phrases d'un rapport enregistré avant leur renommage", () => {
+    const report = sparse();
+    report.report_snapshot = {
+      sale: { title: "Maison test" },
+      analysis: {
+        valuationAudit: {
+          available: true,
+          checkpoints: [
+            {
+              key: "outliers",
+              label: "Valeurs écartées",
+              status: "risk",
+              detail: "45 % de valeurs écartées, marché dispersé.",
+              action: "Augmenter la décote de sécurité ou segmenter le périmètre.",
+            },
+            {
+              key: "deviation",
+              label: "Décote vs marché",
+              status: "risk",
+              detail: "12 % au-dessus de la médiane DVF.",
+              action: "Revoir la stratégie : la mise à prix ne présente pas de décote apparente.",
+            },
+          ],
+          decisionImpact:
+            "Utiliser la médiane comme repère, mais appliquer une décote de prudence avant le plafond.",
+          nextActions: [
+            "Augmenter la décote de sécurité ou segmenter le périmètre.",
+            "Revoir la stratégie : la mise à prix ne présente pas de décote apparente.",
+          ],
+          limitations: ["Sans référence marché, toute décote apparente reste indicative."],
+        },
+        renovationAnalysis: {
+          decisionImpact:
+            "Ne pas fixer la mise maximale sans devis ou visite technique : le coût complet peut absorber toute la décote.",
+        },
+      },
+    } as Json;
+    report.ceiling_snapshot = {
+      available: true,
+      maxBid: 80_000,
+      steps: [{ key: "rented", label: "Décote du bien loué", amount: -12_000, kind: "minus" }],
+    } as Json;
+    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+
+    expect(out).toContain(
+      "Risque | Valeurs écartées | 45 % de valeurs écartées, marché dispersé. | Action: Augmenter la marge de sécurité ou segmenter le périmètre.",
+    );
+    expect(out).toContain(
+      "Risque | Mise à prix vs médiane DVF | 12 % au-dessus de la médiane DVF. | Action: Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
+    );
+    expect(out).toContain(
+      "Impact audit: Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.",
+    );
+    expect(out).toContain(
+      "Actions audit estimation\n- Augmenter la marge de sécurité ou segmenter le périmètre.\n- Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
+    );
+    expect(out).toContain(
+      "Impact travaux: Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
+    );
+    expect(out).toContain("Réduction pour bien loué : - 12");
+    expect(out).not.toMatch(/décote/i);
   });
 });
 

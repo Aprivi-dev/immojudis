@@ -11,6 +11,7 @@ import { PROPERTY_TAX_NOT_COUNTED } from "@/lib/bid-ceiling-engine";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./ceiling-switch";
 import { analysisForMarketSnapshot } from "./market-snapshot-reading";
+import { inCurrentWording } from "./saved-wording";
 import { aggregateScopeLabel, isAggregateFallbackEstimate } from "@/lib/market-estimate-display";
 import { featureOpenFor, sanitizeReportSnapshotForPlan } from "./entitlements";
 import { reportWording } from "./report-wording";
@@ -152,7 +153,7 @@ export function reportToPdfLines(
   );
   const market = asRecord(report.market_snapshot);
   const aggregateScope = aggregateScopeLabel(market);
-  const savedCeiling = asRecord(report.ceiling_snapshot);
+  const savedCeiling = asRecord(inCurrentWording(report.ceiling_snapshot));
   // Régime fermé depuis l'enregistrement du rapport : plafond indisponible, montants masqués.
   const ceiling = ceilingForOpenRegimes(savedCeiling, regimes);
   // Vocabulaire du régime du plafond : « mise à prix » et « enchère », ou « première offre » et
@@ -164,7 +165,7 @@ export function reportToPdfLines(
   // Lue avec l'estimation figée : un rapport ancien ne garde ni écart ni fourchette d'une estimation
   // non fiable.
   const analysis = analysisForMarketSnapshot(
-    analysisForOpenRegimes(asRecord(snapshot.analysis), savedCeiling, regimes),
+    analysisForOpenRegimes(asRecord(inCurrentWording(snapshot.analysis)), savedCeiling, regimes),
     market,
   );
   const valueEstimate = asRecord(analysis.valueEstimate);

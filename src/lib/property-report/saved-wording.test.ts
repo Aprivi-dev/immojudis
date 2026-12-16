@@ -1,0 +1,138 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
+
+/** Phrases enregistrées par une version antérieure du code, et celle que le code écrit aujourd'hui. */
+const LEGACY_PHRASES: Array<[legacy: string, current: string, producer: string]> = [
+  [
+    "Sans référence marché, toute décote apparente reste indicative.",
+    "Sans référence marché, tout écart avec le marché reste indicatif.",
+    "valuation-audit.ts",
+  ],
+  [
+    "Augmenter la décote de sécurité ou segmenter le périmètre.",
+    "Augmenter la marge de sécurité ou segmenter le périmètre.",
+    "valuation-audit.ts",
+  ],
+  [
+    "Compléter ces données avant de qualifier la décote apparente.",
+    "Compléter ces données avant de comparer la mise à prix à la médiane DVF.",
+    "valuation-audit.ts",
+  ],
+  [
+    "Revoir la stratégie : la mise à prix ne présente pas de décote apparente.",
+    "Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
+    "valuation-audit.ts",
+  ],
+  [
+    "Utiliser la médiane comme repère, mais appliquer une décote de prudence avant le plafond.",
+    "Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.",
+    "valuation-audit.ts",
+  ],
+  [
+    "Ne pas fixer la mise maximale sans devis ou visite technique : le coût complet peut absorber toute la décote.",
+    "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
+    "renovation-analysis.ts",
+  ],
+  [
+    "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber toute la décote.",
+    "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
+    "renovation-analysis.ts",
+  ],
+  [
+    "Croiser marché, services, façade/rue et signaux source pour ajuster décote, liquidité et stratégie de plafond.",
+    "Croiser marché, services, façade/rue et signaux source pour ajuster valeur, liquidité et stratégie de plafond.",
+    "neighborhood-analysis.ts",
+  ],
+  ["Décote du bien loué", "Réduction pour bien loué", "bid-ceiling-engine.ts"],
+];
+
+describe("inCurrentWording", () => {
+  it.each(LEGACY_PHRASES)("« %s » devient « %s »", (legacy, current) => {
+    expect(inCurrentWording(legacy)).toBe(current);
+  });
+
+  it("donne la phrase que le code écrit encore aujourd'hui", () => {
+    for (const [, current, producer] of LEGACY_PHRASES) {
+      const source = readFileSync(join(__dirname, "..", producer), "utf8");
+      expect(source, producer).toContain(current);
+    }
+  });
+
+  it("remplace les phrases à toute profondeur d'un instantané, sans toucher au reste", () => {
+    const saved = {
+      valuationAudit: {
+        score: 74,
+        available: true,
+        decisionImpact: LEGACY_PHRASES[4][0],
+        checkpoints: [
+          { key: "outliers", label: "Valeurs écartées", action: LEGACY_PHRASES[1][0] },
+          { key: "deviation", label: "Décote vs marché", action: LEGACY_PHRASES[2][0] },
+        ],
+        nextActions: [LEGACY_PHRASES[1][0], "Documenter les limites DVF dans le rapport partagé."],
+        limitations: [LEGACY_PHRASES[0][0]],
+      },
+      steps: [{ key: "rented", label: "Décote du bien loué", amount: -12_000, kind: "minus" }],
+      empty: null,
+    };
+
+    expect(inCurrentWording(saved)).toEqual({
+      valuationAudit: {
+        score: 74,
+        available: true,
+        decisionImpact: LEGACY_PHRASES[4][1],
+        checkpoints: [
+          { key: "outliers", label: "Valeurs écartées", action: LEGACY_PHRASES[1][1] },
+          // Le libellé d'un point se relit avec sa clé (`savedCheckpointLabel`), pas ici.
+          { key: "deviation", label: "Décote vs marché", action: LEGACY_PHRASES[2][1] },
+        ],
+        nextActions: [LEGACY_PHRASES[1][1], "Documenter les limites DVF dans le rapport partagé."],
+        limitations: [LEGACY_PHRASES[0][1]],
+      },
+      steps: [{ key: "rented", label: "Réduction pour bien loué", amount: -12_000, kind: "minus" }],
+      empty: null,
+    });
+  });
+
+  it("laisse tel quel un texte non reconnu, même s'il contient le mot ou une ancienne phrase", () => {
+    for (const text of [
+      "Décote de départ",
+      "décote",
+      `${LEGACY_PHRASES[1][0]} `,
+      `Action : ${LEGACY_PHRASES[1][0]}`,
+      LEGACY_PHRASES[1][0].toUpperCase(),
+    ]) {
+      expect(inCurrentWording(text)).toBe(text);
+    }
+    expect(inCurrentWording(undefined)).toBeUndefined();
+    expect(inCurrentWording(12)).toBe(12);
+  });
+});
+
+describe("savedCheckpointLabel", () => {
+  it("garde le libellé enregistré des autres contrôles, le courant pour celui de l'écart", () => {
+    expect(savedCheckpointLabel({ key: "deviation", label: "Décote vs marché" })).toBe(
+      "Mise à prix vs médiane DVF",
+    );
+    expect(savedCheckpointLabel({ key: "deviation" })).toBe("Mise à prix vs médiane DVF");
+    expect(savedCheckpointLabel({ key: "radius", label: "Rayon de marché" })).toBe(
+      "Rayon de marché",
+    );
+    expect(savedCheckpointLabel({ key: "radius" })).toBe("");
+  });
+
+  it("reconnaît l'ancien libellé du contrôle d'écart sans sa clé (points à risque)", () => {
+    expect(savedCheckpointLabel({ label: "Décote vs marché" })).toBe("Mise à prix vs médiane DVF");
+    expect(savedCheckpointLabel({ key: null, label: "Décote vs marché" })).toBe(
+      "Mise à prix vs médiane DVF",
+    );
+    expect(savedCheckpointLabel({ label: "Rayon de marché" })).toBe("Rayon de marché");
+  });
+
+  it("ne prête pas l'ancien libellé à un point qui porte une autre clé", () => {
+    expect(savedCheckpointLabel({ key: "outliers", label: "Décote vs marché" })).toBe(
+      "Décote vs marché",
+    );
+  });
+});

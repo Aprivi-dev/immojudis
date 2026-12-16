@@ -8,7 +8,7 @@ import {
 import { formatPercent, formatPrice } from "@/lib/format";
 import { asRecordOrNull } from "@/lib/guards";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
-import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
+import { GUARANTEE_GAP_CHECK, GUARANTEE_GAP_TO_CHECK } from "@/lib/guarantee-check";
 import { consignationMention, saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
@@ -292,7 +292,7 @@ export function guaranteeOverriddenEur(guarantee: SaleGuarantee | null): number 
 
 /** Ce qu'il reste à faire du montant dans le cahier, à la suite de `guaranteeOrigin`. */
 export function guaranteeCheck(guarantee: SaleGuarantee): string {
-  return guaranteeGapEur(guarantee) != null ? "écart à vérifier" : "à confirmer";
+  return guaranteeGapEur(guarantee) != null ? GUARANTEE_GAP_TO_CHECK : "à confirmer";
 }
 
 /** La règle de la garantie en mots : « 10 % de la mise à prix, 3 000 € minimum ». */
