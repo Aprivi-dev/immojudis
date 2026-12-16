@@ -32,6 +32,18 @@ export const INVESTOR_MARGIN_MAX_PCT = 50;
 export const INVESTOR_WORKS_PER_M2_MAX_EUR = 10_000;
 export const INVESTOR_DOWN_PAYMENT_MAX_EUR = MAX_SIMULATOR_AMOUNT_EUR;
 
+/**
+ * Les quatre hypothèses : champ du profil et colonne de la base. Une ligne qui n'en a aucune n'existe
+ * que pour ses points à écarter (contrainte `user_investor_profiles_not_empty_check` ; un test les
+ * compare).
+ */
+export const INVESTOR_HYPOTHESES = [
+  ["downPaymentEur", "down_payment_eur"],
+  ["targetMarginPct", "target_margin_pct"],
+  ["worksPerM2Eur", "works_per_m2_eur"],
+  ["strategy", "strategy"],
+] as const;
+
 export type InvestorProfile = {
   /** Apport personnel, en euros. */
   downPaymentEur: number | null;

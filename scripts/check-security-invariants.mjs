@@ -4180,7 +4180,8 @@ function functionSignature(schema, name, argumentText) {
 // Lecture de lignes entières d'une table, pour les invariants qui l'interdisent hors de lecteurs nommés.
 // `.from(` de la table (texte littéral ou constante) suivi, dans la même instruction (jusqu'au « ; »), d'un `.select`
 // dont les colonnes comptent `*`, d'un `.select()` sans argument, d'un `.select` dont l'argument ne se résout pas en
-// texte littéral, ou d'un `.select` après `.delete(`. Un fichier qui nomme ERASURE_TABLES (où figurent ces tables)
+// texte littéral, ou d'un `.select` après `.delete(` dont l'argument n'est pas lui-même un texte littéral (les
+// colonnes rendues par une suppression se lisent à l'appel). Un fichier qui nomme ERASURE_TABLES (où figurent ces tables)
 // et lit une table de nom variable (`.from(table)`) est tenu pour lecteur : c'est ainsi que l'export
 // (privacy-account-export.ts) lit chaque table. Une instruction coupée par un « ; » intérieur (corps de fonction
 // fléchée en argument) n'est lue que jusqu'à lui.
@@ -4235,9 +4236,13 @@ function constantOrLiteral(file, argument, codeByPath) {
 function readsWholeRows(file, statement, codeByPath) {
   const deleteIndex = statement.search(/\.delete\(/);
   for (const select of statement.matchAll(/\.select\(/g)) {
-    if (deleteIndex !== -1 && deleteIndex < select.index) return true;
+    const afterDelete = deleteIndex !== -1 && deleteIndex < select.index;
     const argument = statement.slice(select.index + ".select(".length).trimStart();
-    const columns = argument.startsWith(")") ? "" : constantOrLiteral(file, argument, codeByPath);
+    const columns = argument.startsWith(")")
+      ? ""
+      : afterDelete
+        ? literalText(argument)
+        : constantOrLiteral(file, argument, codeByPath);
     if (columns === null || columns.trim() === "") return true;
     let topLevel = columns;
     while (/\([^()]*\)/.test(topLevel)) topLevel = topLevel.replace(/\([^()]*\)/g, "");
@@ -4524,13 +4529,7 @@ await checkPersonalChoiceStaysWithAccount({
     "src/components/ExcludedPointsForm.tsx",
   ]),
   table: "user_investor_profiles",
-  wholeRowReaders: new Map([
-    [
-      "src/lib/investor-profile-store.ts",
-      "profil du compte ; l'effacement rend l'identifiant de la ligne supprimée (select après delete)",
-    ],
-    ["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS],
-  ]),
+  wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
   modules: /(?:^|\/)(?:use-)?investor-profile(?:-[\w.-]+)?$/,
   migrations: new Set(["20261227100000_user_investor_profiles_excluded_points.sql"]),
 });

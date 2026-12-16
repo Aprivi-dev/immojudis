@@ -161,6 +161,42 @@ describe("ExcludedPointsForm", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  it("n'envoie rien tant que les cases sont celles qui sont enregistrées", async () => {
+    renderForm();
+    await group();
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(saveButton());
+
+    fireEvent.click(box("Servitude"));
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(box("Servitude"));
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(saveButton().closest("form") as HTMLFormElement);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.savePoints).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("sur une lecture en échec, n'affiche aucune case et propose de relancer la lecture", async () => {
+    mocks.fetchProfile.mockRejectedValueOnce(new Error("indisponible"));
+    mocks.fetchProfile.mockResolvedValueOnce(profile(["rented"]));
+    renderForm();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Vos points à écarter n’ont pas pu être chargés.",
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Mes points à écarter" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enregistrer mes points à écarter" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await group();
+    expect(mocks.fetchProfile).toHaveBeenCalledTimes(2);
+    expect(box("Bien loué").checked).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("n'enregistre rien tant que l'offre du compte n'est pas connue", async () => {
     mocks.analysis.mockReturnValue(undefined);
     renderForm();

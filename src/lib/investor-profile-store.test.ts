@@ -181,7 +181,7 @@ describe("saveExcludedPoints", () => {
   it("supprime la ligne qui n'avait que des points, filtrée sur le compte et sans hypothèse", async () => {
     results = [
       { data: null, error: null },
-      { data: null, error: null },
+      { data: { user_id: "user-1" }, error: null },
     ];
     const response = await saveExcludedPoints({ auth: auth(), input: { excludedPoints: [] } });
     expect(response).toEqual({ profile: null });
@@ -195,6 +195,59 @@ describe("saveExcludedPoints", () => {
     ]) {
       expect(afterDelete).toContainEqual(["is", [column, null]]);
     }
+    expect(afterDelete).toContainEqual(["select", ["user_id"]]);
+  });
+
+  it("reprend l'effacement quand une hypothèse arrive entre la mise à jour et la suppression", async () => {
+    const withHypothesis = { ...row, down_payment_eur: null, target_margin_pct: null };
+    results = [
+      // Mise à jour : la ligne n'a encore que des points.
+      { data: null, error: null },
+      // Un enregistrement des hypothèses passe ici : la suppression ne trouve plus la ligne.
+      { data: null, error: null },
+      // Relecture : la ligne a maintenant une hypothèse et garde ses points.
+      { data: withHypothesis, error: null },
+      // Second tour : la mise à jour efface les points.
+      { data: { ...withHypothesis, excluded_points: null }, error: null },
+    ];
+    const response = await saveExcludedPoints({ auth: auth(), input: { excludedPoints: [] } });
+    expect(response.profile).toMatchObject({ strategy: "revendre", excludedPoints: [] });
+    expect(calls.filter(([name]) => name === "update")).toHaveLength(2);
+    expect(results).toEqual([]);
+  });
+
+  it("rend l'état relu quand il n'y a plus de ligne ou plus de points", async () => {
+    results = [
+      { data: null, error: null },
+      { data: null, error: null },
+      { data: null, error: null },
+    ];
+    const none = await saveExcludedPoints({ auth: auth(), input: { excludedPoints: [] } });
+    expect(none).toEqual({ profile: null });
+
+    results = [
+      { data: null, error: null },
+      { data: null, error: null },
+      { data: { ...row, excluded_points: null }, error: null },
+    ];
+    const cleared = await saveExcludedPoints({ auth: auth(), input: { excludedPoints: [] } });
+    expect(cleared.profile).toMatchObject({ strategy: "revendre", excludedPoints: [] });
+    expect(results).toEqual([]);
+  });
+
+  it("renvoie une erreur quand la ligne garde ses points après deux tours", async () => {
+    results = [
+      { data: null, error: null },
+      { data: null, error: null },
+      { data: row, error: null },
+      { data: null, error: null },
+      { data: null, error: null },
+      { data: row, error: null },
+    ];
+    await expect(
+      saveExcludedPoints({ auth: auth(), input: { excludedPoints: [] } }),
+    ).rejects.toThrow("Excluded points not cleared");
+    expect(calls.filter(([name]) => name === "update")).toHaveLength(2);
   });
 });
 

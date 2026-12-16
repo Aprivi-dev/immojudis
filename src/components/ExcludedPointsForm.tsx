@@ -30,19 +30,34 @@ const NOTE =
  */
 export function ExcludedPointsForm({ userId }: { userId: string }) {
   const headingId = useId();
-  const { profile, loading } = useInvestorProfile(userId);
+  const { profile, loading, failed, retry, retrying } = useInvestorProfile(userId);
   const hasAnalysisAccess = useHasAnalysisAccess(userId);
   const saved = profile?.excludedPoints ?? [];
+  const heading = (
+    <h2 id={headingId} className="text-lg font-semibold text-foreground">
+      Mes points à écarter
+    </h2>
+  );
   return (
     <Card as="section" className="mt-6" aria-labelledby={headingId}>
       {loading ? (
         <>
-          <h2 id={headingId} className="text-lg font-semibold text-foreground">
-            Mes points à écarter
-          </h2>
+          {heading}
           <p role="status" className="mt-3 text-sm text-muted-foreground">
             Chargement de vos points à écarter…
           </p>
+        </>
+      ) : failed ? (
+        // Sans lecture réussie, aucune case ne s'affiche : enregistrer une liste vide effacerait les
+        // points enregistrés sans les avoir montrés.
+        <>
+          {heading}
+          <p role="alert" className="mt-2 text-sm text-danger">
+            Vos points à écarter n’ont pas pu être chargés.
+          </p>
+          <Button className="mt-3 w-full sm:w-auto" disabled={retrying} onClick={retry}>
+            Réessayer
+          </Button>
         </>
       ) : (
         <PointsFields
@@ -75,6 +90,9 @@ function PointsFields({
   const [checked, setChecked] = useState<ExcludedPoint[]>(saved);
   const locked = hasAnalysisAccess !== true;
   const reserved = hasAnalysisAccess === false;
+  const choice = excludedPointsInOrder(checked);
+  // Rien à envoyer tant que les cases cochées sont celles qui sont enregistrées.
+  const unchanged = choice.join(",") === saved.join(",");
   const save = useMutation({
     mutationFn: (excludedPoints: ExcludedPoint[]) =>
       saveExcludedPoints({ data: { excludedPoints } }),
@@ -92,8 +110,8 @@ function PointsFields({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (locked || save.isPending) return;
-    save.mutate(excludedPointsInOrder(checked));
+    if (locked || unchanged || save.isPending) return;
+    save.mutate(choice);
   }
 
   return (
@@ -146,7 +164,7 @@ function PointsFields({
       </fieldset>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{NOTE}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="primary" disabled={locked || save.isPending}>
+        <Button type="submit" variant="primary" disabled={locked || unchanged || save.isPending}>
           {save.isPending ? "Enregistrement…" : "Enregistrer mes points à écarter"}
         </Button>
         {reserved && saved.length ? (

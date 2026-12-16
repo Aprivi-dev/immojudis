@@ -6,6 +6,7 @@ import { ForbiddenError } from "@/lib/api-errors";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import type { ExcludedPointsPayload, InvestorProfilePayload } from "@/lib/investor-profile-input";
 import {
+  INVESTOR_HYPOTHESES,
   toInvestorProfile,
   type InvestorProfileDeleteResponse,
   type InvestorProfileResponse,
@@ -13,12 +14,9 @@ import {
 
 const PROFILE_COLUMNS =
   "down_payment_eur,target_margin_pct,works_per_m2_eur,strategy,excluded_points";
-const HYPOTHESIS_COLUMNS = [
-  "down_payment_eur",
-  "target_margin_pct",
-  "works_per_m2_eur",
-  "strategy",
-] as const;
+const HYPOTHESIS_COLUMNS = INVESTOR_HYPOTHESES.map(([, column]) => column);
+/** Tours d'effacement des points quand un enregistrement simultané change la ligne entre deux requêtes. */
+const CLEAR_ROUNDS = 2;
 
 type ProfileValues = Omit<
   Database["public"]["Tables"]["user_investor_profiles"]["Update"],
@@ -84,22 +82,34 @@ export async function saveExcludedPoints({
 /**
  * Une ligne qui garde une hypothèse perd ses points ; une ligne qui n'avait que des points n'a plus
  * d'objet (contrainte `user_investor_profiles_not_empty_check`) : elle est supprimée.
+ *
+ * Un enregistrement simultané des hypothèses peut changer la ligne entre la mise à jour et la
+ * suppression, toutes deux filtrées sur les hypothèses : aucune ne la touche alors. La ligne est
+ * relue, et l'effacement reprend tant qu'elle garde des points (`CLEAR_ROUNDS` tours au plus). Seul un
+ * état lu est rendu ; sans état établi au bout des tours, une erreur.
  */
 async function clearExcludedPoints(auth: SupabaseAuthContext): Promise<InvestorProfileResponse> {
-  const cleared = await supabaseAdmin
-    .from("user_investor_profiles")
-    .update({ excluded_points: null })
-    .eq("user_id", auth.userId)
-    .or(HYPOTHESIS_COLUMNS.map((column) => `${column}.not.is.null`).join(","))
-    .select(PROFILE_COLUMNS)
-    .maybeSingle();
-  if (cleared.error) throw cleared.error;
-  if (cleared.data) return { profile: toInvestorProfile(cleared.data) };
-  let removal = supabaseAdmin.from("user_investor_profiles").delete().eq("user_id", auth.userId);
-  for (const column of HYPOTHESIS_COLUMNS) removal = removal.is(column, null);
-  const removed = await removal;
-  if (removed.error) throw removed.error;
-  return { profile: null };
+  for (let round = 0; round < CLEAR_ROUNDS; round += 1) {
+    const cleared = await supabaseAdmin
+      .from("user_investor_profiles")
+      .update({ excluded_points: null })
+      .eq("user_id", auth.userId)
+      .or(HYPOTHESIS_COLUMNS.map((column) => `${column}.not.is.null`).join(","))
+      .select(PROFILE_COLUMNS)
+      .maybeSingle();
+    if (cleared.error) throw cleared.error;
+    if (cleared.data) return { profile: toInvestorProfile(cleared.data) };
+
+    let removal = supabaseAdmin.from("user_investor_profiles").delete().eq("user_id", auth.userId);
+    for (const column of HYPOTHESIS_COLUMNS) removal = removal.is(column, null);
+    const removed = await removal.select("user_id").maybeSingle();
+    if (removed.error) throw removed.error;
+    if (removed.data) return { profile: null };
+
+    const current = await getInvestorProfile({ auth });
+    if (!current.profile?.excludedPoints.length) return current;
+  }
+  throw new Error("Excluded points not cleared: the profile changed during every round.");
 }
 
 /**

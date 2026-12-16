@@ -7,6 +7,7 @@ import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { deleteInvestorProfile, saveInvestorProfile } from "@/lib/client-api";
 import {
   INVESTOR_DOWN_PAYMENT_MAX_EUR,
+  INVESTOR_HYPOTHESES,
   INVESTOR_MARGIN_MAX_PCT,
   INVESTOR_STRATEGIES,
   INVESTOR_STRATEGY_LABELS,
@@ -43,13 +44,8 @@ export function InvestorProfileForm({ userId }: { userId: string }) {
   }
   // Le formulaire repart des valeurs enregistrées chaque fois que les hypothèses changent (après
   // l'enregistrement ou l'effacement) : la clé en porte le contenu. Les points à écarter n'y sont
-  // pas : les enregistrer ne vide pas une saisie en cours ici.
-  const hypotheses = profile && [
-    profile.downPaymentEur,
-    profile.targetMarginPct,
-    profile.worksPerM2Eur,
-    profile.strategy,
-  ];
+  // pas, ni l'existence de la ligne : les enregistrer ou les effacer ne vide pas une saisie en cours.
+  const hypotheses = INVESTOR_HYPOTHESES.map(([field]) => profile?.[field] ?? null);
   return <ProfileFields key={JSON.stringify(hypotheses)} userId={userId} profile={profile} />;
 }
 

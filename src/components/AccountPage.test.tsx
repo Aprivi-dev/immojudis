@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   updatePreferences: vi.fn(),
   shareLinks: vi.fn(),
   disableShare: vi.fn(),
+  investorProfile: vi.fn(),
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "a@b.test" } }) }));
 vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.plan }));
@@ -21,6 +22,7 @@ vi.mock("@/lib/client-api", () => ({
   updateNotificationPreferences: mocks.updatePreferences,
   fetchPropertyReportShareLinks: mocks.shareLinks,
   disablePropertyReportShare: mocks.disableShare,
+  fetchInvestorProfile: mocks.investorProfile,
 }));
 vi.mock("@/components/BillingActions", () => ({ BillingActions: () => <div>Actions</div> }));
 
@@ -55,6 +57,8 @@ beforeEach(() => {
   mocks.preferences.mockResolvedValue({ preferences: { alertEmailEnabled: false } });
   mocks.shareLinks.mockReset();
   mocks.shareLinks.mockResolvedValue({ links: [] });
+  mocks.investorProfile.mockReset();
+  mocks.investorProfile.mockResolvedValue({ profile: null });
 });
 afterEach(cleanup);
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lastConstraintDefinition } from "@/test/migrations";
 import { EXCLUDED_POINTS } from "./excluded-points-list";
 import {
+  INVESTOR_HYPOTHESES,
   investorProfileFinancingDraft,
   investorProfileIsEmpty,
   investorProfileToChoices,
@@ -67,6 +68,15 @@ describe("points à écarter et contrainte de la base", () => {
     ]);
     const counted = [...sql.matchAll(/array_positions\(excluded_points, '([a-z_]+)'\)\) <= 1/g)];
     expect(counted.map((match) => match[1])).toEqual([...EXCLUDED_POINTS]);
+  });
+
+  it("nomme les mêmes hypothèses que la contrainte de profil vide, puis les points", () => {
+    const sql = lastConstraintDefinition("user_investor_profiles_not_empty_check") ?? "";
+    const columns = [...sql.matchAll(/(\w+) is not null/g)].map((match) => match[1]);
+    expect(columns).toEqual([
+      ...INVESTOR_HYPOTHESES.map(([, column]) => column),
+      "excluded_points",
+    ]);
   });
 
   it("admet un profil qui n'a que des points à écarter", () => {

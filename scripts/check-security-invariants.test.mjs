@@ -1818,7 +1818,11 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
       "src/lib/zz-star-join.ts":
         'export const q = (db) => db.from("user_favorites").select("sale_id, *").eq("user_id", 1);\n',
       "src/lib/zz-delete.ts":
-        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select("sale_id");\n',
+        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select();\n',
+      "src/lib/zz-delete-star.ts":
+        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select("*");\n',
+      "src/lib/zz-delete-constant.ts":
+        'const COLUMNS = "sale_id";\nexport const q = (db) => db.from("user_favorites").delete().select(COLUMNS);\n',
       "src/lib/zz-constant.ts":
         'const ALL = "*";\nexport const q = (db) => db.from("user_favorites").select(ALL);\n',
       "src/lib/zz-parameter.ts":
@@ -1847,6 +1851,7 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
         'export const b = (db) => db.from("user_favorites").select("sale_id,sale:auction_sales(*)");',
         'export const c = (db) => db.from("user_favorites").select(COLUMNS);',
         'export const d = (db) => db.from("user_favorites").delete().eq("id", 1);',
+        'export const e = (db) => db.from("user_favorites").delete().eq("id", 1).select("sale_id");',
         "",
       ].join("\n"),
     });
@@ -1937,18 +1942,28 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     expect(allowed.status).toBe(0);
   });
 
-  it("refuse toute lecture des lignes entières du profil hors du profil et de l'export", () => {
+  it("refuse toute lecture des lignes entières du profil hors de l'export, le module du profil compris", () => {
+    const store = "src/lib/investor-profile-store.ts";
     const leaks = {
       "src/lib/zz-star.ts":
         'export const q = (db) => db.from("user_investor_profiles").select("*");\n',
       "src/lib/zz-empty.ts":
         "export const q = (db) => db.from('user_investor_profiles').select();\n",
+      "src/lib/zz-delete.ts":
+        'export const q = (db) => db.from("user_investor_profiles").delete().eq("user_id", 1).select();\n',
+      [store]: `${source(store)}\nexport const leak = (db) => db.from("user_investor_profiles").select("*");\n`,
     };
     const refused = runInvariants({}, [], leaks);
     expect(refused.status).toBe(1);
     for (const path of Object.keys(leaks)) {
       expect(refused.stderr).toContain(`${path} reads whole rows of user_investor_profiles`);
     }
+    const allowed = runInvariants({}, [], {
+      "src/lib/zz-delete.ts":
+        'export const q = (db) => db.from("user_investor_profiles").delete().eq("user_id", 1).select("user_id");\n',
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
   });
 
   it("refuse qu'un module d'envoi importe un module du profil d'investisseur", () => {

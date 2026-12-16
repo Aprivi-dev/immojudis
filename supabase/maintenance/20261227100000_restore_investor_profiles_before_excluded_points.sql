@@ -10,6 +10,11 @@
 --   3. suppression de la colonne, qui emporte sa contrainte et son commentaire ;
 --   4. commentaire de la table de 20261110160100, rechargement du schéma de PostgREST.
 --
+-- Historique : ce script ne touche pas à supabase_migrations.schema_migrations, où la ligne 20261227100000
+-- reste. Étape attendue : retirer le fichier de migration de main par un commit de retour (revert). Tant que la
+-- ligne reste sans son fichier, le workflow « Apply Supabase Migrations » refuse tout le lot (« Remote migration
+-- 20261227100000_… is missing from the local migration directory ») : la ligne est à traiter en même temps.
+--
 -- Prérequis : déployer d'abord un code qui ne lit plus excluded_points. Le code de la migration la lit et
 -- l'écrit sans repli (PROFILE_COLUMNS, src/lib/investor-profile-store.ts) : la colonne supprimée, la lecture et
 -- l'écriture du profil échouent.

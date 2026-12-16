@@ -138,18 +138,63 @@ describe("InvestorProfileForm", () => {
     expect(await screen.findByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
   });
 
-  it("garde une saisie en cours quand seuls les points à écarter changent", async () => {
-    mocks.fetchProfile.mockResolvedValue({ profile: saved });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderForm(client);
+  describe("saisie en cours quand le profil enregistré change", () => {
+    const pointsOnly = {
+      downPaymentEur: null,
+      targetMarginPct: null,
+      worksPerM2Eur: null,
+      strategy: null,
+      excludedPoints: ["no_visit"],
+    };
 
-    fireEvent.change(await screen.findByLabelText("Marge cible"), { target: { value: "20" } });
-    act(() =>
-      client.setQueryData(["investor-profile", "user-1"], {
-        profile: { ...saved, excludedPoints: ["no_visit"] },
-      }),
-    );
-    expect((screen.getByLabelText("Marge cible") as HTMLInputElement).value).toBe("20");
+    // Le profil change comme après un enregistrement ailleurs dans la page ; l'attente laisse passer
+    // la notification de React Query, qui part après le rendu en cours.
+    async function storeProfile(client: QueryClient, profile: unknown) {
+      await act(async () => {
+        client.setQueryData(["investor-profile", "user-1"], { profile });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    function startTyping(client: QueryClient) {
+      renderForm(client);
+      return screen.findByLabelText("Marge cible").then((field) => {
+        fireEvent.change(field, { target: { value: "20" } });
+        return field as HTMLInputElement;
+      });
+    }
+
+    it("la garde quand un compte sans profil enregistre ses premiers points", async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const field = await startTyping(client);
+      expect(screen.queryByRole("button", { name: "Effacer mon profil" })).toBeNull();
+
+      await storeProfile(client, pointsOnly);
+      expect(screen.getByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
+      expect(field.isConnected).toBe(true);
+      expect(field.value).toBe("20");
+    });
+
+    it("la garde quand un profil réduit à des points les efface", async () => {
+      mocks.fetchProfile.mockResolvedValue({ profile: pointsOnly });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const field = await startTyping(client);
+      expect(screen.getByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
+
+      await storeProfile(client, null);
+      expect(screen.queryByRole("button", { name: "Effacer mon profil" })).toBeNull();
+      expect(field.isConnected).toBe(true);
+      expect(field.value).toBe("20");
+    });
+
+    it("reprend les valeurs enregistrées quand une hypothèse change", async () => {
+      mocks.fetchProfile.mockResolvedValue({ profile: saved });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await startTyping(client);
+
+      await storeProfile(client, { ...saved, targetMarginPct: 9 });
+      expect((screen.getByLabelText("Marge cible") as HTMLInputElement).value).toBe("9");
+    });
   });
 
   it("laisse le formulaire utilisable quand la lecture du profil échoue", async () => {

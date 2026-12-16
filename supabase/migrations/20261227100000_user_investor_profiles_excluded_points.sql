@@ -26,8 +26,8 @@ set local lock_timeout = '5s';
 -- propriétaire et peuvent être effacés ; ils ne sont pas effacés à la fin de l'accès Analyse.
 --
 -- Forme : null (aucun point) ou un tableau non vide, à une dimension, des seules clés de EXCLUDED_POINTS
--- (src/lib/excluded-points.ts), chacune une fois au plus. Un test (src/lib/investor-profile.test.ts) vérifie
--- que les listes concordent.
+-- (src/lib/excluded-points-list.ts), chacune une fois au plus. Un test (src/lib/investor-profile.test.ts)
+-- vérifie que les listes concordent.
 --
 -- Profil vide : la contrainte user_investor_profiles_not_empty_check est refaite pour qu'une ligne qui n'a que
 -- des points à écarter soit valide. Une ligne sans hypothèse ni point n'a toujours pas d'objet : le serveur la
@@ -53,7 +53,7 @@ alter table public.user_investor_profiles
   add column if not exists excluded_points text[];
 
 comment on column public.user_investor_profiles.excluded_points is
-  'Points à écarter cochés par le compte (offre Analyse) : tableau non vide des seules clés occupied, rented, judicial_partition, no_visit, major_works_or_defects, easement, asbestos, chacune une fois au plus ; null : aucun point. Aucun texte libre. Effacé avec le profil et avec le compte.';
+  'Points à écarter cochés par le compte (offre Analyse) : tableau non vide des clés de la liste fermée, chacune une fois au plus (contrainte user_investor_profiles_excluded_points_check) ; null : aucun point. Aucun texte libre. Effacé avec le profil et avec le compte.';
 
 alter table public.user_investor_profiles
   drop constraint if exists user_investor_profiles_excluded_points_check;
