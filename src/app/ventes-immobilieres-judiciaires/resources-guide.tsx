@@ -74,7 +74,7 @@ const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Une mise à prix basse annonce-t-elle un prix final bas ?",
-    a: "Non. La mise à prix est seulement le point de départ des enchères. La qualité de l'opération dépend du prix final, des frais, des travaux, de l'occupation, du marché local et des risques juridiques ou techniques.",
+    a: "Pas forcément. La mise à prix est seulement le point de départ des enchères. La qualité de l'opération dépend du prix final, des frais, des travaux, de l'occupation, du marché local et des risques juridiques ou techniques.",
   },
   {
     q: "Peut-on se rétracter après avoir gagné l'enchère ?",
@@ -130,7 +130,7 @@ const METHOD: Array<{ n: string; title: string; text: string }> = [
   {
     n: "4",
     title: "Comparer au marché",
-    text: "Analyse des ventes comparables, niveau de prix local, tension locative, liquidité à la revente, baisse de valeur à prévoir, marge de sécurité.",
+    text: "Analyse des ventes comparables, niveau de prix local, tension locative, liquidité à la revente, valeur à corriger (occupation, état), marge de sécurité.",
   },
   {
     n: "5",
@@ -385,7 +385,7 @@ const KEY_POINTS = {
     "Travaux, portage et marge de sécurité entrent aussi dans le coût complet.",
   ],
   risques: [
-    "Une mise à prix basse n’annonce pas un prix final bas.",
+    "Une mise à prix basse ne garantit pas un prix final bas.",
     "Une servitude, une occupation, une procédure en cours, une copropriété fragile ou un diagnostic défavorable peuvent modifier fortement la valeur du bien.",
     "Il n’y a pas de condition suspensive d’obtention de prêt : si le financement n’est pas sécurisé, l’adjudicataire peut se retrouver dans l’incapacité de payer le prix.",
     "En audience, la concurrence peut pousser à dépasser son enchère plafond : c’est ce qu’il faut éviter.",
@@ -1134,7 +1134,7 @@ export function ResourcesPage() {
             <KeyPoints part="risques" items={KEY_POINTS.risques} />
             <P>
               Les risques sont réels. Le premier risque est de se focaliser sur la mise à prix. Une
-              mise à prix basse n’annonce pas un prix final bas.
+              mise à prix basse ne garantit pas un prix final bas.
             </P>
             <P>
               Le deuxième risque est de mal lire le dossier. Une servitude, une occupation, une
