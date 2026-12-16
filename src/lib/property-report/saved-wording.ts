@@ -11,7 +11,8 @@ const HEAVY_WORKS_IMPACT =
  * Textes qu'une version antérieure du code a enregistrés dans les rapports, et ce que le code écrit
  * à leur place aujourd'hui. Le PDF et le lien partagé les affichent dans les mots courants, sans
  * réécrire le rapport stocké. Seule une phrase entière reconnue est remplacée : un texte inconnu reste
- * tel quel. Aucune de ces phrases ne porte de nombre : la correspondance est exacte.
+ * tel quel. Aucune de ces phrases ne porte de nombre : la correspondance est exacte. La seule phrase
+ * qui en porte un a son gabarit à part (`currentNoRetainedSummary`).
  */
 const CURRENT_PHRASES: ReadonlyMap<string, string> = new Map([
   // Audit de valorisation : limite d'un audit sans estimation.
@@ -56,11 +57,30 @@ const CURRENT_PHRASES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
+ * Comparables actifs (`active-comparables-analysis.ts`) : résumé d'une recherche sans bien retenu,
+ * « N candidat(s) dans "périmètre". » suivi d'une fin aujourd'hui raccourcie. Le début, qui porte le
+ * nombre et le périmètre, est gardé ; seule la fin connue est remplacée.
+ */
+const NO_RETAINED_SUMMARY_START = /^\d+ candidat\(s\) dans ".*"\.$/;
+const LEGACY_NO_RETAINED_SUMMARY_END =
+  " Aucun bien retenu selon les critères de comparaison ; aucune référence recommandée.";
+const NO_RETAINED_SUMMARY_END = " Aucun bien retenu selon les critères de comparaison.";
+
+function currentNoRetainedSummary(value: string): string | undefined {
+  if (!value.endsWith(LEGACY_NO_RETAINED_SUMMARY_END)) return undefined;
+  const start = value.slice(0, -LEGACY_NO_RETAINED_SUMMARY_END.length);
+  return NO_RETAINED_SUMMARY_START.test(start) ? start + NO_RETAINED_SUMMARY_END : undefined;
+}
+
+/**
  * Un instantané enregistré (analyse, plafond) dans les mots courants : chaque texte égal à une
- * phrase de `CURRENT_PHRASES` est remplacé, à toute profondeur ; le reste est rendu tel quel.
+ * phrase de `CURRENT_PHRASES`, ou qui suit l'ancien résumé des comparables actifs, est remplacé, à
+ * toute profondeur ; le reste est rendu tel quel.
  */
 export function inCurrentWording(value: unknown): unknown {
-  if (typeof value === "string") return CURRENT_PHRASES.get(value) ?? value;
+  if (typeof value === "string") {
+    return CURRENT_PHRASES.get(value) ?? currentNoRetainedSummary(value) ?? value;
+  }
   if (Array.isArray(value)) return value.map(inCurrentWording);
   if (value && typeof value === "object") {
     return Object.fromEntries(

@@ -7,7 +7,7 @@
 /** Ce qu'il reste à faire d'un montant publié que la règle légale écarte (`guaranteeGapEur`). */
 export const GUARANTEE_GAP_TO_CHECK = "écart à vérifier";
 
-/** Le document d'une vente au tribunal où la garantie se vérifie. */
+/** Le document d'une vente au tribunal où se vérifient la garantie et le délai de paiement. */
 export const SALE_CONDITIONS_BOOK = "le cahier des conditions de vente";
 
 export const GUARANTEE_CHECK_IN_CAHIER = `à vérifier dans ${SALE_CONDITIONS_BOOK}`;

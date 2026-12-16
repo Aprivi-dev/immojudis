@@ -18,10 +18,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = process.cwd();
 
 // Fichiers dont le texte est figé ou relève d'un autre périmètre (pages légales dont
-// l'empreinte est verrouillée, routes API, facturation, e-mails d'alerte, anciennes phrases des
-// rapports enregistrés).
+// l'empreinte est verrouillée, routes API, facturation, e-mails d'alerte).
 const EXEMPT = [
-  /^src\/lib\/property-report\/saved-wording\.ts$/,
   /^src\/app\/api\//,
   /^src\/routes\/legal\.tsx$/,
   /^src\/lib\/legal-documents/,
@@ -49,6 +47,15 @@ function offenders(pattern: RegExp): string[] {
   return sources.filter(({ text }) => pattern.test(text)).map(({ path }) => path);
 }
 
+const CEILING_BID_SYNONYMS =
+  /prix plafond|mise plafond|plafond d['’]enchère|enchère maximale|mise maximale|Mise plafond/i;
+
+/** Fichiers qui gardent un autre terme que « enchère plafond », chacun pour sa raison. */
+const CEILING_BID_EXEMPT: Record<string, string> = {
+  "src/lib/property-report/saved-wording.ts":
+    "reconnaît l'ancienne phrase « mise maximale » des rapports enregistrés",
+};
+
 describe("vocabulaire uniforme", () => {
   it("n'emploie plus « Premium » dans les textes visibles", () => {
     expect(offenders(/(?<![A-Za-z_.])Premium(?![A-Za-z])/)).toEqual([]);
@@ -60,10 +67,13 @@ describe("vocabulaire uniforme", () => {
 
   it("n'emploie qu'un terme pour l'enchère plafond", () => {
     expect(
-      offenders(
-        /prix plafond|mise plafond|plafond d['’]enchère|enchère maximale|mise maximale|Mise plafond/i,
-      ),
+      offenders(CEILING_BID_SYNONYMS).filter((path) => !Object.hasOwn(CEILING_BID_EXEMPT, path)),
     ).toEqual([]);
+  });
+
+  it("ne garde aucune exemption de l'enchère plafond devenue inutile", () => {
+    const found = offenders(CEILING_BID_SYNONYMS);
+    expect(Object.keys(CEILING_BID_EXEMPT).filter((path) => !found.includes(path))).toEqual([]);
   });
 
   it("n'emploie qu'un terme pour l'offre plafond", () => {

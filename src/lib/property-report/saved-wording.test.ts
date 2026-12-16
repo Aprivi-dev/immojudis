@@ -110,6 +110,46 @@ describe("inCurrentWording", () => {
   });
 });
 
+describe("inCurrentWording : ancien résumé des comparables actifs", () => {
+  const LEGACY_END =
+    " Aucun bien retenu selon les critères de comparaison ; aucune référence recommandée.";
+  const CURRENT_END = " Aucun bien retenu selon les critères de comparaison.";
+
+  it.each([
+    ['3 candidat(s) dans "Bordeaux - 1 km".', "un périmètre simple"],
+    ['12 candidat(s) dans "Lyon 3e ; T3".', "un périmètre qui porte un point-virgule"],
+    ['0 candidat(s) dans "".', "un périmètre vide"],
+  ])("garde le début « %s » (%s) et remplace la fin", (start) => {
+    expect(inCurrentWording(`${start}${LEGACY_END}`)).toBe(`${start}${CURRENT_END}`);
+  });
+
+  it("donne le résumé que le code écrit encore aujourd'hui", () => {
+    const source = readFileSync(join(__dirname, "..", "active-comparables-analysis.ts"), "utf8");
+    expect(source).toContain(`candidat(s) dans "\${scopeLabel}".${CURRENT_END}\``);
+    expect(source).not.toContain(LEGACY_END.trim());
+  });
+
+  it("laisse tel quel un texte qui ne suit pas tout le gabarit", () => {
+    for (const text of [
+      // Fin seule, ou début d'une autre phrase.
+      LEGACY_END.trim(),
+      `Comparables actifs : 3 candidat(s) dans "Bordeaux".${LEGACY_END}`,
+      `trois candidat(s) dans "Bordeaux".${LEGACY_END}`,
+      `3 candidat(s) dans Bordeaux.${LEGACY_END}`,
+      // Fin modifiée ou suivie d'autre chose.
+      `3 candidat(s) dans "Bordeaux".${LEGACY_END} `,
+      `3 candidat(s) dans "Bordeaux".${LEGACY_END.toUpperCase()}`,
+      `3 candidat(s) dans "Bordeaux". Aucune référence recommandée.`,
+      // Début sur deux lignes.
+      `3 candidat(s) dans "Bor\ndeaux".${LEGACY_END}`,
+      // Phrase courante : déjà dans les mots du jour.
+      `3 candidat(s) dans "Bordeaux".${CURRENT_END}`,
+    ]) {
+      expect(inCurrentWording(text)).toBe(text);
+    }
+  });
+});
+
 describe("savedCheckpointLabel", () => {
   it("garde le libellé enregistré des autres contrôles, le courant pour celui de l'écart", () => {
     expect(savedCheckpointLabel({ key: "deviation", label: "Décote vs marché" })).toBe(

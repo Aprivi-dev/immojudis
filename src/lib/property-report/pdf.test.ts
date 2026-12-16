@@ -617,6 +617,25 @@ describe("rapport au snapshot clairsemé", () => {
     expect(out).toContain("Réduction pour bien loué : - 12");
     expect(out).not.toMatch(/décote/i);
   });
+
+  it("écrit dans les mots courants l'ancien résumé des comparables actifs, nombre et périmètre gardés", () => {
+    const report = sparse();
+    report.report_snapshot = {
+      sale: { title: "Maison test" },
+      analysis: {
+        activeComparablesAnalysis: {
+          summary:
+            '7 candidat(s) dans "Bordeaux - 1 km". Aucun bien retenu selon les critères de comparaison ; aucune référence recommandée.',
+        },
+      },
+    } as Json;
+    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+
+    expect(out).toContain(
+      'Comparables actifs: 7 candidat(s) dans "Bordeaux - 1 km". Aucun bien retenu selon les critères de comparaison.',
+    );
+    expect(out).not.toMatch(/recommand/i);
+  });
 });
 
 describe("libellés des scores d'un rapport enregistré avant le 08/11/2026", () => {
