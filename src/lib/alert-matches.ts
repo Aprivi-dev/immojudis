@@ -3,7 +3,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { isDiscoveryAlertEvaluable } from "@/lib/discovery-alerts";
-import { alertMatchesSale } from "@/lib/alerts";
+import { alertMatchesSale, isPepiteAlert } from "@/lib/alerts";
 import { PEPITE_ALERT_REASON } from "@/lib/alert-reasons";
 import {
   createAlertNotificationsForMatches,
@@ -197,9 +197,14 @@ export async function listUserAlertMatches({
   };
 }
 
-/** Une alerte « Seulement les pépites » (`advanced_criteria.pepite_only`). */
-function isPepiteAlert(alert: Pick<UserAlert, "advanced_criteria">): boolean {
-  return alert.advanced_criteria?.pepite_only === true;
+/**
+ * Motifs d'une alerte découverte, enregistrés dans le résumé et dans l'instantané de notification :
+ * aucun critère détaillé ; seule la mention « pépite » (texte, sans montant) s'y ajoute.
+ */
+function discoveryReasons(pepite: boolean): string[] {
+  return pepite
+    ? ["Critères publics correspondants", PEPITE_ALERT_REASON]
+    : ["Critères publics correspondants"];
 }
 
 const PEPITE_IDS_CACHE_MS = 60_000;
@@ -540,9 +545,7 @@ async function collectAlertMatches({
     if (discovery) {
       summary.saleTitle = "Vente immobilière";
       summary.marketDiscountPct = null;
-      summary.reasons = isPepiteAlert(alert)
-        ? ["Critères publics correspondants", PEPITE_ALERT_REASON]
-        : ["Critères publics correspondants"];
+      summary.reasons = discoveryReasons(isPepiteAlert(alert));
     }
     entry.matches.push(summary);
     matched.push({ sale, summary });
@@ -1099,10 +1102,7 @@ export function buildAlertMatchSnapshot({
         saleDate: sale.sale_date,
       },
       match: {
-        // Seule la mention « pépite » (texte, sans montant) s'ajoute au motif public.
-        reasons: summary.reasons.includes(PEPITE_ALERT_REASON)
-          ? ["Critères publics correspondants", PEPITE_ALERT_REASON]
-          : ["Critères publics correspondants"],
+        reasons: discoveryReasons(summary.reasons.includes(PEPITE_ALERT_REASON)),
         marketDiscountPct: null,
         matchedAt: summary.matchedAt,
       },

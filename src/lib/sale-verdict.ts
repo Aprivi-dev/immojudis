@@ -1,5 +1,5 @@
 import type { CeilingConfidence } from "@/lib/bid-ceiling-engine";
-import { NARROW_MARGIN_RATIO } from "@/lib/ceiling-start-gap";
+import { ceilingStartGapKind } from "@/lib/ceiling-start-gap";
 import { formatPrice } from "@/lib/format";
 import { occupancyClass, occupancyDetail } from "@/lib/occupancy-status";
 import type { SaleRisk } from "@/lib/types";
@@ -35,11 +35,14 @@ function pricePart(
   ceilingTerm: string,
   referencePriceTerm: string,
 ): string {
-  if (gap < 0) return `${ceilingTerm} calculée sous la ${referencePriceTerm}`;
-  if (gap < startingPrice * NARROW_MARGIN_RATIO) {
-    return `${ceilingTerm} calculée à peine au-dessus de la ${referencePriceTerm}`;
+  switch (ceilingStartGapKind(gap, startingPrice)) {
+    case "below":
+      return `${ceilingTerm} calculée sous la ${referencePriceTerm}`;
+    case "narrow":
+      return `${ceilingTerm} calculée à peine au-dessus de la ${referencePriceTerm}`;
+    case "above":
+      return `${ceilingTerm} calculée ${formatPrice(gap)} au-dessus de la ${referencePriceTerm}`;
   }
-  return `${ceilingTerm} calculée ${formatPrice(gap)} au-dessus de la ${referencePriceTerm}`;
 }
 
 function lowerFirst(text: string): string {

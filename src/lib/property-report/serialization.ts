@@ -378,6 +378,11 @@ export function normalizeValuationCheckpoints(value: unknown): string[] {
     .slice(0, 10);
 }
 
+/** Points à risque de l'audit enregistré : les libellés des contrôles, sans leur clé. */
+export function normalizeValuationRiskFlags(value: unknown): string[] {
+  return normalizeStringList(value).map((label) => savedCheckpointLabel({ label }));
+}
+
 export function normalizeActiveComparableItems(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value

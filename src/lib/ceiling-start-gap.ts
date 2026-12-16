@@ -4,13 +4,20 @@ import type { CeilingPlan } from "@/lib/bid-ceiling-engine";
 import type { FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
 
-/**
- * Sous cette part de la mise à prix, l'écart au-dessus de la mise à prix est une marge étroite (ici
- * et dans « La vente en une phrase », `sale-verdict.ts`).
- */
-export const NARROW_MARGIN_RATIO = 0.05;
+/** Sous cette part de la mise à prix, l'écart au-dessus de la mise à prix est une marge étroite. */
+const NARROW_MARGIN_RATIO = 0.05;
 
 type CeilingStartGapKind = "above" | "narrow" | "below";
+
+/**
+ * Le plafond sous la mise à prix, à peine au-dessus (marge étroite) ou au-dessus : seule règle du
+ * planificateur et de « La vente en une phrase » (`sale-verdict.ts`). `gap` : plafond moins mise à
+ * prix ; `startingPrice` positif.
+ */
+export function ceilingStartGapKind(gap: number, startingPrice: number): CeilingStartGapKind {
+  if (gap < 0) return "below";
+  return gap < startingPrice * NARROW_MARGIN_RATIO ? "narrow" : "above";
+}
 
 export type CeilingStartGap = {
   kind: CeilingStartGapKind;
@@ -36,14 +43,15 @@ export function describeCeilingStartGap(
 
   const ceiling = formatPrice(plan.maxBid);
   const start = `la ${terms.referencePriceTerm}`;
-  if (gap < 0) {
+  const kind = ceilingStartGapKind(gap, startingPrice);
+  if (kind === "below") {
     return {
       kind: "below",
       gap,
       text: `Avec ces hypothèses, votre ${terms.ceilingTerm} (${ceiling}) est ${formatPrice(-gap)} (${formatShortfallShare(-gap / startingPrice)}) sous ${start} : le bien ne tient pas à son prix de départ.`,
     };
   }
-  if (gap < startingPrice * NARROW_MARGIN_RATIO) {
+  if (kind === "narrow") {
     const above =
       gap === 0 ? `soit exactement ${start}` : `soit ${formatPrice(gap)} au-dessus de ${start}`;
     return {
