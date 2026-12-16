@@ -46,7 +46,7 @@ export const MOCK_PROPERTIES: Property[] = [
       name: "Camille Durand",
       phone: "+33 5 56 00 00 00",
       email: "contact-demo@immojudis.fr",
-      brokerage: "Immojudis Conseil",
+      brokerage: "Immojudis",
       avatarUrl: "/brand/immojudis-mark-transparent.png",
     },
     facts: [
@@ -164,7 +164,7 @@ export const MOCK_PROPERTIES: Property[] = [
       name: "Camille Durand",
       phone: "+33 5 56 00 00 00",
       email: "contact-demo@immojudis.fr",
-      brokerage: "Immojudis Conseil",
+      brokerage: "Immojudis",
       avatarUrl: "/brand/immojudis-mark-transparent.png",
     },
     facts: [
@@ -228,7 +228,7 @@ export const MOCK_PROPERTIES: Property[] = [
       name: "Camille Durand",
       phone: "+33 5 56 00 00 00",
       email: "contact-demo@immojudis.fr",
-      brokerage: "Immojudis Conseil",
+      brokerage: "Immojudis",
       avatarUrl: "/brand/immojudis-mark-transparent.png",
     },
     facts: [
@@ -292,7 +292,7 @@ export const MOCK_PROPERTIES: Property[] = [
       name: "Camille Durand",
       phone: "+33 5 56 00 00 00",
       email: "contact-demo@immojudis.fr",
-      brokerage: "Immojudis Conseil",
+      brokerage: "Immojudis",
       avatarUrl: "/brand/immojudis-mark-transparent.png",
     },
     facts: [
@@ -344,7 +344,7 @@ export const MOCK_PROPERTIES: Property[] = [
     agent: {
       name: "Equipe Immojudis",
       email: "contact-demo@immojudis.fr",
-      brokerage: "Immojudis Conseil",
+      brokerage: "Immojudis",
     },
     facts: [
       { label: "Type", value: "Maison" },

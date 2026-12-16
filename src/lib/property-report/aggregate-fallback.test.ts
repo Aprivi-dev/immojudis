@@ -193,7 +193,9 @@ async function sharedPageText(report: SavedReportRow): Promise<string> {
 /** « Échantillon: 40 vente(s) comparable(s) » (PDF), « Échantillon DVF 40 vente(s) comparable(s) » (page). */
 const SAMPLE_OF_COMPARABLES = /Échantillon[^.\n]*vente\(s\) comparable\(s\)/;
 
-const deviationLine = (lines: string[]) => lines.find((line) => line.includes("Décote vs marché"));
+/** Ligne du contrôle d'écart de l'audit, distincte de la ligne « Écart avec le marché » de l'opportunité. */
+const deviationLine = (lines: string[]) =>
+  lines.find((line) => line.includes("Mise à prix vs médiane DVF"));
 
 describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
   it("le PDF donne la médiane, son échelle et ses ventes, sans intervalle ni fourchette", () => {
@@ -241,7 +243,7 @@ describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
     const lines = reportToPdfLines(report, plan);
 
     expect(lines).toContain(
-      "Décote apparente: non calculé (médiane de repli, pas de ventes comparables)",
+      "Écart avec le marché: non calculé (médiane de repli, pas de ventes comparables)",
     );
     expect(lines).toContain(
       "Valeur médiane estimée: non calculée (médiane de repli, pas de ventes comparables)",
@@ -251,7 +253,7 @@ describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
 
     const page = await sharedPageText(report);
     expect(page).toContain(
-      "Décote apparente non calculé (médiane de repli, pas de ventes comparables)",
+      "Écart avec le marché non calculé (médiane de repli, pas de ventes comparables)",
     );
     expect(page).not.toMatch(/\d+ ?%\s*sous la médiane/);
   });
@@ -261,7 +263,7 @@ describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
     const lines = reportToPdfLines(report, plan);
 
     expect(lines).toContain(
-      "Décote apparente: non calculé (estimation par ventes comparables non fiable)",
+      "Écart avec le marché: non calculé (estimation par ventes comparables non fiable)",
     );
     expect(deviationLine(lines)).not.toMatch(/%|^- OK/);
     // La fourchette d'au moins ±28 % reste : c'est le comportement actuel du moteur.
@@ -269,7 +271,7 @@ describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
 
     const page = await sharedPageText(report);
     expect(page).toContain(
-      "Décote apparente non calculé (estimation par ventes comparables non fiable)",
+      "Écart avec le marché non calculé (estimation par ventes comparables non fiable)",
     );
   });
 });
@@ -287,7 +289,7 @@ describe("rapport enregistré avant le n° 50 sur un repli (instantané ancien)"
     expect(text).not.toContain("47 %");
     expect(lines).toContain(SENTENCE);
     expect(lines).toContain(
-      "Décote apparente: non calculé (médiane de repli, pas de ventes comparables)",
+      "Écart avec le marché: non calculé (médiane de repli, pas de ventes comparables)",
     );
     expect(deviationLine(lines)).not.toMatch(/%|^- OK/);
   });

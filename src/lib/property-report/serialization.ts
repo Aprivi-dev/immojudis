@@ -22,6 +22,7 @@ import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/g
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
+import { savedCheckpointLabel } from "@/lib/valuation-audit";
 export function pdfWatermarkForPlan(plan: PlanEntitlements): string | null {
   return plan.features.pdfExport === "limited" ? "VERSION DECOUVERTE - EXTRAIT LIMITE" : null;
 }
@@ -134,8 +135,14 @@ export function opportunitySummary({
 }): string {
   const parts: string[] = [];
   if (score != null) parts.push(`score ${score}/100`);
-  if (apparentDiscountPct != null)
-    parts.push(`décote apparente ${formatReportPercent(apparentDiscountPct)}`);
+  if (apparentDiscountPct != null) {
+    const direction = reportMarketGapDirection(apparentDiscountPct);
+    parts.push(
+      direction
+        ? `mise à prix ${direction}`
+        : `écart avec le marché ${formatReportPercent(apparentDiscountPct)}`,
+    );
+  }
   if (grossYieldPct != null)
     parts.push(`rendement brut estimé ${formatReportPercent(grossYieldPct)}`);
   if (!ceilingAvailable) parts.push("plafond à compléter");
@@ -355,7 +362,7 @@ export function normalizeValuationCheckpoints(value: unknown): string[] {
     .map((item) => {
       const record = asRecord(item);
       const status = stringOrNumberValue(record.status, "");
-      const label = stringOrNumberValue(record.label, "");
+      const label = savedCheckpointLabel(record);
       const detail = stringOrNumberValue(record.detail, "");
       const action = stringOrNumberValue(record.action, "");
       return [
@@ -462,6 +469,23 @@ export function reportPresumedSurfaceNote(sale: Record<string, unknown>): string
 /** Pourcentage d'un rapport (PDF et lien partagé), de 0 à 100, une décimale au plus ; « — » s'il manque. */
 export function formatReportPercent(value: unknown): string {
   return formatPercent(numberValue(value), 1);
+}
+
+/**
+ * Sens de l'écart signé du rapport (`apparentDiscountPct`, positif quand la mise à prix est sous la
+ * valeur estimée : convention de `market-gap.ts`), en valeur absolue : « 20 % sous la valeur
+ * estimée », « 15 % au-dessus de la valeur estimée ». Zéro : `null`, il n'y a pas de sens à dire.
+ */
+export function reportMarketGapDirection(discountPct: number): string | null {
+  if (discountPct === 0) return null;
+  const amount = formatReportPercent(Math.abs(discountPct));
+  return `${amount} ${discountPct > 0 ? "sous" : "au-dessus de"} la valeur estimée`;
+}
+
+/** Valeur de la ligne « Écart avec le marché » du PDF et du lien partagé. Zéro : « 0 % ». */
+export function formatReportMarketGap(discountPct: number): string {
+  const direction = reportMarketGapDirection(discountPct);
+  return direction ? `${direction} (base DVF)` : formatReportPercent(discountPct);
 }
 
 export function formatRenovationBudgetRange(range: Record<string, unknown>): string {

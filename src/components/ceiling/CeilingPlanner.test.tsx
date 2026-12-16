@@ -181,9 +181,9 @@ describe("CeilingPlanner headline", () => {
     renderPlanner({
       saleOverride: { ...sale, starting_price_eur: 1_000 } as unknown as AuctionSale,
     });
-    const verdict = screen.getByText(/Selon vos hypothèses, vous pouvez enchérir jusqu’à/);
+    const verdict = screen.getByText(/Selon vos hypothèses, votre enchère plafond est de/);
     expect(verdict.textContent).toMatch(
-      /^Selon vos hypothèses, vous pouvez enchérir jusqu’à .+€, soit .+€ au-dessus de la mise à prix\./,
+      /^Selon vos hypothèses, votre enchère plafond est de .+€, soit .+€ au-dessus de la mise à prix\./,
     );
     expect(verdict.textContent).not.toContain("Peu d’écart");
   });
@@ -195,7 +195,7 @@ describe("CeilingPlanner headline", () => {
     });
 
     const verdict = screen.getByText(
-      /^Peu d’écart avec la mise à prix : selon vos hypothèses, vous pouvez enchérir jusqu’à/,
+      /^Peu d’écart avec la mise à prix : selon vos hypothèses, votre enchère plafond est de/,
     );
     expect(verdict.textContent).toMatch(/, soit 1\s000\s€ au-dessus de la mise à prix\./);
   });

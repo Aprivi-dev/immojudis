@@ -1,4 +1,5 @@
 import { validCalendarDay } from "./calendar-day";
+import { MARKET_GAP_ALERT_REASON } from "./alert-reasons";
 import { saleDateBoundary } from "./search/sale-date-range";
 import { departmentCode } from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
@@ -145,7 +146,7 @@ export function alertMatchesSale(
   if (alert.min_yield_pct != null && yieldPct != null) reasons.push("rendement");
   if (acceptedDpeClasses.length && dpe) reasons.push(`DPE ${dpe}`);
   if (alert.require_house_with_land) reasons.push("terrain");
-  if (alert.min_market_discount_pct != null) reasons.push("décote");
+  if (alert.min_market_discount_pct != null) reasons.push(MARKET_GAP_ALERT_REASON);
   if (context.watchedZone) reasons.push(watchedZoneSummary(context.watchedZone));
   // Texte seulement : jamais un montant dans une alerte (voir `email-alerts.ts`).
   if (alert.advanced_criteria?.pepite_only === true) reasons.push("pépite");

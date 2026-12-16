@@ -222,12 +222,12 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(sectionText("La stabilité du repère")).toContain(
       "Pendant ce gel, une estimation de valeur qui n’est plus exploitable",
     );
-    // Décote d'un bien loué.
+    // Réduction pour bien loué.
     expect(sectionText("Ce qu’est le repère « Pépite »")).toContain(
-      `la valeur estimée d’un bien vendu loué est toutefois diminuée de la décote d’un bien loué (${DEFAULT_RENTED_DISCOUNT_PCT} %, fixée dans les hypothèses par défaut) : un bien loué se vend en général moins cher qu’un bien libre.`,
+      `la valeur estimée d’un bien vendu loué est toutefois diminuée de la réduction pour bien loué (${DEFAULT_RENTED_DISCOUNT_PCT} %, fixée dans les hypothèses par défaut) : un bien loué se vend en général moins cher qu’un bien libre.`,
     );
     expect(sectionText("Ce que le repère ne mesure pas")).toContain(
-      "à la seule exception de la décote d’un bien loué, appliquée au second critère",
+      "à la seule exception de la réduction pour bien loué, appliquée au second critère",
     );
     // Fiabilité forte sous 30 % : dans le garde-fou sur l'estimation.
     expect(sectionText("Les garde-fous")).toContain(

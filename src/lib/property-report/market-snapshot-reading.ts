@@ -6,7 +6,7 @@ import {
   NO_MARKET_PRICE_SENTENCE,
   unreliableEstimateReason,
 } from "@/lib/market-estimate-display";
-import { unreliableDeviationCheckpoint } from "@/lib/valuation-audit";
+import { DEVIATION_CHECKPOINT_KEY, unreliableDeviationCheckpoint } from "@/lib/valuation-audit";
 
 /**
  * Ce que le rapport dit, à la place d'un écart et d'une valeur du bien, quand l'estimation n'est pas
@@ -68,7 +68,7 @@ export function analysisForMarketSnapshot(
       ...audit,
       checkpoints: Array.isArray(audit.checkpoints)
         ? audit.checkpoints.map((checkpoint) =>
-            asRecord(checkpoint).key === "deviation"
+            asRecord(checkpoint).key === DEVIATION_CHECKPOINT_KEY
               ? unreliableDeviationCheckpoint(reason)
               : checkpoint,
           )

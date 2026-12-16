@@ -516,8 +516,8 @@ export function AdjudicationBarometer({
           <h4>Écart avec le marché DVF · non disponible</h4>
           <p>
             La publication actuelle ne contient pas de rapprochement contrôlé entre chaque
-            adjudication et une estimation DVF du même bien. Aucune décote n’est calculée à partir
-            d’échantillons différents. Une donnée absente ne signifie pas une décote de 0 %.
+            adjudication et une estimation DVF du même bien. Aucun écart n’est calculé à partir
+            d’échantillons différents. Une donnée absente ne signifie pas un écart de 0 %.
           </p>
         </div>
         <details className={styles.faq}>
@@ -525,7 +525,7 @@ export function AdjudicationBarometer({
           <p>
             Le prix adjugé vaut deux fois la mise à prix. Les frais d’acquisition, travaux et coûts
             liés à l’occupation s’ajoutent au prix adjugé. Un multiple faible ne suffit donc pas à
-            identifier une bonne affaire.
+            juger une vente.
           </p>
         </details>
         <details className={styles.faq}>

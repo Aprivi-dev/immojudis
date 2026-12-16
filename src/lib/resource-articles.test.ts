@@ -116,6 +116,12 @@ describe("registre des articles de /ressources", () => {
       );
     }
   });
+
+  it("n'emploie ni « décote » ni « bonne affaire » dans le texte lu", () => {
+    for (const article of RESOURCE_ARTICLES) {
+      expect(visibleText(article), article.slug).not.toMatch(/d[ée]cote|bonnes? affaires?/i);
+    }
+  });
 });
 
 describe("trois nouveaux articles du 19/10/2026", () => {

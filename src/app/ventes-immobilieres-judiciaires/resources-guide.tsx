@@ -73,8 +73,8 @@ const FAQ: Array<{ q: string; a: string }> = [
     a: `Il peut être consulté ${SEIZURE_CAHIER_CONSULTATION_PLACE} (art. R. 322-11). Immojudis aide à identifier les informations clés à extraire de ce document : voir l’article « Lire le cahier des conditions de vente et préparer la visite ».`,
   },
   {
-    q: "Une mise à prix basse signifie-t-elle une bonne affaire ?",
-    a: "Non. La mise à prix est seulement le point de départ des enchères. La qualité de l'opération dépend du prix final, des frais, des travaux, de l'occupation, du marché local et des risques juridiques ou techniques.",
+    q: "Une mise à prix basse annonce-t-elle un prix final bas ?",
+    a: "Pas forcément. La mise à prix est seulement le point de départ des enchères. La qualité de l'opération dépend du prix final, des frais, des travaux, de l'occupation, du marché local et des risques juridiques ou techniques.",
   },
   {
     q: "Peut-on se rétracter après avoir gagné l'enchère ?",
@@ -130,7 +130,7 @@ const METHOD: Array<{ n: string; title: string; text: string }> = [
   {
     n: "4",
     title: "Comparer au marché",
-    text: "Analyse des ventes comparables, niveau de prix local, tension locative, liquidité à la revente, décote à appliquer, marge de sécurité.",
+    text: "Analyse des ventes comparables, niveau de prix local, tension locative, liquidité à la revente, valeur à corriger (occupation, état), marge de sécurité.",
   },
   {
     n: "5",
@@ -385,7 +385,7 @@ const KEY_POINTS = {
     "Travaux, portage et marge de sécurité entrent aussi dans le coût complet.",
   ],
   risques: [
-    "Une mise à prix basse ne garantit pas une bonne affaire.",
+    "Une mise à prix basse ne garantit pas un prix final bas.",
     "Une servitude, une occupation, une procédure en cours, une copropriété fragile ou un diagnostic défavorable peuvent modifier fortement la valeur du bien.",
     "Il n’y a pas de condition suspensive d’obtention de prêt : si le financement n’est pas sécurisé, l’adjudicataire peut se retrouver dans l’incapacité de payer le prix.",
     "En audience, la concurrence peut pousser à dépasser son enchère plafond : c’est ce qu’il faut éviter.",
@@ -816,9 +816,9 @@ export function ResourcesPage() {
             </P>
             <P>
               L'impact est majeur : délai de prise de possession, possibilité de louer, coût d'une
-              procédure, décote à appliquer, stratégie de revente ou de travaux. Un appartement
-              occupé avec un bail opposable (un droit que l’acheteur doit respecter) ne se valorise
-              pas comme un appartement libre.
+              procédure, baisse de valeur, stratégie de revente ou de travaux. Un appartement occupé
+              avec un bail opposable (un droit que l’acheteur doit respecter) ne se valorise pas
+              comme un appartement libre.
             </P>
             <P>
               Le jugement d’adjudication constitue un titre d’expulsion contre le débiteur saisi
@@ -843,10 +843,10 @@ export function ResourcesPage() {
               créneaux. Elles sont souvent collectives et encadrées par un commissaire de justice.
             </P>
             <P>
-              Il est fortement recommandé d'y assister. Les photos et descriptifs ne suffisent pas.
-              Lors de la visite, il faut observer l'état général, les travaux visibles, les
-              installations, les traces d'humidité, la luminosité, les accès, les parties communes,
-              le voisinage immédiat et les contraintes pratiques.
+              Les photos et descriptifs ne remplacent pas la visite. Lors de la visite, il faut
+              observer l'état général, les travaux visibles, les installations, les traces
+              d'humidité, la luminosité, les accès, les parties communes, le voisinage immédiat et
+              les contraintes pratiques.
             </P>
             <P>
               Pour les biens à rénover, il peut être utile de se faire accompagner par un
@@ -1134,7 +1134,7 @@ export function ResourcesPage() {
             <KeyPoints part="risques" items={KEY_POINTS.risques} />
             <P>
               Les risques sont réels. Le premier risque est de se focaliser sur la mise à prix. Une
-              mise à prix basse ne garantit pas une bonne affaire.
+              mise à prix basse ne garantit pas un prix final bas.
             </P>
             <P>
               Le deuxième risque est de mal lire le dossier. Une servitude, une occupation, une

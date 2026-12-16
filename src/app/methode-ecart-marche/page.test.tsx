@@ -174,7 +174,7 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     render(<Page />);
     const text = (section("Quand l’écart n’est pas affiché").textContent ?? "").replace(/\s/g, " ");
     expect(text).toContain("alertes");
-    expect(text).toContain("critère de décote minimale");
+    expect(text).toContain("critère d’écart minimal avec le marché");
     expect(text).toContain("Décote de départ");
     expect(text).toContain(MARKET_GAP_NOT_SIGNIFICANT_LABEL);
   });

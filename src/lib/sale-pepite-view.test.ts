@@ -266,18 +266,18 @@ describe("détail d'une pépite du tribunal", () => {
     expect(detail.condition).toContain("la mention est maintenue jusqu'à 80 %");
   });
 
-  it("un bien loué : le coût est rapporté à la valeur diminuée de la décote, et le texte le dit", () => {
+  it("un bien loué : le coût est rapporté à la valeur réduite pour bien loué, et le texte le dit", () => {
     const detail = pepiteDetailView(
       { ...TRIBUNAL_DETAILS, occupancyDiscountPct: 10 },
       null,
       criteria,
     )!;
     expect(detail.condition).toContain(
-      "représente 68 % de la valeur estimée, diminuée de la décote d'un bien loué (10 %)",
+      "représente 68 % de la valeur estimée, réduite de 10 % pour un bien loué",
     );
     expect(
       pepiteDetailView({ ...TRIBUNAL_DETAILS, occupancyDiscountPct: 0 }, null, criteria)!.condition,
-    ).not.toContain("décote");
+    ).not.toContain("bien loué");
   });
 });
 

@@ -137,7 +137,7 @@ function PageContent() {
             <ul className="list-disc space-y-1 pl-5">
               <li>Il ne fournit ni conseil juridique, ni conseil financier personnalisé.</li>
               <li>
-                Il ne promet aucun gain, aucune décote et ne garantit aucune estimation : une
+                Il ne promet aucun gain ni aucun prix final et ne garantit aucune estimation : une
                 enchère ou une offre plafond est une hypothèse, pas un résultat.
               </li>
               <li>

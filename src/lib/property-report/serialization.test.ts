@@ -6,6 +6,7 @@ import {
   formatReportPercent,
   normalizeEvidence,
   opportunityScoreLabel,
+  opportunitySummary,
 } from "./serialization";
 
 describe("opportunityScoreLabel", () => {
@@ -88,5 +89,25 @@ describe("formatReportPercent", () => {
     expect(formatReportPercent(8)).toBe("8 %");
     expect(formatReportPercent(null)).toBe("—");
     expect(formatReportPercent("12")).toBe("—");
+  });
+});
+
+describe("opportunitySummary", () => {
+  const summary = (apparentDiscountPct: number | null) =>
+    opportunitySummary({
+      apparentDiscountPct,
+      grossYieldPct: null,
+      score: 70,
+      ceilingAvailable: true,
+    });
+
+  it("écrit le sens de l'écart avec le marché, en valeur absolue", () => {
+    expect(summary(20)).toBe("score 70/100 · mise à prix 20 % sous la valeur estimée");
+    expect(summary(-15)).toBe("score 70/100 · mise à prix 15 % au-dessus de la valeur estimée");
+  });
+
+  it("garde un écart nul sans sens, et rien sans écart", () => {
+    expect(summary(0)).toBe("score 70/100 · écart avec le marché 0 %");
+    expect(summary(null)).toBe("score 70/100");
   });
 });

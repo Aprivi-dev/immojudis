@@ -14,7 +14,7 @@ import type { NearbyServicesAnalysis } from "@/lib/nearby-services";
 import type { NeighborhoodAnalysis } from "@/lib/neighborhood-analysis";
 import type { RenovationAnalysis } from "@/lib/renovation-analysis";
 import type { UrbanPlanningItem } from "@/lib/urban-planning-analysis";
-import type { ValuationAudit } from "@/lib/valuation-audit";
+import { savedCheckpointLabel, type ValuationAudit } from "@/lib/valuation-audit";
 
 /**
  * Lecture, pour la page du rapport partagé, des listes de l'analyse figée dans `report_snapshot`
@@ -226,7 +226,7 @@ export function valuationCheckpointLines(value: unknown): string[] {
     const status = textOf(record, "status");
     return joinParts([
       labelOf(VALUATION_CHECKPOINT_STATUS_LABELS, status, status),
-      textOf(record, "label"),
+      savedCheckpointLabel(record),
       textOf(record, "detail"),
       actionPart(record),
     ]);

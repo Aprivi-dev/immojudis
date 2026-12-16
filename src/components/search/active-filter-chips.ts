@@ -162,7 +162,9 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   );
   add(
     "minMarketDiscount",
-    search.minMarketDiscount != null ? `Décote ≥ ${plain(search.minMarketDiscount)} %` : null,
+    search.minMarketDiscount != null
+      ? `≥ ${plain(search.minMarketDiscount)} % sous la valeur estimée`
+      : null,
     { minMarketDiscount: undefined },
   );
   add("houseWithLand", search.houseWithLand ? "Maison avec terrain" : null, {

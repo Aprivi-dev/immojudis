@@ -510,7 +510,45 @@ describe("rapport au snapshot clairsemé", () => {
       },
     } as Json;
     const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
-    expect(lines).toContain("Décote apparente: Bien occupé : l’écart n’est pas indiqué.");
+    expect(lines).toContain("Écart avec le marché: Bien occupé : l’écart n’est pas indiqué.");
+  });
+
+  it.each([
+    [20, "Écart avec le marché: 20 % sous la valeur estimée (base DVF)"],
+    [-15, "Écart avec le marché: 15 % au-dessus de la valeur estimée (base DVF)"],
+    [0, "Écart avec le marché: 0 %"],
+  ])("écrit le sens de l'écart %s, en valeur absolue", (apparentDiscountPct, line) => {
+    const report = sparse();
+    report.report_snapshot = {
+      sale: { title: "Maison test" },
+      analysis: { opportunity: { apparentDiscountPct } },
+    } as Json;
+    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    expect(lines).toContain(line);
+  });
+
+  it("donne le libellé courant du contrôle d'écart d'un rapport enregistré sous l'ancien", () => {
+    const report = sparse();
+    report.report_snapshot = {
+      sale: { title: "Maison test" },
+      analysis: {
+        valuationAudit: {
+          checkpoints: [
+            {
+              key: "deviation",
+              label: "Décote vs marché",
+              status: "ok",
+              detail: "30 % sous la médiane DVF.",
+            },
+            { key: "sample_size", label: "Taille d'échantillon", status: "ok", detail: "40." },
+          ],
+        },
+      },
+    } as Json;
+    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+    expect(out).toContain("OK | Mise à prix vs médiane DVF | 30 % sous la médiane DVF.");
+    expect(out).toContain("OK | Taille d'échantillon | 40.");
+    expect(out).not.toContain("Décote");
   });
 });
 

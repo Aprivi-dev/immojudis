@@ -50,6 +50,12 @@ describe("AlertNotificationPanel : libellés", () => {
     expect(screen.getByText("DPE C")).toBeTruthy();
   });
 
+  it("écrit « écart marché » pour la raison enregistrée sous l'ancien nom « décote »", () => {
+    renderPanel([notification({ reasons: ["décote"] })]);
+    expect(screen.getByText("écart marché")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("décote");
+  });
+
   it("écrit « N % sous la valeur estimée (base DVF) » et non « décote »", () => {
     renderPanel([notification({ marketDiscountPct: 24.6 })]);
     expect(screen.getByText("25 % sous la valeur estimée (base DVF)")).toBeTruthy();

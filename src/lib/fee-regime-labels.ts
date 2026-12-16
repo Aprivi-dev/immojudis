@@ -21,8 +21,8 @@ export type FeeRegimeTerms = {
 
 /**
  * Les termes d'un régime à partir du terme du montant : les deux termes (« enchère plafond »,
- * « offre plafond ») sont féminins et commencent par une voyelle. Le prix de référence et le verbe
- * (« mise à prix », « première offre possible »), qui ne servent qu'à la fiche, sont dans
+ * « offre plafond ») sont féminins et commencent par une voyelle. Le prix de référence
+ * (« mise à prix », « première offre possible »), qui ne sert qu'à la fiche, est dans
  * `FeeRegimeLabels` (`fee-regime-definitions.ts`) : ce module reste léger.
  */
 function termsFor(ceilingTerm: string, venueScope: string): FeeRegimeTerms {

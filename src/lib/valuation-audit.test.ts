@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
-import { buildValuationAudit } from "@/lib/valuation-audit";
+import { buildValuationAudit, savedCheckpointLabel } from "@/lib/valuation-audit";
 
 describe("valuation audit", () => {
   it.each([6, 7])("does not call a short sample of %s robust", (sampleSize) => {
@@ -132,6 +132,34 @@ describe("valuation audit", () => {
     });
     const deviation = audit.checkpoints.find((checkpoint) => checkpoint.key === "deviation")!;
     expect(deviation).toMatchObject({ status: "risk", detail: "Écart non significatif." });
+  });
+
+  it("nomme le contrôle d'après ce qu'il compare : la mise à prix au m² et la médiane DVF", () => {
+    const audit = buildValuationAudit({
+      sale: fallbackSale,
+      surfaceM2: 50,
+      marketEstimate: { ...EXAMPLE_MARKET_ESTIMATE, deviationPct: 30 },
+    });
+    const deviation = audit.checkpoints.find((checkpoint) => checkpoint.key === "deviation")!;
+    expect(deviation).toEqual({
+      key: "deviation",
+      label: "Mise à prix vs médiane DVF",
+      status: "risk",
+      detail: "30 % au-dessus de la médiane DVF.",
+      action: "Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
+    });
+    expect(audit.riskFlags).toContain("Mise à prix vs médiane DVF");
+  });
+
+  it("garde le libellé enregistré des autres contrôles, le courant pour celui de l'écart", () => {
+    expect(savedCheckpointLabel({ key: "deviation", label: "Décote vs marché" })).toBe(
+      "Mise à prix vs médiane DVF",
+    );
+    expect(savedCheckpointLabel({ key: "deviation" })).toBe("Mise à prix vs médiane DVF");
+    expect(savedCheckpointLabel({ key: "radius", label: "Rayon de marché" })).toBe(
+      "Rayon de marché",
+    );
+    expect(savedCheckpointLabel({ key: "radius" })).toBe("");
   });
 
   it("keeps missing valuation explicit", () => {

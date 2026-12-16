@@ -77,7 +77,7 @@ describe("décote du rapport et de la fiche", () => {
 
     expect(opportunity.apparentDiscountPct).toBeNull();
     expect(opportunity.apparentDiscountNote).toContain("Écart non significatif");
-    expect(opportunity.summary).not.toContain("décote apparente");
+    expect(opportunity.summary).not.toContain("écart avec le marché");
   });
 
   it("masque la décote d'un bien occupé et le dit", () => {

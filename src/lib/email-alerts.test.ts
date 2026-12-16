@@ -183,6 +183,30 @@ describe("email alerts", () => {
     );
   });
 
+  it("affiche « écart marché » pour la raison enregistrée sous l'ancien nom, dans le texte et le HTML", () => {
+    const legacyNotification = {
+      ...notification("6b6b42a1-b719-48cc-9c9f-f0c9f707e1cc", "sale-d", "Maison judiciaire"),
+      notification_snapshot: {
+        alert: { id: alertA, name: "Bordeaux" },
+        sale: { id: "sale-d", title: "Maison judiciaire", city: "Bordeaux", department: "33" },
+        match: { marketDiscountPct: 30, reasons: ["décote", "DPE C"] },
+      },
+    };
+    const message = buildAlertDigestMessage({
+      userId,
+      from: "Immojudis <alertes@immojudis.fr>",
+      recipientEmail: "client@example.test",
+      appUrl: "https://immojudis.example",
+      now: new Date("2026-10-09T10:00:00Z"),
+      env,
+      notifications: [legacyNotification],
+    });
+
+    expect(message.text).toContain("Critères détectés : écart marché, DPE C");
+    expect(message.html).toContain('<li class="ej-body" style="margin:0 0 4px;">écart marché</li>');
+    expect(`${message.text}\n${message.html}`).not.toMatch(/décote/i);
+  });
+
   it("cite la carte des loyers de l'ANIL, avec son lien, quand une alerte filtre sur le rendement", () => {
     const yieldNotification = {
       ...notification("6b6b42a1-b719-48cc-9c9f-f0c9f707e1bb", "sale-y", "Studio"),

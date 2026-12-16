@@ -16,7 +16,7 @@ describe("page À propos : ce que le site ne fait pas", () => {
     expect(text).toContain(
       "Il ne fournit ni conseil juridique, ni conseil financier personnalisé.",
     );
-    expect(text).toContain("Il ne promet aucun gain, aucune décote");
+    expect(text).toContain("Il ne promet aucun gain ni aucun prix final");
     expect(text).toContain("une enchère ou une offre plafond est une hypothèse, pas un résultat");
     expect(text).toContain(
       "Le repère « Pépite » est un repère calculé automatiquement sur des critères publics : ce n’est ni une recommandation d’acheter, ni une garantie de prix ou de résultat.",
