@@ -524,6 +524,96 @@ describe("montant publié inférieur à la règle légale", () => {
     expect(characteristics(item)).toEqual([{ value: euros(3_000), note }]);
   });
 
+  it("le seul minimum de 3 000 € dans deposit_eur reste le montant écarté que la note signale", () => {
+    const item = below({
+      caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } },
+    });
+    expect(saleGuarantee(item)).toMatchObject({ amountEur: MINIMUM, overriddenEur: 3_000 });
+  });
+
+  /** Tuile Licitor de clé `deposit` dont la valeur est `value`. */
+  const depositTile = (value: string) => ({
+    groups: { conditions: "Conditions de la vente" },
+    items: [{ key: "deposit", label: "Consignation pour enchérir", value, group: "conditions" }],
+  });
+  const RULE_TILE = "10 % de la mise à prix, minimum 3 000 €";
+
+  // L'annonce qui énonce la règle en pourcentage ne publie pas « seulement 3 000 € » : le minimum
+  // qu'elle cite aussi ailleurs n'est pas un montant écarté.
+  it.each([
+    [
+      "un bloc source et une tuile qui énonce la règle",
+      below({ consignation: 3_000, caracteristiques_bien: depositTile(RULE_TILE) }),
+      [{ value: RULE_TILE, note: null }],
+    ],
+    [
+      "la description et une note « Consignation » qui énonce la règle",
+      below(
+        {
+          caracteristiques_bien: {
+            procedure: {
+              notes: [
+                {
+                  label: "Consignation",
+                  value: "10 % de la mise à prix avec un minimum de 3 000 €",
+                },
+              ],
+            },
+          },
+        },
+        { source_description: "Vente sur saisie. Consignation : 3 000 €." },
+      ),
+      [{ value: "10 % de la mise à prix avec un minimum de 3 000 €", note: null }],
+    ],
+    [
+      "les conditions de la vente et une tuile qui énonce la règle",
+      below(
+        { caracteristiques_bien: depositTile(RULE_TILE) },
+        { sale_conditions: { deposit_eur: 3_000 } },
+      ),
+      [{ value: RULE_TILE, note: null }],
+    ],
+    [
+      "un bloc source et une tuile « chèque de banque » qui énonce la règle",
+      below({
+        consignation: 3_000,
+        caracteristiques_bien: depositTile(
+          "Chèque de banque de 10 % du montant de la mise à prix, avec un minimum de 3 000 €",
+        ),
+      }),
+      [
+        {
+          value:
+            "Chèque de banque de 10 % du montant de la mise à prix, avec un minimum de 3 000 €",
+          note: null,
+        },
+      ],
+    ],
+    [
+      "deposit_eur, la description énonçant la règle et citant le minimum",
+      below(
+        { caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } } },
+        {
+          source_description: "Garantie : 10 % de la mise à prix (garantie de 3 000 € au minimum).",
+        },
+      ),
+      [{ value: euros(3_000), note: null }],
+    ],
+  ])("minimum de 3 000 € publié dans %s : aucun écart, aucune note", (_l, item, facts) => {
+    const guarantee = saleGuarantee(item);
+    expect(guarantee).toMatchObject({ amountEur: MINIMUM, origin: "calculated" });
+    expect(guarantee).not.toHaveProperty("overriddenEur");
+    expect(guarantee).not.toHaveProperty("publishedEur");
+    expect(characteristics(item)).toEqual(facts);
+  });
+
+  it("une mention qui énonce la règle ne porte pas la note, même si elle cite le montant écarté", () => {
+    const value = "10 % de la mise à prix, minimum 2 000 €";
+    const item = below({ consignation: 2_000, caracteristiques_bien: depositTile(value) });
+    expect(saleGuarantee(item)).toMatchObject({ overriddenEur: 2_000, publishedEur: 2_000 });
+    expect(characteristics(item)).toEqual([{ value, note: null }]);
+  });
+
   it("petite mise à prix, minimum de 3 000 € publié : le montant publié, sans note d'écart", () => {
     const item = below(
       { caracteristiques_bien: { procedure: { prices: { deposit_eur: 3_000 } } } },

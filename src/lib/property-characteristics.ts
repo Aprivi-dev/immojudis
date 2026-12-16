@@ -126,7 +126,8 @@ const GUARANTEE_GAP_NOTE =
  * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
  * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
  * Seule la mention qui cite le montant publié que la règle légale écarte (`overriddenEur`) porte la
- * note d'écart : une mention sans montant ou d'un autre montant reste telle quelle.
+ * note d'écart : une mention sans montant ou d'un autre montant reste telle quelle, comme celle qui
+ * cite un pourcentage, car elle énonce la règle.
  */
 function collectedFact(
   item: CharacteristicItem & { key?: string | null },
@@ -135,7 +136,9 @@ function collectedFact(
 ): CharacteristicItem {
   if (venueType !== "tribunal" || consignationMention(item) !== "guarantee") return item;
   const fact = { label: guaranteeFactLabel(venueType), value: item.value };
-  return overriddenEur != null && citesAmount(item.value, overriddenEur)
+  return overriddenEur != null &&
+    !/\d\s*%/.test(item.value) &&
+    citesAmount(item.value, overriddenEur)
     ? { ...fact, note: GUARANTEE_GAP_NOTE }
     : fact;
 }

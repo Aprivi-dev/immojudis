@@ -29,8 +29,10 @@ type ReadGuarantee = {
 /**
  * La garantie que la fiche, le rapport et le plafond affichent (`saleGuarantee`) : lue, ou
  * `calculated`, la règle appliquée à la mise à prix (`rateRead` : le taux est celui de l'annonce ;
- * `overriddenEur` : le montant publié que la règle légale écarte ; `publishedEur` : le même, sauf
- * quand il vaut le minimum de la règle, seul écart signalé).
+ * `overriddenEur` : le montant publié que la règle légale écarte, absent quand il vaut le minimum et
+ * qu'un texte de l'annonce énonce la règle en pourcentage ; `publishedEur` : le même montant, absent
+ * quand il vaut le minimum ; seul ce champ fait écrire « écart » aux autres lecteurs : tête de
+ * fiche, étapes, panneau, plafond, rapport).
  */
 export type SaleGuarantee =
   | ReadGuarantee
@@ -232,11 +234,11 @@ function limitations(status: AuctionCostAnalysis["status"]): string[] {
  * (`ruleOverPublished`), pas un taux lu dans l'annonce.
  */
 export function saleGuarantee(sale: AuctionSale): SaleGuarantee | null {
-  const read = findConsignation(sale);
+  const { read, ruleStated } = readGuarantee(sale);
   const calculated = calculatedGuarantee(sale);
   const overridden =
     read?.origin === "published" && !calculated?.rateRead
-      ? ruleOverPublished(read.amountEur, calculated)
+      ? ruleOverPublished(read.amountEur, calculated, ruleStated)
       : null;
   return overridden ?? read ?? calculated;
 }
@@ -245,15 +247,19 @@ export function saleGuarantee(sale: AuctionSale): SaleGuarantee | null {
  * Au tribunal, un montant publié inférieur à la règle légale ne la remplace pas : `null` quand le
  * montant publié s'affiche ; sinon la règle et le montant écarté (`overriddenEur`), à vérifier
  * (`publishedEur`) sauf quand l'annonce ne publie que le minimum de la règle : elle la rappelle,
- * sans écart.
+ * sans écart. Ce minimum n'est pas un montant écarté quand un texte de l'annonce énonce la règle en
+ * pourcentage (`ruleStated`).
  */
 export function ruleOverPublished<R extends RuleGuarantee>(
   publishedEur: number,
   rule: R | null,
-): (R & { overriddenEur: number; publishedEur?: number }) | null {
+  ruleStated = false,
+): (R & { overriddenEur?: number; publishedEur?: number }) | null {
   if (!rule || publishedEur >= rule.amountEur) return null;
-  const overridden = { ...rule, overriddenEur: publishedEur };
-  return publishedEur === rule.minimumEur ? overridden : { ...overridden, publishedEur };
+  if (publishedEur !== rule.minimumEur) {
+    return { ...rule, overriddenEur: publishedEur, publishedEur };
+  }
+  return ruleStated ? rule : { ...rule, overriddenEur: publishedEur };
 }
 
 /** D'où vient le montant, écrit à côté de lui en tête de fiche et dans les étapes. */
@@ -353,7 +359,33 @@ function guaranteeReadForSale(procedure: SaleProcedurePresentation) {
  * rapports) ; le texte affiché dit « garantie ».
  */
 export function findConsignation(sale: AuctionSale): ReadGuarantee | null {
-  return structuredConsignation(sale) ?? consignationFromSourceText(sale);
+  return readGuarantee(sale).read;
+}
+
+/** Les textes publiés de la garantie : mentions des caractéristiques et description de l'annonce. */
+type PublishedGuaranteeTexts = {
+  published: ReturnType<typeof characteristicsGuarantee>;
+  descriptions: TextCandidate[];
+};
+
+/**
+ * La garantie lue (`findConsignation`), et `ruleStated` : un texte publié (mention de la garantie ou
+ * description) donne un pourcentage (« 10 % de la mise à prix, minimum 3 000 € »). Il énonce la
+ * règle sans donner le montant : le seul montant qu'il cite, que l'extracteur a pu écrire dans
+ * `deposit_eur`, est le minimum.
+ */
+function readGuarantee(sale: AuctionSale): { read: ReadGuarantee | null; ruleStated: boolean } {
+  const texts: PublishedGuaranteeTexts = {
+    published: characteristicsGuarantee(sale),
+    descriptions: collectSaleTextCandidates(sale, { descriptions: "one" }),
+  };
+  const ruleStated =
+    texts.published.texts.some((text) => /\d\s*%/.test(text)) ||
+    texts.descriptions.some(({ text }) => /(?:consignation|garantie)[^.;]{0,40}\d\s*%/i.test(text));
+  return {
+    read: structuredConsignation(sale) ?? consignationFromSourceText(sale, texts, ruleStated),
+    ruleStated,
+  };
 }
 
 /**
@@ -416,7 +448,11 @@ function saleConditions(sale: AuctionSale): Record<string, unknown> | null {
   return projected.state === "observed" ? asRecordOrNull(projected.value) : null;
 }
 
-function consignationFromSourceText(sale: AuctionSale): ReadGuarantee | null {
+function consignationFromSourceText(
+  sale: AuctionSale,
+  { published, descriptions }: PublishedGuaranteeTexts,
+  ruleStated: boolean,
+): ReadGuarantee | null {
   const amounts = new Map<number, ReadGuarantee>();
   const add = (amount: number | null, source: string) => {
     if (amount != null) amounts.set(amount, guaranteeFound(amount, source));
@@ -428,15 +464,8 @@ function consignationFromSourceText(sale: AuctionSale): ReadGuarantee | null {
       add(moneyValue(item.value), item.source);
     }
   }
-  const published = characteristicsGuarantee(sale);
-  const descriptions = collectSaleTextCandidates(sale, { descriptions: "one" });
-  // Un texte publié qui donne un pourcentage (« 10 % de la mise à prix, minimum 3 000 € »), mention
-  // de la garantie ou description, ne donne pas le montant : le seul montant qu'il cite, que
-  // l'extracteur a pu écrire dans `deposit_eur`, est le minimum.
-  if (
-    !published.texts.some((text) => /\d\s*%/.test(text)) &&
-    !descriptions.some(({ text }) => /(?:consignation|garantie)[^.;]{0,40}\d\s*%/i.test(text))
-  ) {
+  // Un texte publié qui énonce la règle (`ruleStated`) ne donne pas le montant des caractéristiques.
+  if (!ruleStated) {
     for (const value of [published.depositEur, ...published.texts]) {
       add(moneyValue(value), CHARACTERISTICS_SOURCE);
     }
