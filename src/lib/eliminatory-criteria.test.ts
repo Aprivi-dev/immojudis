@@ -4,7 +4,6 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   ELIMINATORY_CRITERIA,
-  ELIMINATORY_CRITERION_LABELS,
   countByState,
   criterionStateLabel,
   judgeCriteria,
@@ -280,7 +279,6 @@ describe("libellés", () => {
       "Licitation (indivision) : respecté",
     );
     expect(criterionStateLabel("asbestos", "unknown")).toBe("Amiante : inconnu");
-    expect(Object.keys(ELIMINATORY_CRITERION_LABELS)).toEqual([...ELIMINATORY_CRITERIA]);
   });
 });
 

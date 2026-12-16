@@ -41,7 +41,6 @@ const STATE_LABELS: Record<CriterionState, string> = {
   unknown: "inconnu",
 };
 
-/** « Bien occupé : non respecté ». */
 export function criterionStateLabel(key: EliminatoryCriterion, state: CriterionState): string {
   return `${ELIMINATORY_CRITERION_LABELS[key]} : ${STATE_LABELS[state]}`;
 }

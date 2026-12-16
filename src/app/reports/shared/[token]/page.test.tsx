@@ -588,7 +588,7 @@ describe("shared report market gap", () => {
     );
     const html = renderToStaticMarkup(
       await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
-    ).replace(/&#x27;/g, "'");
+    );
 
     for (const phrase of [
       "Action : Compléter ces données avant de comparer la mise à prix à la médiane DVF.",
