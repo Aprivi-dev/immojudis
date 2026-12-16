@@ -1,7 +1,8 @@
 /**
- * « Mes points à écarter » : la liste fermée des points et leurs libellés, seule source. Module à part
- * des règles (`excluded-points.ts`) : le réglage du compte et le profil d'investisseur, chargés dans le
- * navigateur, n'ont besoin que de la liste ; les règles tirent la procédure et l'occupation avec elles.
+ * « Mes points à écarter » : la liste fermée des points, leurs libellés et l'ancre du réglage, seule
+ * source. Module à part des règles (`excluded-points.ts`) : le réglage du compte et le profil
+ * d'investisseur, chargés dans le navigateur, n'ont besoin que de la liste ; les règles tirent la
+ * procédure et l'occupation avec elles.
  * Les mêmes clés sont écrites dans la contrainte de la base (migration 20261227100000 ; un test les
  * compare).
  */
