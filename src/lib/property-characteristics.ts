@@ -125,17 +125,20 @@ const GUARANTEE_GAP_NOTE =
  * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix
  * `deposit_eur`, les notes « Consignation » des extracteurs Vench et Avoventes, la tuile Licitor de
  * clé `deposit`. Un autre libellé recopié de l'annonce (« Consignation du prix »…) reste tel quel.
- * Seule la mention qui cite le montant publié que la règle légale écarte (`publishedEur`) porte la
- * note d'écart : une mention sans montant ou d'un autre montant reste telle quelle.
+ * Seule la mention qui cite le montant publié que la règle légale écarte (`overriddenEur`) porte la
+ * note d'écart : une mention sans montant ou d'un autre montant reste telle quelle, comme celle qui
+ * cite un pourcentage, car elle énonce la règle.
  */
 function collectedFact(
   item: CharacteristicItem & { key?: string | null },
   venueType: SaleVenueType,
-  publishedEur: number | null,
+  overriddenEur: number | null,
 ): CharacteristicItem {
   if (venueType !== "tribunal" || consignationMention(item) !== "guarantee") return item;
   const fact = { label: guaranteeFactLabel(venueType), value: item.value };
-  return publishedEur != null && citesAmount(item.value, publishedEur)
+  return overriddenEur != null &&
+    !/\d\s*%/.test(item.value) &&
+    citesAmount(item.value, overriddenEur)
     ? { ...fact, note: GUARANTEE_GAP_NOTE }
     : fact;
 }
@@ -179,7 +182,7 @@ function sourceCharacteristics(
   block: Record<string, unknown>,
   saleSource: string | null | undefined,
   venueType: SaleVenueType,
-  publishedEur: number | null,
+  overriddenEur: number | null,
 ): PropertyCharacteristics | null {
   const groupTitles = {
     ...DEFAULT_GROUPS,
@@ -194,7 +197,7 @@ function sourceCharacteristics(
     const group = text(record.group) ?? "divers";
     const nature = text(record.nature);
     const items = grouped.get(group) ?? [];
-    const shown = collectedFact({ key: text(record.key), label, value }, venueType, publishedEur);
+    const shown = collectedFact({ key: text(record.key), label, value }, venueType, overriddenEur);
     items.push({
       label: nature ? `${shown.label} (${nature})` : shown.label,
       value: shown.value,
@@ -302,7 +305,7 @@ function sourceCharacteristics(
       pending: procedureRecord.pending === true && !deadlineValue,
       facts: priceConsignation
         ? facts
-        : facts.map((fact) => collectedFact(fact, venueType, publishedEur)),
+        : facts.map((fact) => collectedFact(fact, venueType, overriddenEur)),
       visits,
     };
     if (!procedure.method && !procedure.pending && facts.length === 0 && visits.length === 0)
@@ -404,18 +407,18 @@ function hasContent(model: PropertyCharacteristics): boolean {
 }
 
 /**
- * `venueType` : le type de lieu lu par `getSaleProcedure`. `publishedEur` : le montant de garantie
- * publié que la règle légale écarte (`guaranteeGapEur`), signalé sur la mention qui le cite.
+ * `venueType` : le type de lieu lu par `getSaleProcedure`. `overriddenEur` : le montant de garantie
+ * publié que la règle légale écarte (`guaranteeOverriddenEur`), signalé sur la mention qui le cite.
  */
 export function getPropertyCharacteristics(
   sale: AuctionSale,
   venueType: SaleVenueType,
-  publishedEur: number | null = null,
+  overriddenEur: number | null = null,
 ): PropertyCharacteristics | null {
   const blocks = asRecordOrNull(sale.source_blocks);
   const block = asRecordOrNull(blocks?.caracteristiques_bien);
   if (block) {
-    const model = sourceCharacteristics(block, sale.source_name, venueType, publishedEur);
+    const model = sourceCharacteristics(block, sale.source_name, venueType, overriddenEur);
     if (model) return model;
   }
   return genericCharacteristics(sale);
