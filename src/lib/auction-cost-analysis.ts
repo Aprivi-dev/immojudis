@@ -29,11 +29,17 @@ type ReadGuarantee = {
 /**
  * La garantie que la fiche, le rapport et le plafond affichent (`saleGuarantee`) : lue, ou
  * `calculated`, la règle appliquée à la mise à prix (`rateRead` : le taux est celui de l'annonce ;
- * `publishedEur` : le montant publié que la règle légale écarte).
+ * `overriddenEur` : le montant publié que la règle légale écarte ; `publishedEur` : le même, sauf
+ * quand il vaut le minimum de la règle, seul écart signalé).
  */
 export type SaleGuarantee =
   | ReadGuarantee
-  | (RuleGuarantee & { origin: "calculated"; rateRead: boolean; publishedEur?: number });
+  | (RuleGuarantee & {
+      origin: "calculated";
+      rateRead: boolean;
+      overriddenEur?: number;
+      publishedEur?: number;
+    });
 
 export type AuctionCostAnalysis = {
   available: boolean;
@@ -237,15 +243,17 @@ export function saleGuarantee(sale: AuctionSale): SaleGuarantee | null {
 
 /**
  * Au tribunal, un montant publié inférieur à la règle légale ne la remplace pas : `null` quand le
- * montant publié s'affiche ; sinon la règle, avec le montant publié à vérifier (`publishedEur`), sauf
- * quand l'annonce ne publie que le minimum de la règle : elle la rappelle, sans écart.
+ * montant publié s'affiche ; sinon la règle et le montant écarté (`overriddenEur`), à vérifier
+ * (`publishedEur`) sauf quand l'annonce ne publie que le minimum de la règle : elle la rappelle,
+ * sans écart.
  */
 export function ruleOverPublished<R extends RuleGuarantee>(
   publishedEur: number,
   rule: R | null,
-): (R & { publishedEur?: number }) | null {
+): (R & { overriddenEur: number; publishedEur?: number }) | null {
   if (!rule || publishedEur >= rule.amountEur) return null;
-  return publishedEur === rule.minimumEur ? rule : { ...rule, publishedEur };
+  const overridden = { ...rule, overriddenEur: publishedEur };
+  return publishedEur === rule.minimumEur ? overridden : { ...overridden, publishedEur };
 }
 
 /** D'où vient le montant, écrit à côté de lui en tête de fiche et dans les étapes. */
@@ -265,6 +273,14 @@ export function guaranteeOrigin(guarantee: SaleGuarantee): string {
 /** Le montant publié que la règle légale écarte, seul écart à signaler ; `null` sans écart. */
 export function guaranteeGapEur(guarantee: SaleGuarantee | null): number | null {
   return guarantee?.origin === "calculated" ? (guarantee.publishedEur ?? null) : null;
+}
+
+/**
+ * Le montant publié que la règle légale écarte, minimum de la règle compris ; `null` sinon. Les
+ * Caractéristiques, qui recopient ce montant tel que l'annonce le publie, le signalent sous lui.
+ */
+export function guaranteeOverriddenEur(guarantee: SaleGuarantee | null): number | null {
+  return guarantee?.origin === "calculated" ? (guarantee.overriddenEur ?? null) : null;
 }
 
 /** Ce qu'il reste à faire du montant dans le cahier, à la suite de `guaranteeOrigin`. */
