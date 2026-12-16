@@ -3,30 +3,30 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  ELIMINATORY_CRITERIA,
+  EXCLUDED_POINTS,
   MAJOR_WORKS_SEVERITY,
   PIPELINE_RISK_LABELS,
-  criterionStateLabel,
-  judgeCriteria,
-  type EliminatoryCriteriaSale,
-  type EliminatoryCriterion,
-} from "./eliminatory-criteria";
+  excludedPointVerdictLabel,
+  judgeExcludedPoints,
+  type ExcludedPointsSale,
+  type ExcludedPoint,
+} from "./excluded-points";
 import { EXAMPLE_SALE } from "./example-sale";
 import { visitToPrepare } from "./sale-key-facts";
 import { getSaleProcedure } from "./sale-procedure";
 import type { AuctionSale } from "./types";
 
 /** Une vente dont rien n'est chargé : chaque test ne donne que la clé qu'il juge. */
-const NOTHING_LOADED: EliminatoryCriteriaSale = {
+const NOTHING_LOADED: ExcludedPointsSale = {
   occupancyStatus: undefined,
   procedure: undefined,
   visit: undefined,
   risks: undefined,
 };
 
-/** Le jugement d'un seul critère. */
-function judge(key: EliminatoryCriterion, loaded: Partial<EliminatoryCriteriaSale>) {
-  const [judgement, ...rest] = judgeCriteria({ ...NOTHING_LOADED, ...loaded }, [key]);
+/** Le jugement d'un seul point. */
+function judge(key: ExcludedPoint, loaded: Partial<ExcludedPointsSale>) {
+  const [judgement, ...rest] = judgeExcludedPoints({ ...NOTHING_LOADED, ...loaded }, [key]);
   expect(rest).toEqual([]);
   return { state: judgement.state, reason: judgement.reason };
 }
@@ -35,16 +35,16 @@ const risk = (risk_label: string, severity: number | null = 3) => ({ risk_label,
 
 describe("bien occupé", () => {
   it.each([
-    ["occupied", "unmet", "Bien occupé selon l’annonce"],
-    ["owner_occupied", "unmet", "Bien occupé selon l’annonce"],
-    ["squatted", "unmet", "Bien occupé selon l’annonce"],
-    ["Occupé par le saisi", "unmet", "Bien occupé selon l’annonce"],
+    ["occupied", "contrary", "Bien occupé selon l’annonce"],
+    ["owner_occupied", "contrary", "Bien occupé selon l’annonce"],
+    ["squatted", "contrary", "Bien occupé selon l’annonce"],
+    ["Occupé par le saisi", "contrary", "Bien occupé selon l’annonce"],
     // Un bien loué n'est pas libre.
-    ["rented", "unmet", "Bien loué selon l’annonce"],
-    ["tenant_occupied", "unmet", "Bien loué selon l’annonce"],
-    ["Loué", "unmet", "Bien loué selon l’annonce"],
-    ["vacant", "met", "Bien libre selon l’annonce"],
-    ["libre", "met", "Bien libre selon l’annonce"],
+    ["rented", "contrary", "Bien loué selon l’annonce"],
+    ["tenant_occupied", "contrary", "Bien loué selon l’annonce"],
+    ["Loué", "contrary", "Bien loué selon l’annonce"],
+    ["vacant", "compatible", "Bien libre selon l’annonce"],
+    ["libre", "compatible", "Bien libre selon l’annonce"],
     ["unknown", "unknown", "Occupation non précisée"],
     ["", "unknown", "Occupation non précisée"],
     ["à préciser", "unknown", "Occupation non précisée"],
@@ -62,12 +62,12 @@ describe("bien occupé", () => {
 
 describe("bien loué", () => {
   it.each([
-    ["rented", "unmet", "Bien loué selon l’annonce"],
-    ["tenant_occupied", "unmet", "Bien loué selon l’annonce"],
-    ["Loué", "unmet", "Bien loué selon l’annonce"],
-    ["vacant", "met", "Bien libre selon l’annonce"],
-    ["squatted", "met", "Bien occupé sans droit ni titre selon l’annonce"],
-    ["owner_occupied", "met", "Bien occupé par son propriétaire selon l’annonce"],
+    ["rented", "contrary", "Bien loué selon l’annonce"],
+    ["tenant_occupied", "contrary", "Bien loué selon l’annonce"],
+    ["Loué", "contrary", "Bien loué selon l’annonce"],
+    ["vacant", "compatible", "Bien libre selon l’annonce"],
+    ["squatted", "compatible", "Bien occupé sans droit ni titre selon l’annonce"],
+    ["owner_occupied", "compatible", "Bien occupé par son propriétaire selon l’annonce"],
     // Seulement « occupé » : un locataire n'est pas exclu.
     ["occupied", "unknown", "Bien occupé, sans précision sur un bail"],
     ["unknown", "unknown", "Occupation non précisée"],
@@ -78,53 +78,55 @@ describe("bien loué", () => {
 
 describe("licitation", () => {
   const procedure = (
-    legalFramework: NonNullable<EliminatoryCriteriaSale["procedure"]>["legalFramework"],
-    verificationStatus: NonNullable<EliminatoryCriteriaSale["procedure"]>["verificationStatus"],
-  ) => ({ procedure: { legalFramework, verificationStatus } });
+    legalFramework: NonNullable<ExcludedPointsSale["procedure"]>["legalFramework"],
+  ) => ({
+    procedure: { legalFramework },
+  });
 
-  it.each(["verified", "cross_checked", "pending", "conflict"] as const)(
-    "une licitation relevée (%s) : non respecté, confirmée ou non",
-    (status) => {
-      expect(judge("judicial_partition", procedure("judicial_partition", status))).toEqual({
-        state: "unmet",
-        reason:
-          status === "verified" || status === "cross_checked"
-            ? "Vente sur licitation"
-            : "Licitation relevée, non confirmée",
-      });
-    },
-  );
-
-  it.each([
-    ["judicial_seizure", "verified"],
-    ["insolvency", "cross_checked"],
-    ["voluntary_notarial", "verified"],
-    ["state_sale", "cross_checked"],
-  ] as const)("un autre type de vente confirmé (%s, %s) : respecté", (framework, status) => {
-    expect(judge("judicial_partition", procedure(framework, status))).toEqual({
-      state: "met",
-      reason: "Vente hors licitation",
+  it("une licitation relevée : contraire", () => {
+    expect(judge("judicial_partition", procedure("judicial_partition"))).toEqual({
+      state: "contrary",
+      reason: "Licitation relevée",
     });
   });
 
+  // Le statut de vérification confirme le lieu de la vente, pas son cadre : il n'y change rien.
   it.each([
-    ["judicial_seizure", "pending", "Saisie immobilière"],
-    ["judicial_seizure", "conflict", "Saisie immobilière"],
-    ["voluntary_notarial", "pending", "Vente notariale volontaire"],
-  ] as const)(
-    "un autre type de vente non confirmé (%s, %s) : inconnu, avec le type relevé",
-    (framework, status, label) => {
-      expect(judge("judicial_partition", procedure(framework, status))).toEqual({
-        state: "unknown",
-        reason: `Type de vente relevé : ${label}, non confirmé`,
-      });
-    },
-  );
-
-  it.each(["verified", "pending"] as const)("cadre inconnu (%s) : inconnu", (status) => {
-    expect(judge("judicial_partition", procedure("unknown", status))).toEqual({
+    ["judicial_seizure", "Saisie immobilière"],
+    ["insolvency", "Liquidation ou procédure collective"],
+    ["voluntary_notarial", "Vente notariale volontaire"],
+    ["state_sale", "Vente domaniale"],
+  ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, label) => {
+    expect(judge("judicial_partition", procedure(framework))).toEqual({
       state: "unknown",
-      reason: "Cadre de la vente non précisé",
+      reason: `Type de vente relevé : ${label}`,
+    });
+  });
+
+  it("cadre inconnu, ou hors de la liste des cadres : inconnu, sans « undefined »", () => {
+    for (const framework of ["unknown", "licitation", "", null, 3, "toString"]) {
+      expect(judge("judicial_partition", procedure(framework as never))).toEqual({
+        state: "unknown",
+        reason: "Cadre de la vente non précisé",
+      });
+    }
+  });
+
+  // Ce que le pipeline rend pour « vente sur licitation… poursuivie selon les règles de la saisie
+  // immobilière » : la saisie, cherchée d'abord, et un statut « vérifié » qui porte sur le lieu.
+  it("une saisie relevée sur une vente « vérifiée » : inconnu, jamais compatible", () => {
+    const sale = {
+      ...EXAMPLE_SALE,
+      sale_legal_framework: "judicial_seizure",
+      sale_verification_status: "verified",
+      sale_procedure: {
+        ...(EXAMPLE_SALE.source_blocks?.sale_procedure as object),
+        legal_framework: "judicial_seizure",
+      },
+    } as AuctionSale;
+    expect(judge("judicial_partition", { procedure: getSaleProcedure(sale) })).toEqual({
+      state: "unknown",
+      reason: "Type de vente relevé : Saisie immobilière",
     });
   });
 
@@ -139,18 +141,18 @@ describe("licitation", () => {
       },
     } as AuctionSale;
     expect(judge("judicial_partition", { procedure: getSaleProcedure(sale) })).toEqual({
-      state: "unmet",
-      reason: "Vente sur licitation",
+      state: "contrary",
+      reason: "Licitation relevée",
     });
   });
 });
 
 describe("aucune visite annoncée", () => {
-  it("une visite à venir : respecté", () => {
+  it("une visite à venir : compatible", () => {
     expect(
       judge("no_visit", { visit: { kind: "next", slot: "14 janvier 2027 · 10 h 00" } }),
     ).toEqual({
-      state: "met",
+      state: "compatible",
       reason: "Visite à venir annoncée",
     });
   });
@@ -183,7 +185,17 @@ describe("aucune visite annoncée", () => {
       });
     });
 
-    it("seulement des dates passées : inconnu, jamais non respecté", () => {
+    it.each(["Pas de visite le 12 janvier 2027", "Visite annulée le 14 janvier 2027"])(
+      "une visite niée ou annulée (« %s ») n'est pas une visite à venir",
+      (text) => {
+        expect(judge("no_visit", { visit: visitOf([text]) })).toEqual({
+          state: "unknown",
+          reason: "Mention de visite sans date à venir confirmée",
+        });
+      },
+    );
+
+    it("seulement des dates passées : inconnu, jamais contraire", () => {
       expect(judge("no_visit", { visit: visitOf(["2026-09-20 à 14:00"]) }).state).toBe("unknown");
     });
 
@@ -195,17 +207,17 @@ describe("aucune visite annoncée", () => {
 });
 
 describe("travaux importants ou désordres signalés", () => {
-  it("un risque travaux de gravité 5 : non respecté, même à côté de travaux légers", () => {
+  it("un risque travaux de gravité 5 : contraire, même à côté de travaux légers", () => {
     expect(
       judge("major_works_or_defects", { risks: [risk("travaux", 3), risk("travaux", 5)] }),
     ).toEqual({
-      state: "unmet",
+      state: "contrary",
       reason: "Travaux importants ou désordres mentionnés",
     });
   });
 
   it.each([[4], [3], [null]])(
-    "des travaux de gravité %s seulement : inconnu, jamais respecté",
+    "des travaux de gravité %s seulement : inconnu, jamais compatible",
     (severity) => {
       expect(judge("major_works_or_defects", { risks: [risk("travaux", severity)] })).toEqual({
         state: "unknown",
@@ -226,15 +238,18 @@ describe.each([
   ["easement", "servitude", "Servitude mentionnée"],
   ["asbestos", "amiante", "Présence d’amiante mentionnée"],
 ] as const)("%s", (key, label, mentioned) => {
-  it("mentionné par le pipeline : non respecté, quelle que soit la gravité", () => {
-    expect(judge(key, { risks: [risk(label, 1)] })).toEqual({ state: "unmet", reason: mentioned });
+  it("mentionné par le pipeline : contraire, quelle que soit la gravité", () => {
+    expect(judge(key, { risks: [risk(label, 1)] })).toEqual({
+      state: "contrary",
+      reason: mentioned,
+    });
     expect(judge(key, { risks: [risk(` ${label.toUpperCase()} `, null)] })).toEqual({
-      state: "unmet",
+      state: "contrary",
       reason: mentioned,
     });
   });
 
-  it("rien de mentionné : inconnu, jamais respecté", () => {
+  it("rien de mentionné : inconnu, jamais compatible", () => {
     expect(judge(key, { risks: [] })).toEqual({
       state: "unknown",
       reason: "Aucune mention relevée",
@@ -247,7 +262,7 @@ describe.each([
 });
 
 describe("donnée non chargée", () => {
-  it.each(ELIMINATORY_CRITERIA)("%s : inconnu, « Donnée non disponible »", (key) => {
+  it.each(EXCLUDED_POINTS)("%s : inconnu, « Donnée non disponible »", (key) => {
     expect(judge(key, {})).toEqual({ state: "unknown", reason: "Donnée non disponible" });
   });
 
@@ -276,7 +291,7 @@ describe("valeurs inattendues", () => {
     });
   });
 
-  it("un risque sans libellé texte, ou une gravité en texte, ne fait pas « non respecté »", () => {
+  it("un risque sans libellé texte, ou une gravité en texte, ne fait pas « contraire »", () => {
     const risks = odd([
       null,
       { risk_label: 5, severity: 5 },
@@ -289,8 +304,8 @@ describe("valeurs inattendues", () => {
     expect(judge("asbestos", { risks }).state).toBe("unknown");
   });
 
-  it("aucun état n'est « respecté » pour les critères lus dans les risques", () => {
-    const corpora: EliminatoryCriteriaSale["risks"][] = [
+  it("aucun état n'est « compatible » pour les points lus dans les risques", () => {
+    const corpora: ExcludedPointsSale["risks"][] = [
       undefined,
       null,
       [],
@@ -298,54 +313,54 @@ describe("valeurs inattendues", () => {
       odd("aucun"),
     ];
     for (const risks of corpora) {
-      for (const judgement of judgeCriteria({ ...NOTHING_LOADED, risks }, [
+      for (const judgement of judgeExcludedPoints({ ...NOTHING_LOADED, risks }, [
         "major_works_or_defects",
         "easement",
         "asbestos",
       ])) {
-        expect(judgement.state).not.toBe("met");
+        expect(judgement.state).not.toBe("compatible");
       }
     }
   });
 });
 
-describe("judgeCriteria", () => {
-  const sale: EliminatoryCriteriaSale = {
+describe("judgeExcludedPoints", () => {
+  const sale: ExcludedPointsSale = {
     occupancyStatus: "rented",
-    procedure: { legalFramework: "judicial_partition", verificationStatus: "verified" },
+    procedure: { legalFramework: "judicial_partition" },
     visit: { kind: "none" },
     risks: [risk("servitude", 2)],
   };
 
-  it("rend les critères cochés dans l'ordre de la liste, sans doublon ni clé inconnue", () => {
-    const keys = judgeCriteria(sale, [
+  it("rend les points cochés dans l'ordre de la liste, sans doublon ni clé inconnue", () => {
+    const keys = judgeExcludedPoints(sale, [
       "easement",
       "occupied",
       "easement",
-      "inconnu" as EliminatoryCriterion,
+      "inconnu" as ExcludedPoint,
     ]).map((judgement) => judgement.key);
     expect(keys).toEqual(["occupied", "easement"]);
   });
 
-  it("aucun critère coché : aucun jugement", () => {
-    expect(judgeCriteria(sale, [])).toEqual([]);
+  it("aucun point coché : aucun jugement", () => {
+    expect(judgeExcludedPoints(sale, [])).toEqual([]);
   });
 
-  it("juge chaque critère sur la même vente", () => {
-    expect(judgeCriteria(sale, ELIMINATORY_CRITERIA)).toEqual([
-      { key: "occupied", state: "unmet", reason: "Bien loué selon l’annonce" },
-      { key: "rented", state: "unmet", reason: "Bien loué selon l’annonce" },
-      { key: "judicial_partition", state: "unmet", reason: "Vente sur licitation" },
+  it("juge chaque point sur la même vente", () => {
+    expect(judgeExcludedPoints(sale, EXCLUDED_POINTS)).toEqual([
+      { key: "occupied", state: "contrary", reason: "Bien loué selon l’annonce" },
+      { key: "rented", state: "contrary", reason: "Bien loué selon l’annonce" },
+      { key: "judicial_partition", state: "contrary", reason: "Licitation relevée" },
       { key: "no_visit", state: "unknown", reason: "Aucune visite à venir annoncée à ce jour" },
       { key: "major_works_or_defects", state: "unknown", reason: "Aucune mention relevée" },
-      { key: "easement", state: "unmet", reason: "Servitude mentionnée" },
+      { key: "easement", state: "contrary", reason: "Servitude mentionnée" },
       { key: "asbestos", state: "unknown", reason: "Aucune mention relevée" },
     ]);
   });
 
   it("la fiche d'exemple, lue par les règles de la fiche", () => {
     const example = EXAMPLE_SALE as AuctionSale;
-    const judgements = judgeCriteria(
+    const judgements = judgeExcludedPoints(
       {
         occupancyStatus: example.occupancy_status,
         procedure: getSaleProcedure(example),
@@ -355,22 +370,27 @@ describe("judgeCriteria", () => {
       ["judicial_partition", "no_visit"],
     );
     expect(judgements).toEqual([
-      { key: "judicial_partition", state: "met", reason: "Vente hors licitation" },
-      { key: "no_visit", state: "met", reason: "Visite à venir annoncée" },
+      {
+        key: "judicial_partition",
+        state: "unknown",
+        reason: "Type de vente relevé : Saisie immobilière",
+      },
+      { key: "no_visit", state: "compatible", reason: "Visite à venir annoncée" },
     ]);
   });
 });
 
 describe("libellés", () => {
-  it("un libellé par critère et par état", () => {
-    expect(criterionStateLabel("occupied", "unmet")).toBe("Bien occupé : non respecté");
-    expect(criterionStateLabel("judicial_partition", "met")).toBe(
-      "Licitation (indivision) : respecté",
+  it("chaque état est suivi de sa raison", () => {
+    expect(
+      excludedPointVerdictLabel({ state: "compatible", reason: "Bien libre selon l’annonce" }),
+    ).toBe("Compatible avec vos choix : Bien libre selon l’annonce");
+    expect(
+      excludedPointVerdictLabel({ state: "contrary", reason: "Bien loué selon l’annonce" }),
+    ).toBe("Contraire à vos choix : Bien loué selon l’annonce");
+    expect(excludedPointVerdictLabel({ state: "unknown", reason: "Donnée non disponible" })).toBe(
+      "Inconnu : Donnée non disponible",
     );
-    expect(criterionStateLabel("major_works_or_defects", "unknown")).toBe(
-      "Travaux importants ou désordres signalés : inconnu",
-    );
-    expect(criterionStateLabel("asbestos", "unknown")).toBe("Amiante : inconnu");
   });
 });
 
@@ -395,20 +415,21 @@ describe("contrat avec le pipeline (`asset_normalization.py`)", () => {
       Number(value),
     );
     expect(Math.max(...returned)).toBe(MAJOR_WORKS_SEVERITY);
-    // Elle couvre les gros travaux et les dégâts des eaux, dont les infiltrations.
-    const majorBranch = worksSeverity.slice(
-      0,
-      worksSeverity.indexOf(`return ${MAJOR_WORKS_SEVERITY}`),
-    );
+    // Elle couvre les gros travaux et les dégâts des eaux, dont les infiltrations : motifs lus dans
+    // les seules branches `if` qui la rendent.
+    const majorBranches = [...worksSeverity.matchAll(/^\s+if ([\s\S]*?)^\s+return (\d+)$/gm)]
+      .filter(([, , value]) => Number(value) === MAJOR_WORKS_SEVERITY)
+      .map(([, condition]) => condition)
+      .join("\n");
     for (const fragment of ["gros\\s+travaux", "infiltrations?", "d[ée]g[aâ]t\\s+des\\s+eaux"]) {
-      expect(majorBranch).toContain(fragment);
+      expect(majorBranches).toContain(fragment);
     }
   });
 });
 
 /** Tous les textes du module : chaînes et morceaux de gabarits, lus dans sa source. */
 function moduleTexts(): string[] {
-  const path = join(__dirname, "eliminatory-criteria.ts");
+  const path = join(__dirname, "excluded-points.ts");
   const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
   const texts: string[] = [];
   const visit = (node: ts.Node) => {
@@ -424,14 +445,15 @@ function moduleTexts(): string[] {
 
 describe("neutralité", () => {
   // « Décote » et « bonne affaire » sont écartés de tout `src/` par `vocabulary.test.ts`.
-  const FORBIDDEN = /conseil|recommand|garanti|[àa] [ée]viter|compatible avec vous|id[ée]al/i;
+  const FORBIDDEN =
+    /conseil|recommand|garanti|[àa] [ée]viter|compatible avec vous|id[ée]al|crit[èe]res? [ée]liminatoires?|respect[ée]/i;
 
   it("lit bien les textes du module", () => {
     expect(moduleTexts()).toEqual(
       expect.arrayContaining([
         "Bien occupé",
         "Travaux importants ou désordres mentionnés",
-        "non respecté",
+        "Contraire à vos choix",
       ]),
     );
   });

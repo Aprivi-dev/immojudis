@@ -44,6 +44,28 @@ describe("saleKeyFacts", () => {
     expect(nextVisit(sale({ visit_dates: [] }), NOW)).toBeNull();
   });
 
+  it("never announces a visit its text denies or cancels, and still finds the next one", () => {
+    for (const denied of [
+      "Pas de visite le 12 octobre 2026",
+      "Visite annulée le 14 octobre 2026",
+      "Visite du 14 octobre 2026 annulée",
+    ]) {
+      expect(nextVisit(sale({ visit_dates: [denied] }), NOW), denied).toBeNull();
+      expect(nextVisit(sale({ visit_dates: [denied, "2026-10-20 à 10:00"] }), NOW)).toContain(
+        "20 octobre 2026",
+      );
+    }
+  });
+
+  it("keeps a visit whose text denies another kind of visit", () => {
+    expect(
+      nextVisit(
+        sale({ visit_dates: ["Visite sur place le 12 octobre 2026, pas de visite libre"] }),
+        NOW,
+      ),
+    ).toContain("12 octobre 2026");
+  });
+
   it("keeps the slot of a visit without the sales conditions that follow it", () => {
     const facts = nextVisit(
       sale({ visit_dates: ["2026-10-02 à 14:00 conditions de la vente au greffe"] }),

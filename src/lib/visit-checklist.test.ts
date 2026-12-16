@@ -171,6 +171,13 @@ describe("visitChecklist", () => {
     ).toEqual(toConfirm);
   });
 
+  it.each(["Pas de visite le 3 novembre 2099", "Visite annulée le 3 novembre 2099"])(
+    "visite publiée niée ou annulée (« %s ») : le créneau est à confirmer",
+    (text) => {
+      expect(build(upcoming({ visit_dates: [text] }))?.date).toEqual(toConfirm);
+    },
+  );
+
   it.each([
     ["passée", { status: "past" }],
     ["passée (date échue)", { sale_date: "2099-09-01T09:30:00+02:00" }],

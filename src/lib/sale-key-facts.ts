@@ -4,6 +4,7 @@ import {
   saleOverStatus,
   saleTimeConflict,
   visitHasPassed,
+  visitIsDenied,
 } from "@/lib/listing-evidence";
 import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -44,13 +45,16 @@ function visitSlot(text: string): string {
   return (start < 0 ? text : text.slice(0, start)).trim();
 }
 
-/** The earliest visit not yet over. A visit whose day cannot be read is never called « next ». */
+/**
+ * The earliest visit not yet over. A visit whose day cannot be read, or that the text denies or
+ * cancels (« Pas de visite le… », `visitIsDenied`), is never called « next ».
+ */
 export function nextVisit(sale: AuctionSale, now: Date = new Date()): string | null {
   const upcoming = listingVisits(sale)
     .map((text) => ({ text, day: publishedDay(text) }))
     .filter(
       (visit): visit is { text: string; day: string } =>
-        visit.day != null && !visitHasPassed(visit.text, now),
+        visit.day != null && !visitHasPassed(visit.text, now) && !visitIsDenied(visit.text),
     )
     .sort((a, b) => a.day.localeCompare(b.day));
   const slot = upcoming[0] ? visitSlot(upcoming[0].text) : "";
@@ -97,7 +101,7 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
  * - `next` : la prochaine visite affichable (`saleKeyFacts`), son créneau tel que publié ;
  * - `toConfirm` : des visites sont publiées (le bloc `#rendez-vous` les montre, `listingVisits`),
  *   mais aucune n'est affichable comme prochaine : date en cours de vérification, toutes passées,
- *   ou jour illisible ;
+ *   jour illisible, ou visite niée ou annulée par son texte (« Pas de visite le… ») ;
  * - `none` : aucune visite publiée.
  * `null` pour une vente passée, reportée ou annulée : il n'y a plus rien à préparer.
  */

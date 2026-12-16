@@ -8,6 +8,7 @@ import {
   publishedDay,
   saleTimeConflict,
   visitHasPassed,
+  visitIsDenied,
 } from "./listing-evidence";
 import { listingVisits } from "./sale-listing";
 import type { AuctionSale } from "./types";
@@ -86,6 +87,38 @@ describe("listing evidence and chronology", () => {
     );
     expect(visits[0]).toContain("3 septembre 2026");
     expect(visits).toContain("SAS MAS LABORIE");
+  });
+  it.each([
+    "Pas de visite le 12 janvier 2027",
+    "Aucune visite le 12 janvier 2027 à 10h",
+    "Vente sans visite le 12 janvier 2027",
+    "Pas de visites prévues le 2027-01-12",
+    "Visite annulée le 14 janvier 2027",
+    "Visite du 14 janvier 2027 annulée",
+    "12 janvier 2027 : pas de visite",
+  ])("reads « %s » as a denied visit", (text) => {
+    expect(visitIsDenied(text)).toBe(true);
+  });
+  it.each([
+    "Visite sur place le 12 janvier 2027, pas de visite libre",
+    "Visite le 12 janvier 2027 à 10h pas de visite libre",
+    "Pas de visite libre : visite le 12 janvier 2027",
+    "Visite le 12 janvier 2027 sans rendez-vous",
+    "Visite le 12 janvier 2027 (la visite du 5 janvier est annulée)",
+    "2027-01-12 à 10:00",
+    // Sans jour, la mention ne relève pas de cette règle : aucun jour n'en est lu.
+    "Pas de visite",
+  ])("does not read « %s » as a denied visit", (text) => {
+    expect(visitIsDenied(text)).toBe(false);
+  });
+  it("drops a denied visit of the description, not the dated one that follows", () => {
+    const visits = (source_description: string) =>
+      listingVisits(sale({ visit_dates: [], source_description }));
+    expect(visits("Pas de visite le 12 janvier 2027. Renseignements au cabinet.")).toEqual([]);
+    expect(visits("Saisie. Il n'y aura aucune visite le 12 janvier 2027.")).toEqual([]);
+    expect(
+      visits("Pas de visite le 5 janvier 2027. Visite le 12 janvier 2027 à 10 h 00.")[0],
+    ).toContain("12 janvier 2027");
   });
   it("does not replace a dated structured visit with a potentially older source excerpt", () => {
     const visits = listingVisits(

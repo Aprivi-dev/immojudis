@@ -60,6 +60,10 @@ const normalize = (value: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
+const ISO_DAY = /\b(\d{4})-(\d{2})-(\d{2})\b/;
+const FRENCH_DAY =
+  /\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})\b/;
+
 /** Calendar dates only: a visit remains current for its whole published day. */
 export function publishedDay(value: string): string | null {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
@@ -67,11 +71,8 @@ export function publishedDay(value: string): string | null {
     return Number.isFinite(instant.getTime()) ? parisDateKey(instant) : null;
   }
   const text = normalize(value);
-  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
-  const french =
-    /\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})\b/.exec(
-      text,
-    );
+  const iso = ISO_DAY.exec(text);
+  const french = FRENCH_DAY.exec(text);
   const day = iso
     ? `${iso[1]}-${iso[2]}-${iso[3]}`
     : french
@@ -102,13 +103,48 @@ export function visitHasPassed(value: string, now = new Date()): boolean {
   return day != null && day < parisDateKey(now);
 }
 
+/** Ce qui sépare deux propositions d'un texte de visite, et la dernière d'un texte. */
+const CLAUSE_BREAK = /[,;.()\n]/;
+const LAST_CLAUSE = /[^,;.()\n]*$/;
+const VISIT_WORD = /\bvisites?\b/g;
+/** Ce qui nie la visite nommée juste après : « pas de visite », « aucune visite », « sans visite ». */
+const DENIAL_BEFORE_VISIT = /\b(?:pas\s+de|aucune|sans)\s+$/;
+const CANCELLED = /\bannulee?s?\b/;
+
+/**
+ * Le texte nie ou annule la visite dans la proposition qui porte son jour : « Pas de visite le
+ * 12 janvier 2027 », « Visite annulée le 14 janvier 2027 ». La visite visée est la dernière nommée
+ * avant le jour, à défaut la première après : une négation qui vise une autre visite (« Visite le
+ * 12 janvier 2027, pas de visite libre ») ne compte pas.
+ */
+export function visitIsDenied(value: string): boolean {
+  const clause = normalize(value)
+    .split(CLAUSE_BREAK)
+    .find((part) => publishedDay(part) != null);
+  if (clause === undefined) return false;
+  if (CANCELLED.test(clause)) return true;
+  const day = ISO_DAY.test(clause) ? clause.search(ISO_DAY) : clause.search(FRENCH_DAY);
+  const words = [...clause.matchAll(VISIT_WORD)];
+  const visit =
+    words.filter((word) => word.index < day).at(-1) ?? words.find((word) => word.index > day);
+  return visit !== undefined && DENIAL_BEFORE_VISIT.test(clause.slice(0, visit.index));
+}
+
+const SOURCE_VISIT =
+  /\bvisite(?:s)?\s+(?:(?:sur place|pr[ée]vue)\s+)?(?:sur place\s+)?(?:le\s*)?:?\s*((?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?\d{1,2}\s+[a-zà-ÿ]+\s+\d{4}[^.\n]{0,60})/gi;
+
+/**
+ * La première visite datée de la description. L'extrait ne garde que le créneau : une mention niée
+ * (« Pas de visite le 12 janvier 2027 ») est donc écartée sur sa proposition entière.
+ */
 export function sourceVisitExcerpt(sale: AuctionSale): string | null {
   const source = sale.source_description ?? sale.description ?? "";
-  const match =
-    /\bvisite(?:s)?\s+(?:(?:sur place|pr[ée]vue)\s+)?(?:sur place\s+)?(?:le\s*)?:?\s*((?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?\d{1,2}\s+[a-zà-ÿ]+\s+\d{4}[^.\n]{0,60})/i.exec(
-      source,
-    );
-  return match && publishedDay(match[1]) ? match[1].trim() : null;
+  for (const match of source.matchAll(SOURCE_VISIT)) {
+    const clauseStart = source.slice(0, match.index).search(LAST_CLAUSE);
+    if (visitIsDenied(source.slice(clauseStart, match.index + match[0].length))) continue;
+    return publishedDay(match[1]) ? match[1].trim() : null;
+  }
+  return null;
 }
 
 export function listingOccupation(sale: AuctionSale): string {
