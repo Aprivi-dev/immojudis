@@ -9,6 +9,7 @@ import { saveExcludedPoints } from "@/lib/client-api";
 import {
   EXCLUDED_POINT_LABELS,
   EXCLUDED_POINTS,
+  EXCLUDED_POINTS_ANCHOR,
   excludedPointsInOrder,
   type ExcludedPoint,
 } from "@/lib/excluded-points-list";
@@ -39,7 +40,7 @@ export function ExcludedPointsForm({ userId }: { userId: string }) {
     </h2>
   );
   return (
-    <Card as="section" className="mt-6" aria-labelledby={headingId}>
+    <Card as="section" id={EXCLUDED_POINTS_ANCHOR} className="mt-6" aria-labelledby={headingId}>
       {loading ? (
         <>
           {heading}

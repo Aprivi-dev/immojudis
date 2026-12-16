@@ -22,12 +22,15 @@ export type ExcludedPoint = (typeof EXCLUDED_POINTS)[number];
 export const EXCLUDED_POINT_LABELS: Record<ExcludedPoint, string> = {
   occupied: "Bien occupé",
   rented: "Bien loué",
-  judicial_partition: "Licitation (indivision)",
+  judicial_partition: "Licitation",
   no_visit: "Aucune visite annoncée",
   major_works_or_defects: "Travaux importants ou désordres signalés",
   easement: "Servitude",
   asbestos: "Amiante",
 };
+
+/** Ancre du réglage dans `/compte` : le lien « Modifier mes points à écarter » du bilan y mène. */
+export const EXCLUDED_POINTS_ANCHOR = "points-a-ecarter";
 
 /** Les points de la liste présents parmi ces valeurs, dans l'ordre de la liste, chacun une fois. */
 export function excludedPointsInOrder(values: readonly unknown[]): ExcludedPoint[] {

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { DocumentReadingHighlights } from "@/components/sale-detail/DocumentReadingSection";
+import { ExcludedPointsReviewLazy } from "@/components/sale-detail/ExcludedPointsReviewLazy";
 import { ListingCharacteristics } from "@/components/sale-detail/ListingCharacteristics";
 import { ListingChecks, ListingPreparation } from "@/components/sale-detail/ListingPreparation";
 import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
@@ -25,8 +26,8 @@ const PepiteBlock = dynamic(
 );
 
 /**
- * Section « Le bien » de la fiche (étape 01) : les points à vérifier, le repère « Pépite », les
- * caractéristiques, la description, les points de la lecture des pièces, la préparation et la
+ * Section « Le bien » de la fiche (étape 01) : les points à vérifier et, juste après, le bilan « Mes
+ * points à écarter » du compte, le repère « Pépite », les caractéristiques, la description, les points de la lecture des pièces, la préparation et la
  * localisation.
  */
 export function SaleDetailPropertySection({
@@ -46,6 +47,7 @@ export function SaleDetailPropertySection({
   factReliabilities,
   aiReviewProjections,
   aiReviewStatus,
+  dateBlocked,
 }: {
   saleId: string;
   displaySale: AuctionSale;
@@ -66,6 +68,8 @@ export function SaleDetailPropertySection({
   factReliabilities: FactReliabilityMap | null;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
+  /** La date est en cours de vérification (relecture IA). */
+  dateBlocked: boolean;
 }) {
   const startingPriceSignal =
     isTribunalSale && startingPrice != null && !listingSaleStatus(displaySale)
@@ -89,6 +93,13 @@ export function SaleDetailPropertySection({
         factReliabilities={factReliabilities}
         aiReviewProjections={aiReviewProjections}
         aiReviewStatus={aiReviewStatus}
+      />
+      <ExcludedPointsReviewLazy
+        access={access}
+        publicDemo={publicDemo}
+        userId={userId}
+        sale={displaySale}
+        dateBlocked={dateBlocked}
       />
       {pepite ? (
         <div>

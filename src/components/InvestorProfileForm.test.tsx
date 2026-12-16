@@ -118,6 +118,9 @@ describe("InvestorProfileForm", () => {
     fireEvent.click(button);
     await waitFor(() => expect(mocks.deleteProfile).toHaveBeenCalled());
     expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledWith(
+      "Effacer votre profil d’investisseur et vos points à écarter ? Les calculs de plafond repartiront de leurs hypothèses de départ.",
+    );
     // Le formulaire repart à vide une fois le profil effacé.
     await waitFor(() =>
       expect((screen.getByLabelText("Apport personnel") as HTMLInputElement).value).toBe(""),

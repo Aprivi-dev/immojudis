@@ -1928,6 +1928,8 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
       "src/lib/property-report/zz-leak.ts": 'export const COLUMNS = "user_id,excluded_points";\n',
       "src/components/zz-leak.tsx":
         "export const Leak = ({ profile }) => profile.excludedPoints;\n",
+      // Le bilan de la fiche reçoit les points en props : il ne lit pas le profil.
+      "src/components/sale-detail/ExcludedPointsReview.tsx": `${source("src/components/sale-detail/ExcludedPointsReview.tsx")}\nexport const leak = (profile) => profile.excludedPoints;\n`,
     };
     const refused = runInvariants({}, [], leaks);
     expect(refused.status).toBe(1);
@@ -1937,6 +1939,7 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     const allowed = runInvariants({}, [], {
       [emailPath]: `${source(emailPath)}\n// Les points à écarter (excludedPoints) ne sont jamais lus ici.\n`,
       "src/components/ExcludedPointsForm.tsx": `${source("src/components/ExcludedPointsForm.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
+      "src/components/sale-detail/ExcludedPointsReviewLazy.tsx": `${source("src/components/sale-detail/ExcludedPointsReviewLazy.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
     });
     expect(allowed.stderr).toBe("");
     expect(allowed.status).toBe(0);

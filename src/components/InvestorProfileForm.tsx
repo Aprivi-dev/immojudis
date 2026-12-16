@@ -185,7 +185,7 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
             onClick={() => {
               if (
                 window.confirm(
-                  "Effacer votre profil d’investisseur ? Les calculs de plafond repartiront de leurs hypothèses de départ.",
+                  "Effacer votre profil d’investisseur et vos points à écarter ? Les calculs de plafond repartiront de leurs hypothèses de départ.",
                 )
               ) {
                 remove.mutate();

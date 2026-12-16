@@ -4527,6 +4527,9 @@ await checkPersonalChoiceStaysWithAccount({
     "src/lib/investor-profile-store.ts",
     // Interface de /compte : le réglage qui les enregistre.
     "src/components/ExcludedPointsForm.tsx",
+    // Fiche d'une vente : lit les points du profil et les passe au bilan, calculé à l'affichage.
+    // `ExcludedPointsReview.tsx` n'y est pas : il reçoit les points en props, sous le nom `points`.
+    "src/components/sale-detail/ExcludedPointsReviewLazy.tsx",
   ]),
   table: "user_investor_profiles",
   wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
