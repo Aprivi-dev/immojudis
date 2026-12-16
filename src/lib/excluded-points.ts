@@ -7,7 +7,7 @@ import {
 import type { VisitToPrepare } from "@/lib/sale-key-facts";
 import { SALE_LEGAL_FRAMEWORKS, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { saleLegalFrameworkLabel } from "@/lib/sale-procedure-labels";
-import { EXCLUDED_POINTS, type ExcludedPoint } from "@/lib/excluded-points-list";
+import { excludedPointsInOrder, type ExcludedPoint } from "@/lib/excluded-points-list";
 import type { SaleRisk } from "@/lib/types";
 
 /**
@@ -220,14 +220,14 @@ const JUDGES: Record<ExcludedPoint, (sale: ExcludedPointsSale) => Verdict> = {
 };
 
 /**
- * L'état de chaque point coché pour une vente, dans l'ordre de `EXCLUDED_POINTS` ; une clé inconnue
- * ou répétée est ignorée.
+ * L'état de chaque point coché pour une vente, dans l'ordre de la liste ; une clé inconnue ou
+ * répétée est ignorée.
  */
 export function judgeExcludedPoints(
   sale: ExcludedPointsSale,
   points: readonly ExcludedPoint[],
 ): ExcludedPointJudgement[] {
-  return EXCLUDED_POINTS.filter((key) => points.includes(key)).map((key) => ({
+  return excludedPointsInOrder(points).map((key) => ({
     key,
     ...JUDGES[key](sale),
   }));

@@ -13,6 +13,12 @@ import {
 
 const PROFILE_COLUMNS =
   "down_payment_eur,target_margin_pct,works_per_m2_eur,strategy,excluded_points";
+const HYPOTHESIS_COLUMNS = [
+  "down_payment_eur",
+  "target_margin_pct",
+  "works_per_m2_eur",
+  "strategy",
+] as const;
 
 type ProfileValues = Omit<
   Database["public"]["Tables"]["user_investor_profiles"]["Update"],
@@ -57,8 +63,6 @@ export async function saveInvestorProfile({
   });
 }
 
-const EXCLUDED_POINTS_RESERVED = "Mes points à écarter sont réservés à l’offre Analyse.";
-
 /**
  * Remplace les points à écarter du compte, sans toucher à ses hypothèses. Cocher demande l'offre
  * Analyse ; sans elle, les points enregistrés restent lisibles et peuvent être effacés (`[]`).
@@ -72,7 +76,7 @@ export async function saveExcludedPoints({
 }): Promise<InvestorProfileResponse> {
   if (!input.excludedPoints.length) return clearExcludedPoints(auth);
   if (!(await resolvePlanEntitlements(auth)).hasAnalysisAccess) {
-    throw new ForbiddenError(EXCLUDED_POINTS_RESERVED);
+    throw new ForbiddenError("Mes points à écarter sont réservés à l’offre Analyse.");
   }
   return writeProfile(auth, { excluded_points: input.excludedPoints });
 }
@@ -86,21 +90,14 @@ async function clearExcludedPoints(auth: SupabaseAuthContext): Promise<InvestorP
     .from("user_investor_profiles")
     .update({ excluded_points: null })
     .eq("user_id", auth.userId)
-    .or(
-      "down_payment_eur.not.is.null,target_margin_pct.not.is.null,works_per_m2_eur.not.is.null,strategy.not.is.null",
-    )
+    .or(HYPOTHESIS_COLUMNS.map((column) => `${column}.not.is.null`).join(","))
     .select(PROFILE_COLUMNS)
     .maybeSingle();
   if (cleared.error) throw cleared.error;
   if (cleared.data) return { profile: toInvestorProfile(cleared.data) };
-  const removed = await supabaseAdmin
-    .from("user_investor_profiles")
-    .delete()
-    .eq("user_id", auth.userId)
-    .is("down_payment_eur", null)
-    .is("target_margin_pct", null)
-    .is("works_per_m2_eur", null)
-    .is("strategy", null);
+  let removal = supabaseAdmin.from("user_investor_profiles").delete().eq("user_id", auth.userId);
+  for (const column of HYPOTHESIS_COLUMNS) removal = removal.is(column, null);
+  const removed = await removal;
   if (removed.error) throw removed.error;
   return { profile: null };
 }

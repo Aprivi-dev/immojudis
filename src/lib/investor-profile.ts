@@ -1,5 +1,5 @@
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import { EXCLUDED_POINTS, type ExcludedPoint } from "@/lib/excluded-points-list";
+import { excludedPointsInOrder, type ExcludedPoint } from "@/lib/excluded-points-list";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 
 /**
@@ -60,7 +60,6 @@ function numberOrNull(value: unknown): number | null {
 }
 
 export function toInvestorProfile(row: InvestorProfileRow): InvestorProfile {
-  const excluded: unknown[] = Array.isArray(row.excluded_points) ? row.excluded_points : [];
   return {
     downPaymentEur: numberOrNull(row.down_payment_eur),
     targetMarginPct: numberOrNull(row.target_margin_pct),
@@ -68,7 +67,9 @@ export function toInvestorProfile(row: InvestorProfileRow): InvestorProfile {
     strategy: (INVESTOR_STRATEGIES as readonly string[]).includes(row.strategy ?? "")
       ? (row.strategy as InvestorStrategy)
       : null,
-    excludedPoints: EXCLUDED_POINTS.filter((key) => excluded.includes(key)),
+    excludedPoints: excludedPointsInOrder(
+      Array.isArray(row.excluded_points) ? row.excluded_points : [],
+    ),
   };
 }
 

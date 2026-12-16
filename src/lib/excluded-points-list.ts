@@ -28,3 +28,8 @@ export const EXCLUDED_POINT_LABELS: Record<ExcludedPoint, string> = {
   easement: "Servitude",
   asbestos: "Amiante",
 };
+
+/** Les points de la liste présents parmi ces valeurs, dans l'ordre de la liste, chacun une fois. */
+export function excludedPointsInOrder(values: readonly unknown[]): ExcludedPoint[] {
+  return EXCLUDED_POINTS.filter((key) => values.includes(key));
+}

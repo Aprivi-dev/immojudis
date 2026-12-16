@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EXCLUDED_POINTS } from "@/lib/excluded-points-list";
+import { EXCLUDED_POINTS, excludedPointsInOrder } from "@/lib/excluded-points-list";
 import {
   INVESTOR_DOWN_PAYMENT_MAX_EUR,
   INVESTOR_MARGIN_MAX_PCT,
@@ -63,7 +63,7 @@ export const excludedPointsInputSchema = z
     excludedPoints: z
       .array(z.enum(EXCLUDED_POINTS))
       .max(EXCLUDED_POINTS.length)
-      .transform((points) => EXCLUDED_POINTS.filter((key) => points.includes(key))),
+      .transform(excludedPointsInOrder),
   })
   .strict();
 

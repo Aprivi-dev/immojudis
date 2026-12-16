@@ -9,6 +9,7 @@ import { saveExcludedPoints } from "@/lib/client-api";
 import {
   EXCLUDED_POINT_LABELS,
   EXCLUDED_POINTS,
+  excludedPointsInOrder,
   type ExcludedPoint,
 } from "@/lib/excluded-points-list";
 import * as queryKeys from "@/lib/query-keys";
@@ -44,8 +45,6 @@ export function ExcludedPointsForm({ userId }: { userId: string }) {
           </p>
         </>
       ) : (
-        // Les cases repartent des points enregistrés chaque fois qu'ils changent (enregistrement,
-        // effacement) : la clé en porte la liste.
         <PointsFields
           key={saved.join(",")}
           userId={userId}
@@ -75,6 +74,7 @@ function PointsFields({
   const reservedId = useId();
   const [checked, setChecked] = useState<ExcludedPoint[]>(saved);
   const locked = hasAnalysisAccess !== true;
+  const reserved = hasAnalysisAccess === false;
   const save = useMutation({
     mutationFn: (excludedPoints: ExcludedPoint[]) =>
       saveExcludedPoints({ data: { excludedPoints } }),
@@ -93,14 +93,14 @@ function PointsFields({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked || save.isPending) return;
-    save.mutate(EXCLUDED_POINTS.filter((key) => checked.includes(key)));
+    save.mutate(excludedPointsInOrder(checked));
   }
 
   return (
     <form onSubmit={submit} noValidate aria-busy={save.isPending}>
       <fieldset
         disabled={locked}
-        aria-describedby={hasAnalysisAccess === false ? `${introId} ${reservedId}` : introId}
+        aria-describedby={reserved ? `${introId} ${reservedId}` : introId}
       >
         <legend>
           <h2 id={headingId} className="text-lg font-semibold text-foreground">
@@ -110,7 +110,7 @@ function PointsFields({
         <p id={introId} className="mt-2 text-sm text-muted-foreground">
           {INTRO}
         </p>
-        {hasAnalysisAccess === false ? (
+        {reserved ? (
           <p id={reservedId} className="mt-2 text-sm font-semibold text-foreground">
             Réservé à l’offre Analyse.
           </p>
@@ -149,7 +149,7 @@ function PointsFields({
         <Button type="submit" variant="primary" disabled={locked || save.isPending}>
           {save.isPending ? "Enregistrement…" : "Enregistrer mes points à écarter"}
         </Button>
-        {hasAnalysisAccess === false && saved.length ? (
+        {reserved && saved.length ? (
           <Button
             type="button"
             variant="ghost"
