@@ -3,7 +3,13 @@ import { isInFrance } from "@/lib/france-bounds";
 import { formatClock, formatDate, formatDateTime } from "@/lib/format";
 import { getDisplaySurface, getMarketValuationSurfaces } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
-import { publishedDay, sourceVisitExcerpt } from "./listing-evidence";
+import {
+  publishedDay,
+  publishedVisit,
+  sourceVisitExcerpt,
+  visitDay,
+  type PublishedVisit,
+} from "./listing-evidence";
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import { parisDateKey } from "@/lib/paris-time";
 import { cleanDateForListing, cleanListingAddress, cleanVisitText } from "./listing-data-cleanup";
@@ -115,19 +121,38 @@ function retainedVisits(sale: AuctionSale): string[] {
   return values.length ? values : fallback;
 }
 
-export function listingVisits(sale: AuctionSale): string[] {
+/** Les visites retenues, nettoyées puis jugées sur ce texte (`publishedVisit`). */
+function cleanedVisits(values: string[]): PublishedVisit[] {
+  return values.flatMap((value) => {
+    const text = cleanVisitText(value);
+    return text ? [publishedVisit(text)] : [];
+  });
+}
+
+/**
+ * Visites publiées d'une vente, telles qu'affichées : l'extrait de la description à défaut d'une
+ * visite datée dans les visites retenues, puis celles-ci. Chacune n'est jugée qu'une fois : l'extrait
+ * l'est déjà par `sourceVisitExcerpt`, avec la phrase qui le porte.
+ */
+export function publishedVisits(sale: AuctionSale): PublishedVisit[] {
   const retained = retainedVisits(sale);
   const sourceVisit = retained.some((value) => publishedDay(value))
     ? null
     : sourceVisitExcerpt(sale);
-  return [
-    ...new Set(
-      [...(sourceVisit ? [sourceVisit] : []), ...retained]
-        .map(cleanVisitText)
-        .filter((value): value is string => Boolean(value))
-        .map(listingDate),
-    ),
-  ];
+  const excerpt = sourceVisit && cleanVisitText(sourceVisit.text);
+  const visits = new Map<string, boolean>();
+  for (const { text, denied } of [
+    ...(sourceVisit && excerpt ? [{ ...sourceVisit, text: excerpt }] : []),
+    ...cleanedVisits(retained),
+  ]) {
+    const shown = listingDate(text);
+    if (!visits.has(shown)) visits.set(shown, denied);
+  }
+  return [...visits].map(([text, denied]) => ({ text, denied }));
+}
+
+export function listingVisits(sale: AuctionSale): string[] {
+  return publishedVisits(sale).map((visit) => visit.text);
 }
 
 /** « Visite dans les 7 jours » : aujourd'hui et les six jours suivants (comme la page des audiences). */
@@ -135,14 +160,13 @@ const VISIT_SOON_DAYS = 7;
 
 /**
  * Jours (Europe/Paris, `AAAA-MM-JJ`) des visites publiées avec une date complète (jour, mois et
- * année, ou instant daté). Un créneau sans année (« mardi 20 octobre »), « sur rendez-vous » ou un
- * texte libre n'a pas de jour sourcé : il n'en donne aucun, on ne le devine jamais.
+ * année, ou instant daté), que leur texte ne nie pas (`visitDay`). Un créneau sans année (« mardi
+ * 20 octobre »), « sur rendez-vous » ou un texte libre n'a pas de jour sourcé : il n'en donne aucun,
+ * on ne le devine jamais.
  */
 export function listingVisitDays(sale: AuctionSale): string[] {
-  const days = retainedVisits(sale)
-    .map(cleanVisitText)
-    .filter((value): value is string => Boolean(value))
-    .map(publishedDay)
+  const days = cleanedVisits(retainedVisits(sale))
+    .map(visitDay)
     .filter((day): day is string => Boolean(day));
   return [...new Set(days)].sort();
 }

@@ -743,12 +743,19 @@ describe("FavoriteSales : « Mon planning »", () => {
     serve([
       favorite("avec", { sale_date: inDays(10), visit_dates: ["2026-12-02 à 14:00"] }),
       favorite("sans", { sale_date: inDays(20), visit_dates: [], source_blocks: null }),
+      // Une mention que son texte nie n'est pas une « Visite annoncée ».
+      favorite("niee", {
+        sale_date: inDays(25),
+        visit_dates: ["Pas de visite le 12 janvier 2099"],
+        source_blocks: null,
+      }),
     ]);
     renderPage();
     await openPlanning();
 
     const visits = screen.getAllByTestId("planning-visits");
     expect(visits).toHaveLength(1);
+    expect(screen.queryByText(/Pas de visite le/)).toBeNull();
     expect(visits[0]?.textContent).toContain("Visite annoncée :");
     expect(visits[0]?.textContent).toContain("14 h 00");
   });

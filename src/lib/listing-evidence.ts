@@ -64,16 +64,13 @@ const ISO_DAY = /\b(\d{4})-(\d{2})-(\d{2})\b/;
 const FRENCH_DAY =
   /\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})\b/;
 
-/** The day written in a normalized text (ISO first, then French), and where it starts. */
-function dayIn(text: string): { day: string; index: number } | null {
+/** The day written in a normalized text (ISO first, then French), not yet checked. */
+function dayIn(text: string): string | null {
   const iso = ISO_DAY.exec(text);
-  if (iso) return { day: `${iso[1]}-${iso[2]}-${iso[3]}`, index: iso.index };
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
   const french = FRENCH_DAY.exec(text);
   return french
-    ? {
-        day: `${french[3]}-${String(months.indexOf(french[2]) + 1).padStart(2, "0")}-${french[1].padStart(2, "0")}`,
-        index: french.index,
-      }
+    ? `${french[3]}-${String(months.indexOf(french[2]) + 1).padStart(2, "0")}-${french[1].padStart(2, "0")}`
     : null;
 }
 
@@ -83,7 +80,7 @@ export function publishedDay(value: string): string | null {
     const instant = new Date(value);
     return Number.isFinite(instant.getTime()) ? parisDateKey(instant) : null;
   }
-  const day = dayIn(normalize(value))?.day;
+  const day = dayIn(normalize(value));
   if (!day) return null;
   const date = new Date(`${day}T12:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : null;
@@ -109,45 +106,109 @@ export function visitHasPassed(value: string, now = new Date()): boolean {
   return day != null && day < parisDateKey(now);
 }
 
-/** Ce qui sépare deux propositions d'un texte de visite. */
-const CLAUSE_BREAK = /[,;.()\n]/;
-const VISIT_WORD = /\bvisites?\b/g;
-/** Ce qui nie la visite nommée juste après : « pas de visite », « aucune visite », « sans visite ». */
-const DENIAL_BEFORE_VISIT = /\b(?:pas\s+de|aucune|sans)\s+$/;
-const CANCELLED = /\bannulee?s?\b/;
+/** Chaque jour écrit dans un texte normalisé. */
+const ANY_DAY = new RegExp(`${ISO_DAY.source}|${FRENCH_DAY.source}`, "g");
+const WEEKDAY = "(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\s+)?";
+/** La fin d'une proposition d'un texte de visite. */
+const CLAUSE_END = "\\s*(?:[,;.()\\n]|$)";
+const SENTENCE_BREAK = /[.;!?\n]/;
+/** Une négation ou une annulation sous condition (« en cas d'intempéries », « si… ») ne nie rien. */
+const CONDITION = /\b(?:si|s['’]il|en cas|sauf)\b/;
+const ANYTHING = /(?:)/;
 
 /**
- * Le texte nie ou annule la visite dans la proposition qui porte son jour : « Pas de visite le
- * 12 janvier 2027 », « Visite annulée le 14 janvier 2027 ». La visite visée est la dernière nommée
- * avant le jour, à défaut la première après : une négation qui vise une autre visite (« Visite le
- * 12 janvier 2027, pas de visite libre ») ne compte pas.
+ * Les seules formes qui nient une visite datée, lues autour de son jour : `before` finit juste
+ * avant le jour, `after` commence juste après.
+ */
+const DENIED_DAY: readonly { before: RegExp; after: RegExp }[] = [
+  // « Pas de visite le 12 janvier 2027 », « Aucune visite le… », « Vente sans visite le… »
+  {
+    before: new RegExp(
+      `\\b(?:pas\\s+de|aucune|sans)\\s+visites?\\s+(?:prevues?\\s+)?(?:(?:le|du|pour\\s+le)\\s+)?${WEEKDAY}$`,
+    ),
+    after: ANYTHING,
+  },
+  // « Visite annulée le 14 janvier 2027 »
+  {
+    before: new RegExp(`\\bvisites?\\s+annulees?\\s+(?:(?:le|du)\\s+)?${WEEKDAY}$`),
+    after: ANYTHING,
+  },
+  // « Visite du 14 janvier 2027 annulée », en fin de proposition
+  {
+    before: new RegExp(`\\bvisites?\\s+du\\s+${WEEKDAY}$`),
+    after: new RegExp(`^\\s+(?:est\\s+)?annulees?${CLAUSE_END}`),
+  },
+  // « 12 janvier 2027 : pas de visite », si rien ne suit « visite » dans la proposition
+  {
+    before: ANYTHING,
+    after: new RegExp(`^\\s*[:\\-–]?\\s*(?:pas\\s+de|aucune)\\s+visites?${CLAUSE_END}`),
+  },
+];
+
+/** Le jour placé entre `before` et `after` (textes normalisés) est nié par une forme sûre, sans condition. */
+function dayIsDenied(before: string, after: string): boolean {
+  const sentence = `${before.split(SENTENCE_BREAK).at(-1)} ${after.split(SENTENCE_BREAK)[0]}`;
+  return (
+    !CONDITION.test(sentence) &&
+    DENIED_DAY.some((form) => form.before.test(before) && form.after.test(after))
+  );
+}
+
+/**
+ * Le texte nie ou annule chaque visite datée qu'il nomme : « Pas de visite le 12 janvier 2027 »,
+ * « Visite annulée le 14 janvier 2027 ». Seules les formes de `DENIED_DAY` nient un jour ; un jour
+ * invalide ne compte pas, et un seul jour non nié garde la visite (« Pas de visite le 5 janvier 2027
+ * mais visite le 12 janvier 2027 »). Dans le doute, la visite reste.
  */
 export function visitIsDenied(value: string): boolean {
-  for (const clause of normalize(value).split(CLAUSE_BREAK)) {
-    const day = dayIn(clause)?.index;
-    if (day === undefined) continue;
-    if (CANCELLED.test(clause)) return true;
-    const words = [...clause.matchAll(VISIT_WORD)];
-    const visit =
-      words.filter((word) => word.index < day).at(-1) ?? words.find((word) => word.index > day);
-    return visit !== undefined && DENIAL_BEFORE_VISIT.test(clause.slice(0, visit.index));
-  }
-  return false;
+  const text = normalize(value);
+  const days = [...text.matchAll(ANY_DAY)].filter((day) => publishedDay(day[0]));
+  return (
+    days.length > 0 &&
+    days.every((day) =>
+      dayIsDenied(text.slice(0, day.index), text.slice(day.index + day[0].length)),
+    )
+  );
+}
+
+/** Une visite publiée, et si son texte la nie ou l'annule. */
+export type PublishedVisit = { text: string; denied: boolean };
+
+/** Une visite publiée, jugée sur son texte (`visitIsDenied`). */
+export function publishedVisit(text: string): PublishedVisit {
+  return { text, denied: visitIsDenied(text) };
+}
+
+/**
+ * Le jour d'une visite publiée que son texte ne nie pas ; `null` pour une visite niée ou un jour
+ * illisible. La prochaine visite de la fiche, le filtre « visite dans les 7 jours » et le rapport
+ * lisent ce jour-là.
+ */
+export function visitDay(visit: PublishedVisit): string | null {
+  return visit.denied ? null : publishedDay(visit.text);
 }
 
 const SOURCE_VISIT =
-  /\bvisite(?:s)?\s+(?:(?:sur place|pr[ée]vue)\s+)?(?:sur place\s+)?(?:le\s*)?:?\s*((?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?\d{1,2}\s+[a-zà-ÿ]+\s+\d{4}[^.\n]{0,60})/gi;
+  /\bvisite(?:s)?\s+(?:(?:sur place|pr[ée]vue)\s+)?(?:sur place\s+)?(?:le\s*)?:?\s*((?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?(\d{1,2}\s+[a-zà-ÿ]+\s+\d{4})[^.\n]{0,60})/gi;
 
 /**
- * La première visite datée de la description. L'extrait ne garde que le créneau : une mention niée
- * (« Pas de visite le 12 janvier 2027 ») est donc écartée sur sa proposition entière.
+ * La première visite datée de la description que son texte ne nie pas, jugée sur toute la
+ * description autour de son jour. Après un jour nié, la recherche reprend juste après lui : la
+ * visite qui suit dans le même extrait (« Pas de visite le 5 janvier 2027 mais visite le 12 janvier
+ * 2027 ») reste lue. L'extrait ne garde que le créneau : il est rendu déjà jugé, pour ne jamais être
+ * rejugé sans ce qui le précède.
  */
-export function sourceVisitExcerpt(sale: AuctionSale): string | null {
+export function sourceVisitExcerpt(sale: AuctionSale): PublishedVisit | null {
   const source = sale.source_description ?? sale.description ?? "";
-  for (const match of source.matchAll(SOURCE_VISIT)) {
-    const before = source.slice(0, match.index).split(CLAUSE_BREAK).at(-1);
-    if (visitIsDenied(`${before}${match[0]}`)) continue;
-    return publishedDay(match[1]) ? match[1].trim() : null;
+  const visits = new RegExp(SOURCE_VISIT);
+  for (let match = visits.exec(source); match; match = visits.exec(source)) {
+    const [whole, excerpt, day] = match;
+    const start = match.index + whole.length - excerpt.length + excerpt.indexOf(day);
+    const end = start + day.length;
+    if (!dayIsDenied(normalize(source.slice(0, start)), normalize(source.slice(end)))) {
+      return publishedDay(excerpt) ? { text: excerpt.trim(), denied: false } : null;
+    }
+    visits.lastIndex = end;
   }
   return null;
 }

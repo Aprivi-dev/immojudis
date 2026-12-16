@@ -1,12 +1,11 @@
 import {
   listingSaleStatus,
-  publishedDay,
   saleOverStatus,
   saleTimeConflict,
+  visitDay,
   visitHasPassed,
-  visitIsDenied,
 } from "@/lib/listing-evidence";
-import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
+import { listingVisits, positiveListingNumber, publishedVisits } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { announcedSaleEventLabel } from "@/lib/sale-procedure-labels";
 import { saleSession, saleWindow } from "@/lib/sale-window";
@@ -46,15 +45,15 @@ function visitSlot(text: string): string {
 }
 
 /**
- * The earliest visit not yet over. A visit whose day cannot be read, or that the text denies or
- * cancels (« Pas de visite le… », `visitIsDenied`), is never called « next ».
+ * The earliest visit not yet over. A visit whose day cannot be read, or that its text denies or
+ * cancels (« Pas de visite le… », `visitDay`), is never called « next ».
  */
 export function nextVisit(sale: AuctionSale, now: Date = new Date()): string | null {
-  const upcoming = listingVisits(sale)
-    .map((text) => ({ text, day: publishedDay(text) }))
+  const upcoming = publishedVisits(sale)
+    .map((visit) => ({ text: visit.text, day: visitDay(visit) }))
     .filter(
       (visit): visit is { text: string; day: string } =>
-        visit.day != null && !visitHasPassed(visit.text, now) && !visitIsDenied(visit.text),
+        visit.day != null && !visitHasPassed(visit.text, now),
     )
     .sort((a, b) => a.day.localeCompare(b.day));
   const slot = upcoming[0] ? visitSlot(upcoming[0].text) : "";
@@ -102,7 +101,8 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
  * - `toConfirm` : des visites sont publiées (le bloc `#rendez-vous` les montre, `listingVisits`),
  *   mais aucune n'est affichable comme prochaine : date en cours de vérification, toutes passées,
  *   jour illisible, ou visite niée ou annulée par son texte (« Pas de visite le… ») ;
- * - `none` : aucune visite publiée.
+ * - `none` : aucune visite publiée. Une visite que la description seule nie n'est pas publiée
+ *   (`sourceVisitExcerpt`) : le bloc dit alors « Dates de visite non renseignées ».
  * `null` pour une vente passée, reportée ou annulée : il n'y a plus rien à préparer.
  */
 export type VisitToPrepare = { kind: "next"; slot: string } | { kind: "toConfirm" | "none" };

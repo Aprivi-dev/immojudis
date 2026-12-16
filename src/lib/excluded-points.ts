@@ -154,7 +154,7 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
   }
   return {
     state: "unknown",
-    reason: `Type de vente relevé : ${saleLegalFrameworkLabel(framework)}`,
+    reason: `Type de vente relevé (${saleLegalFrameworkLabel(framework)})`,
   };
 }
 
@@ -170,7 +170,10 @@ function judgeNoVisit({ visit }: ExcludedPointsSale): Verdict {
     case "toConfirm":
       return { state: "unknown", reason: "Mention de visite sans date à venir confirmée" };
     default:
-      return { state: "unknown", reason: "Aucune visite à venir annoncée à ce jour" };
+      return {
+        state: "unknown",
+        reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
+      };
   }
 }
 

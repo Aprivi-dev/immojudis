@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
-import { nextVisit, saleKeyFacts } from "@/lib/sale-key-facts";
+import { nextVisit, saleKeyFacts, visitToPrepare } from "@/lib/sale-key-facts";
 import type { AuctionSale } from "@/lib/types";
 
 const NOW = new Date("2026-10-01T08:00:00Z");
@@ -55,6 +55,79 @@ describe("saleKeyFacts", () => {
         "20 octobre 2026",
       );
     }
+  });
+
+  describe("visites niées : dans le doute, la visite reste", () => {
+    // Avant chaque jour du tableau ; la vente est encore à venir.
+    const BEFORE = new Date("2027-01-01T10:00:00Z");
+    const upcoming = (overrides: Partial<AuctionSale>) =>
+      sale({
+        sale_date: "2027-03-01T09:30:00+01:00",
+        source_blocks: {},
+        source_blocks_by_source: {},
+        description: "",
+        source_description: "",
+        visit_dates: [],
+        ...overrides,
+      });
+    // Les deux chemins d'une même mention : `visit_dates`, ou la description seule
+    // (`sourceVisitExcerpt`, dont l'extrait déjà jugé n'est pas rejugé).
+    const paths = (text: string) => ({
+      visitDates: upcoming({ visit_dates: [text] }),
+      description: upcoming({ source_description: text }),
+    });
+
+    // [mention, lue dans la description] : la description n'est lue que derrière « Visite le
+    // <jour> » (`sourceVisitExcerpt`) ; sinon elle ne publie aucune visite, comme avant la règle.
+    it.each([
+      ["Visite sans rendez-vous le 12 janvier 2027 de 10h à 11h", false],
+      ["Visites les 12 et 14 janvier 2027 (aucune visite en dehors de ces dates)", false],
+      ["Pas de visite individuelle : visite collective le 12 janvier 2027", false],
+      ["Visite le 12 janvier 2027 sans inscription préalable", true],
+      ["Visite du bien le 12 janvier 2027 par l'huissier, aucune autre visite", false],
+      ["Aucune visite le matin, visite le 12 janvier 2027 à 14h", true],
+      ["Visite le 12 janvier 2027, la visite du 5 janvier 2027 est annulée", true],
+      ["La visite du 5 janvier est annulée et remplacée par une visite le 12 janvier 2027", true],
+      ["Visite annulée et reportée au 14 janvier 2027", false],
+      ["Visite le 12 janvier 2027 en remplacement de la visite annulée", true],
+      ["Visite le 12 janvier 2027 annulée en cas d'intempéries", true],
+      ["Pas de visite le 5 janvier 2027 mais visite le 12 janvier 2027", true],
+      ["Pas de visite libre le 12 janvier 2027 : visite accompagnée à 10h", false],
+      ["2027-01-12 à 10:00 sans visite libre", false],
+      ["Visite sur place le 12 janvier 2027 à 10h pas de visite libre", true],
+      ["Visite le 12 janvier 2027 de 14h à 15h – pas de visite en dehors", true],
+      ["12 janvier 2027 de 10h à 12h - aucune visite en dehors de ce créneau", false],
+    ] as const)("« %s » reste une visite à venir", (text, readInDescription) => {
+      const { visitDates, description } = paths(text);
+      expect(visitToPrepare(visitDates, { now: BEFORE })?.kind).toBe("next");
+      expect(nextVisit(visitDates, BEFORE)).toContain("janvier 2027");
+      expect(visitToPrepare(description, { now: BEFORE })?.kind).toBe(
+        readInDescription ? "next" : "none",
+      );
+      expect(nextVisit(description, BEFORE)?.includes("janvier 2027") ?? false).toBe(
+        readInDescription,
+      );
+    });
+
+    it.each([
+      "Pas de visite le 12 janvier 2027",
+      "Aucune visite le 12 janvier 2027",
+      "Il n'y aura pas de visite le 12 janvier 2027",
+      "Visite annulée le 14 janvier 2027",
+      "Visite du 14 janvier 2027 annulée",
+      "VISITE ANNULÉE LE 14 JANVIER 2027",
+      "Visite annulee le 14 janvier 2027",
+      "12 janvier 2027 : pas de visite",
+      "Renseignements au cabinet. Pas de visite le 12 janvier 2027",
+    ])("« %s » n'est jamais une visite à venir", (text) => {
+      const { visitDates, description } = paths(text);
+      expect(nextVisit(visitDates, BEFORE)).toBeNull();
+      // Le texte publié reste montré dans le bloc des visites : le créneau est à confirmer.
+      expect(visitToPrepare(visitDates, { now: BEFORE })?.kind).toBe("toConfirm");
+      expect(nextVisit(description, BEFORE)).toBeNull();
+      // La description seule dit qu'il n'y a pas de visite : aucune n'est publiée.
+      expect(visitToPrepare(description, { now: BEFORE })?.kind).toBe("none");
+    });
   });
 
   it("keeps a visit whose text denies another kind of visit", () => {

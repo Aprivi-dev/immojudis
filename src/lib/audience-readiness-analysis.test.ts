@@ -133,6 +133,33 @@ describe("audience readiness analysis", () => {
     expect(analysis.checklist.find((item) => item.key === "visits")?.status).toBe(status);
   });
 
+  it("ne compte pas une visite que son texte nie comme un créneau à venir", () => {
+    const visits = (overrides: Partial<typeof EXAMPLE_SALE>) =>
+      buildAudienceReadinessAnalysis({
+        sale: {
+          ...EXAMPLE_SALE,
+          visit_dates: [],
+          source_blocks: {},
+          source_blocks_by_source: {},
+          ...overrides,
+        },
+        documents: [],
+        occupancyAnalysis: occupancyAnalysis("free"),
+        renovationAnalysis: renovationAnalysis("light_refresh"),
+        legalAttentionAnalysis: legalAttentionAnalysis("low"),
+        bidCeilingAvailable: true,
+        now,
+      }).checklist.find((item) => item.key === "visits");
+    expect(visits({ visit_dates: ["Pas de visite le 9 juillet 2026"] })).toMatchObject({
+      status: "watch",
+      detail: "Aucun créneau de visite daté exploitable.",
+    });
+    // L'extrait de la description, déjà jugé avec sa phrase, n'est pas rejugé sans elle.
+    expect(
+      visits({ source_description: "Visite le 9 juillet 2026 à 10h pas de visite libre." }),
+    ).toMatchObject({ status: "done" });
+  });
+
   it("marks a sale ready when the key audience controls are present", () => {
     const analysis = buildAudienceReadinessAnalysis({
       sale: EXAMPLE_SALE,

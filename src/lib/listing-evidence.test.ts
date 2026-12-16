@@ -95,17 +95,36 @@ describe("listing evidence and chronology", () => {
     "Pas de visites prévues le 2027-01-12",
     "Visite annulée le 14 janvier 2027",
     "Visite du 14 janvier 2027 annulée",
+    "La visite du 14 janvier 2027 est annulée.",
     "12 janvier 2027 : pas de visite",
+    "Pas de visite le mardi 12 janvier 2027",
+    "Renseignements au cabinet. Pas de visite le 12 janvier 2027",
+    // Un retour à la ligne ferme la proposition, comme un point.
+    "12 janvier 2027 : pas de visite\nRenseignements au cabinet",
+    // La condition d'une autre phrase ne vaut pas pour celle-ci.
+    "Sauf erreur, la vente a lieu au tribunal. Pas de visite le 12 janvier 2027",
+    // Chaque jour est nié : aucune visite ne reste.
+    "Pas de visite le 5 janvier 2027 ni aucune visite le 12 janvier 2027",
   ])("reads « %s » as a denied visit", (text) => {
     expect(visitIsDenied(text)).toBe(true);
   });
   it.each([
     "Visite sur place le 12 janvier 2027, pas de visite libre",
     "Visite le 12 janvier 2027 à 10h pas de visite libre",
+    "Visite le 12 janvier 2027\npas de visite libre",
     "Pas de visite libre : visite le 12 janvier 2027",
     "Visite le 12 janvier 2027 sans rendez-vous",
     "Visite le 12 janvier 2027 (la visite du 5 janvier est annulée)",
     "2027-01-12 à 10:00",
+    "12 janvier 2027 : pas de visite libre",
+    // « annulée » ne nie que la visite qu'elle clôt.
+    "Visite du 14 janvier 2027 annulée puis rétablie",
+    // Une négation ou une annulation sous condition ne nie rien.
+    "En cas d'intempéries, visite annulée le 14 janvier 2027",
+    "Pas de visite le 12 janvier 2027 sauf sur rendez-vous",
+    "Visite du 14 janvier 2027 annulée s'il pleut",
+    // Un jour invalide n'est pas un jour : rien n'est nié.
+    "Pas de visite le 31 février 2027",
     // Sans jour, la mention ne relève pas de cette règle : aucun jour n'en est lu.
     "Pas de visite",
   ])("does not read « %s » as a denied visit", (text) => {
@@ -119,6 +138,10 @@ describe("listing evidence and chronology", () => {
     expect(
       visits("Pas de visite le 5 janvier 2027. Visite le 12 janvier 2027 à 10 h 00.")[0],
     ).toContain("12 janvier 2027");
+    // La visite qui suit le jour nié dans le même extrait reste lue.
+    expect(visits("Pas de visite le 5 janvier 2027 mais visite le 12 janvier 2027")).toEqual([
+      "12 janvier 2027",
+    ]);
   });
   it("does not replace a dated structured visit with a potentially older source excerpt", () => {
     const visits = listingVisits(

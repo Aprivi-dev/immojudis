@@ -99,7 +99,7 @@ describe("licitation", () => {
   ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, label) => {
     expect(judge("judicial_partition", procedure(framework))).toEqual({
       state: "unknown",
-      reason: `Type de vente relevé : ${label}`,
+      reason: `Type de vente relevé (${label})`,
     });
   });
 
@@ -128,7 +128,7 @@ describe("licitation", () => {
   it("une saisie relevée sur une vente au statut confirmé : inconnu, jamais compatible", () => {
     expect(judge("judicial_partition", readByTheSalePage("judicial_seizure"))).toEqual({
       state: "unknown",
-      reason: "Type de vente relevé : Saisie immobilière",
+      reason: "Type de vente relevé (Saisie immobilière)",
     });
   });
 
@@ -161,7 +161,7 @@ describe("aucune visite annoncée", () => {
     for (const visit of [{ kind: "none" } as const, null]) {
       expect(judge("no_visit", { visit })).toEqual({
         state: "unknown",
-        reason: "Aucune visite à venir annoncée à ce jour",
+        reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
       });
     }
   });
@@ -344,7 +344,11 @@ describe("judgeExcludedPoints", () => {
       { key: "occupied", state: "contrary", reason: "Bien loué selon l’annonce" },
       { key: "rented", state: "contrary", reason: "Bien loué selon l’annonce" },
       { key: "judicial_partition", state: "contrary", reason: "Licitation relevée" },
-      { key: "no_visit", state: "unknown", reason: "Aucune visite à venir annoncée à ce jour" },
+      {
+        key: "no_visit",
+        state: "unknown",
+        reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
+      },
       { key: "major_works_or_defects", state: "unknown", reason: "Aucune mention relevée" },
       { key: "easement", state: "contrary", reason: "Servitude mentionnée" },
       { key: "asbestos", state: "unknown", reason: "Aucune mention relevée" },
@@ -366,7 +370,7 @@ describe("judgeExcludedPoints", () => {
       {
         key: "judicial_partition",
         state: "unknown",
-        reason: "Type de vente relevé : Saisie immobilière",
+        reason: "Type de vente relevé (Saisie immobilière)",
       },
       { key: "no_visit", state: "compatible", reason: "Visite à venir annoncée" },
     ]);
