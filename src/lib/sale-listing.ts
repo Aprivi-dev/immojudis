@@ -131,8 +131,8 @@ function cleanedVisits(values: string[]): PublishedVisit[] {
 
 /**
  * Visites publiées d'une vente, telles qu'affichées : l'extrait de la description à défaut d'une
- * visite datée dans les visites retenues, puis celles-ci. Chacune n'est jugée qu'une fois : l'extrait
- * l'est déjà par `sourceVisitExcerpt`, avec la phrase qui le porte.
+ * visite datée dans les visites retenues, puis celles-ci. Chacune n'est jugée qu'une fois :
+ * l'extrait l'est déjà par `sourceVisitExcerpt`, avec la phrase qui le porte.
  */
 export function publishedVisits(sale: AuctionSale): PublishedVisit[] {
   const retained = retainedVisits(sale);
@@ -160,9 +160,9 @@ const VISIT_SOON_DAYS = 7;
 
 /**
  * Jours (Europe/Paris, `AAAA-MM-JJ`) des visites publiées avec une date complète (jour, mois et
- * année, ou instant daté), que leur texte ne nie pas (`visitDay`). Un créneau sans année (« mardi
- * 20 octobre »), « sur rendez-vous » ou un texte libre n'a pas de jour sourcé : il n'en donne aucun,
- * on ne le devine jamais.
+ * année, ou instant daté), que leur texte ne nie pas (`visitDay`). Un créneau sans année
+ * (« mardi 20 octobre »), « sur rendez-vous » ou un texte libre n'a pas de jour sourcé : il n'en
+ * donne aucun, on ne le devine jamais.
  */
 export function listingVisitDays(sale: AuctionSale): string[] {
   const days = cleanedVisits(retainedVisits(sale))

@@ -102,7 +102,7 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
  *   mais aucune n'est affichable comme prochaine : date en cours de vérification, toutes passées,
  *   jour illisible, ou visite niée ou annulée par son texte (« Pas de visite le… ») ;
  * - `none` : aucune visite publiée. Une visite que la description seule nie n'est pas publiée
- *   (`sourceVisitExcerpt`) : le bloc dit alors « Dates de visite non renseignées ».
+ *   (`sourceVisitExcerpt`).
  * `null` pour une vente passée, reportée ou annulée : il n'y a plus rien à préparer.
  */
 export type VisitToPrepare = { kind: "next"; slot: string } | { kind: "toConfirm" | "none" };

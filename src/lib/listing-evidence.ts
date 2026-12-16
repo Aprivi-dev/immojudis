@@ -112,7 +112,10 @@ const WEEKDAY = "(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\s+)
 /** La fin d'une proposition d'un texte de visite. */
 const CLAUSE_END = "\\s*(?:[,;.()\\n]|$)";
 const SENTENCE_BREAK = /[.;!?\n]/;
-/** Une négation ou une annulation sous condition (« en cas d'intempéries », « si… ») ne nie rien. */
+/**
+ * Une négation ou une annulation sous condition (« en cas d'intempéries », « si… ») ne
+ * nie rien.
+ */
 const CONDITION = /\b(?:si|s['’]il|en cas|sauf)\b/;
 const ANYTHING = /(?:)/;
 
@@ -145,7 +148,7 @@ const DENIED_DAY: readonly { before: RegExp; after: RegExp }[] = [
   },
 ];
 
-/** Le jour placé entre `before` et `after` (textes normalisés) est nié par une forme sûre, sans condition. */
+/** Le jour entre `before` et `after` (textes normalisés) est nié par une forme sûre, sans condition. */
 function dayIsDenied(before: string, after: string): boolean {
   const sentence = `${before.split(SENTENCE_BREAK).at(-1)} ${after.split(SENTENCE_BREAK)[0]}`;
   return (
@@ -157,8 +160,8 @@ function dayIsDenied(before: string, after: string): boolean {
 /**
  * Le texte nie ou annule chaque visite datée qu'il nomme : « Pas de visite le 12 janvier 2027 »,
  * « Visite annulée le 14 janvier 2027 ». Seules les formes de `DENIED_DAY` nient un jour ; un jour
- * invalide ne compte pas, et un seul jour non nié garde la visite (« Pas de visite le 5 janvier 2027
- * mais visite le 12 janvier 2027 »). Dans le doute, la visite reste.
+ * invalide ne compte pas, et un seul jour non nié garde la visite (« Pas de visite le 5 janvier
+ * 2027 mais visite le 12 janvier 2027 »). Dans le doute, la visite reste.
  */
 export function visitIsDenied(value: string): boolean {
   const text = normalize(value);
@@ -181,22 +184,23 @@ export function publishedVisit(text: string): PublishedVisit {
 
 /**
  * Le jour d'une visite publiée que son texte ne nie pas ; `null` pour une visite niée ou un jour
- * illisible. La prochaine visite de la fiche, le filtre « visite dans les 7 jours » et le rapport
- * lisent ce jour-là.
+ * illisible. Seul lecteur de ce jour.
  */
 export function visitDay(visit: PublishedVisit): string | null {
   return visit.denied ? null : publishedDay(visit.text);
 }
 
-const SOURCE_VISIT =
-  /\bvisite(?:s)?\s+(?:(?:sur place|pr[ée]vue)\s+)?(?:sur place\s+)?(?:le\s*)?:?\s*((?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?(\d{1,2}\s+[a-zà-ÿ]+\s+\d{4})[^.\n]{0,60})/gi;
+const SOURCE_VISIT = new RegExp(
+  `\\bvisite(?:s)?\\s+(?:(?:sur place|pr[ée]vue)\\s+)?(?:sur place\\s+)?(?:le\\s*)?:?\\s*(${WEEKDAY}(\\d{1,2}\\s+[a-zà-ÿ]+\\s+\\d{4})[^.\\n]{0,60})`,
+  "gi",
+);
 
 /**
  * La première visite datée de la description que son texte ne nie pas, jugée sur toute la
  * description autour de son jour. Après un jour nié, la recherche reprend juste après lui : la
- * visite qui suit dans le même extrait (« Pas de visite le 5 janvier 2027 mais visite le 12 janvier
- * 2027 ») reste lue. L'extrait ne garde que le créneau : il est rendu déjà jugé, pour ne jamais être
- * rejugé sans ce qui le précède.
+ * visite qui suit dans le même extrait (« Pas de visite le 5 janvier 2027 mais visite le
+ * 12 janvier 2027 ») reste lue. L'extrait ne garde que le créneau : il est rendu déjà jugé, pour ne
+ * jamais être rejugé sans ce qui le précède.
  */
 export function sourceVisitExcerpt(sale: AuctionSale): PublishedVisit | null {
   const source = sale.source_description ?? sale.description ?? "";

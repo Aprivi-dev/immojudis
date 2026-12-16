@@ -417,7 +417,7 @@ function nextActions(
   return dedupeStrings(actions).slice(0, 5);
 }
 
-/** Les mentions de visite d'une vente, chacune jugée une fois (l'extrait l'est par `sourceVisitExcerpt`). */
+/** Les mentions de visite d'une vente, jugées une seule fois (l'extrait par `sourceVisitExcerpt`). */
 function visitMentions(sale: AuctionSale): PublishedVisit[] {
   const sourceVisit = sourceVisitExcerpt(sale);
   const visits = [
@@ -430,12 +430,8 @@ function visitMentions(sale: AuctionSale): PublishedVisit[] {
       ),
     ].map(publishedVisit),
   ];
-  return dedupeStrings(visits.map((visit) => visit.text))
-    .slice(0, 6)
-    .map((text) => ({
-      text,
-      denied: visits.find((visit) => visit.text === text)?.denied ?? false,
-    }));
+  const kept = new Set(dedupeStrings(visits.map((visit) => visit.text)).slice(0, 6));
+  return visits.filter((visit) => kept.delete(visit.text));
 }
 
 function sourceBlockTexts(blocks: Record<string, unknown> | null, keyPattern: RegExp): string[] {
