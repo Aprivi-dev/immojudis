@@ -193,8 +193,9 @@ async function sharedPageText(report: SavedReportRow): Promise<string> {
 /** « Échantillon: 40 vente(s) comparable(s) » (PDF), « Échantillon DVF 40 vente(s) comparable(s) » (page). */
 const SAMPLE_OF_COMPARABLES = /Échantillon[^.\n]*vente\(s\) comparable\(s\)/;
 
+/** Ligne du contrôle d'écart de l'audit, distincte de la ligne « Écart avec le marché » de l'opportunité. */
 const deviationLine = (lines: string[]) =>
-  lines.find((line) => line.includes("| Écart avec le marché |"));
+  lines.find((line) => line.includes("Mise à prix vs médiane DVF"));
 
 describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
   it("le PDF donne la médiane, son échelle et ses ventes, sans intervalle ni fourchette", () => {

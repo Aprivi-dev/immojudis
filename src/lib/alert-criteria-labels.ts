@@ -73,7 +73,7 @@ export function alertCriteriaSummary(
     criteria.push(`Rendement brut minimal à la mise à prix : ${alert.min_yield_pct} %`);
   if (alert.min_market_discount_pct != null) {
     criteria.push(
-      `Écart minimal avec le marché : ${alert.min_market_discount_pct} % (seulement pour les biens déclarés libres)`,
+      `Mise à prix au moins ${alert.min_market_discount_pct} % sous la valeur estimée (seulement pour les biens déclarés libres)`,
     );
   }
   if (alert.min_investment_score != null) {

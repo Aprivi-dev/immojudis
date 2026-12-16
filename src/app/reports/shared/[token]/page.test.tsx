@@ -485,3 +485,53 @@ describe("shared report DPE saved before the DPE notice", () => {
     expect(await dpeMarkup({ ...savedDpe, notice })).toContain(notice);
   });
 });
+
+describe("shared report market gap", () => {
+  async function analysisMarkup(analysis: Record<string, unknown>) {
+    mocks.report.mockResolvedValue({
+      title: "Rapport",
+      updatedAt: "2026-11-01T10:00:00.000Z",
+      sharedAt: null,
+      sale: {},
+      analysis,
+      sourceTrace: [],
+      limitations: [],
+      ceiling: { available: false, maxBid: null },
+    });
+    return renderToStaticMarkup(
+      await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
+    );
+  }
+
+  const gapValue = (html: string) =>
+    html.match(/>Écart avec le marché<\/p><p[^>]*>([^<]*)<\/p>/)?.[1];
+
+  it.each([
+    [20, "20 % sous la valeur estimée (base DVF)"],
+    [-15, "15 % au-dessus de la valeur estimée (base DVF)"],
+    [0, "0 %"],
+  ])("writes the direction of a gap of %s, as an absolute value", async (pct, value) => {
+    const html = await analysisMarkup({ opportunity: { apparentDiscountPct: pct } });
+    expect(gapValue(html)).toBe(value);
+  });
+
+  it("shows the current label of the gap check of a report saved under the old one", async () => {
+    const html = await analysisMarkup({
+      valuationAudit: {
+        available: true,
+        checkpoints: [
+          {
+            key: "deviation",
+            label: "Décote vs marché",
+            status: "watch",
+            detail: "5 % sous la médiane DVF.",
+          },
+          { key: "sample_size", label: "Taille d'échantillon", status: "ok", detail: "40." },
+        ],
+      },
+    });
+    expect(html).toContain("À surveiller · Mise à prix vs médiane DVF · 5 % sous la médiane DVF.");
+    expect(html).toContain("OK · Taille d&#x27;échantillon · 40.");
+    expect(html).not.toContain("Décote");
+  });
+});

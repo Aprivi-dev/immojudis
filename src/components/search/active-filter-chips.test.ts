@@ -49,6 +49,15 @@ describe("activeFilterChips", () => {
     expect(next.city).toBe("Lyon");
   });
 
+  it("says the direction of the minimal market gap and removes it alone", () => {
+    const search = { minMarketDiscount: 20, city: "Lyon" };
+    const chip = activeFilterChips(search).find((item) => item.key === "minMarketDiscount")!;
+    expect(chip.label).toBe("≥ 20 % sous la valeur estimée");
+    const next = mergeSalesSearch(search, chip.clear);
+    expect(next.minMarketDiscount).toBeUndefined();
+    expect(next.city).toBe("Lyon");
+  });
+
   it("groups a min and a max under one removable chip", () => {
     const chips = activeFilterChips({ minPrice: 50_000, maxPrice: 100_000 });
     expect(chips).toHaveLength(1);

@@ -27,6 +27,7 @@ import type { SavedReportRow } from "./saved-report";
 import type { SaleFeatureDoor } from "@/lib/entitlements.server";
 import type { PlanEntitlements } from "@/lib/plans";
 import {
+  formatReportMarketGap,
   formatReportPercent,
   formatRenovationBudgetRange,
   normalizeActiveComparableItems,
@@ -182,6 +183,7 @@ export function reportToPdfLines(
   // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore
   // « Très rentable à confirmer » ou « Très favorable » dans son instantané.
   const opportunityScore = numberValue(opportunity.score);
+  const apparentDiscountPct = numberValue(opportunity.apparentDiscountPct);
   const rentabilityScoreValue = numberValue(rentabilityScore.score);
   const rentNotice = rentSourceNotice(reportRentReference(opportunity.rentReference));
   const personalRentalScenario = asRecord(ceiling.personalRentalScenario);
@@ -412,8 +414,8 @@ export function reportToPdfLines(
     // Écart absent : la phrase de `describeMarketGap` (bien occupé, écart non significatif) plutôt
     // qu'un tiret.
     `Écart avec le marché: ${
-      numberValue(opportunity.apparentDiscountPct) != null
-        ? formatPercent(opportunity.apparentDiscountPct)
+      apparentDiscountPct != null
+        ? formatReportMarketGap(apparentDiscountPct)
         : stringOrNumberValue(opportunity.apparentDiscountNote, NOT_PROVIDED)
     }`,
     opportunity.estimatedMarketValue

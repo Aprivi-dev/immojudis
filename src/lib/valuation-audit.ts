@@ -1,6 +1,7 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import type { AuctionSale } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
+import { stringOrNumberValue } from "@/lib/guards";
 import { describeMarketGap, isSignificantMarketGap } from "@/lib/market-gap";
 import {
   aggregateScopeLabel,
@@ -296,6 +297,20 @@ function outlierCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
   };
 }
 
+/** Contrôle qui compare le prix au m² de la mise à prix à la médiane DVF. */
+export const DEVIATION_CHECKPOINT_KEY = "deviation";
+export const DEVIATION_CHECKPOINT_LABEL = "Mise à prix vs médiane DVF";
+
+/**
+ * Libellé affiché d'un point de contrôle enregistré dans un rapport (PDF et lien partagé). Pour ce
+ * contrôle, le libellé courant : un rapport ancien porte un libellé retiré depuis. Le libellé
+ * enregistré pour les autres.
+ */
+export function savedCheckpointLabel(checkpoint: Record<string, unknown>): string {
+  if (checkpoint.key === DEVIATION_CHECKPOINT_KEY) return DEVIATION_CHECKPOINT_LABEL;
+  return stringOrNumberValue(checkpoint.label, "");
+}
+
 function discountCheckpoint({
   sale,
   surfaceM2,
@@ -311,8 +326,8 @@ function discountCheckpoint({
   const deviationPct = computedDeviationPct({ sale, surfaceM2, marketEstimate });
   if (deviationPct == null) {
     return {
-      key: "deviation",
-      label: "Écart avec le marché",
+      key: DEVIATION_CHECKPOINT_KEY,
+      label: DEVIATION_CHECKPOINT_LABEL,
       status: "missing",
       detail: "Mise à prix, surface ou médiane incomplète.",
       action: "Compléter ces données avant de qualifier l’écart avec le marché.",
@@ -322,8 +337,8 @@ function discountCheckpoint({
   // au-delà, l'écart vient plus probablement d'une estimation fausse que du marché.
   if (!isSignificantMarketGap(Math.round(-deviationPct))) {
     return {
-      key: "deviation",
-      label: "Écart avec le marché",
+      key: DEVIATION_CHECKPOINT_KEY,
+      label: DEVIATION_CHECKPOINT_LABEL,
       status: "risk",
       detail: describeMarketGap({ discountPct: null, discountNotSignificant: true }) ?? "",
       action:
@@ -332,8 +347,8 @@ function discountCheckpoint({
   }
   if (deviationPct <= -25) {
     return {
-      key: "deviation",
-      label: "Écart avec le marché",
+      key: DEVIATION_CHECKPOINT_KEY,
+      label: DEVIATION_CHECKPOINT_LABEL,
       status: "ok",
       detail: `${Math.round(Math.abs(deviationPct))} % sous la médiane DVF.`,
       action: "Tester le plafond avec frais, travaux et concurrence d'audience.",
@@ -341,8 +356,8 @@ function discountCheckpoint({
   }
   if (deviationPct <= 10) {
     return {
-      key: "deviation",
-      label: "Écart avec le marché",
+      key: DEVIATION_CHECKPOINT_KEY,
+      label: DEVIATION_CHECKPOINT_LABEL,
       status: "watch",
       detail:
         deviationPct < 0
@@ -352,11 +367,11 @@ function discountCheckpoint({
     };
   }
   return {
-    key: "deviation",
-    label: "Écart avec le marché",
+    key: DEVIATION_CHECKPOINT_KEY,
+    label: DEVIATION_CHECKPOINT_LABEL,
     status: "risk",
     detail: `${Math.round(deviationPct)} % au-dessus de la médiane DVF.`,
-    action: "La mise à prix n’est pas sous la médiane DVF.",
+    action: "Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
   };
 }
 
@@ -367,8 +382,8 @@ function discountCheckpoint({
  */
 export function unreliableDeviationCheckpoint(reason: string): ValuationCheckpoint {
   return {
-    key: "deviation",
-    label: "Écart avec le marché",
+    key: DEVIATION_CHECKPOINT_KEY,
+    label: DEVIATION_CHECKPOINT_LABEL,
     status: "missing",
     detail: `Écart non calculé : ${reason}.`,
     action: "Comparer la mise à prix à des ventes comparables avant de fixer l’enchère plafond.",

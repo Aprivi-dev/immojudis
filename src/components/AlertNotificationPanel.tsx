@@ -8,7 +8,7 @@ import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { updateAlertNotification } from "@/lib/client-api";
 import { AlertEmailRecapToggle } from "@/components/AlertEmailRecapToggle";
-import { PEPITE_ALERT_REASON, PEPITE_LABEL } from "@/lib/pepite-copy";
+import { alertReasonLabel } from "@/lib/alert-reasons";
 import { formatPercent } from "@/lib/format/numbers";
 import { formatClock } from "@/lib/format/dates";
 import { PARIS_TIME_ZONE } from "@/lib/paris-time";
@@ -182,7 +182,7 @@ function NotificationItem({
                 key={reason}
                 className="rounded-full bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold-text"
               >
-                {reason === PEPITE_ALERT_REASON ? PEPITE_LABEL : reason}
+                {alertReasonLabel(reason)}
               </span>
             ))}
             {notification.marketDiscountPct != null ? (

@@ -27,6 +27,7 @@ import { reportIndicativeNotice, reportWording } from "@/lib/property-report/rep
 import { RentSourceNotice } from "@/components/RentSourceNotice";
 import { reportRentReference } from "@/lib/property-report/rent-notice";
 import {
+  formatReportMarketGap,
   formatReportPercent,
   formatRenovationBudgetRange,
   normalizeCadastralReferences,
@@ -136,6 +137,7 @@ export default async function SharedReportPage({ params }: PageParams) {
   // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore
   // « Très rentable à confirmer » ou « Très favorable » dans son instantané.
   const opportunityScore = numberValue(opportunity.score);
+  const apparentDiscountPct = numberValue(opportunity.apparentDiscountPct);
   const rentabilityScoreValue = numberValue(rentabilityScore.score);
   const acquisitionCosts = asRecord(opportunity.acquisitionCosts);
   const presumedSurfaceNote = reportPresumedSurfaceNote(sale);
@@ -538,8 +540,8 @@ export default async function SharedReportPage({ params }: PageParams) {
           <SharedMetric
             label="Écart avec le marché"
             value={
-              numberValue(opportunity.apparentDiscountPct) != null
-                ? formatReportPercent(opportunity.apparentDiscountPct)
+              apparentDiscountPct != null
+                ? formatReportMarketGap(apparentDiscountPct)
                 : stringOrNumberValue(
                     opportunity.apparentDiscountNote,
                     formatReportPercent(opportunity.apparentDiscountPct),
