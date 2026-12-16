@@ -7,6 +7,7 @@ import {
 import type { VisitToPrepare } from "@/lib/sale-key-facts";
 import { SALE_LEGAL_FRAMEWORKS, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { saleLegalFrameworkLabel } from "@/lib/sale-procedure-labels";
+import { EXCLUDED_POINTS, type ExcludedPoint } from "@/lib/excluded-points-list";
 import type { SaleRisk } from "@/lib/types";
 
 /**
@@ -16,33 +17,11 @@ import type { SaleRisk } from "@/lib/types";
  * des critères de sélection des Pépites (`pepite-policy.ts`). Chaque point lit une règle existante,
  * jamais une copie : l'occupation (`occupancy-status.ts`), la visite à préparer (`visitToPrepare`),
  * la procédure lue comme la fiche la lit (`getSaleProcedure`) et les risques qualifiés par le
- * pipeline (`risks`). Module sans dépendance lourde : ni React, ni Supabase.
+ * pipeline (`risks`). Module sans dépendance lourde : ni React, ni Supabase. La liste des points et
+ * leurs libellés sont dans `excluded-points-list.ts`.
  */
 
-/** Liste fermée des points, dans l'ordre d'affichage. */
-export const EXCLUDED_POINTS = [
-  "occupied",
-  "rented",
-  "judicial_partition",
-  "no_visit",
-  "major_works_or_defects",
-  "easement",
-  "asbestos",
-] as const;
-
-export type ExcludedPoint = (typeof EXCLUDED_POINTS)[number];
-
 export type ExcludedPointState = "compatible" | "contrary" | "unknown";
-
-export const EXCLUDED_POINT_LABELS: Record<ExcludedPoint, string> = {
-  occupied: "Bien occupé",
-  rented: "Bien loué",
-  judicial_partition: "Licitation (indivision)",
-  no_visit: "Aucune visite annoncée",
-  major_works_or_defects: "Travaux importants ou désordres signalés",
-  easement: "Servitude",
-  asbestos: "Amiante",
-};
 
 const STATE_LABELS: Record<ExcludedPointState, string> = {
   compatible: "Compatible avec vos choix",

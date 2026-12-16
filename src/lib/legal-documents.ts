@@ -606,6 +606,27 @@ export const LEGAL_API_REMOVAL_EFFECTIVE_DATE = "13 décembre 2026";
  */
 export const PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE = "14 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-16.1 : « Mes points à écarter » (texte validé mot pour mot par le
+ * propriétaire le 16/12/2026). À publier avec le réglage du compte qui les enregistre (colonne
+ * `user_investor_profiles.excluded_points`, migration 20261227100000), pas avant.
+ *
+ * - Ligne « Profil d'investisseur (facultatif) », données : avec l'offre Analyse, les points à écarter cochés
+ *   dans une liste fermée, sans texte libre ; seuls l'apport, la marge et le budget sont dits financiers ; ces
+ *   données ne figurent dans aucun email, aucune alerte, aucun rapport ni aucun envoi à un prestataire d'IA, sauf
+ *   dans la copie des données demandée depuis Mes droits.
+ * - Même ligne, finalité : avec l'offre Analyse, rapprocher chaque vente des points à écarter et, à la demande,
+ *   filtrer la recherche ; rapprochement fait à l'affichage, non enregistré, sans évaluation de la personne.
+ * - Conservation inchangée. Aucun autre mot ne change.
+ *
+ * La version 2026-12-14.1 est archivée. Aucun consentement n'est redemandé (base : exécution du contrat) : la
+ * version n'est qu'enregistrée avec l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux
+ * comptes existants de la ré-accepter. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler
+ * à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte). Relecture d'un
+ * avocat à faire.
+ */
+export const PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE = "16 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-13.1",
@@ -620,9 +641,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-14.1",
-    sha256: "4c4bdc05f195eab2ceecdd11c0439227c62497b09c9d88b5cbeb2d4bb06c1975",
-    effectiveDate: PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
+    version: "2026-12-16.1",
+    sha256: "c90c66e3debdf6fd16e2bb2eb811e98f5ca274e1a5aa29e5ee4d196263e27c1f",
+    effectiveDate: PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

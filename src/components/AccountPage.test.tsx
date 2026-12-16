@@ -403,6 +403,22 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     }
     expect(screen.getByText(/seul notre hébergeur, Supabase, la stocke/)).toBeTruthy();
   });
+
+  it("place « Mes points à écarter » juste après le profil d’investisseur, grisé sans l’offre Analyse", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
+    });
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    expect(await screen.findByText("Réservé à l’offre Analyse.")).toBeTruthy();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent);
+    expect(headings[headings.indexOf("Mon profil d’investisseur") + 1]).toBe(
+      "Mes points à écarter",
+    );
+    const fieldset = screen.getByRole("group", { name: "Mes points à écarter" });
+    expect((fieldset as HTMLFieldSetElement).disabled).toBe(true);
+  });
 });
 
 describe("AccountPage share links", () => {

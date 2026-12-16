@@ -41,9 +41,16 @@ export function InvestorProfileForm({ userId }: { userId: string }) {
       </p>
     );
   }
-  // Le formulaire repart des valeurs enregistrées chaque fois que le profil change (après
-  // l'enregistrement ou l'effacement) : la clé en porte le contenu.
-  return <ProfileFields key={JSON.stringify(profile)} userId={userId} profile={profile} />;
+  // Le formulaire repart des valeurs enregistrées chaque fois que les hypothèses changent (après
+  // l'enregistrement ou l'effacement) : la clé en porte le contenu. Les points à écarter n'y sont
+  // pas : les enregistrer ne vide pas une saisie en cours ici.
+  const hypotheses = profile && [
+    profile.downPaymentEur,
+    profile.targetMarginPct,
+    profile.worksPerM2Eur,
+    profile.strategy,
+  ];
+  return <ProfileFields key={JSON.stringify(hypotheses)} userId={userId} profile={profile} />;
 }
 
 function ProfileFields({ userId, profile }: { userId: string; profile: InvestorProfile | null }) {

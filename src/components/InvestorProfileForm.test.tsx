@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -20,11 +20,9 @@ vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: moc
 
 import { InvestorProfileForm } from "./InvestorProfileForm";
 
-function renderForm() {
+function renderForm(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <InvestorProfileForm userId="user-1" />
     </QueryClientProvider>,
   );
@@ -35,6 +33,7 @@ const saved = {
   targetMarginPct: 12.5,
   worksPerM2Eur: 800,
   strategy: "revendre" as const,
+  excludedPoints: [],
 };
 
 beforeEach(() => {
@@ -123,6 +122,34 @@ describe("InvestorProfileForm", () => {
     await waitFor(() =>
       expect((screen.getByLabelText("Apport personnel") as HTMLInputElement).value).toBe(""),
     );
+  });
+
+  it("affiche « Effacer mon profil » pour un profil qui n'a que des points à écarter", async () => {
+    mocks.fetchProfile.mockResolvedValue({
+      profile: {
+        downPaymentEur: null,
+        targetMarginPct: null,
+        worksPerM2Eur: null,
+        strategy: null,
+        excludedPoints: ["occupied"],
+      },
+    });
+    renderForm();
+    expect(await screen.findByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
+  });
+
+  it("garde une saisie en cours quand seuls les points à écarter changent", async () => {
+    mocks.fetchProfile.mockResolvedValue({ profile: saved });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderForm(client);
+
+    fireEvent.change(await screen.findByLabelText("Marge cible"), { target: { value: "20" } });
+    act(() =>
+      client.setQueryData(["investor-profile", "user-1"], {
+        profile: { ...saved, excludedPoints: ["no_visit"] },
+      }),
+    );
+    expect((screen.getByLabelText("Marge cible") as HTMLInputElement).value).toBe("20");
   });
 
   it("laisse le formulaire utilisable quand la lecture du profil échoue", async () => {

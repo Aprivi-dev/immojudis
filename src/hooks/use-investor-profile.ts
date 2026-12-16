@@ -6,8 +6,9 @@ import type { InvestorProfile } from "@/lib/investor-profile";
 import * as queryKeys from "@/lib/query-keys";
 
 /**
- * Le profil d'investisseur du compte (n° 93), `null` sans profil ou sans compte. Une panne de lecture
- * n'empêche jamais le calcul du plafond : sans profil, il retombe sur ses hypothèses de départ.
+ * Le profil d'investisseur du compte (n° 93), `null` sans profil ou sans compte : ses hypothèses et
+ * ses points à écarter. Une panne de lecture n'empêche jamais le calcul du plafond : sans profil, il
+ * retombe sur ses hypothèses de départ.
  */
 export function useInvestorProfile(userId: string | null | undefined): {
   profile: InvestorProfile | null;

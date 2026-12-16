@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/client-api-core";
-import type { InvestorProfileInput } from "@/lib/investor-profile-input";
+import type { ExcludedPointsInput, InvestorProfileInput } from "@/lib/investor-profile-input";
 import type {
   InvestorProfileDeleteResponse,
   InvestorProfileResponse,
@@ -15,6 +15,16 @@ export function saveInvestorProfile(args: {
 }): Promise<InvestorProfileResponse> {
   return apiRequest<InvestorProfileResponse>("/api/investor-profile", {
     method: "PUT",
+    body: args.data,
+  });
+}
+
+/** « Mes points à écarter » : remplacés en entier ; `[]` les efface. Cocher demande l'offre Analyse. */
+export function saveExcludedPoints(args: {
+  data: ExcludedPointsInput;
+}): Promise<InvestorProfileResponse> {
+  return apiRequest<InvestorProfileResponse>("/api/investor-profile", {
+    method: "PATCH",
     body: args.data,
   });
 }

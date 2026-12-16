@@ -1913,6 +1913,87 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
   });
 });
 
+describe("invariants de sécurité : « Mes points à écarter » dans le seul profil du compte", () => {
+  const source = (path) => readFileSync(join(repo, path), "utf8");
+
+  it("refuse un email, un rapport ou un composant voisin qui nomment les points, pas un commentaire", () => {
+    const emailPath = "src/lib/weekly-digest-emails.ts";
+    const leaks = {
+      [emailPath]: `${source(emailPath)}\nexport const leak = (profile) => profile.excludedPoints;\n`,
+      "src/lib/property-report/zz-leak.ts": 'export const COLUMNS = "user_id,excluded_points";\n',
+      "src/components/zz-leak.tsx":
+        "export const Leak = ({ profile }) => profile.excludedPoints;\n",
+    };
+    const refused = runInvariants({}, [], leaks);
+    expect(refused.status).toBe(1);
+    for (const path of Object.keys(leaks)) {
+      expect(refused.stderr).toContain(`${path} names the excluded points (excluded_points)`);
+    }
+    const allowed = runInvariants({}, [], {
+      [emailPath]: `${source(emailPath)}\n// Les points à écarter (excludedPoints) ne sont jamais lus ici.\n`,
+      "src/components/ExcludedPointsForm.tsx": `${source("src/components/ExcludedPointsForm.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse toute lecture des lignes entières du profil hors du profil et de l'export", () => {
+    const leaks = {
+      "src/lib/zz-star.ts":
+        'export const q = (db) => db.from("user_investor_profiles").select("*");\n',
+      "src/lib/zz-empty.ts":
+        "export const q = (db) => db.from('user_investor_profiles').select();\n",
+    };
+    const refused = runInvariants({}, [], leaks);
+    expect(refused.status).toBe(1);
+    for (const path of Object.keys(leaks)) {
+      expect(refused.stderr).toContain(`${path} reads whole rows of user_investor_profiles`);
+    }
+  });
+
+  it("refuse qu'un module d'envoi importe un module du profil d'investisseur", () => {
+    const aiPath = "src/lib/dossier-ai.server.ts";
+    const snapshotPath = "src/lib/followed-sale-snapshots.ts";
+    const refused = runInvariants({}, [], {
+      [aiPath]: `${source(aiPath)}\nimport { investorProfileIsEmpty } from "@/lib/investor-profile";\n`,
+      [snapshotPath]: `${source(snapshotPath)}\nexport const leak = () => import("@/lib/investor-profile-store");\n`,
+      "src/lib/email-templates/zz-leak.ts":
+        'export { useInvestorProfile } from "@/hooks/use-investor-profile";\n',
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${aiPath} is a sending module and imports @/lib/investor-profile:`,
+    );
+    expect(refused.stderr).toContain(
+      `${snapshotPath} is a sending module and imports @/lib/investor-profile-store:`,
+    );
+    expect(refused.stderr).toContain(
+      "src/lib/email-templates/zz-leak.ts is a sending module and imports @/hooks/use-investor-profile:",
+    );
+  });
+
+  it("refuse les points nommés par une autre migration ou par le pipeline", () => {
+    const refused = runInvariants(
+      {
+        "99990101000000_excluded_points_leak.sql":
+          "create view public.zz_leak as select user_id, excluded_points from public.user_investor_profiles;\n",
+        "99990101000001_excluded_points_comment.sql": "-- excluded_points : rien ici.\nselect 1;\n",
+      },
+      [],
+      {},
+      { "services/data-pipeline/src/zz_leak.py": 'COLUMNS = "user_id,excluded_points"\n' },
+    );
+    expect(refused.status).toBe(1);
+    for (const path of [
+      "supabase/migrations/99990101000000_excluded_points_leak.sql",
+      "services/data-pipeline/src/zz_leak.py",
+    ]) {
+      expect(refused.stderr).toContain(`${path} names excluded_points`);
+    }
+    expect(refused.stderr).not.toContain("99990101000001_excluded_points_comment.sql names");
+  });
+});
+
 describe("invariants de sécurité : lignes des rapports enregistrés jamais lues en entier", () => {
   const source = (path) => readFileSync(join(repo, path), "utf8");
 

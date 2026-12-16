@@ -7,6 +7,7 @@ import { AccountLaunchOfferEnd } from "@/components/AccountLaunchOfferEnd";
 import { AccountShareLinks } from "@/components/AccountShareLinks";
 import { AlertEmailRecapToggle } from "@/components/AlertEmailRecapToggle";
 import { BillingActions } from "@/components/BillingActions";
+import { ExcludedPointsForm } from "@/components/ExcludedPointsForm";
 import { InvestorProfileForm } from "@/components/InvestorProfileForm";
 import { MarketingEmailsToggle } from "@/components/MarketingEmailsToggle";
 import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
@@ -155,6 +156,8 @@ export function AccountPage() {
         </p>
         {user ? <InvestorProfileForm userId={user.id} /> : null}
       </Card>
+
+      {user ? <ExcludedPointsForm userId={user.id} /> : null}
 
       <Card as="section" className="mt-6" aria-labelledby="acc-sub">
         <h2 id="acc-sub" className="text-lg font-semibold text-foreground">

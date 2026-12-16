@@ -3,14 +3,13 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  EXCLUDED_POINTS,
   MAJOR_WORKS_SEVERITY,
   PIPELINE_RISK_LABELS,
   excludedPointVerdictLabel,
   judgeExcludedPoints,
   type ExcludedPointsSale,
-  type ExcludedPoint,
 } from "./excluded-points";
+import { EXCLUDED_POINTS, type ExcludedPoint } from "./excluded-points-list";
 import { EXAMPLE_SALE } from "./example-sale";
 import { visitToPrepare } from "./sale-key-facts";
 import { getSaleProcedure } from "./sale-procedure";
@@ -418,9 +417,13 @@ describe("contrat avec le pipeline (`asset_normalization.py`)", () => {
   });
 });
 
-/** Tous les textes du module : chaînes et morceaux de gabarits, lus dans sa source. */
+/** Tous les textes des modules (règles et liste) : chaînes et morceaux de gabarits, lus dans leur source. */
 function moduleTexts(): string[] {
-  const path = join(__dirname, "excluded-points.ts");
+  return ["excluded-points.ts", "excluded-points-list.ts"].flatMap((name) => fileTexts(name));
+}
+
+function fileTexts(name: string): string[] {
+  const path = join(__dirname, name);
   const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
   const texts: string[] = [];
   const visit = (node: ts.Node) => {

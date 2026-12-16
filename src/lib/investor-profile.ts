@@ -1,4 +1,5 @@
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
+import { EXCLUDED_POINTS, type ExcludedPoint } from "@/lib/excluded-points-list";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 
 /**
@@ -9,6 +10,10 @@ import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
  * Donnée personnelle de nature financière (table `user_investor_profiles`, migration 20261110160100) :
  * propriétaire seul, jamais envoyée par email ni exportée. Chaque valeur est facultative et une valeur
  * absente reste absente.
+ *
+ * La même ligne porte « Mes points à écarter » (offre Analyse, migration 20261227100000) : ce que la
+ * personne ne veut pas dans un bien, cochés dans la liste fermée de `EXCLUDED_POINTS`. Ils ne vont que
+ * vers elle : ni email, ni journal, ni rapport, ni statistique, ni alerte, ni instantané, ni IA.
  *
  * Ce module est importé par des composants du navigateur : pas de zod ici (voir
  * `investor-profile-input.ts`).
@@ -35,6 +40,8 @@ export type InvestorProfile = {
   /** Budget travaux, en euros par mètre carré. */
   worksPerM2Eur: number | null;
   strategy: InvestorStrategy | null;
+  /** Points à écarter cochés, dans l'ordre de `EXCLUDED_POINTS` ; `[]` : aucun. */
+  excludedPoints: ExcludedPoint[];
 };
 
 export type InvestorProfileResponse = { profile: InvestorProfile | null };
@@ -45,6 +52,7 @@ export type InvestorProfileRow = {
   target_margin_pct: number | null;
   works_per_m2_eur: number | null;
   strategy: string | null;
+  excluded_points: string[] | null;
 };
 
 function numberOrNull(value: unknown): number | null {
@@ -52,6 +60,7 @@ function numberOrNull(value: unknown): number | null {
 }
 
 export function toInvestorProfile(row: InvestorProfileRow): InvestorProfile {
+  const excluded: unknown[] = Array.isArray(row.excluded_points) ? row.excluded_points : [];
   return {
     downPaymentEur: numberOrNull(row.down_payment_eur),
     targetMarginPct: numberOrNull(row.target_margin_pct),
@@ -59,17 +68,19 @@ export function toInvestorProfile(row: InvestorProfileRow): InvestorProfile {
     strategy: (INVESTOR_STRATEGIES as readonly string[]).includes(row.strategy ?? "")
       ? (row.strategy as InvestorStrategy)
       : null,
+    excludedPoints: EXCLUDED_POINTS.filter((key) => excluded.includes(key)),
   };
 }
 
-/** Vrai quand le profil ne contient aucune hypothèse. */
+/** Vrai quand le profil ne contient aucune hypothèse ni aucun point à écarter. */
 export function investorProfileIsEmpty(profile: InvestorProfile | null | undefined): boolean {
   return (
     !profile ||
     (profile.downPaymentEur == null &&
       profile.targetMarginPct == null &&
       profile.worksPerM2Eur == null &&
-      profile.strategy == null)
+      profile.strategy == null &&
+      profile.excludedPoints.length === 0)
   );
 }
 
