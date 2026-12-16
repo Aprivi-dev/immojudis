@@ -548,7 +548,6 @@ function SaleDetailWorkspace({
   const ceilingWording: CeilingWording | null = feeRegime
     ? {
         label: feeRegime.labels.ceilingSimulationLabel,
-        terms: feeRegime.labels,
         byOffers: feeRegime.labels.byOffers,
       }
     : venueCeilingTerms

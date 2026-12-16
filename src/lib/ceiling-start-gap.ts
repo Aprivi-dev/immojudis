@@ -1,7 +1,7 @@
 // Où se situe l'enchère plafond par rapport à la mise à prix, dit en toutes lettres (jamais par la
-// seule couleur). Module pur, partagé par le verdict du plafond, la synthèse de la fiche et le
-// panneau de décision.
+// seule couleur). Module pur.
 import type { CeilingPlan } from "@/lib/bid-ceiling-engine";
+import type { FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
 
 /** Sous cette part de la mise à prix, l'écart au-dessus de la mise à prix est une marge étroite. */
@@ -17,19 +17,6 @@ export type CeilingStartGap = {
   text: string;
 };
 
-/** Les mots du régime de la vente dont les phrases ont besoin (le tribunal par défaut). */
-export type CeilingStartGapTerms = {
-  /** « enchère plafond », « offre plafond ». */
-  ceilingTerm: string;
-  /** Le prix de départ, sans article : « mise à prix », « première offre possible ». */
-  referencePriceTerm: string;
-};
-
-const TRIBUNAL_START_GAP_TERMS: CeilingStartGapTerms = {
-  ceilingTerm: "enchère plafond",
-  referencePriceTerm: "mise à prix",
-};
-
 /**
  * `null` quand la comparaison n'a pas de sens : plafond non chiffré ou inatteignable, mise à prix
  * absente ou nulle. `terms` : le vocabulaire du régime de la vente (« offre plafond », « première
@@ -38,7 +25,7 @@ const TRIBUNAL_START_GAP_TERMS: CeilingStartGapTerms = {
 export function describeCeilingStartGap(
   plan: Pick<CeilingPlan, "available" | "reachable" | "maxBid" | "startingPriceGap">,
   startingPrice: number | null | undefined,
-  terms: CeilingStartGapTerms = TRIBUNAL_START_GAP_TERMS,
+  terms: Pick<FeeRegimeLabels, "ceilingTerm" | "referencePriceTerm">,
 ): CeilingStartGap | null {
   const gap = plan.startingPriceGap;
   if (!plan.available || !plan.reachable || gap == null) return null;

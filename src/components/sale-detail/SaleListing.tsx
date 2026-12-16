@@ -33,7 +33,6 @@ import { safeExternalHttpUrl } from "@/lib/external-url";
 import { saleSourceLinks } from "@/lib/sale-source-links";
 import { formatPrice } from "@/lib/format";
 import { isMunicipalityCenter, isUnverifiedPrecision } from "@/lib/mapbox-sales";
-import type { CeilingStartGapTerms } from "@/lib/ceiling-start-gap";
 import { buildStructuredDescription } from "@/lib/sale-description";
 import {
   listingContactLinks,
@@ -152,8 +151,6 @@ export function ListingActions({
 export type CeilingWording = {
   /** « Enchère plafond (simulation) » ou « Offre plafond (simulation) ». */
   label: string;
-  /** Mots des phrases qui comparent le plafond au prix de départ ; absents : ceux du tribunal. */
-  terms?: CeilingStartGapTerms;
   /** Une vente par offres : le prix de départ est la « première offre possible ». */
   byOffers?: boolean;
 };
