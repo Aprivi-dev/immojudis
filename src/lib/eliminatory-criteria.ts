@@ -1,13 +1,22 @@
-import { occupancyClass, occupancyDetail } from "@/lib/occupancy-status";
-import type { SaleLegalFramework, SaleRisk } from "@/lib/types";
+import {
+  isOccupiedOccupancyStatus,
+  isVacantOccupancyStatus,
+  occupancyClass,
+  occupancyDetail,
+} from "@/lib/occupancy-status";
+import type { VisitToPrepare } from "@/lib/sale-key-facts";
+import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
+import { saleLegalFrameworkLabel, saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
+import type { SaleRisk } from "@/lib/types";
 
 /**
  * Critères éliminatoires : ce qu'un utilisateur ne retient pas dans une vente, et pour chaque vente
  * l'état de chaque critère coché. « Respecté » : la vente ne présente pas ce que l'utilisateur
  * écarte ; « non respecté » : elle le présente ; « inconnu » : rien ne permet de le dire. Chaque
- * critère lit une règle existante, jamais une copie : l'occupation (`occupancyClass`), les visites
- * (`listingVisits`), le cadre de la vente (`sale_legal_framework`) et les risques qualifiés par le
- * pipeline (`risks`). Module sans dépendance lourde : ni React, ni Supabase.
+ * critère lit une règle existante, jamais une copie : l'occupation (`occupancy-status.ts`), la
+ * visite à préparer (`visitToPrepare`), la procédure lue comme la fiche la lit (`getSaleProcedure`)
+ * et les risques qualifiés par le pipeline (`risks`). Module sans dépendance lourde : ni React, ni
+ * Supabase.
  */
 
 /** Liste fermée des critères, dans l'ordre d'affichage. */
@@ -16,7 +25,7 @@ export const ELIMINATORY_CRITERIA = [
   "rented",
   "judicial_partition",
   "no_visit",
-  "heavy_works",
+  "major_works_or_defects",
   "easement",
   "asbestos",
 ] as const;
@@ -30,7 +39,7 @@ export const ELIMINATORY_CRITERION_LABELS: Record<EliminatoryCriterion, string> 
   rented: "Bien loué",
   judicial_partition: "Licitation (indivision)",
   no_visit: "Aucune visite annoncée",
-  heavy_works: "Travaux lourds",
+  major_works_or_defects: "Travaux importants ou désordres signalés",
   easement: "Servitude",
   asbestos: "Amiante",
 };
@@ -46,20 +55,26 @@ export function criterionStateLabel(key: EliminatoryCriterion, state: CriterionS
 }
 
 /**
- * Ce que la règle lit d'une vente. Un champ absent (colonne non chargée, droit non ouvert) donne
- * « inconnu » avec la raison « Donnée non disponible », jamais « respecté ».
+ * Ce que la règle lit d'une vente. Chaque clé est due : `undefined` dit « non chargé » (colonne
+ * absente des cartes de la liste, droit non ouvert) et donne « inconnu » avec la raison « Donnée non
+ * disponible », jamais « respecté ».
  */
 export type EliminatoryCriteriaSale = {
-  occupancy_status?: string | null;
-  sale_legal_framework?: string | null;
-  /** Les visites annoncées, telles que `listingVisits` (`sale-listing.ts`) les lit dans la vente. */
-  visits?: readonly string[];
+  /** La colonne `occupancy_status`. */
+  occupancyStatus: string | null | undefined;
+  /** La procédure telle que `getSaleProcedure` la lit (cadre de `sale_procedure` d'abord). */
+  procedure: Pick<SaleProcedurePresentation, "legalFramework" | "verificationStatus"> | undefined;
   /**
-   * Les risques qualifiés par le pipeline. À omettre quand ce compte ne les reçoit pas : les vues
+   * La visite telle que `visitToPrepare` la lit : `null` pour une vente passée, reportée ou annulée.
+   * `undefined` sans les visites (`visit_dates`, `source_blocks`), absentes des cartes de la liste.
+   */
+  visit: VisitToPrepare | null | undefined;
+  /**
+   * Les risques qualifiés par le pipeline. `undefined` quand ce compte ne les reçoit pas : les vues
    * d'un compte Découverte et d'une vente débloquée les servent vides (`[]`), ce qui se lirait
    * « aucune mention relevée ».
    */
-  risks?: readonly Pick<SaleRisk, "risk_label" | "severity">[] | null;
+  risks: readonly Pick<SaleRisk, "risk_label" | "severity">[] | null | undefined;
 };
 
 export type CriterionJudgement = {
@@ -75,28 +90,23 @@ const NOT_AVAILABLE: Verdict = { state: "unknown", reason: "Donnée non disponib
 const NO_MENTION: Verdict = { state: "unknown", reason: "Aucune mention relevée" };
 const OCCUPANCY_NOT_STATED: Verdict = { state: "unknown", reason: "Occupation non précisée" };
 const VACANT: Verdict = { state: "met", reason: "Bien libre selon l’annonce" };
+const RENTED: Verdict = { state: "unmet", reason: "Bien loué selon l’annonce" };
 
 function occupancyOf(sale: EliminatoryCriteriaSale): string | null | undefined {
-  const status = sale.occupancy_status;
+  const status = sale.occupancyStatus;
   return status === undefined ? undefined : typeof status === "string" ? status : null;
 }
 
 function judgeOccupied(sale: EliminatoryCriteriaSale): Verdict {
   const status = occupancyOf(sale);
   if (status === undefined) return NOT_AVAILABLE;
-  switch (occupancyClass(status)) {
-    case "occupied":
-      return { state: "unmet", reason: "Bien occupé selon l’annonce" };
-    case "rented":
-      return {
-        state: "met",
-        reason: "Bien loué selon l’annonce : relève du critère « Bien loué »",
-      };
-    case "vacant":
-      return VACANT;
-    default:
-      return OCCUPANCY_NOT_STATED;
+  if (isOccupiedOccupancyStatus(status)) {
+    // Un bien loué n'est pas libre : il compte comme occupé, comme partout ailleurs.
+    return occupancyClass(status) === "rented"
+      ? RENTED
+      : { state: "unmet", reason: "Bien occupé selon l’annonce" };
   }
+  return isVacantOccupancyStatus(status) ? VACANT : OCCUPANCY_NOT_STATED;
 }
 
 function judgeRented(sale: EliminatoryCriteriaSale): Verdict {
@@ -104,7 +114,7 @@ function judgeRented(sale: EliminatoryCriteriaSale): Verdict {
   if (status === undefined) return NOT_AVAILABLE;
   switch (occupancyClass(status)) {
     case "rented":
-      return { state: "unmet", reason: "Bien loué selon l’annonce" };
+      return RENTED;
     case "vacant":
       return VACANT;
     case "occupied":
@@ -122,38 +132,64 @@ function judgeRented(sale: EliminatoryCriteriaSale): Verdict {
   }
 }
 
-/** Les autres cadres connus : un cadre ajouté au type doit être classé ici. */
-const OTHER_LEGAL_FRAMEWORKS: Record<
-  Exclude<SaleLegalFramework, "judicial_partition" | "unknown">,
-  true
-> = {
-  judicial_seizure: true,
-  insolvency: true,
-  voluntary_notarial: true,
-  state_sale: true,
-};
-
-function judgePartition(sale: EliminatoryCriteriaSale): Verdict {
-  const framework = sale.sale_legal_framework;
-  if (framework === undefined) return NOT_AVAILABLE;
-  if (framework === "judicial_partition") {
-    return { state: "unmet", reason: "Vente sur licitation" };
+/**
+ * Une licitation relevée suffit à écarter la vente. Un autre type de vente ne l'écarte que confirmé :
+ * le pipeline cherche la saisie immobilière avant la licitation, une licitation peut donc être lue
+ * comme une saisie.
+ */
+function judgePartition({ procedure }: EliminatoryCriteriaSale): Verdict {
+  if (!procedure) return NOT_AVAILABLE;
+  const confirmed = saleProcedureIsConfirmed(procedure);
+  if (procedure.legalFramework === "judicial_partition") {
+    return {
+      state: "unmet",
+      reason: confirmed ? "Vente sur licitation" : "Licitation relevée, non confirmée",
+    };
   }
-  if (typeof framework === "string" && Object.hasOwn(OTHER_LEGAL_FRAMEWORKS, framework)) {
-    return { state: "met", reason: "Vente hors licitation" };
+  if (procedure.legalFramework === "unknown") {
+    return { state: "unknown", reason: "Cadre de la vente non précisé" };
   }
-  return { state: "unknown", reason: "Cadre de la vente non précisé" };
+  return confirmed
+    ? { state: "met", reason: "Vente hors licitation" }
+    : {
+        state: "unknown",
+        reason: `Type de vente relevé : ${saleLegalFrameworkLabel(procedure.legalFramework)}, non confirmé`,
+      };
 }
 
-function judgeNoVisit(sale: EliminatoryCriteriaSale): Verdict {
-  if (!Array.isArray(sale.visits)) return NOT_AVAILABLE;
-  return sale.visits.length > 0
-    ? { state: "met", reason: "Visite annoncée" }
-    : { state: "unmet", reason: "Aucune visite relevée dans l’annonce" };
+/**
+ * Seule une visite à venir dont le jour se lit respecte le critère (`next`) : un texte de visite sans
+ * tel jour (« Pas de visite », date passée, illisible ou en cours de vérification) n'en est pas une.
+ * Une absence de visite annoncée ne prouve pas qu'il n'y en aura pas : le critère n'est jamais « non
+ * respecté ».
+ */
+function judgeNoVisit({ visit }: EliminatoryCriteriaSale): Verdict {
+  if (visit === undefined) return NOT_AVAILABLE;
+  switch (visit?.kind) {
+    case "next":
+      return { state: "met", reason: "Visite à venir annoncée" };
+    case "toConfirm":
+      return { state: "unknown", reason: "Mention de visite sans date à venir confirmée" };
+    default:
+      return { state: "unknown", reason: "Aucune visite à venir annoncée à ce jour" };
+  }
 }
 
-/** Gravité que le pipeline donne aux gros travaux (`_works_severity`, `asset_normalization.py`). */
-const HEAVY_WORKS_SEVERITY = 5;
+/**
+ * Libellés de risques du pipeline lus par les critères (`RISK_PATTERNS`, `asset_normalization.py`) ;
+ * un test lit ce fichier et tombe s'ils changent.
+ */
+export const PIPELINE_RISK_LABELS = {
+  works: "travaux",
+  easement: "servitude",
+  asbestos: "amiante",
+} as const;
+
+/**
+ * Gravité la plus haute que le pipeline donne aux travaux (`_works_severity`) : gros travaux, ruine,
+ * insalubrité, dégât des eaux, infiltrations.
+ */
+export const MAJOR_WORKS_SEVERITY = 5;
 
 /** Les risques retenus sous ce libellé du pipeline ; `null` quand les risques ne sont pas lus. */
 function risksLabelled(
@@ -168,16 +204,19 @@ function risksLabelled(
   );
 }
 
-function judgeHeavyWorks(sale: EliminatoryCriteriaSale): Verdict {
-  const works = risksLabelled(sale, "travaux");
+function judgeMajorWorks(sale: EliminatoryCriteriaSale): Verdict {
+  const works = risksLabelled(sale, PIPELINE_RISK_LABELS.works);
   if (!works) return NOT_AVAILABLE;
   if (
-    works.some((risk) => typeof risk.severity === "number" && risk.severity >= HEAVY_WORKS_SEVERITY)
+    works.some((risk) => typeof risk.severity === "number" && risk.severity >= MAJOR_WORKS_SEVERITY)
   ) {
-    return { state: "unmet", reason: "Travaux lourds mentionnés" };
+    return { state: "unmet", reason: "Travaux importants ou désordres mentionnés" };
   }
   return works.length
-    ? { state: "unknown", reason: "Travaux mentionnés, sans mention de travaux lourds" }
+    ? {
+        state: "unknown",
+        reason: "Travaux mentionnés, sans gros travaux ni dégât des eaux relevés",
+      }
     : NO_MENTION;
 }
 
@@ -194,9 +233,9 @@ const JUDGES: Record<EliminatoryCriterion, (sale: EliminatoryCriteriaSale) => Ve
   rented: judgeRented,
   judicial_partition: judgePartition,
   no_visit: judgeNoVisit,
-  heavy_works: judgeHeavyWorks,
-  easement: judgeMention("servitude", "Servitude mentionnée"),
-  asbestos: judgeMention("amiante", "Présence d’amiante mentionnée"),
+  major_works_or_defects: judgeMajorWorks,
+  easement: judgeMention(PIPELINE_RISK_LABELS.easement, "Servitude mentionnée"),
+  asbestos: judgeMention(PIPELINE_RISK_LABELS.asbestos, "Présence d’amiante mentionnée"),
 };
 
 /**
@@ -211,13 +250,4 @@ export function judgeCriteria(
     key,
     ...JUDGES[key](sale),
   }));
-}
-
-/** Nombre de critères par état : un filtre écarte une vente dès un « non respecté », ou un « inconnu ». */
-export function countByState(
-  judgements: readonly CriterionJudgement[],
-): Record<CriterionState, number> {
-  const counts: Record<CriterionState, number> = { met: 0, unmet: 0, unknown: 0 };
-  for (const { state } of judgements) counts[state] += 1;
-  return counts;
 }
