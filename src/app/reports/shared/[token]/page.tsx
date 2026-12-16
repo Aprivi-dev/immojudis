@@ -33,6 +33,7 @@ import {
   normalizeCadastralReferences,
   normalizeNearbyCategoryLabels,
   normalizeStringList,
+  normalizeValuationRiskFlags,
   opportunityScoreLabel,
   reportPresumedSurfaceNote,
 } from "@/lib/property-report/serialization";
@@ -130,7 +131,7 @@ export default async function SharedReportPage({ params }: PageParams) {
   const valuationAudit = asRecord(analysis.valuationAudit);
   const valuationCheckpoints = valuationCheckpointLines(valuationAudit.checkpoints);
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
-  const valuationRiskFlags = normalizeStringList(valuationAudit.riskFlags);
+  const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit.riskFlags);
   const valuationLimitations = normalizeStringList(valuationAudit.limitations);
   const opportunity = asRecord(analysis.opportunity);
   const rentabilityScore = asRecord(opportunity.rentabilityScore);

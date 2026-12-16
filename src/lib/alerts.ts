@@ -1,5 +1,9 @@
 import { validCalendarDay } from "./calendar-day";
-import { MARKET_GAP_ALERT_REASON } from "./alert-reasons";
+import {
+  MARKET_GAP_ALERT_REASON,
+  PEPITE_ALERT_REASON,
+  RENT_YIELD_ALERT_REASON,
+} from "./alert-reasons";
 import { saleDateBoundary } from "./search/sale-date-range";
 import { departmentCode } from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
@@ -40,6 +44,11 @@ export type AlertMatchResult = {
   matches: boolean;
   reasons: string[];
 };
+
+/** Une alerte « Seulement les pépites » (`advanced_criteria.pepite_only`). */
+export function isPepiteAlert(alert: Partial<Pick<UserAlert, "advanced_criteria">>): boolean {
+  return alert.advanced_criteria?.pepite_only === true;
+}
 
 export function alertMatchesSale(
   alert: Pick<
@@ -83,10 +92,7 @@ export function alertMatchesSale(
   if (!matchesAlertTribunal(sale, alert.advanced_criteria?.tribunal)) {
     return noMatch("tribunal différent");
   }
-  if (
-    alert.advanced_criteria?.pepite_only === true &&
-    !context.pepiteSaleIds?.has(sale.id.toLowerCase())
-  ) {
+  if (isPepiteAlert(alert) && !context.pepiteSaleIds?.has(sale.id.toLowerCase())) {
     return noMatch("pas une pépite");
   }
   const saleSurface = getSaleSurface(sale);
@@ -143,13 +149,13 @@ export function alertMatchesSale(
   }
 
   if (alert.max_price_per_m2 != null && ppm2 != null) reasons.push("prix au m²");
-  if (alert.min_yield_pct != null && yieldPct != null) reasons.push("rendement");
+  if (alert.min_yield_pct != null && yieldPct != null) reasons.push(RENT_YIELD_ALERT_REASON);
   if (acceptedDpeClasses.length && dpe) reasons.push(`DPE ${dpe}`);
   if (alert.require_house_with_land) reasons.push("terrain");
   if (alert.min_market_discount_pct != null) reasons.push(MARKET_GAP_ALERT_REASON);
   if (context.watchedZone) reasons.push(watchedZoneSummary(context.watchedZone));
   // Texte seulement : jamais un montant dans une alerte (voir `email-alerts.ts`).
-  if (alert.advanced_criteria?.pepite_only === true) reasons.push("pépite");
+  if (isPepiteAlert(alert)) reasons.push(PEPITE_ALERT_REASON);
   if (alertTribunalTerms(alert.advanced_criteria?.tribunal).length) reasons.push("tribunal");
 
   return { matches: true, reasons };

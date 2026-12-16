@@ -43,6 +43,7 @@ import {
   normalizeStringList,
   normalizeUrbanPlanningItems,
   normalizeValuationCheckpoints,
+  normalizeValuationRiskFlags,
   opportunityScoreLabel,
   reportPresumedSurfaceNote,
   snapshotReportTitle,
@@ -177,7 +178,7 @@ export function reportToPdfLines(
   const valuationBacktestActions = normalizeStringList(valuationBacktest.nextActions);
   const valuationCheckpoints = normalizeValuationCheckpoints(valuationAudit.checkpoints);
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
-  const valuationRiskFlags = normalizeStringList(valuationAudit.riskFlags);
+  const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit.riskFlags);
   const opportunity = asRecord(analysis.opportunity);
   const rentabilityScore = asRecord(opportunity.rentabilityScore);
   // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore

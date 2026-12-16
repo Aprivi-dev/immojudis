@@ -1,6 +1,7 @@
 import type { AuctionSale, SaleVenueType } from "./types";
 import { formatDate, formatDateTime, formatPrice } from "./format";
 import { asRecordOrNull, stringValue } from "./guards";
+import { GUARANTEE_CHECK_IN_CAHIER } from "./guarantee-check";
 import { consignationMention, guaranteeFactLabel } from "./sale-procedure-labels";
 
 /**
@@ -118,8 +119,7 @@ const GENERIC_LABELS: Record<string, string> = {
 
 const STATE_SOURCES = new Set(["cessions_etat"]);
 
-const GUARANTEE_GAP_NOTE =
-  "écart avec le montant calculé, à vérifier dans le cahier des conditions de vente";
+const GUARANTEE_GAP_NOTE = `écart avec le montant calculé, ${GUARANTEE_CHECK_IN_CAHIER}`;
 
 /**
  * Au tribunal, la somme remise avant d'enchérir est une garantie (`consignationMention`) : le prix

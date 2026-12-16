@@ -1,4 +1,5 @@
 import type { CeilingConfidence } from "@/lib/bid-ceiling-engine";
+import { ceilingStartGapKind } from "@/lib/ceiling-start-gap";
 import { formatPrice } from "@/lib/format";
 import { occupancyClass, occupancyDetail } from "@/lib/occupancy-status";
 import type { SaleRisk } from "@/lib/types";
@@ -12,9 +13,6 @@ import type { SaleRisk } from "@/lib/types";
 
 /** Gravité à partir de laquelle un risque est « prioritaire » sur la fiche (`ListingChecks`). */
 const PRIORITY_RISK_SEVERITY = 4;
-
-/** Sous cette part du prix de départ, le plafond le dépasse « à peine » (comme `describeCeilingStartGap`). */
-const NARROW_MARGIN_RATIO = 0.05;
 
 function occupancyPart(status: string | null | undefined): string {
   switch (occupancyClass(status)) {
@@ -37,11 +35,14 @@ function pricePart(
   ceilingTerm: string,
   referencePriceTerm: string,
 ): string {
-  if (gap < 0) return `${ceilingTerm} calculée sous la ${referencePriceTerm}`;
-  if (gap < startingPrice * NARROW_MARGIN_RATIO) {
-    return `${ceilingTerm} calculée à peine au-dessus de la ${referencePriceTerm}`;
+  switch (ceilingStartGapKind(gap, startingPrice)) {
+    case "below":
+      return `${ceilingTerm} calculée sous la ${referencePriceTerm}`;
+    case "narrow":
+      return `${ceilingTerm} calculée à peine au-dessus de la ${referencePriceTerm}`;
+    case "above":
+      return `${ceilingTerm} calculée ${formatPrice(gap)} au-dessus de la ${referencePriceTerm}`;
   }
-  return `${ceilingTerm} calculée ${formatPrice(gap)} au-dessus de la ${referencePriceTerm}`;
 }
 
 function lowerFirst(text: string): string {

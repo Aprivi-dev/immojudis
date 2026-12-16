@@ -22,7 +22,7 @@ import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/g
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
-import { savedCheckpointLabel } from "@/lib/valuation-audit";
+import { savedCheckpointLabel } from "@/lib/valuation-checkpoint-label";
 export function pdfWatermarkForPlan(plan: PlanEntitlements): string | null {
   return plan.features.pdfExport === "limited" ? "VERSION DECOUVERTE - EXTRAIT LIMITE" : null;
 }
@@ -376,6 +376,11 @@ export function normalizeValuationCheckpoints(value: unknown): string[] {
     })
     .filter(Boolean)
     .slice(0, 10);
+}
+
+/** Points à risque de l'audit enregistré : les libellés des contrôles, sans leur clé. */
+export function normalizeValuationRiskFlags(value: unknown): string[] {
+  return normalizeStringList(value).map((label) => savedCheckpointLabel({ label }));
 }
 
 export function normalizeActiveComparableItems(value: unknown): string[] {

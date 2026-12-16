@@ -1,4 +1,4 @@
-import { PEPITE_ALERT_REASON, PEPITE_LABEL } from "@/lib/pepite-copy";
+import { PEPITE_LABEL } from "@/lib/pepite-copy";
 
 /**
  * Raisons d'une correspondance d'alerte (`alertMatchesSale`), enregistrées dans les notifications et
@@ -6,6 +6,10 @@ import { PEPITE_ALERT_REASON, PEPITE_LABEL } from "@/lib/pepite-copy";
  * chargé par le navigateur.
  */
 
+/** Raison d'une alerte « Pépites seulement » (jamais affichée telle quelle : voir `PEPITE_LABEL`). */
+export const PEPITE_ALERT_REASON = "pépite";
+/** Raison d'une alerte qui filtre sur le rendement : l'email y joint la source du loyer. */
+export const RENT_YIELD_ALERT_REASON = "rendement";
 /** Raison d'une alerte qui demande un écart minimal avec le marché. */
 export const MARKET_GAP_ALERT_REASON = "écart marché";
 /** Nom de la même raison dans les notifications enregistrées avant son renommage. */

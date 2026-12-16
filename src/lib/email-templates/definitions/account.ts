@@ -13,6 +13,7 @@ import {
   variantFromMessage,
 } from "../samples";
 import type { EmailTemplateDefinition } from "../types";
+import { PEPITE_ALERT_REASON, RENT_YIELD_ALERT_REASON } from "@/lib/alert-reasons";
 
 /**
  * Emails envoyés aux comptes au nom des alertes : alertes de recherche, rappels d'audience,
@@ -96,7 +97,8 @@ const alert: EmailTemplateDefinition = {
             startingPriceEur: 60000 + index * 1000,
           },
           {
-            reasons: index < 7 ? ["pépite", "département 33"] : ["rendement"],
+            reasons:
+              index < 7 ? [PEPITE_ALERT_REASON, "département 33"] : [RENT_YIELD_ALERT_REASON],
             marketDiscountPct: index < 7 ? 41 : null,
           },
         ),

@@ -16,6 +16,7 @@ import {
   type EmolumentBracket,
 } from "@/lib/profitability";
 import { TRIBUNAL_FEE_REGIME_TERMS, type FeeRegimeTerms } from "@/lib/fee-regime-labels";
+import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 
 /** Une ligne du calendrier de trésorerie : quand, quoi, et l'explication. */
@@ -149,7 +150,7 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
         "Montant que vous avez saisi : à confirmer dans le cahier des conditions de vente.",
       detail: `${TRIBUNAL_GUARANTEE_RULE} : à confirmer dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.`,
       publishedDetail: (published) =>
-        `${TRIBUNAL_GUARANTEE_RULE} ; l’annonce indique ${published} : écart à vérifier dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.`,
+        `${TRIBUNAL_GUARANTEE_RULE} ; l’annonce indique ${published} : ${GUARANTEE_GAP_CHECK}. Restituée si vous ne l’emportez pas.`,
       unknownDetail:
         "Montant à confirmer dans le cahier des conditions de vente, à remettre à votre avocat (chèque de banque ou caution bancaire irrévocable). Restituée si vous ne l’emportez pas.",
     },

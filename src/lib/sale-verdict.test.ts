@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
+import { TRIBUNAL_FEE_REGIME } from "@/lib/fee-regime-definitions";
 import { saleVerdict } from "@/lib/sale-verdict";
 import type { SaleRisk } from "@/lib/types";
 
@@ -45,6 +47,24 @@ describe("saleVerdict", () => {
       "Occupation à confirmer ; enchère plafond calculée à peine au-dessus de la mise à prix ; estimation indicative.",
     );
   });
+
+  it.each([0, 4_999, 5_000, 20_000])(
+    "calls a gap of %s € narrow exactly when the ceiling planner does",
+    (gap) => {
+      const verdict = saleVerdict({
+        occupancyStatus: "vacant",
+        startingPrice: 100_000,
+        startingPriceGap: gap,
+        confidence: null,
+      });
+      const planner = describeCeilingStartGap(
+        { available: true, reachable: true, maxBid: 100_000 + gap, startingPriceGap: gap },
+        100_000,
+        TRIBUNAL_FEE_REGIME.labels,
+      );
+      expect(verdict?.includes("à peine au-dessus")).toBe(planner?.kind === "narrow");
+    },
+  );
 
   it("uses the words of a sale by offers", () => {
     expect(

@@ -381,7 +381,7 @@ describe("montant publié inférieur à la règle légale", () => {
       acquisition: computeAcquisitionCosts({ price: 95_000 }),
     });
     expect(plain(analysis.summary)).toContain(
-      `garantie calculée ${euros(MINIMUM)} (l’annonce indique ${euros(low)} : écart à vérifier dans le cahier)`,
+      `garantie calculée ${euros(MINIMUM)} (l’annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente)`,
     );
     expect(line).toBe(
       `Garantie de 10 % de la mise à prix, minimum 3 000 € (vente au tribunal): ${euros(MINIMUM)} (montant calculé ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente)`,
@@ -393,7 +393,9 @@ describe("montant publié inférieur à la règle légale", () => {
       detail: `10 % de la mise à prix, 3 000 € minimum, par chèque de banque ou caution bancaire irrévocable ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente. Restituée si vous ne l’emportez pas.`,
     });
     const pilot = buildTribunalPilot(item).facts.find((f) => f.label === "Garantie pour enchérir");
-    expect(plain(pilot?.detail)).toContain(`l'annonce indique ${euros(low)} : écart à vérifier`);
+    expect(plain(pilot?.detail)).toBe(
+      `Minimum légal calculé sur la mise à prix ; l'annonce indique ${euros(low)} : écart à vérifier dans le cahier des conditions de vente.`,
+    );
   });
 
   it.each([

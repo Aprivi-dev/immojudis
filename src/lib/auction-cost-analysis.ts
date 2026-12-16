@@ -8,6 +8,7 @@ import {
 import { formatPercent, formatPrice } from "@/lib/format";
 import { asRecordOrNull } from "@/lib/guards";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
+import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
 import { consignationMention, saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
@@ -176,7 +177,7 @@ function summary({
     if (guarantee) parts.push(`garantie repérée ${formatMoney(guarantee.amountEur)}`);
   } else if (guarantee.publishedEur != null) {
     parts.push(
-      `garantie calculée ${formatMoney(guarantee.amountEur)} (l’annonce indique ${formatMoney(guarantee.publishedEur)} : écart à vérifier dans le cahier)`,
+      `garantie calculée ${formatMoney(guarantee.amountEur)} (l’annonce indique ${formatMoney(guarantee.publishedEur)} : ${GUARANTEE_GAP_CHECK})`,
     );
   }
   return parts.length ? `${parts.join(" · ")}.` : "Frais et garantie à confirmer.";

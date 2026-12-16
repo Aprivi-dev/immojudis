@@ -20,7 +20,11 @@ import { resolveSiteOrigin } from "@/lib/site-url";
 import { systemAuthForUser } from "@/lib/system-auth";
 import { asRecord, escapeHtml, numberValue, stringValue } from "@/lib/guards";
 import { listPepiteSaleIds, type PepiteIdsClient } from "@/lib/pepite-sale-ids";
-import { alertReasonLabel } from "@/lib/alert-reasons";
+import {
+  alertReasonLabel,
+  PEPITE_ALERT_REASON,
+  RENT_YIELD_ALERT_REASON,
+} from "@/lib/alert-reasons";
 import { EMAIL_COLORS, EMAIL_FONT_STACK } from "@/lib/email-brand";
 import {
   emailEyebrow,
@@ -432,9 +436,6 @@ async function cancelQueuedEmailNotifications({
   if (error) throw new Error(`Cancelling queued alert emails failed (${reason})`, { cause: error });
 }
 
-const PEPITE_REASON = "pépite";
-/** Motif écrit par `alertMatchesSale` quand l'alerte filtre sur le rendement. */
-const RENT_YIELD_REASON = "rendement";
 /**
  * Mention de l'email : le texte validé et relu par le juridique le 26/10/2026, mot pour mot (`PEPITE_EXPLANATION`),
  * en texte comme en HTML. Jamais un montant (la page de la vente porte le détail, selon le droit du compte).
@@ -458,12 +459,12 @@ function digestItemFromNotification(notification: NotificationRow): DigestItem {
     location: [city, department].filter(Boolean).join(" · "),
     // « pépite » n'est pas un critère comme les autres : il a sa mention (sans montant) et son lien.
     reasons: arrayOfStrings(match.reasons)
-      .filter((reason) => reason !== PEPITE_REASON)
+      .filter((reason) => reason !== PEPITE_ALERT_REASON)
       .slice(0, 4)
       .map(alertReasonLabel),
-    pepite: arrayOfStrings(match.reasons).includes(PEPITE_REASON),
+    pepite: arrayOfStrings(match.reasons).includes(PEPITE_ALERT_REASON),
     // Le rendement est calculé sur la surface de la vente (`alertMatchesSale`) : présumée, on le dit.
-    surfaceNote: arrayOfStrings(match.reasons).includes(RENT_YIELD_REASON)
+    surfaceNote: arrayOfStrings(match.reasons).includes(RENT_YIELD_ALERT_REASON)
       ? presumedSurfaceNote({
           kind: stringValue(sale.surfaceKind),
           value: numberValue(sale.surfaceM2),
@@ -569,7 +570,7 @@ export function buildAlertDigestMessage({
 
   // Une alerte qui filtre sur le rendement cite le loyer de la carte de l'ANIL : sa mention (Licence Ouverte 2.0)
   // et le lien vers la source figurent au pied de l'email.
-  const rentNotice = items.some((item) => item.reasons.includes(RENT_YIELD_REASON))
+  const rentNotice = items.some((item) => item.reasons.includes(RENT_YIELD_ALERT_REASON))
     ? `${RENT_ATTRIBUTION} ${rentSourceDetail({ source: "anil_commune", ...ANIL_CURRENT_EDITION }) ?? ""}`.trim()
     : null;
 
@@ -655,7 +656,7 @@ export function buildAlertDigestMessage({
 function mentionsPepite(notification: Pick<NotificationRow, "notification_snapshot">) {
   return arrayOfStrings(
     asRecord(asRecord(notification.notification_snapshot).match).reasons,
-  ).includes(PEPITE_REASON);
+  ).includes(PEPITE_ALERT_REASON);
 }
 
 /**
@@ -690,7 +691,7 @@ async function withCurrentPepiteMentions<T extends Pick<NotificationRow, "notifi
         ...snapshot,
         match: {
           ...match,
-          reasons: arrayOfStrings(match.reasons).filter((reason) => reason !== PEPITE_REASON),
+          reasons: arrayOfStrings(match.reasons).filter((reason) => reason !== PEPITE_ALERT_REASON),
         },
       },
     };
