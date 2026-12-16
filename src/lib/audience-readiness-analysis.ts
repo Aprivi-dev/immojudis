@@ -40,13 +40,7 @@ export type AudienceReadinessAnalysis = {
   limitations: string[];
 };
 
-import {
-  publishedVisit,
-  sourceVisitExcerpt,
-  visitDay,
-  visitHasPassed,
-  type PublishedVisit,
-} from "./listing-evidence";
+import { publishedDay, sourceVisitExcerpt, visitHasPassed } from "./listing-evidence";
 import { safeDocumentUrl } from "./documents";
 import { dedupeStrings } from "@/lib/dedupe-strings";
 import { parisDateKey } from "@/lib/paris-time";
@@ -70,7 +64,7 @@ export function buildAudienceReadinessAnalysis({
 }): AudienceReadinessAnalysis {
   const audienceDate = parseDate(sale.sale_date);
   const daysUntilAudience = daysUntil(audienceDate, now);
-  const visits = visitMentions(sale);
+  const visitDates = normalizeVisitDates(sale);
   const checklist = buildChecklist({
     documents,
     guarantee: saleGuarantee(sale),
@@ -80,7 +74,7 @@ export function buildAudienceReadinessAnalysis({
     bidCeilingAvailable,
     audienceDate,
     daysUntilAudience,
-    visits,
+    visitDates,
     now,
   });
   const totalCount = checklist.length;
@@ -105,7 +99,7 @@ export function buildAudienceReadinessAnalysis({
     urgencyLabel: urgencyLabel(urgency, daysUntilAudience),
     daysUntilAudience,
     audienceDate: sale.sale_date,
-    visitDates: visits.map((visit) => visit.text),
+    visitDates,
     progressPct,
     doneCount,
     totalCount,
@@ -130,7 +124,7 @@ function buildChecklist({
   bidCeilingAvailable,
   audienceDate,
   daysUntilAudience,
-  visits,
+  visitDates,
   now,
 }: {
   documents: SaleDocumentRich[];
@@ -141,7 +135,7 @@ function buildChecklist({
   bidCeilingAvailable: boolean;
   audienceDate: Date | null;
   daysUntilAudience: number | null;
-  visits: PublishedVisit[];
+  visitDates: string[];
   now: Date;
 }): AudienceReadinessItem[] {
   const hasConditions = hasDocument(documents, /cahier|conditions/i);
@@ -151,10 +145,10 @@ function buildChecklist({
     occupancyAnalysis.status === "occupied" ||
     occupancyAnalysis.status === "rented";
   const hasDiagnostics = hasDocument(documents, /diagnostic|dpe|amiante|plomb|termite/i);
-  // Le jour d'une visite que son texte ne nie pas : une mention niée n'est ni à venir ni passée.
-  const days = visits.map(visitDay).filter((day): day is string => day != null);
-  const currentVisits = days.filter((day) => !visitHasPassed(day, now));
-  const pastVisits = days.filter((day) => visitHasPassed(day, now));
+  const currentVisits = visitDates.filter(
+    (value) => publishedDay(value) && !visitHasPassed(value, now),
+  );
+  const pastVisits = visitDates.filter((value) => visitHasPassed(value, now));
   // Un montant calculé n'est pas un montant repéré ; quand la règle légale écarte un montant publié
   // autre que son minimum, l'écart reste à vérifier.
   const read = guarantee?.origin === "calculated" ? null : guarantee;
@@ -183,7 +177,7 @@ function buildChecklist({
     {
       key: "visits",
       label: "Visite ou accès au bien",
-      status: currentVisits.length ? "done" : visits.length ? "watch" : "to_do",
+      status: currentVisits.length ? "done" : visitDates.length ? "watch" : "to_do",
       priority: "medium",
       source: "Annonce et sources",
       detail: currentVisits.length
@@ -417,21 +411,17 @@ function nextActions(
   return dedupeStrings(actions).slice(0, 5);
 }
 
-/** Les mentions de visite d'une vente, jugées une seule fois (l'extrait par `sourceVisitExcerpt`). */
-function visitMentions(sale: AuctionSale): PublishedVisit[] {
+function normalizeVisitDates(sale: AuctionSale): string[] {
   const sourceVisit = sourceVisitExcerpt(sale);
-  const visits = [
-    ...primitiveTexts(sale.visit_dates).map(publishedVisit),
+  const values = [
+    ...primitiveTexts(sale.visit_dates),
     ...(sourceVisit ? [sourceVisit] : []),
-    ...[
-      ...sourceBlockTexts(sale.source_blocks, /visite|visit/i),
-      ...Object.values(sale.source_blocks_by_source ?? {}).flatMap((blocks) =>
-        sourceBlockTexts(blocks, /visite|visit/i),
-      ),
-    ].map(publishedVisit),
+    ...sourceBlockTexts(sale.source_blocks, /visite|visit/i),
+    ...Object.values(sale.source_blocks_by_source ?? {}).flatMap((blocks) =>
+      sourceBlockTexts(blocks, /visite|visit/i),
+    ),
   ];
-  const kept = new Set(dedupeStrings(visits.map((visit) => visit.text)).slice(0, 6));
-  return visits.filter((visit) => kept.delete(visit.text));
+  return dedupeStrings(values).slice(0, 6);
 }
 
 function sourceBlockTexts(blocks: Record<string, unknown> | null, keyPattern: RegExp): string[] {

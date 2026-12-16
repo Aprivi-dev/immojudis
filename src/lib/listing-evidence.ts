@@ -60,29 +60,23 @@ const normalize = (value: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-// Un jour écrit (normalisé), lu par `publishedDay` et par les formes niées (`DENIED_SENTENCE`).
-const ISO = "(\\d{4})-(\\d{2})-(\\d{2})";
-const frenchDay = (space: string) => `(\\d{1,2})${space}(${months.join("|")})${space}(\\d{4})`;
-const ISO_DAY = new RegExp(`\\b${ISO}\\b`);
-const FRENCH_DAY = new RegExp(`\\b${frenchDay("\\s+")}\\b`);
-
-/** The day written in a normalized text (ISO first, then French), not yet checked. */
-function dayIn(text: string): string | null {
-  const iso = ISO_DAY.exec(text);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const french = FRENCH_DAY.exec(text);
-  return french
-    ? `${french[3]}-${String(months.indexOf(french[2]) + 1).padStart(2, "0")}-${french[1].padStart(2, "0")}`
-    : null;
-}
-
 /** Calendar dates only: a visit remains current for its whole published day. */
 export function publishedDay(value: string): string | null {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
     const instant = new Date(value);
     return Number.isFinite(instant.getTime()) ? parisDateKey(instant) : null;
   }
-  const day = dayIn(normalize(value));
+  const text = normalize(value);
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
+  const french =
+    /\b(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})\b/.exec(
+      text,
+    );
+  const day = iso
+    ? `${iso[1]}-${iso[2]}-${iso[3]}`
+    : french
+      ? `${french[3]}-${String(months.indexOf(french[2]) + 1).padStart(2, "0")}-${french[1].padStart(2, "0")}`
+      : null;
   if (!day) return null;
   const date = new Date(`${day}T12:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : null;
@@ -108,134 +102,13 @@ export function visitHasPassed(value: string, now = new Date()): boolean {
   return day != null && day < parisDateKey(now);
 }
 
-/** Le premier jour écrit dans un texte normalisé. */
-const ANY_DAY = new RegExp(`${ISO_DAY.source}|${FRENCH_DAY.source}`);
-const WEEKDAYS = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche";
-const weekday = (space: string) => `(?:(?:${WEEKDAYS})${space})?`;
-const SENTENCE_BREAK = /[.;!?\n]/;
-
-// Les éléments d'une forme niée, jamais séparés par un retour à la ligne.
-const SPACE = "[ \\t]+";
-const DAY = `(?:${ISO}|${frenchDay(SPACE)})`;
-const ON = `(?:(?:le|du)${SPACE})?`;
-const ON_WEEKDAY = weekday(SPACE);
-
-/**
- * Les seules phrases qui nient une visite datée, en entier (texte normalisé) : rien ne suit le
- * jour, ni heure, ni restriction, ni condition.
- */
-const DENIED_SENTENCE = new RegExp(
-  `^[ \\t]*(?:${[
-    // « Pas de visite le 12 janvier 2027 », « Il n'y aura pas de visites prévues le… »
-    `(?:il${SPACE}n['’][ \\t]*y${SPACE}(?:a|aura)${SPACE})?pas${SPACE}de${SPACE}visites?(?:${SPACE}(?:prevues?|organisees?))?${SPACE}${ON}${ON_WEEKDAY}${DAY}`,
-    // « Aucune visite le 12 janvier 2027 »
-    `aucune${SPACE}visite(?:${SPACE}(?:prevue|organisee))?${SPACE}${ON}${ON_WEEKDAY}${DAY}`,
-    // « Vente sans visite le 12 janvier 2027 »
-    `(?:vente${SPACE})?sans${SPACE}visite${SPACE}${ON}${DAY}`,
-    // « Visite annulée le 14 janvier 2027 »
-    `visites?${SPACE}annulees?${SPACE}${ON}${ON_WEEKDAY}${DAY}`,
-    // « La visite du 14 janvier 2027 est annulée »
-    `(?:la${SPACE})?visites?${SPACE}du${SPACE}${ON_WEEKDAY}${DAY}${SPACE}(?:(?:est|sont)${SPACE})?annulees?`,
-    // « 12 janvier 2027 : pas de visite »
-    `${DAY}[ \\t]*(?:[:\\-–][ \\t]*)?(?:pas${SPACE}de${SPACE}visites?|aucune${SPACE}visite)`,
-  ].join("|")})[ \\t]*$`,
-);
-
-/** Ce qui parle d'une visite, d'une date, même illisible, ou d'une heure (texte normalisé). */
-const VISIT_OR_DATE =
-  /\bvisit|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|\d{1,2}(?:er)?\s*(?:janv|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec)|\d{1,2} ?h|\d{1,2}:\d{2}/;
-
-/**
- * Plus long que ce qu'une forme de `DENIED_SENTENCE` écrit avant ou après son jour : une phrase
- * plus longue n'en est pas une.
- */
-const SENTENCE_LENGTH = 120;
-
-/**
- * Le jour `text[start, end)` est nié : sa phrase est entièrement une forme de `DENIED_SENTENCE`,
- * le jour est valide, et rien, sur `near` caractères avant et après la phrase, ne parle d'une
- * visite, d'une date ou d'une heure (`VISIT_OR_DATE`). Seuls la phrase et ce voisinage sont lus.
- */
-function dayIsDenied(text: string, start: number, end: number, near: number): boolean {
-  const before = text.slice(Math.max(0, start - SENTENCE_LENGTH), start).split(SENTENCE_BREAK);
-  const after = text.slice(end, end + SENTENCE_LENGTH).split(SENTENCE_BREAK);
-  if (
-    (before.length === 1 && start > SENTENCE_LENGTH) ||
-    (after.length === 1 && end + SENTENCE_LENGTH < text.length)
-  ) {
-    return false;
-  }
-  const from = start - before[before.length - 1].length;
-  const to = end + after[0].length;
-  const sentence = normalize(text.slice(from, to));
-  const around = `${text.slice(Math.max(0, from - near), from)}\n${text.slice(to, to + near)}`;
-  return (
-    DENIED_SENTENCE.test(sentence) &&
-    publishedDay(sentence) != null &&
-    !VISIT_OR_DATE.test(normalize(around))
-  );
-}
-
-/**
- * Le texte nie ou annule sa visite datée : la phrase de son jour est entièrement une forme niée
- * (« Pas de visite le 12 janvier 2027 », « Visite annulée le 14 janvier 2027 ») et le reste du
- * texte ne parle ni d'une visite, ni d'une date, ni d'une heure. Dans le doute, la visite reste.
- */
-export function visitIsDenied(value: string): boolean {
-  const text = normalize(value);
-  const day = ANY_DAY.exec(text);
-  return day != null && dayIsDenied(text, day.index, day.index + day[0].length, Infinity);
-}
-
-/** Une visite publiée, et si son texte la nie ou l'annule. */
-export type PublishedVisit = { text: string; denied: boolean };
-
-/** Une visite publiée, jugée sur son texte (`visitIsDenied`). */
-export function publishedVisit(text: string): PublishedVisit {
-  return { text, denied: visitIsDenied(text) };
-}
-
-/**
- * Le jour d'une visite publiée que son texte ne nie pas ; `null` pour une visite niée ou un jour
- * illisible. Seul lecteur de ce jour.
- */
-export function visitDay(visit: PublishedVisit): string | null {
-  return visit.denied ? null : publishedDay(visit.text);
-}
-
-const SOURCE_VISIT = new RegExp(
-  `\\bvisite(?:s)?\\s+(?:(?:sur place|pr[ée]vue)\\s+)?(?:sur place\\s+)?(?:le\\s*)?:?\\s*(${weekday("\\s+")}(\\d{1,2}\\s+[a-zà-ÿ]+\\s+\\d{4})[^.\\n]{0,60})`,
-  "gi",
-);
-
-/**
- * Le voisinage d'une phrase niée dans une description : la description entière parle d'autres
- * dates (audience, publicité), mais la restriction ou la contrepartie d'une négation s'écrit dans
- * les phrases ou les lignes qui l'entourent (« Pas de visite le 12 janvier 2027. Visite
- * l'après-midi à 14h »). Compté en caractères, il n'est trompé ni par une abréviation (« M. »,
- * « janv. ») ni par une ligne vide.
- */
-const DESCRIPTION_NEAR = 200;
-
-/**
- * La première visite datée de la description que son texte ne nie pas, jugée sur sa phrase et son
- * voisinage (`DESCRIPTION_NEAR`). Après un jour nié, la recherche reprend juste après lui.
- * L'extrait ne garde que le créneau : il est rendu déjà jugé, pour ne jamais être rejugé sans ce
- * qui l'entoure.
- */
-export function sourceVisitExcerpt(sale: AuctionSale): PublishedVisit | null {
+export function sourceVisitExcerpt(sale: AuctionSale): string | null {
   const source = sale.source_description ?? sale.description ?? "";
-  const visits = new RegExp(SOURCE_VISIT);
-  for (let match = visits.exec(source); match; match = visits.exec(source)) {
-    const [whole, excerpt, day] = match;
-    const start = match.index + whole.length - excerpt.length + excerpt.indexOf(day);
-    const end = start + day.length;
-    if (!dayIsDenied(source, start, end, DESCRIPTION_NEAR)) {
-      return publishedDay(excerpt) ? { text: excerpt.trim(), denied: false } : null;
-    }
-    visits.lastIndex = end;
-  }
-  return null;
+  const match =
+    /\bvisite(?:s)?\s+(?:(?:sur place|pr[ée]vue)\s+)?(?:sur place\s+)?(?:le\s*)?:?\s*((?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?\d{1,2}\s+[a-zà-ÿ]+\s+\d{4}[^.\n]{0,60})/i.exec(
+      source,
+    );
+  return match && publishedDay(match[1]) ? match[1].trim() : null;
 }
 
 export function listingOccupation(sale: AuctionSale): string {

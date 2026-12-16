@@ -23,7 +23,7 @@ import {
 } from "@/lib/favorite-planning";
 import type { FavoriteSale } from "@/lib/favorites";
 import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
-import { publishedVisits } from "@/lib/sale-listing";
+import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
 import { saleDisplayTitle } from "@/lib/sale-title";
@@ -148,10 +148,7 @@ function PlanningRow({ entry }: { entry: PlanningEntry }) {
     .filter(Boolean)
     .join(" ");
   const date = formatDate(sale.sale_date, null);
-  // « Visite annoncée » : jamais une mention que son texte nie (« Pas de visite le… »).
-  const visits = publishedVisits(sale)
-    .filter((visit) => !visit.denied)
-    .map((visit) => visit.text);
+  const visits = listingVisits(sale);
   return (
     <Card as="article" className="!py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">

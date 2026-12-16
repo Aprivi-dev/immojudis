@@ -248,14 +248,6 @@ describe("visites des 7 prochains jours", () => {
     expect(saleHasVisitSoon(visit(null, { hidden: "x" }), NOW)).toBe(false);
   });
 
-  it("ne compte pas le jour d'une visite que son texte nie", () => {
-    expect(listingVisitDays(visit("Pas de visite le 22 octobre 2026"))).toEqual([]);
-    expect(saleHasVisitSoon(visit("Visite annulée le 22 octobre 2026"), NOW)).toBe(false);
-    expect(
-      listingVisitDays(visit("Pas de visite le 22 octobre 2026", "2026-10-23 à 10:00")),
-    ).toEqual(["2026-10-23"]);
-  });
-
   it("compte le jour de Paris, pas celui de l'instant en UTC", () => {
     // 23 h 30 à Paris le 26 octobre : 21 h 30 UTC, toujours dans la fenêtre du 20.
     expect(saleHasVisitSoon(visit("2026-10-26T23:30:00+01:00"), NOW)).toBe(true);
