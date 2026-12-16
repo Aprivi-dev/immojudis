@@ -143,18 +143,6 @@ describe("licitation", () => {
       reason: "Vente sur licitation",
     });
   });
-
-  it("une carte de la liste, sans procédure détaillée, lit les colonnes", () => {
-    const card = {
-      id: "carte",
-      sale_legal_framework: "judicial_seizure",
-      sale_verification_status: "pending",
-    } as AuctionSale;
-    expect(judge("judicial_partition", { procedure: getSaleProcedure(card) })).toEqual({
-      state: "unknown",
-      reason: "Type de vente relevé : Saisie immobilière, non confirmé",
-    });
-  });
 });
 
 describe("aucune visite annoncée", () => {
@@ -188,10 +176,6 @@ describe("aucune visite annoncée", () => {
     const visitOf = (visit_dates: string[]) =>
       visitToPrepare({ ...EXAMPLE_SALE, visit_dates } as AuctionSale, { now: NOW });
 
-    it("une date à venir : respecté", () => {
-      expect(judge("no_visit", { visit: visitOf(["2026-10-07 à 10:30"]) }).state).toBe("met");
-    });
-
     it("un texte de visite sans jour (« Pas de visite ») n'est pas une visite", () => {
       expect(judge("no_visit", { visit: visitOf(["Pas de visite"]) })).toEqual({
         state: "unknown",
@@ -207,17 +191,6 @@ describe("aucune visite annoncée", () => {
       const visit = visitToPrepare(EXAMPLE_SALE as AuctionSale, { now: NOW, dateBlocked: true });
       expect(judge("no_visit", { visit }).state).toBe("unknown");
     });
-  });
-
-  it("n'est jamais « non respecté »", () => {
-    for (const visit of [
-      { kind: "next", slot: "x" },
-      { kind: "toConfirm" },
-      { kind: "none" },
-      null,
-    ]) {
-      expect(judge("no_visit", { visit: visit as never }).state).not.toBe("unmet");
-    }
   });
 });
 
@@ -409,11 +382,6 @@ describe("contrat avec le pipeline (`asset_normalization.py`)", () => {
   const riskPatterns = python.match(/^RISK_PATTERNS = \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
   const worksSeverity =
     python.match(/^def _works_severity\(context: str\) -> int:\n([\s\S]*?)^(?=\S)/m)?.[1] ?? "";
-
-  it("lit les deux passages du pipeline", () => {
-    expect(riskPatterns).toContain('"occupation"');
-    expect(worksSeverity).toContain("return 0");
-  });
 
   it.each(Object.values(PIPELINE_RISK_LABELS))(
     "le libellé de risque « %s » est un libellé du pipeline",

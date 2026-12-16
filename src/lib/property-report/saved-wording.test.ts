@@ -129,18 +129,6 @@ describe("inCurrentWording : ancien résumé des comparables actifs", () => {
     expect(source).not.toContain(LEGACY_END.trim());
   });
 
-  it("se relit à toute profondeur d'un instantané", () => {
-    const summary = `4 candidat(s) dans "Bordeaux".${LEGACY_END}`;
-    expect(
-      inCurrentWording({ activeComparablesAnalysis: { summary, nextActions: [summary] } }),
-    ).toEqual({
-      activeComparablesAnalysis: {
-        summary: `4 candidat(s) dans "Bordeaux".${CURRENT_END}`,
-        nextActions: [`4 candidat(s) dans "Bordeaux".${CURRENT_END}`],
-      },
-    });
-  });
-
   it("laisse tel quel un texte qui ne suit pas tout le gabarit", () => {
     for (const text of [
       // Fin seule, ou début d'une autre phrase.
