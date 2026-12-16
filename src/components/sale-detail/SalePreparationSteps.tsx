@@ -299,7 +299,7 @@ export function preparationSteps({
             }
           : {
               when: "Après l’adjudication",
-              detail: "dans le délai fixé par le cahier des conditions de vente",
+              detail: `dans le délai fixé par ${SALE_CONDITIONS_BOOK}`,
             }),
       },
     ];

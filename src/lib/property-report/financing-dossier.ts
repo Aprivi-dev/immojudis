@@ -7,7 +7,7 @@ import {
 import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
 import { numberValue, stringOrNumberValue } from "@/lib/guards";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
-import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
+import { GUARANTEE_GAP_CHECK, SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
 import { PDF_PAGE_BREAK } from "@/lib/simple-pdf";
 import { reportWording } from "./report-wording";
 
@@ -222,16 +222,14 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
       ? [
           guarantee.amountEur != null && !guarantee.rule
             ? `Garantie pour enchérir: ${euros(guarantee.amountEur)} (montant indiqué dans l’annonce : ${
-                confirmed
-                  ? "à confirmer dans le cahier des conditions de vente"
-                  : "modalités à confirmer"
+                confirmed ? `à confirmer dans ${SALE_CONDITIONS_BOOK}` : "modalités à confirmer"
               })`
             : `${TRIBUNAL_GUARANTEE_RULE} (vente au tribunal): ${euros(guarantee.amountEur)}${
                 guarantee.amountEur == null
                   ? ""
                   : guarantee.publishedEur != null
                     ? ` (montant calculé ; l’annonce indique ${euros(guarantee.publishedEur)} : ${GUARANTEE_GAP_CHECK})`
-                    : " (montant calculé : à confirmer dans le cahier des conditions de vente)"
+                    : ` (montant calculé : à confirmer dans ${SALE_CONDITIONS_BOOK})`
               }`,
           ...(!confirmed
             ? []
