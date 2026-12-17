@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
-import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { ExcludedPoint } from "@/lib/excluded-points-list";
 import {
   DEFAULT_FILTER_STATE,
@@ -12,7 +11,7 @@ import {
   type FilterState,
 } from "@/lib/search/excluded-points-filter-state";
 import type { SearchRowFilter } from "@/lib/search/search-service";
-import type { AuctionSale } from "@/lib/types";
+import type { ExcludedNoteFor } from "./SearchResultsList";
 
 /** Le module du filtre et de la ligne des cartes, chargé par ce seul `import()`. */
 const loadSearch = () => import("./ExcludedPointsSearch");
@@ -32,13 +31,7 @@ export type ExcludedPointsSearch = {
   /** Le filtre de la liste, quand il est activé (à passer au service de recherche). */
   rowFilter: SearchRowFilter | undefined;
   /** La ligne « Contraire à vos choix : … » d'une carte de résultat. */
-  noteFor:
-    | ((
-        sale: AuctionSale,
-        projections: readonly AiReviewProjectionReadModel[] | undefined,
-        reviewStatus: AiReviewRequestStatus,
-      ) => string | null)
-    | undefined;
+  noteFor: ExcludedNoteFor | undefined;
   /** L'interrupteur et son compteur (`hidden` : voir `fetchSearchHiddenCount`). */
   controls: (hidden: number | null | undefined) => ReactNode;
   /** Mention pour l'export et les « Repères » quand le filtre est activé. */

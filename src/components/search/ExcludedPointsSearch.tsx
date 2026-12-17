@@ -1,11 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import {
-  getAiReviewFieldResult,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import { getAiReviewFieldResult } from "@/lib/ai-review-guard";
 import {
   contraryPointsNote,
   excludedPointsHides,
@@ -16,7 +12,7 @@ import {
 import type { ExcludedPoint } from "@/lib/excluded-points-list";
 import type { FilterState } from "@/lib/search/excluded-points-filter-state";
 import type { SearchRowFilter } from "@/lib/search/search-service";
-import type { AuctionSale } from "@/lib/types";
+import type { ExcludedNoteFor } from "./SearchResultsList";
 
 /**
  * « Mes points à écarter » dans la recherche /sales, chargé à la demande par
@@ -77,15 +73,11 @@ export function rowFilterFor(
 }
 
 /**
- * La ligne « Contraire à vos choix : … » d'une carte de résultat, ou `null`. Même lecture que le bilan
- * de la fiche (`excludedPointsSaleOf`) ; la carte ne porte pas les visites.
+ * La ligne « Contraire à vos choix : … » d'une vente de la liste (carte ou tableau), ou `null`. Même
+ * lecture que le bilan de la fiche (`excludedPointsSaleOf`) ; la liste ne porte pas les visites.
  */
-export function excludedNoteFor(points: readonly ExcludedPoint[]) {
-  return (
-    sale: AuctionSale,
-    projections: readonly AiReviewProjectionReadModel[] | undefined,
-    reviewStatus: AiReviewRequestStatus,
-  ): string | null =>
+export function excludedNoteFor(points: readonly ExcludedPoint[]): ExcludedNoteFor {
+  return (sale, projections, reviewStatus) =>
     contraryPointsNote(
       judgeExcludedPoints(
         excludedPointsSaleOf(sale, {

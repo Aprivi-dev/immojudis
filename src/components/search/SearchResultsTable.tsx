@@ -35,6 +35,7 @@ import {
 } from "./listing-text";
 import { useSaleDetailLink } from "./use-sale-detail-link";
 import type { FollowedSaleDossier } from "./use-followed-sales";
+import type { ExcludedNoteFor } from "./SearchResultsList";
 import { formatPrice, occupancyLabel } from "@/lib/format";
 
 const SKELETON_ROWS = 8;
@@ -103,11 +104,7 @@ export function SearchResultsTable({
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
   aiReviewStatus?: AiReviewRequestStatus;
   /** La ligne « Contraire à vos choix : … » d'une vente (voir `SearchResultsList`). */
-  excludedNoteFor?: (
-    sale: AuctionSale,
-    projections: readonly AiReviewProjectionReadModel[] | undefined,
-    reviewStatus: AiReviewRequestStatus,
-  ) => string | null;
+  excludedNoteFor?: ExcludedNoteFor;
 }) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de tableau creux.
   if (!isLoading && sales.length === 0) return null;

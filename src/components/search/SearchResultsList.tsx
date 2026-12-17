@@ -58,6 +58,13 @@ function eagerImageIndex(sales: readonly Pick<AuctionSale, "media">[]): number {
   return withPhoto === -1 ? 0 : withPhoto;
 }
 
+/** La ligne sous le titre d'une vente (carte ou tableau), d'après ce que la liste en a chargé. */
+export type ExcludedNoteFor = (
+  sale: AuctionSale,
+  projections: readonly AiReviewProjectionReadModel[] | undefined,
+  reviewStatus: AiReviewRequestStatus,
+) => string | null;
+
 export function SearchResultsList({
   sales,
   sponsoredPlacement,
@@ -112,11 +119,7 @@ export function SearchResultsList({
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
   aiReviewStatus?: AiReviewRequestStatus;
   /** Compte Analyse avec des points à écarter : la ligne « Contraire à vos choix : … » d'une vente. */
-  excludedNoteFor?: (
-    sale: AuctionSale,
-    projections: readonly AiReviewProjectionReadModel[] | undefined,
-    reviewStatus: AiReviewRequestStatus,
-  ) => string | null;
+  excludedNoteFor?: ExcludedNoteFor;
   /** Critères actifs, affichés en puces retirables quand la recherche ne donne rien. */
   activeFilters?: ActiveFilterChip[];
   onRemoveFilter?: (filter: ActiveFilterChip) => void;

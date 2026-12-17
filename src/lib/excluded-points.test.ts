@@ -385,14 +385,28 @@ describe("excludedPointsSaleOf : la vente telle qu'un écran l'a chargée", () =
     risks: [{ risk_type: "servitude", risk_label: "servitude", severity: 2, evidence: null }],
   } as AuctionSale;
 
-  it("lit l'occupation, la procédure comme la fiche, les risques, et la visite donnée", () => {
-    const visit = { kind: "none" } as const;
-    expect(excludedPointsSaleOf(sale, { occupancyBlocked: false, visit })).toEqual({
-      occupancyStatus: "rented",
-      procedure: getSaleProcedure(sale),
-      visit,
-      risks: sale.risks,
-    });
+  it("juge l'occupation, la procédure comme la fiche (sa colonne détaillée d'abord), les risques et la visite donnée", () => {
+    const partition = {
+      ...sale,
+      sale_legal_framework: "judicial_seizure",
+      sale_procedure: {
+        ...(EXAMPLE_SALE.source_blocks?.sale_procedure as object),
+        legal_framework: "judicial_partition",
+      },
+    } as AuctionSale;
+    const judgements = judgeExcludedPoints(
+      excludedPointsSaleOf(partition, {
+        occupancyBlocked: false,
+        visit: { kind: "next", slot: "12 septembre à 14 h" },
+      }),
+      ["rented", "judicial_partition", "no_visit", "easement"],
+    );
+    expect(judgements.map(({ key, state }) => [key, state])).toEqual([
+      ["rented", "contrary"],
+      ["judicial_partition", "contrary"],
+      ["no_visit", "compatible"],
+      ["easement", "contrary"],
+    ]);
   });
 
   it("occupation en cours de vérification : non lue, « Donnée non disponible »", () => {
