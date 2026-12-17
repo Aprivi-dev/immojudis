@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_FILTER_STATE,
+  forgetFilterState,
   parseFilterState,
   readFilterState,
   subscribeFilterState,
@@ -71,5 +72,45 @@ describe("état du filtre des points à écarter, gardé dans l'onglet", () => {
     });
     expect(() => state.writeFilterState({ hide: true, hideUnknownOccupancy: false })).not.toThrow();
     expect(state.readFilterState()).toEqual({ hide: true, hideUnknownOccupancy: false });
+  });
+
+  it("n'écrit que les deux cases, quoi qu'on lui passe", () => {
+    writeFilterState({
+      hide: true,
+      hideUnknownOccupancy: true,
+      points: ["occupied"],
+    } as unknown as Parameters<typeof writeFilterState>[0]);
+    expect(Object.keys(JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}")).sort()).toEqual([
+      "hide",
+      "hideUnknownOccupancy",
+      "version",
+    ]);
+  });
+
+  it("stockage refusé puis rendu : la valeur de la page cède la place à l'onglet", async () => {
+    vi.resetModules();
+    const state = await import("./excluded-points-filter-state");
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    state.writeFilterState({ hide: true, hideUnknownOccupancy: true });
+    state.writeFilterState({ hide: true, hideUnknownOccupancy: false });
+    expect(setItem).toHaveBeenCalledTimes(2);
+    // Une autre page de l'onglet change la valeur : celle-ci la suit, au lieu de l'ancienne valeur de page.
+    window.sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ version: 1, hide: false, hideUnknownOccupancy: false }),
+    );
+    expect(state.readFilterState()).toEqual(DEFAULT_FILTER_STATE);
+  });
+
+  it("déconnexion : l'onglet oublie l'état et les écrans abonnés repartent de l'état par défaut", () => {
+    writeFilterState({ hide: true, hideUnknownOccupancy: true });
+    const listener = vi.fn();
+    subscribeFilterState(listener);
+    forgetFilterState();
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(readFilterState()).toEqual(DEFAULT_FILTER_STATE);
   });
 });

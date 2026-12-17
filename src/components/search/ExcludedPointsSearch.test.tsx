@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExcludedPointsReview } from "@/components/sale-detail/ExcludedPointsReview";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
-import type { ExcludedPoint } from "@/lib/excluded-points-list";
+import { EXCLUDED_POINTS, type ExcludedPoint } from "@/lib/excluded-points-list";
 import type { AuctionSale, SaleRisk } from "@/lib/types";
 
 import {
@@ -119,11 +119,21 @@ describe("interrupteur de la barre de la liste", () => {
       name: "Masquer les ventes contraires à mes points à écarter",
     }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
-    expect(screen.queryByRole("status")).toBeNull();
+    // Zone annoncée déjà montée, vide : le compte de l'activation y sera annoncé.
+    expect(screen.getByRole("status").textContent).toBe("");
     expect(screen.queryByText(REMINDER)).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith({ hide: true, hideUnknownOccupancy: false });
+  });
+
+  it("la zone annoncée reste la même à l'activation : seul son texte change", () => {
+    const props = { points: ["occupied"] as ExcludedPoint[], onChange: vi.fn() };
+    const view = render(<ExcludedPointsControls {...props} state={off} hidden={undefined} />);
+    const status = screen.getByRole("status");
+    view.rerender(<ExcludedPointsControls {...props} state={on} hidden={3} />);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("3 ventes masquées selon vos points à écarter");
   });
 
   it("activé : le compteur, la case des occupations non précisées et le rappel", () => {
@@ -193,6 +203,15 @@ describe("filtre de la liste", () => {
     expect(key(["occupied"], true)).not.toBe(key(["occupied"], false));
     expect(key(["occupied"], false)).not.toBe(key(["rented"], false));
     expect(key(["occupied", "easement"], true)).toBe(key(["occupied", "easement"], true));
+    // Même réglage, points reçus dans un autre ordre : même clé.
+    expect(key(["easement", "occupied"], false)).toBe(key(["occupied", "easement"], false));
+  });
+
+  it("sa clé ne nomme aucun point", () => {
+    const every = [...EXCLUDED_POINTS];
+    const key = rowFilterFor(every, { hide: true, hideUnknownOccupancy: true })!.key;
+    for (const point of every) expect(key).not.toContain(point);
+    expect(key).toMatch(/^[a-z]\d+$/);
   });
 
   it("désactivé : aucun filtre", () => {
@@ -220,15 +239,6 @@ describe("filtre de la liste", () => {
       "non-precise",
       "vide",
     ]);
-  });
-
-  it("demande la relecture des risques seulement quand un point coché les lit", () => {
-    const filter = (points: ExcludedPoint[]) =>
-      rowFilterFor(points, { hide: true, hideUnknownOccupancy: true })!.readsRisks;
-    expect(filter(["occupied", "rented", "judicial_partition", "no_visit"])).toBe(false);
-    expect(filter(["occupied", "easement"])).toBe(true);
-    expect(filter(["asbestos"])).toBe(true);
-    expect(filter(["major_works_or_defects"])).toBe(true);
   });
 
   it("juge les risques relus : la servitude relevée masque, l'absence de lecture garde", () => {
@@ -298,5 +308,12 @@ describe("même verdict sur la fiche et sur la carte de résultat", () => {
     const card = excludedNoteFor(POINTS)(cardOf(sale), blockedOccupancy, "ready");
     expect(card).toBe(ficheNote(sale, true));
     expect(card).toBe("Contraire à vos choix : Servitude");
+  });
+
+  it("occupation en cours de vérification : le filtre de la liste la masque quand même (occupation de la base)", () => {
+    const sale = cardOf(saleWith({ occupancy_status: "occupied", risks: [] }));
+    expect(excludedNoteFor(["occupied"])(sale, blockedOccupancy, "ready")).toBeNull();
+    const filter = rowFilterFor(["occupied"], { hide: true, hideUnknownOccupancy: false })!;
+    expect(filter.keep([sale])).toEqual([]);
   });
 });

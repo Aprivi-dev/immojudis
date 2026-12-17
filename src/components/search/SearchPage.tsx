@@ -69,6 +69,7 @@ import {
   fetchSearchMapResults,
   fetchSearchPhotoMirrors,
   fetchSearchResults,
+  type SearchRowFilter,
 } from "@/lib/search/search-service";
 import type { MapViewportChange } from "./MapPanel";
 import { FiltersLoadingFallback } from "./FiltersLoadingFallback";
@@ -376,25 +377,27 @@ export function SearchPage({
   } = useAccessPlanQuery(user?.id);
   const hasAnalysisAccess = entitlementsData?.plan.hasAnalysisAccess === true;
   const isDiscovery = Boolean(user) && !hasAnalysisAccess;
-  // « Mes points à écarter » (compte Analyse) : filtre de lignes posé dans le navigateur, hors des
-  // critères de l'adresse ; un choix ramène à la première page de résultats.
-  const backToFirstPage = () => {
-    if ((searchRef.current.page ?? 1) > 1) chooseSearch({ page: 1 });
-  };
-  const excludedSearch = useExcludedPointsSearch(
-    user && hasAnalysisAccess ? user.id : null,
-    backToFirstPage,
-  );
-  const rowFilter = excludedSearch.rowFilter;
-  // Les lectures filtrées ont leurs propres entrées de cache (même recherche, autres lignes).
-  const withRowFilter = (signature: string) =>
-    rowFilter ? `${signature}|${rowFilter.key}` : signature;
   // Le tri par score d'investissement n'existe que dans l'offre Analyse.
   const investmentSortAllowed = !isPreview && !isDiscovery;
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
   // est activée mais pas encore partie (`isLoading` faux) ; le catalogue partait alors comme pour
   // un compte Découverte, avant de connaître les droits.
   const catalogReady = !authLoading && (isPreview || !entitlementsPending);
+  // « Mes points à écarter » (compte Analyse) : filtre de lignes posé dans le navigateur, hors des
+  // critères de l'adresse ; un choix ramène à la première page de résultats.
+  const backToFirstPage = () => {
+    if ((searchRef.current.page ?? 1) > 1) chooseSearch({ page: 1 });
+  };
+  const excludedSearch = useExcludedPointsSearch(
+    !catalogReady ? undefined : user && hasAnalysisAccess ? user.id : null,
+    backToFirstPage,
+  );
+  const rowFilter = excludedSearch.rowFilter;
+  // Les lectures filtrées ont leurs propres entrées de cache (même recherche, autres lignes).
+  const filteredKey = (signature: string, filter: SearchRowFilter | undefined) =>
+    filter ? `${signature}|${filter.key}` : signature;
+  // Filtrée, chaque relecture lit toute la recherche : elle est espacée comme celle de la carte.
+  const refreshEvery = rowFilter ? 5 * 60_000 : 60_000;
   const catalogQueriesReady = catalogReady && !excludedSearch.pending;
   const comparisonScope = catalogReady
     ? `${user?.id ?? "anonymous"}:${isPreview ? "preview" : isDiscovery ? "discovery" : "analysis"}`
@@ -423,7 +426,7 @@ export function SearchPage({
     isPlaceholderData,
     refetch: refetchSales,
   } = useQuery({
-    queryKey: salesSearchQueryKey(withRowFilter(searchKeySignature), catalogScope),
+    queryKey: salesSearchQueryKey(filteredKey(searchKeySignature, rowFilter), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
     // Les copies de photos arrivent à part (plus bas) : la liste n'attend pas leur appel.
@@ -436,32 +439,33 @@ export function SearchPage({
         rowFilter,
       }),
     enabled: catalogQueriesReady,
-    staleTime: 60_000,
+    staleTime: refreshEvery,
     // Pas de rafraîchissement en tâche de fond pour le visiteur anonyme : la route d'aperçu garde
     // déjà la réponse 2 à 5 minutes dans le CDN, et une relecture toutes les 60 s désactivait
     // « Page suivante » le temps de la requête.
-    refetchInterval: isPreview ? false : 60_000,
+    refetchInterval: isPreview ? false : refreshEvery,
   });
 
   const { data: connectedTotalCount, isLoading: isCountLoading } = useQuery({
-    queryKey: salesSearchCountQueryKey(withRowFilter(searchKeySignature), catalogScope),
+    queryKey: salesSearchCountQueryKey(filteredKey(searchKeySignature, rowFilter), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
     queryFn: () =>
       fetchSearchCount({ search, preview: isPreview, discovery: isDiscovery, rowFilter }),
     enabled: catalogQueriesReady,
-    staleTime: 60_000,
-    refetchInterval: isPreview ? false : 60_000,
+    staleTime: refreshEvery,
+    refetchInterval: isPreview ? false : refreshEvery,
   });
 
-  // Ventes que le filtre des points à écarter retire de la recherche (compteur de l'interrupteur).
-  const { data: hiddenCount } = useQuery({
-    queryKey: queryKeys.salesSearchHidden(withRowFilter(searchKeySignature), catalogScope),
+  // Ventes que le filtre des points à écarter retire de la recherche (compteur de l'interrupteur) ;
+  // `null` : recherche servie sans le filtre (garde-fou de la lecture complète).
+  const { data: hiddenCount, isPending: hiddenCountPending } = useQuery({
+    queryKey: queryKeys.salesSearchHidden(filteredKey(searchKeySignature, rowFilter), catalogScope),
     queryFn: () =>
       fetchSearchHiddenCount({ search, discovery: isDiscovery, rowFilter: rowFilter! }),
     enabled: catalogQueriesReady && rowFilter !== undefined,
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: refreshEvery,
+    refetchInterval: refreshEvery,
   });
 
   // Liste publique servie dans le HTML pour cette recherche (cache lu sans requête). Un compte
@@ -478,8 +482,14 @@ export function SearchPage({
   // essai, alors que `error` repasse à `null` pendant « Réessayer ») : la liste publique verrouillée
   // ne revient pas pendant le nouvel essai, qui montre un chargement puis la liste ou l'erreur.
   const connectedFailed = Boolean(error) || connectedFailures > 0;
+  // Filtre retenu dans l'onglet, en attente du compte ou du profil : la liste publique, non filtrée,
+  // ne s'affiche pas (la page attend la liste filtrée).
   const publicListShown =
-    !isPreview && connectedSales === undefined && !connectedFailed && !!publicSales;
+    !isPreview &&
+    connectedSales === undefined &&
+    !connectedFailed &&
+    !!publicSales &&
+    !excludedSearch.pending;
   const listIsPublic = isPreview || publicListShown;
   const publicTotalCount = publicListShown
     ? queryClient.getQueryData<number>(
@@ -494,8 +504,11 @@ export function SearchPage({
   useEffect(() => setToday(parisDateKey(new Date())), []);
   const week = useMemo(() => upcomingWeekScope(search, today), [search, today]);
   const weekSignature = week.kind === "count" ? salesSearchSignature(week.search) : "";
+  // La semaine n'est filtrée que si la recherche l'est vraiment : au-delà du garde-fou, la liste et
+  // son total sont servis sans le filtre, et « dont M cette semaine » aussi.
+  const weekRowFilter = typeof hiddenCount === "number" ? rowFilter : undefined;
   const { data: connectedWeekCount } = useQuery({
-    queryKey: salesSearchCountQueryKey(withRowFilter(weekSignature), catalogScope),
+    queryKey: salesSearchCountQueryKey(filteredKey(weekSignature, weekRowFilter), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
     queryFn: () =>
@@ -504,12 +517,12 @@ export function SearchPage({
             search: week.search,
             preview: isPreview,
             discovery: isDiscovery,
-            rowFilter,
+            rowFilter: weekRowFilter,
           })
         : 0,
-    enabled: catalogQueriesReady && week.kind === "count",
-    staleTime: 60_000,
-    refetchInterval: isPreview ? false : 60_000,
+    enabled: catalogQueriesReady && week.kind === "count" && !(rowFilter && hiddenCountPending),
+    staleTime: refreshEvery,
+    refetchInterval: isPreview ? false : refreshEvery,
     retry: false,
   });
   const weekCount =
@@ -567,7 +580,10 @@ export function SearchPage({
     isFetching: isMapFetching,
     isPlaceholderData: isMapPlaceholder,
   } = useQuery({
-    queryKey: queryKeys.salesSearchMap(withRowFilter(mapSearchKeySignature), comparisonScope),
+    queryKey: queryKeys.salesSearchMap(
+      filteredKey(mapSearchKeySignature, rowFilter),
+      comparisonScope,
+    ),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, comparisonScope),
     queryFn: () => fetchSearchMapResults(search, { discovery: isDiscovery, rowFilter }),
@@ -789,7 +805,9 @@ export function SearchPage({
   const statisticsData = useSearchStatisticsData({
     search,
     searchKeySignature,
-    sales: displayedSales,
+    // Filtre actif : la page affichée est filtrée, alors que les repères portent sur toute la
+    // recherche (voir la mention près d'eux) ; pas de repli calculé sur elle.
+    sales: rowFilter ? null : displayedSales,
     statisticsOpen,
     statisticsLocked,
     dpeExplorerOpen,

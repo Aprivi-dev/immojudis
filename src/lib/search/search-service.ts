@@ -59,11 +59,28 @@ const MAX_ID_SCOPE = 100;
 export type SearchRowFilter = {
   /** Distingue deux filtres dans les lectures partagées et les caches de la page. */
   key: string;
-  /** Le filtre lit les risques, absents des lignes de la lecture complète : ils sont relus par lots. */
-  readsRisks: boolean;
-  /** Les lignes gardées parmi celles de la recherche complète, dans leur ordre. */
+  /**
+   * Les lignes gardées parmi celles de la recherche complète, dans leur ordre. Elles portent leurs
+   * risques, relus par lots pour tout filtre (absents des lignes de la lecture complète).
+   */
   keep: (rows: AuctionSale[]) => AuctionSale[];
 };
+
+/**
+ * Une lecture demandée au même moment par plusieurs écrans (liste, total, carte, compteur) ne part
+ * qu'une fois : la promesse en cours est partagée, puis oubliée dès qu'elle est réglée.
+ */
+function sharedRead<T>(
+  pending: Map<string, Promise<T>>,
+  key: string,
+  read: () => Promise<T>,
+): Promise<T> {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const request = read().finally(() => pending.delete(key));
+  pending.set(key, request);
+  return request;
+}
 
 /** Réponse de la route d'aperçu : les ventes, leur total et les copies de photos trouvées. */
 type PreviewSearchPage = PreviewSearchResponse & {
@@ -144,7 +161,7 @@ async function loadSearchResults({
   const perPage = search.limit ?? DEFAULT_SEARCH_LIMIT;
   const offset = (page - 1) * perPage;
   if (plan.kind === "scan") {
-    const { rows } = await fetchCompleteFilteredSearch(search, discovery, rowFilter);
+    const { rows } = await fetchCompleteFilteredSearch(search, discovery, rowFilter, plan.total);
     // Le balayage ne lit que les colonnes légères : photos et pastilles de la carte de résultat sont
     // relues pour la seule page affichée.
     return withCardColumns(rows.slice(offset, offset + perPage), discovery);
@@ -165,8 +182,11 @@ type SearchPlan =
   | { kind: "none" }
   /** Tous les critères sont des filtres de la base : pagination, total et carte par la base. */
   | { kind: "server"; filters: SaleFilters }
-  /** Un critère se lit sur les lignes : balayage complet partagé (`fetchCompleteFilteredSearch`). */
-  | { kind: "scan" };
+  /**
+   * Un critère se lit sur les lignes : balayage complet partagé (`fetchCompleteFilteredSearch`).
+   * `total` : le nombre de ventes, quand le plan l'a déjà lu (il n'est pas relu).
+   */
+  | { kind: "scan"; total?: number };
 
 /**
  * Comment servir une recherche. « Pépites seulement » n'impose plus de balayer tout le catalogue : la
@@ -183,8 +203,10 @@ async function searchPlan(
   if (!rowFilter || plan.kind !== "server") return plan;
   // Le filtre de lignes impose la lecture complète, que le garde-fou borne : au-delà, la recherche est
   // servie par la base sans lui, plutôt que de tomber en erreur.
-  const total = await sharedSalesCount(plan.filters, discovery);
-  return total < MAX_COMPLETE_SEARCH_ROWS ? { kind: "scan" } : plan;
+  const total = await sharedRead(inFlightCounts, JSON.stringify([plan.filters, discovery]), () =>
+    getSalesCount(plan.filters, { discovery }),
+  );
+  return total < MAX_COMPLETE_SEARCH_ROWS ? { kind: "scan", total } : plan;
 }
 
 async function criteriaPlan(search: SalesSearchParams): Promise<SearchPlan> {
@@ -197,16 +219,7 @@ async function criteriaPlan(search: SalesSearchParams): Promise<SearchPlan> {
   return { kind: "server", filters: { ...filters, ids: [...pepiteSaleIds] } };
 }
 
-/** Liste, total, carte et compteur d'une même recherche demandent ce total ensemble : une lecture. */
 const inFlightCounts = new Map<string, Promise<number>>();
-function sharedSalesCount(filters: SaleFilters, discovery: boolean): Promise<number> {
-  const key = JSON.stringify([filters, discovery]);
-  const existing = inFlightCounts.get(key);
-  if (existing) return existing;
-  const request = getSalesCount(filters, { discovery }).finally(() => inFlightCounts.delete(key));
-  inFlightCounts.set(key, request);
-  return request;
-}
 
 /** Ajoute aux lignes du balayage les colonnes de la carte de résultat (photos, pastilles), dans le même ordre. */
 async function withCardColumns(rows: AuctionSale[], discovery: boolean): Promise<AuctionSale[]> {
@@ -250,7 +263,8 @@ export async function fetchSearchCount({
   const plan = await searchPlan(search, discovery, rowFilter);
   if (plan.kind === "none") return 0;
   if (plan.kind === "scan")
-    return (await fetchCompleteFilteredSearch(search, discovery, rowFilter)).rows.length;
+    return (await fetchCompleteFilteredSearch(search, discovery, rowFilter, plan.total)).rows
+      .length;
   return getSalesCount(plan.filters, { discovery });
 }
 
@@ -270,7 +284,7 @@ export async function fetchSearchHiddenCount({
   const plan = await searchPlan(search, discovery, rowFilter);
   if (plan.kind === "none") return 0;
   if (plan.kind === "server") return null;
-  return (await fetchCompleteFilteredSearch(search, discovery, rowFilter)).hidden;
+  return (await fetchCompleteFilteredSearch(search, discovery, rowFilter, plan.total)).hidden;
 }
 
 export async function fetchSearchMapResults(
@@ -281,7 +295,9 @@ export async function fetchSearchMapResults(
   const plan = await searchPlan(search, discovery, options.rowFilter);
   if (plan.kind === "none") return [];
   if (plan.kind === "scan")
-    return (await fetchCompleteFilteredSearch(search, discovery, options.rowFilter)).rows
+    return (
+      await fetchCompleteFilteredSearch(search, discovery, options.rowFilter, plan.total)
+    ).rows
       .filter((sale) => sale.latitude != null && sale.longitude != null)
       .slice(0, MAX_MAP_RESULTS);
   // Tous les points de la recherche (identifiant, position, prix), pas un échantillon de 300.
@@ -295,16 +311,9 @@ export async function fetchSearchMapResults(
  * et le total d'une même recherche partagent cet appel (clé identique, dédoublonnée en vol).
  */
 function fetchPreviewSearch(search: SalesSearchParams): Promise<PreviewSearchPage> {
-  const requestKey = previewSearchRequestKey(search);
-  const currentRequest = inFlightPreviewSearches.get(requestKey);
-  if (currentRequest) return currentRequest;
-
-  const request = requestPreviewSearch(search).finally(() =>
-    inFlightPreviewSearches.delete(requestKey),
+  return sharedRead(inFlightPreviewSearches, previewSearchRequestKey(search), () =>
+    requestPreviewSearch(search),
   );
-
-  inFlightPreviewSearches.set(requestKey, request);
-  return request;
 }
 
 async function requestPreviewSearch(search: SalesSearchParams): Promise<PreviewSearchPage> {
@@ -339,41 +348,40 @@ async function requestPreviewSearch(search: SalesSearchParams): Promise<PreviewS
 
 // Share one complete, bounded scan between the list, count and map. Filtering
 // precedes pagination so an advanced criterion cannot hide matches on later pages.
-// `hidden` : lignes que le filtre de lignes a retirées.
+// `hidden` : lignes que le filtre de lignes a retirées. `total` : voir `SearchPlan`.
 const completeSearches = new Map<string, Promise<{ rows: AuctionSale[]; hidden: number }>>();
 function fetchCompleteFilteredSearch(
   search: SalesSearchParams,
   discovery: boolean,
   rowFilter: SearchRowFilter | undefined,
+  total: number | undefined,
 ) {
   const criteria = { ...search, page: undefined, limit: undefined };
-  const key = JSON.stringify([criteria, discovery, rowFilter?.key ?? null]);
-  const existing = completeSearches.get(key);
-  if (existing) return existing;
-  const request = (async () => {
-    const rows = await readCompleteSearch(criteria, discovery);
-    if (!rowFilter) return { rows, hidden: 0 };
-    const kept = rowFilter.keep(
-      rowFilter.readsRisks
-        ? mergeRows(
-            rows,
-            await getSaleRowsByIds(
-              rows.map((row) => row.id),
-              "risks",
-              { discovery },
-            ),
-          )
-        : rows,
-    );
-    return { rows: kept, hidden: rows.length - kept.length };
-  })().finally(() => completeSearches.delete(key));
-  completeSearches.set(key, request);
-  return request;
+  return sharedRead(
+    completeSearches,
+    JSON.stringify([criteria, discovery, rowFilter?.key ?? null]),
+    async () => {
+      const rows = await readCompleteSearch(criteria, discovery, total);
+      if (!rowFilter) return { rows, hidden: 0 };
+      const kept = rowFilter.keep(
+        mergeRows(
+          rows,
+          await getSaleRowsByIds(
+            rows.map((row) => row.id),
+            "risks",
+            { discovery },
+          ),
+        ),
+      );
+      return { rows: kept, hidden: rows.length - kept.length };
+    },
+  );
 }
 
 async function readCompleteSearch(
   search: SalesSearchParams,
   discovery: boolean,
+  total: number | undefined,
 ): Promise<AuctionSale[]> {
   const center = search.aroundAddress ? await geocodeAddress(search.aroundAddress) : null;
   if (search.aroundAddress && !center)
@@ -398,7 +406,8 @@ async function readCompleteSearch(
   const { rows, truncated } = await readPagedRows<AuctionSale>({
     pageSize: batchSize,
     maxRows: MAX_COMPLETE_SEARCH_ROWS,
-    countTotal: () => getSalesCount(dataFilters, { discovery }),
+    countTotal: () =>
+      total === undefined ? getSalesCount(dataFilters, { discovery }) : Promise.resolve(total),
     // Colonnes légères seulement (`SEARCH_SCAN_COLUMNS`) : les colonnes lourdes coûtaient plusieurs
     // secondes par page dans la base.
     readPage: (offset) =>

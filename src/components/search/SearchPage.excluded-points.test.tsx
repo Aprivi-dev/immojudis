@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
+import { ANONYMOUS_PREVIEW_SCOPE, salesSearchQueryKey } from "@/lib/search/catalog-placeholder";
 import { searchTrailKey } from "@/lib/search/search-trail";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 
@@ -61,6 +62,7 @@ vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
   fetchSalesAiReviewProjections: vi.fn(async () => ({ projections: [] })),
   fetchNotificationPreferences: vi.fn(async () => ({ preferences: { alertEmailEnabled: false } })),
+  fetchSalesStatistics: vi.fn(async () => Promise.reject(new Error("Repères indisponibles"))),
   exportSalesCsv: state.exportSalesCsv,
 }));
 vi.mock("@/lib/download-blob", () => ({ downloadBlob: vi.fn() }));
@@ -119,13 +121,19 @@ const profileWith = (excludedPoints: string[] | null, loading = false) => ({
   retrying: false,
 });
 
-function page(search: SalesSearchParams, client: QueryClient) {
+function page(search: SalesSearchParams, client: QueryClient, serverSeeded = false) {
   return (
     <QueryClientProvider client={client}>
-      <SearchPage search={search} serverSeeded={false} />
+      <SearchPage search={search} serverSeeded={serverSeeded} />
     </QueryClientProvider>
   );
 }
+
+const keepHidden = () =>
+  window.sessionStorage.setItem(
+    FILTER_KEY,
+    JSON.stringify({ version: 1, hide: true, hideUnknownOccupancy: false }),
+  );
 
 function renderPage(search: SalesSearchParams = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -275,6 +283,101 @@ describe("/sales, compte Analyse avec des points à écarter", () => {
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
     expect(state.fetchSearchResults.mock.calls.every(([options]) => options.rowFilter)).toBe(true);
     expect((screen.getByRole("switch", SWITCH) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe("/sales, filtre retenu dans l'onglet", () => {
+  it("rechargement avec la liste publique du serveur : elle ne s'affiche pas non filtrée pendant l'attente du profil", async () => {
+    keepHidden();
+    state.profile.mockReturnValue(profileWith(null, true));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(salesSearchQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), [FREE, OCCUPIED]);
+    const { rerender } = render(page({}, client, true));
+    await waitFor(() => expect(state.fetchAccessPlan).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+
+    state.profile.mockReturnValue(profileWith(["occupied"]));
+    rerender(page({}, client, true));
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+  });
+
+  it("droits du compte pas encore connus : la liste publique attend aussi, sauf sans filtre retenu", async () => {
+    state.fetchAccessPlan.mockReset().mockReturnValue(new Promise(() => undefined));
+    const seeded = () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      client.setQueryData(salesSearchQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), [FREE, OCCUPIED]);
+      return render(page({}, client, true));
+    };
+    seeded();
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    cleanup();
+
+    keepHidden();
+    seeded();
+    await waitFor(() => expect(state.fetchAccessPlan).toHaveBeenCalled());
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("profil non chargé : l'échec et « Réessayer » à la place de l'interrupteur, la liste servie sans le filtre", async () => {
+    keepHidden();
+    const retry = vi.fn();
+    state.profile.mockReturnValue({ ...profileWith(null), failed: true, retry });
+    renderPage();
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(2));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Vos points à écarter n’ont pas pu être chargés.",
+    );
+    expect(screen.queryByRole("switch", SWITCH)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(state.fetchSearchResults.mock.calls.every(([options]) => !options.rowFilter)).toBe(true);
+  });
+
+  it.each<[string, number | null, boolean]>([
+    ["recherche filtrée", 1, true],
+    ["garde-fou atteint, recherche servie sans le filtre", null, false],
+  ])("« dont M cette semaine » : %s", async (_case, hidden, weekFiltered) => {
+    keepHidden();
+    state.fetchSearchHiddenCount.mockResolvedValue(hidden);
+    renderPage();
+    const weekCalls = () =>
+      state.fetchSearchCount.mock.calls.filter(([options]) => Object.keys(options.search).length);
+    await waitFor(() => expect(weekCalls().length).toBeGreaterThan(0));
+    expect(weekCalls().every(([options]) => Boolean(options.rowFilter) === weekFiltered)).toBe(
+      true,
+    );
+  });
+
+  it("relectures automatiques espacées à 5 minutes quand le filtre est actif (60 s sinon)", async () => {
+    const intervals = (client: QueryClient) =>
+      client
+        .getQueryCache()
+        .findAll()
+        .filter((query) => /^sales-search(?:-count|-hidden)?$/.test(String(query.queryKey[0])))
+        .flatMap((query) => query.observers.map((observer) => observer.options.refetchInterval));
+    const plain = renderPage();
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(2));
+    expect(new Set(intervals(plain.client))).toEqual(new Set([60_000]));
+    cleanup();
+
+    keepHidden();
+    const filtered = renderPage();
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    await waitFor(() => expect(state.fetchSearchHiddenCount).toHaveBeenCalled());
+    expect(new Set(intervals(filtered.client))).toEqual(new Set([5 * 60_000]));
+  });
+
+  it("repères du serveur absents : pas de repli calculé sur la page filtrée", async () => {
+    keepHidden();
+    renderPage();
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    const details = screen.getByText("Repères sur cette recherche").closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    const median = await screen.findByText("Prix médian");
+    await waitFor(() => expect(median.closest("div")?.querySelector("dd")?.textContent).toBe("—"));
+    expect(median.closest("div")?.querySelector("dd")?.textContent).not.toContain("80");
   });
 });
 

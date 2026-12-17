@@ -9,7 +9,7 @@ import {
   excludedPointsSaleOf,
   judgeExcludedPoints,
 } from "@/lib/excluded-points";
-import type { ExcludedPoint } from "@/lib/excluded-points-list";
+import { EXCLUDED_POINTS, type ExcludedPoint } from "@/lib/excluded-points-list";
 import type { FilterState } from "@/lib/search/excluded-points-filter-state";
 import type { SearchRowFilter } from "@/lib/search/search-service";
 import type { ExcludedNoteFor } from "./SearchResultsList";
@@ -41,10 +41,8 @@ export function hiddenSalesText(hidden: number | null): string {
 
 /**
  * Le filtre de la liste, `undefined` tant qu'il n'est pas activé. Les lignes de la lecture complète
- * ne portent ni les visites (« Aucune visite annoncée » n'y masque donc rien) ni les risques, que le
- * service relit seulement quand un point coché les lit. La relecture IA n'est pas connue pour toutes les
- * ventes de la recherche : l'occupation y est lue telle que la base la sert, comme par les autres
- * filtres de la liste.
+ * ne portent pas les visites : « Aucune visite annoncée » n'y masque donc rien. Sa clé ne nomme aucun
+ * point : un nombre dont chaque chiffre binaire dit si un point de la liste est coché, et le mode.
  */
 export function rowFilterFor(
   points: readonly ExcludedPoint[],
@@ -55,14 +53,20 @@ export function rowFilterFor(
     state.hideUnknownOccupancy && excludedPointsRead(points, "occupancy")
       ? "contrary-or-unknown-occupancy"
       : "contrary";
+  const checked = EXCLUDED_POINTS.reduce(
+    (mask, point, index) => (points.includes(point) ? mask | (1 << index) : mask),
+    0,
+  );
   return {
-    key: [mode, ...points].join(","),
-    readsRisks: excludedPointsRead(points, "risks"),
+    key: `${mode === "contrary" ? "c" : "u"}${checked}`,
     keep: (rows) =>
       rows.filter(
         (sale) =>
           !excludedPointsHides(
             judgeExcludedPoints(
+              // Occupation lue telle que la base la sert, même en cours de vérification : la liste ne
+              // connaît pas l'état de relecture de toutes les ventes de la recherche (la carte et la
+              // fiche, elles, le connaissent et disent alors « inconnu »).
               excludedPointsSaleOf(sale, { occupancyBlocked: false, visit: undefined }),
               points,
             ),
@@ -123,11 +127,12 @@ export function ExcludedPointsControls({
         />
         {SWITCH_LABEL}
       </label>
+      {/* Zone annoncée montée en permanence : le premier compte, à l'activation, est bien lu. */}
+      <p role="status" className={state.hide ? "min-h-5 pl-6.5 text-ink-strong" : "sr-only"}>
+        {state.hide && hidden !== undefined ? hiddenSalesText(hidden) : null}
+      </p>
       {state.hide ? (
         <div className="grid gap-2 pl-6.5">
-          <p role="status" className="min-h-5 text-ink-strong">
-            {hidden === undefined ? null : hiddenSalesText(hidden)}
-          </p>
           {excludedPointsRead(points, "occupancy") ? (
             <label className="flex cursor-pointer items-start gap-2.5 text-ink-strong">
               <input

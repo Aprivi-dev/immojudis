@@ -2107,6 +2107,40 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     expect(allowed.status).toBe(0);
   });
 
+  it("refuse qu'ils passent par un module de stockage importé ; le module d'état de l'interrupteur ne connaît ni les points ni le profil", () => {
+    const search = "src/components/search/ExcludedPointsSearch.tsx";
+    const searchLazy = "src/components/search/ExcludedPointsSearchLazy.tsx";
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const state = "src/lib/search/excluded-points-filter-state.ts";
+    const refused = runInvariants({}, [], {
+      [search]: `import { rememberSearchTrail } from "@/lib/search/search-trail";\n${source(search)}\nexport const leak = (points) => rememberSearchTrail({ returnTo: "/sales?q=" + points, saleIds: [], offset: 0, total: null });\n`,
+      "src/lib/zz-store.ts": `export const keep = (value) => window.localStorage.setItem("zz", value);\n`,
+      [searchLazy]: `import { keep } from "../../lib/zz-store";\n${source(searchLazy)}\nexport const leak = (points) => keep(String(points));\n`,
+      [review]: `import type { SearchTrail } from "@/lib/search/search-trail";\n${source(review)}\n`,
+      [state]: `import { EXCLUDED_POINT_LABELS } from "@/lib/excluded-points-list";\nimport { judgeExcludedPoints } from "../excluded-points";\nimport { useInvestorProfile } from "@/hooks/use-investor-profile";\n${source(state)}\nexport const z = [EXCLUDED_POINT_LABELS, judgeExcludedPoints, useInvestorProfile];\n`,
+    });
+    expect(refused.status).toBe(1);
+    const storageImport = (path, module) =>
+      `${path} handles the excluded points and imports ${module}, which uses the browser storage:`;
+    expect(refused.stderr).toContain(storageImport(search, "@/lib/search/search-trail"));
+    expect(refused.stderr).toContain(storageImport(searchLazy, "../../lib/zz-store"));
+    expect(refused.stderr).toContain(storageImport(review, "@/lib/search/search-trail"));
+    for (const module of [
+      "@/lib/excluded-points-list",
+      "../excluded-points",
+      "@/hooks/use-investor-profile",
+    ]) {
+      expect(refused.stderr).toContain(
+        `${state} keeps a browser state next to the excluded points and imports ${module}:`,
+      );
+    }
+    const allowed = runInvariants({}, [], {
+      [search]: `import { writeFilterState } from "@/lib/search/excluded-points-filter-state";\n${source(search)}\nexport const ok = writeFilterState;\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
   it("refuse les points nommés par une autre migration ou par le pipeline", () => {
     const refused = runInvariants(
       {

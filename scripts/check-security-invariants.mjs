@@ -4281,7 +4281,10 @@ function readsWholeRowsOf(table, file, codeByPath) {
 //   4. hors des migrations de `migrations`, ni supabase/migrations, ni supabase/functions, ni services/ (hors
 //      tests) ne nomment `column` en dehors d'un commentaire ;
 //   5. les fichiers de `silent` n'importent aucun module de PERSONAL_CHOICE_SENDING_MODULES (import `@/…` ou
-//      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`.
+//      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`. Ils ne
+//      touchent pas au stockage du navigateur (`sessionStorage`, `localStorage`), ni eux-mêmes ni par un module de
+//      src/ qu'ils importent directement et qui y touche, sauf `storage.keeper` ; ce dernier n'importe aucun
+//      module que `storage.forbidden` reconnaît.
 // Un nouveau lecteur s'ajoute à l'une des listes, après relecture.
 // Un chemin finissant par « / » désigne un dossier entier.
 const PERSONAL_CHOICE_SENDING_MODULES = [
@@ -4356,6 +4359,14 @@ const PERSONAL_CHOICE_SENDING_MODULES = [
   }
 }
 
+const BROWSER_STORAGE = /\b(?:sessionStorage|localStorage)\b/;
+/** Le fichier de src/ qu'un import résolu (`importedBase`) désigne, ou `undefined` hors de src/. */
+function sourceFileOf(base, codeByPath) {
+  return [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`, base].find(
+    (candidate) => codeByPath.has(candidate),
+  );
+}
+
 async function checkPersonalChoiceStaysWithAccount({
   label,
   owner,
@@ -4369,6 +4380,7 @@ async function checkPersonalChoiceStaysWithAccount({
   shared = null,
   migrations,
   silent = new Set(),
+  storage = null,
 }) {
   const codeByPath = await srcCodeByPath();
   const importsOf = (code) => [
@@ -4439,9 +4451,27 @@ async function checkPersonalChoiceStaysWithAccount({
           `${relativePath} handles the ${label} and calls ${call.replace(/\s+/g, "")}: the ${label} never leave ${owner}`,
         );
       }
-      for (const storage of new Set(code.match(/\b(?:sessionStorage|localStorage)\b/g) ?? [])) {
+      for (const used of new Set(code.match(new RegExp(BROWSER_STORAGE, "g")) ?? [])) {
         failures.push(
-          `${relativePath} handles the ${label} and uses ${storage}: the ${label} never leave ${owner}, not even in the browser storage`,
+          `${relativePath} handles the ${label} and uses ${used}: the ${label} never leave ${owner}, not even in the browser storage`,
+        );
+      }
+      for (const { module } of importsOf(code)) {
+        const base = importedBase(module, relativePath);
+        const target = base === null ? undefined : sourceFileOf(base, codeByPath);
+        if (target === undefined || target === storage?.keeper) continue;
+        if (!BROWSER_STORAGE.test(codeByPath.get(target))) continue;
+        failures.push(
+          `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage: the ${label} never leave ${owner}, not even in the browser storage`,
+        );
+      }
+    }
+
+    if (relativePath === storage?.keeper) {
+      for (const { module } of importsOf(code)) {
+        if (!storage.forbidden.test(module.replace(/\.[cm]?[jt]sx?$/, ""))) continue;
+        failures.push(
+          `${relativePath} keeps a browser state next to the ${label} and imports ${module}: it never holds the ${label}`,
         );
       }
     }
@@ -4578,6 +4608,12 @@ await checkPersonalChoiceStaysWithAccount({
       ...excludedPointsNamed,
       "src/components/sale-detail/ExcludedPointsReview.tsx",
     ]),
+    // L'état de l'interrupteur de la recherche (deux cases, sans les points) : seul module de stockage que
+    // le filtre importe ; il ne connaît ni les points ni le profil.
+    storage: {
+      keeper: "src/lib/search/excluded-points-filter-state.ts",
+      forbidden: /(?:^|\/)(?:excluded-points(?:-list)?|(?:use-)?investor-profile(?:-[\w.-]+)?)$/,
+    },
   });
 }
 

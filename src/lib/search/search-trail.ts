@@ -133,6 +133,15 @@ export function rememberSearchTrail({
   }
 }
 
+/** Déconnexion : l'onglet oublie la page de résultats du compte. */
+export function forgetSearchTrail(): void {
+  try {
+    window.sessionStorage.removeItem(SEARCH_TRAIL_KEY);
+  } catch {
+    // Stockage inaccessible : rien n'y a été gardé.
+  }
+}
+
 /** La valeur brute gardée dans l'onglet, ou `null` (à lire avec `parseSearchTrail`). */
 export function readSearchTrail(): string | null {
   try {

@@ -62,12 +62,33 @@ export function readFilterState(): FilterState {
 
 /** Choix de la personne : gardé dans l'onglet, puis annoncé aux écrans abonnés. */
 export function writeFilterState(state: FilterState): void {
-  const raw = JSON.stringify({ version: FILTER_STATE_VERSION, ...state });
+  // Champs nommés un à un : rien d'autre que les deux cases n'entre dans l'onglet.
+  const raw = JSON.stringify({
+    version: FILTER_STATE_VERSION,
+    hide: state.hide,
+    hideUnknownOccupancy: state.hideUnknownOccupancy,
+  });
   try {
     window.sessionStorage.setItem(FILTER_STATE_KEY, raw);
+    pageOnlyValue = undefined;
   } catch {
     pageOnlyValue = raw;
   }
+  notify();
+}
+
+/** Déconnexion : l'onglet oublie l'état (le compte suivant repart de l'état par défaut). */
+export function forgetFilterState(): void {
+  pageOnlyValue = undefined;
+  try {
+    window.sessionStorage.removeItem(FILTER_STATE_KEY);
+  } catch {
+    // Stockage inaccessible : rien n'y a été gardé.
+  }
+  notify();
+}
+
+function notify() {
   for (const listener of listeners) listener();
 }
 

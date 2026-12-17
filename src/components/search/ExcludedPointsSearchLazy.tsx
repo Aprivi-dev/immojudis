@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { InvestorProfileLoadError } from "@/components/InvestorProfileLoadError";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import type { ExcludedPoint } from "@/lib/excluded-points-list";
 import {
@@ -24,15 +25,20 @@ const serverFilterState = () => DEFAULT_FILTER_STATE;
 
 export type ExcludedPointsSearch = {
   /**
-   * Le filtre retenu dans l'onglet attend le profil ou son module : la recherche attend aussi, pour
-   * ne pas montrer d'abord les ventes que la personne a choisi de masquer.
+   * Le filtre retenu dans l'onglet attend le compte, le profil ou son module : la recherche attend
+   * aussi (liste publique comprise), pour ne pas montrer d'abord les ventes que la personne a choisi
+   * de masquer.
    */
   pending: boolean;
   /** Le filtre de la liste, quand il est activé (à passer au service de recherche). */
   rowFilter: SearchRowFilter | undefined;
   /** La ligne « Contraire à vos choix : … » d'une carte de résultat. */
   noteFor: ExcludedNoteFor | undefined;
-  /** L'interrupteur et son compteur (`hidden` : voir `fetchSearchHiddenCount`). */
+  /**
+   * L'interrupteur et son compteur (`hidden` : voir `fetchSearchHiddenCount`) ; à leur place, le filtre
+   * retenu dans l'onglet n'ayant pas pu être appliqué (profil ou module non chargé), l'échec et
+   * « Réessayer ».
+   */
   controls: (hidden: number | null | undefined) => ReactNode;
   /** Mention pour l'export et les « Repères » quand le filtre est activé. */
   exportNote: string | null;
@@ -40,16 +46,23 @@ export type ExcludedPointsSearch = {
 
 /**
  * « Mes points à écarter » dans la recherche /sales : seulement pour un compte connecté qui a l'offre
- * Analyse (`analysisUserId`) et au moins un point enregistré ; sinon rien, ni interrupteur, ni ligne
- * sur les cartes, et le module n'est pas téléchargé. Le profil est lu ici ; la page ne voit jamais les
- * points. L'état de l'interrupteur, gardé dans l'onglet, est sans effet pour les autres comptes.
+ * Analyse (`analysisUserId`, `undefined` tant que le compte et ses droits ne sont pas connus) et au
+ * moins un point enregistré ; sinon rien, ni interrupteur, ni ligne sur les cartes, et le module n'est
+ * pas téléchargé. Le profil est lu ici ; la page ne voit jamais les points. L'état de l'interrupteur,
+ * gardé dans l'onglet, est sans effet pour les autres comptes.
  * `onChange` : appelé à chaque choix de la personne (la page revient à la première page de résultats).
  */
 export function useExcludedPointsSearch(
-  analysisUserId: string | null,
+  analysisUserId: string | null | undefined,
   onChange: () => void,
 ): ExcludedPointsSearch {
-  const { profile, loading } = useInvestorProfile(analysisUserId);
+  const {
+    profile,
+    loading,
+    failed: profileFailed,
+    retry: retryProfile,
+    retrying,
+  } = useInvestorProfile(analysisUserId);
   const points = profile?.excludedPoints ?? NO_POINTS;
   const eligible = Boolean(analysisUserId) && points.length > 0;
   const [loaded, setLoaded] = useState<SearchModule | "failed" | null>(null);
@@ -70,12 +83,27 @@ export function useExcludedPointsSearch(
 
   const rowFilter = useMemo(() => module?.rowFilterFor(points, state), [module, points, state]);
   const noteFor = useMemo(() => module?.excludedNoteFor(points), [module, points]);
+  const unapplied = Boolean(analysisUserId) && state.hide && (profileFailed || loaded === "failed");
   return {
-    pending: Boolean(analysisUserId) && state.hide && (loading || (eligible && loaded === null)),
+    pending:
+      state.hide &&
+      (analysisUserId === undefined ||
+        (analysisUserId !== null && (loading || (eligible && loaded === null)))),
     rowFilter,
     noteFor,
     controls: (hidden) =>
-      module ? (
+      unapplied ? (
+        <div className="border-t border-line-soft pb-3 pt-1">
+          <InvestorProfileLoadError
+            message="Vos points à écarter n’ont pas pu être chargés."
+            retrying={retrying}
+            retry={() => {
+              if (profileFailed) retryProfile();
+              if (loaded === "failed") setLoaded(null);
+            }}
+          />
+        </div>
+      ) : module ? (
         <module.ExcludedPointsControls
           points={points}
           state={state}

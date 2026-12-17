@@ -37,7 +37,6 @@ function catalogue(size: number) {
 /** Garde les ventes au numéro pair. */
 const evenOnly: SearchRowFilter = {
   key: "pairs",
-  readsRisks: false,
   keep: (rows) => rows.filter((row) => Number(row.id.split("-")[1]) % 2 === 0),
 };
 
@@ -66,8 +65,10 @@ describe("filtre de lignes posé par la page", () => {
     expect(map).toHaveLength(30);
     expect(hidden).toBe(30);
     expect(queries.getSalesForSearch).not.toHaveBeenCalled();
-    // Liste, total, carte et compteur partagent une seule lecture complète (pages de 100).
+    // Liste, total, carte et compteur partagent une seule lecture complète (pages de 100), et le total
+    // lu pour choisir la lecture complète n'est pas relu par elle.
     expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(1);
+    expect(queries.getSalesCount).toHaveBeenCalledTimes(1);
   });
 
   it("sans filtre de lignes, la même recherche reste servie par la base", async () => {
@@ -130,7 +131,6 @@ describe("filtre de lignes posé par la page", () => {
     catalogue(4);
     const oddOnly: SearchRowFilter = {
       key: "impairs",
-      readsRisks: false,
       keep: (rows) => rows.filter((row) => Number(row.id.split("-")[1]) % 2 === 1),
     };
 
@@ -143,7 +143,7 @@ describe("filtre de lignes posé par la page", () => {
     expect(ids(odd)).toEqual(["sale-1", "sale-3"]);
   });
 
-  it("relit les risques par lots, au catalogue de l'offre, seulement si le filtre les lit", async () => {
+  it("relit les risques par lots, au catalogue de l'offre, pour tout filtre actif, et pour lui seul", async () => {
     catalogue(3);
     queries.getSaleRowsByIds.mockResolvedValue([
       { id: "sale-0", risks: [{ risk_label: "servitude", severity: 2 }] },
@@ -151,22 +151,15 @@ describe("filtre de lignes posé par la page", () => {
     ]);
     const keep = vi.fn((rows: AuctionSale[]) => rows);
 
-    await fetchSearchResults({
-      search: {},
-      preview: false,
-      discovery: false,
-      rowFilter: { key: "sans-risques", readsRisks: false, keep },
-    });
+    // Recherche lue en entier, sans filtre de lignes : pas de risques.
+    await fetchSearchResults({ search: { maxPricePerM2: 1_000_000 }, preview: false });
     expect(queries.getSaleRowsByIds).not.toHaveBeenCalledWith(
       expect.anything(),
       "risks",
       expect.anything(),
     );
 
-    await fetchSearchHiddenCount({
-      search: {},
-      rowFilter: { key: "risques", readsRisks: true, keep },
-    });
+    await fetchSearchHiddenCount({ search: {}, rowFilter: { key: "quelconque", keep } });
     expect(queries.getSaleRowsByIds).toHaveBeenCalledWith(["sale-0", "sale-1", "sale-2"], "risks", {
       discovery: false,
     });
