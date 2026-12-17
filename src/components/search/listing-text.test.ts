@@ -8,6 +8,7 @@ import {
   listingDateLabel,
   listingLinkLabel,
   listingPriceText,
+  pepiteFlags,
   stateSaleWithoutPrice,
 } from "./listing-text";
 
@@ -215,5 +216,32 @@ describe("listingLinkLabel d'une pépite", () => {
     expect(
       listingLinkLabel(pepiteSale, "Maison · Pau", { price: true, date: true, pepite: true }),
     ).toBe("Voir Maison · Pau, pépite");
+  });
+});
+
+describe("pepiteFlags", () => {
+  const pepites = new Set(["aa-11"]);
+  const exposed = new Set(["aa-11", "bb-22"]);
+
+  it("reconnaît une pépite quelle que soit la casse de son identifiant", () => {
+    expect(pepiteFlags("AA-11", pepites, undefined)).toEqual({
+      pepite: true,
+      pepiteFloodExposed: false,
+    });
+    expect(pepiteFlags("AA-11", pepites, exposed)).toEqual({
+      pepite: true,
+      pepiteFloodExposed: true,
+    });
+  });
+
+  it("ne dit l'exposition (PPRi) que d'une pépite", () => {
+    expect(pepiteFlags("bb-22", pepites, exposed)).toEqual({
+      pepite: false,
+      pepiteFloodExposed: false,
+    });
+    expect(pepiteFlags("aa-11", undefined, exposed)).toEqual({
+      pepite: false,
+      pepiteFloodExposed: false,
+    });
   });
 });

@@ -11,7 +11,12 @@ import { useViewedSales } from "@/hooks/use-viewed-sales";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
 import type { AuctionSale } from "@/lib/types";
-import { LISTING_DETAIL_LINE, PAST_SALE_LABEL, listingAccessLine } from "./listing-text";
+import {
+  LISTING_DETAIL_LINE,
+  PAST_SALE_LABEL,
+  listingAccessLine,
+  pepiteFlags,
+} from "./listing-text";
 import { listingRowFacts } from "./listing-row-facts";
 import { useSaleDetailLink } from "./use-sale-detail-link";
 import type { FollowedSaleDossier } from "./use-followed-sales";
@@ -86,16 +91,13 @@ export function SearchResultsTable({
   /** La ligne « Contraire à vos choix : … » d'une vente (voir `SearchResultsList`). */
   excludedNoteFor?: ExcludedNoteFor;
 }) {
-  // Sans résultat, c'est l'état vide de la liste qui parle : pas de tableau creux.
-  if (!isLoading && sales.length === 0) return null;
   // Occupation et plafond : seulement pour qui voit l'occupation sur les cartes (offre Analyse).
   const analysisColumns = !locked && !analysisLocked;
   const columnCount = analysisColumns ? 9 : 7;
 
   return (
     <div
-      // Le tableau est une vue d'écran large : en dessous de lg, c'est la liste dense.
-      className="hidden overflow-x-auto rounded-lg border border-line-soft bg-white lg:block"
+      className="overflow-x-auto rounded-lg border border-line-soft bg-white"
       role="region"
       aria-label="Résultats sous forme de tableau"
       tabIndex={0}
@@ -162,11 +164,7 @@ export function SearchResultsTable({
                   onHover={onHover}
                   onSelect={onSelect}
                   unlocked={unlockedIds.has(sale.id)}
-                  pepite={pepiteSaleIds?.has(sale.id.toLowerCase()) === true}
-                  pepiteFloodExposed={
-                    pepiteSaleIds?.has(sale.id.toLowerCase()) === true &&
-                    pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
-                  }
+                  {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   aiReviewProjections={aiReviewBySaleId?.[sale.id]}
                   aiReviewStatus={aiReviewStatus}
                   excludedNote={excludedNoteFor?.(

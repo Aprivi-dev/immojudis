@@ -32,9 +32,6 @@ import {
  * visiteur, et un champ bloqué par la relecture IA reste bloqué.
  */
 export type ListingRowFacts = {
-  /** Titre de l'annonce (`listingTitle`), base du nom accessible. */
-  title: string;
-  /** Nom accessible du lien de la ligne (`listingLinkLabel`). */
   linkLabel: string;
   typeLabel: string;
   /** « 60 m² », ou « Surface n.c. » quand elle manque. */
@@ -48,7 +45,7 @@ export type ListingRowFacts = {
   priceText: string;
   /** « Mise à prix » au tribunal, « Prix publié » ailleurs, rien quand aucun prix n'est publié. */
   priceLabel: string | null;
-  /** Prix au m² de la mise à prix (`listingPricePerM2`), jamais quand le prix est bloqué. */
+  /** Prix au m² de la mise à prix ; jamais quand le prix est bloqué, qu'il donnerait. */
   pricePerM2: number | null;
   /** « 20 octobre 2099 », « Vente passée », « Date à confirmer » ou l'état d'une cession de l'État. */
   dateText: string;
@@ -59,7 +56,6 @@ export type ListingRowFacts = {
   blocked: {
     type: boolean;
     city: boolean;
-    /** Premier champ de surface bloqué, ou `null`. */
     surface: AiReviewFieldKey | null;
     price: boolean;
     date: boolean;
@@ -98,7 +94,6 @@ export function listingRowFacts(
     price: isBlocked("sale.starting_price_eur"),
     date: isBlocked("sale.sale_date"),
   };
-  // Nom de la commune mis en forme pour l'affichage (« Aix-en-Provence », jamais « Aix-En-Provence »).
   const title = listingTitle(withDisplayCity(sale), {
     locked,
     aiReviewProjections,
@@ -112,7 +107,6 @@ export function listingRowFacts(
   const saleTime = sale.sale_date ? new Date(sale.sale_date).getTime() : Number.NaN;
   const hasDay = !stateListing && dateText !== PAST_SALE_LABEL && Number.isFinite(saleTime);
   return {
-    title,
     linkLabel: listingLinkLabel(sale, title, {
       price: blocked.price,
       date: blocked.date,
@@ -130,7 +124,6 @@ export function listingRowFacts(
       : procedure.venueType === "tribunal"
         ? "Mise à prix"
         : "Prix publié",
-    // Un prix en cours de vérification ne se lit pas non plus par son prix au m².
     pricePerM2: blocked.price ? null : listingPricePerM2(sale, blocked.surface !== null),
     dateText,
     shortDate: hasDay ? listingShortDateLabel(sale) : null,

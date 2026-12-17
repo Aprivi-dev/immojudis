@@ -593,8 +593,7 @@ export function ResultsViewToggle({
   onChange: (view: ResultsView) => void;
 }) {
   return (
-    // Barre de liste en grille sous sm : la bascule y a sa propre rangée.
-    <fieldset className="col-span-2 min-w-0 border-0 p-0">
+    <fieldset className="min-w-0 border-0 p-0">
       <legend className="sr-only">Affichage des résultats</legend>
       <div className="inline-flex overflow-hidden rounded-md border border-line bg-white">
         {RESULTS_VIEW_OPTIONS.map(({ value, label }) => {

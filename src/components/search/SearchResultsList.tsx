@@ -20,6 +20,7 @@ import { TrialEndedOfferNote } from "./TrialEndedOfferNote";
 import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 import { CompactFavoriteButton, ListingCard } from "./SearchResults";
+import { pepiteFlags } from "./listing-text";
 
 /**
  * Les vues compactes (tableau sur écran large, liste dense en dessous) ne servent qu'à qui les
@@ -257,11 +258,7 @@ export function SearchResultsList({
                   favoriteScope={favoriteScope}
                   initialFavorite={favoriteIds.has(sale.id)}
                   unlocked={unlockedIds.has(sale.id)}
-                  pepite={pepiteSaleIds?.has(sale.id.toLowerCase()) === true}
-                  pepiteFloodExposed={
-                    pepiteSaleIds?.has(sale.id.toLowerCase()) === true &&
-                    pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
-                  }
+                  {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
                   // Retirée des favoris depuis la carte, elle n'a plus de dossier.
                   dossier={

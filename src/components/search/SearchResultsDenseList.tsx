@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { memo, type ComponentType } from "react";
+import { memo, type ComponentProps } from "react";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { PepiteInfoBadge } from "@/components/PepiteBadge";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
@@ -7,17 +7,11 @@ import { formatPricePerM2, lowerFirst } from "@/lib/format";
 import type { AuctionSale } from "@/lib/types";
 import { keepUnitsTogether } from "./keep-units-together";
 import { listingRowFacts } from "./listing-row-facts";
+import { pepiteFlags } from "./listing-text";
 import { useSaleDetailLink } from "./use-sale-detail-link";
-import type { ExcludedNoteFor } from "./SearchResultsList";
+import type { SearchResultsTable } from "./SearchResultsTable";
 
 const SKELETON_ROWS = 8;
-
-type FavoriteButtonComponent = ComponentType<{
-  saleId: string;
-  locked: boolean;
-  favoriteScope: string | null;
-  initialFavorite: boolean;
-}>;
 
 /**
  * Les mêmes annonces que les cartes, une ligne chacune, pour parcourir une page sur un petit écran :
@@ -42,30 +36,26 @@ export function SearchResultsDenseList({
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
   excludedNoteFor,
-}: {
-  sales: AuctionSale[];
-  returnTo: string;
-  locked: boolean;
-  isLoading: boolean;
-  selectedSaleId: string | null;
-  hoveredSaleId: string | null;
-  onHover: (saleId: string | null) => void;
-  onSelect: (saleId: string | null) => void;
-  /** Ventes que le compte Découverte a débloquées. */
-  unlockedIds: ReadonlySet<string>;
-  pepiteSaleIds?: ReadonlySet<string>;
-  pepiteExposedSaleIds?: ReadonlySet<string>;
-  favoriteIds: ReadonlySet<string>;
-  favoriteScope: string | null;
-  /** Le cœur des cartes (`CompactFavoriteButton`), fourni par la liste qui porte l'état des favoris. */
-  FavoriteButton: FavoriteButtonComponent;
-  aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
-  aiReviewStatus?: AiReviewRequestStatus;
-  /** La ligne « Contraire à vos choix : … » d'une vente (voir `SearchResultsList`). */
-  excludedNoteFor?: ExcludedNoteFor;
-}) {
-  // Sans résultat, c'est l'état vide de la liste qui parle : pas de liste creuse.
-  if (!isLoading && sales.length === 0) return null;
+}: Pick<
+  ComponentProps<typeof SearchResultsTable>,
+  | "sales"
+  | "returnTo"
+  | "locked"
+  | "isLoading"
+  | "selectedSaleId"
+  | "hoveredSaleId"
+  | "onHover"
+  | "onSelect"
+  | "unlockedIds"
+  | "pepiteSaleIds"
+  | "pepiteExposedSaleIds"
+  | "favoriteIds"
+  | "favoriteScope"
+  | "FavoriteButton"
+  | "aiReviewBySaleId"
+  | "aiReviewStatus"
+  | "excludedNoteFor"
+>) {
   return (
     <ul
       aria-label="Résultats en liste"
@@ -78,31 +68,25 @@ export function SearchResultsDenseList({
               <div className="h-12 flex-1 animate-pulse rounded bg-surface-tint motion-reduce:animate-none" />
             </li>
           ))
-        : sales.map((sale) => {
-            const pepite = pepiteSaleIds?.has(sale.id.toLowerCase()) === true;
-            return (
-              <DenseRow
-                key={sale.id}
-                sale={sale}
-                returnTo={returnTo}
-                locked={locked}
-                active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
-                onHover={onHover}
-                onSelect={onSelect}
-                unlocked={unlockedIds.has(sale.id)}
-                pepite={pepite}
-                pepiteFloodExposed={
-                  pepite && pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
-                }
-                aiReviewProjections={aiReviewBySaleId?.[sale.id]}
-                aiReviewStatus={aiReviewStatus}
-                excludedNote={excludedNoteFor?.(sale, aiReviewBySaleId?.[sale.id], aiReviewStatus)}
-                favoriteScope={favoriteScope}
-                initialFavorite={favoriteIds.has(sale.id)}
-                FavoriteButton={FavoriteButton}
-              />
-            );
-          })}
+        : sales.map((sale) => (
+            <DenseRow
+              key={sale.id}
+              sale={sale}
+              returnTo={returnTo}
+              locked={locked}
+              active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
+              onHover={onHover}
+              onSelect={onSelect}
+              unlocked={unlockedIds.has(sale.id)}
+              {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
+              aiReviewProjections={aiReviewBySaleId?.[sale.id]}
+              aiReviewStatus={aiReviewStatus}
+              excludedNote={excludedNoteFor?.(sale, aiReviewBySaleId?.[sale.id], aiReviewStatus)}
+              favoriteScope={favoriteScope}
+              initialFavorite={favoriteIds.has(sale.id)}
+              FavoriteButton={FavoriteButton}
+            />
+          ))}
     </ul>
   );
 }
@@ -138,7 +122,7 @@ const DenseRow = memo(function DenseRow({
   excludedNote?: string | null;
   favoriteScope: string | null;
   initialFavorite: boolean;
-  FavoriteButton: FavoriteButtonComponent;
+  FavoriteButton: ComponentProps<typeof SearchResultsTable>["FavoriteButton"];
 }) {
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const facts = listingRowFacts(sale, {

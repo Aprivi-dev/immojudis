@@ -12,6 +12,8 @@ export function CompactResults({
   layout,
   ...props
 }: { layout: "dense" | "table" } & ComponentProps<typeof SearchResultsTable>) {
+  // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
+  if (!props.isLoading && props.sales.length === 0) return null;
   return layout === "table" ? (
     <SearchResultsTable {...props} />
   ) : (

@@ -208,6 +208,20 @@ export function saleTypeBadgeLabel(sale: AuctionSale): string {
 }
 
 /**
+ * Repère « Pépite » d'une annonce, et sa mention PPRi : les identifiants des deux ensembles sont en
+ * minuscules. La mention ne vaut que pour une pépite affichée.
+ */
+export function pepiteFlags(
+  saleId: string,
+  pepiteSaleIds: ReadonlySet<string> | undefined,
+  pepiteExposedSaleIds: ReadonlySet<string> | undefined,
+): { pepite: boolean; pepiteFloodExposed: boolean } {
+  const id = saleId.toLowerCase();
+  const pepite = pepiteSaleIds?.has(id) === true;
+  return { pepite, pepiteFloodExposed: pepite && pepiteExposedSaleIds?.has(id) === true };
+}
+
+/**
  * Nom accessible du lien qui couvre une carte (ou une ligne de tableau) : « Voir <titre> » ne
  * distingue pas deux annonces de la même ville, la liste de liens du lecteur d'écran en serait
  * pleine d'homonymes. Le prix, ou à défaut la date, les sépare. Une valeur masquée par la relecture

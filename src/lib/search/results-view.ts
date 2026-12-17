@@ -29,7 +29,6 @@ export function withResultsView(
   return { ...record, [RESULTS_VIEW_PARAM]: view === "list" ? "list" : undefined };
 }
 
-/** La liste est un tableau sur écran large, une liste dense en dessous. */
 export function effectiveResultsView(view: ResultsView, isDesktop: boolean): DisplayedResultsView {
   if (view === "cards") return "cards";
   return isDesktop ? "table" : "dense";

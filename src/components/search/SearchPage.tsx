@@ -1164,7 +1164,9 @@ export function SearchPage({
                     })}
                     onChange={(sort) => chooseSearch({ sort })}
                   />
-                  <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
+                  <div className="col-span-2 sm:contents">
+                    <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
+                  </div>
                   <LayoutToggle wideMap={wideMap} onToggle={() => setWideMap((value) => !value)} />
                 </div>
               )}

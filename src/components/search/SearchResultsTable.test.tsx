@@ -506,13 +506,6 @@ describe("vue « tableau » des résultats", () => {
     expect(onHover).toHaveBeenLastCalledWith(null);
   });
 
-  it("n'existe qu'au-dessus de lg : la zone est masquée en dessous par le CSS", () => {
-    renderTable([makeSale("sale-a")]);
-    const region = screen.getByRole("region", { name: "Résultats sous forme de tableau" });
-    expect(region.className).toContain("hidden");
-    expect(region.className).toContain("lg:block");
-  });
-
   it("montre des lignes de chargement sans lien, puis rien quand il n'y a aucun résultat", () => {
     const { unmount } = renderTable([], { isLoading: true });
     expect(screen.queryAllByRole("link")).toHaveLength(0);
