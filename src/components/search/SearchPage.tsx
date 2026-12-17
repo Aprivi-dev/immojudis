@@ -130,6 +130,12 @@ import { capMapPoints } from "@/lib/search/map-points";
 /** The map draws at most this many points: more would make clusters and popups sluggish. */
 const MAP_POINT_LIMIT = 500;
 
+/**
+ * Lectures de toute la recherche (points de la carte, liste filtrée par les points à écarter) :
+ * quelques milliers de lignes, rafraîchies moins souvent qu'une page de résultats.
+ */
+const WHOLE_SEARCH_REFRESH_MS = 5 * 60_000;
+
 /** Liens d'évitement : invisibles tant qu'ils n'ont pas le focus clavier. */
 const SKIP_LINK_CLASSES =
   "sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-navy focus:shadow-lg";
@@ -396,8 +402,7 @@ export function SearchPage({
   // Les lectures filtrées ont leurs propres entrées de cache (même recherche, autres lignes).
   const filteredKey = (signature: string, filter: SearchRowFilter | undefined) =>
     filter ? `${signature}|${filter.key}` : signature;
-  // Filtrée, chaque relecture lit toute la recherche : elle est espacée comme celle de la carte.
-  const refreshEvery = rowFilter ? 5 * 60_000 : 60_000;
+  const refreshEvery = rowFilter ? WHOLE_SEARCH_REFRESH_MS : 60_000;
   const catalogQueriesReady = catalogReady && !excludedSearch.pending;
   const comparisonScope = catalogReady
     ? `${user?.id ?? "anonymous"}:${isPreview ? "preview" : isDiscovery ? "discovery" : "analysis"}`
@@ -588,10 +593,8 @@ export function SearchPage({
       catalogPlaceholder(previous, query?.queryKey, comparisonScope),
     queryFn: () => fetchSearchMapResults(search, { discovery: isDiscovery, rowFilter }),
     enabled: catalogQueriesReady && !isPreview && mapVisible,
-    // Tous les points de la recherche (quelques milliers de lignes légères) : on les rafraîchit
-    // moins souvent qu'un échantillon.
-    staleTime: 5 * 60_000,
-    refetchInterval: 5 * 60_000,
+    staleTime: WHOLE_SEARCH_REFRESH_MS,
+    refetchInterval: WHOLE_SEARCH_REFRESH_MS,
   });
 
   // Pépites : la liste publique des identifiants, lue UNE fois (gardée 5 minutes), jamais une fois par carte.

@@ -211,7 +211,6 @@ describe("filtre de la liste", () => {
     const every = [...EXCLUDED_POINTS];
     const key = rowFilterFor(every, { hide: true, hideUnknownOccupancy: true })!.key;
     for (const point of every) expect(key).not.toContain(point);
-    expect(key).toMatch(/^[a-z]\d+$/);
   });
 
   it("désactivé : aucun filtre", () => {

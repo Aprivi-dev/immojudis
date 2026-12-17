@@ -188,6 +188,8 @@ type SearchPlan =
    */
   | { kind: "scan"; total?: number };
 
+const inFlightCounts = new Map<string, Promise<number>>();
+
 /**
  * Comment servir une recherche. « Pépites seulement » n'impose plus de balayer tout le catalogue : la
  * liste publique des pépites (quelques ventes, gardée 5 minutes) est passée à la base comme liste
@@ -218,8 +220,6 @@ async function criteriaPlan(search: SalesSearchParams): Promise<SearchPlan> {
   if (pepiteSaleIds.size > MAX_ID_SCOPE) return { kind: "scan" };
   return { kind: "server", filters: { ...filters, ids: [...pepiteSaleIds] } };
 }
-
-const inFlightCounts = new Map<string, Promise<number>>();
 
 /** Ajoute aux lignes du balayage les colonnes de la carte de résultat (photos, pastilles), dans le même ordre. */
 async function withCardColumns(rows: AuctionSale[], discovery: boolean): Promise<AuctionSale[]> {
