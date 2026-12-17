@@ -81,7 +81,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  // Aussi l’échec simulé du téléchargement, qui ne doit pas déborder sur le test suivant.
+  vi.resetAllMocks();
   vi.useRealTimers();
 });
 
@@ -113,13 +114,6 @@ describe("ExcludedPointsReviewLazy", () => {
     ["aucun point enregistré", () => mocks.profile.mockReturnValue(loaded([])), {}],
     ["aucun profil", () => mocks.profile.mockReturnValue(loaded(null)), {}],
     ["lecture du profil en échec", () => mocks.profile.mockReturnValue(loaded(null, true)), {}],
-    ["compte Découverte", () => {}, { access: "discovery" }],
-    ["vente débloquée sans l'offre Analyse", () => {}, { access: "unlocked" }],
-    ["annonce exemple", () => {}, { publicDemo: true }],
-    ["sans compte", () => {}, { userId: undefined }],
-    ["vente passée", () => {}, { sale: PAST_SALE }],
-    ["vente reportée", () => {}, { sale: POSTPONED_SALE }],
-    ["vente annulée", () => {}, { sale: CANCELLED_SALE }],
   ])("%s : rien", async (_case, arrange, props) => {
     arrange();
     const { container } = await renderReview(props);
@@ -127,16 +121,20 @@ describe("ExcludedPointsReviewLazy", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  // Afficher le bloc demanderait le module : qu'il ne soit pas téléchargé dit aussi qu'il n'est
+  // pas affiché.
   it.each<[string, Parameters<typeof renderReview>[0]]>([
     ["compte Découverte", { access: "discovery" }],
+    ["vente débloquée sans l'offre Analyse", { access: "unlocked" }],
     ["annonce exemple", { publicDemo: true }],
     ["sans compte", { userId: undefined }],
     ["vente passée", { sale: PAST_SALE }],
     ["vente reportée", { sale: POSTPONED_SALE }],
     ["vente annulée", { sale: CANCELLED_SALE }],
-  ])("%s : le module du bilan n'est pas téléchargé", async (_case, props) => {
-    await renderReview(props);
+  ])("%s : rien, et le module du bilan n'est pas téléchargé", async (_case, props) => {
+    const { container } = await renderReview(props);
     await settle();
     expect(mocks.reviewModule).not.toHaveBeenCalled();
+    expect(container.innerHTML).toBe("");
   });
 });
