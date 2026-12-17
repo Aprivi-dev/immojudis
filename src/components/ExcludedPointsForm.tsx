@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { InvestorProfileLoadError } from "@/components/InvestorProfileLoadError";
 import { Button, Card } from "@/components/ui/primitives";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
@@ -49,16 +50,13 @@ export function ExcludedPointsForm({ userId }: { userId: string }) {
           </p>
         </>
       ) : failed ? (
-        // Sans lecture réussie, aucune case ne s'affiche : enregistrer une liste vide effacerait les
-        // points enregistrés sans les avoir montrés.
         <>
           {heading}
-          <p role="alert" className="mt-2 text-sm text-danger">
-            Vos points à écarter n’ont pas pu être chargés.
-          </p>
-          <Button className="mt-3 w-full sm:w-auto" disabled={retrying} onClick={retry}>
-            Réessayer
-          </Button>
+          <InvestorProfileLoadError
+            message="Vos points à écarter n’ont pas pu être chargés."
+            retry={retry}
+            retrying={retrying}
+          />
         </>
       ) : (
         <PointsFields
