@@ -249,10 +249,15 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
       supabase = client;
       stopWatchingAnonymous?.();
       const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-        // Déconnexion (ce bouton, un autre onglet, une session révoquée) : l'onglet oublie la page de
-        // résultats et l'état du filtre du compte, pour que le compte suivant ne les retrouve pas. Les
-        // deux modules sont chargés à ce moment seulement : importés ici, ils alourdissaient chaque page.
-        if (event === "SIGNED_OUT") {
+        // Déconnexion (ce bouton, un autre onglet, une session révoquée), ou connexion d'un autre compte
+        // que le dernier vérifié dans l'onglet : l'onglet oublie la page de résultats et l'état du
+        // filtre du compte, pour que le compte suivant ne les retrouve pas. Une reprise de session du
+        // même compte, ou une connexion avant toute vérification, n'efface rien. Les deux modules sont
+        // chargés à ce moment seulement : importés ici, ils alourdissaient chaque page.
+        if (
+          event === "SIGNED_OUT" ||
+          (event === "SIGNED_IN" && verifiedUserId !== undefined && s?.user.id !== verifiedUserId)
+        ) {
           void import("@/lib/search/excluded-points-filter-state").then(
             (state) => state.forgetFilterState(),
             () => undefined,

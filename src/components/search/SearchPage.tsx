@@ -463,8 +463,13 @@ export function SearchPage({
   });
 
   // Ventes que le filtre des points à écarter retire de la recherche (compteur de l'interrupteur) ;
-  // `null` : recherche servie sans le filtre (garde-fou de la lecture complète).
-  const { data: hiddenCount, isPending: hiddenCountPending } = useQuery({
+  // `null` : recherche servie sans le filtre (garde-fou de la lecture complète). `hiddenCountFailed` :
+  // le calcul a échoué sans qu'aucun compte ne soit encore connu.
+  const {
+    data: hiddenCount,
+    isPending: hiddenCountPending,
+    isLoadingError: hiddenCountFailed,
+  } = useQuery({
     queryKey: queryKeys.salesSearchHidden(filteredKey(searchKeySignature, rowFilter), catalogScope),
     queryFn: () =>
       fetchSearchHiddenCount({ search, discovery: isDiscovery, rowFilter: rowFilter! }),
@@ -1163,7 +1168,7 @@ export function SearchPage({
               )}
             </div>
             {/* Reste affiché sans résultat : la personne peut toujours désactiver le filtre. */}
-            {excludedSearch.controls(hiddenCount)}
+            {excludedSearch.controls(hiddenCountFailed ? "unavailable" : hiddenCount)}
             <SaleComparisonBar
               key={comparisonScope ?? "loading"}
               items={comparison.items}

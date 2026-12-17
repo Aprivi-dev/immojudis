@@ -4283,8 +4283,9 @@ function readsWholeRowsOf(table, file, codeByPath) {
 //   5. les fichiers de `silent` n'importent aucun module de PERSONAL_CHOICE_SENDING_MODULES (import `@/…` ou
 //      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`. Ils ne
 //      touchent pas au stockage du navigateur (`sessionStorage`, `localStorage`), ni eux-mêmes ni par un module de
-//      src/ qu'ils importent directement et qui y touche, sauf `storage.keeper` ; ce dernier n'importe aucun
-//      module que `storage.forbidden` reconnaît.
+//      src/ qu'ils importent directement et qui y touche, lui ou un module qu'il ré-exporte (`export … from`, de
+//      proche en proche), sauf `storage.keeper` ; un `import type` n'en charge aucun. `storage.keeper` n'importe
+//      aucun module que `storage.forbidden` reconnaît.
 // Un nouveau lecteur s'ajoute à l'une des listes, après relecture.
 // Un chemin finissant par « / » désigne un dossier entier.
 const PERSONAL_CHOICE_SENDING_MODULES = [
@@ -4384,9 +4385,14 @@ async function checkPersonalChoiceStaysWithAccount({
 }) {
   const codeByPath = await srcCodeByPath();
   const importsOf = (code) => [
-    ...[
-      ...code.matchAll(/\b(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g),
-    ].map((match) => ({ clause: match[1], module: match[2] })),
+    ...[...code.matchAll(/\b(import|export)\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g)].map(
+      (match) => ({
+        clause: match[3],
+        module: match[4],
+        typeOnly: Boolean(match[2]),
+        reExport: match[1] === "export",
+      }),
+    ),
     ...[...code.matchAll(/\bimport\s+["']([^"']+)["']/g)].map((match) => ({
       clause: "",
       module: match[1],
@@ -4410,6 +4416,24 @@ async function checkPersonalChoiceStaysWithAccount({
       )
       .filter(Boolean)
       .every((name) => shared.vocabulary.has(name));
+  };
+  /**
+   * Le fichier de src/ touchant au stockage du navigateur que charge l'import de `target` : lui-même, ou un
+   * module qu'il ré-exporte, de proche en proche ; `undefined` sinon. `storage.keeper` ne compte pas.
+   */
+  const storageUserLoadedBy = (target, seen = new Set()) => {
+    if (target === storage?.keeper || seen.has(target)) return undefined;
+    seen.add(target);
+    const code = codeByPath.get(target);
+    if (BROWSER_STORAGE.test(code)) return target;
+    for (const { module, typeOnly, reExport } of importsOf(code)) {
+      if (!reExport || typeOnly) continue;
+      const base = importedBase(module, target);
+      const next = base === null ? undefined : sourceFileOf(base, codeByPath);
+      const reached = next === undefined ? undefined : storageUserLoadedBy(next, seen);
+      if (reached !== undefined) return reached;
+    }
+    return undefined;
   };
   const naming = new RegExp(`\\b(?:${column}|${field})\\b`);
   const isSendingModule = (path) =>
@@ -4456,13 +4480,15 @@ async function checkPersonalChoiceStaysWithAccount({
           `${relativePath} handles the ${label} and uses ${used}: the ${label} never leave ${owner}, not even in the browser storage`,
         );
       }
-      for (const { module } of importsOf(code)) {
+      for (const { module, typeOnly } of importsOf(code)) {
+        if (typeOnly) continue;
         const base = importedBase(module, relativePath);
         const target = base === null ? undefined : sourceFileOf(base, codeByPath);
-        if (target === undefined || target === storage?.keeper) continue;
-        if (!BROWSER_STORAGE.test(codeByPath.get(target))) continue;
+        const reached = target === undefined ? undefined : storageUserLoadedBy(target);
+        if (reached === undefined) continue;
+        const through = reached === target ? "" : ` (re-exported from ${reached})`;
         failures.push(
-          `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage: the ${label} never leave ${owner}, not even in the browser storage`,
+          `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage${through}: the ${label} never leave ${owner}, not even in the browser storage`,
         );
       }
     }

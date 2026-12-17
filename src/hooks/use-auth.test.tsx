@@ -143,6 +143,48 @@ describe("verified authentication state", () => {
     window.sessionStorage.clear();
   });
 
+  it("another account signs in: the tab forgets them too; the same account signing in again does not", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session("first") } });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: "first" } }, error: null });
+    mocks.profile.mockResolvedValue({ data: { user_id: "first" }, error: null });
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await waitFor(() => expect(result.current.user?.id).toBe("first"));
+    await import("@/lib/search/excluded-points-filter-state");
+    await import("@/lib/search/search-trail");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    window.sessionStorage.setItem("immojudis.search-trail", "{}");
+    window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
+
+    act(() => mocks.callback?.("SIGNED_IN", session("first")));
+    act(() => mocks.callback?.("TOKEN_REFRESHED", session("first")));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(window.sessionStorage.getItem("immojudis.search-trail")).toBe("{}");
+    expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBe("{}");
+
+    act(() => mocks.callback?.("SIGNED_IN", session("second")));
+    await waitFor(() => {
+      expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBeNull();
+      expect(window.sessionStorage.getItem("immojudis.search-trail")).toBeNull();
+    });
+    window.sessionStorage.clear();
+  });
+
+  it("a sign-in before any verified account in the tab forgets nothing", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session("arriving") } });
+    mocks.getUser.mockReturnValue(new Promise(() => undefined));
+    renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await waitFor(() => expect(mocks.callback).not.toBeNull());
+    await import("@/lib/search/excluded-points-filter-state");
+    await import("@/lib/search/search-trail");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
+
+    act(() => mocks.callback?.("SIGNED_IN", session("arriving")));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBe("{}");
+    window.sessionStorage.clear();
+  });
+
   it("clears the shared identity while a different account is being verified", async () => {
     mocks.getSession.mockResolvedValue({ data: { session: session("first-provider") } });
     mocks.getUser.mockResolvedValue({ data: { user: { id: "first-provider" } }, error: null });

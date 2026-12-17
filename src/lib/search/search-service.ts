@@ -82,6 +82,34 @@ function sharedRead<T>(
   return request;
 }
 
+/**
+ * Lectures d'une recherche filtrée gardées en mémoire (jamais persistées) depuis leur départ : changer de
+ * page ne relit ni le total, ni la lecture complète, ni ses risques. Plus court que la relecture
+ * automatique de la page filtrée (5 minutes), qui relit donc vraiment.
+ */
+const RECENT_READ_MS = 60_000;
+/** Au plus deux lectures gardées par sorte : la recherche affichée et son décompte de la semaine. */
+const RECENT_READS_KEPT = 2;
+
+type RecentReads<T> = Map<string, { startedAt: number; value: Promise<T> }>;
+
+/** Comme `sharedRead`, la lecture réussie restant servie `RECENT_READ_MS` ; un échec n'est pas gardé. */
+function recentRead<T>(recent: RecentReads<T>, key: string, read: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  for (const [kept, { startedAt }] of recent) {
+    if (now - startedAt >= RECENT_READ_MS) recent.delete(kept);
+  }
+  const existing = recent.get(key);
+  if (existing) return existing.value;
+  const value = read();
+  recent.set(key, { startedAt: now, value });
+  value.catch(() => {
+    if (recent.get(key)?.value === value) recent.delete(key);
+  });
+  if (recent.size > RECENT_READS_KEPT) recent.delete(recent.keys().next().value!);
+  return value;
+}
+
 /** Réponse de la route d'aperçu : les ventes, leur total et les copies de photos trouvées. */
 type PreviewSearchPage = PreviewSearchResponse & {
   mirrors: ReadonlyMap<string, SaleMediaMirror>;
@@ -188,7 +216,7 @@ type SearchPlan =
    */
   | { kind: "scan"; total?: number };
 
-const inFlightCounts = new Map<string, Promise<number>>();
+const recentCounts: RecentReads<number> = new Map();
 
 /**
  * Comment servir une recherche. « Pépites seulement » n'impose plus de balayer tout le catalogue : la
@@ -205,7 +233,7 @@ async function searchPlan(
   if (!rowFilter || plan.kind !== "server") return plan;
   // Le filtre de lignes impose la lecture complète, que le garde-fou borne : au-delà, la recherche est
   // servie par la base sans lui, plutôt que de tomber en erreur.
-  const total = await sharedRead(inFlightCounts, JSON.stringify([plan.filters, discovery]), () =>
+  const total = await recentRead(recentCounts, JSON.stringify([plan.filters, discovery]), () =>
     getSalesCount(plan.filters, { discovery }),
   );
   return total < MAX_COMPLETE_SEARCH_ROWS ? { kind: "scan", total } : plan;
@@ -349,33 +377,39 @@ async function requestPreviewSearch(search: SalesSearchParams): Promise<PreviewS
 // Share one complete, bounded scan between the list, count and map. Filtering
 // precedes pagination so an advanced criterion cannot hide matches on later pages.
 // `hidden` : lignes que le filtre de lignes a retirées. `total` : voir `SearchPlan`.
-const completeSearches = new Map<string, Promise<{ rows: AuctionSale[]; hidden: number }>>();
+// Filtrée, la lecture est gardée (`recentRead`) pour les autres pages de la même recherche. Le tri en
+// fait partie : la base trie la plupart des ordres, le navigateur ne saurait pas les refaire.
+type CompleteSearch = { rows: AuctionSale[]; hidden: number };
+const completeSearches = new Map<string, Promise<CompleteSearch>>();
+const recentFilteredSearches: RecentReads<CompleteSearch> = new Map();
 function fetchCompleteFilteredSearch(
   search: SalesSearchParams,
   discovery: boolean,
   rowFilter: SearchRowFilter | undefined,
   total: number | undefined,
-) {
+): Promise<CompleteSearch> {
   const criteria = { ...search, page: undefined, limit: undefined };
-  return sharedRead(
-    completeSearches,
-    JSON.stringify([criteria, discovery, rowFilter?.key ?? null]),
-    async () => {
-      const rows = await readCompleteSearch(criteria, discovery, total);
-      if (!rowFilter) return { rows, hidden: 0 };
-      const kept = rowFilter.keep(
-        mergeRows(
-          rows,
-          await getSaleRowsByIds(
-            rows.map((row) => row.id),
-            "risks",
-            { discovery },
-          ),
+  const key = JSON.stringify([criteria, discovery, rowFilter?.key ?? null]);
+  if (!rowFilter) {
+    return sharedRead(completeSearches, key, async () => ({
+      rows: await readCompleteSearch(criteria, discovery, total),
+      hidden: 0,
+    }));
+  }
+  return recentRead(recentFilteredSearches, key, async () => {
+    const rows = await readCompleteSearch(criteria, discovery, total);
+    const kept = rowFilter.keep(
+      mergeRows(
+        rows,
+        await getSaleRowsByIds(
+          rows.map((row) => row.id),
+          "risks",
+          { discovery },
         ),
-      );
-      return { rows: kept, hidden: rows.length - kept.length };
-    },
-  );
+      ),
+    );
+    return { rows: kept, hidden: rows.length - kept.length };
+  });
 }
 
 async function readCompleteSearch(

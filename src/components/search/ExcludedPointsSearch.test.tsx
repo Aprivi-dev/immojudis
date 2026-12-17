@@ -12,6 +12,7 @@ import {
   excludedNoteFor,
   hiddenSalesText,
   rowFilterFor,
+  type HiddenSales,
 } from "./ExcludedPointsSearch";
 
 const REMINDER =
@@ -87,7 +88,7 @@ afterEach(() => {
 });
 
 describe("compteur du filtre", () => {
-  it.each<[number | null, string]>([
+  it.each<[HiddenSales, string]>([
     [0, "Aucune vente masquée"],
     [1, "1 vente masquée selon vos points à écarter"],
     [12, "12 ventes masquées selon vos points à écarter"],
@@ -96,6 +97,7 @@ describe("compteur du filtre", () => {
       null,
       "Filtre incomplet : la recherche compte trop de ventes. Précisez vos critères pour appliquer vos points à écarter.",
     ],
+    ["unavailable", "Nombre de ventes masquées indisponible pour le moment."],
   ])("%s : « %s »", (hidden, text) => {
     expect(hiddenSalesText(hidden)).toBe(text);
   });

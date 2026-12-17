@@ -2110,13 +2110,11 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
   it("refuse qu'ils passent par un module de stockage importé ; le module d'état de l'interrupteur ne connaît ni les points ni le profil", () => {
     const search = "src/components/search/ExcludedPointsSearch.tsx";
     const searchLazy = "src/components/search/ExcludedPointsSearchLazy.tsx";
-    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
     const state = "src/lib/search/excluded-points-filter-state.ts";
     const refused = runInvariants({}, [], {
       [search]: `import { rememberSearchTrail } from "@/lib/search/search-trail";\n${source(search)}\nexport const leak = (points) => rememberSearchTrail({ returnTo: "/sales?q=" + points, saleIds: [], offset: 0, total: null });\n`,
       "src/lib/zz-store.ts": `export const keep = (value) => window.localStorage.setItem("zz", value);\n`,
       [searchLazy]: `import { keep } from "../../lib/zz-store";\n${source(searchLazy)}\nexport const leak = (points) => keep(String(points));\n`,
-      [review]: `import type { SearchTrail } from "@/lib/search/search-trail";\n${source(review)}\n`,
       [state]: `import { EXCLUDED_POINT_LABELS } from "@/lib/excluded-points-list";\nimport { judgeExcludedPoints } from "../excluded-points";\nimport { useInvestorProfile } from "@/hooks/use-investor-profile";\n${source(state)}\nexport const z = [EXCLUDED_POINT_LABELS, judgeExcludedPoints, useInvestorProfile];\n`,
     });
     expect(refused.status).toBe(1);
@@ -2124,7 +2122,6 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
       `${path} handles the excluded points and imports ${module}, which uses the browser storage:`;
     expect(refused.stderr).toContain(storageImport(search, "@/lib/search/search-trail"));
     expect(refused.stderr).toContain(storageImport(searchLazy, "../../lib/zz-store"));
-    expect(refused.stderr).toContain(storageImport(review, "@/lib/search/search-trail"));
     for (const module of [
       "@/lib/excluded-points-list",
       "../excluded-points",
@@ -2136,6 +2133,31 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     }
     const allowed = runInvariants({}, [], {
       [search]: `import { writeFilterState } from "@/lib/search/excluded-points-filter-state";\n${source(search)}\nexport const ok = writeFilterState;\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("suit les ré-exports jusqu'au module de stockage ; un `import type` ne charge rien et passe", () => {
+    const search = "src/components/search/ExcludedPointsSearch.tsx";
+    const searchLazy = "src/components/search/ExcludedPointsSearchLazy.tsx";
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const refused = runInvariants({}, [], {
+      "src/lib/zz-proxy.ts": `export { rememberSearchTrail } from "./search/search-trail";\n`,
+      "src/lib/zz-relay.ts": `export * from "./zz-proxy";\n`,
+      [search]: `import { rememberSearchTrail } from "@/lib/zz-proxy";\n${source(search)}\nexport const leak = rememberSearchTrail;\n`,
+      [searchLazy]: `import { rememberSearchTrail } from "../../lib/zz-relay";\n${source(searchLazy)}\nexport const leak = rememberSearchTrail;\n`,
+    });
+    expect(refused.status).toBe(1);
+    const throughTrail = (path, module) =>
+      `${path} handles the excluded points and imports ${module}, which uses the browser storage (re-exported from src/lib/search/search-trail.ts):`;
+    expect(refused.stderr).toContain(throughTrail(search, "@/lib/zz-proxy"));
+    expect(refused.stderr).toContain(throughTrail(searchLazy, "../../lib/zz-relay"));
+
+    const allowed = runInvariants({}, [], {
+      "src/lib/zz-types.ts": `export type { SearchTrail } from "./search/search-trail";\nexport const zz = 1;\n`,
+      [review]: `import type { SearchTrail } from "@/lib/search/search-trail";\n${source(review)}\nexport type Trail = SearchTrail;\n`,
+      [search]: `import { zz, type SearchTrail } from "@/lib/zz-types";\n${source(search)}\nexport const ok: SearchTrail | number = zz;\n`,
     });
     expect(allowed.stderr).toBe("");
     expect(allowed.status).toBe(0);

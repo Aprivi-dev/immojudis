@@ -334,6 +334,18 @@ describe("/sales, filtre retenu dans l'onglet", () => {
     expect(state.fetchSearchResults.mock.calls.every(([options]) => !options.rowFilter)).toBe(true);
   });
 
+  it("nombre de ventes masquées en échec : la zone annoncée le dit", async () => {
+    keepHidden();
+    state.fetchSearchHiddenCount.mockRejectedValue(new Error("Base indisponible"));
+    renderPage();
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    expect(
+      (
+        await screen.findByText("Nombre de ventes masquées indisponible pour le moment.")
+      ).getAttribute("role"),
+    ).toBe("status");
+  });
+
   it.each<[string, number | null, boolean]>([
     ["recherche filtrée", 1, true],
     ["garde-fou atteint, recherche servie sans le filtre", null, false],

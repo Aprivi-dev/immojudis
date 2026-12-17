@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 const queries = vi.hoisted(() => ({
@@ -42,9 +42,104 @@ const evenOnly: SearchRowFilter = {
 
 const ids = (sales: AuctionSale[]) => sales.map((sale) => sale.id);
 
+/** Chaque test commence plus d'une minute après le précédent : aucune lecture gardée ne le suit. */
+let clock = Date.parse("2026-12-17T10:00:00Z");
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  clock += 10 * 60_000;
+  vi.setSystemTime(clock);
   for (const mock of Object.values(queries)) mock.mockReset();
   queries.getSaleRowsByIds.mockResolvedValue([]);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const risksReads = () =>
+  queries.getSaleRowsByIds.mock.calls.filter(([, columns]) => columns === "risks").length;
+
+describe("lecture filtrée gardée une minute", () => {
+  it("deux pages successives : une seule lecture (total, pages et risques), seules les cartes de la page sont relues", async () => {
+    catalogue(250);
+    const search = { department: "33", limit: 10 };
+
+    const first = await fetchSearchResults({ search, preview: false, rowFilter: evenOnly });
+    vi.setSystemTime(clock + 59_000);
+    const second = await fetchSearchResults({
+      search: { ...search, page: 2 },
+      preview: false,
+      rowFilter: evenOnly,
+    });
+    await fetchSearchHiddenCount({ search: { ...search, page: 2 }, rowFilter: evenOnly });
+
+    expect(ids(first)[0]).toBe("sale-0");
+    expect(ids(second)[0]).toBe("sale-20");
+    expect(queries.getSalesCount).toHaveBeenCalledTimes(1);
+    expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(3);
+    expect(risksReads()).toBe(1);
+    expect(queries.getSaleRowsByIds.mock.calls.filter(([, columns]) => columns === "card")).toEqual(
+      [expect.anything(), expect.anything()],
+    );
+  });
+
+  it("autres critères ou autre tri : nouvelle lecture", async () => {
+    catalogue(30);
+    await fetchSearchResults({ search: { department: "33" }, preview: false, rowFilter: evenOnly });
+    await fetchSearchResults({ search: { department: "40" }, preview: false, rowFilter: evenOnly });
+    await fetchSearchResults({
+      search: { department: "40", sort: "price_asc" },
+      preview: false,
+      rowFilter: evenOnly,
+    });
+
+    expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(3);
+    expect(risksReads()).toBe(3);
+  });
+
+  it("au plus deux recherches gardées : une troisième fait oublier la plus ancienne", async () => {
+    catalogue(30);
+    for (const department of ["33", "40", "64", "40", "33"]) {
+      await fetchSearchResults({ search: { department }, preview: false, rowFilter: evenOnly });
+    }
+
+    // 33, 40, 64 lues ; 40 encore gardée ; 33 oubliée à l'arrivée de 64, donc relue.
+    expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(4);
+  });
+
+  it("une minute après son départ, la lecture est refaite (relecture automatique comprise)", async () => {
+    catalogue(30);
+    const search = { department: "33" };
+    await fetchSearchResults({ search, preview: false, rowFilter: evenOnly });
+    vi.setSystemTime(clock + 60_000);
+    await fetchSearchResults({ search, preview: false, rowFilter: evenOnly });
+
+    expect(queries.getSalesCount).toHaveBeenCalledTimes(2);
+    expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(2);
+    expect(risksReads()).toBe(2);
+  });
+
+  it("une lecture en échec n'est pas gardée : le nouvel essai relit", async () => {
+    catalogue(30);
+    queries.getSaleRowsByIds.mockRejectedValueOnce(new Error("Base indisponible"));
+    const search = { department: "33" };
+
+    await expect(
+      fetchSearchResults({ search, preview: false, rowFilter: evenOnly }),
+    ).rejects.toThrow("Base indisponible");
+    expect(
+      ids(await fetchSearchResults({ search, preview: false, rowFilter: evenOnly })),
+    ).toHaveLength(15);
+    expect(risksReads()).toBe(2);
+  });
+
+  it("sans filtre de lignes, rien n'est gardé une fois la lecture finie", async () => {
+    catalogue(30);
+    const search = { maxPricePerM2: 1_000_000 };
+    await fetchSearchResults({ search, preview: false });
+    await fetchSearchResults({ search: { ...search, page: 2 }, preview: false });
+
+    expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("filtre de lignes posé par la page", () => {
