@@ -71,6 +71,7 @@ export function SearchResultsTable({
   FavoriteButton,
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
+  excludedNoteFor,
   dossierBySaleId,
 }: {
   /**
@@ -101,6 +102,12 @@ export function SearchResultsTable({
   FavoriteButton: FavoriteButtonComponent;
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
   aiReviewStatus?: AiReviewRequestStatus;
+  /** La ligne « Contraire à vos choix : … » d'une vente (voir `SearchResultsList`). */
+  excludedNoteFor?: (
+    sale: AuctionSale,
+    projections: readonly AiReviewProjectionReadModel[] | undefined,
+    reviewStatus: AiReviewRequestStatus,
+  ) => string | null;
 }) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de tableau creux.
   if (!isLoading && sales.length === 0) return null;
@@ -185,6 +192,11 @@ export function SearchResultsTable({
                   }
                   aiReviewProjections={aiReviewBySaleId?.[sale.id]}
                   aiReviewStatus={aiReviewStatus}
+                  excludedNote={excludedNoteFor?.(
+                    sale,
+                    aiReviewBySaleId?.[sale.id],
+                    aiReviewStatus,
+                  )}
                   favoriteScope={favoriteScope}
                   initialFavorite={favoriteIds.has(sale.id)}
                   FavoriteButton={FavoriteButton}
@@ -222,8 +234,10 @@ const ListingRow = memo(function ListingRow({
   FavoriteButton,
   analysisColumns = false,
   bidCeilingEur = null,
+  excludedNote,
 }: {
   analysisColumns?: boolean;
+  excludedNote?: string | null;
   bidCeilingEur?: number | null;
   sale: AuctionSale;
   returnTo: string;
@@ -331,6 +345,9 @@ const ListingRow = memo(function ListingRow({
         ) : null}
         {accessLine !== LISTING_DETAIL_LINE ? (
           <span className="mt-0.5 block text-xs text-ink-soft">{accessLine}</span>
+        ) : null}
+        {excludedNote ? (
+          <span className="mt-0.5 block text-xs text-ink-strong">{excludedNote}</span>
         ) : null}
       </th>
       <td className="px-3 py-3">

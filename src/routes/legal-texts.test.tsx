@@ -12,6 +12,7 @@ import {
   PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
   PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
+  PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
@@ -242,13 +243,16 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-16.1 (points à écarter du profil d’investisseur) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-16.1");
+  it("la politique de confidentialité est en version 2026-12-17.1 (points à écarter dans la recherche) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-17.1");
     // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
+      PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
+    );
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-16.1",
       "2026-12-14.1",
       "2026-12-12.2",
       "2026-12-12.1",
@@ -270,10 +274,11 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
+      PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
     );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -846,7 +851,7 @@ describe("politique de confidentialité", () => {
     expect(rows[features + 2]?.[0]).toBe("Profil d’investisseur (facultatif)");
   });
 
-  it("décrit le profil d'investisseur et ses points à écarter : données, base contractuelle, effacement par la personne (version 2026-12-16.1, texte validé mot pour mot)", () => {
+  it("décrit le profil d'investisseur et ses points à écarter : données, base contractuelle, effacement par la personne (version 2026-12-17.1, texte validé mot pour mot)", () => {
     const { container } = render(<PrivacyPage />);
     const row = [...container.querySelectorAll("tr")]
       .map((line) =>
@@ -857,7 +862,7 @@ describe("politique de confidentialité", () => {
       .find(([purpose]) => purpose === "Profil d’investisseur (facultatif)");
     expect(row?.slice(1)).toEqual([
       "Apport personnel, marge cible, budget de travaux au m² et stratégie (revendre ou louer), chacun facultatif, saisis par vous dans « Mon compte » ; avec l’offre Analyse, vos points à écarter, cochés dans une liste fermée (bien occupé, bien loué, licitation, aucune visite annoncée, travaux importants ou désordres signalés, servitude, amiante), sans texte libre. L’apport, la marge et le budget sont des données financières personnelles. Ces données ne sont visibles que de vous : elles ne figurent dans aucun email, aucune alerte, aucun rapport ni aucun envoi à un prestataire d’IA, et ne sont pas communiquées à des tiers, sauf dans la copie de vos données que vous demandez depuis Mes droits, préparée par une personne habilitée (seul notre hébergeur, Supabase, les stocke)",
-      "Exécution du contrat : préremplir, à votre demande, le calcul de l’enchère plafond de chaque vente (vous le modifiez ensuite vente par vente) et l’apport du simulateur de financement ; avec l’offre Analyse, rapprocher chaque vente de vos points à écarter, d’après l’annonce et les pièces lues, et, si vous le demandez, filtrer votre recherche. Ce rapprochement est fait à l’affichage et n’est pas enregistré ; il ne sert à aucune évaluation de votre personne",
+      "Exécution du contrat : préremplir, à votre demande, le calcul de l’enchère plafond de chaque vente (vous le modifiez ensuite vente par vente) et l’apport du simulateur de financement ; avec l’offre Analyse, rapprocher chaque vente de vos points à écarter, d’après l’annonce et les pièces lues, et, si vous le demandez, filtrer votre recherche. Ce rapprochement est fait à l’affichage, dans votre navigateur : il n’est ni enregistré par Immojudis ni envoyé à nos serveurs, et il ne sert à aucune évaluation de votre personne",
       "Tant que le compte existe ; effacement immédiat par le bouton « Effacer mon profil » de « Mon compte » ; suppression avec le compte",
     ]);
   });
@@ -1433,6 +1438,17 @@ describe("politique de confidentialité", () => {
   it("décrit l'IA du message d'enquête comme le fait le message lui-même", () => {
     expect(pageText(<PrivacyPage />)).toContain(
       "Le message précise qu’une IA aide à lire et classer les réponses, et si des informations peuvent être reprises sur la fiche sans relecture préalable",
+    );
+  });
+
+  it("dit ce que l'onglet garde pour la recherche : liste de la page affichée, état du masquage sans les points (version 2026-12-17.1, texte validé mot pour mot)", () => {
+    const { container } = render(<PrivacyPage />);
+    const cookies = (container.querySelector("section#cookies")?.textContent ?? "").replace(
+      /\s+/g,
+      " ",
+    );
+    expect(cookies).toContain(
+      "ou vos choix sur la mesure d’audience. Le temps de l’onglet, il garde aussi la liste des ventes de la page de résultats affichée, pour passer d’une fiche à la suivante (30 minutes au plus), et, si vous l’avez activé, l’état du masquage des ventes contraires à vos points à écarter, sans les points eux-mêmes. Nous mesurons la fréquentation",
     );
   });
 

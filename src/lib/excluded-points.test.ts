@@ -5,8 +5,13 @@ import { describe, expect, it } from "vitest";
 import {
   MAJOR_WORKS_SEVERITY,
   PIPELINE_RISK_LABELS,
+  contraryPointsNote,
   excludedPointVerdictLabel,
+  excludedPointsHides,
+  excludedPointsRead,
+  excludedPointsSaleOf,
   judgeExcludedPoints,
+  type ExcludedPointJudgement,
   type ExcludedPointsSale,
 } from "./excluded-points";
 import { EXCLUDED_POINTS, type ExcludedPoint } from "./excluded-points-list";
@@ -372,6 +377,138 @@ describe("judgeExcludedPoints", () => {
   });
 });
 
+describe("excludedPointsSaleOf : la vente telle qu'un écran l'a chargée", () => {
+  const sale = {
+    ...(EXAMPLE_SALE as AuctionSale),
+    occupancy_status: "rented",
+    sale_legal_framework: "judicial_partition",
+    risks: [{ risk_type: "servitude", risk_label: "servitude", severity: 2, evidence: null }],
+  } as AuctionSale;
+
+  it("lit l'occupation, la procédure comme la fiche, les risques, et la visite donnée", () => {
+    const visit = { kind: "none" } as const;
+    expect(excludedPointsSaleOf(sale, { occupancyBlocked: false, visit })).toEqual({
+      occupancyStatus: "rented",
+      procedure: getSaleProcedure(sale),
+      visit,
+      risks: sale.risks,
+    });
+  });
+
+  it("occupation en cours de vérification : non lue, « Donnée non disponible »", () => {
+    const loaded = excludedPointsSaleOf(sale, { occupancyBlocked: true, visit: undefined });
+    expect(judgeExcludedPoints(loaded, ["occupied", "rented"]).map(({ reason }) => reason)).toEqual(
+      ["Donnée non disponible", "Donnée non disponible"],
+    );
+  });
+
+  it("ligne sans risques (lecture complète de la recherche) : « Donnée non disponible », pas « aucune mention »", () => {
+    const { risks: _risks, ...withoutRisks } = sale;
+    const loaded = excludedPointsSaleOf(withoutRisks as AuctionSale, {
+      occupancyBlocked: false,
+      visit: undefined,
+    });
+    expect(judgeExcludedPoints(loaded, ["easement"])).toEqual([
+      { key: "easement", state: "unknown", reason: "Donnée non disponible" },
+    ]);
+  });
+});
+
+describe("excludedPointsRead : la donnée que lit chaque point", () => {
+  // Une donnée lue par un point change son verdict quand elle passe de « non chargée » à une valeur.
+  const changes = (key: ExcludedPoint, loaded: Partial<ExcludedPointsSale>) =>
+    judge(key, {}).reason !== judge(key, loaded).reason;
+
+  it.each(EXCLUDED_POINTS)("%s : lit les risques si et seulement si la règle les lit", (key) => {
+    expect(excludedPointsRead([key], "risks")).toBe(
+      changes(key, { risks: [] }) || changes(key, { risks: [risk("amiante", 5)] }),
+    );
+  });
+
+  it.each(EXCLUDED_POINTS)("%s : lit l'occupation si et seulement si la règle la lit", (key) => {
+    expect(excludedPointsRead([key], "occupancy")).toBe(
+      changes(key, { occupancyStatus: "vacant" }),
+    );
+  });
+
+  it("aucun point : rien n'est lu", () => {
+    expect(excludedPointsRead([], "risks")).toBe(false);
+  });
+});
+
+describe("excludedPointsHides : filtre de la recherche", () => {
+  const judgement = (
+    key: ExcludedPoint,
+    state: ExcludedPointJudgement["state"],
+  ): ExcludedPointJudgement => ({ key, state, reason: "" });
+
+  it("masque dès qu'un point est contraire, dans les deux modes", () => {
+    const judgements = [judgement("occupied", "compatible"), judgement("easement", "contrary")];
+    expect(excludedPointsHides(judgements, "contrary")).toBe(true);
+    expect(excludedPointsHides(judgements, "contrary-or-unknown-occupancy")).toBe(true);
+  });
+
+  it("rien de contraire : la vente reste, même avec des points inconnus", () => {
+    const judgements = [
+      judgement("occupied", "unknown"),
+      judgement("rented", "unknown"),
+      judgement("asbestos", "unknown"),
+    ];
+    expect(excludedPointsHides(judgements, "contrary")).toBe(false);
+  });
+
+  it.each<ExcludedPoint>(["occupied", "rented"])(
+    "occupation non précisée (%s) : masquée seulement si la case des inconnus est cochée",
+    (key) => {
+      expect(excludedPointsHides([judgement(key, "unknown")], "contrary")).toBe(false);
+      expect(
+        excludedPointsHides([judgement(key, "unknown")], "contrary-or-unknown-occupancy"),
+      ).toBe(true);
+    },
+  );
+
+  it.each<ExcludedPoint>([
+    "judicial_partition",
+    "no_visit",
+    "major_works_or_defects",
+    "easement",
+    "asbestos",
+  ])("%s inconnu : jamais masquée, même case des inconnus cochée", (key) => {
+    expect(excludedPointsHides([judgement(key, "unknown")], "contrary-or-unknown-occupancy")).toBe(
+      false,
+    );
+  });
+
+  it("une occupation compatible ne masque jamais", () => {
+    expect(
+      excludedPointsHides([judgement("occupied", "compatible")], "contrary-or-unknown-occupancy"),
+    ).toBe(false);
+  });
+});
+
+describe("contraryPointsNote : ligne de la carte de résultat", () => {
+  it("nomme les points contraires dans l'ordre de la liste", () => {
+    const judgements = judgeExcludedPoints(
+      {
+        occupancyStatus: "occupied",
+        procedure: { legalFramework: "judicial_seizure" },
+        visit: undefined,
+        risks: [risk("servitude")],
+      },
+      ["easement", "asbestos", "occupied", "judicial_partition"],
+    );
+    expect(contraryPointsNote(judgements)).toBe("Contraire à vos choix : Bien occupé, Servitude");
+  });
+
+  it("rien de contraire : aucune ligne (ni « Compatible », ni « Inconnu »)", () => {
+    const judgements = judgeExcludedPoints({ ...NOTHING_LOADED, occupancyStatus: "vacant" }, [
+      "occupied",
+      "asbestos",
+    ]);
+    expect(contraryPointsNote(judgements)).toBeNull();
+  });
+});
+
 describe("libellés", () => {
   it("chaque état est suivi de sa raison", () => {
     expect(
@@ -421,7 +558,12 @@ describe("contrat avec le pipeline (`asset_normalization.py`)", () => {
 
 /** Tous les textes des modules (règles et liste) : chaînes et morceaux de gabarits, lus dans leur source. */
 function moduleTexts(): string[] {
-  return ["excluded-points.ts", "excluded-points-list.ts"].flatMap((name) => fileTexts(name));
+  return [
+    "excluded-points.ts",
+    "excluded-points-list.ts",
+    // Interface de la recherche : interrupteur, compteur, rappel et mention de l'export.
+    "../components/search/ExcludedPointsSearch.tsx",
+  ].flatMap((name) => fileTexts(name));
 }
 
 function fileTexts(name: string): string[] {
@@ -450,6 +592,13 @@ describe("neutralité", () => {
         "Bien occupé",
         "Travaux importants ou désordres mentionnés",
         "Contraire à vos choix",
+        "Masquer les ventes contraires à mes points à écarter",
+        "Masquer aussi les ventes dont l’occupation n’est pas précisée",
+        "Aucune vente masquée",
+        " selon vos points à écarter",
+        "Filtre incomplet : la recherche compte trop de ventes. Précisez vos critères pour appliquer vos points à écarter.",
+        "Filtre établi d’après ce que nous relevons automatiquement dans l’annonce et les pièces : il peut laisser passer ou masquer une vente à tort. Une vente dont l’annonce ne dit rien sur un point reste affichée.",
+        "L’export et les « Repères » portent sur toute la recherche : ils ne tiennent pas compte de vos points à écarter.",
       ]),
     );
   });

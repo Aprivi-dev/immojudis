@@ -73,6 +73,8 @@ export const salesSearchCount = (signature: string, accessScope: string | null) 
   ["sales-search-count", signature, accessScope] as const;
 export const salesSearchMap = (signature: string, accessScope: string | null) =>
   ["sales-search-map", signature, accessScope] as const;
+export const salesSearchHidden = (signature: string, accessScope: string | null) =>
+  ["sales-search-hidden", signature, accessScope] as const;
 export const salesMapDetail = (accessScope: string | null, saleId: string | null) =>
   ["sales-map-detail", accessScope, saleId] as const;
 export const salesPhotoMirrors = (accessScope: string | null, saleIds: readonly string[]) =>

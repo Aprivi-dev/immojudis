@@ -1940,9 +1940,20 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
       [emailPath]: `${source(emailPath)}\n// Les points à écarter (excludedPoints) ne sont jamais lus ici.\n`,
       "src/components/ExcludedPointsForm.tsx": `${source("src/components/ExcludedPointsForm.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
       "src/components/sale-detail/ExcludedPointsReviewLazy.tsx": `${source("src/components/sale-detail/ExcludedPointsReviewLazy.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
+      "src/components/search/ExcludedPointsSearchLazy.tsx": `${source("src/components/search/ExcludedPointsSearchLazy.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
+      "src/components/search/ExcludedPointsSearch.tsx": `${source("src/components/search/ExcludedPointsSearch.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
     });
     expect(allowed.stderr).toBe("");
     expect(allowed.status).toBe(0);
+  });
+
+  it("refuse la page de recherche qui nommerait les points : elle passe par le chargeur du filtre", () => {
+    const page = "src/components/search/SearchPage.tsx";
+    const refused = runInvariants({}, [], {
+      [page]: `${source(page)}\nexport const leak = (profile) => profile.excludedPoints;\n`,
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(`${page} names the excluded points (excluded_points)`);
   });
 
   it("refuse toute lecture des lignes entières du profil hors de l'export, le module du profil compris", () => {
@@ -1990,12 +2001,14 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     );
   });
 
-  it("refuse qu'un module d'envoi importe le bilan de la fiche ou son chargeur", () => {
+  it("refuse qu'un module d'envoi importe le bilan de la fiche, le filtre de la recherche ou leurs chargeurs", () => {
     const aiPath = "src/lib/dossier-ai.server.ts";
+    const eventsPath = "src/lib/product-events.ts";
     const refused = runInvariants({}, [], {
       [aiPath]: `${source(aiPath)}\nimport { ExcludedPointsReview } from "@/components/sale-detail/ExcludedPointsReview";\n`,
       "src/lib/email-templates/zz-leak.ts":
         'export const leak = () => import("../../components/sale-detail/ExcludedPointsReviewLazy");\n',
+      [eventsPath]: `${source(eventsPath)}\nexport { useExcludedPointsSearch } from "@/components/search/ExcludedPointsSearchLazy";\nexport const leak = () => import("@/components/search/ExcludedPointsSearch");\n`,
     });
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain(
@@ -2004,18 +2017,28 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     expect(refused.stderr).toContain(
       "src/lib/email-templates/zz-leak.ts is a sending module and imports ../../components/sale-detail/ExcludedPointsReviewLazy:",
     );
+    for (const module of [
+      "@/components/search/ExcludedPointsSearchLazy",
+      "@/components/search/ExcludedPointsSearch",
+    ]) {
+      expect(refused.stderr).toContain(`${eventsPath} is a sending module and imports ${module}:`);
+    }
   });
 
-  it("refuse que le bilan, son chargeur ou un fichier qui nomme les points importe un module d'envoi", () => {
+  it("refuse que le bilan, le filtre de la recherche, leurs chargeurs ou un fichier qui nomme les points importe un module d'envoi", () => {
     const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
     const lazy = "src/components/sale-detail/ExcludedPointsReviewLazy.tsx";
     const store = "src/lib/investor-profile-store.ts";
     const form = "src/components/ExcludedPointsForm.tsx";
+    const search = "src/components/search/ExcludedPointsSearch.tsx";
+    const searchLazy = "src/components/search/ExcludedPointsSearchLazy.tsx";
     const imports = {
       [review]: ['"@/lib/product-events"', "@/lib/product-events"],
       [lazy]: ['"../../lib/error-reporting"', "../../lib/error-reporting"],
       [store]: ['"@/lib/property-report"', "@/lib/property-report"],
       [form]: ['"@/lib/email-templates/zz-template"', "@/lib/email-templates/zz-template"],
+      [search]: ['"@/lib/usage"', "@/lib/usage"],
+      [searchLazy]: ['"../../lib/product-events"', "../../lib/product-events"],
     };
     const refused = runInvariants(
       {},
@@ -2050,6 +2073,35 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     expect(refused.stderr).toContain(`${profile} handles the excluded points and calls fetch(:`);
     const allowed = runInvariants({}, [], {
       [review]: `${source(review)}\n// Ni fetch( ni console. : rien n'est envoyé.\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse que le filtre de la recherche, son chargeur ou un fichier qui nomme les points écrive dans le stockage du navigateur, pas un commentaire", () => {
+    const search = "src/components/search/ExcludedPointsSearch.tsx";
+    const searchLazy = "src/components/search/ExcludedPointsSearchLazy.tsx";
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const form = "src/components/ExcludedPointsForm.tsx";
+    const refused = runInvariants({}, [], {
+      [search]: `${source(search)}\nexport const leak = (points) => window.sessionStorage.setItem("zz", String(points));\n`,
+      [searchLazy]: `${source(searchLazy)}\nexport const leak = (points) => localStorage.setItem("zz", String(points));\n`,
+      [review]: `${source(review)}\nexport const leak = (points) => window["sessionStorage"] && sessionStorage.setItem("zz", String(points));\n`,
+      [form]: `${source(form)}\nexport const leak = (points) => globalThis.localStorage?.setItem("zz", String(points));\n`,
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${search} handles the excluded points and uses sessionStorage:`,
+    );
+    expect(refused.stderr).toContain(
+      `${searchLazy} handles the excluded points and uses localStorage:`,
+    );
+    expect(refused.stderr).toContain(
+      `${review} handles the excluded points and uses sessionStorage:`,
+    );
+    expect(refused.stderr).toContain(`${form} handles the excluded points and uses localStorage:`);
+    const allowed = runInvariants({}, [], {
+      [search]: `${source(search)}\n// Ni sessionStorage ni localStorage : l'état est gardé par son propre module.\n`,
     });
     expect(allowed.stderr).toBe("");
     expect(allowed.status).toBe(0);

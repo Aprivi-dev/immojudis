@@ -65,6 +65,7 @@ import {
 } from "@/lib/search/pepite-filter";
 import {
   fetchSearchCount,
+  fetchSearchHiddenCount,
   fetchSearchMapResults,
   fetchSearchPhotoMirrors,
   fetchSearchResults,
@@ -74,6 +75,7 @@ import { FiltersLoadingFallback } from "./FiltersLoadingFallback";
 import { SearchPagination, searchTotalPages } from "./SearchPagination";
 import { scrollToSaleCard } from "./scroll-to-sale-card";
 import { DESKTOP_MAP_ZONE_ID, DesktopMapZone } from "./DesktopMapZone";
+import { useExcludedPointsSearch } from "./ExcludedPointsSearchLazy";
 import { LazyMapPanel } from "./LazyMapPanel";
 import { preloadMapModules } from "./preload-map";
 import { useRestoreSaleCard } from "./use-restore-sale-card";
@@ -374,12 +376,26 @@ export function SearchPage({
   } = useAccessPlanQuery(user?.id);
   const hasAnalysisAccess = entitlementsData?.plan.hasAnalysisAccess === true;
   const isDiscovery = Boolean(user) && !hasAnalysisAccess;
+  // « Mes points à écarter » (compte Analyse) : filtre de lignes posé dans le navigateur, hors des
+  // critères de l'adresse ; un choix ramène à la première page de résultats.
+  const backToFirstPage = () => {
+    if ((searchRef.current.page ?? 1) > 1) chooseSearch({ page: 1 });
+  };
+  const excludedSearch = useExcludedPointsSearch(
+    user && hasAnalysisAccess ? user.id : null,
+    backToFirstPage,
+  );
+  const rowFilter = excludedSearch.rowFilter;
+  // Les lectures filtrées ont leurs propres entrées de cache (même recherche, autres lignes).
+  const withRowFilter = (signature: string) =>
+    rowFilter ? `${signature}|${rowFilter.key}` : signature;
   // Le tri par score d'investissement n'existe que dans l'offre Analyse.
   const investmentSortAllowed = !isPreview && !isDiscovery;
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
   // est activée mais pas encore partie (`isLoading` faux) ; le catalogue partait alors comme pour
   // un compte Découverte, avant de connaître les droits.
   const catalogReady = !authLoading && (isPreview || !entitlementsPending);
+  const catalogQueriesReady = catalogReady && !excludedSearch.pending;
   const comparisonScope = catalogReady
     ? `${user?.id ?? "anonymous"}:${isPreview ? "preview" : isDiscovery ? "discovery" : "analysis"}`
     : null;
@@ -407,7 +423,7 @@ export function SearchPage({
     isPlaceholderData,
     refetch: refetchSales,
   } = useQuery({
-    queryKey: salesSearchQueryKey(searchKeySignature, catalogScope),
+    queryKey: salesSearchQueryKey(withRowFilter(searchKeySignature), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
     // Les copies de photos arrivent à part (plus bas) : la liste n'attend pas leur appel.
@@ -417,8 +433,9 @@ export function SearchPage({
         preview: isPreview,
         discovery: isDiscovery,
         withMirrors: false,
+        rowFilter,
       }),
-    enabled: catalogReady,
+    enabled: catalogQueriesReady,
     staleTime: 60_000,
     // Pas de rafraîchissement en tâche de fond pour le visiteur anonyme : la route d'aperçu garde
     // déjà la réponse 2 à 5 minutes dans le CDN, et une relecture toutes les 60 s désactivait
@@ -427,13 +444,24 @@ export function SearchPage({
   });
 
   const { data: connectedTotalCount, isLoading: isCountLoading } = useQuery({
-    queryKey: salesSearchCountQueryKey(searchKeySignature, catalogScope),
+    queryKey: salesSearchCountQueryKey(withRowFilter(searchKeySignature), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
-    queryFn: () => fetchSearchCount({ search, preview: isPreview, discovery: isDiscovery }),
-    enabled: catalogReady,
+    queryFn: () =>
+      fetchSearchCount({ search, preview: isPreview, discovery: isDiscovery, rowFilter }),
+    enabled: catalogQueriesReady,
     staleTime: 60_000,
     refetchInterval: isPreview ? false : 60_000,
+  });
+
+  // Ventes que le filtre des points à écarter retire de la recherche (compteur de l'interrupteur).
+  const { data: hiddenCount } = useQuery({
+    queryKey: queryKeys.salesSearchHidden(withRowFilter(searchKeySignature), catalogScope),
+    queryFn: () =>
+      fetchSearchHiddenCount({ search, discovery: isDiscovery, rowFilter: rowFilter! }),
+    enabled: catalogQueriesReady && rowFilter !== undefined,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
   });
 
   // Liste publique servie dans le HTML pour cette recherche (cache lu sans requête). Un compte
@@ -467,14 +495,19 @@ export function SearchPage({
   const week = useMemo(() => upcomingWeekScope(search, today), [search, today]);
   const weekSignature = week.kind === "count" ? salesSearchSignature(week.search) : "";
   const { data: connectedWeekCount } = useQuery({
-    queryKey: salesSearchCountQueryKey(weekSignature, catalogScope),
+    queryKey: salesSearchCountQueryKey(withRowFilter(weekSignature), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
     queryFn: () =>
       week.kind === "count"
-        ? fetchSearchCount({ search: week.search, preview: isPreview, discovery: isDiscovery })
+        ? fetchSearchCount({
+            search: week.search,
+            preview: isPreview,
+            discovery: isDiscovery,
+            rowFilter,
+          })
         : 0,
-    enabled: catalogReady && week.kind === "count",
+    enabled: catalogQueriesReady && week.kind === "count",
     staleTime: 60_000,
     refetchInterval: isPreview ? false : 60_000,
     retry: false,
@@ -534,11 +567,11 @@ export function SearchPage({
     isFetching: isMapFetching,
     isPlaceholderData: isMapPlaceholder,
   } = useQuery({
-    queryKey: queryKeys.salesSearchMap(mapSearchKeySignature, comparisonScope),
+    queryKey: queryKeys.salesSearchMap(withRowFilter(mapSearchKeySignature), comparisonScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, comparisonScope),
-    queryFn: () => fetchSearchMapResults(search, { discovery: isDiscovery }),
-    enabled: catalogReady && !isPreview && mapVisible,
+    queryFn: () => fetchSearchMapResults(search, { discovery: isDiscovery, rowFilter }),
+    enabled: catalogQueriesReady && !isPreview && mapVisible,
     // Tous les points de la recherche (quelques milliers de lignes légères) : on les rafraîchit
     // moins souvent qu'un échantillon.
     staleTime: 5 * 60_000,
@@ -656,7 +689,8 @@ export function SearchPage({
   // Le suivi d'un compte ne passe jamais à un autre (déconnexion, changement de compte).
   useEffect(() => setFollowedCards(null), [followedFor]);
   const isInitialLoading =
-    !publicListShown && ((authLoading && !serverSeeded) || entitlementsLoading || isLoading);
+    !publicListShown &&
+    ((authLoading && !serverSeeded) || entitlementsLoading || isLoading || excludedSearch.pending);
   // Relecture de fond d'une liste déjà affichée (minuteur du compte connecté) : elle ne désactive
   // rien et ne s'annonce pas. Premier chargement, changement de page ou de filtre, nouvel essai :
   // la liste est occupée.
@@ -1048,6 +1082,11 @@ export function SearchPage({
                     label="Créer une alerte sur cette recherche"
                     {...alertButtonProps}
                   />
+                  {excludedSearch.exportNote ? (
+                    <p className="max-w-[24rem] basis-full text-xs leading-normal text-ink-soft">
+                      {excludedSearch.exportNote}
+                    </p>
+                  ) : null}
                 </>
               }
             />
@@ -1102,6 +1141,8 @@ export function SearchPage({
                 </div>
               )}
             </div>
+            {/* Reste affiché sans résultat : la personne peut toujours désactiver le filtre. */}
+            {excludedSearch.controls(hiddenCount)}
             <SaleComparisonBar
               key={comparisonScope ?? "loading"}
               items={comparison.items}
@@ -1132,6 +1173,7 @@ export function SearchPage({
               onToggleComparison={comparison.toggle}
               aiReviewBySaleId={aiReviewBySaleId}
               aiReviewStatus={aiReviewStatus}
+              excludedNoteFor={listIsPublic ? undefined : excludedSearch.noteFor}
               dossierBySaleId={
                 followedFor && !listIsPublic ? followedCards?.dossierBySaleId : undefined
               }
@@ -1219,6 +1261,11 @@ export function SearchPage({
               <ResultsHelp investmentScore={investmentSortAllowed} pepites={pepitesActive} />
             )}
 
+            {excludedSearch.exportNote ? (
+              <p className="mt-3 text-xs leading-normal text-ink-soft">
+                {excludedSearch.exportNote}
+              </p>
+            ) : null}
             <details
               className="mt-3 rounded-lg border border-line-soft bg-white"
               onToggle={(event) => setStatisticsOpen(event.currentTarget.open)}

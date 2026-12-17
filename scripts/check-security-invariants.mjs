@@ -4439,6 +4439,11 @@ async function checkPersonalChoiceStaysWithAccount({
           `${relativePath} handles the ${label} and calls ${call.replace(/\s+/g, "")}: the ${label} never leave ${owner}`,
         );
       }
+      for (const storage of new Set(code.match(/\b(?:sessionStorage|localStorage)\b/g) ?? [])) {
+        failures.push(
+          `${relativePath} handles the ${label} and uses ${storage}: the ${label} never leave ${owner}, not even in the browser storage`,
+        );
+      }
     }
 
     if (isSendingModule(relativePath)) {
@@ -4536,9 +4541,12 @@ await checkPersonalChoiceStaysWithAccount({
 
 // « Mes points à écarter » (20261227100000) : points cochés par le compte avec l'offre Analyse, sur la ligne de son
 // profil d'investisseur. Ils ne vont que vers la personne : son compte, et la copie de ses données. Aucun module du
-// profil (`investor-profile*`, `use-investor-profile`) ni le bilan de la fiche (`ExcludedPointsReview`, et son
-// chargeur `ExcludedPointsReviewLazy`) n'entrent dans un module d'envoi : la ligne porte aussi les hypothèses
-// financières du profil. Les fichiers qui nomment les points, et le bilan, n'envoient rien eux-mêmes.
+// profil (`investor-profile*`, `use-investor-profile`), ni le bilan de la fiche (`ExcludedPointsReview`, et son
+// chargeur `ExcludedPointsReviewLazy`), ni le filtre de la recherche (`ExcludedPointsSearch`, et son chargeur
+// `ExcludedPointsSearchLazy`) n'entrent dans un module d'envoi : la ligne porte aussi les hypothèses financières du
+// profil. Les fichiers qui nomment les points, le bilan et le filtre n'envoient rien eux-mêmes et n'écrivent rien
+// dans le stockage du navigateur : l'état de l'interrupteur de la recherche, sans les points, n'est gardé que par
+// `src/lib/search/excluded-points-filter-state.ts`.
 {
   const excludedPointsNamed = new Set([
     "src/integrations/supabase/types.ts",
@@ -4550,6 +4558,10 @@ await checkPersonalChoiceStaysWithAccount({
     // Fiche d'une vente : lit les points du profil et les passe au bilan, calculé à l'affichage.
     // `ExcludedPointsReview.tsx` n'y est pas : il reçoit les points en props, sous le nom `points`.
     "src/components/sale-detail/ExcludedPointsReviewLazy.tsx",
+    // Recherche /sales : le chargeur lit les points du profil, le contenu (filtre de la liste, ligne des
+    // cartes) les reçoit et les applique dans le navigateur.
+    "src/components/search/ExcludedPointsSearchLazy.tsx",
+    "src/components/search/ExcludedPointsSearch.tsx",
   ]);
   await checkPersonalChoiceStaysWithAccount({
     label: "excluded points",
@@ -4560,7 +4572,7 @@ await checkPersonalChoiceStaysWithAccount({
     table: "user_investor_profiles",
     wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
     modules:
-      /(?:^|\/)(?:(?:use-)?investor-profile(?:-[\w.-]+)?|sale-detail\/ExcludedPointsReview(?:Lazy)?)$/,
+      /(?:^|\/)(?:(?:use-)?investor-profile(?:-[\w.-]+)?|sale-detail\/ExcludedPointsReview(?:Lazy)?|search\/ExcludedPointsSearch(?:Lazy)?)$/,
     migrations: new Set(["20261227100000_user_investor_profiles_excluded_points.sql"]),
     silent: new Set([
       ...excludedPointsNamed,

@@ -1,0 +1,98 @@
+"use client";
+
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useInvestorProfile } from "@/hooks/use-investor-profile";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import type { ExcludedPoint } from "@/lib/excluded-points-list";
+import {
+  DEFAULT_FILTER_STATE,
+  readFilterState,
+  subscribeFilterState,
+  writeFilterState,
+  type FilterState,
+} from "@/lib/search/excluded-points-filter-state";
+import type { SearchRowFilter } from "@/lib/search/search-service";
+import type { AuctionSale } from "@/lib/types";
+
+/** Le module du filtre et de la ligne des cartes, chargé par ce seul `import()`. */
+const loadSearch = () => import("./ExcludedPointsSearch");
+
+type SearchModule = Awaited<ReturnType<typeof loadSearch>>;
+
+const NO_POINTS: readonly ExcludedPoint[] = [];
+
+const serverFilterState = () => DEFAULT_FILTER_STATE;
+
+export type ExcludedPointsSearch = {
+  /**
+   * Le filtre retenu dans l'onglet attend le profil ou son module : la recherche attend aussi, pour
+   * ne pas montrer d'abord les ventes que la personne a choisi de masquer.
+   */
+  pending: boolean;
+  /** Le filtre de la liste, quand il est activé (à passer au service de recherche). */
+  rowFilter: SearchRowFilter | undefined;
+  /** La ligne « Contraire à vos choix : … » d'une carte de résultat. */
+  noteFor:
+    | ((
+        sale: AuctionSale,
+        projections: readonly AiReviewProjectionReadModel[] | undefined,
+        reviewStatus: AiReviewRequestStatus,
+      ) => string | null)
+    | undefined;
+  /** L'interrupteur et son compteur (`hidden` : voir `fetchSearchHiddenCount`). */
+  controls: (hidden: number | null | undefined) => ReactNode;
+  /** Mention pour l'export et les « Repères » quand le filtre est activé. */
+  exportNote: string | null;
+};
+
+/**
+ * « Mes points à écarter » dans la recherche /sales : seulement pour un compte connecté qui a l'offre
+ * Analyse (`analysisUserId`) et au moins un point enregistré ; sinon rien, ni interrupteur, ni ligne
+ * sur les cartes, et le module n'est pas téléchargé. Le profil est lu ici ; la page ne voit jamais les
+ * points. L'état de l'interrupteur, gardé dans l'onglet, est sans effet pour les autres comptes.
+ * `onChange` : appelé à chaque choix de la personne (la page revient à la première page de résultats).
+ */
+export function useExcludedPointsSearch(
+  analysisUserId: string | null,
+  onChange: () => void,
+): ExcludedPointsSearch {
+  const { profile, loading } = useInvestorProfile(analysisUserId);
+  const points = profile?.excludedPoints ?? NO_POINTS;
+  const eligible = Boolean(analysisUserId) && points.length > 0;
+  const [loaded, setLoaded] = useState<SearchModule | "failed" | null>(null);
+  useEffect(() => {
+    if (!eligible || loaded) return;
+    let active = true;
+    // Module non téléchargé (réseau coupé) : ni filtre ni ligne, la recherche reste servie sans eux.
+    loadSearch().then(
+      (module) => active && setLoaded(module),
+      () => active && setLoaded("failed"),
+    );
+    return () => {
+      active = false;
+    };
+  }, [eligible, loaded]);
+  const state = useSyncExternalStore(subscribeFilterState, readFilterState, serverFilterState);
+  const module = eligible && loaded !== "failed" ? loaded : null;
+
+  const rowFilter = useMemo(() => module?.rowFilterFor(points, state), [module, points, state]);
+  const noteFor = useMemo(() => module?.excludedNoteFor(points), [module, points]);
+  return {
+    pending: Boolean(analysisUserId) && state.hide && (loading || (eligible && loaded === null)),
+    rowFilter,
+    noteFor,
+    controls: (hidden) =>
+      module ? (
+        <module.ExcludedPointsControls
+          points={points}
+          state={state}
+          hidden={hidden}
+          onChange={(next: FilterState) => {
+            writeFilterState(next);
+            onChange();
+          }}
+        />
+      ) : null,
+    exportNote: module && state.hide ? module.EXPORT_NOTE : null,
+  };
+}

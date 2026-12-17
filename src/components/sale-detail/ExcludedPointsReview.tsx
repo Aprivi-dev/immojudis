@@ -7,6 +7,7 @@ import CircleHelp from "lucide-react/dist/esm/icons/circle-help.js";
 import CircleX from "lucide-react/dist/esm/icons/circle-x.js";
 import {
   excludedPointVerdictLabel,
+  excludedPointsSaleOf,
   judgeExcludedPoints,
   type ExcludedPointState,
 } from "@/lib/excluded-points";
@@ -17,7 +18,6 @@ import {
 } from "@/lib/excluded-points-list";
 import { ACCOUNT_PAGE_LINK } from "@/lib/navigation";
 import { visitToPrepare } from "@/lib/sale-key-facts";
-import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 import styles from "./SaleOverview.module.css";
 
@@ -58,12 +58,10 @@ export function ExcludedPointsReview({
   const judgements = useMemo(
     () =>
       judgeExcludedPoints(
-        {
-          occupancyStatus: occupancyBlocked ? undefined : sale.occupancy_status,
-          procedure: getSaleProcedure(sale),
+        excludedPointsSaleOf(sale, {
+          occupancyBlocked,
           visit: dateBlocked ? undefined : visitToPrepare(sale),
-          risks: sale.risks,
-        },
+        }),
         points,
       ),
     [dateBlocked, occupancyBlocked, points, sale],

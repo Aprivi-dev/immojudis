@@ -627,6 +627,25 @@ export const PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE = "14 décembre 2026";
  */
 export const PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE = "17 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-17.1 : « Mes points à écarter » dans la recherche (textes validés mot pour
+ * mot par le propriétaire le 17/12/2026). À publier avec le filtre de la recherche, pas avant.
+ *
+ * - Ligne « Profil d'investisseur (facultatif) », finalité : le rapprochement est fait à l'affichage, dans le
+ *   navigateur ; il n'est ni enregistré par Immojudis ni envoyé à nos serveurs, et ne sert à aucune évaluation de
+ *   la personne.
+ * - Rubrique « Cookies, stockage local et mesure d'audience » : le temps de l'onglet, le navigateur garde la liste
+ *   des ventes de la page de résultats affichée (30 minutes au plus) et, si la personne l'a activé, l'état du
+ *   masquage des ventes contraires à ses points à écarter, sans les points eux-mêmes.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2026-12-16.1 est archivée. Aucun consentement n'est redemandé : la version n'est qu'enregistrée avec
+ * l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux comptes existants de la ré-accepter.
+ * En vigueur à la mise en ligne, sans préavis. Date provisoire (date de rédaction) : à remplacer par la date réelle
+ * de mise en ligne (elle n'entre pas dans l'empreinte du texte). Relecture d'un avocat à faire.
+ */
+export const PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE = "17 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-13.1",
@@ -641,9 +660,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-16.1",
-    sha256: "c90c66e3debdf6fd16e2bb2eb811e98f5ca274e1a5aa29e5ee4d196263e27c1f",
-    effectiveDate: PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
+    version: "2026-12-17.1",
+    sha256: "03b394b367f0fa464981dc07e8614ad447b4184719612b336fef420f77c1360b",
+    effectiveDate: PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;
