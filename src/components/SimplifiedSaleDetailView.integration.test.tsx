@@ -572,6 +572,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       targetMarginPct: null,
       worksPerM2Eur: null,
       strategy: null,
+      excludedPoints: [],
     };
 
     it("préremplit l'apport du simulateur même si le profil arrive après l'ouverture de l'onglet", async () => {

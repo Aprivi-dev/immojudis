@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/primitives";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { deleteInvestorProfile, saveInvestorProfile } from "@/lib/client-api";
 import {
+  HYPOTHESIS_REQUIRED_MESSAGE,
+  hasInvestorHypothesis,
   INVESTOR_DOWN_PAYMENT_MAX_EUR,
+  INVESTOR_HYPOTHESES,
   INVESTOR_MARGIN_MAX_PCT,
   INVESTOR_STRATEGIES,
   INVESTOR_STRATEGY_LABELS,
@@ -41,9 +44,11 @@ export function InvestorProfileForm({ userId }: { userId: string }) {
       </p>
     );
   }
-  // Le formulaire repart des valeurs enregistrées chaque fois que le profil change (après
-  // l'enregistrement ou l'effacement) : la clé en porte le contenu.
-  return <ProfileFields key={JSON.stringify(profile)} userId={userId} profile={profile} />;
+  // Le formulaire repart des valeurs enregistrées chaque fois que les hypothèses changent (après
+  // l'enregistrement ou l'effacement) : la clé en porte le contenu. Les points à écarter n'y sont
+  // pas, ni l'existence de la ligne : les enregistrer ou les effacer ne vide pas une saisie en cours.
+  const hypotheses = INVESTOR_HYPOTHESES.map(([field]) => profile?.[field] ?? null);
+  return <ProfileFields key={JSON.stringify(hypotheses)} userId={userId} profile={profile} />;
 }
 
 function ProfileFields({ userId, profile }: { userId: string; profile: InvestorProfile | null }) {
@@ -108,13 +113,8 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
       worksPerM2Eur: worksPerM2.ok ? worksPerM2.value : null,
       strategy: strategy || null,
     };
-    if (
-      input.downPaymentEur == null &&
-      input.targetMarginPct == null &&
-      input.worksPerM2Eur == null &&
-      input.strategy == null
-    ) {
-      setError("Renseignez au moins une hypothèse, ou effacez votre profil.");
+    if (!hasInvestorHypothesis(input)) {
+      setError(HYPOTHESIS_REQUIRED_MESSAGE);
       return;
     }
     setError(null);
@@ -185,7 +185,7 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
             onClick={() => {
               if (
                 window.confirm(
-                  "Effacer votre profil d’investisseur ? Les calculs de plafond repartiront de leurs hypothèses de départ.",
+                  "Effacer votre profil d’investisseur et vos points à écarter ? Les calculs de plafond repartiront de leurs hypothèses de départ.",
                 )
               ) {
                 remove.mutate();

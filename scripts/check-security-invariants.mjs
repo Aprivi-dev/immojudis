@@ -4180,7 +4180,8 @@ function functionSignature(schema, name, argumentText) {
 // Lecture de lignes entières d'une table, pour les invariants qui l'interdisent hors de lecteurs nommés.
 // `.from(` de la table (texte littéral ou constante) suivi, dans la même instruction (jusqu'au « ; »), d'un `.select`
 // dont les colonnes comptent `*`, d'un `.select()` sans argument, d'un `.select` dont l'argument ne se résout pas en
-// texte littéral, ou d'un `.select` après `.delete(`. Un fichier qui nomme ERASURE_TABLES (où figurent ces tables)
+// texte littéral, ou d'un `.select` après `.delete(` dont l'argument n'est pas lui-même un texte littéral (les
+// colonnes rendues par une suppression se lisent à l'appel). Un fichier qui nomme ERASURE_TABLES (où figurent ces tables)
 // et lit une table de nom variable (`.from(table)`) est tenu pour lecteur : c'est ainsi que l'export
 // (privacy-account-export.ts) lit chaque table. Une instruction coupée par un « ; » intérieur (corps de fonction
 // fléchée en argument) n'est lue que jusqu'à lui.
@@ -4206,6 +4207,13 @@ function constantValue(code, name, exported) {
   const value = new RegExp(`${prefix}const\\s+${escaped}\\s*=\\s*`).exec(code);
   return value ? literalText(code.slice(value.index + value[0].length)) : null;
 }
+// Le chemin, depuis la racine du dépôt, d'un import `@/…` ou relatif écrit dans `fromPath` (sans l'extension que
+// l'import omet) ; null pour un paquet.
+function importedBase(specifier, fromPath) {
+  if (specifier.startsWith("@/")) return `src/${specifier.slice(2)}`;
+  if (specifier.startsWith(".")) return new URL(specifier, `file:///${fromPath}`).pathname.slice(1);
+  return null;
+}
 function importedConstant(file, name, codeByPath) {
   for (const match of file.code.matchAll(/\bimport\s+\{([^}]*)\}\s+from\s+["']([^"']+)["']/g)) {
     const imported = match[1]
@@ -4213,12 +4221,8 @@ function importedConstant(file, name, codeByPath) {
       .map((entry) => entry.trim().split(/\s+as\s+/))
       .find((parts) => (parts[1] ?? parts[0]) === name)?.[0];
     if (!imported || imported.startsWith("type ")) continue;
-    const specifier = match[2];
-    let base;
-    if (specifier.startsWith("@/")) base = `src/${specifier.slice(2)}`;
-    else if (specifier.startsWith(".")) {
-      base = new URL(specifier, `file:///${file.path}`).pathname.slice(1);
-    } else return null;
+    const base = importedBase(match[2], file.path);
+    if (base === null) return null;
     for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, base]) {
       const code = codeByPath.get(candidate);
       if (code !== undefined) return constantValue(code, imported, true);
@@ -4235,9 +4239,13 @@ function constantOrLiteral(file, argument, codeByPath) {
 function readsWholeRows(file, statement, codeByPath) {
   const deleteIndex = statement.search(/\.delete\(/);
   for (const select of statement.matchAll(/\.select\(/g)) {
-    if (deleteIndex !== -1 && deleteIndex < select.index) return true;
+    const afterDelete = deleteIndex !== -1 && deleteIndex < select.index;
     const argument = statement.slice(select.index + ".select(".length).trimStart();
-    const columns = argument.startsWith(")") ? "" : constantOrLiteral(file, argument, codeByPath);
+    const columns = argument.startsWith(")")
+      ? ""
+      : afterDelete
+        ? literalText(argument)
+        : constantOrLiteral(file, argument, codeByPath);
     if (columns === null || columns.trim() === "") return true;
     let topLevel = columns;
     while (/\([^()]*\)/.test(topLevel)) topLevel = topLevel.replace(/\([^()]*\)/g, "");
@@ -4259,127 +4267,110 @@ function readsWholeRowsOf(table, file, codeByPath) {
   return false;
 }
 
-// Réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite » (20261217100000 ; droit d'écrire tenu aussi par
-// la base, 20261218100000). Elles ne vont que vers la personne : sa fiche, et la copie de ses données. Ce contrôle
-// vérifie quatre règles, et rien d'autre (ni les imports indirects, ni ce que devient une donnée une fois lue) :
-//   1. dans src/ (.ts, .tsx, .js, .jsx, .mjs, .cjs, hors tests et commentaires), seuls les fichiers de
-//      `named` nomment la colonne (`visit_checks`) ou le champ (`visitChecks`). Le nom du droit, écrit en
-//      littéral exact "workspace.visitChecks", ne compte pas ;
-//   2. dans src/, hors `wholeRowReaders`, aucune instruction ne lit les lignes de user_favorites en entier (règle
-//      de `readsWholeRowsOf`) ; l'export (privacy-account-export.ts) les lit ainsi, d'où sa place dans la liste ;
-//   3. aucun module d'envoi de `sendingModules` (emails, IA, journaux, événements produit nominatifs,
-//      instantanés, rapports, alertes) n'importe un module `favorite-dossier*`, sauf, de favorite-dossier-shared,
-//      les seuls noms de `sharedVocabulary` (statuts et format d'un montant : aucune réponse). Chaque chemin de la
-//      liste doit exister ;
+// Choix personnels d'un compte qui ne vont que vers lui : sa page, et la copie de ses données. Pour chacun, ce
+// contrôle vérifie cinq règles, et rien d'autre (ni les imports indirects, ni ce que devient une donnée une fois
+// lue) :
+//   1. dans src/ (.ts, .tsx, .js, .jsx, .mjs, .cjs, hors tests et commentaires), seuls les fichiers de `named`
+//      nomment la colonne (`column`) ou le champ (`field`). Les littéraux exacts de `allowedLiterals` ne comptent
+//      pas ;
+//   2. dans src/, hors `wholeRowReaders`, aucune instruction ne lit les lignes de `table` en entier (règle de
+//      `readsWholeRowsOf`) ; l'export (privacy-account-export.ts) les lit ainsi, d'où sa place dans chaque liste ;
+//   3. aucun module d'envoi de PERSONAL_CHOICE_SENDING_MODULES (emails, IA, journaux, événements produit
+//      nominatifs, instantanés, rapports, alertes) n'importe un module que `modules` reconnaît, sauf, du module
+//      `shared`, les seuls noms de `sharedVocabulary`. Chaque chemin de la liste doit exister ;
 //   4. hors des migrations de `migrations`, ni supabase/migrations, ni supabase/functions, ni services/ (hors
-//      tests) ne nomment `visit_checks` en dehors d'un commentaire.
-// Un nouveau lecteur des réponses s'ajoute à l'une des listes, après relecture.
-{
-  const named = new Set([
-    "src/integrations/supabase/types.ts",
-    "src/lib/favorite-dossier.ts",
-    "src/lib/favorite-dossier-input.ts",
-    "src/lib/favorite-dossier-shared.ts",
-    "src/lib/favorites.ts",
-    "src/components/favorite-removal.tsx",
-    // Interface de la fiche : la liste de visite du compte, et « Mon dossier » qui les enregistre.
-    // `VisitChecklist.tsx` n'y est pas : il affiche les réponses reçues en props, sous le nom `checks`.
-    "src/components/sale-detail/VisitChecklistForAccount.tsx",
-    "src/components/sale-detail/use-sale-dossier.ts",
-  ]);
-  const wholeRowReaders = new Map([
-    [
-      "src/lib/favorites.ts",
-      "favoris du compte ; le retrait rend le dossier effacé, pour « Annuler »",
-    ],
-    [
-      "src/lib/privacy-account-export.ts",
-      'copie des données remise à la personne : chaque table de ERASURE_TABLES lue en select("*")',
-    ],
-  ]);
-  // Un chemin finissant par « / » désigne un dossier entier.
-  const sendingModules = [
-    // Emails : modèles, envois, tâches d'envoi.
-    "src/lib/email-templates/",
-    "src/lib/admin-emails/",
-    "src/lib/email-alerts.ts",
-    "src/lib/send-tracked-email.ts",
-    "src/lib/email-campaign-pass.ts",
-    "src/lib/email-layout.ts",
-    "src/lib/email-delivery-log.ts",
-    "src/lib/auth-email-templates.ts",
-    "src/lib/onboarding-email.ts",
-    "src/lib/onboarding-email-notices.ts",
-    "src/lib/trial-end-email.ts",
-    "src/lib/privacy-request-emails.ts",
-    "src/lib/privacy-request-notifications.ts",
-    "src/lib/sale-reminder-emails.ts",
-    "src/lib/sale-reminders.ts",
-    "src/lib/sale-reminders-store.ts",
-    "src/lib/sale-result-emails.ts",
-    "src/lib/sale-results.ts",
-    "src/lib/sale-results-store.ts",
-    "src/lib/weekly-digest-emails.ts",
-    "src/lib/weekly-digest.ts",
-    "src/lib/weekly-digest-store.ts",
-    "src/lib/surenchere-reminder.ts",
-    "src/lib/replies-review-digest.ts",
-    "src/lib/offer-opening-notification.ts",
-    "src/lib/admin-offer-opening-notifier.ts",
-    "src/app/api/cron/",
-    // IA, et le décompte sans identifiant de ses demandes (audit n° 68, P3).
-    "src/lib/dossier-ai.server.ts",
-    "src/lib/dossier-ai-request-outcomes.server.ts",
-    "src/lib/information-agent-ai-provider.ts",
-    "src/lib/information-agent/",
-    // Journaux.
-    "src/lib/api-observability.ts",
-    "src/lib/error-reporting.ts",
-    "src/lib/error-detail-for-log.ts",
-    "src/lib/api-error-detail.ts",
-    "src/lib/information-agent-route-log.ts",
-    "src/instrumentation.ts",
-    // Événements produit (nominatifs en base, ou envoyés à la mesure d'audience).
-    "src/lib/account-product-events.server.ts",
-    "src/lib/usage.ts",
-    "src/lib/lawyer-placement-events.ts",
-    "src/lib/product-events.ts",
-    // Instantanés des ventes passées suivies.
-    "src/lib/followed-sale-snapshots.ts",
-    "src/lib/followed-sale-snapshots-shared.ts",
-    "src/lib/snapshot-balance.ts",
-    // Rapports et alertes.
-    "src/lib/property-report/",
-    "src/lib/property-reports.ts",
-    "src/lib/alerts.ts",
-    "src/lib/alert-matches.ts",
-    "src/lib/alert-notifications.ts",
-    "src/lib/discovery-alerts.ts",
-    "src/lib/operational-alerts.ts",
-  ];
-  const sharedVocabulary = new Set([
-    "FAVORITE_DOSSIER_STATUSES",
-    "FavoriteDossierStatus",
-    "normalizeFavoriteDossierStatus",
-    "formatBidCeilingInput",
-  ]);
-  const migrations = new Set([
-    "20261217100000_favorite_visit_checks.sql",
-    "20261218100000_favorite_visit_checks_access.sql",
-  ]);
+//      tests) ne nomment `column` en dehors d'un commentaire ;
+//   5. les fichiers de `silent` n'importent aucun module de PERSONAL_CHOICE_SENDING_MODULES (import `@/…` ou
+//      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`.
+// Un nouveau lecteur s'ajoute à l'une des listes, après relecture.
+// Un chemin finissant par « / » désigne un dossier entier.
+const PERSONAL_CHOICE_SENDING_MODULES = [
+  // Emails : modèles, envois, tâches d'envoi.
+  "src/lib/email-templates/",
+  "src/lib/admin-emails/",
+  "src/lib/email-alerts.ts",
+  "src/lib/send-tracked-email.ts",
+  "src/lib/email-campaign-pass.ts",
+  "src/lib/email-layout.ts",
+  "src/lib/email-delivery-log.ts",
+  "src/lib/auth-email-templates.ts",
+  "src/lib/onboarding-email.ts",
+  "src/lib/onboarding-email-notices.ts",
+  "src/lib/trial-end-email.ts",
+  "src/lib/privacy-request-emails.ts",
+  "src/lib/privacy-request-notifications.ts",
+  "src/lib/sale-reminder-emails.ts",
+  "src/lib/sale-reminders.ts",
+  "src/lib/sale-reminders-store.ts",
+  "src/lib/sale-result-emails.ts",
+  "src/lib/sale-results.ts",
+  "src/lib/sale-results-store.ts",
+  "src/lib/weekly-digest-emails.ts",
+  "src/lib/weekly-digest.ts",
+  "src/lib/weekly-digest-store.ts",
+  "src/lib/surenchere-reminder.ts",
+  "src/lib/replies-review-digest.ts",
+  "src/lib/offer-opening-notification.ts",
+  "src/lib/admin-offer-opening-notifier.ts",
+  "src/app/api/cron/",
+  // IA, et le décompte sans identifiant de ses demandes (audit n° 68, P3).
+  "src/lib/dossier-ai.server.ts",
+  "src/lib/dossier-ai-request-outcomes.server.ts",
+  "src/lib/information-agent-ai-provider.ts",
+  "src/lib/information-agent/",
+  // Journaux.
+  "src/lib/api-observability.ts",
+  "src/lib/error-reporting.ts",
+  "src/lib/error-detail-for-log.ts",
+  "src/lib/api-error-detail.ts",
+  "src/lib/information-agent-route-log.ts",
+  "src/instrumentation.ts",
+  // Événements produit (nominatifs en base, ou envoyés à la mesure d'audience).
+  "src/lib/account-product-events.server.ts",
+  "src/lib/usage.ts",
+  "src/lib/lawyer-placement-events.ts",
+  "src/lib/product-events.ts",
+  // Instantanés des ventes passées suivies.
+  "src/lib/followed-sale-snapshots.ts",
+  "src/lib/followed-sale-snapshots-shared.ts",
+  "src/lib/snapshot-balance.ts",
+  // Rapports et alertes.
+  "src/lib/property-report/",
+  "src/lib/property-reports.ts",
+  "src/lib/alerts.ts",
+  "src/lib/alert-matches.ts",
+  "src/lib/alert-notifications.ts",
+  "src/lib/discovery-alerts.ts",
+  "src/lib/operational-alerts.ts",
+];
 
+{
   const entries = (await readSourceTree(new URL("../src/", import.meta.url))).map(String);
   const sourcePaths = new Set(entries.map((entry) => `src/${entry}`));
-  for (const path of sendingModules) {
+  for (const path of PERSONAL_CHOICE_SENDING_MODULES) {
     if (!sourcePaths.has(path.replace(/\/$/, ""))) {
       failures.push(
-        `${path} is listed as a sending module for the visit checklist answers but does not exist`,
+        `${path} is listed as a sending module for the personal choices of an account but does not exist`,
       );
     }
   }
+}
 
+async function checkPersonalChoiceStaysWithAccount({
+  label,
+  owner,
+  column,
+  field,
+  allowedLiterals = [],
+  named,
+  table,
+  wholeRowReaders,
+  modules,
+  shared = null,
+  migrations,
+  silent = new Set(),
+}) {
   const codeByPath = await srcCodeByPath();
-  const dossierModule = /(?:^|\/)favorite-dossier(?:-[\w.-]+)?$/;
   const importsOf = (code) => [
     ...[
       ...code.matchAll(/\b(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g),
@@ -4406,38 +4397,56 @@ function readsWholeRowsOf(table, file, codeByPath) {
             .split(/\s+as\s+/)[0],
       )
       .filter(Boolean)
-      .every((name) => sharedVocabulary.has(name));
+      .every((name) => shared.vocabulary.has(name));
   };
+  const naming = new RegExp(`\\b(?:${column}|${field})\\b`);
+  const isSendingModule = (path) =>
+    PERSONAL_CHOICE_SENDING_MODULES.some((sending) =>
+      sending.endsWith("/")
+        ? path.startsWith(sending)
+        : path.replace(/\.[cm]?[jt]sx?$/, "") === sending.replace(/\.[cm]?[jt]sx?$/, ""),
+    );
 
   for (const { path: relativePath, code } of await srcCodeFiles()) {
     if (!named.has(relativePath)) {
-      if (/\bvisit_checks\b|\bvisitChecks\b/.test(code.replaceAll('"workspace.visitChecks"', ""))) {
+      const checked = allowedLiterals.reduce((text, literal) => text.replaceAll(literal, ""), code);
+      if (naming.test(checked)) {
         failures.push(
-          `${relativePath} names the visit checklist answers (visit_checks): only the dossier of the account may (no email, log, report, statistic, alert, snapshot or AI call)`,
+          `${relativePath} names the ${label} (${column}): only ${owner} may (no email, log, report, statistic, alert, snapshot or AI call)`,
         );
       }
     }
 
     if (
       !wholeRowReaders.has(relativePath) &&
-      readsWholeRowsOf("user_favorites", { path: relativePath, code }, codeByPath)
+      readsWholeRowsOf(table, { path: relativePath, code }, codeByPath)
     ) {
       failures.push(
-        `${relativePath} reads whole rows of user_favorites (visit checklist answers included): select the columns it needs`,
+        `${relativePath} reads whole rows of ${table} (${label} included): select the columns it needs`,
       );
     }
 
-    if (
-      sendingModules.some((path) =>
-        path.endsWith("/") ? relativePath.startsWith(path) : relativePath === path,
-      )
-    ) {
-      for (const { clause, module } of importsOf(code)) {
-        if (!dossierModule.test(module.replace(/\.[cm]?[jt]sx?$/, ""))) continue;
-        if (/(?:^|\/)favorite-dossier-shared$/.test(module) && onlySharedVocabulary(clause))
-          continue;
+    if (silent.has(relativePath)) {
+      for (const { module } of importsOf(code)) {
+        const path = importedBase(module, relativePath);
+        if (path === null || !(isSendingModule(path) || isSendingModule(`${path}/`))) continue;
         failures.push(
-          `${relativePath} is a sending module and imports ${module}: the visit checklist answers never leave the dossier of the account`,
+          `${relativePath} handles the ${label} and imports the sending module ${module}: the ${label} never leave ${owner}`,
+        );
+      }
+      for (const call of code.match(/\bfetch\s*\(|\bconsole\s*\./g) ?? []) {
+        failures.push(
+          `${relativePath} handles the ${label} and calls ${call.replace(/\s+/g, "")}: the ${label} never leave ${owner}`,
+        );
+      }
+    }
+
+    if (isSendingModule(relativePath)) {
+      for (const { clause, module } of importsOf(code)) {
+        if (!modules.test(module.replace(/\.[cm]?[jt]sx?$/, ""))) continue;
+        if (shared?.module.test(module) && onlySharedVocabulary(clause)) continue;
+        failures.push(
+          `${relativePath} is a sending module and imports ${module}: the ${label} never leave ${owner}`,
         );
       }
     }
@@ -4453,6 +4462,7 @@ function readsWholeRowsOf(table, file, codeByPath) {
         /(?:^|\/)test_[^/]*\.py$|\.test\.[cm]?[jt]sx?$/.test(name),
     },
   ];
+  const columnNamed = new RegExp(`\\b${column}\\b`, "i");
   for (const root of otherRoots) {
     const rootUrl = new URL(`../${root.path}`, import.meta.url);
     const names = await readdir(rootUrl, { recursive: true }).catch((error) =>
@@ -4466,13 +4476,97 @@ function readsWholeRowsOf(table, file, codeByPath) {
         : name.endsWith(".py")
           ? source.replace(/#[^\n]*/g, "")
           : stripComments(source);
-      if (/\bvisit_checks\b/i.test(code)) {
+      if (columnNamed.test(code)) {
         failures.push(
-          `${root.path}${name} names visit_checks: only the migrations of the visit checklist answers may (no email, log, report, statistic, alert, snapshot or AI call)`,
+          `${root.path}${name} names ${column}: only the migrations of the ${label} may (no email, log, report, statistic, alert, snapshot or AI call)`,
         );
       }
     }
   }
+}
+
+const EXPORT_READS_WHOLE_ROWS =
+  'copie des données remise à la personne : chaque table de ERASURE_TABLES lue en select("*")';
+
+// Réponses « Vu » / « Pas pu voir » de « Ma liste pour la visite » (20261217100000 ; droit d'écrire tenu aussi par
+// la base, 20261218100000). Elles ne vont que vers la personne : sa fiche, et la copie de ses données. Le nom du
+// droit, écrit en littéral exact "workspace.visitChecks", ne compte pas. De favorite-dossier-shared, un module
+// d'envoi peut importer les statuts et le format d'un montant : aucune réponse.
+await checkPersonalChoiceStaysWithAccount({
+  label: "visit checklist answers",
+  owner: "the dossier of the account",
+  column: "visit_checks",
+  field: "visitChecks",
+  allowedLiterals: ['"workspace.visitChecks"'],
+  named: new Set([
+    "src/integrations/supabase/types.ts",
+    "src/lib/favorite-dossier.ts",
+    "src/lib/favorite-dossier-input.ts",
+    "src/lib/favorite-dossier-shared.ts",
+    "src/lib/favorites.ts",
+    "src/components/favorite-removal.tsx",
+    // Interface de la fiche : la liste de visite du compte, et « Mon dossier » qui les enregistre.
+    // `VisitChecklist.tsx` n'y est pas : il affiche les réponses reçues en props, sous le nom `checks`.
+    "src/components/sale-detail/VisitChecklistForAccount.tsx",
+    "src/components/sale-detail/use-sale-dossier.ts",
+  ]),
+  table: "user_favorites",
+  wholeRowReaders: new Map([
+    [
+      "src/lib/favorites.ts",
+      "favoris du compte ; le retrait rend le dossier effacé, pour « Annuler »",
+    ],
+    ["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS],
+  ]),
+  modules: /(?:^|\/)favorite-dossier(?:-[\w.-]+)?$/,
+  shared: {
+    module: /(?:^|\/)favorite-dossier-shared$/,
+    vocabulary: new Set([
+      "FAVORITE_DOSSIER_STATUSES",
+      "FavoriteDossierStatus",
+      "normalizeFavoriteDossierStatus",
+      "formatBidCeilingInput",
+    ]),
+  },
+  migrations: new Set([
+    "20261217100000_favorite_visit_checks.sql",
+    "20261218100000_favorite_visit_checks_access.sql",
+  ]),
+});
+
+// « Mes points à écarter » (20261227100000) : points cochés par le compte avec l'offre Analyse, sur la ligne de son
+// profil d'investisseur. Ils ne vont que vers la personne : son compte, et la copie de ses données. Aucun module du
+// profil (`investor-profile*`, `use-investor-profile`) ni le bilan de la fiche (`ExcludedPointsReview`, et son
+// chargeur `ExcludedPointsReviewLazy`) n'entrent dans un module d'envoi : la ligne porte aussi les hypothèses
+// financières du profil. Les fichiers qui nomment les points, et le bilan, n'envoient rien eux-mêmes.
+{
+  const excludedPointsNamed = new Set([
+    "src/integrations/supabase/types.ts",
+    "src/lib/investor-profile.ts",
+    "src/lib/investor-profile-input.ts",
+    "src/lib/investor-profile-store.ts",
+    // Interface de /compte : le réglage qui les enregistre.
+    "src/components/ExcludedPointsForm.tsx",
+    // Fiche d'une vente : lit les points du profil et les passe au bilan, calculé à l'affichage.
+    // `ExcludedPointsReview.tsx` n'y est pas : il reçoit les points en props, sous le nom `points`.
+    "src/components/sale-detail/ExcludedPointsReviewLazy.tsx",
+  ]);
+  await checkPersonalChoiceStaysWithAccount({
+    label: "excluded points",
+    owner: "the profile of the account",
+    column: "excluded_points",
+    field: "excludedPoints",
+    named: excludedPointsNamed,
+    table: "user_investor_profiles",
+    wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
+    modules:
+      /(?:^|\/)(?:(?:use-)?investor-profile(?:-[\w.-]+)?|sale-detail\/ExcludedPointsReview(?:Lazy)?)$/,
+    migrations: new Set(["20261227100000_user_investor_profiles_excluded_points.sql"]),
+    silent: new Set([
+      ...excludedPointsNamed,
+      "src/components/sale-detail/ExcludedPointsReview.tsx",
+    ]),
+  });
 }
 
 // Rapports enregistrés (saved_property_reports) : leurs lignes portent des colonnes que le code ne lit pas
@@ -4481,12 +4575,7 @@ function readsWholeRowsOf(table, file, codeByPath) {
 // nomme ses colonnes, SAVED_REPORT_COLUMNS (src/lib/property-report/saved-report.ts) pour la ligne rendue au
 // propriétaire. Un nouveau lecteur des lignes entières s'ajoute à la liste, après relecture.
 {
-  const wholeRowReaders = new Map([
-    [
-      "src/lib/privacy-account-export.ts",
-      'copie des données remise à la personne : chaque table de ERASURE_TABLES lue en select("*")',
-    ],
-  ]);
+  const wholeRowReaders = new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]);
   const codeByPath = await srcCodeByPath();
   for (const file of await srcCodeFiles()) {
     if (wholeRowReaders.has(file.path)) continue;
@@ -4568,6 +4657,7 @@ console.log(
       "privacy-requests-service-role-only",
       "followed-sale-dossier-purge-wired",
       "visit-checks-only-in-account-dossier",
+      "excluded-points-only-in-account-profile",
       "saved-reports-never-read-whole",
       "information-agent-publication-journal-and-core-service-only",
       "information-agent-single-automatic-publication-path",

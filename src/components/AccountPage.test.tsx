@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   updatePreferences: vi.fn(),
   shareLinks: vi.fn(),
   disableShare: vi.fn(),
+  investorProfile: vi.fn(),
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "a@b.test" } }) }));
 vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.plan }));
@@ -21,6 +22,7 @@ vi.mock("@/lib/client-api", () => ({
   updateNotificationPreferences: mocks.updatePreferences,
   fetchPropertyReportShareLinks: mocks.shareLinks,
   disablePropertyReportShare: mocks.disableShare,
+  fetchInvestorProfile: mocks.investorProfile,
 }));
 vi.mock("@/components/BillingActions", () => ({ BillingActions: () => <div>Actions</div> }));
 
@@ -55,6 +57,8 @@ beforeEach(() => {
   mocks.preferences.mockResolvedValue({ preferences: { alertEmailEnabled: false } });
   mocks.shareLinks.mockReset();
   mocks.shareLinks.mockResolvedValue({ links: [] });
+  mocks.investorProfile.mockReset();
+  mocks.investorProfile.mockResolvedValue({ profile: null });
 });
 afterEach(cleanup);
 
@@ -402,6 +406,22 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
       ).toBe("/privacy");
     }
     expect(screen.getByText(/seul notre hébergeur, Supabase, la stocke/)).toBeTruthy();
+  });
+
+  it("place « Mes points à écarter » juste après le profil d’investisseur, grisé sans l’offre Analyse", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
+    });
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    expect(await screen.findByText("Réservé à l’offre Analyse.")).toBeTruthy();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent);
+    expect(headings[headings.indexOf("Mon profil d’investisseur") + 1]).toBe(
+      "Mes points à écarter",
+    );
+    const fieldset = screen.getByRole("group", { name: "Mes points à écarter" });
+    expect((fieldset as HTMLFieldSetElement).disabled).toBe(true);
   });
 });
 

@@ -1818,7 +1818,11 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
       "src/lib/zz-star-join.ts":
         'export const q = (db) => db.from("user_favorites").select("sale_id, *").eq("user_id", 1);\n',
       "src/lib/zz-delete.ts":
-        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select("sale_id");\n',
+        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select();\n',
+      "src/lib/zz-delete-star.ts":
+        'export const q = (db, id) => db.from("user_favorites").delete().eq("id", id).select("*");\n',
+      "src/lib/zz-delete-constant.ts":
+        'const COLUMNS = "sale_id";\nexport const q = (db) => db.from("user_favorites").delete().select(COLUMNS);\n',
       "src/lib/zz-constant.ts":
         'const ALL = "*";\nexport const q = (db) => db.from("user_favorites").select(ALL);\n',
       "src/lib/zz-parameter.ts":
@@ -1847,6 +1851,7 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
         'export const b = (db) => db.from("user_favorites").select("sale_id,sale:auction_sales(*)");',
         'export const c = (db) => db.from("user_favorites").select(COLUMNS);',
         'export const d = (db) => db.from("user_favorites").delete().eq("id", 1);',
+        'export const e = (db) => db.from("user_favorites").delete().eq("id", 1).select("sale_id");',
         "",
       ].join("\n"),
     });
@@ -1910,6 +1915,165 @@ describe("invariants de sécurité : réponses de « Ma liste pour la visite » 
     }
     expect(refused.stderr).not.toContain("99990101000001_visit_checks_comment.sql names");
     expect(refused.stderr).not.toContain("zz_comment.py names");
+  });
+});
+
+describe("invariants de sécurité : « Mes points à écarter » dans le seul profil du compte", () => {
+  const source = (path) => readFileSync(join(repo, path), "utf8");
+
+  it("refuse un email, un rapport ou un composant voisin qui nomment les points, pas un commentaire", () => {
+    const emailPath = "src/lib/weekly-digest-emails.ts";
+    const leaks = {
+      [emailPath]: `${source(emailPath)}\nexport const leak = (profile) => profile.excludedPoints;\n`,
+      "src/lib/property-report/zz-leak.ts": 'export const COLUMNS = "user_id,excluded_points";\n',
+      "src/components/zz-leak.tsx":
+        "export const Leak = ({ profile }) => profile.excludedPoints;\n",
+      // Le bilan de la fiche reçoit les points en props : il ne lit pas le profil.
+      "src/components/sale-detail/ExcludedPointsReview.tsx": `${source("src/components/sale-detail/ExcludedPointsReview.tsx")}\nexport const leak = (profile) => profile.excludedPoints;\n`,
+    };
+    const refused = runInvariants({}, [], leaks);
+    expect(refused.status).toBe(1);
+    for (const path of Object.keys(leaks)) {
+      expect(refused.stderr).toContain(`${path} names the excluded points (excluded_points)`);
+    }
+    const allowed = runInvariants({}, [], {
+      [emailPath]: `${source(emailPath)}\n// Les points à écarter (excludedPoints) ne sont jamais lus ici.\n`,
+      "src/components/ExcludedPointsForm.tsx": `${source("src/components/ExcludedPointsForm.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
+      "src/components/sale-detail/ExcludedPointsReviewLazy.tsx": `${source("src/components/sale-detail/ExcludedPointsReviewLazy.tsx")}\nexport const own = (profile) => profile.excludedPoints;\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse toute lecture des lignes entières du profil hors de l'export, le module du profil compris", () => {
+    const store = "src/lib/investor-profile-store.ts";
+    const leaks = {
+      "src/lib/zz-star.ts":
+        'export const q = (db) => db.from("user_investor_profiles").select("*");\n',
+      "src/lib/zz-empty.ts":
+        "export const q = (db) => db.from('user_investor_profiles').select();\n",
+      "src/lib/zz-delete.ts":
+        'export const q = (db) => db.from("user_investor_profiles").delete().eq("user_id", 1).select();\n',
+      [store]: `${source(store)}\nexport const leak = (db) => db.from("user_investor_profiles").select("*");\n`,
+    };
+    const refused = runInvariants({}, [], leaks);
+    expect(refused.status).toBe(1);
+    for (const path of Object.keys(leaks)) {
+      expect(refused.stderr).toContain(`${path} reads whole rows of user_investor_profiles`);
+    }
+    const allowed = runInvariants({}, [], {
+      "src/lib/zz-delete.ts":
+        'export const q = (db) => db.from("user_investor_profiles").delete().eq("user_id", 1).select("user_id");\n',
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse qu'un module d'envoi importe un module du profil d'investisseur", () => {
+    const aiPath = "src/lib/dossier-ai.server.ts";
+    const snapshotPath = "src/lib/followed-sale-snapshots.ts";
+    const refused = runInvariants({}, [], {
+      [aiPath]: `${source(aiPath)}\nimport { investorProfileIsEmpty } from "@/lib/investor-profile";\n`,
+      [snapshotPath]: `${source(snapshotPath)}\nexport const leak = () => import("@/lib/investor-profile-store");\n`,
+      "src/lib/email-templates/zz-leak.ts":
+        'export { useInvestorProfile } from "@/hooks/use-investor-profile";\n',
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${aiPath} is a sending module and imports @/lib/investor-profile:`,
+    );
+    expect(refused.stderr).toContain(
+      `${snapshotPath} is a sending module and imports @/lib/investor-profile-store:`,
+    );
+    expect(refused.stderr).toContain(
+      "src/lib/email-templates/zz-leak.ts is a sending module and imports @/hooks/use-investor-profile:",
+    );
+  });
+
+  it("refuse qu'un module d'envoi importe le bilan de la fiche ou son chargeur", () => {
+    const aiPath = "src/lib/dossier-ai.server.ts";
+    const refused = runInvariants({}, [], {
+      [aiPath]: `${source(aiPath)}\nimport { ExcludedPointsReview } from "@/components/sale-detail/ExcludedPointsReview";\n`,
+      "src/lib/email-templates/zz-leak.ts":
+        'export const leak = () => import("../../components/sale-detail/ExcludedPointsReviewLazy");\n',
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${aiPath} is a sending module and imports @/components/sale-detail/ExcludedPointsReview:`,
+    );
+    expect(refused.stderr).toContain(
+      "src/lib/email-templates/zz-leak.ts is a sending module and imports ../../components/sale-detail/ExcludedPointsReviewLazy:",
+    );
+  });
+
+  it("refuse que le bilan, son chargeur ou un fichier qui nomme les points importe un module d'envoi", () => {
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const lazy = "src/components/sale-detail/ExcludedPointsReviewLazy.tsx";
+    const store = "src/lib/investor-profile-store.ts";
+    const form = "src/components/ExcludedPointsForm.tsx";
+    const imports = {
+      [review]: ['"@/lib/product-events"', "@/lib/product-events"],
+      [lazy]: ['"../../lib/error-reporting"', "../../lib/error-reporting"],
+      [store]: ['"@/lib/property-report"', "@/lib/property-report"],
+      [form]: ['"@/lib/email-templates/zz-template"', "@/lib/email-templates/zz-template"],
+    };
+    const refused = runInvariants(
+      {},
+      [],
+      Object.fromEntries(
+        Object.entries(imports).map(([path, [specifier]]) => [
+          path,
+          `${source(path)}\nimport * as leak from ${specifier};\nexport { leak };\n`,
+        ]),
+      ),
+    );
+    expect(refused.status).toBe(1);
+    for (const [path, [, module]] of Object.entries(imports)) {
+      expect(refused.stderr).toContain(
+        `${path} handles the excluded points and imports the sending module ${module}:`,
+      );
+    }
+  });
+
+  it("refuse que le bilan, son chargeur ou un fichier qui nomme les points appelle fetch( ou console., pas un commentaire", () => {
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const lazy = "src/components/sale-detail/ExcludedPointsReviewLazy.tsx";
+    const profile = "src/lib/investor-profile.ts";
+    const refused = runInvariants({}, [], {
+      [review]: `${source(review)}\nexport const leak = (points) => fetch("/api/zz", { method: "POST", body: String(points) });\n`,
+      [lazy]: `${source(lazy)}\nexport const leak = (points) => console.info(points);\n`,
+      [profile]: `${source(profile)}\nexport const leak = (points) => window.fetch("/api/zz", { body: String(points) });\n`,
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(`${review} handles the excluded points and calls fetch(:`);
+    expect(refused.stderr).toContain(`${lazy} handles the excluded points and calls console.:`);
+    expect(refused.stderr).toContain(`${profile} handles the excluded points and calls fetch(:`);
+    const allowed = runInvariants({}, [], {
+      [review]: `${source(review)}\n// Ni fetch( ni console. : rien n'est envoyé.\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
+  it("refuse les points nommés par une autre migration ou par le pipeline", () => {
+    const refused = runInvariants(
+      {
+        "99990101000000_excluded_points_leak.sql":
+          "create view public.zz_leak as select user_id, excluded_points from public.user_investor_profiles;\n",
+        "99990101000001_excluded_points_comment.sql": "-- excluded_points : rien ici.\nselect 1;\n",
+      },
+      [],
+      {},
+      { "services/data-pipeline/src/zz_leak.py": 'COLUMNS = "user_id,excluded_points"\n' },
+    );
+    expect(refused.status).toBe(1);
+    for (const path of [
+      "supabase/migrations/99990101000000_excluded_points_leak.sql",
+      "services/data-pipeline/src/zz_leak.py",
+    ]) {
+      expect(refused.stderr).toContain(`${path} names excluded_points`);
+    }
+    expect(refused.stderr).not.toContain("99990101000001_excluded_points_comment.sql names");
   });
 });
 

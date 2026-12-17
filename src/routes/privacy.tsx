@@ -47,9 +47,9 @@ const processingRows = [
   },
   {
     purpose: "Profil d’investisseur (facultatif)",
-    data: "Apport personnel, marge cible, budget de travaux au m² et stratégie (revendre ou louer), chacun facultatif, saisis par vous dans « Mon compte ». Ce sont des données financières personnelles : elles ne sont visibles que de vous, jamais envoyées par email ni communiquées à des tiers (seul notre hébergeur, Supabase, les stocke)",
+    data: "Apport personnel, marge cible, budget de travaux au m² et stratégie (revendre ou louer), chacun facultatif, saisis par vous dans « Mon compte » ; avec l’offre Analyse, vos points à écarter, cochés dans une liste fermée (bien occupé, bien loué, licitation, aucune visite annoncée, travaux importants ou désordres signalés, servitude, amiante), sans texte libre. L’apport, la marge et le budget sont des données financières personnelles. Ces données ne sont visibles que de vous : elles ne figurent dans aucun email, aucune alerte, aucun rapport ni aucun envoi à un prestataire d’IA, et ne sont pas communiquées à des tiers, sauf dans la copie de vos données que vous demandez depuis Mes droits, préparée par une personne habilitée (seul notre hébergeur, Supabase, les stocke)",
     basis:
-      "Exécution du contrat : préremplir, à votre demande, le calcul de l’enchère plafond de chaque vente (vous le modifiez ensuite vente par vente) et l’apport du simulateur de financement",
+      "Exécution du contrat : préremplir, à votre demande, le calcul de l’enchère plafond de chaque vente (vous le modifiez ensuite vente par vente) et l’apport du simulateur de financement ; avec l’offre Analyse, rapprocher chaque vente de vos points à écarter, d’après l’annonce et les pièces lues, et, si vous le demandez, filtrer votre recherche. Ce rapprochement est fait à l’affichage et n’est pas enregistré ; il ne sert à aucune évaluation de votre personne",
     retention:
       "Tant que le compte existe ; effacement immédiat par le bouton « Effacer mon profil » de « Mon compte » ; suppression avec le compte",
   },

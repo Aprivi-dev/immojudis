@@ -3,14 +3,13 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  EXCLUDED_POINTS,
   MAJOR_WORKS_SEVERITY,
   PIPELINE_RISK_LABELS,
   excludedPointVerdictLabel,
   judgeExcludedPoints,
   type ExcludedPointsSale,
-  type ExcludedPoint,
 } from "./excluded-points";
+import { EXCLUDED_POINTS, type ExcludedPoint } from "./excluded-points-list";
 import { EXAMPLE_SALE } from "./example-sale";
 import { visitToPrepare } from "./sale-key-facts";
 import { getSaleProcedure } from "./sale-procedure";
@@ -92,15 +91,12 @@ describe("licitation", () => {
 
   // Le statut de vérification confirme le lieu de la vente, pas son cadre : il n'y change rien.
   it.each([
-    ["judicial_seizure", "Saisie immobilière"],
-    ["insolvency", "Liquidation ou procédure collective"],
-    ["voluntary_notarial", "Vente notariale volontaire"],
-    ["state_sale", "Vente domaniale"],
-  ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, label) => {
-    expect(judge("judicial_partition", procedure(framework))).toEqual({
-      state: "unknown",
-      reason: `Type de vente relevé (${label}) ; une licitation n’est pas exclue`,
-    });
+    ["judicial_seizure", "Type de vente relevé : saisie immobilière"],
+    ["insolvency", "Type de vente relevé : liquidation ou procédure collective"],
+    ["voluntary_notarial", "Type de vente relevé : vente notariale volontaire"],
+    ["state_sale", "Type de vente relevé : vente domaniale"],
+  ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, reason) => {
+    expect(judge("judicial_partition", procedure(framework))).toEqual({ state: "unknown", reason });
   });
 
   it("cadre inconnu, ou hors de la liste des cadres : inconnu, sans « undefined »", () => {
@@ -128,7 +124,7 @@ describe("licitation", () => {
   it("une saisie relevée sur une vente au statut confirmé : inconnu, jamais compatible", () => {
     expect(judge("judicial_partition", readByTheSalePage("judicial_seizure"))).toEqual({
       state: "unknown",
-      reason: "Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
+      reason: "Type de vente relevé : saisie immobilière",
     });
   });
 
@@ -157,13 +153,18 @@ describe("aucune visite annoncée", () => {
     });
   });
 
-  it("aucune visite, ou une vente passée, reportée ou annulée : inconnu", () => {
-    for (const visit of [{ kind: "none" } as const, null]) {
-      expect(judge("no_visit", { visit })).toEqual({
-        state: "unknown",
-        reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
-      });
-    }
+  it("aucune visite publiée : inconnu", () => {
+    expect(judge("no_visit", { visit: { kind: "none" } })).toEqual({
+      state: "unknown",
+      reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
+    });
+  });
+
+  it("une vente passée, reportée ou annulée (`null`) : donnée non disponible", () => {
+    expect(judge("no_visit", { visit: null })).toEqual({
+      state: "unknown",
+      reason: "Donnée non disponible",
+    });
   });
 
   describe("lu par `visitToPrepare`", () => {
@@ -364,7 +365,7 @@ describe("judgeExcludedPoints", () => {
       {
         key: "judicial_partition",
         state: "unknown",
-        reason: "Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
+        reason: "Type de vente relevé : saisie immobilière",
       },
       { key: "no_visit", state: "compatible", reason: "Visite à venir annoncée" },
     ]);
@@ -418,9 +419,13 @@ describe("contrat avec le pipeline (`asset_normalization.py`)", () => {
   });
 });
 
-/** Tous les textes du module : chaînes et morceaux de gabarits, lus dans sa source. */
+/** Tous les textes des modules (règles et liste) : chaînes et morceaux de gabarits, lus dans leur source. */
 function moduleTexts(): string[] {
-  const path = join(__dirname, "excluded-points.ts");
+  return ["excluded-points.ts", "excluded-points-list.ts"].flatMap((name) => fileTexts(name));
+}
+
+function fileTexts(name: string): string[] {
+  const path = join(__dirname, name);
   const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
   const texts: string[] = [];
   const visit = (node: ts.Node) => {

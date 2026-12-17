@@ -67,6 +67,7 @@ const EXEMPTIONS: Record<string, Exemption> = {
   },
   "investor-profile GET": { why: OWN_ROWS },
   "investor-profile PUT": { why: OWN_ROWS },
+  "investor-profile PATCH": { why: OWN_ROWS },
   "investor-profile DELETE": { why: OWN_ROWS },
   "lawyer-referrals GET": { why: OWN_ROWS },
   "notification-preferences GET": { why: OWN_ROWS },

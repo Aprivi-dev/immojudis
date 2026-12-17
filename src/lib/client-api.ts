@@ -89,6 +89,7 @@ export { fetchSaleWorkspace, saveProfessionalPilotDossier } from "@/lib/client-a
 export {
   fetchInvestorProfile,
   saveInvestorProfile,
+  saveExcludedPoints,
   deleteInvestorProfile,
 } from "@/lib/client-api/investor-profile";
 

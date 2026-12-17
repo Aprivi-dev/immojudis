@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { lastConstraintDefinition } from "@/test/migrations";
+import { EXCLUDED_POINTS } from "./excluded-points-list";
 import {
+  INVESTOR_HYPOTHESES,
   investorProfileFinancingDraft,
   investorProfileIsEmpty,
   investorProfileToChoices,
@@ -7,13 +10,21 @@ import {
   toInvestorProfile,
   type InvestorProfile,
 } from "./investor-profile";
-import { investorProfileInputSchema } from "./investor-profile-input";
+import { excludedPointsInputSchema, investorProfileInputSchema } from "./investor-profile-input";
 
 const full: InvestorProfile = {
   downPaymentEur: 40_000,
   targetMarginPct: 15,
   worksPerM2Eur: 800,
   strategy: "revendre",
+  excludedPoints: [],
+};
+
+const noHypothesis = {
+  downPaymentEur: null,
+  targetMarginPct: null,
+  worksPerM2Eur: null,
+  strategy: null,
 };
 
 describe("toInvestorProfile", () => {
@@ -24,13 +35,50 @@ describe("toInvestorProfile", () => {
         target_margin_pct: -3,
         works_per_m2_eur: 800,
         strategy: "habiter",
+        excluded_points: null,
       }),
     ).toEqual({
       downPaymentEur: null,
       targetMarginPct: null,
       worksPerM2Eur: 800,
       strategy: null,
+      excludedPoints: [],
     });
+  });
+
+  it("lit les points à écarter dans l'ordre de la liste fermée, sans clé inconnue ni doublon", () => {
+    expect(
+      toInvestorProfile({
+        down_payment_eur: null,
+        target_margin_pct: null,
+        works_per_m2_eur: null,
+        strategy: null,
+        excluded_points: ["asbestos", "piscine", "occupied", "asbestos"],
+      }).excludedPoints,
+    ).toEqual(["occupied", "asbestos"]);
+  });
+});
+
+describe("points à écarter et contrainte de la base", () => {
+  it("garde les mêmes clés que la contrainte, chacune comptée une fois au plus", () => {
+    const sql = lastConstraintDefinition("user_investor_profiles_excluded_points_check") ?? "";
+    const keys = /excluded_points <@ array\[([^\]]*)\]/.exec(sql)?.[1];
+    expect(keys?.split(",").map((key) => key.trim().replace(/^'|'$/g, ""))).toEqual([
+      ...EXCLUDED_POINTS,
+    ]);
+    const counted = [...sql.matchAll(/array_positions\(excluded_points, '([a-z_]+)'\)\) <= 1/g)];
+    expect(counted.map((match) => match[1])).toEqual([...EXCLUDED_POINTS]);
+  });
+
+  it("suit la contrainte de profil vide : une hypothèse ou des points à écarter", () => {
+    const sql = (lastConstraintDefinition("user_investor_profiles_not_empty_check") ?? "").replace(
+      /\s+/g,
+      " ",
+    );
+    const columns = [...INVESTOR_HYPOTHESES.map(([, column]) => column), "excluded_points"];
+    expect(sql).toContain(
+      `check ( ${columns.map((column) => `${column} is not null`).join(" or ")} )`,
+    );
   });
 });
 
@@ -62,7 +110,7 @@ describe("investorProfileToChoices", () => {
   it("n'écrit que ce que le profil contient, et rien sans profil", () => {
     expect(
       investorProfileToChoices(
-        { downPaymentEur: 10_000, targetMarginPct: null, worksPerM2Eur: null, strategy: "louer" },
+        { ...noHypothesis, downPaymentEur: 10_000, strategy: "louer", excludedPoints: ["rented"] },
         { surfaceM2: 50 },
       ),
     ).toEqual({ project: "louer" });
@@ -80,17 +128,25 @@ describe("investorProfileFinancingDraft", () => {
 });
 
 describe("investorProfileIsEmpty", () => {
-  it("est vrai sans profil ou sans aucune hypothèse", () => {
+  it("est vrai sans profil, ou sans aucune hypothèse ni aucun point à écarter", () => {
     expect(investorProfileIsEmpty(null)).toBe(true);
-    expect(
-      investorProfileIsEmpty({
-        downPaymentEur: null,
-        targetMarginPct: null,
-        worksPerM2Eur: null,
-        strategy: null,
-      }),
-    ).toBe(true);
+    expect(investorProfileIsEmpty({ ...noHypothesis, excludedPoints: [] })).toBe(true);
     expect(investorProfileIsEmpty(full)).toBe(false);
+    expect(investorProfileIsEmpty({ ...noHypothesis, excludedPoints: ["no_visit"] })).toBe(false);
+  });
+
+  it("compte chaque hypothèse, seule, comme un profil enregistrable", () => {
+    for (const hypothesis of [
+      { downPaymentEur: 1 },
+      { targetMarginPct: 1 },
+      { worksPerM2Eur: 1 },
+      { strategy: "louer" as const },
+    ]) {
+      expect(investorProfileIsEmpty({ ...noHypothesis, ...hypothesis, excludedPoints: [] })).toBe(
+        false,
+      );
+      expect(investorProfileInputSchema.safeParse(hypothesis).success).toBe(true);
+    }
   });
 });
 
@@ -146,6 +202,28 @@ describe("investorProfileInputSchema", () => {
       { strategy: "louer", userId: "autre" },
     ]) {
       expect(investorProfileInputSchema.safeParse(body).success).toBe(false);
+    }
+  });
+});
+
+describe("excludedPointsInputSchema", () => {
+  it("rend les points dans l'ordre de la liste fermée, sans doublon ; une liste vide les efface", () => {
+    expect(
+      excludedPointsInputSchema.parse({ excludedPoints: ["easement", "occupied", "easement"] }),
+    ).toEqual({ excludedPoints: ["occupied", "easement"] });
+    expect(excludedPointsInputSchema.parse({ excludedPoints: [] })).toEqual({ excludedPoints: [] });
+  });
+
+  it("refuse une clé inconnue, une valeur qui n'est pas une liste, une liste trop longue et des champs en trop", () => {
+    for (const body of [
+      {},
+      { excludedPoints: null },
+      { excludedPoints: "occupied" },
+      { excludedPoints: ["occupied", "piscine"] },
+      { excludedPoints: [...EXCLUDED_POINTS, "occupied"] },
+      { excludedPoints: ["occupied"], strategy: "louer" },
+    ]) {
+      expect(excludedPointsInputSchema.safeParse(body).success).toBe(false);
     }
   });
 });

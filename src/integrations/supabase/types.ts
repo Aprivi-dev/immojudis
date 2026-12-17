@@ -13181,6 +13181,7 @@ export type Database = {
         Row: {
           created_at: string;
           down_payment_eur: number | null;
+          excluded_points: string[] | null;
           strategy: string | null;
           target_margin_pct: number | null;
           updated_at: string;
@@ -13190,6 +13191,7 @@ export type Database = {
         Insert: {
           created_at?: string;
           down_payment_eur?: number | null;
+          excluded_points?: string[] | null;
           strategy?: string | null;
           target_margin_pct?: number | null;
           updated_at?: string;
@@ -13199,6 +13201,7 @@ export type Database = {
         Update: {
           created_at?: string;
           down_payment_eur?: number | null;
+          excluded_points?: string[] | null;
           strategy?: string | null;
           target_margin_pct?: number | null;
           updated_at?: string;

@@ -7,6 +7,7 @@ import {
 import type { VisitToPrepare } from "@/lib/sale-key-facts";
 import { SALE_LEGAL_FRAMEWORKS, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { saleLegalFrameworkLabel } from "@/lib/sale-procedure-labels";
+import { excludedPointsInOrder, type ExcludedPoint } from "@/lib/excluded-points-list";
 import type { SaleRisk } from "@/lib/types";
 
 /**
@@ -16,33 +17,11 @@ import type { SaleRisk } from "@/lib/types";
  * des critères de sélection des Pépites (`pepite-policy.ts`). Chaque point lit une règle existante,
  * jamais une copie : l'occupation (`occupancy-status.ts`), la visite à préparer (`visitToPrepare`),
  * la procédure lue comme la fiche la lit (`getSaleProcedure`) et les risques qualifiés par le
- * pipeline (`risks`). Module sans dépendance lourde : ni React, ni Supabase.
+ * pipeline (`risks`). Module sans dépendance lourde : ni React, ni Supabase. La liste des points et
+ * leurs libellés sont dans `excluded-points-list.ts`.
  */
 
-/** Liste fermée des points, dans l'ordre d'affichage. */
-export const EXCLUDED_POINTS = [
-  "occupied",
-  "rented",
-  "judicial_partition",
-  "no_visit",
-  "major_works_or_defects",
-  "easement",
-  "asbestos",
-] as const;
-
-export type ExcludedPoint = (typeof EXCLUDED_POINTS)[number];
-
 export type ExcludedPointState = "compatible" | "contrary" | "unknown";
-
-export const EXCLUDED_POINT_LABELS: Record<ExcludedPoint, string> = {
-  occupied: "Bien occupé",
-  rented: "Bien loué",
-  judicial_partition: "Licitation (indivision)",
-  no_visit: "Aucune visite annoncée",
-  major_works_or_defects: "Travaux importants ou désordres signalés",
-  easement: "Servitude",
-  asbestos: "Amiante",
-};
 
 const STATE_LABELS: Record<ExcludedPointState, string> = {
   compatible: "Compatible avec vos choix",
@@ -68,9 +47,10 @@ export type ExcludedPointsSale = {
   /** La procédure telle que `getSaleProcedure` la lit (cadre de `sale_procedure` d'abord). */
   procedure: Pick<SaleProcedurePresentation, "legalFramework"> | undefined;
   /**
-   * `visitToPrepare(vente)` (`null` : vente passée, reportée ou annulée). Vente lue sans
-   * `visit_dates` ni `source_blocks` (cartes de la liste) : passer `undefined`, pas
-   * `visitToPrepare(carte)`, qui lirait « aucune visite ».
+   * `visitToPrepare(vente)`. `null` (vente passée, reportée ou annulée, dont la fiche n'affiche pas
+   * le bilan) donne « Donnée non disponible ». Vente lue sans `visit_dates` ni `source_blocks`
+   * (cartes de la liste) : passer `undefined`, pas `visitToPrepare(carte)`, qui lirait « aucune
+   * visite ».
    */
   visit: VisitToPrepare | null | undefined;
   /**
@@ -154,7 +134,7 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
   }
   return {
     state: "unknown",
-    reason: `Type de vente relevé (${saleLegalFrameworkLabel(framework)}) ; une licitation n’est pas exclue`,
+    reason: `Type de vente relevé : ${saleLegalFrameworkLabel(framework).toLocaleLowerCase("fr-FR")}`,
   };
 }
 
@@ -163,8 +143,8 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
  * de visite annoncée ne prouve pas qu'il n'y en aura pas : le point n'est jamais « contraire ».
  */
 function judgeNoVisit({ visit }: ExcludedPointsSale): Verdict {
-  if (visit === undefined) return NOT_AVAILABLE;
-  switch (visit?.kind) {
+  if (!visit) return NOT_AVAILABLE;
+  switch (visit.kind) {
     case "next":
       return { state: "compatible", reason: "Visite à venir annoncée" };
     case "toConfirm":
@@ -241,14 +221,14 @@ const JUDGES: Record<ExcludedPoint, (sale: ExcludedPointsSale) => Verdict> = {
 };
 
 /**
- * L'état de chaque point coché pour une vente, dans l'ordre de `EXCLUDED_POINTS` ; une clé inconnue
- * ou répétée est ignorée.
+ * L'état de chaque point coché pour une vente, dans l'ordre de la liste ; une clé inconnue ou
+ * répétée est ignorée.
  */
 export function judgeExcludedPoints(
   sale: ExcludedPointsSale,
   points: readonly ExcludedPoint[],
 ): ExcludedPointJudgement[] {
-  return EXCLUDED_POINTS.filter((key) => points.includes(key)).map((key) => ({
+  return excludedPointsInOrder(points).map((key) => ({
     key,
     ...JUDGES[key](sale),
   }));

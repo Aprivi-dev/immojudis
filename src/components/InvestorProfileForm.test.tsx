@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -20,11 +20,9 @@ vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: moc
 
 import { InvestorProfileForm } from "./InvestorProfileForm";
 
-function renderForm() {
+function renderForm(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <InvestorProfileForm userId="user-1" />
     </QueryClientProvider>,
   );
@@ -35,6 +33,7 @@ const saved = {
   targetMarginPct: 12.5,
   worksPerM2Eur: 800,
   strategy: "revendre" as const,
+  excludedPoints: [],
 };
 
 beforeEach(() => {
@@ -119,10 +118,86 @@ describe("InvestorProfileForm", () => {
     fireEvent.click(button);
     await waitFor(() => expect(mocks.deleteProfile).toHaveBeenCalled());
     expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledWith(
+      "Effacer votre profil d’investisseur et vos points à écarter ? Les calculs de plafond repartiront de leurs hypothèses de départ.",
+    );
     // Le formulaire repart à vide une fois le profil effacé.
     await waitFor(() =>
       expect((screen.getByLabelText("Apport personnel") as HTMLInputElement).value).toBe(""),
     );
+  });
+
+  it("affiche « Effacer mon profil » pour un profil qui n'a que des points à écarter", async () => {
+    mocks.fetchProfile.mockResolvedValue({
+      profile: {
+        downPaymentEur: null,
+        targetMarginPct: null,
+        worksPerM2Eur: null,
+        strategy: null,
+        excludedPoints: ["occupied"],
+      },
+    });
+    renderForm();
+    expect(await screen.findByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
+  });
+
+  describe("saisie en cours quand le profil enregistré change", () => {
+    const pointsOnly = {
+      downPaymentEur: null,
+      targetMarginPct: null,
+      worksPerM2Eur: null,
+      strategy: null,
+      excludedPoints: ["no_visit"],
+    };
+
+    // Le profil change comme après un enregistrement ailleurs dans la page ; l'attente laisse passer
+    // la notification de React Query, qui part après le rendu en cours.
+    async function storeProfile(client: QueryClient, profile: unknown) {
+      await act(async () => {
+        client.setQueryData(["investor-profile", "user-1"], { profile });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    function startTyping(client: QueryClient) {
+      renderForm(client);
+      return screen.findByLabelText("Marge cible").then((field) => {
+        fireEvent.change(field, { target: { value: "20" } });
+        return field as HTMLInputElement;
+      });
+    }
+
+    it("la garde quand un compte sans profil enregistre ses premiers points", async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const field = await startTyping(client);
+      expect(screen.queryByRole("button", { name: "Effacer mon profil" })).toBeNull();
+
+      await storeProfile(client, pointsOnly);
+      expect(screen.getByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
+      expect(field.isConnected).toBe(true);
+      expect(field.value).toBe("20");
+    });
+
+    it("la garde quand un profil réduit à des points les efface", async () => {
+      mocks.fetchProfile.mockResolvedValue({ profile: pointsOnly });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const field = await startTyping(client);
+      expect(screen.getByRole("button", { name: "Effacer mon profil" })).toBeTruthy();
+
+      await storeProfile(client, null);
+      expect(screen.queryByRole("button", { name: "Effacer mon profil" })).toBeNull();
+      expect(field.isConnected).toBe(true);
+      expect(field.value).toBe("20");
+    });
+
+    it("reprend les valeurs enregistrées quand une hypothèse change", async () => {
+      mocks.fetchProfile.mockResolvedValue({ profile: saved });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await startTyping(client);
+
+      await storeProfile(client, { ...saved, targetMarginPct: 9 });
+      expect((screen.getByLabelText("Marge cible") as HTMLInputElement).value).toBe("9");
+    });
   });
 
   it("laisse le formulaire utilisable quand la lecture du profil échoue", async () => {
