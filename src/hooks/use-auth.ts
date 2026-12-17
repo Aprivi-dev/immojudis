@@ -152,6 +152,9 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
     let active = true;
     let verification = 0;
     let verifiedUserId: string | undefined;
+    // Dernier compte vérifié dans l'onglet, gardé quand le serveur rejette sa session sans
+    // `SIGNED_OUT` : la connexion d'un autre compte ensuite efface encore ce que l'onglet retient.
+    let lastSeenUserId: string | undefined;
     let currentSession: Session | null | undefined;
 
     // Le client n'est branché qu'une fois chargé (voir `attach`) : un visiteur anonyme n'en charge pas.
@@ -237,6 +240,7 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
       if (!active || currentVerification !== verification) return;
       if (verifiedUserId !== data.user.id) trackSignupConfirmed(data.user);
       verifiedUserId = data.user.id;
+      lastSeenUserId = data.user.id;
       setSession(nextSession);
       setUser(data.user);
       setProfile(nextProfile);
@@ -249,10 +253,15 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
       supabase = client;
       stopWatchingAnonymous?.();
       const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-        // Déconnexion (ce bouton, un autre onglet, une session révoquée) : l'onglet oublie la page de
-        // résultats et l'état du filtre du compte, pour que le compte suivant ne les retrouve pas. Les
-        // deux modules sont chargés à ce moment seulement : importés ici, ils alourdissaient chaque page.
-        if (event === "SIGNED_OUT") {
+        // Déconnexion (ce bouton, un autre onglet, une session révoquée), ou connexion d'un autre compte
+        // que le dernier vérifié dans l'onglet : l'onglet oublie la page de résultats et l'état du
+        // filtre du compte, pour que le compte suivant ne les retrouve pas. Une reprise de session du
+        // même compte, ou une connexion avant toute vérification, n'efface rien. Les deux modules sont
+        // chargés à ce moment seulement : importés ici, ils alourdissaient chaque page.
+        if (
+          event === "SIGNED_OUT" ||
+          (event === "SIGNED_IN" && lastSeenUserId !== undefined && s?.user.id !== lastSeenUserId)
+        ) {
           void import("@/lib/search/excluded-points-filter-state").then(
             (state) => state.forgetFilterState(),
             () => undefined,

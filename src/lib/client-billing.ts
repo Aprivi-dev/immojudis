@@ -7,11 +7,12 @@ import {
 } from "@/lib/offer-opening-consent";
 import type { OfferOpeningNotificationResponse } from "@/lib/offer-opening-notification";
 import type { PlanCode, PlanEntitlements } from "@/lib/plans";
-import { authHeaders, readJson } from "@/lib/client-api-core";
+import { apiRequest, authHeaders, readJson } from "@/lib/client-api-core";
 
 // Ces appels gardent `fetch` au lieu d'`apiRequest` : ce module est chargé sur toutes les pages, et
-// la marge de /annonce-exemple sur son budget de build était de 20 octets (13/11/2026). Les passer
-// par `apiRequest` (délais compris) se fera avec une mesure de chaque page.
+// /annonce-exemple pesait 185 467 octets pour un budget de build de 187 000 (17/12/2026). Les passer
+// par `apiRequest` (délais compris) se fera avec une mesure de chaque page. Seule la lecture des
+// droits y passe déjà : la recherche filtrée l'attend avant toute liste, elle ne peut pas pendre.
 
 export type BillingOfferResponse = {
   configured: boolean;
@@ -48,11 +49,7 @@ export async function fetchLaunchOffer(): Promise<boolean | null> {
 }
 
 export async function fetchAccessPlan(): Promise<{ plan: PlanEntitlements }> {
-  const response = await fetch("/api/feature-entitlements?scope=plan", {
-    headers: await authHeaders(),
-    cache: "no-store",
-  });
-  return readJson<{ plan: PlanEntitlements }>(response);
+  return apiRequest<{ plan: PlanEntitlements }>("/api/feature-entitlements?scope=plan");
 }
 
 export async function startAnalyseCheckout(args: {

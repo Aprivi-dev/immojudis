@@ -30,8 +30,14 @@ const REMINDER =
 export const EXPORT_NOTE =
   "L’export et les « Repères » portent sur toute la recherche : ils ne tiennent pas compte de vos points à écarter.";
 
-/** Le compteur du filtre ; `null` : la recherche dépasse le garde-fou, le filtre n'a pas été appliqué. */
-export function hiddenSalesText(hidden: number | null): string {
+/**
+ * Le compteur du filtre : `null`, la recherche dépasse le garde-fou et le filtre n'a pas été appliqué ;
+ * `"unavailable"`, son calcul a échoué.
+ */
+export type HiddenSales = number | null | "unavailable";
+
+export function hiddenSalesText(hidden: HiddenSales): string {
+  if (hidden === "unavailable") return "Nombre de ventes masquées indisponible pour le moment.";
   if (hidden === null) {
     return "Filtre incomplet : la recherche compte trop de ventes. Précisez vos critères pour appliquer vos points à écarter.";
   }
@@ -110,7 +116,7 @@ export function ExcludedPointsControls({
 }: {
   points: readonly ExcludedPoint[];
   state: FilterState;
-  hidden: number | null | undefined;
+  hidden: HiddenSales | undefined;
   onChange: (state: FilterState) => void;
 }) {
   const reminderId = useId();

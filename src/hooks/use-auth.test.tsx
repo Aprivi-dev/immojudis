@@ -41,6 +41,15 @@ mocks.client = {
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.profile }) }) }),
 };
 const session = (id: string) => ({ user: { id }, access_token: id });
+/**
+ * Modules d'effacement chargés et effacements des tests précédents passés : un effacement à tort
+ * aurait lieu avant la fin du tour suivant.
+ */
+async function forgettingSettled() {
+  await import("@/lib/search/excluded-points-filter-state");
+  await import("@/lib/search/search-trail");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
 beforeEach(() => {
   // Une session est stockée : le client Supabase est chargé dès l'arrivée sur la page.
   window.localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, "{}");
@@ -120,11 +129,7 @@ describe("verified authentication state", () => {
     mocks.profile.mockResolvedValue({ data: { user_id: "leaving" }, error: null });
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
     await waitFor(() => expect(result.current.user?.id).toBe("leaving"));
-    // Modules chargés et effacements des tests précédents passés : un effacement à tort aurait
-    // lieu avant la fin du tour suivant.
-    await import("@/lib/search/excluded-points-filter-state");
-    await import("@/lib/search/search-trail");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await forgettingSettled();
     window.sessionStorage.setItem("immojudis.search-trail", "{}");
     window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
     window.sessionStorage.setItem("immojudis.other", "kept");
@@ -140,6 +145,74 @@ describe("verified authentication state", () => {
       expect(window.sessionStorage.getItem("immojudis.search-trail")).toBeNull();
     });
     expect(window.sessionStorage.getItem("immojudis.other")).toBe("kept");
+    window.sessionStorage.clear();
+  });
+
+  it("another account signs in: the tab forgets them too; the same account signing in again does not", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session("first") } });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: "first" } }, error: null });
+    mocks.profile.mockResolvedValue({ data: { user_id: "first" }, error: null });
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await waitFor(() => expect(result.current.user?.id).toBe("first"));
+    await forgettingSettled();
+    window.sessionStorage.setItem("immojudis.search-trail", "{}");
+    window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
+
+    act(() => mocks.callback?.("SIGNED_IN", session("first")));
+    act(() => mocks.callback?.("TOKEN_REFRESHED", session("first")));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(window.sessionStorage.getItem("immojudis.search-trail")).toBe("{}");
+    expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBe("{}");
+
+    act(() => mocks.callback?.("SIGNED_IN", session("second")));
+    await waitFor(() => {
+      expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBeNull();
+      expect(window.sessionStorage.getItem("immojudis.search-trail")).toBeNull();
+    });
+    window.sessionStorage.clear();
+  });
+
+  it.each([
+    ["another account", true, "second"],
+    ["the same account", false, "first"],
+  ])(
+    "session rejected by the server without SIGNED_OUT, then %s signs in (forgets the tab state: %s)",
+    async (_case, forgotten, nextUserId) => {
+      mocks.getSession.mockResolvedValue({ data: { session: session("first") } });
+      mocks.getUser.mockResolvedValue({ data: { user: { id: "first" } }, error: null });
+      mocks.profile.mockResolvedValue({ data: { user_id: "first" }, error: null });
+      const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+      await waitFor(() => expect(result.current.user?.id).toBe("first"));
+      await forgettingSettled();
+
+      mocks.getUser.mockResolvedValue({
+        data: { user: null },
+        error: { name: "AuthApiError", status: 401, message: "session revoked" },
+      });
+      act(() => mocks.callback?.("TOKEN_REFRESHED", session("first")));
+      await waitFor(() => expect(result.current.authErrorKind).toBe("expired"));
+      window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
+
+      act(() => mocks.callback?.("SIGNED_IN", session(nextUserId)));
+      await forgettingSettled();
+      expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBe(
+        forgotten ? null : "{}",
+      );
+      window.sessionStorage.clear();
+    },
+  );
+
+  it("a sign-in before any verified account in the tab forgets nothing", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: session("arriving") } });
+    mocks.getUser.mockReturnValue(new Promise(() => undefined));
+    renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await waitFor(() => expect(mocks.callback).not.toBeNull());
+    await forgettingSettled();
+    window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
+
+    act(() => mocks.callback?.("SIGNED_IN", session("arriving")));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBe("{}");
     window.sessionStorage.clear();
   });
 

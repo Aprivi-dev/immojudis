@@ -611,6 +611,7 @@ describe("neutralité", () => {
         "Aucune vente masquée",
         " selon vos points à écarter",
         "Filtre incomplet : la recherche compte trop de ventes. Précisez vos critères pour appliquer vos points à écarter.",
+        "Nombre de ventes masquées indisponible pour le moment.",
         "Filtre établi d’après ce que nous relevons automatiquement dans l’annonce et les pièces : il peut laisser passer ou masquer une vente à tort. Une vente dont l’annonce ne dit rien sur un point reste affichée.",
         "L’export et les « Repères » portent sur toute la recherche : ils ne tiennent pas compte de vos points à écarter.",
       ]),

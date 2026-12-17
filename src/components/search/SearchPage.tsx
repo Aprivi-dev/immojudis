@@ -71,6 +71,7 @@ import {
   fetchSearchResults,
   type SearchRowFilter,
 } from "@/lib/search/search-service";
+import { WHOLE_SEARCH_REFRESH_MS } from "@/lib/search/search-freshness";
 import type { MapViewportChange } from "./MapPanel";
 import { FiltersLoadingFallback } from "./FiltersLoadingFallback";
 import { SearchPagination, searchTotalPages } from "./SearchPagination";
@@ -129,12 +130,6 @@ import { capMapPoints } from "@/lib/search/map-points";
 
 /** The map draws at most this many points: more would make clusters and popups sluggish. */
 const MAP_POINT_LIMIT = 500;
-
-/**
- * Lectures de toute la recherche (points de la carte, liste filtrée par les points à écarter) :
- * quelques milliers de lignes, rafraîchies moins souvent qu'une page de résultats.
- */
-const WHOLE_SEARCH_REFRESH_MS = 5 * 60_000;
 
 /** Liens d'évitement : invisibles tant qu'ils n'ont pas le focus clavier. */
 const SKIP_LINK_CLASSES =
@@ -463,8 +458,13 @@ export function SearchPage({
   });
 
   // Ventes que le filtre des points à écarter retire de la recherche (compteur de l'interrupteur) ;
-  // `null` : recherche servie sans le filtre (garde-fou de la lecture complète).
-  const { data: hiddenCount, isPending: hiddenCountPending } = useQuery({
+  // `null` : recherche servie sans le filtre (garde-fou de la lecture complète). `hiddenCountFailed` :
+  // le calcul a échoué sans qu'aucun compte ne soit encore connu.
+  const {
+    data: hiddenCount,
+    isPending: hiddenCountPending,
+    isLoadingError: hiddenCountFailed,
+  } = useQuery({
     queryKey: queryKeys.salesSearchHidden(filteredKey(searchKeySignature, rowFilter), catalogScope),
     queryFn: () =>
       fetchSearchHiddenCount({ search, discovery: isDiscovery, rowFilter: rowFilter! }),
@@ -510,8 +510,10 @@ export function SearchPage({
   const week = useMemo(() => upcomingWeekScope(search, today), [search, today]);
   const weekSignature = week.kind === "count" ? salesSearchSignature(week.search) : "";
   // La semaine n'est filtrée que si la recherche l'est vraiment : au-delà du garde-fou, la liste et
-  // son total sont servis sans le filtre, et « dont M cette semaine » aussi.
+  // son total sont servis sans le filtre, et « dont M cette semaine » aussi. Compteur en échec : on ne
+  // sait pas lequel des deux, la semaine n'est pas comptée (pas de chiffre plutôt qu'un chiffre faux).
   const weekRowFilter = typeof hiddenCount === "number" ? rowFilter : undefined;
+  const weekUnknown = rowFilter !== undefined && hiddenCountFailed;
   const { data: connectedWeekCount } = useQuery({
     queryKey: salesSearchCountQueryKey(filteredKey(weekSignature, weekRowFilter), catalogScope),
     placeholderData: (previous, query) =>
@@ -525,7 +527,11 @@ export function SearchPage({
             rowFilter: weekRowFilter,
           })
         : 0,
-    enabled: catalogQueriesReady && week.kind === "count" && !(rowFilter && hiddenCountPending),
+    enabled:
+      catalogQueriesReady &&
+      week.kind === "count" &&
+      !(rowFilter && hiddenCountPending) &&
+      !weekUnknown,
     staleTime: refreshEvery,
     refetchInterval: isPreview ? false : refreshEvery,
     retry: false,
@@ -533,7 +539,7 @@ export function SearchPage({
   const weekCount =
     week.kind === "none"
       ? 0
-      : week.kind === "unavailable"
+      : week.kind === "unavailable" || weekUnknown
         ? null
         : ((publicListShown
             ? queryClient.getQueryData<number>(
@@ -1163,7 +1169,7 @@ export function SearchPage({
               )}
             </div>
             {/* Reste affiché sans résultat : la personne peut toujours désactiver le filtre. */}
-            {excludedSearch.controls(hiddenCount)}
+            {excludedSearch.controls(hiddenCountFailed ? "unavailable" : hiddenCount)}
             <SaleComparisonBar
               key={comparisonScope ?? "loading"}
               items={comparison.items}

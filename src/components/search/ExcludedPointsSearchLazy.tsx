@@ -12,6 +12,7 @@ import {
   type FilterState,
 } from "@/lib/search/excluded-points-filter-state";
 import type { SearchRowFilter } from "@/lib/search/search-service";
+import type { HiddenSales } from "./ExcludedPointsSearch";
 import type { ExcludedNoteFor } from "./SearchResultsList";
 
 /** Le module du filtre et de la ligne des cartes, chargé par ce seul `import()`. */
@@ -39,7 +40,7 @@ export type ExcludedPointsSearch = {
    * retenu dans l'onglet n'ayant pas pu être appliqué (profil ou module non chargé), l'échec et
    * « Réessayer ».
    */
-  controls: (hidden: number | null | undefined) => ReactNode;
+  controls: (hidden: HiddenSales | undefined) => ReactNode;
   /** Mention pour l'export et les « Repères » quand le filtre est activé. */
   exportNote: string | null;
 };
@@ -65,9 +66,10 @@ export function useExcludedPointsSearch(
   } = useInvestorProfile(analysisUserId);
   const points = profile?.excludedPoints ?? NO_POINTS;
   const eligible = Boolean(analysisUserId) && points.length > 0;
-  const [loaded, setLoaded] = useState<SearchModule | "failed" | null>(null);
+  // `"retrying"` : nouvel essai après un échec ; l'échec reste affiché, « Réessayer » inactif.
+  const [loaded, setLoaded] = useState<SearchModule | "failed" | "retrying" | null>(null);
   useEffect(() => {
-    if (!eligible || loaded) return;
+    if (!eligible || (loaded && loaded !== "retrying")) return;
     let active = true;
     // Module non téléchargé (réseau coupé) : ni filtre ni ligne, la recherche reste servie sans eux.
     loadSearch().then(
@@ -79,11 +81,15 @@ export function useExcludedPointsSearch(
     };
   }, [eligible, loaded]);
   const state = useSyncExternalStore(subscribeFilterState, readFilterState, serverFilterState);
-  const module = eligible && loaded !== "failed" ? loaded : null;
+  // Hors d'un compte éligible, aucun téléchargement ne part : l'état du module ne compte pas (ni échec
+  // à montrer, ni « Réessayer » inactif en attente d'un chargement qui ne viendrait pas).
+  const moduleState = eligible ? loaded : null;
+  const module = typeof moduleState === "object" ? moduleState : null;
+  const moduleFailed = moduleState === "failed" || moduleState === "retrying";
 
   const rowFilter = useMemo(() => module?.rowFilterFor(points, state), [module, points, state]);
   const noteFor = useMemo(() => module?.excludedNoteFor(points), [module, points]);
-  const unapplied = Boolean(analysisUserId) && state.hide && (profileFailed || loaded === "failed");
+  const unapplied = Boolean(analysisUserId) && state.hide && (profileFailed || moduleFailed);
   return {
     pending:
       state.hide &&
@@ -96,10 +102,10 @@ export function useExcludedPointsSearch(
         <div className="border-t border-line-soft pb-3 pt-1">
           <InvestorProfileLoadError
             message="Vos points à écarter n’ont pas pu être chargés."
-            retrying={retrying}
+            retrying={retrying || moduleState === "retrying"}
             retry={() => {
               if (profileFailed) retryProfile();
-              if (loaded === "failed") setLoaded(null);
+              if (loaded === "failed") setLoaded("retrying");
             }}
           />
         </div>

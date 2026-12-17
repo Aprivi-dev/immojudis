@@ -25,6 +25,7 @@ import {
   startAnalyseCheckout,
   updateOfferOpeningSurvey,
 } from "./client-billing";
+import { TIMEOUT_ERROR_MESSAGE } from "./fetch-error-messages";
 
 describe("client billing API", () => {
   beforeEach(() => {
@@ -104,10 +105,40 @@ describe("client billing API", () => {
     mocks.fetch.mockResolvedValueOnce(jsonResponse({ plan: { plan: "analyse" } }));
 
     await expect(fetchAccessPlan()).resolves.toEqual({ plan: { plan: "analyse" } });
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/feature-entitlements?scope=plan", {
-      headers: { Authorization: "Bearer test-access-token" },
-      cache: "no-store",
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "/api/feature-entitlements?scope=plan",
+      expect.objectContaining({ headers: { Authorization: "Bearer test-access-token" } }),
+    );
+  });
+
+  it("lecture du plan : un refus garde son statut, et une requête qui pend s'arrête au délai de 30 s", async () => {
+    mocks.getSession.mockResolvedValue({
+      data: { session: { access_token: "test-access-token" } },
+      error: null,
     });
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ error: "Session expirée." }, 401));
+    await expect(fetchAccessPlan()).rejects.toMatchObject({
+      message: "Session expirée.",
+      status: 401,
+    });
+
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    mocks.fetch.mockImplementationOnce(
+      (_path: string, init: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+        ),
+    );
+    try {
+      const pending = fetchAccessPlan();
+      await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+      expect(timeout).toHaveBeenCalledWith(30_000);
+      deadline.abort(new DOMException("Délai dépassé", "TimeoutError"));
+      await expect(pending).rejects.toThrow(TIMEOUT_ERROR_MESSAGE);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it("conserve le contrat de checkout et du portail", async () => {

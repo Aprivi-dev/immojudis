@@ -4283,8 +4283,9 @@ function readsWholeRowsOf(table, file, codeByPath) {
 //   5. les fichiers de `silent` n'importent aucun module de PERSONAL_CHOICE_SENDING_MODULES (import `@/…` ou
 //      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`. Ils ne
 //      touchent pas au stockage du navigateur (`sessionStorage`, `localStorage`), ni eux-mêmes ni par un module de
-//      src/ qu'ils importent directement et qui y touche, sauf `storage.keeper` ; ce dernier n'importe aucun
-//      module que `storage.forbidden` reconnaît.
+//      src/ qu'ils importent directement et qui y touche, lui ou un module qu'il ré-exporte (`export … from`, de
+//      proche en proche), sauf `storage.keeper` ; un `import type` n'en charge aucun. `storage.keeper` n'importe
+//      aucun module que `storage.forbidden` reconnaît.
 // Un nouveau lecteur s'ajoute à l'une des listes, après relecture.
 // Un chemin finissant par « / » désigne un dossier entier.
 const PERSONAL_CHOICE_SENDING_MODULES = [
@@ -4383,10 +4384,19 @@ async function checkPersonalChoiceStaysWithAccount({
   storage = null,
 }) {
   const codeByPath = await srcCodeByPath();
+  // Le corps d'un import ne traverse pas un autre `import` / `export` : sans `;`, un `export type X = …`
+  // suivi d'un import se lisait comme un seul import de type, et l'import n'était plus contrôlé.
   const importsOf = (code) => [
     ...[
-      ...code.matchAll(/\b(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g),
-    ].map((match) => ({ clause: match[1], module: match[2] })),
+      ...code.matchAll(
+        /\b(import|export)\s+(type\s+)?((?:(?!\b(?:import|export)\b)[^;])*?)\s+from\s+["']([^"']+)["']/g,
+      ),
+    ].map((match) => ({
+      clause: match[3],
+      module: match[4],
+      typeOnly: Boolean(match[2]),
+      reExport: match[1] === "export",
+    })),
     ...[...code.matchAll(/\bimport\s+["']([^"']+)["']/g)].map((match) => ({
       clause: "",
       module: match[1],
@@ -4410,6 +4420,25 @@ async function checkPersonalChoiceStaysWithAccount({
       )
       .filter(Boolean)
       .every((name) => shared.vocabulary.has(name));
+  };
+  /**
+   * Les fichiers de src/ que l'import de `module` depuis `fromPath` charge jusqu'au stockage du navigateur :
+   * le module importé, puis ceux qu'il ré-exporte (`export … from`), de proche en proche, le dernier y
+   * touchant ; `undefined` si aucun n'y touche. `storage.keeper` ne compte pas.
+   */
+  const storageChainOf = (module, fromPath, seen = new Set()) => {
+    const base = importedBase(module, fromPath);
+    const target = base === null ? undefined : sourceFileOf(base, codeByPath);
+    if (target === undefined || target === storage?.keeper || seen.has(target)) return undefined;
+    seen.add(target);
+    const code = codeByPath.get(target);
+    if (BROWSER_STORAGE.test(code)) return [target];
+    for (const reExported of importsOf(code)) {
+      if (!reExported.reExport || reExported.typeOnly) continue;
+      const chain = storageChainOf(reExported.module, target, seen);
+      if (chain !== undefined) return [target, ...chain];
+    }
+    return undefined;
   };
   const naming = new RegExp(`\\b(?:${column}|${field})\\b`);
   const isSendingModule = (path) =>
@@ -4456,13 +4485,12 @@ async function checkPersonalChoiceStaysWithAccount({
           `${relativePath} handles the ${label} and uses ${used}: the ${label} never leave ${owner}, not even in the browser storage`,
         );
       }
-      for (const { module } of importsOf(code)) {
-        const base = importedBase(module, relativePath);
-        const target = base === null ? undefined : sourceFileOf(base, codeByPath);
-        if (target === undefined || target === storage?.keeper) continue;
-        if (!BROWSER_STORAGE.test(codeByPath.get(target))) continue;
+      for (const { module, typeOnly } of importsOf(code)) {
+        const chain = typeOnly ? undefined : storageChainOf(module, relativePath);
+        if (chain === undefined) continue;
+        const through = chain.length === 1 ? "" : ` (re-exported from ${chain.at(-1)})`;
         failures.push(
-          `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage: the ${label} never leave ${owner}, not even in the browser storage`,
+          `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage${through}: the ${label} never leave ${owner}, not even in the browser storage`,
         );
       }
     }
