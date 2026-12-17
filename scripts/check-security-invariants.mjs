@@ -4207,6 +4207,13 @@ function constantValue(code, name, exported) {
   const value = new RegExp(`${prefix}const\\s+${escaped}\\s*=\\s*`).exec(code);
   return value ? literalText(code.slice(value.index + value[0].length)) : null;
 }
+// Le chemin, depuis la racine du dépôt, d'un import `@/…` ou relatif écrit dans `fromPath` (sans l'extension que
+// l'import omet) ; null pour un paquet.
+function importedBase(specifier, fromPath) {
+  if (specifier.startsWith("@/")) return `src/${specifier.slice(2)}`;
+  if (specifier.startsWith(".")) return new URL(specifier, `file:///${fromPath}`).pathname.slice(1);
+  return null;
+}
 function importedConstant(file, name, codeByPath) {
   for (const match of file.code.matchAll(/\bimport\s+\{([^}]*)\}\s+from\s+["']([^"']+)["']/g)) {
     const imported = match[1]
@@ -4214,12 +4221,8 @@ function importedConstant(file, name, codeByPath) {
       .map((entry) => entry.trim().split(/\s+as\s+/))
       .find((parts) => (parts[1] ?? parts[0]) === name)?.[0];
     if (!imported || imported.startsWith("type ")) continue;
-    const specifier = match[2];
-    let base;
-    if (specifier.startsWith("@/")) base = `src/${specifier.slice(2)}`;
-    else if (specifier.startsWith(".")) {
-      base = new URL(specifier, `file:///${file.path}`).pathname.slice(1);
-    } else return null;
+    const base = importedBase(match[2], file.path);
+    if (base === null) return null;
     for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, base]) {
       const code = codeByPath.get(candidate);
       if (code !== undefined) return constantValue(code, imported, true);
@@ -4403,12 +4406,6 @@ async function checkPersonalChoiceStaysWithAccount({
         ? path.startsWith(sending)
         : path.replace(/\.[cm]?[jt]sx?$/, "") === sending.replace(/\.[cm]?[jt]sx?$/, ""),
     );
-  // Le chemin, depuis la racine du dépôt, d'un import `@/…` ou relatif ; null pour un paquet.
-  const importedPath = (module, fromPath) => {
-    if (module.startsWith("@/")) return `src/${module.slice(2)}`;
-    if (module.startsWith(".")) return new URL(module, `file:///${fromPath}`).pathname.slice(1);
-    return null;
-  };
 
   for (const { path: relativePath, code } of await srcCodeFiles()) {
     if (!named.has(relativePath)) {
@@ -4431,7 +4428,7 @@ async function checkPersonalChoiceStaysWithAccount({
 
     if (silent.has(relativePath)) {
       for (const { module } of importsOf(code)) {
-        const path = importedPath(module, relativePath);
+        const path = importedBase(module, relativePath);
         if (path === null || !(isSendingModule(path) || isSendingModule(`${path}/`))) continue;
         failures.push(
           `${relativePath} handles the ${label} and imports the sending module ${module}: the ${label} never leave ${owner}`,

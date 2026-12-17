@@ -59,7 +59,6 @@ export function ExcludedPointsReview({
     () =>
       judgeExcludedPoints(
         {
-          // Un champ vidé par la relecture n'est pas une absence : `undefined`, pas `null`.
           occupancyStatus: occupancyBlocked ? undefined : sale.occupancy_status,
           procedure: getSaleProcedure(sale),
           visit: dateBlocked ? undefined : visitToPrepare(sale),

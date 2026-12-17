@@ -1,16 +1,17 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, type ComponentProps } from "react";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import type { AuctionSale } from "@/lib/types";
 
 /**
  * Le module du bilan, chargé par un seul `import()` : le préchargement et `dynamic` passent par lui
  * (deux `import()` feraient copier le module dans deux fichiers).
  */
 const loadReview = () => import("./ExcludedPointsReview");
+
+type ReviewProps = ComponentProps<Awaited<ReturnType<typeof loadReview>>["ExcludedPointsReview"]>;
 
 function NoReview() {
   return null;
@@ -39,17 +40,12 @@ export function ExcludedPointsReviewLazy({
   access,
   publicDemo,
   userId,
-  sale,
-  dateBlocked,
-  occupancyBlocked,
+  ...review
 }: {
   access: SaleAccessMode;
   publicDemo: boolean;
   userId: string | undefined;
-  sale: AuctionSale;
-  dateBlocked: boolean;
-  occupancyBlocked: boolean;
-}) {
+} & Omit<ReviewProps, "points">) {
   const { profile } = useInvestorProfile(userId);
   const eligible = access === "analysis" && !publicDemo && Boolean(userId);
   useEffect(() => {
@@ -58,12 +54,5 @@ export function ExcludedPointsReviewLazy({
   }, [eligible]);
   const points = profile?.excludedPoints ?? [];
   if (!eligible || !points.length) return null;
-  return (
-    <ExcludedPointsReview
-      points={points}
-      sale={sale}
-      dateBlocked={dateBlocked}
-      occupancyBlocked={occupancyBlocked}
-    />
-  );
+  return <ExcludedPointsReview points={points} {...review} />;
 }
