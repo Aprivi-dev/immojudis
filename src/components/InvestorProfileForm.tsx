@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { InvestorProfileLoadError } from "@/components/InvestorProfileLoadError";
 import { Button } from "@/components/ui/primitives";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { deleteInvestorProfile, saveInvestorProfile } from "@/lib/client-api";
@@ -36,12 +37,21 @@ function fieldText(value: number | null | undefined): string {
  * personnelle : visible de son propriétaire seul, jamais envoyée par email, effaçable à tout moment.
  */
 export function InvestorProfileForm({ userId }: { userId: string }) {
-  const { profile, loading } = useInvestorProfile(userId);
+  const { profile, loading, failed, retry, retrying } = useInvestorProfile(userId);
   if (loading) {
     return (
       <p role="status" className="mt-3 text-sm text-muted-foreground">
         Chargement de votre profil…
       </p>
+    );
+  }
+  if (failed) {
+    return (
+      <InvestorProfileLoadError
+        message="Votre profil d’investisseur n’a pas pu être chargé."
+        retry={retry}
+        retrying={retrying}
+      />
     );
   }
   // Le formulaire repart des valeurs enregistrées chaque fois que les hypothèses changent (après

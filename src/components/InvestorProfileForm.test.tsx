@@ -200,9 +200,24 @@ describe("InvestorProfileForm", () => {
     });
   });
 
-  it("laisse le formulaire utilisable quand la lecture du profil échoue", async () => {
-    mocks.fetchProfile.mockRejectedValue(new Error("indisponible"));
+  it("sur une lecture en échec, n'affiche aucun champ et propose de relancer la lecture", async () => {
+    mocks.fetchProfile.mockRejectedValueOnce(new Error("indisponible"));
+    mocks.fetchProfile.mockResolvedValueOnce({ profile: saved });
     renderForm();
-    expect(await screen.findByLabelText("Stratégie")).toBeTruthy();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Votre profil d’investisseur n’a pas pu être chargé.",
+    );
+    expect(screen.queryByLabelText("Stratégie")).toBeNull();
+    expect(screen.queryByLabelText("Apport personnel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enregistrer mon profil" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Effacer mon profil" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(((await screen.findByLabelText("Stratégie")) as HTMLSelectElement).value).toBe(
+      "revendre",
+    );
+    expect(mocks.fetchProfile).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
