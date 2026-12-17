@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewFieldKey, AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 
-// Seul le bilan « Mes points à écarter » compte ici : il affiche ce qu'il reçoit de la section. Les
-// autres blocs, qui lisent la vente ou le réseau, sont remplacés par du vide.
+// Le bilan « Mes points à écarter » affiche ce qu'il reçoit de la section. Les blocs qui lisent le
+// réseau sont remplacés par du vide.
 vi.mock("@/components/sale-detail/ExcludedPointsReviewLazy", () => ({
   ExcludedPointsReviewLazy: ({
     dateBlocked,
@@ -14,13 +14,6 @@ vi.mock("@/components/sale-detail/ExcludedPointsReviewLazy", () => ({
     dateBlocked: boolean;
     occupancyBlocked: boolean;
   }) => <p>{`date bloquée : ${dateBlocked} ; occupation bloquée : ${occupancyBlocked}`}</p>,
-}));
-vi.mock("@/components/sale-detail/ListingPreparation", () => ({
-  ListingChecks: () => null,
-  ListingPreparation: () => null,
-}));
-vi.mock("@/components/sale-detail/ListingCharacteristics", () => ({
-  ListingCharacteristics: () => null,
 }));
 vi.mock("@/components/sale-detail/SaleListing", () => ({
   ListingDescription: () => null,
