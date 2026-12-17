@@ -132,7 +132,8 @@ const MAP_POINT_LIMIT = 500;
 
 /**
  * Lectures de toute la recherche (points de la carte, liste filtrée par les points à écarter) :
- * quelques milliers de lignes, rafraîchies moins souvent qu'une page de résultats.
+ * quelques milliers de lignes, rafraîchies moins souvent qu'une page de résultats. Plus long que la
+ * minute où `search-service` garde une lecture filtrée (`RECENT_READ_MS`) : chaque relecture relit.
  */
 const WHOLE_SEARCH_REFRESH_MS = 5 * 60_000;
 

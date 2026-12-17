@@ -85,7 +85,7 @@ function sharedRead<T>(
 /**
  * Lectures d'une recherche filtrée gardées en mémoire (jamais persistées) depuis leur départ : changer de
  * page ne relit ni le total, ni la lecture complète, ni ses risques. Plus court que la relecture
- * automatique de la page filtrée (5 minutes), qui relit donc vraiment.
+ * automatique de la page filtrée (`WHOLE_SEARCH_REFRESH_MS` de `SearchPage`), qui relit donc vraiment.
  */
 const RECENT_READ_MS = 60_000;
 /** Au plus deux lectures gardées par sorte : la recherche affichée et son décompte de la semaine. */

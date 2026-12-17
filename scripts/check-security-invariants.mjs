@@ -4418,20 +4418,21 @@ async function checkPersonalChoiceStaysWithAccount({
       .every((name) => shared.vocabulary.has(name));
   };
   /**
-   * Le fichier de src/ touchant au stockage du navigateur que charge l'import de `target` : lui-même, ou un
-   * module qu'il ré-exporte, de proche en proche ; `undefined` sinon. `storage.keeper` ne compte pas.
+   * Les fichiers de src/ que l'import de `module` depuis `fromPath` charge jusqu'au stockage du navigateur :
+   * le module importé, puis ceux qu'il ré-exporte (`export … from`), de proche en proche, le dernier y
+   * touchant ; `undefined` si aucun n'y touche. `storage.keeper` ne compte pas.
    */
-  const storageUserLoadedBy = (target, seen = new Set()) => {
-    if (target === storage?.keeper || seen.has(target)) return undefined;
+  const storageChainOf = (module, fromPath, seen = new Set()) => {
+    const base = importedBase(module, fromPath);
+    const target = base === null ? undefined : sourceFileOf(base, codeByPath);
+    if (target === undefined || target === storage?.keeper || seen.has(target)) return undefined;
     seen.add(target);
     const code = codeByPath.get(target);
-    if (BROWSER_STORAGE.test(code)) return target;
-    for (const { module, typeOnly, reExport } of importsOf(code)) {
-      if (!reExport || typeOnly) continue;
-      const base = importedBase(module, target);
-      const next = base === null ? undefined : sourceFileOf(base, codeByPath);
-      const reached = next === undefined ? undefined : storageUserLoadedBy(next, seen);
-      if (reached !== undefined) return reached;
+    if (BROWSER_STORAGE.test(code)) return [target];
+    for (const reExported of importsOf(code)) {
+      if (!reExported.reExport || reExported.typeOnly) continue;
+      const chain = storageChainOf(reExported.module, target, seen);
+      if (chain !== undefined) return [target, ...chain];
     }
     return undefined;
   };
@@ -4481,12 +4482,9 @@ async function checkPersonalChoiceStaysWithAccount({
         );
       }
       for (const { module, typeOnly } of importsOf(code)) {
-        if (typeOnly) continue;
-        const base = importedBase(module, relativePath);
-        const target = base === null ? undefined : sourceFileOf(base, codeByPath);
-        const reached = target === undefined ? undefined : storageUserLoadedBy(target);
-        if (reached === undefined) continue;
-        const through = reached === target ? "" : ` (re-exported from ${reached})`;
+        const chain = typeOnly ? undefined : storageChainOf(module, relativePath);
+        if (chain === undefined) continue;
+        const through = chain.length === 1 ? "" : ` (re-exported from ${chain.at(-1)})`;
         failures.push(
           `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage${through}: the ${label} never leave ${owner}, not even in the browser storage`,
         );

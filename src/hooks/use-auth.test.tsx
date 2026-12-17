@@ -41,6 +41,15 @@ mocks.client = {
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.profile }) }) }),
 };
 const session = (id: string) => ({ user: { id }, access_token: id });
+/**
+ * Modules d'effacement chargés et effacements des tests précédents passés : un effacement à tort
+ * aurait lieu avant la fin du tour suivant.
+ */
+async function forgettingSettled() {
+  await import("@/lib/search/excluded-points-filter-state");
+  await import("@/lib/search/search-trail");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
 beforeEach(() => {
   // Une session est stockée : le client Supabase est chargé dès l'arrivée sur la page.
   window.localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, "{}");
@@ -120,11 +129,7 @@ describe("verified authentication state", () => {
     mocks.profile.mockResolvedValue({ data: { user_id: "leaving" }, error: null });
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
     await waitFor(() => expect(result.current.user?.id).toBe("leaving"));
-    // Modules chargés et effacements des tests précédents passés : un effacement à tort aurait
-    // lieu avant la fin du tour suivant.
-    await import("@/lib/search/excluded-points-filter-state");
-    await import("@/lib/search/search-trail");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await forgettingSettled();
     window.sessionStorage.setItem("immojudis.search-trail", "{}");
     window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
     window.sessionStorage.setItem("immojudis.other", "kept");
@@ -149,9 +154,7 @@ describe("verified authentication state", () => {
     mocks.profile.mockResolvedValue({ data: { user_id: "first" }, error: null });
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
     await waitFor(() => expect(result.current.user?.id).toBe("first"));
-    await import("@/lib/search/excluded-points-filter-state");
-    await import("@/lib/search/search-trail");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await forgettingSettled();
     window.sessionStorage.setItem("immojudis.search-trail", "{}");
     window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
 
@@ -174,9 +177,7 @@ describe("verified authentication state", () => {
     mocks.getUser.mockReturnValue(new Promise(() => undefined));
     renderHook(() => useAuth(), { wrapper: AuthProvider });
     await waitFor(() => expect(mocks.callback).not.toBeNull());
-    await import("@/lib/search/excluded-points-filter-state");
-    await import("@/lib/search/search-trail");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await forgettingSettled();
     window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
 
     act(() => mocks.callback?.("SIGNED_IN", session("arriving")));
