@@ -4281,7 +4281,10 @@ function readsWholeRowsOf(table, file, codeByPath) {
 //   4. hors des migrations de `migrations`, ni supabase/migrations, ni supabase/functions, ni services/ (hors
 //      tests) ne nomment `column` en dehors d'un commentaire ;
 //   5. les fichiers de `silent` n'importent aucun module de PERSONAL_CHOICE_SENDING_MODULES (import `@/…` ou
-//      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`.
+//      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`. Ils ne
+//      touchent pas au stockage du navigateur (`sessionStorage`, `localStorage`), ni eux-mêmes ni par un module de
+//      src/ qu'ils importent directement et qui y touche, sauf `storage.keeper` ; ce dernier n'importe aucun
+//      module que `storage.forbidden` reconnaît.
 // Un nouveau lecteur s'ajoute à l'une des listes, après relecture.
 // Un chemin finissant par « / » désigne un dossier entier.
 const PERSONAL_CHOICE_SENDING_MODULES = [
@@ -4356,6 +4359,14 @@ const PERSONAL_CHOICE_SENDING_MODULES = [
   }
 }
 
+const BROWSER_STORAGE = /\b(?:sessionStorage|localStorage)\b/;
+/** Le fichier de src/ qu'un import résolu (`importedBase`) désigne, ou `undefined` hors de src/. */
+function sourceFileOf(base, codeByPath) {
+  return [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`, base].find(
+    (candidate) => codeByPath.has(candidate),
+  );
+}
+
 async function checkPersonalChoiceStaysWithAccount({
   label,
   owner,
@@ -4369,6 +4380,7 @@ async function checkPersonalChoiceStaysWithAccount({
   shared = null,
   migrations,
   silent = new Set(),
+  storage = null,
 }) {
   const codeByPath = await srcCodeByPath();
   const importsOf = (code) => [
@@ -4437,6 +4449,29 @@ async function checkPersonalChoiceStaysWithAccount({
       for (const call of code.match(/\bfetch\s*\(|\bconsole\s*\./g) ?? []) {
         failures.push(
           `${relativePath} handles the ${label} and calls ${call.replace(/\s+/g, "")}: the ${label} never leave ${owner}`,
+        );
+      }
+      for (const used of new Set(code.match(new RegExp(BROWSER_STORAGE, "g")) ?? [])) {
+        failures.push(
+          `${relativePath} handles the ${label} and uses ${used}: the ${label} never leave ${owner}, not even in the browser storage`,
+        );
+      }
+      for (const { module } of importsOf(code)) {
+        const base = importedBase(module, relativePath);
+        const target = base === null ? undefined : sourceFileOf(base, codeByPath);
+        if (target === undefined || target === storage?.keeper) continue;
+        if (!BROWSER_STORAGE.test(codeByPath.get(target))) continue;
+        failures.push(
+          `${relativePath} handles the ${label} and imports ${module}, which uses the browser storage: the ${label} never leave ${owner}, not even in the browser storage`,
+        );
+      }
+    }
+
+    if (relativePath === storage?.keeper) {
+      for (const { module } of importsOf(code)) {
+        if (!storage.forbidden.test(module.replace(/\.[cm]?[jt]sx?$/, ""))) continue;
+        failures.push(
+          `${relativePath} keeps a browser state next to the ${label} and imports ${module}: it never holds the ${label}`,
         );
       }
     }
@@ -4536,9 +4571,12 @@ await checkPersonalChoiceStaysWithAccount({
 
 // « Mes points à écarter » (20261227100000) : points cochés par le compte avec l'offre Analyse, sur la ligne de son
 // profil d'investisseur. Ils ne vont que vers la personne : son compte, et la copie de ses données. Aucun module du
-// profil (`investor-profile*`, `use-investor-profile`) ni le bilan de la fiche (`ExcludedPointsReview`, et son
-// chargeur `ExcludedPointsReviewLazy`) n'entrent dans un module d'envoi : la ligne porte aussi les hypothèses
-// financières du profil. Les fichiers qui nomment les points, et le bilan, n'envoient rien eux-mêmes.
+// profil (`investor-profile*`, `use-investor-profile`), ni le bilan de la fiche (`ExcludedPointsReview`, et son
+// chargeur `ExcludedPointsReviewLazy`), ni le filtre de la recherche (`ExcludedPointsSearch`, et son chargeur
+// `ExcludedPointsSearchLazy`) n'entrent dans un module d'envoi : la ligne porte aussi les hypothèses financières du
+// profil. Les fichiers qui nomment les points, le bilan et le filtre n'envoient rien eux-mêmes et n'écrivent rien
+// dans le stockage du navigateur : l'état de l'interrupteur de la recherche, sans les points, n'est gardé que par
+// `src/lib/search/excluded-points-filter-state.ts`.
 {
   const excludedPointsNamed = new Set([
     "src/integrations/supabase/types.ts",
@@ -4550,6 +4588,10 @@ await checkPersonalChoiceStaysWithAccount({
     // Fiche d'une vente : lit les points du profil et les passe au bilan, calculé à l'affichage.
     // `ExcludedPointsReview.tsx` n'y est pas : il reçoit les points en props, sous le nom `points`.
     "src/components/sale-detail/ExcludedPointsReviewLazy.tsx",
+    // Recherche /sales : le chargeur lit les points du profil, le contenu (filtre de la liste, ligne des
+    // cartes) les reçoit et les applique dans le navigateur.
+    "src/components/search/ExcludedPointsSearchLazy.tsx",
+    "src/components/search/ExcludedPointsSearch.tsx",
   ]);
   await checkPersonalChoiceStaysWithAccount({
     label: "excluded points",
@@ -4560,12 +4602,18 @@ await checkPersonalChoiceStaysWithAccount({
     table: "user_investor_profiles",
     wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
     modules:
-      /(?:^|\/)(?:(?:use-)?investor-profile(?:-[\w.-]+)?|sale-detail\/ExcludedPointsReview(?:Lazy)?)$/,
+      /(?:^|\/)(?:(?:use-)?investor-profile(?:-[\w.-]+)?|sale-detail\/ExcludedPointsReview(?:Lazy)?|search\/ExcludedPointsSearch(?:Lazy)?)$/,
     migrations: new Set(["20261227100000_user_investor_profiles_excluded_points.sql"]),
     silent: new Set([
       ...excludedPointsNamed,
       "src/components/sale-detail/ExcludedPointsReview.tsx",
     ]),
+    // L'état de l'interrupteur de la recherche (deux cases, sans les points) : seul module de stockage que
+    // le filtre importe ; il ne connaît ni les points ni le profil.
+    storage: {
+      keeper: "src/lib/search/excluded-points-filter-state.ts",
+      forbidden: /(?:^|\/)(?:excluded-points(?:-list)?|(?:use-)?investor-profile(?:-[\w.-]+)?)$/,
+    },
   });
 }
 

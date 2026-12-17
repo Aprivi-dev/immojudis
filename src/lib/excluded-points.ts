@@ -5,10 +5,18 @@ import {
   occupancyDetail,
 } from "@/lib/occupancy-status";
 import type { VisitToPrepare } from "@/lib/sale-key-facts";
-import { SALE_LEGAL_FRAMEWORKS, type SaleProcedurePresentation } from "@/lib/sale-procedure";
+import {
+  SALE_LEGAL_FRAMEWORKS,
+  getSaleProcedure,
+  type SaleProcedurePresentation,
+} from "@/lib/sale-procedure";
 import { saleLegalFrameworkLabel } from "@/lib/sale-procedure-labels";
-import { excludedPointsInOrder, type ExcludedPoint } from "@/lib/excluded-points-list";
-import type { SaleRisk } from "@/lib/types";
+import {
+  EXCLUDED_POINT_LABELS,
+  excludedPointsInOrder,
+  type ExcludedPoint,
+} from "@/lib/excluded-points-list";
+import type { AuctionSale, SaleRisk } from "@/lib/types";
 
 /**
  * « Mes points à écarter » : ce qu'un utilisateur ne retient pas dans une vente, et pour chaque vente
@@ -59,6 +67,27 @@ export type ExcludedPointsSale = {
    */
   risks: readonly Pick<SaleRisk, "risk_label" | "severity">[] | null | undefined;
 };
+
+/**
+ * Ce que la règle lit d'une vente telle qu'un écran l'a chargée : la fiche et la carte de résultat
+ * passent par ici, pour un même verdict. `occupancyBlocked` : l'occupation est en cours de
+ * vérification et n'est pas lue. `visit` : voir `ExcludedPointsSale.visit`. Des risques absents de
+ * la ligne (lecture complète de la recherche) donnent « Donnée non disponible ».
+ */
+export function excludedPointsSaleOf(
+  sale: AuctionSale,
+  {
+    occupancyBlocked,
+    visit,
+  }: { occupancyBlocked: boolean; visit: VisitToPrepare | null | undefined },
+): ExcludedPointsSale {
+  return {
+    occupancyStatus: occupancyBlocked ? undefined : sale.occupancy_status,
+    procedure: getSaleProcedure(sale),
+    visit,
+    risks: sale.risks,
+  };
+}
 
 export type ExcludedPointJudgement = {
   key: ExcludedPoint;
@@ -210,15 +239,32 @@ function judgeMention(label: string, mentioned: string) {
   };
 }
 
-const JUDGES: Record<ExcludedPoint, (sale: ExcludedPointsSale) => Verdict> = {
-  occupied: judgeOccupied,
-  rented: judgeRented,
-  judicial_partition: judgePartition,
-  no_visit: judgeNoVisit,
-  major_works_or_defects: judgeMajorWorks,
-  easement: judgeMention(PIPELINE_RISK_LABELS.easement, "Servitude mentionnée"),
-  asbestos: judgeMention(PIPELINE_RISK_LABELS.asbestos, "Présence d’amiante mentionnée"),
+/** La donnée de la vente qu'un point lit (voir `ExcludedPointsSale`). */
+type Reading = "occupancy" | "procedure" | "visit" | "risks";
+
+const RULES: Record<
+  ExcludedPoint,
+  { reads: Reading; judge: (sale: ExcludedPointsSale) => Verdict }
+> = {
+  occupied: { reads: "occupancy", judge: judgeOccupied },
+  rented: { reads: "occupancy", judge: judgeRented },
+  judicial_partition: { reads: "procedure", judge: judgePartition },
+  no_visit: { reads: "visit", judge: judgeNoVisit },
+  major_works_or_defects: { reads: "risks", judge: judgeMajorWorks },
+  easement: {
+    reads: "risks",
+    judge: judgeMention(PIPELINE_RISK_LABELS.easement, "Servitude mentionnée"),
+  },
+  asbestos: {
+    reads: "risks",
+    judge: judgeMention(PIPELINE_RISK_LABELS.asbestos, "Présence d’amiante mentionnée"),
+  },
 };
+
+/** Un de ces points lit cette donnée de la vente (la recherche ne relit les risques que dans ce cas). */
+export function excludedPointsRead(points: readonly ExcludedPoint[], reading: Reading): boolean {
+  return excludedPointsInOrder(points).some((key) => RULES[key].reads === reading);
+}
 
 /**
  * L'état de chaque point coché pour une vente, dans l'ordre de la liste ; une clé inconnue ou
@@ -230,6 +276,32 @@ export function judgeExcludedPoints(
 ): ExcludedPointJudgement[] {
   return excludedPointsInOrder(points).map((key) => ({
     key,
-    ...JUDGES[key](sale),
+    ...RULES[key].judge(sale),
   }));
+}
+
+/**
+ * Filtre de la recherche : une vente est masquée dès qu'un point est contraire. Avec
+ * `"contrary-or-unknown-occupancy"`, aussi quand un point d'occupation est inconnu (occupation non
+ * précisée, en cours de vérification ou non disponible) ; un autre point inconnu ne masque jamais.
+ */
+export function excludedPointsHides(
+  judgements: readonly ExcludedPointJudgement[],
+  mode: "contrary" | "contrary-or-unknown-occupancy",
+): boolean {
+  return judgements.some(
+    ({ key, state }) =>
+      state === "contrary" ||
+      (mode === "contrary-or-unknown-occupancy" &&
+        state === "unknown" &&
+        RULES[key].reads === "occupancy"),
+  );
+}
+
+/** « Contraire à vos choix : Bien occupé, Servitude », dans l'ordre de la liste ; `null` sinon. */
+export function contraryPointsNote(judgements: readonly ExcludedPointJudgement[]): string | null {
+  const labels = judgements
+    .filter(({ state }) => state === "contrary")
+    .map(({ key }) => EXCLUDED_POINT_LABELS[key]);
+  return labels.length ? `${STATE_LABELS.contrary} : ${labels.join(", ")}` : null;
 }

@@ -49,7 +49,7 @@ const processingRows = [
     purpose: "Profil d’investisseur (facultatif)",
     data: "Apport personnel, marge cible, budget de travaux au m² et stratégie (revendre ou louer), chacun facultatif, saisis par vous dans « Mon compte » ; avec l’offre Analyse, vos points à écarter, cochés dans une liste fermée (bien occupé, bien loué, licitation, aucune visite annoncée, travaux importants ou désordres signalés, servitude, amiante), sans texte libre. L’apport, la marge et le budget sont des données financières personnelles. Ces données ne sont visibles que de vous : elles ne figurent dans aucun email, aucune alerte, aucun rapport ni aucun envoi à un prestataire d’IA, et ne sont pas communiquées à des tiers, sauf dans la copie de vos données que vous demandez depuis Mes droits, préparée par une personne habilitée (seul notre hébergeur, Supabase, les stocke)",
     basis:
-      "Exécution du contrat : préremplir, à votre demande, le calcul de l’enchère plafond de chaque vente (vous le modifiez ensuite vente par vente) et l’apport du simulateur de financement ; avec l’offre Analyse, rapprocher chaque vente de vos points à écarter, d’après l’annonce et les pièces lues, et, si vous le demandez, filtrer votre recherche. Ce rapprochement est fait à l’affichage et n’est pas enregistré ; il ne sert à aucune évaluation de votre personne",
+      "Exécution du contrat : préremplir, à votre demande, le calcul de l’enchère plafond de chaque vente (vous le modifiez ensuite vente par vente) et l’apport du simulateur de financement ; avec l’offre Analyse, rapprocher chaque vente de vos points à écarter, d’après l’annonce et les pièces lues, et, si vous le demandez, filtrer votre recherche. Ce rapprochement est fait à l’affichage, dans votre navigateur : il n’est ni enregistré par Immojudis ni envoyé à nos serveurs, et il ne sert à aucune évaluation de votre personne",
     retention:
       "Tant que le compte existe ; effacement immédiat par le bouton « Effacer mon profil » de « Mon compte » ; suppression avec le compte",
   },
@@ -748,14 +748,17 @@ export function PrivacyPage({
             <p>
               Supabase utilise les éléments strictement nécessaires à la session. Le navigateur peut
               conserver des préférences fonctionnelles, comme des paramètres de simulation ou les
-              annonces consultées, ou vos choix sur la mesure d’audience. Nous mesurons la
-              fréquentation avec Vercel Analytics et Speed Insights, sans cookie et sans suivi entre
-              sites, et des événements de parcours agrégés, sans identifiant de personne. Lorsque
-              vous êtes connecté, quelques événements de parcours sont en outre rattachés à votre
-              compte (voir « Mesure du parcours des personnes connectées » dans le tableau),
-              conservés 90 jours. Les données ne servent qu’à des statistiques de notre service.
-              Vous pouvez vous opposer à la mesure d’audience depuis cette page (votre choix est
-              mémorisé dans ce navigateur) ou en nous écrivant à{" "}
+              annonces consultées, ou vos choix sur la mesure d’audience. Le temps de l’onglet, il
+              garde aussi la liste des ventes de la page de résultats affichée, pour passer d’une
+              fiche à la suivante (30 minutes au plus), et, si vous l’avez activé, l’état du
+              masquage des ventes contraires à vos points à écarter, sans les points eux-mêmes. Nous
+              mesurons la fréquentation avec Vercel Analytics et Speed Insights, sans cookie et sans
+              suivi entre sites, et des événements de parcours agrégés, sans identifiant de
+              personne. Lorsque vous êtes connecté, quelques événements de parcours sont en outre
+              rattachés à votre compte (voir « Mesure du parcours des personnes connectées » dans le
+              tableau), conservés 90 jours. Les données ne servent qu’à des statistiques de notre
+              service. Vous pouvez vous opposer à la mesure d’audience depuis cette page (votre
+              choix est mémorisé dans ce navigateur) ou en nous écrivant à{" "}
               {legalValue(publisher.contactEmail)}. L’interrupteur ci-dessous ne couvre pas les
               événements liés à votre compte : pour vous opposer à ceux-ci, ainsi qu’aux retours «
               Utile » ou « Pas pertinent » et aux instantanés d’estimation décrits dans le tableau,

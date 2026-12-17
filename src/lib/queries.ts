@@ -418,24 +418,28 @@ export async function getSalesForCompleteSearch(
   return saleRows(data);
 }
 
+const SALE_ROW_COLUMNS = {
+  card: SALE_CARD_COLUMNS,
+  detail: SEARCH_DETAIL_COLUMNS,
+  risks: "id,risks",
+};
+
 /**
  * Colonnes complémentaires de ventes déjà retenues, lues par lots de 100 identifiants dans la vue de
  * recherche du compte : `card` pour la carte de résultat (photos, pastilles), `detail` pour les filtres
- * qui lisent les blocs des sources, les pièces ou les descriptions. L'ordre rendu n'est pas garanti.
+ * qui lisent les blocs des sources, les pièces ou les descriptions, `risks` pour les risques qualifiés
+ * que la lecture complète ne porte pas. L'ordre rendu n'est pas garanti.
  */
 export async function getSaleRowsByIds(
   ids: string[],
-  columns: "card" | "detail",
+  columns: keyof typeof SALE_ROW_COLUMNS,
   options: { discovery?: boolean; client?: SupabaseReader } = {},
 ): Promise<AuctionSale[]> {
   if (!ids.length) return [];
   if (!options.client && !assertCloudConfigured()) return [];
   const db = options.client ?? (await getSupabase());
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  if (columns === "detail") {
-    return fetchSaleRowsByIds(db, catalogView, SEARCH_DETAIL_COLUMNS, {}, ids);
-  }
-  return fetchSaleRowsByIds(db, catalogView, SALE_CARD_COLUMNS, {}, ids);
+  return fetchSaleRowsByIds(db, catalogView, SALE_ROW_COLUMNS[columns], {}, ids);
 }
 
 export async function getSalesForSearch(

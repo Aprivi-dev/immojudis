@@ -26,7 +26,8 @@ export function SearchStatisticsPanel({
   dpeExplorerRequested,
   onLoadDpeExplorer,
 }: {
-  statistics: SearchStatistics;
+  /** `null` : aucun repère à montrer (« — »), pas même calculé sur la page affichée. */
+  statistics: SearchStatistics | null;
   locked: boolean;
   /** Signed-in free account: the upsell points to Analyse, not to account creation. */
   signedIn?: boolean;
@@ -62,22 +63,22 @@ export function SearchStatisticsPanel({
   const items = [
     {
       label: "Prix médian",
-      value: formatPrice(statistics.medianPrice),
+      value: statistics ? formatPrice(statistics.medianPrice) : "—",
       icon: <Building2 className="h-4 w-4" />,
     },
     {
       label: "Prix médian / m²",
-      value: formatPricePerM2(statistics.medianPricePerM2),
+      value: statistics ? formatPricePerM2(statistics.medianPricePerM2) : "—",
       icon: <Ruler className="h-4 w-4" />,
     },
     {
       label: "Score moyen",
-      value: statistics.averageScore == null ? "—" : `${Math.round(statistics.averageScore)}/100`,
+      value: statistics?.averageScore == null ? "—" : `${Math.round(statistics.averageScore)}/100`,
       icon: <ShieldCheck className="h-4 w-4" />,
     },
     {
       label: "DPE repérés",
-      value: statistics.dpeKnownCount.toLocaleString("fr-FR"),
+      value: statistics ? statistics.dpeKnownCount.toLocaleString("fr-FR") : "—",
       icon: <CalendarDays className="h-4 w-4" />,
       locked: dpeLocked,
     },
@@ -129,7 +130,9 @@ export function SearchStatisticsPanel({
                   }}
                 >
                   {dpeClass}
-                  <span className="tabular-nums">{statistics.dpeCounts[dpeClass]}</span>
+                  <span className="tabular-nums">
+                    {statistics ? statistics.dpeCounts[dpeClass] : "—"}
+                  </span>
                 </span>
               );
             })}

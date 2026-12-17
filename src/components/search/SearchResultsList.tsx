@@ -58,6 +58,13 @@ function eagerImageIndex(sales: readonly Pick<AuctionSale, "media">[]): number {
   return withPhoto === -1 ? 0 : withPhoto;
 }
 
+/** La ligne sous le titre d'une vente (carte ou tableau), d'après ce que la liste en a chargé. */
+export type ExcludedNoteFor = (
+  sale: AuctionSale,
+  projections: readonly AiReviewProjectionReadModel[] | undefined,
+  reviewStatus: AiReviewRequestStatus,
+) => string | null;
+
 export function SearchResultsList({
   sales,
   sponsoredPlacement,
@@ -76,6 +83,7 @@ export function SearchResultsList({
   onToggleComparison,
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
+  excludedNoteFor,
   activeFilters,
   onRemoveFilter,
   onResetFilters,
@@ -110,6 +118,8 @@ export function SearchResultsList({
   onToggleComparison: (sale: AuctionSale) => void;
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
   aiReviewStatus?: AiReviewRequestStatus;
+  /** Compte Analyse avec des points à écarter : la ligne « Contraire à vos choix : … » d'une vente. */
+  excludedNoteFor?: ExcludedNoteFor;
   /** Critères actifs, affichés en puces retirables quand la recherche ne donne rien. */
   activeFilters?: ActiveFilterChip[];
   onRemoveFilter?: (filter: ActiveFilterChip) => void;
@@ -207,6 +217,7 @@ export function SearchResultsList({
           pepiteExposedSaleIds={pepiteExposedSaleIds}
           aiReviewBySaleId={aiReviewBySaleId}
           aiReviewStatus={aiReviewStatus}
+          excludedNoteFor={excludedNoteFor}
           favoriteIds={favoriteIds}
           favoriteScope={favoriteScope}
           FavoriteButton={CompactFavoriteButton}
@@ -239,6 +250,11 @@ export function SearchResultsList({
                   onToggleComparison={onToggleComparison}
                   aiReviewProjections={aiReviewBySaleId?.[sale.id]}
                   aiReviewStatus={aiReviewStatus}
+                  excludedNote={excludedNoteFor?.(
+                    sale,
+                    aiReviewBySaleId?.[sale.id],
+                    aiReviewStatus,
+                  )}
                   favoriteScope={favoriteScope}
                   initialFavorite={favoriteIds.has(sale.id)}
                   unlocked={unlockedIds.has(sale.id)}

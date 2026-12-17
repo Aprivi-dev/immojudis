@@ -18,6 +18,7 @@ import {
   PRIVACY_COURT_REGISTRY_EFFECTIVE_DATE,
   PRIVACY_EMAIL_LOG_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
+  PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
   PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
   PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
   PRIVACY_PROFESSIONALS_EFFECTIVE_DATE,
@@ -106,13 +107,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   privacy: {
-    version: "2026-12-14.1",
-    sha256: "4c4bdc05f195eab2ceecdd11c0439227c62497b09c9d88b5cbeb2d4bb06c1975",
-    effectiveDate: PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
-    applicableUntil: PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/privacy-2026-12-14.1.tsx.txt",
+    version: "2026-12-16.1",
+    sha256: "c90c66e3debdf6fd16e2bb2eb811e98f5ca274e1a5aa29e5ee4d196263e27c1f",
+    effectiveDate: PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
+    applicableUntil: PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/privacy-2026-12-16.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-12-14.1",
+        sha256: "4c4bdc05f195eab2ceecdd11c0439227c62497b09c9d88b5cbeb2d4bb06c1975",
+        effectiveDate: PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
+        applicableUntil: PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/privacy-2026-12-14.1.tsx.txt",
+      },
       {
         version: "2026-12-12.2",
         sha256: "0e63b3365b0811533e192eaaf197daa8fada479e94ad612be6f2dbd8d8fadc39",

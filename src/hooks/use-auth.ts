@@ -248,7 +248,20 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
       attached = true;
       supabase = client;
       stopWatchingAnonymous?.();
-      const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+        // Déconnexion (ce bouton, un autre onglet, une session révoquée) : l'onglet oublie la page de
+        // résultats et l'état du filtre du compte, pour que le compte suivant ne les retrouve pas. Les
+        // deux modules sont chargés à ce moment seulement : importés ici, ils alourdissaient chaque page.
+        if (event === "SIGNED_OUT") {
+          void import("@/lib/search/excluded-points-filter-state").then(
+            (state) => state.forgetFilterState(),
+            () => undefined,
+          );
+          void import("@/lib/search/search-trail").then(
+            (trail) => trail.forgetSearchTrail(),
+            () => undefined,
+          );
+        }
         void verifySession(s);
       });
       stopWatching = () => sub.subscription.unsubscribe();

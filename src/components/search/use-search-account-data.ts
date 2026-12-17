@@ -125,7 +125,11 @@ export function useSearchStatisticsData({
 }: {
   search: SalesSearchParams;
   searchKeySignature: string;
-  sales: AuctionSale[];
+  /**
+   * Ventes affichées, pour un repli calculé sur la page quand les repères du serveur manquent ;
+   * `null` : pas de repli (la page affichée ne représente pas toute la recherche).
+   */
+  sales: AuctionSale[] | null;
   statisticsOpen: boolean;
   statisticsLocked: boolean;
   dpeExplorerOpen: boolean;
@@ -134,7 +138,7 @@ export function useSearchStatisticsData({
   signedIn: boolean;
   initialLoading: boolean;
 }) {
-  const localStatistics = useMemo(() => buildSearchStatistics(sales), [sales]);
+  const localStatistics = useMemo(() => (sales ? buildSearchStatistics(sales) : null), [sales]);
   const { data: salesStatisticsData, isFetching: salesStatisticsLoading } = useQuery({
     queryKey: queryKeys.salesStatistics(searchKeySignature),
     queryFn: () => fetchSalesStatistics({ search }),

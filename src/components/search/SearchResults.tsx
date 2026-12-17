@@ -125,6 +125,7 @@ export const ListingCard = memo(function ListingCard({
   pepiteFloodExposed = false,
   dossier = null,
   lastChange = null,
+  excludedNote,
   onFavoriteChange,
 }: {
   sale: AuctionSale;
@@ -134,6 +135,8 @@ export const ListingCard = memo(function ListingCard({
   dossier?: FollowedSaleDossier | null;
   /** Abonné de l'offre Analyse, vente suivie : dernier changement détecté (30 jours). */
   lastChange?: DescribedSaleChange | null;
+  /** Ligne sous le titre (/sales : « Contraire à vos choix : … » des points à écarter du compte). */
+  excludedNote?: React.ReactNode;
   locked: boolean;
   /** Compte reconnu, liste publique gardée le temps de la vérification : ligne d'accès neutre. */
   verifying?: boolean;
@@ -395,6 +398,11 @@ export const ListingCard = memo(function ListingCard({
         </div>
         <h3 className="font-sans text-lg font-semibold leading-snug text-brand-navy">{heading}</h3>
         {pepite && pepiteFloodExposed ? <FloodExposedNote className="-mt-1" /> : null}
+        {excludedNote ? (
+          <p className="-mt-1 text-sm leading-5 text-ink-strong" data-testid="card-excluded-note">
+            {excludedNote}
+          </p>
+        ) : null}
         <p className="-mt-1 hidden text-sm leading-5 text-ink-soft sm:block">
           {withSeparators([
             cityReview.blocked || (!headingSale.city?.trim() && !departmentLine) ? (
