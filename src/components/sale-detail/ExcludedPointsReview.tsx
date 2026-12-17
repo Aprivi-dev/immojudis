@@ -37,32 +37,37 @@ const STATE_ICONS: Record<ExcludedPointState, typeof CircleCheck> = {
 /**
  * Le bilan « Mes points à écarter » d'une vente : pour chaque point coché, son état et sa raison
  * (`judgeExcludedPoints`). Calculé à l'affichage, dans le navigateur, sur la vente que la fiche a
- * déjà chargée (vue Analyse : occupation, procédure, visites et risques sont tous lus) ; rien n'est
- * enregistré ni envoyé.
+ * déjà chargée (vue Analyse : procédure et risques sont lus ; occupation et visites aussi, sauf
+ * quand la relecture IA les met en cours de vérification) ; rien n'est enregistré ni envoyé.
  */
 export function ExcludedPointsReview({
   points,
   sale,
   dateBlocked,
+  occupancyBlocked,
 }: {
   points: readonly ExcludedPoint[];
+  /** La vente telle que la fiche l'affiche : un champ en cours de vérification y est vidé. */
   sale: AuctionSale;
-  /** La date est en cours de vérification : aucun créneau de visite n'est lu (`visitToPrepare`). */
+  /** La date est en cours de vérification : la visite n'est pas lue (« Donnée non disponible »). */
   dateBlocked: boolean;
+  /** L'occupation est en cours de vérification : elle n'est pas lue (« Donnée non disponible »). */
+  occupancyBlocked: boolean;
 }) {
   const titleId = useId();
   const judgements = useMemo(
     () =>
       judgeExcludedPoints(
         {
-          occupancyStatus: sale.occupancy_status,
+          // Un champ vidé par la relecture n'est pas une absence : `undefined`, pas `null`.
+          occupancyStatus: occupancyBlocked ? undefined : sale.occupancy_status,
           procedure: getSaleProcedure(sale),
-          visit: visitToPrepare(sale, { dateBlocked }),
+          visit: dateBlocked ? undefined : visitToPrepare(sale),
           risks: sale.risks,
         },
         points,
       ),
-    [dateBlocked, points, sale],
+    [dateBlocked, occupancyBlocked, points, sale],
   );
 
   return (

@@ -857,7 +857,6 @@ function SaleDetailWorkspace({
         factReliabilities={factReliabilities}
         aiReviewProjections={resolvedAiReviewProjections}
         aiReviewStatus={aiReviewStatus}
-        dateBlocked={dateBlocked}
       />
     ),
     prix: (

@@ -1990,6 +1990,71 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     );
   });
 
+  it("refuse qu'un module d'envoi importe le bilan de la fiche ou son chargeur", () => {
+    const aiPath = "src/lib/dossier-ai.server.ts";
+    const refused = runInvariants({}, [], {
+      [aiPath]: `${source(aiPath)}\nimport { ExcludedPointsReview } from "@/components/sale-detail/ExcludedPointsReview";\n`,
+      "src/lib/email-templates/zz-leak.ts":
+        'export const leak = () => import("../../components/sale-detail/ExcludedPointsReviewLazy");\n',
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${aiPath} is a sending module and imports @/components/sale-detail/ExcludedPointsReview:`,
+    );
+    expect(refused.stderr).toContain(
+      "src/lib/email-templates/zz-leak.ts is a sending module and imports ../../components/sale-detail/ExcludedPointsReviewLazy:",
+    );
+  });
+
+  it("refuse que le bilan, son chargeur ou un fichier qui nomme les points importe un module d'envoi", () => {
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const lazy = "src/components/sale-detail/ExcludedPointsReviewLazy.tsx";
+    const store = "src/lib/investor-profile-store.ts";
+    const form = "src/components/ExcludedPointsForm.tsx";
+    const imports = {
+      [review]: ['"@/lib/product-events"', "@/lib/product-events"],
+      [lazy]: ['"../../lib/error-reporting"', "../../lib/error-reporting"],
+      [store]: ['"@/lib/property-report"', "@/lib/property-report"],
+      [form]: ['"@/lib/email-templates/zz-template"', "@/lib/email-templates/zz-template"],
+    };
+    const refused = runInvariants(
+      {},
+      [],
+      Object.fromEntries(
+        Object.entries(imports).map(([path, [specifier]]) => [
+          path,
+          `${source(path)}\nimport * as leak from ${specifier};\nexport { leak };\n`,
+        ]),
+      ),
+    );
+    expect(refused.status).toBe(1);
+    for (const [path, [, module]] of Object.entries(imports)) {
+      expect(refused.stderr).toContain(
+        `${path} handles the excluded points and imports the sending module ${module}:`,
+      );
+    }
+  });
+
+  it("refuse que le bilan, son chargeur ou un fichier qui nomme les points appelle fetch( ou console., pas un commentaire", () => {
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const lazy = "src/components/sale-detail/ExcludedPointsReviewLazy.tsx";
+    const profile = "src/lib/investor-profile.ts";
+    const refused = runInvariants({}, [], {
+      [review]: `${source(review)}\nexport const leak = (points) => fetch("/api/zz", { method: "POST", body: String(points) });\n`,
+      [lazy]: `${source(lazy)}\nexport const leak = (points) => console.info(points);\n`,
+      [profile]: `${source(profile)}\nexport const leak = (points) => window.fetch("/api/zz", { body: String(points) });\n`,
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(`${review} handles the excluded points and calls fetch(:`);
+    expect(refused.stderr).toContain(`${lazy} handles the excluded points and calls console.:`);
+    expect(refused.stderr).toContain(`${profile} handles the excluded points and calls fetch(:`);
+    const allowed = runInvariants({}, [], {
+      [review]: `${source(review)}\n// Ni fetch( ni console. : rien n'est envoyé.\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
   it("refuse les points nommés par une autre migration ou par le pipeline", () => {
     const refused = runInvariants(
       {

@@ -4265,7 +4265,7 @@ function readsWholeRowsOf(table, file, codeByPath) {
 }
 
 // Choix personnels d'un compte qui ne vont que vers lui : sa page, et la copie de ses données. Pour chacun, ce
-// contrôle vérifie quatre règles, et rien d'autre (ni les imports indirects, ni ce que devient une donnée une fois
+// contrôle vérifie cinq règles, et rien d'autre (ni les imports indirects, ni ce que devient une donnée une fois
 // lue) :
 //   1. dans src/ (.ts, .tsx, .js, .jsx, .mjs, .cjs, hors tests et commentaires), seuls les fichiers de `named`
 //      nomment la colonne (`column`) ou le champ (`field`). Les littéraux exacts de `allowedLiterals` ne comptent
@@ -4276,7 +4276,9 @@ function readsWholeRowsOf(table, file, codeByPath) {
 //      nominatifs, instantanés, rapports, alertes) n'importe un module que `modules` reconnaît, sauf, du module
 //      `shared`, les seuls noms de `sharedVocabulary`. Chaque chemin de la liste doit exister ;
 //   4. hors des migrations de `migrations`, ni supabase/migrations, ni supabase/functions, ni services/ (hors
-//      tests) ne nomment `column` en dehors d'un commentaire.
+//      tests) ne nomment `column` en dehors d'un commentaire ;
+//   5. les fichiers de `silent` n'importent aucun module de PERSONAL_CHOICE_SENDING_MODULES (import `@/…` ou
+//      relatif, résolu depuis le fichier), n'appellent pas `fetch(` et n'écrivent rien par `console.`.
 // Un nouveau lecteur s'ajoute à l'une des listes, après relecture.
 // Un chemin finissant par « / » désigne un dossier entier.
 const PERSONAL_CHOICE_SENDING_MODULES = [
@@ -4363,6 +4365,7 @@ async function checkPersonalChoiceStaysWithAccount({
   modules,
   shared = null,
   migrations,
+  silent = new Set(),
 }) {
   const codeByPath = await srcCodeByPath();
   const importsOf = (code) => [
@@ -4394,6 +4397,18 @@ async function checkPersonalChoiceStaysWithAccount({
       .every((name) => shared.vocabulary.has(name));
   };
   const naming = new RegExp(`\\b(?:${column}|${field})\\b`);
+  const isSendingModule = (path) =>
+    PERSONAL_CHOICE_SENDING_MODULES.some((sending) =>
+      sending.endsWith("/")
+        ? path.startsWith(sending)
+        : path.replace(/\.[cm]?[jt]sx?$/, "") === sending.replace(/\.[cm]?[jt]sx?$/, ""),
+    );
+  // Le chemin, depuis la racine du dépôt, d'un import `@/…` ou relatif ; null pour un paquet.
+  const importedPath = (module, fromPath) => {
+    if (module.startsWith("@/")) return `src/${module.slice(2)}`;
+    if (module.startsWith(".")) return new URL(module, `file:///${fromPath}`).pathname.slice(1);
+    return null;
+  };
 
   for (const { path: relativePath, code } of await srcCodeFiles()) {
     if (!named.has(relativePath)) {
@@ -4414,11 +4429,22 @@ async function checkPersonalChoiceStaysWithAccount({
       );
     }
 
-    if (
-      PERSONAL_CHOICE_SENDING_MODULES.some((path) =>
-        path.endsWith("/") ? relativePath.startsWith(path) : relativePath === path,
-      )
-    ) {
+    if (silent.has(relativePath)) {
+      for (const { module } of importsOf(code)) {
+        const path = importedPath(module, relativePath);
+        if (path === null || !(isSendingModule(path) || isSendingModule(`${path}/`))) continue;
+        failures.push(
+          `${relativePath} handles the ${label} and imports the sending module ${module}: the ${label} never leave ${owner}`,
+        );
+      }
+      for (const call of code.match(/\bfetch\s*\(|\bconsole\s*\./g) ?? []) {
+        failures.push(
+          `${relativePath} handles the ${label} and calls ${call.replace(/\s+/g, "")}: the ${label} never leave ${owner}`,
+        );
+      }
+    }
+
+    if (isSendingModule(relativePath)) {
       for (const { clause, module } of importsOf(code)) {
         if (!modules.test(module.replace(/\.[cm]?[jt]sx?$/, ""))) continue;
         if (shared?.module.test(module) && onlySharedVocabulary(clause)) continue;
@@ -4513,14 +4539,11 @@ await checkPersonalChoiceStaysWithAccount({
 
 // « Mes points à écarter » (20261227100000) : points cochés par le compte avec l'offre Analyse, sur la ligne de son
 // profil d'investisseur. Ils ne vont que vers la personne : son compte, et la copie de ses données. Aucun module du
-// profil (`investor-profile*`, `use-investor-profile`) n'entre dans un module d'envoi : la ligne porte aussi les
-// hypothèses financières du profil.
-await checkPersonalChoiceStaysWithAccount({
-  label: "excluded points",
-  owner: "the profile of the account",
-  column: "excluded_points",
-  field: "excludedPoints",
-  named: new Set([
+// profil (`investor-profile*`, `use-investor-profile`) ni le bilan de la fiche (`ExcludedPointsReview`, et son
+// chargeur `ExcludedPointsReviewLazy`) n'entrent dans un module d'envoi : la ligne porte aussi les hypothèses
+// financières du profil. Les fichiers qui nomment les points, et le bilan, n'envoient rien eux-mêmes.
+{
+  const excludedPointsNamed = new Set([
     "src/integrations/supabase/types.ts",
     "src/lib/investor-profile.ts",
     "src/lib/investor-profile-input.ts",
@@ -4530,12 +4553,24 @@ await checkPersonalChoiceStaysWithAccount({
     // Fiche d'une vente : lit les points du profil et les passe au bilan, calculé à l'affichage.
     // `ExcludedPointsReview.tsx` n'y est pas : il reçoit les points en props, sous le nom `points`.
     "src/components/sale-detail/ExcludedPointsReviewLazy.tsx",
-  ]),
-  table: "user_investor_profiles",
-  wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
-  modules: /(?:^|\/)(?:use-)?investor-profile(?:-[\w.-]+)?$/,
-  migrations: new Set(["20261227100000_user_investor_profiles_excluded_points.sql"]),
-});
+  ]);
+  await checkPersonalChoiceStaysWithAccount({
+    label: "excluded points",
+    owner: "the profile of the account",
+    column: "excluded_points",
+    field: "excludedPoints",
+    named: excludedPointsNamed,
+    table: "user_investor_profiles",
+    wholeRowReaders: new Map([["src/lib/privacy-account-export.ts", EXPORT_READS_WHOLE_ROWS]]),
+    modules:
+      /(?:^|\/)(?:(?:use-)?investor-profile(?:-[\w.-]+)?|sale-detail\/ExcludedPointsReview(?:Lazy)?)$/,
+    migrations: new Set(["20261227100000_user_investor_profiles_excluded_points.sql"]),
+    silent: new Set([
+      ...excludedPointsNamed,
+      "src/components/sale-detail/ExcludedPointsReview.tsx",
+    ]),
+  });
+}
 
 // Rapports enregistrés (saved_property_reports) : leurs lignes portent des colonnes que le code ne lit pas
 // (UnreadColumn, src/lib/property-report/saved-report.ts). Dans src/ (hors tests et commentaires), hors des lecteurs

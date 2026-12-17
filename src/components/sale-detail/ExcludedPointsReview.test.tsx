@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { saleForAiReviewDisplay } from "@/lib/ai-review-display";
+import {
+  getAiReviewFieldResult,
+  type AiReviewFieldKey,
+  type AiReviewProjectionReadModel,
+} from "@/lib/ai-review-guard";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
+import type { ExcludedPoint } from "@/lib/excluded-points-list";
 import type { AuctionSale, SaleRisk } from "@/lib/types";
 import { ExcludedPointsReview } from "./ExcludedPointsReview";
 
@@ -31,6 +38,32 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Une ligne de la relecture IA qui met ce champ en cours de vérification. */
+const blockedRow = (field_key: AiReviewFieldKey): AiReviewProjectionReadModel => ({
+  auction_sale_id: SALE.id,
+  field_key,
+  review_state: "unverified",
+  citation_status: "unverified",
+  is_publishable: false,
+  source_name: null,
+  source_url: null,
+});
+
+/** Le bilan tel que la fiche le construit quand la relecture IA bloque ce champ. */
+function renderWithBlockedField(points: ExcludedPoint[], fieldKey: AiReviewFieldKey) {
+  const projections = [blockedRow(fieldKey)];
+  const blocked = (key: AiReviewFieldKey) =>
+    getAiReviewFieldResult(projections, key, "ready").blocked;
+  render(
+    <ExcludedPointsReview
+      points={points}
+      sale={saleForAiReviewDisplay(SALE, projections, "ready")}
+      dateBlocked={blocked("sale.sale_date")}
+      occupancyBlocked={blocked("property.occupancy_status")}
+    />,
+  );
+}
+
 const rows = () =>
   within(screen.getByRole("list"))
     .getAllByRole("listitem")
@@ -46,6 +79,7 @@ describe("ExcludedPointsReview", () => {
         points={["easement", "no_visit", "occupied", "judicial_partition"]}
         sale={SALE}
         dateBlocked={false}
+        occupancyBlocked={false}
       />,
     );
     expect(screen.getByRole("heading", { level: 3, name: "Mes points à écarter" })).toBeTruthy();
@@ -70,6 +104,7 @@ describe("ExcludedPointsReview", () => {
         points={["occupied", "rented", "easement", "asbestos"]}
         sale={SALE}
         dateBlocked={false}
+        occupancyBlocked={false}
       />,
     );
     const text = container.textContent ?? "";
@@ -79,10 +114,11 @@ describe("ExcludedPointsReview", () => {
     );
   });
 
-  it("date en cours de vérification : aucune visite n'est donnée comme à venir", () => {
-    render(<ExcludedPointsReview points={["no_visit"]} sale={SALE} dateBlocked />);
-    expect(rows()).toEqual([
-      ["Aucune visite annoncée", "Inconnu : Mention de visite sans date à venir confirmée"],
-    ]);
+  it.each<[string, ExcludedPoint, AiReviewFieldKey, string]>([
+    ["date", "no_visit", "sale.sale_date", "Aucune visite annoncée"],
+    ["occupation", "occupied", "property.occupancy_status", "Bien occupé"],
+  ])("%s en cours de vérification : donnée non disponible", (_field, point, fieldKey, label) => {
+    renderWithBlockedField([point], fieldKey);
+    expect(rows()).toEqual([[label, "Inconnu : Donnée non disponible"]]);
   });
 });

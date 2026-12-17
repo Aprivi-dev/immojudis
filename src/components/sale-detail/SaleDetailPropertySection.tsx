@@ -11,7 +11,12 @@ import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { ListingDescription, ListingLocation } from "@/components/sale-detail/SaleListing";
 import overviewStyles from "@/components/sale-detail/SaleOverview.module.css";
 import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
-import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import {
+  getAiReviewFieldResult,
+  type AiReviewFieldKey,
+  type AiReviewProjectionReadModel,
+  type AiReviewRequestStatus,
+} from "@/lib/ai-review-guard";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
 import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -27,8 +32,8 @@ const PepiteBlock = dynamic(
 
 /**
  * Section « Le bien » de la fiche (étape 01) : les points à vérifier et, juste après, le bilan « Mes
- * points à écarter » du compte, le repère « Pépite », les caractéristiques, la description, les points de la lecture des pièces, la préparation et la
- * localisation.
+ * points à écarter » du compte, le repère « Pépite », les caractéristiques, la description, les
+ * points de la lecture des pièces, la préparation et la localisation.
  */
 export function SaleDetailPropertySection({
   saleId,
@@ -47,7 +52,6 @@ export function SaleDetailPropertySection({
   factReliabilities,
   aiReviewProjections,
   aiReviewStatus,
-  dateBlocked,
 }: {
   saleId: string;
   displaySale: AuctionSale;
@@ -68,9 +72,9 @@ export function SaleDetailPropertySection({
   factReliabilities: FactReliabilityMap | null;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
-  /** La date est en cours de vérification (relecture IA). */
-  dateBlocked: boolean;
 }) {
+  const blocked = (fieldKey: AiReviewFieldKey) =>
+    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
   const startingPriceSignal =
     isTribunalSale && startingPrice != null && !listingSaleStatus(displaySale)
       ? {
@@ -99,7 +103,8 @@ export function SaleDetailPropertySection({
         publicDemo={publicDemo}
         userId={userId}
         sale={displaySale}
-        dateBlocked={dateBlocked}
+        dateBlocked={blocked("sale.sale_date")}
+        occupancyBlocked={blocked("property.occupancy_status")}
       />
       {pepite ? (
         <div>
