@@ -112,11 +112,16 @@ describe("searchTrailStep", () => {
     });
   });
 
-  it("bout de page : garde la carte et le tableau, sans répéter les critères ignorés", () => {
-    const origin = "/sales?view=table&city=Lyon&map=true&utm_source=x";
+  it("bout de page : garde la carte et la liste, sans répéter les critères ignorés", () => {
+    const origin = "/sales?view=list&city=Lyon&map=true&utm_source=x";
     const raw = remember({ returnTo: origin, total: 60 });
     expect(stepOf(raw, D, origin)?.nextPageHref).toBe(
-      "/sales?city=Lyon&page=2&map=true&view=table#sales-results",
+      "/sales?city=Lyon&page=2&map=true&view=list#sales-results",
+    );
+    // Une ancienne adresse en tableau mène à la page suivante en liste.
+    const legacy = "/sales?view=table&city=Lyon";
+    expect(stepOf(remember({ returnTo: legacy, total: 60 }), D, legacy)?.nextPageHref).toBe(
+      "/sales?city=Lyon&page=2&view=list#sales-results",
     );
   });
 

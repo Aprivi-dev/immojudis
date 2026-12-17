@@ -17,6 +17,7 @@ import {
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { emptySearchDraft, type SearchDraft } from "./search-page-state";
+import { showResultsViewLabelsAt } from "@/test/results-view-labels-css";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/sales" }));
 vi.mock("@/hooks/use-auth", () => ({
@@ -530,38 +531,49 @@ describe("CsvExportButton", () => {
 });
 
 describe("ResultsViewToggle", () => {
-  it("propose Cartes et Tableau dans un groupe nommé, avec l'affichage courant enfoncé", () => {
+  it("propose Cartes et Liste en dessous de lg, avec l'affichage courant enfoncé", () => {
+    const restore = showResultsViewLabelsAt("mobile");
     render(<ResultsViewToggle view="cards" onChange={() => undefined} />);
     const group = screen.getByRole("group", { name: "Affichage des résultats" });
-    const cards = within(group).getByRole("button", { name: "Cartes" });
-    const table = within(group).getByRole("button", { name: "Tableau" });
-    expect(cards.getAttribute("aria-pressed")).toBe("true");
-    expect(table.getAttribute("aria-pressed")).toBe("false");
+    const buttons = within(group).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    expect(within(group).getByRole("button", { name: "Cartes" })).toBe(buttons[0]);
+    expect(within(group).getByRole("button", { name: "Liste" })).toBe(buttons[1]);
+    restore();
   });
 
-  it("enfonce Tableau quand c'est l'affichage courant", () => {
-    render(<ResultsViewToggle view="table" onChange={() => undefined} />);
-    expect(screen.getByRole("button", { name: "Tableau" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Cartes" }).getAttribute("aria-pressed")).toBe(
+  it("nomme le même bouton « Tableau » à partir de lg : un seul contrôle, deux libellés", () => {
+    const restore = showResultsViewLabelsAt("desktop");
+    render(<ResultsViewToggle view="list" onChange={() => undefined} />);
+    const group = screen.getByRole("group", { name: "Affichage des résultats" });
+    expect(within(group).getAllByRole("button")).toHaveLength(2);
+    expect(within(group).queryByRole("button", { name: "Liste" })).toBeNull();
+    const table = within(group).getByRole("button", { name: "Tableau" });
+    expect(table.getAttribute("aria-pressed")).toBe("true");
+    expect(within(group).getByRole("button", { name: "Cartes" }).getAttribute("aria-pressed")).toBe(
       "false",
     );
+    restore();
   });
 
   it("transmet l'affichage choisi", () => {
+    const restore = showResultsViewLabelsAt("mobile");
     const onChange = vi.fn();
     render(<ResultsViewToggle view="cards" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Tableau" }));
-    expect(onChange).toHaveBeenLastCalledWith("table");
+    fireEvent.click(screen.getByRole("button", { name: "Liste" }));
+    expect(onChange).toHaveBeenLastCalledWith("list");
     fireEvent.click(screen.getByRole("button", { name: "Cartes" }));
     expect(onChange).toHaveBeenLastCalledWith("cards");
+    restore();
   });
 
-  it("n'apparaît qu'à partir de lg : masqué en dessous par le CSS", () => {
+  it("est visible à toutes les largeurs, avec des cibles de 44 px", () => {
     render(<ResultsViewToggle view="cards" onChange={() => undefined} />);
-    const group = screen.getByRole("group", { name: "Affichage des résultats", hidden: true });
-    expect(group.className).toContain("hidden");
-    expect(group.className).toContain("lg:block");
+    const group = screen.getByRole("group", { name: "Affichage des résultats" });
+    expect(group.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    for (const button of within(group).getAllByRole("button")) {
+      expect(button.className).toContain("min-h-11");
+      expect(button.className).toContain("min-w-11");
+    }
   });
 });

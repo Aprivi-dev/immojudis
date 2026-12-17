@@ -32,7 +32,6 @@ import {
   FAVORITE_REMOVE_LABEL,
 } from "@/components/favorite-feedback";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
-import { pricePerM2 } from "@/lib/geo";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { departmentFromCode } from "@/lib/department-pages";
 import { saleShortHeading, seoSurface } from "@/lib/seo";
@@ -45,6 +44,7 @@ import {
   listingAccessLine,
   listingDateLabel,
   listingLinkLabel,
+  listingPricePerM2,
   listingPriceText,
   listingShortDateLabel,
   PAST_SALE_LABEL,
@@ -197,12 +197,7 @@ export const ListingCard = memo(function ListingCard({
     "property.property_type",
     aiReviewStatus,
   );
-  // Prix au m² de la mise à prix : seulement avec une surface publiée, non estimée et qui n'est pas
-  // celle d'un terrain (le prix d'un terrain au m² ne se compare pas à celui d'un logement).
-  const startingPricePerM2 =
-    !surfaceReviewField && !stateSaleWithoutPrice(sale) && displaySurface.kind === "recorded"
-      ? pricePerM2(sale.starting_price_eur, displaySurface.value, displaySurface.kind)
-      : null;
+  const startingPricePerM2 = listingPricePerM2(sale, Boolean(surfaceReviewField));
   const headingSale = {
     ...shown,
     city: cityReview.blocked ? null : shown.city,

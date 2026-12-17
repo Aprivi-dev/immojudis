@@ -571,13 +571,20 @@ export function SortDropdown({
 
 const RESULTS_VIEW_OPTIONS = [
   { value: "cards", label: "Cartes" },
-  { value: "table", label: "Tableau" },
-] as const satisfies readonly { value: ResultsView; label: string }[];
+  {
+    value: "list",
+    // Un seul bouton, deux noms selon la largeur : la liste est le tableau sur écran large. Le
+    // libellé masqué par le CSS ne compte pas dans le nom accessible.
+    label: (
+      <>
+        <span className="lg:hidden">Liste</span>
+        <span className="hidden lg:inline">Tableau</span>
+      </>
+    ),
+  },
+] as const satisfies readonly { value: ResultsView; label: React.ReactNode }[];
 
-/**
- * « Cartes / Tableau » : l'affichage des résultats. Réservé à l'écran large (≥ lg), où le tableau
- * existe ; en dessous, la liste reste en cartes et ce choix n'est pas proposé.
- */
+/** « Cartes / Liste » (« Cartes / Tableau » sur écran large) : l'affichage des résultats. */
 export function ResultsViewToggle({
   view,
   onChange,
@@ -586,7 +593,8 @@ export function ResultsViewToggle({
   onChange: (view: ResultsView) => void;
 }) {
   return (
-    <fieldset className="hidden min-w-0 border-0 p-0 lg:block">
+    // Barre de liste en grille sous sm : la bascule y a sa propre rangée.
+    <fieldset className="col-span-2 min-w-0 border-0 p-0">
       <legend className="sr-only">Affichage des résultats</legend>
       <div className="inline-flex overflow-hidden rounded-md border border-line bg-white">
         {RESULTS_VIEW_OPTIONS.map(({ value, label }) => {
@@ -597,7 +605,7 @@ export function ResultsViewToggle({
               type="button"
               aria-pressed={active}
               onClick={() => onChange(value)}
-              className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft ${
+              className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft ${
                 active
                   ? `bg-brand-navy text-white ${FORCED_COLORS_SELECTED}`
                   : "bg-white text-brand-navy hover:bg-surface-tint"

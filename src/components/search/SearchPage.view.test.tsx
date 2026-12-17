@@ -40,6 +40,7 @@ vi.mock("@/lib/search/search-service", () => ({
 }));
 
 import { SalesPage } from "@/app/sales/sales-page";
+import { showResultsViewLabelsAt } from "@/test/results-view-labels-css";
 import {
   ANONYMOUS_PREVIEW_SCOPE,
   salesSearchCountQueryKey,
@@ -103,30 +104,41 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("/sales : choix Cartes / Tableau", () => {
+describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
+  let restoreLabels: (() => void) | undefined;
+  /** Les libellés de la bascule tels que le CSS les montre à cette largeur (voir le module). */
+  function renderAt(url: string, desktop: boolean) {
+    restoreLabels = showResultsViewLabelsAt(desktop ? "desktop" : "mobile");
+    return renderSales(url, desktop);
+  }
+  afterEach(() => restoreLabels?.());
+
+  const pressed = (name: string) =>
+    screen
+      .getByRole("group", { name: "Affichage des résultats" })
+      .querySelector(`button[aria-pressed="true"]`) === screen.getByRole("button", { name });
+  const denseList = () => screen.queryByRole("list", { name: "Résultats en liste" });
+
   it("affiche les cartes par défaut, avec le sélecteur sur Cartes", () => {
-    renderSales("/sales");
+    renderAt("/sales", true);
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(sales.length);
-    expect(screen.getByRole("button", { name: "Cartes" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(pressed("Cartes")).toBe(true);
     expect(screen.getByRole("button", { name: "Tableau" }).getAttribute("aria-pressed")).toBe(
       "false",
     );
   });
 
-  it("bascule en tableau, mémorise le choix dans l'adresse et le rétablit aux cartes", async () => {
-    renderSales("/sales?city=Lyon");
+  it("bascule en tableau sur écran large, écrit « list » dans l'adresse et rétablit les cartes", async () => {
+    renderAt("/sales?city=Lyon", true);
     fireEvent.click(screen.getByRole("button", { name: "Tableau" }));
 
     expect(await screen.findByRole("table")).toBeTruthy();
     expect(screen.queryAllByRole("article")).toHaveLength(0);
-    expect(currentParams().get("view")).toBe("table");
+    expect(denseList()).toBeNull();
+    expect(currentParams().get("view")).toBe("list");
     expect(currentParams().get("city")).toBe("Lyon");
-    expect(screen.getByRole("button", { name: "Tableau" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(pressed("Tableau")).toBe(true);
     // Les mêmes annonces, une ligne chacune.
     await waitFor(() =>
       expect(
@@ -141,63 +153,99 @@ describe("/sales : choix Cartes / Tableau", () => {
     expect(currentParams().get("city")).toBe("Lyon");
   });
 
-  it("rouvre directement le tableau depuis une adresse partagée", async () => {
-    renderSales("/sales?view=table&sort=price_asc");
-    expect(await screen.findByRole("table")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tableau" }).getAttribute("aria-pressed")).toBe(
-      "true",
+  it("bascule en liste dense sur mobile : une ligne par annonce, ni cartes ni tableau", async () => {
+    renderAt("/sales?city=Lyon&sort=price_asc", false);
+    expect(screen.queryByRole("button", { name: "Tableau" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Liste" }));
+
+    const list = await screen.findByRole("list", { name: "Résultats en liste" });
+    // Lyon n'est pas la recherche semée : ses lignes arrivent après le squelette de la liste.
+    await waitFor(() =>
+      expect(within(list).getAllByRole("link", { name: /^Voir / })).toHaveLength(sales.length),
     );
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(currentParams().get("view")).toBe("list");
+    expect(currentParams().get("city")).toBe("Lyon");
+    expect(currentParams().get("sort")).toBe("price_asc");
+    expect(pressed("Liste")).toBe(true);
+    // Une seule vue rendue : chaque ancre `sale-card-<id>` existe une fois.
+    for (const sale of sales) {
+      expect(document.querySelectorAll(`[id="sale-card-${sale.id}"]`)).toHaveLength(1);
+    }
   });
 
-  it("ne relance aucune recherche en changeant d'affichage", async () => {
-    renderSales("/sales");
-    fireEvent.click(screen.getByRole("button", { name: "Tableau" }));
-    await screen.findByRole("table");
-    fireEvent.click(screen.getByRole("button", { name: "Cartes" }));
-    await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
-    expect(state.fetchSearchResults).not.toHaveBeenCalled();
-    // Seul le comptage « cette semaine » du titre (non semé dans ce test) a pu partir, une fois.
-    const searchCounts = state.fetchSearchCount.mock.calls.filter(
-      ([args]) => !(args as { search: { minSaleDate?: string } }).search.minSaleDate,
-    );
-    expect(searchCounts).toHaveLength(0);
-    expect(state.fetchSearchCount.mock.calls.length).toBeLessThanOrEqual(1);
+  it("rouvre directement la liste depuis une adresse partagée, ancienne valeur « table » comprise", async () => {
+    for (const url of ["/sales?view=list&sort=price_asc", "/sales?view=table&sort=price_asc"]) {
+      renderAt(url, true);
+      expect(await screen.findByRole("table")).toBeTruthy();
+      expect(pressed("Tableau")).toBe(true);
+      cleanup();
+      restoreLabels?.();
+
+      renderAt(url, false);
+      expect(await screen.findByRole("list", { name: "Résultats en liste" })).toBeTruthy();
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(screen.queryAllByRole("article")).toHaveLength(0);
+      expect(pressed("Liste")).toBe(true);
+      cleanup();
+      restoreLabels?.();
+    }
   });
 
-  it("réutilise le tri existant et garde le tableau quand le tri change", async () => {
-    renderSales("/sales?view=table");
-    await screen.findByRole("table");
+  it.each([true, false])(
+    "ne relance aucune recherche en changeant d'affichage (écran large : %s)",
+    async (desktop) => {
+      renderAt("/sales", desktop);
+      fireEvent.click(screen.getByRole("button", { name: desktop ? "Tableau" : "Liste" }));
+      await (desktop
+        ? screen.findByRole("table")
+        : screen.findByRole("list", { name: "Résultats en liste" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cartes" }));
+      await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(sales.length));
+      expect(state.fetchSearchResults).not.toHaveBeenCalled();
+      // Seul le comptage « cette semaine » du titre (non semé dans ce test) a pu partir, une fois.
+      const searchCounts = state.fetchSearchCount.mock.calls.filter(
+        ([args]) => !(args as { search: { minSaleDate?: string } }).search.minSaleDate,
+      );
+      expect(searchCounts).toHaveLength(0);
+      expect(state.fetchSearchCount.mock.calls.length).toBeLessThanOrEqual(1);
+    },
+  );
+
+  it("réutilise le tri existant et garde la liste quand le tri change", async () => {
+    renderAt("/sales?view=list", false);
+    await screen.findByRole("list", { name: "Résultats en liste" });
     fireEvent.change(screen.getByRole("combobox", { name: "Tri" }), {
       target: { value: "price_asc" },
     });
     await waitFor(() => expect(currentParams().get("sort")).toBe("price_asc"));
-    expect(currentParams().get("view")).toBe("table");
-    expect(screen.getByRole("table")).toBeTruthy();
+    expect(currentParams().get("view")).toBe("list");
+    expect(denseList()).toBeTruthy();
   });
 
-  it("garde le tableau dans les liens de pagination et dans le retour des fiches", () => {
-    renderSales("/sales?view=table");
+  it("garde la liste dans les liens de pagination et dans le retour des fiches", async () => {
+    renderAt("/sales?view=list", false);
+    await screen.findByRole("list", { name: "Résultats en liste" });
     const next = screen
       .getAllByRole("link")
       .find((link) => (link.getAttribute("href") ?? "").includes("page=2"));
-    expect(new URLSearchParams(next?.getAttribute("href")?.split("?")[1]).get("view")).toBe(
-      "table",
-    );
+    expect(new URLSearchParams(next?.getAttribute("href")?.split("?")[1]).get("view")).toBe("list");
     const fiche = screen.getAllByRole("link", { name: /^Voir / })[0];
     // Pas de ?from= dans le HTML du serveur : l'origine s'ajoute dès que le lien est approché.
     expect(fiche.getAttribute("href")).not.toContain("from=");
     fireEvent.pointerEnter(fiche);
-    expect(decodeURIComponent(fiche.getAttribute("href") ?? "")).toContain("view=table");
+    expect(decodeURIComponent(fiche.getAttribute("href") ?? "")).toContain("view=list");
   });
 
-  it("reste en cartes sur mobile, même avec view=table dans l'adresse", () => {
-    renderSales("/sales?view=table", false);
-    expect(screen.queryByRole("table")).toBeNull();
+  it("reste en cartes sur mobile sans « view » dans l'adresse, avec la bascule visible", () => {
+    renderAt("/sales", false);
+    expect(denseList()).toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(sales.length);
-    // Le sélecteur existe dans le DOM mais le CSS le masque sous lg.
-    expect(
-      screen.getByRole("group", { name: "Affichage des résultats", hidden: true }).className,
-    ).toContain("lg:block");
+    expect(pressed("Cartes")).toBe(true);
+    expect(screen.getByRole("button", { name: "Liste" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
   });
 });
 

@@ -207,7 +207,7 @@ export function SearchPage({
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
   const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
-  // Cartes ou tableau : lu dans l'adresse (`?view=table`), hors des filtres de la recherche.
+  // Cartes ou liste : lu dans l'adresse (`?view=list`), hors des filtres de la recherche.
   const resultsView = useResultsView();
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
   // The filters live in the URL: updating them rewrites the query string in place, without a
@@ -296,7 +296,7 @@ export function SearchPage({
   // démarre alors sans attendre un geste.
   const [desktopMapStarted, setDesktopMapStarted] = useState(() => Boolean(search.map));
   const mapVisible = isDesktop ? desktopMapStarted : mobileMap.open;
-  // Le tableau n'existe que sur écran large : en dessous, toujours les cartes.
+  // La liste est un tableau sur écran large, une liste dense en dessous (et côté serveur).
   const displayedView = effectiveResultsView(resultsView, isDesktop);
   const geographicLabel = search.city || search.department || search.query || "";
   const locationCenter = useLocationCenter(geographicLabel, mapVisible);
@@ -1134,11 +1134,12 @@ export function SearchPage({
             aria-label="Résultats de recherche"
             aria-busy={listBusy}
           >
-            {/* Barre de liste : « N annonces · page X sur Y », le tri, puis cartes ou tableau. Les liens
+            {/* Barre de liste : « N annonces · page X sur Y », le tri, puis l'affichage. Les liens
               d'aide sont au pied de la liste (`ResultsHelp`). Sans résultat, seul le compteur reste :
               l'état vide et ses actions montent au premier écran. */}
-            {/* Mobile : compteur et tri sur une seule ligne, le tri se tronque plutôt que de passer dessous. */}
-            <div className="flex min-h-[4.25rem] items-center justify-between gap-x-3 gap-y-2 border-t border-line py-3 sm:flex-wrap">
+            {/* Mobile : compteur et tri sur une ligne (le tri se tronque plutôt que de passer dessous),
+              l'affichage sur la suivante, à droite ; à 320 px les trois ne tiennent pas ensemble. */}
+            <div className="grid min-h-[4.25rem] grid-cols-[auto_minmax(0,1fr)] items-center justify-between justify-items-end gap-x-3 gap-y-2 border-t border-line py-3 sm:flex sm:flex-wrap">
               <ResultsSummary
                 displayCount={displayCount}
                 isLoading={listCountLoading}
@@ -1149,7 +1150,7 @@ export function SearchPage({
                 refreshing={listBusy && !isInitialLoading}
               />
               {noResults ? null : (
-                <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:flex-wrap">
+                <div className="contents sm:flex sm:min-w-0 sm:flex-none sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
                   <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
                     Trier
                   </span>

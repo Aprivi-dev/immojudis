@@ -12,12 +12,14 @@ import {
   isQualifiedPropertyType,
   propertyTypeLabel,
 } from "@/lib/format";
+import { pricePerM2 } from "@/lib/geo";
 import { parisDateKey } from "@/lib/paris-time";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -30,11 +32,16 @@ export function cardTypeLabel(propertyType: string | null | undefined): string {
   return isQualifiedPropertyType(propertyType) ? propertyTypeLabel(propertyType) : "Bien";
 }
 
+/** « 33 », « 2A » : le code d'un département ; `null` pour un nom (« Gironde ») ou rien. */
+export function departmentCode(department: string | null | undefined): string | null {
+  const value = department?.trim();
+  return value && /^(\d{2,3}|2[AB])$/i.test(value) ? value : null;
+}
+
 /** « Département 33 » pour un code, le nom tel quel sinon (« Gironde »). */
 export function departmentLabel(department: string | null | undefined): string | null {
-  const value = department?.trim();
-  if (!value) return null;
-  return /^(\d{2,3}|2[AB])$/i.test(value) ? `Département ${value}` : value;
+  const code = departmentCode(department);
+  return code ? `Département ${code}` : department?.trim() || null;
 }
 
 /**
@@ -95,6 +102,19 @@ export function listingPriceText(sale: AuctionSale): string {
   return stateSaleWithoutPrice(sale)
     ? STATE_PRICE_NOT_PUBLISHED
     : formatStartingPrice(sale.starting_price_eur);
+}
+
+/**
+ * Prix au m² de la mise à prix : seulement avec une surface publiée, non estimée, qui n'est pas celle
+ * d'un terrain (le prix d'un terrain au m² ne se compare pas à celui d'un logement) et qui n'est pas
+ * en cours de vérification (`surfaceBlocked`).
+ */
+export function listingPricePerM2(sale: AuctionSale, surfaceBlocked: boolean): number | null {
+  if (surfaceBlocked || stateSaleWithoutPrice(sale)) return null;
+  const surface = getDisplaySurface(sale);
+  return surface.kind === "recorded"
+    ? pricePerM2(sale.starting_price_eur, surface.value, surface.kind)
+    : null;
 }
 
 /**

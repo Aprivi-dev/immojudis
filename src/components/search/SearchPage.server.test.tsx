@@ -8,15 +8,24 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ loading: true, user: null as null | { id: string } }));
+const address = vi.hoisted(() => ({ query: "" }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: auth.user, loading: auth.loading, session: null, authError: null }),
 }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+// Les vues compactes (`?view=list`) sont rendues par le serveur, comme `next/dynamic` le fait ;
+// les autres morceaux à la demande restent vides.
+vi.mock("next/dynamic", async () => {
+  const compact = await import("./CompactResults");
+  return {
+    default: (loader: () => unknown) =>
+      String(loader).includes("CompactResults") ? compact.CompactResults : () => null,
+  };
+});
 vi.mock("next/navigation", () => ({
   usePathname: () => "/sales",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address.query),
 }));
 
 import { SearchPage } from "./SearchPage";
@@ -107,6 +116,50 @@ describe("SearchPage rendered on the server", () => {
       </QueryClientProvider>,
     );
     expect(html).not.toMatch(/href="\/sales\/[0-9a-f-]{36}(?:\?[^"]*)?"/);
+  });
+
+  it("rend la liste dense d'une adresse ?view=list dans le HTML et l'hydrate sans écart", async () => {
+    auth.loading = true;
+    address.query = "view=list";
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => ({
+        matches: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+    });
+    const tree = (client: QueryClient) => (
+      <QueryClientProvider client={client}>
+        <SearchPage search={{}} serverSeeded />
+      </QueryClientProvider>
+    );
+    const html = renderToString(tree(seededClient()));
+    // Le serveur ne connaît pas la largeur : la liste dense, ni cartes ni tableau, une ancre par vente.
+    expect(html).toContain('aria-label="Résultats en liste"');
+    expect(html).not.toContain("<article");
+    expect(html).not.toContain("<table");
+    const anchors = html.match(/id="sale-card-[0-9a-f-]{36}"/g) ?? [];
+    expect(anchors).toHaveLength(24);
+    expect(new Set(anchors).size).toBe(24);
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, tree(seededClient()));
+    });
+    const hydrationErrors = errors.mock.calls.filter((call) =>
+      /hydrat|did not match|didn't match/i.test(String(call[0])),
+    );
+    expect(hydrationErrors).toEqual([]);
+    expect(container.querySelectorAll('ul[aria-label="Résultats en liste"] > li')).toHaveLength(24);
+    await act(async () => root.unmount());
+    errors.mockRestore();
+    container.remove();
+    address.query = "";
   });
 
   it("hydrates the server HTML without a mismatch", async () => {

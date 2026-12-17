@@ -188,7 +188,7 @@ export function parseSearchTrail(raw: string | null, now = Date.now()): SearchTr
 
 /**
  * Une autre page de résultats de la recherche `params`, construite comme les liens de la pagination
- * de `/sales` (critères validés, affichage en cartes ou en tableau conservé), ouverte sur `anchor`.
+ * de `/sales` (critères validés, affichage en cartes ou en liste conservé), ouverte sur `anchor`.
  */
 function resultsPageHref(
   params: URLSearchParams,

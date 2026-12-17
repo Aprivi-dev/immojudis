@@ -8,31 +8,11 @@ import { SaleProcedureBadge } from "@/components/SaleProcedureBadge";
 import { useFeeRegimes } from "@/components/FeeRegimesProvider";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useViewedSales } from "@/hooks/use-viewed-sales";
-import {
-  AI_REVIEW_SURFACE_FIELD_KEYS,
-  firstBlockedAiReviewField,
-  getAiReviewFieldResult,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
-import { displayCityName, withDisplayCity } from "@/lib/search/city-name";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
-import { stateListingStatus } from "@/lib/property-characteristics";
-import { getSaleProcedure } from "@/lib/sale-procedure";
-import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
-import {
-  LISTING_DETAIL_LINE,
-  PAST_SALE_LABEL,
-  cardTypeLabel,
-  departmentLabel,
-  listingAccessLine,
-  listingDateLabel,
-  listingLinkLabel,
-  listingPriceText,
-  listingTitle,
-  stateSaleWithoutPrice,
-} from "./listing-text";
+import { LISTING_DETAIL_LINE, PAST_SALE_LABEL, listingAccessLine } from "./listing-text";
+import { listingRowFacts } from "./listing-row-facts";
 import { useSaleDetailLink } from "./use-sale-detail-link";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 import type { ExcludedNoteFor } from "./SearchResultsList";
@@ -114,7 +94,7 @@ export function SearchResultsTable({
 
   return (
     <div
-      // Le tableau est une vue d'écran large : en dessous de lg, la liste de cartes reste seule.
+      // Le tableau est une vue d'écran large : en dessous de lg, c'est la liste dense.
       className="hidden overflow-x-auto rounded-lg border border-line-soft bg-white lg:block"
       role="region"
       aria-label="Résultats sous forme de tableau"
@@ -262,25 +242,13 @@ const ListingRow = memo(function ListingRow({
     () => pointsToVerify(sale, { occupancyVisible: !premiumLocked }),
     [sale, premiumLocked],
   );
-  const displaySurface = getDisplaySurface(sale);
-  const procedure = getSaleProcedure(sale);
-  const tribunal = procedure.venueType === "tribunal";
-  // Nom de la commune mis en forme pour l'affichage (« Aix-en-Provence », jamais « Aix-En-Provence »).
-  const title = listingTitle(withDisplayCity(sale), {
+  const facts = listingRowFacts(sale, {
     locked,
     aiReviewProjections,
     aiReviewStatus,
+    pepite,
+    pepiteFloodExposed,
   });
-  const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
-  const surfaceReviewField = firstBlockedAiReviewField(
-    aiReviewProjections,
-    AI_REVIEW_SURFACE_FIELD_KEYS,
-    aiReviewStatus,
-  );
-  // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
-  const stateListing = stateListingStatus(sale);
-  const showCity = cityReview.blocked || Boolean(sale.city?.trim());
-  const departmentLine = departmentLabel(sale.department);
   const { active: launchOffer, pending: launchPending } = useLaunchOffer();
   const openFeeRegimes = useFeeRegimes()?.open;
   const accessLine = listingAccessLine(sale, {
@@ -292,14 +260,7 @@ const ListingRow = memo(function ListingRow({
     launchPending,
     openFeeRegimes,
   });
-  const surfaceText = displaySurface.value != null ? displaySurface.label : "Surface n.c.";
-  const review = {
-    projections: aiReviewProjections,
-    reviewStatus: aiReviewStatus,
-    sourceName: sale.source_name,
-    sourceUrl: sale.source_url,
-    showSourceLink: false,
-  } as const;
+  const review = facts.review;
 
   return (
     <tr
@@ -316,29 +277,19 @@ const ListingRow = memo(function ListingRow({
           {...detailLink.armProps}
           prefetch={false}
           onClick={() => onSelect(sale.id)}
-          aria-label={listingLinkLabel(sale, title, {
-            price: getAiReviewFieldResult(
-              aiReviewProjections,
-              "sale.starting_price_eur",
-              aiReviewStatus,
-            ).blocked,
-            date: getAiReviewFieldResult(aiReviewProjections, "sale.sale_date", aiReviewStatus)
-              .blocked,
-            pepite,
-            floodExposed: pepiteFloodExposed,
-          })}
+          aria-label={facts.linkLabel}
           className="font-semibold text-brand-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
         >
-          {showCity ? (
+          {facts.blocked.city || facts.city ? (
             <AiReviewField fieldKey="property.city" fallback="Localisation à préciser" {...review}>
-              {displayCityName(sale.city)}
+              {facts.city}
             </AiReviewField>
           ) : (
             "Localisation à préciser"
           )}
         </Link>
-        {departmentLine ? (
-          <span className="mt-0.5 block text-xs text-ink-soft">{departmentLine}</span>
+        {facts.departmentLine ? (
+          <span className="mt-0.5 block text-xs text-ink-soft">{facts.departmentLine}</span>
         ) : null}
         {accessLine !== LISTING_DETAIL_LINE ? (
           <span className="mt-0.5 block text-xs text-ink-soft">{accessLine}</span>
@@ -353,30 +304,32 @@ const ListingRow = memo(function ListingRow({
           fallback="Type de bien à confirmer"
           {...review}
         >
-          {cardTypeLabel(sale.property_type)}
+          {facts.typeLabel}
         </AiReviewField>
       </td>
       <td className="whitespace-nowrap px-3 py-3">
-        {surfaceReviewField ? (
-          <AiReviewField fieldKey={surfaceReviewField} fallback="Surface à confirmer" {...review}>
-            {surfaceText}
+        {facts.blocked.surface ? (
+          <AiReviewField
+            fieldKey={facts.blocked.surface}
+            fallback="Surface à confirmer"
+            {...review}
+          >
+            {facts.surfaceText}
           </AiReviewField>
         ) : (
-          surfaceText
+          facts.surfaceText
         )}
       </td>
       <td className="px-3 py-3">
         {/* Prix en marine, chiffres alignés (docs/design/fondations.md). */}
         <span className="block whitespace-nowrap font-semibold text-brand-navy tabular-nums">
           <AiReviewField fieldKey="sale.starting_price_eur" {...review}>
-            {listingPriceText(sale)}
+            {facts.priceText}
           </AiReviewField>
         </span>
-        {stateSaleWithoutPrice(sale) ? null : (
-          <span className="block text-xs text-ink-soft">
-            {tribunal ? "Mise à prix" : "Prix publié"}
-          </span>
-        )}
+        {facts.priceLabel ? (
+          <span className="block text-xs text-ink-soft">{facts.priceLabel}</span>
+        ) : null}
       </td>
       {analysisColumns ? (
         <td className="whitespace-nowrap px-3 py-3">
@@ -400,9 +353,11 @@ const ListingRow = memo(function ListingRow({
         </td>
       ) : null}
       <td className="px-3 py-3">
-        {tribunal ? <span className="block text-xs text-ink-soft">Audience</span> : null}
+        {facts.procedure.venueType === "tribunal" ? (
+          <span className="block text-xs text-ink-soft">Audience</span>
+        ) : null}
         <AiReviewField fieldKey="sale.sale_date" {...review}>
-          {stateListing ? stateListing.label : listingDateLabel(sale)}
+          {facts.dateText}
         </AiReviewField>
       </td>
       <td className="px-3 py-3">
@@ -422,9 +377,9 @@ const ListingRow = memo(function ListingRow({
             sale={sale}
             precisionUnknown={locked}
             variant="chip"
-            omitPast={!stateListing && listingDateLabel(sale) === PAST_SALE_LABEL}
+            omitPast={facts.dateText === PAST_SALE_LABEL}
           />
-          <SaleProcedureBadge procedure={procedure} />
+          <SaleProcedureBadge procedure={facts.procedure} />
           {/* Pas la place d'un libellé en tableau : une icône, au nom accessible « N points à vérifier ». */}
           <PointsToVerifyBadge
             variant="icon"
