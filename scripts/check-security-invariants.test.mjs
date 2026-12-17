@@ -2163,6 +2163,24 @@ describe("invariants de sécurité : « Mes points à écarter » dans le seul p
     expect(allowed.status).toBe(0);
   });
 
+  it("un alias de type sans `;` ne fait pas passer l'import suivant pour un import de type ; un `import type` sur plusieurs lignes passe", () => {
+    const search = "src/components/search/ExcludedPointsSearch.tsx";
+    const review = "src/components/sale-detail/ExcludedPointsReview.tsx";
+    const refused = runInvariants({}, [], {
+      [search]: `export type Mode = "a" | "b"\nimport { rememberSearchTrail } from "@/lib/search/search-trail";\n${source(search)}\nexport const leak = rememberSearchTrail;\n`,
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(
+      `${search} handles the excluded points and imports @/lib/search/search-trail, which uses the browser storage:`,
+    );
+
+    const allowed = runInvariants({}, [], {
+      [review]: `import type {\n  SearchTrail,\n} from "@/lib/search/search-trail";\n${source(review)}\nexport type Trail = SearchTrail;\n`,
+    });
+    expect(allowed.stderr).toBe("");
+    expect(allowed.status).toBe(0);
+  });
+
   it("refuse les points nommés par une autre migration ou par le pipeline", () => {
     const refused = runInvariants(
       {

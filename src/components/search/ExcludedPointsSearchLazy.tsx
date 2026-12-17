@@ -82,7 +82,10 @@ export function useExcludedPointsSearch(
   }, [eligible, loaded]);
   const state = useSyncExternalStore(subscribeFilterState, readFilterState, serverFilterState);
   const module = eligible && typeof loaded === "object" ? loaded : null;
-  const moduleFailed = loaded === "failed" || loaded === "retrying";
+  // Hors d'un compte éligible, aucun téléchargement ne part : ni échec du module à montrer, ni
+  // « Réessayer » inactif en attente d'un chargement qui ne viendrait pas.
+  const moduleRetrying = eligible && loaded === "retrying";
+  const moduleFailed = moduleRetrying || (eligible && loaded === "failed");
 
   const rowFilter = useMemo(() => module?.rowFilterFor(points, state), [module, points, state]);
   const noteFor = useMemo(() => module?.excludedNoteFor(points), [module, points]);
@@ -99,7 +102,7 @@ export function useExcludedPointsSearch(
         <div className="border-t border-line-soft pb-3 pt-1">
           <InvestorProfileLoadError
             message="Vos points à écarter n’ont pas pu être chargés."
-            retrying={retrying || loaded === "retrying"}
+            retrying={retrying || moduleRetrying}
             retry={() => {
               if (profileFailed) retryProfile();
               if (loaded === "failed") setLoaded("retrying");

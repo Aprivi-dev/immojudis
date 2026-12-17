@@ -118,6 +118,30 @@ describe("lecture filtrée gardée une minute", () => {
     expect(risksReads()).toBe(2);
   });
 
+  it("une lecture encore en cours après une minute est partagée, pas relancée", async () => {
+    catalogue(30);
+    const riskReads: Array<(rows: AuctionSale[]) => void> = [];
+    queries.getSaleRowsByIds.mockImplementation((_ids, columns) =>
+      columns === "risks" ? new Promise((resolve) => riskReads.push(resolve)) : [],
+    );
+    const search = { department: "33", limit: 10 };
+    const first = fetchSearchResults({ search, preview: false, rowFilter: evenOnly });
+    await vi.waitFor(() => expect(risksReads()).toBe(1));
+    vi.setSystemTime(clock + 61_000);
+    const second = fetchSearchResults({
+      search: { ...search, page: 2 },
+      preview: false,
+      rowFilter: evenOnly,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const finish of riskReads) finish([]);
+
+    expect(ids(await first)[0]).toBe("sale-0");
+    expect(ids(await second)[0]).toBe("sale-20");
+    expect(queries.getSalesForCompleteSearch).toHaveBeenCalledTimes(1);
+    expect(risksReads()).toBe(1);
+  });
+
   it("une lecture en échec n'est pas gardée : le nouvel essai relit", async () => {
     catalogue(30);
     queries.getSaleRowsByIds.mockRejectedValueOnce(new Error("Base indisponible"));

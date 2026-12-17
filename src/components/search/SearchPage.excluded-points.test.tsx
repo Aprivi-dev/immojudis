@@ -346,6 +346,23 @@ describe("/sales, filtre retenu dans l'onglet", () => {
     ).toBe("status");
   });
 
+  it("nombre de ventes masquées en échec : « dont M cette semaine » n'est pas compté sans le filtre", async () => {
+    keepHidden();
+    state.fetchSearchHiddenCount.mockRejectedValue(new Error("Base indisponible"));
+    // La semaine, comptée sans le filtre, aurait un chiffre affichable (1 sur un total filtré de 1).
+    state.fetchSearchCount.mockImplementation(async ({ search, rowFilter }) =>
+      rowFilter || Object.keys(search).length ? 1 : 2,
+    );
+    renderPage();
+    await screen.findByText("Nombre de ventes masquées indisponible pour le moment.");
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      state.fetchSearchCount.mock.calls.filter(([options]) => Object.keys(options.search).length),
+    ).toEqual([]);
+    expect(document.body.textContent).not.toMatch(/cette semaine/);
+  });
+
   it.each<[string, number | null, boolean]>([
     ["recherche filtrée", 1, true],
     ["garde-fou atteint, recherche servie sans le filtre", null, false],

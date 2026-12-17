@@ -4384,15 +4384,19 @@ async function checkPersonalChoiceStaysWithAccount({
   storage = null,
 }) {
   const codeByPath = await srcCodeByPath();
+  // Le corps d'un import ne traverse pas un autre `import` / `export` : sans `;`, un `export type X = …`
+  // suivi d'un import se lisait comme un seul import de type, et l'import n'était plus contrôlé.
   const importsOf = (code) => [
-    ...[...code.matchAll(/\b(import|export)\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g)].map(
-      (match) => ({
-        clause: match[3],
-        module: match[4],
-        typeOnly: Boolean(match[2]),
-        reExport: match[1] === "export",
-      }),
-    ),
+    ...[
+      ...code.matchAll(
+        /\b(import|export)\s+(type\s+)?((?:(?!\b(?:import|export)\b)[^;])*?)\s+from\s+["']([^"']+)["']/g,
+      ),
+    ].map((match) => ({
+      clause: match[3],
+      module: match[4],
+      typeOnly: Boolean(match[2]),
+      reExport: match[1] === "export",
+    })),
     ...[...code.matchAll(/\bimport\s+["']([^"']+)["']/g)].map((match) => ({
       clause: "",
       module: match[1],

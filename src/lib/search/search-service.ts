@@ -28,6 +28,7 @@ import {
 import { fetchUnderRangeSaleIds } from "./market-range-filter";
 import { fetchPepiteSaleIds } from "./pepite-filter";
 import { SearchRejectedError } from "./search-errors";
+import { RECENT_READ_MS } from "./search-freshness";
 import { resolveFrenchGeoSearch } from "./french-geo-search";
 import type { SalesSearchParams } from "./search-url-state";
 import {
@@ -82,32 +83,38 @@ function sharedRead<T>(
   return request;
 }
 
-/**
- * Lectures d'une recherche filtrée gardées en mémoire (jamais persistées) depuis leur départ : changer de
- * page ne relit ni le total, ni la lecture complète, ni ses risques. Plus court que la relecture
- * automatique de la page filtrée (`WHOLE_SEARCH_REFRESH_MS` de `SearchPage`), qui relit donc vraiment.
- */
-const RECENT_READ_MS = 60_000;
 /** Au plus deux lectures gardées par sorte : la recherche affichée et son décompte de la semaine. */
 const RECENT_READS_KEPT = 2;
 
-type RecentReads<T> = Map<string, { startedAt: number; value: Promise<T> }>;
+type RecentReads<T> = Map<string, { startedAt: number; settled: boolean; value: Promise<T> }>;
 
-/** Comme `sharedRead`, la lecture réussie restant servie `RECENT_READ_MS` ; un échec n'est pas gardé. */
+/**
+ * Lectures d'une recherche filtrée gardées en mémoire (jamais persistées) `RECENT_READ_MS` depuis leur
+ * départ : changer de page ne relit ni le total, ni la lecture complète, ni ses risques. Une lecture
+ * encore en cours est partagée sans limite de temps (sinon un nouvel appelant relancerait le balayage
+ * en parallèle) ; un échec n'est pas gardé. Mémoire commune aux comptes de l'onglet : un filtre de
+ * lignes n'existe que pour un compte Analyse, et les lignes gardées ne dépendent pas du compte. Une
+ * colonne propre au compte ajoutée à la lecture complète casserait cette hypothèse.
+ */
 function recentRead<T>(recent: RecentReads<T>, key: string, read: () => Promise<T>): Promise<T> {
   const now = Date.now();
-  for (const [kept, { startedAt }] of recent) {
-    if (now - startedAt >= RECENT_READ_MS) recent.delete(kept);
+  for (const [kept, { startedAt, settled }] of recent) {
+    if (settled && now - startedAt >= RECENT_READ_MS) recent.delete(kept);
   }
   const existing = recent.get(key);
   if (existing) return existing.value;
-  const value = read();
-  recent.set(key, { startedAt: now, value });
-  value.catch(() => {
-    if (recent.get(key)?.value === value) recent.delete(key);
-  });
+  const entry = { startedAt: now, settled: false, value: read() };
+  recent.set(key, entry);
+  entry.value.then(
+    () => {
+      entry.settled = true;
+    },
+    () => {
+      if (recent.get(key) === entry) recent.delete(key);
+    },
+  );
   if (recent.size > RECENT_READS_KEPT) recent.delete(recent.keys().next().value!);
-  return value;
+  return entry.value;
 }
 
 /** Réponse de la route d'aperçu : les ventes, leur total et les copies de photos trouvées. */

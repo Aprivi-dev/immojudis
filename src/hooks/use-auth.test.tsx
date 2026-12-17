@@ -172,6 +172,36 @@ describe("verified authentication state", () => {
     window.sessionStorage.clear();
   });
 
+  it.each([
+    ["another account", true, "second"],
+    ["the same account", false, "first"],
+  ])(
+    "session rejected by the server without SIGNED_OUT, then %s signs in (forgets the tab state: %s)",
+    async (_case, forgotten, nextUserId) => {
+      mocks.getSession.mockResolvedValue({ data: { session: session("first") } });
+      mocks.getUser.mockResolvedValue({ data: { user: { id: "first" } }, error: null });
+      mocks.profile.mockResolvedValue({ data: { user_id: "first" }, error: null });
+      const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+      await waitFor(() => expect(result.current.user?.id).toBe("first"));
+      await forgettingSettled();
+
+      mocks.getUser.mockResolvedValue({
+        data: { user: null },
+        error: { name: "AuthApiError", status: 401, message: "session revoked" },
+      });
+      act(() => mocks.callback?.("TOKEN_REFRESHED", session("first")));
+      await waitFor(() => expect(result.current.authErrorKind).toBe("expired"));
+      window.sessionStorage.setItem("immojudis.excluded-points-filter", "{}");
+
+      act(() => mocks.callback?.("SIGNED_IN", session(nextUserId)));
+      await forgettingSettled();
+      expect(window.sessionStorage.getItem("immojudis.excluded-points-filter")).toBe(
+        forgotten ? null : "{}",
+      );
+      window.sessionStorage.clear();
+    },
+  );
+
   it("a sign-in before any verified account in the tab forgets nothing", async () => {
     mocks.getSession.mockResolvedValue({ data: { session: session("arriving") } });
     mocks.getUser.mockReturnValue(new Promise(() => undefined));

@@ -152,6 +152,9 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
     let active = true;
     let verification = 0;
     let verifiedUserId: string | undefined;
+    // Dernier compte vérifié dans l'onglet, gardé quand le serveur rejette sa session sans
+    // `SIGNED_OUT` : la connexion d'un autre compte ensuite efface encore ce que l'onglet retient.
+    let lastSeenUserId: string | undefined;
     let currentSession: Session | null | undefined;
 
     // Le client n'est branché qu'une fois chargé (voir `attach`) : un visiteur anonyme n'en charge pas.
@@ -237,6 +240,7 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
       if (!active || currentVerification !== verification) return;
       if (verifiedUserId !== data.user.id) trackSignupConfirmed(data.user);
       verifiedUserId = data.user.id;
+      lastSeenUserId = data.user.id;
       setSession(nextSession);
       setUser(data.user);
       setProfile(nextProfile);
@@ -256,7 +260,7 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
         // chargés à ce moment seulement : importés ici, ils alourdissaient chaque page.
         if (
           event === "SIGNED_OUT" ||
-          (event === "SIGNED_IN" && verifiedUserId !== undefined && s?.user.id !== verifiedUserId)
+          (event === "SIGNED_IN" && lastSeenUserId !== undefined && s?.user.id !== lastSeenUserId)
         ) {
           void import("@/lib/search/excluded-points-filter-state").then(
             (state) => state.forgetFilterState(),

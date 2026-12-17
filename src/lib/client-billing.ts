@@ -10,7 +10,7 @@ import type { PlanCode, PlanEntitlements } from "@/lib/plans";
 import { apiRequest, authHeaders, readJson } from "@/lib/client-api-core";
 
 // Ces appels gardent `fetch` au lieu d'`apiRequest` : ce module est chargé sur toutes les pages, et
-// la marge de /annonce-exemple sur son budget de build était de 20 octets (13/11/2026). Les passer
+// /annonce-exemple pesait 185 467 octets pour un budget de build de 187 000 (17/12/2026). Les passer
 // par `apiRequest` (délais compris) se fera avec une mesure de chaque page. Seule la lecture des
 // droits y passe déjà : la recherche filtrée l'attend avant toute liste, elle ne peut pas pendre.
 
