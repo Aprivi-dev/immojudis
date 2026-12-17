@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, type ComponentProps } from "react";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
+import { saleOverStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
 
 /**
@@ -31,10 +32,12 @@ const ExcludedPointsReview = dynamic(
 
 /**
  * Le bilan « Mes points à écarter » de la fiche : seulement pour un compte connecté qui a l'offre
- * Analyse (fiche complète, hors annonce exemple) et au moins un point enregistré. Sinon, ou si le
- * profil n'a pas pu être lu, rien : ni bloc, ni accroche. Le profil est celui que la fiche lit
- * déjà pour le plafond (même requête). Le module du bilan se télécharge dès que le compte y a droit,
- * pendant la lecture du profil, pour que le bloc arrive avec lui.
+ * Analyse (fiche complète, hors annonce exemple), au moins un point enregistré et une vente qui
+ * n'est ni passée, ni reportée, ni annulée (`saleOverStatus`, la règle qui fait rendre `null` à
+ * `visitToPrepare`). Sinon, ou si le profil n'a pas pu être lu, rien : ni bloc, ni accroche. Le
+ * profil est celui que la fiche lit déjà pour le plafond (même requête). Le module du bilan se
+ * télécharge dès que le compte y a droit, pendant la lecture du profil, pour que le bloc arrive
+ * avec lui.
  */
 export function ExcludedPointsReviewLazy({
   access,
@@ -47,7 +50,8 @@ export function ExcludedPointsReviewLazy({
   userId: string | undefined;
 } & Omit<ReviewProps, "points">) {
   const { profile } = useInvestorProfile(userId);
-  const eligible = access === "analysis" && !publicDemo && Boolean(userId);
+  const eligible =
+    access === "analysis" && !publicDemo && Boolean(userId) && !saleOverStatus(review.sale);
   useEffect(() => {
     // Un échec ici est sans conséquence : l'affichage du bloc refait la demande.
     if (eligible) void loadReview().catch(() => undefined);

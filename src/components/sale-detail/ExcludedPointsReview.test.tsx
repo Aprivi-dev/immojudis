@@ -85,10 +85,7 @@ describe("ExcludedPointsReview", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Mes points à écarter" })).toBeTruthy();
     expect(rows()).toEqual([
       ["Bien occupé", "Compatible avec vos choix : Bien libre selon l’annonce"],
-      [
-        "Licitation",
-        "Inconnu : Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
-      ],
+      ["Licitation", "Inconnu : Type de vente relevé : saisie immobilière"],
       ["Aucune visite annoncée", "Compatible avec vos choix : Visite à venir annoncée"],
       ["Servitude", "Contraire à vos choix : Servitude mentionnée"],
     ]);

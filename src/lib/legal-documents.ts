@@ -621,11 +621,11 @@ export const PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE = "14 décembre 2026";
  *
  * La version 2026-12-14.1 est archivée. Aucun consentement n'est redemandé (base : exécution du contrat) : la
  * version n'est qu'enregistrée avec l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux
- * comptes existants de la ré-accepter. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler
- * à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte). Relecture d'un
- * avocat à faire.
+ * comptes existants de la ré-accepter. En vigueur à la mise en ligne, sans préavis : date de mise en ligne, la
+ * version gardant celle de la rédaction (elle n'entre pas dans l'empreinte du texte). Relecture d'un avocat à
+ * faire.
  */
-export const PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE = "16 décembre 2026";
+export const PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE = "17 décembre 2026";
 
 export const LEGAL_DOCUMENTS = {
   legal: {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoadBoundary } from "@/components/ui/load-boundary";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import type { AuctionSale } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({ profile: vi.fn(), reviewModule: vi.fn() }));
 vi.mock("@/hooks/use-investor-profile", () => ({ useInvestorProfile: mocks.profile }));
@@ -32,7 +33,12 @@ const loaded = (excludedPoints: string[] | null, failed = false) => ({
  * du module, et lève pour simuler un échec (réseau coupé).
  */
 async function renderReview(
-  props: { access?: SaleAccessMode; publicDemo?: boolean; userId?: string } = {},
+  props: {
+    access?: SaleAccessMode;
+    publicDemo?: boolean;
+    userId?: string;
+    sale?: AuctionSale;
+  } = {},
 ) {
   vi.resetModules();
   vi.doMock("./ExcludedPointsReview", () => {
@@ -51,7 +57,7 @@ async function renderReview(
         access={props.access ?? "analysis"}
         publicDemo={props.publicDemo ?? false}
         userId={"userId" in props ? props.userId : "user-1"}
-        sale={EXAMPLE_SALE}
+        sale={props.sale ?? EXAMPLE_SALE}
         dateBlocked={false}
         occupancyBlocked={false}
       />
@@ -62,10 +68,21 @@ async function renderReview(
 /** Laisse le téléchargement (simulé) du module se terminer. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
-beforeEach(() => mocks.profile.mockReturnValue(loaded(["occupied", "asbestos"])));
+/** Ventes que la fiche montre sans bilan : il n'y a plus rien à écarter. */
+const PAST_SALE: AuctionSale = { ...EXAMPLE_SALE, sale_date: "2026-08-20T09:30:00+02:00" };
+const POSTPONED_SALE: AuctionSale = { ...EXAMPLE_SALE, status: "postponed" };
+const CANCELLED_SALE: AuctionSale = { ...EXAMPLE_SALE, status: "cancelled" };
+
+beforeEach(() => {
+  // Avant l'audience de l'annonce exemple (15/10/2026) : la vente est à venir.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-09-01T10:00:00+02:00"));
+  mocks.profile.mockReturnValue(loaded(["occupied", "asbestos"]));
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("ExcludedPointsReviewLazy", () => {
@@ -100,6 +117,9 @@ describe("ExcludedPointsReviewLazy", () => {
     ["vente débloquée sans l'offre Analyse", () => {}, { access: "unlocked" }],
     ["annonce exemple", () => {}, { publicDemo: true }],
     ["sans compte", () => {}, { userId: undefined }],
+    ["vente passée", () => {}, { sale: PAST_SALE }],
+    ["vente reportée", () => {}, { sale: POSTPONED_SALE }],
+    ["vente annulée", () => {}, { sale: CANCELLED_SALE }],
   ])("%s : rien", async (_case, arrange, props) => {
     arrange();
     const { container } = await renderReview(props);
@@ -111,6 +131,9 @@ describe("ExcludedPointsReviewLazy", () => {
     ["compte Découverte", { access: "discovery" }],
     ["annonce exemple", { publicDemo: true }],
     ["sans compte", { userId: undefined }],
+    ["vente passée", { sale: PAST_SALE }],
+    ["vente reportée", { sale: POSTPONED_SALE }],
+    ["vente annulée", { sale: CANCELLED_SALE }],
   ])("%s : le module du bilan n'est pas téléchargé", async (_case, props) => {
     await renderReview(props);
     await settle();

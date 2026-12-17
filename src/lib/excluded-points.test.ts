@@ -91,15 +91,12 @@ describe("licitation", () => {
 
   // Le statut de vérification confirme le lieu de la vente, pas son cadre : il n'y change rien.
   it.each([
-    ["judicial_seizure", "Saisie immobilière"],
-    ["insolvency", "Liquidation ou procédure collective"],
-    ["voluntary_notarial", "Vente notariale volontaire"],
-    ["state_sale", "Vente domaniale"],
-  ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, label) => {
-    expect(judge("judicial_partition", procedure(framework))).toEqual({
-      state: "unknown",
-      reason: `Type de vente relevé (${label}) ; une licitation n’est pas exclue`,
-    });
+    ["judicial_seizure", "Type de vente relevé : saisie immobilière"],
+    ["insolvency", "Type de vente relevé : liquidation ou procédure collective"],
+    ["voluntary_notarial", "Type de vente relevé : vente notariale volontaire"],
+    ["state_sale", "Type de vente relevé : vente domaniale"],
+  ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, reason) => {
+    expect(judge("judicial_partition", procedure(framework))).toEqual({ state: "unknown", reason });
   });
 
   it("cadre inconnu, ou hors de la liste des cadres : inconnu, sans « undefined »", () => {
@@ -127,7 +124,7 @@ describe("licitation", () => {
   it("une saisie relevée sur une vente au statut confirmé : inconnu, jamais compatible", () => {
     expect(judge("judicial_partition", readByTheSalePage("judicial_seizure"))).toEqual({
       state: "unknown",
-      reason: "Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
+      reason: "Type de vente relevé : saisie immobilière",
     });
   });
 
@@ -156,13 +153,18 @@ describe("aucune visite annoncée", () => {
     });
   });
 
-  it("aucune visite, ou une vente passée, reportée ou annulée : inconnu", () => {
-    for (const visit of [{ kind: "none" } as const, null]) {
-      expect(judge("no_visit", { visit })).toEqual({
-        state: "unknown",
-        reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
-      });
-    }
+  it("aucune visite publiée : inconnu", () => {
+    expect(judge("no_visit", { visit: { kind: "none" } })).toEqual({
+      state: "unknown",
+      reason: "Aucune visite publiée pour l’instant ; une visite peut encore être annoncée",
+    });
+  });
+
+  it("une vente passée, reportée ou annulée (`null`) : donnée non disponible", () => {
+    expect(judge("no_visit", { visit: null })).toEqual({
+      state: "unknown",
+      reason: "Donnée non disponible",
+    });
   });
 
   describe("lu par `visitToPrepare`", () => {
@@ -363,7 +365,7 @@ describe("judgeExcludedPoints", () => {
       {
         key: "judicial_partition",
         state: "unknown",
-        reason: "Type de vente relevé (Saisie immobilière) ; une licitation n’est pas exclue",
+        reason: "Type de vente relevé : saisie immobilière",
       },
       { key: "no_visit", state: "compatible", reason: "Visite à venir annoncée" },
     ]);

@@ -47,9 +47,10 @@ export type ExcludedPointsSale = {
   /** La procédure telle que `getSaleProcedure` la lit (cadre de `sale_procedure` d'abord). */
   procedure: Pick<SaleProcedurePresentation, "legalFramework"> | undefined;
   /**
-   * `visitToPrepare(vente)` (`null` : vente passée, reportée ou annulée). Vente lue sans
-   * `visit_dates` ni `source_blocks` (cartes de la liste) : passer `undefined`, pas
-   * `visitToPrepare(carte)`, qui lirait « aucune visite ».
+   * `visitToPrepare(vente)`. `null` (vente passée, reportée ou annulée, dont la fiche n'affiche pas
+   * le bilan) donne « Donnée non disponible ». Vente lue sans `visit_dates` ni `source_blocks`
+   * (cartes de la liste) : passer `undefined`, pas `visitToPrepare(carte)`, qui lirait « aucune
+   * visite ».
    */
   visit: VisitToPrepare | null | undefined;
   /**
@@ -133,7 +134,7 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
   }
   return {
     state: "unknown",
-    reason: `Type de vente relevé (${saleLegalFrameworkLabel(framework)}) ; une licitation n’est pas exclue`,
+    reason: `Type de vente relevé : ${saleLegalFrameworkLabel(framework).toLocaleLowerCase("fr-FR")}`,
   };
 }
 
@@ -142,8 +143,8 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
  * de visite annoncée ne prouve pas qu'il n'y en aura pas : le point n'est jamais « contraire ».
  */
 function judgeNoVisit({ visit }: ExcludedPointsSale): Verdict {
-  if (visit === undefined) return NOT_AVAILABLE;
-  switch (visit?.kind) {
+  if (!visit) return NOT_AVAILABLE;
+  switch (visit.kind) {
     case "next":
       return { state: "compatible", reason: "Visite à venir annoncée" };
     case "toConfirm":
