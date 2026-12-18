@@ -90,7 +90,7 @@ export const PEPITE_CRITERION_LABELS: Record<PepiteCriterionId, { pass: string; 
   },
   surface_known: {
     pass: "Surface enregistrée",
-    fail: "Surface estimée et non enregistrée",
+    fail: "Surface non enregistrée : estimée, ou contestée à la relecture automatique",
   },
   public_gap_gate: {
     pass: "Estimation assez précise pour être affichée",

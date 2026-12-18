@@ -13,6 +13,7 @@ import {
 import {
   PEPITE_V2_1_RULE_VERSION,
   PEPITE_V2_RULE_VERSION,
+  evaluatePepite,
   type PepiteRuleVersion,
 } from "@/lib/pepite-policy";
 import { computeSaleCeiling } from "@/lib/sale-ceiling";
@@ -473,6 +474,34 @@ describe("buildPepiteInput", () => {
     expect(held.input.habitableSurfaceM2).toBeNull();
     expect(held.badgeInputs.monthlyRentEur).toBeNull();
     expect(held.input.signals.aiBlocked).toBe(true);
+  });
+
+  it("une surface enregistrée mais contestée à la relecture manque le critère de surface, sans rien changer d'autre", () => {
+    const withheld: AiReviewProjectionReadModel = {
+      auction_sale_id: "pepite-sale",
+      field_key: "property.habitable_surface_m2",
+      review_state: "unresolved",
+      citation_status: "not_required",
+      is_publishable: false,
+      source_name: null,
+      source_url: null,
+    };
+    expect(evaluateSaleForPepite(source()).evaluation.passed).toContain("surface_known");
+
+    for (const ruleVersion of [PEPITE_V2_RULE_VERSION, PEPITE_V2_1_RULE_VERSION] as const) {
+      const held = evaluateSaleForPepite(source({ aiProjections: [withheld] }), ruleVersion);
+      expect(held.input.estimate?.surfaceEstimated).toBe(true);
+      expect(held.evaluation.missed).toContain("surface_known");
+      // Le même bien noté « surface enregistrée » : la vente était déjà écartée, au même statut.
+      const estimate = { ...held.input.estimate!, surfaceEstimated: false };
+      const recorded = evaluatePepite({ ...held.input, estimate }, ruleVersion);
+      const { status, favorable, holds, blocking } = recorded;
+      expect(held.evaluation).toMatchObject({ status, favorable, holds, blocking });
+      expect(status).not.toBe("pepite");
+      expect(held.evaluation.missed.filter((id) => id !== "surface_known")).toEqual(
+        recorded.missed,
+      );
+    }
   });
 
   it("ne lit pas l'investment_score de la vente", () => {
