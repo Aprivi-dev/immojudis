@@ -396,9 +396,9 @@ export function compactPrice(value: number | null | undefined) {
   return `${value.toLocaleString("fr-FR")} €`;
 }
 
-export function hasCoordinates(
-  sale: AuctionSale,
-): sale is AuctionSale & { latitude: number; longitude: number } {
+export function hasCoordinates<T extends AuctionSale>(
+  sale: T,
+): sale is T & { latitude: number; longitude: number } {
   return sale.latitude != null && sale.longitude != null;
 }
 

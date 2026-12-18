@@ -1,4 +1,14 @@
 import type { Map as MapboxMap, Popup } from "mapbox-gl";
+import {
+  AI_REVIEW_ENERGY_FIELD_KEYS,
+  NOTHING_BLOCKED,
+  getAiReviewFieldResult,
+  saleBlockedFields,
+  type AiReviewFieldKey,
+  type AiReviewProjectionReadModel,
+  type AiReviewRequestStatus,
+  type SaleBlockedFields,
+} from "@/lib/ai-review-guard";
 import { dpeColor, extractDpe } from "@/lib/dpe";
 import { formatDate, formatPricePerM2, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
@@ -27,8 +37,87 @@ import type { AuctionSale } from "@/lib/types";
  * ne montre déjà au même visiteur.
  */
 
+/** Vente de la carte et les champs que la relecture IA en retient (`MapPanel`). */
+export type ReviewedMapSale = AuctionSale & { blocked: SaleBlockedFields };
+
+/**
+ * Vente de la carte vidée de ce que la relecture IA retient, avec les champs retenus (`blocked`) : la
+ * bulle les lit pour dire la même chose que la liste (« Type de bien à confirmer »). Pour les champs
+ * que la bulle lit, même règle que la copie de la fiche (`saleForAiReviewDisplay`), vérifiée par
+ * `map-sale-popup.test.ts`. La carte vide en plus les coordonnées et les blocs de la source ; la fiche,
+ * des champs que la bulle ne lit pas (visites, prix d'adjudication, conflits de sources). La copie de
+ * la fiche n'est pas réutilisée ici : elle alourdit le JavaScript client (mesuré le 18/12/2026 :
+ * +4 287 octets au total).
+ */
+export function saleForMapReview(
+  sale: AuctionSale,
+  projections: readonly AiReviewProjectionReadModel[] | undefined,
+  requestStatus: AiReviewRequestStatus,
+  preview: boolean,
+): ReviewedMapSale {
+  // L'aperçu public garde son propre contrat d'affichage. Pour un compte, même règle que les cartes et
+  // la fiche : un champ n'est vidé que si la relecture renvoie sa ligne ; relecture en attente ou en
+  // échec, rien n'est vidé (la vente retenue est mise en quarantaine côté serveur).
+  if (preview || requestStatus === "disabled") return { ...sale, blocked: NOTHING_BLOCKED };
+
+  const blocked = saleBlockedFields({
+    aiReviewProjections: projections,
+    aiReviewStatus: requestStatus,
+  });
+  const review = (fieldKey: AiReviewFieldKey) =>
+    getAiReviewFieldResult(projections, fieldKey, requestStatus).blocked;
+  const { type: typeBlocked, city: cityBlocked, date: dateBlocked, price: priceBlocked } = blocked;
+  const surfaceBlocked = blocked.surface != null;
+  const occupancyBlocked = review("property.occupancy_status");
+  const roomsBlocked = review("property.rooms_count");
+  const parkingBlocked = review("property.parking_count");
+  const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some(review);
+
+  return {
+    ...sale,
+    blocked,
+    // Le titre stocké peut redire le type ou la commune : comme sur la fiche, rien ne s'en déduit.
+    ...(typeBlocked || cityBlocked ? { title: null } : {}),
+    property_type: typeBlocked ? null : sale.property_type,
+    city: cityBlocked ? null : sale.city,
+    department: cityBlocked ? null : sale.department,
+    postal_code: cityBlocked ? null : sale.postal_code,
+    address: cityBlocked ? null : sale.address,
+    tribunal_city: cityBlocked ? null : sale.tribunal_city,
+    latitude: cityBlocked ? null : sale.latitude,
+    longitude: cityBlocked ? null : sale.longitude,
+    sale_date: dateBlocked ? null : sale.sale_date,
+    starting_price_eur: priceBlocked ? null : sale.starting_price_eur,
+    occupancy_status: occupancyBlocked ? null : sale.occupancy_status,
+    rooms_count: roomsBlocked ? null : sale.rooms_count,
+    bedrooms_count: roomsBlocked ? null : sale.bedrooms_count,
+    parking_count: parkingBlocked ? null : sale.parking_count,
+    ...(surfaceBlocked
+      ? {
+          surface_withheld: true,
+          habitable_surface_m2: null,
+          carrez_surface_m2: null,
+          land_surface_m2: null,
+          app_surface_m2: null,
+          app_surface_kind: null,
+          surface_scope: null,
+          surface_source: null,
+          surface_confidence: null,
+          surface_evidence: null,
+        }
+      : {}),
+    ...(energyBlocked
+      ? {
+          source_blocks: null,
+          source_blocks_by_source: null,
+          documents_rich: null,
+        }
+      : {}),
+  };
+}
+
 /** Vente localisable : seules celles-ci ont un point et une bulle sur la carte. */
-export type MappedSale = AuctionSale & { latitude: number; longitude: number };
+export type MappedSale = ReviewedMapSale & { latitude: number; longitude: number };
 
 /** Ce que l'offre du visiteur lui montre dans la bulle. */
 export type PopupAccess = { preview: boolean; analysisLocked: boolean; detailLoading: boolean };
@@ -65,6 +154,7 @@ export function salePopupHtml(
   return buildPopupHtml(
     {
       ...(detail ?? row),
+      blocked: row.blocked,
       pepite: row.pepite,
       pepiteFloodExposed: row.pepiteFloodExposed,
       location_precision: row.location_precision,
@@ -91,9 +181,7 @@ function popupDetailUrl(saleId: string): string {
 function buildPopupHtml(row: MappedSale, access: PopupAccess) {
   // Nom de la commune mis en forme pour l'affichage, comme sur les cartes de la liste.
   const sale = withDisplayCity(row);
-  // Le titre court des cartes de la liste : la vente arrive déjà vidée de ses champs retenus
-  // (`MapPanel`), aucun n'entre dans le titre.
-  const saleTitle = saleHeading(sale).text;
+  const saleTitle = saleHeading(sale, sale.blocked).text;
   const dpe = extractDpe(sale);
   const dpeTheme = dpeColor(dpe.class);
   const surface = getSaleSurface(sale);

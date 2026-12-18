@@ -100,7 +100,6 @@ export async function getSaleUnlockStatus(
 
 const unlockedSaleRowSchema = z.object({
   id: z.string(),
-  title: z.string().nullable(),
   city: z.string().nullable(),
   department: z.string().nullable(),
   property_type: z.string().nullable(),
@@ -110,7 +109,7 @@ const unlockedSaleRowSchema = z.object({
 });
 
 const UNLOCKED_SALE_COLUMNS =
-  "id,title,city,department,property_type,starting_price_eur,sale_date,status";
+  "id,city,department,property_type,starting_price_eur,sale_date,status";
 /**
  * Une vente pour le compte gratuit ; la marge couvre les ventes débloquées quand le quota était
  * mensuel (3 par mois, 24 mois de validité : 72 au plus) et un compte Analyse passé.
@@ -135,7 +134,6 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
     .parse(data ?? [])
     .map((row) => ({
       id: row.id,
-      title: row.title,
       city: row.city,
       department: row.department,
       propertyType: row.property_type,

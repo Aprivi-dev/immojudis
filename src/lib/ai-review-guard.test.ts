@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  NOTHING_BLOCKED,
   aiReviewDisplayValue,
   getAiReviewFieldResult,
+  saleBlockedFields,
   type AiReviewProjectionReadModel,
 } from "./ai-review-guard";
 
@@ -149,4 +151,25 @@ describe("getAiReviewFieldResult", () => {
       expect(result).toMatchObject({ status: "blocked", blocked: true, label: "À confirmer" });
     },
   );
+});
+
+describe("saleBlockedFields", () => {
+  const held = (fieldKey: AiReviewProjectionReadModel["field_key"]) =>
+    row({ field_key: fieldKey, review_state: "unresolved", is_publishable: false });
+
+  it("lit les champs retenus de la relecture, et rien sans relecture", () => {
+    expect(
+      saleBlockedFields({
+        aiReviewProjections: [held("sale.starting_price_eur"), held("property.carrez_surface_m2")],
+        aiReviewStatus: "ready",
+      }),
+    ).toEqual({
+      type: false,
+      city: false,
+      surface: "property.carrez_surface_m2",
+      price: true,
+      date: false,
+    });
+    expect(saleBlockedFields({ aiReviewStatus: "disabled" })).toEqual(NOTHING_BLOCKED);
+  });
 });

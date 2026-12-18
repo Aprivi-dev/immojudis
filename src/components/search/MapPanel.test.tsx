@@ -439,7 +439,7 @@ describe("public map resilience", () => {
   // Une commune retenue retire aussi la position : la vente n'a alors ni point ni bulle.
   it.each([
     ["property.habitable_surface_m2", /45\s?m²/, "Appartement à Lormont"],
-    ["property.property_type", /Appartement/, "Bien immobilier de 45 m² à Lormont"],
+    ["property.property_type", /Appartement/, "Type de bien à confirmer à Lormont"],
     ["sale.starting_price_eur", /92\s?000/, "Appartement de 45 m² à Lormont"],
   ] as const)(
     "titre la bulle comme la liste, sans le champ retenu (%s)",
@@ -516,8 +516,47 @@ describe("public map resilience", () => {
     });
     act(() => mocks.handlers.get("load")?.());
     const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
-    expect(html).toContain(">Bien immobilier à Lormont</a>");
+    expect(html).toContain(">Type de bien à confirmer à Lormont</a>");
     expect(html).not.toMatch(/studio|estimés/i);
+  });
+  it("ne présume aucune surface quand la surface est retenue (appartement d'une pièce)", async () => {
+    const sale = {
+      id: "t1-held",
+      title: "Appartement T1",
+      city: "Lormont",
+      property_type: "apartment",
+      latitude: 44.86,
+      longitude: -0.52,
+      starting_price_eur: 60_000,
+      app_surface_m2: null,
+      habitable_surface_m2: 19,
+      rooms_count: 1,
+      media: [],
+    } as unknown as AuctionSale;
+    await showMap({
+      sales: [sale],
+      preview: false,
+      showDpeLegend: true,
+      selectedSaleId: sale.id,
+      aiReviewStatus: "ready",
+      aiReviewBySaleId: {
+        [sale.id]: [
+          {
+            auction_sale_id: sale.id,
+            field_key: "property.habitable_surface_m2",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "AGRASC",
+            source_url: "https://example.test/source/1",
+          },
+        ],
+      },
+    });
+    act(() => mocks.handlers.get("load")?.());
+    const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
+    expect(html).toContain(">Appartement à Lormont</a>");
+    expect(html).not.toMatch(/estimés|19\s?m²|20\s?m²/);
   });
   it("ne reprend pas le titre stocké d'un bien commercial dans la bulle", async () => {
     const sale = {

@@ -1,13 +1,21 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Button, Card, Notice, PageShell } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
-import { fetchSaleUnlocksOverview } from "@/lib/client-api";
-import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import {
+  aiReviewProjectionsBySaleId,
+  saleBlockedFields,
+  type AiReviewRequestStatus,
+  type SaleBlockedFields,
+} from "@/lib/ai-review-guard";
+import { fetchSaleUnlocksOverview, fetchSalesAiReviewProjections } from "@/lib/client-api";
+import { formatDate, formatStartingPrice } from "@/lib/format";
 import { UNLOCKED_SALES_PATH, saleDetailPath } from "@/lib/navigation";
 import * as queryKeys from "@/lib/query-keys";
+import { saleHeading } from "@/lib/sale-heading";
 import {
   UNLOCK_CALL_TO_ACTION_LABEL,
   unlockCreditsLine,
@@ -16,10 +24,44 @@ import {
   type UnlockedSaleSummary,
 } from "@/lib/sale-unlocks";
 
-function saleLine(sale: UnlockedSaleSummary): string {
-  const place = [sale.city, sale.department].filter(Boolean).join(" · ");
-  const type = sale.propertyType ? propertyTypeLabel(sale.propertyType) : null;
-  return [type, place].filter(Boolean).join(" à ");
+/** Le résumé du serveur ne porte pas la surface : le titre court s'en passe. */
+function UnlockedSaleItem({
+  sale,
+  blocked,
+}: {
+  sale: UnlockedSaleSummary;
+  blocked: SaleBlockedFields;
+}) {
+  const heading = saleHeading(
+    { property_type: sale.propertyType, city: sale.city, app_surface_m2: null },
+    blocked,
+  );
+  // Une commune retenue n'y laisse pas non plus son département.
+  const place = blocked.city
+    ? null
+    : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
+  const date = blocked.date ? null : sale.saleDate;
+  const price = blocked.price ? null : sale.startingPriceEur;
+  return (
+    <li className="rounded-xl border border-border bg-card p-4">
+      <Link
+        href={saleDetailPath(sale.id, UNLOCKED_SALES_PATH)}
+        className="font-semibold text-foreground underline underline-offset-4"
+      >
+        {heading.text}
+      </Link>
+      <p className="mt-1 text-sm text-muted-foreground">{place || "—"}</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {date ? `Vente le ${formatDate(date)} · ` : ""}
+        {price != null && price > 0
+          ? `Mise à prix ${formatStartingPrice(price)}`
+          : "Mise à prix à confirmer"}
+      </p>
+      {unlockSourceLabel(sale.source) ? (
+        <p className="mt-1 text-sm text-muted-foreground">{unlockSourceLabel(sale.source)}</p>
+      ) : null}
+    </li>
+  );
 }
 
 /**
@@ -37,7 +79,28 @@ export function UnlockedSalesPage() {
     retry: false,
   });
   const status = overview.data?.status;
-  const sales = overview.data?.sales ?? [];
+  const sales = useMemo(() => overview.data?.sales ?? [], [overview.data]);
+  const saleIds = useMemo(() => sales.map(({ id }) => id), [sales]);
+  // Ces ventes sont lues entières (déblocage) : la relecture IA s'y applique, comme sur leur fiche.
+  const review = useQuery({
+    queryKey: queryKeys.salesAiReview(user?.id ?? null, saleIds),
+    queryFn: () => fetchSalesAiReviewProjections(saleIds),
+    enabled: Boolean(user && saleIds.length),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const aiReviewBySaleId = useMemo(
+    () => aiReviewProjectionsBySaleId(review.data?.projections),
+    [review.data],
+  );
+  const aiReviewStatus: AiReviewRequestStatus =
+    !user || saleIds.length === 0
+      ? "disabled"
+      : review.isError
+        ? "error"
+        : review.data
+          ? "ready"
+          : "loading";
 
   return (
     <PageShell
@@ -101,26 +164,14 @@ export function UnlockedSalesPage() {
       ) : (
         <ul className="grid gap-3" aria-label="Ventes débloquées">
           {sales.map((sale) => (
-            <li key={sale.id} className="rounded-xl border border-border bg-card p-4">
-              <Link
-                href={saleDetailPath(sale.id, UNLOCKED_SALES_PATH)}
-                className="font-semibold text-foreground underline underline-offset-4"
-              >
-                {sale.title ?? "Vente sans titre"}
-              </Link>
-              <p className="mt-1 text-sm text-muted-foreground">{saleLine(sale) || "—"}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {sale.saleDate ? `Vente le ${formatDate(sale.saleDate)} · ` : ""}
-                {sale.startingPriceEur != null && sale.startingPriceEur > 0
-                  ? `Mise à prix ${formatStartingPrice(sale.startingPriceEur)}`
-                  : "Mise à prix à confirmer"}
-              </p>
-              {unlockSourceLabel(sale.source) ? (
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {unlockSourceLabel(sale.source)}
-                </p>
-              ) : null}
-            </li>
+            <UnlockedSaleItem
+              key={sale.id}
+              sale={sale}
+              blocked={saleBlockedFields({
+                aiReviewProjections: aiReviewBySaleId[sale.id],
+                aiReviewStatus,
+              })}
+            />
           ))}
         </ul>
       )}

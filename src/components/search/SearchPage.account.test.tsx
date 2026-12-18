@@ -35,6 +35,17 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ session: null, authError: null, ...state.auth }),
 }));
 vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }));
+// Les points à écarter ont leurs propres tests (`ExcludedPointsSearchLazy.test.tsx`) : ici, profil lu
+// sans point, pour que la seule alerte possible soit celle de la liste.
+vi.mock("@/hooks/use-investor-profile", () => ({
+  useInvestorProfile: () => ({
+    profile: null,
+    loading: false,
+    failed: false,
+    retry: () => undefined,
+    retrying: false,
+  }),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/sales",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),

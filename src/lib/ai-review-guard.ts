@@ -215,6 +215,64 @@ export function firstBlockedAiReviewField(
   );
 }
 
+export function aiReviewProjectionsBySaleId(
+  projections: readonly AiReviewProjectionReadModel[] | undefined,
+): Record<string, AiReviewProjectionReadModel[]> {
+  const grouped: Record<string, AiReviewProjectionReadModel[]> = {};
+  for (const projection of projections ?? []) {
+    if (!projection.auction_sale_id) continue;
+    (grouped[projection.auction_sale_id] ??= []).push(projection);
+  }
+  return grouped;
+}
+
+/** Relecture IA d'une vente, telle que l'interface la reçoit. */
+export type SaleReview = {
+  aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
+  aiReviewStatus: AiReviewRequestStatus;
+};
+
+/**
+ * Champs d'une vente que la relecture IA retient et qu'aucun texte affiché ne reprend : titre, prix
+ * au m², département, date du planning.
+ */
+export type SaleBlockedFields = {
+  type: boolean;
+  city: boolean;
+  /** Premier champ de surface retenu (celui dont `AiReviewField` dit la source), ou `null`. */
+  surface: AiReviewFieldKey | null;
+  price: boolean;
+  date: boolean;
+};
+
+/** Aucun champ retenu : vente hors relecture, ou dont l'appelant a déjà vidé les champs retenus. */
+export const NOTHING_BLOCKED: Readonly<SaleBlockedFields> = {
+  type: false,
+  city: false,
+  surface: null,
+  price: false,
+  date: false,
+};
+
+export function saleBlockedFields({
+  aiReviewProjections,
+  aiReviewStatus,
+}: SaleReview): SaleBlockedFields {
+  const blocked = (fieldKey: AiReviewFieldKey) =>
+    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
+  return {
+    type: blocked("property.property_type"),
+    city: blocked("property.city"),
+    surface: firstBlockedAiReviewField(
+      aiReviewProjections,
+      AI_REVIEW_SURFACE_FIELD_KEYS,
+      aiReviewStatus,
+    ),
+    price: blocked("sale.starting_price_eur"),
+    date: blocked("sale.sale_date"),
+  };
+}
+
 export function aiReviewDisplayValue<T>(value: T, result: AiReviewFieldResult, fallback: T): T {
   return result.blocked ? fallback : value;
 }

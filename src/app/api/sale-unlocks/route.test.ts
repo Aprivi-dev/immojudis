@@ -44,7 +44,7 @@ describe("GET /api/sale-unlocks", () => {
   });
 
   it("answers the month so far and the unlocked sales, privately, consuming nothing", async () => {
-    const sales = [{ id: "s1", title: "Appartement" }];
+    const sales = [{ id: "s1", city: "Lyon" }];
     mocks.getStatus.mockResolvedValue(status);
     mocks.list.mockResolvedValue(sales);
 

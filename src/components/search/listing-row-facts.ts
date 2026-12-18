@@ -1,8 +1,13 @@
-import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import {
+  saleBlockedFields,
+  type AiReviewProjectionReadModel,
+  type AiReviewRequestStatus,
+  type SaleBlockedFields,
+  type SaleReview,
+} from "@/lib/ai-review-guard";
 import { departmentCode } from "@/lib/department-code";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { displayCityName } from "@/lib/search/city-name";
-import { saleBlockedFields, type SaleBlockedFields, type SaleReview } from "@/lib/sale-heading";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";

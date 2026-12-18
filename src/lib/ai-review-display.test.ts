@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
+import { getDisplaySurface, getMarketValuationSurfaces } from "@/lib/surface";
 import { saleForAiReviewDisplay } from "./ai-review-display";
 
 const sale = {
@@ -51,7 +52,8 @@ describe("saleForAiReviewDisplay", () => {
     expect(guarded.postal_code).toBeNull();
     expect(guarded.address).toBeNull();
     expect(guarded.tribunal_city).toBeNull();
-    expect(guarded.title).toContain("Localisation à confirmer");
+    // Le titre stocké nomme la commune : il ne passe pas dans la copie d'affichage.
+    expect(guarded.title).toBeNull();
     expect(guarded.parking_count).toBe(1);
     expect(guarded.starting_price_eur).toBe(80000);
   });
@@ -66,5 +68,39 @@ describe("saleForAiReviewDisplay", () => {
     const guarded = saleForAiReviewDisplay(sale, [projection("property.city", false)], "ready");
     expect(guarded.address).toBe("12 rue de la République");
     expect(guarded.city).toBe("Lyon");
+  });
+
+  // Appartement sans surface publiée : un studio (titre) ou un T1 (pièces) a une surface présumée,
+  // sauf quand la relecture retient la surface ou le type.
+  const small = {
+    ...sale,
+    title: "Studio",
+    app_surface_m2: null,
+    habitable_surface_m2: 18,
+    carrez_surface_m2: null,
+    land_surface_m2: null,
+    rooms_count: 1,
+  } as unknown as AuctionSale;
+
+  it("ne présume aucune surface quand la relecture retient la surface", () => {
+    const guarded = saleForAiReviewDisplay(
+      small,
+      [projection("property.habitable_surface_m2", true)],
+      "ready",
+    );
+    expect(getDisplaySurface(guarded)).toMatchObject({ value: null, kind: "none", label: "—" });
+    expect(getMarketValuationSurfaces(guarded).builtSurfaceM2).toBeNull();
+    expect(guarded.rooms_count).toBe(1);
+  });
+
+  it("ne déduit rien du titre stocké quand la relecture retient le type", () => {
+    const guarded = saleForAiReviewDisplay(
+      { ...small, habitable_surface_m2: null, rooms_count: null },
+      [projection("property.property_type", true)],
+      "ready",
+    );
+    expect(guarded.title).toBeNull();
+    expect(getDisplaySurface(guarded)).toMatchObject({ value: null, kind: "none" });
+    expect(getMarketValuationSurfaces(guarded).builtSurfaceM2).toBeNull();
   });
 });

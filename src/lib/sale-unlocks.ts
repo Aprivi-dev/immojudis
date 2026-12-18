@@ -79,7 +79,6 @@ export type SaleUnlockResult = SaleUnlockStatus & {
 /** Une vente débloquée par le compte, telle que la liste « Mes ventes débloquées » l'affiche. */
 export type UnlockedSaleSummary = {
   id: string;
-  title: string | null;
   city: string | null;
   department: string | null;
   propertyType: string | null;

@@ -42,19 +42,13 @@ import {
   type SaleStackPopup,
   openSaleStackPopup,
   salePopupHtml,
+  saleForMapReview,
 } from "./map-sale-popup";
 import { hasCoordinates } from "@/lib/search/search-filters";
 import { framingPoints, isInMetropolitanFrance } from "@/lib/search/map-framing";
 import type { ViewportBounds } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
-import {
-  AI_REVIEW_ENERGY_FIELD_KEYS,
-  AI_REVIEW_FIELD_KEYS,
-  AI_REVIEW_SURFACE_FIELD_KEYS,
-  getAiReviewFieldResult,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { MapFallback } from "./MapFallback";
 import { MapLegend } from "./MapLegend";
 
@@ -123,83 +117,6 @@ export type MapViewportChange = {
 
 type MapboxMap = mapboxgl.Map;
 type GestureEventData = { originalEvent: Event };
-function saleForMapReview(
-  sale: AuctionSale,
-  projections: readonly AiReviewProjectionReadModel[] | undefined,
-  requestStatus: AiReviewRequestStatus,
-  preview: boolean,
-): AuctionSale {
-  // Public preview has its existing display contract. Authenticated map data
-  // follows the same fail-closed guard as cards and fiches.
-  if (preview || requestStatus === "disabled") return sale;
-
-  const review = (fieldKey: (typeof AI_REVIEW_FIELD_KEYS)[number]) =>
-    getAiReviewFieldResult(projections, fieldKey, requestStatus);
-  const typeBlocked = review("property.property_type").blocked;
-  const cityBlocked = review("property.city").blocked;
-  const dateBlocked = review("sale.sale_date").blocked;
-  const priceBlocked = review("sale.starting_price_eur").blocked;
-  const surfaceBlocked = AI_REVIEW_SURFACE_FIELD_KEYS.some((fieldKey) => review(fieldKey).blocked);
-  const occupancyBlocked = review("property.occupancy_status").blocked;
-  const roomsBlocked = review("property.rooms_count").blocked;
-  const parkingBlocked = review("property.parking_count").blocked;
-  const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some((fieldKey) => review(fieldKey).blocked);
-  const anyReviewedFieldBlocked = AI_REVIEW_FIELD_KEYS.some((fieldKey) => review(fieldKey).blocked);
-
-  if (
-    !typeBlocked &&
-    !cityBlocked &&
-    !dateBlocked &&
-    !priceBlocked &&
-    !surfaceBlocked &&
-    !occupancyBlocked &&
-    !roomsBlocked &&
-    !parkingBlocked &&
-    !energyBlocked
-  ) {
-    return sale;
-  }
-
-  return {
-    ...sale,
-    title: anyReviewedFieldBlocked ? "Vente à confirmer" : sale.title,
-    property_type: typeBlocked ? null : sale.property_type,
-    city: cityBlocked ? null : sale.city,
-    department: cityBlocked ? null : sale.department,
-    postal_code: cityBlocked ? null : sale.postal_code,
-    address: cityBlocked ? null : sale.address,
-    tribunal_city: cityBlocked ? null : sale.tribunal_city,
-    latitude: cityBlocked ? null : sale.latitude,
-    longitude: cityBlocked ? null : sale.longitude,
-    sale_date: dateBlocked ? null : sale.sale_date,
-    starting_price_eur: priceBlocked ? null : sale.starting_price_eur,
-    occupancy_status: occupancyBlocked ? null : sale.occupancy_status,
-    rooms_count: roomsBlocked ? null : sale.rooms_count,
-    bedrooms_count: roomsBlocked ? null : sale.bedrooms_count,
-    parking_count: parkingBlocked ? null : sale.parking_count,
-    ...(surfaceBlocked
-      ? {
-          habitable_surface_m2: null,
-          carrez_surface_m2: null,
-          land_surface_m2: null,
-          app_surface_m2: null,
-          app_surface_kind: null,
-          surface_scope: null,
-          surface_source: null,
-          surface_confidence: null,
-          surface_evidence: null,
-        }
-      : {}),
-    ...(energyBlocked
-      ? {
-          source_blocks: null,
-          source_blocks_by_source: null,
-          documents_rich: null,
-        }
-      : {}),
-  };
-}
-
 export function MapPanel({
   locationCenter,
   initialViewport = null,

@@ -1,4 +1,4 @@
-import { seoPropertyLabel, seoSurface } from "@/lib/seo";
+import { saleCityName, seoPropertyLabel, seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 /** Property types whose land surface describes the property itself (not a co-ownership parcel). */
@@ -64,7 +64,7 @@ export function publicSaleDescription(sale: AuctionSale): {
   if (surface) sentence += ` de ${surface}`;
   if (rooms) sentence += `, ${rooms}`;
   if (land) sentence += `, sur un terrain de ${land}`;
-  const place = [sale.city, sale.department ? `(${sale.department})` : null]
+  const place = [saleCityName(sale.city), sale.department ? `(${sale.department})` : null]
     .filter(Boolean)
     .join(" ");
   if (place) sentence += `, à ${place}`;

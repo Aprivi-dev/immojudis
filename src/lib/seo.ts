@@ -2,6 +2,7 @@ import { isQualifiedPropertyType, propertyTypeLabel } from "@/lib/format";
 import { COMPANY_DESCRIPTION, COMPANY_NAME } from "@/lib/company-description";
 import { departmentFromCode } from "@/lib/department-pages";
 import { propertyImages } from "@/lib/sale-media";
+import { displayCityName } from "@/lib/search/city-name";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
 
@@ -212,6 +213,16 @@ function venueTitleToken(type: SaleVenueType): string {
   }[type];
 }
 
+/**
+ * Nom de la commune dans les titres d'une vente (`saleHeading` compris), le fil d'Ariane, la fiche
+ * publique et ses données structurées : mis en forme par `displayCityName`, espaces resserrés. Une
+ * commune vide, faite d'espaces ou valant « - » est absente (`null`).
+ */
+export function saleCityName(city: string | null | undefined): string | null {
+  const name = cleanText(city);
+  return name && name !== "-" ? displayCityName(name) : null;
+}
+
 function department(sale: SaleFacts): string | null {
   const value = cleanText(sale.department);
   return value ? `(${value})` : null;
@@ -220,7 +231,7 @@ function department(sale: SaleFacts): string | null {
 /** "Appartement 50 m² à Romainville (93)": the property, without the sale type. */
 function propertyLine(sale: SaleFacts, options: { surface?: boolean; department?: boolean } = {}) {
   const { surface = true, department: withDepartment = true } = options;
-  const city = cleanText(sale.city);
+  const city = saleCityName(sale.city);
   return [
     seoPropertyLabel(sale.property_type),
     surface ? seoSurface(sale.app_surface_m2) : null,
@@ -247,10 +258,19 @@ export function saleHeadline(sale: SaleFacts | null | undefined, venueType: Sale
  * aussi la fiche dans le fil d'Ariane et le BreadcrumbList ; `saleHeadline` reste le nom du
  * `RealEstateListing` et le texte alternatif de la photo.
  */
-export function saleShortHeading(sale: SaleFacts | null | undefined): string {
+export function saleShortHeading(
+  sale: Pick<AuctionSale, "property_type" | "app_surface_m2" | "city"> | null | undefined,
+): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
+  return shortHeadingText(sale, saleCityName(sale.city));
+}
+
+/** Le titre court, avec un nom de commune déjà mis en forme (`saleCityName`) ou `null`. */
+export function shortHeadingText(
+  sale: Pick<AuctionSale, "property_type" | "app_surface_m2">,
+  city: string | null,
+): string {
   const surface = seoSurface(sale.app_surface_m2);
-  const city = cleanText(sale.city);
   return [
     seoPropertyLabel(sale.property_type),
     surface ? `de ${surface}` : null,
@@ -459,7 +479,7 @@ export function saleStructuredData(
 ): Record<string, unknown> {
   const url = `${origin}/sales/${encodeURIComponent(sale.id)}`;
   const image = thumbnail(sale);
-  const city = cleanText(sale.city);
+  const city = saleCityName(sale.city);
   const headline = saleHeadline(sale, venueType);
   const description = saleSeoDescription(sale, venueType);
   const hasPrice = sale.starting_price_eur != null && sale.starting_price_eur > 0;

@@ -12,6 +12,7 @@ import {
   saleHeadline as headlineFor,
   saleHearingStartDate,
   saleHearingTime,
+  saleCityName,
   saleReference,
   saleSeoDescription as seoDescriptionFor,
   saleSeoTitle as seoTitleFor,
@@ -107,6 +108,34 @@ describe("short heading of the public page", () => {
       "Bien immobilier",
     );
     expect(saleShortHeading(null)).toBe(GENERIC_SALE_SEO_TITLE);
+  });
+
+  it("donne le nom de la commune d'une vente, ou rien quand elle est vide, faite d'espaces ou « - »", () => {
+    expect(saleCityName("Aix-En-Provence")).toBe("Aix-en-Provence");
+    expect(saleCityName("  Le   Havre ")).toBe("Le Havre");
+    for (const city of [null, undefined, "", "   ", "-", " - "]) {
+      expect(saleCityName(city)).toBeNull();
+    }
+  });
+
+  it("écrit la commune comme la liste, dans tous les titres de la vente", () => {
+    const aix = sale({ city: "Aix-En-Provence", department: "13" });
+    const graph = saleStructuredData(aix, { origin: "https://immojudis.test", now: NOW })[
+      "@graph"
+    ] as Array<Record<string, unknown>>;
+    const breadcrumb = graph.find((node) => node["@type"] === "BreadcrumbList") as {
+      itemListElement: Array<{ name: string }>;
+    };
+    const about = graph[0].about as { name: string; address: { addressLocality: string } };
+
+    expect(saleShortHeading(aix)).toBe("Appartement de 50 m² à Aix-en-Provence");
+    expect(saleSeoTitle(aix)).toBe("Appartement à Aix-en-Provence – enchères");
+    expect(saleSeoDescription(aix)).toMatch(/^Appartement 50 m² à Aix-en-Provence \(13\), vente/);
+    expect(saleHeadline(aix)).toMatch(/^Appartement 50 m² à Aix-en-Provence \(13\) – /);
+    expect(breadcrumb.itemListElement.at(-1)?.name).toBe("Appartement de 50 m² à Aix-en-Provence");
+    expect(about.name).toBe("Appartement à Aix-en-Provence");
+    expect(about.address.addressLocality).toBe("Aix-en-Provence");
+    expect(JSON.stringify(graph)).not.toContain("Aix-En-Provence");
   });
 
   it("says the type of sale in full at the head of the subtitle", () => {

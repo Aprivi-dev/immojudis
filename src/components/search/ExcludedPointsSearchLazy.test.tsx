@@ -29,8 +29,10 @@ vi.mock("./ExcludedPointsSearch", async (importOriginal) => {
 import { writeFilterState } from "@/lib/search/excluded-points-filter-state";
 import { useExcludedPointsSearch } from "./ExcludedPointsSearchLazy";
 
-function Controls() {
-  return <>{useExcludedPointsSearch("user-1", () => undefined).controls(undefined)}</>;
+/** Compte Analyse « user-1 » par défaut ; `user` donné (même `undefined`) le remplace. */
+function Controls(props: { user?: string | null }) {
+  const user = "user" in props ? props.user : "user-1";
+  return <>{useExcludedPointsSearch(user, () => undefined).controls(undefined)}</>;
 }
 
 const retryButton = () => screen.getByRole("button", { name: "Réessayer" }) as HTMLButtonElement;
@@ -44,6 +46,56 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.sessionStorage.clear();
+});
+
+// Un compte Analyse dont le profil ou le module n'a pas pu être lu voit l'échec et « Réessayer » à
+// la place de l'interrupteur, même sans filtre activé.
+describe("filtre non activé, profil ou module non chargé", () => {
+  beforeEach(() => writeFilterState({ hide: false, hideUnknownOccupancy: false }));
+
+  it("profil en échec : l'échec et « Réessayer », qui relit le profil", () => {
+    state.points = null;
+    render(<Controls />);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Vos points à écarter n’ont pas pu être chargés.",
+    );
+    fireEvent.click(retryButton());
+    expect(state.retryProfile).toHaveBeenCalledOnce();
+    expect(state.downloads).toHaveLength(0);
+  });
+
+  it("module non téléchargé pour un compte qui a des points : l'échec et « Réessayer »", async () => {
+    render(<Controls />);
+    await waitFor(() => expect(state.downloads).toHaveLength(1));
+    await act(async () => state.downloads[0](false));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Vos points à écarter n’ont pas pu être chargés.",
+    );
+    expect(retryButton().disabled).toBe(false);
+  });
+
+  it("profil relu sans aucun point après « Réessayer » : plus rien", () => {
+    state.points = null;
+    const { rerender } = render(<Controls />);
+    fireEvent.click(retryButton());
+
+    state.points = [];
+    rerender(<Controls />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(state.downloads).toHaveLength(0);
+  });
+
+  it.each([
+    ["visiteur ou compte Découverte", null],
+    ["compte et droits pas encore connus", undefined],
+  ] as const)("%s : rien, même quand le profil serait illisible", (_, user) => {
+    state.points = null;
+    render(<Controls user={user} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+    expect(state.downloads).toHaveLength(0);
+  });
 });
 
 describe("filtre retenu, module du filtre non téléchargé", () => {
@@ -95,6 +147,21 @@ describe("filtre retenu, module du filtre non téléchargé", () => {
     fireEvent.click(retryButton());
     await waitFor(() => expect(state.downloads).toHaveLength(3));
     await act(async () => state.downloads[2](true));
+    expect(await screen.findByRole("switch")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Après le téléchargement réussi plus haut, le module est en cache.
+describe("filtre non activé, « Réessayer » réussi", () => {
+  it("profil relu avec des points : l'interrupteur à la place de l'échec", async () => {
+    writeFilterState({ hide: false, hideUnknownOccupancy: false });
+    state.points = null;
+    const { rerender } = render(<Controls />);
+    fireEvent.click(retryButton());
+
+    state.points = ["occupied"];
+    rerender(<Controls />);
     expect(await screen.findByRole("switch")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });

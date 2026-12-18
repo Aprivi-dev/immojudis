@@ -77,6 +77,7 @@ import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 import type { SalePublicProcedure } from "@/lib/sale-procedure";
 import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
 import {
+  saleCityName,
   saleHeadline,
   saleHearingTime,
   saleReference,
@@ -394,7 +395,8 @@ export function SalePublicPreview({
   const hearingTime = saleHearingTime(preview.sale_date);
   const tribunal = procedure.venueType === "tribunal" ? tribunalDisplayName(preview) : null;
   const department = departmentFromCode(preview.department);
-  const place = [preview.city, preview.department ? `(${preview.department})` : null]
+  const city = saleCityName(preview.city);
+  const place = [city, preview.department ? `(${preview.department})` : null]
     .filter(Boolean)
     .join(" ");
   // Prix au m² de la mise à prix : seulement avec une surface publiée (ni estimée, ni de terrain),
@@ -718,7 +720,7 @@ export function SalePublicPreview({
         Illustration
       </span>
       <SalePublicIllustrationLazy propertyType={preview.property_type ?? null} />
-      {preview.city ? <span className={styles.illustrationPlace}>{preview.city}</span> : null}
+      {city ? <span className={styles.illustrationPlace}>{city}</span> : null}
     </div>
   );
 

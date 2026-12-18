@@ -33,7 +33,7 @@ import {
 } from "@/components/favorite-feedback";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { saleBlockedFields, saleHeading } from "@/lib/sale-heading";
+import { saleHeading } from "@/lib/sale-heading";
 import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import {
@@ -59,6 +59,7 @@ import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { Terme } from "@/components/ceiling/Terme";
 import {
   getAiReviewFieldResult,
+  saleBlockedFields,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
@@ -185,7 +186,7 @@ export const ListingCard = memo(function ListingCard({
   const startingPricePerM2 = listingPricePerM2(sale, listingReview);
   // Type en cours de vérification : « Type de bien à confirmer » et sa source, puis la ville.
   // « 114 m² » ne se coupe pas en fin de ligne (`keepUnitsTogether`).
-  const heading = cardHeading.typeBlocked ? (
+  const heading = blocked.type ? (
     <>
       <AiReviewField
         fieldKey="property.property_type"

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { FavoriteSalesResponse } from "@/lib/favorites";
@@ -936,6 +936,100 @@ describe("FavoriteSales : « Mon planning »", () => {
     const [unlocked, other] = await screen.findAllByRole("article");
     expect(unlocked?.textContent).not.toContain("Lormont");
     expect(other?.textContent).toContain("Appartement de 45 m² à Cenon");
+    expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledWith(["ouverte"]);
+  });
+
+  /** Compte gratuit (offre Découverte) : deux favoris, dont un seul débloqué (« ouverte »). */
+  function serveFree() {
+    serve([
+      favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
+      favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
+    ]);
+    mocks.fetchFavoriteSales.mockResolvedValue({
+      ...favoritesResponse(),
+      favorites: [
+        favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
+        favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
+      ],
+      plan: { code: "decouverte", label: "Découverte", feature: "limited", limit: 3 },
+    });
+  }
+
+  it("n'affiche que la vérification tant que les déblocages se chargent", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serveFree();
+    mocks.fetchSaleUnlocksOverview.mockReturnValue(new Promise(() => undefined));
+    renderPage();
+    await openPlanning();
+
+    expect(screen.getByRole("status").textContent).toBe("Vérification des dates en cours…");
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: "Sans audience datée" })).toBeNull();
+    expect(mocks.fetchSalesAiReviewProjections).not.toHaveBeenCalled();
+  });
+
+  it("ne demande aucune relecture quand le compte gratuit n'a débloqué aucun favori", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serveFree();
+    mocks.fetchSaleUnlocksOverview.mockResolvedValue({ status: {}, sales: [] });
+    renderPage();
+    await openPlanning();
+
+    const rows = await screen.findAllByRole("article");
+    expect(rows.map((row) => row.querySelector("h3")?.textContent)).toEqual([
+      "Appartement de 45 m² à Lormont",
+      "Appartement de 45 m² à Cenon",
+    ]);
+    expect(mocks.fetchSaleUnlocksOverview).toHaveBeenCalled();
+    expect(mocks.fetchSalesAiReviewProjections).not.toHaveBeenCalled();
+  });
+
+  // Une seule règle d'échec (`getAiReviewFieldResult`, statut « error ») : sans ligne de relecture,
+  // rien n'est masqué ni signalé, que la relecture d'un compte Analyse échoue ou que la lecture des
+  // déblocages d'un compte gratuit échoue.
+  it.each([
+    ["la relecture d'un compte Analyse échoue", false],
+    ["la lecture des déblocages d'un compte gratuit échoue", true],
+  ] as const)("montre le planning tel quel quand %s", async (_case, free) => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    if (free) {
+      serveFree();
+      mocks.fetchSaleUnlocksOverview.mockRejectedValue(new Error("indisponible"));
+    } else {
+      serve([
+        favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
+        favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
+      ]);
+      mocks.fetchSalesAiReviewProjections.mockRejectedValue(new Error("indisponible"));
+    }
+    renderPage();
+    await openPlanning();
+
+    const rows = await screen.findAllByRole("article");
+    expect(rows[0]?.textContent).toContain("Appartement de 45 m² à Lormont");
+    expect(rows[0]?.textContent).toMatch(/92\s000/);
+    expect(screen.queryByText("Vérification des dates en cours…")).toBeNull();
+    expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledTimes(free ? 0 : 1);
+  });
+
+  it("applique la relecture à la carte d'un favori débloqué dans « Mes favoris »", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serveFree();
+    mocks.fetchSaleUnlocksOverview.mockResolvedValue({ status: {}, sales: [{ id: "ouverte" }] });
+    mocks.fetchSalesAiReviewProjections.mockResolvedValue({
+      projections: [heldOn("ouverte", "sale.starting_price_eur")],
+    });
+    renderPage();
+
+    const unlocked = (
+      await screen.findByRole("heading", { name: "Appartement de 45 m² à Lormont" })
+    ).closest("li")!;
+    const other = screen
+      .getByRole("heading", { name: "Appartement de 45 m² à Cenon" })
+      .closest("li")!;
+    await waitFor(() => expect(unlocked.textContent).not.toMatch(/92\s000/));
+    expect(within(unlocked).getAllByText("À confirmer").length).toBeGreaterThan(0);
+    expect(other.textContent).toMatch(/92\s000/);
     expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledWith(["ouverte"]);
   });
 });

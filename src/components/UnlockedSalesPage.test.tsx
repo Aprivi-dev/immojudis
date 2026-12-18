@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SaleUnlocksOverview } from "@/lib/sale-unlocks";
 
-const mocks = vi.hoisted(() => ({ overview: vi.fn() }));
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), review: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
-vi.mock("@/lib/client-api", () => ({ fetchSaleUnlocksOverview: mocks.overview }));
+vi.mock("@/lib/client-api", () => ({
+  fetchSaleUnlocksOverview: mocks.overview,
+  fetchSalesAiReviewProjections: mocks.review,
+}));
 
 import { UnlockedSalesPage } from "./UnlockedSalesPage";
 
@@ -33,13 +36,16 @@ function renderPage() {
   );
 }
 
-beforeEach(() => mocks.overview.mockReset());
+beforeEach(() => {
+  mocks.overview.mockReset();
+  mocks.review.mockReset();
+  mocks.review.mockResolvedValue({ projections: [] });
+});
 afterEach(cleanup);
 
 describe("UnlockedSalesPage", () => {
   it("names how each sale was unlocked when it is known, and the credits left", async () => {
     const sale = {
-      title: "Vente",
       city: null,
       department: null,
       propertyType: null,
@@ -80,7 +86,6 @@ describe("UnlockedSalesPage", () => {
       overview([
         {
           id: "11111111-1111-4111-8111-111111111111",
-          title: "Appartement à Lyon",
           city: "Lyon",
           department: "69",
           propertyType: "apartment",
@@ -90,7 +95,6 @@ describe("UnlockedSalesPage", () => {
         },
         {
           id: "22222222-2222-4222-8222-222222222222",
-          title: null,
           city: null,
           department: null,
           propertyType: null,
@@ -109,11 +113,81 @@ describe("UnlockedSalesPage", () => {
       "/sales/11111111-1111-4111-8111-111111111111?from=%2Fcompte%2Fventes-debloquees",
     );
     expect(list.textContent).toContain("Mise à prix à confirmer");
-    expect(screen.getByRole("link", { name: "Vente sans titre" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Bien immobilier" })).toBeTruthy();
     expect(screen.getByText("Déblocage du compte gratuit : utilisé")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Retour à Mon compte" }).getAttribute("href")).toBe(
       "/compte",
     );
+  });
+
+  const lyon = {
+    id: "11111111-1111-4111-8111-111111111111",
+    city: "Lyon",
+    department: "69",
+    propertyType: "apartment",
+    startingPriceEur: 90000,
+    saleDate: "2026-11-20T09:00:00.000Z",
+    status: "upcoming",
+  };
+
+  it.each([
+    ["property.property_type", /Appartement/, "Type de bien à confirmer à Lyon"],
+    ["property.city", /Lyon|69/, "Appartement"],
+    ["sale.starting_price_eur", /90\s?000/, "Appartement à Lyon"],
+    ["sale.sale_date", /novembre/, "Appartement à Lyon"],
+  ] as const)("ne montre jamais un champ retenu (%s)", async (field, value, title) => {
+    mocks.overview.mockResolvedValue(overview([lyon]));
+    mocks.review.mockResolvedValue({
+      projections: [
+        {
+          auction_sale_id: lyon.id,
+          field_key: field,
+          review_state: "unresolved",
+          citation_status: "not_required",
+          is_publishable: false,
+          source_name: "AGRASC",
+          source_url: "https://example.test/source/1",
+        },
+      ],
+    });
+    renderPage();
+
+    // Le titre attendu n'apparaît qu'une fois la relecture lue ; le reste de la ligne aussi.
+    await waitFor(() => {
+      const item = screen.getByRole("link", { name: title }).closest("li")!;
+      expect(item.textContent?.replace(title, "")).not.toMatch(value);
+    });
+    expect(mocks.review).toHaveBeenCalledWith([lyon.id]);
+  });
+
+  it("écrit sous le titre la commune mise en forme et le département, sans redire le type", async () => {
+    mocks.overview.mockResolvedValue(
+      overview([{ ...lyon, city: "Aix-En-Provence", department: "13" }]),
+    );
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Appartement à Aix-en-Provence" });
+    expect(link.nextElementSibling?.textContent).toBe("Aix-en-Provence (13)");
+    expect(link.closest("li")!.textContent).not.toContain("Aix-En-Provence");
+  });
+
+  // Règle commune de l'interface : tant que la relecture n'a rien dit (en attente ou en échec), rien
+  // n'est masqué ; la vente retenue est mise en quarantaine côté serveur.
+  it.each([
+    ["en attente", () => new Promise<never>(() => undefined)],
+    ["en échec", () => Promise.reject(new Error("indisponible"))],
+  ] as const)("montre la vente telle quelle quand la relecture est %s", async (_, review) => {
+    mocks.overview.mockResolvedValue(overview([lyon]));
+    mocks.review.mockImplementation(review);
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Appartement à Lyon" });
+    await waitFor(() => expect(mocks.review).toHaveBeenCalledWith([lyon.id]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const item = link.closest("li")!;
+    expect(link.nextElementSibling?.textContent).toBe("Lyon (69)");
+    expect(item.textContent).toMatch(/Vente le .*novembre 2026/);
+    expect(item.textContent).toMatch(/Mise à prix 90\s000/);
   });
 
   it("explains how to unlock when nothing is unlocked yet", async () => {
