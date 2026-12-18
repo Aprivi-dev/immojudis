@@ -730,6 +730,9 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     expect(screen.queryByTestId("offers-sale-purchase-line")).toBeNull();
     expect(screen.queryByTestId("offers-sale-purchase-note")).toBeNull();
     expect(container.textContent).not.toMatch(/à l’unité|19 €/);
+    expect(container.textContent).toContain(
+      "Pour ouvrir d’autres ventes, il faut l’offre Analyse.",
+    );
   });
 
   it("achat ouvert : la ligne sous Découverte, la phrase sous les cartes et la ligne du comparatif", async () => {
@@ -751,6 +754,24 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     });
     const row = within(table).getByRole("rowheader", { name: /Vente supplémentaire à l’unité/ });
     expect(plain(row.closest("tr")?.textContent)).toContain("19 €");
+  });
+
+  it("achat ouvert : la FAQ du déblocage propose la vente à l'unité ou l'offre Analyse", async () => {
+    mocks.offer.mockResolvedValue({
+      configured: true,
+      trialAvailable: true,
+      label: "59 € TTC / mois",
+      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+    });
+    const { container } = render(<OffersPage />);
+    await screen.findByTestId("offers-sale-purchase-line");
+    const answer = Array.from(container.querySelectorAll("details")).find((node) =>
+      node.querySelector("summary")?.textContent?.includes("déblocage du compte gratuit"),
+    )?.textContent;
+    expect(answer).toContain(
+      "mois après le déblocage. Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (19 € TTC la vente) ou prendre l’offre Analyse. Aucune carte bancaire",
+    );
+    expect(answer).not.toContain("il faut l’offre Analyse");
   });
 
   it("le prix suit l'offre lue, et le seuil de la comparaison suit l'arithmétique des prix", async () => {

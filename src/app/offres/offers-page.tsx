@@ -17,7 +17,7 @@ import {
 } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
 import { useAuth } from "@/hooks/use-auth";
-import { useBillingOffer, type BillingOfferState } from "@/hooks/use-billing-offer";
+import { useBillingOffer, type SaleUnlockPurchase } from "@/hooks/use-billing-offer";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import {
   LAUNCH_OFFER_DATA_TEXT,
@@ -74,7 +74,8 @@ const HEAVY_USE_NOTE = `Vous étudiez plusieurs ventes, ou vous suivez plusieurs
  * ouvert.
  */
 type FaqContext = {
-  offer: BillingOfferState;
+  /** L'achat d'une vente à l'unité, quand il est ouvert (`salePurchase` de la page) ; `null` sinon. */
+  salePurchase: SaleUnlockPurchase | null;
   launchActive: boolean;
   /** L'état de l'essai n'est pas encore lu : les réponses disent ce qui est vrai dans les deux états. */
   launchPending: boolean;
@@ -134,7 +135,7 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
   },
   {
     question: "Comment fonctionne le déblocage du compte gratuit ?",
-    answer: ({ launchActive, ceilingWithArticle }) => (
+    answer: ({ launchActive, ceilingWithArticle, salePurchase }) => (
       <>
         Votre compte Découverte comprend le déblocage d’une vente. Pour un compte créé aujourd’hui,
         il s’applique de lui-même à la première vente dont vous ouvrez la fiche une fois connecté :
@@ -146,8 +147,11 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
         et le cadastre, les pièces du dossier, le rapport enregistré et le rapport PDF. Le déblocage
         est définitif ; il vous est rendu si la vente est retirée avant d’avoir lieu. Une vente
         débloquée reste accessible tant qu’elle est en ligne sur Immojudis, dans la limite de 24
-        mois après le déblocage. Pour ouvrir d’autres ventes, il faut l’offre Analyse. Aucune carte
-        bancaire n’est demandée et rien ne devient payant automatiquement.{" "}
+        mois après le déblocage.{" "}
+        {salePurchase
+          ? `Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (${salePurchase.label} TTC la vente) ou prendre l’offre Analyse.`
+          : "Pour ouvrir d’autres ventes, il faut l’offre Analyse."}{" "}
+        Aucune carte bancaire n’est demandée et rien ne devient payant automatiquement.{" "}
         {launchActive
           ? `Pendant les ${ANALYSIS_TRIAL_DAYS} jours d’essai qui suivent la confirmation de l’adresse email, l’analyse complète de toutes les ventes, l’export CSV et les alertes avancées sont aussi ouverts au compte gratuit ; ils redeviennent réservés à Analyse ensuite, sauf pour la vente débloquée.`
           : "L’export CSV, les alertes avancées, le partage d’un rapport par lien et les statistiques des autres tribunaux restent réservés à Analyse."}
@@ -471,7 +475,7 @@ export function OffersPage({
               </summary>
               <div className="mt-2 text-sm leading-relaxed text-ink-soft">
                 {item.answer({
-                  offer,
+                  salePurchase,
                   launchActive,
                   launchPending: launch.pending,
                   subscriptionOpen,
