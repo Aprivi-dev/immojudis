@@ -1,9 +1,9 @@
+import type Stripe from "stripe";
 import { describe, expect, it } from "vitest";
 import {
   chargePaysLatestInvoice,
   isRevocationCancellation,
   REVOCATION_CANCELLATION_COMMENTS,
-  stripeChargeFullyRefunded,
 } from "@/lib/billing-refund-scope";
 import {
   expandedInvoice,
@@ -12,16 +12,6 @@ import {
 } from "@/test/stripe-subscription-fixtures";
 
 const charge = { id: "ch_month2", payment_intent: "pi_month2" };
-
-describe("stripeChargeFullyRefunded", () => {
-  it("ne retient que le remboursement intégral, sur le cumul", () => {
-    expect(stripeChargeFullyRefunded(5_900, 1_000)).toBe(false);
-    expect(stripeChargeFullyRefunded(5_900, 5_899)).toBe(false);
-    expect(stripeChargeFullyRefunded(5_900, 5_900)).toBe(true);
-    expect(stripeChargeFullyRefunded(0, 0)).toBe(false);
-    expect(stripeChargeFullyRefunded(5_900, null)).toBe(false);
-  });
-});
 
 describe("chargePaysLatestInvoice", () => {
   it("reconnaît la charge par le PaymentIntent du paiement réglé de la dernière facture", () => {
@@ -86,6 +76,44 @@ describe("chargePaysLatestInvoice", () => {
       expect(chargePaysLatestInvoice(subscription, charge)).toBe(false);
     },
   );
+
+  it("compte comme réglé un paiement de statut inconnu dont la date de règlement est renseignée", () => {
+    const refundedPayment = {
+      ...invoicePayment({ payment_intent: "pi_month2" }),
+      status: "refunded",
+    };
+    const subscription = subscriptionWithLatestInvoice(expandedInvoice([refundedPayment]));
+
+    expect(refundedPayment.status_transitions.paid_at).not.toBeNull();
+    expect(chargePaysLatestInvoice(subscription, charge)).toBe(true);
+  });
+
+  it("compte comme réglé un paiement « paid » même sans date de règlement", () => {
+    const payment = invoicePayment({ payment_intent: "pi_month2" });
+    const undated = { ...payment, status_transitions: { canceled_at: null, paid_at: null } };
+
+    expect(
+      chargePaysLatestInvoice(subscriptionWithLatestInvoice(expandedInvoice([undated])), charge),
+    ).toBe(true);
+  });
+
+  it("lève une erreur quand la liste tronquée des paiements ne contient pas la charge", () => {
+    const truncated = (payments: Stripe.InvoicePayment[]) => {
+      const invoice = expandedInvoice(payments);
+      return subscriptionWithLatestInvoice({
+        ...invoice,
+        payments: { ...invoice.payments!, has_more: true },
+      });
+    };
+
+    expect(() =>
+      chargePaysLatestInvoice(truncated([invoicePayment({ payment_intent: "pi_other" })]), charge),
+    ).toThrow(/in_latest/);
+    // La charge est dans la première page : la suite de la liste ne change pas la réponse.
+    expect(
+      chargePaysLatestInvoice(truncated([invoicePayment({ payment_intent: "pi_month2" })]), charge),
+    ).toBe(true);
+  });
 
   it("répond non pour une dernière facture à 0 € sans paiement, ou un abonnement sans facture", () => {
     const zero = subscriptionWithLatestInvoice(

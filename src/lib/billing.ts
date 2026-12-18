@@ -47,6 +47,7 @@ import {
   getUserSubscription,
   isStripeMissingOrCancelled,
   resolveBillingOrigin,
+  stripeChargeFullyRefunded,
   stripeObjectId,
   stripeSecretKey,
 } from "@/lib/billing-stripe";
@@ -54,7 +55,6 @@ import {
   cancelSubscriptionForRevocation,
   isRevocationCancellation,
   refundRevokesSubscription,
-  stripeChargeFullyRefunded,
 } from "@/lib/billing-refund-scope";
 import {
   handleSaleUnlockCheckoutCompleted,
@@ -909,8 +909,12 @@ async function handleChargeRefunded(charge: Stripe.Charge, event: Stripe.Event):
   // Hors de la dernière facture de l'abonnement en cours, rien n'est enregistré : l'état `refunded`
   // ferait refuser à la base les renouvellements suivants du même compte (`payment_reversed`).
   const subscriptionId = await stripeSubscriptionIdOfUser(userId);
-  if (!(await refundRevokesSubscription(subscriptionId, charge))) return false;
-  const recorded = await recordStripePaymentState({
+  const scope = await refundRevokesSubscription(subscriptionId, charge);
+  if (!scope.revokes) return false;
+  // Stripe d'abord : si la base échoue ensuite, l'abonnement résilié garde sa dernière facture et
+  // l'événement rejoué coupe encore l'accès ; l'ordre inverse pouvait laisser coupé et prélevé.
+  if (!scope.alreadyCancelled) await cancelSubscriptionForRevocation(subscriptionId, "refund");
+  return recordStripePaymentState({
     userId,
     paymentIntentId,
     state: "refunded",
@@ -918,8 +922,6 @@ async function handleChargeRefunded(charge: Stripe.Charge, event: Stripe.Event):
     event,
     revokeImmediately: true,
   });
-  if (recorded) await cancelSubscriptionForRevocation(subscriptionId, "refund");
-  return recorded;
 }
 
 async function handleChargeDispute(dispute: Stripe.Dispute, event: Stripe.Event): Promise<boolean> {

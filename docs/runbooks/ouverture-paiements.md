@@ -127,6 +127,31 @@ Redéployer le Preview après chaque changement de variable.
 | 11  | Webhook rejoué                     | Stripe → Webhooks → renvoyer un événement déjà traité                                                | Réponse 200 « duplicate », aucun second email                                                                                                                                                                            |
 | 12  | Fermeture de la vente (§ 5)        | `STRIPE_ANALYSIS_SALES_OPEN=false` sur le Preview, redéployer, puis renouvellement (horloge de test) | Souscription fermée ; l'abonné du scénario 1 garde l'accès Analyse après le renouvellement                                                                                                                               |
 
+Compléments du scénario 8 (remboursements, rétractation et litige) :
+
+- **Critère d'arrêt** : si le remboursement total du mois 2 finit « ignored » avec
+  `reason: "not_latest_invoice_payment"` dans les journaux Vercel, la supposition du code sur le paiement de facture
+  remboursé (statut `paid` ou date de règlement renseignée) est fausse : ne pas ouvrir les abonnements.
+- **Paiement de la facture remboursée** : le lire directement chez Stripe (facture du mois 2, ou
+  `GET /v1/invoice_payments?invoice=in_…`) et vérifier que, après le remboursement, son statut est toujours `paid`
+  ou que sa date de règlement (`status_transitions.paid_at`) est renseignée.
+- **Rétractation en remboursement intégral** : refaire le scénario 7 en mode « intégral » et vérifier que
+  l'événement `charge.refunded` qui suit finit « processed », pas « failed » (Stripe → Webhooks).
+- **Litige perdu** : carte `4000 0000 0000 0259`, puis la preuve de test qui fait perdre le litige
+  (`losing_evidence`, à vérifier dans la documentation Stripe) ; vérifier que l'abonnement est résilié avec le
+  commentaire de résiliation `immojudis:revocation:dispute_lost` et qu'aucun email « Confirmation de votre
+  résiliation » ne part.
+- **Consigne aux opérateurs** : pour un remboursement ordinaire, ne pas résilier l'abonnement à la main dans Stripe
+  avant de rembourser. Le remboursement total de la dernière facture le résilie tout seul, avec le commentaire
+  `immojudis:revocation:refund` ; une résiliation manuelle préalable n'a pas ce commentaire et fait partir l'email
+  « Confirmation de votre résiliation ». Un remboursement intégral du mois en cours coupe toujours l'abonnement,
+  même pour un geste commercial. Pour un geste commercial sans coupure, rembourser une partie du montant ou offrir
+  le mois suivant, jamais le mois entier.
+- **Compte sans abonnement rattaché** : un remboursement total arrivé avant que la ligne du compte ait son
+  `stripe_subscription_id` (webhooks du checkout en retard ou en échec) est ignoré
+  (`reason: "no_stripe_subscription"`) et l'abonnement Stripe reste actif. Renvoyer l'événement depuis Stripe ne
+  le retraite pas (il est déjà journalisé) : vérifier l'abonnement dans Stripe et le traiter à la main.
+
 La page `/admin/compliance`, panneau « Activation commerciale », doit tout afficher prêt sur le Preview.
 
 ## 4. Passage en production
@@ -143,7 +168,9 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
    (il faut pour cela le § 6, `ADMIN_MFA_REQUIRED=true`). Redéployer.
 5. Premier paiement réel avec sa propre carte, puis remboursement total depuis Stripe (il vise la dernière facture,
    donc coupe) : vérifier la facture, l'accès retiré, l'abonnement résilié avec le commentaire de résiliation
-   `immojudis:revocation:refund`, et l'absence d'email « Confirmation de votre résiliation ».
+   `immojudis:revocation:refund`, et l'absence d'email « Confirmation de votre résiliation ». Même critère d'arrêt
+   qu'au scénario 8 : si l'événement `charge.refunded` finit « ignored » avec `reason: "not_latest_invoice_payment"`,
+   fermer la vente (§ 5).
 
 ## 5. Retour arrière
 

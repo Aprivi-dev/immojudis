@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ANALYSIS_CHECKOUT_EXPIRY_MINUTES } from "@/lib/analysis-offer";
 import { PublicApiError } from "@/lib/api-errors";
 import { getStripe } from "@/lib/billing";
-import { invoicePaymentDesignatesCharge } from "@/lib/billing-stripe";
+import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { withinWithdrawalPeriod } from "@/lib/privacy-deadline";
 import {
@@ -104,7 +104,8 @@ const CUSTOMER_CHARGES_LIMIT = 100;
 
 /**
  * La charge payée de la dernière facture de l'abonnement (lue avec ses `payments`), parmi les
- * charges du client : celle que désigne son paiement réglé (`invoicePaymentDesignatesCharge`).
+ * charges du client : celle que désigne son paiement réglé (`invoicePaymentSettled`,
+ * `invoicePaymentDesignatesCharge`).
  * `null` quand cette facture n'a rien encaissé (essai, facture impayée). Une facture qui a encaissé
  * sans charge retrouvée lève une erreur : la demande ne doit pas être close sans remboursement.
  */
@@ -120,7 +121,7 @@ function latestInvoiceCharge(
       409,
     );
   }
-  const payment = invoice.payments?.data.find((candidate) => candidate.status === "paid")?.payment;
+  const payment = invoice.payments?.data.find(invoicePaymentSettled)?.payment;
   const charge =
     (payment &&
       charges.find(

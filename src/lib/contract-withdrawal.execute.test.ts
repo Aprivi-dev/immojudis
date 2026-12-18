@@ -219,6 +219,40 @@ describe("executeContractWithdrawal", () => {
     expect(mocks.refundsCreate).not.toHaveBeenCalled();
   });
 
+  it("relance après un remboursement intégral dont le paiement de facture n'est plus « paid » : reconnu par sa date de règlement", async () => {
+    mocks.subscriptionsRetrieve.mockResolvedValue({
+      ...subscription("pi_latest"),
+      latest_invoice: {
+        id: "in_latest",
+        amount_paid: 5_900,
+        payments: {
+          data: [
+            {
+              status: "refunded",
+              status_transitions: { paid_at: periodStart },
+              payment: { type: "payment_intent", payment_intent: "pi_latest" },
+            },
+          ],
+        },
+      },
+    });
+    mocks.chargesList.mockResolvedValue({
+      data: [
+        charge("ch_latest", "pi_latest", {
+          refunded: true,
+          amount_refunded: 5_900,
+          refunds: [withdrawalRefund],
+        }),
+      ],
+      has_more: false,
+    });
+
+    const result = await run("full", "2026-10-06T00:00:00.000Z");
+
+    expect(result.refundedCents).toBe(0);
+    expect(mocks.refundsCreate).not.toHaveBeenCalled();
+  });
+
   it("finds the refund of this request on any charge of the customer, not only the latest", async () => {
     // Remboursement de la demande posé sur une autre charge (émis à la main, ou avant une nouvelle
     // facture) : la relance n'en émet pas un second sur la dernière facture.
