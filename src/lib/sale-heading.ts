@@ -22,7 +22,7 @@ import type { AuctionSale } from "@/lib/types";
 export function saleHeading(
   sale: Pick<AuctionSale, "property_type" | "app_surface_m2" | "city">,
   blocked: Pick<SaleBlockedFields, "type" | "city" | "surface">,
-): { text: string; city: string | null; typeBlocked: boolean } {
+): { text: string; city: string | null } {
   const city = blocked.city ? null : saleCityName(sale.city);
   const text = blocked.type
     ? `Type de bien à confirmer${city ? ` à ${city}` : ""}`
@@ -31,5 +31,5 @@ export function saleHeading(
         city,
         app_surface_m2: blocked.surface ? null : sale.app_surface_m2,
       });
-  return { text, city, typeBlocked: blocked.type };
+  return { text, city };
 }

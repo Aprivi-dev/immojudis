@@ -96,7 +96,6 @@ function popupDetailUrl(saleId: string): string {
 function buildPopupHtml(row: MappedSale, access: PopupAccess) {
   // Nom de la commune mis en forme pour l'affichage, comme sur les cartes de la liste.
   const sale = withDisplayCity(row);
-  // Le titre court des cartes de la liste, avec les mêmes champs retenus.
   const saleTitle = saleHeading(sale, sale.blocked).text;
   const dpe = extractDpe(sale);
   const dpeTheme = dpeColor(dpe.class);

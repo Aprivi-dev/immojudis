@@ -186,7 +186,7 @@ export const ListingCard = memo(function ListingCard({
   const startingPricePerM2 = listingPricePerM2(sale, listingReview);
   // Type en cours de vérification : « Type de bien à confirmer » et sa source, puis la ville.
   // « 114 m² » ne se coupe pas en fin de ligne (`keepUnitsTogether`).
-  const heading = cardHeading.typeBlocked ? (
+  const heading = blocked.type ? (
     <>
       <AiReviewField
         fieldKey="property.property_type"

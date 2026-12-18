@@ -127,7 +127,9 @@ type MapboxMap = mapboxgl.Map;
 type GestureEventData = { originalEvent: Event };
 /**
  * Vente de la carte vidée de ce que la relecture IA retient, avec les champs retenus (`blocked`) : la
- * bulle les lit pour dire la même chose que la liste (« Type de bien à confirmer »).
+ * bulle les lit pour dire la même chose que la liste (« Type de bien à confirmer »). Mêmes règles que
+ * la copie de la fiche (`saleForAiReviewDisplay`), à changer ensemble ; elle n'est pas réutilisée ici
+ * parce qu'elle alourdit le JavaScript client (mesuré le 18/12/2026 : +4 287 octets au total).
  */
 function saleForMapReview(
   sale: AuctionSale,

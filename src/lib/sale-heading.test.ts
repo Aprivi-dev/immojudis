@@ -46,7 +46,6 @@ describe("saleHeading", () => {
     expect(saleHeading(apartment, NOTHING_BLOCKED)).toEqual({
       text: "Appartement de 45 m² à Aix-en-Provence",
       city: "Aix-en-Provence",
-      typeBlocked: false,
     });
     expect(saleHeading(shop, NOTHING_BLOCKED).text).toBe("Local commercial de 120 m² à Lyon");
   });
@@ -61,12 +60,10 @@ describe("saleHeading", () => {
     expect(saleHeading(apartment, blocked("property.city"))).toEqual({
       text: "Appartement de 45 m²",
       city: null,
-      typeBlocked: false,
     });
     expect(saleHeading(shop, blocked("property.property_type"))).toEqual({
       text: "Type de bien à confirmer à Lyon",
       city: "Lyon",
-      typeBlocked: true,
     });
     expect(saleHeading(shop, blocked("property.property_type", "property.city")).text).toBe(
       "Type de bien à confirmer",

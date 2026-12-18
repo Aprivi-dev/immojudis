@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
-import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
+import { aiReviewProjectionsBySaleId } from "@/lib/ai-review-guard";
 import {
   fetchDpeExplorer,
   fetchSalesAiReviewProjections,
@@ -62,14 +62,10 @@ export function useSearchAccountData({
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const aiReviewBySaleId = useMemo(() => {
-    const grouped: Record<string, AiReviewProjectionReadModel[]> = {};
-    for (const projection of aiReviewData?.projections ?? []) {
-      if (!projection.auction_sale_id) continue;
-      (grouped[projection.auction_sale_id] ??= []).push(projection);
-    }
-    return grouped;
-  }, [aiReviewData]);
+  const aiReviewBySaleId = useMemo(
+    () => aiReviewProjectionsBySaleId(aiReviewData?.projections),
+    [aiReviewData],
+  );
 
   // The map projection is intentionally lightweight. Fetch the complete row
   // only after an authenticated user selects a sale that is actually present

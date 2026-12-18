@@ -215,7 +215,6 @@ export function firstBlockedAiReviewField(
   );
 }
 
-/** Lignes de la relecture IA (`/api/sales/ai-review`), rangées par vente. */
 export function aiReviewProjectionsBySaleId(
   projections: readonly AiReviewProjectionReadModel[] | undefined,
 ): Record<string, AiReviewProjectionReadModel[]> {

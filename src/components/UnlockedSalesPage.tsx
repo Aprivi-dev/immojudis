@@ -24,17 +24,13 @@ import {
   type UnlockedSaleSummary,
 } from "@/lib/sale-unlocks";
 
-/** Type et lieu de la vente, sans ce que la relecture retient. */
 function saleLine(sale: UnlockedSaleSummary, blocked: SaleBlockedFields): string {
   const place = blocked.city ? "" : [sale.city, sale.department].filter(Boolean).join(" · ");
   const type = sale.propertyType && !blocked.type ? propertyTypeLabel(sale.propertyType) : null;
   return [type, place].filter(Boolean).join(" à ");
 }
 
-/**
- * Une vente débloquée : son titre court (le résumé du serveur ne porte pas la surface), son type,
- * son lieu, sa date et sa mise à prix, sans ce que la relecture IA retient.
- */
+/** Le résumé du serveur ne porte pas la surface : le titre court s'en passe. */
 function UnlockedSaleItem({
   sale,
   blocked,
