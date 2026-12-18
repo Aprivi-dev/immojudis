@@ -65,10 +65,10 @@ function saleRows(
 
 /**
  * Lit toutes les pages d'une liste publique : tout le catalogue, le filtre d'une page par type ou les
- * seules ventes reportées. L'ordre est celui de la fonction publique, qui place les ventes
- * géolocalisées d'abord, même triée par date : ce n'est pas celui des audiences (voir
- * `compareSalesByDate`). Quand le total annoncé dépasse ce qui a pu être lu (au plus MAX_PAGES
- * pages), la lecture est tronquée : l'écart est journalisé avec `scope`, sans bloquer la page.
+ * seules ventes reportées. L'ordre est celui de la fonction publique ; les pages retrient la liste
+ * entière une fois lue (voir `compareSalesByDate`). Quand le total annoncé dépasse ce qui a pu
+ * être lu (au plus MAX_PAGES pages), la lecture est tronquée : l'écart est journalisé avec
+ * `scope`, sans bloquer la page.
  */
 export async function readAllPublicSales(
   read: Reader,
@@ -134,9 +134,9 @@ async function readPostponedSaleIds(
 
 /**
  * Toutes les ventes publiques d'un filtre, reportées marquées, dans l'ordre de lecture : celui de
- * la fonction publique, qui n'est pas l'ordre des dates (voir `compareSalesByDate`). Pages de
- * département (tout le catalogue) et pages par type de vente ou de bien
- * (`sale-landing-pages.server.ts`). `scope` nomme la lecture dans le journal d'une troncature.
+ * la fonction publique triée par date, avant le tri de la liste entière (voir
+ * `compareSalesByDate`). Pages de département (tout le catalogue) et pages par type de vente ou de
+ * bien (`sale-landing-pages.server.ts`). `scope` nomme la lecture dans le journal d'une troncature.
  */
 export async function readPublicSaleRows(
   client: PreviewRpcClient,

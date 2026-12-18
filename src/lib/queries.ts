@@ -94,15 +94,17 @@ function previewSortDirection(sort: SortKey): boolean {
 type SortClause = { column: string; ascending: boolean };
 
 /**
- * Colonnes de tri de chaque option, dans l'ordre de priorité. `coordinates_rank` (ventes
- * géolocalisées d'abord) passe toujours avant, et `id` départage toujours en dernier : sans
- * clé unique, une pagination par décalage peut sauter ou répéter des ventes.
- * Les valeurs vides vont toujours en fin de liste.
+ * Colonnes de tri de chaque option, dans l'ordre de priorité. Seul le tri par défaut place les
+ * ventes géolocalisées d'abord (`coordinates_rank`) ; un tri choisi range selon son seul critère.
+ * `id` départage toujours en dernier : sans clé unique, une pagination par décalage peut sauter ou
+ * répéter des ventes. Les valeurs vides vont toujours en fin de liste. Même règle que la recherche
+ * publique (`app_private.search_auction_sales_preview_v3` et `_v4`).
  */
 const SORT_CLAUSES: Record<SortKey, SortClause[]> = {
-  // Tri par défaut : palier de complétude (annonces bien renseignées d'abord), puis date de vente
-  // la plus proche. Voir `src/lib/listing-completeness-ranking.ts`.
+  // Tri par défaut : ventes géolocalisées d'abord, palier de complétude (annonces bien renseignées
+  // d'abord), puis date de vente la plus proche. Voir `src/lib/listing-completeness-ranking.ts`.
   completeness_desc: [
+    { column: "coordinates_rank", ascending: true },
     { column: "completeness_tier", ascending: false },
     { column: "sale_date", ascending: true },
   ],
@@ -125,7 +127,7 @@ function applySearchOrder<TQuery extends OrderableQuery<TQuery>>(
   query: TQuery,
   sort: SortKey,
 ): TQuery {
-  let ordered = query.order("coordinates_rank", { ascending: true });
+  let ordered = query;
   for (const clause of SORT_CLAUSES[sort]) {
     ordered = ordered.order(clause.column, { ascending: clause.ascending, nullsFirst: false });
   }

@@ -10,7 +10,7 @@ import { RPC_LIMITS } from "./preview-search-request";
  */
 const MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
 const VALIDATION_MESSAGE = "Invalid or oversized preview search parameters.";
-const LAST_DEFINITION = "20261024100000_listing_completeness_ranking.sql";
+const LAST_DEFINITION = "20261228100000_search_strict_chosen_sort.sql";
 
 const migrationNames = () =>
   readdirSync(MIGRATIONS)
@@ -21,7 +21,7 @@ const read = (name: string) => readFileSync(path.join(MIGRATIONS, name), "utf8")
 /** Bloc de validation de `app_private.search_auction_sales_preview_v<version>`. */
 function validationBlock(source: string, version: 3 | 4): string {
   const start = source.indexOf(
-    `create function app_private.search_auction_sales_preview_v${version}(`,
+    `create or replace function app_private.search_auction_sales_preview_v${version}(`,
   );
   expect(start, `v${version} introuvable`).toBeGreaterThan(-1);
   const end = source.indexOf(VALIDATION_MESSAGE, start);
@@ -33,12 +33,13 @@ const numbers = (block: string, pattern: RegExp) =>
   [...block.matchAll(pattern)].map((match) => Number(match[1]));
 
 describe("bornes de la fonction SQL de recherche publique", () => {
-  it("la dernière définition de la validation est celle de 20261024100000", () => {
+  it("la dernière définition de la validation est celle de 20261228100000", () => {
     // Une migration plus récente qui réécrirait ces bornes doit être lue à sa place : on le fait
     // échouer ici plutôt que de comparer en silence à une définition périmée. 20261027100200
     // réécrit le corps des fonctions de recherche (visibilité sans raw_payload) en relisant leur
     // définition en base (pg_get_functiondef) : les bornes sont conservées et le message de
-    // validation n'apparaît pas dans son texte.
+    // validation n'apparaît pas dans son texte. 20261228100000 récrit ensuite les deux corps en
+    // entier (tri strict des tris choisis).
     const names = migrationNames();
     const defining = names.filter((name) => read(name).includes(VALIDATION_MESSAGE));
     expect(defining.at(-1)).toBe(LAST_DEFINITION);

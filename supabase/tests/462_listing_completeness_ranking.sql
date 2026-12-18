@@ -1,8 +1,9 @@
 -- Classement de /sales par complétude (migration 20261024100000).
 --   * la table des scores n'est lisible ni par anon ni par authenticated, écrite par service_role ;
 --   * les vues de recherche n'exposent que le palier (completeness_tier), en dernière colonne ;
---   * les RPC publiques v3 et v4 classent : ventes localisées d'abord, palier décroissant, date de
---     vente croissante, identifiant ; une vente non évaluée est au palier bas ;
+--   * les RPC publiques v3 et v4 classent par défaut : ventes localisées d'abord, palier décroissant,
+--     date de vente croissante, identifiant ; une vente non évaluée est au palier bas ; un tri choisi
+--     (date, prix) range selon ce seul critère, sans rang de position (20261228100000, test 947) ;
 --   * la barrière de sécurité de la vue Découverte est conservée.
 begin;
 -- L'offre de lancement (active par défaut, 20261028120000) donne l'accès Analyse à tout compte
@@ -333,8 +334,8 @@ select is(
       p_city => 'ClassementC462', p_sort => 'date_asc', p_limit => 20
     )
   ),
-  array[3, 2, 4, 1, 7, 6, 5],
-  'v3 date_asc ignores the tier (located sales first, then by date)'
+  array[5, 3, 2, 4, 1, 7, 6],
+  'v3 date_asc ignores the tier and the position (by date, then id)'
 );
 select is(
   (
@@ -343,8 +344,8 @@ select is(
       p_city => 'ClassementC462', p_sort => 'price_desc', p_limit => 20
     )
   ),
-  array[7, 6, 4, 3, 2, 1, 5],
-  'v3 price_desc ignores the tier'
+  array[7, 6, 5, 4, 3, 2, 1],
+  'v3 price_desc ignores the tier and the position'
 );
 select is(
   (
@@ -401,8 +402,8 @@ select is(
       p_max_sale_date => '2099-12-31', p_limit => 20
     )
   ),
-  array[3, 2, 4, 1, 7, 6, 5],
-  'v4 date_asc ignores the tier'
+  array[5, 3, 2, 4, 1, 7, 6],
+  'v4 date_asc ignores the tier and the position'
 );
 select is(
   (

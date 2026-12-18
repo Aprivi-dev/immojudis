@@ -49,15 +49,14 @@ const isPostponedCall = (args: Record<string, unknown>) =>
 
 type Row = ReturnType<typeof row>;
 
-const coordinatesRank = (sale: Row) => (sale.latitude == null || sale.longitude == null ? 1 : 0);
 const dateRank = (sale: Row) => (sale.sale_date == null ? Infinity : Date.parse(sale.sale_date));
 
 /**
  * Une base simulée : les ventes de chaque filtre (par type de bien ou de vente), dont celles de
  * `postponedIds` sont reportées. Comme `search_auction_sales_preview_v3` triée par date
- * (supabase/migrations/20261024100000_listing_completeness_ranking.sql) : les ventes géolocalisées
- * d'abord (`coordinates_rank`), puis la date, puis l'identifiant ; `total_count` sur chaque ligne,
- * `p_offset` et `p_limit` bornent la page.
+ * (supabase/migrations/20261228100000_search_strict_chosen_sort.sql) : la date seule, les ventes
+ * sans date en dernier, puis l'identifiant, que la position soit connue ou non ; `total_count` sur
+ * chaque ligne, `p_offset` et `p_limit` bornent la page.
  */
 function database(filters: Partial<Record<string, Row[]>>, postponedIds = new Set<string>()) {
   mocks.rpc.mockImplementation(async (_name: string, args: Record<string, unknown>) => {
@@ -67,10 +66,7 @@ function database(filters: Partial<Record<string, Row[]>>, postponedIds = new Se
       (sale) => !isPostponedCall(args) || postponedIds.has(sale.id),
     );
     const ordered = [...matching].sort(
-      (a, b) =>
-        coordinatesRank(a) - coordinatesRank(b) ||
-        dateRank(a) - dateRank(b) ||
-        a.id.localeCompare(b.id),
+      (a, b) => dateRank(a) - dateRank(b) || a.id.localeCompare(b.id),
     );
     const offset = args.p_offset as number;
     const rows = ordered
@@ -139,10 +135,9 @@ describe("readSaleLanding", () => {
     expect(new Set(venueTypes)).toEqual(new Set(["notary", "state"]));
   });
 
-  it("garde les 30 prochaines ventes par date, quand la base place d'abord les ventes géolocalisées", async () => {
-    // 130 maisons : les 125 premières lignes de la base sont géolocalisées et en janvier ; les 5
-    // dernières, sans coordonnées, sont les plus proches (16 au 20 novembre), et la plus proche est
-    // reportée.
+  it("garde les 30 prochaines ventes par date, que leur position soit connue ou non", async () => {
+    // 130 maisons : les 125 premières sont géolocalisées et en janvier ; les 5 dernières, sans
+    // coordonnées, sont les plus proches (16 au 20 novembre), et la plus proche est reportée.
     const sales = Array.from({ length: 130 }, (_, index) =>
       index < 125
         ? row(index, {

@@ -210,6 +210,26 @@ describe("sales search filters", () => {
     expect(hasClientOnlyFilters({ sort: "beds_desc", dpeClasses: ["A"] })).toBe(true);
   });
 
+  it("trie par chambres seules : inconnu en dernier, après 0 chambre, sans repli sur les pièces", () => {
+    const rows = [
+      { id: "inconnu", bedrooms_count: null, rooms_count: null },
+      { id: "pieces-seules", bedrooms_count: null, rooms_count: 6 },
+      { id: "zero", bedrooms_count: 0, rooms_count: 1 },
+      { id: "deux-a", bedrooms_count: 2, rooms_count: 3 },
+      { id: "trois", bedrooms_count: 3, rooms_count: 4 },
+      { id: "deux-b", bedrooms_count: 2, rooms_count: 5 },
+    ] as unknown as AuctionSale[];
+    // À égalité (deux chambres, ou nombre inconnu), l'ordre reçu est conservé.
+    expect(sortClientSearchResults(rows, { sort: "beds_desc" }, null).map((s) => s.id)).toEqual([
+      "trois",
+      "deux-a",
+      "deux-b",
+      "zero",
+      "inconnu",
+      "pieces-seules",
+    ]);
+  });
+
   it("« Mieux renseignées d’abord » classe par complétude, pour tous les publics", () => {
     for (const sort of [undefined, "relevance", "distance"] as const) {
       expect(dataSortFromSearch(sort)).toBe("completeness_desc");

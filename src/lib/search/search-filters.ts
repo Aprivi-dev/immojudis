@@ -386,10 +386,10 @@ export function sortClientSearchResults(
 ): AuctionSale[] {
   const next = [...sales];
 
+  // Le nombre de chambres seul, comme le serveur (`bedrooms_count`, inconnu en dernier) ; à
+  // égalité, l'ordre reçu est conservé (tri stable).
   if (search.sort === "beds_desc") {
-    next.sort(
-      (a, b) => (b.bedrooms_count ?? b.rooms_count ?? 0) - (a.bedrooms_count ?? a.rooms_count ?? 0),
-    );
+    next.sort((a, b) => bedroomsForSort(b) - bedroomsForSort(a));
   }
 
   if (search.sort === "distance" && center) {
@@ -426,6 +426,11 @@ export function saleIsInViewport(sale: AuctionSale, viewport: ViewportBounds): b
     sale.longitude <= viewport.east &&
     sale.longitude >= viewport.west
   );
+}
+
+/** Nombre de chambres pour le tri décroissant : inconnu après 0 chambre. */
+function bedroomsForSort(sale: AuctionSale) {
+  return sale.bedrooms_count ?? -1;
 }
 
 function distanceForSort(sale: AuctionSale, center: GeoPoint) {
