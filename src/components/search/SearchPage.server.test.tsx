@@ -29,6 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { SearchPage } from "./SearchPage";
+import { SMOOTH_SCROLL_SETTLE_MS } from "./scroll-to-sale-card";
 import {
   ANONYMOUS_PREVIEW_SCOPE,
   salesSearchCountQueryKey,
@@ -211,6 +212,9 @@ describe("SearchPage rendered on the server", () => {
         const page = await hydrateServerHtml({ query: "view=list", desktop });
         expect(scrolled).toEqual([`sale-card-${target} ${view}`]);
         await page.unmount();
+        // Le recentrage de `scrollToSaleCard` part plus tard : il doit tomber ici, page démontée, et
+        // non dans la vue suivante ni après que `scrollIntoView` est rendu.
+        await new Promise((resolve) => setTimeout(resolve, SMOOTH_SCROLL_SETTLE_MS + 50));
       }
     } finally {
       Element.prototype.scrollIntoView = scrollIntoView;

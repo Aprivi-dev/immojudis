@@ -39,7 +39,9 @@ function UnlockedSaleItem({
   // Une commune retenue n'y laisse pas non plus son département.
   const place = blocked.city
     ? null
-    : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
+    : heading.city && sale.department
+      ? `${heading.city} (${sale.department})`
+      : (heading.city ?? sale.department);
   const date = blocked.date ? null : sale.saleDate;
   const price = blocked.price ? null : sale.startingPriceEur;
   return (

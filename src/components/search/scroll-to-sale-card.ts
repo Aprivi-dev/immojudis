@@ -1,7 +1,7 @@
 import { SALE_CARD_ANCHOR_PREFIX } from "@/lib/navigation";
 
 /** Durée laissée au défilement doux avant de vérifier que la carte est bien au centre. */
-const SMOOTH_SCROLL_SETTLE_MS = 900;
+export const SMOOTH_SCROLL_SETTLE_MS = 900;
 
 /**
  * Fait défiler la liste jusqu'à la carte `sale-card-<id>` (sélection depuis la carte Mapbox).

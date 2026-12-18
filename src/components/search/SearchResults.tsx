@@ -34,6 +34,7 @@ import {
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { saleHeading } from "@/lib/sale-heading";
+import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import {
@@ -161,7 +162,9 @@ export const ListingCard = memo(function ListingCard({
     removed?: RemovedFavoriteDossier | null,
   ) => void;
 }) {
-  const displaySurface = getDisplaySurface(sale);
+  const displaySurface = getDisplaySurface(
+    saleForSearchReview(sale, aiReviewProjections, aiReviewStatus),
+  );
   const { isViewed } = useViewedSales();
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const { active: launchOffer, pending: launchPending } = useLaunchOffer();

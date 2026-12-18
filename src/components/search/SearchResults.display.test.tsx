@@ -101,6 +101,8 @@ describe("tableau de /sales", () => {
     render(
       <QueryClientProvider client={client}>
         <SearchResultsTable
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={[aixSale]}
           returnTo="/sales"
           locked={false}

@@ -54,6 +54,7 @@ import {
   type PublicMarketGapBand,
 } from "@/lib/market-gap-band";
 import { publicSaleDescription } from "@/lib/public-sale-description";
+import { saleCityName } from "@/lib/search/city-name";
 import { getDisplaySurface } from "@/lib/surface";
 import {
   loginPathWithRedirect,
@@ -77,7 +78,6 @@ import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 import type { SalePublicProcedure } from "@/lib/sale-procedure";
 import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
 import {
-  saleCityName,
   saleHeadline,
   saleHearingTime,
   saleReference,

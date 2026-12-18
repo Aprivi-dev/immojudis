@@ -1,5 +1,6 @@
 import type { SaleBlockedFields } from "@/lib/ai-review-guard";
-import { saleCityName, shortHeadingText } from "@/lib/seo";
+import { saleCityName } from "@/lib/search/city-name";
+import { shortHeadingText } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 /**

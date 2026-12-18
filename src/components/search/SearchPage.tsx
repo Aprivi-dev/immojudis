@@ -53,6 +53,7 @@ import {
   stableUrlRecord,
   type SalesSearchParams,
   type SalesSearchUrlRecord,
+  type SearchSortKey,
 } from "@/lib/search/search-url-state";
 import { parisDateKey } from "@/lib/paris-time";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
@@ -387,6 +388,18 @@ export function SearchPage({
   const isDiscovery = Boolean(user) && !hasAnalysisAccess;
   // Le tri par score d'investissement n'existe que dans l'offre Analyse.
   const investmentSortAllowed = !isPreview && !isDiscovery;
+  const visibleSort = visibleSearchSort(search.sort, {
+    allowInvestmentScore: investmentSortAllowed,
+    preview: isPreview,
+    hasCenter: Boolean(center),
+  });
+  // Un tri choisi depuis une page suivante ramène en page 1 : à son arrivée, le focus reste sur la
+  // commande utilisée. Seule cette page-là le garde (voir l'effet qui suit `page`).
+  const keepFocusOnPageRef = useRef<number | null>(null);
+  const chooseSort = (sort: SearchSortKey) => {
+    if (page > 1) keepFocusOnPageRef.current = 1;
+    chooseSearch({ sort });
+  };
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
   // est activée mais pas encore partie (`isLoading` faux) ; le catalogue partait alors comme pour
   // un compte Découverte, avant de connaître les droits.
@@ -703,7 +716,6 @@ export function SearchPage({
     selectedMapSaleEnabled: catalogReady && mapVisible,
     savedAlertsEnabled: alertDialogOpened && entitlementsData?.plan.hasAnalysisAccess === false,
   });
-  const aiReviewBySaleId = account.aiReviewBySaleId;
   const aiReviewStatus: AiReviewRequestStatus =
     !user || listIsPublic || isDiscovery || aiReviewSaleIds.length === 0
       ? "disabled"
@@ -712,6 +724,9 @@ export function SearchPage({
         : account.aiReviewReady
           ? "ready"
           : "loading";
+  // Une relecture lue plus tôt dans la session (droits changés depuis) reste en cache : sans relecture,
+  // aucune de ses lignes n'est transmise à la liste ni à la carte.
+  const aiReviewBySaleId = aiReviewStatus === "disabled" ? undefined : account.aiReviewBySaleId;
   // Abonné de l'offre Analyse : bandeau « Votre suivi », ligne « Mon dossier » des ventes suivies et
   // colonne « Mon plafond » du tableau (voir `useFollowedSales`, chargé avec le bandeau par
   // `FollowedSalesPanel`). Rien n'est chargé ni lu pour les autres.
@@ -853,11 +868,13 @@ export function SearchPage({
 
   const previousPageRef = useRef(page);
   useEffect(() => {
+    // Toute autre page que celle visée par le tri annule le focus gardé.
+    if (keepFocusOnPageRef.current !== page) keepFocusOnPageRef.current = null;
     if (previousPageRef.current === page || listBusy || isInitialLoading) return;
     previousPageRef.current = page;
     const results = document.getElementById(SALES_RESULTS_ID);
     results?.scrollIntoView({ block: "start", behavior: "instant" });
-    results?.focus({ preventScroll: true });
+    if (keepFocusOnPageRef.current === null) results?.focus({ preventScroll: true });
   }, [page, listBusy, isInitialLoading]);
 
   // Address of another page of the same search (`/sales?…&page=N`, page 1 without `page`): the
@@ -1166,10 +1183,8 @@ export function SearchPage({
                     preview={isPreview}
                     hasCenter={Boolean(center)}
                     investmentScore={investmentSortAllowed}
-                    sort={visibleSearchSort(search.sort, {
-                      allowInvestmentScore: investmentSortAllowed,
-                    })}
-                    onChange={(sort) => chooseSearch({ sort })}
+                    sort={visibleSort}
+                    onChange={chooseSort}
                   />
                   <div className="col-span-2 sm:contents">
                     <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
@@ -1214,6 +1229,8 @@ export function SearchPage({
               dossierBySaleId={
                 followedFor && !listIsPublic ? followedCards?.dossierBySaleId : undefined
               }
+              sort={visibleSort}
+              onSortChange={chooseSort}
               lastChangeBySaleId={
                 followedFor && !listIsPublic ? followedCards?.lastChangeBySaleId : undefined
               }

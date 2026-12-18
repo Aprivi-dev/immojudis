@@ -1,4 +1,5 @@
-import { saleCityName, seoPropertyLabel, seoSurface } from "@/lib/seo";
+import { saleCityName } from "@/lib/search/city-name";
+import { seoPropertyLabel, seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 /** Property types whose land surface describes the property itself (not a co-ownership parcel). */

@@ -265,7 +265,9 @@ export function buildPepiteInput(
             reliability: usableStored.qualityLabel ?? null,
             effectiveSampleSize: usableStored.effectiveSampleSize ?? null,
             surfaceEstimated:
-              surfaces.builtSurfaceEstimated || usableStored.subjectSurfaceEstimated === true,
+              inputs.blocked.surface ||
+              surfaces.builtSurfaceEstimated ||
+              usableStored.subjectSurfaceEstimated === true,
             publicGatePassed: gate,
             centralValueEur: centralValue,
             lowValueEur: lowValue,

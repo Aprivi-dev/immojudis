@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
-import { SearchResultsTable } from "./SearchResultsTable";
+import { SearchResultsTable, type TableSortProps } from "./SearchResultsTable";
 import type { ExcludedNoteFor } from "./SearchResultsList";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 
@@ -56,12 +56,14 @@ export type CompactResultsProps = {
  */
 export function CompactResults({
   layout,
+  sort,
+  onSortChange,
   ...props
-}: { layout: "dense" | "table" } & CompactResultsProps) {
+}: { layout: "dense" | "table" } & CompactResultsProps & TableSortProps) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
   if (!props.isLoading && props.sales.length === 0) return null;
   return layout === "table" ? (
-    <SearchResultsTable {...props} />
+    <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />
   ) : (
     <SearchResultsDenseList {...props} />
   );

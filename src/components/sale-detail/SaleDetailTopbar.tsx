@@ -7,7 +7,7 @@ import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
 import { SaleSearchTrailNav } from "@/components/sale-detail/SaleSearchTrailNav";
 import { salesReturnHref, salesReturnLabel } from "@/lib/navigation";
-import { saleCityName } from "@/lib/seo";
+import { saleCityName } from "@/lib/search/city-name";
 import type { AuctionSale } from "@/lib/types";
 
 /**

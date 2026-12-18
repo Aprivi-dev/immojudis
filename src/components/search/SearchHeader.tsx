@@ -13,11 +13,7 @@ import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle.js";
 import SearchIcon from "lucide-react/dist/esm/icons/search.js";
 import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal.js";
 import { SiteHeader } from "@/components/SiteHeader";
-import {
-  ANALYSIS_ONLY_SORT_KEYS,
-  HOME_TYPE_OPTIONS,
-  SORT_OPTIONS,
-} from "@/lib/search/search-filters";
+import { HOME_TYPE_OPTIONS, SORT_OPTIONS, searchSortApplies } from "@/lib/search/search-filters";
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import { ALERT_EMAIL_RECAP_ENABLED_TEXT } from "@/lib/alert-email-recap-enabled";
@@ -530,6 +526,7 @@ export function SortDropdown({
   /** Sans cadre ni icône (mobile : le tri est un mot dans la barre de liste). */
   bare?: boolean;
 }) {
+  const context = { allowInvestmentScore: investmentScore, preview, hasCenter };
   return (
     <label
       className={`relative inline-flex min-h-11 min-w-0 items-center ${
@@ -551,12 +548,10 @@ export function SortDropdown({
         }`}
       >
         {SORT_OPTIONS.filter(
-          (option) =>
-            !(preview && option.value === "beds_desc") &&
-            !(!investmentScore && ANALYSIS_ONLY_SORT_KEYS.includes(option.value)),
+          // Sans adresse, il n'y a rien à mesurer : « Distance » reste visible mais grisée.
+          (option) => searchSortApplies(option.value, { ...context, hasCenter: true }),
         ).map((option) => {
-          // Sans adresse, il n'y a rien à mesurer : l'option reste visible mais grisée.
-          const unavailable = option.value === "distance" && !hasCenter;
+          const unavailable = !searchSortApplies(option.value, context);
           return (
             <option key={option.value} value={option.value} disabled={unavailable}>
               {unavailable ? `${option.label} (saisissez une adresse)` : option.label}

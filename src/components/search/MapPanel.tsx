@@ -42,8 +42,8 @@ import {
   type SaleStackPopup,
   openSaleStackPopup,
   salePopupHtml,
-  saleForMapReview,
 } from "./map-sale-popup";
+import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { hasCoordinates } from "@/lib/search/search-filters";
 import { framingPoints, isInMetropolitanFrance } from "@/lib/search/map-framing";
 import type { ViewportBounds } from "@/lib/search/search-url-state";
@@ -171,21 +171,18 @@ export function MapPanel({
   const [viewportDirty, setViewportDirty] = useState(false);
   const accessToken = useMemo(() => getMapboxAccessToken(), []);
   const mapStyle = useMemo(() => getMapboxStyleUrl(), []);
+  // L'aperçu public garde son propre contrat d'affichage : la relecture n'y vide rien.
+  const reviewStatus = preview ? "disabled" : aiReviewStatus;
   const displaySales = useMemo(
     () =>
       sales.map((sale) => {
-        const reviewed = saleForMapReview(
-          sale,
-          aiReviewBySaleId?.[sale.id],
-          aiReviewStatus,
-          preview,
-        );
+        const reviewed = saleForSearchReview(sale, aiReviewBySaleId?.[sale.id], reviewStatus);
         if (!pepiteSaleIds?.has(sale.id.toLowerCase())) return reviewed;
         return pepiteExposedSaleIds?.has(sale.id.toLowerCase())
           ? { ...reviewed, pepite: true, pepiteFloodExposed: true }
           : { ...reviewed, pepite: true };
       }),
-    [aiReviewBySaleId, aiReviewStatus, pepiteExposedSaleIds, pepiteSaleIds, preview, sales],
+    [aiReviewBySaleId, reviewStatus, pepiteExposedSaleIds, pepiteSaleIds, sales],
   );
   const pepiteCount = useMemo(
     () => displaySales.filter((sale) => sale.pepite && hasCoordinates(sale)).length,
@@ -210,14 +207,13 @@ export function MapPanel({
   const reviewedDetail = useMemo(
     () =>
       selectedSaleDetail
-        ? saleForMapReview(
+        ? saleForSearchReview(
             selectedSaleDetail,
             aiReviewBySaleId?.[selectedSaleDetail.id],
-            aiReviewStatus,
-            preview,
+            reviewStatus,
           )
         : null,
-    [aiReviewBySaleId, aiReviewStatus, preview, selectedSaleDetail],
+    [aiReviewBySaleId, reviewStatus, selectedSaleDetail],
   );
   const popupAccess = useMemo<PopupAccess>(
     () => ({

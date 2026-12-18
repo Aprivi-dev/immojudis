@@ -185,6 +185,8 @@ function shown(
   render(
     <QueryClientProvider client={new QueryClient()}>
       <SearchResultsList
+        sort="relevance"
+        onSortChange={vi.fn()}
         sales={[sale]}
         returnTo="/sales"
         {...PROFILES[profile]}
@@ -241,6 +243,22 @@ describe("parité : la ligne dense et le tableau ne montrent rien que la carte n
       held: ["property.habitable_surface_m2", "property.occupancy_status"],
       label: /^Voir Appartement à Bordeaux, 90\s000\s€$/,
       absent: [/60\sm²/, /occupé/i, /€\/m²/, /rue Secrète/],
+      present: ["Bordeaux"],
+    },
+    {
+      name: "type en cours de vérification, titre « Studio » sans surface publiée",
+      sale: realisticSale({ title: "Studio", app_surface_m2: null }),
+      held: ["property.property_type"],
+      label: /^Voir Type de bien à confirmer à Bordeaux, 90\s000\s€$/,
+      absent: [/estimé/i, /20\sm²/, /studio/i],
+      present: ["Bordeaux"],
+    },
+    {
+      name: "pièces en cours de vérification, une pièce sans surface publiée",
+      sale: realisticSale({ title: null, app_surface_m2: null, rooms_count: 1 }),
+      held: ["property.rooms_count"],
+      label: /^Voir Appartement à Bordeaux, 90\s000\s€$/,
+      absent: [/estimé/i, /20\sm²/],
       present: ["Bordeaux"],
     },
     {

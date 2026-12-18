@@ -7,6 +7,8 @@ const state = vi.hoisted(() => ({
   downloads: [] as Array<(ok: boolean) => void>,
   /** Le profil relu : ses points, ou `null` quand sa lecture a échoué. */
   points: ["occupied"] as string[] | null,
+  /** Une lecture du profil est en cours (relecture de fond ou nouvel essai). */
+  profileFetching: false,
   retryProfile: vi.fn(),
 }));
 
@@ -16,7 +18,7 @@ vi.mock("@/hooks/use-investor-profile", () => ({
     loading: false,
     failed: state.points === null,
     retry: state.retryProfile,
-    retrying: false,
+    retrying: state.profileFetching,
   }),
 }));
 // Le module est relu à chaque essai tant qu'il n'a pas abouti (comme un chunk non téléchargé).
@@ -40,6 +42,7 @@ const retryButton = () => screen.getByRole("button", { name: "Réessayer" }) as 
 beforeEach(() => {
   state.downloads = [];
   state.points = ["occupied"];
+  state.profileFetching = false;
   state.retryProfile.mockReset();
   writeFilterState({ hide: true, hideUnknownOccupancy: false });
 });
@@ -125,6 +128,20 @@ describe("filtre retenu, module du filtre non téléchargé", () => {
     expect(state.downloads).toHaveLength(1);
   });
 
+  it("profil relu en arrière-plan : « Réessayer » du module reste actif ; inactif pour un profil en échec", async () => {
+    const { rerender } = render(<Controls />);
+    await waitFor(() => expect(state.downloads).toHaveLength(1));
+    await act(async () => state.downloads[0](false));
+
+    state.profileFetching = true;
+    rerender(<Controls />);
+    expect(retryButton().disabled).toBe(false);
+
+    state.points = null;
+    rerender(<Controls />);
+    expect(retryButton().disabled).toBe(true);
+  });
+
   it("« Réessayer » reste inactif, l'échec affiché, pendant le nouveau téléchargement", async () => {
     render(<Controls />);
     await waitFor(() => expect(state.downloads).toHaveLength(1));
@@ -152,7 +169,6 @@ describe("filtre retenu, module du filtre non téléchargé", () => {
   });
 });
 
-// Après le téléchargement réussi plus haut, le module est en cache.
 describe("filtre non activé, « Réessayer » réussi", () => {
   it("profil relu avec des points : l'interrupteur à la place de l'échec", async () => {
     writeFilterState({ hide: false, hideUnknownOccupancy: false });
@@ -162,7 +178,11 @@ describe("filtre non activé, « Réessayer » réussi", () => {
 
     state.points = ["occupied"];
     rerender(<Controls />);
-    expect(await screen.findByRole("switch")).toBeTruthy();
+    // Le module aboutit, qu'il soit déjà en cache (tests précédents) ou téléchargé ici.
+    await waitFor(() => {
+      state.downloads.forEach((download) => download(true));
+      expect(screen.getByRole("switch")).toBeTruthy();
+    });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

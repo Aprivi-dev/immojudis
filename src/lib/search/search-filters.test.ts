@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ANALYSIS_ONLY_SORT_KEYS,
   SORT_OPTIONS,
   applyClientSearchFilters,
   dataFiltersFromSearch,
@@ -231,6 +230,15 @@ describe("sales search filters", () => {
     expect(visibleSearchSort("price_asc")).toBe("price_asc");
   });
 
+  it("n'affiche pas un tri que la liste n'applique pas : chambres ou distance en aperçu, distance sans adresse", () => {
+    expect(visibleSearchSort("beds_desc", { preview: true })).toBe("relevance");
+    expect(visibleSearchSort("distance", { preview: true, hasCenter: true })).toBe("relevance");
+    expect(visibleSearchSort("beds_desc")).toBe("beds_desc");
+    expect(visibleSearchSort("distance")).toBe("relevance");
+    expect(visibleSearchSort("distance", { hasCenter: true })).toBe("distance");
+    expect(visibleSearchSort("price_asc", { preview: true })).toBe("price_asc");
+  });
+
   it("traduit chaque option de tri explicite", () => {
     expect(dataSortFromSearch("sale_date_asc")).toBe("date_asc");
     expect(dataSortFromSearch("newest")).toBe("date_desc");
@@ -242,7 +250,6 @@ describe("sales search filters", () => {
   it("propose « Mieux renseignées d’abord » et un tri « Score d’investissement » réservé à Analyse", () => {
     expect(SORT_OPTIONS[0]).toEqual({ label: "Mieux renseignées d’abord", value: "relevance" });
     expect(SORT_OPTIONS).toContainEqual({ label: "Score d’investissement", value: "score_desc" });
-    expect(ANALYSIS_ONLY_SORT_KEYS).toEqual(["score_desc"]);
   });
 
   it("filters visible sales when the map viewport changes", () => {

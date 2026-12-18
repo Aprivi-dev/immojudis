@@ -104,7 +104,8 @@ export function useExcludedPointsSearch(
         <div className="border-t border-line-soft pb-3 pt-1">
           <InvestorProfileLoadError
             message="Vos points à écarter n’ont pas pu être chargés."
-            retrying={retrying || moduleState === "retrying"}
+            // Une relecture de fond du profil ne bloque que le « Réessayer » d'un profil en échec.
+            retrying={(profileFailed && retrying) || moduleState === "retrying"}
             retry={() => {
               if (profileFailed) retryProfile();
               if (loaded === "failed") setLoaded("retrying");

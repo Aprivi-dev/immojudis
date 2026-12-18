@@ -62,6 +62,8 @@ function renderList(sales: AuctionSale[], locked: boolean, placement?: ReactNode
   return render(
     withClient(
       <SearchResultsList
+        sort="relevance"
+        onSortChange={vi.fn()}
         sales={sales}
         sponsoredPlacement={placement}
         returnTo="/sales"

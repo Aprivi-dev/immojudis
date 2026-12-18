@@ -1,5 +1,8 @@
+import ArrowDown from "lucide-react/dist/esm/icons/arrow-down.js";
+import ArrowUp from "lucide-react/dist/esm/icons/arrow-up.js";
+import ArrowUpDown from "lucide-react/dist/esm/icons/arrow-up-down.js";
 import Link from "next/link";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { PepiteInfoBadge } from "@/components/PepiteBadge";
 import { PointsToVerifyBadge } from "@/components/PointsToVerifyBadge";
@@ -10,6 +13,14 @@ import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useViewedSales } from "@/hooks/use-viewed-sales";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
+import type { SearchSortKey } from "@/lib/search/search-url-state";
+import {
+  nextTableSort,
+  nextTableSortAction,
+  sortLabel,
+  tableSortDirection,
+  type TableSortColumn,
+} from "@/lib/search/table-sort";
 import type { AuctionSale } from "@/lib/types";
 import {
   LISTING_DETAIL_LINE,
@@ -24,11 +35,26 @@ import { formatPrice, occupancyLabel } from "@/lib/format";
 
 const SKELETON_ROWS = 8;
 
+/** Tri de la recherche (`sort=` de l'adresse), que les en-têtes du tableau changent. */
+export type TableSortProps = {
+  sort: SearchSortKey;
+  onSortChange: (sort: SearchSortKey) => void;
+};
+
 /**
  * Les mêmes annonces que les cartes, en lignes, pour parcourir beaucoup de dossiers : commune,
  * type, surface, prix, date, statut. Rien n'y est affiché que la carte ne montre pas au même
- * visiteur (mêmes champs, même relecture IA, mêmes règles d'accès). Le tri est celui de la
- * recherche (menu « Tri » au-dessus), pas un tri propre au tableau : les en-têtes ne trient pas.
+ * visiteur (mêmes champs, même relecture IA, mêmes règles d'accès).
+ *
+ * Les en-têtes « Surface », « Prix » et « Date de vente » sont des boutons qui changent le tri de la
+ * recherche (`sort=` de l'adresse, le même que le menu « Tri » au-dessus) : le serveur trie toute la
+ * recherche et la liste revient à la première page. Rien n'est trié dans le tableau lui-même.
+ * Seules les lignes sont remplacées au rechargement : le bouton garde le focus, y compris depuis une
+ * page suivante (la page remonte en haut des résultats sans le déplacer). Le tri choisi par un clic
+ * sur un en-tête est annoncé aux lecteurs d'écran, que rien d'autre ne le leur dit (« Mise à jour des
+ * résultats » ne nomme pas le tri). Rien n'est lu sans ce geste : ni à l'affichage du tableau, ni
+ * quand le tri affiché change de lui-même (adresse géocodée, droits connus), ni pour le menu « Tri »,
+ * dont le `<select>` dit déjà sa valeur.
  */
 export function SearchResultsTable({
   sales,
@@ -51,10 +77,17 @@ export function SearchResultsTable({
   aiReviewStatus = "disabled",
   excludedNoteFor,
   dossierBySaleId,
-}: CompactResultsProps) {
+  sort,
+  onSortChange,
+}: CompactResultsProps & TableSortProps) {
   // Occupation et plafond : seulement pour qui voit l'occupation sur les cartes (offre Analyse).
   const analysisColumns = !locked && !analysisLocked;
   const columnCount = analysisColumns ? 9 : 7;
+  const [announcement, setAnnouncement] = useState("");
+  const sortFromHeader = (next: SearchSortKey) => {
+    setAnnouncement(`Tri : ${sortLabel(next)}`);
+    onSortChange(next);
+  };
 
   return (
     <div
@@ -63,6 +96,9 @@ export function SearchResultsTable({
       aria-label="Résultats sous forme de tableau"
       tabIndex={0}
     >
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">
           {analysisColumns
@@ -77,20 +113,20 @@ export function SearchResultsTable({
             <th scope="col" className="px-3 py-2 font-semibold">
               Type de bien
             </th>
-            <th scope="col" className="px-3 py-2 font-semibold">
+            <SortableHeader column="surface" sort={sort} onSortChange={sortFromHeader}>
               Surface
-            </th>
-            <th scope="col" className="px-3 py-2 font-semibold">
+            </SortableHeader>
+            <SortableHeader column="price" sort={sort} onSortChange={sortFromHeader}>
               Prix
-            </th>
+            </SortableHeader>
             {analysisColumns ? (
               <th scope="col" className="px-3 py-2 font-semibold">
                 Occupation
               </th>
             ) : null}
-            <th scope="col" className="px-3 py-2 font-semibold">
+            <SortableHeader column="saleDate" sort={sort} onSortChange={sortFromHeader}>
               Date de vente
-            </th>
+            </SortableHeader>
             <th scope="col" className="px-3 py-2 font-semibold">
               Statut
             </th>
@@ -148,6 +184,38 @@ export function SearchResultsTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * En-tête qui trie la recherche : `aria-sort` sur la cellule, et un bouton dont le nom dit la colonne
+ * puis ce que fera le clic (« Prix, trier par ordre croissant »). La flèche montre le sens actif ;
+ * hors tri, une double flèche plus discrète.
+ */
+function SortableHeader({
+  column,
+  sort,
+  onSortChange,
+  children,
+}: TableSortProps & { column: TableSortColumn; children: string }) {
+  const direction = tableSortDirection(column, sort);
+  const Arrow =
+    direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowUpDown;
+  return (
+    <th scope="col" aria-sort={direction ?? "none"} className="p-0 font-semibold">
+      <button
+        type="button"
+        aria-label={`${children}, ${nextTableSortAction(column, sort)}`}
+        onClick={() => onSortChange(nextTableSort(column, sort))}
+        className={`inline-flex min-h-9 w-full cursor-pointer items-center gap-1 px-3 py-2 text-left font-semibold hover:text-brand-navy hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft ${direction ? "text-brand-navy" : ""}`}
+      >
+        {children}
+        <Arrow
+          aria-hidden="true"
+          className={`size-3.5 shrink-0 ${direction ? "" : "opacity-70"}`}
+        />
+      </button>
+    </th>
   );
 }
 

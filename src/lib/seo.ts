@@ -2,7 +2,7 @@ import { isQualifiedPropertyType, propertyTypeLabel } from "@/lib/format";
 import { COMPANY_DESCRIPTION, COMPANY_NAME } from "@/lib/company-description";
 import { departmentFromCode } from "@/lib/department-pages";
 import { propertyImages } from "@/lib/sale-media";
-import { displayCityName } from "@/lib/search/city-name";
+import { saleCityName } from "@/lib/search/city-name";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
 
@@ -211,16 +211,6 @@ function venueTitleToken(type: SaleVenueType): string {
     online: "enchères en ligne",
     unknown: "enchères",
   }[type];
-}
-
-/**
- * Nom de la commune dans les titres d'une vente (`saleHeading` compris), le fil d'Ariane, la fiche
- * publique et ses données structurées : mis en forme par `displayCityName`, espaces resserrés. Une
- * commune vide, faite d'espaces ou valant « - » est absente (`null`).
- */
-export function saleCityName(city: string | null | undefined): string | null {
-  const name = cleanText(city);
-  return name && name !== "-" ? displayCityName(name) : null;
 }
 
 function department(sale: SaleFacts): string | null {

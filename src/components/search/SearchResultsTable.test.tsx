@@ -7,6 +7,7 @@ import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { formatStartingPrice } from "@/lib/format";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import type { SearchSortKey } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCard } from "./SearchResults";
 import { SearchResultsList } from "./SearchResultsList";
@@ -86,12 +87,17 @@ function makeSale(id: string, fields: Record<string, unknown> = {}): AuctionSale
 
 type ListProps = Partial<React.ComponentProps<typeof SearchResultsList>>;
 
-function renderTable(sales: AuctionSale[], props: ListProps = {}) {
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+/** La liste en tableau ; le même `client` d'un rendu à l'autre la re-rend sans la remonter. */
+function tableList(
+  sales: AuctionSale[],
+  props: ListProps = {},
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  return (
+    <QueryClientProvider client={client}>
       <SearchResultsList
+        sort="relevance"
+        onSortChange={vi.fn()}
         sales={sales}
         returnTo="/sales"
         locked={false}
@@ -108,8 +114,12 @@ function renderTable(sales: AuctionSale[], props: ListProps = {}) {
         view="table"
         {...props}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+function renderTable(sales: AuctionSale[], props: ListProps = {}) {
+  return render(tableList(sales, props));
 }
 
 describe("vue « tableau » des résultats", () => {
@@ -354,6 +364,8 @@ describe("vue « tableau » des résultats", () => {
       <FeeRegimesProvider value={closed}>
         <QueryClientProvider client={new QueryClient()}>
           <SearchResultsList
+            sort="relevance"
+            onSortChange={vi.fn()}
             sales={[tribunal, notarial]}
             returnTo="/sales"
             {...access}
@@ -584,5 +596,131 @@ describe("vue « tableau » : repère « Pépite »", () => {
   it("n'ajoute rien quand la liste est vide ou absente (mode shadow)", () => {
     renderTable([makeSale("sale-a")], { pepiteSaleIds: new Set() });
     expect(screen.queryByText("Pépite")).toBeNull();
+  });
+});
+
+describe("vue « tableau » : en-têtes qui trient la recherche", () => {
+  /** Le tableau sous le tri `sort` ; `rerender` le redonne sous un autre tri sans le remonter. */
+  function renderSorted(sort: SearchSortKey, props: ListProps = {}) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSortChange = vi.fn();
+    const sales = [makeSale("sale-a"), makeSale("sale-b")];
+    const tree = (nextSort: SearchSortKey, nextProps: ListProps) =>
+      tableList(sales, { ...nextProps, sort: nextSort, onSortChange }, client);
+    const view = render(tree(sort, props));
+    return {
+      onSortChange,
+      rerender: (nextSort: SearchSortKey, nextProps: ListProps = props) =>
+        view.rerender(tree(nextSort, nextProps)),
+    };
+  }
+  const header = (name: string) =>
+    screen.getAllByRole("columnheader").find((th) => th.textContent === name)!;
+  const ariaSorts = () =>
+    Object.fromEntries(
+      screen
+        .getAllByRole("columnheader")
+        .filter((th) => th.hasAttribute("aria-sort"))
+        .map((th) => [th.textContent, th.getAttribute("aria-sort")]),
+    );
+
+  it.each([
+    ["relevance", { Surface: "none", Prix: "none", "Date de vente": "none" }],
+    ["price_asc", { Surface: "none", Prix: "ascending", "Date de vente": "none" }],
+    ["price_desc", { Surface: "none", Prix: "descending", "Date de vente": "none" }],
+    ["sale_date_asc", { Surface: "none", Prix: "none", "Date de vente": "ascending" }],
+    ["newest", { Surface: "none", Prix: "none", "Date de vente": "descending" }],
+    ["sqft_desc", { Surface: "descending", Prix: "none", "Date de vente": "none" }],
+    ["beds_desc", { Surface: "none", Prix: "none", "Date de vente": "none" }],
+  ] as const)(
+    "tri %s : aria-sort des trois colonnes triables, et d'elles seules",
+    (sort, expected) => {
+      renderSorted(sort);
+      expect(ariaSorts()).toEqual(expected);
+      // Les autres en-têtes ne trient pas : ni bouton ni aria-sort.
+      for (const name of ["Commune", "Type de bien", "Occupation", "Statut", "Mon plafond"]) {
+        expect(within(header(name)).queryByRole("button")).toBeNull();
+      }
+    },
+  );
+
+  it("nomme chaque bouton par sa colonne et ce que fera le clic, avec une flèche décorative", () => {
+    renderSorted("price_asc");
+    expect(within(header("Prix")).getByRole("button").getAttribute("aria-label")).toBe(
+      "Prix, trier par ordre décroissant",
+    );
+    expect(screen.getByRole("button", { name: "Date de vente, trier par ordre croissant" })).toBe(
+      within(header("Date de vente")).getByRole("button"),
+    );
+    const surface = screen.getByRole("button", { name: "Surface, trier par ordre décroissant" });
+    expect(surface.getAttribute("type")).toBe("button");
+    expect(surface.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it.each([
+    ["Prix", "relevance", "price_asc"],
+    ["Prix", "price_asc", "price_desc"],
+    ["Prix", "price_desc", "price_asc"],
+    ["Date de vente", "relevance", "sale_date_asc"],
+    ["Date de vente", "sale_date_asc", "newest"],
+    ["Date de vente", "newest", "sale_date_asc"],
+    ["Surface", "price_asc", "sqft_desc"],
+    ["Surface", "sqft_desc", "relevance"],
+  ] as const)("clic sur « %s » sous le tri %s : demande le tri %s", (name, sort, next) => {
+    const { onSortChange } = renderSorted(sort);
+    fireEvent.click(within(header(name)).getByRole("button"));
+    expect(onSortChange).toHaveBeenCalledExactlyOnceWith(next);
+  });
+
+  it("le visiteur et l'offre Découverte ont les mêmes en-têtes triables", () => {
+    for (const access of [
+      { locked: true, analysisLocked: false },
+      { locked: false, analysisLocked: true },
+    ]) {
+      const { onSortChange } = renderSorted("relevance", access);
+      expect(ariaSorts()).toEqual({ Surface: "none", Prix: "none", "Date de vente": "none" });
+      fireEvent.click(screen.getByRole("button", { name: "Prix, trier par ordre croissant" }));
+      expect(onSortChange).toHaveBeenCalledWith("price_asc");
+      cleanup();
+    }
+  });
+
+  it("garde le focus sur le bouton pendant le rechargement, puis avec les nouvelles lignes", () => {
+    const { rerender } = renderSorted("relevance");
+    const price = screen.getByRole("button", { name: "Prix, trier par ordre croissant" });
+    price.focus();
+    fireEvent.click(price);
+
+    // Le squelette remplace les lignes, pas l'en-tête.
+    rerender("price_asc", { isLoading: true });
+    expect(
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .every((row) => !row.querySelector("a")),
+    ).toBe(true);
+    expect(document.activeElement).toBe(price);
+    rerender("price_asc", { isLoading: false });
+    expect(document.activeElement).toBe(price);
+    expect(price.getAttribute("aria-label")).toBe("Prix, trier par ordre décroissant");
+    expect(header("Prix").getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("annonce le seul tri choisi par un clic sur un en-tête, jamais un tri qui change sans geste", () => {
+    const { rerender, onSortChange } = renderSorted("sqft_desc");
+    const status = within(
+      screen.getByRole("region", { name: "Résultats sous forme de tableau" }),
+    ).getByRole("status");
+    expect(status.textContent).toBe("");
+    // Tri affiché qui change de lui-même (adresse géocodée, droits connus) ou par le menu « Tri ».
+    rerender("sale_date_asc");
+    expect(status.textContent).toBe("");
+
+    fireEvent.click(within(header("Surface")).getByRole("button"));
+    expect(onSortChange).toHaveBeenCalledWith("sqft_desc");
+    expect(status.textContent).toBe("Tri : Surface");
+    rerender("sqft_desc", { isLoading: true });
+    fireEvent.click(within(header("Surface")).getByRole("button"));
+    expect(status.textContent).toBe("Tri : Mieux renseignées d’abord");
   });
 });

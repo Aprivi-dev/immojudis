@@ -85,12 +85,6 @@ export const SORT_OPTIONS: Array<{ label: string; value: SearchSortKey }> = [
 ];
 
 /**
- * Options de tri qui n'existent que pour l'offre Analyse : le score d'investissement n'est
- * calculé ni exposé pour les visiteurs ni pour l'offre Découverte.
- */
-export const ANALYSIS_ONLY_SORT_KEYS: readonly SearchSortKey[] = ["score_desc"];
-
-/**
  * Tri de données d'une option de tri de l'URL. « Mieux renseignées d’abord » (défaut) classe par complétude
  * de l'annonce, puis par date de vente (voir `listing-completeness-ranking.ts`). Le score
  * d'investissement n'est honoré que si l'appelant est sûr que l'offre l'autorise ; sinon on
@@ -122,15 +116,37 @@ export function dataSortFromSearch(
   }
 }
 
-/** Tri affiché : une option réservée à Analyse, arrivée par l'URL, retombe sur « Mieux renseignées d’abord ». */
+/** Ce qui décide des tris que la liste sait appliquer. */
+type SearchSortContext = {
+  /** Offre Analyse : le score d'investissement n'est calculé ni exposé ailleurs. */
+  allowInvestmentScore?: boolean;
+  /** Aperçu public : sa lecture ne sait trier ni par chambres ni par distance. */
+  preview?: boolean;
+  /** Une adresse de référence est connue : la distance se mesure. */
+  hasCenter?: boolean;
+};
+
+/**
+ * La liste applique ce tri dans ce contexte. Le menu « Tri » cache les autres, sauf celui qu'une adresse
+ * suffirait à rendre applicable (« Distance », grisée).
+ */
+export function searchSortApplies(sort: SearchSortKey, context: SearchSortContext): boolean {
+  if (sort === "score_desc") return context.allowInvestmentScore === true;
+  if (sort === "beds_desc") return !context.preview;
+  if (sort === "distance") return context.hasCenter === true && !context.preview;
+  return true;
+}
+
+/**
+ * Tri affiché (menu « Tri », en-têtes du tableau) : celui que la liste applique, sinon
+ * « Mieux renseignées d’abord » (option réservée à Analyse arrivée par l'URL, chambres ou distance en
+ * aperçu public, distance sans adresse).
+ */
 export function visibleSearchSort(
   sort: SearchSortKey | undefined,
-  options: { allowInvestmentScore?: boolean } = {},
+  context: SearchSortContext = {},
 ): SearchSortKey {
-  if (!sort) return "relevance";
-  return !options.allowInvestmentScore && ANALYSIS_ONLY_SORT_KEYS.includes(sort)
-    ? "relevance"
-    : sort;
+  return sort && searchSortApplies(sort, context) ? sort : "relevance";
 }
 
 export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {

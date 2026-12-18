@@ -316,7 +316,10 @@ type PepiteEstimateInput = {
   /** `qualityLabel` de l'estimation : « forte », « correcte » ou « fragile ». */
   reliability: string | null;
   effectiveSampleSize: number | null;
-  /** Surface estimée (et non enregistrée), pour le bien ou pour l'estimation. */
+  /**
+   * Surface non enregistrée : estimée (pour le bien ou pour l'estimation), ou contestée à la relecture
+   * automatique. Le nom, figé dans les entrées des tables de caractérisation, ne dit que le premier cas.
+   */
   surfaceEstimated: boolean;
   /** Porte publique de la bande d'écart au marché (`passesPublicMarketGapGate`). */
   publicGatePassed: boolean;

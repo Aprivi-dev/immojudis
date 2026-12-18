@@ -1,14 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { saleForAiReviewDisplay } from "@/lib/ai-review-display";
-import {
-  AI_REVIEW_FIELD_KEYS,
-  type AiReviewFieldKey,
-  type AiReviewProjectionReadModel,
-} from "@/lib/ai-review-guard";
-import { extractDpe } from "@/lib/dpe";
-import { getSaleSurface } from "@/lib/surface";
+import { describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
-import { saleForMapReview } from "./map-sale-popup";
+import { saleForSearchReview } from "@/lib/search/reviewed-sale";
+import { salePopupHtml, type MappedSale } from "./map-sale-popup";
 
 const sale = {
   id: "sale-1",
@@ -34,63 +27,19 @@ const sale = {
   documents_rich: null,
 } as unknown as AuctionSale;
 
-function blockingRow(field_key: string): AiReviewProjectionReadModel {
-  return {
-    auction_sale_id: "sale-1",
-    field_key,
-    review_state: "unverified",
-    citation_status: "unverified",
-    is_publishable: false,
-    source_name: null,
-    source_url: null,
-  };
-}
+describe("salePopupHtml", () => {
+  const access = { preview: false, analysisLocked: false, detailLoading: false };
+  /** Ligne « commune · tribunal » de la bulle d'une vente. */
+  function locationLine(city: string) {
+    vi.stubGlobal("window", { location: { pathname: "/sales", search: "" } });
+    const row = { ...saleForSearchReview({ ...sale, city }, [], "ready") } as MappedSale;
+    const html = salePopupHtml(row, null, access);
+    vi.unstubAllGlobals();
+    return html.match(/<p class="immo-mapbox-popup-location">([^<]*)<\/p>/)?.[1];
+  }
 
-/** Ce que la bulle de la carte lit d'une vente. */
-function popupFields(copy: AuctionSale) {
-  return {
-    type: copy.property_type,
-    city: copy.city,
-    tribunalCity: copy.tribunal_city,
-    tribunalName: copy.tribunal_name,
-    price: copy.starting_price_eur,
-    date: copy.sale_date,
-    surface: getSaleSurface(copy).value,
-    dpe: extractDpe(copy).class,
-    title: copy.title,
-  };
-}
-
-type PopupField = keyof ReturnType<typeof popupFields>;
-
-/** Champs de la bulle que chaque champ retenu vide (la vente de départ les a tous). */
-const EMPTIED: Record<AiReviewFieldKey, PopupField[]> = {
-  "property.property_type": ["type", "title"],
-  "property.city": ["city", "tribunalCity", "title"],
-  "sale.sale_date": ["date"],
-  "sale.starting_price_eur": ["price"],
-  "property.habitable_surface_m2": ["surface"],
-  "property.carrez_surface_m2": ["surface"],
-  "property.land_surface_m2": ["surface"],
-  "property.occupancy_status": [],
-  "property.rooms_count": [],
-  "property.parking_count": [],
-  "property.source_energy_dpe_class": ["dpe"],
-  "property.source_energy_ges_class": ["dpe"],
-};
-
-describe("saleForMapReview", () => {
-  // Pour chaque champ retenu, la bulle ne lit rien que la fiche aurait retiré, et inversement.
-  it.each(AI_REVIEW_FIELD_KEYS)(
-    "vide les champs lus par la bulle comme la copie de la fiche (%s)",
-    (fieldKey) => {
-      const rows = [blockingRow(fieldKey)];
-      const map = popupFields(saleForMapReview(sale, rows, "ready", false));
-      expect(map).toEqual(popupFields(saleForAiReviewDisplay(sale, rows, "ready")));
-      const emptied = Object.entries(map)
-        .filter(([, value]) => value == null)
-        .map(([field]) => field);
-      expect(emptied.sort()).toEqual([...EMPTIED[fieldKey]].sort());
-    },
-  );
+  it("écrit la commune comme la liste, et n'écrit pas une commune vide", () => {
+    expect(locationLine("Aix-En-Provence")).toBe("Aix-en-Provence · Lyon");
+    expect(locationLine(" - ")).toBe("Lyon");
+  });
 });
