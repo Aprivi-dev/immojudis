@@ -68,8 +68,9 @@ set local role anon;
 
 -- Chaque tri, en v3 et en v4 (filtre de dates qui garde les six ventes datées) : l'ordre complet, puis
 -- quatre pages de deux mises bout à bout, qui doivent redonner la même liste sans saut ni répétition.
--- L'ordre attendu en v4 est celui de v3 sans s7.
-select
+-- L'ordre attendu en v4 est celui de v3 sans s7. Une seule colonne, une ligne par test (pg_prove lit
+-- la sortie ligne à ligne).
+select unnest(array[
   is(
     actual.ids,
     actual.expected_ids,
@@ -81,6 +82,7 @@ select
     actual.version || ' ' || coalesce(expected.sort, 'null')
       || ' : les pages se suivent sans saut ni répétition'
   )
+])
 from (values
   ('price_asc'::text, array[2, 7, 4, 5, 1, 6, 3],
     'une vente sans position moins chère sort en premier, le prix absent en dernier'),
