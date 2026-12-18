@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ANALYSIS_CHECKOUT_EXPIRY_MINUTES } from "@/lib/analysis-offer";
 import { PublicApiError } from "@/lib/api-errors";
 import { getStripe } from "@/lib/billing";
+import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { withinWithdrawalPeriod } from "@/lib/privacy-deadline";
 import {
@@ -101,15 +102,10 @@ const WITHDRAWAL_REQUEST_METADATA_KEY = "withdrawal_request_id";
  */
 const CUSTOMER_CHARGES_LIMIT = 100;
 
-function stripeId(value: string | { id: string } | null | undefined): string | null {
-  if (!value) return null;
-  return typeof value === "string" ? value : value.id;
-}
-
 /**
- * La charge payée de la dernière facture de l'abonnement, parmi les charges du client. Avec la
- * version d'API du code, une facture ne porte plus sa charge : son paiement réglé (`payments`, lu
- * avec elle) désigne un PaymentIntent, ou la charge elle-même pour un paiement sans PaymentIntent.
+ * La charge payée de la dernière facture de l'abonnement (lue avec ses `payments`), parmi les
+ * charges du client : celle que désigne son paiement réglé (`invoicePaymentSettled`,
+ * `invoicePaymentDesignatesCharge`).
  * `null` quand cette facture n'a rien encaissé (essai, facture impayée). Une facture qui a encaissé
  * sans charge retrouvée lève une erreur : la demande ne doit pas être close sans remboursement.
  */
@@ -125,16 +121,13 @@ function latestInvoiceCharge(
       409,
     );
   }
-  const payment = invoice.payments?.data.find((candidate) => candidate.status === "paid")?.payment;
-  const chargeId = stripeId(payment?.charge);
-  const paymentIntentId = stripeId(payment?.payment_intent);
+  const payment = invoice.payments?.data.find(invoicePaymentSettled)?.payment;
   const charge =
-    charges.find(
-      (candidate) =>
-        candidate.paid &&
-        ((chargeId !== null && candidate.id === chargeId) ||
-          (paymentIntentId !== null && stripeId(candidate.payment_intent) === paymentIntentId)),
-    ) ?? null;
+    (payment &&
+      charges.find(
+        (candidate) => candidate.paid && invoicePaymentDesignatesCharge(payment, candidate),
+      )) ??
+    null;
   if (!charge && invoice.amount_paid > 0) {
     throw new PublicApiError(
       `Paiement de la facture ${invoice.id} introuvable parmi ceux du client : vérifier dans Stripe avant de relancer.`,

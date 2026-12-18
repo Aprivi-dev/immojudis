@@ -219,6 +219,40 @@ describe("executeContractWithdrawal", () => {
     expect(mocks.refundsCreate).not.toHaveBeenCalled();
   });
 
+  it("relance après un remboursement intégral dont le paiement de facture n'est plus « paid » : reconnu par sa date de règlement", async () => {
+    mocks.subscriptionsRetrieve.mockResolvedValue({
+      ...subscription("pi_latest"),
+      latest_invoice: {
+        id: "in_latest",
+        amount_paid: 5_900,
+        payments: {
+          data: [
+            {
+              status: "refunded",
+              status_transitions: { paid_at: periodStart },
+              payment: { type: "payment_intent", payment_intent: "pi_latest" },
+            },
+          ],
+        },
+      },
+    });
+    mocks.chargesList.mockResolvedValue({
+      data: [
+        charge("ch_latest", "pi_latest", {
+          refunded: true,
+          amount_refunded: 5_900,
+          refunds: [withdrawalRefund],
+        }),
+      ],
+      has_more: false,
+    });
+
+    const result = await run("full", "2026-10-06T00:00:00.000Z");
+
+    expect(result.refundedCents).toBe(0);
+    expect(mocks.refundsCreate).not.toHaveBeenCalled();
+  });
+
   it("finds the refund of this request on any charge of the customer, not only the latest", async () => {
     // Remboursement de la demande posé sur une autre charge (émis à la main, ou avant une nouvelle
     // facture) : la relance n'en émet pas un second sur la dernière facture.
@@ -247,6 +281,21 @@ describe("executeContractWithdrawal", () => {
     expect(result.refundedCents).toBe(5_900);
     expect(mocks.refundsCreate).toHaveBeenCalledTimes(1);
     expect(mocks.refundsCreate.mock.calls[0][0]).toMatchObject({ charge: "ch_latest" });
+  });
+
+  it("refunds the paid charge of the latest invoice, not a declined attempt of the same payment", async () => {
+    mocks.chargesList.mockResolvedValue({
+      data: [
+        { ...charge("ch_declined", "pi_latest"), paid: false },
+        charge("ch_paid", "pi_latest"),
+      ],
+      has_more: false,
+    });
+
+    await run("full", "2026-10-04T00:00:00.000Z");
+
+    expect(mocks.refundsCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.refundsCreate.mock.calls[0][0]).toMatchObject({ charge: "ch_paid" });
   });
 
   it("refunds nothing when the latest invoice collected nothing (trial)", async () => {

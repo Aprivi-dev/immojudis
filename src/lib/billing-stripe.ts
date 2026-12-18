@@ -128,6 +128,17 @@ export function isStripeMissingOrCancelled(error: unknown): boolean {
   );
 }
 
+/**
+ * La charge est-elle remboursée en entier ? `amount_refunded` cumule chez Stripe les remboursements
+ * successifs de la charge. Vaut pour l'abonnement comme pour l'achat à l'unité.
+ */
+export function stripeChargeFullyRefunded(
+  amount: number | null | undefined,
+  amountRefunded: number | null | undefined,
+): boolean {
+  return Boolean(amount && amount > 0 && amountRefunded != null && amountRefunded >= amount);
+}
+
 export function stripeObjectId(value: unknown): string | null {
   if (!value) return null;
   if (typeof value === "string") return value;
@@ -135,4 +146,32 @@ export function stripeObjectId(value: unknown): string | null {
     return value.id;
   }
   return null;
+}
+
+/**
+ * Le paiement d'une facture désigne-t-il cette charge ? Avec `STRIPE_API_VERSION`, une facture ne
+ * porte plus sa charge : son paiement (`Invoice.payments`) désigne le PaymentIntent de la charge, ou
+ * la charge elle-même quand elle n'a pas de PaymentIntent.
+ */
+export function invoicePaymentDesignatesCharge(
+  payment: Stripe.InvoicePayment.Payment,
+  charge: Pick<Stripe.Charge, "id" | "payment_intent">,
+): boolean {
+  const chargeId = stripeObjectId(payment.charge);
+  const paymentIntentId = stripeObjectId(payment.payment_intent);
+  return (
+    chargeId === charge.id ||
+    (paymentIntentId !== null && paymentIntentId === stripeObjectId(charge.payment_intent))
+  );
+}
+
+/**
+ * Le paiement d'une facture a-t-il été réglé ? `status` vaut `paid`, ou, à défaut, la date de
+ * règlement est renseignée : rien dans le contrat de Stripe ne garantit que `status` reste `paid`
+ * après un remboursement, alors que `paid_at` date un règlement qui a eu lieu.
+ */
+export function invoicePaymentSettled(
+  payment: Pick<Stripe.InvoicePayment, "status" | "status_transitions">,
+): boolean {
+  return payment.status === "paid" || payment.status_transitions.paid_at !== null;
 }

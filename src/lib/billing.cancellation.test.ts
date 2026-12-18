@@ -36,6 +36,9 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 
 import type Stripe from "stripe";
 import { cancellationNoticeKind, handleStripeWebhook } from "@/lib/billing";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
+
+const rpcCalls = (name: string) => mocks.rpc.mock.calls.filter(([called]) => called === name);
 
 /** `from()` of the journal and of the payment lifecycle: chainable and awaitable. */
 function tableAnswer(result: { data: unknown; error: unknown }) {
@@ -226,6 +229,48 @@ describe("confirmation de résiliation par email", () => {
 
     expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
     expect(mocks.sendResendEmail.mock.calls[0]![0].message.text).toContain("a pris fin le");
+  });
+
+  it.each([
+    ["un remboursement", REVOCATION_CANCELLATION_COMMENTS.refund],
+    ["un litige perdu", REVOCATION_CANCELLATION_COMMENTS.disputeLost],
+  ])(
+    "ne confirme pas comme une demande du client la résiliation qui suit %s",
+    async (_label, comment) => {
+      const canceled = subscription({
+        status: "canceled",
+        canceled_at: REQUESTED_AT,
+        ended_at: REQUESTED_AT,
+        cancellation_details: { reason: "cancellation_requested", comment, feedback: null },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(canceled);
+
+      const result = await deliver("customer.subscription.deleted", canceled);
+
+      expect(result.handled).toBe(true);
+      expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
+        p_status: "cancelled",
+      });
+      expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+    },
+  );
+
+  it("confirme toujours la résiliation demandée par le client avec son propre commentaire", async () => {
+    const canceled = subscription({
+      status: "canceled",
+      canceled_at: REQUESTED_AT,
+      ended_at: REQUESTED_AT,
+      cancellation_details: {
+        reason: "cancellation_requested",
+        comment: "Je n'en ai plus besoin",
+        feedback: "unused",
+      },
+    });
+    mocks.subscriptionsRetrieve.mockResolvedValue(canceled);
+
+    await deliver("customer.subscription.deleted", canceled);
+
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
   });
 
   it("ne présente pas comme une résiliation un abonnement coupé pour impayé", async () => {

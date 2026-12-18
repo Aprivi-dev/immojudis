@@ -5,6 +5,7 @@ import { VAT_EXEMPTION_INVOICE_MENTION } from "@/lib/analysis-offer";
 import {
   findOrCreateStripeCustomer,
   findStripeCustomersOfAccount,
+  stripeChargeFullyRefunded,
   stripeCustomerIdempotencyKey,
 } from "@/lib/billing-stripe";
 
@@ -110,5 +111,15 @@ describe("findStripeCustomersOfAccount", () => {
   it("refuse un identifiant qui n'est pas un UUID, sans appeler Stripe", async () => {
     await expect(findStripeCustomersOfAccount(stripe, "x' OR 1")).rejects.toThrow(/UUID/);
     expect(search).not.toHaveBeenCalled();
+  });
+});
+
+describe("stripeChargeFullyRefunded", () => {
+  it("ne retient que le remboursement intégral, sur le cumul", () => {
+    expect(stripeChargeFullyRefunded(5_900, 1_000)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, 5_899)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, 5_900)).toBe(true);
+    expect(stripeChargeFullyRefunded(0, 0)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, null)).toBe(false);
   });
 });
