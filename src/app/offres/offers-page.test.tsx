@@ -42,6 +42,15 @@ function OffersPage({
   return <OffersPageView {...props} content={offersFixedContent(openFeeRegimes)} />;
 }
 
+/** Le texte de la question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
+function faqAnswer(container: HTMLElement, question: string): string {
+  const item = Array.from(container.querySelectorAll("details")).find((node) =>
+    node.querySelector("summary")?.textContent?.includes(question),
+  );
+  if (!item) throw new Error(`Question absente de la FAQ : ${question}`);
+  return item.textContent ?? "";
+}
+
 beforeEach(() => {
   mocks.launch.mockReturnValue({ active: false, pending: false });
   mocks.user.mockReturnValue(null);
@@ -267,9 +276,7 @@ describe("page Offres", () => {
 
   it("répond à la question sur le déblocage : périmètre, une seule vente, restitution, ce qui reste à Analyse", () => {
     const { container } = render(<OffersPage />);
-    const answer = Array.from(container.querySelectorAll("details")).find((node) =>
-      node.querySelector("summary")?.textContent?.includes("déblocage du compte gratuit"),
-    )?.textContent;
+    const answer = faqAnswer(container, "déblocage du compte gratuit");
 
     expect(answer).toContain(
       "vous avez l’analyse complète, c’est-à-dire tout ce que l’offre Analyse donne sur une vente",
@@ -359,13 +366,12 @@ describe("page Offres", () => {
     expect((await screen.findByTestId("price-note")).textContent).toBe(
       "Tarif prévu, pas encore souscriptible",
     );
-    const answers = Array.from(container.querySelectorAll("details")).map(
-      (node) => node.textContent ?? "",
+    expect(faqAnswer(container, "Comment résilier ?")).toContain(
+      "Quand l’abonnement sera ouvert, ",
     );
-    const resiliation = answers.find((text) => text.startsWith("Comment résilier ?"))!;
-    const refund = answers.find((text) => text.startsWith("Puis-je être remboursé ?"))!;
-    expect(resiliation).toContain("Quand l’abonnement sera ouvert, ");
-    expect(refund).toContain("Quand l’abonnement sera ouvert, ");
+    expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
+      "Quand l’abonnement sera ouvert, ",
+    );
   });
 
   it("souscription ouverte : ni note de tarif prévu ni préfixe dans la FAQ", async () => {
@@ -384,15 +390,11 @@ describe("page Offres", () => {
     expect((await screen.findByTestId("price-note")).textContent).toBe(
       "Tarif prévu, pas encore souscriptible",
     );
-    const answer = (question: string) =>
-      Array.from(container.querySelectorAll("details")).find((node) =>
-        node.querySelector("summary")?.textContent?.includes(question),
-      )!.textContent;
-    const unlocks = answer("déblocage du compte gratuit");
+    const unlocks = faqAnswer(container, "déblocage du compte gratuit");
     expect(unlocks).toContain("qui suivent la confirmation de l’adresse email");
     expect(unlocks).toContain("sont aussi ouverts au compte gratuit");
     expect(unlocks).toContain("redeviennent réservés à Analyse ensuite");
-    const trial = answer("Y a-t-il un essai gratuit ?");
+    const trial = faqAnswer(container, "Y a-t-il un essai gratuit ?");
     expect(trial).toContain("Oui. Une fois votre adresse email confirmée");
     expect(trial).toContain("n’est proposé qu’une fois par personne");
     expect(trial).toContain("en cas d’abus ou d’impératif technique ou juridique");
@@ -765,9 +767,7 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     });
     const { container } = render(<OffersPage />);
     await screen.findByTestId("offers-sale-purchase-line");
-    const answer = Array.from(container.querySelectorAll("details")).find((node) =>
-      node.querySelector("summary")?.textContent?.includes("déblocage du compte gratuit"),
-    )?.textContent;
+    const answer = faqAnswer(container, "déblocage du compte gratuit");
     expect(answer).toContain(
       "mois après le déblocage. Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (19 € TTC la vente) ou prendre l’offre Analyse. Aucune carte bancaire",
     );

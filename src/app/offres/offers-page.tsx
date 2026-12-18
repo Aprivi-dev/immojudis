@@ -74,7 +74,6 @@ const HEAVY_USE_NOTE = `Vous étudiez plusieurs ventes, ou vous suivez plusieurs
  * ouvert.
  */
 type FaqContext = {
-  /** L'achat d'une vente à l'unité, quand il est ouvert (`salePurchase` de la page) ; `null` sinon. */
   salePurchase: SaleUnlockPurchase | null;
   launchActive: boolean;
   /** L'état de l'essai n'est pas encore lu : les réponses disent ce qui est vrai dans les deux états. */
