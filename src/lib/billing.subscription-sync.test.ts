@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   constructEvent: vi.fn(),
   subscriptionsRetrieve: vi.fn(),
+  subscriptionsCancel: vi.fn(),
   retrievePaymentMethod: vi.fn(),
   sendCommercialConfirmation: vi.fn(),
 }));
@@ -15,7 +16,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("stripe", () => ({
   default: class FakeStripe {
     webhooks = { constructEvent: mocks.constructEvent };
-    subscriptions = { retrieve: mocks.subscriptionsRetrieve, update: vi.fn() };
+    subscriptions = {
+      retrieve: mocks.subscriptionsRetrieve,
+      update: vi.fn(),
+      cancel: mocks.subscriptionsCancel,
+    };
     paymentMethods = { retrieve: mocks.retrievePaymentMethod };
     customers = { retrieve: vi.fn() };
     // Objet du paiement relu avant de toucher l'abonnement : ces paiements sont des abonnements.
@@ -29,6 +34,7 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 
 import type Stripe from "stripe";
 import { handleStripeWebhook } from "@/lib/billing";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
 
 /** `from()` of the journal and of the payment lifecycle: chainable and awaitable. */
 function tableAnswer(result: { data: unknown; error: unknown }) {
@@ -514,9 +520,37 @@ describe("litiges Stripe : accès rendu à la clôture (n° 46)", () => {
     mocks.from.mockReset();
     mocks.constructEvent.mockReset();
     mocks.subscriptionsRetrieve.mockReset();
+    mocks.subscriptionsCancel.mockReset();
     vi.restoreAllMocks();
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+
+  it("litige perdu : accès coupé et abonnement résilié avec le motif « litige perdu »", async () => {
+    stubDatabase(ROW);
+
+    const result = await deliver("charge.dispute.closed", dispute("lost"));
+
+    expect(result.handled).toBe(true);
+    expect(rpcCalls("record_stripe_payment_state")[0][1]).toMatchObject({
+      p_state: "dispute_lost",
+      p_entitlement_status: "cancelled",
+      p_revoke_immediately: true,
+    });
+    expect(mocks.subscriptionsCancel).toHaveBeenCalledWith("sub_live", {
+      cancellation_details: { comment: REVOCATION_CANCELLATION_COMMENTS.disputeLost },
+    });
+  });
+
+  it("litige perdu sur une ligne sans abonnement Stripe : accès coupé, rien à résilier", async () => {
+    stubDatabase({ ...ROW, stripe_subscription_id: null });
+
+    await deliver("charge.dispute.closed", dispute("lost"));
+
+    expect(rpcCalls("record_stripe_payment_state")[0][1]).toMatchObject({
+      p_entitlement_status: "cancelled",
+    });
+    expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
   });
 
   it.each(["won", "warning_closed", "prevented"])(

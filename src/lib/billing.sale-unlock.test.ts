@@ -77,7 +77,13 @@ import {
 } from "@/lib/analysis-offer";
 import { SALE_UNLOCK_PURCHASE_REFUSAL_CODES } from "@/lib/sale-unlock-checkout-contract";
 import { handleStripeWebhook } from "@/lib/billing";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
 import { createSaleUnlockCheckoutSession } from "@/lib/billing-sale-unlock";
+import {
+  expandedInvoice,
+  invoicePayment,
+  subscriptionWithLatestInvoice,
+} from "@/test/stripe-subscription-fixtures";
 import type { SaleUnlockConsent } from "@/lib/commercial-acceptance";
 import { POST } from "@/app/api/billing/sale-unlock-checkout/route";
 
@@ -827,6 +833,10 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
 
   it("remboursement total d'un paiement d'abonnement : l'abonnement est traité, jamais un achat à l'unité", async () => {
     mocks.paymentIntentsRetrieve.mockResolvedValue(subscriptionPaymentIntent);
+    // La charge a réglé la dernière facture de l'abonnement : c'est le cas qui coupe l'accès.
+    mocks.subscriptionsRetrieve.mockResolvedValue(
+      subscriptionWithLatestInvoice(expandedInvoice([invoicePayment({ payment_intent: "pi_1" })])),
+    );
     mocks.from.mockImplementation((table: string) =>
       tableAnswer({
         data:
@@ -849,7 +859,9 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
       p_state: "refunded",
       p_user_id: USER_ID,
     });
-    expect(mocks.subscriptionsCancel).toHaveBeenCalledWith("sub_1");
+    expect(mocks.subscriptionsCancel).toHaveBeenCalledWith("sub_1", {
+      cancellation_details: { comment: REVOCATION_CANCELLATION_COMMENTS.refund },
+    });
     expect(rpcCalls("record_sale_unlock_payment_state")).toHaveLength(0);
   });
 

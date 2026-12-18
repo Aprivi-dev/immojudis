@@ -249,6 +249,21 @@ describe("executeContractWithdrawal", () => {
     expect(mocks.refundsCreate.mock.calls[0][0]).toMatchObject({ charge: "ch_latest" });
   });
 
+  it("refunds the paid charge of the latest invoice, not a declined attempt of the same payment", async () => {
+    mocks.chargesList.mockResolvedValue({
+      data: [
+        { ...charge("ch_declined", "pi_latest"), paid: false },
+        charge("ch_paid", "pi_latest"),
+      ],
+      has_more: false,
+    });
+
+    await run("full", "2026-10-04T00:00:00.000Z");
+
+    expect(mocks.refundsCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.refundsCreate.mock.calls[0][0]).toMatchObject({ charge: "ch_paid" });
+  });
+
   it("refunds nothing when the latest invoice collected nothing (trial)", async () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(subscription(null));
     mocks.chargesList.mockResolvedValue({ data: [charge("ch_old", "pi_old")], has_more: false });

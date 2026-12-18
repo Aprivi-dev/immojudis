@@ -136,3 +136,20 @@ export function stripeObjectId(value: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * Le paiement d'une facture désigne-t-il cette charge ? Avec `STRIPE_API_VERSION`, une facture ne
+ * porte plus sa charge : son paiement (`Invoice.payments`) désigne le PaymentIntent de la charge, ou
+ * la charge elle-même quand elle n'a pas de PaymentIntent.
+ */
+export function invoicePaymentDesignatesCharge(
+  payment: Stripe.InvoicePayment.Payment,
+  charge: Pick<Stripe.Charge, "id" | "payment_intent">,
+): boolean {
+  const chargeId = stripeObjectId(payment.charge);
+  const paymentIntentId = stripeObjectId(payment.payment_intent);
+  return (
+    (chargeId !== null && chargeId === charge.id) ||
+    (paymentIntentId !== null && paymentIntentId === stripeObjectId(charge.payment_intent))
+  );
+}

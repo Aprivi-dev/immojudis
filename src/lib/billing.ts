@@ -51,6 +51,12 @@ import {
   stripeSecretKey,
 } from "@/lib/billing-stripe";
 import {
+  cancelSubscriptionForRevocation,
+  isRevocationCancellation,
+  refundRevokesSubscription,
+  stripeRefundRequiresAccessRevocation,
+} from "@/lib/billing-refund-scope";
+import {
   handleSaleUnlockCheckoutCompleted,
   handleSaleUnlockCheckoutExpired,
   isSaleUnlockCharge,
@@ -638,13 +644,6 @@ function stripeEventModeMismatch(livemode: boolean, secretKey: string): boolean 
   return keyMode !== null && (keyMode === "live") !== livemode;
 }
 
-export function stripeRefundRequiresAccessRevocation(
-  amount: number | null | undefined,
-  amountRefunded: number | null | undefined,
-): boolean {
-  return Boolean(amount && amount > 0 && amountRefunded != null && amountRefunded >= amount);
-}
-
 /**
  * Un litige clos en faveur du commerçant, ou qui n'a jamais abouti : `won`, mais aussi
  * `warning_closed` (demande d'information close sans contestation) et `prevented` (litige évité).
@@ -907,6 +906,10 @@ async function handleChargeRefunded(charge: Stripe.Charge, event: Stripe.Event):
   const userId = await stripeUserIdFromPaymentObject(charge);
   const paymentIntentId = stripeObjectId(charge.payment_intent);
   if (!userId || !paymentIntentId) return false;
+  // Hors de la dernière facture de l'abonnement en cours, rien n'est enregistré : l'état `refunded`
+  // ferait refuser à la base les renouvellements suivants du même compte (`payment_reversed`).
+  const subscriptionId = await stripeSubscriptionIdOfUser(userId);
+  if (!(await refundRevokesSubscription(subscriptionId, charge))) return false;
   const recorded = await recordStripePaymentState({
     userId,
     paymentIntentId,
@@ -915,9 +918,7 @@ async function handleChargeRefunded(charge: Stripe.Charge, event: Stripe.Event):
     event,
     revokeImmediately: true,
   });
-  // A refunded customer must not be charged again at the next renewal, and the
-  // subscription events that follow must report a cancelled state.
-  if (recorded) await cancelStripeSubscriptionForUser(userId);
+  if (recorded) await cancelSubscriptionForRevocation(subscriptionId, "refund");
   return recorded;
 }
 
@@ -957,7 +958,9 @@ async function handleChargeDispute(dispute: Stripe.Dispute, event: Stripe.Event)
     event,
     revokeImmediately: status === "cancelled",
   });
-  if (recorded && status === "cancelled") await cancelStripeSubscriptionForUser(userId);
+  if (recorded && status === "cancelled") {
+    await cancelSubscriptionForRevocation(data?.stripe_subscription_id, "disputeLost");
+  }
   if (recorded && subscriptionId) {
     let current: Stripe.Subscription | null = null;
     try {
@@ -1086,20 +1089,14 @@ async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<bool
   return true;
 }
 
-async function cancelStripeSubscriptionForUser(userId: string): Promise<void> {
+async function stripeSubscriptionIdOfUser(userId: string): Promise<string | null> {
   const { data, error } = await supabaseAdmin
     .from("user_subscriptions")
     .select("stripe_subscription_id")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
-  const subscriptionId = data?.stripe_subscription_id;
-  if (!subscriptionId) return;
-  try {
-    await getStripe().subscriptions.cancel(subscriptionId);
-  } catch (cancelError) {
-    if (!isStripeMissingOrCancelled(cancelError)) throw cancelError;
-  }
+  return data?.stripe_subscription_id ?? null;
 }
 
 async function stripeUserIdFromPaymentObject(charge: Stripe.Charge): Promise<string | null> {
@@ -1340,8 +1337,9 @@ async function syncStripeSubscription(
  * - `scheduled`: `customer.subscription.updated` where `cancel_at_period_end` just turned true
  *   (`previous_attributes.cancel_at_period_end === false`) and is still true at Stripe.
  * - `immediate`: `customer.subscription.deleted` of a subscription that was not already scheduled
- *   to end (otherwise the cancellation was confirmed when it was scheduled) and that Stripe did
- *   not cancel for non-payment or a dispute.
+ *   to end (otherwise the cancellation was confirmed when it was scheduled), that Stripe did not
+ *   cancel for non-payment or a dispute, and that we did not cancel after a refund or a lost
+ *   dispute (`isRevocationCancellation`).
  */
 export function cancellationNoticeKind({
   eventType,
@@ -1366,6 +1364,7 @@ export function cancellationNoticeKind({
     const reason = current.cancellation_details?.reason;
     if (payloadSubscription.cancel_at_period_end === true) return null;
     if (reason === "payment_failed" || reason === "payment_disputed") return null;
+    if (isRevocationCancellation(current.cancellation_details?.comment)) return null;
     return current.status === "canceled" ? "immediate" : null;
   }
   return null;
