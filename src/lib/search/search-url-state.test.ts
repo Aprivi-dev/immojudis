@@ -113,7 +113,7 @@ describe("canonicalSalesQuery", () => {
     expect(validateSalesSearch({ sort: "price_asc" }).sort).toBe("price_asc");
   });
 
-  it("corrige le tri d'une adresse en agenda à l'arrivée, sans toucher au reste", () => {
+  it("corrige le tri d'une adresse en agenda, sans toucher au reste", () => {
     const fixed = canonicalSalesQuery(new URLSearchParams("view=agenda&sort=price_asc&city=Pau"));
     expect(fixed?.toString()).toBe("view=agenda&sort=sale_date_asc&city=Pau");
     expect(canonicalSalesQuery(new URLSearchParams("view=agenda"))?.get("sort")).toBe(
@@ -123,6 +123,16 @@ describe("canonicalSalesQuery", () => {
     expect(canonicalSalesQuery(new URLSearchParams("view=list&sort=price_asc"))).toBeNull();
   });
 
+  it("ne laisse qu'un `sort` et un `view` : la dernière valeur, celle que la recherche lit", () => {
+    expect(canonical("sort=price_asc&city=Pau&sort=newest")).toBe("sort=newest&city=Pau");
+    expect(canonical("sort=price_asc&sort=price_asc")).toBe("sort=price_asc");
+    expect(canonical("view=agenda&view=list&sort=price_asc")).toBe("view=list&sort=price_asc");
+    // La dernière vue est l'agenda : son tri s'impose.
+    expect(canonical("view=list&sort=price_asc&view=agenda")).toBe(
+      "view=agenda&sort=sale_date_asc",
+    );
+  });
+
   it("une fois canonique, l'adresse ne change plus (pas de boucle de réécriture)", () => {
     for (const query of [
       "minPrice=-5&maxPrice=1e30&page=1&city=Pau",
@@ -130,6 +140,8 @@ describe("canonicalSalesQuery", () => {
       "minPrice=500000&maxPrice=100000&minSqft=90&maxSqft=30",
       "view=agenda&sort=price_asc",
       "sort=date_desc",
+      "sort=price_asc&sort=newest",
+      "view=agenda&view=list&sort=price_asc",
     ]) {
       const first = canonicalSalesQuery(new URLSearchParams(query));
       expect(first).not.toBeNull();

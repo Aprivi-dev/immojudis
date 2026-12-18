@@ -1,8 +1,11 @@
-import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import {
+  saleBlockedFields,
+  type AiReviewProjectionReadModel,
+  type AiReviewRequestStatus,
+} from "@/lib/ai-review-guard";
 import { formatWeekdayDate } from "@/lib/format";
-import { isPastParisDay, parisDateKeyOrNull } from "@/lib/paris-time";
+import { isPastParisDay, parisDateKeyOrNull, parisMidnightUtc } from "@/lib/paris-time";
 import type { AuctionSale } from "@/lib/types";
-import { saleForSearchReview } from "./reviewed-sale";
 
 /** Un groupe de l'agenda : un jour de vente (à Paris), les ventes passées, ou celles sans date. */
 export type SalesAgendaGroup = {
@@ -15,14 +18,24 @@ export type SalesAgendaGroup = {
   sales: AuctionSale[];
 };
 
+/** Ce que l'agenda affiche d'une page de résultats ; la fiche suit le même ordre (`agendaSales`). */
+export type SalesAgenda = {
+  groups: SalesAgendaGroup[];
+  /** Un jour de la page peut continuer sur une autre page : le compte le dit (« sur cette page »). */
+  paged: boolean;
+};
+
 /**
  * Les ventes d'une page de résultats regroupées pour l'agenda : jour après jour (à Paris), dans
  * l'ordre des jours quel que soit l'ordre reçu ; chaque jour garde l'ordre des ventes reçues.
  *
- * Le jour se lit sur la vente telle que la liste la montre (`saleForSearchReview`) : une date retenue
- * par la relecture IA va dans « Date à confirmer », comme la ligne dit « Date à confirmer ». Une vente
- * dont le jour est passé va dans « Date de vente passée », en tête : la ligne dit « Vente passée »
- * sans donner la date (`listingDateLabel`), le titre du groupe ne la donne pas non plus.
+ * - Date retenue par la relecture IA : même règle que la ligne (`saleBlockedFields`, comme
+ *   `listingRowFacts`) ; la vente va dans « Date à confirmer », que la ligne affiche.
+ * - Jour passé par rapport à `today` (jour de Paris de la page, le même au rendu serveur et à
+ *   l'hydratation) : groupe « Date de vente passée », en tête ; la ligne dit « Vente passée » sans
+ *   donner la date, le titre ne la donne pas non plus.
+ * - `paged` : la page n'est pas la première, le total dépasse une page, ou le total n'est pas encore
+ *   connu et la page est pleine.
  */
 export function salesAgenda(
   sales: readonly AuctionSale[],
@@ -30,39 +43,55 @@ export function salesAgenda(
     aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
     aiReviewStatus: AiReviewRequestStatus;
   },
-  now: Date = new Date(),
-): SalesAgendaGroup[] {
+  page: {
+    today: string;
+    page: number;
+    pageSize: number;
+    /** Ventes lues pour cette page (avant les filtres posés dans le navigateur). */
+    pageLength: number;
+    totalCount?: number | null;
+  },
+): SalesAgenda {
+  const now = parisMidnightUtc(page.today);
   const past: AuctionSale[] = [];
   const undated: AuctionSale[] = [];
   const days = new Map<string, AuctionSale[]>();
   for (const sale of sales) {
-    const shown = saleForSearchReview(
-      sale,
-      review.aiReviewBySaleId?.[sale.id],
-      review.aiReviewStatus,
-    );
-    const day = parisDateKeyOrNull(shown.sale_date);
+    const dateBlocked = saleBlockedFields({
+      aiReviewProjections: review.aiReviewBySaleId?.[sale.id],
+      aiReviewStatus: review.aiReviewStatus,
+    }).date;
+    const day = dateBlocked ? null : parisDateKeyOrNull(sale.sale_date);
     if (day == null) undated.push(sale);
-    else if (isPastParisDay(shown.sale_date, now)) past.push(sale);
+    else if (isPastParisDay(sale.sale_date, now)) past.push(sale);
     else days.set(day, [...(days.get(day) ?? []), sale]);
   }
-  return [
-    ...(past.length
-      ? [{ key: "past", day: null, label: "Date de vente passée", sales: past }]
-      : []),
-    ...[...days.keys()]
-      .sort()
-      .map((day) => ({ key: day, day, label: formatWeekdayDate(day), sales: days.get(day)! })),
-    ...(undated.length
-      ? [{ key: "undated", day: null, label: "Date à confirmer", sales: undated }]
-      : []),
-  ];
+  return {
+    groups: [
+      ...(past.length
+        ? [{ key: "past", day: null, label: "Date de vente passée", sales: past }]
+        : []),
+      ...[...days.keys()]
+        .sort()
+        .map((day) => ({ key: day, day, label: formatWeekdayDate(day), sales: days.get(day)! })),
+      ...(undated.length
+        ? [{ key: "undated", day: null, label: "Date à confirmer", sales: undated }]
+        : []),
+    ],
+    paged:
+      page.page > 1 ||
+      (page.totalCount == null
+        ? page.pageLength >= page.pageSize
+        : page.totalCount > page.pageSize),
+  };
 }
 
-/**
- * Le nombre de ventes d'un groupe, après son titre : « 1 vente », « 3 ventes ». Quand la recherche a
- * plusieurs pages, un jour peut continuer sur la page voisine : le compte le dit (« sur cette page »).
- */
+/** Les ventes de l'agenda dans l'ordre où il les affiche. */
+export function agendaSales(agenda: SalesAgenda): AuctionSale[] {
+  return agenda.groups.flatMap((group) => group.sales);
+}
+
+/** Le nombre de ventes d'un groupe, après son titre : « 1 vente », « 3 ventes sur cette page ». */
 export function agendaGroupCount(count: number, paged: boolean): string {
   const sales = `${count.toLocaleString("fr-FR")} vente${count > 1 ? "s" : ""}`;
   return paged ? `${sales} sur cette page` : sales;

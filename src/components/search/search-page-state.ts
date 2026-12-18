@@ -7,12 +7,8 @@ import type { AuctionSale } from "@/lib/types";
 import type { WatchedZoneInput } from "@/lib/watched-zones";
 import { summarizeSalesSample, type SalesSampleSummary } from "@/lib/sales-statistics-summary";
 import { compactPrice } from "@/lib/search/search-filters";
-import { parseResultsView, type ResultsView } from "@/lib/search/results-view";
-import {
-  RESULTS_VIEW_PARAM,
-  boundedPrice,
-  type SalesSearchParams,
-} from "@/lib/search/search-url-state";
+import { resultsViewOf, type ResultsView } from "@/lib/search/results-view";
+import { boundedPrice, type SalesSearchParams } from "@/lib/search/search-url-state";
 import { parseSaleType, saleTypeFilterLabel, type SaleTypeFilter } from "@/lib/sale-types";
 
 export type SearchDraft = {
@@ -271,7 +267,7 @@ export function searchStatisticsFromServer(summary: SalesSampleSummary): SearchS
 
 /** Affichage des résultats (cartes, liste ou agenda) lu dans l'adresse courante, à côté des filtres. */
 export function useResultsView(): ResultsView {
-  return parseResultsView(useSearchParams().get(RESULTS_VIEW_PARAM));
+  return resultsViewOf(useSearchParams());
 }
 
 export function buildAlertName(search: SalesSearchParams) {

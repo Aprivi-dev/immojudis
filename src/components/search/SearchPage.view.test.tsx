@@ -41,6 +41,7 @@ vi.mock("@/lib/search/search-service", () => ({
 
 import { SalesPage } from "@/app/sales/sales-page";
 import { showResultsViewLabelsAt } from "@/test/results-view-labels-css";
+import { readSearchTrail } from "@/lib/search/search-trail";
 import {
   ANONYMOUS_PREVIEW_SCOPE,
   salesSearchCountQueryKey,
@@ -477,9 +478,82 @@ describe("/sales : vue « Agenda », les ventes regroupées par jour", () => {
       await screen.findByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ }),
     ).toBeTruthy();
     expect(sortMenu()).toBeNull();
-    expect(state.fetchSearchResults).toHaveBeenCalled();
+    await waitFor(() => expect(busy()).toBe("false"));
+    // Une seule lecture, déjà triée par date : pas une première au tri de l'adresse, puis une autre.
+    expect(state.fetchSearchResults).toHaveBeenCalledTimes(1);
+    expect(state.fetchSearchResults.mock.calls[0][0]).toMatchObject({
+      search: { city: "Lyon", sort: "sale_date_asc" },
+    });
+  });
+
+  it("le retour arrière après le choix de l'agenda rend l'affichage, le tri et la page d'avant", async () => {
+    renderAt("/sales?city=Lyon&sort=price_asc&page=2", false);
+    await waitFor(() => expect(busy()).toBe("false"));
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+    await screen.findByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ });
+
+    // Comme Next : `popstate` remet l'adresse d'avant dans `useSearchParams`.
+    const popped = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    window.history.back();
+    await popped;
+    act(() => state.listeners.forEach((listener) => listener()));
+
+    expect(Object.fromEntries(currentParams())).toEqual({
+      city: "Lyon",
+      sort: "price_asc",
+      page: "2",
+    });
+    await waitFor(() => expect(busy()).toBe("false"));
+    expect(screen.getByRole("button", { name: "Cartes" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(sortMenu()?.value).toBe("price_asc");
+    expect(screen.queryByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ })).toBeNull();
+    // Les ventes de la page 2 au prix croissant, gardées en cache : en cartes, page 2 marquée.
+    expect(screen.getAllByRole("article")).toHaveLength(24);
+    const pagination = screen.getByRole("navigation", { name: "Pagination des ventes" });
+    expect(pagination.querySelector('[aria-current="page"]')?.textContent).toBe(
+      "Page 2, page actuelle",
+    );
+  });
+
+  it("dit « sur cette page » quand le total n'est pas encore connu et que la page est pleine", async () => {
+    state.fetchSearchCount.mockReturnValue(new Promise(() => undefined));
+    renderAt("/sales?view=agenda", false);
+    const day = await screen.findByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ });
+    expect(day.textContent).toBe("mardi 20 octobre 2099 · 24 ventes sur cette page");
+  });
+
+  it("note pour la fiche les ventes dans l'ordre de l'agenda, jour après jour", async () => {
+    const dated = (index: number, sale_date: string | null) => ({ ...sales[index], sale_date });
+    // Lues dans un autre ordre que celui des jours (une date retenue, par exemple, part en fin).
+    state.fetchSearchResults.mockResolvedValue([
+      dated(0, "2099-10-21T09:00:00Z"),
+      dated(1, null),
+      dated(2, "2099-10-20T09:00:00Z"),
+      dated(3, "2099-10-21T14:00:00Z"),
+    ]);
+    renderAt("/sales?view=agenda", false);
+    await screen.findByRole("heading", { level: 3, name: /^mercredi 21 octobre 2099/ });
+    await waitFor(() => expect(busy()).toBe("false"));
+    const shown = [...document.querySelectorAll('[id^="sale-card-"]')].map((node) =>
+      node.id.replace("sale-card-", ""),
+    );
+    expect(shown).toEqual(["sale-3", "sale-1", "sale-4", "sale-2"]);
+    await waitFor(() => expect(JSON.parse(readSearchTrail() ?? "{}").saleIds).toEqual(shown));
+  });
+
+  it("lit la dernière vue d'une adresse au `view` répété, comme la recherche, et n'en garde qu'une", async () => {
+    renderAt("/sales?view=agenda&view=list&sort=price_asc", false);
+    await waitFor(() => expect(currentParams().toString()).toBe("view=list&sort=price_asc"));
+    await waitFor(() => expect(busy()).toBe("false"));
+    expect(screen.getByRole("button", { name: "Liste" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(sortMenu()?.value).toBe("price_asc");
     for (const [args] of state.fetchSearchResults.mock.calls) {
-      expect((args as { search: { sort?: string } }).search.sort).toBe("sale_date_asc");
+      expect((args as { search: { sort?: string } }).search.sort).toBe("price_asc");
     }
   });
 

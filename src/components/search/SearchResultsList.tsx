@@ -12,6 +12,7 @@ import type { DescribedSaleChange } from "@/lib/sale-change-display";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import * as queryKeys from "@/lib/query-keys";
 import type { DisplayedResultsView } from "@/lib/search/results-view";
+import type { SalesAgenda } from "@/lib/search/sales-agenda";
 import type { TableSortProps } from "./SearchResultsTable";
 import type { ActiveFilterChip } from "./active-filter-chips";
 import { ErrorState, NoResultsState } from "./SearchFilters";
@@ -98,7 +99,7 @@ export function SearchResultsList({
   lastChangeBySaleId,
   sort,
   onSortChange,
-  paged = false,
+  agenda,
 }: TableSortProps & {
   /** Abonné de l'offre Analyse : « Mon dossier » des ventes suivies (cartes et colonne du tableau). */
   dossierBySaleId?: ReadonlyMap<string, FollowedSaleDossier>;
@@ -132,8 +133,8 @@ export function SearchResultsList({
   hideEmptyState?: boolean;
   /** Les mêmes annonces en cartes, en tableau (écran large), en liste dense (mobile) ou en agenda. */
   view?: DisplayedResultsView;
-  /** La recherche a plusieurs pages : un jour de l'agenda peut continuer sur la page voisine. */
-  paged?: boolean;
+  /** Vue agenda : les ventes regroupées par jour, calculées par la page (la fiche suit cet ordre). */
+  agenda?: SalesAgenda;
   /** Pépites publiables (liste publique lue une fois par page) : pastille sur la carte et le tableau. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */
@@ -230,7 +231,7 @@ export function SearchResultsList({
           dossierBySaleId={dossierBySaleId}
           sort={sort}
           onSortChange={onSortChange}
-          paged={paged}
+          agenda={agenda}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">

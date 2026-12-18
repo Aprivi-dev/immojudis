@@ -29,6 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { SearchPage } from "./SearchPage";
+import { SalesPage } from "@/app/sales/sales-page";
 import { SMOOTH_SCROLL_SETTLE_MS } from "./scroll-to-sale-card";
 import {
   ANONYMOUS_PREVIEW_SCOPE,
@@ -36,11 +37,7 @@ import {
   salesSearchQueryKey,
 } from "@/lib/search/catalog-placeholder";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
-import {
-  salesSearchSignature,
-  validateSalesSearch,
-  type SalesSearchParams,
-} from "@/lib/search/search-url-state";
+import { salesSearchSignature, type SalesSearchParams } from "@/lib/search/search-url-state";
 
 const sales = Array.from({ length: 24 }, (_, index) => ({
   id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -73,10 +70,18 @@ function seededClient(search: SalesSearchParams = {}) {
  * Rend la page côté serveur, puis l'hydrate dans le document. Sous React 19, un écart d'hydratation
  * ne passe pas par `console.error` : il arrive à `onRecoverableError`, relevé dans `recoverable`.
  * `desktop` : seule la requête « écran large » de la page (`64rem`) est vraie.
+ * La page lit elle-même sa recherche dans l'adresse `query` (`SalesPage`) ; ses ventes sont semées
+ * sous la recherche `seed`, écrite à la main : si la page en lit une autre, elle n'a pas de ventes.
  */
-async function hydrateServerHtml({ query, desktop }: { query: string; desktop: boolean }) {
-  // La recherche que `SalesPage` lit dans cette adresse (le tri de l'agenda compris).
-  const search = validateSalesSearch(Object.fromEntries(new URLSearchParams(query)));
+async function hydrateServerHtml({
+  query,
+  desktop,
+  seed = {},
+}: {
+  query: string;
+  desktop: boolean;
+  seed?: SalesSearchParams;
+}) {
   auth.loading = true;
   address.query = query;
   Object.defineProperty(window, "matchMedia", {
@@ -89,17 +94,17 @@ async function hydrateServerHtml({ query, desktop }: { query: string; desktop: b
   });
   const tree = (client: QueryClient) => (
     <QueryClientProvider client={client}>
-      <SearchPage search={search} serverSeeded />
+      <SalesPage serverSeeded />
     </QueryClientProvider>
   );
-  const html = renderToString(tree(seededClient(search)));
+  const html = renderToString(tree(seededClient(seed)));
   const container = document.createElement("div");
   container.innerHTML = html;
   document.body.append(container);
   const recoverable: unknown[] = [];
   let root!: ReturnType<typeof hydrateRoot>;
   await act(async () => {
-    root = hydrateRoot(container, tree(seededClient(search)), {
+    root = hydrateRoot(container, tree(seededClient(seed)), {
       onRecoverableError: (error) => recoverable.push(error),
     });
   });
@@ -205,7 +210,12 @@ describe("SearchPage rendered on the server", () => {
   it.each([false, true])(
     "rend l'agenda d'une adresse ?view=agenda dans le HTML et l'hydrate sans écart (écran large : %s)",
     async (desktop) => {
-      const page = await hydrateServerHtml({ query: "view=agenda&sort=price_asc", desktop });
+      // L'agenda impose son tri : la page lit (et le serveur sème) la recherche par date de vente.
+      const page = await hydrateServerHtml({
+        query: "view=agenda&sort=price_asc",
+        desktop,
+        seed: { sort: "sale_date_asc" },
+      });
       // Démontée même si une attente échoue : le test suivant repart d'un document vide.
       onTestFinished(() => page.unmount());
       // Un jour, ses ventes en liste ; ni cartes ni tableau, une ancre par vente.

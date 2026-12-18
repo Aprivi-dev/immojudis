@@ -7,9 +7,8 @@ import {
   saleDetailPath,
   searchParamsToRecord,
 } from "@/lib/navigation";
-import { parseResultsView, withResultsView } from "@/lib/search/results-view";
+import { resultsViewOf, withResultsView } from "@/lib/search/results-view";
 import {
-  RESULTS_VIEW_PARAM,
   mergeSalesSearch,
   salesSearchSignature,
   salesSearchToUrlRecord,
@@ -198,8 +197,7 @@ function resultsPageHref(
   anchor: string,
 ): string {
   const record = salesSearchToUrlRecord(mergeSalesSearch(search, { page }));
-  const view = parseResultsView(params.get(RESULTS_VIEW_PARAM));
-  return `${pathWithSearch("/sales", withResultsView(record, view))}#${anchor}`;
+  return `${pathWithSearch("/sales", withResultsView(record, resultsViewOf(params)))}#${anchor}`;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { DisplayedResultsView } from "@/lib/search/results-view";
+import type { SalesAgenda } from "@/lib/search/sales-agenda";
 import type { AuctionSale } from "@/lib/types";
 import { SearchResultsAgenda } from "./SearchResultsAgenda";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
@@ -57,21 +58,24 @@ export type CompactResultsProps = {
  * télécharge rien de plus, et une seule vue est rendue à la fois (les identifiants
  * `sale-card-<id>` restent uniques).
  *
- * `paged` : la recherche a plusieurs pages (compte des jours de l'agenda).
+ * `agenda` : les groupes de l'agenda, calculés par la page (présents en vue agenda seulement).
  */
 export function CompactResults({
   layout,
   sort,
   onSortChange,
-  paged,
+  agenda,
   ...props
-}: { layout: Exclude<DisplayedResultsView, "cards">; paged: boolean } & CompactResultsProps &
+}: {
+  layout: Exclude<DisplayedResultsView, "cards">;
+  agenda?: SalesAgenda;
+} & CompactResultsProps &
   TableSortProps) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
   if (!props.isLoading && props.sales.length === 0) return null;
+  if (agenda) return <SearchResultsAgenda {...props} agenda={agenda} />;
   if (layout === "table") {
     return <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />;
   }
-  if (layout === "agenda") return <SearchResultsAgenda {...props} paged={paged} />;
   return <SearchResultsDenseList {...props} />;
 }

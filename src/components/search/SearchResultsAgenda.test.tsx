@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
+import { parisDateKey } from "@/lib/paris-time";
+import { salesAgenda } from "@/lib/search/sales-agenda";
 import { SearchResultsList } from "./SearchResultsList";
 
 const testState = vi.hoisted(() => {
@@ -74,7 +76,32 @@ const VISITOR = { locked: true, analysisLocked: true } as const;
 const DISCOVERY = { locked: false, analysisLocked: true } as const;
 const ANALYSIS = { locked: false, analysisLocked: false } as const;
 
-function renderList(sales: AuctionSale[], props: ListProps = {}) {
+/**
+ * La liste en vue agenda, avec l'agenda tel que la page le calcule (`salesAgenda`) ; `totalCount` :
+ * total de la recherche (une page par défaut).
+ */
+function renderList(
+  sales: AuctionSale[],
+  { totalCount = sales.length, ...props }: ListProps & { totalCount?: number } = {},
+) {
+  const view = props.view ?? "agenda";
+  const agenda =
+    view === "agenda"
+      ? salesAgenda(
+          sales,
+          {
+            aiReviewBySaleId: props.aiReviewBySaleId,
+            aiReviewStatus: props.aiReviewStatus ?? "disabled",
+          },
+          {
+            today: parisDateKey(new Date()),
+            page: 1,
+            pageSize: 24,
+            pageLength: sales.length,
+            totalCount,
+          },
+        )
+      : undefined;
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -94,7 +121,8 @@ function renderList(sales: AuctionSale[], props: ListProps = {}) {
         comparedSaleIds={[]}
         comparisonDisabled={false}
         onToggleComparison={vi.fn()}
-        view="agenda"
+        view={view}
+        agenda={agenda}
         {...props}
       />
     </QueryClientProvider>,
@@ -146,7 +174,7 @@ describe("vue « Agenda » : les ventes regroupées par jour de vente", () => {
   });
 
   it("dit « sur cette page » quand la recherche a plusieurs pages", () => {
-    renderList(DAY_SALES, { paged: true });
+    renderList(DAY_SALES, { totalCount: 30 });
     expect(dayHeadings()).toEqual([
       "mardi 20 octobre 2099 · 2 ventes sur cette page",
       "lundi 2 novembre 2099 · 1 vente sur cette page",

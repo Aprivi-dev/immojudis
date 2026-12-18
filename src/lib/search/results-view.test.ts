@@ -5,6 +5,7 @@ import {
   keepCurrentResultsView,
   parseResultsView,
   resultsViewAddress,
+  resultsViewOf,
   withResultsView,
 } from "./results-view";
 import {
@@ -13,6 +14,7 @@ import {
   salesSearchToUrlRecord,
   validateSalesSearch,
 } from "./search-url-state";
+import { searchParamsToRecord } from "@/lib/navigation";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -25,6 +27,18 @@ describe("affichage des résultats (cartes / liste / agenda)", () => {
     for (const value of [null, undefined, "", "cards", "LIST", "TABLE", "AGENDA", "grid"]) {
       expect(parseResultsView(value)).toBe("cards");
     }
+  });
+
+  it("lit dans une adresse au `view` répété la dernière valeur, comme la recherche", () => {
+    const view = (query: string) => resultsViewOf(new URLSearchParams(query));
+    expect(view("view=agenda&view=list")).toBe("list");
+    expect(view("view=list&view=agenda")).toBe("agenda");
+    expect(view("city=Pau")).toBe("cards");
+    // La recherche lit le même dernier `view` : le tri de l'agenda ne s'impose que s'il est lu.
+    const sortOf = (query: string) =>
+      validateSalesSearch(searchParamsToRecord(new URLSearchParams(query))).sort;
+    expect(sortOf("view=agenda&view=list&sort=price_asc")).toBe("price_asc");
+    expect(sortOf("view=list&view=agenda&sort=price_asc")).toBe("sale_date_asc");
   });
 
   it("n'écrit dans l'adresse que « list » : les cartes sont le défaut, « table » n'est plus écrit", () => {
@@ -58,6 +72,8 @@ describe("affichage des résultats (cartes / liste / agenda)", () => {
       [RESULTS_VIEW_PARAM]: "list",
     });
     window.history.replaceState(null, "", "/sales?view=table");
+    expect(keepCurrentResultsView({ city: "Pau" })[RESULTS_VIEW_PARAM]).toBe("list");
+    window.history.replaceState(null, "", "/sales?view=agenda&view=list");
     expect(keepCurrentResultsView({ city: "Pau" })[RESULTS_VIEW_PARAM]).toBe("list");
     window.history.replaceState(null, "", "/sales?city=Lyon");
     expect(keepCurrentResultsView({ city: "Pau" })[RESULTS_VIEW_PARAM]).toBeUndefined();
