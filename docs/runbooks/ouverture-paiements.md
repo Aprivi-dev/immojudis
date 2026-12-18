@@ -190,7 +190,9 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
   résiliations et remboursements ne seraient plus répercutés sur les accès.
 - Secret compromis : `docs/runbooks/fuite-secret-ou-donnees.md`.
 - Écart entre Stripe et la base : la réconciliation quotidienne (`/api/cron/billing-reconciliation`) le signale ;
-  rejouer les événements manqués depuis Stripe → Webhooks.
+  rejouer les événements manqués depuis Stripe → Webhooks. Un renvoi ne fait traiter qu'un événement jamais reçu
+  ou en échec : un événement déjà traité ou ignoré est reconnu comme un doublon et rien n'est refait.
+- Alertes de facturation : `docs/runbooks/stripe-webhook-unhealthy.md` et `docs/runbooks/billing-reconciliation-mismatch.md`.
 
 ## 6. Second facteur de l'administration (actions du propriétaire)
 

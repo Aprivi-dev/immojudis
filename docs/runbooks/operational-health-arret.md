@@ -3,8 +3,8 @@
 `operational-health` évalue toutes les alertes et répartit la collecte : si elle ne passe plus, plus aucune
 alerte ne s'ouvre ni ne se ferme. `/api/health` devient `degraded` au-delà de 65 minutes sans succès (deux passages de 30 minutes plus la
 durée d'un passage) ;
-la sonde externe (`docs/operations/supervision-externe.md`) et le test de fumée s'en aperçoivent même si
-GitHub et Supabase ne disent plus rien.
+le test de fumée et la sonde externe décrite dans le dépôt interne (`docs/operations/supervision-externe.md`)
+s'en aperçoivent même si GitHub et Supabase ne disent plus rien.
 
 Chaîne : Supabase `pg_cron` (`immojudis-operational-health`, tick toutes les 15 min ; depuis le 30/10/2026 la
 fonction d'appel ne contacte Vercel que si aucun passage n'a commencé depuis 25 min, soit un passage toutes les

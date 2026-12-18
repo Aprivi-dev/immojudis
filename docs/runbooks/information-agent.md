@@ -46,9 +46,57 @@ Mise à jour : 23 octobre 2026 (renvois et variables) ; 14 novembre 2026 (pilote
 - **Préparer.** « Ouvrir le message » appelle `POST /api/admin/information-agent/missions/prepare` : brouillon (créé, ou retrouvé s’il est unique, modifiable et au gabarit publié courant) **et** aperçu exact dans la même réponse. L’administrateur relit, coche « J’ai relu le message exact… », puis « Valider et envoyer » (`PATCH approve_and_send`, inchangé : empreinte d’aperçu, confirmation explicite). Plafond de **30 validations par administrateur et par jour de Paris** (`INFORMATION_AGENT_ADMIN_DAILY_APPROVAL_CAP`), contrôlé à l’aperçu (information) et **dans la fonction d’approbation** (`approve_information_agent_mission_admin`, verrou consultatif par administrateur : deux validations simultanées ne dépassent jamais le plafond).
 - **Hygiène des adresses** (`address-hygiene.ts`, `address-deliverability.ts`) : longueurs (254 / 64 / 63), artefacts d’extraction (`mailto`, `%`, `..`, noms d’images), domaines réservés, domaine sans MX ni A/AAAA (NXDOMAIN ou « null MX » : bloquant ; SERVFAIL ou délai : non bloquant), cache DNS de 24 h en mémoire, **deux rebonds passagers en 30 jours : bloquant**. Aucune sonde SMTP, aucun service tiers. Interrupteur de secours `INFORMATION_AGENT_ADDRESS_CHECK=off`, **sans effet en production** (`VERCEL_ENV=production`) ; la suite de tests l’utilise. La résolution DNS est bornée : 2 s par requête, un essai, 4 s au total par domaine, une seule résolution pour des appels simultanés, un échec retenu 60 s. Adresses techniques exclues en plus : `abuse`, `postmaster`, `hostmaster`, `webmaster`, `root`, `mailer-daemon`, `spam`, `privacy`, `security`, `newsletter`, `unsubscribe` (miroir Python à jour). Limite connue : la fonction SQL `app_private.listing_has_contact_email` (règle du minimum d’annonce) n’a pas ces exclusions, volontairement (la modifier changerait les suppressions d’annonces vides).
 - **Messageries grand public** (gmail, outlook, orange, free…) : listées dans `INFORMATION_AGENT_CONSUMER_MAIL_BRANDS`, réservées à la validation manuelle (jamais au pilote automatique).
-- **Suivi de remise.** `email_send_log` (webhooks delivered, delayed, failed, bounced, complained) donne l’état de chaque message. Un rebond ou une plainte marque aussi le dossier et la mission (`metadata.delivery`). Trois alertes de santé s’ajoutent (`evaluate_information_agent_health`) : taux de rebond définitif ≥ 3 % sur 14 jours (au moins 10 envois ; critique à 5 %), plainte, message sans dossier en attente depuis plus de 24 h.
+- **Suivi de remise.** `email_send_log` (webhooks delivered, delayed, failed, bounced, complained) donne l’état de chaque message. Un rebond ou une plainte marque aussi le dossier et la mission (`metadata.delivery`). Trois alertes de santé s’ajoutent (`evaluate_information_agent_health`) : taux de rebond définitif ≥ 3 % sur 14 jours (au moins 10 envois ; critique à 5 %), plainte, message sans dossier en attente depuis plus de 24 h (que faire : « Alertes de remise et messages sans dossier », ci-dessous).
 - **Indicateurs.** Le panneau « Suivi des envois et de la réception » donne, sur 30 jours, envoyés, remis, retardés, rebonds, plaintes, oppositions, réponses et délai de réponse, toujours avec l’effectif (« 1 sur 12 »).
 - **Aller-retour attesté.** Le bouton « J’ai vérifié l’aller-retour réel » enregistre la date (`information_agent_operations`). Procédure : envoyer un message d’essai à une adresse interne, y répondre, vérifier que la réponse arrive en revue. Un contrôle de préparation du pilote exigera moins de 30 jours.
+
+## Alertes de remise et messages sans dossier
+
+Trois alertes de `evaluate_information_agent_health`, évaluées par la santé opérationnelle toutes les 30 minutes environ. Chacune se ferme seule deux heures après que sa condition est redevenue fausse. Les requêtes ci-dessous sont en lecture seule (éditeur SQL de Supabase) et n’affichent aucune adresse.
+
+### `information_agent.delivery.bounce_rate` (avertissement, critique à 5 %)
+
+Dans l’administration : « Trop d’adresses rejetées sur les envois de l’Agent IA » (lien vers Agent IA › Envois). Sur les 14 derniers jours, au moins 10 envois réels (hors essais et envois internes) et au moins 3 % de rebonds définitifs ; critique à partir de 5 %. Le détail donne `sent`, `permanent_bounces` et `percent`.
+
+1. Lire le panneau « Suivi des envois et de la réception » (Agent IA › onglet Pilote) : rebonds et effectifs sur 30 jours.
+2. Compter les envois des 14 derniers jours par état :
+   ```sql
+   select status, coalesce(bounce_type, '') as type_de_rebond, count(*)
+   from public.email_send_log
+   where category = 'agent'
+     and mode not in ('test', 'internal')
+     and created_at >= now() - interval '14 days'
+   group by 1, 2
+   order by 3 desc;
+   ```
+3. Une adresse en rebond définitif n’est plus jamais sollicitée : rien à faire pour elle. La question est la qualité des adresses retenues : relire, dans Agent IA › Envois, les derniers envois marqués « Rebond » (envoi « Manuel » ou « Pilote », vente, destinataire) avant de valider de nouveaux envois.
+4. Pilote en mode réel : il s’arrête seul au-delà de ses propres seuils de rebonds (voir « Pilote automatique », « Arrêt automatique »). S’il tourne encore et que l’alerte est critique, cliquer « Arrêt d’urgence ».
+5. Critique (5 % ou plus) : le propriétaire peut cesser de valider des envois manuels le temps de comprendre la cause.
+
+Fermeture : quand le taux repasse sous 3 % sur 14 jours glissants (ou moins de 10 envois), puis deux heures.
+
+### `information_agent.delivery.complaint` (critique)
+
+Dans l’administration : « Plainte d’un destinataire de l’Agent IA (message signalé comme indésirable) » (lien vers Agent IA › Envois). Au moins une plainte sur les 14 derniers jours. Le détail donne `complaints`.
+
+1. **Pilote d’abord** (onglet Pilote). En mode réel, le pilote ne s’arrête seul que sur les plaintes visant ses propres envois : une sur ses 100 premiers envois (motif `complaint`), puis 2 sur 14 jours (motif `complaints_14d`). Une plainte sur un envoi manuel ne l’arrête pas. Vérifier son état (« Vérifier qu’un arrêt est effectif ») ; s’il tourne encore, cliquer « Arrêt d’urgence ».
+2. L’adresse qui s’est plainte est déjà en opposition : elle ne sera plus jamais sollicitée. Ne pas lui écrire.
+3. Retrouver l’envoi concerné dans Agent IA › Envois (état de remise « Plainte ») et relire le message envoyé.
+4. Plusieurs plaintes : le propriétaire peut couper l’envoi manuel le temps de comprendre (`INFORMATION_AGENT_OUTBOUND_ENABLED=false`, voir « `INFORMATION_AGENT_OUTBOUND_ENABLED` : l’envoi manuel de tout l’agent »).
+5. Ne pas réarmer le pilote tant que la cause n’est pas comprise (« Réarmer après un arrêt automatique »).
+
+Fermeture : l’alerte reste ouverte 14 jours après la dernière plainte (fenêtre glissante), puis deux heures. C’est normal.
+
+### `information_agent.unrouted.pending` (avertissement)
+
+Dans l’administration : « Messages reçus sans dossier, en attente de traitement » (lien vers Agent IA › Réponses). Au moins un message reçu à l’adresse de réponse, sans dossier ouvert, attend depuis plus de 24 heures. Le détail donne `count` et `oldest_at`.
+
+1. Ouvrir Agent IA › onglet Réponses › « Messages non rattachés ».
+2. Lire chaque message (motif, expéditeur, extrait). Un « STOP » y est déjà enregistré comme opposition.
+3. Une information utile à une annonce se consigne sur l’enquête concernée, jamais en répondant depuis ce panneau.
+4. Cliquer « Marquer comme traité ».
+
+Fermeture : plus aucun message en attente depuis plus de 24 heures, puis deux heures.
 
 ## Pilote automatique (lot 2, 02/11/2026)
 

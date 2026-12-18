@@ -8,6 +8,13 @@ rapports et les exports la lisent. Ce runbook est la checklist du propriétaire 
 
 Public : le propriétaire. L'étape 5 **écrit en production**.
 
+**Alerte `reference.anil_rents.stale`** (évaluée par la santé opérationnelle toutes les 30 minutes environ) :
+elle s'ouvre en avertissement à partir du 15 janvier quand l'édition publiée en décembre de l'année précédente
+n'est pas chargée (le plus récent millésime de `anil_rents` est inférieur à l'année précédente ; au 15 janvier
+2027, il faut le millésime 2026). Elle devient critique 60 jours plus tard. Table vide : aucune alerte. Pour la
+traiter, suivre la liste ci-dessous ; elle se ferme seule environ deux heures après l'import du bon millésime
+(étape 6).
+
 Dernier essai : jamais pour un changement de millésime (les imports de `rents` du 27/10/2026 ont chargé le
 millésime 2025). À dater après l'import de décembre 2026.
 
