@@ -82,6 +82,8 @@ function renderDense(sales: AuctionSale[], props: ListProps = {}) {
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <SearchResultsList
+        sort="relevance"
+        onSortChange={vi.fn()}
         sales={sales}
         returnTo="/sales?view=list"
         {...VISITOR}

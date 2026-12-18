@@ -30,8 +30,12 @@ export function displayCityName(city: string | null | undefined): string | null 
     .join("-");
 }
 
-/** La vente avec le nom de sa commune mis en forme pour l'affichage (même objet s'il ne change pas). */
-export function withDisplayCity<T extends { city?: string | null }>(sale: T): T {
-  const city = displayCityName(sale.city);
-  return city === sale.city ? sale : { ...sale, city };
+/**
+ * Nom de la commune d'une vente, le même partout où il s'affiche (titres, lignes, bulle de la carte,
+ * fil d'Ariane, fiche publique et ses données structurées) : mis en forme par `displayCityName`,
+ * espaces resserrés. Une commune vide, faite d'espaces ou valant « - » est absente (`null`).
+ */
+export function saleCityName(city: string | null | undefined): string | null {
+  const name = city?.replace(/\s+/g, " ").trim();
+  return name && name !== "-" ? displayCityName(name) : null;
 }

@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import type { SearchSortKey } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
 import { SearchResultsTable } from "./SearchResultsTable";
@@ -46,6 +47,9 @@ export type CompactResultsProps = {
   aiReviewStatus?: AiReviewRequestStatus;
   /** La ligne « Contraire à vos choix : … » d'une vente (voir `SearchResultsList`). */
   excludedNoteFor?: ExcludedNoteFor;
+  /** Tri de la recherche (`sort=` de l'adresse), que les en-têtes du tableau changent. */
+  sort: SearchSortKey;
+  onSortChange: (sort: SearchSortKey) => void;
 };
 
 /**

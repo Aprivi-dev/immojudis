@@ -436,6 +436,39 @@ describe("public map resilience", () => {
     expect(html).not.toContain("90 000");
     expect(html).not.toContain("Maison privée à Bordeaux");
   });
+  it("aperçu public : la relecture ne vide rien de la bulle", async () => {
+    const sale = {
+      id: "public",
+      city: "Bordeaux",
+      property_type: "house",
+      latitude: 44.84,
+      longitude: -0.58,
+      starting_price_eur: 90_000,
+      app_surface_m2: 60,
+      media: [],
+    } as unknown as AuctionSale;
+    await showMap({
+      sales: [sale],
+      preview: true,
+      selectedSaleId: sale.id,
+      aiReviewStatus: "ready",
+      aiReviewBySaleId: {
+        [sale.id]: [
+          {
+            auction_sale_id: sale.id,
+            field_key: "sale.starting_price_eur",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "AGRASC",
+            source_url: "https://example.test/source/1",
+          },
+        ],
+      },
+    });
+    act(() => mocks.handlers.get("load")?.());
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toMatch(/90\s000/);
+  });
   // Une commune retenue retire aussi la position : la vente n'a alors ni point ni bulle.
   it.each([
     ["property.habitable_surface_m2", /45\s?m²/, "Appartement à Lormont"],

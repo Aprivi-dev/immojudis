@@ -36,10 +36,13 @@ function UnlockedSaleItem({
     { property_type: sale.propertyType, city: sale.city, app_surface_m2: null },
     blocked,
   );
-  // Une commune retenue n'y laisse pas non plus son département.
+  // « Lyon (69) », le département seul sans commune. Une commune retenue n'y laisse pas non plus son
+  // département.
   const place = blocked.city
     ? null
-    : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
+    : heading.city && sale.department
+      ? `${heading.city} (${sale.department})`
+      : (heading.city ?? sale.department);
   const date = blocked.date ? null : sale.saleDate;
   const price = blocked.price ? null : sale.startingPriceEur;
   return (

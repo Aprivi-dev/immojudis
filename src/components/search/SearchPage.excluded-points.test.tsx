@@ -355,6 +355,30 @@ describe("/sales, filtre retenu dans l'onglet", () => {
     expect(state.fetchSearchResults.mock.calls.every(([options]) => !options.rowFilter)).toBe(true);
   });
 
+  it("liste et profil en échec : deux alertes distinctes, et deux « Réessayer » que leur description distingue", async () => {
+    const retryProfile = vi.fn();
+    state.profile.mockReturnValue({ ...profileWith(null), failed: true, retry: retryProfile });
+    state.fetchSearchResults.mockRejectedValue(new Error("Catalogue indisponible"));
+    renderPage();
+
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    // Le message des points, au-dessus de la liste, puis celui de la liste.
+    const [points, list] = screen.getAllByRole("alert").map((alert) => alert.textContent);
+    expect(list).toMatch(/^Le catalogue ne répond pas pour le moment\./);
+    expect(points).toBe("Vos points à écarter n’ont pas pu être chargés.");
+    expect(screen.getAllByRole("button", { name: "Réessayer" })).toHaveLength(2);
+    const pointsRetry = screen.getByRole("button", {
+      name: "Réessayer",
+      description: "Vos points à écarter n’ont pas pu être chargés.",
+    });
+    fireEvent.click(pointsRetry);
+    expect(retryProfile).toHaveBeenCalledOnce();
+    const listRetry = screen
+      .getAllByRole("button", { name: "Réessayer" })
+      .find((button) => button !== pointsRetry)!;
+    expect(listRetry.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("nombre de ventes masquées en échec : la zone annoncée le dit", async () => {
     keepHidden();
     state.fetchSearchHiddenCount.mockRejectedValue(new Error("Base indisponible"));

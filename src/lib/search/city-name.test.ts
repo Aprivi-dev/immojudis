@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayCityName, withDisplayCity } from "./city-name";
+import { displayCityName, saleCityName } from "./city-name";
 
 describe("displayCityName", () => {
   it("met en minuscules les petits mots liés par un trait d'union", () => {
@@ -34,11 +34,11 @@ describe("displayCityName", () => {
     expect(displayCityName("")).toBe("");
   });
 
-  it("rend le même objet quand la commune ne change pas", () => {
-    const sale = { id: "a", city: "Bordeaux" };
-    expect(withDisplayCity(sale)).toBe(sale);
-    const aix = { id: "b", city: "Aix-En-Provence" };
-    expect(withDisplayCity(aix)).toEqual({ id: "b", city: "Aix-en-Provence" });
-    expect(aix.city).toBe("Aix-En-Provence");
+  it("donne le nom de la commune d'une vente, ou rien quand elle est vide, faite d'espaces ou d'un tiret", () => {
+    expect(saleCityName("Aix-En-Provence")).toBe("Aix-en-Provence");
+    expect(saleCityName("  Le   Havre ")).toBe("Le Havre");
+    for (const city of [null, undefined, "", "   ", "-", " - "]) {
+      expect(saleCityName(city)).toBeNull();
+    }
   });
 });

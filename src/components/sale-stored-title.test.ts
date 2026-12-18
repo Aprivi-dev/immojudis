@@ -12,7 +12,9 @@ import { describe, expect, it } from "vitest";
  * vérificateur de types de TypeScript. Une valeur est une vente quand son type a un `title` déclaré
  * dans `src/lib/types.ts` (`AuctionSale` et ses dérivés : `Pick`, `Omit`, reste d'une
  * déstructuration…) ou dans `src/lib/sale-unlocks.ts`, ou quand il a un `id`, un `title` et une mise
- * à prix ou une date de vente (les résumés qu'envoie le serveur). Il relève dans chaque fichier :
+ * à prix ou une date de vente (les résumés qu'envoie le serveur). `src/lib/sale-unlocks.ts` ne
+ * déclare plus de `title` ; il reste dans la liste par prévention, pour qu'un titre qui y reviendrait
+ * soit vu. Il relève dans chaque fichier :
  * - toute lecture de `title` sur une vente : `sale.title`, `sale?.title`, `sale!.title`,
  *   `sale["title"]`, `sale[k]` quand `k` vaut `"title"` pour le vérificateur, déstructuration ;
  * - toute conversion d'une vente (`as`, `<T>`) vers `any`, `unknown` ou un type dont le `title` est
@@ -25,6 +27,9 @@ import { describe, expect, it } from "vitest";
  * `Object.values`, `JSON.stringify`, une vente rangée dans une variable ou un paramètre `any` ou
  * `unknown`, une vente passée à une fonction ou à un composant qui lit `title` sous un type à lui
  * (paramètre générique compris), ni ce que lisent les modules de `src/lib`.
+ * Deux faux positifs connus : un objet `{ id, title, saleDate }` qui n'est pas une vente est pris pour
+ * un résumé de vente ; `<X {...sale} title={…} />` est relevé même quand le `title` donné après
+ * l'étalement remplace celui de la vente.
  * La liste exacte de chaque fichier doit être celle des exceptions ci-dessous.
  */
 const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "../..");

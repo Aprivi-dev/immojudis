@@ -7,7 +7,8 @@ import {
 } from "@/lib/ai-review-guard";
 import { departmentCode } from "@/lib/department-code";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { displayCityName } from "@/lib/search/city-name";
+import { saleCityName } from "@/lib/search/city-name";
+import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -73,12 +74,15 @@ export function listingRowFacts(
 ): ListingRowFacts {
   const { aiReviewProjections, aiReviewStatus } = options;
   const blocked = saleBlockedFields(options);
-  const city = sale.city?.trim() ? displayCityName(sale.city) : null;
+  const city = saleCityName(sale.city);
   const shownCity = blocked.city ? null : city;
   const department = listingDepartmentLine(sale, options);
   const place = shownCity ?? department ?? "Localisation à préciser";
   const code = departmentCode(sale.department);
-  const displaySurface = getDisplaySurface(sale);
+  // Rien ne se présume d'un champ retenu (titre « Studio… », pièces, surface) : règle de la carte.
+  const displaySurface = getDisplaySurface(
+    saleForSearchReview(sale, aiReviewProjections, aiReviewStatus),
+  );
   const procedure = getSaleProcedure(sale);
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);

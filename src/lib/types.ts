@@ -123,7 +123,8 @@ export type AuctionSale = {
    * La relecture IA retient la surface : elle n'est pas « non publiée », aucune surface présumée
    * (pièces, studio) ne la remplace (`getSaleSurface`, `getMarketValuationSurfaces`). Posé sur les
    * copies vidées par la relecture, jamais en base : `saleForAiReviewDisplay` (fiche, et côté serveur
-   * plafond et pépites via `assessSaleCeilingInputs`) et `saleForMapReview` (bulle de la carte).
+   * plafond et pépites via `assessSaleCeilingInputs`) et `saleForSearchReview` (cartes et lignes de
+   * la liste, bulle de la carte).
    */
   surface_withheld?: boolean;
   rooms_count: number | null;

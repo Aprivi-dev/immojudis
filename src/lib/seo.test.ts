@@ -12,7 +12,6 @@ import {
   saleHeadline as headlineFor,
   saleHearingStartDate,
   saleHearingTime,
-  saleCityName,
   saleReference,
   saleSeoDescription as seoDescriptionFor,
   saleSeoTitle as seoTitleFor,
@@ -108,14 +107,6 @@ describe("short heading of the public page", () => {
       "Bien immobilier",
     );
     expect(saleShortHeading(null)).toBe(GENERIC_SALE_SEO_TITLE);
-  });
-
-  it("donne le nom de la commune d'une vente, ou rien quand elle est vide, faite d'espaces ou « - »", () => {
-    expect(saleCityName("Aix-En-Provence")).toBe("Aix-en-Provence");
-    expect(saleCityName("  Le   Havre ")).toBe("Le Havre");
-    for (const city of [null, undefined, "", "   ", "-", " - "]) {
-      expect(saleCityName(city)).toBeNull();
-    }
   });
 
   it("écrit la commune comme la liste, dans tous les titres de la vente", () => {

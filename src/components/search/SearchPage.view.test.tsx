@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 const state = vi.hoisted(() => ({
@@ -224,6 +224,69 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
     await waitFor(() => expect(currentParams().get("sort")).toBe("price_asc"));
     expect(currentParams().get("view")).toBe("list");
     expect(denseList()).toBeTruthy();
+  });
+
+  /** Un choix de tri ajoute une étape à l'historique (`pushState`) : la page relit l'adresse. */
+  function followPushState() {
+    const pushState = window.history.pushState.bind(window.history);
+    vi.spyOn(window.history, "pushState").mockImplementation((...args) => {
+      pushState(...args);
+      act(() => state.listeners.forEach((listener) => listener()));
+    });
+  }
+
+  it("trie la recherche par les en-têtes du tableau, en accord avec le menu « Tri »", async () => {
+    followPushState();
+    renderAt("/sales?view=list", true);
+    const table = await screen.findByRole("table");
+    const price = await within(table).findByRole("button", {
+      name: "Prix, trier par ordre croissant",
+    });
+    act(() => price.focus());
+    fireEvent.click(price);
+
+    await waitFor(() => expect(currentParams().get("sort")).toBe("price_asc"));
+    expect(currentParams().get("view")).toBe("list");
+    expect((screen.getByRole("combobox", { name: "Tri" }) as HTMLSelectElement).value).toBe(
+      "price_asc",
+    );
+    expect(price.closest("th")?.getAttribute("aria-sort")).toBe("ascending");
+    expect(document.activeElement).toBe(price);
+    await waitFor(() =>
+      expect(state.fetchSearchResults).toHaveBeenCalledWith(
+        expect.objectContaining({ search: expect.objectContaining({ sort: "price_asc" }) }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("region", { name: "Résultats de recherche" }).getAttribute("aria-busy"),
+      ).toBe("false"),
+    );
+    expect(document.activeElement).toBe(price);
+
+    // Le menu change le même tri : les en-têtes le suivent.
+    fireEvent.change(screen.getByRole("combobox", { name: "Tri" }), {
+      target: { value: "newest" },
+    });
+    await waitFor(() => expect(currentParams().get("sort")).toBe("newest"));
+    const date = within(table).getByRole("button", { name: /^Date de vente,/ });
+    expect(date.closest("th")?.getAttribute("aria-sort")).toBe("descending");
+    expect(price.closest("th")?.getAttribute("aria-sort")).toBe("none");
+  });
+
+  it("revient à la première page quand un en-tête change le tri, comme le menu", async () => {
+    followPushState();
+    // Changement de page : la page remonte en haut des résultats (jsdom n'a pas `scrollIntoView`).
+    Element.prototype.scrollIntoView = vi.fn();
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    renderAt("/sales?view=list&page=2", true);
+    const table = await screen.findByRole("table");
+    fireEvent.click(await within(table).findByRole("button", { name: /^Surface,/ }));
+
+    await waitFor(() => expect(currentParams().get("sort")).toBe("sqft_desc"));
+    expect(currentParams().has("page")).toBe(false);
   });
 
   it("garde la liste dans les liens de pagination et dans le retour des fiches", async () => {

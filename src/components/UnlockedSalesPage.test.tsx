@@ -171,6 +171,18 @@ describe("UnlockedSalesPage", () => {
     expect(link.closest("li")!.textContent).not.toContain("Aix-En-Provence");
   });
 
+  it.each([
+    ["sans commune", { city: null }, "69"],
+    ["commune vide", { city: " - " }, "69"],
+    ["sans département", { department: null }, "Lyon"],
+  ] as const)("écrit le lieu %s sans parenthèses orphelines", async (_, fields, expected) => {
+    mocks.overview.mockResolvedValue(overview([{ ...lyon, ...fields }]));
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /^Appartement/ });
+    expect(link.nextElementSibling?.textContent).toBe(expected);
+  });
+
   // Règle commune de l'interface : tant que la relecture n'a rien dit (en attente ou en échec), rien
   // n'est masqué ; la vente retenue est mise en quarantaine côté serveur.
   it.each([

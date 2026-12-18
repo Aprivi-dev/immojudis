@@ -53,6 +53,7 @@ import {
   stableUrlRecord,
   type SalesSearchParams,
   type SalesSearchUrlRecord,
+  type SearchSortKey,
 } from "@/lib/search/search-url-state";
 import { parisDateKey } from "@/lib/paris-time";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
@@ -387,6 +388,11 @@ export function SearchPage({
   const isDiscovery = Boolean(user) && !hasAnalysisAccess;
   // Le tri par score d'investissement n'existe que dans l'offre Analyse.
   const investmentSortAllowed = !isPreview && !isDiscovery;
+  const visibleSort = visibleSearchSort(search.sort, {
+    allowInvestmentScore: investmentSortAllowed,
+  });
+  // Menu « Tri » et en-têtes du tableau : un tri choisi revient à la première page.
+  const chooseSort = (sort: SearchSortKey) => chooseSearch({ sort });
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
   // est activée mais pas encore partie (`isLoading` faux) ; le catalogue partait alors comme pour
   // un compte Découverte, avant de connaître les droits.
@@ -1166,10 +1172,8 @@ export function SearchPage({
                     preview={isPreview}
                     hasCenter={Boolean(center)}
                     investmentScore={investmentSortAllowed}
-                    sort={visibleSearchSort(search.sort, {
-                      allowInvestmentScore: investmentSortAllowed,
-                    })}
-                    onChange={(sort) => chooseSearch({ sort })}
+                    sort={visibleSort}
+                    onChange={chooseSort}
                   />
                   <div className="col-span-2 sm:contents">
                     <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
@@ -1214,6 +1218,8 @@ export function SearchPage({
               dossierBySaleId={
                 followedFor && !listIsPublic ? followedCards?.dossierBySaleId : undefined
               }
+              sort={visibleSort}
+              onSortChange={chooseSort}
               lastChangeBySaleId={
                 followedFor && !listIsPublic ? followedCards?.lastChangeBySaleId : undefined
               }

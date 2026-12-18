@@ -1473,7 +1473,9 @@ describe("integrated listing", () => {
     }));
 
     const { container } = render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={EXAMPLE_SALE_RECORDS.bordeaux.sale}
           marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
@@ -1499,9 +1501,11 @@ describe("integrated listing", () => {
         (image) => !image.alt.includes("Bordeaux"),
       ),
     ).toBe(true);
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
-  it("does not reinsert source-block visit dates when the sale date review is blocked", () => {
+  it("does not reinsert source-block visit dates when the sale date review is blocked", async () => {
     const sale = {
       ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
       visit_dates: null,
@@ -1523,7 +1527,9 @@ describe("integrated listing", () => {
     }));
 
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={sale}
           marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
@@ -1536,6 +1542,8 @@ describe("integrated listing", () => {
 
     expect(screen.queryByText(/2 octobre 2026/)).toBeNull();
     expect(screen.getByText("Dates de visite non renseignées")).toBeTruthy();
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
   it("keeps address-history caveats inside the Estimation detail", () => {
@@ -3360,7 +3368,9 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
     const { container } = render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={sale}
           marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
@@ -3412,6 +3422,8 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     ]) {
       expect(words).not.toMatch(value);
     }
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
   /** Une ligne de relecture qui retient le champ. */
@@ -3425,10 +3437,12 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     source_url: "https://example.test/source/1",
   });
 
-  it("ne déduit rien du titre stocké « Studio » quand le type est retenu (ni surface présumée)", () => {
+  it("ne déduit rien du titre stocké « Studio » quand le type est retenu (ni surface présumée)", async () => {
     mocks.authUser = { id: "user-1" };
     const { container } = render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={{
             ...sale,
@@ -3450,6 +3464,8 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
       "Type de bien à confirmer à Lormont",
     );
     expect(container.textContent).not.toMatch(/20\s?m²|studio/i);
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
   it("titre la fiche sans type ni commune quand les deux sont retenus", async () => {
@@ -3457,7 +3473,9 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={sale}
           marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
@@ -3470,6 +3488,8 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
     await waitFor(() => expect(share).toHaveBeenCalledOnce());
     expect(share.mock.calls[0]?.[0]?.title).toBe("Type de bien à confirmer");
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
   it("titre « Type de bien à confirmer » un type contredit par le titre de la source", async () => {
@@ -3477,7 +3497,9 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={{
             ...sale,
@@ -3498,12 +3520,16 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
     await waitFor(() => expect(share).toHaveBeenCalledOnce());
     expect(share.mock.calls[0]?.[0]?.title).toBe("Type de bien à confirmer à Lormont");
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
-  it("nomme la commune de la même façon dans le titre et le fil d'Ariane", () => {
+  it("nomme la commune de la même façon dans le titre et le fil d'Ariane", async () => {
     mocks.authUser = { id: "user-1" };
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={{ ...sale, city: "Aix-En-Provence" }}
           marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
@@ -3518,12 +3544,16 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
       /Appartement de 45\sm² à Aix-en-Provence/,
     );
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 
-  it.each(["   ", "-"])("n'ajoute au fil d'Ariane aucune commune vide (%j)", (city) => {
+  it.each(["   ", "-"])("n'ajoute au fil d'Ariane aucune commune vide (%j)", async (city) => {
     mocks.authUser = { id: "user-1" };
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <AnalysisSaleDetailView
           sale={{ ...sale, city }}
           marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
@@ -3536,5 +3566,7 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     const trail = screen.getByRole("navigation", { name: "Fil d’Ariane" });
     expect(trail.querySelector('[aria-current="page"]')).toBeNull();
     expect(trail.querySelectorAll("li")).toHaveLength(2);
+    // Les lectures lancées par la fiche aboutissent avant le démontage.
+    await act(async () => {});
   });
 });

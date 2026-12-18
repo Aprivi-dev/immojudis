@@ -124,6 +124,8 @@ function renderResults(
     ...render(
       <QueryClientProvider client={client}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={sales}
           returnTo="/sales"
           locked={false}
@@ -159,6 +161,8 @@ describe("useful public discovery", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={sales}
           returnTo="/sales"
           locked
@@ -215,6 +219,8 @@ describe("useful public discovery", () => {
       return (
         <QueryClientProvider client={new QueryClient()}>
           <SearchResultsList
+            sort="relevance"
+            onSortChange={vi.fn()}
             sales={[sale("hover-a"), sale("hover-b")]}
             returnTo="/sales"
             locked
@@ -1116,6 +1122,8 @@ describe("the free unlock on the cards of a Découverte account", () => {
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={sales}
           returnTo="/sales"
           locked={false}
@@ -1208,6 +1216,8 @@ describe("optional catalogue placement", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={sales}
           sponsoredPlacement={<div data-testid="sponsored-placement">Partenaire</div>}
           returnTo="/sales"
@@ -1305,6 +1315,8 @@ describe("catalogue favorite status", () => {
     view.rerender(
       <QueryClientProvider client={view.client}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={sales}
           returnTo="/sales"
           locked={false}
@@ -1384,6 +1396,8 @@ describe("favourite heart for a visitor", () => {
     return render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={[sale("sale-a")]}
           returnTo="/sales"
           locked
@@ -1427,6 +1441,8 @@ describe("repère « Pépite » des cartes", () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={[pepiteSale, sale("autre")]}
           returnTo="/sales"
           locked={false}
@@ -1462,6 +1478,8 @@ describe("repère « Pépite » des cartes", () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={[pepiteSale, { ...sale("autre") } as AuctionSale]}
           returnTo="/sales"
           locked={false}
@@ -1531,6 +1549,8 @@ describe("repère « Pépite » des cartes", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={["a", "b", "c", "pepite-1"].map((id) => ({ ...sale(id) }) as AuctionSale)}
           returnTo="/sales"
           locked={false}
@@ -1568,6 +1588,8 @@ describe("repère « Pépite » des cartes", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
+          sort="relevance"
+          onSortChange={vi.fn()}
           sales={[]}
           returnTo="/sales"
           locked={false}

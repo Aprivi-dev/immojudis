@@ -12,6 +12,7 @@ import type { DescribedSaleChange } from "@/lib/sale-change-display";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import * as queryKeys from "@/lib/query-keys";
 import type { DisplayedResultsView } from "@/lib/search/results-view";
+import type { SearchSortKey } from "@/lib/search/search-url-state";
 import type { ActiveFilterChip } from "./active-filter-chips";
 import { ErrorState, NoResultsState } from "./SearchFilters";
 import { LaunchOfferListBanner } from "./LaunchOfferListBanner";
@@ -95,7 +96,12 @@ export function SearchResultsList({
   emptyAlertAction,
   dossierBySaleId,
   lastChangeBySaleId,
+  sort,
+  onSortChange,
 }: {
+  /** Tri de la recherche (`sort=` de l'adresse) : les en-têtes du tableau le changent. */
+  sort: SearchSortKey;
+  onSortChange: (sort: SearchSortKey) => void;
   /** Abonné de l'offre Analyse : « Mon dossier » des ventes suivies (cartes et colonne du tableau). */
   dossierBySaleId?: ReadonlyMap<string, FollowedSaleDossier>;
   /** Abonné de l'offre Analyse : dernier changement de chaque vente suivie. */
@@ -222,6 +228,8 @@ export function SearchResultsList({
           favoriteScope={favoriteScope}
           FavoriteButton={CompactFavoriteButton}
           dossierBySaleId={dossierBySaleId}
+          sort={sort}
+          onSortChange={onSortChange}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
