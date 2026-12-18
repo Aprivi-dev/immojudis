@@ -11,7 +11,7 @@ import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
 import type { DescribedSaleChange } from "@/lib/sale-change-display";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import * as queryKeys from "@/lib/query-keys";
-import type { DisplayedResultsView } from "@/lib/search/results-view";
+import type { CompactLayout } from "./CompactResults";
 import type { TableSortProps } from "./SearchResultsTable";
 import type { ActiveFilterChip } from "./active-filter-chips";
 import { ErrorState, NoResultsState } from "./SearchFilters";
@@ -24,10 +24,10 @@ import { CompactFavoriteButton, ListingCard } from "./SearchResults";
 import { pepiteFlags } from "./listing-text";
 
 /**
- * Les vues compactes (tableau sur écran large, liste dense en dessous) ne servent qu'à qui les
- * choisit (`?view=list`) : un seul module, chargé à la demande, hors du JavaScript initial de /sales.
- * Le serveur rend la liste dense (il ne connaît pas la largeur de l'écran) ; le tableau la remplace
- * après l'hydratation sur écran large. Déclaré ici et non dans `SearchResults.tsx` : /favoris importe
+ * Les vues compactes (tableau sur écran large, liste dense en dessous, agenda) ne servent qu'à qui
+ * les choisit (`?view=list`, `?view=agenda`) : un seul module, chargé à la demande, hors du
+ * JavaScript initial de /sales. Le serveur rend la liste dense (il ne connaît pas la largeur de
+ * l'écran) ; le tableau la remplace après l'hydratation sur écran large. Déclaré ici et non dans `SearchResults.tsx` : /favoris importe
  * `ListingCard` de ce dernier, et un module chargé à la demande depuis un fichier que plusieurs pages
  * importent est recopié pour chacune (voir le piège noté dans `scripts/check-build-budgets.mjs`).
  */
@@ -129,8 +129,11 @@ export function SearchResultsList({
   onShowFrance?: () => void;
   /** Page au-delà de la dernière : c'est la pagination qui l'explique, pas les critères. */
   hideEmptyState?: boolean;
-  /** Les mêmes annonces en cartes, en tableau (écran large) ou en liste dense (mobile). */
-  view?: DisplayedResultsView;
+  /**
+   * Les mêmes annonces en cartes, en tableau (écran large), en liste dense (mobile) ou en agenda (ses
+   * groupes, calculés par la page : la fiche suit cet ordre).
+   */
+  view?: "cards" | CompactLayout;
   /** Pépites publiables (liste publique lue une fois par page) : pastille sur la carte et le tableau. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */

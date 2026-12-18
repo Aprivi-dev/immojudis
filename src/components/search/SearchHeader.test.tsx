@@ -543,14 +543,19 @@ describe("CsvExportButton", () => {
 });
 
 describe("ResultsViewToggle", () => {
-  it("propose Cartes et Liste en dessous de lg, avec l'affichage courant enfoncé", () => {
+  it("propose Cartes, Liste et Agenda en dessous de lg, avec l'affichage courant enfoncé", () => {
     const restore = showResultsViewLabelsAt("mobile");
     render(<ResultsViewToggle view="cards" onChange={() => undefined} />);
     const group = screen.getByRole("group", { name: "Affichage des résultats" });
     const buttons = within(group).getAllByRole("button");
-    expect(buttons.map((button) => button.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    expect(buttons.map((button) => button.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
     expect(within(group).getByRole("button", { name: "Cartes" })).toBe(buttons[0]);
     expect(within(group).getByRole("button", { name: "Liste" })).toBe(buttons[1]);
+    expect(within(group).getByRole("button", { name: "Agenda" })).toBe(buttons[2]);
     restore();
   });
 
@@ -558,7 +563,7 @@ describe("ResultsViewToggle", () => {
     const restore = showResultsViewLabelsAt("desktop");
     render(<ResultsViewToggle view="list" onChange={() => undefined} />);
     const group = screen.getByRole("group", { name: "Affichage des résultats" });
-    expect(within(group).getAllByRole("button")).toHaveLength(2);
+    expect(within(group).getAllByRole("button")).toHaveLength(3);
     expect(within(group).queryByRole("button", { name: "Liste" })).toBeNull();
     const table = within(group).getByRole("button", { name: "Tableau" });
     expect(table.getAttribute("aria-pressed")).toBe("true");
@@ -566,6 +571,20 @@ describe("ResultsViewToggle", () => {
       "false",
     );
     restore();
+  });
+
+  it("enfonce « Agenda », du même nom à toutes les largeurs", () => {
+    for (const width of ["mobile", "desktop"] as const) {
+      const restore = showResultsViewLabelsAt(width);
+      render(<ResultsViewToggle view="agenda" onChange={() => undefined} />);
+      const group = screen.getByRole("group", { name: "Affichage des résultats" });
+      const pressed = within(group)
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-pressed") === "true");
+      expect(pressed).toEqual([within(group).getByRole("button", { name: "Agenda" })]);
+      cleanup();
+      restore();
+    }
   });
 
   it("transmet l'affichage choisi", () => {
@@ -576,6 +595,8 @@ describe("ResultsViewToggle", () => {
     expect(onChange).toHaveBeenLastCalledWith("list");
     fireEvent.click(screen.getByRole("button", { name: "Cartes" }));
     expect(onChange).toHaveBeenLastCalledWith("cards");
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+    expect(onChange).toHaveBeenLastCalledWith("agenda");
     restore();
   });
 

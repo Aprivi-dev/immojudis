@@ -99,11 +99,49 @@ describe("canonicalSalesQuery", () => {
     expect(canonicalSalesQuery(params, { swapInvertedRanges: false })).toBeNull();
   });
 
+  it("écrit le tri que la recherche lit : ancien nom, valeur inconnue ou par défaut", () => {
+    expect(canonical("sort=date_desc&city=Pau")).toBe("sort=newest&city=Pau");
+    expect(canonical("city=Pau&sort=inconnu")).toBe("city=Pau");
+    expect(canonical("sort=relevance")).toBe("");
+  });
+
+  it("une adresse en agenda est lue triée par date, quel que soit son tri ; les autres gardent le leur", () => {
+    for (const sort of [undefined, "price_asc", "newest", "relevance", "nimporte"]) {
+      expect(validateSalesSearch({ view: "agenda", sort }).sort).toBe("sale_date_asc");
+    }
+    expect(validateSalesSearch({ view: "list", sort: "price_asc" }).sort).toBe("price_asc");
+    expect(validateSalesSearch({ sort: "price_asc" }).sort).toBe("price_asc");
+  });
+
+  it("corrige le tri d'une adresse en agenda, sans toucher au reste", () => {
+    const fixed = canonicalSalesQuery(new URLSearchParams("view=agenda&sort=price_asc&city=Pau"));
+    expect(fixed?.toString()).toBe("view=agenda&sort=sale_date_asc&city=Pau");
+    expect(canonicalSalesQuery(new URLSearchParams("view=agenda"))?.get("sort")).toBe(
+      "sale_date_asc",
+    );
+    expect(canonicalSalesQuery(new URLSearchParams("view=agenda&sort=sale_date_asc"))).toBeNull();
+    expect(canonicalSalesQuery(new URLSearchParams("view=list&sort=price_asc"))).toBeNull();
+  });
+
+  it("ne laisse qu'un `sort` et un `view` : la dernière valeur, celle que la recherche lit", () => {
+    expect(canonical("sort=price_asc&city=Pau&sort=newest")).toBe("sort=newest&city=Pau");
+    expect(canonical("sort=price_asc&sort=price_asc")).toBe("sort=price_asc");
+    expect(canonical("view=agenda&view=list&sort=price_asc")).toBe("view=list&sort=price_asc");
+    // La dernière vue est l'agenda : son tri s'impose.
+    expect(canonical("view=list&sort=price_asc&view=agenda")).toBe(
+      "view=agenda&sort=sale_date_asc",
+    );
+  });
+
   it("une fois canonique, l'adresse ne change plus (pas de boucle de réécriture)", () => {
     for (const query of [
       "minPrice=-5&maxPrice=1e30&page=1&city=Pau",
       "min_price=1&page=02",
       "minPrice=500000&maxPrice=100000&minSqft=90&maxSqft=30",
+      "view=agenda&sort=price_asc",
+      "sort=date_desc",
+      "sort=price_asc&sort=newest",
+      "view=agenda&view=list&sort=price_asc",
     ]) {
       const first = canonicalSalesQuery(new URLSearchParams(query));
       expect(first).not.toBeNull();

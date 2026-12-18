@@ -1,12 +1,16 @@
 import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import type { DisplayedResultsView } from "@/lib/search/results-view";
+import type { SalesAgenda } from "@/lib/search/sales-agenda";
+import type { AGENDA_VIEW } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
+import { SearchResultsAgenda } from "./SearchResultsAgenda";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
 import { SearchResultsTable, type TableSortProps } from "./SearchResultsTable";
 import type { ExcludedNoteFor } from "./SearchResultsList";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 
-/** Ce que reçoivent les deux vues compactes ; la liste dense en lit une partie. */
+/** Ce que reçoivent les vues compactes ; la liste dense et l'agenda en lisent une partie. */
 export type CompactResultsProps = {
   /**
    * Abonné de l'offre Analyse : « Mon dossier » des ventes suivies, pour la colonne « Mon plafond ».
@@ -49,22 +53,31 @@ export type CompactResultsProps = {
 };
 
 /**
- * Vue compacte des résultats (`?view=list`) : le tableau sur écran large, la liste dense en
- * dessous. Un seul module pour les deux, chargé à la demande par `SearchResultsList` : passer de
- * l'un à l'autre (rotation, fenêtre redimensionnée) ne télécharge rien de plus, et une seule des
- * deux vues est rendue à la fois (les identifiants `sale-card-<id>` restent uniques).
+ * Vue compacte à rendre : le tableau, la liste dense, ou l'agenda lui-même (ses groupes, calculés par
+ * la page). Une vue agenda sans ses groupes ne peut pas s'écrire.
+ */
+export type CompactLayout =
+  | Exclude<DisplayedResultsView, "cards" | typeof AGENDA_VIEW>
+  | SalesAgenda;
+
+/**
+ * Vues compactes des résultats : le tableau sur écran large et la liste dense en dessous
+ * (`?view=list`), l'agenda (`?view=agenda`). Un seul module pour les trois, chargé à la demande par
+ * `SearchResultsList` : passer de l'une à l'autre (rotation, fenêtre redimensionnée, bascule) ne
+ * télécharge rien de plus, et une seule vue est rendue à la fois (les identifiants
+ * `sale-card-<id>` restent uniques).
  */
 export function CompactResults({
   layout,
   sort,
   onSortChange,
   ...props
-}: { layout: "dense" | "table" } & CompactResultsProps & TableSortProps) {
+}: { layout: CompactLayout } & CompactResultsProps & TableSortProps) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
   if (!props.isLoading && props.sales.length === 0) return null;
-  return layout === "table" ? (
-    <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />
-  ) : (
-    <SearchResultsDenseList {...props} />
-  );
+  if (layout === "table") {
+    return <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />;
+  }
+  if (layout === "dense") return <SearchResultsDenseList {...props} />;
+  return <SearchResultsAgenda {...props} agenda={layout} />;
 }

@@ -122,6 +122,18 @@ describe("/sales server page", () => {
     );
   });
 
+  it("lit la dernière vue d'une adresse et le tri que l'agenda impose, comme le navigateur", async () => {
+    mocks.load.mockResolvedValue(null);
+    await Page({
+      searchParams: Promise.resolve({ view: ["list", "agenda"], sort: "price_asc" }),
+    });
+    expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "sale_date_asc" }));
+    await Page({
+      searchParams: Promise.resolve({ view: ["agenda", "list"], sort: "price_asc" }),
+    });
+    expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "price_asc" }));
+  });
+
   it("still renders when the database is unavailable: the browser takes over", async () => {
     mocks.load.mockResolvedValue(null);
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));

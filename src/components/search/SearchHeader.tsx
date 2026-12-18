@@ -20,7 +20,7 @@ import { ALERT_EMAIL_RECAP_ENABLED_TEXT } from "@/lib/alert-email-recap-enabled"
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import type { ResultsView } from "@/lib/search/results-view";
-import type { SearchSortKey } from "@/lib/search/search-url-state";
+import { AGENDA_VIEW, type SearchSortKey } from "@/lib/search/search-url-state";
 import { MobileFilterChips } from "./MobileFilterChips";
 import { FORCED_COLORS_SELECTED } from "./forced-colors";
 import { SaleTypeFilter } from "./SaleTypeFilter";
@@ -577,9 +577,13 @@ const RESULTS_VIEW_OPTIONS = [
       </>
     ),
   },
+  { value: AGENDA_VIEW, label: "Agenda" },
 ] as const satisfies readonly { value: ResultsView; label: React.ReactNode }[];
 
-/** « Cartes / Liste » (« Cartes / Tableau » sur écran large) : l'affichage des résultats. */
+/**
+ * « Cartes / Liste / Agenda » (« Cartes / Tableau / Agenda » sur écran large) : l'affichage des
+ * résultats.
+ */
 export function ResultsViewToggle({
   view,
   onChange,

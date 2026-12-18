@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ loading: true, user: null as null | { id: string } }));
@@ -29,6 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { SearchPage } from "./SearchPage";
+import { SalesPage } from "@/app/sales/sales-page";
 import { SMOOTH_SCROLL_SETTLE_MS } from "./scroll-to-sale-card";
 import {
   ANONYMOUS_PREVIEW_SCOPE,
@@ -36,7 +37,7 @@ import {
   salesSearchQueryKey,
 } from "@/lib/search/catalog-placeholder";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
-import { salesSearchSignature } from "@/lib/search/search-url-state";
+import { salesSearchSignature, type SalesSearchParams } from "@/lib/search/search-url-state";
 
 const sales = Array.from({ length: 24 }, (_, index) => ({
   id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -57,10 +58,11 @@ function headingText(html: string): string {
   return (doc.querySelector("h1")?.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-function seededClient() {
+function seededClient(search: SalesSearchParams = {}) {
   const client = new QueryClient();
-  client.setQueryData(salesSearchQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), sales);
-  client.setQueryData(salesSearchCountQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), 2276);
+  const signature = salesSearchSignature(search);
+  client.setQueryData(salesSearchQueryKey(signature, ANONYMOUS_PREVIEW_SCOPE), sales);
+  client.setQueryData(salesSearchCountQueryKey(signature, ANONYMOUS_PREVIEW_SCOPE), 2276);
   return client;
 }
 
@@ -68,8 +70,18 @@ function seededClient() {
  * Rend la page côté serveur, puis l'hydrate dans le document. Sous React 19, un écart d'hydratation
  * ne passe pas par `console.error` : il arrive à `onRecoverableError`, relevé dans `recoverable`.
  * `desktop` : seule la requête « écran large » de la page (`64rem`) est vraie.
+ * La page lit elle-même sa recherche dans l'adresse `query` (`SalesPage`) ; ses ventes sont semées
+ * sous la recherche `seed`, écrite à la main : si la page en lit une autre, elle n'a pas de ventes.
  */
-async function hydrateServerHtml({ query, desktop }: { query: string; desktop: boolean }) {
+async function hydrateServerHtml({
+  query,
+  desktop,
+  seed = {},
+}: {
+  query: string;
+  desktop: boolean;
+  seed?: SalesSearchParams;
+}) {
   auth.loading = true;
   address.query = query;
   Object.defineProperty(window, "matchMedia", {
@@ -82,17 +94,17 @@ async function hydrateServerHtml({ query, desktop }: { query: string; desktop: b
   });
   const tree = (client: QueryClient) => (
     <QueryClientProvider client={client}>
-      <SearchPage search={{}} serverSeeded />
+      <SalesPage serverSeeded />
     </QueryClientProvider>
   );
-  const html = renderToString(tree(seededClient()));
+  const html = renderToString(tree(seededClient(seed)));
   const container = document.createElement("div");
   container.innerHTML = html;
   document.body.append(container);
   const recoverable: unknown[] = [];
   let root!: ReturnType<typeof hydrateRoot>;
   await act(async () => {
-    root = hydrateRoot(container, tree(seededClient()), {
+    root = hydrateRoot(container, tree(seededClient(seed)), {
       onRecoverableError: (error) => recoverable.push(error),
     });
   });
@@ -194,6 +206,33 @@ describe("SearchPage rendered on the server", () => {
     expect(new Set(ids).size).toBe(24);
     await page.unmount();
   });
+
+  it.each([false, true])(
+    "rend l'agenda d'une adresse ?view=agenda dans le HTML et l'hydrate sans écart (écran large : %s)",
+    async (desktop) => {
+      // L'agenda impose son tri : la page lit (et le serveur sème) la recherche par date de vente.
+      const page = await hydrateServerHtml({
+        query: "view=agenda&sort=price_asc",
+        desktop,
+        seed: { sort: "sale_date_asc" },
+      });
+      // Démontée même si une attente échoue : le test suivant repart d'un document vide.
+      onTestFinished(() => page.unmount());
+      // Un jour, ses ventes en liste ; ni cartes ni tableau, une ancre par vente.
+      expect(page.html).toContain('<time dateTime="2099-10-20">');
+      expect(page.html).not.toContain("<article");
+      expect(page.html).not.toContain("<table");
+      expect(page.html.match(/id="sale-card-[0-9a-f-]{36}"/g) ?? []).toHaveLength(24);
+
+      expect(page.recoverable).toEqual([]);
+      const day = page.container.querySelector("h3");
+      expect(day?.textContent).toBe("mardi 20 octobre 2099 · 24 ventes sur cette page");
+      expect(page.container.querySelectorAll(`ul[aria-labelledby="${day?.id}"] > li`)).toHaveLength(
+        24,
+      );
+      expect(page.container.querySelector("table")).toBeNull();
+    },
+  );
 
   it("retour de fiche (#sale-card-<id>) : défile jusqu'à la vente dans la vue restée affichée", async () => {
     const target = sales[10].id;

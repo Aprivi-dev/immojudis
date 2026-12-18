@@ -25,6 +25,20 @@ const SEARCH_SORT_KEYS = [
 
 export type SearchSortKey = (typeof SEARCH_SORT_KEYS)[number];
 
+/** Paramètre d'adresse de l'affichage des résultats de `/sales` (voir `results-view.ts`). */
+export const RESULTS_VIEW_PARAM = "view";
+
+/** Affichage « Agenda » (`?view=agenda`) : les ventes lues jour après jour. */
+export const AGENDA_VIEW = "agenda";
+
+/**
+ * Tri qu'un affichage impose à sa recherche, quel que soit le `sort` de l'adresse ; `undefined` :
+ * celui de l'adresse. L'agenda lit les ventes jour après jour : date de vente croissante.
+ */
+export function sortImposedByView(view: unknown): SearchSortKey | undefined {
+  return view === AGENDA_VIEW ? "sale_date_asc" : undefined;
+}
+
 const TRANSACTION_TYPES = ["for_sale", "sold"] as const;
 type TransactionType = (typeof TRANSACTION_TYPES)[number];
 
@@ -195,7 +209,7 @@ export function validateSalesSearch(search: Record<string, unknown>): SalesSearc
     tribunal: optionalText(search.tribunal ?? search.tribunal_code),
     query: optionalText(search.query) ?? optionalText(search.q),
     viewport: parseViewport(search.viewport) ?? parseBbox(search.bbox),
-    sort: parseSort(search.sort),
+    sort: sortImposedByView(search[RESULTS_VIEW_PARAM]) ?? parseSort(search.sort),
     minPrice: boundedPrice(search.minPrice ?? search.min_price),
     maxPrice: boundedPrice(search.maxPrice ?? search.max_price),
     minBeds: nonNegativeNumber(search.minBeds ?? search.beds),
@@ -331,12 +345,16 @@ function swapInvertedRange(record: SalesSearchUrlRecord, minKey: string, maxKey:
 }
 
 /**
- * Adresse canonique d'une adresse dont un critère numérique n'est pas pris tel quel : valeur
- * négative ou illisible (retirée), notation scientifique ou montant au-dessus du plafond (ramené à
- * la valeur retenue), `page=1` (retiré), mise à prix ou surface dont le minimum dépasse le maximum
- * (bornes échangées, sauf avec `swapInvertedRanges: false`). Renvoie `null` quand rien ne change. Les autres paramètres
- * (`view`, `utm_*`, critères textuels) sont conservés tels quels : l'adresse ne garde jamais une
- * valeur que la recherche ignore.
+ * Adresse canonique d'une adresse dont un critère n'est pas pris tel quel : critère numérique à
+ * valeur négative ou illisible (retirée), notation scientifique ou montant au-dessus du plafond
+ * (ramené à la valeur retenue), `page=1` (retiré), mise à prix ou surface dont le minimum dépasse le
+ * maximum (bornes échangées, sauf avec `swapInvertedRanges: false`) ; tri que la recherche lit
+ * autrement (ancien nom, valeur inconnue, « relevance » par défaut, tri imposé par l'affichage) ;
+ * `sort` ou `view` répété (seule la dernière valeur est lue, elle reste seule). Renvoie `null` quand
+ * rien ne change. Les autres paramètres (`utm_*`, critères textuels) sont conservés tels quels.
+ *
+ * `SearchPage` l'applique à chaque changement d'adresse (arrivée, retour dans l'historique, lien
+ * suivi), pas seulement à l'arrivée sur la page.
  */
 export function canonicalSalesQuery(
   params: URLSearchParams,
@@ -365,6 +383,18 @@ export function canonicalSalesQuery(
     changed = true;
     for (const name of names) next.delete(name);
     if (wantedText !== undefined) next.set(canonical, wantedText);
+  }
+  const sort = canonicalRecord.sort === undefined ? undefined : String(canonicalRecord.sort);
+  if (record.sort !== sort || params.getAll("sort").length > 1) {
+    changed = true;
+    // `set` garde une seule occurrence, à la place de la première.
+    if (sort === undefined) next.delete("sort");
+    else next.set("sort", sort);
+  }
+  const views = params.getAll(RESULTS_VIEW_PARAM);
+  if (views.length > 1) {
+    changed = true;
+    next.set(RESULTS_VIEW_PARAM, views[views.length - 1]);
   }
   return changed ? next : null;
 }

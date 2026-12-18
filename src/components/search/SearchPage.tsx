@@ -35,6 +35,7 @@ import {
 import {
   effectiveResultsView,
   keepCurrentResultsView,
+  resultsViewAddress,
   withResultsView,
   type ResultsView,
 } from "@/lib/search/results-view";
@@ -46,8 +47,10 @@ import {
   salesSearchQueryKey,
 } from "@/lib/search/catalog-placeholder";
 import {
+  AGENDA_VIEW,
   canonicalSalesQuery,
   mergeSalesSearch,
+  sortImposedByView,
   salesSearchSignature,
   salesSearchToUrlRecord,
   stableUrlRecord,
@@ -58,6 +61,7 @@ import {
 import { parisDateKey } from "@/lib/paris-time";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
 import { rememberSearchTrail } from "@/lib/search/search-trail";
+import { agendaSales, salesAgenda } from "@/lib/search/sales-agenda";
 import { isOutOfRangeSearchError } from "@/lib/search/search-errors";
 import {
   fetchPepiteFloodExposedIds,
@@ -215,7 +219,7 @@ export function SearchPage({
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
   const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
-  // Cartes ou liste : lu dans l'adresse (`?view=list`), hors des filtres de la recherche.
+  // Cartes, liste ou agenda : lu dans l'adresse (`?view=…`), hors des filtres de la recherche.
   const resultsView = useResultsView();
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
   // The filters live in the URL: updating them rewrites the query string in place, without a
@@ -233,9 +237,10 @@ export function SearchPage({
     },
     [cancelViewportWrite, pathname],
   );
-  // Une adresse qui porte une valeur ignorée (`minPrice=-5`, `maxPrice=1e30`, `page=1`) est
-  // ramenée à ce que la recherche retient réellement : l'adresse partagée dit la même chose que
-  // la liste affichée.
+  // Une adresse qui porte une valeur ignorée (`minPrice=-5`, `maxPrice=1e30`, `page=1`, un tri que
+  // l'agenda remplace, un `view` répété) est ramenée à ce que la recherche retient réellement, à
+  // chaque changement d'adresse (arrivée, retour dans l'historique, lien suivi) : l'adresse partagée
+  // dit la même chose que la liste affichée.
   // Bornes inversées (`minPrice=500000&maxPrice=100000`) : échangées à l'arrivée sur la page seulement.
   // Pendant la saisie, l'adresse suit les champs tels qu'ils sont tapés (un minimum provisoirement
   // au-dessus du maximum) et le message de la fourchette le dit : on n'échange pas les champs sous les doigts.
@@ -811,17 +816,51 @@ export function SearchPage({
   const listHasError = Boolean(error) && !pageOutOfRange && rawSales.length === 0;
   const titleTotal = listCountLoading || listHasError ? null : (totalCount ?? null);
   const totalPages = searchTotalPages(totalCount, pageSize);
-  // « 3 sur 24 dans votre recherche » sur la fiche : la page affichée, dans son ordre, avec le total
-  // du titre. Jamais pendant un chargement (les lignes à l'écran seraient celles d'avant).
+  // La vue rendue ; en agenda, les ventes de la page regroupées par jour, calculées une fois pour
+  // l'affichage et la fiche.
+  const resultsLayout = useMemo(
+    () =>
+      displayedView === AGENDA_VIEW
+        ? salesAgenda(
+            displayedSales,
+            { aiReviewBySaleId, aiReviewStatus },
+            { today, page, pageSize, pageLength: rawSales.length, totalCount },
+          )
+        : displayedView,
+    [
+      aiReviewBySaleId,
+      aiReviewStatus,
+      displayedSales,
+      displayedView,
+      page,
+      pageSize,
+      rawSales,
+      today,
+      totalCount,
+    ],
+  );
+  // « 3 sur 24 dans votre recherche » sur la fiche : la page affichée, dans son ordre à l'écran, avec
+  // le total du titre. Jamais pendant un chargement (les lignes à l'écran seraient celles d'avant).
   useEffect(() => {
     if (isInitialLoading || listBusy) return;
     rememberSearchTrail({
       returnTo: currentHref,
-      saleIds: displayedSales.map((sale) => sale.id),
+      saleIds: (typeof resultsLayout === "string"
+        ? displayedSales
+        : agendaSales(resultsLayout)
+      ).map((sale) => sale.id),
       offset: pageOffset,
       total: titleTotal,
     });
-  }, [currentHref, displayedSales, isInitialLoading, listBusy, pageOffset, titleTotal]);
+  }, [
+    currentHref,
+    displayedSales,
+    isInitialLoading,
+    listBusy,
+    pageOffset,
+    resultsLayout,
+    titleTotal,
+  ]);
   const statisticsLocked =
     isPreview || entitlementsData?.plan.features.salesStatistics !== "included";
   const dpeLocked = isPreview || entitlementsData?.plan.features.dpeExplorer !== "included";
@@ -890,13 +929,14 @@ export function SearchPage({
           ),
         );
 
+  // L'agenda choisi depuis un autre tri pose le sien : une étape de l'historique, comme un tri.
   const changeResultsView = useCallback(
     (view: ResultsView) => {
-      window.history.replaceState(
-        null,
-        "",
-        pathWithSearch(pathname, withResultsView(salesSearchToUrlRecord(searchRef.current), view)),
-      );
+      const { record, sorted } = resultsViewAddress(searchRef.current, view);
+      if (sorted && (searchRef.current.page ?? 1) > 1) keepFocusOnPageRef.current = 1;
+      const url = pathWithSearch(pathname, record);
+      if (sorted) window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
     },
     [pathname],
   );
@@ -1175,17 +1215,22 @@ export function SearchPage({
               />
               {noResults ? null : (
                 <div className="contents sm:flex sm:min-w-0 sm:flex-none sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
-                  <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
-                    Trier
-                  </span>
-                  <SortDropdown
-                    bare
-                    preview={isPreview}
-                    hasCenter={Boolean(center)}
-                    investmentScore={investmentSortAllowed}
-                    sort={visibleSort}
-                    onChange={chooseSort}
-                  />
+                  {/* Un affichage qui impose son tri (l'agenda) : pas de tri à choisir. */}
+                  {sortImposedByView(resultsView) !== undefined ? null : (
+                    <>
+                      <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
+                        Trier
+                      </span>
+                      <SortDropdown
+                        bare
+                        preview={isPreview}
+                        hasCenter={Boolean(center)}
+                        investmentScore={investmentSortAllowed}
+                        sort={visibleSort}
+                        onChange={chooseSort}
+                      />
+                    </>
+                  )}
                   <div className="col-span-2 sm:contents">
                     <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
                   </div>
@@ -1241,7 +1286,7 @@ export function SearchPage({
                 hasGeographicFilter(search) ? () => chooseSearch(WHOLE_FRANCE_PATCH) : undefined
               }
               hideEmptyState={page > 1}
-              view={displayedView}
+              view={resultsLayout}
               pepiteSaleIds={pepiteSaleIds}
               pepiteExposedSaleIds={pepiteExposedSaleIds}
               pepiteEmpty={{
