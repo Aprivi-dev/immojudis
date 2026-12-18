@@ -128,6 +128,13 @@ import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { capMapPoints } from "@/lib/search/map-points";
 
+/**
+ * Écran large : le point « lg » de Tailwind (64rem), en rem comme lui. Les classes `lg:` (libellé
+ * « Tableau », zone de la carte) et ce choix de vue suivent ainsi la même largeur, quelle que soit la
+ * taille de police du navigateur.
+ */
+const DESKTOP_QUERY = "(min-width: 64rem)";
+
 /** The map draws at most this many points: more would make clusters and popups sluggish. */
 const MAP_POINT_LIMIT = 500;
 
@@ -286,7 +293,7 @@ export function SearchPage({
   const firstDraftSync = useRef(true);
   const [center, setCenter] = useState<GeoPoint | null>(null);
   const [geocoding, setGeocoding] = useState(false);
-  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   // Sur bureau, la carte (mapbox-gl + points) ne se télécharge ni ne s'initialise qu'au premier
   // geste fait DANS sa zone (appui, molette, toucher) ou au bouton « Afficher la carte » (voir
   // `useFirstGestureStart`, `MapPreview`, `DesktopMapZone`) : ni le défilement de la liste, ni le

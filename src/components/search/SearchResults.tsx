@@ -33,22 +33,20 @@ import {
 } from "@/components/favorite-feedback";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { departmentFromCode } from "@/lib/department-pages";
-import { saleShortHeading, seoSurface } from "@/lib/seo";
+import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
-import { withDisplayCity } from "@/lib/search/city-name";
 import {
-  departmentLabel,
   LISTING_DETAIL_LINE,
   LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
   listingDateLabel,
+  listingDepartmentLine,
+  listingHeading,
   listingLinkLabel,
   listingPricePerM2,
   listingPriceText,
   listingShortDateLabel,
   PAST_SALE_LABEL,
-  listingTitle,
   saleTypeBadgeLabel,
   stateSaleWithoutPrice,
 } from "./listing-text";
@@ -165,9 +163,6 @@ export const ListingCard = memo(function ListingCard({
   ) => void;
 }) {
   const displaySurface = getDisplaySurface(sale);
-  // Textes de la carte : le nom de la commune mis en forme (« Aix-en-Provence », jamais
-  // « Aix-En-Provence ») ; la vente elle-même (comparaison, favoris) garde la valeur reçue.
-  const shown = useMemo(() => withDisplayCity(sale), [sale]);
   const { isViewed } = useViewedSales();
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const { active: launchOffer, pending: launchPending } = useLaunchOffer();
@@ -187,25 +182,16 @@ export const ListingCard = memo(function ListingCard({
     AI_REVIEW_SURFACE_FIELD_KEYS,
     aiReviewStatus,
   );
-  const title = listingTitle(shown, { locked, aiReviewProjections, aiReviewStatus });
+  // Titre court de la carte (« Appartement de 39 m² à Beure ») : son texte, son nom accessible, le
+  // texte de la photo et du partage. Un champ en cours de vérification n'y entre pas.
+  const cardHeading = listingHeading(sale, { aiReviewProjections, aiReviewStatus });
+  const title = cardHeading.text;
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);
-  // Titre court de la fiche (« Appartement de 39 m² à Beure ») : un champ en cours de vérification
-  // n'y entre pas (docs/design/fondations.md, décision du 24/10/2026).
-  const typeReview = getAiReviewFieldResult(
-    aiReviewProjections,
-    "property.property_type",
-    aiReviewStatus,
-  );
-  const startingPricePerM2 = listingPricePerM2(sale, Boolean(surfaceReviewField));
-  const headingSale = {
-    ...shown,
-    city: cityReview.blocked ? null : shown.city,
-    app_surface_m2: surfaceReviewField ? null : sale.app_surface_m2,
-  };
+  const startingPricePerM2 = listingPricePerM2(sale, { aiReviewProjections, aiReviewStatus });
   // Type en cours de vérification : « Type de bien à confirmer » et sa source, puis la ville.
   // « 114 m² » ne se coupe pas en fin de ligne (`keepUnitsTogether`).
-  const heading = typeReview.blocked ? (
+  const heading = cardHeading.typeBlocked ? (
     <>
       <AiReviewField
         fieldKey="property.property_type"
@@ -216,21 +202,16 @@ export const ListingCard = memo(function ListingCard({
         sourceUrl={sale.source_url}
         showSourceLink={false}
       >
-        {keepUnitsTogether(saleShortHeading(headingSale))}
+        {keepUnitsTogether(title)}
       </AiReviewField>
-      {headingSale.city?.trim() ? ` à ${headingSale.city.trim()}` : null}
+      {cardHeading.city ? ` à ${cardHeading.city}` : null}
     </>
   ) : (
-    keepUnitsTogether(saleShortHeading(headingSale))
+    keepUnitsTogether(title)
   );
   const headingHasSurface = !surfaceReviewField && seoSurface(sale.app_surface_m2) != null;
-  const department = departmentFromCode(sale.department);
   // Une ville en cours de vérification ne laisse pas non plus son département (comme sur la fiche).
-  const departmentLine = cityReview.blocked
-    ? null
-    : department
-      ? `${department.name} (${department.code})`
-      : departmentLabel(sale.department);
+  const departmentLine = cityReview.blocked ? null : listingDepartmentLine(sale.department);
   const roomsCount = roomsReview.blocked ? null : sale.rooms_count;
   const roomSummary =
     roomsCount != null
@@ -316,14 +297,9 @@ export const ListingCard = memo(function ListingCard({
         {...detailLink.armProps}
         prefetch={false}
         onClick={() => onSelect(sale.id)}
-        aria-label={listingLinkLabel(shown, title, {
-          price: getAiReviewFieldResult(
-            aiReviewProjections,
-            "sale.starting_price_eur",
-            aiReviewStatus,
-          ).blocked,
-          date: getAiReviewFieldResult(aiReviewProjections, "sale.sale_date", aiReviewStatus)
-            .blocked,
+        aria-label={listingLinkLabel(sale, {
+          aiReviewProjections,
+          aiReviewStatus,
           pepite,
           floodExposed: pepiteFloodExposed,
         })}
@@ -339,7 +315,7 @@ export const ListingCard = memo(function ListingCard({
           title={title}
           returnTo={returnTo}
           onSelect={onSelect}
-          placeLabel={headingSale.city}
+          placeLabel={cardHeading.city}
         />
         <div className="absolute right-2 top-2 z-30">
           <CompactFavoriteButton
@@ -400,7 +376,7 @@ export const ListingCard = memo(function ListingCard({
         ) : null}
         <p className="-mt-1 hidden text-sm leading-5 text-ink-soft sm:block">
           {withSeparators([
-            cityReview.blocked || (!headingSale.city?.trim() && !departmentLine) ? (
+            cityReview.blocked || (!cardHeading.city && !departmentLine) ? (
               <span>Localisation à préciser</span>
             ) : null,
             departmentLine,

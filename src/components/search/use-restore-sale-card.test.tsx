@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, renderHook } from "@testing-library/react";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ scroll: vi.fn() }));
@@ -59,6 +59,26 @@ describe("useRestoreSaleCard", () => {
       expect(mocks.scroll).toHaveBeenCalledWith("last", { behavior: "instant" });
       rerender({ ready: false });
       rerender({ ready: true });
+      expect(mocks.scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      results.remove();
+    }
+  });
+
+  it("attend que la vue affichée ait ses ventes (gabarit d'une vue chargée à la demande)", async () => {
+    window.history.replaceState(null, "", "/sales?view=list#sale-card-abc-123");
+    const results = document.createElement("section");
+    results.id = "sales-results";
+    results.innerHTML = '<div data-testid="compact-results-loading"></div>';
+    document.body.appendChild(results);
+    try {
+      renderHook(() => useRestoreSaleCard(true));
+      expect(mocks.scroll).not.toHaveBeenCalled();
+      results.innerHTML = '<ul><li><a id="sale-card-abc-123"></a></li></ul>';
+      await waitFor(() => expect(mocks.scroll).toHaveBeenCalledTimes(1));
+      expect(mocks.scroll).toHaveBeenCalledWith("abc-123", { behavior: "instant" });
+      results.innerHTML = '<table><tr><td><a id="sale-card-abc-123"></a></td></tr></table>';
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(mocks.scroll).toHaveBeenCalledTimes(1);
     } finally {
       results.remove();

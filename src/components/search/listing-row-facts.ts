@@ -6,22 +6,21 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
+import { departmentCode } from "@/lib/department-code";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { displayCityName, withDisplayCity } from "@/lib/search/city-name";
+import { displayCityName } from "@/lib/search/city-name";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import {
   PAST_SALE_LABEL,
   cardTypeLabel,
-  departmentCode,
-  departmentLabel,
   listingDateLabel,
+  listingDepartmentLine,
   listingLinkLabel,
   listingPricePerM2,
   listingPriceText,
   listingShortDateLabel,
-  listingTitle,
   stateSaleWithoutPrice,
 } from "./listing-text";
 
@@ -36,16 +35,21 @@ export type ListingRowFacts = {
   typeLabel: string;
   /** « 60 m² », ou « Surface n.c. » quand elle manque. */
   surfaceText: string;
-  /** Commune mise en forme ; `null` sans commune (« Localisation à préciser »). */
+  /** Commune mise en forme ; `null` sans commune. */
   city: string | null;
-  /** « Département 33 » ; jamais quand la commune est en cours de vérification (règle de la carte). */
+  /**
+   * Le lieu, règle de la carte : la commune, sinon son département (« Gironde (33) »), sinon
+   * « Localisation à préciser ». Une commune en cours de vérification ne laisse pas son département.
+   */
+  place: string;
+  /** Sous la commune, son département (« Gironde (33) ») ; `null` quand `place` le dit déjà. */
   departmentLine: string | null;
-  /** « 33 » : le code seul, mêmes conditions que `departmentLine`. */
-  departmentCode: string | null;
+  /** Le lieu sur une seule ligne courte : « Bordeaux (33) », sinon `place`. */
+  placeLine: string;
   priceText: string;
   /** « Mise à prix » au tribunal, « Prix publié » ailleurs, rien quand aucun prix n'est publié. */
   priceLabel: string | null;
-  /** Prix au m² de la mise à prix ; jamais quand le prix est bloqué, qu'il donnerait. */
+  /** Prix au m² de la mise à prix (`listingPricePerM2`). */
   pricePerM2: number | null;
   /** « 20 octobre 2099 », « Vente passée », « Date à confirmer » ou l'état d'une cession de l'État. */
   dateText: string;
@@ -73,14 +77,13 @@ export type ListingRowFacts = {
 export function listingRowFacts(
   sale: AuctionSale,
   options: {
-    locked: boolean;
     aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
     aiReviewStatus: AiReviewRequestStatus;
     pepite: boolean;
     pepiteFloodExposed: boolean;
   },
 ): ListingRowFacts {
-  const { locked, aiReviewProjections, aiReviewStatus } = options;
+  const { aiReviewProjections, aiReviewStatus } = options;
   const isBlocked = (fieldKey: AiReviewFieldKey) =>
     getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
   const blocked = {
@@ -94,11 +97,11 @@ export function listingRowFacts(
     price: isBlocked("sale.starting_price_eur"),
     date: isBlocked("sale.sale_date"),
   };
-  const title = listingTitle(withDisplayCity(sale), {
-    locked,
-    aiReviewProjections,
-    aiReviewStatus,
-  });
+  const city = sale.city?.trim() ? displayCityName(sale.city) : null;
+  const shownCity = blocked.city ? null : city;
+  const department = blocked.city ? null : listingDepartmentLine(sale.department);
+  const place = shownCity ?? department ?? "Localisation à préciser";
+  const code = departmentCode(sale.department);
   const displaySurface = getDisplaySurface(sale);
   const procedure = getSaleProcedure(sale);
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
@@ -107,24 +110,25 @@ export function listingRowFacts(
   const saleTime = sale.sale_date ? new Date(sale.sale_date).getTime() : Number.NaN;
   const hasDay = !stateListing && dateText !== PAST_SALE_LABEL && Number.isFinite(saleTime);
   return {
-    linkLabel: listingLinkLabel(sale, title, {
-      price: blocked.price,
-      date: blocked.date,
+    linkLabel: listingLinkLabel(sale, {
+      aiReviewProjections,
+      aiReviewStatus,
       pepite: options.pepite,
       floodExposed: options.pepiteFloodExposed,
     }),
     typeLabel: cardTypeLabel(sale.property_type),
     surfaceText: displaySurface.value != null ? displaySurface.label : "Surface n.c.",
-    city: sale.city?.trim() ? displayCityName(sale.city) : null,
-    departmentLine: blocked.city ? null : departmentLabel(sale.department),
-    departmentCode: blocked.city ? null : departmentCode(sale.department),
+    city,
+    place,
+    departmentLine: shownCity ? department : null,
+    placeLine: shownCity && code ? `${shownCity} (${code})` : place,
     priceText: listingPriceText(sale),
     priceLabel: stateSaleWithoutPrice(sale)
       ? null
       : procedure.venueType === "tribunal"
         ? "Mise à prix"
         : "Prix publié",
-    pricePerM2: blocked.price ? null : listingPricePerM2(sale, blocked.surface !== null),
+    pricePerM2: listingPricePerM2(sale, { aiReviewProjections, aiReviewStatus }),
     dateText,
     shortDate: hasDay ? listingShortDateLabel(sale) : null,
     procedure,

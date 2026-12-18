@@ -60,9 +60,11 @@ const sales = Array.from({ length: 24 }, (_, index) => ({
   media: [],
 })) as unknown as AuctionSale[];
 
+// Seule la requête en rem du point « lg » dit « écran large » : celle en px peut s'en écarter quand
+// la taille de police du navigateur n'est pas de 16 px.
 function setViewport(desktop: boolean) {
   window.matchMedia = ((query: string) => ({
-    matches: desktop,
+    matches: desktop && query === "(min-width: 64rem)",
     media: query,
     onchange: null,
     addEventListener: () => undefined,

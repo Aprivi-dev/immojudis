@@ -1,10 +1,14 @@
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
 import {
+  AI_REVIEW_SURFACE_FIELD_KEYS,
+  firstBlockedAiReviewField,
   getAiReviewFieldResult,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
+import { departmentCode } from "@/lib/department-code";
+import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import {
   formatDate,
   formatShortDate,
@@ -14,9 +18,10 @@ import {
 } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import { parisDateKey } from "@/lib/paris-time";
-import { saleDisplayTitle } from "@/lib/sale-title";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { withDisplayCity } from "@/lib/search/city-name";
+import { saleShortHeading } from "@/lib/seo";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import { getDisplaySurface } from "@/lib/surface";
@@ -32,44 +37,51 @@ export function cardTypeLabel(propertyType: string | null | undefined): string {
   return isQualifiedPropertyType(propertyType) ? propertyTypeLabel(propertyType) : "Bien";
 }
 
-/** « 33 », « 2A » : le code d'un département ; `null` pour un nom (« Gironde ») ou rien. */
-export function departmentCode(department: string | null | undefined): string | null {
-  const value = department?.trim();
-  return value && /^(\d{2,3}|2[AB])$/i.test(value) ? value : null;
-}
-
-/** « Département 33 » pour un code, le nom tel quel sinon (« Gironde »). */
-export function departmentLabel(department: string | null | undefined): string | null {
-  const code = departmentCode(department);
-  return code ? `Département ${code}` : department?.trim() || null;
-}
+const DEPARTMENT_NAMES = new Map(FRENCH_DEPARTMENTS.map(({ code, name }) => [code, name]));
 
 /**
- * Nom accessible de l'annonce (« Appartement à Bordeaux »). Un champ bloqué par la relecture IA
- * n'est jamais repris : « À confirmer » le remplace.
+ * Ligne du département d'une carte : « Gironde (33) » ; « Département 975 » pour un code hors du
+ * référentiel ; la valeur reçue telle quelle sinon.
  */
-export function listingTitle(
+export function listingDepartmentLine(department: string | null | undefined): string | null {
+  const code = departmentCode(department);
+  const name = code ? DEPARTMENT_NAMES.get(code) : undefined;
+  if (code) return name ? `${name} (${code})` : `Département ${code}`;
+  return department?.trim() || null;
+}
+
+/** Relecture IA d'une annonce, telle que la liste la reçoit. */
+export type ListingReview = {
+  aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
+  aiReviewStatus: AiReviewRequestStatus;
+};
+
+/**
+ * Titre court d'une carte (« Appartement de 39 m² à Beure ») et ce qui le compose : une surface ou
+ * une commune en cours de vérification n'y entre pas, un type en cours de vérification devient
+ * « Type de bien à confirmer ». Jamais le titre de la source (`sale.title`), qui peut dire ce que
+ * la relecture ou l'offre retient (occupation, adresse, surface).
+ */
+export function listingHeading(
   sale: AuctionSale,
-  options: {
-    locked: boolean;
-    aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
-    aiReviewStatus: AiReviewRequestStatus;
-  },
-): string {
-  const { locked, aiReviewProjections, aiReviewStatus } = options;
-  const propertyTypeReview = getAiReviewFieldResult(
-    aiReviewProjections,
-    "property.property_type",
-    aiReviewStatus,
-  );
-  const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
-  const guardedPropertyType = propertyTypeReview.blocked
-    ? "À confirmer"
-    : propertyTypeLabel(sale.property_type);
-  const guardedCity = cityReview.blocked ? null : sale.city;
-  return locked || propertyTypeReview.blocked || cityReview.blocked
-    ? `${guardedPropertyType}${guardedCity ? ` à ${guardedCity}` : ""}`
-    : saleDisplayTitle(sale);
+  { aiReviewProjections, aiReviewStatus }: ListingReview,
+): { text: string; city: string | null; typeBlocked: boolean } {
+  const blocked = (fieldKey: Parameters<typeof getAiReviewFieldResult>[1]) =>
+    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
+  const shown = withDisplayCity(sale);
+  const city = blocked("property.city") ? null : shown.city?.trim() || null;
+  const typeBlocked = blocked("property.property_type");
+  const surfaceBlocked =
+    firstBlockedAiReviewField(aiReviewProjections, AI_REVIEW_SURFACE_FIELD_KEYS, aiReviewStatus) !=
+    null;
+  const text = typeBlocked
+    ? `Type de bien à confirmer${city ? ` à ${city}` : ""}`
+    : saleShortHeading({
+        ...shown,
+        city,
+        app_surface_m2: surfaceBlocked ? null : sale.app_surface_m2,
+      });
+  return { text, city, typeBlocked };
 }
 
 /** Ligne d'accès par défaut d'une annonce que le visiteur peut ouvrir. */
@@ -106,11 +118,22 @@ export function listingPriceText(sale: AuctionSale): string {
 
 /**
  * Prix au m² de la mise à prix : seulement avec une surface publiée, non estimée, qui n'est pas celle
- * d'un terrain (le prix d'un terrain au m² ne se compare pas à celui d'un logement) et qui n'est pas
- * en cours de vérification (`surfaceBlocked`).
+ * d'un terrain (le prix d'un terrain au m² ne se compare pas à celui d'un logement). Jamais quand la
+ * mise à prix ou la surface est en cours de vérification : il permettrait de recalculer l'une avec
+ * l'autre.
  */
-export function listingPricePerM2(sale: AuctionSale, surfaceBlocked: boolean): number | null {
-  if (surfaceBlocked || stateSaleWithoutPrice(sale)) return null;
+export function listingPricePerM2(
+  sale: AuctionSale,
+  { aiReviewProjections, aiReviewStatus }: ListingReview,
+): number | null {
+  if (
+    stateSaleWithoutPrice(sale) ||
+    getAiReviewFieldResult(aiReviewProjections, "sale.starting_price_eur", aiReviewStatus)
+      .blocked ||
+    firstBlockedAiReviewField(aiReviewProjections, AI_REVIEW_SURFACE_FIELD_KEYS, aiReviewStatus)
+  ) {
+    return null;
+  }
   const surface = getDisplaySurface(sale);
   return surface.kind === "recorded"
     ? pricePerM2(sale.starting_price_eur, surface.value, surface.kind)
@@ -222,21 +245,27 @@ export function pepiteFlags(
 }
 
 /**
- * Nom accessible du lien qui couvre une carte (ou une ligne de tableau) : « Voir <titre> » ne
- * distingue pas deux annonces de la même ville, la liste de liens du lecteur d'écran en serait
- * pleine d'homonymes. Le prix, ou à défaut la date, les sépare. Une valeur masquée par la relecture
- * (`blocked`) n'entre jamais dans le nom : il ne dit que ce que la carte montre.
+ * Nom accessible du lien qui couvre une carte, une ligne du tableau ou de la liste dense : « Voir »
+ * et le titre court de la carte (`listingHeading`). Le titre seul ne distingue pas deux annonces de
+ * la même ville, la liste de liens du lecteur d'écran en serait pleine d'homonymes : le prix, ou à
+ * défaut la date, les sépare. Une valeur en cours de vérification n'entre jamais dans le nom : il ne
+ * dit que ce que la carte montre.
  */
 export function listingLinkLabel(
   sale: AuctionSale,
-  title: string,
-  blocked: { price?: boolean; date?: boolean; pepite?: boolean; floodExposed?: boolean } = {},
+  options: ListingReview & { pepite?: boolean; floodExposed?: boolean },
 ): string {
-  const label = baseListingLinkLabel(sale, title, blocked);
+  const { aiReviewProjections, aiReviewStatus } = options;
+  const blocked = (fieldKey: "sale.starting_price_eur" | "sale.sale_date") =>
+    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
+  const label = baseListingLinkLabel(sale, listingHeading(sale, options).text, {
+    price: blocked("sale.starting_price_eur"),
+    date: blocked("sale.sale_date"),
+  });
   // Le repère « Pépite » entre dans le nom du lien : un lecteur d'écran l'annonce sans ouvrir la carte. Un bien
   // dans le périmètre d'un PPRi le dit aussi (mention courte, sans montant).
-  if (!blocked.pepite) return label;
-  return blocked.floodExposed ? `${label}, pépite. ${FLOOD_EXPOSED_SHORT}` : `${label}, pépite`;
+  if (!options.pepite) return label;
+  return options.floodExposed ? `${label}, pépite. ${FLOOD_EXPOSED_SHORT}` : `${label}, pépite`;
 }
 
 function baseListingLinkLabel(

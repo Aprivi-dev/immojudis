@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { memo, type ComponentProps } from "react";
+import { memo } from "react";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { PepiteInfoBadge } from "@/components/PepiteBadge";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
@@ -9,7 +9,7 @@ import { keepUnitsTogether } from "./keep-units-together";
 import { listingRowFacts } from "./listing-row-facts";
 import { pepiteFlags } from "./listing-text";
 import { useSaleDetailLink } from "./use-sale-detail-link";
-import type { SearchResultsTable } from "./SearchResultsTable";
+import type { CompactResultsProps } from "./CompactResults";
 
 const SKELETON_ROWS = 8;
 
@@ -36,26 +36,7 @@ export function SearchResultsDenseList({
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
   excludedNoteFor,
-}: Pick<
-  ComponentProps<typeof SearchResultsTable>,
-  | "sales"
-  | "returnTo"
-  | "locked"
-  | "isLoading"
-  | "selectedSaleId"
-  | "hoveredSaleId"
-  | "onHover"
-  | "onSelect"
-  | "unlockedIds"
-  | "pepiteSaleIds"
-  | "pepiteExposedSaleIds"
-  | "favoriteIds"
-  | "favoriteScope"
-  | "FavoriteButton"
-  | "aiReviewBySaleId"
-  | "aiReviewStatus"
-  | "excludedNoteFor"
->) {
+}: CompactResultsProps) {
   return (
     <ul
       aria-label="Résultats en liste"
@@ -122,11 +103,10 @@ const DenseRow = memo(function DenseRow({
   excludedNote?: string | null;
   favoriteScope: string | null;
   initialFavorite: boolean;
-  FavoriteButton: ComponentProps<typeof SearchResultsTable>["FavoriteButton"];
+  FavoriteButton: CompactResultsProps["FavoriteButton"];
 }) {
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const facts = listingRowFacts(sale, {
-    locked,
     aiReviewProjections,
     aiReviewStatus,
     pepite,
@@ -140,14 +120,8 @@ const DenseRow = memo(function DenseRow({
     <AiReviewField fieldKey="property.city" fallback="Localisation à préciser" {...facts.review}>
       {facts.city}
     </AiReviewField>
-  ) : facts.city ? (
-    facts.departmentCode ? (
-      `${facts.city} (${facts.departmentCode})`
-    ) : (
-      facts.city
-    )
   ) : (
-    (facts.departmentLine ?? "Localisation à préciser")
+    facts.placeLine
   );
 
   return (

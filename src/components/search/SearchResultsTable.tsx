@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { memo, useMemo, type ComponentType } from "react";
+import { memo, useMemo } from "react";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { PepiteInfoBadge } from "@/components/PepiteBadge";
 import { PointsToVerifyBadge } from "@/components/PointsToVerifyBadge";
@@ -19,18 +19,10 @@ import {
 } from "./listing-text";
 import { listingRowFacts } from "./listing-row-facts";
 import { useSaleDetailLink } from "./use-sale-detail-link";
-import type { FollowedSaleDossier } from "./use-followed-sales";
-import type { ExcludedNoteFor } from "./SearchResultsList";
+import type { CompactResultsProps } from "./CompactResults";
 import { formatPrice, occupancyLabel } from "@/lib/format";
 
 const SKELETON_ROWS = 8;
-
-type FavoriteButtonComponent = ComponentType<{
-  saleId: string;
-  locked: boolean;
-  favoriteScope: string | null;
-  initialFavorite: boolean;
-}>;
 
 /**
  * Les mêmes annonces que les cartes, en lignes, pour parcourir beaucoup de dossiers : commune,
@@ -59,38 +51,7 @@ export function SearchResultsTable({
   aiReviewStatus = "disabled",
   excludedNoteFor,
   dossierBySaleId,
-}: {
-  /**
-   * Abonné de l'offre Analyse : « Mon dossier » des ventes suivies, pour la colonne « Mon plafond ».
-   * Les colonnes « Occupation » et « Mon plafond » n'existent que pour qui voit l'occupation.
-   */
-  dossierBySaleId?: ReadonlyMap<string, FollowedSaleDossier>;
-  sales: AuctionSale[];
-  returnTo: string;
-  locked: boolean;
-  analysisLocked: boolean;
-  /** Compte reconnu, liste publique gardée le temps de la vérification : ligne d'accès neutre. */
-  verifying?: boolean;
-  isLoading: boolean;
-  selectedSaleId: string | null;
-  hoveredSaleId: string | null;
-  onHover: (saleId: string | null) => void;
-  onSelect: (saleId: string | null) => void;
-  /** Ventes que le compte Découverte a débloquées. */
-  unlockedIds: ReadonlySet<string>;
-  /** Pépites publiables : une icône « Pépite » (avec son texte pour lecteur d'écran) dans la colonne Statut. */
-  pepiteSaleIds?: ReadonlySet<string>;
-  /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */
-  pepiteExposedSaleIds?: ReadonlySet<string>;
-  favoriteIds: ReadonlySet<string>;
-  favoriteScope: string | null;
-  /** Le cœur des cartes (`CompactFavoriteButton`), fourni par la liste qui porte l'état des favoris. */
-  FavoriteButton: FavoriteButtonComponent;
-  aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
-  aiReviewStatus?: AiReviewRequestStatus;
-  /** La ligne « Contraire à vos choix : … » d'une vente (voir `SearchResultsList`). */
-  excludedNoteFor?: ExcludedNoteFor;
-}) {
+}: CompactResultsProps) {
   // Occupation et plafond : seulement pour qui voit l'occupation sur les cartes (offre Analyse).
   const analysisColumns = !locked && !analysisLocked;
   const columnCount = analysisColumns ? 9 : 7;
@@ -229,7 +190,7 @@ const ListingRow = memo(function ListingRow({
   aiReviewStatus: AiReviewRequestStatus;
   favoriteScope: string | null;
   initialFavorite: boolean;
-  FavoriteButton: FavoriteButtonComponent;
+  FavoriteButton: CompactResultsProps["FavoriteButton"];
 }) {
   const { isViewed } = useViewedSales();
   const detailLink = useSaleDetailLink(sale.id, returnTo);
@@ -241,7 +202,6 @@ const ListingRow = memo(function ListingRow({
     [sale, premiumLocked],
   );
   const facts = listingRowFacts(sale, {
-    locked,
     aiReviewProjections,
     aiReviewStatus,
     pepite,
@@ -278,12 +238,12 @@ const ListingRow = memo(function ListingRow({
           aria-label={facts.linkLabel}
           className="font-semibold text-brand-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
         >
-          {facts.blocked.city || facts.city ? (
+          {facts.blocked.city ? (
             <AiReviewField fieldKey="property.city" fallback="Localisation à préciser" {...review}>
               {facts.city}
             </AiReviewField>
           ) : (
-            "Localisation à préciser"
+            facts.place
           )}
         </Link>
         {facts.departmentLine ? (

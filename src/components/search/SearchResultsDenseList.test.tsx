@@ -134,11 +134,24 @@ describe("vue « liste » sur mobile : la liste dense", () => {
     expect(text).not.toContain("Vu");
   });
 
+  it("sans commune, dit le département comme la carte : nom et code", () => {
+    renderDense([
+      makeSale("no-city", { city: null }),
+      makeSale("nothing", { city: null, department: null }),
+    ]);
+    const [noCity, nothing] = rows();
+    expect(noCity.textContent).toContain("Gironde (33)");
+    expect(noCity.textContent).not.toMatch(/Département|Localisation à préciser/);
+    expect(nothing.textContent).toContain("Localisation à préciser");
+  });
+
   it("couvre la ligne d'un lien vers la fiche, nommé comme celui de la carte, avec l'ancre du retour", () => {
     const onSelect = vi.fn();
     renderDense([makeSale("sale-a")], { onSelect });
     const link = within(rows()[0]).getByRole("link");
-    expect(link.getAttribute("aria-label")).toMatch(/^Voir Appartement à Bordeaux, 90\s000\s€$/);
+    expect(link.getAttribute("aria-label")).toMatch(
+      /^Voir Appartement de 60 m² à Bordeaux, 90\s000\s€$/,
+    );
     expect(link.getAttribute("id")).toBe("sale-card-sale-a");
     expect(link.getAttribute("href")).toBe("/sales/sale-a");
     fireEvent.pointerEnter(link);
@@ -234,7 +247,9 @@ describe("vue « liste » sur mobile : la liste dense", () => {
     for (const hidden of ["Appartement", "Bordeaux", "(33)", "90 000", "€/m²", "oct.", "60 m²"]) {
       expect(text).not.toContain(hidden);
     }
-    expect(within(row).getByRole("link").getAttribute("aria-label")).toBe("Voir À confirmer");
+    expect(within(row).getByRole("link").getAttribute("aria-label")).toBe(
+      "Voir Type de bien à confirmer",
+    );
   });
 
   it("dit la date en toutes lettres quand il n'y a pas de jour à venir à montrer", () => {
