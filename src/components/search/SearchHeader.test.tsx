@@ -176,6 +176,17 @@ describe("SortDropdown", () => {
     );
   });
 
+  it("ne propose pas un tri que la liste n'applique pas : chambres en aperçu, score hors Analyse", () => {
+    const option = (name: RegExp) => screen.queryByRole("option", { name });
+    render(<SortDropdown preview sort="relevance" onChange={vi.fn()} />);
+    expect(option(/Nombre de chambres/)).toBeNull();
+    expect(option(/Score d’investissement/)).toBeNull();
+    cleanup();
+    render(<SortDropdown investmentScore sort="relevance" onChange={vi.fn()} />);
+    expect(option(/Nombre de chambres/)).toBeTruthy();
+    expect(option(/Score d’investissement/)).toBeTruthy();
+  });
+
   it("peut rétrécir à 320 px : le libellé ne force pas la largeur, le select tronque", () => {
     render(<SortDropdown sort="relevance" onChange={vi.fn()} />);
     const select = screen.getByRole("combobox");

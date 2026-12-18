@@ -64,8 +64,7 @@ const rows = ["a", "b"].map((id) => ({
   media: [],
 })) as unknown as AuctionSale[];
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <SearchPage search={{ city: "Pau" }} serverSeeded={false} />
@@ -147,13 +146,9 @@ describe("/sales : lectures des comptes connectés", () => {
         },
       ],
     });
-    render(
-      <QueryClientProvider client={client}>
-        <SearchPage search={{ city: "Pau" }} serverSeeded={false} />
-      </QueryClientProvider>,
-    );
+    renderPage(client);
+    // Les ventes n'arrivent qu'une fois les droits connus (offre Découverte).
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
-    await waitFor(() => expect(state.fetchAccessPlan).toHaveBeenCalled());
 
     expect(screen.queryByText(/Type de bien à confirmer/)).toBeNull();
     expect(screen.getAllByRole("article")[0].textContent).toMatch(/Appartement/);

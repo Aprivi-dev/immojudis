@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ANALYSIS_ONLY_SORT_KEYS,
   SORT_OPTIONS,
   applyClientSearchFilters,
   dataFiltersFromSearch,
@@ -250,7 +249,6 @@ describe("sales search filters", () => {
   it("propose « Mieux renseignées d’abord » et un tri « Score d’investissement » réservé à Analyse", () => {
     expect(SORT_OPTIONS[0]).toEqual({ label: "Mieux renseignées d’abord", value: "relevance" });
     expect(SORT_OPTIONS).toContainEqual({ label: "Score d’investissement", value: "score_desc" });
-    expect(ANALYSIS_ONLY_SORT_KEYS).toEqual(["score_desc"]);
   });
 
   it("filters visible sales when the map viewport changes", () => {

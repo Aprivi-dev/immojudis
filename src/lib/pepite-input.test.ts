@@ -32,6 +32,17 @@ const evaluateSaleForPepite = (
   ruleVersion: PepiteRuleVersion = PEPITE_V2_RULE_VERSION,
 ) => evaluateSaleForPepiteVersioned(data, ruleVersion);
 
+/** Relecture qui retient la surface habitable de la vente. */
+const SURFACE_WITHHELD: AiReviewProjectionReadModel = {
+  auction_sale_id: "pepite-sale",
+  field_key: "property.habitable_surface_m2",
+  review_state: "unresolved",
+  citation_status: "not_required",
+  is_publishable: false,
+  source_name: null,
+  source_url: null,
+};
+
 const NOW = new Date("2026-11-01T12:00:00Z");
 const FUTURE = "2026-12-15T10:00:00Z";
 
@@ -454,15 +465,6 @@ describe("buildPepiteInput", () => {
       readingPoints: null,
       rent,
     };
-    const withheld: AiReviewProjectionReadModel = {
-      auction_sale_id: "pepite-sale",
-      field_key: "property.habitable_surface_m2",
-      review_state: "unresolved",
-      citation_status: "not_required",
-      is_publishable: false,
-      source_name: null,
-      source_url: null,
-    };
     const build = (aiProjections: AiReviewProjectionReadModel[] | null) =>
       buildPepiteInput(source({ sale: oneRoom, v12, aiProjections }), PEPITE_V2_1_RULE_VERSION);
 
@@ -470,26 +472,20 @@ describe("buildPepiteInput", () => {
     expect(open.input.habitableSurfaceM2).toBeGreaterThan(0);
     expect(open.badgeInputs.monthlyRentEur).toBeGreaterThan(0);
 
-    const held = build([withheld]);
+    const held = build([SURFACE_WITHHELD]);
     expect(held.input.habitableSurfaceM2).toBeNull();
     expect(held.badgeInputs.monthlyRentEur).toBeNull();
     expect(held.input.signals.aiBlocked).toBe(true);
   });
 
   it("une surface enregistrée mais contestée à la relecture manque le critère de surface, sans rien changer d'autre", () => {
-    const withheld: AiReviewProjectionReadModel = {
-      auction_sale_id: "pepite-sale",
-      field_key: "property.habitable_surface_m2",
-      review_state: "unresolved",
-      citation_status: "not_required",
-      is_publishable: false,
-      source_name: null,
-      source_url: null,
-    };
     expect(evaluateSaleForPepite(source()).evaluation.passed).toContain("surface_known");
 
     for (const ruleVersion of [PEPITE_V2_RULE_VERSION, PEPITE_V2_1_RULE_VERSION] as const) {
-      const held = evaluateSaleForPepite(source({ aiProjections: [withheld] }), ruleVersion);
+      const held = evaluateSaleForPepite(
+        source({ aiProjections: [SURFACE_WITHHELD] }),
+        ruleVersion,
+      );
       expect(held.input.estimate?.surfaceEstimated).toBe(true);
       expect(held.evaluation.missed).toContain("surface_known");
       // Le même bien noté « surface enregistrée » : la vente était déjà écartée, au même statut.
