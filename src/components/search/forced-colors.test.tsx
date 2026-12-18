@@ -46,8 +46,8 @@ describe("contraste élevé : états choisis de /sales", () => {
     expectOnlyPressedHighlighted(within(group).getAllByRole("button"));
   });
 
-  it("marque l'affichage choisi de la bascule « Cartes / Tableau »", () => {
-    render(<ResultsViewToggle view="table" onChange={vi.fn()} />);
+  it("marque l'affichage choisi de la bascule « Cartes / Liste »", () => {
+    render(<ResultsViewToggle view="list" onChange={vi.fn()} />);
     const group = screen.getByRole("group", { name: "Affichage des résultats", hidden: true });
     expectOnlyPressedHighlighted(within(group).getAllByRole("button", { hidden: true }));
   });

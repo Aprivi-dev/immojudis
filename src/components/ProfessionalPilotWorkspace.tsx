@@ -22,7 +22,6 @@ import {
   type PilotDraft,
 } from "@/lib/professional-pilots";
 import { collectSaleDocuments } from "@/lib/sale-documents";
-import { saleDisplayTitle } from "@/lib/sale-title";
 import { downloadBlob } from "@/lib/download-blob";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import type { AuctionSale } from "@/lib/types";
@@ -50,10 +49,13 @@ const AMOUNT_FIELDS: Array<{ key: AmountField; label: string }> = [
 
 export function ProfessionalPilotWorkspace({
   sale,
+  saleTitle,
   definition,
   publicDemo = false,
 }: {
   sale: AuctionSale;
+  /** Titre de la fiche (`saleDetailTitle`), celui du dossier exporté. */
+  saleTitle: string;
   definition: PilotDefinition;
   publicDemo?: boolean;
 }) {
@@ -298,7 +300,7 @@ export function ProfessionalPilotWorkspace({
     const markdown = buildPilotPacket({
       definition,
       draft,
-      saleTitle: saleDisplayTitle(sale),
+      saleTitle,
       saleUrl: safeDocumentUrl(sale.source_url),
       documents: documents.map((document) => ({
         label: document.label ?? document.type ?? "Document du dossier",

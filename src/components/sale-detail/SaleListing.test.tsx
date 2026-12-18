@@ -680,14 +680,19 @@ describe("listing actions", () => {
   it("copies a clean URL without the return-search state", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    render(<ListingActions sale={item()} publicDemo />);
+    render(<ListingActions sale={item()} shareTitle="Maison à Lyon" publicDemo />);
     fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     expect(writeText.mock.calls[0][0]).not.toContain("from=");
     expect(screen.queryByRole("button", { name: "Suivre cette vente" })).toBeNull();
   });
   it("only mounts favorites for a real persisted sale", () => {
-    render(<ListingActions sale={item({ id: "11111111-1111-4111-8111-111111111111" })} />);
+    render(
+      <ListingActions
+        sale={item({ id: "11111111-1111-4111-8111-111111111111" })}
+        shareTitle="Maison à Lyon"
+      />,
+    );
     expect(screen.getByRole("button", { name: "Suivre cette vente" })).toBeTruthy();
   });
 });

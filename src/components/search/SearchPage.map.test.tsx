@@ -115,7 +115,7 @@ beforeEach(() => {
   state.fetchSearchMapResults.mockReset().mockResolvedValue(rows);
   state.fetchSalesAiReviewProjections.mockReset().mockResolvedValue({ projections: [] });
   window.matchMedia = ((query: string) => ({
-    matches: state.desktop && query.includes("min-width: 1024px"),
+    matches: state.desktop && query.includes("min-width: 64rem"),
     media: query,
     onchange: null,
     addEventListener: () => undefined,

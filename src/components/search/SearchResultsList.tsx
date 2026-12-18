@@ -11,7 +11,7 @@ import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
 import type { DescribedSaleChange } from "@/lib/sale-change-display";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import * as queryKeys from "@/lib/query-keys";
-import type { ResultsView } from "@/lib/search/results-view";
+import type { DisplayedResultsView } from "@/lib/search/results-view";
 import type { ActiveFilterChip } from "./active-filter-chips";
 import { ErrorState, NoResultsState } from "./SearchFilters";
 import { LaunchOfferListBanner } from "./LaunchOfferListBanner";
@@ -20,26 +20,25 @@ import { TrialEndedOfferNote } from "./TrialEndedOfferNote";
 import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 import { CompactFavoriteButton, ListingCard } from "./SearchResults";
+import { pepiteFlags } from "./listing-text";
 
 /**
- * Le tableau des résultats n'existe que sur écran large et après l'hydratation (le serveur rend
- * toujours les cartes) : il est chargé à la demande, hors du JavaScript initial de /sales.
- * Déclaré ici et non dans `SearchResults.tsx` : /favoris importe `ListingCard` de ce dernier, et un
- * module chargé à la demande depuis un fichier que plusieurs pages importent est recopié pour
- * chacune (voir le piège noté dans `scripts/check-build-budgets.mjs`).
+ * Les vues compactes (tableau sur écran large, liste dense en dessous) ne servent qu'à qui les
+ * choisit (`?view=list`) : un seul module, chargé à la demande, hors du JavaScript initial de /sales.
+ * Le serveur rend la liste dense (il ne connaît pas la largeur de l'écran) ; le tableau la remplace
+ * après l'hydratation sur écran large. Déclaré ici et non dans `SearchResults.tsx` : /favoris importe
+ * `ListingCard` de ce dernier, et un module chargé à la demande depuis un fichier que plusieurs pages
+ * importent est recopié pour chacune (voir le piège noté dans `scripts/check-build-budgets.mjs`).
  */
-const SearchResultsTable = dynamic(
-  () => import("./SearchResultsTable").then((mod) => mod.SearchResultsTable),
-  {
-    loading: () => (
-      <div
-        aria-hidden="true"
-        data-testid="results-table-loading"
-        className="hidden h-96 animate-pulse rounded-lg border border-line-soft bg-white motion-reduce:animate-none lg:block"
-      />
-    ),
-  },
-);
+const CompactResults = dynamic(() => import("./CompactResults").then((mod) => mod.CompactResults), {
+  loading: () => (
+    <div
+      aria-hidden="true"
+      data-testid="compact-results-loading"
+      className="h-96 animate-pulse rounded-lg border border-line-soft bg-white motion-reduce:animate-none"
+    />
+  ),
+});
 
 /**
  * Nombre de cartes dont l'image est chargée en priorité haute (`fetchpriority="high"`, hors
@@ -127,8 +126,8 @@ export function SearchResultsList({
   onShowFrance?: () => void;
   /** Page au-delà de la dernière : c'est la pagination qui l'explique, pas les critères. */
   hideEmptyState?: boolean;
-  /** « table » : un tableau des mêmes annonces (écran large) ; les cartes sinon. */
-  view?: ResultsView;
+  /** Les mêmes annonces en cartes, en tableau (écran large) ou en liste dense (mobile). */
+  view?: DisplayedResultsView;
   /** Pépites publiables (liste publique lue une fois par page) : pastille sur la carte et le tableau. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */
@@ -200,8 +199,9 @@ export function SearchResultsList({
         />
       ) : null}
 
-      {view === "table" ? (
-        <SearchResultsTable
+      {view !== "cards" ? (
+        <CompactResults
+          layout={view}
           sales={sales}
           returnTo={returnTo}
           locked={locked}
@@ -258,11 +258,7 @@ export function SearchResultsList({
                   favoriteScope={favoriteScope}
                   initialFavorite={favoriteIds.has(sale.id)}
                   unlocked={unlockedIds.has(sale.id)}
-                  pepite={pepiteSaleIds?.has(sale.id.toLowerCase()) === true}
-                  pepiteFloodExposed={
-                    pepiteSaleIds?.has(sale.id.toLowerCase()) === true &&
-                    pepiteExposedSaleIds?.has(sale.id.toLowerCase()) === true
-                  }
+                  {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
                   // Retirée des favoris depuis la carte, elle n'a plus de dossier.
                   dossier={

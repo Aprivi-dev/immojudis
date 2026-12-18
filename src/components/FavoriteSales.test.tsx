@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   fetchSaleChangeEvents: vi.fn(),
   checkoutOpen: vi.fn(),
   fetchSalesAiReviewProjections: vi.fn(),
+  fetchSaleUnlocksOverview: vi.fn(),
   fetchFollowedSaleSnapshots: vi.fn(),
   deleteFollowedSaleSnapshot: vi.fn(),
   addFavoriteSale: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/lib/client-api", () => ({
   fetchFavoriteSales: mocks.fetchFavoriteSales,
   fetchSaleChangeEvents: mocks.fetchSaleChangeEvents,
   fetchSalesAiReviewProjections: mocks.fetchSalesAiReviewProjections,
+  fetchSaleUnlocksOverview: mocks.fetchSaleUnlocksOverview,
   fetchFollowedSaleSnapshots: mocks.fetchFollowedSaleSnapshots,
   deleteFollowedSaleSnapshot: mocks.deleteFollowedSaleSnapshot,
   addFavoriteSale: mocks.addFavoriteSale,
@@ -73,6 +75,7 @@ function dossierResponse(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   mocks.fetchFollowedSaleSnapshots.mockResolvedValue({ snapshots: [] });
+  mocks.fetchSaleUnlocksOverview.mockResolvedValue({ status: {}, sales: [] });
   mocks.fetchFavoriteDossier.mockResolvedValue(dossierResponse());
 });
 
@@ -672,6 +675,7 @@ describe("FavoriteSales : « Mon planning »", () => {
         ...EXAMPLE_SALE,
         id,
         title: `Vente ${id}`,
+        city: id.charAt(0).toUpperCase() + id.slice(1),
         status: "upcoming",
         sale_venue_type: "tribunal",
         ...sale,
@@ -724,7 +728,9 @@ describe("FavoriteSales : « Mon planning »", () => {
     const rows = screen.getAllByRole("article");
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("J-3");
-    expect(rows[0]?.textContent).toContain("Vente proche");
+    // Le titre court de la vente, jamais son titre stocké.
+    expect(rows[0]?.textContent).toContain("Appartement de 68 m² à Proche");
+    expect(rows[0]?.textContent).not.toContain("Vente proche");
     expect(rows[0]?.textContent).toContain("Je prépare mon enchère");
     expect(rows[0]?.textContent).toMatch(/185\s000\s€/);
     expect(rows[1]?.textContent).toContain("J-30");
@@ -732,7 +738,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(screen.getAllByRole("button", { name: "Ajouter à mon agenda" })).toHaveLength(2);
     // La vente reportée n'est pas datée : mise à part, jamais « à confirmer ».
     const undated = screen.getByRole("heading", { name: "Sans audience datée" }).parentElement!;
-    expect(undated.textContent).toContain("Vente reportee");
+    expect(undated.textContent).toContain("Appartement de 68 m² à Reportee");
     expect(screen.queryByText(/à confirmer/i)).toBeNull();
     // Les changements récents et les ventes passées sont dans la vue.
     expect(await screen.findByText("Aucun changement détecté")).toBeTruthy();
@@ -820,5 +826,116 @@ describe("FavoriteSales : « Mon planning »", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Mes favoris" }));
     expect(screen.queryByRole("heading", { name: "Mon planning" })).toBeNull();
     expect(screen.getByRole("tabpanel").tagName).toBe("UL");
+  });
+
+  /** Ce que le planning donne à lire : son texte et les attributs lus par un lecteur d'écran. */
+  function plannedWords(): string {
+    const panel = document.getElementById("planning-panel")!;
+    const attributes = [...panel.querySelectorAll("*")].flatMap((node) =>
+      ["alt", "title", "aria-label"].map((name) => node.getAttribute(name) ?? ""),
+    );
+    return [panel.textContent ?? "", ...attributes].join(" ");
+  }
+
+  function heldOn(saleId: string, fieldKey: AiReviewProjectionReadModel["field_key"]) {
+    return { ...blockedProjection(fieldKey), auction_sale_id: saleId };
+  }
+
+  // Un appartement dont le titre stocké redit la surface (« Appartement 45 m² »), avec et sans
+  // audience datée : ni le titre ni la ligne lieu · type · prix ne reprennent le champ retenu.
+  const heldApartment = {
+    property_type: "apartment",
+    title: "Appartement 45 m²",
+    app_surface_m2: 45,
+    habitable_surface_m2: 45,
+    city: "Lormont",
+    department: "33",
+    address: null,
+    postal_code: null,
+    starting_price_eur: 92_000,
+    visit_dates: [],
+    source_blocks: null,
+  };
+
+  it.each([
+    ["property.habitable_surface_m2", /45\s?m²/],
+    ["property.property_type", /Appartement/],
+    ["property.city", /Lormont|\(33\)/],
+    ["sale.starting_price_eur", /92\s?000/],
+  ] as const)("ne montre jamais un champ retenu (%s) dans le planning", async (field, value) => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([
+      favorite("datee", { ...heldApartment, sale_date: inDays(3) }),
+      favorite("sansdate", { ...heldApartment, sale_date: null }),
+    ]);
+    mocks.fetchSalesAiReviewProjections.mockResolvedValue({
+      projections: [heldOn("datee", field), heldOn("sansdate", field)],
+    });
+    renderPage();
+    await openPlanning();
+    await screen.findByRole("heading", { name: "Sans audience datée" });
+
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(plannedWords()).not.toMatch(value);
+  });
+
+  it("range une vente dont la date est retenue parmi les ventes sans audience datée", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([favorite("retenue", { ...heldApartment, sale_date: inDays(3) })]);
+    mocks.fetchSalesAiReviewProjections.mockResolvedValue({
+      projections: [heldOn("retenue", "sale.sale_date")],
+    });
+    renderPage();
+    await openPlanning();
+
+    const undated = (await screen.findByRole("heading", { name: "Sans audience datée" }))
+      .parentElement!;
+    expect(undated.textContent).toContain("Appartement de 45 m² à Lormont");
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("ne reprend pas le titre stocké d'un bien commercial", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([
+      favorite("local", {
+        property_type: "commercial",
+        title: "Local commercial loué au 12 rue Secrète",
+        city: "Lyon",
+        app_surface_m2: 120,
+        sale_date: inDays(3),
+      }),
+    ]);
+    renderPage();
+    await openPlanning();
+
+    expect(screen.getByRole("article").textContent).toContain("Local commercial de 120 m² à Lyon");
+    expect(plannedWords()).not.toMatch(/rue Secrète|loué/);
+  });
+
+  it("applique la relecture aux ventes débloquées d'un compte gratuit, et à elles seules", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([
+      favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
+      favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
+    ]);
+    mocks.fetchFavoriteSales.mockResolvedValue({
+      ...favoritesResponse(),
+      favorites: [
+        favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
+        favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
+      ],
+      plan: { code: "decouverte", label: "Découverte", feature: "limited", limit: 3 },
+    });
+    mocks.fetchSaleUnlocksOverview.mockResolvedValue({ status: {}, sales: [{ id: "ouverte" }] });
+    mocks.fetchSalesAiReviewProjections.mockResolvedValue({
+      projections: [heldOn("ouverte", "property.city")],
+    });
+    renderPage();
+    await openPlanning();
+
+    const [unlocked, other] = await screen.findAllByRole("article");
+    expect(unlocked?.textContent).not.toContain("Lormont");
+    expect(other?.textContent).toContain("Appartement de 45 m² à Cenon");
+    expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledWith(["ouverte"]);
   });
 });

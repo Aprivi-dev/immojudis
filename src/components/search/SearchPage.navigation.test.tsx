@@ -199,10 +199,11 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
 
     fireEvent.click(screen.getByRole("button", { name: "Voir sur la carte" }));
     expect(pushStateCalls()).toEqual(["/sales?map=true"]);
-    expect(await screen.findByRole("button", { name: "Liste" })).toBeTruthy();
+    // Le bouton « Liste » de la carte plein écran, pas celui de la bascule de vue derrière elle.
+    const map = await screen.findByRole("dialog", { name: "Carte des annonces" });
 
     // Le bouton « Liste » défait l'entrée ajoutée au lieu d'en empiler une.
-    fireEvent.click(screen.getByRole("button", { name: "Liste" }));
+    fireEvent.click(within(map).getByRole("button", { name: "Liste" }));
     expect(back).toHaveBeenCalledTimes(1);
     expect(replaceStateCalls().some((url) => !url.includes("map=true") && url !== "/sales")).toBe(
       false,
@@ -212,7 +213,8 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
   it("referme une carte ouverte par son adresse sans quitter la page", async () => {
     renderSales("/sales?map=true", { desktop: false });
     const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
-    fireEvent.click(await screen.findByRole("button", { name: "Liste" }));
+    const map = await screen.findByRole("dialog", { name: "Carte des annonces" });
+    fireEvent.click(within(map).getByRole("button", { name: "Liste" }));
     expect(back).not.toHaveBeenCalled();
     expect(replaceStateCalls().at(-1)).toBe("/sales");
   });
@@ -220,11 +222,14 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
   it("rouvre la liste quand « Retour » enlève ?map=true de l'adresse", async () => {
     renderSales("/sales", { desktop: false });
     fireEvent.click(screen.getByRole("button", { name: "Voir sur la carte" }));
-    expect(await screen.findByRole("button", { name: "Liste" })).toBeTruthy();
+    const map = await screen.findByRole("dialog", { name: "Carte des annonces" });
+    expect(within(map).getByRole("button", { name: "Liste" })).toBeTruthy();
     act(() => {
       window.history.replaceState(null, "", "/sales");
     });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Liste" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Carte des annonces" })).toBeNull(),
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 import { ANONYMOUS_PREVIEW_SCOPE, salesSearchQueryKey } from "@/lib/search/catalog-placeholder";
@@ -15,6 +15,8 @@ vi.setConfig({ testTimeout: 15_000 });
  * du filtre hors du navigateur (adresse, alerte, export, fil de la fiche, mesure d'audience).
  */
 const state = vi.hoisted(() => ({
+  /** Paramètres hors recherche de l'adresse (`view`), lus par `useSearchParams`. */
+  query: "",
   plan: "analyse" as "analyse" | "decouverte",
   profile: vi.fn(),
   fetchAccessPlan: vi.fn(),
@@ -56,7 +58,7 @@ vi.mock("./SearchHeader", async (importOriginal) => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/sales",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(state.query),
 }));
 vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
@@ -187,6 +189,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  state.query = "";
 });
 
 describe("/sales, compte Analyse avec des points à écarter", () => {
@@ -230,6 +233,24 @@ describe("/sales, compte Analyse avec des points à écarter", () => {
     expect(localSet).not.toHaveBeenCalled();
     expect(state.trackProductEvent).not.toHaveBeenCalled();
     expect(state.track).not.toHaveBeenCalled();
+  });
+
+  it("liste dense (?view=list) : la même ligne « Contraire à vos choix », le même filtre et le même compteur", async () => {
+    state.query = "view=list";
+    renderPage();
+    const links = () =>
+      within(screen.getByRole("list", { name: "Résultats en liste" })).getAllByRole("link", {
+        name: /^Voir /,
+      });
+    await waitFor(() => expect(links()).toHaveLength(2));
+    expect(screen.getAllByText("Contraire à vos choix : Bien occupé")).toHaveLength(1);
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+
+    fireEvent.click(await screen.findByRole("switch", SWITCH));
+    await waitFor(() => expect(links()).toHaveLength(1));
+    expect(links()[0].id).toBe(`sale-card-${FREE.id}`);
+    expect(screen.getByText("1 vente masquée selon vos points à écarter")).toBeTruthy();
+    expect(state.fetchSearchResults.mock.calls.at(-1)?.[0].rowFilter).toBeTruthy();
   });
 
   it("filtre actif : ni l'adresse, ni l'alerte, ni l'export, ni le fil de la fiche n'en portent la marque", async () => {

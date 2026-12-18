@@ -503,6 +503,38 @@ describe("useful public discovery", () => {
       expect(screen.queryByText(/€\/m²/)).toBeNull();
     });
 
+    it("ne montre pas le prix au m² quand seule la mise à prix est en cours de vérification", () => {
+      // Il redonnerait la mise à prix, retenue, à partir de la surface affichée.
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ListingCard
+            sale={cardSale({ starting_price_eur: 60_000, app_surface_m2: 50 })}
+            returnTo="/sales"
+            locked={false}
+            analysisLocked={false}
+            active={false}
+            onHover={vi.fn()}
+            onSelect={vi.fn()}
+            aiReviewStatus="ready"
+            aiReviewProjections={[
+              {
+                auction_sale_id: "card",
+                field_key: "sale.starting_price_eur",
+                review_state: "unresolved",
+                citation_status: "not_required",
+                is_publishable: false,
+                source_name: "Source",
+                source_url: "https://a.fr/1",
+              } as unknown as AiReviewProjectionReadModel,
+            ]}
+          />
+        </QueryClientProvider>,
+      );
+      expect(screen.getByText("50 m²", { selector: "dd span" })).toBeTruthy();
+      expect(screen.queryByText(/60\s000/)).toBeNull();
+      expect(screen.queryByText(/€\/m²/)).toBeNull();
+    });
+
     it("donne à « Comparer » une bordure visible, qui change à la sélection", () => {
       const onToggle = vi.fn();
       render(

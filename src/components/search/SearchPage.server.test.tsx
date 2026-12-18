@@ -8,15 +8,24 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ loading: true, user: null as null | { id: string } }));
+const address = vi.hoisted(() => ({ query: "" }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: auth.user, loading: auth.loading, session: null, authError: null }),
 }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+// Les vues compactes (`?view=list`) sont rendues par le serveur, comme `next/dynamic` le fait ;
+// les autres morceaux à la demande restent vides.
+vi.mock("next/dynamic", async () => {
+  const compact = await import("./CompactResults");
+  return {
+    default: (loader: () => unknown) =>
+      String(loader).includes("CompactResults") ? compact.CompactResults : () => null,
+  };
+});
 vi.mock("next/navigation", () => ({
   usePathname: () => "/sales",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address.query),
 }));
 
 import { SearchPage } from "./SearchPage";
@@ -52,6 +61,50 @@ function seededClient() {
   client.setQueryData(salesSearchQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), sales);
   client.setQueryData(salesSearchCountQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), 2276);
   return client;
+}
+
+/**
+ * Rend la page côté serveur, puis l'hydrate dans le document. Sous React 19, un écart d'hydratation
+ * ne passe pas par `console.error` : il arrive à `onRecoverableError`, relevé dans `recoverable`.
+ * `desktop` : seule la requête « écran large » de la page (`64rem`) est vraie.
+ */
+async function hydrateServerHtml({ query, desktop }: { query: string; desktop: boolean }) {
+  auth.loading = true;
+  address.query = query;
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (media: string) => ({
+      matches: desktop && media === "(min-width: 64rem)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }),
+  });
+  const tree = (client: QueryClient) => (
+    <QueryClientProvider client={client}>
+      <SearchPage search={{}} serverSeeded />
+    </QueryClientProvider>
+  );
+  const html = renderToString(tree(seededClient()));
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  document.body.append(container);
+  const recoverable: unknown[] = [];
+  let root!: ReturnType<typeof hydrateRoot>;
+  await act(async () => {
+    root = hydrateRoot(container, tree(seededClient()), {
+      onRecoverableError: (error) => recoverable.push(error),
+    });
+  });
+  return {
+    html,
+    container,
+    recoverable,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      address.query = "";
+    },
+  };
 }
 
 describe("SearchPage rendered on the server", () => {
@@ -109,43 +162,70 @@ describe("SearchPage rendered on the server", () => {
     expect(html).not.toMatch(/href="\/sales\/[0-9a-f-]{36}(?:\?[^"]*)?"/);
   });
 
+  it("rend la liste dense d'une adresse ?view=list dans le HTML et l'hydrate sans écart", async () => {
+    const page = await hydrateServerHtml({ query: "view=list", desktop: false });
+    // Le serveur ne connaît pas la largeur : la liste dense, ni cartes ni tableau, une ancre par vente.
+    expect(page.html).toContain('aria-label="Résultats en liste"');
+    expect(page.html).not.toContain("<article");
+    expect(page.html).not.toContain("<table");
+    const anchors = page.html.match(/id="sale-card-[0-9a-f-]{36}"/g) ?? [];
+    expect(anchors).toHaveLength(24);
+    expect(new Set(anchors).size).toBe(24);
+
+    expect(page.recoverable).toEqual([]);
+    expect(
+      page.container.querySelectorAll('ul[aria-label="Résultats en liste"] > li'),
+    ).toHaveLength(24);
+    await page.unmount();
+  });
+
+  it("?view=list sur écran large : liste dense dans le HTML, tableau après l'hydratation, sans écart", async () => {
+    const page = await hydrateServerHtml({ query: "view=list", desktop: true });
+    expect(page.html).toContain('aria-label="Résultats en liste"');
+    expect(page.html).not.toContain("<table");
+
+    expect(page.recoverable).toEqual([]);
+    // Une seule vue après l'hydratation : le tableau, une ancre par vente.
+    expect(page.container.querySelectorAll("table")).toHaveLength(1);
+    expect(page.container.querySelector('ul[aria-label="Résultats en liste"]')).toBeNull();
+    const ids = [...page.container.querySelectorAll('[id^="sale-card-"]')].map((node) => node.id);
+    expect(ids).toHaveLength(24);
+    expect(new Set(ids).size).toBe(24);
+    await page.unmount();
+  });
+
+  it("retour de fiche (#sale-card-<id>) : défile jusqu'à la vente dans la vue restée affichée", async () => {
+    const target = sales[10].id;
+    const scrolled: string[] = [];
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(`${this.id} ${this.closest("table") ? "tableau" : "liste dense"}`);
+    };
+    try {
+      for (const [desktop, view] of [
+        [true, "tableau"],
+        [false, "liste dense"],
+      ] as const) {
+        scrolled.length = 0;
+        window.history.replaceState(null, "", `/sales?view=list#sale-card-${target}`);
+        const page = await hydrateServerHtml({ query: "view=list", desktop });
+        expect(scrolled).toEqual([`sale-card-${target} ${view}`]);
+        await page.unmount();
+      }
+    } finally {
+      Element.prototype.scrollIntoView = scrollIntoView;
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("hydrates the server HTML without a mismatch", async () => {
-    auth.loading = true;
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      value: () => ({
-        matches: false,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      }),
-    });
-    const tree = (client: QueryClient) => (
-      <QueryClientProvider client={client}>
-        <SearchPage search={{}} serverSeeded />
-      </QueryClientProvider>
-    );
-    const container = document.createElement("div");
-    container.innerHTML = renderToString(tree(seededClient()));
-    document.body.append(container);
-    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const before = container.innerHTML;
-
-    let root!: ReturnType<typeof hydrateRoot>;
-    await act(async () => {
-      root = hydrateRoot(container, tree(seededClient()));
-    });
-
-    const hydrationErrors = errors.mock.calls.filter((call) =>
-      /hydrat|did not match|didn't match/i.test(String(call[0])),
-    );
-    expect(hydrationErrors).toEqual([]);
+    const page = await hydrateServerHtml({ query: "", desktop: false });
+    expect(page.recoverable).toEqual([]);
     // Same listings before and after: hydration reuses the server rows, no skeleton in between.
     expect(
-      new Set(container.innerHTML.match(/href="\/sales\/[0-9a-f-]{36}(?:\?[^"]*)?"/g)).size,
+      new Set(page.container.innerHTML.match(/href="\/sales\/[0-9a-f-]{36}(?:\?[^"]*)?"/g)).size,
     ).toBe(24);
-    expect(headingText(before)).toContain("ventes immobilières aux enchères à venir");
-    await act(async () => root.unmount());
-    errors.mockRestore();
-    container.remove();
+    expect(headingText(page.html)).toContain("ventes immobilières aux enchères à venir");
+    await page.unmount();
   });
 });

@@ -16,6 +16,7 @@ import type { AuctionSale } from "@/lib/types";
 export function SaleDetailTopbar({
   saleId,
   displaySale,
+  title,
   returnTo,
   backLabel,
   cityBlocked,
@@ -24,6 +25,8 @@ export function SaleDetailTopbar({
 }: {
   saleId: string;
   displaySale: AuctionSale;
+  /** Titre de la fiche (`saleDetailTitle`), celui que le partage envoie. */
+  title: string;
   returnTo: string | undefined;
   backLabel: string | undefined;
   cityBlocked: boolean;
@@ -55,7 +58,12 @@ export function SaleDetailTopbar({
             </ol>
           </nav>
         </div>
-        <ListingActions sale={displaySale} publicDemo={publicDemo} showFavorite={showFavorite} />
+        <ListingActions
+          sale={displaySale}
+          shareTitle={title}
+          publicDemo={publicDemo}
+          showFavorite={showFavorite}
+        />
       </div>
       <SaleSearchTrailNav saleId={saleId} className="mb-4" />
     </>

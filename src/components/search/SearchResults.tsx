@@ -32,23 +32,21 @@ import {
   FAVORITE_REMOVE_LABEL,
 } from "@/components/favorite-feedback";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
-import { pricePerM2 } from "@/lib/geo";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { departmentFromCode } from "@/lib/department-pages";
-import { saleShortHeading, seoSurface } from "@/lib/seo";
+import { saleBlockedFields, saleHeading } from "@/lib/sale-heading";
+import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
-import { withDisplayCity } from "@/lib/search/city-name";
 import {
-  departmentLabel,
   LISTING_DETAIL_LINE,
   LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
   listingDateLabel,
+  listingDepartmentLine,
   listingLinkLabel,
+  listingPricePerM2,
   listingPriceText,
   listingShortDateLabel,
   PAST_SALE_LABEL,
-  listingTitle,
   saleTypeBadgeLabel,
   stateSaleWithoutPrice,
 } from "./listing-text";
@@ -60,8 +58,6 @@ import styles from "./SearchResults.module.css";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { Terme } from "@/components/ceiling/Terme";
 import {
-  AI_REVIEW_SURFACE_FIELD_KEYS,
-  firstBlockedAiReviewField,
   getAiReviewFieldResult,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
@@ -165,9 +161,6 @@ export const ListingCard = memo(function ListingCard({
   ) => void;
 }) {
   const displaySurface = getDisplaySurface(sale);
-  // Textes de la carte : le nom de la commune mis en forme (« Aix-en-Provence », jamais
-  // « Aix-En-Provence ») ; la vente elle-même (comparaison, favoris) garde la valeur reçue.
-  const shown = useMemo(() => withDisplayCity(sale), [sale]);
   const { isViewed } = useViewedSales();
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const { active: launchOffer, pending: launchPending } = useLaunchOffer();
@@ -176,41 +169,23 @@ export const ListingCard = memo(function ListingCard({
   // liste connectée) : sinon la case du milieu dit les pièces.
   const premiumLocked = locked || analysisLocked;
   const viewed = !locked && isViewed(sale.id);
-  const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
+  const listingReview = { aiReviewProjections, aiReviewStatus };
+  const blocked = saleBlockedFields(listingReview);
   const roomsReview = getAiReviewFieldResult(
     aiReviewProjections,
     "property.rooms_count",
     aiReviewStatus,
   );
-  const surfaceReviewField = firstBlockedAiReviewField(
-    aiReviewProjections,
-    AI_REVIEW_SURFACE_FIELD_KEYS,
-    aiReviewStatus,
-  );
-  const title = listingTitle(shown, { locked, aiReviewProjections, aiReviewStatus });
+  const surfaceReviewField = blocked.surface;
+  // Le titre court nomme aussi la photo, le partage et « Comparer » : jamais le titre de la source.
+  const cardHeading = saleHeading(sale, blocked);
+  const title = cardHeading.text;
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);
-  // Titre court de la fiche (« Appartement de 39 m² à Beure ») : un champ en cours de vérification
-  // n'y entre pas (docs/design/fondations.md, décision du 24/10/2026).
-  const typeReview = getAiReviewFieldResult(
-    aiReviewProjections,
-    "property.property_type",
-    aiReviewStatus,
-  );
-  // Prix au m² de la mise à prix : seulement avec une surface publiée, non estimée et qui n'est pas
-  // celle d'un terrain (le prix d'un terrain au m² ne se compare pas à celui d'un logement).
-  const startingPricePerM2 =
-    !surfaceReviewField && !stateSaleWithoutPrice(sale) && displaySurface.kind === "recorded"
-      ? pricePerM2(sale.starting_price_eur, displaySurface.value, displaySurface.kind)
-      : null;
-  const headingSale = {
-    ...shown,
-    city: cityReview.blocked ? null : shown.city,
-    app_surface_m2: surfaceReviewField ? null : sale.app_surface_m2,
-  };
+  const startingPricePerM2 = listingPricePerM2(sale, listingReview);
   // Type en cours de vérification : « Type de bien à confirmer » et sa source, puis la ville.
   // « 114 m² » ne se coupe pas en fin de ligne (`keepUnitsTogether`).
-  const heading = typeReview.blocked ? (
+  const heading = cardHeading.typeBlocked ? (
     <>
       <AiReviewField
         fieldKey="property.property_type"
@@ -221,21 +196,15 @@ export const ListingCard = memo(function ListingCard({
         sourceUrl={sale.source_url}
         showSourceLink={false}
       >
-        {keepUnitsTogether(saleShortHeading(headingSale))}
+        {keepUnitsTogether(title)}
       </AiReviewField>
-      {headingSale.city?.trim() ? ` à ${headingSale.city.trim()}` : null}
+      {cardHeading.city ? ` à ${cardHeading.city}` : null}
     </>
   ) : (
-    keepUnitsTogether(saleShortHeading(headingSale))
+    keepUnitsTogether(title)
   );
   const headingHasSurface = !surfaceReviewField && seoSurface(sale.app_surface_m2) != null;
-  const department = departmentFromCode(sale.department);
-  // Une ville en cours de vérification ne laisse pas non plus son département (comme sur la fiche).
-  const departmentLine = cityReview.blocked
-    ? null
-    : department
-      ? `${department.name} (${department.code})`
-      : departmentLabel(sale.department);
+  const departmentLine = listingDepartmentLine(sale, listingReview);
   const roomsCount = roomsReview.blocked ? null : sale.rooms_count;
   const roomSummary =
     roomsCount != null
@@ -321,17 +290,7 @@ export const ListingCard = memo(function ListingCard({
         {...detailLink.armProps}
         prefetch={false}
         onClick={() => onSelect(sale.id)}
-        aria-label={listingLinkLabel(shown, title, {
-          price: getAiReviewFieldResult(
-            aiReviewProjections,
-            "sale.starting_price_eur",
-            aiReviewStatus,
-          ).blocked,
-          date: getAiReviewFieldResult(aiReviewProjections, "sale.sale_date", aiReviewStatus)
-            .blocked,
-          pepite,
-          floodExposed: pepiteFloodExposed,
-        })}
+        aria-label={listingLinkLabel(sale, { ...listingReview, pepite, pepiteFloodExposed })}
         className="absolute inset-0 z-10 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
       />
       <div
@@ -344,7 +303,7 @@ export const ListingCard = memo(function ListingCard({
           title={title}
           returnTo={returnTo}
           onSelect={onSelect}
-          placeLabel={headingSale.city}
+          placeLabel={cardHeading.city}
         />
         <div className="absolute right-2 top-2 z-30">
           <CompactFavoriteButton
@@ -405,7 +364,7 @@ export const ListingCard = memo(function ListingCard({
         ) : null}
         <p className="-mt-1 hidden text-sm leading-5 text-ink-soft sm:block">
           {withSeparators([
-            cityReview.blocked || (!headingSale.city?.trim() && !departmentLine) ? (
+            blocked.city || (!cardHeading.city && !departmentLine) ? (
               <span>Localisation à préciser</span>
             ) : null,
             departmentLine,

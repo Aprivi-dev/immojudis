@@ -27,16 +27,16 @@ const testState = vi.hoisted(() => {
   };
 });
 
-// Le tableau est chargé à la demande par la liste (`next/dynamic`) : ici, il est rendu tout de suite
-// pour que les tests lisent les lignes sans attendre le module. Les autres imports dynamiques
-// gardent leur comportement.
+// Les vues compactes sont chargées à la demande par la liste (`next/dynamic`) : ici, elles sont
+// rendues tout de suite pour que les tests lisent les lignes sans attendre le module. Les autres
+// imports dynamiques gardent leur comportement.
 vi.mock("next/dynamic", async () => {
   const actual = await vi.importActual<typeof import("next/dynamic")>("next/dynamic");
-  const table = await import("./SearchResultsTable");
+  const compact = await import("./CompactResults");
   return {
     default: (loader: Parameters<typeof actual.default>[0], options?: object) =>
-      String(loader).includes("SearchResultsTable")
-        ? table.SearchResultsTable
+      String(loader).includes("CompactResults")
+        ? compact.CompactResults
         : actual.default(loader, options),
   };
 });
@@ -186,14 +186,14 @@ describe("vue « tableau » des résultats", () => {
     expect(rows).toHaveLength(2);
     const first = rows[0];
     expect(first.textContent).toContain("Bordeaux");
-    expect(first.textContent).toContain("Département 33");
+    expect(first.textContent).toContain("Gironde (33)");
     expect(first.textContent).toContain("Appartement");
     expect(first.textContent).toMatch(/60\s*m²/);
     expect(first.textContent).toContain(formatStartingPrice(90_000));
     expect(first.textContent).toContain("20 octobre 2099");
     expect(first.textContent).toContain("Vente au tribunal");
     expect(rows[1].textContent).toContain("Lyon");
-    expect(rows[1].textContent).toContain("Département 69");
+    expect(rows[1].textContent).toContain("Rhône (69)");
   });
 
   it("renvoie chaque ligne vers sa fiche par le lien de la commune", () => {
@@ -274,7 +274,9 @@ describe("vue « tableau » des résultats", () => {
     const row = screen.getAllByRole("row")[1];
     expect(row.textContent).toContain(formatStartingPrice(0));
     expect(row.textContent).toContain("Surface n.c.");
-    expect(row.textContent).toContain("Localisation à préciser");
+    // Sans commune, le lieu est son département, nommé comme sur la carte.
+    expect(row.textContent).toContain("Gironde (33)");
+    expect(row.textContent).not.toContain("Localisation à préciser");
     expect(row.textContent).toContain("Date à confirmer");
   });
 
@@ -299,7 +301,7 @@ describe("vue « tableau » des résultats", () => {
     expect(row.textContent).not.toContain("Appartement");
     // Le nom accessible du lien suit la règle du titre de carte, complété par le prix affiché.
     expect(within(row).getByRole("link").getAttribute("aria-label")).toMatch(
-      /^Voir À confirmer à Bordeaux, 90\s000\s€$/,
+      /^Voir Type de bien à confirmer à Bordeaux, 90\s000\s€$/,
     );
   });
 
@@ -504,13 +506,6 @@ describe("vue « tableau » des résultats", () => {
     expect(onHover).toHaveBeenLastCalledWith("sale-a");
     fireEvent.mouseLeave(rowA);
     expect(onHover).toHaveBeenLastCalledWith(null);
-  });
-
-  it("n'existe qu'au-dessus de lg : la zone est masquée en dessous par le CSS", () => {
-    renderTable([makeSale("sale-a")]);
-    const region = screen.getByRole("region", { name: "Résultats sous forme de tableau" });
-    expect(region.className).toContain("hidden");
-    expect(region.className).toContain("lg:block");
   });
 
   it("montre des lignes de chargement sans lien, puis rien quand il n'y a aucun résultat", () => {

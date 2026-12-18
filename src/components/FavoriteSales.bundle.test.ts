@@ -60,11 +60,18 @@ function reachableModules(entry: string): { reached: Set<string>; unresolved: st
 }
 
 describe("/favoris : JavaScript de la page", () => {
-  it("n'atteint ni le tableau des résultats de /sales, ni la liste qui le charge", () => {
+  it("n'atteint ni les vues compactes de /sales (tableau, liste dense), ni la liste qui les charge", () => {
     const { reached, unresolved } = reachableModules("src/app/favoris/page.tsx");
     expect(unresolved, "imports que le parcours ne sait pas résoudre").toEqual([]);
     expect(reached.has("src/components/search/SearchResults.tsx")).toBe(true);
-    expect(reached.has("src/components/search/SearchResultsTable.tsx")).toBe(false);
-    expect(reached.has("src/components/search/SearchResultsList.tsx")).toBe(false);
+    for (const module of [
+      "SearchResultsList.tsx",
+      "CompactResults.tsx",
+      "SearchResultsTable.tsx",
+      "SearchResultsDenseList.tsx",
+      "listing-row-facts.ts",
+    ]) {
+      expect(reached.has(`src/components/search/${module}`), module).toBe(false);
+    }
   });
 });

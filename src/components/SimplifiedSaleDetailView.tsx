@@ -28,6 +28,7 @@ import {
   type CeilingWording,
   type OverviewAction,
   SaleDetailHeading,
+  saleDetailTitle,
 } from "@/components/sale-detail/SaleListing";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { MarketReference } from "@/components/sale-detail/MarketReference";
@@ -747,6 +748,10 @@ function SaleDetailWorkspace({
     "property.city",
     aiReviewStatus,
   ).blocked;
+  const saleTitle = saleDetailTitle(displaySale, {
+    aiReviewProjections: resolvedAiReviewProjections,
+    aiReviewStatus,
+  });
   // Offre Analyse, vente dont le plafond existe : le panneau de droite devient « Votre analyse ».
   const analysisPanel = access === "analysis" && ceilingPromised;
   // Le panneau suit la section lue : pendant « Travaux et financement », les montants qu'elle fait
@@ -1029,6 +1034,7 @@ function SaleDetailWorkspace({
           <SaleDetailTopbar
             saleId={sale.id}
             displaySale={displaySale}
+            title={saleTitle}
             returnTo={returnTo}
             backLabel={backLabel}
             cityBlocked={cityBlocked}
@@ -1063,6 +1069,7 @@ function SaleDetailWorkspace({
               <PropertyIdentity
                 key={sale.id}
                 sale={displaySale}
+                title={saleTitle}
                 aiReviewProjections={resolvedAiReviewProjections}
                 aiReviewStatus={aiReviewStatus}
                 publicDemo={publicDemo}
@@ -1156,6 +1163,7 @@ function SaleDetailWorkspace({
               {workspaceAvailable && workspaceOpen ? (
                 <ProfessionalPilotLauncher
                   sale={displaySale}
+                  saleTitle={saleTitle}
                   definition={
                     venueType === "tribunal"
                       ? buildTribunalPilot(displaySale)

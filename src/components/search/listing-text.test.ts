@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import {
   LISTING_DETAIL_LINE,
@@ -6,8 +7,11 @@ import {
   PAST_SALE_LABEL,
   listingAccessLine,
   listingDateLabel,
+  listingDepartmentLine,
   listingLinkLabel,
+  listingPricePerM2,
   listingPriceText,
+  pepiteFlags,
   stateSaleWithoutPrice,
 } from "./listing-text";
 
@@ -124,39 +128,113 @@ describe("listingDateLabel", () => {
   });
 });
 
-describe("listingLinkLabel", () => {
-  const base = { id: "a" } as unknown as AuctionSale;
+/** Un champ que la relecture IA retient (relecture prête). */
+function held(fieldKey: string): AiReviewProjectionReadModel {
+  return {
+    auction_sale_id: "a",
+    field_key: fieldKey as AiReviewProjectionReadModel["field_key"],
+    review_state: "unresolved",
+    citation_status: "not_required",
+    is_publishable: false,
+    source_name: "Source",
+    source_url: "https://a.fr/1",
+  } as unknown as AiReviewProjectionReadModel;
+}
+const review = (...fields: string[]) => ({
+  aiReviewProjections: fields.map(held),
+  aiReviewStatus: "ready" as const,
+});
+const noReview = { aiReviewStatus: "disabled" as const };
 
-  it("ajoute le prix publié au titre", () => {
-    expect(listingLinkLabel({ ...base, starting_price_eur: 90_000 }, "Maison · Pau")).toMatch(
-      /^Voir Maison · Pau, 90\s000\s€$/,
+describe("listingLinkLabel", () => {
+  const base = { id: "a", property_type: "house", city: "Pau" } as unknown as AuctionSale;
+
+  it("ajoute le prix publié au titre court", () => {
+    expect(listingLinkLabel({ ...base, starting_price_eur: 90_000 }, noReview)).toMatch(
+      /^Voir Maison à Pau, 90\s000\s€$/,
     );
   });
 
   it("prend la date quand il n'y a pas de prix (ou un prix de 0 €, jamais écrit)", () => {
     const dated = { ...base, sale_date: "2099-03-12T09:00:00Z" };
-    expect(listingLinkLabel({ ...dated, starting_price_eur: null }, "Maison")).toMatch(
-      /^Voir Maison, vente le .*mars 2099$/,
+    expect(listingLinkLabel({ ...dated, starting_price_eur: null }, noReview)).toMatch(
+      /^Voir Maison à Pau, vente le .*mars 2099$/,
     );
-    expect(listingLinkLabel({ ...dated, starting_price_eur: 0 }, "Maison")).toMatch(
+    expect(listingLinkLabel({ ...dated, starting_price_eur: 0 }, noReview)).toMatch(
       /vente le .*mars 2099$/,
     );
   });
 
   it("dit « vente passée » plutôt qu'une date ancienne", () => {
     expect(
-      listingLinkLabel({ ...base, sale_date: "2020-03-12T09:00:00Z" } as AuctionSale, "Maison"),
-    ).toBe("Voir Maison, vente passée");
+      listingLinkLabel({ ...base, sale_date: "2020-03-12T09:00:00Z" } as AuctionSale, noReview),
+    ).toBe("Voir Maison à Pau, vente passée");
   });
 
-  it("n'écrit pas une valeur masquée par la relecture", () => {
-    const sale = { ...base, starting_price_eur: 90_000, sale_date: "2099-03-12T09:00:00Z" };
-    expect(listingLinkLabel(sale, "Maison", { price: true })).toMatch(/vente le /);
-    expect(listingLinkLabel(sale, "Maison", { price: true, date: true })).toBe("Voir Maison");
+  it("n'écrit pas une valeur en cours de vérification", () => {
+    const sale = {
+      ...base,
+      starting_price_eur: 90_000,
+      sale_date: "2099-03-12T09:00:00Z",
+      app_surface_m2: 60,
+      title: "Maison occupée de 60 m² au 12 rue Secrète",
+    } as AuctionSale;
+    expect(listingLinkLabel(sale, review("sale.starting_price_eur"))).toMatch(
+      /^Voir Maison de 60 m² à Pau, vente le /,
+    );
+    expect(
+      listingLinkLabel(sale, review("sale.starting_price_eur", "sale.sale_date", "property.city")),
+    ).toBe("Voir Maison de 60 m²");
+    expect(listingLinkLabel(sale, review("property.habitable_surface_m2"))).toMatch(
+      /^Voir Maison à Pau, 90\s000\s€$/,
+    );
   });
 
   it("garde « Voir <titre> » sans prix ni date", () => {
-    expect(listingLinkLabel(base, "Maison")).toBe("Voir Maison");
+    expect(listingLinkLabel(base, noReview)).toBe("Voir Maison à Pau");
+  });
+});
+
+describe("listingPricePerM2", () => {
+  const sale = {
+    id: "a",
+    sale_venue_type: "tribunal",
+    property_type: "apartment",
+    starting_price_eur: 90_000,
+    app_surface_m2: 60,
+    app_surface_kind: "habitable",
+  } as unknown as AuctionSale;
+
+  it("divise la mise à prix par la surface relevée", () => {
+    expect(listingPricePerM2(sale, noReview)).toBe(1500);
+  });
+
+  it("ne se calcule pas quand la mise à prix ou la surface est en cours de vérification", () => {
+    expect(listingPricePerM2(sale, review("sale.starting_price_eur"))).toBeNull();
+    expect(listingPricePerM2(sale, review("property.habitable_surface_m2"))).toBeNull();
+  });
+});
+
+describe("listingDepartmentLine", () => {
+  const line = (department: string | null) =>
+    listingDepartmentLine({ id: "a", department } as unknown as AuctionSale, noReview);
+
+  it("nomme le département et son code, comme la carte", () => {
+    expect(line("33")).toBe("Gironde (33)");
+    expect(line("2a")).toBe("Corse-du-Sud (2A)");
+    expect(line("Gironde")).toBe("Gironde (33)");
+  });
+
+  it("garde un code hors du référentiel ou une valeur inconnue, rien sans valeur", () => {
+    expect(line("975")).toBe("Département 975");
+    expect(line("Ailleurs")).toBe("Ailleurs");
+    expect(line("  ")).toBeNull();
+    expect(line(null)).toBeNull();
+  });
+
+  it("ne dit pas le département d'une commune en cours de vérification", () => {
+    const sale = { id: "a", department: "33" } as unknown as AuctionSale;
+    expect(listingDepartmentLine(sale, review("property.city"))).toBeNull();
   });
 });
 
@@ -197,23 +275,55 @@ describe("listingLinkLabel d'une pépite", () => {
   } as unknown as AuctionSale;
 
   it("ajoute « , pépite » au nom accessible du lien de la carte", () => {
-    const plain = listingLinkLabel(pepiteSale, "Maison · Pau");
-    expect(listingLinkLabel(pepiteSale, "Maison · Pau", { pepite: true })).toBe(`${plain}, pépite`);
+    const plain = listingLinkLabel(pepiteSale, noReview);
+    expect(listingLinkLabel(pepiteSale, { ...noReview, pepite: true })).toBe(`${plain}, pépite`);
     expect(plain).not.toContain("pépite");
   });
 
   it("ajoute la mention « exposé » (périmètre d'un PPRi) au nom du lien d'une pépite exposée seulement", () => {
-    const plain = listingLinkLabel(pepiteSale, "Maison · Pau");
-    expect(listingLinkLabel(pepiteSale, "Maison · Pau", { pepite: true, floodExposed: true })).toBe(
+    const plain = listingLinkLabel(pepiteSale, noReview);
+    expect(
+      listingLinkLabel(pepiteSale, { ...noReview, pepite: true, pepiteFloodExposed: true }),
+    ).toBe(
       `${plain}, pépite. Dans le périmètre d’un plan de prévention des risques d’inondation (PPRi) : zonage à vérifier.`,
     );
     // Sans pépite, l'exposition n'est jamais dite.
-    expect(listingLinkLabel(pepiteSale, "Maison · Pau", { floodExposed: true })).toBe(plain);
+    expect(listingLinkLabel(pepiteSale, { ...noReview, pepiteFloodExposed: true })).toBe(plain);
   });
 
   it("garde le mot même quand le prix et la date sont masqués par la relecture", () => {
     expect(
-      listingLinkLabel(pepiteSale, "Maison · Pau", { price: true, date: true, pepite: true }),
-    ).toBe("Voir Maison · Pau, pépite");
+      listingLinkLabel({ ...pepiteSale, property_type: "house", city: "Pau" } as AuctionSale, {
+        ...review("sale.starting_price_eur", "sale.sale_date"),
+        pepite: true,
+      }),
+    ).toBe("Voir Maison à Pau, pépite");
+  });
+});
+
+describe("pepiteFlags", () => {
+  const pepites = new Set(["aa-11"]);
+  const exposed = new Set(["aa-11", "bb-22"]);
+
+  it("reconnaît une pépite quelle que soit la casse de son identifiant", () => {
+    expect(pepiteFlags("AA-11", pepites, undefined)).toEqual({
+      pepite: true,
+      pepiteFloodExposed: false,
+    });
+    expect(pepiteFlags("AA-11", pepites, exposed)).toEqual({
+      pepite: true,
+      pepiteFloodExposed: true,
+    });
+  });
+
+  it("ne dit l'exposition (PPRi) que d'une pépite", () => {
+    expect(pepiteFlags("bb-22", pepites, exposed)).toEqual({
+      pepite: false,
+      pepiteFloodExposed: false,
+    });
+    expect(pepiteFlags("aa-11", undefined, exposed)).toEqual({
+      pepite: false,
+      pepiteFloodExposed: false,
+    });
   });
 });

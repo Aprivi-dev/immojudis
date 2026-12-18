@@ -97,8 +97,8 @@ function isSourcePhoto(src: string) {
   });
 }
 /**
- * Champ qu'une carte ne montre que dans une liste déverrouillée (`listingTitle`) : il prouve ce
- * qu'une liste connectée affiche, donc ce que la liste publique ne doit jamais afficher.
+ * Titre de la source, que seule la liste connectée transporte : aucune vue de la liste ne le montre
+ * (le nom du lien est le titre court de la carte), connectée ou non.
  */
 const RESERVED_TITLE = "TITRE-RESERVE-AVOCAT";
 
@@ -124,7 +124,7 @@ const publicSalesWithMirror = publicSales.map((sale, index) =>
   index === 0 ? { ...sale, media: [{ type: "image", url: PHOTO, mirror: MIRROR }] } : sale,
 ) as unknown as AuctionSale[];
 
-/** Liste connectée d'un compte : le titre réservé et la ville portent le nom du compte. */
+/** Liste connectée d'un compte : la ville porte le nom du compte, le titre le titre réservé. */
 function connectedListOf(label: string) {
   return [
     {
@@ -194,7 +194,11 @@ function signIn(userId: string) {
 const cards = () => screen.queryAllByRole("article");
 const bodyText = () => document.body.textContent ?? "";
 /** Le titre réservé n'est que dans le nom accessible des liens d'une carte déverrouillée. */
-const reservedShown = () => document.querySelector(`[aria-label*="${RESERVED_TITLE}"]`) !== null;
+/** La liste connectée (ventes de Lyon) est à l'écran : le nom d'un lien de vente le dit. */
+const reservedShown = () =>
+  document.querySelector('[id^="sale-card-"][aria-label*=" à Lyon,"]') !== null;
+const reservedTitleShown = () =>
+  document.body.innerHTML.includes(RESERVED_TITLE) || bodyText().includes(RESERVED_TITLE);
 const firstHeart = () => screen.getAllByRole("button", { name: /favoris/i })[0]!;
 /** Cartes squelettes de la liste (8 quand la liste se charge sans rien à montrer). */
 const skeletonShown = () =>
@@ -370,6 +374,7 @@ describe("/sales : compte reconnu avec une liste publique déjà affichée", () 
     await waitFor(() => expect(reservedShown()).toBe(true));
     expect(cards()).toHaveLength(2);
     expect(bodyText()).not.toContain("Romainville");
+    expect(reservedTitleShown()).toBe(false);
   });
 
   it("garde le squelette quand le serveur n'a servi aucune liste publique", async () => {
