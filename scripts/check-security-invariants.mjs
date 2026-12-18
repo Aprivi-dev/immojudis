@@ -1628,15 +1628,27 @@ if (
 }
 // Every column the search views and the public RPC publish is the tier: the score, its inputs and
 // the policy version never appear in a select list or a RETURNS TABLE.
-if (
+const publishesMoreThanTier = (sql) =>
   /returns\s+table\s*\([^)]*\b(?:score|input_fingerprint|policy_version|evaluated_at)\b/i.test(
-    completenessMigration,
-  ) ||
-  /\bcompleteness\.(?:score|input_fingerprint|policy_version|evaluated_at)\b/i.test(
-    completenessMigration,
-  )
-) {
+    sql,
+  ) || /\bcompleteness\.(?:score|input_fingerprint|policy_version|evaluated_at)\b/i.test(sql);
+if (publishesMoreThanTier(completenessMigration)) {
   failures.push("The listing completeness migration publishes more than the tier");
+}
+// The public RPC runs the bodies of the last migration that defines its internal functions: every
+// later definition of app_private.search_auction_sales_preview_v3 / _v4 passes the same check.
+for (const [file, sql] of migrationSources) {
+  if (
+    file.slice(0, 14) > "20261024100000" &&
+    /create\s+(?:or\s+replace\s+)?function\s+app_private\.search_auction_sales_preview_v[34]\s*\(/i.test(
+      sql,
+    ) &&
+    publishesMoreThanTier(sql)
+  ) {
+    failures.push(
+      `${file} redefines the public search and publishes more than the completeness tier`,
+    );
+  }
 }
 if (
   !/create\s+or\s+replace\s+function\s+app_private\.sale_completeness_tier\(p_sale_id\s+uuid\)\s*returns\s+smallint\s+language\s+sql\s+stable\s+security\s+definer\s+set\s+search_path\s*=\s*''/i.test(

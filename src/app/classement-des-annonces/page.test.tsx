@@ -65,17 +65,19 @@ describe("page « Comment sont classées les annonces ? »", () => {
 
   it("décrit le comportement exact de chaque tri, y compris « chambres » et « distance »", () => {
     render(<Page />);
-    const text = screen.getByRole("region", { name: "Les autres tris" }).textContent ?? "";
-    expect(text).toContain(
-      "Pour les tris par date, prix, surface et score d’investissement, les annonces dont la position sur la carte est connue sont affichées avant les autres ; le critère choisi les ordonne ensuite, et les annonces auxquelles l’information manque viennent en dernier.",
+    const section = screen.getByRole("region", { name: "Les autres tris" });
+    // Les trois textes validés, mot pour mot.
+    expect(section.querySelector("p")?.textContent).toBe(
+      "Depuis la liste de résultats, vous pouvez trier à tout moment par l’un de ces critères. Contrairement à l’ordre par défaut, les tris par date, prix, surface et score d’investissement rangent les annonces selon ce seul critère, que leur position sur la carte soit connue ou non. Les annonces auxquelles l’information manque (pas de prix, pas de date, pas de surface…) viennent en dernier. À égalité, un départage technique maintient le même ordre d’une page à l’autre. Certains tris demandent un compte connecté ou une offre, comme indiqué ci-dessous.",
     );
-    expect(text).toContain("Nombre de chambres : les pages de résultats sont constituées");
-    expect(text).toContain(
-      "dans chaque page, les annonces sont rangées de celles qui comptent le plus de chambres",
+    const items = within(section)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(items).toContain(
+      "Nombre de chambres : les annonces sont rangées de celles qui comptent le plus de chambres à celles qui en comptent le moins ; celles dont le nombre de chambres est inconnu viennent en dernier. Ce tri demande un compte connecté.",
     );
-    expect(text).toContain("à égalité, l’ordre de la page est conservé");
-    expect(text).toContain(
-      "Distance, à partir d’une adresse que vous saisissez : les annonces les plus proches de cette adresse d’abord ; celles dont la position est inconnue viennent en dernier.",
+    expect(items).toContain(
+      "Distance, à partir d’une adresse que vous saisissez : les annonces les plus proches de cette adresse d’abord ; celles dont la position est inconnue viennent en dernier. À distance égale, l’ordre par défaut est conservé. Ce tri demande un compte connecté, quelle que soit l’offre, et une adresse saisie dans le filtre « Autour de » et reconnue ; sans cette adresse, il apparaît grisé dans le menu.",
     );
   });
 

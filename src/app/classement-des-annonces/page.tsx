@@ -32,10 +32,13 @@ export const metadata: Metadata = pageMetadata({
 
 /**
  * Tris proposés dans la liste de résultats de /sales (voir `SORT_OPTIONS`). Le comportement décrit
- * est celui du code: `applySearchOrder` (queries.ts) place toujours les annonces localisées avant
- * les autres côté serveur ; « Nombre de chambres » est ensuite retrié dans chaque page par
- * `sortClientSearchResults` (chambres, à défaut pièces, ordre stable) ; « Distance » est trié côté
- * navigateur à partir de l'adresse saisie, les annonces sans position en dernier.
+ * est celui du code : seul l'ordre par défaut place les annonces localisées d'abord ; un tri choisi
+ * range selon son seul critère, valeurs absentes en dernier, puis par identifiant
+ * (`applySearchOrder` de queries.ts pour les comptes connectés, `search_auction_sales_preview_v3`
+ * et `_v4` pour les visiteurs). « Nombre de chambres » (compte connecté) ne lit que le nombre de
+ * chambres, et `sortClientSearchResults` le réapplique à la liste reçue (ordre stable) ;
+ * « Distance » (compte connecté et adresse reconnue, sinon grisée dans le menu) est trié côté
+ * navigateur par-dessus l'ordre par défaut, les annonces sans position en dernier.
  */
 const SERVER_SORTS = [
   "Date de vente, croissante ou décroissante.",
@@ -44,10 +47,10 @@ const SERVER_SORTS = [
 ] as const;
 
 const BEDROOMS_SORT =
-  "Nombre de chambres : les pages de résultats sont constituées en affichant d’abord les annonces dont la position sur la carte est connue, puis, dans chaque page, les annonces sont rangées de celles qui comptent le plus de chambres (à défaut, de pièces) à celles qui en comptent le moins, celles sans cette information venant en dernier ; à égalité, l’ordre de la page est conservé.";
+  "Nombre de chambres : les annonces sont rangées de celles qui comptent le plus de chambres à celles qui en comptent le moins ; celles dont le nombre de chambres est inconnu viennent en dernier. Ce tri demande un compte connecté.";
 
 const DISTANCE_SORT =
-  "Distance, à partir d’une adresse que vous saisissez : les annonces les plus proches de cette adresse d’abord ; celles dont la position est inconnue viennent en dernier.";
+  "Distance, à partir d’une adresse que vous saisissez : les annonces les plus proches de cette adresse d’abord ; celles dont la position est inconnue viennent en dernier. À distance égale, l’ordre par défaut est conservé. Ce tri demande un compte connecté, quelle que soit l’offre, et une adresse saisie dans le filtre « Autour de » et reconnue ; sans cette adresse, il apparaît grisé dans le menu.";
 
 export default function Page() {
   return (
@@ -96,10 +99,12 @@ function PageContent() {
           <div className="mt-3 space-y-3 text-ink-soft">
             <p>
               Depuis la liste de résultats, vous pouvez trier à tout moment par l’un de ces
-              critères. Pour les tris par date, prix, surface et score d’investissement, les
-              annonces dont la position sur la carte est connue sont affichées avant les autres ; le
-              critère choisi les ordonne ensuite, et les annonces auxquelles l’information manque
-              viennent en dernier.
+              critères. Contrairement à l’ordre par défaut, les tris par date, prix, surface et
+              score d’investissement rangent les annonces selon ce seul critère, que leur position
+              sur la carte soit connue ou non. Les annonces auxquelles l’information manque (pas de
+              prix, pas de date, pas de surface…) viennent en dernier. À égalité, un départage
+              technique maintient le même ordre d’une page à l’autre. Certains tris demandent un
+              compte connecté ou une offre, comme indiqué ci-dessous.
             </p>
             <ul className="list-disc space-y-1 pl-5">
               {SERVER_SORTS.map((sort) => (

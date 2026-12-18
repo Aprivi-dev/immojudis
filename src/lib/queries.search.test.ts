@@ -19,8 +19,6 @@ describe("Supabase sale search query", () => {
       });
       expect(builder.calls).toContainEqual(["eq", "sale_venue_type", "notary"]);
       expect(builder.calls).toContainEqual(["range", 24, 35]);
-      if (!preview)
-        expect(builder.calls).toContainEqual(["order", "coordinates_rank", { ascending: true }]);
       const columns = String(builder.calls.find((call) => call[0] === "select")?.[1]);
       expect(columns).toContain("sale_venue_type");
       expect(columns).toContain("sale_verification_status");
@@ -50,7 +48,7 @@ describe("Supabase sale search query", () => {
     const builder = new QueryRecorder();
     await getSales({}, 24, "completeness_desc", 0, { client: { from: () => builder } as never });
     expect(orderCalls(builder)).toEqual([
-      ["coordinates_rank", { ascending: true }],
+      ["coordinates_rank", { ascending: true, nullsFirst: false }],
       ["completeness_tier", { ascending: false, nullsFirst: false }],
       ["sale_date", { ascending: true, nullsFirst: false }],
       ["id", { ascending: true }],
@@ -66,15 +64,11 @@ describe("Supabase sale search query", () => {
     ["beds_desc", ["bedrooms_count", { ascending: false, nullsFirst: false }]],
     ["score_desc", ["investment_score", { ascending: false, nullsFirst: false }]],
   ] as const)(
-    "départage toujours par id, y compris pour le tri %s (pagination stable)",
+    "tri choisi %s : son seul critère, sans rang de position, puis id (pagination stable)",
     async (sort, expected) => {
       const builder = new QueryRecorder();
       await getSales({}, 24, sort, 0, { client: { from: () => builder } as never });
-      expect(orderCalls(builder)).toEqual([
-        ["coordinates_rank", { ascending: true }],
-        expected,
-        ["id", { ascending: true }],
-      ]);
+      expect(orderCalls(builder)).toEqual([expected, ["id", { ascending: true }]]);
     },
   );
 
@@ -82,7 +76,7 @@ describe("Supabase sale search query", () => {
     const client = new QueryClient([[{ id: "a" }], [{ id: "a" }]]);
     await getSalesForSearch({}, 24, "completeness_desc", 0, { client: client as never });
     expect(orderCalls(client.builders[0])).toEqual([
-      ["coordinates_rank", { ascending: true }],
+      ["coordinates_rank", { ascending: true, nullsFirst: false }],
       ["completeness_tier", { ascending: false, nullsFirst: false }],
       ["sale_date", { ascending: true, nullsFirst: false }],
       ["id", { ascending: true }],
@@ -99,7 +93,7 @@ describe("Supabase sale search query", () => {
       client: client as never,
     });
     expect(orderCalls(client.builders[0])).toEqual([
-      ["coordinates_rank", { ascending: true }],
+      ["coordinates_rank", { ascending: true, nullsFirst: false }],
       ["completeness_tier", { ascending: false, nullsFirst: false }],
       ["sale_date", { ascending: true, nullsFirst: false }],
       ["id", { ascending: true }],
@@ -119,7 +113,6 @@ describe("Supabase sale search query", () => {
     expect(builder.calls).toContainEqual(["range", 200, 299]);
     expect(builder.calls).toContainEqual(["in", "id", ["a", "b"]]);
     expect(orderCalls(builder)).toEqual([
-      ["coordinates_rank", { ascending: true }],
       ["investment_score", { ascending: false, nullsFirst: false }],
       ["id", { ascending: true }],
     ]);

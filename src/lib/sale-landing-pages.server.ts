@@ -31,10 +31,9 @@ import { publicSupabaseConfigurationError } from "@/lib/supabase-configuration-e
 export const SALE_LANDING_REVALIDATE_SECONDS = 3_600;
 
 /**
- * Le total et les prochaines ventes d'un filtre. La fonction publique place les ventes
- * géolocalisées avant les autres, même triée par date : ses premières lignes ne sont pas les
- * prochaines ventes. Tout le filtre est donc lu (reportées comprises), puis trié par date comme
- * une page de département (`compareSalesByDate`), et la page garde les premières.
+ * Le total et les prochaines ventes d'un filtre. Tout le filtre est lu (reportées comprises),
+ * dédoublonné, puis trié par date comme une page de département (`compareSalesByDate`), et la page
+ * garde les premières.
  */
 export async function readSaleLanding(
   client: PreviewRpcClient,

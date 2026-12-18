@@ -386,10 +386,9 @@ export function sortClientSearchResults(
 ): AuctionSale[] {
   const next = [...sales];
 
+  // Même ordre que le serveur (`SORT_CLAUSES.beds_desc` de queries.ts, inconnu en dernier).
   if (search.sort === "beds_desc") {
-    next.sort(
-      (a, b) => (b.bedrooms_count ?? b.rooms_count ?? 0) - (a.bedrooms_count ?? a.rooms_count ?? 0),
-    );
+    next.sort((a, b) => bedroomsForSort(b) - bedroomsForSort(a));
   }
 
   if (search.sort === "distance" && center) {
@@ -426,6 +425,10 @@ export function saleIsInViewport(sale: AuctionSale, viewport: ViewportBounds): b
     sale.longitude <= viewport.east &&
     sale.longitude >= viewport.west
   );
+}
+
+function bedroomsForSort(sale: AuctionSale) {
+  return sale.bedrooms_count ?? Number.NEGATIVE_INFINITY;
 }
 
 function distanceForSort(sale: AuctionSale, center: GeoPoint) {

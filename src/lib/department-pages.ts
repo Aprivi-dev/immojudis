@@ -397,9 +397,9 @@ function positivePrice(value: number | null): value is number {
 
 /**
  * Ordre des listes de ventes à venir : date de vente croissante, les ventes sans date à la fin,
- * puis l'identifiant. La fonction publique de recherche ne rend pas cet ordre, même triée par
- * date : elle place d'abord les ventes géolocalisées (`coordinates_rank`). Pages de département
- * et pages par type de vente ou de bien (`sale-landing-pages.server.ts`).
+ * puis l'identifiant. La liste est triée ici une fois toutes ses pages lues et ses doublons
+ * retirés : elle ne dépend pas de l'ordre de lecture. Pages de département et pages par type de
+ * vente ou de bien (`sale-landing-pages.server.ts`).
  */
 export function compareSalesByDate(
   a: Pick<DepartmentSale, "id" | "saleDate">,
