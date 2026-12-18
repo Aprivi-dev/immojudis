@@ -748,7 +748,6 @@ function SaleDetailWorkspace({
     "property.city",
     aiReviewStatus,
   ).blocked;
-  // Le titre de la fiche hors de son en-tête : photos, partage et dossier de travail exporté.
   const saleTitle = saleDetailTitle(displaySale, {
     aiReviewProjections: resolvedAiReviewProjections,
     aiReviewStatus,

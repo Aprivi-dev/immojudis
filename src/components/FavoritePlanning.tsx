@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { FavoriteDossierLine } from "@/components/FavoriteDossierLine";
@@ -8,11 +8,7 @@ import { FavoriteSaleChanges } from "@/components/FavoriteSaleChanges";
 import { PastFollowedSales } from "@/components/PastFollowedSales";
 import { SaleCalendarButton } from "@/components/SaleCalendarButton";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
-import {
-  getAiReviewFieldResult,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { downloadFollowedCalendar } from "@/lib/client-api";
 import {
   buildPlanning,
@@ -49,21 +45,22 @@ export function FavoritePlanning({
 }) {
   const [now] = useState(() => new Date());
   const reviewPending = aiReviewStatus === "loading";
-  const reviewOf = (saleId: string): SaleReview => ({
-    aiReviewProjections: aiReviewBySaleId[saleId],
-    aiReviewStatus,
-  });
+  const reviewOf = useCallback(
+    (saleId: string): SaleReview => ({
+      aiReviewProjections: aiReviewBySaleId[saleId],
+      aiReviewStatus,
+    }),
+    [aiReviewBySaleId, aiReviewStatus],
+  );
   const planning = useMemo(
     () =>
       buildPlanning({
         favorites,
         now,
         // La relecture de la fiche peut écarter la date : elle n'est alors pas une date sourcée.
-        dateBlocked: (saleId) =>
-          getAiReviewFieldResult(aiReviewBySaleId[saleId], "sale.sale_date", aiReviewStatus)
-            .blocked,
+        dateBlocked: (saleId) => saleBlockedFields(reviewOf(saleId)).date,
       }),
-    [favorites, now, aiReviewBySaleId, aiReviewStatus],
+    [favorites, now, reviewOf],
   );
   const calendar = useMemo(() => planningCalendarSaleIds(planning.dated), [planning.dated]);
 

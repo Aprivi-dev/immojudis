@@ -879,6 +879,21 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(plannedWords()).not.toMatch(value);
   });
 
+  it("range une vente dont la date est retenue parmi les ventes sans audience datée", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([favorite("retenue", { ...heldApartment, sale_date: inDays(3) })]);
+    mocks.fetchSalesAiReviewProjections.mockResolvedValue({
+      projections: [heldOn("retenue", "sale.sale_date")],
+    });
+    renderPage();
+    await openPlanning();
+
+    const undated = (await screen.findByRole("heading", { name: "Sans audience datée" }))
+      .parentElement!;
+    expect(undated.textContent).toContain("Appartement de 45 m² à Lormont");
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
   it("ne reprend pas le titre stocké d'un bien commercial", async () => {
     mocks.checkoutOpen.mockReturnValue(true);
     serve([
