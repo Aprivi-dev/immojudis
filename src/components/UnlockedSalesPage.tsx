@@ -36,7 +36,7 @@ function UnlockedSaleItem({
     { property_type: sale.propertyType, city: sale.city, app_surface_m2: null },
     blocked,
   );
-  // Le lieu sous le titre, sans redire le type ; une commune retenue n'y laisse pas son département.
+  // Une commune retenue n'y laisse pas non plus son département.
   const place = blocked.city
     ? null
     : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");

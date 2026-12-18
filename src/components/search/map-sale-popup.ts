@@ -73,20 +73,6 @@ export function saleForMapReview(
   const parkingBlocked = review("property.parking_count");
   const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some(review);
 
-  if (
-    !typeBlocked &&
-    !cityBlocked &&
-    !dateBlocked &&
-    !priceBlocked &&
-    !surfaceBlocked &&
-    !occupancyBlocked &&
-    !roomsBlocked &&
-    !parkingBlocked &&
-    !energyBlocked
-  ) {
-    return { ...sale, blocked };
-  }
-
   return {
     ...sale,
     blocked,
