@@ -36,8 +36,7 @@ function UnlockedSaleItem({
     { property_type: sale.propertyType, city: sale.city, app_surface_m2: null },
     blocked,
   );
-  // « Lyon (69) », le département seul sans commune. Une commune retenue n'y laisse pas non plus son
-  // département.
+  // Une commune retenue n'y laisse pas non plus son département.
   const place = blocked.city
     ? null
     : heading.city && sale.department

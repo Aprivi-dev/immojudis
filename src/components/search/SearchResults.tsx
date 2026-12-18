@@ -162,7 +162,6 @@ export const ListingCard = memo(function ListingCard({
     removed?: RemovedFavoriteDossier | null,
   ) => void;
 }) {
-  // Rien ne se présume d'un champ retenu par la relecture (titre « Studio… », pièces, surface).
   const displaySurface = getDisplaySurface(
     saleForSearchReview(sale, aiReviewProjections, aiReviewStatus),
   );

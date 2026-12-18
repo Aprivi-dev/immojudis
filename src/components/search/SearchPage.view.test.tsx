@@ -93,11 +93,14 @@ const currentParams = () => new URLSearchParams(window.location.search);
 beforeEach(() => {
   state.fetchSearchResults.mockReset().mockResolvedValue(sales);
   state.fetchSearchCount.mockReset().mockResolvedValue(100);
-  const replaceState = window.history.replaceState.bind(window.history);
-  vi.spyOn(window.history, "replaceState").mockImplementation((...args) => {
-    replaceState(...args);
-    act(() => state.listeners.forEach((listener) => listener()));
-  });
+  // Comme Next : `useSearchParams` suit l'adresse réécrite (saisie) ou ajoutée à l'historique (choix).
+  for (const method of ["replaceState", "pushState"] as const) {
+    const write = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...args) => {
+      write(...args);
+      act(() => state.listeners.forEach((listener) => listener()));
+    });
+  }
 });
 
 afterEach(() => {
@@ -226,17 +229,7 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
     expect(denseList()).toBeTruthy();
   });
 
-  /** Un choix de tri ajoute une étape à l'historique (`pushState`) : la page relit l'adresse. */
-  function followPushState() {
-    const pushState = window.history.pushState.bind(window.history);
-    vi.spyOn(window.history, "pushState").mockImplementation((...args) => {
-      pushState(...args);
-      act(() => state.listeners.forEach((listener) => listener()));
-    });
-  }
-
   it("trie la recherche par les en-têtes du tableau, en accord avec le menu « Tri »", async () => {
-    followPushState();
     renderAt("/sales?view=list", true);
     const table = await screen.findByRole("table");
     const price = await within(table).findByRole("button", {
@@ -275,7 +268,6 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
   });
 
   it("revient à la première page quand un en-tête change le tri, comme le menu", async () => {
-    followPushState();
     // Changement de page : la page remonte en haut des résultats (jsdom n'a pas `scrollIntoView`).
     Element.prototype.scrollIntoView = vi.fn();
     onTestFinished(() => {

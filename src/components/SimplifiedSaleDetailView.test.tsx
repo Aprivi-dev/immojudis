@@ -313,6 +313,9 @@ afterEach(() => {
   document.head.querySelectorAll("[data-phone-layout]").forEach((style) => style.remove());
 });
 
+/** Les lectures lancées par la fiche aboutissent avant la fin du test (et le démontage). */
+const settleReads = () => act(async () => {});
+
 /**
  * La règle de `SaleDetailLayout.module.css` sous 1024 px, que jsdom ne charge pas : seule l'étape
  * active est affichée. Sans elle, toutes le sont (bureau).
@@ -1501,8 +1504,7 @@ describe("integrated listing", () => {
         (image) => !image.alt.includes("Bordeaux"),
       ),
     ).toBe(true);
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   it("does not reinsert source-block visit dates when the sale date review is blocked", async () => {
@@ -1542,8 +1544,7 @@ describe("integrated listing", () => {
 
     expect(screen.queryByText(/2 octobre 2026/)).toBeNull();
     expect(screen.getByText("Dates de visite non renseignées")).toBeTruthy();
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   it("keeps address-history caveats inside the Estimation detail", () => {
@@ -3422,8 +3423,7 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     ]) {
       expect(words).not.toMatch(value);
     }
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   /** Une ligne de relecture qui retient le champ. */
@@ -3464,8 +3464,7 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
       "Type de bien à confirmer à Lormont",
     );
     expect(container.textContent).not.toMatch(/20\s?m²|studio/i);
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   it("titre la fiche sans type ni commune quand les deux sont retenus", async () => {
@@ -3488,8 +3487,7 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
     await waitFor(() => expect(share).toHaveBeenCalledOnce());
     expect(share.mock.calls[0]?.[0]?.title).toBe("Type de bien à confirmer");
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   it("titre « Type de bien à confirmer » un type contredit par le titre de la source", async () => {
@@ -3520,8 +3518,7 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
     await waitFor(() => expect(share).toHaveBeenCalledOnce());
     expect(share.mock.calls[0]?.[0]?.title).toBe("Type de bien à confirmer à Lormont");
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   it("nomme la commune de la même façon dans le titre et le fil d'Ariane", async () => {
@@ -3544,8 +3541,7 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
       /Appartement de 45\sm² à Aix-en-Provence/,
     );
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 
   it.each(["   ", "-"])("n'ajoute au fil d'Ariane aucune commune vide (%j)", async (city) => {
@@ -3566,7 +3562,6 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
     const trail = screen.getByRole("navigation", { name: "Fil d’Ariane" });
     expect(trail.querySelector('[aria-current="page"]')).toBeNull();
     expect(trail.querySelectorAll("li")).toHaveLength(2);
-    // Les lectures lancées par la fiche aboutissent avant le démontage.
-    await act(async () => {});
+    await settleReads();
   });
 });

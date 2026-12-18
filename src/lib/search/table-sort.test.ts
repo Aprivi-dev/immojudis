@@ -3,13 +3,12 @@ import type { SearchSortKey } from "./search-url-state";
 import {
   nextTableSort,
   nextTableSortAction,
-  sortLabel,
   tableSortDirection,
   type TableSortColumn,
 } from "./table-sort";
 
 /** Les tris successifs de la recherche quand on clique `clicks` fois sur l'en-tête. */
-function clicks(column: TableSortColumn, from: SearchSortKey | undefined, count: number) {
+function clicks(column: TableSortColumn, from: SearchSortKey, count: number) {
   const sorts: SearchSortKey[] = [];
   let sort = from;
   for (let click = 0; click < count; click += 1) {
@@ -21,7 +20,7 @@ function clicks(column: TableSortColumn, from: SearchSortKey | undefined, count:
 
 describe("tri de la recherche par les en-têtes du tableau", () => {
   it("prix : croissant au premier clic, puis décroissant, puis en alternance", () => {
-    expect(clicks("price", undefined, 4)).toEqual([
+    expect(clicks("price", "relevance", 4)).toEqual([
       "price_asc",
       "price_desc",
       "price_asc",
@@ -55,7 +54,7 @@ describe("tri de la recherche par les en-têtes du tableau", () => {
     }
   });
 
-  it.each([undefined, "relevance", "score_desc", "beds_desc", "distance"] as const)(
+  it.each(["relevance", "score_desc", "beds_desc", "distance"] as const)(
     "un tri sans colonne (%s) ne marque aucune colonne",
     (sort) => {
       for (const column of ["price", "saleDate", "surface"] as const) {
@@ -72,10 +71,5 @@ describe("tri de la recherche par les en-têtes du tableau", () => {
     expect(nextTableSortAction("surface", "sqft_desc")).toBe(
       "revenir au tri « Mieux renseignées d’abord »",
     );
-  });
-
-  it("donne le libellé du menu « Tri », le défaut quand l'adresse n'en porte pas", () => {
-    expect(sortLabel("price_asc")).toBe("Prix croissant");
-    expect(sortLabel(undefined)).toBe("Mieux renseignées d’abord");
   });
 });

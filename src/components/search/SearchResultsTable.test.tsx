@@ -87,11 +87,14 @@ function makeSale(id: string, fields: Record<string, unknown> = {}): AuctionSale
 
 type ListProps = Partial<React.ComponentProps<typeof SearchResultsList>>;
 
-function renderTable(sales: AuctionSale[], props: ListProps = {}) {
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+/** La liste en tableau ; le même `client` d'un rendu à l'autre la re-rend sans la remonter. */
+function tableList(
+  sales: AuctionSale[],
+  props: ListProps = {},
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  return (
+    <QueryClientProvider client={client}>
       <SearchResultsList
         sort="relevance"
         onSortChange={vi.fn()}
@@ -111,8 +114,12 @@ function renderTable(sales: AuctionSale[], props: ListProps = {}) {
         view="table"
         {...props}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+function renderTable(sales: AuctionSale[], props: ListProps = {}) {
+  return render(tableList(sales, props));
 }
 
 describe("vue « tableau » des résultats", () => {
@@ -597,29 +604,9 @@ describe("vue « tableau » : en-têtes qui trient la recherche", () => {
   function renderSorted(sort: SearchSortKey, props: ListProps = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onSortChange = vi.fn();
-    const tree = (nextSort: SearchSortKey, nextProps: ListProps) => (
-      <QueryClientProvider client={client}>
-        <SearchResultsList
-          sales={[makeSale("sale-a"), makeSale("sale-b")]}
-          returnTo="/sales"
-          locked={false}
-          analysisLocked={false}
-          isLoading={false}
-          error={null}
-          selectedSaleId={null}
-          hoveredSaleId={null}
-          onHover={vi.fn()}
-          onSelect={vi.fn()}
-          comparedSaleIds={[]}
-          comparisonDisabled={false}
-          onToggleComparison={vi.fn()}
-          view="table"
-          {...nextProps}
-          sort={nextSort}
-          onSortChange={onSortChange}
-        />
-      </QueryClientProvider>
-    );
+    const sales = [makeSale("sale-a"), makeSale("sale-b")];
+    const tree = (nextSort: SearchSortKey, nextProps: ListProps) =>
+      tableList(sales, { ...nextProps, sort: nextSort, onSortChange }, client);
     const view = render(tree(sort, props));
     return {
       onSortChange,

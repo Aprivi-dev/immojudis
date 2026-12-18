@@ -79,7 +79,6 @@ export function listingRowFacts(
   const department = listingDepartmentLine(sale, options);
   const place = shownCity ?? department ?? "Localisation à préciser";
   const code = departmentCode(sale.department);
-  // Rien ne se présume d'un champ retenu (titre « Studio… », pièces, surface) : règle de la carte.
   const displaySurface = getDisplaySurface(
     saleForSearchReview(sale, aiReviewProjections, aiReviewStatus),
   );

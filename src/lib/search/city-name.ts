@@ -16,10 +16,8 @@ const LINKED_ELISION = /^[DL](?=['’])/;
  *
  * Affichage seulement : la donnée, l'adresse de la recherche et les filtres gardent la valeur reçue.
  */
-export function displayCityName(city: string): string;
-export function displayCityName(city: string | null | undefined): string | null | undefined;
-export function displayCityName(city: string | null | undefined): string | null | undefined {
-  if (!city || !city.includes("-") || city === city.toUpperCase()) return city;
+function displayCityName(city: string): string {
+  if (!city.includes("-") || city === city.toUpperCase()) return city;
   return city
     .split("-")
     .map((part, index) => {

@@ -391,7 +391,6 @@ export function SearchPage({
   const visibleSort = visibleSearchSort(search.sort, {
     allowInvestmentScore: investmentSortAllowed,
   });
-  // Menu « Tri » et en-têtes du tableau : un tri choisi revient à la première page.
   const chooseSort = (sort: SearchSortKey) => chooseSearch({ sort });
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
   // est activée mais pas encore partie (`isLoading` faux) ; le catalogue partait alors comme pour

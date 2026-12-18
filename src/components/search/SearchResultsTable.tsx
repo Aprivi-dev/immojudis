@@ -42,9 +42,8 @@ const SKELETON_ROWS = 8;
  *
  * Les en-têtes « Surface », « Prix » et « Date de vente » sont des boutons qui changent le tri de la
  * recherche (`sort=` de l'adresse, le même que le menu « Tri » au-dessus) : le serveur trie toute la
- * recherche et la liste revient à la première page. Rien n'est trié dans le tableau lui-même. Les
- * tris de chaque colonne sont dans `@/lib/search/table-sort`. Seules les lignes sont remplacées au
- * rechargement : le bouton garde le focus (depuis une page suivante, la page le ramène en haut des
+ * recherche et la liste revient à la première page. Rien n'est trié dans le tableau lui-même.
+ * Seules les lignes sont remplacées au rechargement : le bouton garde le focus (depuis une page suivante, la page le ramène en haut des
  * résultats, comme pour tout retour à la première page). Le nouveau tri est annoncé aux lecteurs
  * d'écran, que rien d'autre ne leur dit (« Mise à jour des résultats » ne nomme pas le tri).
  */
