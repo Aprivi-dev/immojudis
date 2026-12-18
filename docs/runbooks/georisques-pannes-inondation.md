@@ -5,9 +5,18 @@ puis périmètre des PPRi du Géoportail de l'urbanisme) et stocke un verdict da
 `auction_sale_flood_risk`. La règle `pepite-v2` le lit quand `PEPITE_RULE_V2_ENABLED` est ouvert. Ce runbook
 dit comment lire une panne et que faire.
 
-Alerte concernée : `cron.stale` (la tâche `sale-flood-risk` n'a aucun succès depuis 3 h). Elle ne voit que
-l'échec total : une panne partielle (beaucoup d'« inconnus », quelques observations qui réussissent) n'ouvre
-aucune alerte, il faut lire les requêtes ci-dessous.
+Alertes concernées (évaluées par la santé opérationnelle toutes les 30 minutes environ) :
+
+- `cron.stale` : la tâche `sale-flood-risk` n'a aucun succès depuis **5 h** ;
+- `flood_risk.observation.degraded` (panne partielle ; dans l'administration : « Lecture du risque d'inondation
+  dégradée ») : sur les 3 dernières passes réussies, au moins 30 appels en échec et au moins la moitié des
+  appels ; ou bien la dernière passe a échoué comme « dégradée » (ou `source_degraded`), et au moins 2 des
+  3 dernières passes sont dans ce cas. Avertissement, puis critique quand elle reste ouverte plus de 12 h ;
+- `flood_risk.write_blocked` (écritures retardées ; « Enregistrement du risque d'inondation bloqué ») : des
+  écritures retardées (`writeBusy`) sur chacune des 3 dernières passes réussies, ou un reste à traiter
+  (`remaining`) positif qui ne baisse pas sur les 6 dernières. Avertissement.
+
+Ces alertes ne disent pas tout : lire aussi les requêtes ci-dessous.
 
 Dernier essai : jamais (à dater après un essai en préproduction ou à blanc).
 
@@ -16,8 +25,9 @@ Dernier essai : jamais (à dater après un essai en préproduction ou à blanc).
 Depuis le 27/10/2026, Géorisques coupe les connexions qui viennent de Vercel (`network_econnreset`). Les
 appels partent donc de **GitHub Actions** :
 
-- à chaque heure, à :25, `pg_cron` appelle `/api/cron/sale-flood-risk` ; un filet Vercel quotidien passe à
-  05:35 UTC ;
+- à :25 chaque heure, `pg_cron` se réveille, mais n'appelle `/api/cron/sale-flood-risk` que si aucune passe
+  (réussie ou en cours) n'a commencé depuis 110 minutes : une passe toutes les 2 h environ, et dès l'heure
+  suivante après une passe en échec ; un filet Vercel quotidien passe à 05:35 UTC ;
 - la route ne fait que **déclencher** le workflow `sale-flood-risk.yml` (« Sale flood risk », `workflow_dispatch`,
   même jeton GitHub et même branche que le pipeline, `src/lib/sale-flood-risk-dispatch.server.ts`). Ce
   déclenchement est suivi dans `operational_job_runs` sous le nom **`sale-flood-risk-dispatch`** ;
@@ -40,6 +50,9 @@ si Géorisques lève sa restriction.
 - Une passe `skipped: "busy"` (bail de 6 minutes pris par une autre passe) compte pour un succès.
 - Une passe `skipped: "not_migrated"` (tables absentes) compte pour un succès : vérifier que les migrations
   `20261106100000` à `20261106100500` sont appliquées.
+- Une passe dégradée (au moins la moitié des appels en échec, sur au moins 20 appels, ou point de contrôle de la
+  source refusé, `source_degraded`) est enregistrée **en échec**, sans résumé : elle compte pour
+  `flood_risk.observation.degraded` et aussi contre `cron.stale`.
 
 ## Diagnostic (lecture seule, éditeur SQL de Supabase)
 
@@ -63,7 +76,7 @@ Notes de lecture :
 
 - une passe en échec (`status = 'failed'`) n'enregistre que `error_message`, pas de résumé ;
 - `errors` ne garde que les **5 premiers** codes de la passe ;
-- l'historique est purgé à 30 jours ;
+- l'historique est conservé 90 jours ;
 - le journal complet de la passe est dans l'onglet Actions de GitHub (workflow « Sale flood risk »).
 
 Les causes mémorisées par vente et la répartition des verdicts :
@@ -110,7 +123,7 @@ dernière valeur valable reste utilisée 180 jours, et une tentative en échec e
      pas non plus les adresses de GitHub, essayer plus tard.
    - Si le déclenchement est en échec (`sale-flood-risk-dispatch` en `failed`, message « Jeton de
      déclenchement GitHub absent » ou « refusé : HTTP … ») : le jeton GitHub (`GITHUB_SCROLL_TOKEN`) manque
-     ou a expiré ; le workflow ne tourne pas, `cron.stale` s'ouvrira après 3 h.
+     ou a expiré ; le workflow ne tourne pas, `cron.stale` s'ouvrira après 5 h.
    - Ne pas ouvrir `PEPITE_RULE_V2_ENABLED` tant que les `network_*` persistent (décision du fondateur).
 2. **`network_redirect`** : la source a changé d'adresse. Revoir `GEORISQUES_BASE_URL` (`src/lib/land-risks-provider.ts`)
    et l'adresse de l'API Carto dans `src/lib/land-planning-ppri.ts`.
@@ -118,8 +131,10 @@ dernière valeur valable reste utilisée 180 jours, et une tentative en échec e
 4. **`http_403`** : refus par la source, comme le blocage de Vercel. Même démarche que le point 1.
 5. **`write_busy_<n>`** : vérifier qu'une publication du pipeline est en cours
    (`select pid, state, query_start, left(query, 80) from pg_stat_activity where state <> 'idle';`). Aucune
-   action tant que les passes suivantes écrivent. Si aucune écriture ne passe pendant plusieurs heures, la
-   passe échoue (« ventes verrouillées pendant toute la passe ») et `cron.stale` s'ouvre.
+   action tant que les passes suivantes écrivent. `flood_risk.write_blocked` s'ouvre quand les écritures sont
+   retardées sur 3 passes réussies de suite (soit 4 à 6 h, à une passe toutes les 2 h). Si aucune écriture ne
+   passe de toute une passe, celle-ci échoue (« ventes verrouillées pendant toute la passe ») et `cron.stale`
+   s'ouvre après 5 h sans succès.
 6. **`rateLimited`** : baisser `SALE_FLOOD_RISK_BATCH_LIMIT` (variable de dépôt GitHub, ou Vercel en retour
    arrière), sans redéploiement pour GitHub.
 7. **`unexpected_shape`** : le format d'une réponse a changé ; à confier au développeur, avec un exemple de
@@ -145,3 +160,5 @@ Le bail empêche deux passes simultanées.
 - La part de `last_failure` baisse d'une passe à l'autre et le nombre d'« inconnus par panne » tend vers 0
   (requête ci-dessus).
 - `cron.stale` se ferme seule, environ deux heures après le premier succès.
+- `flood_risk.observation.degraded` et `flood_risk.write_blocked` se ferment seules deux heures après que leur
+  condition est redevenue fausse.

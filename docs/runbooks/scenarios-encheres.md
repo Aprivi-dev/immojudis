@@ -59,6 +59,21 @@ from app_private.auction_scenario_observation_snapshot;
 - Le nombre de lots du cliché doit rester proche de celui de la vue (même requête sur
   `app_private.auction_scenario_observations`, qui prend plusieurs secondes : hors heures de pointe).
 
+### Alerte `auction_scenarios.snapshot.stale` (avertissement)
+
+Dans l'administration, elle s'affiche « Scénarios d'enchères non recalculés ». La santé opérationnelle l'évalue
+toutes les 30 minutes environ. Elle s'ouvre quand le cliché n'a jamais été rempli (aucune ligne dans
+`auction_scenario_snapshot_state`) ou que sa dernière copie (`refreshed_at`) a plus de **3 jours**. Le détail
+donne `refreshed_at` et `age_hours`.
+
+1. Lancer les requêtes ci-dessus.
+2. Jamais rempli : voir « Rattraper ».
+3. Copie de plus de 3 jours : la collecte Licitor ne recopie plus le cliché (elle le fait au moins une fois par
+   jour quand elle tourne). Lire `auction_runs.summary` (`licitor_history_exit_code`) et
+   `docs/runbooks/licitor-collecte-bloquee.md`, puis rattraper.
+
+Fermeture : automatique, deux heures après une copie de moins de 3 jours.
+
 ## Symptômes
 
 | Symptôme                                                              | Cause probable                                                                                                     | Où regarder                                                        |

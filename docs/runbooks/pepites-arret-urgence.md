@@ -72,3 +72,41 @@ cause qui a motivé l'arrêt.
 
 Consigner l'incident dans `docs/equipe/` (cause, heure, ventes concernées). Aucun email n'est obligatoire. Si
 la cause est la règle elle-même, voir aussi `docs/runbooks/pepite-v2-ouverture.md`.
+
+Une heure après l'arrêt, l'alerte `pepites.evaluation.stale` s'ouvre : c'est attendu (section suivante).
+
+## Alerte `pepites.evaluation.stale` (avertissement, puis critique)
+
+Dans l'administration, elle s'affiche « Évaluation des pépites en retard », avec un lien vers Qualité des
+données › Pépites. La santé opérationnelle l'évalue toutes les 30 minutes environ. Elle s'ouvre quand :
+
+- le mode des pépites n'est plus `on` depuis plus d'une heure ;
+- ou la dernière évaluation enregistrée (`auction_sale_pepites.evaluated_at`) date de plus de 6 heures.
+
+Elle devient critique au-delà de 24 heures (mode autre que `on` depuis plus de 24 heures, ou dernière évaluation
+de plus de 24 heures).
+
+**Après un arrêt d'urgence**, elle est attendue : elle s'ouvre une heure après le passage en `shadow`, devient
+critique au bout de 24 heures et reste ouverte jusqu'à la réouverture. La mentionner dans le compte-rendu de
+l'arrêt ; rien d'autre à faire.
+
+**Sans arrêt volontaire** (propriétaire, lecture seule) :
+
+1. Lire le mode avec la requête de « Avant : lire le mode ».
+2. Lire les dernières passes du calcul :
+
+   ```sql
+   select status, started_at, error_message, summary
+   from public.operational_job_runs
+   where job_name = 'sale-pepites'
+   order by started_at desc
+   limit 10;
+   ```
+
+3. Mode `off` : le calcul est arrêté (passes `skipped: "mode_off"`). Si ce n'est pas voulu, au développeur.
+4. Passes en échec : transmettre `error_message` et l'heure au développeur.
+5. Aucune passe récente : voir aussi l'alerte `cron.stale` (3 h sans succès pour `sale-pepites`).
+6. Passes réussies, mais dernière évaluation de plus de 6 heures : au développeur.
+
+Fermeture : automatique, deux heures après que le mode est revenu à `on` et qu'une évaluation de moins de
+6 heures existe.

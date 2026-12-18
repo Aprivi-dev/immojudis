@@ -17,7 +17,7 @@ where job_name = 'sale-retention' order by started_at desc limit 10;`
      suppression d'une vente, correction traitée par le point 1 du compte-rendu du 20/10).
    - `success` avec `busy: true` : un autre traitement tient le verrou de purge ; attendre le passage suivant.
    - `success` avec `deleted > 0` et `remaining` qui baisse : la purge rattrape un gros lot, rien à faire.
-3. Aucun passage récent : voir aussi `cron.stale` (`sale-retention`, 20 min).
+3. Aucun passage récent : voir aussi `cron.stale` (`sale-retention`, 35 min).
 
 ## Actions
 
