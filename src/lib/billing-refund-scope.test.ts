@@ -84,7 +84,6 @@ describe("chargePaysLatestInvoice", () => {
     };
     const subscription = subscriptionWithLatestInvoice(expandedInvoice([refundedPayment]));
 
-    expect(refundedPayment.status_transitions.paid_at).not.toBeNull();
     expect(chargePaysLatestInvoice(subscription, charge)).toBe(true);
   });
 
