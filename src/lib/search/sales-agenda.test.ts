@@ -85,15 +85,16 @@ describe("salesAgenda : les ventes d'une page regroupées par jour de vente", ()
       sale("aujourdhui", "2027-01-01T18:00:00Z"),
       sale("passee", "2026-12-20T09:00:00Z"),
       sale("hier-soir", "2026-12-31T22:30:00Z"),
+      sale("minuit-passe", "2026-12-31T23:30:00Z"),
     ]);
-    // 31 décembre, 22 h 30 UTC : 23 h 30 à Paris, la veille du 1er janvier.
+    // 31 décembre, 22 h 30 UTC : 23 h 30 à Paris, la veille ; 23 h 30 UTC : déjà le 1er janvier.
     expect(summary(groups)).toEqual([
       { key: "past", day: null, label: "Date de vente passée", ids: ["passee", "hier-soir"] },
       {
         key: "2027-01-01",
         day: "2027-01-01",
         label: "vendredi 1er janvier 2027",
-        ids: ["aujourdhui"],
+        ids: ["aujourdhui", "minuit-passe"],
       },
     ]);
   });

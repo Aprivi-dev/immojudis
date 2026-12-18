@@ -77,16 +77,19 @@ const DISCOVERY = { locked: false, analysisLocked: true } as const;
 const ANALYSIS = { locked: false, analysisLocked: false } as const;
 
 /**
- * La liste en vue agenda, avec l'agenda tel que la page le calcule (`salesAgenda`) ; `totalCount` :
- * total de la recherche (une page par défaut).
+ * La liste en vue agenda (ou en liste dense, `layout`), avec l'agenda tel que la page le calcule
+ * (`salesAgenda`) ; `totalCount` : total de la recherche (une page par défaut).
  */
 function renderList(
   sales: AuctionSale[],
-  { totalCount = sales.length, ...props }: ListProps & { totalCount?: number } = {},
+  {
+    totalCount = sales.length,
+    layout = "agenda",
+    ...props
+  }: Omit<ListProps, "view"> & { totalCount?: number; layout?: "dense" | "agenda" } = {},
 ) {
-  const view = props.view ?? "agenda";
-  const agenda =
-    view === "agenda"
+  const view =
+    layout === "agenda"
       ? salesAgenda(
           sales,
           {
@@ -101,7 +104,7 @@ function renderList(
             totalCount,
           },
         )
-      : undefined;
+      : layout;
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -122,7 +125,6 @@ function renderList(
         comparisonDisabled={false}
         onToggleComparison={vi.fn()}
         view={view}
-        agenda={agenda}
         {...props}
       />
     </QueryClientProvider>,
@@ -200,7 +202,7 @@ describe("vue « Agenda » : les ventes regroupées par jour de vente", () => {
         sale.id === "notaire-1" ? "Contraire à vos choix : Bien occupé" : null;
       const props = { ...access, excludedNoteFor: access.locked ? undefined : excludedNoteFor };
       const rowsOf = async (view: "dense" | "agenda") => {
-        const { container, unmount } = renderList(DAY_SALES, { ...props, view });
+        const { container, unmount } = renderList(DAY_SALES, { ...props, layout: view });
         if (!access.locked) {
           await waitFor(() =>
             expect(screen.getByRole("button", { name: "Retirer des favoris" })).toBeTruthy(),

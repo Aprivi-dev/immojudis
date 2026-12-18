@@ -11,8 +11,7 @@ import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
 import type { DescribedSaleChange } from "@/lib/sale-change-display";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import * as queryKeys from "@/lib/query-keys";
-import type { DisplayedResultsView } from "@/lib/search/results-view";
-import type { SalesAgenda } from "@/lib/search/sales-agenda";
+import type { CompactLayout } from "./CompactResults";
 import type { TableSortProps } from "./SearchResultsTable";
 import type { ActiveFilterChip } from "./active-filter-chips";
 import { ErrorState, NoResultsState } from "./SearchFilters";
@@ -99,7 +98,6 @@ export function SearchResultsList({
   lastChangeBySaleId,
   sort,
   onSortChange,
-  agenda,
 }: TableSortProps & {
   /** Abonné de l'offre Analyse : « Mon dossier » des ventes suivies (cartes et colonne du tableau). */
   dossierBySaleId?: ReadonlyMap<string, FollowedSaleDossier>;
@@ -131,10 +129,11 @@ export function SearchResultsList({
   onShowFrance?: () => void;
   /** Page au-delà de la dernière : c'est la pagination qui l'explique, pas les critères. */
   hideEmptyState?: boolean;
-  /** Les mêmes annonces en cartes, en tableau (écran large), en liste dense (mobile) ou en agenda. */
-  view?: DisplayedResultsView;
-  /** Vue agenda : les ventes regroupées par jour, calculées par la page (la fiche suit cet ordre). */
-  agenda?: SalesAgenda;
+  /**
+   * Les mêmes annonces en cartes, en tableau (écran large), en liste dense (mobile) ou en agenda (ses
+   * groupes, calculés par la page : la fiche suit cet ordre).
+   */
+  view?: "cards" | CompactLayout;
   /** Pépites publiables (liste publique lue une fois par page) : pastille sur la carte et le tableau. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */
@@ -231,7 +230,6 @@ export function SearchResultsList({
           dossierBySaleId={dossierBySaleId}
           sort={sort}
           onSortChange={onSortChange}
-          agenda={agenda}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">

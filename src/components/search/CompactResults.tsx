@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { DisplayedResultsView } from "@/lib/search/results-view";
 import type { SalesAgenda } from "@/lib/search/sales-agenda";
+import type { AGENDA_VIEW } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import { SearchResultsAgenda } from "./SearchResultsAgenda";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
@@ -52,30 +53,31 @@ export type CompactResultsProps = {
 };
 
 /**
+ * Vue compacte à rendre : le tableau, la liste dense, ou l'agenda lui-même (ses groupes, calculés par
+ * la page). Une vue agenda sans ses groupes ne peut pas s'écrire.
+ */
+export type CompactLayout =
+  | Exclude<DisplayedResultsView, "cards" | typeof AGENDA_VIEW>
+  | SalesAgenda;
+
+/**
  * Vues compactes des résultats : le tableau sur écran large et la liste dense en dessous
  * (`?view=list`), l'agenda (`?view=agenda`). Un seul module pour les trois, chargé à la demande par
  * `SearchResultsList` : passer de l'une à l'autre (rotation, fenêtre redimensionnée, bascule) ne
  * télécharge rien de plus, et une seule vue est rendue à la fois (les identifiants
  * `sale-card-<id>` restent uniques).
- *
- * `agenda` : les groupes de l'agenda, calculés par la page (présents en vue agenda seulement).
  */
 export function CompactResults({
   layout,
   sort,
   onSortChange,
-  agenda,
   ...props
-}: {
-  layout: Exclude<DisplayedResultsView, "cards">;
-  agenda?: SalesAgenda;
-} & CompactResultsProps &
-  TableSortProps) {
+}: { layout: CompactLayout } & CompactResultsProps & TableSortProps) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
   if (!props.isLoading && props.sales.length === 0) return null;
-  if (agenda) return <SearchResultsAgenda {...props} agenda={agenda} />;
   if (layout === "table") {
     return <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />;
   }
-  return <SearchResultsDenseList {...props} />;
+  if (layout === "dense") return <SearchResultsDenseList {...props} />;
+  return <SearchResultsAgenda {...props} agenda={layout} />;
 }

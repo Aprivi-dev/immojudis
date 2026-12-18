@@ -50,6 +50,7 @@ import {
   AGENDA_VIEW,
   canonicalSalesQuery,
   mergeSalesSearch,
+  sortImposedByView,
   salesSearchSignature,
   salesSearchToUrlRecord,
   stableUrlRecord,
@@ -815,8 +816,9 @@ export function SearchPage({
   const listHasError = Boolean(error) && !pageOutOfRange && rawSales.length === 0;
   const titleTotal = listCountLoading || listHasError ? null : (totalCount ?? null);
   const totalPages = searchTotalPages(totalCount, pageSize);
-  // Agenda : les ventes de la page regroupées par jour, calculées une fois pour l'affichage et la fiche.
-  const agenda = useMemo(
+  // La vue rendue ; en agenda, les ventes de la page regroupées par jour, calculées une fois pour
+  // l'affichage et la fiche.
+  const resultsLayout = useMemo(
     () =>
       displayedView === AGENDA_VIEW
         ? salesAgenda(
@@ -824,7 +826,7 @@ export function SearchPage({
             { aiReviewBySaleId, aiReviewStatus },
             { today, page, pageSize, pageLength: rawSales.length, totalCount },
           )
-        : undefined,
+        : displayedView,
     [
       aiReviewBySaleId,
       aiReviewStatus,
@@ -843,11 +845,22 @@ export function SearchPage({
     if (isInitialLoading || listBusy) return;
     rememberSearchTrail({
       returnTo: currentHref,
-      saleIds: (agenda ? agendaSales(agenda) : displayedSales).map((sale) => sale.id),
+      saleIds: (typeof resultsLayout === "string"
+        ? displayedSales
+        : agendaSales(resultsLayout)
+      ).map((sale) => sale.id),
       offset: pageOffset,
       total: titleTotal,
     });
-  }, [agenda, currentHref, displayedSales, isInitialLoading, listBusy, pageOffset, titleTotal]);
+  }, [
+    currentHref,
+    displayedSales,
+    isInitialLoading,
+    listBusy,
+    pageOffset,
+    resultsLayout,
+    titleTotal,
+  ]);
   const statisticsLocked =
     isPreview || entitlementsData?.plan.features.salesStatistics !== "included";
   const dpeLocked = isPreview || entitlementsData?.plan.features.dpeExplorer !== "included";
@@ -1202,8 +1215,8 @@ export function SearchPage({
               />
               {noResults ? null : (
                 <div className="contents sm:flex sm:min-w-0 sm:flex-none sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
-                  {/* L'agenda suit l'ordre des jours : pas de tri à choisir. */}
-                  {resultsView === AGENDA_VIEW ? null : (
+                  {/* Un affichage qui impose son tri (l'agenda) : pas de tri à choisir. */}
+                  {sortImposedByView(resultsView) !== undefined ? null : (
                     <>
                       <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
                         Trier
@@ -1273,8 +1286,7 @@ export function SearchPage({
                 hasGeographicFilter(search) ? () => chooseSearch(WHOLE_FRANCE_PATCH) : undefined
               }
               hideEmptyState={page > 1}
-              view={displayedView}
-              agenda={agenda}
+              view={resultsLayout}
               pepiteSaleIds={pepiteSaleIds}
               pepiteExposedSaleIds={pepiteExposedSaleIds}
               pepiteEmpty={{

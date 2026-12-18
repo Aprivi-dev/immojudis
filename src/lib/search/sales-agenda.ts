@@ -4,7 +4,7 @@ import {
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
 import { formatWeekdayDate } from "@/lib/format";
-import { isPastParisDay, parisDateKeyOrNull, parisMidnightUtc } from "@/lib/paris-time";
+import { parisDateKeyOrNull } from "@/lib/paris-time";
 import type { AuctionSale } from "@/lib/types";
 
 /** Un groupe de l'agenda : un jour de vente (à Paris), les ventes passées, ou celles sans date. */
@@ -52,7 +52,6 @@ export function salesAgenda(
     totalCount?: number | null;
   },
 ): SalesAgenda {
-  const now = parisMidnightUtc(page.today);
   const past: AuctionSale[] = [];
   const undated: AuctionSale[] = [];
   const days = new Map<string, AuctionSale[]>();
@@ -63,7 +62,7 @@ export function salesAgenda(
     }).date;
     const day = dateBlocked ? null : parisDateKeyOrNull(sale.sale_date);
     if (day == null) undated.push(sale);
-    else if (isPastParisDay(sale.sale_date, now)) past.push(sale);
+    else if (day < page.today) past.push(sale);
     else days.set(day, [...(days.get(day) ?? []), sale]);
   }
   return {
