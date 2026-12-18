@@ -402,6 +402,99 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
   });
 });
 
+describe("/sales : vue « Agenda », les ventes regroupées par jour", () => {
+  let restoreLabels: (() => void) | undefined;
+  function renderAt(url: string, desktop: boolean) {
+    restoreLabels = showResultsViewLabelsAt(desktop ? "desktop" : "mobile");
+    return renderSales(url, desktop);
+  }
+  afterEach(() => restoreLabels?.());
+  const sortMenu = () =>
+    screen.queryByRole("combobox", { name: "Tri" }) as HTMLSelectElement | null;
+  const busy = () =>
+    screen.getByRole("region", { name: "Résultats de recherche" }).getAttribute("aria-busy");
+  const scrollIntoView = vi.fn();
+  beforeEach(() => {
+    scrollIntoView.mockReset();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it.each([true, false])(
+    "écrit view=agenda et le tri par date en une seule entrée d'historique, sans menu « Tri », focus gardé (écran large : %s)",
+    async (desktop) => {
+      renderAt("/sales?city=Lyon&sort=price_asc&page=2", desktop);
+      await waitFor(() => expect(busy()).toBe("false"));
+      const pushes = vi.mocked(window.history.pushState).mock.calls.length;
+      const replaces = vi.mocked(window.history.replaceState).mock.calls.length;
+      const agenda = screen.getByRole("button", { name: "Agenda" });
+      act(() => agenda.focus());
+      fireEvent.click(agenda);
+
+      const params = currentParams();
+      expect(params.get("view")).toBe("agenda");
+      expect(params.get("sort")).toBe("sale_date_asc");
+      expect(params.get("city")).toBe("Lyon");
+      // Un nouveau tri : retour à la première page, comme un tri choisi dans le menu.
+      expect(params.has("page")).toBe(false);
+      expect(vi.mocked(window.history.pushState).mock.calls.length).toBe(pushes + 1);
+      expect(vi.mocked(window.history.replaceState).mock.calls.length).toBe(replaces);
+      expect(agenda.getAttribute("aria-pressed")).toBe("true");
+      expect(sortMenu()).toBeNull();
+      expect(screen.queryByText("Trier")).toBeNull();
+
+      await waitFor(() =>
+        expect(state.fetchSearchResults).toHaveBeenCalledWith(
+          expect.objectContaining({
+            search: expect.objectContaining({ city: "Lyon", sort: "sale_date_asc" }),
+          }),
+        ),
+      );
+      const day = await screen.findByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ });
+      expect(day.textContent).toBe("mardi 20 octobre 2099 · 24 ventes sur cette page");
+      await waitFor(() => expect(busy()).toBe("false"));
+      // La liste s'est rechargée sous le bouton : le focus y est resté.
+      expect(document.activeElement).toBe(agenda);
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(screen.queryAllByRole("article")).toHaveLength(0);
+
+      // Retour aux cartes : le tri par date reste, et le menu revient pour le montrer.
+      fireEvent.click(screen.getByRole("button", { name: "Cartes" }));
+      expect(currentParams().has("view")).toBe(false);
+      expect(currentParams().get("sort")).toBe("sale_date_asc");
+      expect(sortMenu()?.value).toBe("sale_date_asc");
+    },
+  );
+
+  it("ouverte avec un autre tri, l'adresse en agenda est corrigée et la recherche triée par date", async () => {
+    renderAt("/sales?view=agenda&sort=price_asc&city=Lyon", false);
+    await waitFor(() => expect(currentParams().get("sort")).toBe("sale_date_asc"));
+    expect(currentParams().get("view")).toBe("agenda");
+    expect(currentParams().get("city")).toBe("Lyon");
+    expect(
+      await screen.findByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ }),
+    ).toBeTruthy();
+    expect(sortMenu()).toBeNull();
+    expect(state.fetchSearchResults).toHaveBeenCalled();
+    for (const [args] of state.fetchSearchResults.mock.calls) {
+      expect((args as { search: { sort?: string } }).search.sort).toBe("sale_date_asc");
+    }
+  });
+
+  it("garde l'agenda dans les liens de pagination", async () => {
+    renderAt("/sales?view=agenda", false);
+    await screen.findByRole("heading", { level: 3, name: /^mardi 20 octobre 2099/ });
+    const next = screen
+      .getAllByRole("link")
+      .find((link) => (link.getAttribute("href") ?? "").includes("page=2"));
+    const params = new URLSearchParams(next?.getAttribute("href")?.split("?")[1]);
+    expect(params.get("view")).toBe("agenda");
+    expect(params.get("sort")).toBe("sale_date_asc");
+  });
+});
+
 describe("/sales : la carte du bureau ne démarre qu'au premier geste", () => {
   it("réserve le cadre de la carte avec un aperçu et un bouton nommé, sans charger la carte", async () => {
     renderSales("/sales");

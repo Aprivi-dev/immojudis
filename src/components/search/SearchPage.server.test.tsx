@@ -36,7 +36,11 @@ import {
   salesSearchQueryKey,
 } from "@/lib/search/catalog-placeholder";
 import { upcomingWeekScope } from "@/lib/search/sales-week";
-import { salesSearchSignature } from "@/lib/search/search-url-state";
+import {
+  salesSearchSignature,
+  validateSalesSearch,
+  type SalesSearchParams,
+} from "@/lib/search/search-url-state";
 
 const sales = Array.from({ length: 24 }, (_, index) => ({
   id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -57,10 +61,11 @@ function headingText(html: string): string {
   return (doc.querySelector("h1")?.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-function seededClient() {
+function seededClient(search: SalesSearchParams = {}) {
   const client = new QueryClient();
-  client.setQueryData(salesSearchQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), sales);
-  client.setQueryData(salesSearchCountQueryKey("[]", ANONYMOUS_PREVIEW_SCOPE), 2276);
+  const signature = salesSearchSignature(search);
+  client.setQueryData(salesSearchQueryKey(signature, ANONYMOUS_PREVIEW_SCOPE), sales);
+  client.setQueryData(salesSearchCountQueryKey(signature, ANONYMOUS_PREVIEW_SCOPE), 2276);
   return client;
 }
 
@@ -70,6 +75,8 @@ function seededClient() {
  * `desktop` : seule la requête « écran large » de la page (`64rem`) est vraie.
  */
 async function hydrateServerHtml({ query, desktop }: { query: string; desktop: boolean }) {
+  // La recherche que `SalesPage` lit dans cette adresse (le tri de l'agenda compris).
+  const search = validateSalesSearch(Object.fromEntries(new URLSearchParams(query)));
   auth.loading = true;
   address.query = query;
   Object.defineProperty(window, "matchMedia", {
@@ -82,17 +89,17 @@ async function hydrateServerHtml({ query, desktop }: { query: string; desktop: b
   });
   const tree = (client: QueryClient) => (
     <QueryClientProvider client={client}>
-      <SearchPage search={{}} serverSeeded />
+      <SearchPage search={search} serverSeeded />
     </QueryClientProvider>
   );
-  const html = renderToString(tree(seededClient()));
+  const html = renderToString(tree(seededClient(search)));
   const container = document.createElement("div");
   container.innerHTML = html;
   document.body.append(container);
   const recoverable: unknown[] = [];
   let root!: ReturnType<typeof hydrateRoot>;
   await act(async () => {
-    root = hydrateRoot(container, tree(seededClient()), {
+    root = hydrateRoot(container, tree(seededClient(search)), {
       onRecoverableError: (error) => recoverable.push(error),
     });
   });
@@ -194,6 +201,27 @@ describe("SearchPage rendered on the server", () => {
     expect(new Set(ids).size).toBe(24);
     await page.unmount();
   });
+
+  it.each([false, true])(
+    "rend l'agenda d'une adresse ?view=agenda dans le HTML et l'hydrate sans écart (écran large : %s)",
+    async (desktop) => {
+      const page = await hydrateServerHtml({ query: "view=agenda&sort=price_asc", desktop });
+      // Un jour, ses ventes en liste ; ni cartes ni tableau, une ancre par vente.
+      expect(page.html).toContain('<time dateTime="2099-10-20">');
+      expect(page.html).not.toContain("<article");
+      expect(page.html).not.toContain("<table");
+      expect(page.html.match(/id="sale-card-[0-9a-f-]{36}"/g) ?? []).toHaveLength(24);
+
+      expect(page.recoverable).toEqual([]);
+      const day = page.container.querySelector("h3");
+      expect(day?.textContent).toBe("mardi 20 octobre 2099 · 24 ventes sur cette page");
+      expect(page.container.querySelectorAll(`ul[aria-labelledby="${day?.id}"] > li`)).toHaveLength(
+        24,
+      );
+      expect(page.container.querySelector("table")).toBeNull();
+      await page.unmount();
+    },
+  );
 
   it("retour de fiche (#sale-card-<id>) : défile jusqu'à la vente dans la vue restée affichée", async () => {
     const target = sales[10].id;

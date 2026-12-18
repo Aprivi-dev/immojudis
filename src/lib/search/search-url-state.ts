@@ -25,6 +25,16 @@ const SEARCH_SORT_KEYS = [
 
 export type SearchSortKey = (typeof SEARCH_SORT_KEYS)[number];
 
+/** Paramètre d'adresse de l'affichage des résultats de `/sales` (voir `results-view.ts`). */
+export const RESULTS_VIEW_PARAM = "view";
+
+/**
+ * Affichage « Agenda » (`?view=agenda`) : les ventes y sont lues jour après jour, sa recherche est
+ * donc toujours triée par date de vente croissante, quel que soit le `sort` de l'adresse.
+ */
+export const AGENDA_VIEW = "agenda";
+export const AGENDA_SORT = "sale_date_asc" satisfies SearchSortKey;
+
 const TRANSACTION_TYPES = ["for_sale", "sold"] as const;
 type TransactionType = (typeof TRANSACTION_TYPES)[number];
 
@@ -195,7 +205,7 @@ export function validateSalesSearch(search: Record<string, unknown>): SalesSearc
     tribunal: optionalText(search.tribunal ?? search.tribunal_code),
     query: optionalText(search.query) ?? optionalText(search.q),
     viewport: parseViewport(search.viewport) ?? parseBbox(search.bbox),
-    sort: parseSort(search.sort),
+    sort: search[RESULTS_VIEW_PARAM] === AGENDA_VIEW ? AGENDA_SORT : parseSort(search.sort),
     minPrice: boundedPrice(search.minPrice ?? search.min_price),
     maxPrice: boundedPrice(search.maxPrice ?? search.max_price),
     minBeds: nonNegativeNumber(search.minBeds ?? search.beds),
@@ -334,9 +344,10 @@ function swapInvertedRange(record: SalesSearchUrlRecord, minKey: string, maxKey:
  * Adresse canonique d'une adresse dont un critère numérique n'est pas pris tel quel : valeur
  * négative ou illisible (retirée), notation scientifique ou montant au-dessus du plafond (ramené à
  * la valeur retenue), `page=1` (retiré), mise à prix ou surface dont le minimum dépasse le maximum
- * (bornes échangées, sauf avec `swapInvertedRanges: false`). Renvoie `null` quand rien ne change. Les autres paramètres
- * (`view`, `utm_*`, critères textuels) sont conservés tels quels : l'adresse ne garde jamais une
- * valeur que la recherche ignore.
+ * (bornes échangées, sauf avec `swapInvertedRanges: false`), tri d'une adresse en agenda (ramené à
+ * `AGENDA_SORT`). Renvoie `null` quand rien ne change. Les autres paramètres (`view`, `utm_*`,
+ * critères textuels) sont conservés tels quels : l'adresse ne garde jamais une valeur que la
+ * recherche ignore.
  */
 export function canonicalSalesQuery(
   params: URLSearchParams,
@@ -365,6 +376,10 @@ export function canonicalSalesQuery(
     changed = true;
     for (const name of names) next.delete(name);
     if (wantedText !== undefined) next.set(canonical, wantedText);
+  }
+  if (record[RESULTS_VIEW_PARAM] === AGENDA_VIEW && record.sort !== AGENDA_SORT) {
+    changed = true;
+    next.set("sort", AGENDA_SORT);
   }
   return changed ? next : null;
 }

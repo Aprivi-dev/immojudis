@@ -24,10 +24,10 @@ import { CompactFavoriteButton, ListingCard } from "./SearchResults";
 import { pepiteFlags } from "./listing-text";
 
 /**
- * Les vues compactes (tableau sur écran large, liste dense en dessous) ne servent qu'à qui les
- * choisit (`?view=list`) : un seul module, chargé à la demande, hors du JavaScript initial de /sales.
- * Le serveur rend la liste dense (il ne connaît pas la largeur de l'écran) ; le tableau la remplace
- * après l'hydratation sur écran large. Déclaré ici et non dans `SearchResults.tsx` : /favoris importe
+ * Les vues compactes (tableau sur écran large, liste dense en dessous, agenda) ne servent qu'à qui
+ * les choisit (`?view=list`, `?view=agenda`) : un seul module, chargé à la demande, hors du
+ * JavaScript initial de /sales. Le serveur rend la liste dense (il ne connaît pas la largeur de
+ * l'écran) ; le tableau la remplace après l'hydratation sur écran large. Déclaré ici et non dans `SearchResults.tsx` : /favoris importe
  * `ListingCard` de ce dernier, et un module chargé à la demande depuis un fichier que plusieurs pages
  * importent est recopié pour chacune (voir le piège noté dans `scripts/check-build-budgets.mjs`).
  */
@@ -98,6 +98,7 @@ export function SearchResultsList({
   lastChangeBySaleId,
   sort,
   onSortChange,
+  paged = false,
 }: TableSortProps & {
   /** Abonné de l'offre Analyse : « Mon dossier » des ventes suivies (cartes et colonne du tableau). */
   dossierBySaleId?: ReadonlyMap<string, FollowedSaleDossier>;
@@ -129,8 +130,10 @@ export function SearchResultsList({
   onShowFrance?: () => void;
   /** Page au-delà de la dernière : c'est la pagination qui l'explique, pas les critères. */
   hideEmptyState?: boolean;
-  /** Les mêmes annonces en cartes, en tableau (écran large) ou en liste dense (mobile). */
+  /** Les mêmes annonces en cartes, en tableau (écran large), en liste dense (mobile) ou en agenda. */
   view?: DisplayedResultsView;
+  /** La recherche a plusieurs pages : un jour de l'agenda peut continuer sur la page voisine. */
+  paged?: boolean;
   /** Pépites publiables (liste publique lue une fois par page) : pastille sur la carte et le tableau. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */
@@ -227,6 +230,7 @@ export function SearchResultsList({
           dossierBySaleId={dossierBySaleId}
           sort={sort}
           onSortChange={onSortChange}
+          paged={paged}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">

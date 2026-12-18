@@ -36,10 +36,15 @@ export function SearchResultsDenseList({
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
   excludedNoteFor,
-}: CompactResultsProps) {
+  labelledBy,
+}: CompactResultsProps & {
+  /** Identifiant du titre qui nomme la liste (un jour de l'agenda) ; sinon « Résultats en liste ». */
+  labelledBy?: string;
+}) {
   return (
     <ul
-      aria-label="Résultats en liste"
+      aria-label={labelledBy ? undefined : "Résultats en liste"}
+      aria-labelledby={labelledBy}
       className="divide-y divide-line-soft overflow-hidden rounded-lg border border-line-soft bg-white"
     >
       {isLoading

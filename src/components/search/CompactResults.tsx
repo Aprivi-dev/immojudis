@@ -1,12 +1,13 @@
 import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
+import { SearchResultsAgenda } from "./SearchResultsAgenda";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
 import { SearchResultsTable, type TableSortProps } from "./SearchResultsTable";
 import type { ExcludedNoteFor } from "./SearchResultsList";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 
-/** Ce que reçoivent les deux vues compactes ; la liste dense en lit une partie. */
+/** Ce que reçoivent les vues compactes ; la liste dense et l'agenda en lisent une partie. */
 export type CompactResultsProps = {
   /**
    * Abonné de l'offre Analyse : « Mon dossier » des ventes suivies, pour la colonne « Mon plafond ».
@@ -49,22 +50,27 @@ export type CompactResultsProps = {
 };
 
 /**
- * Vue compacte des résultats (`?view=list`) : le tableau sur écran large, la liste dense en
- * dessous. Un seul module pour les deux, chargé à la demande par `SearchResultsList` : passer de
- * l'un à l'autre (rotation, fenêtre redimensionnée) ne télécharge rien de plus, et une seule des
- * deux vues est rendue à la fois (les identifiants `sale-card-<id>` restent uniques).
+ * Vues compactes des résultats : le tableau sur écran large et la liste dense en dessous
+ * (`?view=list`), l'agenda (`?view=agenda`). Un seul module pour les trois, chargé à la demande par
+ * `SearchResultsList` : passer de l'une à l'autre (rotation, fenêtre redimensionnée, bascule) ne
+ * télécharge rien de plus, et une seule vue est rendue à la fois (les identifiants
+ * `sale-card-<id>` restent uniques).
+ *
+ * `paged` : la recherche a plusieurs pages (compte des jours de l'agenda).
  */
 export function CompactResults({
   layout,
   sort,
   onSortChange,
+  paged,
   ...props
-}: { layout: "dense" | "table" } & CompactResultsProps & TableSortProps) {
+}: { layout: "dense" | "table" | "agenda"; paged: boolean } & CompactResultsProps &
+  TableSortProps) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
   if (!props.isLoading && props.sales.length === 0) return null;
-  return layout === "table" ? (
-    <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />
-  ) : (
-    <SearchResultsDenseList {...props} />
-  );
+  if (layout === "table") {
+    return <SearchResultsTable {...props} sort={sort} onSortChange={onSortChange} />;
+  }
+  if (layout === "agenda") return <SearchResultsAgenda {...props} paged={paged} />;
+  return <SearchResultsDenseList {...props} />;
 }

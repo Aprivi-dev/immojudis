@@ -7,8 +7,9 @@ import {
   saleDetailPath,
   searchParamsToRecord,
 } from "@/lib/navigation";
-import { RESULTS_VIEW_PARAM, parseResultsView, withResultsView } from "@/lib/search/results-view";
+import { parseResultsView, withResultsView } from "@/lib/search/results-view";
 import {
+  RESULTS_VIEW_PARAM,
   mergeSalesSearch,
   salesSearchSignature,
   salesSearchToUrlRecord,

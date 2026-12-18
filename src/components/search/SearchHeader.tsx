@@ -577,9 +577,13 @@ const RESULTS_VIEW_OPTIONS = [
       </>
     ),
   },
+  { value: "agenda", label: "Agenda" },
 ] as const satisfies readonly { value: ResultsView; label: React.ReactNode }[];
 
-/** « Cartes / Liste » (« Cartes / Tableau » sur écran large) : l'affichage des résultats. */
+/**
+ * « Cartes / Liste / Agenda » (« Cartes / Tableau / Agenda » sur écran large) : l'affichage des
+ * résultats.
+ */
 export function ResultsViewToggle({
   view,
   onChange,

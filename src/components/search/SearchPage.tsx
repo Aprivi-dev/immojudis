@@ -35,6 +35,7 @@ import {
 import {
   effectiveResultsView,
   keepCurrentResultsView,
+  resultsViewAddress,
   withResultsView,
   type ResultsView,
 } from "@/lib/search/results-view";
@@ -215,7 +216,7 @@ export function SearchPage({
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
   const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
-  // Cartes ou liste : lu dans l'adresse (`?view=list`), hors des filtres de la recherche.
+  // Cartes, liste ou agenda : lu dans l'adresse (`?view=…`), hors des filtres de la recherche.
   const resultsView = useResultsView();
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
   // The filters live in the URL: updating them rewrites the query string in place, without a
@@ -890,13 +891,14 @@ export function SearchPage({
           ),
         );
 
+  // L'agenda choisi depuis un autre tri pose le sien : une étape de l'historique, comme un tri.
   const changeResultsView = useCallback(
     (view: ResultsView) => {
-      window.history.replaceState(
-        null,
-        "",
-        pathWithSearch(pathname, withResultsView(salesSearchToUrlRecord(searchRef.current), view)),
-      );
+      const { record, sorted } = resultsViewAddress(searchRef.current, view);
+      if (sorted && (searchRef.current.page ?? 1) > 1) keepFocusOnPageRef.current = 1;
+      const url = pathWithSearch(pathname, record);
+      if (sorted) window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
     },
     [pathname],
   );
@@ -1175,17 +1177,22 @@ export function SearchPage({
               />
               {noResults ? null : (
                 <div className="contents sm:flex sm:min-w-0 sm:flex-none sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
-                  <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
-                    Trier
-                  </span>
-                  <SortDropdown
-                    bare
-                    preview={isPreview}
-                    hasCenter={Boolean(center)}
-                    investmentScore={investmentSortAllowed}
-                    sort={visibleSort}
-                    onChange={chooseSort}
-                  />
+                  {/* L'agenda suit l'ordre des jours : pas de tri à choisir. */}
+                  {resultsView === "agenda" ? null : (
+                    <>
+                      <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
+                        Trier
+                      </span>
+                      <SortDropdown
+                        bare
+                        preview={isPreview}
+                        hasCenter={Boolean(center)}
+                        investmentScore={investmentSortAllowed}
+                        sort={visibleSort}
+                        onChange={chooseSort}
+                      />
+                    </>
+                  )}
                   <div className="col-span-2 sm:contents">
                     <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
                   </div>
@@ -1242,6 +1249,7 @@ export function SearchPage({
               }
               hideEmptyState={page > 1}
               view={displayedView}
+              paged={totalPages > 1}
               pepiteSaleIds={pepiteSaleIds}
               pepiteExposedSaleIds={pepiteExposedSaleIds}
               pepiteEmpty={{
