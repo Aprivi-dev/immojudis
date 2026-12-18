@@ -50,12 +50,7 @@ import {
   saleProcedureIsConfirmed,
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
-import {
-  saleBlockedFields,
-  saleHeading,
-  type SaleBlockedFields,
-  type SaleReview,
-} from "@/lib/sale-heading";
+import { saleHeading } from "@/lib/sale-heading";
 import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { saleHeadingSubtitle, saleReference } from "@/lib/seo";
@@ -91,8 +86,11 @@ import {
   AI_REVIEW_ENERGY_FIELD_KEYS,
   AI_REVIEW_SURFACE_FIELD_KEYS,
   getAiReviewFieldResult,
+  saleBlockedFields,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
+  type SaleBlockedFields,
+  type SaleReview,
 } from "@/lib/ai-review-guard";
 
 export function ListingActions({

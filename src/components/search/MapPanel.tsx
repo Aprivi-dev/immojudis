@@ -38,6 +38,7 @@ import {
 import {
   type MappedSale,
   type PopupAccess,
+  type ReviewedMapSale,
   type SaleGroups,
   type SaleStackPopup,
   openSaleStackPopup,
@@ -49,9 +50,10 @@ import type { ViewportBounds } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import {
   AI_REVIEW_ENERGY_FIELD_KEYS,
-  AI_REVIEW_FIELD_KEYS,
-  AI_REVIEW_SURFACE_FIELD_KEYS,
+  NOTHING_BLOCKED,
   getAiReviewFieldResult,
+  saleBlockedFields,
+  type AiReviewFieldKey,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
@@ -123,28 +125,32 @@ export type MapViewportChange = {
 
 type MapboxMap = mapboxgl.Map;
 type GestureEventData = { originalEvent: Event };
+/**
+ * Vente de la carte vidée de ce que la relecture IA retient, avec les champs retenus (`blocked`) : la
+ * bulle les lit pour dire la même chose que la liste (« Type de bien à confirmer »).
+ */
 function saleForMapReview(
   sale: AuctionSale,
   projections: readonly AiReviewProjectionReadModel[] | undefined,
   requestStatus: AiReviewRequestStatus,
   preview: boolean,
-): AuctionSale {
+): ReviewedMapSale {
   // Public preview has its existing display contract. Authenticated map data
   // follows the same fail-closed guard as cards and fiches.
-  if (preview || requestStatus === "disabled") return sale;
+  if (preview || requestStatus === "disabled") return { ...sale, blocked: NOTHING_BLOCKED };
 
-  const review = (fieldKey: (typeof AI_REVIEW_FIELD_KEYS)[number]) =>
-    getAiReviewFieldResult(projections, fieldKey, requestStatus);
-  const typeBlocked = review("property.property_type").blocked;
-  const cityBlocked = review("property.city").blocked;
-  const dateBlocked = review("sale.sale_date").blocked;
-  const priceBlocked = review("sale.starting_price_eur").blocked;
-  const surfaceBlocked = AI_REVIEW_SURFACE_FIELD_KEYS.some((fieldKey) => review(fieldKey).blocked);
-  const occupancyBlocked = review("property.occupancy_status").blocked;
-  const roomsBlocked = review("property.rooms_count").blocked;
-  const parkingBlocked = review("property.parking_count").blocked;
-  const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some((fieldKey) => review(fieldKey).blocked);
-  const anyReviewedFieldBlocked = AI_REVIEW_FIELD_KEYS.some((fieldKey) => review(fieldKey).blocked);
+  const blocked = saleBlockedFields({
+    aiReviewProjections: projections,
+    aiReviewStatus: requestStatus,
+  });
+  const review = (fieldKey: AiReviewFieldKey) =>
+    getAiReviewFieldResult(projections, fieldKey, requestStatus).blocked;
+  const { type: typeBlocked, city: cityBlocked, date: dateBlocked, price: priceBlocked } = blocked;
+  const surfaceBlocked = blocked.surface != null;
+  const occupancyBlocked = review("property.occupancy_status");
+  const roomsBlocked = review("property.rooms_count");
+  const parkingBlocked = review("property.parking_count");
+  const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some(review);
 
   if (
     !typeBlocked &&
@@ -157,12 +163,14 @@ function saleForMapReview(
     !parkingBlocked &&
     !energyBlocked
   ) {
-    return sale;
+    return { ...sale, blocked };
   }
 
   return {
     ...sale,
-    title: anyReviewedFieldBlocked ? "Vente à confirmer" : sale.title,
+    blocked,
+    // Le titre stocké peut redire le type ou la commune : comme sur la fiche, rien ne s'en déduit.
+    ...(typeBlocked || cityBlocked ? { title: null } : {}),
     property_type: typeBlocked ? null : sale.property_type,
     city: cityBlocked ? null : sale.city,
     department: cityBlocked ? null : sale.department,
@@ -179,6 +187,7 @@ function saleForMapReview(
     parking_count: parkingBlocked ? null : sale.parking_count,
     ...(surfaceBlocked
       ? {
+          surface_withheld: true,
           habitable_surface_m2: null,
           carrez_surface_m2: null,
           land_surface_m2: null,

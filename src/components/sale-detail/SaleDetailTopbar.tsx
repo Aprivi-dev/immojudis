@@ -7,6 +7,7 @@ import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
 import { SaleSearchTrailNav } from "@/components/sale-detail/SaleSearchTrailNav";
 import { salesReturnHref, salesReturnLabel } from "@/lib/navigation";
+import { saleCityName } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -53,7 +54,7 @@ export function SaleDetailTopbar({
                 <Link href="/sales">Ventes</Link>
               </li>
               {displaySale.city && !cityBlocked ? (
-                <li aria-current="page">{displaySale.city}</li>
+                <li aria-current="page">{saleCityName(displaySale.city)}</li>
               ) : null}
             </ol>
           </nav>

@@ -8,7 +8,12 @@ import { FavoriteSaleChanges } from "@/components/FavoriteSaleChanges";
 import { PastFollowedSales } from "@/components/PastFollowedSales";
 import { SaleCalendarButton } from "@/components/SaleCalendarButton";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
-import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import {
+  saleBlockedFields,
+  type AiReviewProjectionReadModel,
+  type AiReviewRequestStatus,
+  type SaleReview,
+} from "@/lib/ai-review-guard";
 import { downloadFollowedCalendar } from "@/lib/client-api";
 import {
   buildPlanning,
@@ -21,7 +26,7 @@ import type { FavoriteSale } from "@/lib/favorites";
 import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
-import { saleBlockedFields, saleHeading, type SaleReview } from "@/lib/sale-heading";
+import { saleHeading } from "@/lib/sale-heading";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
 import { userMessage } from "@/lib/user-messages";
 

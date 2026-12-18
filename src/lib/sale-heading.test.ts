@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
+import {
+  NOTHING_BLOCKED,
+  saleBlockedFields,
+  type AiReviewProjectionReadModel,
+} from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
-import { saleBlockedFields, saleHeading } from "./sale-heading";
+import { saleHeading } from "./sale-heading";
 
 /** Un champ que la relecture IA retient (relecture prête). */
 function held(fieldKey: string): AiReviewProjectionReadModel {
@@ -39,16 +43,19 @@ const shop = {
 
 describe("saleHeading", () => {
   it("donne le titre court, jamais le titre stocké de la vente", () => {
-    expect(saleHeading(apartment)).toEqual({
+    expect(saleHeading(apartment, NOTHING_BLOCKED)).toEqual({
       text: "Appartement de 45 m² à Aix-en-Provence",
       city: "Aix-en-Provence",
       typeBlocked: false,
     });
-    expect(saleHeading(shop).text).toBe("Local commercial de 120 m² à Lyon");
+    expect(saleHeading(shop, NOTHING_BLOCKED).text).toBe("Local commercial de 120 m² à Lyon");
   });
 
   it("laisse dehors une surface, une commune ou un type retenus", () => {
     expect(saleHeading(apartment, blocked("property.habitable_surface_m2")).text).toBe(
+      "Appartement à Aix-en-Provence",
+    );
+    expect(saleHeading(apartment, blocked("property.carrez_surface_m2")).text).toBe(
       "Appartement à Aix-en-Provence",
     );
     expect(saleHeading(apartment, blocked("property.city"))).toEqual({
@@ -64,24 +71,5 @@ describe("saleHeading", () => {
     expect(saleHeading(shop, blocked("property.property_type", "property.city")).text).toBe(
       "Type de bien à confirmer",
     );
-  });
-});
-
-describe("saleBlockedFields", () => {
-  it("lit les champs retenus de la relecture, et rien sans relecture", () => {
-    expect(blocked("sale.starting_price_eur", "property.carrez_surface_m2")).toEqual({
-      type: false,
-      city: false,
-      surface: "property.carrez_surface_m2",
-      price: true,
-      date: false,
-    });
-    expect(saleBlockedFields({ aiReviewStatus: "disabled" })).toEqual({
-      type: false,
-      city: false,
-      surface: null,
-      price: false,
-      date: false,
-    });
   });
 });

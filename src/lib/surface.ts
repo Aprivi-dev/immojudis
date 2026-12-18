@@ -13,6 +13,7 @@ type SurfaceSaleLike = {
   surface_scope?: string | null;
   rooms_count?: number | null;
   bedrooms_count?: number | null;
+  surface_withheld?: boolean;
 };
 
 export type MarketValuationSurfaces = {
@@ -98,8 +99,11 @@ export function getSaleSurface(sale: SurfaceSaleLike): SaleSurface {
     helperText: `Surface provisoire retenue pour ${kind} sans surface publiée. À confirmer dans les pièces avant d'enchérir.`,
   });
 
-  if (isStudioSale(sale)) return estimate("un studio");
-  if (isSingleRoomApartment(sale)) return estimate("un appartement 1 pièce");
+  // Une surface retenue par la relecture n'est pas absente : rien ne la présume.
+  if (!sale.surface_withheld && isStudioSale(sale)) return estimate("un studio");
+  if (!sale.surface_withheld && isSingleRoomApartment(sale)) {
+    return estimate("un appartement 1 pièce");
+  }
 
   return {
     value: null,
@@ -120,7 +124,7 @@ export function getMarketValuationSurfaces(sale: SurfaceSaleLike): MarketValuati
       ? rawRecordedBuiltSurface
       : null;
   const estimatedBuiltSurface =
-    landOnly || recordedBuiltSurface ? null : estimateBuiltSurface(sale);
+    landOnly || recordedBuiltSurface || sale.surface_withheld ? null : estimateBuiltSurface(sale);
   return {
     builtSurfaceM2: recordedBuiltSurface ?? estimatedBuiltSurface?.value ?? null,
     landSurfaceM2: landSurfaceM2 ?? (landOnly ? positiveSurface(sale.app_surface_m2) : null),

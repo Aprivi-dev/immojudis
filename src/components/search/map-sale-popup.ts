@@ -1,4 +1,5 @@
 import type { Map as MapboxMap, Popup } from "mapbox-gl";
+import type { SaleBlockedFields } from "@/lib/ai-review-guard";
 import { dpeColor, extractDpe } from "@/lib/dpe";
 import { formatDate, formatPricePerM2, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
@@ -27,8 +28,11 @@ import type { AuctionSale } from "@/lib/types";
  * ne montre déjà au même visiteur.
  */
 
+/** Vente de la carte et les champs que la relecture IA en retient (`MapPanel`). */
+export type ReviewedMapSale = AuctionSale & { blocked: SaleBlockedFields };
+
 /** Vente localisable : seules celles-ci ont un point et une bulle sur la carte. */
-export type MappedSale = AuctionSale & { latitude: number; longitude: number };
+export type MappedSale = ReviewedMapSale & { latitude: number; longitude: number };
 
 /** Ce que l'offre du visiteur lui montre dans la bulle. */
 export type PopupAccess = { preview: boolean; analysisLocked: boolean; detailLoading: boolean };
@@ -65,6 +69,7 @@ export function salePopupHtml(
   return buildPopupHtml(
     {
       ...(detail ?? row),
+      blocked: row.blocked,
       pepite: row.pepite,
       pepiteFloodExposed: row.pepiteFloodExposed,
       location_precision: row.location_precision,
@@ -91,9 +96,8 @@ function popupDetailUrl(saleId: string): string {
 function buildPopupHtml(row: MappedSale, access: PopupAccess) {
   // Nom de la commune mis en forme pour l'affichage, comme sur les cartes de la liste.
   const sale = withDisplayCity(row);
-  // Le titre court des cartes de la liste : la vente arrive déjà vidée de ses champs retenus
-  // (`MapPanel`), aucun n'entre dans le titre.
-  const saleTitle = saleHeading(sale).text;
+  // Le titre court des cartes de la liste, avec les mêmes champs retenus.
+  const saleTitle = saleHeading(sale, sale.blocked).text;
   const dpe = extractDpe(sale);
   const dpeTheme = dpeColor(dpe.class);
   const surface = getSaleSurface(sale);

@@ -3413,4 +3413,110 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
       expect(words).not.toMatch(value);
     }
   });
+
+  /** Une ligne de relecture qui retient le champ. */
+  const heldRow = (fieldKey: string) => ({
+    auction_sale_id: sale.id,
+    field_key: fieldKey,
+    review_state: "unresolved" as const,
+    citation_status: "not_required" as const,
+    is_publishable: false,
+    source_name: "AGRASC",
+    source_url: "https://example.test/source/1",
+  });
+
+  it("ne déduit rien du titre stocké « Studio » quand le type est retenu (ni surface présumée)", () => {
+    mocks.authUser = { id: "user-1" };
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={{
+            ...sale,
+            title: "Studio",
+            app_surface_m2: null,
+            habitable_surface_m2: null,
+            carrez_surface_m2: null,
+            land_surface_m2: null,
+            rooms_count: null,
+          }}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          publicDemo={false}
+          aiReviewProjections={[heldRow("property.property_type")]}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+      "Type de bien à confirmer à Lormont",
+    );
+    expect(container.textContent).not.toMatch(/20\s?m²|studio/i);
+  });
+
+  it("titre la fiche sans type ni commune quand les deux sont retenus", async () => {
+    mocks.authUser = { id: "user-1" };
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={sale}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          publicDemo={false}
+          aiReviewProjections={[heldRow("property.property_type"), heldRow("property.city")]}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
+    await waitFor(() => expect(share).toHaveBeenCalledOnce());
+    expect(share.mock.calls[0]?.[0]?.title).toBe("Type de bien à confirmer");
+  });
+
+  it("titre « Type de bien à confirmer » un type contredit par le titre de la source", async () => {
+    mocks.authUser = { id: "user-1" };
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={{
+            ...sale,
+            property_type: "land",
+            app_surface_m2: 600,
+            source_blocks: { titre_detail: "Maison d'habitation" },
+          }}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          publicDemo={false}
+          aiReviewProjections={[]}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+      "Type de bien à confirmer à Lormont",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
+    await waitFor(() => expect(share).toHaveBeenCalledOnce());
+    expect(share.mock.calls[0]?.[0]?.title).toBe("Type de bien à confirmer à Lormont");
+  });
+
+  it("nomme la commune de la même façon dans le titre et le fil d'Ariane", () => {
+    mocks.authUser = { id: "user-1" };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={{ ...sale, city: "Aix-En-Provence" }}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          publicDemo={false}
+          aiReviewProjections={[]}
+        />
+      </QueryClientProvider>,
+    );
+
+    const trail = screen.getByRole("navigation", { name: "Fil d’Ariane" });
+    expect(trail.querySelector('[aria-current="page"]')?.textContent).toBe("Aix-en-Provence");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+      /Appartement de 45\sm² à Aix-en-Provence/,
+    );
+  });
 });

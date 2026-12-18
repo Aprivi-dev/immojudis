@@ -12,10 +12,7 @@ import {
   fetchSalesAiReviewProjections,
 } from "@/lib/client-api";
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
-import {
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import { aiReviewProjectionsBySaleId, type AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { userMessage } from "@/lib/user-messages";
 import { Badge, Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { ListingCard } from "@/components/search/SearchResults";
@@ -67,14 +64,10 @@ export function FavoriteSales() {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const aiReviewBySaleId = useMemo(() => {
-    const grouped: Record<string, AiReviewProjectionReadModel[]> = {};
-    for (const projection of aiReviewQuery.data?.projections ?? []) {
-      if (!projection.auction_sale_id) continue;
-      (grouped[projection.auction_sale_id] ??= []).push(projection);
-    }
-    return grouped;
-  }, [aiReviewQuery.data]);
+  const aiReviewBySaleId = useMemo(
+    () => aiReviewProjectionsBySaleId(aiReviewQuery.data?.projections),
+    [aiReviewQuery.data],
+  );
   const aiReviewStatus: AiReviewRequestStatus =
     !user || loading || !data || favoriteSaleIds.length === 0
       ? "disabled"
@@ -264,7 +257,7 @@ export function FavoriteSales() {
           aiReviewStatus={aiReviewStatus}
         />
       ) : null}
-      {/* Ventes suivies dont l'audience est passée : instantané gardé 6 mois au plus (point 70). */}
+      {/* Ventes suivies dont l'audience est passée : instantané gardé 6 mois au plus. */}
       {view === "favoris" || !data || data.favorites.length === 0 ? <PastFollowedSales /> : null}
       {data?.unavailableSaleIds?.length ? (
         <section className="mt-10">

@@ -41,6 +41,13 @@ describe("public sale description", () => {
     expect(result.amenities).toEqual([]);
   });
 
+  it("écrit la commune comme le titre de la fiche", () => {
+    const result = publicSaleDescription(
+      sale({ property_type: "apartment", app_surface_m2: 50, city: "Aix-En-Provence" }),
+    );
+    expect(result.sentence).toBe("Appartement de 50 m², à Aix-en-Provence.");
+  });
+
   it("lists what the free account reveals without exposing it", () => {
     const items = publicDossierContents(
       sale({ photo_count: 6, has_visit_dates: true, document_count: 1 }),

@@ -1,4 +1,3 @@
-import { propertyTypeLabel } from "@/lib/format";
 import {
   AI_REVIEW_ENERGY_FIELD_KEYS,
   AI_REVIEW_SURFACE_FIELD_KEYS,
@@ -28,15 +27,15 @@ export function saleForAiReviewDisplay(
 
   const propertyTypeBlocked = blocked("property.property_type");
   const cityBlocked = blocked("property.city");
+  // Le titre stocké peut redire le type ou la commune : rien ne s'en déduit plus (famille du bien et
+  // studio pour la surface présumée, parcelles cadastrales). L'interface ne l'affiche jamais.
+  if (propertyTypeBlocked || cityBlocked) guarded.title = null;
   if (propertyTypeBlocked) guarded.property_type = null;
   if (cityBlocked) {
     guarded.city = null;
     guarded.postal_code = null;
     guarded.address = null;
     guarded.tribunal_city = null;
-    guarded.title = propertyTypeBlocked
-      ? "Type de bien à confirmer"
-      : `${propertyTypeLabel(sale.property_type)} · Localisation à confirmer`;
   }
   if (blocked("sale.sale_date")) {
     guarded.sale_date = null;
@@ -89,6 +88,7 @@ export function saleForAiReviewDisplay(
   }
 
   if (AI_REVIEW_SURFACE_FIELD_KEYS.some((fieldKey) => blocked(fieldKey))) {
+    guarded.surface_withheld = true;
     guarded.app_surface_m2 = null;
     guarded.habitable_surface_m2 = null;
     guarded.carrez_surface_m2 = null;

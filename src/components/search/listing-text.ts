@@ -12,7 +12,8 @@ import {
 import { pricePerM2 } from "@/lib/geo";
 import { parisDateKey } from "@/lib/paris-time";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
-import { saleBlockedFields, saleHeading, type SaleReview } from "@/lib/sale-heading";
+import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
+import { saleHeading } from "@/lib/sale-heading";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";

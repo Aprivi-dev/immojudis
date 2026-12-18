@@ -359,6 +359,24 @@ describe("SalePublicPreview", () => {
     expect(screen.getByRole("img", { name: /Photo du bien/ })).toBeTruthy();
   });
 
+  it("écrit la commune comme le titre dans le fait « Lieu » et sous l'illustration", () => {
+    renderPreview({
+      property_type: "apartment",
+      app_surface_m2: 50,
+      city: "Aix-En-Provence",
+      department: "13",
+      media: null,
+    });
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.firstChild?.textContent).toBe("Appartement de 50\u00a0m² à Aix-en-Provence");
+    const place = screen.getByText("Lieu").nextElementSibling;
+    expect(place?.textContent).toBe("Aix-en-Provence (13)");
+    expect(document.querySelector("[class*=illustrationPlace]")?.textContent).toBe(
+      "Aix-en-Provence",
+    );
+    expect(document.body.textContent).not.toContain("Aix-En-Provence");
+  });
+
   it("leaves out what is unknown and never prints a midnight time", () => {
     renderPreview({
       property_type: "land",
