@@ -187,6 +187,8 @@ vi.mock("next/dynamic", () => ({
       showUpcomingListings?: boolean;
       propertyTypeVerified?: boolean;
       onOpenWorkspace?: () => void;
+      title?: string;
+      saleTitle?: string;
       requireSimulation?: boolean;
       initialInsuranceRate?: number;
     }) {
@@ -202,6 +204,8 @@ vi.mock("next/dynamic", () => ({
         showUpcomingListings,
         propertyTypeVerified,
         onOpenWorkspace,
+        title,
+        saleTitle,
         requireSimulation,
         initialInsuranceRate,
         ceiling,
@@ -212,6 +216,10 @@ vi.mock("next/dynamic", () => ({
         officialLandRefresh,
         enabled,
       } = props;
+      // Dossier de travail : le titre que l'export reprend.
+      if (saleTitle !== undefined) {
+        return <section aria-label="Dossier de travail" data-sale-title={saleTitle} />;
+      }
       // Onglet Quartier : le vrai bloc urbanisme et cadastre ; les risques de la commune, rien.
       if (mapLocation !== undefined && sale) {
         return (
@@ -278,6 +286,10 @@ vi.mock("next/dynamic", () => ({
       if (initialInsuranceRate !== undefined || saleId) return null;
       return images ? (
         <div role="dialog" aria-label="Galerie photos">
+          <h2>{title}</h2>
+          {(images as { id: string; alt: string }[]).map((image) => (
+            <img key={image.id} alt={image.alt} />
+          ))}
           <button onClick={onClose}>Fermer les photos</button>
         </div>
       ) : (
@@ -3319,4 +3331,86 @@ describe("barre du bas pendant les démarches : la première étape non faite de
       expect(within(bar).queryByRole("link")).toBeNull();
     }),
   );
+});
+
+describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dossier exporté", () => {
+  // Titre stocké qui redit la surface : il ne doit sortir nulle part.
+  const sale: AuctionSale = {
+    ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+    title: "Appartement 45 m²",
+    property_type: "apartment",
+    app_surface_m2: 45,
+    habitable_surface_m2: 45,
+    carrez_surface_m2: null,
+    city: "Lormont",
+    starting_price_eur: 92_000,
+  };
+
+  afterEach(() => {
+    Reflect.deleteProperty(window.navigator, "share");
+  });
+
+  it.each([
+    ["property.habitable_surface_m2", /45\s?m²/, "Appartement à Lormont"],
+    ["property.property_type", /Appartement/, "Type de bien à confirmer à Lormont"],
+    ["property.city", /Lormont/, "Appartement de 45 m² · Localisation à confirmer"],
+    ["sale.starting_price_eur", /92\s?000/, "Appartement de 45 m² à Lormont"],
+  ] as const)("n'y met jamais un champ retenu (%s)", async (field, value, expected) => {
+    mocks.authUser = { id: "user-1" };
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={sale}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          publicDemo={false}
+          aiReviewProjections={[
+            {
+              auction_sale_id: sale.id,
+              field_key: field,
+              review_state: "unresolved",
+              citation_status: "not_required",
+              is_publishable: false,
+              source_name: "AGRASC",
+              source_url: "https://example.test/source/1",
+            },
+          ]}
+        />
+      </QueryClientProvider>,
+    );
+
+    const photos = [...container.querySelectorAll("img")]
+      .map((image) => image.alt)
+      .filter((alt) => alt.startsWith("Photo"));
+    const carousel = container.querySelector('[aria-roledescription="carrousel"]');
+    fireEvent.click(screen.getAllByRole("button", { name: "Ouvrir la galerie photos" })[0]!);
+    const gallery = screen.getByRole("dialog", { name: "Galerie photos" });
+    const galleryWords = [
+      gallery.querySelector("h2")?.textContent ?? "",
+      ...[...gallery.querySelectorAll("img")].map((image) => image.alt),
+    ];
+    fireEvent.click(within(gallery).getByRole("button", { name: "Fermer les photos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Partager cette annonce" }));
+    await waitFor(() => expect(share).toHaveBeenCalledOnce());
+    const card = await screen.findByRole("region", { name: "Mon dossier" });
+    fireEvent.click(within(card).getByRole("button", { name: "Ouvrir le dossier de travail" }));
+    const workspace = await screen.findByRole("region", { name: "Dossier de travail" });
+
+    expect(photos.length).toBeGreaterThan(0);
+    expect(photos[0]).toBe(`Photo principale de ${expected}`);
+    expect(carousel?.getAttribute("aria-label")).toBe(`Photos de ${expected}`);
+    expect(galleryWords[0]).toBe(expected);
+    expect(share.mock.calls[0]?.[0]?.title).toBe(expected);
+    expect(workspace.getAttribute("data-sale-title")).toBe(expected);
+    for (const words of [
+      ...photos,
+      carousel?.getAttribute("aria-label") ?? "",
+      ...galleryWords,
+      share.mock.calls[0]?.[0]?.title ?? "",
+      workspace.getAttribute("data-sale-title") ?? "",
+    ]) {
+      expect(words).not.toMatch(value);
+    }
+  });
 });

@@ -14,7 +14,6 @@ import { PhotoCredit, PhotoCredits } from "@/components/PhotoCredit";
 import { SaleVisual } from "@/components/SaleVisual";
 import { AerialOrbitHero } from "@/components/sale-detail/AerialOrbitHero";
 import listingStyles from "@/components/sale-detail/SaleListing.module.css";
-import { propertyTypeLabel } from "@/lib/format";
 import { getMapboxAccessToken } from "@/lib/mapbox";
 import { hasReliableBuildingPosition } from "@/lib/building-position";
 import { aerialOrbitTarget } from "@/lib/sale-aerial-orbit";
@@ -22,7 +21,6 @@ import { listingCoordinates } from "@/lib/sale-listing";
 import { photoCredit } from "@/lib/photo-credit";
 import { photoMirrorForCard, photoMirrorForDetail } from "@/lib/photo-mirror";
 import { propertyImages } from "@/lib/sale-media";
-import { saleDisplayTitle } from "@/lib/sale-title";
 import {
   getAiReviewFieldResult,
   type AiReviewProjectionReadModel,
@@ -37,11 +35,14 @@ const PhotoCarouselDialog = dynamic(
 
 export function PropertyIdentity({
   sale,
+  title,
   aiReviewProjections = null,
   aiReviewStatus = "ready",
   publicDemo = false,
 }: {
   sale: AuctionSale;
+  /** Titre de la fiche (`saleDetailTitle`) : il nomme les photos, la galerie et la vue aérienne. */
+  title: string;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus?: AiReviewRequestStatus;
   /** Page d'exemple : la vue aérienne reste une image fixe, la carte animée n'est jamais chargée. */
@@ -68,18 +69,7 @@ export function PropertyIdentity({
     const forced = new URLSearchParams(window.location.search).get("visuel");
     if (forced === "photos" || forced === "vue") setChosen(forced);
   }, []);
-  const propertyTypeReview = getAiReviewFieldResult(
-    aiReviewProjections,
-    "property.property_type",
-    aiReviewStatus,
-  );
   const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
-  const title =
-    propertyTypeReview.blocked || cityReview.blocked
-      ? propertyTypeReview.blocked
-        ? "Type de bien à confirmer"
-        : `${propertyTypeLabel(sale.property_type)} · Localisation à confirmer`
-      : saleDisplayTitle(sale, propertyTypeLabel(sale.property_type));
   const address = [sale.address, sale.postal_code, sale.city].filter(Boolean).join(", ");
   const mapLocation = cityReview.blocked ? null : listingCoordinates(sale);
   const eligibleOrbit = mapLocation && getMapboxAccessToken() ? aerialOrbitTarget(sale) : null;

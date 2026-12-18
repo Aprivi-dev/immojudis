@@ -50,10 +50,15 @@ import {
   saleProcedureIsConfirmed,
   stateSaleMethodLabel,
 } from "@/lib/sale-procedure-labels";
-import { saleDisplayTitle } from "@/lib/sale-title";
+import {
+  saleBlockedFields,
+  saleHeading,
+  type SaleBlockedFields,
+  type SaleReview,
+} from "@/lib/sale-heading";
 import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
-import { saleHeadingSubtitle, saleReference, saleShortHeading } from "@/lib/seo";
+import { saleHeadingSubtitle, saleReference } from "@/lib/seo";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
@@ -85,7 +90,6 @@ import { getListingPublicInformation } from "@/lib/listing-public-information";
 import {
   AI_REVIEW_ENERGY_FIELD_KEYS,
   AI_REVIEW_SURFACE_FIELD_KEYS,
-  firstBlockedAiReviewField,
   getAiReviewFieldResult,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
@@ -93,10 +97,13 @@ import {
 
 export function ListingActions({
   sale,
+  shareTitle,
   publicDemo = false,
   showFavorite = true,
 }: {
   sale: AuctionSale;
+  /** Titre de la fiche (`saleDetailTitle`), celui que le partage envoie. */
+  shareTitle: string;
   publicDemo?: boolean;
   /** Faux quand le bouton favori est placé ailleurs (seconde action du haut de page). */
   showFavorite?: boolean;
@@ -110,7 +117,7 @@ export function ListingActions({
       url.hash = "";
       url.searchParams.delete("from");
       if (navigator.share) {
-        await navigator.share({ title: saleDisplayTitle(sale), url: url.href });
+        await navigator.share({ title: shareTitle, url: url.href });
       } else {
         await navigator.clipboard.writeText(url.href);
         toast.success("Lien de l’annonce copié");
@@ -471,6 +478,28 @@ export function ListingOverview({
 }
 
 /**
+ * Champs que la fiche tient pour retenus : ceux de la relecture IA, et un type de bien contredit par
+ * le titre de la source (`propertyTypeToConfirm`).
+ */
+function saleDetailBlockedFields(sale: AuctionSale, review: SaleReview): SaleBlockedFields {
+  return {
+    ...saleBlockedFields(review),
+    type: propertyTypeToConfirm(sale, review.aiReviewProjections ?? null, review.aiReviewStatus),
+  };
+}
+
+/**
+ * Titre de la fiche hors de son en-tête : photos et galerie, vue aérienne, partage, dossier de
+ * travail exporté. Le titre court de l'en-tête (`saleHeading`), suivi de « Localisation à
+ * confirmer » quand la commune est retenue, ce que l'en-tête dit dans sa ligne.
+ */
+export function saleDetailTitle(sale: AuctionSale, review: SaleReview): string {
+  const blocked = saleDetailBlockedFields(sale, review);
+  const { text } = saleHeading(sale, blocked);
+  return blocked.city && !blocked.type ? `${text} · Localisation à confirmer` : text;
+}
+
+/**
  * En-tête de la fiche complète, le même que celui de la fiche publique (même adresse, même titre) :
  * type de vente, titre court (type, surface, ville) et une ligne (lieu de vente, département, date).
  * Un champ en cours de vérification sort du titre ou de la ligne au lieu d'y être affiché.
@@ -499,15 +528,8 @@ export function SaleDetailHeading({
   pepiteFloodExposed?: boolean;
 }) {
   const procedure = getSaleProcedure(sale);
-  const review = (field: Parameters<typeof getAiReviewFieldResult>[1]) =>
-    getAiReviewFieldResult(aiReviewProjections, field, aiReviewStatus).blocked;
-  const typeBlocked = propertyTypeToConfirm(sale, aiReviewProjections, aiReviewStatus);
-  const cityBlocked = review("property.city");
-  const surfaceBlocked = firstBlockedAiReviewField(
-    aiReviewProjections,
-    AI_REVIEW_SURFACE_FIELD_KEYS,
-    aiReviewStatus,
-  );
+  const blocked = saleDetailBlockedFields(sale, { aiReviewProjections, aiReviewStatus });
+  const { type: typeBlocked, city: cityBlocked, surface: surfaceBlocked } = blocked;
   const shown = {
     ...sale,
     city: cityBlocked ? null : sale.city,
@@ -515,14 +537,8 @@ export function SaleDetailHeading({
     department: cityBlocked ? null : sale.department,
     app_surface_m2: surfaceBlocked ? null : sale.app_surface_m2,
   };
-  const title = typeBlocked
-    ? cityBlocked || !sale.city
-      ? "Type de bien à confirmer"
-      : `Type de bien à confirmer à ${sale.city}`
-    : nonBreakingUnits(saleShortHeading(shown));
-  const subtitle = saleHeadingSubtitle(shown, procedure.venueType, {
-    withDate: !review("sale.sale_date"),
-  });
+  const title = nonBreakingUnits(saleHeading(sale, blocked).text);
+  const subtitle = saleHeadingSubtitle(shown, procedure.venueType, { withDate: !blocked.date });
   // Le titre montre le type de bien et la surface des colonnes de la vente : leur origine « avocat
   // poursuivant » est dite sous le titre (la date de la ligne l'est dans la synthèse, sans l'heure).
   const lawyerHeadingItems = publicDemo

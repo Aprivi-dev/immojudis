@@ -2,13 +2,13 @@ import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/a
 import { departmentCode } from "@/lib/department-code";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { displayCityName } from "@/lib/search/city-name";
+import { saleBlockedFields, type SaleBlockedFields, type SaleReview } from "@/lib/sale-heading";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import {
   PAST_SALE_LABEL,
   cardTypeLabel,
-  listingBlockedFields,
   listingDateLabel,
   listingDepartmentLine,
   listingLinkLabel,
@@ -16,7 +16,6 @@ import {
   listingPriceText,
   listingShortDateLabel,
   stateSaleWithoutPrice,
-  type ListingReview,
 } from "./listing-text";
 
 /**
@@ -52,7 +51,7 @@ export type ListingRowFacts = {
   shortDate: string | null;
   procedure: SaleProcedurePresentation;
   /** Champs que la relecture IA bloque : chacun s'affiche par `AiReviewField`. */
-  blocked: ReturnType<typeof listingBlockedFields>;
+  blocked: SaleBlockedFields;
   /** Propriétés communes des `AiReviewField` de la ligne. */
   review: {
     projections: readonly AiReviewProjectionReadModel[] | null | undefined;
@@ -65,10 +64,10 @@ export type ListingRowFacts = {
 
 export function listingRowFacts(
   sale: AuctionSale,
-  options: ListingReview & { pepite: boolean; pepiteFloodExposed: boolean },
+  options: SaleReview & { pepite: boolean; pepiteFloodExposed: boolean },
 ): ListingRowFacts {
   const { aiReviewProjections, aiReviewStatus } = options;
-  const blocked = listingBlockedFields(options);
+  const blocked = saleBlockedFields(options);
   const city = sale.city?.trim() ? displayCityName(sale.city) : null;
   const shownCity = blocked.city ? null : city;
   const department = listingDepartmentLine(sale, options);

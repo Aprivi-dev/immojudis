@@ -1,13 +1,5 @@
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
-import {
-  AI_REVIEW_SURFACE_FIELD_KEYS,
-  firstBlockedAiReviewField,
-  getAiReviewFieldResult,
-  type AiReviewFieldKey,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
 import { departmentCode } from "@/lib/department-code";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import {
@@ -20,9 +12,8 @@ import {
 import { pricePerM2 } from "@/lib/geo";
 import { parisDateKey } from "@/lib/paris-time";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
+import { saleBlockedFields, saleHeading, type SaleReview } from "@/lib/sale-heading";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import { withDisplayCity } from "@/lib/search/city-name";
-import { saleShortHeading } from "@/lib/seo";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import { getDisplaySurface } from "@/lib/surface";
@@ -38,36 +29,6 @@ export function cardTypeLabel(propertyType: string | null | undefined): string {
   return isQualifiedPropertyType(propertyType) ? propertyTypeLabel(propertyType) : "Bien";
 }
 
-/** Relecture IA d'une annonce, telle que la liste la reçoit. */
-export type ListingReview = {
-  aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
-  aiReviewStatus: AiReviewRequestStatus;
-};
-
-/** Champs d'une annonce que la relecture IA retient : aucun texte de la liste ne les reprend. */
-export function listingBlockedFields({ aiReviewProjections, aiReviewStatus }: ListingReview): {
-  type: boolean;
-  city: boolean;
-  /** Premier champ de surface retenu (celui dont `AiReviewField` dit la source), ou `null`. */
-  surface: AiReviewFieldKey | null;
-  price: boolean;
-  date: boolean;
-} {
-  const blocked = (fieldKey: AiReviewFieldKey) =>
-    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
-  return {
-    type: blocked("property.property_type"),
-    city: blocked("property.city"),
-    surface: firstBlockedAiReviewField(
-      aiReviewProjections,
-      AI_REVIEW_SURFACE_FIELD_KEYS,
-      aiReviewStatus,
-    ),
-    price: blocked("sale.starting_price_eur"),
-    date: blocked("sale.sale_date"),
-  };
-}
-
 const DEPARTMENT_NAMES = new Map(FRENCH_DEPARTMENTS.map(({ code, name }) => [code, name]));
 
 /**
@@ -75,35 +36,12 @@ const DEPARTMENT_NAMES = new Map(FRENCH_DEPARTMENTS.map(({ code, name }) => [cod
  * référentiel ; la valeur reçue telle quelle sinon. Une commune en cours de vérification ne laisse
  * pas son département (comme sur la fiche).
  */
-export function listingDepartmentLine(sale: AuctionSale, review: ListingReview): string | null {
-  if (listingBlockedFields(review).city) return null;
+export function listingDepartmentLine(sale: AuctionSale, review: SaleReview): string | null {
+  if (saleBlockedFields(review).city) return null;
   const code = departmentCode(sale.department);
   const name = code ? DEPARTMENT_NAMES.get(code) : undefined;
   if (code) return name ? `${name} (${code})` : `Département ${code}`;
   return sale.department?.trim() || null;
-}
-
-/**
- * Titre court d'une carte (« Appartement de 39 m² à Beure ») et ce qui le compose : une surface ou
- * une commune en cours de vérification n'y entre pas, un type en cours de vérification devient
- * « Type de bien à confirmer ». Jamais le titre de la source (`sale.title`), qui peut dire ce que
- * la relecture ou l'offre retient (occupation, adresse, surface).
- */
-export function listingHeading(
-  sale: AuctionSale,
-  review: ListingReview,
-): { text: string; city: string | null; typeBlocked: boolean } {
-  const blocked = listingBlockedFields(review);
-  const shown = withDisplayCity(sale);
-  const city = blocked.city ? null : shown.city?.trim() || null;
-  const text = blocked.type
-    ? `Type de bien à confirmer${city ? ` à ${city}` : ""}`
-    : saleShortHeading({
-        ...shown,
-        city,
-        app_surface_m2: blocked.surface ? null : sale.app_surface_m2,
-      });
-  return { text, city, typeBlocked: blocked.type };
 }
 
 /** Ligne d'accès par défaut d'une annonce que le visiteur peut ouvrir. */
@@ -144,8 +82,8 @@ export function listingPriceText(sale: AuctionSale): string {
  * mise à prix ou la surface est en cours de vérification : il permettrait de recalculer l'une avec
  * l'autre.
  */
-export function listingPricePerM2(sale: AuctionSale, review: ListingReview): number | null {
-  const blocked = listingBlockedFields(review);
+export function listingPricePerM2(sale: AuctionSale, review: SaleReview): number | null {
+  const blocked = saleBlockedFields(review);
   if (stateSaleWithoutPrice(sale) || blocked.price || blocked.surface) return null;
   const surface = getDisplaySurface(sale);
   return surface.kind === "recorded"
@@ -259,20 +197,17 @@ export function pepiteFlags(
 
 /**
  * Nom accessible du lien qui couvre une carte, une ligne du tableau ou de la liste dense : « Voir »
- * et le titre court de la carte (`listingHeading`). Le titre seul ne distingue pas deux annonces de
+ * et le titre court de la carte (`saleHeading`). Le titre seul ne distingue pas deux annonces de
  * la même ville, la liste de liens du lecteur d'écran en serait pleine d'homonymes : le prix, ou à
  * défaut la date, les sépare. Une valeur en cours de vérification n'entre jamais dans le nom : il ne
  * dit que ce que la carte montre.
  */
 export function listingLinkLabel(
   sale: AuctionSale,
-  options: ListingReview & { pepite?: boolean; pepiteFloodExposed?: boolean },
+  options: SaleReview & { pepite?: boolean; pepiteFloodExposed?: boolean },
 ): string {
-  const label = baseListingLinkLabel(
-    sale,
-    listingHeading(sale, options).text,
-    listingBlockedFields(options),
-  );
+  const blocked = saleBlockedFields(options);
+  const label = baseListingLinkLabel(sale, saleHeading(sale, blocked).text, blocked);
   // Le repère « Pépite » entre dans le nom du lien : un lecteur d'écran l'annonce sans ouvrir la carte. Un bien
   // dans le périmètre d'un PPRi le dit aussi (mention courte, sans montant).
   if (!options.pepite) return label;

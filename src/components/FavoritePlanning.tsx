@@ -25,8 +25,8 @@ import type { FavoriteSale } from "@/lib/favorites";
 import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
+import { saleBlockedFields, saleHeading, type SaleReview } from "@/lib/sale-heading";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
-import { saleDisplayTitle } from "@/lib/sale-title";
 import { userMessage } from "@/lib/user-messages";
 
 /**
@@ -49,6 +49,10 @@ export function FavoritePlanning({
 }) {
   const [now] = useState(() => new Date());
   const reviewPending = aiReviewStatus === "loading";
+  const reviewOf = (saleId: string): SaleReview => ({
+    aiReviewProjections: aiReviewBySaleId[saleId],
+    aiReviewStatus,
+  });
   const planning = useMemo(
     () =>
       buildPlanning({
@@ -96,7 +100,7 @@ export function FavoritePlanning({
           <ol className="mt-4 grid gap-3">
             {planning.dated.map((entry) => (
               <li key={entry.favorite.saleId}>
-                <PlanningRow entry={entry} />
+                <PlanningRow entry={entry} review={reviewOf(entry.favorite.saleId)} />
               </li>
             ))}
           </ol>
@@ -118,7 +122,10 @@ export function FavoritePlanning({
                       returnTo="/favoris"
                       className="font-semibold text-brand-navy underline-offset-4 hover:underline"
                     >
-                      {saleDisplayTitle(favorite.sale)}
+                      {
+                        saleHeading(favorite.sale, saleBlockedFields(reviewOf(favorite.saleId)))
+                          .text
+                      }
                     </SaleDetailLink>
                     <FavoriteDossierLine favorite={favorite} />
                   </Card>
@@ -141,12 +148,16 @@ export function FavoritePlanning({
   );
 }
 
-function PlanningRow({ entry }: { entry: PlanningEntry }) {
+function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleReview }) {
   const { favorite } = entry;
   const { sale } = favorite;
-  const place = [sale.city, sale.department ? `(${sale.department})` : null]
-    .filter(Boolean)
-    .join(" ");
+  // Un champ retenu par la relecture n'entre ni dans le titre ni dans la ligne ; une commune retenue
+  // n'y laisse pas non plus son département (comme sur les cartes).
+  const blocked = saleBlockedFields(review);
+  const heading = saleHeading(sale, blocked);
+  const place = blocked.city
+    ? null
+    : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
   const date = formatDate(sale.sale_date, null);
   const visits = listingVisits(sale);
   return (
@@ -168,14 +179,14 @@ function PlanningRow({ entry }: { entry: PlanningEntry }) {
               returnTo="/favoris"
               className="text-brand-navy underline-offset-4 hover:underline"
             >
-              {saleDisplayTitle(sale)}
+              {heading.text}
             </SaleDetailLink>
           </h3>
           <p className="text-sm text-ink-soft">
             {[
               place,
-              propertyTypeLabel(sale.property_type),
-              formatStartingPrice(sale.starting_price_eur),
+              blocked.type ? null : propertyTypeLabel(sale.property_type),
+              blocked.price ? null : formatStartingPrice(sale.starting_price_eur),
             ]
               .filter(Boolean)
               .join(" · ")}

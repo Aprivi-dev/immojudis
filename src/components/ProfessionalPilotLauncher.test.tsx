@@ -37,6 +37,7 @@ describe("professional pilot dialog", () => {
     const client = new QueryClient();
     const props = {
       sale: EXAMPLE_SALE,
+      saleTitle: "Appartement de 68 m² à Bordeaux",
       definition: { ...baseDefinition, kind, title: dossierTitle },
       publicDemo: true,
       onOpenChange: () => undefined,

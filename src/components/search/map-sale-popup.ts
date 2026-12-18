@@ -13,8 +13,8 @@ import { MAP_PALETTE } from "@/lib/map-palette";
 import { SALES_MAP_PARAM, safeSalesReturnTo, saleDetailPath } from "@/lib/navigation";
 import { PEPITE_LABEL } from "@/lib/pepite-copy";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
+import { saleHeading } from "@/lib/sale-heading";
 import { firstPropertyImage } from "@/lib/sale-media";
-import { saleDisplayTitle } from "@/lib/sale-title";
 import { withDisplayCity } from "@/lib/search/city-name";
 import { getDisplaySurface, getSaleSurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -91,11 +91,9 @@ function popupDetailUrl(saleId: string): string {
 function buildPopupHtml(row: MappedSale, access: PopupAccess) {
   // Nom de la commune mis en forme pour l'affichage, comme sur les cartes de la liste.
   const sale = withDisplayCity(row);
-  const saleTitle = access.preview
-    ? [propertyTypeLabel(sale.property_type), sale.city ? `à ${sale.city}` : null]
-        .filter(Boolean)
-        .join(" ")
-    : saleDisplayTitle(sale);
+  // Le titre court des cartes de la liste : la vente arrive déjà vidée de ses champs retenus
+  // (`MapPanel`), aucun n'entre dans le titre.
+  const saleTitle = saleHeading(sale).text;
   const dpe = extractDpe(sale);
   const dpeTheme = dpeColor(dpe.class);
   const surface = getSaleSurface(sale);

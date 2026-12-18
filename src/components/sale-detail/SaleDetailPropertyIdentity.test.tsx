@@ -9,6 +9,7 @@ import { PropertyIdentity } from "./SaleDetailPropertyIdentity";
 const BASE = "https://ci.supabase.co/storage/v1/object/public/sale-photos/";
 const LICITOR_PHOTO = "https://www.licitor.com/photos/maison-1.jpg";
 const VENCH_PHOTO = "https://www.vench.fr/vignettes/v2.jpg";
+const TITLE = "Maison à Bordeaux";
 
 function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {
   return {
@@ -50,7 +51,7 @@ describe("fiche : photo principale", () => {
   });
 
   it("crédite la photo d'après son URL d'origine, avec un lien vers l'annonce de la source", () => {
-    render(<PropertyIdentity sale={sale()} />);
+    render(<PropertyIdentity title={TITLE} sale={sale()} />);
 
     const credit = screen.getByTestId("photo-credit");
     expect(credit.textContent).toBe("Photo : via Licitor");
@@ -61,7 +62,7 @@ describe("fiche : photo principale", () => {
   });
 
   it("affiche la copie en srcset 640w / 1600w au lieu de la photo de la source", () => {
-    render(<PropertyIdentity sale={sale()} />);
+    render(<PropertyIdentity title={TITLE} sale={sale()} />);
 
     const main = screen
       .getAllByRole("img", { name: /Photo principale de/ })
@@ -76,6 +77,7 @@ describe("fiche : photo principale", () => {
   it("sans copie, la page est celle d'avant et le crédit reste celui de la source", () => {
     render(
       <PropertyIdentity
+        title={TITLE}
         sale={sale({ media: [{ type: "image", url: LICITOR_PHOTO }] } as Partial<AuctionSale>)}
       />,
     );
@@ -88,6 +90,7 @@ describe("fiche : photo principale", () => {
   it("ne lie pas vers une autre source que celle de la photo", () => {
     render(
       <PropertyIdentity
+        title={TITLE}
         sale={sale({ media: [{ type: "image", url: VENCH_PHOTO }] } as Partial<AuctionSale>)}
       />,
     );
@@ -99,6 +102,7 @@ describe("fiche : photo principale", () => {
   it("hôte inconnu : « source de l'annonce », sans hôte brut ni lien", () => {
     render(
       <PropertyIdentity
+        title={TITLE}
         sale={sale({
           media: [{ type: "image", url: "https://d1x9.cloudfront.net/p/a.jpg" }],
         } as Partial<AuctionSale>)}
@@ -111,12 +115,12 @@ describe("fiche : photo principale", () => {
   });
 
   it("ne crédite rien sans photo", () => {
-    render(<PropertyIdentity sale={sale({ media: [] })} />);
+    render(<PropertyIdentity title={TITLE} sale={sale({ media: [] })} />);
     expect(screen.queryByTestId("photo-credit")).toBeNull();
   });
 
   it("la galerie plein écran crédite la photo ouverte", async () => {
-    render(<PropertyIdentity sale={sale()} />);
+    render(<PropertyIdentity title={TITLE} sale={sale()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir la galerie photos" }));
 
@@ -160,7 +164,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("avec deux photos ou plus, montre les photos d'abord et propose la vue 360° dans un sélecteur", () => {
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
 
     expect(aerial()).toBeNull();
     expect(screen.getByRole("button", { name: "Ouvrir la galerie photos" })).toBeTruthy();
@@ -177,7 +181,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("le bouton « Vue 360° » met la vue aérienne en tête et les photos en vignettes, et le lance", () => {
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
 
     fireEvent.click(toggle("Vue 360°"));
 
@@ -198,7 +202,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("le bouton « Photos » revient aux photos", () => {
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
     fireEvent.click(toggle("Vue 360°"));
 
     fireEvent.click(toggle("Photos"));
@@ -209,7 +213,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("ne monte la vue aérienne qu'une fois choisie, puis la garde montée (masquée) au retour aux photos", () => {
-    const { container } = renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    const { container } = renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
     const hero = () => container.querySelector("[data-orbit-status]");
 
     // Jamais choisie : pas montée, donc rien n'est chargé (ni image ni carte Mapbox).
@@ -236,7 +240,9 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("avec une seule photo, la vue 360° passe devant et la photo reste accessible", () => {
-    renderWithClient(<PropertyIdentity sale={sale({ ...located, media: onePhoto })} />);
+    renderWithClient(
+      <PropertyIdentity title={TITLE} sale={sale({ ...located, media: onePhoto })} />,
+    );
 
     expect(aerial()).toBeTruthy();
     expect(toggle("Vue 360°").getAttribute("aria-pressed")).toBe("true");
@@ -249,7 +255,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("sans photo, montre la vue aérienne sans sélecteur", () => {
-    renderWithClient(<PropertyIdentity sale={sale({ ...located, media: [] })} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale({ ...located, media: [] })} />);
 
     expect(aerial()).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Visuel du bien" })).toBeNull();
@@ -268,7 +274,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
         { type: "image", url: VENCH_PHOTO },
       ].slice(0, photoCount) as Partial<AuctionSale>["media"];
 
-      renderWithClient(<PropertyIdentity sale={sale({ ...located, media })} />);
+      renderWithClient(<PropertyIdentity title={TITLE} sale={sale({ ...located, media })} />);
 
       await waitFor(() => expect(Boolean(aerial())).toBe(aerialShown));
       expect(toggle("Vue 360°").getAttribute("aria-pressed")).toBe(String(aerialShown));
@@ -278,7 +284,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   it("ignore un ?visuel= inconnu", async () => {
     window.history.replaceState(null, "", "/sales/x?visuel=carte");
 
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
 
     await Promise.resolve();
     expect(aerial()).toBeNull();
@@ -289,7 +295,10 @@ describe("fiche : vue aérienne 360° et photos", () => {
     window.history.replaceState(null, "", "/sales/x?visuel=vue");
 
     renderWithClient(
-      <PropertyIdentity sale={sale({ ...located, location_precision: "municipality" })} />,
+      <PropertyIdentity
+        title={TITLE}
+        sale={sale({ ...located, location_precision: "municipality" })}
+      />,
     );
 
     await Promise.resolve();
@@ -299,7 +308,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("ouvre la galerie depuis le lien « Voir les photos »", async () => {
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
     fireEvent.click(toggle("Vue 360°"));
 
     fireEvent.click(screen.getByRole("button", { name: "Voir les 2 photos" }));
@@ -310,7 +319,10 @@ describe("fiche : vue aérienne 360° et photos", () => {
 
   it("garde la photo en tête quand l'adresse n'a pas de numéro, sans sélecteur", () => {
     renderWithClient(
-      <PropertyIdentity sale={sale({ ...located, address: "rue Sainte-Catherine" })} />,
+      <PropertyIdentity
+        title={TITLE}
+        sale={sale({ ...located, address: "rue Sainte-Catherine" })}
+      />,
     );
 
     expect(aerial()).toBeNull();
@@ -320,7 +332,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
 
   it("garde la photo en tête sans jeton Mapbox", () => {
     vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "");
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
 
     expect(aerial()).toBeNull();
     expect(screen.queryByRole("group", { name: "Visuel du bien" })).toBeNull();
@@ -329,14 +341,18 @@ describe("fiche : vue aérienne 360° et photos", () => {
   it.each([null, undefined, "street", "municipality"])(
     "garde la photo en tête quand la précision du point est %s",
     (location_precision) => {
-      renderWithClient(<PropertyIdentity sale={sale({ ...located, location_precision })} />);
+      renderWithClient(
+        <PropertyIdentity title={TITLE} sale={sale({ ...located, location_precision })} />,
+      );
 
       expect(aerial()).toBeNull();
     },
   );
 
   it("n'affiche pas la vue aérienne d'un parking", () => {
-    renderWithClient(<PropertyIdentity sale={sale({ ...located, property_type: "parking" })} />);
+    renderWithClient(
+      <PropertyIdentity title={TITLE} sale={sale({ ...located, property_type: "parking" })} />,
+    );
 
     expect(aerial()).toBeNull();
   });
@@ -346,6 +362,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
 
     renderWithClient(
       <PropertyIdentity
+        title={TITLE}
         sale={sale({ ...located, quality_flags: ["multi_lot_sale", "probable_duplicate"] })}
       />,
     );
@@ -357,7 +374,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("crédite chaque source des vignettes, sans doublon", () => {
-    renderWithClient(<PropertyIdentity sale={sale(located)} />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} />);
     fireEvent.click(toggle("Vue 360°"));
 
     // Photo 1 : Licitor (copie hébergée), photo 2 : Vench.
@@ -365,7 +382,9 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("écrit « Voir la photo » au singulier", () => {
-    renderWithClient(<PropertyIdentity sale={sale({ ...located, media: onePhoto })} />);
+    renderWithClient(
+      <PropertyIdentity title={TITLE} sale={sale({ ...located, media: onePhoto })} />,
+    );
 
     expect(screen.getByRole("button", { name: "Voir la photo" })).toBeTruthy();
     expect(screen.queryByText(/Voir les 1 photo/)).toBeNull();
@@ -374,6 +393,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   it("masque le bloc des photos quand toutes les vignettes échouent", () => {
     renderWithClient(
       <PropertyIdentity
+        title={TITLE}
         sale={sale({
           ...located,
           media: [
@@ -400,6 +420,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   it("ne crédite plus qu'une vignette quand l'autre a échoué", () => {
     renderWithClient(
       <PropertyIdentity
+        title={TITLE}
         sale={sale({
           ...located,
           media: [
@@ -423,7 +444,7 @@ describe("fiche : vue aérienne 360° et photos", () => {
   });
 
   it("en démonstration publique, la vue aérienne n'est qu'une image fixe sans bouton de lancement", () => {
-    renderWithClient(<PropertyIdentity sale={sale(located)} publicDemo />);
+    renderWithClient(<PropertyIdentity title={TITLE} sale={sale(located)} publicDemo />);
     fireEvent.click(toggle("Vue 360°"));
 
     expect(aerial()).toBeTruthy();

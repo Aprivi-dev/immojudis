@@ -263,7 +263,7 @@ describe("public map resilience", () => {
     await showMap({ sales: [sale], selectedSaleId: sale.id });
     act(() => mocks.handlers.get("load")?.());
     const html = mocks.setHtml.mock.calls.at(-1)?.[0];
-    expect(html).toContain("Appartement à Bordeaux");
+    expect(html).toContain("Appartement de 60 m² à Bordeaux");
     expect(html).toContain("Position approximative");
     expect(html).toContain("Indice Immojudis : ");
     expect(html).toContain("Risques : ");
@@ -432,9 +432,110 @@ describe("public map resilience", () => {
     act(() => mocks.handlers.get("load")?.());
     const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
     expect(html).toContain("Prix non communiqué");
-    expect(html).toContain("Vente à confirmer");
+    expect(html).toContain("Maison de 60 m² à Bordeaux");
     expect(html).not.toContain("90 000");
     expect(html).not.toContain("Maison privée à Bordeaux");
+  });
+  // Une commune retenue retire aussi la position : la vente n'a alors ni point ni bulle.
+  it.each([
+    ["property.habitable_surface_m2", /45\s?m²/, "Appartement à Lormont"],
+    ["property.property_type", /Appartement/, "Bien immobilier de 45 m² à Lormont"],
+    ["sale.starting_price_eur", /92\s?000/, "Appartement de 45 m² à Lormont"],
+  ] as const)(
+    "titre la bulle comme la liste, sans le champ retenu (%s)",
+    async (field, value, expected) => {
+      const sale = {
+        id: "held",
+        title: "Appartement 45 m²",
+        city: "Lormont",
+        property_type: "apartment",
+        latitude: 44.86,
+        longitude: -0.52,
+        starting_price_eur: 92_000,
+        app_surface_m2: 45,
+        habitable_surface_m2: 45,
+        media: [],
+      } as unknown as AuctionSale;
+      await showMap({
+        sales: [sale],
+        preview: false,
+        showDpeLegend: true,
+        selectedSaleId: sale.id,
+        aiReviewStatus: "ready",
+        aiReviewBySaleId: {
+          [sale.id]: [
+            {
+              auction_sale_id: sale.id,
+              field_key: field,
+              review_state: "unresolved",
+              citation_status: "not_required",
+              is_publishable: false,
+              source_name: "AGRASC",
+              source_url: "https://example.test/source/1",
+            },
+          ],
+        },
+      });
+      act(() => mocks.handlers.get("load")?.());
+      const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
+      expect(html).toContain(`>${expected}</a>`);
+      expect(html).not.toMatch(value);
+    },
+  );
+  it("ne déduit rien du titre stocké quand le type est retenu (ni studio, ni surface estimée)", async () => {
+    const sale = {
+      id: "type-held",
+      title: "Studio",
+      city: "Lormont",
+      property_type: "apartment",
+      latitude: 44.86,
+      longitude: -0.52,
+      starting_price_eur: 60_000,
+      app_surface_m2: null,
+      media: [],
+    } as unknown as AuctionSale;
+    await showMap({
+      sales: [sale],
+      preview: false,
+      showDpeLegend: true,
+      selectedSaleId: sale.id,
+      aiReviewStatus: "ready",
+      aiReviewBySaleId: {
+        [sale.id]: [
+          {
+            auction_sale_id: sale.id,
+            field_key: "property.property_type",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "AGRASC",
+            source_url: "https://example.test/source/1",
+          },
+        ],
+      },
+    });
+    act(() => mocks.handlers.get("load")?.());
+    const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
+    expect(html).toContain(">Bien immobilier à Lormont</a>");
+    expect(html).not.toMatch(/studio|estimés/i);
+  });
+  it("ne reprend pas le titre stocké d'un bien commercial dans la bulle", async () => {
+    const sale = {
+      id: "local",
+      title: "Local commercial loué au 12 rue Secrète",
+      city: "Lyon",
+      property_type: "commercial",
+      latitude: 45.76,
+      longitude: 4.83,
+      starting_price_eur: 150_000,
+      app_surface_m2: 120,
+      media: [],
+    } as unknown as AuctionSale;
+    await showMap({ sales: [sale], preview: false, showDpeLegend: true, selectedSaleId: sale.id });
+    act(() => mocks.handlers.get("load")?.());
+    const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
+    expect(html).toContain(">Local commercial de 120 m² à Lyon</a>");
+    expect(html).not.toMatch(/rue Secrète|loué/);
   });
   it("replaces a stalled loading state after 12 seconds and recovers on a late load", async () => {
     await showMap();
@@ -787,7 +888,8 @@ describe("public map resilience", () => {
     });
 
     expect(mocks.easeTo.mock.calls.length).toBe(easeCallsBeforeDetail);
-    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Maison détaillée");
+    // Le titre court de la fiche détaillée (une maison), pas celui de la ligne de carte.
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Maison à Bordeaux");
   });
 
   it("reopens the same cached detailed popup after the user closes it", async () => {
@@ -826,7 +928,7 @@ describe("public map resilience", () => {
     });
 
     expect(mocks.addTo.mock.calls.length).toBe(addCallsBeforeReopen + 1);
-    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Maison détaillée en cache");
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Maison à Bordeaux");
   });
 
   it("ignores a late detail response after the selected popup was closed", async () => {

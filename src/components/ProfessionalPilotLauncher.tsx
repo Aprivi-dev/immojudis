@@ -38,12 +38,15 @@ const ProfessionalPilotWorkspace = dynamic(
  */
 export function ProfessionalPilotLauncher({
   sale,
+  saleTitle,
   definition,
   publicDemo = false,
   open,
   onOpenChange,
 }: {
   sale: AuctionSale;
+  /** Titre de la fiche (`saleDetailTitle`), celui du dossier exporté. */
+  saleTitle: string;
   definition: PilotDefinition;
   publicDemo?: boolean;
   open: boolean;
@@ -59,7 +62,12 @@ export function ProfessionalPilotLauncher({
           <DialogDescription>{pilotDescription[definition.kind]}</DialogDescription>
         </DialogHeader>
         {open ? (
-          <ProfessionalPilotWorkspace sale={sale} definition={definition} publicDemo={publicDemo} />
+          <ProfessionalPilotWorkspace
+            sale={sale}
+            saleTitle={saleTitle}
+            definition={definition}
+            publicDemo={publicDemo}
+          />
         ) : null}
       </DialogContent>
     </Dialog>

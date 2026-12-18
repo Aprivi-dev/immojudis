@@ -33,16 +33,15 @@ import {
 } from "@/components/favorite-feedback";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
 import { stateListingStatus } from "@/lib/property-characteristics";
+import { saleBlockedFields, saleHeading } from "@/lib/sale-heading";
 import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import {
   LISTING_DETAIL_LINE,
   LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
-  listingBlockedFields,
   listingDateLabel,
   listingDepartmentLine,
-  listingHeading,
   listingLinkLabel,
   listingPricePerM2,
   listingPriceText,
@@ -171,7 +170,7 @@ export const ListingCard = memo(function ListingCard({
   const premiumLocked = locked || analysisLocked;
   const viewed = !locked && isViewed(sale.id);
   const listingReview = { aiReviewProjections, aiReviewStatus };
-  const blocked = listingBlockedFields(listingReview);
+  const blocked = saleBlockedFields(listingReview);
   const roomsReview = getAiReviewFieldResult(
     aiReviewProjections,
     "property.rooms_count",
@@ -179,7 +178,7 @@ export const ListingCard = memo(function ListingCard({
   );
   const surfaceReviewField = blocked.surface;
   // Le titre court nomme aussi la photo, le partage et « Comparer » : jamais le titre de la source.
-  const cardHeading = listingHeading(sale, listingReview);
+  const cardHeading = saleHeading(sale, blocked);
   const title = cardHeading.text;
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);

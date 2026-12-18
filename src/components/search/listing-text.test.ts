@@ -8,7 +8,6 @@ import {
   listingAccessLine,
   listingDateLabel,
   listingDepartmentLine,
-  listingHeading,
   listingLinkLabel,
   listingPricePerM2,
   listingPriceText,
@@ -146,41 +145,6 @@ const review = (...fields: string[]) => ({
   aiReviewStatus: "ready" as const,
 });
 const noReview = { aiReviewStatus: "disabled" as const };
-
-describe("listingHeading", () => {
-  const sale = {
-    id: "a",
-    property_type: "apartment",
-    city: "Aix-En-Provence",
-    app_surface_m2: 60,
-    // Le titre de la source peut dire ce que la liste retient : il n'est jamais repris.
-    title: "Appartement occupé de 60 m² au 12 rue Secrète",
-  } as unknown as AuctionSale;
-
-  it("donne le titre court de la carte, jamais celui de la source", () => {
-    expect(listingHeading(sale, noReview)).toEqual({
-      text: "Appartement de 60 m² à Aix-en-Provence",
-      city: "Aix-en-Provence",
-      typeBlocked: false,
-    });
-  });
-
-  it("laisse dehors une surface ou une commune en cours de vérification", () => {
-    expect(listingHeading(sale, review("property.habitable_surface_m2")).text).toBe(
-      "Appartement à Aix-en-Provence",
-    );
-    expect(listingHeading(sale, review("property.city"))).toEqual({
-      text: "Appartement de 60 m²",
-      city: null,
-      typeBlocked: false,
-    });
-    expect(listingHeading(sale, review("property.property_type"))).toEqual({
-      text: "Type de bien à confirmer à Aix-en-Provence",
-      city: "Aix-en-Provence",
-      typeBlocked: true,
-    });
-  });
-});
 
 describe("listingLinkLabel", () => {
   const base = { id: "a", property_type: "house", city: "Pau" } as unknown as AuctionSale;

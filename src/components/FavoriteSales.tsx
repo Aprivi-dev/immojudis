@@ -6,7 +6,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Heart from "lucide-react/dist/esm/icons/heart.js";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/hooks/use-auth";
-import { fetchFavoriteSales, fetchSalesAiReviewProjections } from "@/lib/client-api";
+import {
+  fetchFavoriteSales,
+  fetchSaleUnlocksOverview,
+  fetchSalesAiReviewProjections,
+} from "@/lib/client-api";
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
 import {
   type AiReviewProjectionReadModel,
@@ -41,13 +45,25 @@ export function FavoriteSales() {
     () => data?.favorites.map(({ saleId }) => saleId) ?? [],
     [data?.favorites],
   );
+  // La relecture IA vaut là où le compte lit la vente entière, comme sur la fiche : toutes ses ventes
+  // en offre Analyse, celles qu'il a débloquées en offre Découverte. Les autres viennent de la vue
+  // publique : la route de relecture, qui ne les lit pas, les rendrait toutes « à confirmer ».
+  const unlocksQuery = useQuery({
+    queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
+    queryFn: fetchSaleUnlocksOverview,
+    enabled: Boolean(user && !loading && data && !isAnalysis && favoriteSaleIds.length),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const reviewedSaleIds = useMemo(() => {
+    if (isAnalysis) return favoriteSaleIds;
+    const unlocked = new Set((unlocksQuery.data?.sales ?? []).map(({ id }) => id));
+    return favoriteSaleIds.filter((saleId) => unlocked.has(saleId));
+  }, [favoriteSaleIds, isAnalysis, unlocksQuery.data]);
   const aiReviewQuery = useQuery({
-    queryKey: queryKeys.favoritesAiReview(user?.id, favoriteSaleIds),
-    queryFn: () => fetchSalesAiReviewProjections(favoriteSaleIds),
-    // Discovery rows already come from the redacted public view. The AI
-    // review endpoint reads the Analyse view and would turn valid public city,
-    // price and date fields into "à confirmer" placeholders for free users.
-    enabled: Boolean(user && !loading && isAnalysis && favoriteSaleIds.length),
+    queryKey: queryKeys.favoritesAiReview(user?.id, reviewedSaleIds),
+    queryFn: () => fetchSalesAiReviewProjections(reviewedSaleIds),
+    enabled: Boolean(user && !loading && reviewedSaleIds.length),
     staleTime: 5 * 60_000,
     retry: false,
   });
@@ -60,13 +76,19 @@ export function FavoriteSales() {
     return grouped;
   }, [aiReviewQuery.data]);
   const aiReviewStatus: AiReviewRequestStatus =
-    !user || loading || !isAnalysis || favoriteSaleIds.length === 0
+    !user || loading || !data || favoriteSaleIds.length === 0
       ? "disabled"
-      : aiReviewQuery.isError
+      : !isAnalysis && unlocksQuery.isError
         ? "error"
-        : aiReviewQuery.data
-          ? "ready"
-          : "loading";
+        : !isAnalysis && !unlocksQuery.data
+          ? "loading"
+          : reviewedSaleIds.length === 0
+            ? "disabled"
+            : aiReviewQuery.isError
+              ? "error"
+              : aiReviewQuery.data
+                ? "ready"
+                : "loading";
   const queryClient = useQueryClient();
   // « Mes favoris » (cartes) ou « Mon planning » (par audience). `#planning` ouvre directement le planning.
   const [view, setView] = useState<"favoris" | "planning">("favoris");

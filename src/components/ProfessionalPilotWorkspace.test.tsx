@@ -12,11 +12,13 @@ const mocks = vi.hoisted(() => ({
   saveDossier: vi.fn(),
   fetchFavoriteDossier: vi.fn(),
   saveFavoriteDossier: vi.fn(),
+  downloadBlob: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: mocks.userId ? { id: mocks.userId } : null, loading: false }),
 }));
+vi.mock("@/lib/download-blob", () => ({ downloadBlob: mocks.downloadBlob }));
 vi.mock("@/lib/client-api", () => ({
   fetchSaleWorkspace: mocks.fetchWorkspace,
   saveProfessionalPilotDossier: mocks.saveDossier,
@@ -60,7 +62,11 @@ function renderWorkspace() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ProfessionalPilotWorkspace sale={sale} definition={definition} />
+      <ProfessionalPilotWorkspace
+        saleTitle="Appartement de 68 m² à Bordeaux"
+        sale={sale}
+        definition={definition}
+      />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
@@ -81,11 +87,39 @@ afterEach(() => {
 });
 
 describe("professional pilot workspace", () => {
+  it("exporte le dossier sous le titre de la fiche, jamais sous le titre stocké de la vente", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProfessionalPilotWorkspace
+          saleTitle="Local commercial à Lyon"
+          sale={{
+            ...EXAMPLE_SALE,
+            property_type: "commercial",
+            title: "Local commercial loué au 12 rue Secrète, 120 m²",
+          }}
+          definition={definition}
+          publicDemo
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Exporter fiche d'offre" }));
+
+    const [blob] = mocks.downloadBlob.mock.calls[0] as [Blob];
+    const packet = await blob.text();
+    expect(packet).toContain("# Fiche d'offre — Local commercial à Lyon");
+    expect(packet).not.toMatch(/rue Secrète|loué|120 m²/);
+  });
+
   it("keeps a user's notarial offer and review status in the local draft", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <ProfessionalPilotWorkspace sale={EXAMPLE_SALE} definition={definition} publicDemo />
+        <ProfessionalPilotWorkspace
+          saleTitle="Appartement de 68 m² à Bordeaux"
+          sale={EXAMPLE_SALE}
+          definition={definition}
+          publicDemo
+        />
       </QueryClientProvider>,
     );
 
@@ -136,7 +170,11 @@ describe("professional pilot workspace", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
       <QueryClientProvider client={client}>
-        <ProfessionalPilotWorkspace sale={sale} definition={definition} />
+        <ProfessionalPilotWorkspace
+          saleTitle="Appartement de 68 m² à Bordeaux"
+          sale={sale}
+          definition={definition}
+        />
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
@@ -149,7 +187,11 @@ describe("professional pilot workspace", () => {
     mocks.userId = accountB;
     view.rerender(
       <QueryClientProvider client={client}>
-        <ProfessionalPilotWorkspace sale={sale} definition={definition} />
+        <ProfessionalPilotWorkspace
+          saleTitle="Appartement de 68 m² à Bordeaux"
+          sale={sale}
+          definition={definition}
+        />
       </QueryClientProvider>,
     );
     await waitFor(() => {
@@ -177,7 +219,11 @@ describe("professional pilot workspace", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
       <QueryClientProvider client={client}>
-        <ProfessionalPilotWorkspace sale={sale} definition={definition} />
+        <ProfessionalPilotWorkspace
+          saleTitle="Appartement de 68 m² à Bordeaux"
+          sale={sale}
+          definition={definition}
+        />
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
@@ -195,7 +241,11 @@ describe("professional pilot workspace", () => {
     mocks.userId = accountB;
     view.rerender(
       <QueryClientProvider client={client}>
-        <ProfessionalPilotWorkspace sale={sale} definition={definition} />
+        <ProfessionalPilotWorkspace
+          saleTitle="Appartement de 68 m² à Bordeaux"
+          sale={sale}
+          definition={definition}
+        />
       </QueryClientProvider>,
     );
     await act(async () => {
