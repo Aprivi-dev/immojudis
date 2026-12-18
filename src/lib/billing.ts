@@ -54,7 +54,7 @@ import {
   cancelSubscriptionForRevocation,
   isRevocationCancellation,
   refundRevokesSubscription,
-  stripeRefundRequiresAccessRevocation,
+  stripeChargeFullyRefunded,
 } from "@/lib/billing-refund-scope";
 import {
   handleSaleUnlockCheckoutCompleted,
@@ -898,7 +898,7 @@ async function completeStripeWebhookEvent(
 }
 
 async function handleChargeRefunded(charge: Stripe.Charge, event: Stripe.Event): Promise<boolean> {
-  if (!stripeRefundRequiresAccessRevocation(charge.amount, charge.amount_refunded)) return false;
+  if (!stripeChargeFullyRefunded(charge.amount, charge.amount_refunded)) return false;
   // Aiguillage d'abord : un paiement unitaire ne touche jamais l'abonnement, et inversement.
   if (await isSaleUnlockCharge(charge)) {
     return recordSaleUnlockChargeState(charge, "refunded", event);

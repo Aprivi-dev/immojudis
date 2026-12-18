@@ -3,7 +3,7 @@ import {
   chargePaysLatestInvoice,
   isRevocationCancellation,
   REVOCATION_CANCELLATION_COMMENTS,
-  stripeRefundRequiresAccessRevocation,
+  stripeChargeFullyRefunded,
 } from "@/lib/billing-refund-scope";
 import {
   expandedInvoice,
@@ -13,13 +13,13 @@ import {
 
 const charge = { id: "ch_month2", payment_intent: "pi_month2" };
 
-describe("stripeRefundRequiresAccessRevocation", () => {
+describe("stripeChargeFullyRefunded", () => {
   it("ne retient que le remboursement intégral, sur le cumul", () => {
-    expect(stripeRefundRequiresAccessRevocation(5_900, 1_000)).toBe(false);
-    expect(stripeRefundRequiresAccessRevocation(5_900, 5_899)).toBe(false);
-    expect(stripeRefundRequiresAccessRevocation(5_900, 5_900)).toBe(true);
-    expect(stripeRefundRequiresAccessRevocation(0, 0)).toBe(false);
-    expect(stripeRefundRequiresAccessRevocation(5_900, null)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, 1_000)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, 5_899)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, 5_900)).toBe(true);
+    expect(stripeChargeFullyRefunded(0, 0)).toBe(false);
+    expect(stripeChargeFullyRefunded(5_900, null)).toBe(false);
   });
 });
 

@@ -11,8 +11,8 @@ import {
  * client comme une résiliation qu'il aurait demandée.
  */
 
-/** Cumul des remboursements de la charge : seul un remboursement intégral peut couper l'accès. */
-export function stripeRefundRequiresAccessRevocation(
+/** `amount_refunded` cumule chez Stripe les remboursements successifs de la charge. */
+export function stripeChargeFullyRefunded(
   amount: number | null | undefined,
   amountRefunded: number | null | undefined,
 ): boolean {
@@ -84,7 +84,7 @@ export const REVOCATION_CANCELLATION_COMMENTS = {
   disputeLost: "immojudis:revocation:dispute_lost",
 } as const;
 
-export type RevocationReason = keyof typeof REVOCATION_CANCELLATION_COMMENTS;
+type RevocationReason = keyof typeof REVOCATION_CANCELLATION_COMMENTS;
 
 export function isRevocationCancellation(comment: string | null | undefined): boolean {
   return Object.values(REVOCATION_CANCELLATION_COMMENTS).some((marker) => marker === comment);

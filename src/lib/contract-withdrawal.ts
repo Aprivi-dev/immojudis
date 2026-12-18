@@ -103,9 +103,8 @@ const WITHDRAWAL_REQUEST_METADATA_KEY = "withdrawal_request_id";
 const CUSTOMER_CHARGES_LIMIT = 100;
 
 /**
- * La charge payée de la dernière facture de l'abonnement, parmi les charges du client. Avec la
- * version d'API du code, une facture ne porte plus sa charge : son paiement réglé (`payments`, lu
- * avec elle) désigne un PaymentIntent, ou la charge elle-même pour un paiement sans PaymentIntent.
+ * La charge payée de la dernière facture de l'abonnement (lue avec ses `payments`), parmi les
+ * charges du client : celle que désigne son paiement réglé (`invoicePaymentDesignatesCharge`).
  * `null` quand cette facture n'a rien encaissé (essai, facture impayée). Une facture qui a encaissé
  * sans charge retrouvée lève une erreur : la demande ne doit pas être close sans remboursement.
  */

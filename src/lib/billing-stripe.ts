@@ -149,7 +149,7 @@ export function invoicePaymentDesignatesCharge(
   const chargeId = stripeObjectId(payment.charge);
   const paymentIntentId = stripeObjectId(payment.payment_intent);
   return (
-    (chargeId !== null && chargeId === charge.id) ||
+    chargeId === charge.id ||
     (paymentIntentId !== null && paymentIntentId === stripeObjectId(charge.payment_intent))
   );
 }
