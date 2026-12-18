@@ -94,15 +94,13 @@ function previewSortDirection(sort: SortKey): boolean {
 type SortClause = { column: string; ascending: boolean };
 
 /**
- * Colonnes de tri de chaque option, dans l'ordre de priorité. Seul le tri par défaut place les
- * ventes géolocalisées d'abord (`coordinates_rank`) ; un tri choisi range selon son seul critère.
- * `id` départage toujours en dernier : sans clé unique, une pagination par décalage peut sauter ou
- * répéter des ventes. Les valeurs vides vont toujours en fin de liste. Même règle que la recherche
- * publique (`app_private.search_auction_sales_preview_v3` et `_v4`).
+ * Colonnes de tri de chaque option, dans l'ordre de priorité. `id` départage toujours en dernier :
+ * sans clé unique, une pagination par décalage peut sauter ou répéter des ventes. Même ordre que la
+ * recherche publique (`app_private.search_auction_sales_preview_v3` et `_v4`) : les deux changent
+ * ensemble.
  */
 const SORT_CLAUSES: Record<SortKey, SortClause[]> = {
-  // Tri par défaut : ventes géolocalisées d'abord, palier de complétude (annonces bien renseignées
-  // d'abord), puis date de vente la plus proche. Voir `src/lib/listing-completeness-ranking.ts`.
+  // Tri par défaut, voir `src/lib/listing-completeness-ranking.ts`.
   completeness_desc: [
     { column: "coordinates_rank", ascending: true },
     { column: "completeness_tier", ascending: false },

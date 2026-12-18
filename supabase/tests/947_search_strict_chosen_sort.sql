@@ -9,7 +9,7 @@
 -- couvert par le test Vitest de queries.ts.
 begin;
 
-select plan(33);
+select plan(40);
 
 -- Six ventes en ligne, identifiants dans l'ordre de i (départage), insérées dans l'ordre inverse : sans
 -- départage par identifiant, s5 sortirait avant s4 (même prix).
@@ -53,17 +53,20 @@ values
 
 set local role anon;
 
--- Ordre complet de chaque tri, v3 ------------------------------------------------------------------
-select is(
-  (
-    select array_agg(right(result.id::text, 1)::int order by result.ordinality)
-    from public.search_auction_sales_preview_v3(
-      p_city => 'TriStrictC947', p_sort => expected.sort, p_limit => 20
-    ) with ordinality result
+-- Chaque tri, en v3 et en v4 (filtre de dates qui garde les six ventes) : l'ordre complet, puis trois
+-- pages de deux mises bout à bout, qui doivent redonner la même liste sans saut ni répétition.
+select
+  is(
+    actual.ids,
+    expected.ids,
+    actual.version || ' ' || coalesce(expected.sort, 'null') || ' : ' || expected.label
   ),
-  expected.ids,
-  'v3 ' || coalesce(expected.sort, 'null') || ' : ' || expected.label
-)
+  is(
+    actual.paged,
+    expected.ids,
+    actual.version || ' ' || coalesce(expected.sort, 'null')
+      || ' : les pages se suivent sans saut ni répétition'
+  )
 from (values
   ('price_asc'::text, array[2, 4, 5, 1, 6, 3],
     'une vente sans position moins chère sort en premier, le prix absent en dernier'),
@@ -77,110 +80,68 @@ from (values
   ('score_desc', array[1, 4, 3, 5, 2, 6], 'le score d''investissement donne l''ordre par défaut'),
   ('inconnu', array[1, 4, 3, 5, 2, 6], 'un tri inconnu donne l''ordre par défaut'),
   (null, array[1, 4, 3, 5, 2, 6], 'un tri nul donne l''ordre par défaut complet')
-) as expected(sort, ids, label);
-
--- Mêmes ordres en v4 (filtre de dates qui garde les six ventes) ------------------------------------
-select is(
-  (
-    select array_agg(right(result.id::text, 1)::int order by result.ordinality)
-    from public.search_auction_sales_preview_v4(
-      p_city => 'TriStrictC947', p_sort => expected.sort, p_min_sale_date => '2099-01-01',
-      p_max_sale_date => '2099-12-31', p_limit => 20
-    ) with ordinality result
-  ),
-  expected.ids,
-  'v4 ' || coalesce(expected.sort, 'null') || ' : ' || expected.label
-)
-from (values
-  ('price_asc'::text, array[2, 4, 5, 1, 6, 3],
-    'une vente sans position moins chère sort en premier, le prix absent en dernier'),
-  ('price_desc', array[6, 1, 4, 5, 2, 3],
-    'prix seul, le prix absent en dernier aussi, deux prix égaux départagés par identifiant'),
-  ('date_asc', array[2, 3, 1, 4, 5, 6], 'date seule, la vente sans position la plus proche d''abord'),
-  ('date_desc', array[6, 5, 4, 1, 3, 2], 'date seule, la vente sans position la plus tardive d''abord'),
-  ('surface_desc', array[2, 5, 1, 3, 6, 4], 'surface seule, la surface absente en dernier'),
-  ('completeness_desc', array[1, 4, 3, 5, 2, 6],
-    'ordre par défaut : localisées, palier, date, identifiant'),
-  ('score_desc', array[1, 4, 3, 5, 2, 6], 'le score d''investissement donne l''ordre par défaut'),
-  ('inconnu', array[1, 4, 3, 5, 2, 6], 'un tri inconnu donne l''ordre par défaut'),
-  (null, array[1, 4, 3, 5, 2, 6], 'un tri nul donne l''ordre par défaut complet')
-) as expected(sort, ids, label);
-
--- Pagination : trois pages de deux, mises bout à bout, donnent la liste complète -------------------
-select is(
-  (
-    select array_agg(right(result.id::text, 1)::int order by page.start, result.ordinality)
-    from (values (0), (2), (4)) as page(start)
-    cross join lateral public.search_auction_sales_preview_v3(
-      p_city => 'TriStrictC947', p_sort => sort_key.sort, p_limit => 2, p_offset => page.start
-    ) with ordinality result
-  ),
-  (
-    select array_agg(right(result.id::text, 1)::int order by result.ordinality)
-    from public.search_auction_sales_preview_v3(
-      p_city => 'TriStrictC947', p_sort => sort_key.sort, p_limit => 20
-    ) with ordinality result
-  ),
-  'v3 ' || sort_key.sort || ' : les pages se suivent sans saut ni répétition'
-)
-from (values
-  ('price_asc'), ('price_desc'), ('date_asc'), ('date_desc'), ('surface_desc'), ('completeness_desc')
-) as sort_key(sort);
-
-select is(
-  (
-    select array_agg(right(result.id::text, 1)::int order by page.start, result.ordinality)
-    from (values (0), (2), (4)) as page(start)
-    cross join lateral public.search_auction_sales_preview_v4(
-      p_city => 'TriStrictC947', p_sort => sort_key.sort, p_min_sale_date => '2099-01-01',
-      p_max_sale_date => '2099-12-31', p_limit => 2, p_offset => page.start
-    ) with ordinality result
-  ),
-  (
-    select array_agg(right(result.id::text, 1)::int order by result.ordinality)
-    from public.search_auction_sales_preview_v4(
-      p_city => 'TriStrictC947', p_sort => sort_key.sort, p_min_sale_date => '2099-01-01',
-      p_max_sale_date => '2099-12-31', p_limit => 20
-    ) with ordinality result
-  ),
-  'v4 ' || sort_key.sort || ' : les pages se suivent sans saut ni répétition'
-)
-from (values
-  ('price_asc'), ('price_desc'), ('date_asc'), ('date_desc'), ('surface_desc'), ('completeness_desc')
-) as sort_key(sort);
+) as expected(sort, ids, label)
+cross join lateral (
+  select
+    'v3' as version,
+    (
+      select array_agg(right(result.id::text, 1)::int order by result.ordinality)
+      from public.search_auction_sales_preview_v3(
+        p_city => 'TriStrictC947', p_sort => expected.sort, p_limit => 20
+      ) with ordinality result
+    ) as ids,
+    (
+      select array_agg(right(result.id::text, 1)::int order by page.start, result.ordinality)
+      from (values (0), (2), (4)) as page(start)
+      cross join lateral public.search_auction_sales_preview_v3(
+        p_city => 'TriStrictC947', p_sort => expected.sort, p_limit => 2, p_offset => page.start
+      ) with ordinality result
+    ) as paged
+  union all
+  select
+    'v4',
+    (
+      select array_agg(right(result.id::text, 1)::int order by result.ordinality)
+      from public.search_auction_sales_preview_v4(
+        p_city => 'TriStrictC947', p_sort => expected.sort, p_min_sale_date => '2099-01-01',
+        p_max_sale_date => '2099-12-31', p_limit => 20
+      ) with ordinality result
+    ),
+    (
+      select array_agg(right(result.id::text, 1)::int order by page.start, result.ordinality)
+      from (values (0), (2), (4)) as page(start)
+      cross join lateral public.search_auction_sales_preview_v4(
+        p_city => 'TriStrictC947', p_sort => expected.sort, p_min_sale_date => '2099-01-01',
+        p_max_sale_date => '2099-12-31', p_limit => 2, p_offset => page.start
+      ) with ordinality result
+    )
+) as actual;
 
 reset role;
 
--- Mode, réglages, droits, visibilité --------------------------------------------------------------
+-- Mode, réglages, droits, visibilité des deux fonctions internes --------------------------------
+create temporary table search_functions on commit drop as
+select procedure_row.oid, procedure_row.prosecdef, procedure_row.proconfig, procedure_row.proacl
+from pg_catalog.pg_proc procedure_row
+where procedure_row.pronamespace = 'app_private'::regnamespace
+  and procedure_row.proname in ('search_auction_sales_preview_v3', 'search_auction_sales_preview_v4');
+
+select is((select count(*) from search_functions), 2::bigint, 'one v3 and one v4, no other overload');
+
 select ok(
-  (
-    select bool_and(procedure_row.prosecdef and procedure_row.proconfig = array['search_path=""'])
-      and count(*) = 2
-    from pg_catalog.pg_proc procedure_row
-    where procedure_row.oid in (
-      'app_private.search_auction_sales_preview_v3(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text)'::regprocedure,
-      'app_private.search_auction_sales_preview_v4(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text, date, date)'::regprocedure
-    )
-  ),
+  (select bool_and(prosecdef and proconfig = array['search_path=""']) from search_functions),
   'v3 and v4 stay SECURITY DEFINER with an empty search_path'
 );
 
 select ok(
   (
     select bool_and(
-        has_function_privilege('anon', procedure_row.oid, 'EXECUTE')
-        and has_function_privilege('authenticated', procedure_row.oid, 'EXECUTE')
-        and has_function_privilege('service_role', procedure_row.oid, 'EXECUTE')
-        and not exists (
-          select 1 from pg_catalog.aclexplode(procedure_row.proacl) acl where acl.grantee = 0
-        )
-      )
-      and count(*) = 2
-    from pg_catalog.pg_proc procedure_row
-    where procedure_row.oid in (
-      'app_private.search_auction_sales_preview_v3(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text)'::regprocedure,
-      'app_private.search_auction_sales_preview_v4(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text, date, date)'::regprocedure
+      has_function_privilege('anon', oid, 'EXECUTE')
+      and has_function_privilege('authenticated', oid, 'EXECUTE')
+      and has_function_privilege('service_role', oid, 'EXECUTE')
+      and not exists (select 1 from pg_catalog.aclexplode(proacl) acl where acl.grantee = 0)
     )
+    from search_functions
   ),
   'v3 and v4 stay executable by anon, authenticated and service_role, never by PUBLIC'
 );
@@ -188,19 +149,11 @@ select ok(
 select ok(
   (
     select bool_and(
-        position('app_private.sale_catalogue_projection_is_live(' in definition) > 0
-        and position('not s.catalogue_quarantined' in definition) > 0
-        and position('sale_catalogue_entry_is_live_materialized' in definition) = 0
-      )
-      and count(*) = 2
-    from (
-      select pg_catalog.pg_get_functiondef(procedure_row.oid) as definition
-      from pg_catalog.pg_proc procedure_row
-      where procedure_row.oid in (
-        'app_private.search_auction_sales_preview_v3(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text)'::regprocedure,
-        'app_private.search_auction_sales_preview_v4(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text, date, date)'::regprocedure
-      )
-    ) definitions
+      position('app_private.sale_catalogue_projection_is_live(' in definition) > 0
+      and position('not s.catalogue_quarantined' in definition) > 0
+      and position('sale_catalogue_entry_is_live_materialized' in definition) = 0
+    )
+    from (select pg_catalog.pg_get_functiondef(oid) as definition from search_functions) definitions
   ),
   'v3 and v4 keep the visibility fallback and the quarantine predicate'
 );

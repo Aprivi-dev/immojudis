@@ -386,8 +386,7 @@ export function sortClientSearchResults(
 ): AuctionSale[] {
   const next = [...sales];
 
-  // Le nombre de chambres seul, comme le serveur (`bedrooms_count`, inconnu en dernier) ; à
-  // égalité, l'ordre reçu est conservé (tri stable).
+  // Même ordre que le serveur (`SORT_CLAUSES.beds_desc` de queries.ts, inconnu en dernier).
   if (search.sort === "beds_desc") {
     next.sort((a, b) => bedroomsForSort(b) - bedroomsForSort(a));
   }
@@ -428,7 +427,6 @@ export function saleIsInViewport(sale: AuctionSale, viewport: ViewportBounds): b
   );
 }
 
-/** Nombre de chambres pour le tri décroissant : inconnu après 0 chambre. */
 function bedroomsForSort(sale: AuctionSale) {
   return sale.bedrooms_count ?? -1;
 }
