@@ -83,7 +83,6 @@ export function SearchResultsTable({
   // Occupation et plafond : seulement pour qui voit l'occupation sur les cartes (offre Analyse).
   const analysisColumns = !locked && !analysisLocked;
   const columnCount = analysisColumns ? 9 : 7;
-  // Seul le tri choisi par un clic sur un en-tête est annoncé (voir plus haut).
   const [announcement, setAnnouncement] = useState("");
   const sortFromHeader = (next: SearchSortKey) => {
     setAnnouncement(`Tri : ${sortLabel(next)}`);

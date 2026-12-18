@@ -138,7 +138,7 @@ export function searchSortApplies(sort: SearchSortKey, context: SearchSortContex
 }
 
 /**
- * Tri affiché (menu « Tri », en-têtes du tableau, annonce du tri) : celui que la liste applique, sinon
+ * Tri affiché (menu « Tri », en-têtes du tableau) : celui que la liste applique, sinon
  * « Mieux renseignées d’abord » (option réservée à Analyse arrivée par l'URL, chambres ou distance en
  * aperçu public, distance sans adresse).
  */
