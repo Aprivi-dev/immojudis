@@ -23,20 +23,15 @@ export type ResultsView = "cards" | "list" | typeof AGENDA_VIEW;
 export type DisplayedResultsView = "cards" | "dense" | "table" | typeof AGENDA_VIEW;
 
 /**
+ * L'affichage d'une adresse. Paramètre répété : la dernière valeur, comme la recherche lit ses
+ * critères (`searchParamsToRecord`) ; l'affichage et le tri qu'il impose disent la même chose.
  * Toute valeur inconnue ou absente donne les cartes. `table`, l'ancienne valeur du tableau, est lue
  * comme `list` : les adresses déjà partagées gardent leur affichage.
  */
-export function parseResultsView(value: string | null | undefined): ResultsView {
+export function resultsViewOf(params: URLSearchParams): ResultsView {
+  const value = params.getAll(RESULTS_VIEW_PARAM).at(-1);
   if (value === AGENDA_VIEW) return AGENDA_VIEW;
   return value === "list" || value === "table" ? "list" : "cards";
-}
-
-/**
- * L'affichage d'une adresse. Paramètre répété : la dernière valeur, comme la recherche lit ses
- * critères (`searchParamsToRecord`) ; l'affichage et le tri qu'il impose disent la même chose.
- */
-export function resultsViewOf(params: URLSearchParams): ResultsView {
-  return parseResultsView(params.getAll(RESULTS_VIEW_PARAM).at(-1));
 }
 
 /** Ajoute le choix d'affichage à une adresse de recherche ; les cartes n'écrivent rien. */

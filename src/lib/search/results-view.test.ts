@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   effectiveResultsView,
   keepCurrentResultsView,
-  parseResultsView,
   resultsViewAddress,
   resultsViewOf,
   withResultsView,
@@ -20,13 +19,15 @@ afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("affichage des résultats (cartes / liste / agenda)", () => {
   it("lit « list » et « agenda », garde « table » comme alias et prend les cartes pour toute autre valeur", () => {
-    expect(parseResultsView("list")).toBe("list");
-    expect(parseResultsView("agenda")).toBe("agenda");
+    const view = (value: string) => resultsViewOf(new URLSearchParams({ view: value }));
+    expect(view("list")).toBe("list");
+    expect(view("agenda")).toBe("agenda");
     // Les adresses partagées avant la liste dense (`?view=table`) gardent leur affichage.
-    expect(parseResultsView("table")).toBe("list");
-    for (const value of [null, undefined, "", "cards", "LIST", "TABLE", "AGENDA", "grid"]) {
-      expect(parseResultsView(value)).toBe("cards");
+    expect(view("table")).toBe("list");
+    for (const value of ["", "cards", "LIST", "TABLE", "AGENDA", "grid"]) {
+      expect(view(value)).toBe("cards");
     }
+    expect(resultsViewOf(new URLSearchParams())).toBe("cards");
   });
 
   it("lit dans une adresse au `view` répété la dernière valeur, comme la recherche", () => {
@@ -49,9 +50,8 @@ describe("affichage des résultats (cartes / liste / agenda)", () => {
     // Une adresse déjà en liste repasse aux cartes en effaçant le paramètre.
     expect(withResultsView({ ...record, view: "list" }, "cards").view).toBeUndefined();
     // Une ancienne adresse en tableau, relue puis réécrite, dit « list ».
-    expect(withResultsView({ ...record, view: "table" }, parseResultsView("table")).view).toBe(
-      "list",
-    );
+    const legacy = resultsViewOf(new URLSearchParams("view=table"));
+    expect(withResultsView({ ...record, view: "table" }, legacy).view).toBe("list");
   });
 
   it("rend la liste en tableau sur écran large, en liste dense en dessous", () => {

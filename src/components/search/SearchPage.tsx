@@ -818,7 +818,7 @@ export function SearchPage({
   // Agenda : les ventes de la page regroupées par jour, calculées une fois pour l'affichage et la fiche.
   const agenda = useMemo(
     () =>
-      resultsView === AGENDA_VIEW
+      displayedView === AGENDA_VIEW
         ? salesAgenda(
             displayedSales,
             { aiReviewBySaleId, aiReviewStatus },
@@ -829,10 +829,10 @@ export function SearchPage({
       aiReviewBySaleId,
       aiReviewStatus,
       displayedSales,
+      displayedView,
       page,
       pageSize,
       rawSales,
-      resultsView,
       today,
       totalCount,
     ],
