@@ -38,25 +38,17 @@ import {
 import {
   type MappedSale,
   type PopupAccess,
-  type ReviewedMapSale,
   type SaleGroups,
   type SaleStackPopup,
   openSaleStackPopup,
   salePopupHtml,
+  saleForMapReview,
 } from "./map-sale-popup";
 import { hasCoordinates } from "@/lib/search/search-filters";
 import { framingPoints, isInMetropolitanFrance } from "@/lib/search/map-framing";
 import type { ViewportBounds } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
-import {
-  AI_REVIEW_ENERGY_FIELD_KEYS,
-  NOTHING_BLOCKED,
-  getAiReviewFieldResult,
-  saleBlockedFields,
-  type AiReviewFieldKey,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { MapFallback } from "./MapFallback";
 import { MapLegend } from "./MapLegend";
 
@@ -125,92 +117,6 @@ export type MapViewportChange = {
 
 type MapboxMap = mapboxgl.Map;
 type GestureEventData = { originalEvent: Event };
-/**
- * Vente de la carte vidée de ce que la relecture IA retient, avec les champs retenus (`blocked`) : la
- * bulle les lit pour dire la même chose que la liste (« Type de bien à confirmer »). Mêmes règles que
- * la copie de la fiche (`saleForAiReviewDisplay`), à changer ensemble ; elle n'est pas réutilisée ici
- * parce qu'elle alourdit le JavaScript client (mesuré le 18/12/2026 : +4 287 octets au total).
- */
-function saleForMapReview(
-  sale: AuctionSale,
-  projections: readonly AiReviewProjectionReadModel[] | undefined,
-  requestStatus: AiReviewRequestStatus,
-  preview: boolean,
-): ReviewedMapSale {
-  // Public preview has its existing display contract. Authenticated map data
-  // follows the same fail-closed guard as cards and fiches.
-  if (preview || requestStatus === "disabled") return { ...sale, blocked: NOTHING_BLOCKED };
-
-  const blocked = saleBlockedFields({
-    aiReviewProjections: projections,
-    aiReviewStatus: requestStatus,
-  });
-  const review = (fieldKey: AiReviewFieldKey) =>
-    getAiReviewFieldResult(projections, fieldKey, requestStatus).blocked;
-  const { type: typeBlocked, city: cityBlocked, date: dateBlocked, price: priceBlocked } = blocked;
-  const surfaceBlocked = blocked.surface != null;
-  const occupancyBlocked = review("property.occupancy_status");
-  const roomsBlocked = review("property.rooms_count");
-  const parkingBlocked = review("property.parking_count");
-  const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some(review);
-
-  if (
-    !typeBlocked &&
-    !cityBlocked &&
-    !dateBlocked &&
-    !priceBlocked &&
-    !surfaceBlocked &&
-    !occupancyBlocked &&
-    !roomsBlocked &&
-    !parkingBlocked &&
-    !energyBlocked
-  ) {
-    return { ...sale, blocked };
-  }
-
-  return {
-    ...sale,
-    blocked,
-    // Le titre stocké peut redire le type ou la commune : comme sur la fiche, rien ne s'en déduit.
-    ...(typeBlocked || cityBlocked ? { title: null } : {}),
-    property_type: typeBlocked ? null : sale.property_type,
-    city: cityBlocked ? null : sale.city,
-    department: cityBlocked ? null : sale.department,
-    postal_code: cityBlocked ? null : sale.postal_code,
-    address: cityBlocked ? null : sale.address,
-    tribunal_city: cityBlocked ? null : sale.tribunal_city,
-    latitude: cityBlocked ? null : sale.latitude,
-    longitude: cityBlocked ? null : sale.longitude,
-    sale_date: dateBlocked ? null : sale.sale_date,
-    starting_price_eur: priceBlocked ? null : sale.starting_price_eur,
-    occupancy_status: occupancyBlocked ? null : sale.occupancy_status,
-    rooms_count: roomsBlocked ? null : sale.rooms_count,
-    bedrooms_count: roomsBlocked ? null : sale.bedrooms_count,
-    parking_count: parkingBlocked ? null : sale.parking_count,
-    ...(surfaceBlocked
-      ? {
-          surface_withheld: true,
-          habitable_surface_m2: null,
-          carrez_surface_m2: null,
-          land_surface_m2: null,
-          app_surface_m2: null,
-          app_surface_kind: null,
-          surface_scope: null,
-          surface_source: null,
-          surface_confidence: null,
-          surface_evidence: null,
-        }
-      : {}),
-    ...(energyBlocked
-      ? {
-          source_blocks: null,
-          source_blocks_by_source: null,
-          documents_rich: null,
-        }
-      : {}),
-  };
-}
-
 export function MapPanel({
   locationCenter,
   initialViewport = null,

@@ -3519,4 +3519,22 @@ describe("titre de la fiche hors de son en-tête : photos, galerie, partage, dos
       /Appartement de 45\sm² à Aix-en-Provence/,
     );
   });
+
+  it.each(["   ", "-"])("n'ajoute au fil d'Ariane aucune commune vide (%j)", (city) => {
+    mocks.authUser = { id: "user-1" };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={{ ...sale, city }}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          publicDemo={false}
+          aiReviewProjections={[]}
+        />
+      </QueryClientProvider>,
+    );
+
+    const trail = screen.getByRole("navigation", { name: "Fil d’Ariane" });
+    expect(trail.querySelector('[aria-current="page"]')).toBeNull();
+    expect(trail.querySelectorAll("li")).toHaveLength(2);
+  });
 });

@@ -246,7 +246,7 @@ export type SaleBlockedFields = {
 };
 
 /** Aucun champ retenu : vente hors relecture, ou dont l'appelant a déjà vidé les champs retenus. */
-export const NOTHING_BLOCKED: SaleBlockedFields = {
+export const NOTHING_BLOCKED: Readonly<SaleBlockedFields> = {
   type: false,
   city: false,
   surface: null,

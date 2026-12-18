@@ -12,7 +12,7 @@ import {
   type SaleBlockedFields,
 } from "@/lib/ai-review-guard";
 import { fetchSaleUnlocksOverview, fetchSalesAiReviewProjections } from "@/lib/client-api";
-import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import { formatDate, formatStartingPrice } from "@/lib/format";
 import { UNLOCKED_SALES_PATH, saleDetailPath } from "@/lib/navigation";
 import * as queryKeys from "@/lib/query-keys";
 import { saleHeading } from "@/lib/sale-heading";
@@ -23,12 +23,6 @@ import {
   unlockUsageLine,
   type UnlockedSaleSummary,
 } from "@/lib/sale-unlocks";
-
-function saleLine(sale: UnlockedSaleSummary, blocked: SaleBlockedFields): string {
-  const place = blocked.city ? "" : [sale.city, sale.department].filter(Boolean).join(" · ");
-  const type = sale.propertyType && !blocked.type ? propertyTypeLabel(sale.propertyType) : null;
-  return [type, place].filter(Boolean).join(" à ");
-}
 
 /** Le résumé du serveur ne porte pas la surface : le titre court s'en passe. */
 function UnlockedSaleItem({
@@ -42,6 +36,10 @@ function UnlockedSaleItem({
     { property_type: sale.propertyType, city: sale.city, app_surface_m2: null },
     blocked,
   );
+  // Le lieu sous le titre, sans redire le type ; une commune retenue n'y laisse pas son département.
+  const place = blocked.city
+    ? null
+    : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
   const date = blocked.date ? null : sale.saleDate;
   const price = blocked.price ? null : sale.startingPriceEur;
   return (
@@ -52,7 +50,7 @@ function UnlockedSaleItem({
       >
         {heading.text}
       </Link>
-      <p className="mt-1 text-sm text-muted-foreground">{saleLine(sale, blocked) || "—"}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{place || "—"}</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {date ? `Vente le ${formatDate(date)} · ` : ""}
         {price != null && price > 0

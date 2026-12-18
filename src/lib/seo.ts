@@ -213,9 +213,14 @@ function venueTitleToken(type: SaleVenueType): string {
   }[type];
 }
 
-/** Nom de la commune dans les titres d'une vente, la fiche et ses données structurées. */
+/**
+ * Nom de la commune dans les titres d'une vente (`saleHeading` compris), le fil d'Ariane, la fiche
+ * publique et ses données structurées : mis en forme par `displayCityName`, espaces resserrés. Une
+ * commune vide, faite d'espaces ou valant « - » est absente (`null`).
+ */
 export function saleCityName(city: string | null | undefined): string | null {
-  return cleanText(displayCityName(city));
+  const name = cleanText(city);
+  return name && name !== "-" ? displayCityName(name) : null;
 }
 
 function department(sale: SaleFacts): string | null {
@@ -257,8 +262,15 @@ export function saleShortHeading(
   sale: Pick<AuctionSale, "property_type" | "app_surface_m2" | "city"> | null | undefined,
 ): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
+  return shortHeadingText(sale, saleCityName(sale.city));
+}
+
+/** Le titre court, avec un nom de commune déjà mis en forme (`saleCityName`) ou `null`. */
+export function shortHeadingText(
+  sale: Pick<AuctionSale, "property_type" | "app_surface_m2">,
+  city: string | null,
+): string {
   const surface = seoSurface(sale.app_surface_m2);
-  const city = saleCityName(sale.city);
   return [
     seoPropertyLabel(sale.property_type),
     surface ? `de ${surface}` : null,

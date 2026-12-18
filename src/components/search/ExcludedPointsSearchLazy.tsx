@@ -36,9 +36,9 @@ export type ExcludedPointsSearch = {
   /** La ligne « Contraire à vos choix : … » d'une carte de résultat. */
   noteFor: ExcludedNoteFor | undefined;
   /**
-   * L'interrupteur et son compteur (`hidden` : voir `fetchSearchHiddenCount`) ; à leur place, le filtre
-   * retenu dans l'onglet n'ayant pas pu être appliqué (profil ou module non chargé), l'échec et
-   * « Réessayer ».
+   * L'interrupteur et son compteur (`hidden` : voir `fetchSearchHiddenCount`) ; à leur place, pour un
+   * compte Analyse dont le profil n'a pas pu être lu, ou dont le module n'a pas pu être téléchargé
+   * alors qu'il a des points, l'échec et « Réessayer », que le filtre soit activé ou non.
    */
   controls: (hidden: HiddenSales | undefined) => ReactNode;
   /** Mention pour l'export et les « Repères » quand le filtre est activé. */
@@ -49,8 +49,10 @@ export type ExcludedPointsSearch = {
  * « Mes points à écarter » dans la recherche /sales : seulement pour un compte connecté qui a l'offre
  * Analyse (`analysisUserId`, `undefined` tant que le compte et ses droits ne sont pas connus) et au
  * moins un point enregistré ; sinon rien, ni interrupteur, ni ligne sur les cartes, et le module n'est
- * pas téléchargé. Le profil est lu ici ; la page ne voit jamais les points. L'état de l'interrupteur,
- * gardé dans l'onglet, est sans effet pour les autres comptes.
+ * pas téléchargé. Seule exception, pour ce compte Analyse : un profil illisible, ou un module non
+ * téléchargé, donne l'échec et « Réessayer » à la place de l'interrupteur, filtre activé ou non. Le
+ * profil est lu ici ; la page ne voit jamais les points. L'état de l'interrupteur, gardé dans
+ * l'onglet, est sans effet pour les autres comptes.
  * `onChange` : appelé à chaque choix de la personne (la page revient à la première page de résultats).
  */
 export function useExcludedPointsSearch(
@@ -89,7 +91,7 @@ export function useExcludedPointsSearch(
 
   const rowFilter = useMemo(() => module?.rowFilterFor(points, state), [module, points, state]);
   const noteFor = useMemo(() => module?.excludedNoteFor(points), [module, points]);
-  const unapplied = Boolean(analysisUserId) && state.hide && (profileFailed || moduleFailed);
+  const loadFailed = Boolean(analysisUserId) && (profileFailed || moduleFailed);
   return {
     pending:
       state.hide &&
@@ -98,7 +100,7 @@ export function useExcludedPointsSearch(
     rowFilter,
     noteFor,
     controls: (hidden) =>
-      unapplied ? (
+      loadFailed ? (
         <div className="border-t border-line-soft pb-3 pt-1">
           <InvestorProfileLoadError
             message="Vos points à écarter n’ont pas pu être chargés."

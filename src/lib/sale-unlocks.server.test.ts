@@ -142,7 +142,7 @@ describe("listUnlockedSales", () => {
 
     expect(from).toHaveBeenCalledWith("v_auction_sales_unlocked");
     expect(builder.select).toHaveBeenCalledWith(
-      "id,title,city,department,property_type,starting_price_eur,sale_date,status",
+      "id,city,department,property_type,starting_price_eur,sale_date,status",
     );
     expect(builder.order).toHaveBeenNthCalledWith(1, "sale_date", {
       ascending: true,
@@ -151,7 +151,6 @@ describe("listUnlockedSales", () => {
     expect(sales).toEqual([
       {
         id: saleId,
-        title: "Appartement à Lyon",
         city: "Lyon",
         department: "69",
         propertyType: "apartment",

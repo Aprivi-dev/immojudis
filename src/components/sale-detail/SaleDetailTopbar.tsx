@@ -34,6 +34,7 @@ export function SaleDetailTopbar({
   publicDemo: boolean;
   showFavorite: boolean;
 }) {
+  const city = saleCityName(displaySale.city);
   return (
     <>
       <div className={listingStyles.topbar}>
@@ -53,9 +54,7 @@ export function SaleDetailTopbar({
               <li>
                 <Link href="/sales">Ventes</Link>
               </li>
-              {displaySale.city && !cityBlocked ? (
-                <li aria-current="page">{saleCityName(displaySale.city)}</li>
-              ) : null}
+              {city && !cityBlocked ? <li aria-current="page">{city}</li> : null}
             </ol>
           </nav>
         </div>

@@ -10,7 +10,11 @@ import {
   type PepiteEstimateRow,
   type PepiteSourceData,
 } from "@/lib/pepite-input";
-import { PEPITE_V2_RULE_VERSION, type PepiteRuleVersion } from "@/lib/pepite-policy";
+import {
+  PEPITE_V2_1_RULE_VERSION,
+  PEPITE_V2_RULE_VERSION,
+  type PepiteRuleVersion,
+} from "@/lib/pepite-policy";
 import { computeSaleCeiling } from "@/lib/sale-ceiling";
 import type { AuctionSale } from "@/lib/types";
 
@@ -435,6 +439,40 @@ describe("buildPepiteInput", () => {
     expect(buildPepiteInput(source({ estimate: estimated })).input.estimate?.surfaceEstimated).toBe(
       true,
     );
+  });
+
+  // La relecture retient la surface : elle n'est pas absente, rien ne la présume (studio, une pièce),
+  // ni pour la surface habitable de la règle ni pour le loyer des badges.
+  it("ne présume aucune surface quand la relecture retient la surface", () => {
+    const oneRoom = sale({ app_surface_m2: null, app_surface_kind: null, rooms_count: 1 });
+    const rent = { source: "anil_commune", reliability: "reliable", rentPerM2: 30 } as never;
+    const v12 = {
+      dpeDiagnostics: [],
+      listingDpeClass: null,
+      marketAggregates: {},
+      readingPoints: null,
+      rent,
+    };
+    const withheld: AiReviewProjectionReadModel = {
+      auction_sale_id: "pepite-sale",
+      field_key: "property.habitable_surface_m2",
+      review_state: "unresolved",
+      citation_status: "not_required",
+      is_publishable: false,
+      source_name: null,
+      source_url: null,
+    };
+    const build = (aiProjections: AiReviewProjectionReadModel[] | null) =>
+      buildPepiteInput(source({ sale: oneRoom, v12, aiProjections }), PEPITE_V2_1_RULE_VERSION);
+
+    const open = build(null);
+    expect(open.input.habitableSurfaceM2).toBeGreaterThan(0);
+    expect(open.badgeInputs.monthlyRentEur).toBeGreaterThan(0);
+
+    const held = build([withheld]);
+    expect(held.input.habitableSurfaceM2).toBeNull();
+    expect(held.badgeInputs.monthlyRentEur).toBeNull();
+    expect(held.input.signals.aiBlocked).toBe(true);
   });
 
   it("ne lit pas l'investment_score de la vente", () => {

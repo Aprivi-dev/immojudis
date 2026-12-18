@@ -1,5 +1,5 @@
 import type { SaleBlockedFields } from "@/lib/ai-review-guard";
-import { saleCityName, saleShortHeading } from "@/lib/seo";
+import { saleCityName, shortHeadingText } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -26,10 +26,12 @@ export function saleHeading(
   const city = blocked.city ? null : saleCityName(sale.city);
   const text = blocked.type
     ? `Type de bien à confirmer${city ? ` à ${city}` : ""}`
-    : saleShortHeading({
-        property_type: sale.property_type,
+    : shortHeadingText(
+        {
+          property_type: sale.property_type,
+          app_surface_m2: blocked.surface ? null : sale.app_surface_m2,
+        },
         city,
-        app_surface_m2: blocked.surface ? null : sale.app_surface_m2,
-      });
+      );
   return { text, city };
 }
