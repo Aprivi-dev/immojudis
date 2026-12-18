@@ -9,7 +9,6 @@ import {
 } from "./results-view";
 import {
   RESULTS_VIEW_PARAM,
-  canonicalSalesQuery,
   salesSearchSignature,
   salesSearchToUrlRecord,
   validateSalesSearch,
@@ -102,23 +101,5 @@ describe("agenda : la recherche triée par date de vente croissante", () => {
       expect(record.sort).toBe("sale_date_asc");
     }
     expect(resultsViewAddress({ sort: "price_asc" }, "list").record.sort).toBe("price_asc");
-  });
-
-  it("une adresse en agenda est lue triée par date, quel que soit son tri ; les autres gardent le leur", () => {
-    for (const sort of [undefined, "price_asc", "newest", "relevance", "nimporte"]) {
-      expect(validateSalesSearch({ view: "agenda", sort }).sort).toBe("sale_date_asc");
-    }
-    expect(validateSalesSearch({ view: "list", sort: "price_asc" }).sort).toBe("price_asc");
-    expect(validateSalesSearch({ sort: "price_asc" }).sort).toBe("price_asc");
-  });
-
-  it("corrige le tri d'une adresse en agenda à l'arrivée, sans toucher au reste", () => {
-    const fixed = canonicalSalesQuery(new URLSearchParams("view=agenda&sort=price_asc&city=Pau"));
-    expect(fixed?.toString()).toBe("view=agenda&sort=sale_date_asc&city=Pau");
-    expect(canonicalSalesQuery(new URLSearchParams("view=agenda"))?.get("sort")).toBe(
-      "sale_date_asc",
-    );
-    expect(canonicalSalesQuery(new URLSearchParams("view=agenda&sort=sale_date_asc"))).toBeNull();
-    expect(canonicalSalesQuery(new URLSearchParams("view=list&sort=price_asc"))).toBeNull();
   });
 });

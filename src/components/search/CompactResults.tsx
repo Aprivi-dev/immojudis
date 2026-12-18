@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import type { DisplayedResultsView } from "@/lib/search/results-view";
 import type { AuctionSale } from "@/lib/types";
 import { SearchResultsAgenda } from "./SearchResultsAgenda";
 import { SearchResultsDenseList } from "./SearchResultsDenseList";
@@ -64,7 +65,7 @@ export function CompactResults({
   onSortChange,
   paged,
   ...props
-}: { layout: "dense" | "table" | "agenda"; paged: boolean } & CompactResultsProps &
+}: { layout: Exclude<DisplayedResultsView, "cards">; paged: boolean } & CompactResultsProps &
   TableSortProps) {
   // Sans résultat, c'est l'état vide de la liste qui parle : pas de vue creuse.
   if (!props.isLoading && props.sales.length === 0) return null;

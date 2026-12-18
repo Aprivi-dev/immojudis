@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ loading: true, user: null as null | { id: string } }));
@@ -206,6 +206,8 @@ describe("SearchPage rendered on the server", () => {
     "rend l'agenda d'une adresse ?view=agenda dans le HTML et l'hydrate sans écart (écran large : %s)",
     async (desktop) => {
       const page = await hydrateServerHtml({ query: "view=agenda&sort=price_asc", desktop });
+      // Démontée même si une attente échoue : le test suivant repart d'un document vide.
+      onTestFinished(() => page.unmount());
       // Un jour, ses ventes en liste ; ni cartes ni tableau, une ancre par vente.
       expect(page.html).toContain('<time dateTime="2099-10-20">');
       expect(page.html).not.toContain("<article");
@@ -219,7 +221,6 @@ describe("SearchPage rendered on the server", () => {
         24,
       );
       expect(page.container.querySelector("table")).toBeNull();
-      await page.unmount();
     },
   );
 

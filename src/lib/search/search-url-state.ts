@@ -344,8 +344,9 @@ function swapInvertedRange(record: SalesSearchUrlRecord, minKey: string, maxKey:
  * Adresse canonique d'une adresse dont un critère numérique n'est pas pris tel quel : valeur
  * négative ou illisible (retirée), notation scientifique ou montant au-dessus du plafond (ramené à
  * la valeur retenue), `page=1` (retiré), mise à prix ou surface dont le minimum dépasse le maximum
- * (bornes échangées, sauf avec `swapInvertedRanges: false`), tri d'une adresse en agenda (ramené à
- * `AGENDA_SORT`). Renvoie `null` quand rien ne change. Les autres paramètres (`view`, `utm_*`,
+ * (bornes échangées, sauf avec `swapInvertedRanges: false`), tri que la recherche lit autrement
+ * (ancien nom, valeur inconnue, « relevance » par défaut, tri imposé par l'agenda). Renvoie `null`
+ * quand rien ne change. Les autres paramètres (`view`, `utm_*`,
  * critères textuels) sont conservés tels quels : l'adresse ne garde jamais une valeur que la
  * recherche ignore.
  */
@@ -377,9 +378,11 @@ export function canonicalSalesQuery(
     for (const name of names) next.delete(name);
     if (wantedText !== undefined) next.set(canonical, wantedText);
   }
-  if (record[RESULTS_VIEW_PARAM] === AGENDA_VIEW && record.sort !== AGENDA_SORT) {
+  const sort = canonicalRecord.sort === undefined ? undefined : String(canonicalRecord.sort);
+  if (record.sort !== sort) {
     changed = true;
-    next.set("sort", AGENDA_SORT);
+    if (sort === undefined) next.delete("sort");
+    else next.set("sort", sort);
   }
   return changed ? next : null;
 }
