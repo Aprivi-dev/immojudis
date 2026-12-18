@@ -1,11 +1,4 @@
-import {
-  AI_REVIEW_SURFACE_FIELD_KEYS,
-  firstBlockedAiReviewField,
-  getAiReviewFieldResult,
-  type AiReviewFieldKey,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { departmentCode } from "@/lib/department-code";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { displayCityName } from "@/lib/search/city-name";
@@ -15,6 +8,7 @@ import type { AuctionSale } from "@/lib/types";
 import {
   PAST_SALE_LABEL,
   cardTypeLabel,
+  listingBlockedFields,
   listingDateLabel,
   listingDepartmentLine,
   listingLinkLabel,
@@ -22,6 +16,7 @@ import {
   listingPriceText,
   listingShortDateLabel,
   stateSaleWithoutPrice,
+  type ListingReview,
 } from "./listing-text";
 
 /**
@@ -57,13 +52,7 @@ export type ListingRowFacts = {
   shortDate: string | null;
   procedure: SaleProcedurePresentation;
   /** Champs que la relecture IA bloque : chacun s'affiche par `AiReviewField`. */
-  blocked: {
-    type: boolean;
-    city: boolean;
-    surface: AiReviewFieldKey | null;
-    price: boolean;
-    date: boolean;
-  };
+  blocked: ReturnType<typeof listingBlockedFields>;
   /** Propriétés communes des `AiReviewField` de la ligne. */
   review: {
     projections: readonly AiReviewProjectionReadModel[] | null | undefined;
@@ -76,30 +65,13 @@ export type ListingRowFacts = {
 
 export function listingRowFacts(
   sale: AuctionSale,
-  options: {
-    aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
-    aiReviewStatus: AiReviewRequestStatus;
-    pepite: boolean;
-    pepiteFloodExposed: boolean;
-  },
+  options: ListingReview & { pepite: boolean; pepiteFloodExposed: boolean },
 ): ListingRowFacts {
   const { aiReviewProjections, aiReviewStatus } = options;
-  const isBlocked = (fieldKey: AiReviewFieldKey) =>
-    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
-  const blocked = {
-    type: isBlocked("property.property_type"),
-    city: isBlocked("property.city"),
-    surface: firstBlockedAiReviewField(
-      aiReviewProjections,
-      AI_REVIEW_SURFACE_FIELD_KEYS,
-      aiReviewStatus,
-    ),
-    price: isBlocked("sale.starting_price_eur"),
-    date: isBlocked("sale.sale_date"),
-  };
+  const blocked = listingBlockedFields(options);
   const city = sale.city?.trim() ? displayCityName(sale.city) : null;
   const shownCity = blocked.city ? null : city;
-  const department = blocked.city ? null : listingDepartmentLine(sale.department);
+  const department = listingDepartmentLine(sale, options);
   const place = shownCity ?? department ?? "Localisation à préciser";
   const code = departmentCode(sale.department);
   const displaySurface = getDisplaySurface(sale);
@@ -110,12 +82,7 @@ export function listingRowFacts(
   const saleTime = sale.sale_date ? new Date(sale.sale_date).getTime() : Number.NaN;
   const hasDay = !stateListing && dateText !== PAST_SALE_LABEL && Number.isFinite(saleTime);
   return {
-    linkLabel: listingLinkLabel(sale, {
-      aiReviewProjections,
-      aiReviewStatus,
-      pepite: options.pepite,
-      floodExposed: options.pepiteFloodExposed,
-    }),
+    linkLabel: listingLinkLabel(sale, options),
     typeLabel: cardTypeLabel(sale.property_type),
     surfaceText: displaySurface.value != null ? displaySurface.label : "Surface n.c.",
     city,
@@ -128,7 +95,7 @@ export function listingRowFacts(
       : procedure.venueType === "tribunal"
         ? "Mise à prix"
         : "Prix publié",
-    pricePerM2: listingPricePerM2(sale, { aiReviewProjections, aiReviewStatus }),
+    pricePerM2: listingPricePerM2(sale, options),
     dateText,
     shortDate: hasDay ? listingShortDateLabel(sale) : null,
     procedure,

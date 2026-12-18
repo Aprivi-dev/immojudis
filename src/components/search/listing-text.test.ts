@@ -252,17 +252,25 @@ describe("listingPricePerM2", () => {
 });
 
 describe("listingDepartmentLine", () => {
+  const line = (department: string | null) =>
+    listingDepartmentLine({ id: "a", department } as unknown as AuctionSale, noReview);
+
   it("nomme le département et son code, comme la carte", () => {
-    expect(listingDepartmentLine("33")).toBe("Gironde (33)");
-    expect(listingDepartmentLine("2a")).toBe("Corse-du-Sud (2A)");
-    expect(listingDepartmentLine("Gironde")).toBe("Gironde (33)");
+    expect(line("33")).toBe("Gironde (33)");
+    expect(line("2a")).toBe("Corse-du-Sud (2A)");
+    expect(line("Gironde")).toBe("Gironde (33)");
   });
 
   it("garde un code hors du référentiel ou une valeur inconnue, rien sans valeur", () => {
-    expect(listingDepartmentLine("975")).toBe("Département 975");
-    expect(listingDepartmentLine("Ailleurs")).toBe("Ailleurs");
-    expect(listingDepartmentLine("  ")).toBeNull();
-    expect(listingDepartmentLine(null)).toBeNull();
+    expect(line("975")).toBe("Département 975");
+    expect(line("Ailleurs")).toBe("Ailleurs");
+    expect(line("  ")).toBeNull();
+    expect(line(null)).toBeNull();
+  });
+
+  it("ne dit pas le département d'une commune en cours de vérification", () => {
+    const sale = { id: "a", department: "33" } as unknown as AuctionSale;
+    expect(listingDepartmentLine(sale, review("property.city"))).toBeNull();
   });
 });
 
@@ -310,11 +318,13 @@ describe("listingLinkLabel d'une pépite", () => {
 
   it("ajoute la mention « exposé » (périmètre d'un PPRi) au nom du lien d'une pépite exposée seulement", () => {
     const plain = listingLinkLabel(pepiteSale, noReview);
-    expect(listingLinkLabel(pepiteSale, { ...noReview, pepite: true, floodExposed: true })).toBe(
+    expect(
+      listingLinkLabel(pepiteSale, { ...noReview, pepite: true, pepiteFloodExposed: true }),
+    ).toBe(
       `${plain}, pépite. Dans le périmètre d’un plan de prévention des risques d’inondation (PPRi) : zonage à vérifier.`,
     );
     // Sans pépite, l'exposition n'est jamais dite.
-    expect(listingLinkLabel(pepiteSale, { ...noReview, floodExposed: true })).toBe(plain);
+    expect(listingLinkLabel(pepiteSale, { ...noReview, pepiteFloodExposed: true })).toBe(plain);
   });
 
   it("garde le mot même quand le prix et la date sont masqués par la relecture", () => {

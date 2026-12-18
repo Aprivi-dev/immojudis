@@ -39,6 +39,7 @@ import {
   LISTING_DETAIL_LINE,
   LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
+  listingBlockedFields,
   listingDateLabel,
   listingDepartmentLine,
   listingHeading,
@@ -58,8 +59,6 @@ import styles from "./SearchResults.module.css";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { Terme } from "@/components/ceiling/Terme";
 import {
-  AI_REVIEW_SURFACE_FIELD_KEYS,
-  firstBlockedAiReviewField,
   getAiReviewFieldResult,
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
@@ -171,24 +170,20 @@ export const ListingCard = memo(function ListingCard({
   // liste connectée) : sinon la case du milieu dit les pièces.
   const premiumLocked = locked || analysisLocked;
   const viewed = !locked && isViewed(sale.id);
-  const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
+  const listingReview = { aiReviewProjections, aiReviewStatus };
+  const blocked = listingBlockedFields(listingReview);
   const roomsReview = getAiReviewFieldResult(
     aiReviewProjections,
     "property.rooms_count",
     aiReviewStatus,
   );
-  const surfaceReviewField = firstBlockedAiReviewField(
-    aiReviewProjections,
-    AI_REVIEW_SURFACE_FIELD_KEYS,
-    aiReviewStatus,
-  );
-  // Titre court de la carte (« Appartement de 39 m² à Beure ») : son texte, son nom accessible, le
-  // texte de la photo et du partage. Un champ en cours de vérification n'y entre pas.
-  const cardHeading = listingHeading(sale, { aiReviewProjections, aiReviewStatus });
+  const surfaceReviewField = blocked.surface;
+  // Le titre court nomme aussi la photo, le partage et « Comparer » : jamais le titre de la source.
+  const cardHeading = listingHeading(sale, listingReview);
   const title = cardHeading.text;
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);
-  const startingPricePerM2 = listingPricePerM2(sale, { aiReviewProjections, aiReviewStatus });
+  const startingPricePerM2 = listingPricePerM2(sale, listingReview);
   // Type en cours de vérification : « Type de bien à confirmer » et sa source, puis la ville.
   // « 114 m² » ne se coupe pas en fin de ligne (`keepUnitsTogether`).
   const heading = cardHeading.typeBlocked ? (
@@ -210,8 +205,7 @@ export const ListingCard = memo(function ListingCard({
     keepUnitsTogether(title)
   );
   const headingHasSurface = !surfaceReviewField && seoSurface(sale.app_surface_m2) != null;
-  // Une ville en cours de vérification ne laisse pas non plus son département (comme sur la fiche).
-  const departmentLine = cityReview.blocked ? null : listingDepartmentLine(sale.department);
+  const departmentLine = listingDepartmentLine(sale, listingReview);
   const roomsCount = roomsReview.blocked ? null : sale.rooms_count;
   const roomSummary =
     roomsCount != null
@@ -297,12 +291,7 @@ export const ListingCard = memo(function ListingCard({
         {...detailLink.armProps}
         prefetch={false}
         onClick={() => onSelect(sale.id)}
-        aria-label={listingLinkLabel(sale, {
-          aiReviewProjections,
-          aiReviewStatus,
-          pepite,
-          floodExposed: pepiteFloodExposed,
-        })}
+        aria-label={listingLinkLabel(sale, { ...listingReview, pepite, pepiteFloodExposed })}
         className="absolute inset-0 z-10 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
       />
       <div
@@ -376,7 +365,7 @@ export const ListingCard = memo(function ListingCard({
         ) : null}
         <p className="-mt-1 hidden text-sm leading-5 text-ink-soft sm:block">
           {withSeparators([
-            cityReview.blocked || (!cardHeading.city && !departmentLine) ? (
+            blocked.city || (!cardHeading.city && !departmentLine) ? (
               <span>Localisation à préciser</span>
             ) : null,
             departmentLine,
