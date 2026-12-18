@@ -211,6 +211,9 @@ describe("SearchPage rendered on the server", () => {
         const page = await hydrateServerHtml({ query: "view=list", desktop });
         expect(scrolled).toEqual([`sale-card-${target} ${view}`]);
         await page.unmount();
+        // Le recentrage de `scrollToSaleCard` part 900 ms plus tard : il doit tomber ici, page
+        // démontée, et non dans la vue suivante ni après que `scrollIntoView` est rendu.
+        await new Promise((resolve) => setTimeout(resolve, 950));
       }
     } finally {
       Element.prototype.scrollIntoView = scrollIntoView;

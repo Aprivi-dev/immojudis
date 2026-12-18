@@ -2,7 +2,7 @@ import ArrowDown from "lucide-react/dist/esm/icons/arrow-down.js";
 import ArrowUp from "lucide-react/dist/esm/icons/arrow-up.js";
 import ArrowUpDown from "lucide-react/dist/esm/icons/arrow-up-down.js";
 import Link from "next/link";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { PepiteInfoBadge } from "@/components/PepiteBadge";
 import { PointsToVerifyBadge } from "@/components/PointsToVerifyBadge";
@@ -35,6 +35,12 @@ import { formatPrice, occupancyLabel } from "@/lib/format";
 
 const SKELETON_ROWS = 8;
 
+/** Tri de la recherche (`sort=` de l'adresse), que les en-têtes du tableau changent. */
+export type TableSortProps = {
+  sort: SearchSortKey;
+  onSortChange: (sort: SearchSortKey) => void;
+};
+
 /**
  * Les mêmes annonces que les cartes, en lignes, pour parcourir beaucoup de dossiers : commune,
  * type, surface, prix, date, statut. Rien n'y est affiché que la carte ne montre pas au même
@@ -43,9 +49,10 @@ const SKELETON_ROWS = 8;
  * Les en-têtes « Surface », « Prix » et « Date de vente » sont des boutons qui changent le tri de la
  * recherche (`sort=` de l'adresse, le même que le menu « Tri » au-dessus) : le serveur trie toute la
  * recherche et la liste revient à la première page. Rien n'est trié dans le tableau lui-même.
- * Seules les lignes sont remplacées au rechargement : le bouton garde le focus (depuis une page suivante, la page le ramène en haut des
- * résultats, comme pour tout retour à la première page). Le nouveau tri est annoncé aux lecteurs
- * d'écran, que rien d'autre ne leur dit (« Mise à jour des résultats » ne nomme pas le tri).
+ * Seules les lignes sont remplacées au rechargement : le bouton garde le focus, y compris depuis une
+ * page suivante (la page remonte en haut des résultats sans le déplacer). Le nouveau tri est annoncé
+ * aux lecteurs d'écran, que rien d'autre ne leur dit (« Mise à jour des résultats » ne nomme pas le
+ * tri) ; rien n'est lu à l'affichage du tableau.
  */
 export function SearchResultsTable({
   sales,
@@ -70,10 +77,13 @@ export function SearchResultsTable({
   dossierBySaleId,
   sort,
   onSortChange,
-}: CompactResultsProps) {
+}: CompactResultsProps & TableSortProps) {
   // Occupation et plafond : seulement pour qui voit l'occupation sur les cartes (offre Analyse).
   const analysisColumns = !locked && !analysisLocked;
   const columnCount = analysisColumns ? 9 : 7;
+  // Vide à l'affichage du tableau (rien n'est lu à l'arrivée) ; dit le tri qui change ensuite.
+  const [announcedSort, setAnnouncedSort] = useState({ sort, text: "" });
+  if (announcedSort.sort !== sort) setAnnouncedSort({ sort, text: `Tri : ${sortLabel(sort)}` });
 
   return (
     <div
@@ -82,9 +92,8 @@ export function SearchResultsTable({
       aria-label="Résultats sous forme de tableau"
       tabIndex={0}
     >
-      {/* Présente dès l'affichage du tableau : seuls les changements de tri sont lus. */}
       <p role="status" className="sr-only">
-        {`Tri : ${sortLabel(sort)}`}
+        {announcedSort.text}
       </p>
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">
@@ -184,12 +193,7 @@ function SortableHeader({
   sort,
   onSortChange,
   children,
-}: {
-  column: TableSortColumn;
-  sort: SearchSortKey;
-  onSortChange: (sort: SearchSortKey) => void;
-  children: string;
-}) {
+}: TableSortProps & { column: TableSortColumn; children: string }) {
   const direction = tableSortDirection(column, sort);
   const Arrow =
     direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowUpDown;

@@ -50,6 +50,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
+  // Profil d'investisseur : aucun (réponse de /api/investor-profile), sans requête réelle.
+  fetchInvestorProfile: vi.fn(async () => ({ profile: null })),
   fetchSalesAiReviewProjections: state.fetchSalesAiReviewProjections,
   fetchNotificationPreferences: vi.fn(async () => ({ preferences: { alertEmailEnabled: false } })),
 }));

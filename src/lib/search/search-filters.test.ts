@@ -231,6 +231,14 @@ describe("sales search filters", () => {
     expect(visibleSearchSort("price_asc")).toBe("price_asc");
   });
 
+  it("n'affiche pas un tri que la liste n'applique pas : chambres en aperçu, distance sans adresse", () => {
+    expect(visibleSearchSort("beds_desc", { preview: true })).toBe("relevance");
+    expect(visibleSearchSort("beds_desc")).toBe("beds_desc");
+    expect(visibleSearchSort("distance")).toBe("relevance");
+    expect(visibleSearchSort("distance", { hasCenter: true })).toBe("distance");
+    expect(visibleSearchSort("price_asc", { preview: true })).toBe("price_asc");
+  });
+
   it("traduit chaque option de tri explicite", () => {
     expect(dataSortFromSearch("sale_date_asc")).toBe("date_asc");
     expect(dataSortFromSearch("newest")).toBe("date_desc");

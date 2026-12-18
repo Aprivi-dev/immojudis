@@ -122,15 +122,21 @@ export function dataSortFromSearch(
   }
 }
 
-/** Tri affiché : une option réservée à Analyse, arrivée par l'URL, retombe sur « Mieux renseignées d’abord ». */
+/**
+ * Tri affiché (menu « Tri », en-têtes du tableau, annonce du tri) : celui que la liste applique. Retombent
+ * sur « Mieux renseignées d’abord » une option réservée à Analyse arrivée par l'URL, les chambres en
+ * aperçu public (sa lecture ne sait pas trier ainsi) et la distance sans adresse de référence.
+ */
 export function visibleSearchSort(
   sort: SearchSortKey | undefined,
-  options: { allowInvestmentScore?: boolean } = {},
+  options: { allowInvestmentScore?: boolean; preview?: boolean; hasCenter?: boolean } = {},
 ): SearchSortKey {
   if (!sort) return "relevance";
-  return !options.allowInvestmentScore && ANALYSIS_ONLY_SORT_KEYS.includes(sort)
-    ? "relevance"
-    : sort;
+  const notApplied =
+    (!options.allowInvestmentScore && ANALYSIS_ONLY_SORT_KEYS.includes(sort)) ||
+    (options.preview && sort === "beds_desc") ||
+    (!options.hasCenter && sort === "distance");
+  return notApplied ? "relevance" : sort;
 }
 
 export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {

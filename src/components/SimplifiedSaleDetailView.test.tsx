@@ -313,7 +313,10 @@ afterEach(() => {
   document.head.querySelectorAll("[data-phone-layout]").forEach((style) => style.remove());
 });
 
-/** Les lectures lancées par la fiche aboutissent avant la fin du test (et le démontage). */
+/**
+ * Un tour de microtâches dans `act` avant la fin du test : les réponses simulées déjà résolues mettent
+ * la fiche à jour avant le démontage. Une lecture encore en cours n'est pas attendue.
+ */
 const settleReads = () => act(async () => {});
 
 /**

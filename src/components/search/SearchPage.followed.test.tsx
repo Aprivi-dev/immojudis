@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 
 vi.setConfig({ testTimeout: 15_000 });
+/** Le panneau « Votre suivi » vient d'un module chargé à la demande : sous charge, plus d'une seconde. */
+const PANEL_TIMEOUT = 5_000;
 
 /**
  * /sales pour un abonné de l'offre Analyse (maquette « sales-analyse ») : bandeau « Votre suivi »
@@ -34,6 +36,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
+  // Profil d'investisseur : aucun (réponse de /api/investor-profile), sans requête réelle.
+  fetchInvestorProfile: vi.fn(async () => ({ profile: null })),
   fetchSalesAiReviewProjections: vi.fn(async () => ({ projections: [] })),
   fetchNotificationPreferences: vi.fn(async () => ({ preferences: {} })),
   fetchSaleUnlocksOverview: vi.fn(async () => ({ status: {}, sales: [] })),
@@ -146,7 +150,11 @@ afterEach(cleanup);
 describe("/sales : abonné de l'offre Analyse", () => {
   it("montre « Votre suivi » sous le titre, avec les seules données connues", async () => {
     renderPage();
-    const nav = await screen.findByRole("navigation", { name: "Votre suivi" });
+    const nav = await screen.findByRole(
+      "navigation",
+      { name: "Votre suivi" },
+      { timeout: PANEL_TIMEOUT },
+    );
     await waitFor(() => expect(within(nav).getAllByRole("link")).toHaveLength(3));
     const texts = within(nav)
       .getAllByRole("link")
@@ -161,13 +169,14 @@ describe("/sales : abonné de l'offre Analyse", () => {
 
   it("met « Mon dossier » et le dernier changement sur la carte de la vente suivie seulement", async () => {
     renderPage();
-    const dossier = await screen.findByTestId("card-dossier");
+    const dossier = await screen.findByTestId("card-dossier", {}, { timeout: PANEL_TIMEOUT });
     const cards = screen.getAllByRole("article");
     expect(cards[0].contains(dossier)).toBe(true);
     expect(dossier.textContent).toMatch(/^Je prépare mon enchèreMon plafond : 151\s000\s€$/);
-    expect((await within(cards[0]).findByTestId("card-last-change")).textContent).toMatch(
-      /^Mise à prix abaissée · 160\s000\s€ → 142\s000\s€$/,
-    );
+    expect(
+      (await within(cards[0]).findByTestId("card-last-change", {}, { timeout: PANEL_TIMEOUT }))
+        .textContent,
+    ).toMatch(/^Mise à prix abaissée · 160\s000\s€ → 142\s000\s€$/);
     expect(within(cards[1]).queryByTestId("card-dossier")).toBeNull();
     // L'abonné voit l'occupation dans la fiche technique.
     expect(within(cards[0]).getByText("Occupation")).toBeTruthy();

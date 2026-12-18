@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as queryKeys from "@/lib/query-keys";
 import type { AuctionSale } from "@/lib/types";
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -32,6 +33,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
+  // Profil d'investisseur : aucun (réponse de /api/investor-profile), sans requête réelle.
+  fetchInvestorProfile: vi.fn(async () => ({ profile: null })),
   fetchSalesAiReviewProjections: state.fetchSalesAiReviewProjections,
   fetchNotificationPreferences: state.fetchNotificationPreferences,
 }));
@@ -123,5 +126,37 @@ describe("/sales : lectures des comptes connectés", () => {
     await waitFor(() =>
       expect(state.fetchSalesAiReviewProjections).toHaveBeenCalledWith(["sale-a", "sale-b"]),
     );
+  });
+
+  it("offre Découverte : une relecture restée en cache (offre Analyse plus tôt) n'est pas lue", async () => {
+    state.auth = { user: { id: "user-1" }, loading: false };
+    state.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "decouverte", hasAnalysisAccess: false, features: {} },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(queryKeys.salesAiReview("user-1", ["sale-a", "sale-b"]), {
+      projections: [
+        {
+          auction_sale_id: "sale-a",
+          field_key: "property.property_type",
+          review_state: "unresolved",
+          citation_status: "verified",
+          is_publishable: false,
+          source_name: null,
+          source_url: null,
+        },
+      ],
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SearchPage search={{ city: "Pau" }} serverSeeded={false} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
+    await waitFor(() => expect(state.fetchAccessPlan).toHaveBeenCalled());
+
+    expect(screen.queryByText(/Type de bien à confirmer/)).toBeNull();
+    expect(screen.getAllByRole("article")[0].textContent).toMatch(/Appartement/);
+    expect(state.fetchSalesAiReviewProjections).not.toHaveBeenCalled();
   });
 });

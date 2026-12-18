@@ -706,11 +706,15 @@ describe("vue « tableau » : en-têtes qui trient la recherche", () => {
     expect(header("Prix").getAttribute("aria-sort")).toBe("ascending");
   });
 
-  it("annonce le nouveau tri, sans rien lire à l'affichage du tableau", () => {
-    const { rerender } = renderSorted("relevance");
+  it("zone d'annonce vide à l'affichage du tableau, puis le tri qui change pendant qu'il est affiché", () => {
+    const { rerender } = renderSorted("sqft_desc");
     const status = within(
       screen.getByRole("region", { name: "Résultats sous forme de tableau" }),
     ).getByRole("status");
+    expect(status.textContent).toBe("");
+    rerender("sqft_desc", { isLoading: true });
+    expect(status.textContent).toBe("");
+    rerender("relevance");
     expect(status.textContent).toBe("Tri : Mieux renseignées d’abord");
     rerender("sale_date_asc");
     expect(status.textContent).toBe("Tri : Date de vente croissante");

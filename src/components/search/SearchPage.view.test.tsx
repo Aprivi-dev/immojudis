@@ -267,18 +267,49 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
     expect(price.closest("th")?.getAttribute("aria-sort")).toBe("none");
   });
 
-  it("revient à la première page quand un en-tête change le tri, comme le menu", async () => {
+  it.each(["beds_desc", "distance"])(
+    "aperçu sans adresse : « sort=%s », que la liste n'applique pas, se lit « Mieux renseignées d’abord »",
+    async (sort) => {
+      renderAt("/sales?view=list&sort=price_asc", true);
+      const table = await screen.findByRole("region", { name: "Résultats sous forme de tableau" });
+      // Retour dans l'historique vers une adresse qui porte ce tri.
+      window.history.pushState(null, "", `/sales?view=list&sort=${sort}`);
+
+      await waitFor(() =>
+        expect(within(table).getByRole("status").textContent).toBe(
+          "Tri : Mieux renseignées d’abord",
+        ),
+      );
+      expect((screen.getByRole("combobox", { name: "Tri" }) as HTMLSelectElement).value).toBe(
+        "relevance",
+      );
+    },
+  );
+
+  it("revient à la première page quand un en-tête change le tri, et y garde le focus", async () => {
     // Changement de page : la page remonte en haut des résultats (jsdom n'a pas `scrollIntoView`).
-    Element.prototype.scrollIntoView = vi.fn();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
     onTestFinished(() => {
       Reflect.deleteProperty(Element.prototype, "scrollIntoView");
     });
     renderAt("/sales?view=list&page=2", true);
     const table = await screen.findByRole("table");
-    fireEvent.click(await within(table).findByRole("button", { name: /^Surface,/ }));
+    const surface = await within(table).findByRole("button", { name: /^Surface,/ });
+    act(() => surface.focus());
+    fireEvent.click(surface);
 
     await waitFor(() => expect(currentParams().get("sort")).toBe("sqft_desc"));
     expect(currentParams().has("page")).toBe(false);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(document.activeElement).toBe(surface);
+
+    // La pagination, elle, porte toujours le focus en haut des résultats.
+    const next = screen
+      .getAllByRole("link")
+      .find((link) => (link.getAttribute("href") ?? "").includes("page=2"));
+    fireEvent.click(next!);
+    await waitFor(() => expect(document.activeElement?.id).toBe("sales-results"));
   });
 
   it("garde la liste dans les liens de pagination et dans le retour des fiches", async () => {

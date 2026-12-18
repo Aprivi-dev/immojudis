@@ -390,8 +390,15 @@ export function SearchPage({
   const investmentSortAllowed = !isPreview && !isDiscovery;
   const visibleSort = visibleSearchSort(search.sort, {
     allowInvestmentScore: investmentSortAllowed,
+    preview: isPreview,
+    hasCenter: Boolean(center),
   });
-  const chooseSort = (sort: SearchSortKey) => chooseSearch({ sort });
+  // Un tri choisi depuis une page suivante ramène en page 1 : le focus reste sur la commande utilisée.
+  const sortLeftPageRef = useRef(false);
+  const chooseSort = (sort: SearchSortKey) => {
+    sortLeftPageRef.current = page > 1;
+    chooseSearch({ sort });
+  };
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
   // est activée mais pas encore partie (`isLoading` faux) ; le catalogue partait alors comme pour
   // un compte Découverte, avant de connaître les droits.
@@ -708,7 +715,6 @@ export function SearchPage({
     selectedMapSaleEnabled: catalogReady && mapVisible,
     savedAlertsEnabled: alertDialogOpened && entitlementsData?.plan.hasAnalysisAccess === false,
   });
-  const aiReviewBySaleId = account.aiReviewBySaleId;
   const aiReviewStatus: AiReviewRequestStatus =
     !user || listIsPublic || isDiscovery || aiReviewSaleIds.length === 0
       ? "disabled"
@@ -717,6 +723,9 @@ export function SearchPage({
         : account.aiReviewReady
           ? "ready"
           : "loading";
+  // Une relecture lue plus tôt dans la session (droits changés depuis) reste en cache : sans relecture,
+  // aucune de ses lignes n'est transmise à la liste ni à la carte.
+  const aiReviewBySaleId = aiReviewStatus === "disabled" ? undefined : account.aiReviewBySaleId;
   // Abonné de l'offre Analyse : bandeau « Votre suivi », ligne « Mon dossier » des ventes suivies et
   // colonne « Mon plafond » du tableau (voir `useFollowedSales`, chargé avec le bandeau par
   // `FollowedSalesPanel`). Rien n'est chargé ni lu pour les autres.
@@ -860,9 +869,11 @@ export function SearchPage({
   useEffect(() => {
     if (previousPageRef.current === page || listBusy || isInitialLoading) return;
     previousPageRef.current = page;
+    const keepFocus = sortLeftPageRef.current;
+    sortLeftPageRef.current = false;
     const results = document.getElementById(SALES_RESULTS_ID);
     results?.scrollIntoView({ block: "start", behavior: "instant" });
-    results?.focus({ preventScroll: true });
+    if (!keepFocus) results?.focus({ preventScroll: true });
   }, [page, listBusy, isInitialLoading]);
 
   // Address of another page of the same search (`/sales?…&page=N`, page 1 without `page`): the

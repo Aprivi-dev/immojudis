@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dataSortFromSearch } from "./search-filters";
 import type { SearchSortKey } from "./search-url-state";
 import {
   nextTableSort,
@@ -51,6 +52,26 @@ describe("tri de la recherche par les en-têtes du tableau", () => {
   ] as const)("%s : la colonne %s trie, en sens %s, et elle seule", (sort, column, direction) => {
     for (const other of ["price", "saleDate", "surface"] as const) {
       expect(tableSortDirection(other, sort)).toBe(other === column ? direction : null);
+    }
+  });
+
+  it("le sens que marque chaque colonne est celui du tri que reçoit la base", () => {
+    const applied = (["price", "saleDate", "surface"] as const).flatMap((column) =>
+      clicks(column, "relevance", 2).flatMap((sort) => {
+        const direction = tableSortDirection(column, sort);
+        return direction ? [{ direction, dataSort: dataSortFromSearch(sort) }] : [];
+      }),
+    );
+
+    expect(applied.map(({ dataSort }) => dataSort)).toEqual([
+      "price_asc",
+      "price_desc",
+      "date_asc",
+      "date_desc",
+      "surface_desc",
+    ]);
+    for (const { direction, dataSort } of applied) {
+      expect(dataSort.endsWith(direction === "ascending" ? "_asc" : "_desc")).toBe(true);
     }
   });
 
