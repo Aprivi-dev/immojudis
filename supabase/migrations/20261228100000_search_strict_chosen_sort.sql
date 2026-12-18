@@ -21,10 +21,11 @@ set local lock_timeout = '5s';
 -- by change. Signature, type de retour, SECURITY DEFINER, search_path vide et droits sont identiques ; les
 -- fonctions publiques v3 et v4, v1, v2 et les vues ne sont pas touchées.
 --
--- Garde : la migration refuse de s'appliquer si la définition en place n'a pas la forme attendue (rang de
--- position en tête de l'order by, repli par sale_catalogue_projection_is_live, plus aucun appel à
--- sale_catalogue_entry_is_live_materialized). Une définition déjà passée par cette migration est acceptée :
--- la rejouer réécrit le même corps.
+-- Garde, avant toute écriture : empreinte md5 du corps en place (pg_proc.prosrc) de chaque fonction. Deux
+-- empreintes seulement sont acceptées : celle du point de départ (20261024100000 puis la réécriture de
+-- 20261027100200, vérifiée en rejouant ces textes sur une base jetable) et celle du corps écrit ici (migration
+-- rejouée). Tout autre corps fait échouer la migration, sans rien installer, au lieu d'écraser une
+-- modification faite hors migration.
 --
 -- Verrous : seulement ceux des deux fonctions, le temps du remplacement ; aucune table ni aucune ligne n'est
 -- touchée. Compatible avec le code en ligne avant elle (mêmes colonnes, mêmes paramètres ; seul l'ordre des
@@ -34,28 +35,27 @@ set local lock_timeout = '5s';
 
 do $guard$
 declare
-  v_signature text;
-  v_function regprocedure;
-  v_definition text;
+  found_md5 text;
+  expected record;
 begin
-  foreach v_signature in array array[
-    'app_private.search_auction_sales_preview_v3(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text)',
-    'app_private.search_auction_sales_preview_v4(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text, date, date)'
-  ] loop
-    v_function := pg_catalog.to_regprocedure(v_signature);
-    if v_function is null then
-      raise exception using errcode = '42883', message = format('Missing %s.', v_signature);
-    end if;
-    v_definition := pg_catalog.pg_get_functiondef(v_function);
-    if (
-        position('counted.coordinates_rank,' in v_definition) = 0
-        and position('then counted.coordinates_rank end,' in v_definition) = 0
-      )
-      or position('sale_catalogue_projection_is_live(' in v_definition) = 0
-      or position('sale_catalogue_entry_is_live_materialized' in v_definition) > 0 then
+  for expected in
+    select * from (values
+      -- (signature, point de départ, cette migration déjà appliquée)
+      ('app_private.search_auction_sales_preview_v3(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text)',
+        'f9f7690ad4d2e58bc310447c8e33c583', 'a688a47d4594f83d153d0953fe78477e'),
+      ('app_private.search_auction_sales_preview_v4(text[], text, text, text, text[], text[], numeric, numeric, numeric, numeric, integer, integer, text, numeric, text[], double precision, double precision, double precision, double precision, text, integer, integer, text, date, date)',
+        'e4e8ee187e144f91d760edeca6186f4d', '9b649572cb77e0ca3aec58f0e55e446b')
+    ) as t(signature, start_md5, applied_md5)
+  loop
+    select md5(procedure_row.prosrc) into found_md5
+      from pg_catalog.pg_proc procedure_row
+     where procedure_row.oid = pg_catalog.to_regprocedure(expected.signature);
+    if found_md5 is distinct from expected.start_md5 and found_md5 is distinct from expected.applied_md5 then
       raise exception using
-        errcode = 'P0001',
-        message = format('Unexpected definition of %s; the strict chosen sort was not installed.', v_function);
+        errcode = '55000',
+        message = format(
+          'Unexpected body for %s (md5 %s); the strict chosen sort was not installed.', expected.signature, found_md5
+        );
     end if;
   end loop;
 end;

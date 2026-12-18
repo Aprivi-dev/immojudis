@@ -210,7 +210,7 @@ describe("sales search filters", () => {
     expect(hasClientOnlyFilters({ sort: "beds_desc", dpeClasses: ["A"] })).toBe(true);
   });
 
-  it("trie par chambres seules : inconnu en dernier, après 0 chambre, sans repli sur les pièces", () => {
+  it("trie par chambres seules : inconnu en dernier, après toute valeur connue, sans repli sur les pièces", () => {
     const rows = [
       { id: "inconnu", bedrooms_count: null, rooms_count: null },
       { id: "pieces-seules", bedrooms_count: null, rooms_count: 6 },
@@ -218,6 +218,8 @@ describe("sales search filters", () => {
       { id: "deux-a", bedrooms_count: 2, rooms_count: 3 },
       { id: "trois", bedrooms_count: 3, rooms_count: 4 },
       { id: "deux-b", bedrooms_count: 2, rooms_count: 5 },
+      // Rien n'interdit en base une valeur négative : elle reste avant l'inconnu, comme côté serveur.
+      { id: "negatif", bedrooms_count: -1, rooms_count: 2 },
     ] as unknown as AuctionSale[];
     // À égalité (deux chambres, ou nombre inconnu), l'ordre reçu est conservé.
     expect(sortClientSearchResults(rows, { sort: "beds_desc" }, null).map((s) => s.id)).toEqual([
@@ -225,6 +227,7 @@ describe("sales search filters", () => {
       "deux-a",
       "deux-b",
       "zero",
+      "negatif",
       "inconnu",
       "pieces-seules",
     ]);

@@ -95,11 +95,12 @@ type SortClause = { column: string; ascending: boolean };
 
 /**
  * Colonnes de tri de chaque option, dans l'ordre de priorité. `id` départage toujours en dernier :
- * sans clé unique, une pagination par décalage peut sauter ou répéter des ventes. Même ordre que la
- * recherche publique (`app_private.search_auction_sales_preview_v3` et `_v4`) : les deux changent
- * ensemble.
+ * sans clé unique, une pagination par décalage peut sauter ou répéter des ventes. Pour les tris que
+ * la recherche publique connaît (défaut, date, prix, surface), même ordre que
+ * `app_private.search_auction_sales_preview_v3` et `_v4`, qui traitent les autres comme le défaut ;
+ * `preview-search-rpc-limits.test.ts` compare les deux listes.
  */
-const SORT_CLAUSES: Record<SortKey, SortClause[]> = {
+export const SORT_CLAUSES: Record<SortKey, SortClause[]> = {
   // Tri par défaut, voir `src/lib/listing-completeness-ranking.ts`.
   completeness_desc: [
     { column: "coordinates_rank", ascending: true },

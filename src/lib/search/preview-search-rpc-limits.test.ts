@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { SORT_CLAUSES } from "@/lib/queries";
+import type { SortKey } from "@/lib/types";
 import { RPC_LIMITS } from "./preview-search-request";
 
 /**
  * `RPC_LIMITS` recopie les bornes que la fonction SQL de recherche publique contrôle (au-delà, elle
- * lève 22023 et la route répondrait 503 au lieu de 400). Ce test relit la migration qui définit la
- * fonction et compare ses bornes : si l'une change d'un côté seulement, il échoue.
+ * lève 22023 et la route répondrait 503 au lieu de 400), et `SORT_CLAUSES` ses tris choisis. Ce test
+ * relit la migration qui définit la fonction et compare les deux : si l'un change d'un côté
+ * seulement, il échoue.
  */
 const MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
 const VALIDATION_MESSAGE = "Invalid or oversized preview search parameters.";
@@ -18,15 +21,22 @@ const migrationNames = () =>
     .sort();
 const read = (name: string) => readFileSync(path.join(MIGRATIONS, name), "utf8");
 
-/** Bloc de validation de `app_private.search_auction_sales_preview_v<version>`. */
-function validationBlock(source: string, version: 3 | 4): string {
+/** Corps de `app_private.search_auction_sales_preview_v<version>` dans la dernière définition. */
+function functionBody(version: 3 | 4): string {
+  const source = read(LAST_DEFINITION);
   const start = source.indexOf(
     `create or replace function app_private.search_auction_sales_preview_v${version}(`,
   );
-  expect(start, `v${version} introuvable`).toBeGreaterThan(-1);
-  const end = source.indexOf(VALIDATION_MESSAGE, start);
-  expect(end, `validation de v${version} introuvable`).toBeGreaterThan(start);
-  return source.slice(source.indexOf("begin", start), end);
+  if (start < 0) throw new Error(`v${version} introuvable dans ${LAST_DEFINITION}`);
+  return source.slice(start, source.indexOf("$function$;", start));
+}
+
+/** Bloc de validation de `app_private.search_auction_sales_preview_v<version>`. */
+function validationBlock(version: 3 | 4): string {
+  const body = functionBody(version);
+  const end = body.indexOf(VALIDATION_MESSAGE);
+  expect(end, `validation de v${version} introuvable`).toBeGreaterThan(-1);
+  return body.slice(body.indexOf("begin"), end);
 }
 
 const numbers = (block: string, pattern: RegExp) =>
@@ -52,7 +62,7 @@ describe("bornes de la fonction SQL de recherche publique", () => {
   it.each([3, 4] as const)(
     "v%i : les bornes de la migration sont celles de RPC_LIMITS",
     (version) => {
-      const block = validationBlock(read(LAST_DEFINITION), version);
+      const block = validationBlock(version);
 
       // Nombre d'éléments : départements, mots-clés, types de bien, statuts.
       expect(numbers(block, /cardinality\(p_\w+\), 0\) > (\d+)/g)).toEqual([
@@ -88,4 +98,36 @@ describe("bornes de la fonction SQL de recherche publique", () => {
       expect(numbers(block, /coalesce\(p_offset, \d+\) > (\d+)/g)).toEqual([RPC_LIMITS.maxOffset]);
     },
   );
+});
+
+const quotedSorts = (list: string) => [...list.matchAll(/'(\w+)'/g)].map((match) => match[1]);
+
+describe("tris de la fonction SQL de recherche publique et SORT_CLAUSES", () => {
+  const bodies = [functionBody(3), functionBody(4)];
+  // La liste des tris choisis, recopiée dans chaque « coalesce(p_sort, '') not in (...) ».
+  const lists = bodies.flatMap((body) =>
+    [...body.matchAll(/coalesce\(p_sort, ''\) not in \(([^)]*)\)/g)].map((match) => match[1]),
+  );
+  const chosen = quotedSorts(lists[0] ?? "");
+
+  it("les six copies de la liste des tris choisis sont identiques", () => {
+    expect(lists).toHaveLength(6);
+    expect(new Set(lists).size).toBe(1);
+    expect(chosen.length).toBeGreaterThan(0);
+  });
+
+  it("chaque tri choisi a sa ligne dans les deux fonctions, et aucun autre", () => {
+    for (const body of bodies) {
+      const cases = [...body.matchAll(/case when p_sort = '(\w+)' then/g)].map((match) => match[1]);
+      expect(cases).toEqual(chosen);
+    }
+  });
+
+  it("chaque tri choisi est un tri de SORT_CLAUSES sans rang de position ; le tri par défaut n'en est pas", () => {
+    expect(chosen).not.toContain("completeness_desc");
+    for (const sort of chosen) {
+      expect(Object.keys(SORT_CLAUSES)).toContain(sort);
+      expect(SORT_CLAUSES[sort as SortKey][0].column, sort).not.toBe("coordinates_rank");
+    }
+  });
 });

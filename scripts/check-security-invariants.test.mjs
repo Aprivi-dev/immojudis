@@ -2381,3 +2381,25 @@ insert into app_private.concurrent_index_operations (operation_key) values ('zz_
     expect(createHash("sha256").update(allowed.join("\n")).digest("hex")).toBe(ALLOWED_LIST_DIGEST);
   });
 });
+
+describe("invariants de sécurité : le score de complétude jamais publié par la recherche publique", () => {
+  const lastDefinition = readFileSync(
+    join(repo, "supabase/migrations/20261228100000_search_strict_chosen_sort.sql"),
+    "utf8",
+  );
+
+  it("refuse une redéfinition de v3 ou v4 qui lit le score, et pas seulement le palier", () => {
+    const tier = "coalesce(completeness.tier, 0)::smallint as completeness_tier";
+    expect(lastDefinition).toContain(tier);
+    const result = runInvariants({
+      "99990101000000_search_reads_score.sql": lastDefinition.replace(
+        tier,
+        "completeness.score::smallint as completeness_tier",
+      ),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "99990101000000_search_reads_score.sql redefines the public search and publishes more than the completeness tier",
+    );
+  });
+});

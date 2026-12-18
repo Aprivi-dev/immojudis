@@ -428,7 +428,7 @@ export function saleIsInViewport(sale: AuctionSale, viewport: ViewportBounds): b
 }
 
 function bedroomsForSort(sale: AuctionSale) {
-  return sale.bedrooms_count ?? -1;
+  return sale.bedrooms_count ?? Number.NEGATIVE_INFINITY;
 }
 
 function distanceForSort(sale: AuctionSale, center: GeoPoint) {

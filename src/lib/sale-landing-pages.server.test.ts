@@ -53,10 +53,9 @@ const dateRank = (sale: Row) => (sale.sale_date == null ? Infinity : Date.parse(
 
 /**
  * Une base simulée : les ventes de chaque filtre (par type de bien ou de vente), dont celles de
- * `postponedIds` sont reportées. Comme `search_auction_sales_preview_v3` triée par date
- * (supabase/migrations/20261228100000_search_strict_chosen_sort.sql) : la date seule, les ventes
- * sans date en dernier, puis l'identifiant, que la position soit connue ou non ; `total_count` sur
- * chaque ligne, `p_offset` et `p_limit` bornent la page.
+ * `postponedIds` sont reportées ; `total_count` sur chaque ligne, `p_offset` et `p_limit` bornent la
+ * page. Elle rend les lignes dans l'ordre inverse des dates (puis des identifiants) : la page ne
+ * doit pas dépendre de l'ordre de lecture, elle trie elle-même la liste entière.
  */
 function database(filters: Partial<Record<string, Row[]>>, postponedIds = new Set<string>()) {
   mocks.rpc.mockImplementation(async (_name: string, args: Record<string, unknown>) => {
@@ -66,7 +65,7 @@ function database(filters: Partial<Record<string, Row[]>>, postponedIds = new Se
       (sale) => !isPostponedCall(args) || postponedIds.has(sale.id),
     );
     const ordered = [...matching].sort(
-      (a, b) => dateRank(a) - dateRank(b) || a.id.localeCompare(b.id),
+      (a, b) => dateRank(b) - dateRank(a) || b.id.localeCompare(a.id),
     );
     const offset = args.p_offset as number;
     const rows = ordered
@@ -135,7 +134,7 @@ describe("readSaleLanding", () => {
     expect(new Set(venueTypes)).toEqual(new Set(["notary", "state"]));
   });
 
-  it("garde les 30 prochaines ventes par date, que leur position soit connue ou non", async () => {
+  it("garde les 30 prochaines ventes par date, quel que soit l'ordre de lecture", async () => {
     // 130 maisons : les 125 premières sont géolocalisées et en janvier ; les 5 dernières, sans
     // coordonnées, sont les plus proches (16 au 20 novembre), et la plus proche est reportée.
     const sales = Array.from({ length: 130 }, (_, index) =>
