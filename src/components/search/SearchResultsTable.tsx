@@ -50,9 +50,11 @@ export type TableSortProps = {
  * recherche (`sort=` de l'adresse, le même que le menu « Tri » au-dessus) : le serveur trie toute la
  * recherche et la liste revient à la première page. Rien n'est trié dans le tableau lui-même.
  * Seules les lignes sont remplacées au rechargement : le bouton garde le focus, y compris depuis une
- * page suivante (la page remonte en haut des résultats sans le déplacer). Le nouveau tri est annoncé
- * aux lecteurs d'écran, que rien d'autre ne leur dit (« Mise à jour des résultats » ne nomme pas le
- * tri) ; rien n'est lu à l'affichage du tableau.
+ * page suivante (la page remonte en haut des résultats sans le déplacer). Le tri choisi par un clic
+ * sur un en-tête est annoncé aux lecteurs d'écran, que rien d'autre ne le leur dit (« Mise à jour des
+ * résultats » ne nomme pas le tri). Rien n'est lu sans ce geste : ni à l'affichage du tableau, ni
+ * quand le tri affiché change de lui-même (adresse géocodée, droits connus), ni pour le menu « Tri »,
+ * dont le `<select>` dit déjà sa valeur.
  */
 export function SearchResultsTable({
   sales,
@@ -81,9 +83,12 @@ export function SearchResultsTable({
   // Occupation et plafond : seulement pour qui voit l'occupation sur les cartes (offre Analyse).
   const analysisColumns = !locked && !analysisLocked;
   const columnCount = analysisColumns ? 9 : 7;
-  // Vide à l'affichage du tableau (rien n'est lu à l'arrivée) ; dit le tri qui change ensuite.
-  const [announcedSort, setAnnouncedSort] = useState({ sort, text: "" });
-  if (announcedSort.sort !== sort) setAnnouncedSort({ sort, text: `Tri : ${sortLabel(sort)}` });
+  // Seul le tri choisi par un clic sur un en-tête est annoncé (voir plus haut).
+  const [announcement, setAnnouncement] = useState("");
+  const sortFromHeader = (next: SearchSortKey) => {
+    setAnnouncement(`Tri : ${sortLabel(next)}`);
+    onSortChange(next);
+  };
 
   return (
     <div
@@ -93,7 +98,7 @@ export function SearchResultsTable({
       tabIndex={0}
     >
       <p role="status" className="sr-only">
-        {announcedSort.text}
+        {announcement}
       </p>
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">
@@ -109,10 +114,10 @@ export function SearchResultsTable({
             <th scope="col" className="px-3 py-2 font-semibold">
               Type de bien
             </th>
-            <SortableHeader column="surface" sort={sort} onSortChange={onSortChange}>
+            <SortableHeader column="surface" sort={sort} onSortChange={sortFromHeader}>
               Surface
             </SortableHeader>
-            <SortableHeader column="price" sort={sort} onSortChange={onSortChange}>
+            <SortableHeader column="price" sort={sort} onSortChange={sortFromHeader}>
               Prix
             </SortableHeader>
             {analysisColumns ? (
@@ -120,7 +125,7 @@ export function SearchResultsTable({
                 Occupation
               </th>
             ) : null}
-            <SortableHeader column="saleDate" sort={sort} onSortChange={onSortChange}>
+            <SortableHeader column="saleDate" sort={sort} onSortChange={sortFromHeader}>
               Date de vente
             </SortableHeader>
             <th scope="col" className="px-3 py-2 font-semibold">

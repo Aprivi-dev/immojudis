@@ -230,8 +230,9 @@ describe("sales search filters", () => {
     expect(visibleSearchSort("price_asc")).toBe("price_asc");
   });
 
-  it("n'affiche pas un tri que la liste n'applique pas : chambres en aperçu, distance sans adresse", () => {
+  it("n'affiche pas un tri que la liste n'applique pas : chambres ou distance en aperçu, distance sans adresse", () => {
     expect(visibleSearchSort("beds_desc", { preview: true })).toBe("relevance");
+    expect(visibleSearchSort("distance", { preview: true, hasCenter: true })).toBe("relevance");
     expect(visibleSearchSort("beds_desc")).toBe("beds_desc");
     expect(visibleSearchSort("distance")).toBe("relevance");
     expect(visibleSearchSort("distance", { hasCenter: true })).toBe("distance");

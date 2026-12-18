@@ -268,21 +268,22 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
   });
 
   it.each(["beds_desc", "distance"])(
-    "aperçu sans adresse : « sort=%s », que la liste n'applique pas, se lit « Mieux renseignées d’abord »",
+    "aperçu sans adresse : « sort=%s », que la liste n'applique pas, s'affiche « Mieux renseignées d’abord »",
     async (sort) => {
       renderAt("/sales?view=list&sort=price_asc", true);
       const table = await screen.findByRole("region", { name: "Résultats sous forme de tableau" });
       // Retour dans l'historique vers une adresse qui porte ce tri.
       window.history.pushState(null, "", `/sales?view=list&sort=${sort}`);
 
-      await waitFor(() =>
-        expect(within(table).getByRole("status").textContent).toBe(
-          "Tri : Mieux renseignées d’abord",
-        ),
-      );
-      expect((screen.getByRole("combobox", { name: "Tri" }) as HTMLSelectElement).value).toBe(
-        "relevance",
-      );
+      const menu = screen.getByRole("combobox", { name: "Tri" }) as HTMLSelectElement;
+      await waitFor(() => expect(menu.value).toBe("relevance"));
+      const sorted = within(table)
+        .getAllByRole("columnheader")
+        .filter((th) => th.hasAttribute("aria-sort"))
+        .map((th) => th.getAttribute("aria-sort"));
+      expect(sorted).toEqual(["none", "none", "none"]);
+      // Le tri n'a pas été choisi par un en-tête : rien n'est annoncé.
+      expect(within(table).getByRole("status").textContent).toBe("");
     },
   );
 
@@ -310,6 +311,70 @@ describe("/sales : choix Cartes / Liste (Tableau sur écran large)", () => {
       .find((link) => (link.getAttribute("href") ?? "").includes("page=2"));
     fireEvent.click(next!);
     await waitFor(() => expect(document.activeElement?.id).toBe("sales-results"));
+  });
+
+  describe("tri depuis une page suivante, liste encore en chargement", () => {
+    /** Les lectures suivantes attendent `release()`. */
+    function holdReads() {
+      const pending: Array<() => void> = [];
+      state.fetchSearchResults.mockImplementation(
+        () => new Promise((resolve) => pending.push(() => resolve(sales))),
+      );
+      return () => pending.splice(0).forEach((resolve) => resolve());
+    }
+    const scrollIntoView = vi.fn();
+    beforeEach(() => {
+      scrollIntoView.mockReset();
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    const busy = () =>
+      screen.getByRole("region", { name: "Résultats de recherche" }).getAttribute("aria-busy");
+
+    it("un second tri avant la fin du chargement garde aussi le focus, sur le menu", async () => {
+      renderAt("/sales?view=list&page=2", true);
+      const table = await screen.findByRole("table");
+      await waitFor(() => expect(busy()).toBe("false"));
+      const release = holdReads();
+      const surface = await within(table).findByRole("button", { name: /^Surface,/ });
+      act(() => surface.focus());
+      fireEvent.click(surface);
+      await waitFor(() => expect(currentParams().has("page")).toBe(false));
+
+      const menu = screen.getByRole("combobox", { name: "Tri" });
+      act(() => menu.focus());
+      fireEvent.change(menu, { target: { value: "price_asc" } });
+      await waitFor(() => expect(currentParams().get("sort")).toBe("price_asc"));
+      await act(async () => release());
+      await waitFor(() => expect(busy()).toBe("false"));
+      await act(async () => release());
+
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+      expect(document.activeElement).toBe(menu);
+    });
+
+    it("revenu à sa page avant la fin du chargement, la pagination suivante porte le focus en haut", async () => {
+      renderAt("/sales?view=list&page=3", true);
+      const table = await screen.findByRole("table");
+      await waitFor(() => expect(busy()).toBe("false"));
+      const release = holdReads();
+      fireEvent.click(await within(table).findByRole("button", { name: /^Surface,/ }));
+      await waitFor(() => expect(currentParams().has("page")).toBe(false));
+      // Retour dans l'historique vers la page 3 avant la fin du chargement.
+      window.history.pushState(null, "", "/sales?view=list&page=3");
+      await act(async () => release());
+      state.fetchSearchResults.mockResolvedValue(sales);
+      await waitFor(() => expect(busy()).toBe("false"));
+
+      const next = screen
+        .getAllByRole("link")
+        .find((link) => (link.getAttribute("href") ?? "").includes("page=4"));
+      fireEvent.click(next!);
+      await waitFor(() => expect(currentParams().get("page")).toBe("4"));
+      await waitFor(() => expect(document.activeElement?.id).toBe("sales-results"));
+    });
   });
 
   it("garde la liste dans les liens de pagination et dans le retour des fiches", async () => {

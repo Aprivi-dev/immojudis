@@ -120,24 +120,27 @@ export function dataSortFromSearch(
 type SearchSortContext = {
   /** Offre Analyse : le score d'investissement n'est calculé ni exposé ailleurs. */
   allowInvestmentScore?: boolean;
-  /** Aperçu public : sa lecture ne sait pas trier par chambres. */
+  /** Aperçu public : sa lecture ne sait trier ni par chambres ni par distance. */
   preview?: boolean;
   /** Une adresse de référence est connue : la distance se mesure. */
   hasCenter?: boolean;
 };
 
-/** La liste applique ce tri dans ce contexte ; le menu « Tri » cache les autres (grise « Distance »). */
+/**
+ * La liste applique ce tri dans ce contexte. Le menu « Tri » cache les autres, sauf celui qu'une adresse
+ * suffirait à rendre applicable (« Distance », grisée).
+ */
 export function searchSortApplies(sort: SearchSortKey, context: SearchSortContext): boolean {
   if (sort === "score_desc") return context.allowInvestmentScore === true;
   if (sort === "beds_desc") return !context.preview;
-  if (sort === "distance") return context.hasCenter === true;
+  if (sort === "distance") return context.hasCenter === true && !context.preview;
   return true;
 }
 
 /**
  * Tri affiché (menu « Tri », en-têtes du tableau, annonce du tri) : celui que la liste applique, sinon
- * « Mieux renseignées d’abord » (option réservée à Analyse arrivée par l'URL, chambres en aperçu public,
- * distance sans adresse).
+ * « Mieux renseignées d’abord » (option réservée à Analyse arrivée par l'URL, chambres ou distance en
+ * aperçu public, distance sans adresse).
  */
 export function visibleSearchSort(
   sort: SearchSortKey | undefined,

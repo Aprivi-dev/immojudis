@@ -549,7 +549,7 @@ export function SortDropdown({
       >
         {SORT_OPTIONS.filter(
           // Sans adresse, il n'y a rien à mesurer : « Distance » reste visible mais grisée.
-          (option) => option.value === "distance" || searchSortApplies(option.value, context),
+          (option) => searchSortApplies(option.value, { ...context, hasCenter: true }),
         ).map((option) => {
           const unavailable = !searchSortApplies(option.value, context);
           return (

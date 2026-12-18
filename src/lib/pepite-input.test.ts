@@ -488,6 +488,8 @@ describe("buildPepiteInput", () => {
       );
       expect(held.input.estimate?.surfaceEstimated).toBe(true);
       expect(held.evaluation.missed).toContain("surface_known");
+      // La relecture qui retient la surface bloque déjà la vente.
+      expect(held.evaluation.missed).toContain("no_ai_block");
       // Le même bien noté « surface enregistrée » : la vente était déjà écartée, au même statut.
       const estimate = { ...held.input.estimate!, surfaceEstimated: false };
       const recorded = evaluatePepite({ ...held.input, estimate }, ruleVersion);

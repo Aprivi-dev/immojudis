@@ -393,10 +393,11 @@ export function SearchPage({
     preview: isPreview,
     hasCenter: Boolean(center),
   });
-  // Un tri choisi depuis une page suivante ramène en page 1 : le focus reste sur la commande utilisée.
-  const sortLeftPageRef = useRef(false);
+  // Un tri choisi depuis une page suivante ramène en page 1 : à son arrivée, le focus reste sur la
+  // commande utilisée. Seule cette page-là le garde (voir l'effet qui suit `page`).
+  const keepFocusOnPageRef = useRef<number | null>(null);
   const chooseSort = (sort: SearchSortKey) => {
-    sortLeftPageRef.current = page > 1;
+    if (page > 1) keepFocusOnPageRef.current = 1;
     chooseSearch({ sort });
   };
   // `isPending`, pas `isLoading` : au rendu où le compte vient d'être reconnu, la requête des droits
@@ -867,13 +868,13 @@ export function SearchPage({
 
   const previousPageRef = useRef(page);
   useEffect(() => {
+    // Toute autre page que celle visée par le tri annule le focus gardé.
+    if (keepFocusOnPageRef.current !== page) keepFocusOnPageRef.current = null;
     if (previousPageRef.current === page || listBusy || isInitialLoading) return;
     previousPageRef.current = page;
-    const keepFocus = sortLeftPageRef.current;
-    sortLeftPageRef.current = false;
     const results = document.getElementById(SALES_RESULTS_ID);
     results?.scrollIntoView({ block: "start", behavior: "instant" });
-    if (!keepFocus) results?.focus({ preventScroll: true });
+    if (keepFocusOnPageRef.current === null) results?.focus({ preventScroll: true });
   }, [page, listBusy, isInitialLoading]);
 
   // Address of another page of the same search (`/sales?…&page=N`, page 1 without `page`): the

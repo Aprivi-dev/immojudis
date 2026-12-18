@@ -176,10 +176,11 @@ describe("SortDropdown", () => {
     );
   });
 
-  it("ne propose pas un tri que la liste n'applique pas : chambres en aperçu, score hors Analyse", () => {
+  it("ne propose pas un tri que la liste n'applique pas : chambres ou distance en aperçu, score hors Analyse", () => {
     const option = (name: RegExp) => screen.queryByRole("option", { name });
-    render(<SortDropdown preview sort="relevance" onChange={vi.fn()} />);
+    render(<SortDropdown preview hasCenter sort="relevance" onChange={vi.fn()} />);
     expect(option(/Nombre de chambres/)).toBeNull();
+    expect(option(/Distance/)).toBeNull();
     expect(option(/Score d’investissement/)).toBeNull();
     cleanup();
     render(<SortDropdown investmentScore sort="relevance" onChange={vi.fn()} />);

@@ -706,17 +706,21 @@ describe("vue « tableau » : en-têtes qui trient la recherche", () => {
     expect(header("Prix").getAttribute("aria-sort")).toBe("ascending");
   });
 
-  it("zone d'annonce vide à l'affichage du tableau, puis le tri qui change pendant qu'il est affiché", () => {
-    const { rerender } = renderSorted("sqft_desc");
+  it("annonce le seul tri choisi par un clic sur un en-tête, jamais un tri qui change sans geste", () => {
+    const { rerender, onSortChange } = renderSorted("sqft_desc");
     const status = within(
       screen.getByRole("region", { name: "Résultats sous forme de tableau" }),
     ).getByRole("status");
     expect(status.textContent).toBe("");
-    rerender("sqft_desc", { isLoading: true });
-    expect(status.textContent).toBe("");
-    rerender("relevance");
-    expect(status.textContent).toBe("Tri : Mieux renseignées d’abord");
+    // Tri affiché qui change de lui-même (adresse géocodée, droits connus) ou par le menu « Tri ».
     rerender("sale_date_asc");
-    expect(status.textContent).toBe("Tri : Date de vente croissante");
+    expect(status.textContent).toBe("");
+
+    fireEvent.click(within(header("Surface")).getByRole("button"));
+    expect(onSortChange).toHaveBeenCalledWith("sqft_desc");
+    expect(status.textContent).toBe("Tri : Surface");
+    rerender("sqft_desc", { isLoading: true });
+    fireEvent.click(within(header("Surface")).getByRole("button"));
+    expect(status.textContent).toBe("Tri : Mieux renseignées d’abord");
   });
 });
