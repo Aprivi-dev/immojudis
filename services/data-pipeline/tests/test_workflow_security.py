@@ -163,7 +163,6 @@ def test_secrets_are_never_in_the_environment_of_pip_and_apt_steps(path: Path) -
         "valuation-model-training.yml",
         "photo-mirror-backfill.yml",
         "apply-supabase-migrations.yml",
-        "check-pending-supabase-migrations.yml",
         "release-production.yml",
         "fact-chunk-trial.yml",
         "information-agent-evaluation-trial.yml",
@@ -771,44 +770,26 @@ def test_apply_auth_config_is_manual_main_only_plan_by_default_and_gives_the_tok
     assert "immojudis-supabase-auth-config-backup" in upload.text
 
 
-def test_pending_migrations_check_runs_daily_and_stays_read_only() -> None:
-    text = (WORKFLOWS / "check-pending-supabase-migrations.yml").read_text(encoding="utf-8")
-    on_block = text.split("\npermissions:", 1)[0]
-
-    # Chaque push sur main est lu par release-production.yml : ici, le filet quotidien et le lancement manuel.
-    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["schedule", "workflow_dispatch"]
-    assert re.search(r'^  schedule:\n    - cron: "10 7 \* \* \*"\n', on_block, re.M)
-    assert re.search(r"^    environment: Production$", text, re.M)
-    # Lecture seule : aucune application de migration, et une seule étape qui reçoit les secrets.
-    steps = {step.name: step for step in parse_jobs(text)[0].steps}
-    assert [name for name, step in steps.items() if SECRET.search(step.env)] == [
-        "Compare main migrations with production history (read-only)"
-    ]
-    compare = steps["Compare main migrations with production history (read-only)"]
-    assert compare.run.strip() == "node scripts/apply-supabase-migrations.mjs --dry-run --fail-on-pending"
-    assert [step.name for step in steps.values() if "apply-supabase-migrations.mjs" in step.run] == [compare.name]
-    assert "db:migrate" not in text
-    # Un échec s'explique en annotation et dans le résumé du run ; il ne masque jamais l'échec.
-    explain = steps["Say what to do about the failure"]
-    assert re.search(r"^        if: failure\(\) && steps\.compare\.outcome == 'failure'$", explain.text, re.M)
-    assert "::error" in explain.run and "continue-on-error" not in text
-
-
 def test_production_release_moves_the_branch_only_after_the_pending_check_and_without_secret() -> None:
     text = (WORKFLOWS / "release-production.yml").read_text(encoding="utf-8")
     on_block = text.split("\npermissions:", 1)[0]
     jobs = {job.name: job for job in parse_jobs(text)}
     blocks = job_blocks(text)
 
-    # Chaque push sur main, et à la main pour relancer après une base injoignable.
-    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["push", "workflow_dispatch"]
-    assert re.search(r"^  push:\n    branches: \[main\]\n  workflow_dispatch:\n", on_block, re.M)
+    # Chaque push sur main ; chaque jour, en filet des migrations en attente et des avances manquées ; à la
+    # main pour relancer après une base injoignable.
+    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["push", "schedule", "workflow_dispatch"]
+    assert re.search(
+        r'^  push:\n    branches: \[main\]\n  schedule:\n    - cron: "10 7 \* \* \*"\n  workflow_dispatch:\n',
+        on_block,
+        re.M,
+    )
     assert _workflow_permissions(text) == ["contents: read"]
     # Jamais deux mises en ligne en même temps, jamais une mise en ligne annulée en cours.
     assert re.search(r"^concurrency:\n  group: immojudis-production-release\n  cancel-in-progress: false$", text, re.M)
     assert list(blocks) == ["pending", "advance"]
-    # La lecture : environnement Production, secrets de la base sur la seule étape de comparaison, même
-    # commande que le contrôle quotidien.
+    # La lecture : environnement Production, secrets de la base sur la seule étape de comparaison, qui
+    # n'applique rien.
     pending = blocks["pending"]
     assert re.search(r"^    environment: Production$", pending, re.M)
     assert re.search(r"^    timeout-minutes: \d+$", pending, re.M)
@@ -818,12 +799,13 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     assert first.name == "Check the revision under inspection is main" and "refs/heads/main" in first.run
     compare = "Compare main migrations with production history (read-only)"
     assert [name for name, step in steps.items() if SECRET.search(step.env)] == [compare]
-    daily = parse_jobs((WORKFLOWS / "check-pending-supabase-migrations.yml").read_text(encoding="utf-8"))[0]
-    daily_compare = next(step for step in daily.steps if step.name == compare)
-    assert steps[compare].run == daily_compare.run
     assert steps[compare].run == "node scripts/apply-supabase-migrations.mjs --dry-run --fail-on-pending"
-    assert jobs["pending"].env == daily.env
+    assert [name for name, step in steps.items() if "apply-supabase-migrations.mjs" in step.run] == [compare]
     assert "db:migrate" not in text and "continue-on-error" not in text
+    # Un échec s'explique en annotation et dans le résumé du run ; il ne masque jamais l'échec.
+    explain = steps["Say what to do about the failure"]
+    assert re.search(r"^        if: failure\(\) && steps\.compare\.outcome == 'failure'$", explain.text, re.M)
+    assert "::error" in explain.run
     # L'écriture : seulement après une lecture verte, sans secret ni environnement.
     _assert_moves_production_without_secret(
         blocks["advance"],

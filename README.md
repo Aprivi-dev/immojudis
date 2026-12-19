@@ -197,12 +197,11 @@ pointent alors vers l'URL et les clés affichées par `npx supabase@2.110.0 stat
 Une migration distante ne s'applique **que** par le workflow GitHub **« Apply Supabase Migrations »**
 (Actions, depuis `main`, `confirm_target` = `production`), une fois la CI verte. Il applique les fichiers en
 attente puis contrôle l'absence de dérive. Ne pas lancer `npm run db:migrate` ni `npm run release:prepare` à
-la main depuis un poste de développement : ils écrivent en production. Le contrôle quotidien
-« Check Pending Supabase Migrations » signale les migrations en attente. « Release Production » fait avancer
-la branche `production` quand aucune migration n'attend ; Vercel publie encore `main` tant que l'activation
-n'est pas faite. Procédure, ordre de publication et
-diagnostic : [`docs/vercel_setup.md`](docs/vercel_setup.md) ; retour arrière :
-[`docs/runbooks/retour-arriere.md`](docs/runbooks/retour-arriere.md).
+la main depuis un poste de développement : ils écrivent en production. « Release Production », lancé à
+chaque `push` sur `main` et une fois par jour, signale les migrations en attente et fait avancer la branche
+`production` quand aucune n'attend ; Vercel publie encore `main` tant que l'activation n'est pas faite.
+Procédure, ordre de publication et diagnostic : [`docs/vercel_setup.md`](docs/vercel_setup.md) ; retour
+arrière : [`docs/runbooks/retour-arriere.md`](docs/runbooks/retour-arriere.md).
 
 ## Pipeline de données
 

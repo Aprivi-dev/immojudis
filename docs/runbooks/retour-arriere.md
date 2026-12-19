@@ -61,9 +61,10 @@ qui suit ne change rien au site.
 Après l'activation :
 
 - **Le dernier commit de `main` n'est pas en ligne** : « Release Production » est rouge sur ce commit.
-  Migration en attente : lancer « Apply Supabase Migrations ». Historique illisible (base injoignable) :
-  relancer « Release Production » à la main sur `main`. Si « Release Production » n'a pas tourné (fusion
-  automatique de Dependabot), le lancer à la main sur `main`.
+  Migration en attente : lancer « Apply Supabase Migrations » (s'il refuse faute de CI sur ce commit, une
+  fusion automatique de Dependabot : `docs/vercel_setup.md`, « Garde-fous du workflow »). Historique
+  illisible (base injoignable) : relancer « Release Production » à la main sur `main`. Si « Release
+  Production » n'a pas tourné (fusion automatique de Dependabot), le lancer à la main sur `main`.
 - **Urgence, une migration en attente ne peut pas être appliquée** (elle échoue, ou elle prendrait un
   verrou en pleine collecte) : le site reste sur le dernier commit publié, correctifs suivants compris.
   Annuler sur `main` (revert) la PR qui apporte la migration, puis laisser faire le circuit normal : plus

@@ -26,16 +26,16 @@ function migrationText(): string {
 }
 
 /**
- * Workflows GitHub autorisés à garder un `schedule` (règle de `planification.md` : des contrôles, plus une
- * exception qui tolère des heures de retard). Les horaires GitHub ne sont pas tenus : une tâche métier est
+ * Workflows GitHub autorisés à garder un `schedule` (règle de `planification.md` : des contrôles, plus deux
+ * exceptions qui tolèrent des heures de retard). Les horaires GitHub ne sont pas tenus : une tâche métier est
  * déclenchée par `workflow_dispatch` depuis l'application ou la base.
  */
 const SCHEDULED_WORKFLOWS = [
-  "check-pending-supabase-migrations.yml",
   "codeql.yml",
   "information-agent-evidence.yml",
   "pipeline-clock-offset.yml",
   "production-smoke.yml",
+  "release-production.yml",
 ];
 
 function scheduledWorkflows(): string[] {
