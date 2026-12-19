@@ -4,7 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { resolvePostgresSslOptions } from "./apply-supabase-migrations.mjs";
+
+import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
+import { maskedDatabaseFailure } from "./lib/database-url-masking.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 loadEnvironmentFiles(root);
@@ -40,13 +42,13 @@ if (origin.protocol !== "https:" || origin.username || origin.password || origin
   process.exit(1);
 }
 
-const sql = postgres(withMaintenanceSessionSettings(databaseUrl), {
-  max: 1,
-  connect_timeout: databaseConnectTimeoutSeconds,
-  ssl: resolvePostgresSslOptions(databaseUrl),
-});
-
+let sql;
 try {
+  sql = postgres(withMaintenanceSessionSettings(databaseUrl), {
+    max: 1,
+    connect_timeout: databaseConnectTimeoutSeconds,
+    ssl: resolvePostgresSslOptions(databaseUrl),
+  });
   await upsertVaultSecret(
     sql,
     "immojudis_operational_health_url",
@@ -89,8 +91,11 @@ try {
       vaultSecretsConfigured: configured.count,
     }),
   );
+} catch (error) {
+  console.error(`[operational-health] ${maskedDatabaseFailure(error, [databaseUrl])}`);
+  process.exitCode = 1;
 } finally {
-  await sql.end({ timeout: 5 });
+  await sql?.end({ timeout: 5 });
 }
 
 async function upsertVaultSecret(sql, name, value, description) {

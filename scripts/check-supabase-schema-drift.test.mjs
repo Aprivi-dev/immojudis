@@ -23,6 +23,17 @@ import {
   runWithTransientRetry,
   verifyConcurrentIndexes,
 } from "./lib/schema-drift.mjs";
+import {
+  LEAK_ADDRESS,
+  LEAK_HOST,
+  LEAK_PASSWORD,
+  LEAK_USER,
+  closedPort,
+  expectMasked,
+  localDatabaseUrl,
+  runScript,
+  withPasswordRefusingServer,
+} from "./database-test-harness.mjs";
 
 // Body of the `(...)` that opens at `openIndex`, quotes respected.
 function balancedBody(sql, openIndex) {
@@ -813,6 +824,25 @@ describe("Report of a failed diff tool", () => {
     ]);
   });
 
+  it("masks the user, host and address that the tool quotes in its connection errors", () => {
+    const target = `postgresql://${LEAK_USER}:${LEAK_PASSWORD}@${LEAK_HOST}:5432/postgres`;
+    const report = diffToolFailureReport({
+      result: {
+        status: 1,
+        stdout: "",
+        stderr: `failed to connect to \`host=${LEAK_HOST} user=${LEAK_USER} database=postgres\`: dial error (dial tcp ${LEAK_ADDRESS}:5432: connect: connection refused)\n`,
+      },
+      attempts: 1,
+      transient: false,
+      databaseUrls: [target],
+    });
+
+    for (const leak of [LEAK_USER, LEAK_HOST, LEAK_ADDRESS]) expect(report).not.toContain(leak);
+    expect(report.split("\n").at(-1)).toBe(
+      "> failed to connect to `host=[masqué] user=[masqué] database=postgres`: dial error (dial tcp [masqué]:5432: connect: connection refused)",
+    );
+  });
+
   it("copies no line of the tool that GitHub could read as a workflow command", () => {
     const report = diffToolFailureReport({
       result: {
@@ -1046,6 +1076,14 @@ describe("Report of a failed diff tool", () => {
     );
   });
 
+  it("leaves the user and host names of the compared database readable in the diff", () => {
+    // Fictitious URL: only its password is a secret in the text of a diff.
+    const target = "postgresql://postgres:Fk55-fake-password@db.example.invalid:5432/postgres";
+    expect(
+      quoteForeignText("ALTER TABLE public.t OWNER TO postgres; -- db.example.invalid", [target]),
+    ).toBe("> ALTER TABLE public.t OWNER TO postgres; -- db.example.invalid");
+  });
+
   it("masks before cutting, so that a password across the cut shows none of its characters", () => {
     // Fictitious URL and password. The cut falls after the first four characters of the password.
     const target = "postgresql://postgres:Fk55-fake-password@db.example.invalid:5432/postgres";
@@ -1138,4 +1176,25 @@ describe("Report of a failed diff tool", () => {
       stderr: [""],
     });
   });
+});
+
+describe("Schema drift connection failures (--remote)", () => {
+  const script = new URL("./check-supabase-schema-drift.mjs", import.meta.url).pathname;
+  const run = (databaseUrl, env = {}) =>
+    runScript(script, ["--remote"], { SUPABASE_DB_URL: databaseUrl, ...env });
+
+  it("masks the address of a refused connection and keeps its code", async () => {
+    const port = await closedPort();
+    expectMasked(await run(localDatabaseUrl(port)), "ECONNREFUSED", `port=${port}`);
+  }, 20000);
+
+  it("masks the user that the server quotes when it refuses the password", async () => {
+    await withPasswordRefusingServer(async (port) =>
+      expectMasked(
+        await run(localDatabaseUrl(port), { POSTGRES_SSL: "disable" }),
+        "PostgresError: password authentication failed for user",
+        "code=28P01",
+      ),
+    );
+  }, 20000);
 });

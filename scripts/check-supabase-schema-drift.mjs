@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   diffToolFailureReport,
   normalizeDiffWithNotes,
+  quoteForeignError,
   quoteForeignText,
   runWithTransientRetry,
   verifyConcurrentIndexes,
@@ -53,9 +54,8 @@ if (remote) {
   try {
     await verifyConcurrentIndexes(target);
   } catch (error) {
-    // The message may come from the database driver: foreign text, masked and quoted.
     console.error(
-      `[schema-drift] Concurrent index check failed:\n${quoteForeignText(String(error?.message || error), databaseUrls)}`,
+      `[schema-drift] Concurrent index check failed:\n${quoteForeignError(error, databaseUrls)}`,
     );
     process.exit(1);
   }
