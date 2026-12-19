@@ -1,7 +1,7 @@
 /**
  * Format des écarts de facturation, partagé par le rapprochement quotidien (`billing-reconciliation.ts`)
- * et le webhook (`billing-unit-deduction.ts`, écart au règlement d'une déduction). Types et liste des
- * écarts attendus seulement : les deux modules en dépendent sans dépendre l'un de l'autre.
+ * et le webhook (`billing-unit-deduction.ts`, écart au règlement d'une déduction). Types seulement :
+ * les deux modules en dépendent sans dépendre l'un de l'autre.
  */
 export type BillingDiscrepancyKind =
   /** Stripe facture un abonnement qui ouvre l'accès, aucune ligne ne le porte en base. */
@@ -34,16 +34,6 @@ export type BillingDiscrepancyKind =
    * achat remboursé ou contesté entre le checkout et le paiement. Journalisé par le webhook.
    */
   | "unit_deduction_settlement_mismatch";
-
-/**
- * Écarts voulus par l'exploitant : le rapprochement les compte dans le résumé de sa tâche, sans ouvrir
- * l'alerte. Une attribution depuis l'administration ouvre l'accès sans Stripe, et la base suspend
- * l'accès pendant un litige alors que Stripe continue de facturer.
- */
-export const EXPECTED_BILLING_DISCREPANCY_KINDS: ReadonlySet<BillingDiscrepancyKind> = new Set([
-  "manual_grant_override",
-  "stripe_active_payment_disputed",
-]);
 
 export type BillingDiscrepancy = {
   kind: BillingDiscrepancyKind;

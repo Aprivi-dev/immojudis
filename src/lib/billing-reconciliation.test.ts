@@ -5,14 +5,18 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 vi.mock("stripe", () => ({ default: class FakeStripe {} }));
 
+import { manualSubscriptionPayload } from "@/lib/admin-subscriptions";
 import {
   classifyPaymentReversals,
   compareSaleUnlockPurchases,
   compareStripeWithDatabase,
+  EXPECTED_BILLING_DISCREPANCY_KINDS,
+  OPEN_DISPUTE_STATE,
   REVERSED_PAYMENT_STATES,
   stripeSubscriptionView,
   type PaymentLifecycleRow,
   type StripeSubscriptionView,
+  type SubscriptionRow,
 } from "@/lib/billing-reconciliation";
 import type Stripe from "stripe";
 
@@ -33,27 +37,39 @@ const stripeSub = (overrides: Partial<StripeSubscriptionView> = {}): StripeSubsc
   ...overrides,
 });
 
-const row = (overrides: Record<string, unknown> = {}) => ({
+const row = (overrides: Partial<SubscriptionRow> = {}): SubscriptionRow => ({
   user_id: "user-1",
   plan_code: "analyse",
   status: "active",
   current_period_end: FUTURE,
   stripe_customer_id: "cus_1",
   stripe_subscription_id: "sub_1",
+  stripe_event_created: null,
+  manual_grant: null,
+  synced_at: null,
   ...overrides,
 });
 
 const compare = (
   stripeSubscriptions: StripeSubscriptionView[],
-  rows: ReturnType<typeof row>[],
+  rows: SubscriptionRow[],
   acceptedPriceIds = ["price_a"],
 ) =>
   compareStripeWithDatabase({
     stripeSubscriptions,
-    rows: rows as never,
+    rows,
     acceptedPriceIds,
     now: NOW,
   });
+
+describe("écarts attendus", () => {
+  it("se limitent à l'attribution manuelle et au litige récent : tout le reste alerte", () => {
+    expect([...EXPECTED_BILLING_DISCREPANCY_KINDS].sort()).toEqual([
+      "manual_grant_override",
+      "stripe_active_payment_disputed",
+    ]);
+  });
+});
 
 describe("rapprochement Stripe / base (lecture seule)", () => {
   it("ne signale rien quand les deux côtés concordent", () => {
@@ -141,7 +157,7 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
     expect(
       compareStripeWithDatabase({
         stripeSubscriptions: [wrong],
-        rows: [row()] as never,
+        rows: [row()],
         acceptedPriceIds: ["price_a"],
         currentPriceId: "price_a",
         now: NOW,
@@ -150,7 +166,7 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
     expect(
       compareStripeWithDatabase({
         stripeSubscriptions: [stripeSub({ priceAmountCents: 5_900 })],
-        rows: [row()] as never,
+        rows: [row()],
         acceptedPriceIds: ["price_a"],
         currentPriceId: "price_a",
         now: NOW,
@@ -160,7 +176,7 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
     expect(
       compareStripeWithDatabase({
         stripeSubscriptions: [stripeSub({ priceId: "price_old", priceAmountCents: 4_900 })],
-        rows: [row()] as never,
+        rows: [row()],
         acceptedPriceIds: ["price_a", "price_old"],
         currentPriceId: "price_a",
         now: NOW,
@@ -171,7 +187,7 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
   it("n'émet pas database_access_stripe_missing quand la liste Stripe est tronquée", () => {
     const args = {
       stripeSubscriptions: [] as StripeSubscriptionView[],
-      rows: [row()] as never,
+      rows: [row()],
       acceptedPriceIds: ["price_a"],
       now: NOW,
     };
@@ -234,14 +250,19 @@ describe("impayé (past_due) : délai de grâce de 7 jours", () => {
 });
 
 describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
-  const reclassify = (rowOverrides: Record<string, unknown>, lifecycle: PaymentLifecycleRow[]) => {
+  const classify = (rowOverrides: Partial<SubscriptionRow>, lifecycle: PaymentLifecycleRow[]) => {
     const rows = [row({ stripe_event_created: 1_000, ...rowOverrides })];
     return classifyPaymentReversals({
       discrepancies: compare([stripeSub()], rows),
-      rows: rows as never,
+      rows,
       lifecycle,
-    }).map((discrepancy) => discrepancy.kind);
+      now: NOW,
+    });
   };
+  const reclassify = (rowOverrides: Partial<SubscriptionRow>, lifecycle: PaymentLifecycleRow[]) =>
+    classify(rowOverrides, lifecycle).map((discrepancy) => discrepancy.kind);
+  const NOW_SECONDS = NOW.getTime() / 1000;
+  const disputedSince = (seconds: number) => payment("disputed", NOW_SECONDS - seconds);
   const payment = (state: string, lastEventCreated: number): PaymentLifecycleRow => ({
     user_id: "user-1",
     state,
@@ -267,10 +288,42 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
     ]);
   });
 
-  it("litige ouvert : accès suspendu exprès", () => {
-    expect(reclassify({ status: "paused" }, [payment("disputed", 500)])).toEqual([
+  it("litige ouvert depuis 10 jours, ligne en pause : accès suspendu exprès", () => {
+    expect(reclassify({ status: "paused" }, [disputedSince(10 * 86_400)])).toEqual([
       "stripe_active_payment_disputed",
     ]);
+  });
+
+  it("litige ouvert depuis 100 jours : alerte, clôture peut-être perdue", () => {
+    const [discrepancy] = classify({ status: "paused" }, [disputedSince(100 * 86_400)]);
+    expect(discrepancy).toMatchObject({
+      kind: "stripe_access_database_closed",
+      detail: expect.stringContaining("plus de 90 jours"),
+    });
+  });
+
+  it("litige récent mais ligne fermée pour une autre raison : alerte", () => {
+    const [discrepancy] = classify({ status: "cancelled" }, [disputedSince(86_400)]);
+    expect(discrepancy).toMatchObject({
+      kind: "stripe_access_database_closed",
+      detail: expect.stringContaining("pas en pause"),
+    });
+  });
+
+  it("litige attendu jusqu'à 90 jours exclus", () => {
+    expect(reclassify({ status: "paused" }, [disputedSince(90 * 86_400)])).toEqual([
+      "stripe_access_database_closed",
+    ]);
+    expect(reclassify({ status: "paused" }, [disputedSince(90 * 86_400 - 1)])).toEqual([
+      "stripe_active_payment_disputed",
+    ]);
+  });
+
+  it("reprend la règle du webhook sur le litige ouvert (`userHasOpenPaymentDispute`)", () => {
+    const source = readFileSync(resolve("src/lib/billing.ts"), "utf8");
+    const body = /async function userHasOpenPaymentDispute[\s\S]*?\n}/.exec(source)?.[0] ?? "";
+    expect(body).toContain('.from("stripe_payment_lifecycle")');
+    expect(body).toContain(`.eq("state", "${OPEN_DISPUTE_STATE}")`);
   });
 
   it("ne touche qu'aux écarts du compte concerné", () => {
@@ -312,9 +365,15 @@ describe("attribution manuelle sur une ligne Stripe", () => {
     current_period_end: FUTURE,
     ...overrides,
   });
-  const granted = (overrides: Record<string, unknown> = {}) =>
+  const GRANTED_AT = "2026-11-05T08:00:00.000Z";
+  const granted = (overrides: Partial<SubscriptionRow> = {}) =>
     row({ synced_at: SYNCED_AT, manual_grant: grant(), ...overrides });
-  const cancelled = stripeSub({ stripeStatus: "canceled", planStatus: "cancelled" });
+  // Résilié chez Stripe avant l'attribution.
+  const cancelled = stripeSub({
+    stripeStatus: "canceled",
+    planStatus: "cancelled",
+    endedAt: "2026-11-03T08:00:00.000Z",
+  });
 
   it("attribution plus récente que la synchronisation, Stripe résilié ou absent : écart attendu", () => {
     expect(compare([cancelled], [granted()])).toEqual([
@@ -332,9 +391,71 @@ describe("attribution manuelle sur une ligne Stripe", () => {
     ).toEqual([expect.objectContaining({ kind: "manual_grant_override" })]);
   });
 
-  it("attribution plus ancienne que la synchronisation : écart ordinaire", () => {
+  it("attribution plus ancienne que la synchronisation, ou du même instant : écart ordinaire", () => {
     expect(compare([cancelled], [granted({ synced_at: "2026-11-06T08:00:00.000Z" })])).toEqual([
       expect.objectContaining({ kind: "database_access_stripe_closed" }),
+    ]);
+    expect(compare([cancelled], [granted({ synced_at: GRANTED_AT })])).toEqual([
+      expect.objectContaining({ kind: "database_access_stripe_closed" }),
+    ]);
+  });
+
+  it("Stripe a cessé d'ouvrir l'accès après l'attribution : écart ordinaire", () => {
+    const cancelledAfter = { ...cancelled, endedAt: "2026-11-06T08:00:00.000Z" };
+    expect(compare([cancelledAfter], [granted()])).toEqual([
+      expect.objectContaining({
+        kind: "database_access_stripe_closed",
+        detail: expect.stringContaining("ne couvre pas"),
+      }),
+    ]);
+    // Impayé : la grâce de 7 jours finit le 8/11, après l'attribution du 5/11.
+    const pastDue = (since: string) =>
+      stripeSub({ stripeStatus: "past_due", planStatus: "past_due", currentPeriodEnd: since });
+    expect(compare([pastDue("2026-11-01T08:00:00.000Z")], [granted()])).toEqual([
+      expect.objectContaining({ kind: "database_access_stripe_closed" }),
+    ]);
+    // Grâce finie le 27/10, avant l'attribution.
+    expect(compare([pastDue("2026-10-20T08:00:00.000Z")], [granted()])).toEqual([
+      expect.objectContaining({ kind: "manual_grant_override" }),
+    ]);
+  });
+
+  it("moment où Stripe a cessé d'ouvrir l'accès inconnu : écart ordinaire", () => {
+    expect(
+      compare([stripeSub({ stripeStatus: "unpaid", planStatus: "paused" })], [granted()]),
+    ).toEqual([expect.objectContaining({ kind: "database_access_stripe_closed" })]);
+    expect(compare([{ ...cancelled, endedAt: null }], [granted()])).toEqual([
+      expect.objectContaining({ kind: "database_access_stripe_closed" }),
+    ]);
+  });
+
+  it("lit l'attribution telle que l'administration l'écrit (`manualSubscriptionPayload`)", () => {
+    const payload = manualSubscriptionPayload({
+      input: {
+        target: "user-1",
+        planCode: "analyse",
+        status: "active",
+        currentPeriodEnd: FUTURE,
+        note: null,
+      },
+      user: { id: "user-1" },
+      existing: {
+        metadata: { synced_at: "2000-01-01T00:00:00.000Z" },
+        stripe_customer_id: "cus_1",
+        stripe_subscription_id: "sub_1",
+      },
+      grantedBy: "admin-1",
+    });
+    const metadata = payload.metadata as Record<string, unknown>;
+    const written = row({
+      plan_code: payload.plan_code,
+      status: payload.status,
+      current_period_end: payload.current_period_end,
+      manual_grant: metadata.manual_grant,
+      synced_at: metadata.synced_at as string,
+    });
+    expect(compare([{ ...cancelled, endedAt: "2000-01-02T00:00:00.000Z" }], [written])).toEqual([
+      expect.objectContaining({ kind: "manual_grant_override" }),
     ]);
   });
 
@@ -379,6 +500,8 @@ describe("stripeSubscriptionView", () => {
       customer: { id: "cus_9" },
       metadata: { user_id: "user-9" },
       items: { data: [{ current_period_end: 1_900_000_000, price: { id: "price_z" } }] },
+      ended_at: null,
+      canceled_at: 1_800_000_000,
     } as unknown as Stripe.Subscription);
     expect(view).toMatchObject({
       id: "sub_9",
@@ -387,6 +510,7 @@ describe("stripeSubscriptionView", () => {
       stripeStatus: "unpaid",
       planStatus: "paused",
       priceId: "price_z",
+      endedAt: new Date(1_800_000_000_000).toISOString(),
     });
   });
 });

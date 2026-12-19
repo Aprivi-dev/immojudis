@@ -8,7 +8,11 @@ const mocks = vi.hoisted(() => ({
   purchasesBySession: vi.fn(),
   deductedRefunded: vi.fn(),
   lifecycle: vi.fn(),
+  rowsColumns: vi.fn(),
+  assertAdminAuth: vi.fn(),
 }));
+
+vi.mock("@/lib/admin-auth.server", () => ({ assertAdminAuth: mocks.assertAdminAuth }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -40,7 +44,12 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           select: () => ({ in: async (_column: string, ids: string[]) => mocks.lifecycle(ids) }),
         };
       }
-      return { select: () => ({ not: async () => mocks.rows() }) };
+      return {
+        select: (columns: string) => {
+          mocks.rowsColumns(columns);
+          return { not: async () => mocks.rows() };
+        },
+      };
     },
   },
 }));
@@ -51,8 +60,11 @@ vi.mock("stripe", () => ({
   },
 }));
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   billingReconciliationConfigured,
+  reconcileBillingReadOnly,
   runBillingReconciliationJob,
 } from "@/lib/billing-reconciliation";
 
@@ -60,6 +72,7 @@ const DAY_MS = 86_400_000;
 const FUTURE = new Date(Date.now() + 20 * DAY_MS).toISOString();
 const PERIOD_END = Math.floor(Date.now() / 1000) + 20 * 86_400;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
+const secondsAgo = (seconds: number) => Math.floor(Date.now() / 1000) - seconds;
 
 function stripeSubscription(overrides: Record<string, unknown> = {}) {
   return {
@@ -246,7 +259,7 @@ describe("rapprochement Stripe quotidien", () => {
     mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
     mocks.rows.mockResolvedValue({ data: [row({ status: "paused" })], error: null });
     mocks.lifecycle.mockResolvedValue({
-      data: [{ user_id: "user-1", state: "disputed", last_event_created: 1 }],
+      data: [{ user_id: "user-1", state: "disputed", last_event_created: secondsAgo(86_400) }],
       error: null,
     });
 
@@ -262,6 +275,172 @@ describe("rapprochement Stripe quotidien", () => {
       p_active: false,
       p_details: { discrepancy_count: 0, kinds: {}, sample: [] },
     });
+  });
+
+  it("ouvre l'alerte après un remboursement plus récent que le dernier état d'abonnement", async () => {
+    mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
+    mocks.rows.mockResolvedValue({
+      data: [row({ status: "cancelled", stripe_event_created: secondsAgo(3 * 86_400) })],
+      error: null,
+    });
+    mocks.lifecycle.mockResolvedValue({
+      data: [{ user_id: "user-1", state: "refunded", last_event_created: secondsAgo(86_400) }],
+      error: null,
+    });
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      alert: "open",
+      kinds: { stripe_active_after_payment_reversal: 1 },
+    });
+    expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
+      p_active: true,
+      p_details: { sample: [{ kind: "stripe_active_after_payment_reversal", user: "user-1" }] },
+    });
+  });
+
+  const manualGrantRow = () =>
+    row({
+      synced_at: daysAgo(10),
+      manual_grant: {
+        source: "admin",
+        granted_at: daysAgo(2),
+        plan_code: "analyse",
+        status: "active",
+        current_period_end: FUTURE,
+      },
+    });
+  // Résilié chez Stripe il y a 5 jours, avant l'attribution d'il y a 2 jours.
+  const cancelledBeforeGrant = (id = "sub_1") =>
+    stripeSubscription({
+      id,
+      status: "canceled",
+      ended_at: secondsAgo(5 * 86_400),
+    });
+
+  it("compte une attribution manuelle attendue sans ouvrir l'alerte", async () => {
+    mocks.subscriptionsList.mockResolvedValue({ data: [cancelledBeforeGrant()], has_more: false });
+    mocks.rows.mockResolvedValue({ data: [manualGrantRow()], error: null });
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      discrepancyCount: 0,
+      expectedKinds: { manual_grant_override: 1 },
+      alert: "clear",
+    });
+  });
+
+  it("ne transmet à l'alerte que l'écart non attendu quand les deux sont présents", async () => {
+    mocks.subscriptionsList.mockResolvedValue({
+      data: [
+        cancelledBeforeGrant(),
+        stripeSubscription({ id: "sub_2", customer: "cus_2", metadata: { user_id: "user-2" } }),
+      ],
+      has_more: false,
+    });
+    mocks.rows.mockResolvedValue({
+      data: [
+        manualGrantRow(),
+        row({
+          user_id: "user-2",
+          status: "paused",
+          stripe_customer_id: "cus_2",
+          stripe_subscription_id: "sub_2",
+        }),
+      ],
+      error: null,
+    });
+
+    const result = await runBillingReconciliationJob();
+
+    expect(result).toMatchObject({
+      discrepancyCount: 1,
+      kinds: { stripe_access_database_closed: 1 },
+      expectedKinds: { manual_grant_override: 1 },
+      alert: "open",
+    });
+    expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
+      p_details: {
+        discrepancy_count: 1,
+        sample: [{ kind: "stripe_access_database_closed", subscription: "sub_2", user: "user-2" }],
+      },
+    });
+    expect(mocks.rpc.mock.calls[0]![1].p_details.sample).toHaveLength(1);
+  });
+
+  it("marque chaque écart du rapport d'administration attendu ou non", async () => {
+    mocks.assertAdminAuth.mockResolvedValue(undefined);
+    mocks.subscriptionsList.mockResolvedValue({
+      data: [
+        cancelledBeforeGrant(),
+        stripeSubscription({ id: "sub_2", customer: "cus_2", metadata: { user_id: "user-2" } }),
+      ],
+      has_more: false,
+    });
+    mocks.rows.mockResolvedValue({
+      data: [
+        manualGrantRow(),
+        row({
+          user_id: "user-2",
+          status: "paused",
+          stripe_customer_id: "cus_2",
+          stripe_subscription_id: "sub_2",
+        }),
+      ],
+      error: null,
+    });
+
+    const report = await reconcileBillingReadOnly("token");
+
+    expect(mocks.assertAdminAuth).toHaveBeenCalledWith("token");
+    expect(report.discrepancies.map(({ kind, expected }) => [kind, expected])).toEqual([
+      ["stripe_access_database_closed", false],
+      ["manual_grant_override", true],
+    ]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("lit `synced_at` sous la clé que le webhook écrit, avec `manual_grant` seulement", async () => {
+    const webhook = readFileSync(resolve("src/lib/billing.ts"), "utf8");
+    expect(webhook).toMatch(
+      /rpc\("apply_stripe_subscription_state"[\s\S]*?p_metadata: asJson\(\{[\s\S]*?\bsynced_at: new Date\(\)\.toISOString\(\)/,
+    );
+    mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
+    mocks.rows.mockResolvedValue({ data: [], error: null });
+
+    await runBillingReconciliationJob();
+
+    const columns: string = mocks.rowsColumns.mock.calls[0]![0];
+    expect(columns).toContain("synced_at:metadata->>synced_at");
+    expect(columns).toContain("manual_grant:metadata->manual_grant");
+    expect(columns).not.toMatch(/(^|,)metadata(,|$)/);
+  });
+
+  it("n'emporte pas `details` ni `hint` de PostgREST dans l'erreur d'une lecture", async () => {
+    const postgrestError = {
+      message: "permission denied for table user_subscriptions",
+      details: "Failing row contains (user-secret, client@example.test)",
+      hint: "indice",
+      code: "42501",
+    };
+    mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
+    mocks.rows.mockResolvedValue({ data: null, error: postgrestError });
+
+    const error = await runBillingReconciliationJob().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toHaveProperty("details");
+    expect((error as Error).message).toBe("permission denied for table user_subscriptions");
+
+    // Sans message : un libellé générique, jamais le détail.
+    mocks.rows.mockResolvedValue({ data: null, error: { ...postgrestError, message: "" } });
+    await expect(runBillingReconciliationJob()).rejects.toThrow(
+      /^Billing subscriptions read failed\.$/,
+    );
+
+    // Lecture par paquets (cycle de vie des paiements).
+    mocks.rows.mockResolvedValue({ data: [row({ status: "paused" })], error: null });
+    mocks.lifecycle.mockResolvedValue({ data: null, error: postgrestError });
+    const chunkError = await runBillingReconciliationJob().catch((caught: unknown) => caught);
+    expect(chunkError).toBeInstanceOf(Error);
+    expect((chunkError as Error).message).not.toContain("user-secret");
   });
 
   it("signale un Price inconnu (et non plus accepté faute de configuration)", async () => {

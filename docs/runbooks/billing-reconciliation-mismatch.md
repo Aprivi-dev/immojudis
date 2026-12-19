@@ -97,29 +97,37 @@ Dans Stripe, l'abonnement se retrouve par son identifiant (`sub_…`) : Clients 
 1. Ouvrir l'abonnement dans Stripe et lire son statut.
 2. **Statut « past_due » (impayé)** : un impayé de plus de 7 jours n'est plus signalé. La base coupe l'accès
    7 jours après le premier échec de paiement (délai de grâce des CGV), alors que Stripe continue ses relances.
-   S'il apparaît ici, l'impayé a moins de 7 jours : le client devrait encore avoir accès. Traiter comme au
-   point 3.
+   S'il apparaît ici, l'impayé a moins de 7 jours : le client devrait encore avoir accès.
+   1. Chercher dans Stripe → Développeurs → Webhooks un événement de cet abonnement en échec. S'il est en échec,
+      le renvoyer une fois.
+   2. À la main seulement en attendant la correction : la fin de période à saisir est le début de la période
+      impayée plus 7 jours, **jamais la fin de période de Stripe** (elle donnerait un mois d'accès sans paiement).
+      Prévenir le développeur.
 3. **Statut actif ou en essai chez Stripe** : le client paie sans accès.
    1. Chercher dans Stripe → Développeurs → Webhooks un événement de cet abonnement en échec
       (`stripe-webhook-unhealthy.md`). S'il est en échec, le renvoyer une fois.
-   2. Si rien n'est en échec, ou en attendant la correction : rétablir l'accès Analyse à la main, avec la fin de
+   2. Avant de rétablir l'accès, vérifier dans Stripe qu'aucun paiement de ce compte n'est remboursé ni perdu en
+      litige. S'il y en a un : résilier l'abonnement, ne pas rouvrir l'accès.
+   3. Si rien n'est en échec, ou en attendant la correction : rétablir l'accès Analyse à la main, avec la fin de
       période de Stripe (`stripe-webhook-unhealthy.md`, « Remise en état », geste 3), puis prévenir le
       développeur.
 
-   Un paiement remboursé, perdu en litige ou contesté n'arrive pas ici : le contrôle le signale à part. Devant
-   `stripe_active_after_payment_reversal`, résilier l'abonnement chez Stripe et ne jamais rouvrir l'accès.
-   Devant `stripe_active_payment_disputed`, ne rien faire tant que le litige est ouvert.
+   En général, un paiement remboursé, perdu en litige ou contesté n'arrive pas ici : le contrôle le signale à
+   part. Devant `stripe_active_after_payment_reversal`, résilier l'abonnement chez Stripe et ne jamais rouvrir
+   l'accès. Devant `stripe_active_payment_disputed`, ne rien faire tant que le litige est ouvert.
 
 ### `stripe_active_after_payment_reversal` : Stripe facture encore après un remboursement ou un litige perdu
 
 À regarder dans la journée : le client risque d'être prélevé à nouveau. Un paiement de ce client a été remboursé ou
 perdu en litige. La base a coupé l'accès exprès, mais la résiliation de l'abonnement chez Stripe n'est pas passée.
 
-1. Résilier l'abonnement dans Stripe : Clients → le client → Abonnement → Annuler l'abonnement →
+1. Vérifier dans Stripe que le paiement remboursé ou perdu appartient bien à cet abonnement (Clients → le client
+   → Paiements). Sinon, passer au développeur avant de résilier.
+2. Résilier l'abonnement dans Stripe : Clients → le client → Abonnement → Annuler l'abonnement →
    **immédiatement**. Ne pas cocher de remboursement dans cette boîte : le paiement est déjà remboursé ou repris
    par le litige.
-2. **Ne jamais rouvrir l'accès à la main** : le client garderait l'accès et l'argent.
-3. Prévenir le développeur : la résiliation automatique a échoué.
+3. **Ne jamais rouvrir l'accès à la main** : le client garderait l'accès et l'argent.
+4. Prévenir le développeur : la résiliation automatique a échoué.
 
 ### `stripe_active_payment_disputed` : litige ouvert sur un paiement (écart attendu)
 
@@ -127,7 +135,12 @@ N'ouvre pas l'alerte : il est seulement compté dans le journal du contrôle (`e
 l'étape 4). Pendant un litige, la base suspend l'accès exprès, alors que l'abonnement reste actif chez Stripe.
 
 Ne rien faire tant que le litige est ouvert. Le litige gagné rouvre l'accès ; le litige perdu le coupe et résilie
-l'abonnement. Si l'écart reste après la clôture du litige : au développeur.
+l'abonnement.
+
+L'écart n'est attendu que si la ligne du compte est en pause et si le dernier événement du litige a moins de
+90 jours. Sinon il redevient `stripe_access_database_closed` et ouvre l'alerte (son détail dit pourquoi). Dans ce
+cas, regarder le litige dans Stripe. S'il est clos, renvoyer l'événement de clôture (Développeurs → Webhooks) ou
+passer au développeur. S'il est encore ouvert, ne rien faire et noter la date.
 
 ### `stripe_access_without_row` : abonnement Stripe actif, aucune ligne en base pour lui
 
@@ -176,8 +189,8 @@ comptes sont concernés, fermer la vente (« Critères d'arrêt »).
 Dans la journée s'il n'y a qu'un compte ; tout de suite s'il y en a plusieurs. Du contenu payant est ouvert sans
 paiement.
 
-0. Une attribution manuelle encore en vigueur n'arrive pas ici : elle sort en `manual_grant_override` (voir
-   plus bas). Vérifier tout de même si l'accès a été attribué à la main :
+0. Une attribution manuelle en vigueur, faite après que Stripe a cessé d'ouvrir l'accès, n'arrive pas ici : elle
+   sort en `manual_grant_override` (voir plus bas). Vérifier tout de même si l'accès a été attribué à la main :
 
    ```sql
    select plan_code, status, current_period_end, metadata->'manual_grant' as attribution_manuelle
@@ -185,8 +198,9 @@ paiement.
    where user_id = '<identifiant du compte>';
    ```
 
-   Si `attribution_manuelle` est rempli, l'attribution a été remplacée depuis : un événement Stripe plus récent, ou
-   un plan, un statut ou une fin de période qui ont changé. Ne rien couper avant d'avoir prévenu le développeur.
+   Si `attribution_manuelle` est rempli, soit l'attribution a été remplacée depuis (événement Stripe plus récent,
+   ou plan, statut ou fin de période changés), soit Stripe a cessé d'ouvrir l'accès après elle (résiliation,
+   impayé de plus de 7 jours). Ne rien couper avant d'avoir prévenu le développeur.
 
 1. Chercher l'abonnement dans Stripe : résilié, expiré, ou introuvable ?
 2. **Résilié ou expiré** : l'événement de fin d'abonnement n'est pas passé. Chercher l'événement
@@ -199,12 +213,13 @@ paiement.
 
 N'ouvre pas l'alerte : il est seulement compté dans le journal du contrôle (`expectedKinds`, requête de
 l'étape 4). L'accès a été attribué à la main (geste commercial, ou correction faite avec
-`stripe-webhook-unhealthy.md`, geste 3) après la dernière synchronisation avec Stripe. La ligne porte encore le
-plan, le statut et la fin de période attribués, alors que Stripe n'a plus d'abonnement actif.
+`stripe-webhook-unhealthy.md`, geste 3) après la dernière synchronisation avec Stripe, et après que Stripe a cessé
+d'ouvrir l'accès. La ligne porte encore le plan, le statut et la fin de période attribués.
 
-Ne rien faire. Dès que la ligne change (événement Stripe plus récent, autre attribution), l'écart redevient
-`database_access_stripe_closed` ou `database_access_stripe_missing` s'il dure. Un client prélevé sans accès reste
-signalé en `stripe_access_database_closed`, même après une attribution.
+Ne rien faire. L'écart cesse d'être attendu dès que Stripe arrête l'accès après l'attribution, ou dès qu'un
+événement Stripe plus récent réécrit la ligne : il redevient `database_access_stripe_closed` ou
+`database_access_stripe_missing` s'il dure. Une nouvelle attribution reste `manual_grant_override`. Un client
+prélevé sans accès reste signalé en `stripe_access_database_closed`, même après une attribution.
 
 ### `sale_unlock_paid_without_purchase` : achat d'une vente payé, déblocage non accordé
 
@@ -221,7 +236,9 @@ Dans la semaine : 19 € au plus sont en jeu. Décision du propriétaire, selon 
 
 Cet écart est signalé pendant 8 jours après que la base a enregistré le remboursement ou le litige, puis il
 disparaît de lui-même. Traiter dans la semaine. Un litige ouvert qui se termine (perdu, ou remboursé) relance les
-8 jours. Ne pas modifier l'achat en base pour faire taire l'alerte.
+8 jours. Un nouvel événement du même litige, ou la suppression de la vente achetée, les relance aussi : un nouveau
+signalement d'un achat déjà noté ne veut pas dire une nouvelle inversion. Ne pas modifier l'achat en base pour
+faire taire l'alerte.
 
 ### `truncated` vrai
 

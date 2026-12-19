@@ -11,15 +11,11 @@ import {
   stripeAccessPeriodEndIso,
   stripeSubscriptionStatusToPlanStatus,
 } from "@/lib/billing";
-import {
-  EXPECTED_BILLING_DISCREPANCY_KINDS,
-  type BillingDiscrepancy,
-  type BillingDiscrepancyKind,
-} from "@/lib/billing-discrepancy";
+import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-discrepancy";
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull } from "@/lib/guards";
-import { isPlanPeriodActive } from "@/lib/plans";
+import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
 
 /**
  * Rapprochement en LECTURE SEULE entre les abonnements Stripe et les droits en base.
@@ -29,13 +25,14 @@ import { isPlanPeriodActive } from "@/lib/plans";
  * modifiés. La correction reste une décision humaine (portail Stripe, attribution admin).
  *
  * Les droits accordés à la main sans abonnement Stripe sont hors périmètre. Une attribution posée
- * sur une ligne qui garde ses identifiants Stripe est un écart attendu tant qu'elle est en vigueur.
+ * sur une ligne qui garde ses identifiants Stripe est un écart attendu tant qu'elle est en vigueur et
+ * que Stripe avait déjà cessé d'ouvrir l'accès avant elle.
  *
  * Achats à l'unité : une session `sale_unlock` payée chez Stripe sans achat payé en base, et un
  * achat déduit d'un premier mois d'abonnement puis remboursé, contesté ou perdu en litige : le
  * client aurait la déduction et le remboursement.
  */
-type SubscriptionRow = Pick<
+export type SubscriptionRow = Pick<
   Database["public"]["Tables"]["user_subscriptions"]["Row"],
   | "user_id"
   | "plan_code"
@@ -66,6 +63,8 @@ export type StripeSubscriptionView = {
   priceId: string | null;
   /** Montant unitaire du Price en centimes (`null` : inconnu ou tarification à paliers). */
   priceAmountCents?: number | null;
+  /** Fin d'un abonnement terminé chez Stripe (`ended_at`, sinon `canceled_at`), ISO. */
+  endedAt?: string | null;
 };
 
 const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
@@ -83,6 +82,17 @@ function stripeViewGrantsAccess(view: StripeSubscriptionView, now: Date): boolea
   );
 }
 
+/**
+ * Moment où Stripe a cessé d'ouvrir l'accès d'un abonnement qui ne l'ouvre plus : fin du délai de
+ * grâce pour un impayé, fin de l'abonnement sinon. `null` quand Stripe ne le dit pas.
+ */
+function stripeAccessEndedAt(view: StripeSubscriptionView): number | null {
+  const end =
+    view.stripeStatus === "past_due" ? pastDueGraceEnd(view.currentPeriodEnd) : view.endedAt;
+  const time = end ? Date.parse(end) : NaN;
+  return Number.isFinite(time) ? time : null;
+}
+
 function sameInstant(left: unknown, right: unknown): boolean {
   if (left == null || right == null) return left == null && right == null;
   if (typeof left !== "string" || typeof right !== "string") return false;
@@ -90,43 +100,65 @@ function sameInstant(left: unknown, right: unknown): boolean {
 }
 
 /**
- * L'attribution manuelle de la ligne est-elle encore en vigueur ? L'administration garde les
- * identifiants Stripe et écrit `metadata.manual_grant` (`manualSubscriptionPayload`) ; le webhook
- * fusionne ensuite les métadonnées et pose `metadata.synced_at` sans retirer `manual_grant`. Elle
- * l'est si elle suit la dernière synchronisation et si la ligne porte encore le plan, l'état et la
- * fin de période qu'elle a écrits.
+ * Moment de l'attribution manuelle de la ligne si elle est encore en vigueur, sinon `null`.
+ * L'administration garde les identifiants Stripe et écrit `metadata.manual_grant`
+ * (`manualSubscriptionPayload`) ; le webhook fusionne ensuite les métadonnées et pose
+ * `metadata.synced_at` sans retirer `manual_grant`. Elle est en vigueur si elle suit la dernière
+ * synchronisation et si la ligne porte encore le plan, l'état et la fin de période qu'elle a écrits.
  */
-function manualGrantInEffect(row: SubscriptionRow): boolean {
+function manualGrantInEffectSince(row: SubscriptionRow): number | null {
   const grant = asRecordOrNull(row.manual_grant);
-  if (!grant || typeof grant.granted_at !== "string") return false;
+  if (!grant || typeof grant.granted_at !== "string") return null;
   const grantedAt = Date.parse(grant.granted_at);
-  if (!Number.isFinite(grantedAt)) return false;
-  if (row.synced_at != null && !(grantedAt > Date.parse(row.synced_at))) return false;
-  return (
+  if (!Number.isFinite(grantedAt)) return null;
+  if (row.synced_at != null && !(grantedAt > Date.parse(row.synced_at))) return null;
+  const sameGrant =
     grant.plan_code === row.plan_code &&
     grant.status === row.status &&
-    sameInstant(grant.current_period_end, row.current_period_end)
-  );
+    sameInstant(grant.current_period_end, row.current_period_end);
+  return sameGrant ? grantedAt : null;
 }
 
-/** Écart d'une ligne qui ouvre l'accès sans abonnement Stripe actif. */
+/**
+ * Écart d'une ligne qui ouvre l'accès sans abonnement Stripe actif. Une attribution manuelle en
+ * vigueur le rend attendu, sauf si Stripe ouvrait encore l'accès au moment de l'attribution (ou si
+ * ce moment est inconnu) : Stripe a alors cessé après elle, ce que l'attribution ne couvrait pas.
+ */
 function databaseAccessDiscrepancy(
   row: SubscriptionRow,
-  kind: "database_access_stripe_missing" | "database_access_stripe_closed",
+  subscription: StripeSubscriptionView | undefined,
   detail: string,
 ): BillingDiscrepancy {
-  const grantedByHand = manualGrantInEffect(row);
-  return {
-    kind: grantedByHand ? "manual_grant_override" : kind,
+  const kind = subscription ? "database_access_stripe_closed" : "database_access_stripe_missing";
+  const grantedAt = manualGrantInEffectSince(row);
+  const stripeEndedAt = subscription ? stripeAccessEndedAt(subscription) : null;
+  const coveredByGrant =
+    grantedAt !== null && (!subscription || (stripeEndedAt !== null && stripeEndedAt < grantedAt));
+  const base = {
     stripeSubscriptionId: row.stripe_subscription_id,
     userId: row.user_id,
-    detail: grantedByHand ? `Attribution manuelle en vigueur (${kind}) : ${detail}` : detail,
+  };
+  if (coveredByGrant) {
+    return {
+      ...base,
+      kind: "manual_grant_override",
+      detail: `Attribution manuelle en vigueur (${kind}) : ${detail}`,
+    };
+  }
+  return {
+    ...base,
+    kind,
+    detail:
+      grantedAt === null
+        ? detail
+        : `${detail} Attribution manuelle antérieure à la fin de l'accès chez Stripe, ou fin inconnue : elle ne couvre pas cet écart.`,
   };
 }
 
 export function stripeSubscriptionView(subscription: Stripe.Subscription): StripeSubscriptionView {
   const planStatus = stripeSubscriptionStatusToPlanStatus(subscription.status);
   const customer = subscription.customer;
+  const endedUnix = subscription.ended_at ?? subscription.canceled_at;
   return {
     id: subscription.id,
     customerId: typeof customer === "string" ? customer : (customer?.id ?? null),
@@ -136,6 +168,7 @@ export function stripeSubscriptionView(subscription: Stripe.Subscription): Strip
     currentPeriodEnd: stripeAccessPeriodEndIso(subscription, planStatus),
     priceId: subscription.items.data[0]?.price?.id ?? null,
     priceAmountCents: subscription.items.data[0]?.price?.unit_amount ?? null,
+    endedAt: endedUnix ? new Date(endedUnix * 1000).toISOString() : null,
   };
 }
 
@@ -233,7 +266,7 @@ export function compareStripeWithDatabase({
       discrepancies.push(
         databaseAccessDiscrepancy(
           row,
-          "database_access_stripe_missing",
+          undefined,
           "La base ouvre l'accès, Stripe ne connaît pas (ou plus) cet abonnement.",
         ),
       );
@@ -241,7 +274,7 @@ export function compareStripeWithDatabase({
       discrepancies.push(
         databaseAccessDiscrepancy(
           row,
-          "database_access_stripe_closed",
+          subscription,
           `La base ouvre l'accès (${row.status}), l'abonnement Stripe est ${subscription.stripeStatus}.`,
         ),
       );
@@ -263,6 +296,19 @@ export type PaymentLifecycleRow = { user_id: string; state: string; last_event_c
  */
 export const REVERSED_PAYMENT_STATES: ReadonlySet<string> = new Set(["refunded", "dispute_lost"]);
 
+/**
+ * Litige ouvert : au moins un paiement du compte dans cet état. Même règle que
+ * `userHasOpenPaymentDispute` (`billing.ts`), qui garde la ligne en pause ; un test les compare.
+ */
+export const OPEN_DISPUTE_STATE = "disputed";
+
+/**
+ * Un litige ouvert n'est un écart attendu que si son dernier événement a moins de 90 jours. La durée
+ * réelle d'un litige chez Stripe n'est pas vérifiée ici : la borne est une précaution. Au-delà, un
+ * événement de clôture perdu laisserait le client prélevé sans accès ; mieux vaut une alerte de trop.
+ */
+const OPEN_DISPUTE_EXPECTED_DAYS = 90;
+
 /** Client prélevé sans accès : le cycle de vie de ses paiements explique peut-être l'écart. */
 function chargedWithoutAccessUserId(discrepancy: BillingDiscrepancy): string | null {
   return discrepancy.kind === "stripe_access_database_closed" ? discrepancy.userId : null;
@@ -280,22 +326,27 @@ function paymentLifecycleUserIds(discrepancies: BillingDiscrepancy[]): string[] 
  * Pur : précise les écarts « prélevé sans accès » que la base a voulus. Après un remboursement ou un
  * litige perdu plus récent que le dernier état d'abonnement appliqué, la base a coupé l'accès et
  * refuse de le rouvrir : il faut résilier chez Stripe, pas rétablir l'accès. Pendant un litige
- * ouvert, la base suspend l'accès alors que Stripe facture encore (`syncStripeSubscription`).
+ * ouvert récent, la base met la ligne en pause alors que Stripe facture encore
+ * (`syncStripeSubscription`) : seul ce cas précis est attendu.
  */
 export function classifyPaymentReversals({
   discrepancies,
   rows,
   lifecycle,
+  now = new Date(),
 }: {
   discrepancies: BillingDiscrepancy[];
-  rows: SubscriptionRow[];
+  rows: Pick<SubscriptionRow, "user_id" | "status" | "stripe_event_created">[];
   lifecycle: PaymentLifecycleRow[];
+  now?: Date;
 }): BillingDiscrepancy[] {
-  const eventCreatedByUser = new Map(rows.map((row) => [row.user_id, row.stripe_event_created]));
+  const rowsByUser = new Map(rows.map((row) => [row.user_id, row]));
+  const recentDisputeSince = (now.getTime() - OPEN_DISPUTE_EXPECTED_DAYS * 86_400_000) / 1000;
   return discrepancies.map((discrepancy) => {
     const userId = chargedWithoutAccessUserId(discrepancy);
     if (!userId) return discrepancy;
-    const subscriptionEventCreated = eventCreatedByUser.get(userId) ?? 0;
+    const row = rowsByUser.get(userId);
+    const subscriptionEventCreated = row?.stripe_event_created ?? 0;
     const payments = lifecycle.filter((payment) => payment.user_id === userId);
     const reclassified = (kind: BillingDiscrepancyKind, cause: string): BillingDiscrepancy => ({
       ...discrepancy,
@@ -314,13 +365,24 @@ export function classifyPaymentReversals({
         "Paiement remboursé ou perdu en litige après le dernier état d'abonnement : résilier chez Stripe, ne pas rouvrir l'accès.",
       );
     }
-    if (payments.some((payment) => payment.state === "disputed")) {
-      return reclassified(
-        "stripe_active_payment_disputed",
-        "Litige ouvert sur un paiement : accès suspendu jusqu'à sa clôture.",
-      );
+    const disputes = payments.filter((payment) => payment.state === OPEN_DISPUTE_STATE);
+    if (disputes.length === 0) return discrepancy;
+    if (row?.status !== "paused") {
+      return {
+        ...discrepancy,
+        detail: `${discrepancy.detail} Litige ouvert, mais la ligne n'est pas en pause : fermée pour une autre raison.`,
+      };
     }
-    return discrepancy;
+    if (!disputes.some((payment) => payment.last_event_created > recentDisputeSince)) {
+      return {
+        ...discrepancy,
+        detail: `${discrepancy.detail} Litige ouvert depuis plus de ${OPEN_DISPUTE_EXPECTED_DAYS} jours : vérifier sa clôture dans Stripe.`,
+      };
+    }
+    return reclassified(
+      "stripe_active_payment_disputed",
+      "Litige ouvert sur un paiement : accès suspendu jusqu'à sa clôture.",
+    );
   });
 }
 
@@ -348,14 +410,15 @@ const DEDUCTION_REVERSAL_STATES = new Map([
 ]);
 
 /** États d'un achat dont le paiement a été enregistré (payé, puis éventuellement remboursé ou contesté). */
-const RECORDED_PAYMENT_STATES = new Set(["paid", ...DEDUCTION_REVERSAL_STATES.keys()]);
+const RECORDED_PAYMENT_STATES = new Set(["paid", "refunded", "disputed", "dispute_lost"]);
 
 /**
- * Un achat déduit puis inversé reste signalé 8 jours après que la base a appris l'inversion
- * (`updated_at`, posé par le déclencheur `sale_unlock_purchases_updated_at` ; un achat remboursé ou
- * perdu en litige n'est plus réécrit). La procédure demande de le traiter dans la semaine ; le
- * huitième jour couvre un contrôle quotidien manqué. Pas `last_event_created` : un événement relivré
- * tard porte une date ancienne.
+ * Un achat déduit puis inversé reste signalé 8 jours après la dernière écriture de sa ligne
+ * (`updated_at`, posé par le déclencheur `sale_unlock_purchases_updated_at`). En général c'est le
+ * moment où la base a appris l'inversion ; un nouvel événement de litige, ou la suppression de la vente
+ * liée (`sale_id` remis à vide), relance la fenêtre sans nouvelle inversion. La procédure demande de
+ * le traiter dans la semaine ; le huitième jour couvre un contrôle quotidien manqué. Pas
+ * `last_event_created` : un événement relivré tard porte une date ancienne.
  */
 const DEDUCTION_REVERSAL_REPORT_DAYS = 8;
 
@@ -444,16 +507,26 @@ async function listPaidSaleUnlockSessions(): Promise<{
   return { sessions, truncated: true };
 }
 
+type ReadResult = { data: unknown[] | null; error: { message?: string } | null };
+
+/**
+ * Lève l'erreur d'une lecture par son seul message : l'objet PostgREST brut ferait recopier `details`
+ * et `hint` (valeurs de lignes) dans le journal des tâches (`operationalErrorMessage`).
+ */
+function rowsOrThrow<Row>({ data, error }: ReadResult, what: string): Row[] {
+  if (error) throw new Error(error.message || `${what} read failed.`);
+  return (data ?? []) as Row[];
+}
+
 /** Identifiants passés par paquets de 100 à un filtre `in` (longueur de l'URL PostgREST). */
 async function readInChunks<Row>(
   ids: string[],
-  read: (chunk: string[]) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+  what: string,
+  read: (chunk: string[]) => PromiseLike<ReadResult>,
 ): Promise<Row[]> {
   const rows: Row[] = [];
   for (let index = 0; index < ids.length; index += 100) {
-    const { data, error } = await read(ids.slice(index, index + 100));
-    if (error) throw error;
-    rows.push(...((data ?? []) as Row[]));
+    rows.push(...rowsOrThrow<Row>(await read(ids.slice(index, index + 100)), what));
   }
   return rows;
 }
@@ -469,20 +542,24 @@ async function readSaleUnlockPurchases(
   sessionIds: string[],
   now: Date,
 ): Promise<SaleUnlockPurchaseRow[]> {
-  const bySession = await readInChunks<SaleUnlockPurchaseRow>(sessionIds, (chunk) =>
-    supabaseAdmin
+  const bySession = await readInChunks<SaleUnlockPurchaseRow>(
+    sessionIds,
+    "Sale unlock purchases",
+    (chunk) =>
+      supabaseAdmin
+        .from("sale_unlock_purchases")
+        .select(SALE_UNLOCK_PURCHASE_COLUMNS)
+        .in("checkout_session_id", chunk),
+  );
+  const reversed = rowsOrThrow<SaleUnlockPurchaseRow>(
+    await supabaseAdmin
       .from("sale_unlock_purchases")
       .select(SALE_UNLOCK_PURCHASE_COLUMNS)
-      .in("checkout_session_id", chunk),
+      .not("deducted_checkout_session_id", "is", null)
+      .in("state", [...DEDUCTION_REVERSAL_STATES.keys()])
+      .gte("updated_at", deductionReversalReportedSince(now).toISOString()),
+    "Reversed sale unlock purchases",
   );
-  const { data, error } = await supabaseAdmin
-    .from("sale_unlock_purchases")
-    .select(SALE_UNLOCK_PURCHASE_COLUMNS)
-    .not("deducted_checkout_session_id", "is", null)
-    .in("state", [...DEDUCTION_REVERSAL_STATES.keys()])
-    .gte("updated_at", deductionReversalReportedSince(now).toISOString());
-  if (error) throw error;
-  const reversed = (data ?? []) as SaleUnlockPurchaseRow[];
   return [...new Map([...bySession, ...reversed].map((row) => [row.id, row])).values()];
 }
 
@@ -525,13 +602,26 @@ async function listStripeSubscriptions(): Promise<{
   return { subscriptions, truncated: true };
 }
 
+/**
+ * Écarts voulus par l'exploitant : la tâche les compte dans son résumé, sans ouvrir l'alerte. Une
+ * attribution depuis l'administration ouvre l'accès sans Stripe, et la base suspend l'accès pendant un
+ * litige récent alors que Stripe continue de facturer.
+ */
+export const EXPECTED_BILLING_DISCREPANCY_KINDS: ReadonlySet<BillingDiscrepancyKind> = new Set([
+  "manual_grant_override",
+  "stripe_active_payment_disputed",
+]);
+
+/** Écart du rapport, marqué attendu ou non par `EXPECTED_BILLING_DISCREPANCY_KINDS`. */
+export type ReconciledDiscrepancy = BillingDiscrepancy & { expected: boolean };
+
 export type BillingReconciliationReport = {
   checkedAt: string;
   stripeSubscriptionCount: number;
   databaseRowCount: number;
   /** Faux : la liste Stripe a été lue en entier. */
   truncated: boolean;
-  discrepancies: BillingDiscrepancy[];
+  discrepancies: ReconciledDiscrepancy[];
 };
 
 export async function reconcileBillingReadOnly(
@@ -543,7 +633,7 @@ export async function reconcileBillingReadOnly(
 
 /** Cycle de vie des paiements des comptes donnés, et d'eux seuls (client de service). */
 function readPaymentLifecycle(userIds: string[]): Promise<PaymentLifecycleRow[]> {
-  return readInChunks<PaymentLifecycleRow>(userIds, (chunk) =>
+  return readInChunks<PaymentLifecycleRow>(userIds, "Stripe payment lifecycle", (chunk) =>
     supabaseAdmin
       .from("stripe_payment_lifecycle")
       .select("user_id,state,last_event_created")
@@ -553,7 +643,7 @@ function readPaymentLifecycle(userIds: string[]): Promise<PaymentLifecycleRow[]>
 
 /** Le rapprochement sans contrôle d'accès : réservé à la tâche planifiée et à `reconcileBillingReadOnly`. */
 async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
-  const [stripeResult, rowsResult, saleUnlocks] = await Promise.all([
+  const [stripeResult, rowsRead, saleUnlocks] = await Promise.all([
     listStripeSubscriptions(),
     supabaseAdmin
       .from("user_subscriptions")
@@ -561,8 +651,7 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
       .not("stripe_subscription_id", "is", null),
     reconcileSaleUnlockPurchases(),
   ]);
-  if (rowsResult.error) throw rowsResult.error;
-  const rows = (rowsResult.data ?? []) as SubscriptionRow[];
+  const rows = rowsOrThrow<SubscriptionRow>(rowsRead, "Billing subscriptions");
   const subscriptionDiscrepancies = compareStripeWithDatabase({
     stripeSubscriptions: stripeResult.subscriptions,
     rows,
@@ -579,7 +668,10 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
     discrepancies: [
       ...classifyPaymentReversals({ discrepancies: subscriptionDiscrepancies, rows, lifecycle }),
       ...saleUnlocks.discrepancies,
-    ],
+    ].map((discrepancy) => ({
+      ...discrepancy,
+      expected: EXPECTED_BILLING_DISCREPANCY_KINDS.has(discrepancy.kind),
+    })),
   };
 }
 
@@ -616,13 +708,8 @@ function countByKind(discrepancies: BillingDiscrepancy[]): Record<string, number
 export async function runBillingReconciliationJob(): Promise<Record<string, unknown>> {
   if (!billingReconciliationConfigured()) return { skipped: "stripe_not_configured" };
   const report = await reconcileBillingNow();
-  const expected: BillingDiscrepancy[] = [];
-  const unexpected: BillingDiscrepancy[] = [];
-  for (const discrepancy of report.discrepancies) {
-    (EXPECTED_BILLING_DISCREPANCY_KINDS.has(discrepancy.kind) ? expected : unexpected).push(
-      discrepancy,
-    );
-  }
+  const expected = report.discrepancies.filter((discrepancy) => discrepancy.expected);
+  const unexpected = report.discrepancies.filter((discrepancy) => !discrepancy.expected);
   const kinds = countByKind(unexpected);
   const active = unexpected.length > 0;
   const { error } = await supabaseAdmin.rpc("sync_billing_reconciliation_alert", {
