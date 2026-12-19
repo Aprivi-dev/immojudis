@@ -56,6 +56,7 @@ import {
   INFORMATION_AGENT_OUTBOUND_DISABLED_MESSAGE,
 } from "@/lib/information-agent/config";
 import { asObject, cancelMission } from "@/lib/information-agent/mission-store";
+import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alerts";
 import { MAIL_DOMAIN_CHECK_BUDGET_MS } from "@/lib/information-agent/address-deliverability";
 import { AdminDailyApprovalCapError } from "@/lib/information-agent/approval-cap";
 import {
@@ -724,9 +725,10 @@ export async function runAutopilotPass(
           state: roundtrip.state,
           age_days: roundtrip.ageDays,
           expires_at: roundtrip.expiresAt,
-          // Preuve retenue : nature et dossier, jamais d'adresse.
+          // Preuve retenue : nature et dossier, jamais d'adresse. Le dossier, un identifiant, va sous la clé
+          // réservée de l'alerte : lu en base, jamais notifié.
           proof_source: proof?.source ?? null,
-          proof_case_id: proof?.caseId ?? null,
+          [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: { proof_case_id: proof?.caseId ?? null },
           runbook: "docs/runbooks/information-agent.md, « Attestation de l’aller-retour »",
         },
       );

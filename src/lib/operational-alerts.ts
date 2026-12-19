@@ -11,6 +11,15 @@ import {
 } from "@/lib/email-layout";
 import { escapeHtml } from "@/lib/guards";
 
+/**
+ * Clé réservée du détail d'une alerte (`operational_alerts.details`) : tout ce qui porte un identifiant (compte,
+ * abonnement, session, événement…) vit sous elle, et sous elle seule. Elle n'est jamais notifiée (ni l'email ni le
+ * webhook ne la portent ; le reste du détail, nombres, noms de tâches et dates, l'est) et la base la retire du détail
+ * à la résolution (`app_private.sync_operational_alert`, comparée à cette constante par un test). Elle se lit en base
+ * tant que l'alerte est ouverte.
+ */
+export const OPERATIONAL_ALERT_IDENTIFIERS_KEY = "sample";
+
 export type OperationalAlertNotification = {
   alert_key: string;
   category: string;
@@ -22,6 +31,14 @@ export type OperationalAlertNotification = {
   last_seen_at: string;
   resolved_at: string | null;
 };
+
+/** L'alerte telle qu'elle part vers les canaux : son détail sans la clé réservée aux identifiants. */
+function withoutIdentifiers(alert: OperationalAlertNotification): OperationalAlertNotification {
+  const details = Object.entries(alert.details).filter(
+    ([key]) => key !== OPERATIONAL_ALERT_IDENTIFIERS_KEY,
+  );
+  return { ...alert, details: Object.fromEntries(details) };
+}
 
 type OperationalAlertRpcClient = {
   rpc(
@@ -105,7 +122,7 @@ export async function deliverOperationalAlertNotifications({
   });
   if (error) throw new Error(error.message || "Unable to claim operational alerts.");
 
-  const alerts = data ?? [];
+  const alerts = (data ?? []).map(withoutIdentifiers);
   let emailSent = 0;
   let emailFailed = 0;
   const outcomes = await Promise.all(
@@ -210,7 +227,10 @@ const EVENT_LABELS: Record<OperationalAlertNotification["event_type"], string> =
   resolved: "Incident résolu",
 };
 
-/** The incident email: the same bounded facts as the GitHub payload (no secret, no user data). */
+/**
+ * L'email d'incident : les faits de l'alerte et son détail, sans secret. Le détail arrive déjà sans la clé réservée
+ * aux identifiants (`deliverOperationalAlertNotifications`).
+ */
 export function buildOperationalAlertEmail(
   alert: OperationalAlertNotification,
   environment: string,

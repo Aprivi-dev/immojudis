@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildOperationalAlertEmail,
   deliverOperationalAlertNotifications,
+  OPERATIONAL_ALERT_IDENTIFIERS_KEY,
   resolveOperationalAlertDeliveryConfig,
   resolveOperationalAlertEmailConfig,
   type OperationalAlertNotification,
@@ -150,6 +151,52 @@ describe("operational alert delivery", () => {
         p_error_message: "External alert endpoint returned HTTP 503.",
       }),
     );
+  });
+
+  it("posts the details to the webhook without the identifiers key", async () => {
+    const client = rpcClient([
+      {
+        ...alert,
+        details: {
+          stale_job_count: 1,
+          stale_jobs: ["sale-change-monitor"],
+          [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: [{ subscription: "sub_secret_1", user: "user-9" }],
+        },
+      },
+    ]);
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(
+      deliverOperationalAlertNotifications({
+        client,
+        env: { OPERATIONS_ALERT_WEBHOOK_URL: "https://alerts.example.test/immojudis" },
+        fetchImpl,
+      }),
+    ).resolves.toMatchObject({ channel: "webhook", delivered: 1 });
+    const [, request] = fetchImpl.mock.calls[0];
+    const body = String(request?.body);
+    expect(JSON.parse(body).details).toEqual({
+      stale_job_count: 1,
+      stale_jobs: ["sale-change-monitor"],
+    });
+    expect(body).not.toContain("sub_secret_1");
+    expect(body).not.toContain("user-9");
+  });
+
+  it("names the identifiers key that the database removes on resolution", () => {
+    // Dernière migration qui définit app_private.sync_operational_alert : sa résolution retire la même clé.
+    const migrationsDir = join(process.cwd(), "supabase/migrations");
+    const definition = /create or replace function app_private\.sync_operational_alert\(/;
+    const latest = readdirSync(migrationsDir)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .map((name) => readFileSync(join(migrationsDir, name), "utf8"))
+      .filter((sql) => definition.test(sql))
+      .at(-1)!;
+    const body = latest.slice(latest.search(definition)).split("$function$")[1];
+    const resolution = body.slice(body.indexOf("notification_event = 'resolved'"));
+    expect(resolution).toContain(`details = details - '${OPERATIONAL_ALERT_IDENTIFIERS_KEY}'`);
+    expect(resolution).toContain("notification_members = null");
   });
 
   it("does not claim alerts when no external channel is configured", async () => {
@@ -347,6 +394,42 @@ describe("operational alert email (second channel)", () => {
     );
     expect(resolved.subject).toBe("[Immojudis] Incident résolu · warning · cron.stale");
     expect(resolved.text).toContain("Résolution : 2026-07-27T11:00:00.000Z");
+  });
+
+  it("leaves the identifiers key out of the text and the HTML, and keeps the numbers", async () => {
+    const fetchImpl = routedFetch({});
+    await deliverOperationalAlertNotifications({
+      client: rpcClient([
+        {
+          ...alert,
+          alert_key: "billing.reconciliation.mismatch",
+          details: {
+            discrepancy_count: 7,
+            kinds: { stripe_access_database_closed: 7 },
+            [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: [
+              {
+                kind: "stripe_access_database_closed",
+                subscription: "sub_secret_1",
+                user: "user-9",
+              },
+            ],
+          },
+        },
+      ]),
+      env: { ...resend, OPERATIONS_ALERT_EMAIL_TO: "owner@example.test" },
+      fetchImpl,
+    });
+
+    const [[, request]] = callsTo(fetchImpl, "api.resend.com");
+    const { text, html } = JSON.parse(String(request?.body));
+    for (const body of [text, html]) {
+      expect(body).not.toContain(OPERATIONAL_ALERT_IDENTIFIERS_KEY);
+      expect(body).not.toContain("sub_secret_1");
+      expect(body).not.toContain("user-9");
+      expect(body).toContain("discrepancy_count");
+      expect(body).toContain("stripe_access_database_closed");
+    }
+    expect(text).toContain('"discrepancy_count": 7');
   });
 
   it("names an aggravated incident in the subject and the body", () => {
