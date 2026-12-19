@@ -385,9 +385,10 @@ export type CancellationNoticeKind = "scheduled" | "immediate";
  * Why Analyse access is suspended when a cancellation is scheduled, as decided by the
  * subscription sync (`syncStripeSubscription`): `dispute` while a payment of the account is
  * disputed with the bank, `collection_paused` when Stripe collection is paused without an open
- * dispute (paused by hand in the Stripe dashboard), `payment_pending` for any other suspension
- * (payment not settled: `unpaid`, `incomplete` or `paused` at Stripe), `none` when access is not
- * suspended.
+ * dispute (paused by hand in the Stripe dashboard) on a subscription with no unpaid invoice
+ * (`active` or `trialing` at Stripe), `payment_pending` for any other suspension (payment not
+ * settled: `past_due` or `unpaid` with collection paused, `unpaid`, `incomplete` or `paused` at
+ * Stripe), `none` when access is not suspended.
  */
 export type CancellationAccessSuspension =
   | "none"

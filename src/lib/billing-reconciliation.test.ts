@@ -36,7 +36,6 @@ const stripeSub = (overrides: Partial<StripeSubscriptionView> = {}): StripeSubsc
   stripeStatus: "active",
   planStatus: "active",
   collectionPaused: false,
-  pauseDisputeId: null,
   currentPeriodEnd: FUTURE,
   priceId: "price_a",
   ...overrides,
@@ -518,7 +517,6 @@ describe("stripeSubscriptionView", () => {
       priceId: "price_z",
       endedAt: new Date(1_800_000_000_000).toISOString(),
       collectionPaused: false,
-      pauseDisputeId: null,
     });
   });
 });
@@ -536,12 +534,11 @@ describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", 
       canceled_at: null,
     } as unknown as Stripe.Subscription);
 
-  it("convertit un abonnement actif suspendu en pause, avec le litige de la suspension", () => {
+  it("convertit un abonnement actif suspendu en pause", () => {
     expect(pausedForDispute()).toMatchObject({
       stripeStatus: "active",
       planStatus: "paused",
       collectionPaused: true,
-      pauseDisputeId: "dp_1",
     });
   });
 

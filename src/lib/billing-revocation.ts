@@ -289,7 +289,6 @@ export async function handleChargeDispute(
     const { outcome, subscription } = await suspendCollectionForDispute(
       data.stripe_subscription_id,
       dispute.id,
-      event.id,
     );
     if (subscription) {
       await syncStripeSubscription(
@@ -329,7 +328,6 @@ export async function handleChargeDispute(
         current,
         userId,
         dispute.id,
-        event.id,
       );
       await syncStripeSubscription(
         subscription,

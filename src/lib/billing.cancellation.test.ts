@@ -275,26 +275,58 @@ describe("confirmation de résiliation par email", () => {
     });
   });
 
-  it("annonce une phrase neutre quand l'encaissement est suspendu à la main, sans litige", async () => {
-    const pausedByHand = scheduled({ pause_collection: { behavior: "void", resumes_at: null } });
-    mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
+  it.each(["active", "trialing"] as const)(
+    "annonce une phrase neutre quand l'encaissement d'un abonnement %s est suspendu à la main, sans litige",
+    async (status) => {
+      const pausedByHand = scheduled({
+        status,
+        pause_collection: { behavior: "void", resumes_at: null },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
 
-    const result = await deliver("customer.subscription.updated", pausedByHand, {
-      previous: { cancel_at_period_end: false },
-    });
+      const result = await deliver("customer.subscription.updated", pausedByHand, {
+        previous: { cancel_at_period_end: false },
+      });
 
-    expect(result.handled).toBe(true);
-    expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
-      p_status: "paused",
-    });
-    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
-    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
-    expect(text).toContain(COLLECTION_PAUSED_EFFECT);
-    expect(html).toContain(COLLECTION_PAUSED_EFFECT);
-    expect(text).not.toContain("contestation");
-    expect(text).not.toContain("paiement en attente");
-    expect(text).not.toContain("reste ouvert");
-  });
+      expect(result.handled).toBe(true);
+      expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
+        p_status: "paused",
+      });
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+      const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+      expect(text).toContain(COLLECTION_PAUSED_EFFECT);
+      expect(html).toContain(COLLECTION_PAUSED_EFFECT);
+      expect(text).not.toContain("contestation");
+      expect(text).not.toContain("paiement en attente");
+      expect(text).not.toContain("reste ouvert");
+    },
+  );
+
+  it.each(["past_due", "unpaid"] as const)(
+    "ne promet aucun arrêt des prélèvements pour un abonnement %s suspendu à la main : paiement en attente",
+    async (status) => {
+      // Les relances d'une facture déjà ouverte peuvent continuer malgré la suspension.
+      const pausedByHand = scheduled({
+        status,
+        pause_collection: { behavior: "void", resumes_at: null },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
+
+      await deliver("customer.subscription.updated", pausedByHand, {
+        previous: { cancel_at_period_end: false },
+      });
+
+      expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
+        p_status: "paused",
+      });
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+      const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+      expect(text).toContain(PAYMENT_PENDING_EFFECT);
+      expect(html).toContain(PAYMENT_PENDING_EFFECT);
+      expect(text).not.toContain("Aucun prélèvement");
+      expect(text).not.toContain("contestation");
+    },
+  );
 
   it("annonce l'accès suspendu jusqu'au paiement pour un abonnement impayé sans litige", async () => {
     const unpaid = scheduled({ status: "unpaid" });

@@ -1059,15 +1059,18 @@ async function syncStripeSubscription(
     });
   }
   const status: PlanStatus = disputeOpen ? "paused" : stripeStatus;
-  // La phrase « contestation » exige un litige ouvert en base ; un encaissement suspendu sans
-  // litige ouvert (posé à la main, ou reprise pas encore faite) ne parle pas de paiement en attente.
+  // La phrase « contestation » exige un litige ouvert en base. Celle d'un encaissement suspendu sans
+  // litige ouvert (posé à la main, ou reprise pas encore faite) promet qu'aucun prélèvement n'aura
+  // lieu : elle exige un abonnement sans impayé (`active`, `trialing`), car les relances d'une facture
+  // déjà ouverte (`past_due`, `unpaid`) peuvent continuer malgré la suspension. Avec un impayé, la
+  // phrase « paiement en attente » ne promet rien sur les prélèvements.
   const accessSuspension: CancellationAccessSuspension = disputeOpen
     ? "dispute"
-    : status === "paused" && current.pause_collection
-      ? "collection_paused"
-      : status === "paused"
-        ? "payment_pending"
-        : "none";
+    : status !== "paused"
+      ? "none"
+      : current.pause_collection && (current.status === "active" || current.status === "trialing")
+        ? "collection_paused"
+        : "payment_pending";
   const plan: PlanCode = isRecognisedAnalysisPrice(price)
     ? resolveStripePlanCode({
         metadataPlanCode: current.metadata?.plan_code,

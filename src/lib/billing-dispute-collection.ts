@@ -10,14 +10,19 @@ import {
 /**
  * Encaissement d'un abonnement pendant la contestation d'un de ses paiements auprès de la banque
  * (`charge.dispute.*`, demande d'information comprise). À l'ouverture : prélèvements suspendus chez
- * Stripe et relances des factures déjà émises retenues. À la clôture en faveur du compte : suspension
- * levée, puis relances reprises sauf résiliation programmée. Ce qui n'a pas été prélevé pendant la
- * suspension n'est pas rattrapé (`behavior: "void"`).
+ * Stripe, relances des factures déjà émises et finalisation des brouillons retenues. À la clôture en
+ * faveur du compte : suspension levée, puis relances reprises sur les factures ouvertes, sauf
+ * résiliation programmée. Ce qui n'a pas été prélevé pendant la suspension n'est pas rattrapé
+ * (`behavior: "void"`) : seul un mois déjà impayé avant le litige (facture ouverte) est de nouveau
+ * relancé. Un brouillon retenu à l'ouverture correspond à une période passée en suspension : il
+ * reste retenu, jamais prélevé.
  *
- * Chaque décision se prend sur l'état relu chez Stripe, jamais sur le contenu de l'événement. Les clés
- * d'idempotence dérivent de l'identifiant de l'événement Stripe : une relivraison garde la même clé,
- * un autre événement du même litige ne reçoit pas la réponse mémorisée d'un appel précédent. Toute
- * erreur de Stripe remonte : l'événement est rejoué.
+ * Chaque décision se prend sur l'état relu chez Stripe, jamais sur le contenu de l'événement. Toute
+ * erreur de Stripe remonte : l'événement est rejoué. Les écritures n'ont pas de clé d'idempotence :
+ * chacune fixe un état, la rejouer donne le même résultat. Une clé n'y protégerait de rien, et Stripe
+ * resservirait pendant 24 heures la réponse mémorisée d'un premier appel, erreur comprise, à chaque
+ * relivraison : la suspension serait retardée d'autant, ou un changement fait à la main entre-temps
+ * ne serait pas corrigé.
  */
 
 /** Métadonnée de l'abonnement Stripe : suspension posée pour un litige (valeur : son identifiant). */
@@ -33,13 +38,19 @@ const COLLECTING_STATUSES: ReadonlySet<Stripe.Subscription.Status> = new Set([
   "unpaid",
 ]);
 
-/** Factures qu'une relance ou une finalisation automatique peut encore faire prélever. */
+/**
+ * Factures retenues à l'ouverture : celles qu'une finalisation ou une relance automatique peut encore
+ * faire prélever. Les brouillons sont lus d'abord : un brouillon finalisé entre les deux lectures est
+ * vu parmi les factures ouvertes.
+ */
 const HOLDABLE_INVOICE_STATUSES = ["draft", "open"] as const;
+/** Factures relâchées à la reprise : un mois déjà impayé avant le litige, jamais un brouillon. */
+const RELEASABLE_INVOICE_STATUSES = ["open"] as const;
 
 /**
  * Identifiant du litige pour lequel l'encaissement est suspendu, `null` si l'encaissement n'est pas
  * suspendu ou si la suspension ne porte pas notre repère (posée à la main dans le tableau de bord).
- * Seule lecture du repère : synchronisation, reprise, rapprochement.
+ * Seule lecture du repère : synchronisation, suspension, reprise.
  */
 export function disputePauseIdOf(
   subscription: Pick<Stripe.Subscription, "pause_collection" | "metadata">,
@@ -63,32 +74,17 @@ export async function userHasOpenPaymentDispute(userId: string): Promise<boolean
   return (data?.length ?? 0) > 0;
 }
 
-export type CollectionSuspension =
+type CollectionSuspension =
   | "suspended"
   | "already_suspended"
   | "paused_by_operator"
   | "not_collecting";
 
-type SuspensionKeys = { pause: string; hold: (invoiceId: string) => string };
-
 /**
- * Ouverture d'un litige : suspend les prélèvements de l'abonnement et retient les relances de ses
- * factures. Renvoie l'abonnement tel que Stripe le tient après coup (`null` s'il est introuvable).
- */
-export function suspendCollectionForDispute(
-  subscriptionId: string,
-  disputeId: string,
-  eventId: string,
-): Promise<{ outcome: CollectionSuspension; subscription: Stripe.Subscription | null }> {
-  return suspendCollection(subscriptionId, disputeId, {
-    pause: `immojudis-dispute-pause-${eventId}`,
-    hold: (invoiceId) => `immojudis-dispute-hold-${eventId}-${invoiceId}`,
-  });
-}
-
-/**
- * La suspension d'abord, puis la retenue : si la retenue échoue, la relivraison trouve la suspension
- * posée et ne retente que la retenue.
+ * Litige ouvert : suspend les prélèvements de l'abonnement et retient ses factures. Renvoie
+ * l'abonnement tel que Stripe le tient après coup (`null` s'il est introuvable). La suspension
+ * d'abord, puis la retenue : si la retenue échoue, la relivraison trouve la suspension posée et ne
+ * refait que la retenue. Ne réécrit rien de ce qui est déjà en place.
  *
  * - Abonnement introuvable ou que Stripe ne prélève plus : rien n'est écrit (`not_collecting`).
  * - Sans suspension : suspension `void` (aucun rattrapage à la reprise), sans date de reprise, avec
@@ -99,12 +95,12 @@ export function suspendCollectionForDispute(
  *
  * Dans les trois derniers cas, les factures ouvertes et les brouillons sont retenus : une suspension
  * n'arrête pas les relances d'une facture déjà émise, ni la finalisation d'un brouillon déjà créé
- * (comportement de Stripe supposé, à vérifier en mode test).
+ * (comportement de Stripe supposé, à vérifier en mode test). Une facture déjà retenue n'est pas
+ * réécrite.
  */
-async function suspendCollection(
+export async function suspendCollectionForDispute(
   subscriptionId: string,
   disputeId: string,
-  keys: SuspensionKeys,
 ): Promise<{ outcome: CollectionSuspension; subscription: Stripe.Subscription | null }> {
   const current = await retrieveStripeSubscriptionIfExists(subscriptionId);
   if (!current || !COLLECTING_STATUSES.has(current.status)) {
@@ -113,14 +109,10 @@ async function suspendCollection(
   let outcome: CollectionSuspension;
   let subscription = current;
   if (!current.pause_collection) {
-    subscription = await getStripe().subscriptions.update(
-      current.id,
-      {
-        pause_collection: { behavior: "void" },
-        metadata: { [DISPUTE_PAUSE_METADATA_KEY]: disputeId },
-      },
-      { idempotencyKey: keys.pause },
-    );
+    subscription = await getStripe().subscriptions.update(current.id, {
+      pause_collection: { behavior: "void" },
+      metadata: { [DISPUTE_PAUSE_METADATA_KEY]: disputeId },
+    });
     outcome = "suspended";
   } else if (disputePauseIdOf(current)) {
     outcome = "already_suspended";
@@ -131,18 +123,17 @@ async function suspendCollection(
     });
     outcome = "paused_by_operator";
   }
-  for (const invoice of await listHoldableInvoices(current.id)) {
+  for (const invoice of await listInvoices(current.id, HOLDABLE_INVOICE_STATUSES)) {
     if (invoice.auto_advance === false) continue;
-    await getStripe().invoices.update(
-      invoice.id,
-      { auto_advance: false, metadata: { [DISPUTE_HOLD_METADATA_KEY]: disputeId } },
-      { idempotencyKey: keys.hold(invoice.id) },
-    );
+    await getStripe().invoices.update(invoice.id, {
+      auto_advance: false,
+      metadata: { [DISPUTE_HOLD_METADATA_KEY]: disputeId },
+    });
   }
   return { outcome, subscription };
 }
 
-export type CollectionResumption =
+type CollectionResumption =
   | "resumed"
   | "nothing_to_resume"
   | "other_dispute_open"
@@ -154,16 +145,22 @@ export type CollectionResumption =
  * Clôture d'un litige en faveur du compte (`current` vient d'être relu chez Stripe). Dans l'ordre :
  *
  * 1. Abonnement terminé : rien à reprendre (`not_collecting`).
- * 2. Un autre litige du compte est ouvert : rien n'est touché (`other_dispute_open`).
+ * 2. Un autre litige du compte est ouvert : la suspension et la retenue sont garanties, comme à
+ *    l'ouverture (`other_dispute_open`). Une livraison précédente de cet événement a pu lever la
+ *    suspension puis échouer avant le recontrôle (6), pendant que l'autre litige s'ouvrait.
  * 3. Suspension avec notre repère (d'un litige quelconque) : levée par une mise à jour, jamais par
  *    `subscriptions.resume`, qui sert au statut `paused` et crée une facture.
  * 4. Suspension encore présente (posée à la main) : aucune facture relâchée, sinon son prélèvement
  *    tomberait pendant un accès suspendu (`paused_by_operator`).
- * 5. Relances reprises sur les factures que nous avons retenues, sauf résiliation programmée : la
- *    confirmation de résiliation a promis qu'aucun prélèvement n'aurait lieu d'ici la fin.
+ * 5. Relances reprises sur les factures ouvertes que nous avons retenues, sauf résiliation
+ *    programmée : la confirmation de résiliation a promis qu'aucun prélèvement n'aurait lieu d'ici la
+ *    fin.
  * 6. Recontrôle : un litige ouvert entre-temps fait reposer la suspension et la retenue
  *    (`resuspended`). L'ouverture écrit son litige en base avant de lire Stripe : soit elle a lu après
  *    nos levées et pose elle-même la suspension, soit son écriture précède ce recontrôle.
+ *
+ * Le repère d'une suspension reposée en 2 ou 6 porte le litige clos : la base ne dit pas lequel est
+ * ouvert, et la reprise lève notre suspension quel que soit le litige de son repère.
  *
  * L'appelant synchronise ensuite l'abonnement renvoyé ; si un appel échoue, l'erreur remonte avant
  * la synchronisation et l'accès reste fermé jusqu'à la relivraison.
@@ -172,33 +169,29 @@ export async function resumeCollectionAfterDispute(
   current: Stripe.Subscription,
   userId: string,
   disputeId: string,
-  eventId: string,
 ): Promise<{ outcome: CollectionResumption; subscription: Stripe.Subscription }> {
   if (stripeSubscriptionTerminated(current.status)) {
     return { outcome: "not_collecting", subscription: current };
   }
   if (await userHasOpenPaymentDispute(userId)) {
-    return { outcome: "other_dispute_open", subscription: current };
+    const kept = await suspendCollectionForDispute(current.id, disputeId);
+    return { outcome: "other_dispute_open", subscription: kept.subscription ?? current };
   }
   const lifted = disputePauseIdOf(current) !== null;
   const subscription = lifted
-    ? await getStripe().subscriptions.update(
-        current.id,
-        { pause_collection: "", metadata: { [DISPUTE_PAUSE_METADATA_KEY]: "" } },
-        { idempotencyKey: `immojudis-dispute-resume-${eventId}` },
-      )
+    ? await getStripe().subscriptions.update(current.id, {
+        pause_collection: "",
+        metadata: { [DISPUTE_PAUSE_METADATA_KEY]: "" },
+      })
     : current;
   if (subscription.pause_collection) {
     return { outcome: "paused_by_operator", subscription };
   }
   if (!subscriptionEnding(subscription)) {
-    await releaseDisputeHolds(subscription.id, eventId);
+    await releaseDisputeHolds(subscription.id);
   }
   if (await userHasOpenPaymentDispute(userId)) {
-    const again = await suspendCollection(subscription.id, disputeId, {
-      pause: `immojudis-dispute-repause-${eventId}`,
-      hold: (invoiceId) => `immojudis-dispute-rehold-${eventId}-${invoiceId}`,
-    });
+    const again = await suspendCollectionForDispute(subscription.id, disputeId);
     return { outcome: "resuspended", subscription: again.subscription ?? subscription };
   }
   return { outcome: lifted ? "resumed" : "nothing_to_resume", subscription };
@@ -215,27 +208,30 @@ function subscriptionEnding(
 }
 
 /**
- * Relances reprises sur les factures retenues pour un litige : `auto_advance` remis et repère retiré.
- * Une facture retenue à la main (sans notre repère) n'est jamais touchée.
+ * Relances reprises sur les factures ouvertes retenues pour un litige : `auto_advance` remis et
+ * repère retiré. Une facture retenue à la main (sans notre repère) n'est jamais touchée, un brouillon
+ * retenu non plus.
  */
-async function releaseDisputeHolds(subscriptionId: string, eventId: string): Promise<void> {
-  for (const invoice of await listHoldableInvoices(subscriptionId)) {
+async function releaseDisputeHolds(subscriptionId: string): Promise<void> {
+  for (const invoice of await listInvoices(subscriptionId, RELEASABLE_INVOICE_STATUSES)) {
     if (invoice.auto_advance !== false || !invoice.metadata?.[DISPUTE_HOLD_METADATA_KEY]) continue;
-    await getStripe().invoices.update(
-      invoice.id,
-      { auto_advance: true, metadata: { [DISPUTE_HOLD_METADATA_KEY]: "" } },
-      { idempotencyKey: `immojudis-dispute-release-${eventId}-${invoice.id}` },
-    );
+    await getStripe().invoices.update(invoice.id, {
+      auto_advance: true,
+      metadata: { [DISPUTE_HOLD_METADATA_KEY]: "" },
+    });
   }
 }
 
 /**
- * Factures ouvertes et brouillons de l'abonnement. Une liste tronquée fait échouer l'événement, qui
- * sera rejoué : une facture non lue pourrait être prélevée pendant le litige.
+ * Factures de l'abonnement dans ces statuts. Une liste tronquée fait échouer l'événement, qui sera
+ * rejoué : une facture non lue pourrait être prélevée pendant le litige.
  */
-async function listHoldableInvoices(subscriptionId: string): Promise<Stripe.Invoice[]> {
+async function listInvoices(
+  subscriptionId: string,
+  statuses: readonly Stripe.InvoiceListParams.Status[],
+): Promise<Stripe.Invoice[]> {
   const invoices: Stripe.Invoice[] = [];
-  for (const status of HOLDABLE_INVOICE_STATUSES) {
+  for (const status of statuses) {
     const page = await getStripe().invoices.list({
       subscription: subscriptionId,
       status,

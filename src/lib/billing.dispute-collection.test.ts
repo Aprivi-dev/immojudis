@@ -70,6 +70,7 @@ type SubscriptionState = Record<string, unknown> & {
 };
 type InvoiceState = {
   id: string;
+  subscription: string;
   status: "draft" | "open";
   auto_advance: boolean;
   metadata: Metadata;
@@ -122,6 +123,7 @@ const pausedForDispute = (overrides: Partial<SubscriptionState> = {}) =>
 
 const invoice = (overrides: Partial<InvoiceState> = {}): InvoiceState => ({
   id: "in_1",
+  subscription: "sub_live",
   status: "open",
   auto_advance: true,
   metadata: {},
@@ -181,25 +183,22 @@ function deliver(
   return handleStripeWebhook({ payload: "{}", signature: "sig" });
 }
 
-const pauseCall = (eventId = "evt_open", disputeId = "dp_1") => [
+// Appels exacts, sans clé d'idempotence : chaque écriture fixe un état, la rejouer est sans effet.
+const pauseCall = (disputeId = "dp_1") => [
   "sub_live",
   { pause_collection: { behavior: "void" }, metadata: { immojudis_dispute_pause: disputeId } },
-  { idempotencyKey: `immojudis-dispute-pause-${eventId}` },
 ];
-const liftCall = (eventId = "evt_close") => [
+const liftCall = () => [
   "sub_live",
   { pause_collection: "", metadata: { immojudis_dispute_pause: "" } },
-  { idempotencyKey: `immojudis-dispute-resume-${eventId}` },
 ];
-const holdCall = (invoiceId: string, eventId = "evt_open", disputeId = "dp_1") => [
+const holdCall = (invoiceId: string, disputeId = "dp_1") => [
   invoiceId,
   { auto_advance: false, metadata: { immojudis_dispute_hold: disputeId } },
-  { idempotencyKey: `immojudis-dispute-hold-${eventId}-${invoiceId}` },
 ];
-const releaseCall = (invoiceId: string, eventId = "evt_close") => [
+const releaseCall = (invoiceId: string) => [
   invoiceId,
   { auto_advance: true, metadata: { immojudis_dispute_hold: "" } },
-  { idempotencyKey: `immojudis-dispute-release-${eventId}-${invoiceId}` },
 ];
 
 beforeEach(() => {
@@ -287,10 +286,19 @@ beforeEach(() => {
     stripeSubscription.status = "canceled";
     return structuredClone(stripeSubscription);
   });
-  mocks.invoicesList.mockImplementation(async ({ status }: { status: string }) => ({
-    data: structuredClone(invoices.filter((item) => item.status === status)),
-    has_more: false,
-  }));
+  // Sans le filtre `subscription`, Stripe renverrait les factures de tous les clients : le simulacre
+  // refuse une liste sans lui ou sans statut.
+  mocks.invoicesList.mockImplementation(
+    async ({ subscription, status }: { subscription?: string; status?: string }) => {
+      if (!subscription || !status) throw new Error("invoices.list without its filters");
+      return {
+        data: structuredClone(
+          invoices.filter((item) => item.subscription === subscription && item.status === status),
+        ),
+        has_more: false,
+      };
+    },
+  );
   mocks.invoicesUpdate.mockImplementation(
     async (id: string, params: { auto_advance?: boolean; metadata?: Metadata }) => {
       const target = invoices.find((item) => item.id === id)!;
@@ -307,7 +315,11 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
     openDisputeRows = () => [{ payment_intent_id: "pi_1" }];
   });
 
-  it("pose la suspension après l'écriture en base, avec sa clé, puis synchronise", async () => {
+  it("pose la suspension après l'écriture en base, puis synchronise : la suspension seule garde la ligne en pause", async () => {
+    // La synchronisation ne voit ici aucun litige en base : seule la suspension relue chez Stripe
+    // peut mettre la ligne en pause (garde de `stripeSubscriptionPlanStatus`).
+    openDisputeRows = () => [];
+
     const result = await deliver("charge.dispute.created", "needs_response");
 
     expect(result.handled).toBe(true);
@@ -320,6 +332,8 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
       p_status: "paused",
       p_stripe_subscription_id: "sub_live",
       p_metadata: expect.objectContaining({ stripe_pause_dispute_id: "dp_1" }),
+      // Datée du plus récent de l'événement et du dernier état appliqué en base.
+      p_event_created: ROW.stripe_event_created,
     });
     expect(completionStatus()).toBe("processed");
     // Journal : identifiants techniques seulement.
@@ -336,6 +350,18 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
       await deliver("charge.dispute.created", status);
 
       expect(mocks.subscriptionsUpdate).toHaveBeenCalledWith(...pauseCall());
+    },
+  );
+
+  it.each(["trialing", "past_due", "unpaid"])(
+    "suspend un abonnement %s, que Stripe peut encore prélever",
+    async (status) => {
+      stripeSubscription = liveSubscription({ status });
+
+      await deliver("charge.dispute.created", "needs_response");
+
+      expect(mocks.subscriptionsUpdate).toHaveBeenCalledWith(...pauseCall());
+      expect(appliedState()).toMatchObject({ p_status: "paused" });
     },
   );
 
@@ -382,7 +408,7 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
     });
   });
 
-  it("suspension refusée : l'accès est coupé d'abord, l'événement échoue, la relivraison reprend avec la même clé", async () => {
+  it("suspension refusée : l'accès est coupé d'abord, l'événement échoue, la relivraison refait la pose", async () => {
     mocks.subscriptionsUpdate.mockRejectedValueOnce(new Error("stripe refused"));
 
     await expect(deliver("charge.dispute.created", "needs_response")).rejects.toThrow(
@@ -429,6 +455,10 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
       "premier paiement jamais confirmé",
       () => (stripeSubscription = liveSubscription({ status: "incomplete" })),
     ],
+    [
+      "abonnement au statut paused (fin d'essai sans moyen de paiement)",
+      () => (stripeSubscription = liveSubscription({ status: "paused" })),
+    ],
   ])("%s : rien n'est écrit chez Stripe, l'événement est traité", async (_label, arrange) => {
     arrange();
 
@@ -442,10 +472,25 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
 
   it("retient les relances d'un abonnement impayé : facture ouverte et brouillon, après la suspension", async () => {
     stripeSubscription = liveSubscription({ status: "past_due" });
-    invoices = [invoice({ id: "in_1", status: "open" }), invoice({ id: "in_2", status: "draft" })];
+    invoices = [
+      invoice({ id: "in_1", status: "open" }),
+      invoice({ id: "in_2", status: "draft" }),
+      // Facture d'un autre client : jamais lue ni touchée.
+      invoice({ id: "in_other", subscription: "sub_other" }),
+    ];
 
     await deliver("charge.dispute.created", "needs_response");
 
+    expect(mocks.invoicesList).toHaveBeenCalledWith({
+      subscription: "sub_live",
+      status: "draft",
+      limit: 100,
+    });
+    expect(mocks.invoicesList).toHaveBeenCalledWith({
+      subscription: "sub_live",
+      status: "open",
+      limit: 100,
+    });
     expect(mocks.invoicesUpdate).toHaveBeenCalledTimes(2);
     expect(mocks.invoicesUpdate).toHaveBeenCalledWith(...holdCall("in_1"));
     expect(mocks.invoicesUpdate).toHaveBeenCalledWith(...holdCall("in_2"));
@@ -462,7 +507,7 @@ describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
     expect(completionStatus()).toBe("failed");
   });
 
-  it("retenue refusée : échec, puis la relivraison ne retente que la retenue, avec la même clé", async () => {
+  it("retenue refusée : échec, puis la relivraison ne refait que la retenue", async () => {
     invoices = [invoice()];
     mocks.invoicesUpdate.mockRejectedValueOnce(new Error("invoice refused"));
 
@@ -516,7 +561,7 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     },
   );
 
-  it("un autre litige du compte est ouvert : rien n'est touché, l'accès reste suspendu", async () => {
+  it("un autre litige du compte est ouvert : suspension et retenue déjà en place, rien n'est réécrit, l'accès reste suspendu", async () => {
     stripeSubscription = pausedForDispute();
     invoices = [heldInvoice()];
     openDisputeRows = () => [{ payment_intent_id: "pi_2" }];
@@ -524,8 +569,95 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     await deliver("charge.dispute.closed", "won");
 
     expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
-    expect(mocks.invoicesList).not.toHaveBeenCalled();
     expect(mocks.invoicesUpdate).not.toHaveBeenCalled();
+    expect(appliedState()).toMatchObject({ p_status: "paused" });
+    expect(console.info).toHaveBeenCalledWith("[billing] payment dispute cleared: collection", {
+      subscription: "sub_live",
+      dispute: "dp_1",
+      outcome: "other_dispute_open",
+    });
+  });
+
+  it("levée faite puis relâchement en échec pendant qu'un autre litige s'ouvre : la relivraison repose suspension et retenue", async () => {
+    stripeSubscription = pausedForDispute({ status: "past_due" });
+    invoices = [heldInvoice({ id: "in_1" }), heldInvoice({ id: "in_2" })];
+    // Premier contrôle sans litige ouvert ; l'autre litige est en base pour toutes les lectures
+    // suivantes.
+    let reads = 0;
+    openDisputeRows = () => (++reads === 1 ? [] : [{ payment_intent_id: "pi_2" }]);
+    const updateInvoice = mocks.invoicesUpdate.getMockImplementation()!;
+    mocks.invoicesUpdate
+      .mockImplementationOnce(updateInvoice)
+      .mockRejectedValueOnce(new Error("invoice refused"));
+
+    await expect(deliver("charge.dispute.closed", "won")).rejects.toThrow("invoice refused");
+    expect(completionStatus()).toBe("failed");
+    // Après ce premier passage : suspension levée, `in_1` relâchée, `in_2` encore retenue.
+    expect(stripeSubscription.pause_collection).toBeNull();
+    expect(invoices[0]).toMatchObject({ auto_advance: true });
+
+    const replay = await deliver("charge.dispute.closed", "won");
+
+    expect(replay.handled).toBe(true);
+    expect(mocks.subscriptionsUpdate.mock.calls.at(-1)).toEqual(pauseCall());
+    expect(stripeSubscription).toMatchObject({
+      pause_collection: PAUSED,
+      metadata: { immojudis_dispute_pause: "dp_1" },
+    });
+    for (const held of invoices) {
+      expect(held).toMatchObject({
+        auto_advance: false,
+        metadata: { immojudis_dispute_hold: "dp_1" },
+      });
+    }
+    expect(appliedState()).toMatchObject({ p_status: "paused" });
+    expect(completionStatus()).toBe("processed");
+  });
+
+  it("clôture d'un second litige quand la suspension porte le repère du premier : levée", async () => {
+    stripeSubscription = pausedForDispute();
+
+    await deliver("charge.dispute.closed", "won", { id: "evt_close_2", disputeId: "dp_2" });
+
+    expect(mocks.subscriptionsUpdate).toHaveBeenCalledWith(...liftCall());
+    expect(stripeSubscription.pause_collection).toBeNull();
+    expect(appliedState()).toMatchObject({ p_status: "active" });
+  });
+
+  it("repère resté dans les métadonnées sans suspension : rien à lever, aucun litige rattaché", async () => {
+    stripeSubscription = liveSubscription({
+      metadata: { user_id: USER_ID, immojudis_dispute_pause: "dp_1" },
+    });
+
+    await deliver("charge.dispute.closed", "won");
+
+    expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(appliedState()).toMatchObject({
+      p_status: "active",
+      p_metadata: expect.objectContaining({ stripe_pause_dispute_id: null }),
+    });
+    expect(console.info).toHaveBeenCalledWith("[billing] payment dispute cleared: collection", {
+      subscription: "sub_live",
+      dispute: "dp_1",
+      outcome: "nothing_to_resume",
+    });
+  });
+
+  it("clôture livrée après un nouveau litige du même paiement (état retenu : disputed) : pas de second traitement d'ouverture", async () => {
+    effectiveState = "disputed";
+    openDisputeRows = () => [{ payment_intent_id: "pi_1" }];
+    stripeSubscription = pausedForDispute({
+      metadata: { user_id: USER_ID, immojudis_dispute_pause: "dp_2" },
+    });
+
+    await deliver("charge.dispute.closed", "won");
+
+    expect(console.info).not.toHaveBeenCalledWith(
+      "[billing] payment dispute opened: collection",
+      expect.anything(),
+    );
+    expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(1);
+    expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
     expect(appliedState()).toMatchObject({ p_status: "paused" });
   });
 
@@ -562,25 +694,41 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     expect(appliedState()).toMatchObject({ p_status: "cancelled" });
   });
 
-  it("résiliation programmée : suspension levée, facture retenue jamais relâchée", async () => {
-    stripeSubscription = pausedForDispute({ cancel_at_period_end: true, cancel_at: PERIOD_END });
-    invoices = [heldInvoice()];
+  it.each([
+    ["en fin de période", { cancel_at_period_end: true, cancel_at: null }],
+    ["à une date", { cancel_at_period_end: false, cancel_at: PERIOD_END }],
+  ])(
+    "résiliation programmée %s : suspension levée, facture retenue jamais relâchée",
+    async (_label, ending) => {
+      stripeSubscription = pausedForDispute(ending);
+      invoices = [heldInvoice()];
 
-    await deliver("charge.dispute.closed", "won");
+      await deliver("charge.dispute.closed", "won");
 
-    expect(mocks.subscriptionsUpdate).toHaveBeenCalledWith(...liftCall());
-    expect(mocks.invoicesUpdate).not.toHaveBeenCalled();
-    expect(invoices[0]).toMatchObject({ auto_advance: false });
-    // L'accès revient jusqu'à la fin du contrat.
-    expect(appliedState()).toMatchObject({ p_status: "active" });
-  });
+      expect(mocks.subscriptionsUpdate).toHaveBeenCalledWith(...liftCall());
+      expect(mocks.invoicesUpdate).not.toHaveBeenCalled();
+      expect(invoices[0]).toMatchObject({ auto_advance: false });
+      // L'accès revient jusqu'à la fin du contrat.
+      expect(appliedState()).toMatchObject({ p_status: "active" });
+    },
+  );
 
   it("impayé antérieur : relances reprises après la levée, avant la synchronisation", async () => {
     stripeSubscription = pausedForDispute({ status: "past_due" });
-    invoices = [heldInvoice()];
+    invoices = [
+      heldInvoice(),
+      // Facture d'un autre client, retenue pour son propre litige : jamais lue ni relâchée.
+      heldInvoice({ id: "in_other", subscription: "sub_other" }),
+    ];
 
     await deliver("charge.dispute.closed", "won");
 
+    expect(mocks.invoicesList).toHaveBeenCalledWith({
+      subscription: "sub_live",
+      status: "open",
+      limit: 100,
+    });
+    expect(invoices[1]).toMatchObject({ auto_advance: false });
     expect(mocks.invoicesUpdate).toHaveBeenCalledTimes(1);
     expect(mocks.invoicesUpdate).toHaveBeenCalledWith(...releaseCall("in_1"));
     const liftOrder = mocks.subscriptionsUpdate.mock.invocationCallOrder[0]!;
@@ -592,7 +740,7 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     expect(mocks.invoicesFinalize).not.toHaveBeenCalled();
   });
 
-  it("relâchement refusé après la levée : échec sans réouverture, puis la relivraison ne relâche que la facture", async () => {
+  it("relâchement refusé après la levée : l'événement échoue avant sa synchronisation, puis la relivraison ne relâche que la facture", async () => {
     stripeSubscription = pausedForDispute();
     invoices = [heldInvoice()];
     mocks.invoicesUpdate.mockRejectedValueOnce(new Error("invoice refused"));
@@ -619,23 +767,23 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
 
     await deliver("charge.dispute.closed", "won");
 
-    expect(mocks.subscriptionsUpdate.mock.calls).toEqual([
-      liftCall(),
-      [
-        "sub_live",
-        { pause_collection: { behavior: "void" }, metadata: { immojudis_dispute_pause: "dp_1" } },
-        { idempotencyKey: "immojudis-dispute-repause-evt_close" },
-      ],
-    ]);
-    expect(mocks.invoicesUpdate.mock.calls).toEqual([
-      releaseCall("in_1"),
-      [
-        "in_1",
-        { auto_advance: false, metadata: { immojudis_dispute_hold: "dp_1" } },
-        { idempotencyKey: "immojudis-dispute-rehold-evt_close-in_1" },
-      ],
-    ]);
+    expect(mocks.subscriptionsUpdate.mock.calls).toEqual([liftCall(), pauseCall()]);
+    expect(mocks.invoicesUpdate.mock.calls).toEqual([releaseCall("in_1"), holdCall("in_1")]);
     expect(appliedState()).toMatchObject({ p_status: "paused" });
+  });
+
+  it("brouillon retenu à l'ouverture : jamais relâché, seule la facture ouverte l'est", async () => {
+    stripeSubscription = pausedForDispute({ status: "past_due" });
+    invoices = [heldInvoice({ id: "in_1" }), heldInvoice({ id: "in_2", status: "draft" })];
+
+    await deliver("charge.dispute.closed", "won");
+
+    expect(mocks.invoicesUpdate.mock.calls).toEqual([releaseCall("in_1")]);
+    expect(invoices[1]).toMatchObject({
+      auto_advance: false,
+      metadata: { immojudis_dispute_hold: "dp_1" },
+    });
+    expect(completionStatus()).toBe("processed");
   });
 
   it("facture retenue sans notre repère : jamais relâchée", async () => {

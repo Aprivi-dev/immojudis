@@ -12,7 +12,6 @@ import {
   stripeAccessPeriodEndIso,
   stripeSubscriptionPlanStatus,
 } from "@/lib/billing";
-import { disputePauseIdOf } from "@/lib/billing-dispute-collection";
 import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-discrepancy";
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import { serverEnv } from "@/lib/env";
@@ -62,10 +61,8 @@ export type StripeSubscriptionView = {
   stripeStatus: string;
   /** État converti comme le webhook le fait (`stripeSubscriptionPlanStatus`). */
   planStatus: string;
-  /** Encaissement suspendu chez Stripe (`pause_collection`) : l'abonnement n'ouvre pas l'accès. */
+  /** Encaissement suspendu chez Stripe (`pause_collection`), déjà compté dans `planStatus`. */
   collectionPaused: boolean;
-  /** Litige pour lequel l'encaissement est suspendu (`disputePauseIdOf`), `null` sinon. */
-  pauseDisputeId: string | null;
   currentPeriodEnd: string | null;
   priceId: string | null;
   /** Montant unitaire du Price en centimes (`null` : inconnu ou tarification à paliers). */
@@ -74,19 +71,22 @@ export type StripeSubscriptionView = {
   endedAt?: string | null;
 };
 
+/** Statuts Stripe d'un abonnement vivant, examiné par le rapprochement. */
 const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
+/** États convertis (`planStatus`) qui ouvrent l'accès. */
+const ACCESS_PLAN_STATUSES = new Set(["trialing", "active", "past_due"]);
 
 /**
- * L'abonnement ouvre-t-il l'accès, comme la base le lirait ? Un impayé (`past_due`) ne l'ouvre que
- * pendant le délai de grâce de `isPlanPeriodActive`, compté depuis la fin de période que le webhook
- * enregistre (`stripeAccessPeriodEndIso`) : au-delà, Stripe relance encore mais la base a coupé. Un
- * abonnement dont l'encaissement est suspendu ne l'ouvre jamais.
+ * L'abonnement ouvre-t-il l'accès, comme la base le lirait ? La décision part de l'état converti
+ * comme le webhook le fait (`planStatus`), qui met déjà en pause un abonnement dont l'encaissement
+ * est suspendu. Un impayé (`past_due`) n'ouvre l'accès que pendant le délai de grâce de
+ * `isPlanPeriodActive`, compté depuis la fin de période que le webhook enregistre
+ * (`stripeAccessPeriodEndIso`) : au-delà, Stripe relance encore mais la base a coupé.
  */
 function stripeViewGrantsAccess(view: StripeSubscriptionView, now: Date): boolean {
-  if (view.collectionPaused) return false;
-  if (!ACCESS_STRIPE_STATUSES.has(view.stripeStatus)) return false;
+  if (!ACCESS_PLAN_STATUSES.has(view.planStatus)) return false;
   return (
-    view.stripeStatus !== "past_due" ||
+    view.planStatus !== "past_due" ||
     isPlanPeriodActive(view.planStatus, view.currentPeriodEnd, now)
   );
 }
@@ -175,7 +175,6 @@ export function stripeSubscriptionView(subscription: Stripe.Subscription): Strip
     stripeStatus: subscription.status,
     planStatus,
     collectionPaused: subscription.pause_collection != null,
-    pauseDisputeId: disputePauseIdOf(subscription),
     currentPeriodEnd: stripeAccessPeriodEndIso(subscription, planStatus),
     priceId: subscription.items.data[0]?.price?.id ?? null,
     priceAmountCents: subscription.items.data[0]?.price?.unit_amount ?? null,
@@ -338,8 +337,10 @@ function paymentLifecycleUserIds(discrepancies: BillingDiscrepancy[]): string[] 
  * Pur : précise les écarts « prélevé sans accès » que la base a voulus. Après un remboursement ou un
  * litige perdu plus récent que le dernier état d'abonnement appliqué, la base a coupé l'accès et
  * refuse de le rouvrir : il faut résilier chez Stripe, pas rétablir l'accès. Pendant un litige
- * ouvert récent, la base met la ligne en pause alors que Stripe facture encore
- * (`syncStripeSubscription`) : seul ce cas précis est attendu.
+ * ouvert, l'encaissement est suspendu chez Stripe, et un abonnement suspendu ne compte pas comme
+ * prélevé sans accès : un litige ouvert récent qui ressort ici est une suspension manquée (pose
+ * échouée, ligne sans abonnement Stripe à l'ouverture, suspension levée à la main), où Stripe
+ * prélève encore. Il reste classé attendu pour l'instant ; un lot suivant en fera une alerte.
  */
 export function classifyPaymentReversals({
   discrepancies,
@@ -615,9 +616,10 @@ async function listStripeSubscriptions(): Promise<{
 }
 
 /**
- * Écarts voulus par l'exploitant : la tâche les compte dans son résumé, sans ouvrir l'alerte. Une
- * attribution depuis l'administration ouvre l'accès sans Stripe, et la base suspend l'accès pendant un
- * litige récent alors que Stripe continue de facturer.
+ * Écarts comptés dans le résumé de la tâche, sans ouvrir l'alerte. Une attribution depuis
+ * l'administration ouvre l'accès sans Stripe. Un litige récent alors que Stripe prélève encore est une
+ * suspension des prélèvements manquée (`classifyPaymentReversals`) : encore attendu ici, un lot
+ * suivant en fera une alerte.
  */
 export const EXPECTED_BILLING_DISCREPANCY_KINDS: ReadonlySet<BillingDiscrepancyKind> = new Set([
   "manual_grant_override",
