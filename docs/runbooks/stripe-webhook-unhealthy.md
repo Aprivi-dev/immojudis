@@ -106,9 +106,11 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
 
    Les identifiants Stripe déjà portés par la ligne sont conservés ; s'il n'y avait pas de ligne, la nouvelle n'en
    porte aucun. Le prochain événement de cet abonnement envoyé par Stripe devrait réécrire la ligne. D'ici là, le
-   contrôle quotidien continue de signaler un écart (`stripe_access_without_row`, ou
-   `database_access_stripe_closed` si la ligne porte un ancien abonnement résilié) : c'est attendu, ne pas retirer
-   cet accès.
+   contrôle quotidien continue de signaler `stripe_access_without_row` : c'est attendu, ne pas retirer cet accès.
+   Si la ligne porte un ancien abonnement terminé avant l'attribution, l'écart est seulement compté
+   (`manual_grant_override`, dans `expectedKinds`) et n'ouvre plus l'alerte : relire cette ligne chaque semaine
+   (requête de `billing-reconciliation-mismatch.md`), tant qu'un événement Stripe n'a pas remplacé
+   l'attribution.
 
 4. **Erreur de code**. Qui : le développeur. Lui transmettre l'identifiant de l'événement (`evt_…`), son type, le
    message d'erreur et l'heure. Jamais l'adresse email du client, et rien de tout cela dans un ticket GitHub

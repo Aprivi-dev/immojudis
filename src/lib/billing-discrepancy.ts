@@ -8,9 +8,19 @@ export type BillingDiscrepancyKind =
   | "stripe_access_without_row"
   /** Stripe facture un abonnement qui ouvre l'accès, la base n'ouvre pas l'accès. */
   | "stripe_access_database_closed"
+  /**
+   * Stripe facture un abonnement qui ouvre l'accès, la base l'a coupé après un remboursement ou un
+   * litige perdu plus récent que le dernier état d'abonnement appliqué : résilier chez Stripe, ne
+   * jamais rouvrir l'accès.
+   */
+  | "stripe_active_after_payment_reversal"
+  /** Stripe facture un abonnement qui ouvre l'accès, la base le suspend pendant un litige ouvert. */
+  | "stripe_active_payment_disputed"
   /** La base ouvre l'accès, l'abonnement Stripe n'en ouvre plus ou n'existe plus. */
   | "database_access_stripe_closed"
   | "database_access_stripe_missing"
+  /** Comme les deux précédents, mais l'accès vient d'une attribution manuelle encore en vigueur. */
+  | "manual_grant_override"
   /** Le Price de l'abonnement n'est dans aucune liste de l'offre Analyse. */
   | "unknown_price"
   /** Le compte indiqué par Stripe n'est pas celui de la ligne en base. */

@@ -16,14 +16,19 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
 
 - Tâche `billing-reconciliation` (`/api/cron/billing-reconciliation`), une fois par jour entre 05:00 et 06:00 UTC
   (Vercel Cron ne tient pas la minute). Il n'y a pas de passage de rattrapage.
-- Lecture seule : il lit les abonnements Stripe et les droits en base (`user_subscriptions`) et, quand le Price
-  de l'achat à l'unité est posé, les sessions d'achat payées il y a 2 heures à 35 jours, et tous les achats
-  déduits d'un premier mois puis remboursés ou contestés.
-- Un seul écart suffit à ouvrir l'alerte. Elle part au passage suivant de la santé opérationnelle (moins de
-  30 minutes après).
-- Sans clé Stripe ou sans Price de l'offre Analyse, le contrôle ne fait rien et n'alerte pas (son journal porte
+- Lecture seule : il lit les abonnements Stripe et les droits en base (`user_subscriptions`), les sessions
+  d'achat à l'unité payées il y a 2 heures à 35 jours, et les achats déduits d'un premier mois puis remboursés
+  ou contestés depuis moins de 8 jours. Pour un client prélevé sans accès, il lit aussi l'état de ses paiements
+  (remboursement, litige).
+- Un seul écart non attendu suffit à ouvrir l'alerte. Elle part au passage suivant de la santé opérationnelle
+  (moins de 30 minutes après).
+- Deux écarts sont attendus : `manual_grant_override` et `stripe_active_payment_disputed`. Ils n'ouvrent pas
+  l'alerte et n'y figurent pas. Le journal du contrôle les compte par type (`expectedKinds`, requête de
+  l'étape 4).
+- Sans clé Stripe, le contrôle ne fait rien et n'alerte pas (son journal porte
   `skipped: "stripe_not_configured"`). **Avant l'ouverture des paiements**, c'est le cas attendu tant que Stripe
-  n'est pas configuré en production.
+  n'est pas configuré en production. Avec la clé mais sans Price de l'offre Analyse, il tourne : chaque
+  abonnement vivant sort en `unknown_price`.
 - Le contrôle lui-même n'est pas surveillé : s'il échoue ou ne passe plus, aucune alerte ne s'ouvre. Après
   l'ouverture des paiements, relire la requête de l'étape 4 une fois par semaine.
 
@@ -33,9 +38,9 @@ L'alerte est toujours « critique ». La gravité réelle dépend du type d'éca
 Si plusieurs types sont présents, traiter d'abord le plus urgent.
 
 **Tant que l'alerte est ouverte, un nouvel écart ne déclenche aucune nouvelle notification** : la gravité reste
-« critique » et seul le rappel « Incident toujours ouvert » repart, souvent un jour sur deux. Un écart attendu
-qui dure (impayé de plus de 7 jours, `sale_unlock_deducted_then_refunded`) garde l'alerte ouverte et peut cacher
-un écart grave apparu ensuite. Tant qu'elle est ouverte, relire chaque jour `kinds` et `sample` (requête de
+« critique » et seul le rappel « Incident toujours ouvert » repart, souvent un jour sur deux. Un écart
+qui dure (`sale_unlock_deducted_then_refunded`, jusqu'à 8 jours) garde l'alerte ouverte et peut cacher un écart
+grave apparu ensuite. Tant qu'elle est ouverte, relire chaque jour `kinds` et `sample` (requête de
 l'étape 1).
 
 ## Lire les écarts (propriétaire, lecture seule)
@@ -49,9 +54,9 @@ l'étape 1).
    ```
 
    Dans `details` :
-   - `discrepancy_count` : nombre total d'écarts ;
-   - `kinds` : nombre d'écarts par type ;
-   - `sample` : les 10 premiers écarts, avec leur type (`kind`), l'abonnement Stripe (`subscription`, `sub_…`) ou
+   - `discrepancy_count` : nombre d'écarts non attendus ;
+   - `kinds` : nombre d'écarts non attendus par type ;
+   - `sample` : les 10 premiers écarts non attendus, avec leur type (`kind`), l'abonnement Stripe (`subscription`, `sub_…`) ou
      la session d'achat (`session`, `cs_…`), et l'identifiant du compte (`user`) ;
    - `truncated` : vrai si la liste Stripe dépassait la limite de lecture (plus de 5 000 abonnements ou sessions) ;
    - `truncated_details` : vrai si le détail était trop gros pour être gardé ; seul le nombre reste.
@@ -62,7 +67,8 @@ l'étape 1).
    à 4 000 caractères : en cas de doute, relire la requête de l'étape 1.
 3. Plus de 10 écarts, ou `truncated_details` vrai : demander la liste complète au développeur (aucun écran ne
    l'affiche).
-4. Derniers passages du contrôle (le résumé ne porte que des nombres) :
+4. Derniers passages du contrôle (le résumé ne porte que des nombres ; `expectedKinds` compte les écarts
+   attendus) :
 
    ```sql
    select status, started_at, error_message, summary
@@ -89,16 +95,52 @@ Dans Stripe, l'abonnement se retrouve par son identifiant (`sub_…`) : Clients 
 À regarder dans la journée : le client paie peut-être sans accès.
 
 1. Ouvrir l'abonnement dans Stripe et lire son statut.
-2. **Statut « past_due » (impayé)** : lire `current_period_end` avec la requête ci-dessus. Si cette date a plus de
-   7 jours, l'écart est **attendu** : la base coupe l'accès 7 jours après la fin d'une période impayée (délai de
-   grâce des CGV), alors que Stripe continue ses relances. Ne rien faire. L'écart disparaît quand Stripe encaisse
-   ou résilie ; d'ici là, il revient à chaque contrôle et l'alerte reste ouverte.
+2. **Statut « past_due » (impayé)** : un impayé de plus de 7 jours n'est plus signalé. La base coupe l'accès
+   7 jours après le premier échec de paiement (délai de grâce des CGV), alors que Stripe continue ses relances.
+   S'il apparaît ici, l'impayé a moins de 7 jours : le client devrait encore avoir accès.
+   1. Chercher dans Stripe → Développeurs → Webhooks un événement de cet abonnement en échec. S'il est en échec,
+      le renvoyer une fois.
+   2. À la main seulement en attendant la correction : la fin de période à saisir est le début de la période
+      impayée plus 7 jours, **jamais la fin de période de Stripe** (elle donnerait un mois d'accès sans paiement).
+      Prévenir le développeur.
 3. **Statut actif ou en essai chez Stripe** : le client paie sans accès.
    1. Chercher dans Stripe → Développeurs → Webhooks un événement de cet abonnement en échec
       (`stripe-webhook-unhealthy.md`). S'il est en échec, le renvoyer une fois.
-   2. Si rien n'est en échec, ou en attendant la correction : rétablir l'accès Analyse à la main, avec la fin de
+   2. Avant de rétablir l'accès, vérifier dans Stripe qu'aucun paiement de ce compte n'est remboursé ni perdu en
+      litige. S'il y en a un : résilier l'abonnement, ne pas rouvrir l'accès.
+   3. Si rien n'est en échec, ou en attendant la correction : rétablir l'accès Analyse à la main, avec la fin de
       période de Stripe (`stripe-webhook-unhealthy.md`, « Remise en état », geste 3), puis prévenir le
       développeur.
+
+   En général, un paiement remboursé, perdu en litige ou contesté n'arrive pas ici : le contrôle le signale à
+   part. Devant `stripe_active_after_payment_reversal`, résilier l'abonnement chez Stripe et ne jamais rouvrir
+   l'accès. Devant `stripe_active_payment_disputed`, ne rien faire tant que le litige est ouvert.
+
+### `stripe_active_after_payment_reversal` : Stripe facture encore après un remboursement ou un litige perdu
+
+À regarder dans la journée : le client risque d'être prélevé à nouveau. Un paiement de ce client a été remboursé ou
+perdu en litige. La base a coupé l'accès exprès, mais la résiliation de l'abonnement chez Stripe n'est pas passée.
+
+1. Vérifier dans Stripe que le paiement remboursé ou perdu appartient bien à cet abonnement (Clients → le client
+   → Paiements). Sinon, passer au développeur avant de résilier.
+2. Résilier l'abonnement dans Stripe : Clients → le client → Abonnement → Annuler l'abonnement →
+   **immédiatement**. Ne pas cocher de remboursement dans cette boîte : le paiement est déjà remboursé ou repris
+   par le litige.
+3. **Ne jamais rouvrir l'accès à la main** : le client garderait l'accès et l'argent.
+4. Prévenir le développeur : la résiliation automatique a échoué.
+
+### `stripe_active_payment_disputed` : litige ouvert sur un paiement (écart attendu)
+
+N'ouvre pas l'alerte : il est seulement compté dans le journal du contrôle (`expectedKinds`, requête de
+l'étape 4). Pendant un litige, la base suspend l'accès exprès, alors que l'abonnement reste actif chez Stripe.
+
+Ne rien faire tant que le litige est ouvert. Le litige gagné rouvre l'accès ; le litige perdu le coupe et résilie
+l'abonnement.
+
+L'écart n'est attendu que si la ligne du compte est en pause et si le dernier événement du litige a moins de
+90 jours. Sinon il redevient `stripe_access_database_closed` et ouvre l'alerte (son détail dit pourquoi). Dans ce
+cas, regarder le litige dans Stripe. S'il est clos, renvoyer l'événement de clôture (Développeurs → Webhooks) ou
+passer au développeur. S'il est encore ouvert, ne rien faire et noter la date.
 
 ### `stripe_access_without_row` : abonnement Stripe actif, aucune ligne en base pour lui
 
@@ -147,7 +189,8 @@ comptes sont concernés, fermer la vente (« Critères d'arrêt »).
 Dans la journée s'il n'y a qu'un compte ; tout de suite s'il y en a plusieurs. Du contenu payant est ouvert sans
 paiement.
 
-0. Vérifier d'abord si l'accès a été attribué à la main :
+0. Une attribution manuelle en vigueur, faite après que Stripe a cessé d'ouvrir l'accès, n'arrive pas ici : elle
+   sort en `manual_grant_override` (voir plus bas). Vérifier tout de même si l'accès a été attribué à la main :
 
    ```sql
    select plan_code, status, current_period_end, metadata->'manual_grant' as attribution_manuelle
@@ -155,8 +198,9 @@ paiement.
    where user_id = '<identifiant du compte>';
    ```
 
-   Si `attribution_manuelle` est rempli (geste commercial, ou correction faite avec `stripe-webhook-unhealthy.md`,
-   geste 3), l'écart est attendu : ne rien couper, le noter, prévenir le développeur.
+   Si `attribution_manuelle` est rempli, soit l'attribution a été remplacée depuis (événement Stripe plus récent,
+   ou plan, statut ou fin de période changés), soit Stripe a cessé d'ouvrir l'accès après elle (résiliation,
+   impayé de plus de 7 jours). Ne rien couper avant d'avoir prévenu le développeur.
 
 1. Chercher l'abonnement dans Stripe : résilié, expiré, ou introuvable ?
 2. **Résilié ou expiré** : l'événement de fin d'abonnement n'est pas passé. Chercher l'événement
@@ -164,6 +208,18 @@ paiement.
 3. **S'il ne peut pas être traité à nouveau**, et seulement si Stripe confirme que l'abonnement est terminé : le
    propriétaire retire l'accès à la main (bloc « Attribution manuelle des plans », « Plan » : Découverte).
 4. **Introuvable chez Stripe** : ne rien modifier ; au développeur.
+
+### `manual_grant_override` : accès attribué depuis l'administration (écart attendu)
+
+N'ouvre pas l'alerte : il est seulement compté dans le journal du contrôle (`expectedKinds`, requête de
+l'étape 4). L'accès a été attribué à la main (geste commercial, ou correction faite avec
+`stripe-webhook-unhealthy.md`, geste 3) après la dernière synchronisation avec Stripe, et après que Stripe a cessé
+d'ouvrir l'accès. La ligne porte encore le plan, le statut et la fin de période attribués.
+
+Ne rien faire. L'écart cesse d'être attendu dès que Stripe arrête l'accès après l'attribution, ou dès qu'un
+événement Stripe plus récent réécrit la ligne : il redevient `database_access_stripe_closed` ou
+`database_access_stripe_missing` s'il dure. Une nouvelle attribution reste `manual_grant_override`. Un client
+prélevé sans accès reste signalé en `stripe_access_database_closed`, même après une attribution.
 
 ### `sale_unlock_paid_without_purchase` : achat d'une vente payé, déblocage non accordé
 
@@ -178,11 +234,11 @@ Dans la journée : le client a payé 19 € sans obtenir le déblocage. La sessi
 Dans la semaine : 19 € au plus sont en jeu. Décision du propriétaire, selon la règle de `ouverture-paiements.md`,
 § 8, « Avant de rembourser un achat à l'unité ». Noter la décision.
 
-Cet écart revient à chaque contrôle tant que l'achat garde cet état : l'alerte ne se fermera pas d'elle-même.
-L'écart reviendra chaque jour même après votre décision : un achat remboursé ou perdu en litige ne change plus
-d'état, et le contrôle relit ces achats sans limite de date. Seule une modification du contrôle (code) le fera
-disparaître ; ne pas modifier l'achat en base pour faire taire l'alerte. Prévenir le développeur, et d'ici là
-relire `kinds` chaque jour.
+Cet écart est signalé pendant 8 jours après que la base a enregistré le remboursement ou le litige, puis il
+disparaît de lui-même. Traiter dans la semaine. Un litige ouvert qui se termine (perdu, ou remboursé) relance les
+8 jours. Un nouvel événement du même litige, ou la suppression de la vente achetée, les relance aussi : un nouveau
+signalement d'un achat déjà noté ne veut pas dire une nouvelle inversion. Ne pas modifier l'achat en base pour
+faire taire l'alerte.
 
 ### `truncated` vrai
 
@@ -194,7 +250,8 @@ N'ouvre pas l'alerte à lui seul. Prévenir le développeur : une partie des abo
 - Price changé dans Stripe sans mise à jour des variables Vercel.
 - Double abonnement d'un même client.
 - Modification faite à la main dans Stripe ou dans l'administration.
-- Impayé de plus de 7 jours : écart attendu (voir `stripe_access_database_closed`).
+- Impayé : après 7 jours, Stripe et la base ont tous deux coupé l'accès et rien n'est signalé. Une base encore
+  ouverte au-delà sort en `database_access_stripe_closed`.
 
 ## Qui fait quoi
 
@@ -213,8 +270,8 @@ N'ouvre pas l'alerte à lui seul. Prévenir le développeur : une partie des abo
 
 ## Ce qu'il ne faut surtout pas faire
 
-- Retirer `STRIPE_ANALYSIS_PRICE_ID` ou `STRIPE_SALE_UNLOCK_PRICE_ID` : le contrôle cesserait de vérifier les
-  abonnements, ou les achats à l'unité, sans prévenir (`ouverture-paiements.md`, § 5 et § 8).
+- Retirer `STRIPE_ANALYSIS_PRICE_ID` : les abonnés perdraient l'accès à leur prochain événement d'abonnement, et le
+  contrôle signalerait chaque abonnement en `unknown_price` (`ouverture-paiements.md`, § 5).
 - Rembourser un achat à l'unité déduit d'un premier mois sans la vérification du § 8 de `ouverture-paiements.md`.
 - Corriger un écart en modifiant directement les tables.
 - Recopier des identifiants de comptes, de clients ou d'abonnements dans GitHub ou dans ce dépôt, qui est public.

@@ -24,8 +24,8 @@ import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
  * - l'interrupteur de vente `STRIPE_ANALYSIS_SALES_OPEN` (C2, 14/11 ; fermé par défaut depuis le 16/11) :
  *   sans la valeur `true`, il ferme le checkout sans
  *   toucher au Price reconnu (`isRecognisedAnalysisPrice`) ni au rapprochement
- *   (`billingReconciliationConfigured`), qui lisent `STRIPE_ANALYSIS_PRICE_ID` et non cette
- *   garde. Les abonnés en cours gardent donc leur accès et leurs renouvellements.
+ *   (`billingReconciliationConfigured`), qui ne lisent pas cette garde. Les abonnés en cours
+ *   gardent donc leur accès et leurs renouvellements.
  *
  * L'essai gratuit de 7 jours à l'inscription (l'interrupteur de l'offre de lancement) n'y entre
  * pas depuis le 25/10/2026 : un compte peut s'abonner pendant ou après son essai. Module sans accès
