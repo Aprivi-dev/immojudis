@@ -199,7 +199,7 @@ Une migration distante ne s'applique **que** par le workflow GitHub **« Apply S
 attente puis contrôle l'absence de dérive. Ne pas lancer `npm run db:migrate` ni `npm run release:prepare` à
 la main depuis un poste de développement : ils écrivent en production. « Release Production », lancé à
 chaque `push` sur `main` et une fois par jour, signale les migrations en attente et fait avancer la branche
-`production` quand aucune n'attend ; Vercel publie encore `main` tant que l'activation n'est pas faite.
+`production` quand aucune n'attend ; Vercel publie cette branche depuis le 19/12/2026.
 Procédure, ordre de publication et diagnostic : [`docs/vercel_setup.md`](docs/vercel_setup.md) ; retour
 arrière : [`docs/runbooks/retour-arriere.md`](docs/runbooks/retour-arriere.md).
 

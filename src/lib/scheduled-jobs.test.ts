@@ -326,3 +326,17 @@ describe("scheduled jobs inventory", () => {
     expect(route).toMatch(/^export const maxDuration = \d+;$/m);
   });
 });
+
+describe("vercel.json deployments", () => {
+  it("ne construit ni main, ni les branches claude/**, ni dependabot/**", () => {
+    const vercel = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as {
+      git: { deploymentEnabled: Record<string, boolean> };
+    };
+    // main : la mise en ligne passe par la branche production (docs/vercel_setup.md).
+    expect(vercel.git.deploymentEnabled).toEqual({
+      main: false,
+      "claude/**": false,
+      "dependabot/**": false,
+    });
+  });
+});

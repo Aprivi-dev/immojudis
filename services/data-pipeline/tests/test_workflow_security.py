@@ -806,6 +806,9 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     explain = steps["Say what to do about the failure"]
     assert re.search(r"^        if: failure\(\) && steps\.compare\.outcome == 'failure'$", explain.text, re.M)
     assert "::error" in explain.run
+    # Vercel publie `production` : le commit attend hors ligne, il faut appliquer les migrations.
+    assert explain.run.count("Ce commit n'est pas en ligne") == 2
+    assert "Apply Supabase Migrations" in explain.run and "déjà en ligne" not in explain.run
     # L'écriture : seulement après une lecture verte, sans secret ni environnement.
     _assert_moves_production_without_secret(
         blocks["advance"],

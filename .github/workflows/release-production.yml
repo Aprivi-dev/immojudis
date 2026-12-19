@@ -1,9 +1,9 @@
 name: Release Production
 
 # Moves the `production` branch forward to the head of main, but only once no file of
-# supabase/migrations is pending in production. Vercel publishes `production` instead of main only
-# after the owner switches the production branch of the Vercel project (docs/vercel_setup.md,
-# « Activation »); until then this workflow moves the branch and Vercel still publishes main.
+# supabase/migrations is pending in production. Vercel publishes `production`, the production branch
+# of the Vercel project since 19/12/2026 (docs/vercel_setup.md): a commit stays offline until its
+# migrations are applied.
 # - `pending` reads the production migration history (read-only). It is red while a migration
 #   waits, and the branch does not move: the owner dispatches "Apply Supabase Migrations", whose last
 #   job moves the branch. It is also red when the history cannot be read: the branch stays where it
@@ -86,15 +86,13 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          echo "::error title=Migrations en attente ou illisibles::Commit ${COMMIT:0:7} : des migrations attendent en production, ou leur historique n'a pas pu être lu (voir l'étape précédente). Tant que Vercel publie main, ce commit est déjà en ligne et peut appeler une colonne ou une fonction absente : lancer Apply Supabase Migrations sans attendre. Après l'activation de la branche production, le commit attend et le site reste sur le précédent."
+          echo "::error title=Migrations en attente ou illisibles::Commit ${COMMIT:0:7} : des migrations attendent en production, ou leur historique n'a pas pu être lu (voir l'étape précédente). Ce commit n'est pas en ligne : le site reste sur le commit précédent tant que les migrations ne sont pas appliquées. Migrations en attente : lancer Apply Supabase Migrations depuis main. Historique illisible : relancer ce workflow."
           {
             echo "### Migrations en attente ou historique illisible"
             echo
             echo "Commit \`${COMMIT:0:7}\`. La branche \`production\` n'avance pas."
             echo
-            echo "**Tant que Vercel publie \`main\`** (activation pas encore faite, voir \`docs/vercel_setup.md\`) : ce commit est déjà en ligne. Il peut appeler une colonne ou une fonction absente. C'est urgent."
-            echo
-            echo "**Après l'activation** : ce commit attend. Le site reste sur le commit précédent."
+            echo "Ce commit n'est pas en ligne : le site reste sur le commit précédent tant que les migrations ne sont pas appliquées."
             echo
             echo "Que faire :"
             echo

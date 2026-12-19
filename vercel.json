@@ -6,6 +6,7 @@
   },
   "git": {
     "deploymentEnabled": {
+      "main": false,
       "claude/**": false,
       "dependabot/**": false
     }

@@ -31,12 +31,11 @@ secrets GitHub, ni aux planifications `pg_cron`.
 4. Vérifier : la page d'accueil, une fiche, `/api/health` (`status` à `ok`), et le test de fumée
    `npm run ops:smoke -- --origin https://immojudis.com` (lecture seule).
 5. **Après un retour arrière, Vercel arrête d'attribuer automatiquement le domaine aux nouveaux déploiements** :
-   les prochains `push` sur `main` ne seront plus mis en production tout seuls. Une fois le correctif prêt,
+   les prochaines avances de la branche `production`, que Vercel publie depuis le 19/12/2026 (section
+   « Branche `production` »), ne seront plus mises en production toutes seules. Une fois le correctif prêt,
    le promouvoir explicitement (**Promote**) ou réactiver l'attribution automatique ; ne pas laisser le site sur
-   l'ancien déploiement par oubli. À vérifier dans le tableau de bord après l'opération. Une fois Vercel
-   basculé sur la branche `production` (section « Branche `production` »), ce sont les avances de cette
-   branche qui ne sont plus mises en production toutes seules. Le retour arrière se fait dans Vercel, jamais
-   en faisant reculer la branche.
+   l'ancien déploiement par oubli. À vérifier dans le tableau de bord après l'opération. Le retour arrière se
+   fait dans Vercel, jamais en faisant reculer la branche.
 
 À savoir avant de revenir en arrière :
 
@@ -54,11 +53,8 @@ secrets GitHub, ni aux planifications `pg_cron`.
 
 Le workflow « Release Production » fait avancer la branche `production` sur chaque commit de `main`, mais
 seulement quand aucune migration n'attend en production ; sinon, c'est le dernier travail d'« Apply
-Supabase Migrations » qui la fait avancer. **Vercel publie encore `main` tant que l'activation décrite dans
-`docs/vercel_setup.md` (« Mise en ligne par la branche `production` ») n'est pas faite** : jusque-là, ce
-qui suit ne change rien au site.
-
-Après l'activation :
+Supabase Migrations » qui la fait avancer. **Vercel publie cette branche depuis le 19/12/2026** (il
+publiait `main` ; `docs/vercel_setup.md`, « Mise en ligne par la branche `production` »).
 
 - **Le dernier commit de `main` n'est pas en ligne** : « Release Production » est rouge sur ce commit.
   Migration en attente : lancer « Apply Supabase Migrations » (s'il refuse faute de CI sur ce commit, une
@@ -94,12 +90,12 @@ avant** par une nouvelle migration, appliquée par le workflow « Apply Supabase
 
 1. **Étape 1, additive** : la migration ajoute ce dont le nouveau code a besoin, sans rien retirer. Les deux
    versions du code (ancienne et nouvelle) fonctionnent avec la base obtenue. Appliquer le workflow « Apply
-   Supabase Migrations » dès la fusion sur `main`, comme l'exige `docs/vercel_setup.md` (le code que Vercel
-   déploie à la fusion suppose que les migrations de la même demande sont en production).
-2. **Étape 2, le code** : il passe en production (déploiement Vercel). Il doit tolérer une migration pas encore
-   appliquée quand la fenêtre est courte (les routes planifiées répondent `skipped: not_migrated` plutôt que
-   d'échouer). Après l'activation de la branche `production`, il n'est publié qu'une fois la migration
-   appliquée ; l'ancien code doit alors fonctionner quelques minutes avec la nouvelle base.
+   Supabase Migrations » dès la fusion sur `main`, comme l'exige `docs/vercel_setup.md` (le code de la même
+   demande ne passe en ligne qu'une fois ses migrations appliquées).
+2. **Étape 2, le code** : il passe en production (déploiement Vercel). Il n'est publié qu'une fois la migration
+   appliquée ; l'ancien code doit alors fonctionner quelques minutes avec la nouvelle base. Il doit aussi
+   tolérer une migration pas encore appliquée quand la fenêtre est courte (les routes planifiées répondent
+   `skipped: not_migrated` plutôt que d'échouer).
 3. **Étape 3, nettoyage** : une migration **destructive** ne vient que dans une release ultérieure, une fois que
    l'ancien code ne tourne plus nulle part (aucun déploiement restaurable ne l'utilise, aucune route planifiée,
    aucun workflow de collecte). Un changement de signature de fonction se fait par une **nouvelle** fonction à
