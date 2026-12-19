@@ -396,31 +396,40 @@ describe("operational alert email (second channel)", () => {
     expect(resolved.text).toContain("Résolution : 2026-07-27T11:00:00.000Z");
   });
 
-  it("leaves the identifiers key out of the text and the HTML, and keeps the numbers", () => {
-    const message = buildOperationalAlertEmail(
-      {
-        ...alert,
-        alert_key: "billing.reconciliation.mismatch",
-        details: {
-          discrepancy_count: 7,
-          kinds: { stripe_access_database_closed: 7 },
-          [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: [
-            { kind: "stripe_access_database_closed", subscription: "sub_secret_1", user: "user-9" },
-          ],
+  it("leaves the identifiers key out of the text and the HTML, and keeps the numbers", async () => {
+    const fetchImpl = routedFetch({});
+    await deliverOperationalAlertNotifications({
+      client: rpcClient([
+        {
+          ...alert,
+          alert_key: "billing.reconciliation.mismatch",
+          details: {
+            discrepancy_count: 7,
+            kinds: { stripe_access_database_closed: 7 },
+            [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: [
+              {
+                kind: "stripe_access_database_closed",
+                subscription: "sub_secret_1",
+                user: "user-9",
+              },
+            ],
+          },
         },
-      },
-      "production",
-      { from: "alertes@immojudis.test", to: "owner@example.test" },
-    );
+      ]),
+      env: { ...resend, OPERATIONS_ALERT_EMAIL_TO: "owner@example.test" },
+      fetchImpl,
+    });
 
-    for (const body of [message.text, message.html]) {
+    const [[, request]] = callsTo(fetchImpl, "api.resend.com");
+    const { text, html } = JSON.parse(String(request?.body));
+    for (const body of [text, html]) {
       expect(body).not.toContain(OPERATIONAL_ALERT_IDENTIFIERS_KEY);
       expect(body).not.toContain("sub_secret_1");
       expect(body).not.toContain("user-9");
       expect(body).toContain("discrepancy_count");
       expect(body).toContain("stripe_access_database_closed");
     }
-    expect(message.text).toContain('"discrepancy_count": 7');
+    expect(text).toContain('"discrepancy_count": 7');
   });
 
   it("names an aggravated incident in the subject and the body", () => {
