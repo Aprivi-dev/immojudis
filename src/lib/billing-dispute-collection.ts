@@ -21,9 +21,9 @@ import {
  */
 
 /** Métadonnée de l'abonnement Stripe : suspension posée pour un litige (valeur : son identifiant). */
-export const DISPUTE_PAUSE_METADATA_KEY = "immojudis_dispute_pause";
+const DISPUTE_PAUSE_METADATA_KEY = "immojudis_dispute_pause";
 /** Métadonnée d'une facture : relances retenues pour un litige (valeur : son identifiant). */
-export const DISPUTE_HOLD_METADATA_KEY = "immojudis_dispute_hold";
+const DISPUTE_HOLD_METADATA_KEY = "immojudis_dispute_hold";
 
 /** Statuts d'un abonnement que Stripe peut encore prélever. */
 const COLLECTING_STATUSES: ReadonlySet<Stripe.Subscription.Status> = new Set([

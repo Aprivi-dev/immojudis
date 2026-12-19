@@ -246,8 +246,8 @@ export async function handleChargeDispute(
     typeof dispute.charge === "string"
       ? await getStripe().charges.retrieve(dispute.charge)
       : dispute.charge;
+  const state = stripeDisputeStatusToPaymentState(dispute.status);
   if (await isSaleUnlockCharge(charge)) {
-    const state = stripeDisputeStatusToPaymentState(dispute.status);
     return recordSaleUnlockChargeState(charge, state === "cleared" ? "paid" : state, event);
   }
   const userId = await stripeUserIdFromPaymentObject(charge);
@@ -264,7 +264,6 @@ export async function handleChargeDispute(
   const status: StripeReconciledPlanStatus = subscriptionId
     ? "paused"
     : stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null);
-  const state = stripeDisputeStatusToPaymentState(dispute.status);
   const { recorded, effectiveState } = await recordStripePaymentState({
     userId,
     paymentIntentId,
@@ -314,7 +313,7 @@ export async function handleChargeDispute(
       await recordStripePaymentState({
         userId,
         paymentIntentId,
-        state: stripeDisputeStatusToPaymentState(dispute.status),
+        state,
         status: stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null),
         event,
         revokeImmediately: false,

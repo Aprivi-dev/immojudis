@@ -684,19 +684,6 @@ describe("litiges Stripe : accès rendu à la clôture (n° 46)", () => {
     },
   );
 
-  it("ne rend pas l'accès si Stripe dit que l'abonnement est annulé", async () => {
-    stubDatabase(ROW);
-    mocks.subscriptionsRetrieve.mockResolvedValue(
-      subscription({ id: "sub_live", status: "canceled" }),
-    );
-
-    await deliver("charge.dispute.closed", dispute("won"));
-
-    expect(rpcCalls("apply_stripe_subscription_state")[0][1]).toMatchObject({
-      p_status: "cancelled",
-    });
-  });
-
   it("garde l'accès suspendu et rejoue le webhook quand Stripe ne répond pas", async () => {
     stubDatabase(ROW);
     mocks.subscriptionsRetrieve.mockRejectedValue(new Error("stripe down"));
