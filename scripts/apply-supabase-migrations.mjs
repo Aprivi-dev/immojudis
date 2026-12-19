@@ -1089,15 +1089,13 @@ async function createRunner(dbUrl) {
   if (requestedRunner === "postgres-js") return createPostgresJsRunner(dbUrl);
 
   if (!["auto", "psql"].includes(requestedRunner)) {
-    throw new Error(
-      `[supabase-migrations] Unsupported SUPABASE_MIGRATION_RUNNER: ${requestedRunner}`,
-    );
+    throw new Error(`Unsupported SUPABASE_MIGRATION_RUNNER: ${requestedRunner}`);
   }
 
   const psqlBin = resolvePsqlBin();
   if (psqlBin) return createPsqlRunner(dbUrl, psqlBin);
   if (requestedRunner === "psql") {
-    throw new Error("[supabase-migrations] psql runner requested but psql is unavailable.");
+    throw new Error("psql runner requested but psql is unavailable.");
   }
   return createPostgresJsRunner(dbUrl);
 }
@@ -1207,7 +1205,7 @@ async function retryTransientConnection(operation) {
       const remainingMs = deadline - Date.now();
       if (remainingMs <= retryDelaySeconds * 1000) {
         throw new Error(
-          `[supabase-migrations] Database connection retry budget exhausted after ${getDatabaseRetryBudgetSeconds()}s.`,
+          `Database connection retry budget exhausted after ${getDatabaseRetryBudgetSeconds()}s.`,
           { cause: error },
         );
       }
@@ -1250,19 +1248,15 @@ function withMigrationSessionSettings(dbUrl) {
   return url.toString();
 }
 
-function psql(dbUrl, psqlBin, args, options = {}) {
+function psql(dbUrl, psqlBin, args) {
   const result = spawnSync(psqlBin, [dbUrl, ...args], {
     cwd: root,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      PGCONNECT_TIMEOUT: String(getDatabaseConnectTimeoutSeconds()),
-    },
-    stdio: options.inherit ? "inherit" : ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
 
   if (result.status !== 0) {
-    const output = options.inherit ? "" : `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
     throw new Error(`psql exited with status ${result.status}${output ? `:\n${output}` : "."}`, {
       cause: result.error,
     });
@@ -1274,20 +1268,9 @@ function psql(dbUrl, psqlBin, args, options = {}) {
 function withDatabaseConnectTimeout(dbUrl) {
   const url = new URL(withMigrationSessionSettings(dbUrl));
   url.searchParams.set("connect_timeout", String(getDatabaseConnectTimeoutSeconds()));
-  const sslMode = String(process.env.POSTGRES_SSL || "")
-    .trim()
-    .toLowerCase();
-  if (sslMode === "disable") {
-    if (!isExplicitLocalDatabaseUrl(url.toString())) {
-      throw new Error(
-        "POSTGRES_SSL=disable is allowed only for an explicit local database connection.",
-      );
-    }
+  if (postgresTlsDisabled(url.toString())) {
     url.searchParams.set("sslmode", "disable");
   } else {
-    if (sslMode && !["require", "verify-full"].includes(sslMode)) {
-      throw new Error("POSTGRES_SSL must be unset, require, verify-full, or disable.");
-    }
     url.searchParams.set("sslmode", "verify-full");
     const rootCertificatePath = String(
       process.env.PGSSLROOTCERT || process.env.POSTGRES_SSL_CA_FILE || "",
@@ -1297,7 +1280,7 @@ function withDatabaseConnectTimeout(dbUrl) {
   return url.toString();
 }
 
-function resolvePostgresSslOptions(dbUrl) {
+function postgresTlsDisabled(dbUrl) {
   const mode = String(process.env.POSTGRES_SSL || "")
     .trim()
     .toLowerCase();
@@ -1307,11 +1290,16 @@ function resolvePostgresSslOptions(dbUrl) {
         "POSTGRES_SSL=disable is allowed only for an explicit local database connection.",
       );
     }
-    return false;
+    return true;
   }
   if (mode && !["require", "verify-full"].includes(mode)) {
     throw new Error("POSTGRES_SSL must be unset, require, verify-full, or disable.");
   }
+  return false;
+}
+
+function resolvePostgresSslOptions(dbUrl) {
+  if (postgresTlsDisabled(dbUrl)) return false;
 
   const rootCertificatePath = String(process.env.PGSSLROOTCERT || "").trim();
   const configuredCertificate = String(
