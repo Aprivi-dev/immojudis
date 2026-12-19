@@ -116,7 +116,7 @@ export async function handleChargeDispute(
   if (!userId || !paymentIntentId) return false;
 
   const data = await subscriptionRowOfUser(userId);
-  // Litige clos en faveur du compte (n° 46) et abonnement Stripe connu : l'état d'accès vient de
+  // Litige clos en faveur du compte et abonnement Stripe connu : l'état d'accès vient de
   // l'abonnement relu chez Stripe, pas d'une date en base. Entre l'enregistrement du litige et la
   // relecture, l'accès reste suspendu (échec fermé : si Stripe ne répond pas, le webhook est rejoué).
   const subscriptionId = stripeDisputeIsCleared(dispute.status)
@@ -135,11 +135,12 @@ export async function handleChargeDispute(
   });
   // Litige perdu : la base d'abord, puis Stripe, à l'inverse du remboursement (`handleChargeRefunded`).
   // La coupure ne dépend ici que du statut porté par l'événement : rejoué après un échec de la
-  // résiliation, il réécrit le même état et retente la résiliation.
-  if (recorded && status === "cancelled") {
+  // résiliation, il réécrit le même état et retente la résiliation. La résiliation, comme la
+  // relecture du litige clos, suit l'enregistrement quel que soit son retour.
+  if (status === "cancelled") {
     await cancelSubscriptionForRevocation(data?.stripe_subscription_id, "disputeLost");
   }
-  if (recorded && subscriptionId) {
+  if (subscriptionId) {
     let current: Stripe.Subscription | null = null;
     try {
       current = await getStripe().subscriptions.retrieve(subscriptionId);

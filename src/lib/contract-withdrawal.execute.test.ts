@@ -234,7 +234,7 @@ describe("executeContractWithdrawal", () => {
         payments: {
           data: [
             {
-              status: "refunded",
+              status: "canceled",
               status_transitions: { canceled_at: null, paid_at: periodStart },
               payment: { type: "payment_intent", payment_intent: "pi_latest" },
             },

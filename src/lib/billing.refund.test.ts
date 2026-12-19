@@ -230,18 +230,19 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
     expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("abonnement déjà résilié chez Stripe : l'accès est coupé, sans nouvelle résiliation", async () => {
-    mocks.subscriptionsRetrieve.mockResolvedValue(
-      latestInvoicePaidBy("pi_month2", { status: "canceled" }),
-    );
+  it.each(["canceled", "incomplete_expired"] as const)(
+    "abonnement déjà terminé chez Stripe (%s) : l'accès est coupé, sans nouvelle résiliation",
+    async (status) => {
+      mocks.subscriptionsRetrieve.mockResolvedValue(latestInvoicePaidBy("pi_month2", { status }));
 
-    const result = await deliverRefund(charge());
+      const result = await deliverRefund(charge());
 
-    expect(result.handled).toBe(true);
-    expect(completionStatus()).toBe("processed");
-    expect(rpcCalls("record_stripe_payment_state")).toHaveLength(1);
-    expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
-  });
+      expect(result.handled).toBe(true);
+      expect(completionStatus()).toBe("processed");
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(1);
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+    },
+  );
 
   it("remboursement intégral d'un mois antérieur (geste commercial) : rien n'est écrit, événement ignoré", async () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(latestInvoicePaidBy("pi_month3"));

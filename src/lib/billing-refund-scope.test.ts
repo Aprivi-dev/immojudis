@@ -90,12 +90,12 @@ describe("chargePaysLatestInvoice", () => {
     },
   );
 
-  it("compte comme réglé un paiement de statut inconnu dont la date de règlement est renseignée", () => {
-    const refundedPayment = {
+  it("compte comme réglé un paiement d'un autre statut dont la date de règlement est renseignée", () => {
+    const canceledAfterPayment = {
       ...invoicePayment({ payment_intent: "pi_month2" }),
-      status: "refunded",
+      status: "canceled",
     };
-    const subscription = subscriptionWithLatestInvoice(expandedInvoice([refundedPayment]));
+    const subscription = subscriptionWithLatestInvoice(expandedInvoice([canceledAfterPayment]));
 
     expect(chargePaysLatestInvoice(subscription, charge)).toBe(true);
   });
@@ -194,12 +194,26 @@ describe("cancelSubscriptionForRevocation", () => {
     expect(mocks.subscriptionsRetrieve).toHaveBeenCalledWith("sub_1");
   });
 
-  it("tient pour acquise la résiliation d'un abonnement que la relecture montre déjà résilié", async () => {
-    mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
-    mocks.subscriptionsRetrieve.mockResolvedValue({ id: "sub_1", status: "canceled" });
+  it.each(["active", "past_due", "unpaid", "trialing", "paused"])(
+    "laisse remonter le refus d'origine quand l'abonnement relu est %s",
+    async (status) => {
+      const refusal = unrelatedRefusal();
+      mocks.subscriptionsCancel.mockRejectedValue(refusal);
+      mocks.subscriptionsRetrieve.mockResolvedValue({ id: "sub_1", status });
 
-    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).resolves.toBeUndefined();
-  });
+      await expect(cancelSubscriptionForRevocation("sub_1", "refund")).rejects.toBe(refusal);
+    },
+  );
+
+  it.each(["canceled", "incomplete_expired"])(
+    "tient pour acquise la résiliation d'un abonnement que la relecture montre terminé (%s)",
+    async (status) => {
+      mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
+      mocks.subscriptionsRetrieve.mockResolvedValue({ id: "sub_1", status });
+
+      await expect(cancelSubscriptionForRevocation("sub_1", "refund")).resolves.toBeUndefined();
+    },
+  );
 
   it("tient pour acquise la résiliation d'un abonnement introuvable, à la résiliation ou à la relecture", async () => {
     mocks.subscriptionsCancel.mockRejectedValue(missing());
@@ -213,10 +227,19 @@ describe("cancelSubscriptionForRevocation", () => {
     await expect(cancelSubscriptionForRevocation("sub_1", "refund")).resolves.toBeUndefined();
   });
 
-  it("laisse remonter l'erreur quand la relecture échoue", async () => {
+  it("quand la relecture échoue, l'erreur porte le refus de la résiliation et l'échec de la relecture", async () => {
+    const readBackFailure = new Error("stripe down");
     mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
-    mocks.subscriptionsRetrieve.mockRejectedValue(new Error("stripe down"));
+    mocks.subscriptionsRetrieve.mockRejectedValue(readBackFailure);
 
-    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).rejects.toThrow("stripe down");
+    const error = await cancelSubscriptionForRevocation("sub_1", "refund").then(
+      () => null,
+      (rejection: unknown) => rejection,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("You cannot cancel this subscription right now.");
+    expect((error as Error).message).toContain("stripe down");
+    expect((error as Error).cause).toBe(readBackFailure);
   });
 });

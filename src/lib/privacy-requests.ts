@@ -4,7 +4,11 @@ import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
-import { findStripeCustomersOfAccount, getStripe } from "@/lib/billing-stripe";
+import {
+  findStripeCustomersOfAccount,
+  getStripe,
+  isStripeResourceMissing,
+} from "@/lib/billing-stripe";
 import {
   collectProfessionalData,
   eraseProfessionalData,
@@ -992,7 +996,7 @@ async function deleteStripeCustomers(userId: string): Promise<number> {
       await stripe.customers.del(customerId);
     } catch (stripeError) {
       // Already deleted on the Stripe side: the goal is reached, keep going.
-      if ((stripeError as { code?: string }).code !== "resource_missing") throw stripeError;
+      if (!isStripeResourceMissing(stripeError)) throw stripeError;
     }
   }
   return ids.size;

@@ -132,24 +132,26 @@ describe("invoicePaymentSettled", () => {
     const paid = invoicePayment({ payment_intent: "pi_1" });
 
     expect(invoicePaymentSettled(paid)).toBe(true);
-    expect(invoicePaymentSettled({ ...paid, status: "refunded" })).toBe(true);
+    expect(invoicePaymentSettled({ ...paid, status: "canceled" })).toBe(true);
     expect(invoicePaymentSettled(invoicePayment({ payment_intent: "pi_1" }, "open"))).toBe(false);
     expect(invoicePaymentSettled(invoicePayment({ payment_intent: "pi_1" }, "canceled"))).toBe(
       false,
     );
   });
 
-  it("ne vaut pas règlement quand la date est absente, sans lever d'erreur", () => {
-    const open = invoicePayment({ payment_intent: "pi_1" }, "open");
-    const withoutTransitions = { status: "open" } as Stripe.InvoicePayment;
+  it("ne vaut pas règlement quand le champ paid_at est absent", () => {
     const withoutPaidAt = {
-      ...open,
-      status: "refunded",
+      ...invoicePayment({ payment_intent: "pi_1" }, "canceled"),
       status_transitions: {} as Stripe.InvoicePayment.StatusTransitions,
     };
 
-    expect(invoicePaymentSettled(withoutTransitions)).toBe(false);
     expect(invoicePaymentSettled(withoutPaidAt)).toBe(false);
+  });
+
+  it("lève une erreur quand l'objet status_transitions manque : lecture incomplète, rejouée", () => {
+    const withoutTransitions = { status: "open" } as Stripe.InvoicePayment;
+
+    expect(() => invoicePaymentSettled(withoutTransitions)).toThrow(TypeError);
   });
 });
 

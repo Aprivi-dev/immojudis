@@ -14,6 +14,7 @@ import {
   findOrCreateStripeCustomer,
   getStripe,
   getUserSubscription,
+  isStripeResourceMissing,
   resolveBillingOrigin,
   stripeObjectId,
 } from "@/lib/billing-stripe";
@@ -41,8 +42,8 @@ import {
 /**
  * Achat du déblocage d'une vente à l'unité, côté Stripe (lot 3) : session Checkout, contrôle du Price,
  * et ce que le webhook fait d'un achat (paiement, expiration, remboursement, litige). `billing.ts`
- * aiguille les événements ici d'après `metadata.purpose` ; les décisions sont prises par la base
- * (`sale-unlock-purchase.ts`).
+ * (paiement, expiration) et `billing-revocation.ts` (remboursement, litige) aiguillent les événements
+ * ici d'après `metadata.purpose` ; les décisions sont prises par la base (`sale-unlock-purchase.ts`).
  */
 
 /** Valeur de `metadata.purpose` des paiements d'achat d'une vente à l'unité (session et PaymentIntent). */
@@ -184,7 +185,7 @@ async function reusableSaleUnlockSessionUrl(
   } catch (error) {
     // Session inconnue de la clé courante (changement de compte ou de mode Stripe) : elle ne sera
     // jamais payée, on la traite comme expirée au lieu de bloquer l'achat de cette vente.
-    if ((error as { code?: unknown } | null)?.code === "resource_missing") return null;
+    if (isStripeResourceMissing(error)) return null;
     throw error;
   }
   if (existing.status === "open" && existing.url) return existing.url;

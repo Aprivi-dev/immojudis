@@ -16,7 +16,9 @@ const state = vi.hoisted(() => ({
   deletes: [] as string[],
 }));
 
-vi.mock("@/lib/billing-stripe", () => ({
+vi.mock("@/lib/billing-stripe", async (importOriginal) => ({
+  isStripeResourceMissing: (await importOriginal<typeof import("@/lib/billing-stripe")>())
+    .isStripeResourceMissing,
   getStripe: () => ({ customers: { del: state.stripeDel } }),
   findStripeCustomersOfAccount: state.stripeSearch,
 }));

@@ -211,6 +211,33 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
     },
   );
 
+  it("abonnement introuvable à la relecture chez Stripe : l'état de l'événement est appliqué", async () => {
+    stubRpc({ applied: true, reason: "applied" });
+    mocks.subscriptionsRetrieve.mockRejectedValue(
+      Object.assign(new Error("No such subscription: 'sub_gone'"), { code: "resource_missing" }),
+    );
+
+    const result = await deliver("customer.subscription.deleted", subscription({ id: "sub_gone" }));
+
+    expect(result.handled).toBe(true);
+    expect(rpcCalls("apply_stripe_subscription_state")[0][1]).toMatchObject({
+      p_stripe_subscription_id: "sub_gone",
+      p_status: "cancelled",
+    });
+    expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
+  });
+
+  it("relecture chez Stripe en erreur : rien n'est appliqué, l'événement échoue et sera rejoué", async () => {
+    stubRpc({ applied: true, reason: "applied" });
+    mocks.subscriptionsRetrieve.mockRejectedValue(new Error("stripe down"));
+
+    await expect(deliver("customer.subscription.deleted", subscription())).rejects.toThrow(
+      "stripe down",
+    );
+    expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+    expect(completionStatus()).toMatchObject({ p_processing_status: "failed" });
+  });
+
   it("marque l'événement en échec quand la base refuse la synchronisation", async () => {
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "begin_stripe_webhook_event") return { data: true, error: null };
@@ -540,6 +567,56 @@ describe("litiges Stripe : accès rendu à la clôture (n° 46)", () => {
     expect(mocks.subscriptionsCancel).toHaveBeenCalledWith("sub_live", {
       cancellation_details: { comment: REVOCATION_CANCELLATION_COMMENTS.disputeLost },
     });
+  });
+
+  it("litige perdu, résiliation refusée et abonnement encore actif : accès coupé d'abord, échec, puis la relivraison résilie", async () => {
+    stubDatabase(ROW);
+    mocks.subscriptionsCancel.mockRejectedValueOnce(
+      Object.assign(new Error("Cancellation refused"), { statusCode: 400 }),
+    );
+    mocks.subscriptionsRetrieve.mockResolvedValueOnce(
+      subscription({ id: "sub_live", status: "active" }),
+    );
+
+    await expect(deliver("charge.dispute.closed", dispute("lost"))).rejects.toThrow(
+      "Cancellation refused",
+    );
+
+    const recordOrder =
+      mocks.rpc.mock.invocationCallOrder[
+        mocks.rpc.mock.calls.findIndex(([name]) => name === "record_stripe_payment_state")
+      ]!;
+    expect(recordOrder).toBeLessThan(mocks.subscriptionsCancel.mock.invocationCallOrder[0]!);
+    expect(completionStatus()).toMatchObject({ p_processing_status: "failed" });
+
+    mocks.subscriptionsCancel.mockResolvedValueOnce({ id: "sub_live", status: "canceled" });
+
+    const replay = await deliver("charge.dispute.closed", dispute("lost"));
+
+    expect(replay.handled).toBe(true);
+    expect(rpcCalls("record_stripe_payment_state")).toHaveLength(2);
+    expect(rpcCalls("record_stripe_payment_state")[1][1]).toMatchObject({
+      p_state: "dispute_lost",
+      p_entitlement_status: "cancelled",
+    });
+    expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(2);
+    expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
+  });
+
+  it("litige perdu, résiliation refusée mais abonnement relu résilié : événement traité", async () => {
+    stubDatabase(ROW);
+    mocks.subscriptionsCancel.mockRejectedValueOnce(
+      Object.assign(new Error("Cancellation refused"), { statusCode: 400 }),
+    );
+    mocks.subscriptionsRetrieve.mockResolvedValueOnce(
+      subscription({ id: "sub_live", status: "canceled" }),
+    );
+
+    const result = await deliver("charge.dispute.closed", dispute("lost"));
+
+    expect(result.handled).toBe(true);
+    expect(mocks.subscriptionsRetrieve).toHaveBeenCalledWith("sub_live");
+    expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
   });
 
   it("litige perdu sur une ligne sans abonnement Stripe : accès coupé, rien à résilier", async () => {

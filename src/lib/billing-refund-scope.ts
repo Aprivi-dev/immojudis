@@ -55,8 +55,8 @@ type RefundScope = { revokes: false } | { revokes: true; alreadyCancelled: boole
 /**
  * Le remboursement intégral de `charge` coupe-t-il l'abonnement Stripe `subscriptionId` du compte ?
  * Oui seulement si la charge a réglé sa dernière facture, relue chez Stripe (pas dans l'événement,
- * qui peut arriver après le renouvellement) ; `alreadyCancelled` dit alors que Stripe n'a plus rien
- * à résilier. Sinon (mois antérieur, ancien abonnement, ligne sans abonnement Stripe, abonnement
+ * qui peut arriver après le renouvellement) ; `alreadyCancelled` dit alors que l'abonnement est
+ * terminé et que Stripe n'a plus rien à résilier. Sinon (mois antérieur, ancien abonnement, ligne sans abonnement Stripe, abonnement
  * introuvable), rien n'est écrit : la trace est ce journal, sans donnée personnelle. Une ligne qui
  * n'a pas encore son `stripe_subscription_id` (webhooks du checkout en retard) est donc ignorée, et
  * l'abonnement Stripe reste actif. Une erreur de Stripe remonte et fait rejouer l'événement.
@@ -83,7 +83,15 @@ export async function refundRevokesSubscription(
     return kept("stripe_subscription_missing");
   }
   if (!chargePaysLatestInvoice(subscription, charge)) return kept("not_latest_invoice_payment");
-  return { revokes: true, alreadyCancelled: subscription.status === "canceled" };
+  return { revokes: true, alreadyCancelled: stripeSubscriptionTerminated(subscription.status) };
+}
+
+/**
+ * L'abonnement Stripe est-il terminé ? `canceled` (résilié) et `incomplete_expired` (premier
+ * paiement jamais confirmé) sont les deux statuts dont Stripe ne sort plus : rien n'y est à résilier.
+ */
+function stripeSubscriptionTerminated(status: Stripe.Subscription.Status): boolean {
+  return status === "canceled" || status === "incomplete_expired";
 }
 
 /**
@@ -112,10 +120,11 @@ export function isRevocationCancellation(comment: string | null | undefined): bo
 /**
  * Résilie tout de suite l'abonnement Stripe, avec le motif de la coupure : le client n'est plus
  * prélevé, et les événements d'abonnement qui suivent rapportent un état résilié. Un abonnement
- * introuvable ou déjà résilié n'a plus rien à résilier. Le SDK ne donne aucun code d'erreur pour
+ * introuvable ou déjà terminé n'a plus rien à résilier. Le SDK ne donne aucun code d'erreur pour
  * « déjà résilié » : après tout refus autre que « introuvable », l'abonnement est relu, et seul un
- * abonnement résilié ou introuvable vaut résiliation acquise. Sinon le refus remonte et l'événement
- * est rejoué : l'accès ne doit pas être coupé en base d'un abonnement encore prélevé.
+ * abonnement terminé ou introuvable vaut résiliation acquise. Sinon le refus remonte et l'événement
+ * est rejoué : l'accès ne doit pas être coupé en base d'un abonnement encore prélevé. Si la relecture
+ * échoue aussi, l'erreur levée porte les deux messages, et l'échec de la relecture en `cause`.
  */
 export async function cancelSubscriptionForRevocation(
   subscriptionId: string | null | undefined,
@@ -128,15 +137,29 @@ export async function cancelSubscriptionForRevocation(
     });
   } catch (cancelError) {
     if (isStripeResourceMissing(cancelError)) return;
-    if (!(await stripeSubscriptionEnded(subscriptionId))) throw cancelError;
+    let ended: boolean;
+    try {
+      ended = await stripeSubscriptionEnded(subscriptionId);
+    } catch (retrieveError) {
+      throw new Error(
+        `Stripe subscription ${subscriptionId}: cancellation refused (${messageOf(cancelError)}), ` +
+          `then reading it back failed (${messageOf(retrieveError)}).`,
+        { cause: retrieveError },
+      );
+    }
+    if (!ended) throw cancelError;
   }
 }
 
-/** L'abonnement relu chez Stripe est-il résilié, ou introuvable ? */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** L'abonnement relu chez Stripe est-il terminé, ou introuvable ? */
 async function stripeSubscriptionEnded(subscriptionId: string): Promise<boolean> {
   try {
     const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
-    return subscription.status === "canceled";
+    return stripeSubscriptionTerminated(subscription.status);
   } catch (error) {
     if (isStripeResourceMissing(error)) return true;
     throw error;

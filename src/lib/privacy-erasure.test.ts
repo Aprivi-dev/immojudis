@@ -32,7 +32,9 @@ const state = vi.hoisted(() => ({
   notifyClosed: vi.fn(),
 }));
 
-vi.mock("@/lib/billing-stripe", () => ({
+vi.mock("@/lib/billing-stripe", async (importOriginal) => ({
+  isStripeResourceMissing: (await importOriginal<typeof import("@/lib/billing-stripe")>())
+    .isStripeResourceMissing,
   getStripe: () => ({ customers: { del: state.stripeDel } }),
   findStripeCustomersOfAccount: state.stripeSearch,
 }));

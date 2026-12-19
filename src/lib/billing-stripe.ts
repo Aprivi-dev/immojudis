@@ -166,11 +166,12 @@ export function invoicePaymentDesignatesCharge(
 /**
  * Le paiement d'une facture a-t-il été réglé ? `status` vaut `paid`, ou, à défaut, la date de
  * règlement est renseignée : rien dans le contrat de Stripe ne garantit que `status` reste `paid`
- * après un remboursement, alors que `paid_at` date un règlement qui a eu lieu. Une date absente
- * (champ ou objet manquant) ne vaut pas règlement.
+ * après un remboursement, alors que `paid_at` date un règlement qui a eu lieu. Une date `null` ou
+ * absente ne vaut pas règlement. L'objet `status_transitions`, que le SDK déclare toujours présent,
+ * manquant : la lecture est incomplète, l'erreur fait rejouer l'événement.
  */
 export function invoicePaymentSettled(
   payment: Pick<Stripe.InvoicePayment, "status" | "status_transitions">,
 ): boolean {
-  return payment.status === "paid" || payment.status_transitions?.paid_at != null;
+  return payment.status === "paid" || payment.status_transitions.paid_at != null;
 }
