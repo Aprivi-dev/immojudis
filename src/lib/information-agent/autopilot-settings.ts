@@ -192,7 +192,10 @@ export async function recordAutopilotAutoStop(
   if (error) throw error;
 }
 
-/** Ouvre ou referme l'avertissement `information_agent.autopilot.warning.<code>` ; `details` va dans son e-mail. */
+/**
+ * Ouvre ou referme l'avertissement `information_agent.autopilot.warning.<code>` ; `details` va dans son e-mail, sauf
+ * la clé réservée aux identifiants (`OPERATIONAL_ALERT_IDENTIFIERS_KEY`), jamais notifiée.
+ */
 export async function syncAutopilotWarning(
   code: string,
   active: boolean,

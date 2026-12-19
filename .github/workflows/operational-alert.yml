@@ -65,7 +65,8 @@ jobs:
       ALERT_ENVIRONMENT: ${{ inputs.environment }}
     steps:
       # Le dépôt est public : le résumé ne garde que la clé, la gravité, le type d'événement et les dates.
-      # `details` (identifiants Stripe, de comptes…) reste dans l'entrée, sans être recopié ni journalisé.
+      # L'application n'envoie plus `details` ; l'entrée facultative qui le recevait n'est ni recopiée ni
+      # journalisée.
       - name: Publish incident summary
         run: |
           set -euo pipefail

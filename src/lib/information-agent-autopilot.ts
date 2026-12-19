@@ -56,7 +56,7 @@ import {
   INFORMATION_AGENT_OUTBOUND_DISABLED_MESSAGE,
 } from "@/lib/information-agent/config";
 import { asObject, cancelMission } from "@/lib/information-agent/mission-store";
-import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alerts";
+import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
 import { MAIL_DOMAIN_CHECK_BUDGET_MS } from "@/lib/information-agent/address-deliverability";
 import { AdminDailyApprovalCapError } from "@/lib/information-agent/approval-cap";
 import {

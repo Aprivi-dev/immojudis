@@ -16,7 +16,7 @@ import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-d
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull } from "@/lib/guards";
-import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alerts";
+import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
 import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
 
 /**
@@ -679,8 +679,8 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
 
 /**
  * Écarts nommés dans l'alerte, sous sa clé réservée aux identifiants (`OPERATIONAL_ALERT_IDENTIFIERS_KEY`) : lus en
- * base tant que l'alerte est ouverte, jamais notifiés, effacés à sa résolution. Le rapport de la tâche (journal des
- * exécutions) ne porte que des nombres.
+ * base tant que l'alerte est ouverte, jamais notifiés, effacés à sa résolution (ou 90 jours après le dernier passage
+ * si le contrôle ne tourne plus). Le rapport de la tâche (journal des exécutions) ne porte que des nombres.
  */
 const ALERT_SAMPLE_SIZE = 10;
 

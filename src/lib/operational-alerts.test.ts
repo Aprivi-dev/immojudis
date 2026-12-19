@@ -1,14 +1,42 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
 import {
   buildOperationalAlertEmail,
   deliverOperationalAlertNotifications,
-  OPERATIONAL_ALERT_IDENTIFIERS_KEY,
   resolveOperationalAlertDeliveryConfig,
   resolveOperationalAlertEmailConfig,
   type OperationalAlertNotification,
 } from "@/lib/operational-alerts";
+
+/**
+ * Corps de la dernière définition de `qualifiedName` dans `supabase/migrations`, commentaires SQL retirés : une
+ * ligne mise en commentaire ne compte pas, et la définition se repère quelles que soient la casse et les espaces.
+ */
+function latestFunctionBody(qualifiedName: string): string {
+  const migrationsDir = join(process.cwd(), "supabase/migrations");
+  const [schema, name] = qualifiedName.split(".");
+  const definition = new RegExp(
+    `create\\s+(?:or\\s+replace\\s+)?function\\s+${schema}\\s*\\.\\s*${name}\\s*\\(`,
+    "gi",
+  );
+  const latest = readdirSync(migrationsDir)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .map((file) =>
+      readFileSync(join(migrationsDir, file), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/--.*$/gm, ""),
+    )
+    .filter((sql) => sql.match(definition))
+    .at(-1);
+  if (!latest) throw new Error(`No migration defines ${qualifiedName}.`);
+  const header = latest.slice([...latest.matchAll(definition)].at(-1)!.index);
+  const tag = /\$\w*\$/.exec(header)![0];
+  const start = header.indexOf(tag) + tag.length;
+  return header.slice(start, header.indexOf(tag, start));
+}
 
 const alert: OperationalAlertNotification = {
   alert_key: "cron.stale",
@@ -183,20 +211,18 @@ describe("operational alert delivery", () => {
     expect(body).not.toContain("user-9");
   });
 
-  it("names the identifiers key that the database removes on resolution", () => {
-    // Dernière migration qui définit app_private.sync_operational_alert : sa résolution retire la même clé.
-    const migrationsDir = join(process.cwd(), "supabase/migrations");
-    const definition = /create or replace function app_private\.sync_operational_alert\(/;
-    const latest = readdirSync(migrationsDir)
-      .filter((name) => name.endsWith(".sql"))
-      .sort()
-      .map((name) => readFileSync(join(migrationsDir, name), "utf8"))
-      .filter((sql) => definition.test(sql))
-      .at(-1)!;
-    const body = latest.slice(latest.search(definition)).split("$function$")[1];
-    const resolution = body.slice(body.indexOf("notification_event = 'resolved'"));
-    expect(resolution).toContain(`details = details - '${OPERATIONAL_ALERT_IDENTIFIERS_KEY}'`);
-    expect(resolution).toContain("notification_members = null");
+  it("names the identifiers key that the database removes on resolution and after 90 days unseen", () => {
+    const key = OPERATIONAL_ALERT_IDENTIFIERS_KEY;
+    const sync = latestFunctionBody("app_private.sync_operational_alert");
+    const resolutionStart = sync.search(/notification_event\s*=\s*'resolved'/i);
+    expect(resolutionStart).toBeGreaterThan(-1);
+    const resolution = sync.slice(resolutionStart, sync.indexOf(";", resolutionStart));
+    expect(resolution).toMatch(new RegExp(`details\\s*=\\s*details\\s*-\\s*'${key}'`, "i"));
+    expect(resolution).toMatch(/notification_members\s*=\s*null/i);
+
+    const purge = latestFunctionBody("app_private.purge_expired_operational_data");
+    expect(purge).toMatch(new RegExp(`details\\s*-\\s*'${key}'`, "i"));
+    expect(purge).toMatch(new RegExp(`details\\s*\\?\\s*'${key}'`, "i"));
   });
 
   it("does not claim alerts when no external channel is configured", async () => {
