@@ -60,6 +60,7 @@ vi.mock("stripe", () => ({
   },
 }));
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -73,6 +74,8 @@ const FUTURE = new Date(Date.now() + 20 * DAY_MS).toISOString();
 const PERIOD_END = Math.floor(Date.now() / 1000) + 20 * 86_400;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
 const secondsAgo = (seconds: number) => Math.floor(Date.now() / 1000) - seconds;
+const fingerprint = (identifier: string) =>
+  createHash("sha256").update(identifier).digest("hex").slice(0, 12);
 
 function stripeSubscription(overrides: Record<string, unknown> = {}) {
   return {
@@ -158,9 +161,10 @@ describe("rapprochement Stripe quotidien", () => {
     const result = await runBillingReconciliationJob();
 
     expect(result).toMatchObject({ discrepancyCount: 0, alert: "clear" });
+    // Alerte inactive : ensemble vide, comme cron.stale.
     expect(mocks.rpc).toHaveBeenCalledWith(
       "sync_billing_reconciliation_alert",
-      expect.objectContaining({ p_active: false }),
+      expect.objectContaining({ p_active: false, p_members: [] }),
     );
   });
 
@@ -184,6 +188,8 @@ describe("rapprochement Stripe quotidien", () => {
         discrepancy_count: 1,
         sample: [{ kind: "stripe_access_database_closed", subscription: "sub_1", user: "user-1" }],
       },
+      // Un membre par écart, empreinte de l'abonnement : un nouvel écart renotifie l'alerte ouverte.
+      p_members: [`stripe_access_database_closed:${fingerprint("sub_1")}`],
     });
     // Seule l'alerte est écrite : aucun autre appel d'écriture.
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
@@ -274,6 +280,7 @@ describe("rapprochement Stripe quotidien", () => {
     expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
       p_active: false,
       p_details: { discrepancy_count: 0, kinds: {}, sample: [] },
+      p_members: [],
     });
   });
 
@@ -369,6 +376,10 @@ describe("rapprochement Stripe quotidien", () => {
       },
     });
     expect(mocks.rpc.mock.calls[0]![1].p_details.sample).toHaveLength(1);
+    // L'attribution manuelle (attendue) n'est pas un membre de l'alerte.
+    expect(mocks.rpc.mock.calls[0]![1].p_members).toEqual([
+      `stripe_access_database_closed:${fingerprint("sub_2")}`,
+    ]);
   });
 
   it("marque chaque écart du rapport d'administration attendu ou non", async () => {

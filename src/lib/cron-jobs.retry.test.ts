@@ -141,6 +141,23 @@ describe("cron retries and catch-up", () => {
     expect(handler).toHaveBeenCalledWith({ catchUp: true });
   });
 
+  it("le rattrapage du rapprochement Stripe ne refait pas le contrôle après un passage réussi", async () => {
+    // Ni contrôle, ni alerte, ni exécution enregistrée : il ne compte pas comme un « contrôle sans écart ».
+    mocks.recentSuccess = true;
+    const handler = vi.fn();
+
+    const response = await runMonitoredCron(
+      cronRequest("20 7 * * *"),
+      "billing-reconciliation",
+      handler,
+    );
+
+    expect(await response.json()).toMatchObject({ ok: true, skipped: "already_succeeded" });
+    expect(mocks.eq).toContainEqual(["job_name", "billing-reconciliation"]);
+    expect(handler).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("le rattrapage peut s'appuyer sur le succès d'une autre tâche (route qui ne fait que déclencher)", async () => {
     mocks.recentSuccess = true;
     const handler = vi.fn();

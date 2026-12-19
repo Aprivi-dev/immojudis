@@ -1,7 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CRON_JOBS, CRON_JOB_NAMES, type CronJobTriggers } from "@/lib/scheduled-jobs";
+import {
+  CRON_JOBS,
+  CRON_JOB_NAMES,
+  type CronJobName,
+  type CronJobTriggers,
+} from "@/lib/scheduled-jobs";
 
 const root = process.cwd();
 
@@ -23,6 +28,41 @@ function migrationText(): string {
     .filter((file) => file.endsWith(".sql"))
     .map((file) => readFileSync(join(directory, file), "utf8"))
     .join("\n");
+}
+
+/** Tâches du registre hors de la liste attendue de `cron.stale`, chacune avec sa raison. */
+const CRON_STALE_EXEMPTIONS: Partial<Record<CronJobName, string>> = {
+  "cnb-lawyer-directory": "lancée à la main, jamais planifiée",
+  "information-agent-autopilot":
+    "ne travaille que dans sa plage d'envoi : surveillée par l'alerte information_agent.autopilot.silent",
+  "onboarding-email":
+    "pas encore surveillée : envoi fermé par défaut (ONBOARDING_EMAIL_MODE), à surveiller avant son ouverture",
+  "precompute-valuations":
+    "file de valorisation surveillée par valuation.queue.degraded (estimation due depuis plus de 15 min)",
+  "replies-review-digest": "résumé interne pour l'exploitation, sans effet pour le visiteur",
+  "trial-end-email":
+    "plus d'essai gratuit depuis 20261120100000_free_account_single_sale_unlock : rien à envoyer",
+};
+
+/**
+ * Liste attendue de `cron.stale` dans la dernière migration qui définit
+ * `app_private.evaluate_operational_health` (redéfinition complète, sans SQL dynamique).
+ */
+function cronStaleExpectedJobs(): string[] {
+  const directory = join(root, "supabase/migrations");
+  const latest = readdirSync(directory)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .map((file) => readFileSync(join(directory, file), "utf8"))
+    .filter((sql) =>
+      /create or replace function app_private\.evaluate_operational_health\(/i.test(sql),
+    )
+    .at(-1);
+  const list =
+    /with expected\(job_name, max_age\) as \(\s*values\s([\s\S]*?)\n\s*\)\s*\n\s*select/.exec(
+      latest ?? "",
+    )?.[1];
+  return [...(list ?? "").matchAll(/\('([a-z-]+)', interval '/g)].map((match) => match[1]!);
 }
 
 /**
@@ -100,7 +140,7 @@ describe("scheduled jobs inventory", () => {
     }
   });
 
-  it("place les trois tâches quotidiennes sous un second passage de rattrapage", () => {
+  it("place les tâches quotidiennes listées sous un second passage de rattrapage", () => {
     const vercel = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as {
       crons: Array<{ path: string; schedule: string }>;
     };
@@ -109,6 +149,7 @@ describe("scheduled jobs inventory", () => {
       "alert-notifications",
       "sale-change-monitor",
       "sale-reminders",
+      "billing-reconciliation",
     ]) {
       const schedules = vercel.crons.filter((cron) => cron.path === `/api/cron/${route}`);
       expect(schedules, route).toHaveLength(2);
@@ -324,6 +365,19 @@ describe("scheduled jobs inventory", () => {
     expect(document).toContain("PEPITE_RULE_V2_ENABLED");
     const route = readFileSync(join(root, "src/app/api/cron/sale-flood-risk/route.ts"), "utf8");
     expect(route).toMatch(/^export const maxDuration = \d+;$/m);
+  });
+
+  it("met chaque tâche du registre sous cron.stale, ou parmi les exemptions avec leur raison", () => {
+    const expected = cronStaleExpectedJobs();
+    expect(expected).toContain("operational-health");
+    // Le registre couvre toutes les routes /api/cron, pg_cron compris : une faute de frappe se voit ici.
+    expect(expected.filter((name) => !(CRON_JOB_NAMES as string[]).includes(name))).toEqual([]);
+    for (const name of CRON_JOB_NAMES) {
+      const supervised = expected.includes(name);
+      const exemption = CRON_STALE_EXEMPTIONS[name];
+      // L'un ou l'autre, jamais les deux : une exemption devenue fausse se voit aussi.
+      expect(supervised !== Boolean(exemption?.trim()), name).toBe(true);
+    }
   });
 });
 

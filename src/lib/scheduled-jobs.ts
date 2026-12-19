@@ -26,7 +26,8 @@ export const CRON_JOBS = {
     vercel: ["30 7 * * *"],
     catchUp: { schedule: "30 9 * * *" },
   },
-  "billing-reconciliation": { vercel: ["20 5 * * *"] },
+  // Rattrapage : un échec passager n'ouvre pas `cron.stale` (27 h) pour près d'une journée.
+  "billing-reconciliation": { vercel: ["20 5 * * *"], catchUp: { schedule: "20 7 * * *" } },
   "cnb-lawyer-directory": { manual: true },
   "data-retention": { vercel: ["15 4 * * 0"] },
   "fact-registry-check": { vercel: ["28 5 * * *"] },
