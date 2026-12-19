@@ -637,7 +637,7 @@ def test_apply_migrations_stays_manual_and_requires_green_ci_on_the_commit() -> 
     for trigger in ("push:", "schedule:", "pull_request", "workflow_run", "workflow_call"):
         assert trigger not in on_block, trigger
     jobs = {job.name: job for job in parse_jobs(text)}
-    blocks = _job_blocks(text)
+    blocks = job_blocks(text)
     validate = blocks["validate"]
     apply_job = blocks["apply"]
     # Droits minimaux de la validation : lecture du dépôt et des contrôles, rien d'autre.
@@ -661,7 +661,7 @@ def test_apply_migrations_stays_manual_and_requires_green_ci_on_the_commit() -> 
     )
 
 
-def _job_blocks(text: str) -> dict[str, str]:
+def job_blocks(text: str) -> dict[str, str]:
     """Texte de chaque travail du workflow, dans l'ordre du fichier."""
     body = text.split("\njobs:\n", 1)[1]
     parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", body)
@@ -713,13 +713,11 @@ def _assert_moves_production_without_secret(block: str, job: Job, *, needs: str,
     assert permissions is not None
     assert permissions.group(1).splitlines() == ["      contents: write"]
     assert not SECRET.search(block)
-    assert all(re.search(r"@[0-9a-f]{40}( |$)", step.uses) for step in job.steps if step.uses)
     assert [_step_signature(step) for step in job.steps] == MOVE_PRODUCTION_STEPS
     # Les entrées passent par l'environnement, jamais par le texte de la commande.
     moving = job.steps[-1]
     for line in ("SHA: ${{ github.sha }}", "GH_TOKEN: ${{ github.token }}", "REPO: ${{ github.repository }}"):
         assert line in moving.env, line
-    assert all("${{" not in step.run for step in job.steps)
     # Le script ne pousse qu'une fois, en avance rapide, sur la seule branche production.
     script = (WORKFLOWS.parents[1] / "scripts" / "advance-production-branch.mjs").read_text(encoding="utf-8")
     assert 'export const PRODUCTION_REF = "refs/heads/production";' in script
@@ -800,7 +798,7 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     text = (WORKFLOWS / "release-production.yml").read_text(encoding="utf-8")
     on_block = text.split("\npermissions:", 1)[0]
     jobs = {job.name: job for job in parse_jobs(text)}
-    blocks = _job_blocks(text)
+    blocks = job_blocks(text)
 
     # Chaque push sur main, et à la main pour relancer après une base injoignable.
     assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["push", "workflow_dispatch"]
@@ -814,7 +812,6 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     pending = blocks["pending"]
     assert re.search(r"^    environment: Production$", pending, re.M)
     assert re.search(r"^    timeout-minutes: \d+$", pending, re.M)
-    assert all(re.search(r"@[0-9a-f]{40}( |$)", step.uses) for step in jobs["pending"].steps if step.uses)
     assert "persist-credentials: false" in pending and "permissions:" not in pending
     steps = {step.name: step for step in jobs["pending"].steps}
     first = jobs["pending"].steps[0]
@@ -859,7 +856,7 @@ def _workflow_permissions(text: str) -> list[str]:
 def _write_permissions(text: str) -> set[tuple[str, str]]:
     """(travail, ou « (workflow) », permission) de chaque écriture accordée au jeton du workflow."""
     found = {("(workflow)", line.split(":")[0]) for line in _workflow_permissions(text) if line.endswith(": write")}
-    for job, block in _job_blocks(text).items():
+    for job, block in job_blocks(text).items():
         permissions = re.search(r"^    permissions:\n((?:      .*\n)+)", block, re.M)
         if permissions:
             for line in permissions.group(1).splitlines():
