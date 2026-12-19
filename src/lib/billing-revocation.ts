@@ -15,7 +15,7 @@ import { isSaleUnlockCharge, recordSaleUnlockChargeState } from "@/lib/billing-s
 
 /**
  * Événements Stripe qui retirent (ou rendent) l'accès payé par une charge : remboursement intégral
- * (`charge.refunded`) et litige (`charge.dispute.*`). Aiguillés par le webhook de `billing.ts`.
+ * (`charge.refunded`) et litige (`charge.dispute.*`).
  */
 
 type StripePaymentLifecycleState = "disputed" | "dispute_lost" | "cleared" | "refunded";
@@ -25,7 +25,7 @@ type StripeReconciledPlanStatus = "active" | "paused" | "cancelled" | "expired";
  * Synchronisation d'un abonnement relu chez Stripe (`syncStripeSubscription` de `billing.ts`), passée
  * par le webhook : ce module n'importe pas `billing.ts`, qui l'importe.
  */
-export type SyncStripeSubscription = (
+type SyncStripeSubscription = (
   subscription: Stripe.Subscription,
   userId: string,
   eventCreated: number,
@@ -80,7 +80,7 @@ export async function handleChargeRefunded(
   if (!userId || !paymentIntentId) return false;
   // Hors de la dernière facture de l'abonnement en cours, rien n'est enregistré : l'état `refunded`
   // ferait refuser à la base les renouvellements suivants du même compte (`payment_reversed`).
-  const subscriptionId = await stripeSubscriptionIdOfUser(userId);
+  const subscriptionId = (await subscriptionRowOfUser(userId))?.stripe_subscription_id ?? null;
   const scope = await refundRevokesSubscription(subscriptionId, charge);
   if (!scope.revokes) return false;
   // Stripe d'abord : si la base échoue ensuite, l'abonnement résilié garde sa dernière facture et
@@ -115,12 +115,7 @@ export async function handleChargeDispute(
   const paymentIntentId = stripeObjectId(charge.payment_intent);
   if (!userId || !paymentIntentId) return false;
 
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("current_period_end,stripe_subscription_id,stripe_event_created")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw error;
+  const data = await subscriptionRowOfUser(userId);
   // Litige clos en faveur du compte (n° 46) et abonnement Stripe connu : l'état d'accès vient de
   // l'abonnement relu chez Stripe, pas d'une date en base. Entre l'enregistrement du litige et la
   // relecture, l'accès reste suspendu (échec fermé : si Stripe ne répond pas, le webhook est rejoué).
@@ -178,14 +173,15 @@ export async function handleChargeDispute(
   return recorded;
 }
 
-async function stripeSubscriptionIdOfUser(userId: string): Promise<string | null> {
+/** La ligne d'abonnement du compte, seule lecture qu'en font le remboursement et le litige. */
+async function subscriptionRowOfUser(userId: string) {
   const { data, error } = await supabaseAdmin
     .from("user_subscriptions")
-    .select("stripe_subscription_id")
+    .select("current_period_end,stripe_subscription_id,stripe_event_created")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
-  return data?.stripe_subscription_id ?? null;
+  return data;
 }
 
 async function stripeUserIdFromPaymentObject(charge: Stripe.Charge): Promise<string | null> {

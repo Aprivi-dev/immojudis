@@ -9,9 +9,8 @@ import { resolveSiteOrigin } from "@/lib/site-url";
 import { isUuid } from "@/lib/uuid";
 
 /**
- * Socle Stripe partagé par l'abonnement (`billing.ts`), l'achat à l'unité (`billing-sale-unlock.ts`) et
- * la déduction du premier mois (`billing-unit-deduction.ts`) : client Stripe, client Stripe du compte,
- * lectures communes. Ne dépend d'aucun de ces modules, pour qu'ils ne dépendent pas les uns des autres.
+ * Socle Stripe partagé par les modules de facturation : client Stripe, client Stripe du compte,
+ * lectures communes. Ne dépend d'aucun d'eux : chacun peut l'importer sans créer de cycle.
  */
 
 export type BillingSessionResponse = {
@@ -121,7 +120,7 @@ export async function getUserSubscription(
 /**
  * Stripe a-t-il répondu que l'objet demandé n'existe pas ? Seul le code `resource_missing` le dit :
  * le texte d'un refus n'est pas un contrat. Le SDK n'a aucun code pour « abonnement déjà résilié » :
- * qui doit le reconnaître relit l'abonnement (`cancelSubscriptionForRevocation`).
+ * le reconnaître demande de relire l'abonnement.
  */
 export function isStripeResourceMissing(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === "resource_missing";
