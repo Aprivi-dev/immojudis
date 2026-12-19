@@ -3,7 +3,7 @@ import type Stripe from "stripe";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { ANALYSIS_RECURRING_CURRENCY } from "@/lib/analysis-offer";
 import type { BillingDiscrepancy } from "@/lib/billing-discrepancy";
-import { getUserSubscription, isStripeMissingOrCancelled } from "@/lib/billing-stripe";
+import { getUserSubscription, isStripeResourceMissing } from "@/lib/billing-stripe";
 import { serverEnv } from "@/lib/env";
 import {
   previewUnitPurchaseDeductionCents,
@@ -73,7 +73,7 @@ export async function releaseUnitPurchaseDeductionOf(
   try {
     await stripe.coupons.del(couponId);
   } catch (error) {
-    if (!isStripeMissingOrCancelled(error)) throw error;
+    if (!isStripeResourceMissing(error)) throw error;
   }
 }
 

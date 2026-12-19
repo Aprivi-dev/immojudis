@@ -21,13 +21,15 @@ import {
   resolveBillingOrigin,
   resolveCheckoutPlanCode,
   resolveStripePlanCode,
-  stripeDisputeIsCleared,
-  stripeDisputeStatusToPaymentState,
-  stripeDisputeStatusToPlanStatus,
   stripeAccessPeriodEndIso,
   stripeCurrentPeriodEndIso,
   stripeSubscriptionStatusToPlanStatus,
 } from "@/lib/billing";
+import {
+  stripeDisputeIsCleared,
+  stripeDisputeStatusToPaymentState,
+  stripeDisputeStatusToPlanStatus,
+} from "@/lib/billing-revocation";
 
 describe("billing helpers", () => {
   it("maps Stripe subscription states to ImmoJudis plan states", () => {

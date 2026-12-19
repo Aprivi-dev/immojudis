@@ -118,14 +118,13 @@ export async function getUserSubscription(
   return data;
 }
 
-export function isStripeMissingOrCancelled(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  return (
-    code === "resource_missing" ||
-    (typeof message === "string" &&
-      /already.*cancel|cancel.*subscription|no such subscription/i.test(message))
-  );
+/**
+ * Stripe a-t-il répondu que l'objet demandé n'existe pas ? Seul le code `resource_missing` le dit :
+ * le texte d'un refus n'est pas un contrat. Le SDK n'a aucun code pour « abonnement déjà résilié » :
+ * qui doit le reconnaître relit l'abonnement (`cancelSubscriptionForRevocation`).
+ */
+export function isStripeResourceMissing(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === "resource_missing";
 }
 
 /**
@@ -168,10 +167,11 @@ export function invoicePaymentDesignatesCharge(
 /**
  * Le paiement d'une facture a-t-il été réglé ? `status` vaut `paid`, ou, à défaut, la date de
  * règlement est renseignée : rien dans le contrat de Stripe ne garantit que `status` reste `paid`
- * après un remboursement, alors que `paid_at` date un règlement qui a eu lieu.
+ * après un remboursement, alors que `paid_at` date un règlement qui a eu lieu. Une date absente
+ * (champ ou objet manquant) ne vaut pas règlement.
  */
 export function invoicePaymentSettled(
   payment: Pick<Stripe.InvoicePayment, "status" | "status_transitions">,
 ): boolean {
-  return payment.status === "paid" || payment.status_transitions.paid_at !== null;
+  return payment.status === "paid" || payment.status_transitions?.paid_at != null;
 }

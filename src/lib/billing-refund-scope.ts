@@ -4,7 +4,7 @@ import {
   getStripe,
   invoicePaymentDesignatesCharge,
   invoicePaymentSettled,
-  isStripeMissingOrCancelled,
+  isStripeResourceMissing,
 } from "@/lib/billing-stripe";
 
 /**
@@ -79,7 +79,7 @@ export async function refundRevokesSubscription(
       expand: ["latest_invoice.payments"],
     });
   } catch (error) {
-    if (!isStripeMissingOrCancelled(error)) throw error;
+    if (!isStripeResourceMissing(error)) throw error;
     return kept("stripe_subscription_missing");
   }
   if (!chargePaysLatestInvoice(subscription, charge)) return kept("not_latest_invoice_payment");
@@ -112,7 +112,10 @@ export function isRevocationCancellation(comment: string | null | undefined): bo
 /**
  * Résilie tout de suite l'abonnement Stripe, avec le motif de la coupure : le client n'est plus
  * prélevé, et les événements d'abonnement qui suivent rapportent un état résilié. Un abonnement
- * introuvable ou déjà résilié n'a plus rien à résilier.
+ * introuvable ou déjà résilié n'a plus rien à résilier. Le SDK ne donne aucun code d'erreur pour
+ * « déjà résilié » : après tout refus autre que « introuvable », l'abonnement est relu, et seul un
+ * abonnement résilié ou introuvable vaut résiliation acquise. Sinon le refus remonte et l'événement
+ * est rejoué : l'accès ne doit pas être coupé en base d'un abonnement encore prélevé.
  */
 export async function cancelSubscriptionForRevocation(
   subscriptionId: string | null | undefined,
@@ -124,6 +127,18 @@ export async function cancelSubscriptionForRevocation(
       cancellation_details: { comment: REVOCATION_CANCELLATION_COMMENTS[reason] },
     });
   } catch (cancelError) {
-    if (!isStripeMissingOrCancelled(cancelError)) throw cancelError;
+    if (isStripeResourceMissing(cancelError)) return;
+    if (!(await stripeSubscriptionEnded(subscriptionId))) throw cancelError;
+  }
+}
+
+/** L'abonnement relu chez Stripe est-il résilié, ou introuvable ? */
+async function stripeSubscriptionEnded(subscriptionId: string): Promise<boolean> {
+  try {
+    const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+    return subscription.status === "canceled";
+  } catch (error) {
+    if (isStripeResourceMissing(error)) return true;
+    throw error;
   }
 }

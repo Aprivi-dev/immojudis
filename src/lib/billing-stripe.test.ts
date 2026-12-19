@@ -5,9 +5,12 @@ import { VAT_EXEMPTION_INVOICE_MENTION } from "@/lib/analysis-offer";
 import {
   findOrCreateStripeCustomer,
   findStripeCustomersOfAccount,
+  invoicePaymentSettled,
+  isStripeResourceMissing,
   stripeChargeFullyRefunded,
   stripeCustomerIdempotencyKey,
 } from "@/lib/billing-stripe";
+import { invoicePayment } from "@/test/stripe-subscription-fixtures";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -121,5 +124,53 @@ describe("stripeChargeFullyRefunded", () => {
     expect(stripeChargeFullyRefunded(5_900, 5_900)).toBe(true);
     expect(stripeChargeFullyRefunded(0, 0)).toBe(false);
     expect(stripeChargeFullyRefunded(5_900, null)).toBe(false);
+  });
+});
+
+describe("invoicePaymentSettled", () => {
+  it("retient un paiement « paid », ou d'un autre statut dont la date de règlement est renseignée", () => {
+    const paid = invoicePayment({ payment_intent: "pi_1" });
+
+    expect(invoicePaymentSettled(paid)).toBe(true);
+    expect(invoicePaymentSettled({ ...paid, status: "refunded" })).toBe(true);
+    expect(invoicePaymentSettled(invoicePayment({ payment_intent: "pi_1" }, "open"))).toBe(false);
+    expect(invoicePaymentSettled(invoicePayment({ payment_intent: "pi_1" }, "canceled"))).toBe(
+      false,
+    );
+  });
+
+  it("ne vaut pas règlement quand la date est absente, sans lever d'erreur", () => {
+    const open = invoicePayment({ payment_intent: "pi_1" }, "open");
+    const withoutTransitions = { status: "open" } as Stripe.InvoicePayment;
+    const withoutPaidAt = {
+      ...open,
+      status: "refunded",
+      status_transitions: {} as Stripe.InvoicePayment.StatusTransitions,
+    };
+
+    expect(invoicePaymentSettled(withoutTransitions)).toBe(false);
+    expect(invoicePaymentSettled(withoutPaidAt)).toBe(false);
+  });
+});
+
+describe("isStripeResourceMissing", () => {
+  it("ne reconnaît que le code « resource_missing », pas le texte du refus", () => {
+    expect(
+      isStripeResourceMissing(
+        Object.assign(new Error("No such subscription: 'sub_1'"), { code: "resource_missing" }),
+      ),
+    ).toBe(true);
+    for (const error of [
+      new Error("No such subscription: 'sub_1'"),
+      // Refus sans rapport dont le texte parle de résilier l'abonnement : ce n'est pas « introuvable ».
+      Object.assign(new Error("You cannot cancel this subscription right now."), {
+        statusCode: 400,
+      }),
+      null,
+      undefined,
+      "resource_missing",
+    ]) {
+      expect(isStripeResourceMissing(error)).toBe(false);
+    }
   });
 });

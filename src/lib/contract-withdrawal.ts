@@ -373,7 +373,7 @@ function saleUnlockWithdrawalIdempotencyKey(purchaseId: string): string {
  * Rembourse intégralement le paiement d'un achat à l'unité (son PaymentIntent). Le webhook existant fait
  * le reste : `charge.refunded` est aiguillé par `payment_intent.metadata.purpose === "sale_unlock"` vers
  * l'achat seul (passage à `refunded`, retrait du déblocage), sans toucher l'abonnement ni
- * `user_subscriptions` (`handleChargeRefunded`, `billing.ts`).
+ * `user_subscriptions` (`handleChargeRefunded`, `billing-revocation.ts`).
  */
 async function refundSaleUnlockPurchase({
   requestId,

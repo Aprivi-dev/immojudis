@@ -1,6 +1,19 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  subscriptionsRetrieve: vi.fn(),
+  subscriptionsCancel: vi.fn(),
+}));
+
+vi.mock("stripe", () => ({
+  default: class FakeStripe {
+    subscriptions = { retrieve: mocks.subscriptionsRetrieve, cancel: mocks.subscriptionsCancel };
+  },
+}));
+
 import type Stripe from "stripe";
-import { describe, expect, it } from "vitest";
 import {
+  cancelSubscriptionForRevocation,
   chargePaysLatestInvoice,
   isRevocationCancellation,
   REVOCATION_CANCELLATION_COMMENTS,
@@ -143,5 +156,67 @@ describe("isRevocationCancellation", () => {
     for (const comment of [null, undefined, "", "Trop cher", "immojudis:revocation"]) {
       expect(isRevocationCancellation(comment)).toBe(false);
     }
+  });
+});
+
+describe("cancelSubscriptionForRevocation", () => {
+  const missing = () =>
+    Object.assign(new Error("No such subscription: 'sub_1'"), { code: "resource_missing" });
+  // Refus sans rapport avec un abonnement déjà résilié, dont le texte parle pourtant de le résilier.
+  const unrelatedRefusal = () =>
+    Object.assign(new Error("You cannot cancel this subscription right now."), {
+      statusCode: 400,
+    });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_revocation");
+  });
+
+  it("résilie avec le motif de la coupure", async () => {
+    mocks.subscriptionsCancel.mockResolvedValue({ id: "sub_1", status: "canceled" });
+
+    await cancelSubscriptionForRevocation("sub_1", "disputeLost");
+
+    expect(mocks.subscriptionsCancel).toHaveBeenCalledWith("sub_1", {
+      cancellation_details: { comment: REVOCATION_CANCELLATION_COMMENTS.disputeLost },
+    });
+    expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
+  });
+
+  it("laisse remonter un refus sans rapport quand l'abonnement relu est encore actif", async () => {
+    mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
+    mocks.subscriptionsRetrieve.mockResolvedValue({ id: "sub_1", status: "active" });
+
+    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).rejects.toThrow(
+      "You cannot cancel this subscription right now.",
+    );
+    expect(mocks.subscriptionsRetrieve).toHaveBeenCalledWith("sub_1");
+  });
+
+  it("tient pour acquise la résiliation d'un abonnement que la relecture montre déjà résilié", async () => {
+    mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
+    mocks.subscriptionsRetrieve.mockResolvedValue({ id: "sub_1", status: "canceled" });
+
+    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).resolves.toBeUndefined();
+  });
+
+  it("tient pour acquise la résiliation d'un abonnement introuvable, à la résiliation ou à la relecture", async () => {
+    mocks.subscriptionsCancel.mockRejectedValue(missing());
+
+    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).resolves.toBeUndefined();
+    expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
+
+    mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
+    mocks.subscriptionsRetrieve.mockRejectedValue(missing());
+
+    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).resolves.toBeUndefined();
+  });
+
+  it("laisse remonter l'erreur quand la relecture échoue", async () => {
+    mocks.subscriptionsCancel.mockRejectedValue(unrelatedRefusal());
+    mocks.subscriptionsRetrieve.mockRejectedValue(new Error("stripe down"));
+
+    await expect(cancelSubscriptionForRevocation("sub_1", "refund")).rejects.toThrow("stripe down");
   });
 });

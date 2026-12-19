@@ -259,11 +259,10 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
   });
 
   it("abonnement en retard de paiement : la dernière facture n'a qu'un paiement ouvert, rien n'est écrit", async () => {
+    // Le paiement ouvert désigne le PaymentIntent de la charge : seul son statut le fait écarter.
     mocks.subscriptionsRetrieve.mockResolvedValue(
       subscriptionWithLatestInvoice(
-        expandedInvoice([invoicePayment({ payment_intent: "pi_month3" }, "open", "in_month3")], {
-          id: "in_month3",
-        }),
+        expandedInvoice([invoicePayment({ payment_intent: "pi_month2" }, "open")]),
         { status: "past_due" },
       ),
     );
