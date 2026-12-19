@@ -59,7 +59,13 @@ function subscription(paymentIntent: string | null) {
       amount_paid: paymentIntent ? 5_900 : 0,
       payments: {
         data: paymentIntent
-          ? [{ status: "paid", payment: { type: "payment_intent", payment_intent: paymentIntent } }]
+          ? [
+              {
+                status: "paid",
+                status_transitions: { canceled_at: null, paid_at: periodStart },
+                payment: { type: "payment_intent", payment_intent: paymentIntent },
+              },
+            ]
           : [],
       },
     },
@@ -228,8 +234,8 @@ describe("executeContractWithdrawal", () => {
         payments: {
           data: [
             {
-              status: "refunded",
-              status_transitions: { paid_at: periodStart },
+              status: "canceled",
+              status_transitions: { canceled_at: null, paid_at: periodStart },
               payment: { type: "payment_intent", payment_intent: "pi_latest" },
             },
           ],

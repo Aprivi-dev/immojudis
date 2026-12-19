@@ -625,6 +625,31 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     expect(rpcCalls("settle_unit_purchase_deduction")).toHaveLength(0);
   });
 
+  it("bon déjà supprimé chez Stripe à l'expiration : la déduction est rendue, l'événement traité", async () => {
+    mocks.couponsDel.mockRejectedValue(
+      Object.assign(new Error("No such coupon: 'coupon_unit'"), { code: "resource_missing" }),
+    );
+
+    const result = await deliver("checkout.session.expired", deductionSession);
+
+    expect(result.handled).toBe(true);
+    expect(rpcCalls("release_unit_purchase_deduction")).toHaveLength(1);
+    expect(rpcCalls("complete_stripe_webhook_event").at(-1)![1]).toMatchObject({
+      p_processing_status: "processed",
+    });
+  });
+
+  it("suppression du bon en erreur à l'expiration : l'événement échoue et sera rejoué", async () => {
+    mocks.couponsDel.mockRejectedValue(new Error("stripe down"));
+
+    await expect(deliver("checkout.session.expired", deductionSession)).rejects.toThrow(
+      "stripe down",
+    );
+    expect(rpcCalls("complete_stripe_webhook_event").at(-1)![1]).toMatchObject({
+      p_processing_status: "failed",
+    });
+  });
+
   it("un checkout expiré sans déduction ne touche à aucun achat", async () => {
     await deliver("checkout.session.expired", {
       ...deductionSession,

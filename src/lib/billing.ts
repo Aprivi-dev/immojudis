@@ -1,3 +1,4 @@
+import "server-only";
 import type Stripe from "stripe";
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
@@ -45,23 +46,21 @@ import {
   findOrCreateStripeCustomer,
   getStripe,
   getUserSubscription,
-  isStripeMissingOrCancelled,
   resolveBillingOrigin,
-  stripeChargeFullyRefunded,
+  retrieveStripeSubscriptionIfExists,
   stripeObjectId,
   stripeSecretKey,
+  userIdOfStripeCustomer,
 } from "@/lib/billing-stripe";
 import {
-  cancelSubscriptionForRevocation,
+  handleChargeDispute,
+  handleChargeRefunded,
   isRevocationCancellation,
-  refundRevokesSubscription,
-} from "@/lib/billing-refund-scope";
+} from "@/lib/billing-revocation";
 import {
   handleSaleUnlockCheckoutCompleted,
   handleSaleUnlockCheckoutExpired,
-  isSaleUnlockCharge,
   isSaleUnlockCheckoutSession,
-  recordSaleUnlockChargeState,
 } from "@/lib/billing-sale-unlock";
 import {
   abandonUnitPurchaseDeduction,
@@ -86,9 +85,6 @@ export type StripeWebhookResult = {
   handled: boolean;
   duplicate?: boolean;
 };
-
-type StripePaymentLifecycleState = "disputed" | "dispute_lost" | "cleared" | "refunded";
-type StripeReconciledPlanStatus = "active" | "paused" | "cancelled" | "expired";
 
 /** Legacy one-time access (30 days) retained for validating historical webhooks. */
 export const ANALYSIS_ACCESS_DAYS = 30;
@@ -618,7 +614,11 @@ export async function handleStripeWebhook({
         break;
       case "charge.dispute.created":
       case "charge.dispute.closed":
-        handled = await handleChargeDispute(event.data.object as Stripe.Dispute, event);
+        handled = await handleChargeDispute(
+          event.data.object as Stripe.Dispute,
+          event,
+          syncStripeSubscription,
+        );
         break;
       default:
         handled = false;
@@ -642,41 +642,6 @@ export async function handleStripeWebhook({
 function stripeEventModeMismatch(livemode: boolean, secretKey: string): boolean {
   const keyMode = stripeKeyMode(secretKey);
   return keyMode !== null && (keyMode === "live") !== livemode;
-}
-
-/**
- * Un litige clos en faveur du commerçant, ou qui n'a jamais abouti : `won`, mais aussi
- * `warning_closed` (demande d'information close sans contestation) et `prevented` (litige évité).
- * L'accès est rendu ; `lost` l'enlève, tout autre statut (ouvert, en examen) le suspend.
- */
-export function stripeDisputeIsCleared(status: Stripe.Dispute.Status | string): boolean {
-  return status === "won" || status === "warning_closed" || status === "prevented";
-}
-
-/**
- * Statut d'accès d'une ligne SANS abonnement Stripe (ancien paiement unique) : seule la date de fin
- * en base peut dire si l'accès rendu court encore. Une ligne qui porte un abonnement Stripe ne passe
- * pas par ici : à la clôture du litige, l'abonnement est relu chez Stripe et synchronisé
- * (`syncStripeSubscription`), au lieu de déduire « active » d'une date.
- */
-export function stripeDisputeStatusToPlanStatus(
-  status: Stripe.Dispute.Status | string,
-  currentPeriodEnd: string | null,
-  now = new Date(),
-): StripeReconciledPlanStatus {
-  if (stripeDisputeIsCleared(status)) {
-    return currentPeriodEnd && Date.parse(currentPeriodEnd) > now.getTime() ? "active" : "expired";
-  }
-  if (status === "lost") return "cancelled";
-  return "paused";
-}
-
-export function stripeDisputeStatusToPaymentState(
-  status: Stripe.Dispute.Status | string,
-): Exclude<StripePaymentLifecycleState, "refunded"> {
-  if (stripeDisputeIsCleared(status)) return "cleared";
-  if (status === "lost") return "dispute_lost";
-  return "disputed";
 }
 
 export function stripeSubscriptionStatusToPlanStatus(
@@ -897,106 +862,6 @@ async function completeStripeWebhookEvent(
   if (error) throw new Error(error.message || "Stripe webhook journal update failed.");
 }
 
-async function handleChargeRefunded(charge: Stripe.Charge, event: Stripe.Event): Promise<boolean> {
-  if (!stripeChargeFullyRefunded(charge.amount, charge.amount_refunded)) return false;
-  // Aiguillage d'abord : un paiement unitaire ne touche jamais l'abonnement, et inversement.
-  if (await isSaleUnlockCharge(charge)) {
-    return recordSaleUnlockChargeState(charge, "refunded", event);
-  }
-  const userId = await stripeUserIdFromPaymentObject(charge);
-  const paymentIntentId = stripeObjectId(charge.payment_intent);
-  if (!userId || !paymentIntentId) return false;
-  // Hors de la dernière facture de l'abonnement en cours, rien n'est enregistré : l'état `refunded`
-  // ferait refuser à la base les renouvellements suivants du même compte (`payment_reversed`).
-  const subscriptionId = await stripeSubscriptionIdOfUser(userId);
-  const scope = await refundRevokesSubscription(subscriptionId, charge);
-  if (!scope.revokes) return false;
-  // Stripe d'abord : si la base échoue ensuite, l'abonnement résilié garde sa dernière facture et
-  // l'événement rejoué coupe encore l'accès ; l'ordre inverse pouvait laisser coupé et prélevé.
-  if (!scope.alreadyCancelled) await cancelSubscriptionForRevocation(subscriptionId, "refund");
-  return recordStripePaymentState({
-    userId,
-    paymentIntentId,
-    state: "refunded",
-    status: "cancelled",
-    event,
-    revokeImmediately: true,
-  });
-}
-
-async function handleChargeDispute(dispute: Stripe.Dispute, event: Stripe.Event): Promise<boolean> {
-  const charge =
-    typeof dispute.charge === "string"
-      ? await getStripe().charges.retrieve(dispute.charge)
-      : dispute.charge;
-  if (await isSaleUnlockCharge(charge)) {
-    const state = stripeDisputeStatusToPaymentState(dispute.status);
-    return recordSaleUnlockChargeState(charge, state === "cleared" ? "paid" : state, event);
-  }
-  const userId = await stripeUserIdFromPaymentObject(charge);
-  const paymentIntentId = stripeObjectId(charge.payment_intent);
-  if (!userId || !paymentIntentId) return false;
-
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("current_period_end,stripe_subscription_id,stripe_event_created")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  // Litige clos en faveur du compte (n° 46) et abonnement Stripe connu : l'état d'accès vient de
-  // l'abonnement relu chez Stripe, pas d'une date en base. Entre l'enregistrement du litige et la
-  // relecture, l'accès reste suspendu (échec fermé : si Stripe ne répond pas, le webhook est rejoué).
-  const subscriptionId = stripeDisputeIsCleared(dispute.status)
-    ? (data?.stripe_subscription_id ?? null)
-    : null;
-  const status: StripeReconciledPlanStatus = subscriptionId
-    ? "paused"
-    : stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null);
-  const recorded = await recordStripePaymentState({
-    userId,
-    paymentIntentId,
-    state: stripeDisputeStatusToPaymentState(dispute.status),
-    status,
-    event,
-    revokeImmediately: status === "cancelled",
-  });
-  if (recorded && status === "cancelled") {
-    await cancelSubscriptionForRevocation(data?.stripe_subscription_id, "disputeLost");
-  }
-  if (recorded && subscriptionId) {
-    let current: Stripe.Subscription | null = null;
-    try {
-      current = await getStripe().subscriptions.retrieve(subscriptionId);
-    } catch (retrieveError) {
-      if (!isStripeMissingOrCancelled(retrieveError)) throw retrieveError;
-    }
-    if (!current) {
-      // Abonnement introuvable chez Stripe (404) : rien à relire. On ne laisse pas « paused » à vie ;
-      // on applique la règle des lignes sans abonnement (date de fin en base). Même événement, donc
-      // l'enregistrement est rejoué sans effet de bord sur l'état du paiement.
-      await recordStripePaymentState({
-        userId,
-        paymentIntentId,
-        state: stripeDisputeStatusToPaymentState(dispute.status),
-        status: stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null),
-        event,
-        revokeImmediately: false,
-      });
-    }
-    if (current) {
-      // Le litige n'est plus « ouvert » (état « cleared » enregistré ci-dessus). La relecture vient
-      // d'être faite : on la date du plus récent de l'événement et du dernier état appliqué, pour
-      // qu'un événement d'abonnement livré dans le désordre ne la fasse pas écarter comme périmée.
-      await syncStripeSubscription(
-        current,
-        userId,
-        Math.max(event.created, data?.stripe_event_created ?? 0),
-      );
-    }
-  }
-  return recorded;
-}
-
 /** Stripe sends this three days before a trial ends. */
 async function handleTrialWillEnd(subscription: Stripe.Subscription): Promise<boolean> {
   const userId = await findUserIdForSubscription(subscription);
@@ -1050,18 +915,6 @@ export async function enforceSingleTrialPerCard(
   return "reused";
 }
 
-async function userIdForInvoiceCustomer(invoice: Stripe.Invoice): Promise<string | null> {
-  const customerId = stripeObjectId(invoice.customer);
-  if (!customerId) return null;
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("user_id")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.user_id ?? null;
-}
-
 /**
  * 3-D Secure au renouvellement (C10) : la banque retient le prélèvement jusqu'à la confirmation du
  * client. La première facture passe par Checkout, qui gère lui-même la confirmation : seules les
@@ -1069,7 +922,7 @@ async function userIdForInvoiceCustomer(invoice: Stripe.Invoice): Promise<string
  */
 async function handleInvoicePaymentActionRequired(invoice: Stripe.Invoice): Promise<boolean> {
   if (!invoice.id || invoice.billing_reason === "subscription_create") return false;
-  const userId = await userIdForInvoiceCustomer(invoice);
+  const userId = await userIdOfStripeCustomer(invoice.customer);
   if (!userId) return false;
   await sendPaymentActionRequiredNotice({
     userId,
@@ -1081,7 +934,7 @@ async function handleInvoicePaymentActionRequired(invoice: Stripe.Invoice): Prom
 
 async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<boolean> {
   if (!invoice.id) return false;
-  const userId = await userIdForInvoiceCustomer(invoice);
+  const userId = await userIdOfStripeCustomer(invoice.customer);
   if (!userId) return false;
   await sendPaymentFailedNotice({
     userId,
@@ -1089,79 +942,6 @@ async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<bool
     nextAttemptAt: invoice.next_payment_attempt,
   });
   return true;
-}
-
-async function stripeSubscriptionIdOfUser(userId: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("stripe_subscription_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.stripe_subscription_id ?? null;
-}
-
-async function stripeUserIdFromPaymentObject(charge: Stripe.Charge): Promise<string | null> {
-  if (charge.metadata?.user_id) return charge.metadata.user_id;
-  const paymentIntentValue = charge.payment_intent;
-  if (paymentIntentValue) {
-    const paymentIntent =
-      typeof paymentIntentValue === "string"
-        ? await getStripe().paymentIntents.retrieve(paymentIntentValue)
-        : paymentIntentValue;
-    if (paymentIntent.metadata?.user_id) return paymentIntent.metadata.user_id;
-  }
-  // Subscription invoices carry no ImmoJudis metadata: the Stripe customer is
-  // the reliable link to the account.
-  const customerId = stripeObjectId(charge.customer);
-  if (!customerId) return null;
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("user_id")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.user_id ?? null;
-}
-
-async function recordStripePaymentState({
-  userId,
-  paymentIntentId,
-  state,
-  status,
-  event,
-  revokeImmediately,
-}: {
-  userId: string;
-  paymentIntentId: string;
-  state: StripePaymentLifecycleState;
-  status: StripeReconciledPlanStatus;
-  event: Stripe.Event;
-  revokeImmediately: boolean;
-}): Promise<boolean> {
-  const { data, error } = await supabaseAdmin.rpc("record_stripe_payment_state", {
-    p_entitlement_status: status,
-    p_event_created: event.created,
-    p_event_id: event.id,
-    p_event_type: event.type,
-    p_payment_intent_id: paymentIntentId,
-    p_revoke_immediately: revokeImmediately,
-    p_state: state,
-    p_user_id: userId,
-  });
-  if (error) throw new Error(error.message || "Stripe payment reconciliation failed.");
-  return data?.[0]?.recorded === true;
-}
-
-async function retrieveCurrentSubscription(
-  subscription: Stripe.Subscription,
-): Promise<Stripe.Subscription> {
-  try {
-    return await getStripe().subscriptions.retrieve(subscription.id);
-  } catch (error) {
-    if (isStripeMissingOrCancelled(error)) return subscription;
-    throw error;
-  }
 }
 
 /**
@@ -1242,7 +1022,7 @@ async function syncStripeSubscription(
   const userId = fallbackUserId || (await findUserIdForSubscription(subscription));
   if (!userId) return false;
 
-  const current = await retrieveCurrentSubscription(subscription);
+  const current = (await retrieveStripeSubscriptionIfExists(subscription.id)) ?? subscription;
   const customerId = stripeObjectId(current.customer);
   const price = current.items.data[0]?.price;
   let status = stripeSubscriptionStatusToPlanStatus(current.status);
@@ -1443,16 +1223,7 @@ async function findUserIdForSubscription(
   if (bySubscription.error) throw bySubscription.error;
   if (bySubscription.data?.user_id) return bySubscription.data.user_id;
 
-  const customerId = stripeObjectId(subscription.customer);
-  if (!customerId) return null;
-
-  const byCustomer = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("user_id")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (byCustomer.error) throw byCustomer.error;
-  return byCustomer.data?.user_id ?? null;
+  return userIdOfStripeCustomer(subscription.customer);
 }
 
 function unixToIso(value: number | null | undefined): string | null {

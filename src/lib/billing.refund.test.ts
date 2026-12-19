@@ -22,7 +22,7 @@ vi.mock("stripe", () => ({
 
 import type Stripe from "stripe";
 import { handleStripeWebhook } from "@/lib/billing";
-import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
 import {
   expandedInvoice,
   invoicePayment,
@@ -230,18 +230,19 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
     expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("abonnement déjà résilié chez Stripe : l'accès est coupé, sans nouvelle résiliation", async () => {
-    mocks.subscriptionsRetrieve.mockResolvedValue(
-      latestInvoicePaidBy("pi_month2", { status: "canceled" }),
-    );
+  it.each(["canceled", "incomplete_expired"] as const)(
+    "abonnement déjà terminé chez Stripe (%s) : l'accès est coupé, sans nouvelle résiliation",
+    async (status) => {
+      mocks.subscriptionsRetrieve.mockResolvedValue(latestInvoicePaidBy("pi_month2", { status }));
 
-    const result = await deliverRefund(charge());
+      const result = await deliverRefund(charge());
 
-    expect(result.handled).toBe(true);
-    expect(completionStatus()).toBe("processed");
-    expect(rpcCalls("record_stripe_payment_state")).toHaveLength(1);
-    expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
-  });
+      expect(result.handled).toBe(true);
+      expect(completionStatus()).toBe("processed");
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(1);
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+    },
+  );
 
   it("remboursement intégral d'un mois antérieur (geste commercial) : rien n'est écrit, événement ignoré", async () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(latestInvoicePaidBy("pi_month3"));
@@ -259,11 +260,10 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
   });
 
   it("abonnement en retard de paiement : la dernière facture n'a qu'un paiement ouvert, rien n'est écrit", async () => {
+    // Le paiement ouvert désigne le PaymentIntent de la charge : seul son statut le fait écarter.
     mocks.subscriptionsRetrieve.mockResolvedValue(
       subscriptionWithLatestInvoice(
-        expandedInvoice([invoicePayment({ payment_intent: "pi_month3" }, "open", "in_month3")], {
-          id: "in_month3",
-        }),
+        expandedInvoice([invoicePayment({ payment_intent: "pi_month2" }, "open")]),
         { status: "past_due" },
       ),
     );
