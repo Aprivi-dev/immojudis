@@ -183,8 +183,8 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
   rouvre pas la vente : absente, la vente est fermée.
 - **Ne jamais retirer `STRIPE_ANALYSIS_PRICE_ID` pour fermer la vente.** Sans lui, le Price des abonnés n'est plus
   reconnu : leur prochain événement d'abonnement les fait passer en Découverte alors qu'ils sont prélevés
-  (`isRecognisedAnalysisPrice`, `src/lib/billing.ts`), et le rapprochement quotidien se tait
-  (`billingReconciliationConfigured`). Pour changer de Price, ajouter d'abord l'ancien à
+  (`isRecognisedAnalysisPrice`, `src/lib/billing.ts`), et le rapprochement quotidien signale chaque
+  abonnement en `unknown_price`. Pour changer de Price, ajouter d'abord l'ancien à
   `STRIPE_ANALYSIS_LEGACY_PRICE_IDS`, puis remplacer `STRIPE_ANALYSIS_PRICE_ID`.
 - **Ne pas** supprimer le webhook ni la clé secrète tant qu'un abonnement existe : les renouvellements,
   résiliations et remboursements ne seraient plus répercutés sur les accès.
@@ -300,8 +300,8 @@ session) : un remboursement ou un litige d'achat ne touche **jamais** l'abonneme
    `STRIPE_ANALYSIS_PRODUCT_ID` (facultatif, limite le bon de déduction au produit Analyse). Redéployer : l'achat
    reste fermé.
 5. **Ouvrir** : `STRIPE_SALE_UNLOCK_SALES_OPEN=true`, redéployer. Fermer : retirer la variable (ou toute autre
-   valeur), redéployer. Fermer n'arrête ni le webhook, ni les remboursements, ni l'usage des crédits. Ne pas retirer
-   le Price tant que des achats existent : le rapprochement quotidien ne les contrôle qu'avec lui.
+   valeur), redéployer. Fermer n'arrête ni le webhook, ni les remboursements, ni l'usage des crédits. Le rapprochement
+   quotidien contrôle les achats avec ou sans le Price.
 
 ### Scénarios de recette (mode test, compte gratuit dont le déblocage gratuit est utilisé)
 
@@ -338,9 +338,10 @@ traiter avec la même règle.
 
 ### Rapprochement
 
-`/api/cron/billing-reconciliation` signale, quand le Price de l'achat est posé : `sale_unlock_paid_without_purchase`
-(session payée chez Stripe depuis plus de 2 heures, sans achat payé en base : rejouer l'événement depuis Stripe →
-Webhooks) et `sale_unlock_deducted_then_refunded` (achat déduit d'un premier mois puis remboursé, contesté ou
-perdu en litige : décision humaine, voir ci-dessus). Au paiement d'un premier mois, le webhook journalise aussi
+`/api/cron/billing-reconciliation` signale `sale_unlock_paid_without_purchase` (session payée chez Stripe depuis
+plus de 2 heures, sans achat payé en base : rejouer l'événement depuis Stripe → Webhooks) et
+`sale_unlock_deducted_then_refunded` (achat déduit d'un premier mois puis remboursé, contesté ou perdu en litige :
+décision humaine, voir ci-dessus). Ce second écart est signalé pendant 8 jours après le remboursement ou le
+litige, puis il disparaît : traiter dans la semaine. Au paiement d'un premier mois, le webhook journalise aussi
 `unit_deduction_settlement_mismatch` (journaux Vercel, préfixe `[billing]`) quand la base a réglé moins d'achats
 que le bon appliqué (achat remboursé ou contesté entre le checkout et le paiement) : même décision humaine.
