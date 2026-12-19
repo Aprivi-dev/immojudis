@@ -305,8 +305,8 @@ de publication ci-dessus reste à la charge du propriétaire.
   `release`, fait avancer `production` sur le commit appliqué. Un rouge peut aussi signaler un historique
   incohérent (« Migration history integrity checks failed ») ou une base injoignable après les reprises du
   script : le journal le précise.
-- **Le passage quotidien** (07:10 UTC, que GitHub lance souvent avec plusieurs heures de retard) part du
-  dernier commit de `main`. Il est rouge tant qu'une migration attend, même sans nouveau `push`, et il fait
+- **Le passage quotidien**, que GitHub lance souvent avec plusieurs heures de retard sur l'heure prévue,
+  part du dernier commit de `main`. Il est rouge tant qu'une migration attend, même sans nouveau `push`, et il fait
   avancer `production` si elle est en retard (fusion automatique de Dependabot, exécution annulée ou
   échouée). Si `production` contient déjà ce commit, `advance` est vert sans rien pousser (« already
   contains … : nothing to do »).
@@ -386,7 +386,7 @@ de `main` dans `vercel.json`, en ajoutant `"main": false` à `git.deploymentEnab
   workflow `push` (constaté sur une fusion automatique passée : ni CI ni CodeQL sur son commit).
   `Release Production` ne part donc pas à la fusion : son passage quotidien rattrape le retard de
   `production`, et le lancement manuel reste possible pour ne pas l'attendre. Sans CI sur ce commit,
-  `Apply Supabase Migrations` refuse de partir (« Garde-fous du workflow », plus haut).
+  `Apply Supabase Migrations` refuse de partir (« Pas de CI sur la tête de `main` », plus haut).
 - **Ce que `pending` ne lit pas** : il compare seulement les fichiers `supabase/migrations/*.sql` avec
   l'historique. Il ne voit ni les index créés hors transaction par
   `scripts/apply-supabase-concurrent-index-operations.mjs` (étape d'`Apply Supabase Migrations`), ni la

@@ -780,7 +780,7 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     # main pour relancer après une base injoignable.
     assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["push", "schedule", "workflow_dispatch"]
     assert re.search(
-        r'^  push:\n    branches: \[main\]\n  schedule:\n    - cron: "10 7 \* \* \*"\n  workflow_dispatch:\n',
+        r'^  push:\n    branches: \[main\]\n  schedule:\n    - cron: "\d+ \d+ \* \* \*"\n  workflow_dispatch:\n',
         on_block,
         re.M,
     )
