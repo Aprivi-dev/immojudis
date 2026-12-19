@@ -36,3 +36,9 @@ ef03f7697beb655f2e56241991d7f19aefee8aa6:services/data-pipeline/src/commune_inse
 174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1734
 174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1748
 174ff6e4f1ae668c5cfeb8a15e635bcb3ae9cede:scripts/check-security-invariants.test.mjs:generic-api-key:1780
+
+# Faux positifs (19/12/2026) : valeur factice de clé Stripe dans un test (`sk_test_` suivi d'un mot de
+# dix lettres), remplacée depuis par une valeur plus courte. Les deux commits restent dans l'historique
+# de la branche de la PR jusqu'à sa fusion ; le scan parcourt toutes les branches.
+550c79a6a9c18dbeff4b44646b1492dbfd40279b:src/lib/billing-refund-scope.test.ts:stripe-access-token:173
+a7f1232d955ce7143a197946f2fa41e6e76d0056:src/lib/billing-revocation.test.ts:stripe-access-token:210

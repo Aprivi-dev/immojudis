@@ -207,7 +207,7 @@ describe("cancelSubscriptionForRevocation", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_revocation");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_revoke");
   });
 
   it("résilie avec le motif de la coupure", async () => {
