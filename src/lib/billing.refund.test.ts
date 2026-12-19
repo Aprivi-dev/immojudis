@@ -22,7 +22,7 @@ vi.mock("stripe", () => ({
 
 import type Stripe from "stripe";
 import { handleStripeWebhook } from "@/lib/billing";
-import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
 import {
   expandedInvoice,
   invoicePayment,

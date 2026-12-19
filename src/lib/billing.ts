@@ -46,13 +46,17 @@ import {
   findOrCreateStripeCustomer,
   getStripe,
   getUserSubscription,
-  isStripeResourceMissing,
   resolveBillingOrigin,
+  retrieveStripeSubscriptionIfExists,
   stripeObjectId,
   stripeSecretKey,
+  userIdOfStripeCustomer,
 } from "@/lib/billing-stripe";
-import { isRevocationCancellation } from "@/lib/billing-refund-scope";
-import { handleChargeDispute, handleChargeRefunded } from "@/lib/billing-revocation";
+import {
+  handleChargeDispute,
+  handleChargeRefunded,
+  isRevocationCancellation,
+} from "@/lib/billing-revocation";
 import {
   handleSaleUnlockCheckoutCompleted,
   handleSaleUnlockCheckoutExpired,
@@ -911,18 +915,6 @@ export async function enforceSingleTrialPerCard(
   return "reused";
 }
 
-async function userIdForInvoiceCustomer(invoice: Stripe.Invoice): Promise<string | null> {
-  const customerId = stripeObjectId(invoice.customer);
-  if (!customerId) return null;
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("user_id")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.user_id ?? null;
-}
-
 /**
  * 3-D Secure au renouvellement (C10) : la banque retient le prélèvement jusqu'à la confirmation du
  * client. La première facture passe par Checkout, qui gère lui-même la confirmation : seules les
@@ -930,7 +922,7 @@ async function userIdForInvoiceCustomer(invoice: Stripe.Invoice): Promise<string
  */
 async function handleInvoicePaymentActionRequired(invoice: Stripe.Invoice): Promise<boolean> {
   if (!invoice.id || invoice.billing_reason === "subscription_create") return false;
-  const userId = await userIdForInvoiceCustomer(invoice);
+  const userId = await userIdOfStripeCustomer(invoice.customer);
   if (!userId) return false;
   await sendPaymentActionRequiredNotice({
     userId,
@@ -942,7 +934,7 @@ async function handleInvoicePaymentActionRequired(invoice: Stripe.Invoice): Prom
 
 async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<boolean> {
   if (!invoice.id) return false;
-  const userId = await userIdForInvoiceCustomer(invoice);
+  const userId = await userIdOfStripeCustomer(invoice.customer);
   if (!userId) return false;
   await sendPaymentFailedNotice({
     userId,
@@ -950,17 +942,6 @@ async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<bool
     nextAttemptAt: invoice.next_payment_attempt,
   });
   return true;
-}
-
-async function retrieveCurrentSubscription(
-  subscription: Stripe.Subscription,
-): Promise<Stripe.Subscription> {
-  try {
-    return await getStripe().subscriptions.retrieve(subscription.id);
-  } catch (error) {
-    if (isStripeResourceMissing(error)) return subscription;
-    throw error;
-  }
 }
 
 /**
@@ -1041,7 +1022,7 @@ async function syncStripeSubscription(
   const userId = fallbackUserId || (await findUserIdForSubscription(subscription));
   if (!userId) return false;
 
-  const current = await retrieveCurrentSubscription(subscription);
+  const current = (await retrieveStripeSubscriptionIfExists(subscription.id)) ?? subscription;
   const customerId = stripeObjectId(current.customer);
   const price = current.items.data[0]?.price;
   let status = stripeSubscriptionStatusToPlanStatus(current.status);
@@ -1242,16 +1223,7 @@ async function findUserIdForSubscription(
   if (bySubscription.error) throw bySubscription.error;
   if (bySubscription.data?.user_id) return bySubscription.data.user_id;
 
-  const customerId = stripeObjectId(subscription.customer);
-  if (!customerId) return null;
-
-  const byCustomer = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("user_id")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (byCustomer.error) throw byCustomer.error;
-  return byCustomer.data?.user_id ?? null;
+  return userIdOfStripeCustomer(subscription.customer);
 }
 
 function unixToIso(value: number | null | undefined): string | null {

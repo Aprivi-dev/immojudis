@@ -1,6 +1,7 @@
 import "server-only";
 import Stripe from "stripe";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { VAT_EXEMPTION_INVOICE_MENTION } from "@/lib/analysis-offer";
 import { ConfigurationError } from "@/lib/api-errors";
@@ -104,6 +105,24 @@ export async function findStripeCustomersOfAccount(
   return found.data.filter((customer) => !customer.deleted);
 }
 
+/**
+ * Compte rattaché à un client Stripe, par la ligne d'abonnement qui garde l'identifiant du client ;
+ * `null` sans client, ou si aucune ligne ne le porte. Une erreur de lecture remonte.
+ */
+export async function userIdOfStripeCustomer(
+  customer: string | Stripe.Customer | Stripe.DeletedCustomer | null,
+): Promise<string | null> {
+  const customerId = stripeObjectId(customer);
+  if (!customerId) return null;
+  const { data, error } = await supabaseAdmin
+    .from("user_subscriptions")
+    .select("user_id")
+    .eq("stripe_customer_id", customerId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.user_id ?? null;
+}
+
 export async function getUserSubscription(
   auth: SupabaseAuthContext,
 ): Promise<UserSubscriptionRow | null> {
@@ -124,6 +143,21 @@ export async function getUserSubscription(
  */
 export function isStripeResourceMissing(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === "resource_missing";
+}
+
+/**
+ * L'abonnement tel que Stripe le tient maintenant ; `null` si Stripe ne le connaît pas (ou plus).
+ * Toute autre erreur remonte.
+ */
+export async function retrieveStripeSubscriptionIfExists(
+  ...args: [subscriptionId: string, params?: Stripe.SubscriptionRetrieveParams]
+): Promise<Stripe.Subscription | null> {
+  try {
+    return await getStripe().subscriptions.retrieve(...args);
+  } catch (error) {
+    if (isStripeResourceMissing(error)) return null;
+    throw error;
+  }
 }
 
 /**

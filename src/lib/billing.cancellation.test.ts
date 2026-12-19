@@ -36,7 +36,7 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 
 import type Stripe from "stripe";
 import { cancellationNoticeKind, handleStripeWebhook } from "@/lib/billing";
-import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
 
 const rpcCalls = (name: string) => mocks.rpc.mock.calls.filter(([called]) => called === name);
 

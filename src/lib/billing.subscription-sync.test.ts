@@ -34,7 +34,7 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 
 import type Stripe from "stripe";
 import { handleStripeWebhook } from "@/lib/billing";
-import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
 
 /** `from()` of the journal and of the payment lifecycle: chainable and awaitable. */
 function tableAnswer(result: { data: unknown; error: unknown }) {

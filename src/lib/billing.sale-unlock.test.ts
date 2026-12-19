@@ -77,7 +77,7 @@ import {
 } from "@/lib/analysis-offer";
 import { SALE_UNLOCK_PURCHASE_REFUSAL_CODES } from "@/lib/sale-unlock-checkout-contract";
 import { handleStripeWebhook } from "@/lib/billing";
-import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-refund-scope";
+import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
 import { createSaleUnlockCheckoutSession } from "@/lib/billing-sale-unlock";
 import {
   expandedInvoice,
