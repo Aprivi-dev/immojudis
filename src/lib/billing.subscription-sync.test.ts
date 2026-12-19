@@ -765,7 +765,6 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
       status: 400,
     });
 
-    // Seul le refus est compté (alerte stripe.webhook.rejected) : rien n'est journalisé ni traité.
     expect(mocks.rpc.mock.calls).toEqual([
       ["record_stripe_webhook_rejection", { p_reason: "mode_mismatch" }],
     ]);

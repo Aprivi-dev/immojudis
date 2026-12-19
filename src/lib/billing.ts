@@ -548,10 +548,8 @@ export async function handleStripeWebhook({
   signature,
 }: {
   payload: string;
-  signature: string | null;
+  signature: string;
 }): Promise<StripeWebhookResult> {
-  if (!signature) throw new Error("Stripe webhook signature is missing.");
-
   const stripe = getStripe();
   const event = stripe.webhooks.constructEvent(payload, signature, stripeWebhookSecret());
   if (stripeEventModeMismatch(event.livemode, stripeSecretKey())) {
