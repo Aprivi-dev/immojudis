@@ -63,6 +63,7 @@ import {
   handleChargeRefunded,
   isRevocationCancellation,
 } from "@/lib/billing-revocation";
+import { disputePauseIdOf, userHasOpenPaymentDispute } from "@/lib/billing-dispute-collection";
 import {
   handleSaleUnlockCheckoutCompleted,
   handleSaleUnlockCheckoutExpired,
@@ -661,9 +662,20 @@ export class StripeEventModeMismatchError extends PublicApiError {
   }
 }
 
-export function stripeSubscriptionStatusToPlanStatus(
-  status: Stripe.Subscription.Status | string,
+/**
+ * État d'accès d'un abonnement Stripe, seule conversion du webhook et du rapprochement. Un
+ * abonnement dont l'encaissement est suspendu (`pause_collection`, pendant un litige ou posé à la
+ * main) n'ouvre pas l'accès : Stripe laisse son statut inchangé, la conversion le met en pause.
+ */
+export function stripeSubscriptionPlanStatus(
+  subscription: Pick<Stripe.Subscription, "status" | "pause_collection">,
 ): PlanStatus {
+  const status = stripeStatusToPlanStatus(subscription.status);
+  const grantsAccess = status === "trialing" || status === "active" || status === "past_due";
+  return subscription.pause_collection && grantsAccess ? "paused" : status;
+}
+
+function stripeStatusToPlanStatus(status: Stripe.Subscription.Status | string): PlanStatus {
   switch (status) {
     case "trialing":
       return "trialing";
@@ -1005,17 +1017,6 @@ export function isRecognisedAnalysisPrice(
   return true;
 }
 
-async function userHasOpenPaymentDispute(userId: string): Promise<boolean> {
-  const { data, error } = await supabaseAdmin
-    .from("stripe_payment_lifecycle")
-    .select("payment_intent_id")
-    .eq("user_id", userId)
-    .eq("state", "disputed")
-    .limit(1);
-  if (error) throw new Error(error.message || "Stripe dispute read failed.");
-  return (data?.length ?? 0) > 0;
-}
-
 /** `apply_stripe_subscription_state` refusal for an old subscription id that no longer matters. */
 const SUPERSEDED_SUBSCRIPTION_REASON = "superseded_subscription";
 
@@ -1042,7 +1043,7 @@ async function syncStripeSubscription(
   const current = (await retrieveStripeSubscriptionIfExists(subscription.id)) ?? subscription;
   const customerId = stripeObjectId(current.customer);
   const price = current.items.data[0]?.price;
-  const stripeStatus = stripeSubscriptionStatusToPlanStatus(current.status);
+  const stripeStatus = stripeSubscriptionPlanStatus(current);
   // Un litige ouvert l'emporte : un `subscription.updated` (même tardif) ne rouvre pas l'accès
   // que `charge.dispute.created` a suspendu. Le litige gagné ou perdu règle ensuite l'accès.
   // Lu une seule fois par événement, pour tout abonnement encore vivant : il fixe aussi la raison
@@ -1058,11 +1059,15 @@ async function syncStripeSubscription(
     });
   }
   const status: PlanStatus = disputeOpen ? "paused" : stripeStatus;
+  // La phrase « contestation » exige un litige ouvert en base ; un encaissement suspendu sans
+  // litige ouvert (posé à la main, ou reprise pas encore faite) ne parle pas de paiement en attente.
   const accessSuspension: CancellationAccessSuspension = disputeOpen
     ? "dispute"
-    : status === "paused"
-      ? "payment_pending"
-      : "none";
+    : status === "paused" && current.pause_collection
+      ? "collection_paused"
+      : status === "paused"
+        ? "payment_pending"
+        : "none";
   const plan: PlanCode = isRecognisedAnalysisPrice(price)
     ? resolveStripePlanCode({
         metadataPlanCode: current.metadata?.plan_code,
@@ -1094,6 +1099,9 @@ async function syncStripeSubscription(
       stripe_current_period_end: stripeCurrentPeriodEndIso(current),
       cancel_at_period_end: current.cancel_at_period_end,
       canceled_at: unixToIso(current.canceled_at),
+      // Réécrit à chaque synchronisation, `null` compris : litige pour lequel l'encaissement est
+      // suspendu chez Stripe, absent pour une suspension posée à la main.
+      stripe_pause_dispute_id: disputePauseIdOf(current),
       synced_at: new Date().toISOString(),
     }),
     p_plan_code: plan,

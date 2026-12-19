@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   chargesRetrieve: vi.fn(),
   subscriptionsRetrieve: vi.fn(),
   subscriptionsCancel: vi.fn(),
+  subscriptionsUpdate: vi.fn(),
+  invoicesList: vi.fn(),
   recordSaleUnlockAcceptance: vi.fn(),
   sendCommercialConfirmation: vi.fn(),
   requireAuth: vi.fn(),
@@ -41,7 +43,12 @@ vi.mock("stripe", () => ({
     customers = { create: mocks.customersCreate, search: mocks.customersSearch };
     paymentIntents = { retrieve: mocks.paymentIntentsRetrieve };
     charges = { retrieve: mocks.chargesRetrieve };
-    subscriptions = { retrieve: mocks.subscriptionsRetrieve, cancel: mocks.subscriptionsCancel };
+    subscriptions = {
+      retrieve: mocks.subscriptionsRetrieve,
+      cancel: mocks.subscriptionsCancel,
+      update: mocks.subscriptionsUpdate,
+    };
+    invoices = { list: mocks.invoicesList };
   },
 }));
 // La configuration des paiements Analyse (clé, webhook, identité légale, emails) est supposée
@@ -780,6 +787,9 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
     expect(mocks.from).not.toHaveBeenCalledWith("user_subscriptions");
     expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
     expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
+    // Ni suspension des prélèvements, ni retenue des relances de l'abonnement.
+    expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
+    expect(mocks.invoicesList).not.toHaveBeenCalled();
   }
 
   it("remboursement total d'un achat à l'unité : seul l'achat passe à refunded", async () => {

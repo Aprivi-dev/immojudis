@@ -10,8 +10,9 @@ import {
   analysisSubscriptionPriceIds,
   getStripe,
   stripeAccessPeriodEndIso,
-  stripeSubscriptionStatusToPlanStatus,
+  stripeSubscriptionPlanStatus,
 } from "@/lib/billing";
+import { disputePauseIdOf } from "@/lib/billing-dispute-collection";
 import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-discrepancy";
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import { serverEnv } from "@/lib/env";
@@ -59,8 +60,12 @@ export type StripeSubscriptionView = {
   customerId: string | null;
   userId: string | null;
   stripeStatus: string;
-  /** État converti comme le webhook le fait (`stripeSubscriptionStatusToPlanStatus`). */
+  /** État converti comme le webhook le fait (`stripeSubscriptionPlanStatus`). */
   planStatus: string;
+  /** Encaissement suspendu chez Stripe (`pause_collection`) : l'abonnement n'ouvre pas l'accès. */
+  collectionPaused: boolean;
+  /** Litige pour lequel l'encaissement est suspendu (`disputePauseIdOf`), `null` sinon. */
+  pauseDisputeId: string | null;
   currentPeriodEnd: string | null;
   priceId: string | null;
   /** Montant unitaire du Price en centimes (`null` : inconnu ou tarification à paliers). */
@@ -74,9 +79,11 @@ const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
 /**
  * L'abonnement ouvre-t-il l'accès, comme la base le lirait ? Un impayé (`past_due`) ne l'ouvre que
  * pendant le délai de grâce de `isPlanPeriodActive`, compté depuis la fin de période que le webhook
- * enregistre (`stripeAccessPeriodEndIso`) : au-delà, Stripe relance encore mais la base a coupé.
+ * enregistre (`stripeAccessPeriodEndIso`) : au-delà, Stripe relance encore mais la base a coupé. Un
+ * abonnement dont l'encaissement est suspendu ne l'ouvre jamais.
  */
 function stripeViewGrantsAccess(view: StripeSubscriptionView, now: Date): boolean {
+  if (view.collectionPaused) return false;
   if (!ACCESS_STRIPE_STATUSES.has(view.stripeStatus)) return false;
   return (
     view.stripeStatus !== "past_due" ||
@@ -158,7 +165,7 @@ function databaseAccessDiscrepancy(
 }
 
 export function stripeSubscriptionView(subscription: Stripe.Subscription): StripeSubscriptionView {
-  const planStatus = stripeSubscriptionStatusToPlanStatus(subscription.status);
+  const planStatus = stripeSubscriptionPlanStatus(subscription);
   const customer = subscription.customer;
   const endedUnix = subscription.ended_at ?? subscription.canceled_at;
   return {
@@ -167,6 +174,8 @@ export function stripeSubscriptionView(subscription: Stripe.Subscription): Strip
     userId: subscription.metadata?.user_id || null,
     stripeStatus: subscription.status,
     planStatus,
+    collectionPaused: subscription.pause_collection != null,
+    pauseDisputeId: disputePauseIdOf(subscription),
     currentPeriodEnd: stripeAccessPeriodEndIso(subscription, planStatus),
     priceId: subscription.items.data[0]?.price?.id ?? null,
     priceAmountCents: subscription.items.data[0]?.price?.unit_amount ?? null,
@@ -277,7 +286,7 @@ export function compareStripeWithDatabase({
         databaseAccessDiscrepancy(
           row,
           subscription,
-          `La base ouvre l'accès (${row.status}), l'abonnement Stripe est ${subscription.stripeStatus}.`,
+          `La base ouvre l'accès (${row.status}), l'abonnement Stripe est ${subscription.stripeStatus}${subscription.collectionPaused ? " (encaissement suspendu)" : ""}.`,
         ),
       );
     }
@@ -300,7 +309,8 @@ export const REVERSED_PAYMENT_STATES: ReadonlySet<string> = new Set(["refunded",
 
 /**
  * Litige ouvert : au moins un paiement du compte dans cet état. Même règle que
- * `userHasOpenPaymentDispute` (`billing.ts`), qui garde la ligne en pause ; un test les compare.
+ * `userHasOpenPaymentDispute` (`billing-dispute-collection.ts`), qui garde la ligne en pause ; un
+ * test les compare.
  */
 export const OPEN_DISPUTE_STATE = "disputed";
 

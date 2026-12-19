@@ -23,24 +23,39 @@ import {
   resolveStripePlanCode,
   stripeAccessPeriodEndIso,
   stripeCurrentPeriodEndIso,
-  stripeSubscriptionStatusToPlanStatus,
+  stripeSubscriptionPlanStatus,
 } from "@/lib/billing";
 
 describe("billing helpers", () => {
+  const planStatus = (
+    status: Stripe.Subscription.Status,
+    pause_collection: Stripe.Subscription.PauseCollection | null = null,
+  ) => stripeSubscriptionPlanStatus({ status, pause_collection });
+  const PAUSED_COLLECTION = { behavior: "void", resumes_at: null } as const;
+
   it("maps Stripe subscription states to ImmoJudis plan states", () => {
-    expect(stripeSubscriptionStatusToPlanStatus("trialing")).toBe("trialing");
-    expect(stripeSubscriptionStatusToPlanStatus("active")).toBe("active");
-    expect(stripeSubscriptionStatusToPlanStatus("past_due")).toBe("past_due");
-    expect(stripeSubscriptionStatusToPlanStatus("paused")).toBe("paused");
-    expect(stripeSubscriptionStatusToPlanStatus("canceled")).toBe("cancelled");
-    expect(stripeSubscriptionStatusToPlanStatus("incomplete_expired")).toBe("expired");
+    expect(planStatus("trialing")).toBe("trialing");
+    expect(planStatus("active")).toBe("active");
+    expect(planStatus("past_due")).toBe("past_due");
+    expect(planStatus("paused")).toBe("paused");
+    expect(planStatus("canceled")).toBe("cancelled");
+    expect(planStatus("incomplete_expired")).toBe("expired");
+  });
+
+  it("never grants access while Stripe collection is paused (status left unchanged by Stripe)", () => {
+    for (const status of ["active", "past_due", "trialing", "unpaid"] as const) {
+      expect(planStatus(status, PAUSED_COLLECTION)).toBe("paused");
+    }
+    // A finished subscription stays finished.
+    expect(planStatus("canceled", PAUSED_COLLECTION)).toBe("cancelled");
+    expect(planStatus("incomplete_expired", PAUSED_COLLECTION)).toBe("expired");
   });
 
   it("never grants access for incomplete or unpaid Stripe subscriptions", () => {
     const now = new Date("2026-10-13T12:00:00.000Z");
     const periodEnd = "2026-11-13T12:00:00.000Z";
-    for (const stripeStatus of ["incomplete", "unpaid"]) {
-      const status = stripeSubscriptionStatusToPlanStatus(stripeStatus);
+    for (const stripeStatus of ["incomplete", "unpaid"] as const) {
+      const status = planStatus(stripeStatus);
       expect(status).toBe("paused");
       expect(isPlanPeriodActive(status, periodEnd, now)).toBe(false);
     }

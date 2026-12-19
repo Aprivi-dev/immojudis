@@ -161,6 +161,14 @@ export async function retrieveStripeSubscriptionIfExists(
 }
 
 /**
+ * L'abonnement Stripe est-il terminé ? `canceled` (résilié) et `incomplete_expired` (premier
+ * paiement jamais confirmé) sont les deux statuts dont Stripe ne sort plus : rien n'y est à résilier.
+ */
+export function stripeSubscriptionTerminated(status: Stripe.Subscription.Status): boolean {
+  return status === "canceled" || status === "incomplete_expired";
+}
+
+/**
  * La charge est-elle remboursée en entier ? `amount_refunded` cumule chez Stripe les remboursements
  * successifs de la charge. Vaut pour l'abonnement comme pour l'achat à l'unité.
  */

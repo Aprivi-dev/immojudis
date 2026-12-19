@@ -35,6 +35,8 @@ const stripeSub = (overrides: Partial<StripeSubscriptionView> = {}): StripeSubsc
   userId: "user-1",
   stripeStatus: "active",
   planStatus: "active",
+  collectionPaused: false,
+  pauseDisputeId: null,
   currentPeriodEnd: FUTURE,
   priceId: "price_a",
   ...overrides,
@@ -323,8 +325,9 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
   });
 
   it("reprend la règle du webhook sur le litige ouvert (`userHasOpenPaymentDispute`)", () => {
-    const source = readFileSync(resolve("src/lib/billing.ts"), "utf8");
-    const body = /async function userHasOpenPaymentDispute[\s\S]*?\n}/.exec(source)?.[0] ?? "";
+    const source = readFileSync(resolve("src/lib/billing-dispute-collection.ts"), "utf8");
+    const body =
+      /export async function userHasOpenPaymentDispute[\s\S]*?\n}/.exec(source)?.[0] ?? "";
     expect(body).toContain('.from("stripe_payment_lifecycle")');
     expect(body).toContain(`.eq("state", "${OPEN_DISPUTE_STATE}")`);
   });
@@ -514,7 +517,45 @@ describe("stripeSubscriptionView", () => {
       planStatus: "paused",
       priceId: "price_z",
       endedAt: new Date(1_800_000_000_000).toISOString(),
+      collectionPaused: false,
+      pauseDisputeId: null,
     });
+  });
+});
+
+describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", () => {
+  const pausedForDispute = () =>
+    stripeSubscriptionView({
+      id: "sub_1",
+      status: "active",
+      customer: "cus_1",
+      metadata: { user_id: "user-1", immojudis_dispute_pause: "dp_1" },
+      pause_collection: { behavior: "void", resumes_at: null },
+      items: { data: [{ current_period_end: 1_900_000_000, price: { id: "price_a" } }] },
+      ended_at: null,
+      canceled_at: null,
+    } as unknown as Stripe.Subscription);
+
+  it("convertit un abonnement actif suspendu en pause, avec le litige de la suspension", () => {
+    expect(pausedForDispute()).toMatchObject({
+      stripeStatus: "active",
+      planStatus: "paused",
+      collectionPaused: true,
+      pauseDisputeId: "dp_1",
+    });
+  });
+
+  it("signale une base qui ouvre l'accès d'un abonnement suspendu", () => {
+    expect(compare([pausedForDispute()], [row({ status: "active" })])).toEqual([
+      expect.objectContaining({
+        kind: "database_access_stripe_closed",
+        detail: expect.stringContaining("encaissement suspendu"),
+      }),
+    ]);
+  });
+
+  it("ne compte pas comme prélevé sans accès un abonnement suspendu dont la ligne est en pause", () => {
+    expect(compare([pausedForDispute()], [row({ status: "paused" })])).toEqual([]);
   });
 });
 

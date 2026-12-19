@@ -56,7 +56,7 @@ Point de terminaison : `<origine>/api/stripe/webhook`. Événements à cocher (e
 | `invoice.payment_failed`                                                       | Email « Votre paiement n'a pas abouti »                                          |
 | `invoice.payment_action_required`                                              | Email « Confirmez le paiement » (3-D Secure au renouvellement, C10)              |
 | `charge.refunded`                                                              | Coupe l'abonnement si remboursement total de sa dernière facture ; achat (§ 8)   |
-| `charge.dispute.created`, `charge.dispute.closed`                              | Suspend puis rétablit ou non l'accès (abonnement ou achat, § 8)                  |
+| `charge.dispute.created`, `charge.dispute.closed`                              | Suspend accès, prélèvements et relances, puis reprend ou résilie ; achat (§ 8)   |
 
 Un événement non listé est journalisé « ignored » : sans danger, mais inutile.
 
