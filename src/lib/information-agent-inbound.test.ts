@@ -3,7 +3,10 @@ import {
   detectInformationAgentContactOptOut,
   findInboundToken,
 } from "@/lib/information-agent-inbound/reply-intent";
-import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
+import {
+  conflictsWithSale,
+  extractInformationAgentFacts,
+} from "@/lib/information-agent-inbound/fact-extraction";
 import {
   htmlToPlainText,
   normalizeEmail,
@@ -484,5 +487,51 @@ describe("information agent inbound parsing", () => {
       value: "Visite le 14 septembre 2026",
     });
     expect(facts[1]?.proposedValue).toEqual({ value: "DPE C" });
+  });
+});
+
+describe("information agent sale date conflicts", () => {
+  const saleDateFact = (text: string) => {
+    const fact = extractInformationAgentFacts(`La date de la vente est fixée au ${text}.`)[0];
+    if (fact?.factKey !== "sale_date") throw new Error(`No sale date fact in: ${text}`);
+    return fact;
+  };
+  const sale = (saleDate: string | null) => ({
+    surface_m2: null,
+    app_surface_m2: null,
+    land_surface_m2: null,
+    rooms_count: null,
+    occupancy_status: null,
+    sale_date: saleDate,
+    starting_price_eur: null,
+    property_type: null,
+    address: null,
+  });
+
+  it.each([
+    ["winter", "15 janvier 2026", "2026-01-14T23:00:00+00:00"],
+    ["summer", "15 juillet 2026", "2026-07-14T22:00:00+00:00"],
+  ])(
+    "accepts the Paris day of a sale stored at Paris midnight (%s)",
+    (_season, factDate, saleDate) => {
+      expect(conflictsWithSale(saleDateFact(factDate), sale(saleDate))).toBe(false);
+    },
+  );
+
+  it("flags the day before a sale stored at Paris midnight", () => {
+    expect(
+      conflictsWithSale(saleDateFact("14 janvier 2026"), sale("2026-01-14T23:00:00+00:00")),
+    ).toBe(true);
+  });
+
+  it("keeps a late-evening sale on its Paris day", () => {
+    const lateEvening = sale("2026-01-14T22:30:00+00:00");
+    expect(conflictsWithSale(saleDateFact("14 janvier 2026"), lateEvening)).toBe(false);
+    expect(conflictsWithSale(saleDateFact("15 janvier 2026"), lateEvening)).toBe(true);
+  });
+
+  it("flags an unreadable sale date and leaves an empty one alone", () => {
+    expect(conflictsWithSale(saleDateFact("15 janvier 2026"), sale("pas une date"))).toBe(true);
+    expect(conflictsWithSale(saleDateFact("15 janvier 2026"), sale(null))).toBe(false);
   });
 });

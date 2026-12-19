@@ -4,7 +4,9 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewState,
 } from "@/lib/ai-review-guard";
+import { isCalendarDay } from "@/lib/calendar-day";
 import { LISTING_DPE_CLASS_KEYS } from "@/lib/dpe";
+import { parisDateKeyOrNull } from "@/lib/paris-time";
 
 /**
  * Relecture IA d'une vente : les colonnes lues, l'assainissement des lignes de projection, les lignes
@@ -218,7 +220,8 @@ function isCanonicalValueMatch(
   const canonicalValue = canonicalValueForField(fieldKey, sale);
   if (canonicalValue == null || reviewedValue == null) return false;
   if (fieldKey === "sale.sale_date") {
-    return dateOnly(reviewedValue) !== null && dateOnly(reviewedValue) === dateOnly(canonicalValue);
+    const reviewedDay = parisSaleDay(reviewedValue);
+    return reviewedDay !== null && reviewedDay === parisSaleDay(canonicalValue);
   }
   if (
     [
@@ -244,7 +247,8 @@ function isCanonicalValueMatch(
     const reviewedClass = energyClass(reviewedValue, "ges");
     return reviewedClass !== null && reviewedClass === energyClass(canonicalValue, "ges");
   }
-  return normalizedText(reviewedValue) === normalizedText(canonicalValue);
+  const reviewedText = normalizedText(reviewedValue);
+  return reviewedText !== null && reviewedText === normalizedText(canonicalValue);
 }
 
 function canonicalValueForField(fieldKey: string, sale: CanonicalSaleRow): unknown {
@@ -339,8 +343,19 @@ function numericValue(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function dateOnly(value: unknown): string | null {
+const INSTANT_WITH_OFFSET =
+  /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/**
+ * Le jour de Paris, comme la garde SQL (`sale_date at time zone 'Europe/Paris'`, migration
+ * 20260929103000) : une date seule « AAAA-MM-JJ » telle quelle, un instant ramené au jour de Paris.
+ * Un instant sans décalage serait lu dans le fuseau du serveur : il ne correspond à rien, comme une
+ * valeur illisible.
+ */
+function parisSaleDay(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const match = value.trim().match(/^\d{4}-\d{2}-\d{2}/);
-  return match?.[0] ?? null;
+  const text = value.trim();
+  if (isCalendarDay(text)) return text;
+  const instant = INSTANT_WITH_OFFSET.exec(text);
+  return instant && isCalendarDay(instant[1]) ? parisDateKeyOrNull(text) : null;
 }

@@ -5,6 +5,7 @@ import {
   replyTextForExtraction,
 } from "@/lib/information-agent-inbound/text";
 import { normalizeComparableText } from "@/lib/normalize-comparable-text";
+import { parisDateKeyOrNull } from "@/lib/paris-time";
 import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
 import { reviewStatement } from "@/lib/information-agent-inbound/review-signals";
 import type { ReviewReason } from "@/lib/information-agent-review-reasons";
@@ -721,7 +722,7 @@ export function conflictsWithSale(
     return sale.occupancy_status != null && sale.occupancy_status !== value;
   }
   if (fact.factKey === "sale_date") {
-    return sale.sale_date != null && String(sale.sale_date).slice(0, 10) !== String(value);
+    return sale.sale_date != null && parisDateKeyOrNull(sale.sale_date) !== String(value);
   }
   if (fact.factKey === "property_type") {
     return sale.property_type != null && sale.property_type !== String(value);
