@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { responseError } from "@/lib/client-api-core";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import { BillingActions } from "./BillingActions";
 
@@ -163,7 +164,8 @@ describe("BillingActions", () => {
     expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
   });
 
-  it("hides « Résilier mon abonnement » once the subscription is paused", async () => {
+  it("keeps « Résilier mon abonnement » while the subscription is paused and opens the cancellation flow", async () => {
+    // Accès suspendu (litige, impayé) : le plan lu est Découverte, l'abonnement Stripe vit encore.
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: {
         plan: "decouverte",
@@ -173,8 +175,32 @@ describe("BillingActions", () => {
     });
     renderActions();
     await screen.findByRole("button", { name: "Gérer mon abonnement" });
-    expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
+    const cancel = await screen.findByRole("button", { name: "Résilier mon abonnement" });
+
+    fireEvent.click(cancel);
+    await waitFor(() => expect(mocks.openSubscriptionCancellation).toHaveBeenCalledTimes(1));
+    expect(mocks.openBillingPortal).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["paused", "decouverte"],
+    ["active", "analyse"],
+  ] as const)(
+    "hides « Résilier mon abonnement » for a %s subscription without a period end",
+    async (status, plan) => {
+      mocks.fetchAccessPlan.mockResolvedValue({
+        plan: {
+          plan,
+          currentPeriodEnd: null,
+          billing: { status, hasStripeCustomer: true, graceEndsAt: null },
+        },
+      });
+      renderActions();
+      await waitFor(() => expect(mocks.fetchAccessPlan).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole("status", { busy: true })).toBeNull());
+      expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
+    },
+  );
 
   it("shows the end of the grace period, not the start of the unpaid period, when a renewal failed", async () => {
     mocks.fetchAccessPlan.mockResolvedValue({
@@ -260,6 +286,26 @@ describe("BillingActions", () => {
 
     expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gérer mon abonnement/ })).toBeNull();
+  });
+
+  it("shows the refusal of the server as is when a payment dispute is still open", async () => {
+    const refusal =
+      "Un paiement de votre compte est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la contestation.";
+    mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
+    mocks.startAnalyseCheckout.mockRejectedValue(
+      responseError(409, { error: refusal, code: "CONFLICT" }),
+    );
+    renderActions();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    await screen.findByRole("dialog");
+    for (const consent of screen.getAllByRole("checkbox")) fireEvent.click(consent);
+    fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(refusal));
+    // La page reste en place : le récapitulatif est toujours ouvert et la commande réessayable.
+    const confirm = screen.getByRole("button", { name: "Commander avec obligation de paiement" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("opens the configured offer recap and requires both consents before checkout", async () => {

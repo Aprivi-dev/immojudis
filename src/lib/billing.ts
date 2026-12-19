@@ -3,7 +3,12 @@ import type Stripe from "stripe";
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { normalizePlanCode, type PlanCode, type PlanStatus } from "@/lib/plans";
+import {
+  isCancellableSubscriptionStatus,
+  normalizePlanCode,
+  type PlanCode,
+  type PlanStatus,
+} from "@/lib/plans";
 import { nullableRpcArg } from "@/lib/rpc-args";
 import {
   type CheckoutConsent,
@@ -102,6 +107,9 @@ function resolveAnalysisPriceId(): string {
 const ANALYSIS_ALREADY_ATTACHED_MESSAGE =
   "Un abonnement Analyse ou un checkout est déjà associé à ce compte. Gérez-le depuis le portail Stripe.";
 
+const PAYMENT_DISPUTE_OPEN_MESSAGE =
+  "Un paiement de votre compte est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la contestation.";
+
 function stripeWebhookSecret(): string {
   const secret = serverEnv().stripe.webhookSecret;
   if (!secret)
@@ -136,6 +144,11 @@ export async function createPlanCheckoutSession({
   // Souscrire en cours d'essai ferait de toute façon perdre les jours restants (l'abonnement
   // remplace l'essai : `resolvePlanEntitlements` ne donne l'essai qu'à un compte Découverte).
   assertAnalysisCheckoutOpen(process.env);
+  // Un litige ouvert suspend tout abonnement du compte (`syncStripeSubscription`) : le nouvel
+  // abonnement serait payé sans accès. Refus avant toute réservation et tout appel à Stripe.
+  if (await userHasOpenPaymentDispute(auth.userId)) {
+    throw new PublicApiError(PAYMENT_DISPUTE_OPEN_MESSAGE, 409);
+  }
   const stripe = getStripe();
   const appOrigin = resolveBillingOrigin(origin);
   const priceId = resolveAnalysisPriceId();
@@ -471,9 +484,6 @@ export function billingPortalCancelReturnUrl(appOrigin: string): string {
   return `${appOrigin}/compte`;
 }
 
-/** Subscription statuses for which the cancellation flow of the portal is offered. */
-const CANCELLABLE_SUBSCRIPTION_STATUSES: readonly string[] = ["trialing", "active", "past_due"];
-
 export function buildBillingPortalSessionParams({
   appOrigin,
   customerId,
@@ -523,7 +533,7 @@ export async function createBillingPortalSession({
   let cancelSubscriptionId: string | null = null;
   if (intent === "cancel") {
     cancelSubscriptionId = subscription.stripe_subscription_id;
-    if (!cancelSubscriptionId || !CANCELLABLE_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
+    if (!cancelSubscriptionId || !isCancellableSubscriptionStatus(subscription.status)) {
       throw new PublicApiError(
         "Aucun abonnement Analyse à résilier n'est associé à ce compte.",
         409,
@@ -1188,6 +1198,11 @@ async function confirmCancellationIfRequested({
         current.trial_end ??
         eventCreated)
       : (current.ended_at ?? current.canceled_at ?? eventCreated);
+  // Seule lecture de la suspension pour l'email : pendant une contestation bancaire, l'accès ne
+  // reste pas ouvert jusqu'à la fin du contrat. Une erreur de lecture fait rejouer l'événement
+  // (même clé d'idempotence de l'email), plutôt que d'annoncer un accès ouvert à tort.
+  const accessSuspendedByDispute =
+    kind === "scheduled" && (await userHasOpenPaymentDispute(userId));
   // Never throws: a delivery problem must not fail (and replay) the subscription sync.
   await sendCancellationConfirmationNotice({
     userId,
@@ -1196,6 +1211,7 @@ async function confirmCancellationIfRequested({
     kind,
     accessEndsAt,
     trialing: kind === "scheduled" && current.status === "trialing",
+    accessSuspendedByDispute,
   });
 }
 

@@ -81,6 +81,26 @@ const scheduled = (overrides: Partial<Stripe.Subscription> = {}) =>
     ...overrides,
   });
 
+const OPEN_ACCESS_EFFECT =
+  "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.";
+const SUSPENDED_ACCESS_EFFECT =
+  "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse reste suspendu tant que la contestation du paiement auprès de votre banque est en cours.";
+
+/** Un paiement du compte est contesté auprès de la banque (`stripe_payment_lifecycle`). */
+function openDispute() {
+  mocks.from.mockImplementation((table: string) =>
+    tableAnswer({
+      data:
+        table === "stripe_webhook_events"
+          ? { processing_status: "processed" }
+          : table === "stripe_payment_lifecycle"
+            ? [{ payment_intent_id: "pi_disputed" }]
+            : [],
+      error: null,
+    }),
+  );
+}
+
 let eventCounter = 0;
 /** Stripe event ids already seen: the journal answers `false` for a replayed one. */
 let seenEvents = new Set<string>();
@@ -162,7 +182,66 @@ describe("confirmation de résiliation par email", () => {
     });
     expect(call.message.text).toContain("bien reçu votre demande de résiliation");
     expect(call.message.text).toContain("17 mars 2030");
+    expect(call.message.text).toContain(OPEN_ACCESS_EFFECT);
+    expect(call.message.text).not.toContain("suspendu");
     expect(call.message.text).toContain("Votre compte Découverte et vos données restent");
+  });
+
+  describe("pendant une contestation bancaire", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      openDispute();
+    });
+
+    it("annonce l'accès suspendu, pas un accès ouvert jusqu'à la fin du contrat", async () => {
+      mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
+
+      const result = await deliver("customer.subscription.updated", scheduled(), {
+        previous: { cancel_at_period_end: false },
+      });
+
+      expect(result.handled).toBe(true);
+      expect(mocks.from).toHaveBeenCalledWith("stripe_payment_lifecycle");
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+      const call = mocks.sendResendEmail.mock.calls[0]![0];
+      expect(call.idempotencyKey).toBe(`immojudis-cancellation-confirmation-sub_1-${REQUESTED_AT}`);
+      expect(call.message.text).toContain(SUSPENDED_ACCESS_EFFECT);
+      expect(call.message.html).toContain(SUSPENDED_ACCESS_EFFECT);
+      expect(call.message.text).not.toContain("reste ouvert");
+      expect(call.message.html).not.toContain("reste ouvert");
+      expect(call.message.text).toContain("bien reçu votre demande de résiliation");
+      expect(call.message.text).toContain("Votre compte Découverte et vos données restent");
+    });
+
+    it("n'ajoute pas la phrase de l'essai, déjà couverte par « aucun prélèvement »", async () => {
+      const trialing = scheduled({ status: "trialing", trial_end: PERIOD_END });
+      mocks.subscriptionsRetrieve.mockResolvedValue(trialing);
+
+      await deliver("customer.subscription.updated", trialing, {
+        previous: { cancel_at_period_end: false },
+      });
+
+      const text = mocks.sendResendEmail.mock.calls[0]![0].message.text as string;
+      expect(text).toContain(SUSPENDED_ACCESS_EFFECT);
+      expect(text).not.toContain("essai gratuit");
+    });
+
+    it("n'envoie qu'une confirmation pour la résiliation, rejeu et fin de contrat compris", async () => {
+      mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
+
+      await deliver("customer.subscription.updated", scheduled(), {
+        id: "evt_cancel_disputed",
+        previous: { cancel_at_period_end: false },
+      });
+      await deliver("customer.subscription.updated", scheduled(), {
+        id: "evt_cancel_disputed",
+        previous: { cancel_at_period_end: false },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(scheduled({ status: "canceled" }));
+      await deliver("customer.subscription.deleted", scheduled({ status: "canceled" }));
+
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("n'envoie qu'un email quand le même événement est rejoué", async () => {

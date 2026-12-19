@@ -255,13 +255,25 @@ export type PlanEntitlements = {
   };
 };
 
-/** Statuses that mean Stripe holds a live subscription the customer can still manage. */
+/**
+ * Statuses that mean Stripe holds a live subscription the customer can still manage. Every one of
+ * them can also be cancelled, a suspended (`paused`) subscription included: the customer can always
+ * end the contract.
+ */
 const STRIPE_SUBSCRIPTION_STATUSES: readonly string[] = [
   "past_due",
   "paused",
   "trialing",
   "active",
 ];
+
+/**
+ * Statut pour lequel le parcours de résiliation du portail Stripe est proposé. Même règle pour le
+ * bouton « Résilier mon abonnement » et pour le serveur, qui la vérifie sur la ligne du compte.
+ */
+export function isCancellableSubscriptionStatus(status: string | null | undefined): boolean {
+  return status != null && STRIPE_SUBSCRIPTION_STATUSES.includes(status);
+}
 
 /**
  * True when a real Stripe subscription exists, so the billing portal (not a new

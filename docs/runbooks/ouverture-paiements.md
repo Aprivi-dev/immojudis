@@ -141,6 +141,11 @@ Compléments du scénario 8 (remboursements, rétractation et litige) :
   (`losing_evidence`, à vérifier dans la documentation Stripe) ; vérifier que l'abonnement est résilié avec le
   commentaire de résiliation `immojudis:revocation:dispute_lost` et qu'aucun email « Confirmation de votre
   résiliation » ne part.
+- **Résiliation pendant un litige** (supposé, à confirmer en mode test) : le parcours de résiliation du portail
+  Stripe accepte un abonnement dont l'accès est suspendu chez nous (chez Stripe, il est encore `active` ou
+  `past_due`). Litige ouvert (carte `4000 0000 0000 0259`) : « Mon compte » → « Résilier mon abonnement » doit
+  ouvrir la résiliation en fin de période, et l'email « Confirmation de votre résiliation » dire que l'accès Analyse
+  reste suspendu tant que la contestation est en cours.
 - **Consigne aux opérateurs** : pour un remboursement ordinaire, ne pas résilier l'abonnement à la main dans Stripe
   avant de rembourser. Le remboursement total de la dernière facture le résilie tout seul, avec le commentaire
   `immojudis:revocation:refund` ; une résiliation manuelle préalable n'a pas ce commentaire et fait partir l'email

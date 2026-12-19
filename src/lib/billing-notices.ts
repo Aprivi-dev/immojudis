@@ -388,6 +388,7 @@ export function buildCancellationConfirmationMessage({
   kind,
   accessEndsAt,
   trialing = false,
+  accessSuspendedByDispute = false,
 }: {
   from: string;
   to: string;
@@ -397,19 +398,27 @@ export function buildCancellationConfirmationMessage({
    * open until then). `immediate`: the subscription is already cancelled (access is over).
    */
   kind: CancellationNoticeKind;
-  /** Unix seconds of the end of Analyse access. */
+  /** Unix seconds of the end of the contract (end of Analyse access, unless it is suspended). */
   accessEndsAt: number;
   /** True while the free trial is running: nothing will be charged. */
   trialing?: boolean;
+  /**
+   * `scheduled` only: Analyse access is suspended while a payment of the account is disputed with
+   * the bank, so it does not stay open until the end date. This sentence already says that nothing
+   * is charged until then: the trial sentence is not added.
+   */
+  accessSuspendedByDispute?: boolean;
 }): ResendEmailMessage {
   const accountUrl = `${appUrl}/compte`;
   const endDate = stripeDay(accessEndsAt);
   const receipt =
     "Nous confirmons avoir bien reçu votre demande de résiliation de l’abonnement Immojudis Analyse.";
   const effect =
-    kind === "scheduled"
-      ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.${trialing ? " Votre essai gratuit n’étant pas terminé, aucun montant ne sera prélevé." : ""}`
-      : `Votre contrat a pris fin le ${endDate} : votre accès Analyse est terminé et l’abonnement n’est pas renouvelé.`;
+    kind === "immediate"
+      ? `Votre contrat a pris fin le ${endDate} : votre accès Analyse est terminé et l’abonnement n’est pas renouvelé.`
+      : accessSuspendedByDispute
+        ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse reste suspendu tant que la contestation du paiement auprès de votre banque est en cours.`
+        : `Votre contrat prend fin le ${endDate}, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.${trialing ? " Votre essai gratuit n’étant pas terminé, aucun montant ne sera prélevé." : ""}`;
   const remains = "Votre compte Découverte et vos données restent accessibles.";
   const subject = "Confirmation de votre résiliation";
   const lines = [
@@ -456,6 +465,7 @@ export async function sendCancellationConfirmationNotice({
   kind,
   accessEndsAt,
   trialing,
+  accessSuspendedByDispute,
 }: {
   userId: string;
   subscriptionId: string;
@@ -464,6 +474,7 @@ export async function sendCancellationConfirmationNotice({
   kind: CancellationNoticeKind;
   accessEndsAt: number;
   trialing?: boolean;
+  accessSuspendedByDispute?: boolean;
 }): Promise<"sent" | "skipped" | "failed"> {
   const config = resolveTransactionalEmailConfig();
   if (!config.configured || !config.apiKey || !config.from || !config.appUrl) return "skipped";
@@ -485,6 +496,7 @@ export async function sendCancellationConfirmationNotice({
         kind,
         accessEndsAt,
         trialing,
+        accessSuspendedByDispute,
       }),
       category: "billing",
     });
