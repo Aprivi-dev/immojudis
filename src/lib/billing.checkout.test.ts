@@ -491,8 +491,10 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     });
     mocks.from.mockImplementation(() => {
       const query: Record<string, unknown> = {};
-      for (const method of ["select", "eq", "limit"]) query[method] = () => query;
+      for (const method of ["select", "eq"]) query[method] = () => query;
       query.maybeSingle = async () => ({ data: { processing_status: "processed" }, error: null });
+      // `stripe_payment_lifecycle` : aucun litige ouvert pour le compte.
+      query.limit = async () => ({ data: [], error: null });
       return query;
     });
     mocks.adminRpc.mockImplementation(async (name: string) => {

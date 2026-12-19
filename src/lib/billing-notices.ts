@@ -395,7 +395,8 @@ export function buildCancellationConfirmationMessage({
   appUrl: string;
   /**
    * `scheduled`: the cancellation takes effect at the end of the current period (access stays
-   * open until then). `immediate`: the subscription is already cancelled (access is over).
+   * open until then, unless it is suspended). `immediate`: the subscription is already cancelled
+   * (access is over).
    */
   kind: CancellationNoticeKind;
   /** Unix seconds of the end of the contract (end of Analyse access, unless it is suspended). */

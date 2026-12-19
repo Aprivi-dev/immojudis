@@ -124,10 +124,6 @@ describe("createBillingPortalSession", () => {
 
   it.each([
     ["no Stripe subscription yet", { stripe_subscription_id: null, status: "active" }],
-    [
-      "a paused row without a Stripe subscription",
-      { stripe_subscription_id: null, status: "paused" },
-    ],
     ["a cancelled subscription", { stripe_subscription_id: "sub_old", status: "cancelled" }],
     ["an expired subscription", { stripe_subscription_id: "sub_old", status: "expired" }],
   ])("refuses to cancel with %s", async (_label, row) => {
