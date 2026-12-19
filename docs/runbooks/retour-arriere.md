@@ -13,6 +13,7 @@ Dernier essai : jamais (à dater après un exercice sur un déploiement de prép
 | Le dernier déploiement casse le site (erreur 500, page blanche, build cassé)      | **Instant Rollback** Vercel vers le déploiement sain précédent (section suivante) |
 | Une fonctionnalité précise se comporte mal, le reste va bien                      | Son **interrupteur** (dernière section), sans revenir sur le déploiement          |
 | Le site fonctionne mais une **migration** vient d'être appliquée et pose problème | Section « Migrations » : pas de retour automatique, on corrige en avant           |
+| Une migration en attente ne peut pas être appliquée et bloque la mise en ligne    | Section « Branche `production` » : annuler sur `main` la PR de la migration       |
 | Des données sont fausses ou perdues                                               | Ne rien réécrire à chaud ; voir « Dernier recours : restauration de la base »     |
 | Un secret ou des données ont fuité                                                | `docs/runbooks/fuite-secret-ou-donnees.md` d'abord                                |
 
@@ -32,7 +33,10 @@ secrets GitHub, ni aux planifications `pg_cron`.
 5. **Après un retour arrière, Vercel arrête d'attribuer automatiquement le domaine aux nouveaux déploiements** :
    les prochains `push` sur `main` ne seront plus mis en production tout seuls. Une fois le correctif prêt,
    le promouvoir explicitement (**Promote**) ou réactiver l'attribution automatique ; ne pas laisser le site sur
-   l'ancien déploiement par oubli. À vérifier dans le tableau de bord après l'opération.
+   l'ancien déploiement par oubli. À vérifier dans le tableau de bord après l'opération. Une fois Vercel
+   basculé sur la branche `production` (section « Branche `production` »), ce sont les avances de cette
+   branche qui ne sont plus mises en production toutes seules. Le retour arrière se fait dans Vercel, jamais
+   en faisant reculer la branche.
 
 À savoir avant de revenir en arrière :
 
@@ -45,6 +49,34 @@ secrets GitHub, ni aux planifications `pg_cron`.
 - **Les tâches planifiées** (`pg_cron` qui appelle les routes `/api/cron/*`) appellent maintenant l'ancien code.
   Vérifier `operational_job_runs` après le retour (voir `docs/operations/planification.md`).
 - Un retour arrière n'annule pas les e-mails déjà envoyés ni les écritures de la collecte.
+
+## Branche `production` : mise en ligne après les migrations
+
+Le workflow « Release Production » fait avancer la branche `production` sur chaque commit de `main`, mais
+seulement quand aucune migration n'attend en production ; sinon, c'est le dernier travail d'« Apply
+Supabase Migrations » qui la fait avancer. **Vercel publie encore `main` tant que l'activation décrite dans
+`docs/vercel_setup.md` (« Mise en ligne par la branche `production` ») n'est pas faite** : jusque-là, ce
+qui suit ne change rien au site.
+
+Après l'activation :
+
+- **Le dernier commit de `main` n'est pas en ligne** : « Release Production » est rouge sur ce commit.
+  Migration en attente : lancer « Apply Supabase Migrations ». Historique illisible (base injoignable) :
+  relancer « Release Production » à la main sur `main`. Si « Release Production » n'a pas tourné (fusion
+  automatique de Dependabot), le lancer à la main sur `main`.
+- **Urgence, une migration en attente ne peut pas être appliquée** (elle échoue, ou elle prendrait un
+  verrou en pleine collecte) : le site reste sur le dernier commit publié, correctifs suivants compris.
+  Annuler sur `main` (revert) la PR qui apporte la migration, puis laisser faire le circuit normal : plus
+  rien n'attend, « Release Production » publie le commit d'annulation. La migration revient plus tard dans
+  une nouvelle PR, corrigée. **Seulement si la migration n'est pas encore appliquée** : une fois appliquée,
+  elle est dans l'historique de production, et retirer son fichier de `main` fait échouer le contrôle
+  d'intégrité de l'historique (« Migration history integrity checks failed »). Toutes les avances de
+  `production` et la prochaine application seraient alors bloquées. Une migration déjà appliquée se
+  corrige en avant (section suivante).
+- **Ne jamais pousser à la main sur `production`**, ni pour un correctif ni pour revenir en arrière : un
+  commit absent de `main` ferait échouer toutes les avances suivantes. Un correctif passe par `main`, un
+  retour arrière par Vercel (Instant Rollback, plus haut). Seule exception, en dépannage : une avance rapide
+  vers un commit de `main`, faite par quelqu'un qui sait le faire, après un contrôle des migrations vert.
 
 ## Migrations : additive ou destructive
 
@@ -65,7 +97,8 @@ avant** par une nouvelle migration, appliquée par le workflow « Apply Supabase
    déploie à la fusion suppose que les migrations de la même demande sont en production).
 2. **Étape 2, le code** : il passe en production (déploiement Vercel). Il doit tolérer une migration pas encore
    appliquée quand la fenêtre est courte (les routes planifiées répondent `skipped: not_migrated` plutôt que
-   d'échouer).
+   d'échouer). Après l'activation de la branche `production`, il n'est publié qu'une fois la migration
+   appliquée ; l'ancien code doit alors fonctionner quelques minutes avec la nouvelle base.
 3. **Étape 3, nettoyage** : une migration **destructive** ne vient que dans une release ultérieure, une fois que
    l'ancien code ne tourne plus nulle part (aucun déploiement restaurable ne l'utilise, aucune route planifiée,
    aucun workflow de collecte). Un changement de signature de fonction se fait par une **nouvelle** fonction à

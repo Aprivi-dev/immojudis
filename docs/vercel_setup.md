@@ -217,16 +217,19 @@ en production. Dès qu'une PR contenant un fichier `supabase/migrations/*.sql` e
 `confirm_target` = `production`). Ne pas attendre le prochain lot : le 14/10/2026, quatre
 migrations (`20261021120000` à `20261023110000`) sont restées en retard sur `main` alors que le code
 correspondant était en ligne, et la fonction de déblocages de l'offre Découverte était cassée en
-production.
+production. Cet ordre reste à la charge du propriétaire tant que Vercel publie `main` : la branche
+`production` (section « Mise en ligne par la branche `production` » plus bas) le fera respecter une fois
+l'activation faite.
 
 **Garde-fous du workflow.** Le lancement reste manuel (aucune application automatique). Avant
 d'appliquer quoi que ce soit, le travail `validate` lit les contrôles du commit par l'API GitHub
 (`GITHUB_TOKEN`, droit `checks: read` seul, `scripts/check-commit-ci-green.mjs`) et refuse tant que
 l'un des travaux de `ci.yml` n'est pas terminé et vert : attendre la fin du CI (ou le relancer), puis
 relancer le workflow. Les secrets de base ne sont donnés qu'aux étapes qui parlent à la base.
-Le contrôle `Check Pending Supabase Migrations` démarre aussi à chaque `push` sur `main` qui touche
-`supabase/migrations/**` : il est alors rouge jusqu'à l'application des migrations, ce qui prévient
-dès la fusion et non quatre à sept heures plus tard.
+Le dernier travail, `release`, fait avancer la branche `production` sur le commit appliqué ; il n'a ni
+secret ni environnement. Le workflow `Release Production`, lancé à chaque `push` sur `main`, est rouge
+tant qu'une migration attend : il prévient dès la fusion. Ce rouge ne bloque pas l'application, car
+`scripts/check-commit-ci-green.mjs` ne lit que les travaux de `ci.yml`.
 
 **Un échec de l'étape « Detect production schema drift » ne dit pas la même chose selon le message
 du journal** (les migrations, elles, sont déjà appliquées quand cette étape s'exécute) :
@@ -244,11 +247,121 @@ Un diff terminé n'est jamais réessayé : une vraie dérive échoue du premier 
 #80 (14/10/2026), migrations appliquées mais étape de dérive en échec sur un timeout de connexion de
 pg-delta, run #81 entièrement vert.
 
+### Mise en ligne par la branche `production`
+
+**État actuel : le mécanisme fonctionne, mais Vercel publie encore `main`.** La branche `production`
+avance comme décrit ci-dessous, sans effet sur le site, tant que l'activation (plus bas) n'est pas faite.
+Jusque-là, l'ordre de publication ci-dessus reste à la charge du propriétaire.
+
+**Principe.**
+
+- Le workflow `Release Production` (`.github/workflows/release-production.yml`) démarre à chaque `push`
+  sur `main`. Son travail `pending` (environnement `Production`) compare les fichiers
+  `supabase/migrations/*.sql` du commit avec l'historique de production, par la même commande en lecture
+  seule que le contrôle quotidien (`node scripts/apply-supabase-migrations.mjs --dry-run
+--fail-on-pending`). Si rien n'attend, le travail `advance` fait avancer `production` sur ce commit.
+- Si une migration attend, `pending` est rouge et `production` reste sur le commit précédent. Le
+  propriétaire lance `Apply Supabase Migrations` comme avant ; son dernier travail, `release`, fait avancer
+  `production` sur le commit appliqué.
+- Comme l'état de la base est lu à chaque commit, un commit sans migration fusionné après une migration
+  en attente attend lui aussi. Un commit sans migration part dès la fusion si rien n'attend : il n'attend
+  pas la fin de la CI de `main`, comme avant.
+- Avance rapide seulement (`scripts/advance-production-branch.mjs`) : jamais de push forcé, jamais de
+  retour en arrière. Le commit doit être sur `main` (la tête de `main` ou un de ses ancêtres). Un commit
+  qui n'est pas sur `main`, ou qui ne descend pas de `production`, fait échouer le travail sans toucher à
+  la branche. Si la branche a bougé entre la lecture et le push, le script la relit et réussit si elle
+  contient déjà le commit. Au premier passage, il crée la branche sur le commit et l'écrit dans le journal.
+- Les travaux qui écrivent (`advance`, `release`) n'ont ni secret ni environnement : seulement le jeton
+  du workflow (`GITHUB_TOKEN`), avec le droit `contents: write`. Aucun secret nouveau, aucun accès de
+  Vercel à la base. L'application des migrations reste manuelle.
+- `pending` n'est pas un contrôle de CI : `scripts/check-commit-ci-green.mjs` n'exige que les travaux de
+  `ci.yml`. Rouge, il n'empêche pas `Apply Supabase Migrations` de partir.
+
+**Relancer à la main** (Actions, `Release Production`, **Run workflow** sur `main` : le workflow relit
+la base et publie le dernier commit de `main`) :
+
+- quand `pending` a échoué parce que l'historique n'a pas pu être lu (base injoignable, après les
+  reprises du script) : la branche n'avance pas, on bloque plutôt que de laisser passer ;
+- quand `Apply Supabase Migrations` a appliqué les migrations mais que son travail `apply` a échoué
+  ensuite (planificateur de santé, dérive de schéma) : `release` ne part pas ;
+- quand un commit a été poussé sur `main` pendant l'application : son `pending` a pu lire la migration
+  encore en attente.
+
+Deux `push` rapprochés : GitHub peut remplacer une exécution encore en file par la suivante (état
+« cancelled ») ; la suivante publie un commit plus récent, qui contient le premier.
+
+**Activation.** Gestes du propriétaire, dans cet ordre :
+
+1. **Vérifier le mécanisme.** Après la première fusion qui contient `Release Production`, vérifier que
+   le workflow est vert, que la branche `production` existe sur GitHub (le journal du travail `advance`
+   dit « production did not exist on the remote: created on … ») et qu'elle pointe sur le commit en ligne
+   (celui du déploiement de production dans Vercel). Si une migration attendait à cette fusion, la branche
+   n'est créée qu'après `Apply Supabase Migrations`. Vérifier aussi qu'un **déploiement d'aperçu de la
+   branche `production`** apparaît dans Vercel : qu'un push fait avec `GITHUB_TOKEN` déclenche un
+   déploiement Vercel n'a pas pu être vérifié à l'avance. Sans ce déploiement, ne pas aller plus loin.
+   Vérifier enfin une avance qui contient une modification de workflow : le jeton du workflow n'a pas le
+   droit `workflows`, et GitHub peut refuser une avance dont l'intervalle modifie un fichier de
+   `.github/workflows/`. Après une fusion qui modifie un tel fichier, le travail `advance` doit être vert
+   (« production advanced from … to … »). S'il est rouge avec ce motif, ne pas activer : l'identité qui
+   pousse sur `production` est alors à décider avant l'activation.
+2. **GitHub, protéger la branche.** Settings, Rules, Rulesets, New branch ruleset, cible `production` :
+   cocher « Restrict deletions » et « Block force pushes ». Qui peut mettre à jour la branche se décide à
+   l'activation, selon l'identité qui pousse.
+3. **Vercel, changer la branche de production** de `main` à `production`. Le chemin exact du menu n'a
+   pas pu être vérifié : dans le projet, Settings, Environments, Production (« Branch Tracking ») selon
+   l'interface récente, ou Settings, Git, « Production Branch » selon l'ancienne.
+4. **Tester** par une petite fusion sans migration : `Release Production` vert, `production` sur le
+   nouveau commit, et le déploiement de production de Vercel construit depuis `production`, plus depuis
+   `main`.
+
+Une fois l'activation faite, mettre à jour l'état actuel en tête de cette section et l'ordre de
+publication ci-dessus. Ne jamais pousser à la main sur `production` (une seule exception, de dépannage :
+`runbooks/retour-arriere.md`) : un commit qui n'est pas sur `main` empêcherait toutes les avances suivantes
+(elles exigent de descendre de `production`).
+
+**Coût des builds.** Pendant la transition, chaque avance de `production` donne un déploiement d'aperçu
+de plus dans Vercel. Après l'activation, chaque commit est construit deux fois : en aperçu depuis `main`,
+puis en production depuis `production`. Une PR postérieure à l'activation pourra couper les déploiements
+de `main` dans `vercel.json`, en ajoutant `"main": false` à `git.deploymentEnabled` (qui coupe déjà
+`claude/**` et `dependabot/**`). Pour revenir ensuite à `main` dans Vercel, retirer d'abord cette clé.
+
+**Ce que ce mécanisme ne couvre pas.**
+
+- **Le pipeline de collecte** : les workflows Python (`data-pipeline.yml` et les autres) exécutent `main`
+  sans attendre les migrations.
+- **La fenêtre « nouveau SQL, ancien code »** : entre la fin de l'application et le déploiement de
+  `production`, l'ancien code tourne quelques minutes sur la nouvelle base. La règle 8 de
+  `supabase/README.md` (migration compatible avec le code en ligne, changement qui casse l'ancien code en
+  deux PR) reste nécessaire.
+- **Les retours arrière** : un Instant Rollback ou un Redeploy vers un code plus ancien qu'une migration
+  destructive n'est pas protégé (`runbooks/retour-arriere.md`).
+- **Une migration en attente qui ne peut pas être appliquée** : le site reste sur le dernier commit
+  publié, correctifs fusionnés ensuite compris. Pour publier quand même, annuler sur `main` (revert) la PR
+  qui apporte la migration : plus rien n'attend, `Release Production` publie le commit d'annulation et ce
+  qui le précède sur `main`. Seulement pour une migration pas encore appliquée (procédure :
+  `runbooks/retour-arriere.md`).
+- **Les fusions automatiques de Dependabot** : `dependabot-auto-merge.yml` active la fusion automatique
+  avec le jeton de GitHub Actions (`gh pr merge --auto`). La fusion qui en résulte ne déclenche aucun
+  workflow `push` (constaté sur une fusion automatique passée : ni CI ni CodeQL sur son commit).
+  `Release Production` ne part donc pas, et `production` reste en retard jusqu'au push suivant sur `main`
+  ou jusqu'à un lancement manuel de `Release Production`.
+- **Ce que `pending` ne lit pas** : il compare seulement les fichiers `supabase/migrations/*.sql` avec
+  l'historique. Il ne voit ni les index créés hors transaction par
+  `scripts/apply-supabase-concurrent-index-operations.mjs` (étape d'`Apply Supabase Migrations`), ni la
+  configuration d'authentification (workflow manuel `apply-supabase-auth-config.yml`), ni le planificateur
+  de santé (`npm run ops:health-scheduler:configure`, étape d'`Apply Supabase Migrations`).
+- **Relancer le seul travail `advance`** d'une ancienne exécution réutilise son `pending` vert, qui peut
+  être devenu faux (après une restauration de la base, par exemple). Relancer l'exécution entière
+  (« Re-run all jobs ») ou lancer `Release Production` à la main.
+- **Les variables Vercel** : tout changement demande toujours un Redeploy ; ce mécanisme ne déclenche
+  rien sur un changement de variable.
+
 ### Contrôle quotidien des migrations en attente
 
 Le workflow `Check Pending Supabase Migrations`
 (`.github/workflows/check-pending-supabase-migrations.yml`) s'exécute tous les jours à 07:10 UTC
-(et à la main via `workflow_dispatch`, uniquement depuis `main`). Il compare les fichiers
+(et à la main via `workflow_dispatch`, uniquement depuis `main`) ; à chaque `push` sur `main`, la même
+lecture est faite par `Release Production`. Il compare les fichiers
 `supabase/migrations/*.sql` de `main` avec `supabase_migrations.schema_migrations` en production, avec
 les mêmes secrets que le workflow de migration (environnement `Production` : `SUPABASE_DB_URL`,
 `SUPABASE_DB_SSL_CA`, SSL `verify-full`).

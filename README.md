@@ -198,7 +198,9 @@ Une migration distante ne s'applique **que** par le workflow GitHub **« Apply S
 (Actions, depuis `main`, `confirm_target` = `production`), une fois la CI verte. Il applique les fichiers en
 attente puis contrôle l'absence de dérive. Ne pas lancer `npm run db:migrate` ni `npm run release:prepare` à
 la main depuis un poste de développement : ils écrivent en production. Le contrôle quotidien
-« Check Pending Supabase Migrations » signale les migrations en attente. Procédure, ordre de publication et
+« Check Pending Supabase Migrations » signale les migrations en attente. « Release Production » fait avancer
+la branche `production` quand aucune migration n'attend ; Vercel publie encore `main` tant que l'activation
+n'est pas faite. Procédure, ordre de publication et
 diagnostic : [`docs/vercel_setup.md`](docs/vercel_setup.md) ; retour arrière :
 [`docs/runbooks/retour-arriere.md`](docs/runbooks/retour-arriere.md).
 
