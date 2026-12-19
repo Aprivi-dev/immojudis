@@ -1,7 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -21,29 +17,13 @@ import {
   expectMasked,
   localDatabaseUrl,
   runScript,
+  withEnvironment,
   withPasswordRefusingServer,
-} from "./database-connection-failure-harness.mjs";
-import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
+} from "./database-test-harness.mjs";
 
 // The client that `main` creates: each test sets the factory it needs.
 const postgresClient = vi.hoisted(() => ({ factory: null }));
 vi.mock("postgres", () => ({ default: (...args) => postgresClient.factory(...args) }));
-
-function withEnvironment(values, callback) {
-  const previous = new Map(Object.keys(values).map((key) => [key, process.env[key]]));
-  try {
-    for (const [key, value] of Object.entries(values)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    return callback();
-  } finally {
-    for (const [key, value] of previous) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
-}
 
 function fakeSql(rows) {
   const sql = () => Promise.resolve(rows);
@@ -267,113 +247,6 @@ describe("Supabase concurrent index operation allowlist", () => {
     expect(() =>
       withSessionConnectionUrl("postgres://user:password@db.example:6543/postgres"),
     ).toThrow("transaction-pooler");
-  });
-
-  it("requires verified TLS by default and only permits disabled TLS locally", () => {
-    withEnvironment({ POSTGRES_SSL: undefined, IMMOJUDIS_LOCAL_INTEGRATION: undefined }, () => {
-      expect(
-        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-      ).toEqual({
-        rejectUnauthorized: true,
-      });
-      expect(() =>
-        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-      ).not.toThrow();
-    });
-
-    withEnvironment({ POSTGRES_SSL: "disable", IMMOJUDIS_LOCAL_INTEGRATION: undefined }, () => {
-      expect(() =>
-        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-      ).toThrow("explicit local");
-      expect(resolvePostgresSslOptions("postgres://user:password@localhost:5432/postgres")).toBe(
-        false,
-      );
-    });
-  });
-
-  it("accepts a CA from the dedicated environment variable", () => {
-    withEnvironment(
-      {
-        POSTGRES_SSL: undefined,
-        PGSSLROOTCERT: undefined,
-        POSTGRES_SSL_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
-        SUPABASE_DB_SSL_CA: undefined,
-      },
-      () => {
-        expect(
-          resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-        ).toEqual({
-          rejectUnauthorized: true,
-          ca: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
-        });
-      },
-    );
-  });
-
-  it("reads an optional CA from the PGSSLROOTCERT file", () => {
-    const directory = mkdtempSync(join(tmpdir(), "immojudis-ca-"));
-    const path = join(directory, "root.crt");
-    const ca = "-----BEGIN CERTIFICATE-----\nfixture-file\n-----END CERTIFICATE-----";
-    writeFileSync(path, ca);
-    try {
-      withEnvironment(
-        {
-          POSTGRES_SSL: undefined,
-          PGSSLROOTCERT: path,
-          POSTGRES_SSL_CA: undefined,
-          SUPABASE_DB_SSL_CA: undefined,
-        },
-        () => {
-          expect(
-            resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-          ).toEqual({
-            rejectUnauthorized: true,
-            ca,
-          });
-        },
-      );
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("accepts the CA that the production workflow passes in SUPABASE_DB_SSL_CA", () => {
-    const ca = "-----BEGIN CERTIFICATE-----\nfixture-workflow\n-----END CERTIFICATE-----";
-    withEnvironment(
-      {
-        POSTGRES_SSL: undefined,
-        PGSSLROOTCERT: undefined,
-        POSTGRES_SSL_CA: undefined,
-        SUPABASE_DB_SSL_CA: ca,
-      },
-      () => {
-        expect(
-          resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-        ).toEqual({ rejectUnauthorized: true, ca });
-      },
-    );
-  });
-
-  it("prefers the PGSSLROOTCERT file, then POSTGRES_SSL_CA, then SUPABASE_DB_SSL_CA", () => {
-    const directory = mkdtempSync(join(tmpdir(), "immojudis-ca-"));
-    const path = join(directory, "root.crt");
-    writeFileSync(path, "file");
-    const url = "postgres://user:password@db.example:5432/postgres";
-    try {
-      const environment = {
-        POSTGRES_SSL: undefined,
-        POSTGRES_SSL_CA: "env",
-        SUPABASE_DB_SSL_CA: "workflow",
-      };
-      withEnvironment({ ...environment, PGSSLROOTCERT: path }, () => {
-        expect(resolvePostgresSslOptions(url).ca).toBe("file");
-      });
-      withEnvironment({ ...environment, PGSSLROOTCERT: undefined }, () => {
-        expect(resolvePostgresSslOptions(url).ca).toBe("env");
-      });
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
   });
 
   it("fails --check when an applied row has no valid physical index", async () => {

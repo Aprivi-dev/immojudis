@@ -1,9 +1,26 @@
-// Shared by the tests of the scripts that work with the database: runs the real script against a local
-// address that refuses the connection or the password, and checks what it prints.
+// Shared by the tests of the scripts that work with the database: environment of one call, and runs of
+// the real script against a local address that refuses the connection or the password.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 
 import { expect } from "vitest";
+
+// Runs `callback` with these environment variables (undefined: unset), then restores them.
+function withEnvironment(values, callback) {
+  const previous = new Map(Object.keys(values).map((key) => [key, process.env[key]]));
+  try {
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    return callback();
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
 
 // Fictitious connection details: none of them may appear in what a script prints.
 const LEAK_USER = "leak-user";
@@ -92,5 +109,6 @@ export {
   expectMasked,
   localDatabaseUrl,
   runScript,
+  withEnvironment,
   withPasswordRefusingServer,
 };

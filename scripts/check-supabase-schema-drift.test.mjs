@@ -33,7 +33,7 @@ import {
   localDatabaseUrl,
   runScript,
   withPasswordRefusingServer,
-} from "./database-connection-failure-harness.mjs";
+} from "./database-test-harness.mjs";
 
 // Body of the `(...)` that opens at `openIndex`, quotes respected.
 function balancedBody(sql, openIndex) {

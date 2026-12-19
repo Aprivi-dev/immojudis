@@ -92,14 +92,14 @@ function secretPattern(secret) {
 const SHORTEST_MASKED_SECRET = 4;
 function maskSecrets(text, secrets) {
   return [...new Set(secrets)]
-    .filter((secret) => typeof secret === "string" && secret.length >= SHORTEST_MASKED_SECRET)
+    .filter((secret) => secret.length >= SHORTEST_MASKED_SECRET)
     .sort((left, right) => right.length - left.length)
     .reduce((masked, secret) => masked.replace(secretPattern(secret), MASKED), text);
 }
 
 // Any text the scripts copy, the text of a schema diff included: removes the given URLs, every form of
 // their password (passwordForms), even wrapped over several lines, and anything that looks like a
-// Postgres connection URL. A URL that is not one of the given ones is masked up to the end of its line.
+// Postgres connection URL. A URL that is not one of the given ones is masked up to the next space.
 function maskDatabaseUrls(text, databaseUrls) {
   return maskSecrets(
     text,

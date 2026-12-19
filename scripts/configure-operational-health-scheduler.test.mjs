@@ -6,7 +6,7 @@ import {
   localDatabaseUrl,
   runScript,
   withPasswordRefusingServer,
-} from "./database-connection-failure-harness.mjs";
+} from "./database-test-harness.mjs";
 
 describe("Operational health scheduler connection failures", () => {
   const script = new URL("./configure-operational-health-scheduler.mjs", import.meta.url).pathname;

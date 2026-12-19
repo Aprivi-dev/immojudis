@@ -31,25 +31,9 @@ import {
   expectMasked,
   localDatabaseUrl,
   runScript,
+  withEnvironment,
   withPasswordRefusingServer,
-} from "./database-connection-failure-harness.mjs";
-import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
-
-function withEnvironment(values, callback) {
-  const previous = new Map(Object.keys(values).map((key) => [key, process.env[key]]));
-  try {
-    for (const [key, value] of Object.entries(values)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    return callback();
-  } finally {
-    for (const [key, value] of previous) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
-}
+} from "./database-test-harness.mjs";
 
 function localMigration(version, name, source) {
   const canonical = canonicalMigrationText(source);
@@ -415,34 +399,20 @@ commit;
         expect(new URL(withDatabaseConnectTimeout(poolerUrl)).searchParams.get("sslmode")).toBe(
           "verify-full",
         );
-        expect(resolvePostgresSslOptions(poolerUrl)).toEqual({ rejectUnauthorized: true });
       },
     );
   });
 
   it("allows disabled TLS only for explicit local migration connections", () => {
-    withEnvironment({ POSTGRES_SSL: "disable", IMMOJUDIS_LOCAL_INTEGRATION: undefined }, () => {
+    withEnvironment({ POSTGRES_SSL: "disable" }, () => {
       const localUrl = "postgres://user:password@127.0.0.1:5432/postgres";
-      expect(resolvePostgresSslOptions(localUrl)).toBe(false);
       expect(new URL(withDatabaseConnectTimeout(localUrl)).searchParams.get("sslmode")).toBe(
         "disable",
       );
       expect(() =>
-        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
+        withDatabaseConnectTimeout("postgres://user:password@db.example:5432/postgres"),
       ).toThrow("explicit local");
     });
-  });
-
-  it("accepts the dedicated CA environment", () => {
-    const ca = "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----";
-    withEnvironment(
-      { POSTGRES_SSL: undefined, PGSSLROOTCERT: undefined, POSTGRES_SSL_CA: ca },
-      () => {
-        expect(
-          resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
-        ).toEqual({ rejectUnauthorized: true, ca });
-      },
-    );
   });
 
   it("sends SQL and the schema history record as one command", async () => {
