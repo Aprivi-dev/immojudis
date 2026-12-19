@@ -26,6 +26,7 @@ vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: vi.fn(async () => 1) 
 vi.mock("@/lib/sale-exports", () => ({ exportSalesCsv: mocks.exportCsv }));
 vi.mock("@/lib/billing", () => ({
   handleStripeWebhook: mocks.webhook,
+  StripeEventModeMismatchError: class StripeEventModeMismatchError extends Error {},
   createPlanCheckoutSession: mocks.checkout,
   createBillingPortalSession: mocks.portal,
   resolveCheckoutPlanCode: mocks.resolveCheckoutPlan,

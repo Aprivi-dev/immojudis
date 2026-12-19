@@ -1,12 +1,12 @@
-import { handleStripeWebhook } from "@/lib/billing";
+import { handleStripeWebhook, StripeEventModeMismatchError } from "@/lib/billing";
 import { PublicApiError } from "@/lib/api-errors";
 import { apiError, apiJson, createApiRequestContext } from "@/lib/api-observability";
 import { recordStripeWebhookRejection } from "@/lib/billing-webhook-rejections";
 
-// Refus en 400, chacun compté sans changer la réponse (alerte `stripe.webhook.rejected`) : signature
-// absente ou rejetée par la vérification de Stripe (ici), événement d'un autre mode que la clé
-// secrète (`handleStripeWebhook`). Toute autre panne (base, Stripe, configuration) répond 5xx pour
-// que Stripe rejoue l'événement.
+// Refus en 400, chacun compté ici sans changer la réponse (alerte `stripe.webhook.rejected`) :
+// signature absente, signature rejetée par la vérification de Stripe, événement d'un autre mode que
+// la clé secrète (`StripeEventModeMismatchError`). Toute autre panne (base, Stripe, configuration)
+// répond 5xx pour que Stripe rejoue l'événement.
 function isSignatureError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -36,6 +36,9 @@ export async function POST(request: Request) {
       return apiError(new PublicApiError("Signature Stripe invalide.", 400), context, {
         fallbackMessage: "Signature Stripe invalide.",
       });
+    }
+    if (error instanceof StripeEventModeMismatchError) {
+      recordStripeWebhookRejection("mode_mismatch");
     }
     return apiError(error, context, {
       fallbackMessage: "Webhook Stripe indisponible.",

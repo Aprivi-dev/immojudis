@@ -70,7 +70,6 @@ import {
   type UnitPurchaseDeduction,
   unitPurchaseDeductionSessionFields,
 } from "@/lib/billing-unit-deduction";
-import { recordStripeWebhookRejection } from "@/lib/billing-webhook-rejections";
 
 // Socle Stripe (`billing-stripe.ts`) : ces noms restent importables depuis `billing.ts`.
 export {
@@ -553,11 +552,7 @@ export async function handleStripeWebhook({
   const stripe = getStripe();
   const event = stripe.webhooks.constructEvent(payload, signature, stripeWebhookSecret());
   if (stripeEventModeMismatch(event.livemode, stripeSecretKey())) {
-    recordStripeWebhookRejection("mode_mismatch");
-    throw new PublicApiError(
-      "Mode de l’événement Stripe différent de celui de la clé secrète : événement refusé.",
-      400,
-    );
+    throw new StripeEventModeMismatchError();
   }
   const isNewEvent = await beginStripeWebhookEvent(event);
   if (!isNewEvent) {
@@ -572,9 +567,6 @@ export async function handleStripeWebhook({
 
   try {
     let handled = false;
-    // Un échec non rattrapé d'un de ces types ouvre `stripe.webhook.unrecovered` en critique (familles
-    // de `evaluate_stripe_webhook_signals`, migration 20261230100000) : un type ajouté hors de ces
-    // familles s'y ajoute.
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":
@@ -645,6 +637,17 @@ export async function handleStripeWebhook({
 function stripeEventModeMismatch(livemode: boolean, secretKey: string): boolean {
   const keyMode = stripeKeyMode(secretKey);
   return keyMode !== null && (keyMode === "live") !== livemode;
+}
+
+/** Événement d'un autre mode que la clé secrète : refus en 400, compté par la route. */
+export class StripeEventModeMismatchError extends PublicApiError {
+  constructor() {
+    super(
+      "Mode de l’événement Stripe différent de celui de la clé secrète : événement refusé.",
+      400,
+    );
+    this.name = "StripeEventModeMismatchError";
+  }
 }
 
 export function stripeSubscriptionStatusToPlanStatus(

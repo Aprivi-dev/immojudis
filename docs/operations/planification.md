@@ -153,9 +153,11 @@ suivi restés en attente (accusé de réception, prévenance de l'exploitation, 
 à tenir : `docs/runbooks/demandes-de-droits.md`.
 
 Les signaux du webhook Stripe non plus : `operational-health` évalue à chacun de ses passages les alertes
-`stripe.webhook.rejected` (appels refusés par `/api/stripe/webhook`, comptés par heure et par motif) et
-`stripe.webhook.unrecovered` (événement resté en échec plus d'une heure après sa dernière tentative, reçu depuis
-moins de 7 jours), par `public.evaluate_stripe_webhook_signals` (migration `20261230100000`), séparée
+`stripe.webhook.rejected` (appels refusés par `/api/stripe/webhook`, comptés par heure et par motif, la signature
+absente au plus une fois par minute et par instance ; critique dès un refus de mode, avertissement à partir de
+2 signatures invalides sur l'heure en cours et la précédente) et `stripe.webhook.unrecovered` (toujours critique :
+événement resté en échec plus d'une heure après sa dernière tentative, reçu depuis moins de 7 jours), par
+`public.evaluate_stripe_webhook_signals` (migration `20261230100000`), séparée
 d'`app_private.evaluate_operational_health`. Conduite à tenir : `docs/runbooks/stripe-webhook-unhealthy.md`.
 
 La complétude des annonces est recalculée par lots de 300 ventes (variable

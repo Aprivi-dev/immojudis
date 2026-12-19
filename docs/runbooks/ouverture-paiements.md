@@ -171,9 +171,9 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
    `immojudis:revocation:refund`, et l'absence d'email « Confirmation de votre résiliation ». Même critère d'arrêt
    qu'au scénario 8 : si l'événement `charge.refunded` finit « ignored » avec `reason: "not_latest_invoice_payment"`,
    fermer la vente (§ 5).
-6. Critère d'arrêt, après le premier paiement réel puis le lendemain : aucune des alertes
-   `stripe.webhook.rejected` (notifications refusées : secret ou mode mal posé) et `stripe.webhook.unrecovered`
-   (notification restée en échec) n'est ouverte, dans `/admin/operations` ou par la requête :
+6. Critère d'arrêt, après le premier paiement réel puis le lendemain : lire les alertes `stripe.webhook.rejected`
+   (notifications refusées : secret ou mode mal posé) et `stripe.webhook.unrecovered` (notification restée en
+   échec), dans `/admin/operations` ou par la requête :
 
    ```sql
    select alert_key, severity, first_seen_at, details
@@ -181,7 +181,12 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
    where alert_key in ('stripe.webhook.rejected', 'stripe.webhook.unrecovered') and status = 'open';
    ```
 
-   Si l'une est ouverte : fermer la vente (§ 5), puis suivre `docs/runbooks/stripe-webhook-unhealthy.md`.
+   - `stripe.webhook.rejected` : fermer la vente (§ 5) si l'alerte est **critique**, ou en avertissement **et** que
+     des livraisons de Stripe sont en 400 sur le point de terminaison du mode réel (tableau de bord de Stripe). Un
+     avertissement seul, avec des livraisons de Stripe en 200, ne ferme pas la vente : n'importe qui peut envoyer
+     deux requêtes mal signées. Même critère que la section `stripe.webhook.rejected` de
+     `docs/runbooks/stripe-webhook-unhealthy.md`, à suivre ensuite.
+   - `stripe.webhook.unrecovered` : suivre sa section dans `docs/runbooks/stripe-webhook-unhealthy.md`.
 
 ## 5. Retour arrière
 

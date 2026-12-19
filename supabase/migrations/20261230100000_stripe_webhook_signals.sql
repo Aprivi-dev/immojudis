@@ -17,35 +17,46 @@ set local statement_timeout = '60s';
 -- CE QUI CHANGE.
 -- 1. app_private.stripe_webhook_rejections : une ligne par tranche horaire UTC et par motif (signature_missing,
 --    signature_invalid, mode_mismatch), avec un compteur et l'instant du dernier refus. Rien d'autre : ni adresse IP,
---    ni en-tête, ni extrait du corps. Au plus trois lignes par heure, quel que soit le nombre d'appels.
--- 2. public.record_stripe_webhook_rejection(p_reason) : écrite par le site (service_role) à chaque refus, après la
---    réponse 400 (src/lib/billing-webhook-rejections.ts). Motif hors de la liste fermée : erreur 22023, rien n'est
---    écrit ; le site journalise l'échec et la réponse ne change pas. La même fonction supprime les tranches de plus
---    de 30 jours : la table ne dépasse jamais 3 x (30 x 24 + 1) lignes, sans tâche de purge.
+--    ni en-tête, ni extrait du corps. Au plus trois lignes par heure, quel que soit le nombre d'appels. La liste des
+--    motifs n'est écrite qu'ici, dans la contrainte CHECK ; le type StripeWebhookRejectionReason
+--    (src/lib/billing-webhook-rejections.ts) est comparé à cette contrainte par un test Vitest.
+-- 2. public.record_stripe_webhook_rejection(p_reason) : écrite par le site (service_role) après la réponse 400
+--    (src/lib/billing-webhook-rejections.ts, appelé par la seule route du webhook). signature_missing n'y est écrit
+--    qu'une fois par minute au plus et par instance du site (ce motif n'ouvre jamais l'alerte) ; les deux autres
+--    motifs le sont à chaque refus. Motif hors de la liste : la contrainte refuse (23514, 23502 pour un motif
+--    absent), rien n'est écrit, le site journalise l'échec et la réponse ne change pas. Quand l'écriture crée la
+--    ligne de l'heure (une fois par heure et par motif), la même fonction supprime les tranches de plus de 30 jours :
+--    pas de tâche de purge, et la suppression reste hors du chemin des refus suivants de la même heure.
 -- 3. public.evaluate_stripe_webhook_signals(p_now) : appelée à chaque passage de la tâche operational-health
 --    (src/lib/operational-health-job.ts, toutes les 30 minutes), comme public.evaluate_dossier_ai_health ;
 --    app_private.evaluate_operational_health n'est pas redéfinie. Deux alertes, catégorie 'webhook' comme
 --    stripe.webhook.unhealthy, ouvertes et refermées par app_private.sync_operational_alert (résolution après deux
 --    heures saines) :
 --    - stripe.webhook.rejected, sur les tranches commencées depuis moins de 2 heures (l'heure en cours et la
---      précédente) : critique dès un refus mode_mismatch (événement signé par Stripe, de l'autre mode : erreur de
---      configuration certaine) ; avertissement à partir de 3 refus signature_invalid (un secret tourné ou mal posé
---      donne des refus en rafale, un ou deux refus isolés sont du bruit d'Internet). signature_missing est compté dans
---      le détail sans ouvrir l'alerte (n'importe quel robot en produit). Détail : un nombre par motif et l'instant du
---      dernier refus.
---    - stripe.webhook.unrecovered : un événement 'failed' dont la dernière tentative (updated_at) a plus d'une heure
---      et reçu (received_at) depuis moins de 7 jours. Le cas « moins d'une heure » reste à stripe.webhook.unhealthy :
---      les deux fenêtres se suivent sans se recouvrir. Critique si l'un d'eux est d'un type que traite
---      handleStripeWebhook (src/lib/billing.ts) : checkout.session.*, customer.subscription.*, invoice.*,
---      charge.refunded, charge.dispute.* ; avertissement sinon. Membres (7e argument de sync_operational_alert) :
---      les identifiants d'événement Stripe (evt_…, colonne event_id, rien d'autre), les 100 reçus le plus récemment ;
---      un nouvel événement en échec sur une alerte ouverte et notifiée envoie « Incident aggravé ». Détail : nombre
---      par type d'événement, instant du plus ancien échec, dix identifiants d'événement. Aucun identifiant de compte,
---      aucune charge utile.
+--      précédente ; une tranche qui commence après p_now n'est pas comptée) : critique dès un refus mode_mismatch
+--      (événement signé par Stripe, de l'autre mode : erreur de configuration certaine) ; avertissement à partir de
+--      2 refus signature_invalid (avec un seul événement en jeu et des relivraisons espacées, un troisième refus dans
+--      la fenêtre n'est pas certain ; un faux avertissement coûte moins qu'un secret faux non signalé).
+--      signature_missing est compté dans le détail sans ouvrir l'alerte (n'importe quel robot en produit). Détail :
+--      un nombre par motif et l'instant du dernier refus.
+--    - stripe.webhook.unrecovered, toujours critique : un événement 'failed' dont la dernière tentative (updated_at)
+--      a plus d'une heure et reçu (received_at) depuis moins de 7 jours. Le cas « moins d'une heure » reste à
+--      stripe.webhook.unhealthy : les deux fenêtres se suivent sans se recouvrir. Un type que le site ne traite pas
+--      finit 'ignored' : un échec porte donc toujours sur un type traité, et l'urgence se lit dans
+--      failed_by_event_type. Membres (7e argument de sync_operational_alert) : une empreinte par événement,
+--      'evt:' suivi des 12 premiers caractères hexadécimaux du SHA-256 de event_id (même forme que les membres de
+--      billing.reconciliation.mismatch), pour les 100 reçus le plus récemment ; un nouvel événement en échec sur une
+--      alerte ouverte et notifiée envoie « Incident aggravé ». Détail : nombre d'événements, nombre par type,
+--      instant de réception du plus ancien (oldest_received_at). Aucun identifiant d'événement ni de compte en
+--      clair, aucune charge utile : operational_alerts n'est jamais purgée et son détail part par email. Les
+--      identifiants se lisent dans public.stripe_webhook_events (requête du runbook stripe-webhook-unhealthy).
 -- 4. Index partiel stripe_webhook_events_failed_received_at_idx (received_at) des seuls événements 'failed' : la
 --    lecture des 30 minutes ne parcourt pas la table (24 mois de conservation). La table est petite (paiements pas
 --    encore ouverts, quelques événements par abonnement et par mois) : l'index se crée dans la transaction, sous
---    lock_timeout (méthode de 20261010100000), sans CREATE INDEX CONCURRENTLY.
+--    lock_timeout (méthode de 20261010100000), sans CREATE INDEX CONCURRENTLY. Garde : si l'index n'existe pas
+--    encore et que la table compte plus de 100 000 lignes, la migration refuse sans rien écrire ; l'index passe
+--    alors par l'outil des index concurrents (scripts/apply-supabase-concurrent-index-operations.mjs). Aucune
+--    lecture préalable de la production n'est donc nécessaire pour appliquer la migration sans risque.
 --
 -- ORDRE DE MISE EN PRODUCTION. Vercel publie la branche production, qui n'avance que lorsqu'aucune migration
 -- n'attend : le code de la même PR (enregistrement des refus, appel de l'évaluation) n'est en ligne qu'après cette
@@ -55,13 +66,15 @@ set local statement_timeout = '60s';
 --   select event_id, event_type, updated_at from public.stripe_webhook_events
 --    where processing_status = 'failed' and received_at > now() - interval '7 days';
 --
--- Verrous : création d'une table vide et de fonctions ; l'index prend un verrou SHARE bref sur
--- public.stripe_webhook_events (les écritures du webhook attendent la construction, quelques millisecondes ; une
--- livraison bloquée plus longtemps reçoit une erreur et Stripe la renvoie). Si une transaction tient la table,
--- lock_timeout fait échouer la migration sans effet.
+-- Verrous : création d'une table vide et de fonctions ; l'index prend un verrou SHARE sur
+-- public.stripe_webhook_events, tenu jusqu'au commit de la migration. Les écritures du webhook attendent : au plus
+-- 5 s pour l'obtention du verrou (lock_timeout), puis la construction de l'index et la fin de la migration. Si une
+-- transaction tient la table plus de 5 s, lock_timeout fait échouer la migration sans effet.
 --
--- Retour arrière : remettre d'abord le code précédent (sinon chaque passage d'operational-health échoue : « Could
--- not find the function »), puis, dans une nouvelle migration :
+-- Retour arrière, en deux PR successives : la première remet le code précédent (sinon chaque passage
+-- d'operational-health échoue : « Could not find the function ») ; la seconde, une fois la première en ligne, porte
+-- une nouvelle migration (drop index prend un verrou ACCESS EXCLUSIVE sur public.stripe_webhook_events) :
+--   set local lock_timeout = '5s';
 --   drop function public.evaluate_stripe_webhook_signals(timestamptz);
 --   drop function public.record_stripe_webhook_rejection(text);
 --   drop table app_private.stripe_webhook_rejections;
@@ -72,8 +85,7 @@ set local statement_timeout = '60s';
 -- 1. Refus du point de terminaison -----------------------------------------------------------------------------------
 create table if not exists app_private.stripe_webhook_rejections (
   hour_start timestamptz not null,
-  -- Liste fermée : celle de public.record_stripe_webhook_rejection et du type StripeWebhookRejectionReason
-  -- (src/lib/billing-webhook-rejections.ts) ; les trois vont ensemble.
+  -- Seule liste des motifs côté base ; le type StripeWebhookRejectionReason lui est comparé par un test.
   reason text not null check (reason in ('signature_missing', 'signature_invalid', 'mode_mismatch')),
   rejection_count integer not null check (rejection_count > 0),
   last_rejected_at timestamptz not null,
@@ -81,7 +93,7 @@ create table if not exists app_private.stripe_webhook_rejections (
 );
 
 comment on table app_private.stripe_webhook_rejections is
-  'Appels refusés (400) par le webhook Stripe : une ligne par tranche horaire UTC et par motif, avec un compteur et l''instant du dernier refus. Ni adresse IP, ni en-tête, ni corps. Écrite par public.record_stripe_webhook_rejection (qui supprime les tranches de plus de 30 jours) ; lue par public.evaluate_stripe_webhook_signals.';
+  'Appels refusés (400) par le webhook Stripe : une ligne par tranche horaire UTC et par motif, avec un compteur et l''instant du dernier refus. Ni adresse IP, ni en-tête, ni corps. Écrite par public.record_stripe_webhook_rejection (qui supprime les tranches de plus de 30 jours quand elle crée la ligne d''une heure) ; lue par public.evaluate_stripe_webhook_signals.';
 
 alter table app_private.stripe_webhook_rejections enable row level security;
 
@@ -100,29 +112,27 @@ declare
   -- Conservation : un mois de recul pour lire un incident passé, bien au-delà de la fenêtre de l'alerte.
   retention constant interval := interval '30 days';
   rejected_at constant timestamptz := statement_timestamp();
+  rejected_hour constant timestamptz := pg_catalog.date_trunc('hour', rejected_at, 'UTC');
 begin
-  if p_reason is null or p_reason not in ('signature_missing', 'signature_invalid', 'mode_mismatch') then
-    raise exception using errcode = '22023', message = 'Unknown Stripe webhook rejection reason.';
+  -- Le motif n'est contrôlé que par la contrainte de la table : un motif inconnu ou absent lève, rien n'est écrit.
+  insert into app_private.stripe_webhook_rejections (hour_start, reason, rejection_count, last_rejected_at)
+  values (rejected_hour, p_reason, 1, rejected_at)
+  on conflict (hour_start, reason) do nothing;
+
+  if found then
+    -- Ligne de l'heure créée : une fois par heure et par motif, la purge des tranches de plus de 30 jours.
+    delete from app_private.stripe_webhook_rejections rejection
+    where rejection.hour_start < rejected_at - retention;
+  else
+    -- La ligne existe déjà (ou vient d'être validée par une écriture concurrente, que l'insertion a attendue) :
+    -- l'instruction suivante, avec un nouvel instantané, la voit.
+    update app_private.stripe_webhook_rejections rejection
+    set
+      rejection_count = rejection.rejection_count + 1,
+      last_rejected_at = rejected_at
+    where rejection.hour_start = rejected_hour
+      and rejection.reason = p_reason;
   end if;
-
-  insert into app_private.stripe_webhook_rejections as rejection (
-    hour_start,
-    reason,
-    rejection_count,
-    last_rejected_at
-  ) values (
-    pg_catalog.date_trunc('hour', rejected_at, 'UTC'),
-    p_reason,
-    1,
-    rejected_at
-  )
-  on conflict (hour_start, reason) do update
-  set
-    rejection_count = rejection.rejection_count + 1,
-    last_rejected_at = greatest(rejection.last_rejected_at, excluded.last_rejected_at);
-
-  delete from app_private.stripe_webhook_rejections rejection
-  where rejection.hour_start < rejected_at - retention;
 end;
 $function$;
 
@@ -130,9 +140,32 @@ revoke all on function public.record_stripe_webhook_rejection(text) from public,
 grant execute on function public.record_stripe_webhook_rejection(text) to service_role;
 
 comment on function public.record_stripe_webhook_rejection(text) is
-  'Compte un appel refusé par le webhook Stripe (signature_missing, signature_invalid, mode_mismatch) dans sa tranche horaire ; motif inconnu : erreur 22023. Supprime les tranches de plus de 30 jours. Réservée au service_role.';
+  'Compte un appel refusé par le webhook Stripe (signature_missing, signature_invalid, mode_mismatch) dans sa tranche horaire ; motif hors de la contrainte de la table : erreur, rien n''est écrit. À la création de la ligne d''une heure, supprime les tranches de plus de 30 jours. Réservée au service_role.';
 
 -- 2. Index des événements en échec -----------------------------------------------------------------------------------
+-- Garde de taille : au-delà de 100 000 lignes, la construction sous verrou SHARE ferait attendre le webhook trop
+-- longtemps. Le comptage s'arrête à 100 001 lignes ; une seconde application (index présent) ne compte rien.
+do $guard$
+declare
+  maximum_rows constant integer := 100000;
+begin
+  if pg_catalog.to_regclass('public.stripe_webhook_events_failed_received_at_idx') is null
+    and (
+      select count(*)
+      from (select from public.stripe_webhook_events limit maximum_rows + 1) as capped
+    ) > maximum_rows
+  then
+    raise exception using
+      errcode = '55000',
+      message = format(
+        'public.stripe_webhook_events has more than %s rows: index stripe_webhook_events_failed_received_at_idx refused inside the migration transaction.',
+        maximum_rows
+      ),
+      hint = 'Create it with scripts/apply-supabase-concurrent-index-operations.mjs (CREATE INDEX CONCURRENTLY), then apply this migration again.';
+  end if;
+end;
+$guard$;
+
 create index if not exists stripe_webhook_events_failed_received_at_idx
   on public.stripe_webhook_events (received_at)
   where processing_status = 'failed';
@@ -151,11 +184,12 @@ declare
   -- 1 et 2 heures de recul). Deux passages d'operational-health au moins voient chaque refus.
   rejection_window_hours constant integer := 2;
   -- Refus signature_invalid à partir desquels l'alerte s'ouvre : un secret tourné ou mal posé fait refuser chaque
-  -- livraison, en rafale ; un ou deux refus isolés sont du bruit d'Internet.
-  minimum_invalid_signatures constant integer := 3;
+  -- livraison ; un refus isolé est du bruit d'Internet. Deux, car un seul événement relivré à intervalles
+  -- croissants ne donne pas toujours trois refus dans la fenêtre.
+  minimum_invalid_signatures constant integer := 2;
   -- Échec non rattrapé : dernière tentative de plus d'une heure (en deçà, stripe.webhook.unhealthy le compte),
-  -- événement reçu depuis moins de 7 jours (Stripe relivre pendant 3 jours en mode réel ; au-delà de 7 jours,
-  -- l'événement ne sort plus de lui-même de l'échec et l'alerte se referme).
+  -- événement reçu depuis moins de 7 jours (au-delà, l'événement ne sort plus de lui-même de l'échec et l'alerte
+  -- se referme).
   unrecovered_after constant interval := interval '1 hour';
   unrecovered_received_within constant interval := interval '7 days';
   maximum_members constant integer := 100;
@@ -165,10 +199,9 @@ declare
   last_rejected_at timestamptz;
   rejected boolean;
   rejected_details jsonb;
-  unrecovered_event_ids text[];
+  unrecovered_members text[];
   unrecovered_count integer;
-  unrecovered_critical boolean;
-  oldest_failed_at timestamptz;
+  oldest_received_at timestamptz;
   failures_by_event_type jsonb;
   unrecovered_details jsonb;
 begin
@@ -201,10 +234,8 @@ begin
   );
 
   -- stripe.webhook.unrecovered ---------------------------------------------------------------------------------------
-  -- Les types que traite handleStripeWebhook (src/lib/billing.ts) touchent l'argent ou l'accès d'un client : un type
-  -- traité ajouté hors de ces familles s'ajoute ici.
   with unrecovered as (
-    select failed_event.event_id, failed_event.event_type, failed_event.received_at, failed_event.updated_at
+    select failed_event.event_id, failed_event.event_type, failed_event.received_at
     from public.stripe_webhook_events failed_event
     where failed_event.processing_status = 'failed'
       and failed_event.updated_at < p_now - unrecovered_after
@@ -212,19 +243,15 @@ begin
   )
   select
     count(*)::integer,
-    coalesce(
-      bool_or(
-        unrecovered.event_type like 'checkout.session.%'
-        or unrecovered.event_type like 'customer.subscription.%'
-        or unrecovered.event_type like 'invoice.%'
-        or unrecovered.event_type = 'charge.refunded'
-        or unrecovered.event_type like 'charge.dispute.%'
-      ),
-      false
-    ),
-    min(unrecovered.updated_at),
+    min(unrecovered.received_at),
     (
-      select coalesce(array_agg(recent.event_id order by recent.received_at desc, recent.event_id), '{}'::text[])
+      select coalesce(
+        array_agg(
+          'evt:' || left(encode(pg_catalog.sha256(convert_to(recent.event_id, 'UTF8')), 'hex'), 12)
+          order by recent.received_at desc, recent.event_id
+        ),
+        '{}'::text[]
+      )
       from (
         select member_row.event_id, member_row.received_at
         from unrecovered member_row
@@ -240,24 +267,23 @@ begin
         group by type_row.event_type
       ) by_type
     )
-  into unrecovered_count, unrecovered_critical, oldest_failed_at, unrecovered_event_ids, failures_by_event_type
+  into unrecovered_count, oldest_received_at, unrecovered_members, failures_by_event_type
   from unrecovered;
 
   unrecovered_details := jsonb_build_object(
     'failed_events', unrecovered_count,
     'failed_by_event_type', coalesce(failures_by_event_type, '{}'::jsonb),
-    'oldest_failed_at', oldest_failed_at,
-    'event_ids', to_jsonb(unrecovered_event_ids[1:10])
+    'oldest_received_at', oldest_received_at
   );
 
   perform app_private.sync_operational_alert(
     'stripe.webhook.unrecovered',
     'webhook',
-    case when unrecovered_critical then 'critical' else 'warning' end,
+    'critical',
     unrecovered_details,
     unrecovered_count > 0,
     p_now,
-    unrecovered_event_ids
+    unrecovered_members
   );
 
   return jsonb_build_object(
@@ -271,7 +297,7 @@ revoke all on function public.evaluate_stripe_webhook_signals(timestamptz) from 
 grant execute on function public.evaluate_stripe_webhook_signals(timestamptz) to service_role;
 
 comment on function public.evaluate_stripe_webhook_signals(timestamptz) is
-  'Alertes stripe.webhook.rejected (refus du webhook sur les tranches horaires commencées depuis moins de 2 heures : critique dès un mode_mismatch, avertissement à partir de 3 signature_invalid) et stripe.webhook.unrecovered (événement failed dont la dernière tentative a plus d''une heure, reçu depuis moins de 7 jours ; critique pour un type traité par le site ; membres : identifiants evt_, 100 au plus). Appelée par la tâche operational-health ; séparée d''evaluate_operational_health. Réservée au service_role.';
+  'Alertes stripe.webhook.rejected (refus du webhook sur les tranches horaires commencées depuis moins de 2 heures : critique dès un mode_mismatch, avertissement à partir de 2 signature_invalid) et stripe.webhook.unrecovered (toujours critique : événement failed dont la dernière tentative a plus d''une heure, reçu depuis moins de 7 jours ; membres : empreintes evt:<12 hex du SHA-256 de event_id>, 100 au plus ; aucun identifiant en clair). Appelée par la tâche operational-health ; séparée d''evaluate_operational_health. Réservée au service_role.';
 
 notify pgrst, 'reload schema';
 

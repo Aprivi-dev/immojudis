@@ -1,10 +1,15 @@
 -- 20261230100000 : refus du webhook Stripe comptés par heure et par motif (public.record_stripe_webhook_rejection),
 -- alertes stripe.webhook.rejected et stripe.webhook.unrecovered (public.evaluate_stripe_webhook_signals). Compteur
--- (incrément, motif inconnu, purge à 30 jours, droits) ; seuils et fenêtres à la borne ; gravités ; membres et
--- « Incident aggravé » ; borne de 100 membres ; détail sans rien d'autre que les nombres, instants et identifiants.
+-- (incrément, motif refusé par la contrainte, purge à 30 jours à la création de la ligne de l'heure, droits) ; seuils
+-- et fenêtres à la borne ; gravités ; membres en empreinte et « Incident aggravé » ; borne de 100 membres ; détail
+-- sans rien d'autre que des nombres et des instants. La garde de taille de l'index (plus de 100 000 lignes) agit à
+-- l'application de la migration : elle ne se rejoue pas ici.
 begin;
 
-select plan(47);
+-- Horodatages du détail (JSON) lus en UTC, quel que soit le fuseau du serveur.
+set local timezone = 'UTC';
+
+select plan(45);
 
 create function pg_temp.reset() returns void
 language sql as $$
@@ -19,6 +24,13 @@ create function pg_temp.reject(p_hour timestamptz, p_reason text, p_count intege
 language sql as $$
   insert into app_private.stripe_webhook_rejections (hour_start, reason, rejection_count, last_rejected_at)
   values (p_hour, p_reason, p_count, p_hour + interval '5 minutes');
+$$;
+
+-- Les tranches présentes, « motif:compteur », de la plus ancienne à la plus récente.
+create function pg_temp.rejection_rows() returns text[]
+language sql as $$
+  select coalesce(array_agg(reason || ':' || rejection_count order by hour_start, reason), '{}')
+  from app_private.stripe_webhook_rejections;
 $$;
 
 create function pg_temp.failed(
@@ -53,6 +65,14 @@ $$;
 create function pg_temp.details(p_key text) returns jsonb
 language sql as $$
   select details from public.operational_alerts where alert_key = p_key;
+$$;
+
+-- Membres notifiés, triés.
+create function pg_temp.members(p_key text) returns text[]
+language sql as $$
+  select array_agg(member order by member)
+  from public.operational_alerts, unnest(notification_members) as member
+  where alert_key = p_key;
 $$;
 
 create function pg_temp.notification(p_key text) returns text
@@ -146,11 +166,14 @@ select throws_ok(
 reset role;
 
 -- Compteur ----------------------------------------------------------------------------------------------------------
+-- Les écritures d'un même test partent d'une seule instruction : statement_timestamp(), donc l'heure, est le même
+-- pour toutes, même si l'exécution chevauche un changement d'heure. Fuseau de session décalé d'une demi-heure : la
+-- tranche doit rester l'heure UTC.
 
-select public.record_stripe_webhook_rejection('signature_invalid');
-select public.record_stripe_webhook_rejection('signature_invalid');
-select public.record_stripe_webhook_rejection('signature_invalid');
-select public.record_stripe_webhook_rejection('mode_mismatch');
+set local timezone = 'Asia/Kolkata';
+select public.record_stripe_webhook_rejection(reason)
+from (values ('signature_invalid'), ('signature_invalid'), ('signature_invalid'), ('mode_mismatch')) as rejected (reason);
+set local timezone = 'UTC';
 
 select is(
   (select rejection_count from app_private.stripe_webhook_rejections where reason = 'signature_invalid'),
@@ -160,11 +183,9 @@ select is(
 
 select ok(
   (
-    select bool_and(
-      hour_start = date_trunc('hour', statement_timestamp(), 'UTC')
-        and last_rejected_at >= hour_start
-        and last_rejected_at <= statement_timestamp()
-    )
+    select count(distinct hour_start) = 1
+      and bool_and(hour_start = date_trunc('hour', last_rejected_at, 'UTC'))
+      and bool_and(last_rejected_at <= statement_timestamp())
     from app_private.stripe_webhook_rejections
   ),
   'la ligne porte la tranche horaire UTC du refus et l''instant du dernier refus'
@@ -178,16 +199,16 @@ select is(
 
 select throws_ok(
   $$select public.record_stripe_webhook_rejection('ip_blocked')$$,
-  '22023',
-  'Unknown Stripe webhook rejection reason.',
-  'un motif hors de la liste fermée est refusé (22023)'
+  '23514',
+  null,
+  'un motif hors de la contrainte de la table est refusé'
 );
 
 select throws_ok(
   $$select public.record_stripe_webhook_rejection(null)$$,
-  '22023',
-  'Unknown Stripe webhook rejection reason.',
-  'un motif absent est refusé (22023)'
+  '23502',
+  null,
+  'un motif absent est refusé'
 );
 
 select is(
@@ -196,50 +217,109 @@ select is(
   'un motif refusé n''écrit rien'
 );
 
-select pg_temp.reject(date_trunc('hour', statement_timestamp(), 'UTC') - interval '30 days 1 hour', 'signature_missing', 5);
-select pg_temp.reject(date_trunc('hour', statement_timestamp(), 'UTC') - interval '29 days', 'signature_missing', 7);
-select public.record_stripe_webhook_rejection('signature_missing');
+create function pg_temp.later_rejection_of_the_hour() returns text
+language plpgsql as $$
+declare
+  current_hour constant timestamptz := date_trunc('hour', statement_timestamp(), 'UTC');
+begin
+  delete from app_private.stripe_webhook_rejections;
+  insert into app_private.stripe_webhook_rejections (hour_start, reason, rejection_count, last_rejected_at)
+  values (current_hour, 'signature_invalid', 1, current_hour);
+  perform public.record_stripe_webhook_rejection('signature_invalid');
+  return (
+    select rejection_count || ':' || (last_rejected_at = statement_timestamp())
+    from app_private.stripe_webhook_rejections
+  );
+end;
+$$;
 
 select is(
-  (
-    select array_agg(rejection_count order by hour_start)
-    from app_private.stripe_webhook_rejections
-    where reason = 'signature_missing'
-  ),
-  array[7, 1],
-  'l''écriture supprime les tranches de plus de 30 jours et garde les plus récentes'
+  pg_temp.later_rejection_of_the_hour(),
+  '2:true',
+  'un refus suivant de la même heure incrémente le compteur et avance l''instant du dernier refus'
+);
+
+-- Purge : seulement quand l'écriture crée la ligne de l'heure. Chaque scénario tient en une instruction.
+select pg_temp.reset();
+
+create function pg_temp.second_rejection_of_the_hour() returns text[]
+language plpgsql as $$
+begin
+  perform public.record_stripe_webhook_rejection('signature_missing');
+  perform pg_temp.reject(
+    date_trunc('hour', statement_timestamp(), 'UTC') - interval '30 days 1 hour', 'signature_invalid', 5
+  );
+  perform public.record_stripe_webhook_rejection('signature_missing');
+  return pg_temp.rejection_rows();
+end;
+$$;
+
+select is(
+  pg_temp.second_rejection_of_the_hour(),
+  array['signature_invalid:5', 'signature_missing:2'],
+  'un second refus dans la même heure ne purge pas : la tranche de plus de 30 jours reste'
+);
+
+-- Heure suivante : la ligne de l'heure en cours passe à l'heure précédente, et le refus suivant crée la sienne.
+create function pg_temp.first_rejection_of_the_next_hour() returns text[]
+language plpgsql as $$
+begin
+  update app_private.stripe_webhook_rejections
+  set hour_start = hour_start - interval '1 hour'
+  where hour_start = date_trunc('hour', statement_timestamp(), 'UTC');
+  perform pg_temp.reject(
+    date_trunc('hour', statement_timestamp(), 'UTC') - interval '29 days', 'signature_missing', 7
+  );
+  perform public.record_stripe_webhook_rejection('signature_missing');
+  return pg_temp.rejection_rows();
+end;
+$$;
+
+select is(
+  pg_temp.first_rejection_of_the_next_hour(),
+  array['signature_missing:7', 'signature_missing:2', 'signature_missing:1'],
+  'le premier refus de l''heure suivante supprime les tranches de plus de 30 jours et garde les plus récentes'
 );
 
 -- stripe.webhook.rejected -------------------------------------------------------------------------------------------
--- Passage à 10:30 : tranches de 10:00 et 09:00 dans la fenêtre, 08:00 hors fenêtre.
+-- Passage à 10:30 : tranches de 10:00 et 09:00 dans la fenêtre, 08:00 hors fenêtre, 11:00 pas encore commencée.
 
 select pg_temp.reset();
-select pg_temp.reject('2026-12-20 10:00+00', 'signature_invalid', 2);
+select pg_temp.reject('2026-12-20 10:00+00', 'signature_invalid', 1);
 select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(pg_temp.alert('stripe.webhook.rejected'), 'none', 'deux signatures invalides n''ouvrent rien');
+select is(pg_temp.alert('stripe.webhook.rejected'), 'none', 'une signature invalide n''ouvre rien');
 
 select pg_temp.reject('2026-12-20 09:00+00', 'signature_invalid', 1);
 select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
   pg_temp.alert('stripe.webhook.rejected'),
   'open:warning',
-  'trois signatures invalides sur l''heure en cours et la précédente ouvrent un avertissement'
+  'deux signatures invalides sur l''heure en cours et la précédente ouvrent un avertissement'
 );
 
 select is(
   pg_temp.details('stripe.webhook.rejected'),
-  '{"mode_mismatch": 0, "signature_invalid": 3, "signature_missing": 0, "last_rejected_at": "2026-12-20T10:05:00+00:00"}'::jsonb,
+  '{"mode_mismatch": 0, "signature_invalid": 2, "signature_missing": 0, "last_rejected_at": "2026-12-20T10:05:00+00:00"}'::jsonb,
   'détail : un nombre par motif et l''instant du dernier refus, rien d''autre'
 );
 
 select pg_temp.reset();
-select pg_temp.reject('2026-12-20 10:00+00', 'signature_invalid', 2);
+select pg_temp.reject('2026-12-20 10:00+00', 'signature_invalid', 1);
 select pg_temp.reject('2026-12-20 08:00+00', 'signature_invalid', 5);
 select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
   pg_temp.alert('stripe.webhook.rejected'),
   'none',
   'une tranche commencée il y a plus de 2 heures n''est pas comptée'
+);
+
+select pg_temp.reset();
+select pg_temp.reject('2026-12-20 11:00+00', 'mode_mismatch', 1);
+select pg_temp.evaluate('2026-12-20 10:30+00');
+select is(
+  pg_temp.alert('stripe.webhook.rejected'),
+  'none',
+  'une tranche qui commence après l''instant évalué n''est pas comptée'
 );
 
 select pg_temp.reset();
@@ -291,7 +371,8 @@ select is(
 );
 
 -- stripe.webhook.unrecovered ----------------------------------------------------------------------------------------
--- Passage à 10:30.
+-- Passage à 10:30. Empreintes attendues (12 premiers caractères hexadécimaux du SHA-256 de l'identifiant) :
+-- evt_late ac4f76b90c9f, evt_a eff4ea5d5a29, evt_b 924e31c4983a, evt_105 e8de72d957ed, evt_005 6566ecadefcc.
 
 select pg_temp.reset();
 select pg_temp.failed('evt_recent', 'charge.refunded', '2026-12-20 09:00+00', '2026-12-20 09:31+00');
@@ -311,9 +392,9 @@ select is(
   'un échec dont la dernière tentative a plus d''une heure ouvre l''alerte'
 );
 select is(
-  (select notification_members from public.operational_alerts where alert_key = 'stripe.webhook.unrecovered'),
-  array['evt_late'],
-  'seul l''échec de plus d''une heure est membre'
+  pg_temp.members('stripe.webhook.unrecovered'),
+  array['evt:ac4f76b90c9f'],
+  'seul l''échec de plus d''une heure est membre, par son empreinte et non son identifiant'
 );
 
 select pg_temp.reset();
@@ -334,53 +415,21 @@ select is(
   'un échec reçu depuis moins de 7 jours ouvre l''alerte'
 );
 
--- Gravité : critique pour chaque famille de types traités par handleStripeWebhook, avertissement sinon.
 select pg_temp.reset();
-select pg_temp.failed('evt_other', 'payment_intent.created', '2026-12-20 01:00+00', '2026-12-20 02:00+00');
-select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(
-  pg_temp.alert('stripe.webhook.unrecovered'),
-  'open:warning',
-  'un type que le site ne traite pas ouvre un avertissement'
-);
-
-select pg_temp.reset();
-select pg_temp.failed('evt_checkout', 'checkout.session.completed', '2026-12-20 01:00+00', '2026-12-20 02:00+00');
-select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(pg_temp.alert('stripe.webhook.unrecovered'), 'open:critical', 'checkout.session.* : critique');
-
-select pg_temp.reset();
-select pg_temp.failed('evt_sub', 'customer.subscription.deleted', '2026-12-20 01:00+00', '2026-12-20 02:00+00');
-select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(pg_temp.alert('stripe.webhook.unrecovered'), 'open:critical', 'customer.subscription.* : critique');
-
-select pg_temp.reset();
-select pg_temp.failed('evt_invoice', 'invoice.payment_failed', '2026-12-20 01:00+00', '2026-12-20 02:00+00');
-select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(pg_temp.alert('stripe.webhook.unrecovered'), 'open:critical', 'invoice.* : critique');
-
-select pg_temp.reset();
-select pg_temp.failed('evt_refund', 'charge.refunded', '2026-12-20 01:00+00', '2026-12-20 02:00+00');
-select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(pg_temp.alert('stripe.webhook.unrecovered'), 'open:critical', 'charge.refunded : critique');
-
-select pg_temp.reset();
-select pg_temp.failed('evt_dispute', 'charge.dispute.closed', '2026-12-20 01:00+00', '2026-12-20 02:00+00');
-select pg_temp.evaluate('2026-12-20 10:30+00');
-select is(pg_temp.alert('stripe.webhook.unrecovered'), 'open:critical', 'charge.dispute.* : critique');
-
 select pg_temp.failed('evt_other', 'payment_intent.created', '2026-12-20 01:30+00', '2026-12-20 02:00+00');
 select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
   pg_temp.alert('stripe.webhook.unrecovered'),
   'open:critical',
-  'un seul type traité parmi les échecs suffit au critique'
+  'tout échec non rattrapé ouvre l''alerte en critique, quel que soit son type'
 );
 
+select pg_temp.failed('evt_dispute', 'charge.dispute.closed', '2026-12-20 01:00+00', '2026-12-20 03:00+00');
+select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
   pg_temp.details('stripe.webhook.unrecovered'),
-  '{"failed_events": 2, "failed_by_event_type": {"charge.dispute.closed": 1, "payment_intent.created": 1}, "oldest_failed_at": "2026-12-20T02:00:00+00:00", "event_ids": ["evt_other", "evt_dispute"]}'::jsonb,
-  'détail : nombre par type, plus ancien échec, identifiants d''événement, rien d''autre'
+  '{"failed_events": 2, "failed_by_event_type": {"charge.dispute.closed": 1, "payment_intent.created": 1}, "oldest_received_at": "2026-12-20T01:00:00+00:00"}'::jsonb,
+  'détail : nombre, nombre par type, réception du plus ancien ; aucun identifiant d''événement'
 );
 
 -- Membres et « Incident aggravé ».
@@ -409,12 +458,12 @@ select is(
   'un nouvel échec sur une alerte ouverte et notifiée envoie « Incident aggravé »'
 );
 select is(
-  (select notification_members from public.operational_alerts where alert_key = 'stripe.webhook.unrecovered'),
-  array['evt_a', 'evt_b'],
-  'le nouvel échec rejoint l''ensemble notifié'
+  pg_temp.members('stripe.webhook.unrecovered'),
+  array['evt:924e31c4983a', 'evt:eff4ea5d5a29'],
+  'l''empreinte du nouvel échec rejoint l''ensemble notifié'
 );
 
--- Borne : 100 membres, les reçus le plus récemment ; dix identifiants dans le détail.
+-- Borne : 100 membres, les reçus le plus récemment.
 select pg_temp.reset();
 select pg_temp.failed(
   format('evt_%s', lpad(n::text, 3, '0')),
@@ -425,31 +474,31 @@ select pg_temp.failed(
 from generate_series(1, 105) as n;
 select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
-  (
-    select cardinality(notification_members)
-    from public.operational_alerts
-    where alert_key = 'stripe.webhook.unrecovered'
-  ),
+  cardinality(pg_temp.members('stripe.webhook.unrecovered')),
   100,
   'au plus 100 membres'
 );
 select ok(
-  (
-    select 'evt_105' = any(notification_members) and not ('evt_005' = any(notification_members))
-    from public.operational_alerts
-    where alert_key = 'stripe.webhook.unrecovered'
-  ),
+  'evt:e8de72d957ed' = any(pg_temp.members('stripe.webhook.unrecovered'))
+    and not ('evt:6566ecadefcc' = any(pg_temp.members('stripe.webhook.unrecovered'))),
   'les membres sont les échecs reçus le plus récemment'
 );
-select is(
-  pg_temp.details('stripe.webhook.unrecovered') -> 'event_ids',
-  '["evt_105", "evt_104", "evt_103", "evt_102", "evt_101", "evt_100", "evt_099", "evt_098", "evt_097", "evt_096"]'::jsonb,
-  'le détail porte dix identifiants, les plus récents d''abord'
+select ok(
+  (
+    select bool_and(member ~ '^evt:[0-9a-f]{12}$')
+    from unnest(pg_temp.members('stripe.webhook.unrecovered')) as member
+  ),
+  'chaque membre est une empreinte « evt: » suivie de 12 caractères hexadécimaux'
 );
 select is(
   (pg_temp.details('stripe.webhook.unrecovered') ->> 'failed_events')::integer,
   105,
   'le détail compte tous les échecs, au-delà des 100 membres'
+);
+select is(
+  pg_temp.details('stripe.webhook.unrecovered') ->> 'oldest_received_at',
+  '2026-12-20T00:01:00+00:00',
+  'le détail porte la réception du plus ancien échec, hors des 100 membres compris'
 );
 
 -- Index ---------------------------------------------------------------------------------------------------------------
