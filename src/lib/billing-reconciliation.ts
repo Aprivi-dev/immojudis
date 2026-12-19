@@ -16,6 +16,7 @@ import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-d
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull } from "@/lib/guards";
+import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alerts";
 import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
 
 /**
@@ -676,14 +677,18 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
   };
 }
 
-/** Écarts nommés dans l'alerte : le détail complet reste dans le rapport de la tâche (journal des exécutions). */
+/**
+ * Écarts nommés dans l'alerte, sous sa clé réservée aux identifiants (`OPERATIONAL_ALERT_IDENTIFIERS_KEY`) : lus en
+ * base tant que l'alerte est ouverte, jamais notifiés, effacés à sa résolution. Le rapport de la tâche (journal des
+ * exécutions) ne porte que des nombres.
+ */
 const ALERT_SAMPLE_SIZE = 10;
 
 /**
  * Membres de l'alerte, un par écart : un membre nouveau sur une alerte ouverte et déjà notifiée envoie
- * « Incident aggravé ». Une empreinte remplace l'identifiant de l'écart : `operational_alerts` n'est
- * jamais purgée. Le nombre de membres d'un appel est borné par la base
- * (`sync_billing_reconciliation_alert`).
+ * « Incident aggravé ». Une empreinte remplace l'identifiant de l'écart : les membres sont hors de la clé
+ * réservée aux identifiants, gardés jusqu'à la résolution. Le nombre de membres d'un appel est borné par la
+ * base (`sync_billing_reconciliation_alert`).
  */
 export function billingReconciliationAlertMembers(discrepancies: BillingDiscrepancy[]): string[] {
   const members = discrepancies.map((discrepancy) => {
@@ -745,14 +750,16 @@ export async function runBillingReconciliationJob(): Promise<Record<string, unkn
       stripe_subscription_count: report.stripeSubscriptionCount,
       database_row_count: report.databaseRowCount,
       // Identifiants d'abonnement Stripe et de compte seulement : ni email ni nom.
-      sample: unexpected.slice(0, ALERT_SAMPLE_SIZE).map((discrepancy) => ({
-        kind: discrepancy.kind,
-        subscription: discrepancy.stripeSubscriptionId,
-        ...(discrepancy.stripeCheckoutSessionId
-          ? { session: discrepancy.stripeCheckoutSessionId }
-          : {}),
-        user: discrepancy.userId,
-      })),
+      [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: unexpected
+        .slice(0, ALERT_SAMPLE_SIZE)
+        .map((discrepancy) => ({
+          kind: discrepancy.kind,
+          subscription: discrepancy.stripeSubscriptionId,
+          ...(discrepancy.stripeCheckoutSessionId
+            ? { session: discrepancy.stripeCheckoutSessionId }
+            : {}),
+          user: discrepancy.userId,
+        })),
     },
   });
   // Un écart que l'alerte ne peut pas porter ne doit pas rester silencieux : la tâche échoue.

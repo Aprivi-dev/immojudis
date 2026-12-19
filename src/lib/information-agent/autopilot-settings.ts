@@ -196,7 +196,7 @@ export async function recordAutopilotAutoStop(
 export async function syncAutopilotWarning(
   code: string,
   active: boolean,
-  details?: Record<string, string | number | null>,
+  details?: Record<string, string | number | null | Record<string, string | null>>,
 ): Promise<void> {
   const { error } = await supabaseAdmin.rpc("sync_information_agent_autopilot_warning", {
     p_code: code,

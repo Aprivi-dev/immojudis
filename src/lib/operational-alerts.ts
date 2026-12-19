@@ -11,6 +11,22 @@ import {
 } from "@/lib/email-layout";
 import { escapeHtml } from "@/lib/guards";
 
+/**
+ * Clé réservée du détail d'une alerte (`operational_alerts.details`) : tout ce qui porte un identifiant (compte,
+ * abonnement, session, événement…) vit sous elle, et sous elle seule. Elle n'est jamais notifiée (ni l'email ni le
+ * webhook ne la portent ; le reste du détail, nombres, noms de tâches et dates, l'est) et la base la retire du détail
+ * à la résolution (`app_private.sync_operational_alert`, comparée à cette constante par un test). Elle se lit en base
+ * tant que l'alerte est ouverte.
+ */
+export const OPERATIONAL_ALERT_IDENTIFIERS_KEY = "sample";
+
+/** Le détail notifiable : tout sauf la clé réservée aux identifiants. */
+function notifiedDetails(details: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(details).filter(([key]) => key !== OPERATIONAL_ALERT_IDENTIFIERS_KEY),
+  );
+}
+
 export type OperationalAlertNotification = {
   alert_key: string;
   category: string;
@@ -210,14 +226,17 @@ const EVENT_LABELS: Record<OperationalAlertNotification["event_type"], string> =
   resolved: "Incident résolu",
 };
 
-/** The incident email: the same bounded facts as the GitHub payload (no secret, no user data). */
+/**
+ * L'email d'incident : les faits de l'alerte et son détail, sans secret et sans la clé réservée aux identifiants
+ * (`OPERATIONAL_ALERT_IDENTIFIERS_KEY`).
+ */
 export function buildOperationalAlertEmail(
   alert: OperationalAlertNotification,
   environment: string,
   { from, to }: Pick<AlertEmailConfig, "from"> & { to: string },
 ) {
   const label = EVENT_LABELS[alert.event_type];
-  const details = JSON.stringify(alert.details, null, 2).slice(0, 4_000);
+  const details = JSON.stringify(notifiedDetails(alert.details), null, 2).slice(0, 4_000);
   const subject = `[Immojudis] ${label} · ${alert.severity} · ${alert.alert_key}`.slice(0, 200);
   const facts: Array<readonly [label: string, value: string]> = [
     ["Catégorie", alert.category],
@@ -396,7 +415,7 @@ function operationalAlertPayload(
     category: alert.category,
     severity: alert.severity,
     event: alert.event_type,
-    details: alert.details,
+    details: notifiedDetails(alert.details),
     firstSeenAt: alert.first_seen_at,
     lastSeenAt: alert.last_seen_at,
     resolvedAt: alert.resolved_at,
