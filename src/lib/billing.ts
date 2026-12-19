@@ -663,6 +663,16 @@ export class StripeEventModeMismatchError extends PublicApiError {
 }
 
 /**
+ * États d'accès qui ouvrent l'accès Analyse, `past_due` seulement pendant le délai de grâce
+ * (`isPlanPeriodActive`).
+ */
+export const ACCESS_PLAN_STATUSES: ReadonlySet<string> = new Set<PlanStatus>([
+  "trialing",
+  "active",
+  "past_due",
+]);
+
+/**
  * État d'accès d'un abonnement Stripe, seule conversion du webhook et du rapprochement. Un
  * abonnement dont l'encaissement est suspendu (`pause_collection`, pendant un litige ou posé à la
  * main) n'ouvre pas l'accès : Stripe laisse son statut inchangé, la conversion le met en pause.
@@ -671,8 +681,7 @@ export function stripeSubscriptionPlanStatus(
   subscription: Pick<Stripe.Subscription, "status" | "pause_collection">,
 ): PlanStatus {
   const status = stripeStatusToPlanStatus(subscription.status);
-  const grantsAccess = status === "trialing" || status === "active" || status === "past_due";
-  return subscription.pause_collection && grantsAccess ? "paused" : status;
+  return subscription.pause_collection && ACCESS_PLAN_STATUSES.has(status) ? "paused" : status;
 }
 
 function stripeStatusToPlanStatus(status: Stripe.Subscription.Status | string): PlanStatus {

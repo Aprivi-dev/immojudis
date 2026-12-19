@@ -7,6 +7,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { ANALYSIS_RECURRING_PRICE_CENTS } from "@/lib/analysis-offer";
 import { analysisPriceId } from "@/lib/analysis-checkout-readiness";
 import {
+  ACCESS_PLAN_STATUSES,
   analysisSubscriptionPriceIds,
   getStripe,
   stripeAccessPeriodEndIso,
@@ -71,10 +72,7 @@ export type StripeSubscriptionView = {
   endedAt?: string | null;
 };
 
-/** Statuts Stripe d'un abonnement vivant, examiné par le rapprochement. */
 const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
-/** États convertis (`planStatus`) qui ouvrent l'accès. */
-const ACCESS_PLAN_STATUSES = new Set(["trialing", "active", "past_due"]);
 
 /**
  * L'abonnement ouvre-t-il l'accès, comme la base le lirait ? La décision part de l'état converti

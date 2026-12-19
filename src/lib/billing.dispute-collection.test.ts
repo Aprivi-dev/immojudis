@@ -183,7 +183,6 @@ function deliver(
   return handleStripeWebhook({ payload: "{}", signature: "sig" });
 }
 
-// Appels exacts, sans clé d'idempotence : chaque écriture fixe un état, la rejouer est sans effet.
 const pauseCall = (disputeId = "dp_1") => [
   "sub_live",
   { pause_collection: { behavior: "void" }, metadata: { immojudis_dispute_pause: disputeId } },
