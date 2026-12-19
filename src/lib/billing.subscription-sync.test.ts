@@ -765,8 +765,25 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
       status: 400,
     });
 
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    // Seul le refus est compté (alerte stripe.webhook.rejected) : rien n'est journalisé ni traité.
+    expect(mocks.rpc.mock.calls).toEqual([
+      ["record_stripe_webhook_rejection", { p_reason: "mode_mismatch" }],
+    ]);
     expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
+  });
+
+  it("garde le refus en 400 quand le compteur des refus est injoignable", async () => {
+    mocks.rpc.mockRejectedValue(new Error("fetch failed"));
+
+    await expect(deliverInMode(true, subscription({ status: "active" }))).rejects.toMatchObject({
+      name: "PublicApiError",
+      status: 400,
+    });
+    await vi.waitFor(() =>
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining('"rejection":"mode_mismatch"'),
+      ),
+    );
   });
 
   it("refuse en 400 un événement de test reçu avec une clé réelle", async () => {
@@ -778,7 +795,9 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
       status: 400,
     });
 
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls).toEqual([
+      ["record_stripe_webhook_rejection", { p_reason: "mode_mismatch" }],
+    ]);
   });
 
   it("traite un événement du même mode que la clé (réel avec réel)", async () => {
@@ -790,6 +809,7 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
 
     expect(result.handled).toBe(true);
     expect(rpcCalls("begin_stripe_webhook_event")[0][1]).toMatchObject({ p_livemode: true });
+    expect(rpcCalls("record_stripe_webhook_rejection")).toHaveLength(0);
   });
 
   it("vente fermée : le Price reste reconnu et l'abonné garde l'offre Analyse", async () => {

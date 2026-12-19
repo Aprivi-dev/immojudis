@@ -694,7 +694,7 @@ describe("webhook : achat payé", () => {
     await expect(
       deliver("checkout.session.completed", paidSession(), { livemode: true }),
     ).rejects.toMatchObject({ status: 400 });
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["record_stripe_webhook_rejection"]);
   });
 
   it("(f) vente plus débloquable au paiement : la confirmation explique le crédit", async () => {

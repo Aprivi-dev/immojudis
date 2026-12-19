@@ -36,6 +36,9 @@ export async function evaluateOperationalHealth(
           ? { data: "migration_pending" as const, error: null }
           : { data, error },
       ),
+    // Refus du webhook Stripe et échecs non rattrapés (`stripe.webhook.rejected`,
+    // `stripe.webhook.unrecovered`, migration 20261230100000).
+    stripeWebhook: supabaseAdmin.rpc("evaluate_stripe_webhook_signals", args),
   });
   const results = await Promise.allSettled(evaluations.map(([, evaluation]) => evaluation));
   // Deliver incidents even when an independent evaluator fails.

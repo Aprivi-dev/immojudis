@@ -171,6 +171,17 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
    `immojudis:revocation:refund`, et l'absence d'email « Confirmation de votre résiliation ». Même critère d'arrêt
    qu'au scénario 8 : si l'événement `charge.refunded` finit « ignored » avec `reason: "not_latest_invoice_payment"`,
    fermer la vente (§ 5).
+6. Critère d'arrêt, après le premier paiement réel puis le lendemain : aucune des alertes
+   `stripe.webhook.rejected` (notifications refusées : secret ou mode mal posé) et `stripe.webhook.unrecovered`
+   (notification restée en échec) n'est ouverte, dans `/admin/operations` ou par la requête :
+
+   ```sql
+   select alert_key, severity, first_seen_at, details
+   from public.operational_alerts
+   where alert_key in ('stripe.webhook.rejected', 'stripe.webhook.unrecovered') and status = 'open';
+   ```
+
+   Si l'une est ouverte : fermer la vente (§ 5), puis suivre `docs/runbooks/stripe-webhook-unhealthy.md`.
 
 ## 5. Retour arrière
 
@@ -192,7 +203,8 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
 - Écart entre Stripe et la base : la réconciliation quotidienne (`/api/cron/billing-reconciliation`) le signale ;
   rejouer les événements manqués depuis Stripe → Webhooks. Un renvoi ne fait traiter qu'un événement jamais reçu
   ou en échec : un événement déjà traité ou ignoré est reconnu comme un doublon et rien n'est refait.
-- Alertes de facturation : `docs/runbooks/stripe-webhook-unhealthy.md` et `docs/runbooks/billing-reconciliation-mismatch.md`.
+- Alertes de facturation : `docs/runbooks/stripe-webhook-unhealthy.md` (`stripe.webhook.unhealthy`, `.rejected`,
+  `.unrecovered`) et `docs/runbooks/billing-reconciliation-mismatch.md`.
 
 ## 6. Second facteur de l'administration (actions du propriétaire)
 

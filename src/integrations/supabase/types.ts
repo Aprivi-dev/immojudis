@@ -16525,6 +16525,10 @@ export type Database = {
         Args: { p_now?: string };
         Returns: Json;
       };
+      evaluate_stripe_webhook_signals: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
       expire_sale_unlock_purchase: {
         Args: { p_checkout_session_id: string };
         Returns: boolean;
@@ -17289,6 +17293,10 @@ export type Database = {
           entitlement_updated: boolean;
           recorded: boolean;
         }[];
+      };
+      record_stripe_webhook_rejection: {
+        Args: { p_reason: string };
+        Returns: undefined;
       };
       record_trial_extension: {
         Args: {

@@ -107,6 +107,7 @@ describe("operational cron errors", () => {
       informationAgentAutopilot: { state: "active", lastScheduledRunAt: null },
       privacyRequests: { evaluation: { overdue: 0 } },
       dossierAi: { ok: true },
+      stripeWebhook: { ok: true },
       externalAlerts: {
         channel: "github_actions",
         configured: true,
@@ -115,11 +116,14 @@ describe("operational cron errors", () => {
         failed: 0,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(5);
+    expect(mocks.rpc).toHaveBeenCalledTimes(6);
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_health", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_dossier_ai_health", {
+      p_now: "2026-10-09T10:00:00.000Z",
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("evaluate_stripe_webhook_signals", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.evaluateAutopilotSilence).toHaveBeenCalledWith(

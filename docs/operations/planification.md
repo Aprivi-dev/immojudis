@@ -152,6 +152,12 @@ les alertes `compliance.privacy_requests.*` (`public.evaluate_privacy_request_he
 suivi restés en attente (accusé de réception, prévenance de l'exploitation, clôture). Avant la migration, l'évaluation est sautée sans erreur. Conduite
 à tenir : `docs/runbooks/demandes-de-droits.md`.
 
+Les signaux du webhook Stripe non plus : `operational-health` évalue à chacun de ses passages les alertes
+`stripe.webhook.rejected` (appels refusés par `/api/stripe/webhook`, comptés par heure et par motif) et
+`stripe.webhook.unrecovered` (événement resté en échec plus d'une heure après sa dernière tentative, reçu depuis
+moins de 7 jours), par `public.evaluate_stripe_webhook_signals` (migration `20261230100000`), séparée
+d'`app_private.evaluate_operational_health`. Conduite à tenir : `docs/runbooks/stripe-webhook-unhealthy.md`.
+
 La complétude des annonces est recalculée par lots de 300 ventes (variable
 `LISTING_COMPLETENESS_BATCH_LIMIT`) : 24 passages par jour couvrent 7 200 évaluations pour environ
 1 950 ventes en ligne, soit une réévaluation quotidienne de chacune (les ventes jamais évaluées,
