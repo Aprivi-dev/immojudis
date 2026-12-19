@@ -3,20 +3,14 @@ name: Check Pending Supabase Migrations
 # Read-only watchdog. It lists the supabase/migrations/*.sql files of main
 # that are absent from supabase_migrations.schema_migrations in production and
 # fails (GitHub then notifies the owner) when at least one is pending.
-# It runs on every push to main that touches supabase/migrations/** (the Vercel deployment of the
-# same commit starts at the same time, and code that reads a new column or function fails until the
-# migration is applied: the alert must not wait for the next schedule) and once a day as a net.
-# On a push the run is expected to turn red until the owner dispatches "Apply Supabase Migrations".
+# It runs once a day as a net. Each push to main runs the same read in release-production.yml,
+# which turns red at once while a migration waits.
 # It never applies anything: the only SQL it runs is a SELECT on the history table
 # (scripts/apply-supabase-migrations.mjs --dry-run --fail-on-pending).
 # It collects no data, so it is outside the collection workflows that
 # scripts/check-manual-data-collection.mjs requires to stay manual.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/migrations/**"
   schedule:
     - cron: "10 7 * * *"
   workflow_dispatch:

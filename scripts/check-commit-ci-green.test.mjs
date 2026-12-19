@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { REQUIRED_CI_CHECKS, evaluateCiChecks, main } from "./check-commit-ci-green.mjs";
@@ -66,6 +66,26 @@ describe("evaluateCiChecks", () => {
       run("Supabase migrations + pgTAP", { id: 500, conclusion: "failure" }),
     ];
     expect(evaluateCiChecks(greenThenRerunFailed).ok).toBe(false);
+  });
+
+  it("lets a red or unfinished job of another workflow through, release-production.yml included", () => {
+    // A job of release-production.yml stays red while a migration is pending: it must not stop the
+    // workflow that applies that migration. Checks are matched by name, so no other workflow may
+    // reuse the name of a CI job.
+    const directory = new URL("../.github/workflows/", import.meta.url);
+    const names = readdirSync(directory)
+      .filter((file) => /\.ya?ml$/.test(file) && file !== "ci.yml")
+      .flatMap((file) =>
+        [...readFileSync(new URL(file, directory), "utf8").matchAll(/^ {4}name: (.+)$/gm)].map(
+          (match) => match[1].trim(),
+        ),
+      );
+    expect(names).toContain("Check that no migration is pending in production");
+    const others = names.flatMap((name, index) => [
+      run(name, { id: 1000 + 2 * index, conclusion: "failure" }),
+      run(name, { id: 1001 + 2 * index, status: "in_progress", conclusion: null }),
+    ]);
+    expect(evaluateCiChecks([...allGreen(), ...others])).toEqual({ ok: true, problems: [] });
   });
 
   it("does not trust a green check posted by another application", () => {

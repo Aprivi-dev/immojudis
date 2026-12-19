@@ -173,3 +173,31 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_DB_SSL_CA: ${{ secrets.SUPABASE_DB_SSL_CA }}
         run: npm run check:schema-drift -- --remote
+
+  # The migrations of this commit are now in production: the code that relies on them may go online.
+  # Same move as release-production.yml, whose run for this commit stopped on the pending migrations.
+  release:
+    name: Release the applied commit to the production branch
+    needs: apply
+    if: needs.apply.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The only job that writes to the repository: no secret and no environment, the GITHUB_TOKEN
+    # alone. A job-level block replaces the workflow-level one.
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # No setup-node: the script uses built-in modules only and runs on the Node.js of the image.
+      - name: Move production forward to this commit (fast-forward only)
+        env:
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/advance-production-branch.mjs

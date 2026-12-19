@@ -164,6 +164,7 @@ def test_secrets_are_never_in_the_environment_of_pip_and_apt_steps(path: Path) -
         "photo-mirror-backfill.yml",
         "apply-supabase-migrations.yml",
         "check-pending-supabase-migrations.yml",
+        "release-production.yml",
         "fact-chunk-trial.yml",
         "information-agent-evaluation-trial.yml",
         "information-agent-arbiter-dry-run.yml",
@@ -607,9 +608,10 @@ def test_migration_secrets_reach_only_the_steps_that_use_the_database() -> None:
         job.name: job
         for job in parse_jobs((WORKFLOWS / "apply-supabase-migrations.yml").read_text(encoding="utf-8"))
     }
-    assert set(jobs) == {"validate", "apply"}
-    # La validation n'a ni secret ni environnement : seulement le jeton du dépôt.
+    assert set(jobs) == {"validate", "apply", "release"}
+    # La validation et la mise en ligne n'ont ni secret ni environnement : seulement le jeton du dépôt.
     assert [step.name for step in jobs["validate"].steps if SECRET.search(step.env)] == []
+    assert [step.name for step in jobs["release"].steps if SECRET.search(step.env)] == []
     receiving = {step.name: step for step in jobs["apply"].steps if SECRET.search(step.env)}
     assert set(receiving) == {
         "Apply pending migrations",
@@ -635,8 +637,9 @@ def test_apply_migrations_stays_manual_and_requires_green_ci_on_the_commit() -> 
     for trigger in ("push:", "schedule:", "pull_request", "workflow_run", "workflow_call"):
         assert trigger not in on_block, trigger
     jobs = {job.name: job for job in parse_jobs(text)}
-    validate = text.split("  validate:\n", 1)[1].split("\n  apply:\n", 1)[0]
-    apply_job = text.split("\n  apply:\n", 1)[1]
+    blocks = job_blocks(text)
+    validate = blocks["validate"]
+    apply_job = blocks["apply"]
     # Droits minimaux de la validation : lecture du dépôt et des contrôles, rien d'autre.
     permissions = re.search(r"^    permissions:\n((?:      .+\n)+)", validate, re.M)
     assert permissions is not None
@@ -648,6 +651,80 @@ def test_apply_migrations_stays_manual_and_requires_green_ci_on_the_commit() -> 
     assert re.search(r"^    needs: validate\n    if: needs\.validate\.result == 'success'$", apply_job, re.M)
     assert re.search(r"^    environment: Production$", apply_job, re.M)
     assert [step.name for step in jobs["validate"].steps][-1] == "Require every CI check of the commit to be green"
+    # Le dernier travail met en ligne le commit appliqué, seulement après une application réussie.
+    assert list(blocks) == ["validate", "apply", "release"]
+    _assert_moves_production_without_secret(
+        blocks["release"],
+        jobs["release"],
+        needs="apply",
+        condition="needs.apply.result == 'success' && github.ref == 'refs/heads/main'",
+    )
+
+
+def job_blocks(text: str) -> dict[str, str]:
+    """Texte de chaque travail du workflow, dans l'ordre du fichier."""
+    body = text.split("\njobs:\n", 1)[1]
+    parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", body)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+# Les deux travaux qui font avancer `production` (`advance` de release-production.yml, `release` de
+# apply-supabase-migrations.yml) : exactement ces étapes.
+# (nom, clés, action sans version ou commande, lignes de `with`, clés d'env)
+MOVE_PRODUCTION_STEPS = [
+    (
+        "Check out repository",
+        ("name", "uses", "with"),
+        "actions/checkout",
+        ("ref: ${{ github.sha }}", "fetch-depth: 0", "persist-credentials: false"),
+        (),
+    ),
+    (
+        "Move production forward to this commit (fast-forward only)",
+        ("name", "env", "run"),
+        "node scripts/advance-production-branch.mjs",
+        (),
+        ("SHA", "GH_TOKEN", "REPO"),
+    ),
+]
+
+
+def _step_signature(step: Step) -> tuple:
+    keys = tuple(re.findall(r"^        ([a-z-]+):", step.text, re.M))
+    with_block = re.search(r"^        with:\n((?:          .+\n?)+)", step.text, re.M)
+    with_lines = tuple(line.strip() for line in with_block.group(1).splitlines()) if with_block else ()
+    env_keys = tuple(re.findall(r"^          ([A-Za-z_]+):", step.env, re.M))
+    return (step.name, keys, step.uses.split("@")[0] or step.run, with_lines, env_keys)
+
+
+def _assert_moves_production_without_secret(block: str, job: Job, *, needs: str, condition: str) -> None:
+    # Le seul travail qui écrit dans le dépôt : le jeton du workflow avec `contents: write`, rien d'autre.
+    assert re.findall(r"^    ([a-z-]+):", block, re.M) == [
+        "name",
+        "needs",
+        "if",
+        "runs-on",
+        "timeout-minutes",
+        "permissions",
+        "steps",
+    ]
+    assert re.search(rf"^    needs: {needs}\n    if: {re.escape(condition)}$", block, re.M)
+    permissions = re.search(r"^    permissions:\n((?:      .+\n)+)", block, re.M)
+    assert permissions is not None
+    assert permissions.group(1).splitlines() == ["      contents: write"]
+    assert not SECRET.search(block)
+    assert [_step_signature(step) for step in job.steps] == MOVE_PRODUCTION_STEPS
+    # Les entrées passent par l'environnement, jamais par le texte de la commande.
+    moving = job.steps[-1]
+    for line in ("SHA: ${{ github.sha }}", "GH_TOKEN: ${{ github.token }}", "REPO: ${{ github.repository }}"):
+        assert line in moving.env, line
+    # Le script ne pousse qu'une fois, en avance rapide, sur la seule branche production.
+    script = (WORKFLOWS.parents[1] / "scripts" / "advance-production-branch.mjs").read_text(encoding="utf-8")
+    assert 'export const PRODUCTION_REF = "refs/heads/production";' in script
+    assert script.count('"push"') == 1
+    assert re.findall(r"git\(\[[^\]]*\bpush\b[^\]]*\]\)", script) == [
+        'git(["push", "--porcelain", remote, `${sha}:${PRODUCTION_REF}`])'
+    ]
 
 
 def test_apply_auth_config_is_manual_main_only_plan_by_default_and_gives_the_token_to_one_step() -> None:
@@ -694,15 +771,13 @@ def test_apply_auth_config_is_manual_main_only_plan_by_default_and_gives_the_tok
     assert "immojudis-supabase-auth-config-backup" in upload.text
 
 
-def test_pending_migrations_check_runs_on_migration_pushes_and_daily_and_stays_read_only() -> None:
+def test_pending_migrations_check_runs_daily_and_stays_read_only() -> None:
     text = (WORKFLOWS / "check-pending-supabase-migrations.yml").read_text(encoding="utf-8")
     on_block = text.split("\npermissions:", 1)[0]
 
-    assert re.search(
-        r'^  push:\n    branches: \[main\]\n    paths:\n      - "supabase/migrations/\*\*"\n', on_block, re.M
-    )
+    # Chaque push sur main est lu par release-production.yml : ici, le filet quotidien et le lancement manuel.
+    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["schedule", "workflow_dispatch"]
     assert re.search(r'^  schedule:\n    - cron: "10 7 \* \* \*"\n', on_block, re.M)
-    assert "workflow_dispatch:" in on_block and "pull_request" not in on_block
     assert re.search(r"^    environment: Production$", text, re.M)
     # Lecture seule : aucune application de migration, et une seule étape qui reçoit les secrets.
     steps = {step.name: step for step in parse_jobs(text)[0].steps}
@@ -719,6 +794,45 @@ def test_pending_migrations_check_runs_on_migration_pushes_and_daily_and_stays_r
     assert "::error" in explain.run and "continue-on-error" not in text
 
 
+def test_production_release_moves_the_branch_only_after_the_pending_check_and_without_secret() -> None:
+    text = (WORKFLOWS / "release-production.yml").read_text(encoding="utf-8")
+    on_block = text.split("\npermissions:", 1)[0]
+    jobs = {job.name: job for job in parse_jobs(text)}
+    blocks = job_blocks(text)
+
+    # Chaque push sur main, et à la main pour relancer après une base injoignable.
+    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["push", "workflow_dispatch"]
+    assert re.search(r"^  push:\n    branches: \[main\]\n  workflow_dispatch:\n", on_block, re.M)
+    assert _workflow_permissions(text) == ["contents: read"]
+    # Jamais deux mises en ligne en même temps, jamais une mise en ligne annulée en cours.
+    assert re.search(r"^concurrency:\n  group: immojudis-production-release\n  cancel-in-progress: false$", text, re.M)
+    assert list(blocks) == ["pending", "advance"]
+    # La lecture : environnement Production, secrets de la base sur la seule étape de comparaison, même
+    # commande que le contrôle quotidien.
+    pending = blocks["pending"]
+    assert re.search(r"^    environment: Production$", pending, re.M)
+    assert re.search(r"^    timeout-minutes: \d+$", pending, re.M)
+    assert "persist-credentials: false" in pending and "permissions:" not in pending
+    steps = {step.name: step for step in jobs["pending"].steps}
+    first = jobs["pending"].steps[0]
+    assert first.name == "Check the revision under inspection is main" and "refs/heads/main" in first.run
+    compare = "Compare main migrations with production history (read-only)"
+    assert [name for name, step in steps.items() if SECRET.search(step.env)] == [compare]
+    daily = parse_jobs((WORKFLOWS / "check-pending-supabase-migrations.yml").read_text(encoding="utf-8"))[0]
+    daily_compare = next(step for step in daily.steps if step.name == compare)
+    assert steps[compare].run == daily_compare.run
+    assert steps[compare].run == "node scripts/apply-supabase-migrations.mjs --dry-run --fail-on-pending"
+    assert jobs["pending"].env == daily.env
+    assert "db:migrate" not in text and "continue-on-error" not in text
+    # L'écriture : seulement après une lecture verte, sans secret ni environnement.
+    _assert_moves_production_without_secret(
+        blocks["advance"],
+        jobs["advance"],
+        needs="pending",
+        condition="needs.pending.result == 'success' && github.ref == 'refs/heads/main'",
+    )
+
+
 def test_every_workflow_that_names_an_environment_names_production() -> None:
     # data-pipeline.yml n'en nomme pas : il est lancé automatiquement par l'application
     # (workflow_dispatch par API) ; lui ajouter `environment:` le soumettrait aux protections de
@@ -730,6 +844,94 @@ def test_every_workflow_that_names_an_environment_names_production() -> None:
         for name in re.findall(r"^    environment: (\S+)$", path.read_text(encoding="utf-8"), re.M)
     }
     assert names == {"Production"}
+
+
+def _workflow_permissions(text: str) -> list[str]:
+    """Lignes du bloc `permissions:` du niveau workflow, sans les commentaires."""
+    lines = text.splitlines()
+    block, _ = _block(lines, lines.index("permissions:"), 0)
+    return [line.strip() for line in block.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def _write_permissions(text: str) -> set[tuple[str, str]]:
+    """(travail, ou « (workflow) », permission) de chaque écriture accordée au jeton du workflow."""
+    found = {("(workflow)", line.split(":")[0]) for line in _workflow_permissions(text) if line.endswith(": write")}
+    for job, block in job_blocks(text).items():
+        permissions = re.search(r"^    permissions:\n((?:      .*\n)+)", block, re.M)
+        if permissions:
+            for line in permissions.group(1).splitlines():
+                if line.strip().endswith(": write"):
+                    found.add((job, line.strip().split(":")[0]))
+    return found
+
+
+# Écritures accordées au jeton des workflows : liste fermée, avec la raison de chacune.
+WRITE_PERMISSIONS = {
+    ("codeql.yml", "(workflow)", "security-events"): "CodeQL publie ses résultats dans l'onglet Security",
+    ("dependabot-auto-merge.yml", "patch-only", "contents"): "active la fusion automatique d'une PR Dependabot",
+    ("dependabot-auto-merge.yml", "patch-only", "pull-requests"): "active la fusion automatique d'une PR Dependabot",
+    ("release-production.yml", "advance", "contents"): "fait avancer la branche production",
+    ("apply-supabase-migrations.yml", "release", "contents"): "fait avancer la branche production",
+}
+
+# `${{ … }}` dans le texte d'un `run:` : seulement ces cas, aucun ne porte une valeur qu'un tiers choisit.
+RUN_EXPRESSIONS = {
+    ("outcome-judilibre.yml", "ingest", "Publish bounded run summary"): (
+        "github.event_name, et une sortie du travail gate que son propre script écrit à true ou false"
+    ),
+    ("valuation-model-training.yml", "train", "Train, validate and publish"): (
+        "matrix.segment, tiré d'une entrée de type choice (liste fermée) d'un lancement manuel"
+    ),
+}
+
+
+def _run_expressions(path: Path) -> set[tuple[str, str, str]]:
+    return {
+        (path.name, job.name, step.name)
+        for job in parse_jobs(path.read_text(encoding="utf-8"))
+        for step in job.steps
+        if "${{" in step.run
+    }
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
+def test_no_workflow_runs_for_events_of_third_party_code(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    on = re.search(r"^on:(.*\n(?:(?: .*)?\n)*)", text, re.M)
+    assert on is not None
+    assert "pull_request_target" not in on.group(1) and "workflow_run" not in on.group(1)
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
+def test_every_write_permission_is_in_the_closed_list(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert "write-all" not in text
+    # Toujours la forme en bloc, pour que la lecture ci-dessous voie chaque permission.
+    assert not re.search(r"^[ \t]*permissions:[ \t]*[^\s#]", text, re.M)
+    allowed = {(job, permission) for (name, job, permission) in WRITE_PERMISSIONS if name == path.name}
+    assert _write_permissions(text) <= allowed
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
+def test_every_external_action_is_pinned_to_a_commit(path: Path) -> None:
+    uses = re.findall(r"^\s*(?:- )?uses:\s*[\"']?([^\s\"']+)", path.read_text(encoding="utf-8"), re.M)
+    assert [use for use in uses if not use.startswith("./") and not re.search(r"@[0-9a-f]{40}$", use)] == []
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
+def test_no_expression_is_interpolated_in_a_run_script_outside_the_listed_cases(path: Path) -> None:
+    assert _run_expressions(path) <= set(RUN_EXPRESSIONS)
+
+
+def test_the_closed_lists_name_only_what_exists() -> None:
+    writes = {
+        (path.name, job, permission)
+        for path in _workflows()
+        for job, permission in _write_permissions(path.read_text(encoding="utf-8"))
+    }
+    assert writes == set(WRITE_PERMISSIONS)
+    expressions = set().union(*(_run_expressions(path) for path in _workflows()))
+    assert expressions == set(RUN_EXPRESSIONS)
 
 
 # --- Clés du fournisseur d'IA (LLM_PROVIDER : Claude par défaut, Replicate en retour arrière) -------------------------

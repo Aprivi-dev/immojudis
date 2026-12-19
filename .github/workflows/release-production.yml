@@ -1,0 +1,124 @@
+name: Release Production
+
+# Moves the `production` branch forward to the commit pushed on main, but only once no file of
+# supabase/migrations is pending in production. Vercel publishes `production` instead of main only
+# after the owner switches the production branch of the Vercel project (docs/vercel_setup.md,
+# « Activation »); until then this workflow moves the branch and Vercel still publishes main.
+# - `pending` reads the production migration history (read-only: the same command as
+#   check-pending-supabase-migrations.yml). It is red while a migration waits, and the branch does
+#   not move: the owner dispatches "Apply Supabase Migrations", whose last job moves the branch. It is
+#   also red when the history cannot be read: the branch stays where it is, dispatch this workflow
+#   again once the database answers.
+# Neither job is a CI check: scripts/check-commit-ci-green.mjs reads only the jobs of ci.yml, so a
+# red `pending` never stops "Apply Supabase Migrations".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancels a running release. A newer push may replace a run still queued: it releases a
+# commit that contains the replaced one.
+concurrency:
+  group: immojudis-production-release
+  cancel-in-progress: false
+
+jobs:
+  pending:
+    name: Check that no migration is pending in production
+    runs-on: ubuntu-24.04
+    environment: Production
+    timeout-minutes: 15
+    env:
+      # Secrets are not part of the job environment: npm ci must not see them.
+      SUPABASE_MIGRATION_RUNNER: postgres-js
+      POSTGRES_SSL: verify-full
+      PGCONNECT_TIMEOUT: "60"
+      SUPABASE_MIGRATION_CONNECT_RETRIES: "5"
+      SUPABASE_MIGRATION_RETRY_DELAY: "30"
+      SUPABASE_MIGRATION_RETRY_BUDGET_SECONDS: "600"
+    steps:
+      - name: Check the revision under inspection is main
+        env:
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
+            echo "The production release must run on refs/heads/main (got $WORKFLOW_REF)." >&2
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Pin npm
+        run: npm install --global npm@11.18.0
+
+      - name: Install project tooling
+        run: npm ci --ignore-scripts
+
+      - name: Compare main migrations with production history (read-only)
+        id: compare
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_SSL_CA: ${{ secrets.SUPABASE_DB_SSL_CA }}
+        run: node scripts/apply-supabase-migrations.mjs --dry-run --fail-on-pending
+
+      - name: Say what to do about the failure
+        if: failure() && steps.compare.outcome == 'failure'
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "::error title=Migrations en attente ou illisibles::Commit ${COMMIT:0:7} : des migrations attendent en production, ou leur historique n'a pas pu être lu (voir l'étape précédente). Tant que Vercel publie main, ce commit est déjà en ligne et peut appeler une colonne ou une fonction absente : lancer Apply Supabase Migrations sans attendre. Après l'activation de la branche production, le commit attend et le site reste sur le précédent."
+          {
+            echo "### Migrations en attente ou historique illisible"
+            echo
+            echo "Commit \`${COMMIT:0:7}\`. La branche \`production\` n'avance pas."
+            echo
+            echo "**Tant que Vercel publie \`main\`** (activation pas encore faite, voir \`docs/vercel_setup.md\`) : ce commit est déjà en ligne. Il peut appeler une colonne ou une fonction absente. C'est urgent."
+            echo
+            echo "**Après l'activation** : ce commit attend. Le site reste sur le commit précédent."
+            echo
+            echo "Que faire :"
+            echo
+            echo "1. Migrations en attente : vérifier que le CI de ce commit est vert, puis lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`). Son dernier travail fait avancer \`production\`."
+            echo "2. Historique illisible (base injoignable) : relancer ce workflow (**Run workflow** sur \`main\`)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  advance:
+    name: Advance the production branch
+    needs: pending
+    if: needs.pending.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The only job that writes: no secret and no environment, the GITHUB_TOKEN alone. A job-level
+    # block replaces the workflow-level one.
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # No setup-node: the script uses built-in modules only and runs on the Node.js of the image.
+      - name: Move production forward to this commit (fast-forward only)
+        env:
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/advance-production-branch.mjs

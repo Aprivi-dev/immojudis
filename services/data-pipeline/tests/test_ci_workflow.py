@@ -4,19 +4,13 @@ from __future__ import annotations
 
 import re
 
-from test_workflow_security import WORKFLOWS
+from test_workflow_security import WORKFLOWS, job_blocks
 
 CI = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 
 
-def _jobs() -> dict[str, str]:
-    body = CI.split("\njobs:\n", 1)[1]
-    parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", body)
-    return dict(zip(parts[1::2], parts[2::2], strict=True))
-
-
 def test_every_ci_job_has_a_timeout() -> None:
-    jobs = _jobs()
+    jobs = job_blocks(CI)
     assert len(jobs) >= 10
     assert [name for name, text in jobs.items() if not re.search(r"(?m)^    timeout-minutes: \d+$", text)] == []
 
@@ -47,7 +41,7 @@ def test_the_migration_guard_requires_exactly_the_ci_jobs_that_run_on_a_push() -
     required = set(re.findall(r'^  "(.+)",$', listed.group(1), re.M))
 
     expected = set()
-    for name, text in _jobs().items():
+    for name, text in job_blocks(CI).items():
         if re.search(r"(?m)^    if: github\.event_name == 'pull_request'$", text):
             continue  # Dependency review does not run on a push to main
         label = re.search(r"(?m)^    name: (.+)$", text)
@@ -70,14 +64,14 @@ def test_the_playwright_image_matches_the_installed_playwright() -> None:
 
     package = json.loads((WORKFLOWS.parent.parent / "package.json").read_text(encoding="utf-8"))
     version = package["devDependencies"]["@playwright/test"]
-    image = re.search(r"mcr\.microsoft\.com/playwright:v([\d.]+)-", _jobs()["e2e"])
+    image = re.search(r"mcr\.microsoft\.com/playwright:v([\d.]+)-", job_blocks(CI)["e2e"])
     assert image is not None
     assert image.group(1) == version
 
 
 def test_the_database_job_runs_the_pipeline_schema_contract_against_the_migrated_schema() -> None:
     # n° 43 : les colonnes écrites par le pipeline sont vérifiées contre la base locale rejouée depuis zéro.
-    database = _jobs()["database"]
+    database = job_blocks(CI)["database"]
     contract = database.split("Check the columns written by the data pipeline", 1)[1]
 
     assert 'SCHEMA_CONTRACT_REQUIRED: "1"' in contract.split("run:", 1)[0]

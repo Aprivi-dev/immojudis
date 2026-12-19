@@ -66,6 +66,10 @@
      PR qui lit une colonne ou appelle une fonction absente de `migrations/` est refusée, et inversement
      une migration ajoutée « pour plus tard » signale qui l'utilisera ;
    - **ordre de mise en production** : le propriétaire applique la migration, puis le code se déploie.
+     Le workflow « Release Production » fait avancer la branche `production` seulement quand aucune
+     migration n'attend en production ; une fois Vercel basculé sur cette branche, le code attend donc
+     l'application. Tant que cette activation n'est pas faite, Vercel publie `main` dès la fusion
+     (`docs/vercel_setup.md`, « Mise en ligne par la branche `production` »).
      Une migration additive (nouvelle colonne, nouvelle fonction, nouveau droit) doit donc rester
      compatible avec le code actuellement en ligne ; le code, lui, ne doit pas faire tomber une page si la
      migration n'est pas encore appliquée (voir le repli sur `completeness_tier` dans `src/lib/queries.ts`) ;
