@@ -761,7 +761,7 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
     mocks.subscriptionsRetrieve.mockResolvedValue(subscription({ status: "active" }));
 
     await expect(deliverInMode(true, subscription({ status: "active" }))).rejects.toMatchObject({
-      name: "PublicApiError",
+      name: "StripeEventModeMismatchError",
       status: 400,
     });
 
@@ -774,7 +774,7 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
     stubRpc({ applied: true, reason: "applied" });
 
     await expect(deliverInMode(false, subscription({ status: "active" }))).rejects.toMatchObject({
-      name: "PublicApiError",
+      name: "StripeEventModeMismatchError",
       status: 400,
     });
 

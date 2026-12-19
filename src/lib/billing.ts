@@ -547,17 +547,12 @@ export async function handleStripeWebhook({
   signature,
 }: {
   payload: string;
-  signature: string | null;
+  signature: string;
 }): Promise<StripeWebhookResult> {
-  if (!signature) throw new Error("Stripe webhook signature is missing.");
-
   const stripe = getStripe();
   const event = stripe.webhooks.constructEvent(payload, signature, stripeWebhookSecret());
   if (stripeEventModeMismatch(event.livemode, stripeSecretKey())) {
-    throw new PublicApiError(
-      "Mode de l’événement Stripe différent de celui de la clé secrète : événement refusé.",
-      400,
-    );
+    throw new StripeEventModeMismatchError();
   }
   const isNewEvent = await beginStripeWebhookEvent(event);
   if (!isNewEvent) {
@@ -642,6 +637,17 @@ export async function handleStripeWebhook({
 function stripeEventModeMismatch(livemode: boolean, secretKey: string): boolean {
   const keyMode = stripeKeyMode(secretKey);
   return keyMode !== null && (keyMode === "live") !== livemode;
+}
+
+/** Événement d'un autre mode que la clé secrète : refus en 400, compté par la route. */
+export class StripeEventModeMismatchError extends PublicApiError {
+  constructor() {
+    super(
+      "Mode de l’événement Stripe différent de celui de la clé secrète : événement refusé.",
+      400,
+    );
+    this.name = "StripeEventModeMismatchError";
+  }
 }
 
 export function stripeSubscriptionStatusToPlanStatus(

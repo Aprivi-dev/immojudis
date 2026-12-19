@@ -93,6 +93,9 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
   "dossier_ai.calls.failing": ["Lectures par IA des fiches en panne", "operations"],
   "billing.reconciliation.mismatch": ["Écart entre Stripe et les abonnements", "clients"],
   "stripe.webhook.unhealthy": ["Notifications de paiement Stripe en échec", "clients"],
+  // Migration 20261230100000. Procédure : `docs/runbooks/stripe-webhook-unhealthy.md`.
+  "stripe.webhook.rejected": ["Notifications de paiement Stripe refusées par le site", "clients"],
+  "stripe.webhook.unrecovered": ["Notifications de paiement Stripe restées en échec", "clients"],
   "cron.stale": ["Tâches planifiées en retard", "settings"],
   "alerts.delivery.late": ["Alertes e-mail des comptes envoyées en retard", "settings"],
   "retention.sale.overdue": ["Ventes à purger au-delà de leur durée de conservation", "settings"],
