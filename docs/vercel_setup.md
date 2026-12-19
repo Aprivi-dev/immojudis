@@ -235,9 +235,9 @@ en production. Dès qu'une PR contenant un fichier `supabase/migrations/*.sql` e
 `confirm_target` = `production`). Ne pas attendre le prochain lot : le 14/10/2026, quatre
 migrations (`20261021120000` à `20261023110000`) sont restées en retard sur `main` alors que le code
 correspondant était en ligne, et la fonction de déblocages de l'offre Découverte était cassée en
-production. Cet ordre reste à la charge du propriétaire tant que Vercel publie `main` : la branche
-`production` (section « Mise en ligne par la branche `production` » plus bas) le fera respecter une fois
-l'activation faite.
+production (Vercel publiait alors `main`). Depuis le 19/12/2026, Vercel publie la branche `production`
+(section « Mise en ligne par la branche `production` » plus bas) : cet ordre est imposé par le mécanisme.
+Une PR avec migration reste hors ligne tant que la migration n'est pas appliquée.
 
 **Garde-fous du workflow.** Le lancement reste manuel (aucune application automatique). Avant
 d'appliquer quoi que ce soit, le travail `validate` lit les contrôles du commit par l'API GitHub
@@ -276,8 +276,8 @@ pg-delta, run #81 entièrement vert.
 
 ### Mise en ligne par la branche `production`
 
-**État actuel : le mécanisme est vérifié, mais Vercel publie encore `main`.** Constaté le 19/12/2026,
-depuis sa mise en place :
+**État actuel : Vercel publie la branche `production` depuis le 19/12/2026** (il publiait `main`).
+Constaté le 19/12/2026 :
 
 - au premier passage, la branche `production` a été créée sur le commit de `main` (journal : « production
   did not exist on the remote: created on … ») ; Vercel n'a fait **aucun** déploiement à la création de la
@@ -285,11 +285,13 @@ depuis sa mise en place :
 - au passage suivant, la branche a avancé sur un commit qui modifie un fichier de `.github/workflows/`
   (journal : « production advanced from … to … ») : le jeton du workflow suffit, GitHub ne refuse pas ;
 - Vercel a construit un **déploiement d'aperçu de la branche `production`** pour ce commit, déjà déployé
-  depuis `main` : un push fait avec le jeton du workflow déclenche bien Vercel.
+  depuis `main` : un push fait avec le jeton du workflow déclenche bien Vercel ;
+- après l'activation, sur une fusion sans migration : `Release Production` vert, `production` avancée sur
+  le commit de `main`, et deux déploiements Vercel pour ce commit : un aperçu depuis `main`, et le
+  déploiement de production depuis `production`, auquel les domaines du site sont rattachés.
 
-La branche `production` avance donc comme décrit ci-dessous, sans effet sur le site tant que l'activation
-(plus bas) n'est pas faite : son étape 1 est vérifiée, les étapes 2 à 4 restent à faire. Jusque-là, l'ordre
-de publication ci-dessus reste à la charge du propriétaire.
+L'ordre de publication ci-dessus est donc imposé par le mécanisme : une PR avec migration reste hors ligne
+tant que la migration n'est pas appliquée.
 
 **Principe.**
 
@@ -339,32 +341,33 @@ Deux exécutions rapprochées (deux `push`, ou un `push` et le passage quotidien
 une exécution encore en file par la suivante (état « cancelled ») ; la suivante publie le dernier commit de
 `main`, qui contient le premier.
 
-**Activation.** Gestes du propriétaire, dans cet ordre :
+**Activation.** Faite le 19/12/2026 :
 
-1. **Vérifier le mécanisme** : fait le 19/12/2026 (« État actuel » en tête de cette section) : branche
-   créée, avance sur une modification de `.github/workflows/` acceptée avec le jeton du workflow,
-   déploiement d'aperçu de la branche `production` construit par Vercel. Juste avant d'activer, vérifier
-   encore que `production` pointe sur le commit en ligne (celui du déploiement de production dans Vercel).
-2. **GitHub, protéger la branche.** Settings, Rules, Rulesets, New branch ruleset, cible `production` :
-   cocher « Restrict deletions » et « Block force pushes ». Qui peut mettre à jour la branche se décide à
-   l'activation, selon l'identité qui pousse.
-3. **Vercel, changer la branche de production** de `main` à `production`. Le chemin exact du menu n'a
-   pas pu être vérifié : dans le projet, Settings, Environments, Production (« Branch Tracking ») selon
-   l'interface récente, ou Settings, Git, « Production Branch » selon l'ancienne.
-4. **Tester** par une petite fusion sans migration : `Release Production` vert, `production` sur le
-   nouveau commit, et le déploiement de production de Vercel construit depuis `production`, plus depuis
-   `main`.
+1. **Vérifier le mécanisme** : fait (« État actuel » en tête de cette section) : branche créée, avance
+   sur une modification de `.github/workflows/` acceptée avec le jeton du workflow, déploiement d'aperçu
+   de la branche `production` construit par Vercel.
+2. **GitHub, protéger la branche** : pas retenu pour l'instant, décision du propriétaire. L'option reste
+   ouverte : Settings, Rules, Rulesets, New branch ruleset, cible `production`, cocher « Restrict
+   deletions » et « Block force pushes ». Qui peut mettre à jour la branche se décide alors, selon
+   l'identité qui pousse.
+3. **Vercel, changer la branche de production** de `main` à `production` : fait par l'API de Vercel
+   (`PATCH /v9/projects/<projet>/branch`, corps `{"branch":"production"}`). Le même appel avec `main`
+   annule (retirer d'abord la clé de `vercel.json`, « Coût des builds » plus bas). Le chemin du menu dans
+   le tableau de bord n'a pas été relevé.
+4. **Tester** par une petite fusion sans migration : fait (« État actuel ») : `Release Production` vert,
+   `production` sur le nouveau commit, et le déploiement de production de Vercel construit depuis
+   `production`.
 
-Une fois l'activation faite, mettre à jour l'état actuel en tête de cette section et l'ordre de
-publication ci-dessus. Ne jamais pousser à la main sur `production` (une seule exception, de dépannage :
+Ne jamais pousser à la main sur `production` (une seule exception, de dépannage :
 `runbooks/retour-arriere.md`) : un commit qui n'est pas sur `main` empêcherait toutes les avances suivantes
 (elles exigent de descendre de `production`).
 
-**Coût des builds.** Pendant la transition, chaque avance de `production` donne un déploiement d'aperçu
-de plus dans Vercel. Après l'activation, chaque commit est construit deux fois : en aperçu depuis `main`,
-puis en production depuis `production`. Une PR postérieure à l'activation pourra couper les déploiements
-de `main` dans `vercel.json`, en ajoutant `"main": false` à `git.deploymentEnabled` (qui coupe déjà
-`claude/**` et `dependabot/**`). Pour revenir ensuite à `main` dans Vercel, retirer d'abord cette clé.
+**Coût des builds.** Après l'activation, chaque commit était construit deux fois : en aperçu depuis
+`main`, puis en production depuis `production`. `vercel.json` coupe donc les déploiements de `main` :
+`"main": false` dans `git.deploymentEnabled`, à côté de `claude/**` et `dependabot/**`. Chaque commit
+n'est plus construit qu'une fois, depuis `production`. **Pour revenir à `main` dans Vercel, retirer
+d'abord cette clé** : sinon Vercel ne construit plus rien depuis sa branche de production, et plus rien
+n'est mis en ligne.
 
 **Ce que ce mécanisme ne couvre pas.**
 
@@ -648,9 +651,12 @@ Le projet cible Vercel. Pour déployer :
 2. Framework preset : **Next.js**.
 3. Build command : `npm run build`.
 4. Output directory : laisser la valeur auto générée par Next.js/Vercel.
-5. Renseigner les variables Supabase publiques et `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` dans Project Settings → Environment Variables.
-6. Donner le rôle admin via Supabase Auth `app_metadata.role = admin`.
-7. Deploy.
+5. Régler la branche de production du projet sur `production`, par l'appel d'API décrit dans « Mise en
+   ligne par la branche `production` » plus haut. `vercel.json` coupe les constructions de `main` : un
+   projet resté sur `main` ne publierait rien.
+6. Renseigner les variables Supabase publiques et `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` dans Project Settings → Environment Variables.
+7. Donner le rôle admin via Supabase Auth `app_metadata.role = admin`.
+8. Deploy.
 
 > Note : le projet est configuré en Next.js App Router. Les anciennes variables
 > `VITE_*` restent lues par compatibilité, puis exposées côté Next via les
