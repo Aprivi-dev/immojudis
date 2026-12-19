@@ -62,7 +62,7 @@ que les workflows du pipeline de données restent sûrs, reproductibles et écon
 
 - Workflows : `.github/workflows/` — `ci.yml` (contrôles de chaque push et PR),
   `codeql.yml`, `dependabot-auto-merge.yml` et `.github/dependabot.yml`,
-  `apply-supabase-migrations.yml` et `check-pending-supabase-migrations.yml`,
+  `apply-supabase-migrations.yml` et `release-production.yml`,
   `data-pipeline.yml` et les workflows de collecte, DVF, Outcome Graph,
   `valuation-model-training.yml`, `production-smoke.yml`, `operational-alert.yml`.
 - Vercel : `vercel.json` (installation, build, région, crons), `next.config.ts`,
@@ -97,7 +97,7 @@ que les workflows du pipeline de données restent sûrs, reproductibles et écon
 
 **Livraison**
 - Ordre migration puis code, ou code puis migration, explicite et vérifié
-  (`check-pending-supabase-migrations.yml`, dérive de schéma).
+  (`release-production.yml`, dérive de schéma).
 - Variables d'environnement requises vérifiées avant build ; rollback Vercel possible et
   documenté ; crons Vercel cohérents avec `docs/operations/planification.md`.
 

@@ -1,27 +1,32 @@
 name: Release Production
 
-# Moves the `production` branch forward to the commit pushed on main, but only once no file of
+# Moves the `production` branch forward to the head of main, but only once no file of
 # supabase/migrations is pending in production. Vercel publishes `production` instead of main only
 # after the owner switches the production branch of the Vercel project (docs/vercel_setup.md,
 # « Activation »); until then this workflow moves the branch and Vercel still publishes main.
-# - `pending` reads the production migration history (read-only: the same command as
-#   check-pending-supabase-migrations.yml). It is red while a migration waits, and the branch does
-#   not move: the owner dispatches "Apply Supabase Migrations", whose last job moves the branch. It is
-#   also red when the history cannot be read: the branch stays where it is, dispatch this workflow
-#   again once the database answers.
+# - `pending` reads the production migration history (read-only). It is red while a migration
+#   waits, and the branch does not move: the owner dispatches "Apply Supabase Migrations", whose last
+#   job moves the branch. It is also red when the history cannot be read: the branch stays where it
+#   is, dispatch this workflow again once the database answers.
 # Neither job is a CI check: scripts/check-commit-ci-green.mjs reads only the jobs of ci.yml, so a
 # red `pending` never stops "Apply Supabase Migrations".
+# The daily run (GitHub starts it hours late, sometimes) is the watchdog of pending migrations even
+# without a push, and moves `production` when it lags behind main: a merge made by GitHub Actions
+# (Dependabot auto-merge) triggers no `push` run, and a run may have been cancelled or failed. A
+# scheduled run is on the default branch, main, at its last commit.
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "10 7 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Never cancels a running release. A newer push may replace a run still queued: it releases a
-# commit that contains the replaced one.
+# Never cancels a running release. A newer run may replace a run still queued: it releases the head
+# of main, which contains the replaced commit.
 concurrency:
   group: immojudis-production-release
   cancel-in-progress: false
@@ -93,7 +98,7 @@ jobs:
             echo
             echo "Que faire :"
             echo
-            echo "1. Migrations en attente : vérifier que le CI de ce commit est vert, puis lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`). Son dernier travail fait avancer \`production\`."
+            echo "1. Migrations en attente : vérifier que le CI de ce commit est vert (pas de CI, fusion automatique de Dependabot : \`docs/vercel_setup.md\`, « Pas de CI sur la tête de \`main\` »), puis lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`). Son dernier travail fait avancer \`production\`."
             echo "2. Historique illisible (base injoignable) : relancer ce workflow (**Run workflow** sur \`main\`)."
           } >> "$GITHUB_STEP_SUMMARY"
 
