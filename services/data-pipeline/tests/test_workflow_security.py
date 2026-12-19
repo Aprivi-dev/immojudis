@@ -934,6 +934,14 @@ def test_the_closed_lists_name_only_what_exists() -> None:
     assert expressions == set(RUN_EXPRESSIONS)
 
 
+def test_codeql_analyses_the_code_and_the_workflows() -> None:
+    text = (WORKFLOWS / "codeql.yml").read_text(encoding="utf-8")
+    assert re.findall(r"^        language: \[(.+)\]$", text, re.M) == ["javascript-typescript, python, actions"]
+    # `actions` lit .github/workflows/ par défaut : la configuration commune ne restreint ni n'exclut ce dossier.
+    config = (WORKFLOWS.parent / "codeql" / "codeql-config.yml").read_text(encoding="utf-8")
+    assert not re.search(r"^paths:", config, re.M) and ".github" not in config
+
+
 # --- Clés du fournisseur d'IA (LLM_PROVIDER : Claude par défaut, Replicate en retour arrière) -------------------------
 
 REPLICATE_ONLY_IF_ROLLBACK = (
