@@ -85,6 +85,8 @@ const OPEN_ACCESS_EFFECT =
   "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.";
 const SUSPENDED_ACCESS_EFFECT =
   "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse reste suspendu tant que la contestation du paiement auprès de votre banque est en cours.";
+const COLLECTION_PAUSED_EFFECT =
+  "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse est actuellement suspendu.";
 const PAYMENT_PENDING_EFFECT =
   "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Votre accès Analyse reste suspendu tant que le paiement en attente n’est pas réglé.";
 
@@ -256,7 +258,75 @@ describe("confirmation de résiliation par email", () => {
       expect(text).toContain(SUSPENDED_ACCESS_EFFECT);
       expect(text).not.toContain("paiement en attente");
     });
+
+    it("parle de la contestation quand l'encaissement est suspendu pour elle", async () => {
+      const paused = scheduled({
+        pause_collection: { behavior: "void", resumes_at: null },
+        metadata: { user_id: USER_ID, immojudis_dispute_pause: "dp_1" },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(paused);
+
+      await deliver("customer.subscription.updated", paused, {
+        previous: { cancel_at_period_end: false },
+      });
+
+      const text = mocks.sendResendEmail.mock.calls[0]![0].message.text as string;
+      expect(text).toContain(SUSPENDED_ACCESS_EFFECT);
+    });
   });
+
+  it.each(["active", "trialing"] as const)(
+    "annonce une phrase neutre quand l'encaissement d'un abonnement %s est suspendu à la main, sans litige",
+    async (status) => {
+      const pausedByHand = scheduled({
+        status,
+        pause_collection: { behavior: "void", resumes_at: null },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
+
+      const result = await deliver("customer.subscription.updated", pausedByHand, {
+        previous: { cancel_at_period_end: false },
+      });
+
+      expect(result.handled).toBe(true);
+      expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
+        p_status: "paused",
+      });
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+      const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+      expect(text).toContain(COLLECTION_PAUSED_EFFECT);
+      expect(html).toContain(COLLECTION_PAUSED_EFFECT);
+      expect(text).not.toContain("contestation");
+      expect(text).not.toContain("paiement en attente");
+      expect(text).not.toContain("reste ouvert");
+    },
+  );
+
+  it.each(["past_due", "unpaid"] as const)(
+    "ne promet aucun arrêt des prélèvements pour un abonnement %s suspendu à la main : paiement en attente",
+    async (status) => {
+      // Les relances d'une facture déjà ouverte peuvent continuer malgré la suspension.
+      const pausedByHand = scheduled({
+        status,
+        pause_collection: { behavior: "void", resumes_at: null },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
+
+      await deliver("customer.subscription.updated", pausedByHand, {
+        previous: { cancel_at_period_end: false },
+      });
+
+      expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
+        p_status: "paused",
+      });
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+      const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+      expect(text).toContain(PAYMENT_PENDING_EFFECT);
+      expect(html).toContain(PAYMENT_PENDING_EFFECT);
+      expect(text).not.toContain("Aucun prélèvement");
+      expect(text).not.toContain("contestation");
+    },
+  );
 
   it("annonce l'accès suspendu jusqu'au paiement pour un abonnement impayé sans litige", async () => {
     const unpaid = scheduled({ status: "unpaid" });

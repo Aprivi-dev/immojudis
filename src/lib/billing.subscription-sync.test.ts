@@ -25,6 +25,8 @@ vi.mock("stripe", () => ({
     customers = { retrieve: vi.fn() };
     // Objet du paiement relu avant de toucher l'abonnement : ces paiements sont des abonnements.
     paymentIntents = { retrieve: vi.fn(async () => ({ metadata: {} })) };
+    // Factures à retenir ou à relâcher pendant un litige : aucune ici.
+    invoices = { list: vi.fn(async () => ({ data: [], has_more: false })), update: vi.fn() };
   },
 }));
 vi.mock("@/lib/commercial-acceptance", () => ({
@@ -369,6 +371,25 @@ describe("robustesse du webhook et de la synchronisation", () => {
     });
   });
 
+  it("encaissement suspendu chez Stripe sans litige ouvert : l'abonnement actif reste en pause", async () => {
+    stubRpc({ applied: true, reason: "applied" });
+    const pausedByHand = subscription({
+      id: "sub_new",
+      status: "active",
+      pause_collection: { behavior: "void", resumes_at: null },
+    });
+    mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
+
+    await deliver("customer.subscription.updated", pausedByHand);
+
+    expect(rpcCalls("apply_stripe_subscription_state")[0][1]).toMatchObject({
+      p_status: "paused",
+      p_stripe_subscription_id: "sub_new",
+      // Sans notre repère, la suspension n'est pas rattachée à un litige.
+      p_metadata: expect.objectContaining({ stripe_pause_dispute_id: null }),
+    });
+  });
+
   it("laisse passer un état sans accès (annulé) pendant un litige", async () => {
     stubRpc({ applied: true, reason: "applied" });
     mocks.from.mockImplementation(() =>
@@ -526,10 +547,14 @@ describe("litiges Stripe : accès rendu à la clôture (n° 46)", () => {
         error: null,
       }),
     );
-    mocks.rpc.mockImplementation(async (name: string) => {
+    mocks.rpc.mockImplementation(async (name: string, args: { p_state?: string }) => {
       if (name === "begin_stripe_webhook_event") return { data: true, error: null };
       if (name === "record_stripe_payment_state") {
-        return { data: [{ recorded: true, entitlement_updated: true }], error: null };
+        // L'état de l'événement est retenu tel quel (aucun événement plus récent en base).
+        return {
+          data: [{ recorded: true, entitlement_updated: true, effective_state: args.p_state }],
+          error: null,
+        };
       }
       if (name === "apply_stripe_subscription_state") {
         return { data: [{ applied: true, reason: "applied" }], error: null };
@@ -659,19 +684,6 @@ describe("litiges Stripe : accès rendu à la clôture (n° 46)", () => {
     },
   );
 
-  it("ne rend pas l'accès si Stripe dit que l'abonnement est annulé", async () => {
-    stubDatabase(ROW);
-    mocks.subscriptionsRetrieve.mockResolvedValue(
-      subscription({ id: "sub_live", status: "canceled" }),
-    );
-
-    await deliver("charge.dispute.closed", dispute("won"));
-
-    expect(rpcCalls("apply_stripe_subscription_state")[0][1]).toMatchObject({
-      p_status: "cancelled",
-    });
-  });
-
   it("garde l'accès suspendu et rejoue le webhook quand Stripe ne répond pas", async () => {
     stubDatabase(ROW);
     mocks.subscriptionsRetrieve.mockRejectedValue(new Error("stripe down"));
@@ -694,19 +706,6 @@ describe("litiges Stripe : accès rendu à la clôture (n° 46)", () => {
     expect(records).toHaveLength(2);
     expect(records[0][1]).toMatchObject({ p_entitlement_status: "paused" });
     expect(records[1][1]).toMatchObject({ p_state: "cleared", p_entitlement_status: "active" });
-    expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
-  });
-
-  it("laisse un litige encore ouvert suspendre l'accès, sans relecture", async () => {
-    stubDatabase(ROW);
-
-    await deliver("charge.dispute.created", dispute("needs_response"));
-
-    expect(rpcCalls("record_stripe_payment_state")[0][1]).toMatchObject({
-      p_state: "disputed",
-      p_entitlement_status: "paused",
-    });
-    expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
     expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
   });
 

@@ -384,10 +384,17 @@ export type CancellationNoticeKind = "scheduled" | "immediate";
 /**
  * Why Analyse access is suspended when a cancellation is scheduled, as decided by the
  * subscription sync (`syncStripeSubscription`): `dispute` while a payment of the account is
- * disputed with the bank, `payment_pending` for any other suspension (payment not settled:
- * `unpaid`, `incomplete` or `paused` at Stripe), `none` when access is not suspended.
+ * disputed with the bank, `collection_paused` when Stripe collection is paused without an open
+ * dispute (paused by hand in the Stripe dashboard) on a subscription with no unpaid invoice
+ * (`active` or `trialing` at Stripe), `payment_pending` for any other suspension (payment not
+ * settled: `past_due` or `unpaid` with collection paused, `unpaid`, `incomplete` or `paused` at
+ * Stripe), `none` when access is not suspended.
  */
-export type CancellationAccessSuspension = "none" | "dispute" | "payment_pending";
+export type CancellationAccessSuspension =
+  | "none"
+  | "dispute"
+  | "collection_paused"
+  | "payment_pending";
 
 export function buildCancellationConfirmationMessage({
   from,
@@ -413,8 +420,8 @@ export function buildCancellationConfirmationMessage({
   trialing?: boolean;
   /**
    * `scheduled` only: access does not stay open until the end date while it is suspended. The
-   * `dispute` sentence already says that nothing is charged until then: the trial sentence is not
-   * added.
+   * `dispute` and `collection_paused` sentences already say that nothing is charged until then:
+   * the trial sentence is not added.
    */
   accessSuspension?: CancellationAccessSuspension;
 }): ResendEmailMessage {
@@ -427,9 +434,11 @@ export function buildCancellationConfirmationMessage({
       ? `Votre contrat a pris fin le ${endDate} : votre accès Analyse est terminé et l’abonnement n’est pas renouvelé.`
       : accessSuspension === "dispute"
         ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse reste suspendu tant que la contestation du paiement auprès de votre banque est en cours.`
-        : accessSuspension === "payment_pending"
-          ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Votre accès Analyse reste suspendu tant que le paiement en attente n’est pas réglé.`
-          : `Votre contrat prend fin le ${endDate}, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.${trialing ? " Votre essai gratuit n’étant pas terminé, aucun montant ne sera prélevé." : ""}`;
+        : accessSuspension === "collection_paused"
+          ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse est actuellement suspendu.`
+          : accessSuspension === "payment_pending"
+            ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Votre accès Analyse reste suspendu tant que le paiement en attente n’est pas réglé.`
+            : `Votre contrat prend fin le ${endDate}, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.${trialing ? " Votre essai gratuit n’étant pas terminé, aucun montant ne sera prélevé." : ""}`;
   const remains = "Votre compte Découverte et vos données restent accessibles.";
   const subject = "Confirmation de votre résiliation";
   const lines = [

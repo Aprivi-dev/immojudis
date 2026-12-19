@@ -123,6 +123,16 @@ const cancellation: EmailTemplateDefinition = {
         }),
       ),
       variantFromMessage(
+        "scheduled-collection-paused",
+        "Programmée, prélèvements suspendus dans le tableau de bord Stripe",
+        buildCancellationConfirmationMessage({
+          ...common,
+          kind: "scheduled",
+          accessEndsAt: SAMPLE_UNIX_SECONDS,
+          accessSuspension: "collection_paused",
+        }),
+      ),
+      variantFromMessage(
         "scheduled-payment-pending",
         "Programmée, accès suspendu (paiement en attente)",
         buildCancellationConfirmationMessage({

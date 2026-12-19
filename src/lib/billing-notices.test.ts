@@ -39,7 +39,7 @@ describe("buildCancellationConfirmationMessage", () => {
     expect(message.text).not.toContain("reste ouvert");
   });
 
-  it.each(["dispute", "payment_pending"] as const)(
+  it.each(["dispute", "collection_paused", "payment_pending"] as const)(
     "keeps the immediate wording whatever the suspension (%s)",
     (accessSuspension) => {
       const message = buildCancellationConfirmationMessage({
@@ -66,6 +66,21 @@ describe("buildCancellationConfirmationMessage", () => {
     expect(message.html).toContain(effect);
     expect(message.text).not.toContain("reste ouvert");
     expect(message.text).not.toContain("contestation");
+  });
+
+  it("says nothing is charged and access is suspended when collection is paused by hand", () => {
+    const message = buildCancellationConfirmationMessage({
+      ...base,
+      kind: "scheduled",
+      accessSuspension: "collection_paused",
+    });
+    const effect =
+      "Votre contrat prend fin le 20 novembre 2026, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse est actuellement suspendu.";
+    expect(message.text).toContain(effect);
+    expect(message.html).toContain(effect);
+    expect(message.text).not.toContain("contestation");
+    expect(message.text).not.toContain("paiement en attente");
+    expect(message.text).not.toContain("reste ouvert");
   });
 });
 

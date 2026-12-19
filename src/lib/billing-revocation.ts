@@ -9,15 +9,22 @@ import {
   retrieveStripeSubscriptionIfExists,
   stripeChargeFullyRefunded,
   stripeObjectId,
+  stripeSubscriptionTerminated,
   userIdOfStripeCustomer,
 } from "@/lib/billing-stripe";
+import {
+  resumeCollectionAfterDispute,
+  suspendCollectionForDispute,
+} from "@/lib/billing-dispute-collection";
 import { isSaleUnlockCharge, recordSaleUnlockChargeState } from "@/lib/billing-sale-unlock";
 
 /**
  * Événements Stripe qui retirent (ou rendent) l'accès payé par une charge : remboursement intégral
  * (`charge.refunded`) et litige (`charge.dispute.*`). Pour un paiement d'abonnement : quand l'accès
  * Analyse est coupé, et comment la résiliation qui suit est marquée chez Stripe pour ne pas être
- * confirmée au client comme une résiliation qu'il aurait demandée.
+ * confirmée au client comme une résiliation qu'il aurait demandée. Pendant un litige, les
+ * prélèvements sont aussi suspendus chez Stripe, puis repris à sa clôture en faveur du compte
+ * (`billing-dispute-collection.ts`).
  */
 
 type StripePaymentLifecycleState = "disputed" | "dispute_lost" | "cleared" | "refunded";
@@ -137,14 +144,6 @@ async function refundRevokesSubscription(
 }
 
 /**
- * L'abonnement Stripe est-il terminé ? `canceled` (résilié) et `incomplete_expired` (premier
- * paiement jamais confirmé) sont les deux statuts dont Stripe ne sort plus : rien n'y est à résilier.
- */
-function stripeSubscriptionTerminated(status: Stripe.Subscription.Status): boolean {
-  return status === "canceled" || status === "incomplete_expired";
-}
-
-/**
  * Motif posé dans `cancellation_details.comment` quand l'exploitant résilie pour un remboursement
  * ou un litige perdu. Stripe ne laisse pas fixer `cancellation_details.reason` : sans ce marqueur, la
  * résiliation se lirait comme une demande du client et lui serait confirmée à tort.
@@ -227,7 +226,7 @@ export async function handleChargeRefunded(
   // Le litige perdu (`handleChargeDispute`) coupe en base d'abord : sa coupure ne dépend pas de la
   // dernière facture, qu'un renouvellement peut changer avant que l'événement soit rejoué.
   if (!scope.alreadyCancelled) await cancelSubscriptionForRevocation(subscriptionId, "refund");
-  return recordStripePaymentState({
+  const { recorded } = await recordStripePaymentState({
     userId,
     paymentIntentId,
     state: "refunded",
@@ -235,6 +234,7 @@ export async function handleChargeRefunded(
     event,
     revokeImmediately: true,
   });
+  return recorded;
 }
 
 export async function handleChargeDispute(
@@ -246,8 +246,8 @@ export async function handleChargeDispute(
     typeof dispute.charge === "string"
       ? await getStripe().charges.retrieve(dispute.charge)
       : dispute.charge;
+  const state = stripeDisputeStatusToPaymentState(dispute.status);
   if (await isSaleUnlockCharge(charge)) {
-    const state = stripeDisputeStatusToPaymentState(dispute.status);
     return recordSaleUnlockChargeState(charge, state === "cleared" ? "paid" : state, event);
   }
   const userId = await stripeUserIdFromPaymentObject(charge);
@@ -264,20 +264,44 @@ export async function handleChargeDispute(
   const status: StripeReconciledPlanStatus = subscriptionId
     ? "paused"
     : stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null);
-  const recorded = await recordStripePaymentState({
+  const { recorded, effectiveState } = await recordStripePaymentState({
     userId,
     paymentIntentId,
-    state: stripeDisputeStatusToPaymentState(dispute.status),
+    state,
     status,
     event,
     revokeImmediately: status === "cancelled",
   });
-  // Litige perdu : la base d'abord, puis Stripe, à l'inverse du remboursement (`handleChargeRefunded`).
-  // La coupure ne dépend ici que du statut porté par l'événement : rejoué après un échec de la
-  // résiliation, il réécrit le même état et retente la résiliation. La résiliation, comme la
-  // relecture du litige clos, suit l'enregistrement quel que soit son retour.
+  // La base d'abord, puis Stripe, à l'inverse du remboursement (`handleChargeRefunded`). Litige
+  // perdu : la coupure ne dépend que du statut porté par l'événement ; rejoué après un échec de la
+  // résiliation, il réécrit le même état et la retente. La résiliation ne touche ni la suspension
+  // ni les factures retenues : après elle, plus rien n'est prélevé. Litige ouvert : l'accès est
+  // coupé en base avant que l'encaissement soit suspendu chez Stripe, ce qui laisse le recontrôle
+  // de la reprise (`resumeCollectionAfterDispute`) voir un litige qui s'ouvre pendant elle. La
+  // résiliation, la suspension et la relecture du litige clos suivent l'enregistrement quel que soit
+  // son retour.
   if (status === "cancelled") {
     await cancelSubscriptionForRevocation(data?.stripe_subscription_id, "disputeLost");
+  }
+  // Litige ouvert, tel que la base le retient : un `charge.dispute.created` relivré après la
+  // clôture du même paiement n'est pas appliqué (`effectiveState` reste `cleared`) et ne suspend rien.
+  if (state === "disputed" && effectiveState === "disputed" && data?.stripe_subscription_id) {
+    const { outcome, subscription } = await suspendCollectionForDispute(
+      data.stripe_subscription_id,
+      dispute.id,
+    );
+    if (subscription) {
+      await syncStripeSubscription(
+        subscription,
+        userId,
+        Math.max(event.created, data.stripe_event_created ?? 0),
+      );
+    }
+    console.info("[billing] payment dispute opened: collection", {
+      subscription: data.stripe_subscription_id,
+      dispute: dispute.id,
+      outcome,
+    });
   }
   if (subscriptionId) {
     const current = await retrieveStripeSubscriptionIfExists(subscriptionId);
@@ -288,21 +312,33 @@ export async function handleChargeDispute(
       await recordStripePaymentState({
         userId,
         paymentIntentId,
-        state: stripeDisputeStatusToPaymentState(dispute.status),
+        state,
         status: stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null),
         event,
         revokeImmediately: false,
       });
     }
     if (current) {
-      // Le litige n'est plus « ouvert » (état « cleared » enregistré ci-dessus). La relecture vient
-      // d'être faite : on la date du plus récent de l'événement et du dernier état appliqué, pour
-      // qu'un événement d'abonnement livré dans le désordre ne la fasse pas écarter comme périmée.
-      await syncStripeSubscription(
+      // Le litige n'est plus « ouvert » (état « cleared » enregistré ci-dessus). L'encaissement
+      // reprend d'abord chez Stripe ; la synchronisation, qui rouvre l'accès, vient en dernier et
+      // n'a pas lieu si un appel à Stripe échoue. La relecture est datée du plus récent de
+      // l'événement et du dernier état appliqué, pour qu'un événement d'abonnement livré dans le
+      // désordre ne la fasse pas écarter comme périmée.
+      const { outcome, subscription } = await resumeCollectionAfterDispute(
         current,
+        userId,
+        dispute.id,
+      );
+      await syncStripeSubscription(
+        subscription,
         userId,
         Math.max(event.created, data?.stripe_event_created ?? 0),
       );
+      console.info("[billing] payment dispute cleared: collection", {
+        subscription: subscription.id,
+        dispute: dispute.id,
+        outcome,
+      });
     }
   }
   return recorded;
@@ -348,7 +384,7 @@ async function recordStripePaymentState({
   status: StripeReconciledPlanStatus;
   event: Stripe.Event;
   revokeImmediately: boolean;
-}): Promise<boolean> {
+}): Promise<{ recorded: boolean; effectiveState: string | null }> {
   const { data, error } = await supabaseAdmin.rpc("record_stripe_payment_state", {
     p_entitlement_status: status,
     p_event_created: event.created,
@@ -360,5 +396,10 @@ async function recordStripePaymentState({
     p_user_id: userId,
   });
   if (error) throw new Error(error.message || "Stripe payment reconciliation failed.");
-  return data?.[0]?.recorded === true;
+  // `effective_state` : l'état du paiement que la base retient après l'appel, celui de l'événement
+  // ou celui d'un événement plus récent déjà appliqué.
+  return {
+    recorded: data?.[0]?.recorded === true,
+    effectiveState: data?.[0]?.effective_state ?? null,
+  };
 }
