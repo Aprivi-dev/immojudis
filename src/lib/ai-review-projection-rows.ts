@@ -1,10 +1,13 @@
 import {
   AI_REVIEW_FIELD_KEYS,
   type AiReviewCitationStatus,
+  type AiReviewFieldKey,
   type AiReviewProjectionReadModel,
   type AiReviewState,
 } from "@/lib/ai-review-guard";
+import { isCalendarDay } from "@/lib/calendar-day";
 import { LISTING_DPE_CLASS_KEYS } from "@/lib/dpe";
+import { parisDateKeyOrNull } from "@/lib/paris-time";
 
 /**
  * Relecture IA d'une vente : les colonnes lues, l'assainissement des lignes de projection, les lignes
@@ -185,14 +188,7 @@ export function canonicalMismatchKeys(
     }
     const key = `${row.auction_sale_id}:${row.field_key}`;
     const canonical = canonicalBySaleId.get(row.auction_sale_id);
-    if (
-      canonical &&
-      isCanonicalValueMatch(
-        row.field_key as AiReviewProjectionReadModel["field_key"],
-        row.value_jsonb,
-        canonical,
-      )
-    ) {
+    if (canonical && isCanonicalValueMatch(row.field_key, row.value_jsonb, canonical)) {
       matched.add(key);
     } else {
       mismatches.add(key);
@@ -210,72 +206,49 @@ export function canonicalMismatchKeys(
   return mismatches;
 }
 
+/**
+ * Pour chaque champ relu : la valeur canonique de la vente, et la forme sous laquelle les deux valeurs
+ * se comparent. Une forme `null` (valeur absente ou illisible) ne correspond à rien.
+ */
+type CanonicalComparison = {
+  canonical: (sale: CanonicalSaleRow) => unknown;
+  normalized: (value: unknown) => string | number | null;
+};
+
+const column = (
+  name: keyof CanonicalSaleRow,
+  normalized: CanonicalComparison["normalized"],
+): CanonicalComparison => ({ canonical: (sale) => sale[name], normalized });
+
+const energy = (kind: "dpe" | "ges"): CanonicalComparison => ({
+  canonical: (sale) => energyValue(sale, kind),
+  normalized: (value) => energyClass(value, kind),
+});
+
+const CANONICAL_COMPARISONS: Record<AiReviewFieldKey, CanonicalComparison> = {
+  "property.property_type": column("property_type", normalizedText),
+  "property.city": column("city", normalizedText),
+  "sale.sale_date": column("sale_date", parisSaleDay),
+  "sale.starting_price_eur": column("starting_price_eur", numericValue),
+  "property.habitable_surface_m2": column("habitable_surface_m2", numericValue),
+  "property.carrez_surface_m2": column("carrez_surface_m2", numericValue),
+  "property.land_surface_m2": column("land_surface_m2", numericValue),
+  "property.occupancy_status": column("occupancy_status", normalizedText),
+  "property.rooms_count": column("rooms_count", numericValue),
+  "property.parking_count": column("parking_count", numericValue),
+  "property.source_energy_dpe_class": energy("dpe"),
+  "property.source_energy_ges_class": energy("ges"),
+};
+
 function isCanonicalValueMatch(
-  fieldKey: AiReviewProjectionReadModel["field_key"],
+  fieldKey: string,
   reviewedValue: unknown,
   sale: CanonicalSaleRow,
 ): boolean {
-  const canonicalValue = canonicalValueForField(fieldKey, sale);
-  if (canonicalValue == null || reviewedValue == null) return false;
-  if (fieldKey === "sale.sale_date") {
-    return dateOnly(reviewedValue) !== null && dateOnly(reviewedValue) === dateOnly(canonicalValue);
-  }
-  if (
-    [
-      "sale.starting_price_eur",
-      "property.habitable_surface_m2",
-      "property.carrez_surface_m2",
-      "property.land_surface_m2",
-      "property.rooms_count",
-      "property.parking_count",
-    ].includes(fieldKey)
-  ) {
-    const reviewedNumber = numericValue(reviewedValue);
-    const canonicalNumber = numericValue(canonicalValue);
-    return (
-      reviewedNumber !== null && canonicalNumber !== null && reviewedNumber === canonicalNumber
-    );
-  }
-  if (fieldKey === "property.source_energy_dpe_class") {
-    const reviewedClass = energyClass(reviewedValue, "dpe");
-    return reviewedClass !== null && reviewedClass === energyClass(canonicalValue, "dpe");
-  }
-  if (fieldKey === "property.source_energy_ges_class") {
-    const reviewedClass = energyClass(reviewedValue, "ges");
-    return reviewedClass !== null && reviewedClass === energyClass(canonicalValue, "ges");
-  }
-  return normalizedText(reviewedValue) === normalizedText(canonicalValue);
-}
-
-function canonicalValueForField(fieldKey: string, sale: CanonicalSaleRow): unknown {
-  switch (fieldKey) {
-    case "property.property_type":
-      return sale.property_type;
-    case "property.city":
-      return sale.city;
-    case "sale.sale_date":
-      return sale.sale_date;
-    case "sale.starting_price_eur":
-      return sale.starting_price_eur;
-    case "property.habitable_surface_m2":
-      return sale.habitable_surface_m2;
-    case "property.carrez_surface_m2":
-      return sale.carrez_surface_m2;
-    case "property.land_surface_m2":
-      return sale.land_surface_m2;
-    case "property.occupancy_status":
-      return sale.occupancy_status;
-    case "property.rooms_count":
-      return sale.rooms_count;
-    case "property.parking_count":
-      return sale.parking_count;
-    case "property.source_energy_dpe_class":
-      return energyValue(sale, "dpe");
-    case "property.source_energy_ges_class":
-      return energyValue(sale, "ges");
-    default:
-      return null;
-  }
+  if (!Object.hasOwn(CANONICAL_COMPARISONS, fieldKey)) return false;
+  const { canonical, normalized } = CANONICAL_COMPARISONS[fieldKey as AiReviewFieldKey];
+  const reviewed = normalized(reviewedValue);
+  return reviewed !== null && reviewed === normalized(canonical(sale));
 }
 
 /**
@@ -339,8 +312,19 @@ function numericValue(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function dateOnly(value: unknown): string | null {
+const INSTANT_WITH_OFFSET =
+  /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/**
+ * Le jour de Paris, comme la garde SQL (`sale_date at time zone 'Europe/Paris'`, migration
+ * 20260929103000) : une date seule « AAAA-MM-JJ » telle quelle, un instant ramené au jour de Paris.
+ * Un instant sans décalage serait lu dans le fuseau du serveur : il ne correspond à rien, comme une
+ * valeur illisible.
+ */
+function parisSaleDay(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const match = value.trim().match(/^\d{4}-\d{2}-\d{2}/);
-  return match?.[0] ?? null;
+  const text = value.trim();
+  if (isCalendarDay(text)) return text;
+  const instant = INSTANT_WITH_OFFSET.exec(text);
+  return instant && isCalendarDay(instant[1]) ? parisDateKeyOrNull(text) : null;
 }

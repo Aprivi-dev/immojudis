@@ -5,6 +5,7 @@ import {
   replyTextForExtraction,
 } from "@/lib/information-agent-inbound/text";
 import { normalizeComparableText } from "@/lib/normalize-comparable-text";
+import { parisDateKeyOrNull } from "@/lib/paris-time";
 import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
 import { reviewStatement } from "@/lib/information-agent-inbound/review-signals";
 import type { ReviewReason } from "@/lib/information-agent-review-reasons";
@@ -705,39 +706,36 @@ export function conflictsWithSale(
     property_type: string | null;
     address: string | null;
   },
-) {
+): boolean {
   const value = fact.proposedValue.value;
-  if (fact.factKey === "surface_m2") {
-    const existing = sale.app_surface_m2 ?? sale.surface_m2;
-    return existing != null && Math.abs(existing - Number(value)) > 0.5;
+  switch (fact.factKey) {
+    case "surface_m2": {
+      const existing = sale.app_surface_m2 ?? sale.surface_m2;
+      return existing != null && Math.abs(existing - Number(value)) > 0.5;
+    }
+    case "rooms_count":
+      return sale.rooms_count != null && sale.rooms_count !== Number(value);
+    case "land_surface_m2":
+      return sale.land_surface_m2 != null && Math.abs(sale.land_surface_m2 - Number(value)) > 0.5;
+    case "occupancy_status":
+      return sale.occupancy_status != null && sale.occupancy_status !== value;
+    case "sale_date":
+      return sale.sale_date != null && parisDateKeyOrNull(sale.sale_date) !== String(value);
+    case "property_type":
+      return sale.property_type != null && sale.property_type !== String(value);
+    case "address":
+      return (
+        sale.address != null &&
+        normalizeComparableText(sale.address) !== normalizeComparableText(String(value))
+      );
+    case "visit_information":
+    case "energy_diagnostics":
+      return false;
+    case "starting_price_eur":
+      return (
+        sale.starting_price_eur != null && Math.abs(sale.starting_price_eur - Number(value)) > 0.01
+      );
   }
-  if (fact.factKey === "rooms_count") {
-    return sale.rooms_count != null && sale.rooms_count !== Number(value);
-  }
-  if (fact.factKey === "land_surface_m2") {
-    return sale.land_surface_m2 != null && Math.abs(sale.land_surface_m2 - Number(value)) > 0.5;
-  }
-  if (fact.factKey === "occupancy_status") {
-    return sale.occupancy_status != null && sale.occupancy_status !== value;
-  }
-  if (fact.factKey === "sale_date") {
-    return sale.sale_date != null && String(sale.sale_date).slice(0, 10) !== String(value);
-  }
-  if (fact.factKey === "property_type") {
-    return sale.property_type != null && sale.property_type !== String(value);
-  }
-  if (fact.factKey === "address") {
-    return (
-      sale.address != null &&
-      normalizeComparableText(sale.address) !== normalizeComparableText(String(value))
-    );
-  }
-  if (fact.factKey === "visit_information" || fact.factKey === "energy_diagnostics") {
-    return false;
-  }
-  return (
-    sale.starting_price_eur != null && Math.abs(sale.starting_price_eur - Number(value)) > 0.01
-  );
 }
 
 type LabeledSaleDateObservation = { value: string; index: number };
