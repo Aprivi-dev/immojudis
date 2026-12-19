@@ -46,9 +46,9 @@ type SubscriptionRow = Pick<
   | "stripe_event_created"
 > & {
   /** `metadata->manual_grant` : dernière attribution depuis l'administration. */
-  manual_grant?: unknown;
+  manual_grant: unknown;
   /** `metadata->>synced_at` : dernière synchronisation de la ligne par le webhook. */
-  synced_at?: string | null;
+  synced_at: string | null;
 };
 
 /** Colonnes de `user_subscriptions` lues : deux clés de `metadata` seulement. */
@@ -67,8 +67,6 @@ export type StripeSubscriptionView = {
   /** Montant unitaire du Price en centimes (`null` : inconnu ou tarification à paliers). */
   priceAmountCents?: number | null;
 };
-
-export type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-discrepancy";
 
 const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
 
@@ -265,15 +263,15 @@ export type PaymentLifecycleRow = { user_id: string; state: string; last_event_c
  */
 export const REVERSED_PAYMENT_STATES: ReadonlySet<string> = new Set(["refunded", "dispute_lost"]);
 
-/** Comptes dont le cycle de vie des paiements explique peut-être l'écart : prélevés sans accès. */
-export function paymentLifecycleUserIds(discrepancies: BillingDiscrepancy[]): string[] {
+/** Client prélevé sans accès : le cycle de vie de ses paiements explique peut-être l'écart. */
+function chargedWithoutAccessUserId(discrepancy: BillingDiscrepancy): string | null {
+  return discrepancy.kind === "stripe_access_database_closed" ? discrepancy.userId : null;
+}
+
+function paymentLifecycleUserIds(discrepancies: BillingDiscrepancy[]): string[] {
   return [
     ...new Set(
-      discrepancies.flatMap((discrepancy) =>
-        discrepancy.kind === "stripe_access_database_closed" && discrepancy.userId
-          ? [discrepancy.userId]
-          : [],
-      ),
+      discrepancies.flatMap((discrepancy) => chargedWithoutAccessUserId(discrepancy) ?? []),
     ),
   ];
 }
@@ -295,11 +293,10 @@ export function classifyPaymentReversals({
 }): BillingDiscrepancy[] {
   const eventCreatedByUser = new Map(rows.map((row) => [row.user_id, row.stripe_event_created]));
   return discrepancies.map((discrepancy) => {
-    if (discrepancy.kind !== "stripe_access_database_closed" || !discrepancy.userId) {
-      return discrepancy;
-    }
-    const subscriptionEventCreated = eventCreatedByUser.get(discrepancy.userId) ?? 0;
-    const payments = lifecycle.filter((payment) => payment.user_id === discrepancy.userId);
+    const userId = chargedWithoutAccessUserId(discrepancy);
+    if (!userId) return discrepancy;
+    const subscriptionEventCreated = eventCreatedByUser.get(userId) ?? 0;
+    const payments = lifecycle.filter((payment) => payment.user_id === userId);
     const reclassified = (kind: BillingDiscrepancyKind, cause: string): BillingDiscrepancy => ({
       ...discrepancy,
       kind,
@@ -340,9 +337,6 @@ export type SaleUnlockPurchaseRow = {
   updated_at: string;
 };
 
-/** États d'un achat dont le paiement a été enregistré (payé, puis éventuellement remboursé ou contesté). */
-const RECORDED_PAYMENT_STATES = new Set(["paid", "refunded", "disputed", "dispute_lost"]);
-
 /**
  * États d'un achat déduit d'un premier mois qui ne justifient plus la déduction : le client garderait
  * la remise et le remboursement (ou le montant contesté).
@@ -352,6 +346,9 @@ const DEDUCTION_REVERSAL_STATES = new Map([
   ["disputed", "contesté (litige ouvert)"],
   ["dispute_lost", "perdu en litige"],
 ]);
+
+/** États d'un achat dont le paiement a été enregistré (payé, puis éventuellement remboursé ou contesté). */
+const RECORDED_PAYMENT_STATES = new Set(["paid", ...DEDUCTION_REVERSAL_STATES.keys()]);
 
 /**
  * Un achat déduit puis inversé reste signalé 8 jours après que la base a appris l'inversion
@@ -447,6 +444,20 @@ async function listPaidSaleUnlockSessions(): Promise<{
   return { sessions, truncated: true };
 }
 
+/** Identifiants passés par paquets de 100 à un filtre `in` (longueur de l'URL PostgREST). */
+async function readInChunks<Row>(
+  ids: string[],
+  read: (chunk: string[]) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (let index = 0; index < ids.length; index += 100) {
+    const { data, error } = await read(ids.slice(index, index + 100));
+    if (error) throw error;
+    rows.push(...((data ?? []) as Row[]));
+  }
+  return rows;
+}
+
 const SALE_UNLOCK_PURCHASE_COLUMNS =
   "id,user_id,checkout_session_id,state,deducted_checkout_session_id,updated_at";
 
@@ -458,18 +469,12 @@ async function readSaleUnlockPurchases(
   sessionIds: string[],
   now: Date,
 ): Promise<SaleUnlockPurchaseRow[]> {
-  const rows = new Map<string, SaleUnlockPurchaseRow>();
-  const keep = (data: unknown[] | null) => {
-    for (const row of (data ?? []) as SaleUnlockPurchaseRow[]) rows.set(row.id, row);
-  };
-  for (let index = 0; index < sessionIds.length; index += 100) {
-    const { data, error } = await supabaseAdmin
+  const bySession = await readInChunks<SaleUnlockPurchaseRow>(sessionIds, (chunk) =>
+    supabaseAdmin
       .from("sale_unlock_purchases")
       .select(SALE_UNLOCK_PURCHASE_COLUMNS)
-      .in("checkout_session_id", sessionIds.slice(index, index + 100));
-    if (error) throw error;
-    keep(data);
-  }
+      .in("checkout_session_id", chunk),
+  );
   const { data, error } = await supabaseAdmin
     .from("sale_unlock_purchases")
     .select(SALE_UNLOCK_PURCHASE_COLUMNS)
@@ -477,8 +482,8 @@ async function readSaleUnlockPurchases(
     .in("state", [...DEDUCTION_REVERSAL_STATES.keys()])
     .gte("updated_at", deductionReversalReportedSince(now).toISOString());
   if (error) throw error;
-  keep(data);
-  return [...rows.values()];
+  const reversed = (data ?? []) as SaleUnlockPurchaseRow[];
+  return [...new Map([...bySession, ...reversed].map((row) => [row.id, row])).values()];
 }
 
 async function reconcileSaleUnlockPurchases(): Promise<{
@@ -536,21 +541,17 @@ export async function reconcileBillingReadOnly(
   return reconcileBillingNow();
 }
 
-/** Le rapprochement sans contrôle d'accès : réservé à la tâche planifiée et à `reconcileBillingReadOnly`. */
 /** Cycle de vie des paiements des comptes donnés, et d'eux seuls (client de service). */
-async function readPaymentLifecycle(userIds: string[]): Promise<PaymentLifecycleRow[]> {
-  const rows: PaymentLifecycleRow[] = [];
-  for (let index = 0; index < userIds.length; index += 100) {
-    const { data, error } = await supabaseAdmin
+function readPaymentLifecycle(userIds: string[]): Promise<PaymentLifecycleRow[]> {
+  return readInChunks<PaymentLifecycleRow>(userIds, (chunk) =>
+    supabaseAdmin
       .from("stripe_payment_lifecycle")
       .select("user_id,state,last_event_created")
-      .in("user_id", userIds.slice(index, index + 100));
-    if (error) throw error;
-    rows.push(...((data ?? []) as PaymentLifecycleRow[]));
-  }
-  return rows;
+      .in("user_id", chunk),
+  );
 }
 
+/** Le rapprochement sans contrôle d'accès : réservé à la tâche planifiée et à `reconcileBillingReadOnly`. */
 async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
   const [stripeResult, rowsResult, saleUnlocks] = await Promise.all([
     listStripeSubscriptions(),
@@ -615,9 +616,13 @@ function countByKind(discrepancies: BillingDiscrepancy[]): Record<string, number
 export async function runBillingReconciliationJob(): Promise<Record<string, unknown>> {
   if (!billingReconciliationConfigured()) return { skipped: "stripe_not_configured" };
   const report = await reconcileBillingNow();
-  const unexpected = report.discrepancies.filter(
-    (discrepancy) => !EXPECTED_BILLING_DISCREPANCY_KINDS.has(discrepancy.kind),
-  );
+  const expected: BillingDiscrepancy[] = [];
+  const unexpected: BillingDiscrepancy[] = [];
+  for (const discrepancy of report.discrepancies) {
+    (EXPECTED_BILLING_DISCREPANCY_KINDS.has(discrepancy.kind) ? expected : unexpected).push(
+      discrepancy,
+    );
+  }
   const kinds = countByKind(unexpected);
   const active = unexpected.length > 0;
   const { error } = await supabaseAdmin.rpc("sync_billing_reconciliation_alert", {
@@ -651,11 +656,7 @@ export async function runBillingReconciliationJob(): Promise<Record<string, unkn
     discrepancyCount: unexpected.length,
     kinds,
     // Écarts attendus, par type : des nombres seulement.
-    expectedKinds: countByKind(
-      report.discrepancies.filter((discrepancy) =>
-        EXPECTED_BILLING_DISCREPANCY_KINDS.has(discrepancy.kind),
-      ),
-    ),
+    expectedKinds: countByKind(expected),
     alert: active ? "open" : "clear",
   };
 }

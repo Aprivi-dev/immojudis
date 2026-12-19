@@ -338,7 +338,7 @@ describe("attribution manuelle sur une ligne Stripe", () => {
     ]);
   });
 
-  it("ligne changée depuis l'attribution (état, fin de période) : écart ordinaire", () => {
+  it("ligne changée depuis l'attribution (plan, état, fin de période) : écart ordinaire", () => {
     // Un litige suspend la ligne alors que Stripe facture : client prélevé sans accès.
     expect(compare([stripeSub()], [granted({ status: "paused" })])).toEqual([
       expect.objectContaining({ kind: "stripe_access_database_closed" }),
@@ -351,6 +351,13 @@ describe("attribution manuelle sur une ligne Stripe", () => {
     ).toEqual([expect.objectContaining({ kind: "database_access_stripe_closed" })]);
     expect(
       compare([cancelled], [granted({ current_period_end: "2026-12-20T12:00:00.000Z" })]),
+    ).toEqual([expect.objectContaining({ kind: "database_access_stripe_closed" })]);
+    // Même fin de période, autre statut qui ouvre l'accès, ou autre plan que celui attribué.
+    expect(compare([cancelled], [granted({ status: "trialing" })])).toEqual([
+      expect.objectContaining({ kind: "database_access_stripe_closed" }),
+    ]);
+    expect(
+      compare([cancelled], [granted({ manual_grant: grant({ plan_code: "decouverte" }) })]),
     ).toEqual([expect.objectContaining({ kind: "database_access_stripe_closed" })]);
   });
 
