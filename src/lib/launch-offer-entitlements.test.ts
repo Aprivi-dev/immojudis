@@ -229,7 +229,11 @@ describe("plan effectif pendant l'offre de lancement", () => {
       }),
     );
     expect(plan.launchOffer).toBe(true);
-    expect(plan.billing).toMatchObject({ status: "past_due", hasStripeCustomer: true });
+    expect(plan.billing).toMatchObject({
+      status: "past_due",
+      hasStripeCustomer: true,
+      hasStripeSubscription: false,
+    });
     expect(plan.currentPeriodEnd).toBe(ended);
   });
 
@@ -270,7 +274,12 @@ describe("plan effectif pendant l'offre de lancement", () => {
         trialExtension: true,
         trialEndsAt: extensionEnd,
         currentPeriodEnd: extensionEnd,
-        billing: { status: "trialing", hasStripeCustomer: false, graceEndsAt: null },
+        billing: {
+          status: "trialing",
+          hasStripeCustomer: false,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       });
       expect(plan.limits).toEqual(PLAN_LIMITS.analyse);
       expect(hasStandingAnalysisAccess(plan)).toBe(false);
@@ -315,7 +324,7 @@ describe("plan effectif pendant l'offre de lancement", () => {
       );
       expect(plan.plan).toBe("analyse");
       expect(plan).not.toHaveProperty("launchOffer");
-      expect(plan.billing).toMatchObject({ hasStripeCustomer: true });
+      expect(plan.billing).toMatchObject({ hasStripeCustomer: true, hasStripeSubscription: true });
       expect(hasStandingAnalysisAccess(plan)).toBe(true);
     });
 

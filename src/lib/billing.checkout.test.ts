@@ -73,9 +73,26 @@ const consent = {
 describe("createPlanCheckoutSession customer reservation", () => {
   let previousStripeSecret: string | undefined;
   let previousAnalysisPrice: string | undefined;
+  /** Lignes `disputed` de `stripe_payment_lifecycle` pour le compte : un litige ouvert. */
+  let disputedPayments: Array<{ payment_intent_id: string }> = [];
+  /** Filtres `.eq(colonne, valeur)` de la lecture du litige. */
+  let disputeFilters: Array<[string, unknown]> = [];
 
   beforeEach(() => {
     vi.clearAllMocks();
+    disputedPayments = [];
+    disputeFilters = [];
+    mocks.from.mockImplementation((table: string) => {
+      if (table !== "stripe_payment_lifecycle") throw new Error(`Unexpected table ${table}`);
+      const query: Record<string, unknown> = {};
+      query.select = () => query;
+      query.eq = (column: string, value: unknown) => {
+        disputeFilters.push([column, value]);
+        return query;
+      };
+      query.limit = async () => ({ data: disputedPayments, error: null });
+      return query;
+    });
     // Un test qui fait refuser la règle d'ouverture ne la laisse pas refuser pour les suivants.
     mocks.assertOpen.mockReset();
     mocks.events.length = 0;
@@ -240,6 +257,52 @@ describe("createPlanCheckoutSession customer reservation", () => {
     expect(mocks.launchState).not.toHaveBeenCalled();
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
     expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+
+  it("refuse le checkout, sans réserver ni appeler Stripe, tant qu'un litige est ouvert", async () => {
+    disputedPayments = [{ payment_intent_id: "pi_disputed" }];
+
+    const refused = createPlanCheckoutSession({
+      auth: buildAuthContext(),
+      origin: "https://immojudis.test",
+      plan: "analyse",
+      consent,
+    });
+
+    await expect(refused).rejects.toBeInstanceOf(PublicApiError);
+    await expect(refused).rejects.toMatchObject({
+      status: 409,
+      message:
+        "Un paiement de votre compte est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la contestation.",
+    });
+    expect(mocks.from).toHaveBeenCalledWith("stripe_payment_lifecycle");
+    expect(disputeFilters).toEqual([
+      ["user_id", USER_ID],
+      ["state", "disputed"],
+    ]);
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+    expect(mocks.pricesRetrieve).not.toHaveBeenCalled();
+    expect(mocks.customersSearch).not.toHaveBeenCalled();
+    expect(mocks.customersCreate).not.toHaveBeenCalled();
+    expect(mocks.subscriptionsList).not.toHaveBeenCalled();
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+  });
+
+  it("accepte le checkout une fois le litige clos", async () => {
+    mocks.customersCreate.mockResolvedValue({ id: CUSTOMER_ID });
+    const checkout = () =>
+      createPlanCheckoutSession({
+        auth: buildAuthContext(),
+        origin: "https://immojudis.test",
+        plan: "analyse",
+        consent,
+      });
+    disputedPayments = [{ payment_intent_id: "pi_disputed" }];
+    await expect(checkout()).rejects.toMatchObject({ status: 409 });
+
+    disputedPayments = [];
+    await expect(checkout()).resolves.toEqual({ url: "https://checkout.stripe.test/cs_analysis" });
+    expect(mocks.checkoutCreate).toHaveBeenCalledTimes(1);
   });
 
   describe("réservation tenue par un checkout abandonné", () => {
@@ -439,8 +502,10 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     });
     mocks.from.mockImplementation(() => {
       const query: Record<string, unknown> = {};
-      for (const method of ["select", "eq", "limit"]) query[method] = () => query;
+      for (const method of ["select", "eq"]) query[method] = () => query;
       query.maybeSingle = async () => ({ data: { processing_status: "processed" }, error: null });
+      // `stripe_payment_lifecycle` : aucun litige ouvert pour le compte.
+      query.limit = async () => ({ data: [], error: null });
       return query;
     });
     mocks.adminRpc.mockImplementation(async (name: string) => {

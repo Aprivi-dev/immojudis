@@ -26,7 +26,12 @@ import {
   openSubscriptionCancellation,
   startAnalyseCheckout,
 } from "@/lib/client-billing";
-import { hasLiveStripeSubscription, pastDueGraceEnd, type PlanBilling } from "@/lib/plans";
+import {
+  hasLiveStripeSubscription,
+  isCancellableSubscriptionStatus,
+  pastDueGraceEnd,
+  type PlanBilling,
+} from "@/lib/plans";
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
 import {
   ANALYSIS_RECURRING_LABEL,
@@ -42,9 +47,6 @@ import { trackProductEvent } from "@/lib/product-events";
 /** After a Stripe payment the webhook may take a moment: re-read the plan every 2 s, 30 s at most. */
 const ACTIVATION_POLL_INTERVAL_MS = 2_000;
 const ACTIVATION_POLL_WINDOW_MS = 30_000;
-
-/** Statuses for which the cancellation flow of the Stripe portal can be opened. */
-const CANCELLABLE_STATUSES: readonly string[] = ["trialing", "active", "past_due"];
 
 type PlanReadState = "loading" | "ready" | "error";
 type ActivationState = "idle" | "pending" | "active" | "timeout";
@@ -130,12 +132,13 @@ export function BillingActions({
   // A subscriber whose renewal failed has lost the plan but still needs the portal to
   // update the card: a new checkout would be refused for them.
   const managesBilling = hasAnalysis || hasLiveStripeSubscription(billing, currentPeriodEnd);
-  // The cancellation flow needs a live Stripe subscription in a status Stripe can cancel.
-  // The server checks this again against the user's own row and supplies the subscription id.
+  // The server checks the subscription and its status again on the user's own row and supplies
+  // the subscription id. That Stripe's cancellation flow accepts every status offered here
+  // (`incomplete`, `unpaid` and `paused` at Stripe all read `paused`) is not verified.
   const canCancel =
     managesBilling &&
-    billing?.status != null &&
-    CANCELLABLE_STATUSES.includes(billing.status) &&
+    Boolean(billing?.hasStripeSubscription) &&
+    isCancellableSubscriptionStatus(billing?.status) &&
     Boolean(currentPeriodEnd);
   const checkingAccount = loading || (Boolean(userId) && planState === "loading");
 

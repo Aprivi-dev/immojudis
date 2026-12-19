@@ -89,9 +89,19 @@ const cancellation: EmailTemplateDefinition = {
   category: "billing",
   sender: "TRANSACTIONAL_EMAIL_FROM",
   level: "editable",
+  // Une variante par phrase d'effet de `buildCancellationConfirmationMessage`.
   async sample() {
     const { buildCancellationConfirmationMessage } = await import("@/lib/billing-notices");
     return [
+      variantFromMessage(
+        "scheduled",
+        "Programmée",
+        buildCancellationConfirmationMessage({
+          ...common,
+          kind: "scheduled",
+          accessEndsAt: SAMPLE_UNIX_SECONDS,
+        }),
+      ),
       variantFromMessage(
         "scheduled-trial",
         "Programmée, pendant l’essai",
@@ -100,6 +110,26 @@ const cancellation: EmailTemplateDefinition = {
           kind: "scheduled",
           accessEndsAt: SAMPLE_UNIX_SECONDS,
           trialing: true,
+        }),
+      ),
+      variantFromMessage(
+        "scheduled-dispute",
+        "Programmée, pendant une contestation bancaire",
+        buildCancellationConfirmationMessage({
+          ...common,
+          kind: "scheduled",
+          accessEndsAt: SAMPLE_UNIX_SECONDS,
+          accessSuspension: "dispute",
+        }),
+      ),
+      variantFromMessage(
+        "scheduled-payment-pending",
+        "Programmée, accès suspendu (paiement en attente)",
+        buildCancellationConfirmationMessage({
+          ...common,
+          kind: "scheduled",
+          accessEndsAt: SAMPLE_UNIX_SECONDS,
+          accessSuspension: "payment_pending",
         }),
       ),
       variantFromMessage(

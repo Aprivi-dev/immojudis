@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { responseError } from "@/lib/client-api-core";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import { BillingActions } from "./BillingActions";
 
@@ -136,7 +137,12 @@ describe("BillingActions", () => {
         plan: {
           plan: "analyse",
           currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-          billing: { status, hasStripeCustomer: true, graceEndsAt: null },
+          billing: {
+            status,
+            hasStripeCustomer: true,
+            hasStripeSubscription: true,
+            graceEndsAt: null,
+          },
         },
       });
       renderActions();
@@ -163,12 +169,59 @@ describe("BillingActions", () => {
     expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
   });
 
-  it("hides « Résilier mon abonnement » once the subscription is paused", async () => {
+  it("keeps « Résilier mon abonnement » while the subscription is paused and opens the cancellation flow", async () => {
+    // Accès suspendu (litige, impayé) : le plan lu est Découverte, l'abonnement Stripe vit encore.
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: {
         plan: "decouverte",
         currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-        billing: { status: "paused", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "paused",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
+      },
+    });
+    renderActions();
+    await screen.findByRole("button", { name: "Gérer mon abonnement" });
+    const cancel = await screen.findByRole("button", { name: "Résilier mon abonnement" });
+
+    fireEvent.click(cancel);
+    await waitFor(() => expect(mocks.openSubscriptionCancellation).toHaveBeenCalledTimes(1));
+    expect(mocks.openBillingPortal).not.toHaveBeenCalled();
+  });
+
+  it("hides « Résilier mon abonnement » for a subscription without a period end", async () => {
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: {
+        plan: "analyse",
+        currentPeriodEnd: null,
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
+      },
+    });
+    renderActions();
+    await screen.findByRole("button", { name: "Gérer mon abonnement Analyse" });
+    expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
+  });
+
+  it("hides « Résilier mon abonnement » for a paused row without a Stripe subscription", async () => {
+    // Ancien paiement unique en litige ou attribution manuelle : client Stripe, aucun abonnement.
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: {
+        plan: "decouverte",
+        currentPeriodEnd: "2026-12-01T00:00:00.000Z",
+        billing: {
+          status: "paused",
+          hasStripeCustomer: true,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -185,6 +238,7 @@ describe("BillingActions", () => {
         billing: {
           status: "past_due",
           hasStripeCustomer: true,
+          hasStripeSubscription: true,
           graceEndsAt: "2026-10-08T12:00:00.000Z",
         },
       },
@@ -201,7 +255,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "analyse",
         currentPeriodEnd: "2026-10-01T12:00:00.000Z",
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -216,7 +275,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: "2026-10-01T00:00:00.000Z",
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -237,7 +301,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: null,
-        billing: { status: "active", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -253,13 +322,38 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: "2026-09-01T00:00:00.000Z",
-        billing: { status: "cancelled", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "cancelled",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
 
     expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gérer mon abonnement/ })).toBeNull();
+  });
+
+  it("shows the refusal of the server as is when a payment dispute is still open", async () => {
+    const refusal =
+      "Un paiement de votre compte est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la contestation.";
+    mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
+    mocks.startAnalyseCheckout.mockRejectedValue(
+      responseError(409, { error: refusal, code: "CONFLICT" }),
+    );
+    renderActions();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    await screen.findByRole("dialog");
+    for (const consent of screen.getAllByRole("checkbox")) fireEvent.click(consent);
+    fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(refusal));
+    // La page reste en place : le récapitulatif est toujours ouvert et la commande réessayable.
+    const confirm = screen.getByRole("button", { name: "Commander avec obligation de paiement" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("opens the configured offer recap and requires both consents before checkout", async () => {
@@ -731,7 +825,12 @@ describe("BillingActions : offre de lancement", () => {
         launchOffer: true,
         trialExtension: true,
         trialEndsAt: "2026-12-01T13:05:00.000Z",
-        billing: { status: "trialing", hasStripeCustomer: false, graceEndsAt: null },
+        billing: {
+          status: "trialing",
+          hasStripeCustomer: false,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -748,7 +847,12 @@ describe("BillingActions : offre de lancement", () => {
         plan: "analyse",
         currentPeriodEnd: "2026-08-01T00:00:00.000Z",
         launchOffer: true,
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();

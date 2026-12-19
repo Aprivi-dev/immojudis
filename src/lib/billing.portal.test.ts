@@ -94,7 +94,8 @@ describe("createBillingPortalSession", () => {
     expect(params).not.toHaveProperty("flow_data");
   });
 
-  it.each(["trialing", "active", "past_due"])(
+  // `paused` : accès suspendu (litige, impayé), le client peut toujours mettre fin au contrat.
+  it.each(["trialing", "active", "past_due", "paused"])(
     "opens the cancellation flow with the subscription of the user's own row (%s)",
     async (status) => {
       mocks.maybeSingle.mockResolvedValue({
@@ -124,7 +125,7 @@ describe("createBillingPortalSession", () => {
   it.each([
     ["no Stripe subscription yet", { stripe_subscription_id: null, status: "active" }],
     ["a cancelled subscription", { stripe_subscription_id: "sub_old", status: "cancelled" }],
-    ["a paused subscription", { stripe_subscription_id: "sub_old", status: "paused" }],
+    ["an expired subscription", { stripe_subscription_id: "sub_old", status: "expired" }],
   ])("refuses to cancel with %s", async (_label, row) => {
     mocks.maybeSingle.mockResolvedValue({
       data: { stripe_customer_id: "cus_1", ...row },

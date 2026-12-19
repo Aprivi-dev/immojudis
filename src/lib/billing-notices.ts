@@ -381,6 +381,14 @@ export async function sendTrialEndingNotice({
 
 export type CancellationNoticeKind = "scheduled" | "immediate";
 
+/**
+ * Why Analyse access is suspended when a cancellation is scheduled, as decided by the
+ * subscription sync (`syncStripeSubscription`): `dispute` while a payment of the account is
+ * disputed with the bank, `payment_pending` for any other suspension (payment not settled:
+ * `unpaid`, `incomplete` or `paused` at Stripe), `none` when access is not suspended.
+ */
+export type CancellationAccessSuspension = "none" | "dispute" | "payment_pending";
+
 export function buildCancellationConfirmationMessage({
   from,
   to,
@@ -388,28 +396,40 @@ export function buildCancellationConfirmationMessage({
   kind,
   accessEndsAt,
   trialing = false,
+  accessSuspension = "none",
 }: {
   from: string;
   to: string;
   appUrl: string;
   /**
    * `scheduled`: the cancellation takes effect at the end of the current period (access stays
-   * open until then). `immediate`: the subscription is already cancelled (access is over).
+   * open until then, unless `accessSuspension` says otherwise). `immediate`: the subscription is
+   * already cancelled (access is over), whatever `accessSuspension` says.
    */
   kind: CancellationNoticeKind;
-  /** Unix seconds of the end of Analyse access. */
+  /** Unix seconds of the end of the contract (end of Analyse access when it is not suspended). */
   accessEndsAt: number;
   /** True while the free trial is running: nothing will be charged. */
   trialing?: boolean;
+  /**
+   * `scheduled` only: access does not stay open until the end date while it is suspended. The
+   * `dispute` sentence already says that nothing is charged until then: the trial sentence is not
+   * added.
+   */
+  accessSuspension?: CancellationAccessSuspension;
 }): ResendEmailMessage {
   const accountUrl = `${appUrl}/compte`;
   const endDate = stripeDay(accessEndsAt);
   const receipt =
     "Nous confirmons avoir bien reçu votre demande de résiliation de l’abonnement Immojudis Analyse.";
   const effect =
-    kind === "scheduled"
-      ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.${trialing ? " Votre essai gratuit n’étant pas terminé, aucun montant ne sera prélevé." : ""}`
-      : `Votre contrat a pris fin le ${endDate} : votre accès Analyse est terminé et l’abonnement n’est pas renouvelé.`;
+    kind === "immediate"
+      ? `Votre contrat a pris fin le ${endDate} : votre accès Analyse est terminé et l’abonnement n’est pas renouvelé.`
+      : accessSuspension === "dispute"
+        ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Aucun prélèvement n’aura lieu d’ici là. Votre accès Analyse reste suspendu tant que la contestation du paiement auprès de votre banque est en cours.`
+        : accessSuspension === "payment_pending"
+          ? `Votre contrat prend fin le ${endDate}, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Votre accès Analyse reste suspendu tant que le paiement en attente n’est pas réglé.`
+          : `Votre contrat prend fin le ${endDate}, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.${trialing ? " Votre essai gratuit n’étant pas terminé, aucun montant ne sera prélevé." : ""}`;
   const remains = "Votre compte Découverte et vos données restent accessibles.";
   const subject = "Confirmation de votre résiliation";
   const lines = [
@@ -456,6 +476,7 @@ export async function sendCancellationConfirmationNotice({
   kind,
   accessEndsAt,
   trialing,
+  accessSuspension,
 }: {
   userId: string;
   subscriptionId: string;
@@ -464,6 +485,8 @@ export async function sendCancellationConfirmationNotice({
   kind: CancellationNoticeKind;
   accessEndsAt: number;
   trialing?: boolean;
+  /** Required: forgetting it would announce an open access during a suspension. */
+  accessSuspension: CancellationAccessSuspension;
 }): Promise<"sent" | "skipped" | "failed"> {
   const config = resolveTransactionalEmailConfig();
   if (!config.configured || !config.apiKey || !config.from || !config.appUrl) return "skipped";
@@ -485,6 +508,7 @@ export async function sendCancellationConfirmationNotice({
         kind,
         accessEndsAt,
         trialing,
+        accessSuspension,
       }),
       category: "billing",
     });
