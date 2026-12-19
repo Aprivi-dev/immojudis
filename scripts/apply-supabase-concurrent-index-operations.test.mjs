@@ -2,16 +2,32 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   applyOperation,
   indexMatches,
+  main,
   operations,
-  resolveSslOptions,
   runConcurrentIndexOperations,
   withSessionConnectionUrl,
 } from "./apply-supabase-concurrent-index-operations.mjs";
+import {
+  LEAK_ADDRESS,
+  LEAK_HOST,
+  LEAK_PASSWORD,
+  LEAK_USER,
+  closedPort,
+  expectMasked,
+  localDatabaseUrl,
+  runScript,
+  withPasswordRefusingServer,
+} from "./database-connection-failure-harness.mjs";
+import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
+
+// The client that `main` creates: each test sets the factory it needs.
+const postgresClient = vi.hoisted(() => ({ factory: null }));
+vi.mock("postgres", () => ({ default: (...args) => postgresClient.factory(...args) }));
 
 function withEnvironment(values, callback) {
   const previous = new Map(Object.keys(values).map((key) => [key, process.env[key]]));
@@ -255,23 +271,27 @@ describe("Supabase concurrent index operation allowlist", () => {
 
   it("requires verified TLS by default and only permits disabled TLS locally", () => {
     withEnvironment({ POSTGRES_SSL: undefined, IMMOJUDIS_LOCAL_INTEGRATION: undefined }, () => {
-      expect(resolveSslOptions("postgres://user:password@db.example:5432/postgres")).toEqual({
+      expect(
+        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
+      ).toEqual({
         rejectUnauthorized: true,
       });
       expect(() =>
-        resolveSslOptions("postgres://user:password@db.example:5432/postgres"),
+        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
       ).not.toThrow();
     });
 
     withEnvironment({ POSTGRES_SSL: "disable", IMMOJUDIS_LOCAL_INTEGRATION: undefined }, () => {
-      expect(() => resolveSslOptions("postgres://user:password@db.example:5432/postgres")).toThrow(
-        "explicit local",
+      expect(() =>
+        resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
+      ).toThrow("explicit local");
+      expect(resolvePostgresSslOptions("postgres://user:password@localhost:5432/postgres")).toBe(
+        false,
       );
-      expect(resolveSslOptions("postgres://user:password@localhost:5432/postgres")).toBe(false);
     });
   });
 
-  it("accepts a CA from the dedicated environment variable without logging it", () => {
+  it("accepts a CA from the dedicated environment variable", () => {
     withEnvironment(
       {
         POSTGRES_SSL: undefined,
@@ -280,7 +300,9 @@ describe("Supabase concurrent index operation allowlist", () => {
         SUPABASE_DB_SSL_CA: undefined,
       },
       () => {
-        expect(resolveSslOptions("postgres://user:password@db.example:5432/postgres")).toEqual({
+        expect(
+          resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
+        ).toEqual({
           rejectUnauthorized: true,
           ca: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
         });
@@ -288,7 +310,7 @@ describe("Supabase concurrent index operation allowlist", () => {
     );
   });
 
-  it("reads an optional CA from PGSSLROOTCERT without printing its contents", () => {
+  it("reads an optional CA from the PGSSLROOTCERT file", () => {
     const directory = mkdtempSync(join(tmpdir(), "immojudis-ca-"));
     const path = join(directory, "root.crt");
     const ca = "-----BEGIN CERTIFICATE-----\nfixture-file\n-----END CERTIFICATE-----";
@@ -302,12 +324,53 @@ describe("Supabase concurrent index operation allowlist", () => {
           SUPABASE_DB_SSL_CA: undefined,
         },
         () => {
-          expect(resolveSslOptions("postgres://user:password@db.example:5432/postgres")).toEqual({
+          expect(
+            resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
+          ).toEqual({
             rejectUnauthorized: true,
             ca,
           });
         },
       );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts the CA that the production workflow passes in SUPABASE_DB_SSL_CA", () => {
+    const ca = "-----BEGIN CERTIFICATE-----\nfixture-workflow\n-----END CERTIFICATE-----";
+    withEnvironment(
+      {
+        POSTGRES_SSL: undefined,
+        PGSSLROOTCERT: undefined,
+        POSTGRES_SSL_CA: undefined,
+        SUPABASE_DB_SSL_CA: ca,
+      },
+      () => {
+        expect(
+          resolvePostgresSslOptions("postgres://user:password@db.example:5432/postgres"),
+        ).toEqual({ rejectUnauthorized: true, ca });
+      },
+    );
+  });
+
+  it("prefers the PGSSLROOTCERT file, then POSTGRES_SSL_CA, then SUPABASE_DB_SSL_CA", () => {
+    const directory = mkdtempSync(join(tmpdir(), "immojudis-ca-"));
+    const path = join(directory, "root.crt");
+    writeFileSync(path, "file");
+    const url = "postgres://user:password@db.example:5432/postgres";
+    try {
+      const environment = {
+        POSTGRES_SSL: undefined,
+        POSTGRES_SSL_CA: "env",
+        SUPABASE_DB_SSL_CA: "workflow",
+      };
+      withEnvironment({ ...environment, PGSSLROOTCERT: path }, () => {
+        expect(resolvePostgresSslOptions(url).ca).toBe("file");
+      });
+      withEnvironment({ ...environment, PGSSLROOTCERT: undefined }, () => {
+        expect(resolvePostgresSslOptions(url).ca).toBe("env");
+      });
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -369,5 +432,108 @@ describe("Supabase concurrent index operation allowlist", () => {
     });
     expect(closed).toBe(1);
     expect(receivedOptions.ssl).toEqual({ rejectUnauthorized: true });
+  });
+});
+
+describe("Supabase concurrent index connection failures", () => {
+  const script = new URL("./apply-supabase-concurrent-index-operations.mjs", import.meta.url)
+    .pathname;
+  const run = (databaseUrl, env = {}) =>
+    runScript(script, ["--check"], { SUPABASE_DB_URL: databaseUrl, ...env });
+
+  it("masks the address of a refused connection and keeps its code", async () => {
+    const port = await closedPort();
+    expectMasked(await run(localDatabaseUrl(port)), "ECONNREFUSED", `port=${port}`);
+  }, 20000);
+
+  it("masks the user that the server quotes when it refuses the password", async () => {
+    await withPasswordRefusingServer(async (port) =>
+      expectMasked(
+        await run(localDatabaseUrl(port), { POSTGRES_SSL: "disable" }),
+        "PostgresError: password authentication failed for user",
+        "code=28P01",
+      ),
+    );
+  }, 20000);
+});
+
+describe("Supabase concurrent index operation failures", () => {
+  const databaseUrl = `postgresql://${LEAK_USER}:${LEAK_PASSWORD}@${LEAK_HOST}:5432/postgres`;
+  const readError = `connect ETIMEDOUT ${LEAK_ADDRESS}:5432`;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    process.exitCode = undefined;
+  });
+
+  // The registry rows match the allowlist; every index read and every state update then fails with a
+  // network error that quotes the host or the address.
+  function failingIndexClient(calls) {
+    return () => {
+      const sql = (strings, ...values) => {
+        const text = strings.join("?");
+        if (text.includes("from app_private.concurrent_index_operations")) {
+          return Promise.resolve(
+            operations.map((operation) => ({
+              operation_key: operation.operationKey,
+              schema_name: operation.schemaName,
+              table_name: operation.tableName,
+              index_name: operation.indexName,
+              create_sql: operation.createSql,
+              status: "pending",
+            })),
+          );
+        }
+        if (text.includes("update app_private.concurrent_index_operations")) {
+          calls.updates.push(values);
+          return Promise.reject(
+            Object.assign(new Error(`getaddrinfo EAI_AGAIN ${LEAK_HOST}`), { code: "EAI_AGAIN" }),
+          );
+        }
+        calls.reads += 1;
+        return Promise.reject(
+          Object.assign(new Error(readError), {
+            code: "ETIMEDOUT",
+            address: LEAK_ADDRESS,
+            port: 5432,
+          }),
+        );
+      };
+      sql.unsafe = () => Promise.reject(new Error("no index may be built after a failed read"));
+      sql.end = async () => {
+        calls.closed += 1;
+      };
+      return sql;
+    };
+  }
+
+  it("logs a masked report per operation, keeps the raw text in the registry and goes on", async () => {
+    const calls = { reads: 0, updates: [], closed: 0 };
+    postgresClient.factory = failingIndexClient(calls);
+    vi.stubEnv("SUPABASE_DB_URL", databaseUrl);
+    vi.stubEnv("POSTGRES_SSL", "");
+    const logged = [];
+    vi.spyOn(console, "error").mockImplementation((line) => logged.push(String(line)));
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await main();
+
+    expect(process.exitCode).toBe(1);
+    expect(calls.reads).toBe(operations.length);
+    expect(calls.closed).toBe(1);
+    // The private registry gets the raw message of each failed read.
+    expect(calls.updates.map((values) => values.includes(readError))).toEqual(
+      operations.map(() => true),
+    );
+    // One line per operation, then the final report: all masked, codes kept.
+    expect(logged).toHaveLength(operations.length + 1);
+    expect(logged.at(-1)).toContain("Concurrent index operations failed");
+    expect(logged.at(-1)).toContain("failed-state update: Error: getaddrinfo EAI_AGAIN [masqué]");
+    for (const line of logged) {
+      for (const part of [LEAK_HOST, LEAK_ADDRESS, LEAK_USER, LEAK_PASSWORD])
+        expect(line).not.toContain(part);
+      expect(line).toContain("ETIMEDOUT");
+    }
   });
 });

@@ -1,6 +1,8 @@
 import postgres from "postgres";
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
+import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
+import { maskedDatabaseFailure } from "./lib/database-url-masking.mjs";
 
 const operations = Object.freeze([
   Object.freeze({
@@ -120,40 +122,6 @@ function withSessionConnectionUrl(value) {
     );
   }
   return url.toString();
-}
-
-function isExplicitLocalDatabaseUrl(value) {
-  const hostname = new URL(value).hostname.toLowerCase();
-  return ["localhost", "127.0.0.1", "::1"].includes(hostname) || hostname.endsWith(".localhost");
-}
-
-function resolveSslOptions(databaseUrl) {
-  const mode = String(process.env.POSTGRES_SSL || "")
-    .trim()
-    .toLowerCase();
-  if (mode === "disable") {
-    if (!isExplicitLocalDatabaseUrl(databaseUrl)) {
-      throw new Error(
-        "POSTGRES_SSL=disable is allowed only for an explicit local database connection.",
-      );
-    }
-    return false;
-  }
-  if (mode && !["require", "verify-full"].includes(mode)) {
-    throw new Error("POSTGRES_SSL must be unset, require, verify-full, or disable.");
-  }
-
-  const rootCertificatePath = String(process.env.PGSSLROOTCERT || "").trim();
-  const configuredCertificate = String(
-    process.env.POSTGRES_SSL_CA || process.env.SUPABASE_DB_SSL_CA || "",
-  ).trim();
-  const ca = rootCertificatePath
-    ? readFileSync(rootCertificatePath, "utf8")
-    : configuredCertificate || undefined;
-
-  // Explicit verification keeps both the CA chain and the database hostname
-  // checked. Neither the path nor the certificate contents are logged.
-  return { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
 }
 
 function errorText(error) {
@@ -299,7 +267,7 @@ async function runConcurrentIndexOperations({
     sql = clientFactory(sessionUrl, {
       max: 1,
       connect_timeout: Number.parseInt(process.env.PGCONNECT_TIMEOUT || "60", 10),
-      ssl: resolveSslOptions(sessionUrl),
+      ssl: resolvePostgresSslOptions(sessionUrl),
     });
     // Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la
     // liste blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
@@ -319,18 +287,19 @@ async function runConcurrentIndexOperations({
         const result = await applyOperation(sql, operation, row, checkOnly);
         console.log(`[concurrent-indexes] ${operation.indexName}: ${result.status}`);
       } catch (error) {
-        const message = errorText(error);
-        failures.push(`${operation.operationKey}: ${message}`);
+        const report = maskedDatabaseFailure(error, [databaseUrl]);
+        failures.push(`${operation.operationKey}: ${report}`);
         if (!checkOnly) {
           try {
-            await setOperationState(sql, operation, "failed", message);
+            // Private table: the raw text, for the diagnosis. The public log gets the masked report.
+            await setOperationState(sql, operation, "failed", errorText(error));
           } catch (stateError) {
             failures.push(
-              `${operation.operationKey}: failed-state update: ${errorText(stateError)}`,
+              `${operation.operationKey}: failed-state update: ${maskedDatabaseFailure(stateError, [databaseUrl])}`,
             );
           }
         }
-        console.error(`[concurrent-indexes] ${operation.indexName}: ${message}`);
+        console.error(`[concurrent-indexes] ${operation.indexName}: ${report}`);
       }
     }
   } finally {
@@ -343,7 +312,13 @@ async function runConcurrentIndexOperations({
 }
 
 async function main() {
-  await runConcurrentIndexOperations();
+  const databaseUrl = connectionUrl();
+  try {
+    await runConcurrentIndexOperations({ databaseUrl });
+  } catch (error) {
+    console.error(`[concurrent-indexes] ${maskedDatabaseFailure(error, [databaseUrl])}`);
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
@@ -353,8 +328,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 export {
   applyOperation,
   indexMatches,
+  main,
   operations,
-  resolveSslOptions,
   runConcurrentIndexOperations,
   withSessionConnectionUrl,
 };

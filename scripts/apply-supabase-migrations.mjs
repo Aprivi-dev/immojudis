@@ -6,6 +6,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { postgresTlsDisabled, resolvePostgresSslOptions } from "./lib/database-tls.mjs";
+import { maskedDatabaseFailure } from "./lib/database-url-masking.mjs";
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const migrationsDir = join(root, "supabase", "migrations");
 
@@ -382,60 +385,11 @@ async function main() {
 
     console.log("[supabase-migrations] Applied all pending migrations.");
   } catch (error) {
-    console.error(`[supabase-migrations] ${maskedDatabaseFailure(error, dbUrl)}`);
+    console.error(`[supabase-migrations] ${maskedDatabaseFailure(error, [dbUrl])}`);
     process.exitCode = 1;
   } finally {
     await runner?.close();
   }
-}
-
-const MASKED = "[masqué]";
-
-// Workflow logs are public, and GitHub masks the secret URL only where it is printed whole. Connection
-// errors quote its parts: Postgres.js `connect ECONNREFUSED <address>:<port>`, the server `password
-// authentication failed for user "<user>"`, psql `connection to server at "<host>" (<address>)`. Every
-// failure met once the database is in use is printed through here: user, password, host and the address
-// reached are masked; the error class, code, port and the rest of the message stay for the diagnosis.
-function maskedDatabaseFailure(error, dbUrl) {
-  const secrets = new Set([dbUrl]);
-  const add = (value) => {
-    if (typeof value !== "string" || !value) return;
-    secrets.add(value);
-    try {
-      secrets.add(decodeURIComponent(value));
-    } catch {
-      // Not valid percent-encoding: the value is masked as written.
-    }
-  };
-  try {
-    const url = new URL(dbUrl);
-    add(url.username);
-    add(url.password);
-    add(url.hostname);
-  } catch {
-    // An unparsable URL is quoted whole by the parser's error, and masked whole.
-  }
-
-  const lines = [];
-  for (let current = error; current != null; current = current.cause) {
-    add(current.address);
-    const fields = (typeof current === "object" ? Object.entries(current) : [])
-      .filter(([, value]) => ["string", "number"].includes(typeof value))
-      .map(([key, value]) => `${key}=${value}`);
-    const message =
-      current instanceof Error ? `${current.name}: ${current.message}` : String(current);
-    lines.push(
-      `${lines.length ? "Caused by " : ""}${message}${fields.length ? ` (${fields.join(", ")})` : ""}`,
-    );
-  }
-
-  return [...secrets]
-    .sort((left, right) => right.length - left.length)
-    .reduce((text, secret) => text.replaceAll(secret, MASKED), lines.join("\n"))
-    .replace(
-      /connection to server at "[^"]*"(?: \([^)]*\))?/g,
-      `connection to server at ${MASKED}`,
-    );
 }
 
 async function applyMigrationAtomically(runner, migration) {
@@ -1280,43 +1234,6 @@ function withDatabaseConnectTimeout(dbUrl) {
   return url.toString();
 }
 
-function postgresTlsDisabled(dbUrl) {
-  const mode = String(process.env.POSTGRES_SSL || "")
-    .trim()
-    .toLowerCase();
-  if (mode === "disable") {
-    if (!isExplicitLocalDatabaseUrl(dbUrl)) {
-      throw new Error(
-        "POSTGRES_SSL=disable is allowed only for an explicit local database connection.",
-      );
-    }
-    return true;
-  }
-  if (mode && !["require", "verify-full"].includes(mode)) {
-    throw new Error("POSTGRES_SSL must be unset, require, verify-full, or disable.");
-  }
-  return false;
-}
-
-function resolvePostgresSslOptions(dbUrl) {
-  if (postgresTlsDisabled(dbUrl)) return false;
-
-  const rootCertificatePath = String(process.env.PGSSLROOTCERT || "").trim();
-  const configuredCertificate = String(
-    process.env.POSTGRES_SSL_CA || process.env.SUPABASE_DB_SSL_CA || "",
-  ).trim();
-  const ca = rootCertificatePath
-    ? readFileSync(rootCertificatePath, "utf8")
-    : configuredCertificate || undefined;
-
-  return { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
-}
-
-function isExplicitLocalDatabaseUrl(dbUrl) {
-  const hostname = new URL(dbUrl).hostname.toLowerCase();
-  return ["localhost", "127.0.0.1", "::1"].includes(hostname) || hostname.endsWith(".localhost");
-}
-
 function resolvePsqlBin() {
   const candidates = [
     process.env.PSQL_BIN,
@@ -1354,7 +1271,6 @@ export {
   statementDigestsFromSql,
   statementsSha256,
   stripOuterTransactionWrappers,
-  resolvePostgresSslOptions,
   validateMigrationHistory,
   validateMigrationOrder,
   withDatabaseConnectTimeout,

@@ -2,6 +2,11 @@ import {
   operations,
   runConcurrentIndexOperations,
 } from "../apply-supabase-concurrent-index-operations.mjs";
+import {
+  maskConnectionDetails,
+  maskDatabaseUrls,
+  maskedDatabaseFailure,
+} from "./database-url-masking.mjs";
 
 const managedConcurrentIndexDefinitions = new Set(
   operations.map((operation) => normalizeConcurrentIndexDefinition(operation.createSql)),
@@ -430,82 +435,27 @@ function filterDiffLines(text) {
 const DIFF_TOOL_FAILURE_TAIL_LINES = 200;
 const DIFF_TOOL_FAILURE_TAIL_CHARACTERS = 100_000;
 
-const MASKED = "[masqué]";
-
-// The password of a connection URL as it is written there: between the first `:` after `//` and the last
-// `@`. Read as text, because the URL parser rejects, or cuts elsewhere, a password that holds an unencoded
-// `@`, `/`, `?` or `#`.
-function passwordAsWritten(databaseUrl) {
-  const authority = databaseUrl.indexOf("//");
-  const colon = authority === -1 ? -1 : databaseUrl.indexOf(":", authority + 2);
-  const at = databaseUrl.lastIndexOf("@");
-  return colon !== -1 && colon < at ? databaseUrl.slice(colon + 1, at) : "";
-}
-
-// Every form under which a tool may print the password of the URL: as written, as the URL parser reads
-// it, decoded, percent-encoded again, and each of these with its `%xx` escapes in upper and in lower case.
-function passwordForms(databaseUrl) {
-  const forms = new Set([passwordAsWritten(databaseUrl)]);
-  try {
-    forms.add(new URL(databaseUrl).password);
-  } catch {
-    // Not a URL: the password as written is still masked.
-  }
-  for (const form of [...forms]) {
-    try {
-      const decoded = decodeURIComponent(form);
-      forms.add(decoded);
-      forms.add(encodeURIComponent(decoded));
-    } catch {
-      // Not valid percent-encoding: the form itself is still masked.
-    }
-  }
-  for (const form of [...forms]) {
-    forms.add(form.replace(/%[0-9a-f]{2}/gi, (escape) => escape.toLowerCase()));
-    forms.add(form.replace(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase()));
-  }
-  return forms;
-}
-
-// A secret as it may be printed, whole or wrapped: a line break, and the indentation that follows it, may
-// fall between any two of its characters.
-function secretPattern(secret) {
-  return new RegExp(Array.from(secret, RegExp.escape).join(String.raw`(?:\r?\n[ \t]*)?`), "g");
-}
-
-// The tool is given the connection URL and may print it back. Removes the given URLs, every form of
-// their password (passwordForms), even wrapped over several lines, and anything that looks like a
-// Postgres connection URL. A URL that is not one of the given ones is masked up to the end of its line.
-// A password shorter than SHORTEST_MASKED_SECRET is not replaced on its own: masking every `ab` of a log
-// makes it unreadable and tells the password by what is missing. The URL that holds it is still masked.
-const SHORTEST_MASKED_SECRET = 4;
-function maskDatabaseUrls(text, databaseUrls) {
-  const secrets = new Set(
-    databaseUrls.flatMap((databaseUrl) => [databaseUrl, ...passwordForms(databaseUrl)]),
-  );
-  return [...secrets]
-    .filter((secret) => secret.length >= SHORTEST_MASKED_SECRET)
-    .sort((left, right) => right.length - left.length)
-    .reduce((masked, secret) => masked.replace(secretPattern(secret), MASKED), text)
-    .replace(/\bpostgres(?:ql)?:\/\/\S+/gi, MASKED);
-}
-
 // Foreign text (output of the diff tool, SQL of the diff) copied into a CI log, where GitHub reads two
 // forms of workflow command. `::command::` must start its line: the `> ` prefix of every copied line
 // neutralises it. `##[command]` is not neutralised by a prefix: it is broken wherever it stands.
 const foreignLines = (text) => text.replaceAll("##[", "## [").split(/\r\n|\r|\n/);
 const quoteLines = (lines) => lines.map((line) => `> ${line}`);
-// What the script itself copies (the diff, an error of the index check): it may quote a connection URL
-// (a foreign server, a comment, a driver error), which is masked like the output of the tool. The text is
-// masked before it is cut to `maxCharacters`: a password that straddles the cut would otherwise show its
-// first characters.
+// The diff that the script copies: it may quote a connection URL (a foreign server, a comment), masked by
+// maskDatabaseUrls, which leaves user and host names (`OWNER TO postgres`) readable. The text is masked
+// before it is cut to `maxCharacters`: a password that straddles the cut would otherwise show its first
+// characters.
 const quoteForeignText = (text, databaseUrls = [], maxCharacters = Infinity) =>
   quoteLines(foreignLines(maskDatabaseUrls(text, databaseUrls).slice(0, maxCharacters))).join("\n");
+// An error met while working with the database (the concurrent index check), quoted like the output of
+// the tool and masked as an error message (maskedDatabaseFailure).
+const quoteForeignError = (error, databaseUrls = []) =>
+  quoteLines(foreignLines(maskedDatabaseFailure(error, databaseUrls))).join("\n");
 
 // Everything the script prints when the diff tool failed, as one text: the `[schema-drift]` diagnosis
 // first, so that it is read whatever the length of what follows, then the end of each output of the
-// tool. That output is foreign text copied into a CI log: connection URLs are masked, then it goes
-// through foreignLines and quoteLines, so that none of it can be read as a GitHub workflow command.
+// tool. That output is foreign text copied into a CI log: it is masked as an error message
+// (maskConnectionDetails), then it goes through foreignLines and quoteLines, so that none of it can be
+// read as a GitHub workflow command.
 function diffToolFailureReport({
   result,
   attempts,
@@ -522,7 +472,7 @@ function diffToolFailureReport({
       `::error title=${transient ? "Schema drift tool unreachable" : "Schema drift tool failed"}::${message}`,
     );
   const quote = (text) =>
-    foreignLines(maskDatabaseUrls(String(text ?? ""), databaseUrls).trimEnd());
+    foreignLines(maskConnectionDetails(String(text ?? ""), databaseUrls).trimEnd());
   if (result.error)
     lines.push(
       result.error.code === "ENOBUFS"
@@ -603,6 +553,7 @@ export {
   TRANSIENT_RETRY_DELAYS_SECONDS,
   diffToolFailureReport,
   isTransientConnectionFailure,
+  quoteForeignError,
   quoteForeignText,
   runWithTransientRetry,
   RECONCILED_CHECK_CONSTRAINTS,

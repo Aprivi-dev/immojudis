@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,12 +17,23 @@ import {
   statementDigestsFromSql,
   statementsSha256,
   stripOuterTransactionWrappers,
-  resolvePostgresSslOptions,
   validateMigrationHistory,
   validateMigrationOrder,
   withDatabaseConnectTimeout,
   withMigrationSessionSettings,
 } from "./apply-supabase-migrations.mjs";
+import {
+  LEAK_ADDRESS,
+  LEAK_HOST,
+  LEAK_PASSWORD,
+  LEAK_USER,
+  closedPort,
+  expectMasked,
+  localDatabaseUrl,
+  runScript,
+  withPasswordRefusingServer,
+} from "./database-connection-failure-harness.mjs";
+import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
 
 function withEnvironment(values, callback) {
   const previous = new Map(Object.keys(values).map((key) => [key, process.env[key]]));
@@ -423,7 +433,7 @@ commit;
     });
   });
 
-  it("accepts the dedicated CA environment without exposing its contents", () => {
+  it("accepts the dedicated CA environment", () => {
     const ca = "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----";
     withEnvironment(
       { POSTGRES_SSL: undefined, PGSSLROOTCERT: undefined, POSTGRES_SSL_CA: ca },
@@ -547,82 +557,26 @@ describe("Supabase migration timestamp order", () => {
 
 describe("Supabase migration connection failures", () => {
   const script = new URL("./apply-supabase-migrations.mjs", import.meta.url).pathname;
-  const secretParts = [
-    "leak-user",
-    "leak-password",
-    "db.leak-host.example",
-    "127.0.0.1",
-    "192.0.2.7",
-  ];
-
-  function dryCheck(databaseUrl, env = {}) {
-    return new Promise((resolve) => {
-      const child = spawn(process.execPath, [script, "--dry-run", "--fail-on-pending"], {
-        env: {
-          ...process.env,
-          SUPABASE_DB_URL: databaseUrl,
-          POSTGRES_URL_NON_POOLING: "",
-          POSTGRES_URL: "",
-          POSTGRES_SSL: "",
-          SUPABASE_MIGRATION_RUNNER: "postgres-js",
-          ...env,
-        },
-      });
-      let output = "";
-      child.stdout.on("data", (chunk) => (output += chunk));
-      child.stderr.on("data", (chunk) => (output += chunk));
-      child.on("close", (status) => resolve({ status, output }));
+  const dryCheck = (databaseUrl, env = {}) =>
+    runScript(script, ["--dry-run", "--fail-on-pending"], {
+      SUPABASE_DB_URL: databaseUrl,
+      SUPABASE_MIGRATION_RUNNER: "postgres-js",
+      ...env,
     });
-  }
-
-  function expectMasked({ status, output }, ...kept) {
-    for (const part of secretParts) expect(output).not.toContain(part);
-    expect(status).toBe(1);
-    for (const text of kept) expect(output).toContain(text);
-  }
-
-  async function listening(server) {
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    return server.address().port;
-  }
 
   it("masks the address of a refused connection and keeps its code", async () => {
-    const server = createServer();
-    const port = await listening(server);
-    await new Promise((resolve) => server.close(resolve));
-
-    expectMasked(
-      await dryCheck(`postgresql://leak-user:leak-password@127.0.0.1:${port}/postgres`),
-      "ECONNREFUSED",
-      `port=${port}`,
-    );
+    const port = await closedPort();
+    expectMasked(await dryCheck(localDatabaseUrl(port)), "ECONNREFUSED", `port=${port}`);
   }, 20000);
 
   it("masks the user that the server quotes when it refuses the password", async () => {
-    // Answers the startup message like PostgreSQL does for a wrong password.
-    const server = createServer((socket) => {
-      socket.once("data", (startup) => {
-        const user = startup.subarray(8).toString("utf8").split("\0")[1];
-        const fields = ["SFATAL", "C28P01", `Mpassword authentication failed for user "${user}"`];
-        const body = Buffer.from(`${fields.join("\0")}\0\0`);
-        const header = Buffer.alloc(5);
-        header.write("E");
-        header.writeInt32BE(body.length + 4, 1);
-        socket.end(Buffer.concat([header, body]));
-      });
-    });
-    const port = await listening(server);
-    try {
+    await withPasswordRefusingServer(async (port) =>
       expectMasked(
-        await dryCheck(`postgresql://leak-user:leak-password@127.0.0.1:${port}/postgres`, {
-          POSTGRES_SSL: "disable",
-        }),
+        await dryCheck(localDatabaseUrl(port), { POSTGRES_SSL: "disable" }),
         "PostgresError: password authentication failed for user",
         "code=28P01",
-      );
-    } finally {
-      server.close();
-    }
+      ),
+    );
   }, 20000);
 
   it("masks the host and address that psql quotes", async () => {
@@ -633,14 +587,14 @@ describe("Supabase migration connection failures", () => {
       psql,
       `#!/bin/sh
 [ "$1" = "--version" ] && exit 0
-echo 'psql: error: connection to server at "db.leak-host.example" (192.0.2.7), port 5432 failed: FATAL:  password authentication failed for user "leak-user"' >&2
+echo 'psql: error: connection to server at "${LEAK_HOST}" (${LEAK_ADDRESS}), port 5432 failed: FATAL:  password authentication failed for user "${LEAK_USER}"' >&2
 exit 2
 `,
       { mode: 0o755 },
     );
     try {
       expectMasked(
-        await dryCheck("postgresql://leak-user:leak-password@db.leak-host.example:5432/postgres", {
+        await dryCheck(`postgresql://${LEAK_USER}:${LEAK_PASSWORD}@${LEAK_HOST}:5432/postgres`, {
           SUPABASE_MIGRATION_RUNNER: "psql",
           PSQL_BIN: psql,
         }),
