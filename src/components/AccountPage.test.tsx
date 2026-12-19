@@ -128,7 +128,12 @@ describe("AccountPage unlocks", () => {
         trialExtension: true,
         trialEndsAt: "2026-12-01T13:05:00.000Z",
         currentPeriodEnd: "2026-12-01T13:05:00.000Z",
-        billing: { status: "trialing", hasStripeCustomer: false, graceEndsAt: null },
+        billing: {
+          status: "trialing",
+          hasStripeCustomer: false,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       },
     });
     renderPage();
@@ -377,7 +382,12 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design nÂ
         plan: "analyse",
         label: "Analyse",
         hasAnalysisAccess: true,
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     const { container } = renderPage();

@@ -347,7 +347,12 @@ describe("page Mon compte", () => {
         label: "Analyse",
         hasAnalysisAccess: true,
         currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-        billing: { status: "active", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderPage();
@@ -362,7 +367,12 @@ describe("page Mon compte", () => {
         label: "Analyse",
         hasAnalysisAccess: true,
         currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-        billing: { status: "active", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderPage();

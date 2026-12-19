@@ -28,6 +28,7 @@ import {
   sendPaymentActionRequiredNotice,
   sendPaymentFailedNotice,
   sendTrialEndingNotice,
+  type CancellationAccessSuspension,
   type CancellationNoticeKind,
 } from "@/lib/billing-notices";
 import {
@@ -1041,18 +1042,27 @@ async function syncStripeSubscription(
   const current = (await retrieveStripeSubscriptionIfExists(subscription.id)) ?? subscription;
   const customerId = stripeObjectId(current.customer);
   const price = current.items.data[0]?.price;
-  let status = stripeSubscriptionStatusToPlanStatus(current.status);
+  const stripeStatus = stripeSubscriptionStatusToPlanStatus(current.status);
   // Un litige ouvert l'emporte : un `subscription.updated` (même tardif) ne rouvre pas l'accès
   // que `charge.dispute.created` a suspendu. Le litige gagné ou perdu règle ensuite l'accès.
-  if (
-    (status === "trialing" || status === "active" || status === "past_due") &&
-    (await userHasOpenPaymentDispute(userId))
-  ) {
+  // Lu une seule fois par événement, pour tout abonnement encore vivant : il fixe aussi la raison
+  // de la suspension annoncée par la confirmation de résiliation. Une erreur de lecture fait
+  // échouer (et rejouer) l'événement, plutôt que d'annoncer un accès ouvert à tort.
+  const disputeOpen =
+    stripeStatus !== "cancelled" &&
+    stripeStatus !== "expired" &&
+    (await userHasOpenPaymentDispute(userId));
+  if (disputeOpen && stripeStatus !== "paused") {
     console.warn("[billing] subscription kept paused: payment dispute still open", {
       subscription: current.id,
     });
-    status = "paused";
   }
+  const status: PlanStatus = disputeOpen ? "paused" : stripeStatus;
+  const accessSuspension: CancellationAccessSuspension = disputeOpen
+    ? "dispute"
+    : status === "paused"
+      ? "payment_pending"
+      : "none";
   const plan: PlanCode = isRecognisedAnalysisPrice(price)
     ? resolveStripePlanCode({
         metadataPlanCode: current.metadata?.plan_code,
@@ -1118,6 +1128,7 @@ async function syncStripeSubscription(
       eventType: cancellationContext.eventType,
       previousAttributes: cancellationContext.previousAttributes,
       eventCreated,
+      accessSuspension,
     });
   }
   // A superseded event (an old subscription reported after a re-subscription) is
@@ -1175,6 +1186,7 @@ async function confirmCancellationIfRequested({
   eventType,
   previousAttributes,
   eventCreated,
+  accessSuspension,
 }: {
   userId: string;
   current: Stripe.Subscription;
@@ -1182,6 +1194,7 @@ async function confirmCancellationIfRequested({
   eventType: string;
   previousAttributes?: Partial<Stripe.Subscription>;
   eventCreated: number;
+  accessSuspension: CancellationAccessSuspension;
 }): Promise<void> {
   const kind = cancellationNoticeKind({
     eventType,
@@ -1198,11 +1211,6 @@ async function confirmCancellationIfRequested({
         current.trial_end ??
         eventCreated)
       : (current.ended_at ?? current.canceled_at ?? eventCreated);
-  // Seule lecture de la suspension pour l'email : pendant une contestation bancaire, l'accès ne
-  // reste pas ouvert jusqu'à la fin du contrat. Une erreur de lecture fait rejouer l'événement
-  // (même clé d'idempotence de l'email), plutôt que d'annoncer un accès ouvert à tort.
-  const accessSuspendedByDispute =
-    kind === "scheduled" && (await userHasOpenPaymentDispute(userId));
   // Never throws: a delivery problem must not fail (and replay) the subscription sync.
   await sendCancellationConfirmationNotice({
     userId,
@@ -1211,7 +1219,7 @@ async function confirmCancellationIfRequested({
     kind,
     accessEndsAt,
     trialing: kind === "scheduled" && current.status === "trialing",
-    accessSuspendedByDispute,
+    accessSuspension,
   });
 }
 

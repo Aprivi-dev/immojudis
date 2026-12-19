@@ -84,7 +84,12 @@ export async function resolvePlanEntitlements(
       PLAN_LIMITS.analyse,
       // Pas de portail ni de résiliation : un éventuel client Stripe (checkout abandonné) n'est pas
       // un abonnement à gérer.
-      { status: data.status as PlanStatus, hasStripeCustomer: false, graceEndsAt: null },
+      {
+        status: data.status as PlanStatus,
+        hasStripeCustomer: false,
+        hasStripeSubscription: false,
+        graceEndsAt: null,
+      },
       { launchOffer: true, trialEndsAt: data.current_period_end, trialExtension: true },
     );
   }
@@ -92,6 +97,7 @@ export async function resolvePlanEntitlements(
   const billing: PlanBilling = {
     status: (data?.status as PlanStatus | undefined) ?? null,
     hasStripeCustomer: Boolean(data?.stripe_customer_id),
+    hasStripeSubscription: Boolean(data?.stripe_subscription_id),
     graceEndsAt: data?.status === "past_due" ? pastDueGraceEnd(data.current_period_end) : null,
   };
   // Essai gratuit de 7 jours à l'inscription : pendant son essai, un compte gratuit qui a un

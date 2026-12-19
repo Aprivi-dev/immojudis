@@ -137,7 +137,12 @@ describe("BillingActions", () => {
         plan: {
           plan: "analyse",
           currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-          billing: { status, hasStripeCustomer: true, graceEndsAt: null },
+          billing: {
+            status,
+            hasStripeCustomer: true,
+            hasStripeSubscription: true,
+            graceEndsAt: null,
+          },
         },
       });
       renderActions();
@@ -170,7 +175,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-        billing: { status: "paused", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "paused",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -182,25 +192,42 @@ describe("BillingActions", () => {
     expect(mocks.openBillingPortal).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["paused", "decouverte"],
-    ["active", "analyse"],
-  ] as const)(
-    "hides « Résilier mon abonnement » for a %s subscription without a period end",
-    async (status, plan) => {
-      mocks.fetchAccessPlan.mockResolvedValue({
-        plan: {
-          plan,
-          currentPeriodEnd: null,
-          billing: { status, hasStripeCustomer: true, graceEndsAt: null },
+  it("hides « Résilier mon abonnement » for a subscription without a period end", async () => {
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: {
+        plan: "analyse",
+        currentPeriodEnd: null,
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
         },
-      });
-      renderActions();
-      await waitFor(() => expect(mocks.fetchAccessPlan).toHaveBeenCalled());
-      await waitFor(() => expect(screen.queryByRole("status", { busy: true })).toBeNull());
-      expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
-    },
-  );
+      },
+    });
+    renderActions();
+    await screen.findByRole("button", { name: "Gérer mon abonnement Analyse" });
+    expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
+  });
+
+  it("hides « Résilier mon abonnement » for a paused row without a Stripe subscription", async () => {
+    // Ancien paiement unique en litige ou attribution manuelle : client Stripe, aucun abonnement.
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: {
+        plan: "decouverte",
+        currentPeriodEnd: "2026-12-01T00:00:00.000Z",
+        billing: {
+          status: "paused",
+          hasStripeCustomer: true,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
+      },
+    });
+    renderActions();
+    await screen.findByRole("button", { name: "Gérer mon abonnement" });
+    expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
+  });
 
   it("shows the end of the grace period, not the start of the unpaid period, when a renewal failed", async () => {
     mocks.fetchAccessPlan.mockResolvedValue({
@@ -211,6 +238,7 @@ describe("BillingActions", () => {
         billing: {
           status: "past_due",
           hasStripeCustomer: true,
+          hasStripeSubscription: true,
           graceEndsAt: "2026-10-08T12:00:00.000Z",
         },
       },
@@ -227,7 +255,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "analyse",
         currentPeriodEnd: "2026-10-01T12:00:00.000Z",
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -242,7 +275,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: "2026-10-01T00:00:00.000Z",
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -263,7 +301,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: null,
-        billing: { status: "active", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -279,7 +322,12 @@ describe("BillingActions", () => {
       plan: {
         plan: "decouverte",
         currentPeriodEnd: "2026-09-01T00:00:00.000Z",
-        billing: { status: "cancelled", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "cancelled",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -777,7 +825,12 @@ describe("BillingActions : offre de lancement", () => {
         launchOffer: true,
         trialExtension: true,
         trialEndsAt: "2026-12-01T13:05:00.000Z",
-        billing: { status: "trialing", hasStripeCustomer: false, graceEndsAt: null },
+        billing: {
+          status: "trialing",
+          hasStripeCustomer: false,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();
@@ -794,7 +847,12 @@ describe("BillingActions : offre de lancement", () => {
         plan: "analyse",
         currentPeriodEnd: "2026-08-01T00:00:00.000Z",
         launchOffer: true,
-        billing: { status: "past_due", hasStripeCustomer: true, graceEndsAt: null },
+        billing: {
+          status: "past_due",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
       },
     });
     renderActions();

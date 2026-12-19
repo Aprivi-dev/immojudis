@@ -304,6 +304,20 @@ describe("création de la session d'achat", () => {
     );
   });
 
+  it("accepte l'achat alors qu'un litige d'abonnement est ouvert (seul l'abonnement est refusé)", async () => {
+    mocks.from.mockImplementation((table: string) =>
+      tableAnswer({
+        data: table === "stripe_payment_lifecycle" ? [{ payment_intent_id: "pi_disputed" }] : null,
+        error: null,
+      }),
+    );
+
+    await expect(
+      createSaleUnlockCheckoutSession({ auth: authContext(), saleId: SALE_ID, consent }),
+    ).resolves.toEqual({ url: "https://checkout.stripe.test/cs_new" });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(1);
+  });
+
   it("(c) le retour du navigateur ne fait que relire l'état : rien n'est accordé sans webhook", async () => {
     await createSaleUnlockCheckoutSession({
       auth: authContext(),

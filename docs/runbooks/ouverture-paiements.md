@@ -146,6 +146,17 @@ Compléments du scénario 8 (remboursements, rétractation et litige) :
   `past_due`). Litige ouvert (carte `4000 0000 0000 0259`) : « Mon compte » → « Résilier mon abonnement » doit
   ouvrir la résiliation en fin de période, et l'email « Confirmation de votre résiliation » dire que l'accès Analyse
   reste suspendu tant que la contestation est en cours.
+- **Nouvel abonnement pendant un litige** : litige ouvert, `/offres` (si le bouton de souscription est visible) ou
+  un appel direct à `/api/billing/checkout` doit être refusé (409) avec le message « Un paiement de votre compte
+  est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la
+  contestation. », sans page de paiement Stripe.
+- **Résiliation d'un abonnement impayé ou incomplet** (supposé, à confirmer en mode test) : le parcours de
+  résiliation du portail Stripe accepte un abonnement `unpaid` (relances épuisées, carte `4000 0000 0000 0341`
+  puis horloge de test jusqu'à la fin des relances) ou `incomplete` (premier paiement non confirmé). « Mon
+  compte » → « Résilier mon abonnement » doit ouvrir la résiliation en fin de période, et l'email « Confirmation
+  de votre résiliation » dire que l'accès Analyse reste suspendu tant que le paiement en attente n'est pas réglé.
+  Si Stripe refuse, l'écran affiche un message d'erreur (en général « Résiliation indisponible ») : le signaler
+  au développeur.
 - **Consigne aux opérateurs** : pour un remboursement ordinaire, ne pas résilier l'abonnement à la main dans Stripe
   avant de rembourser. Le remboursement total de la dernière facture le résilie tout seul, avec le commentaire
   `immojudis:revocation:refund` ; une résiliation manuelle préalable n'a pas ce commentaire et fait partir l'email

@@ -132,10 +132,14 @@ export function BillingActions({
   // A subscriber whose renewal failed has lost the plan but still needs the portal to
   // update the card: a new checkout would be refused for them.
   const managesBilling = hasAnalysis || hasLiveStripeSubscription(billing, currentPeriodEnd);
-  // The cancellation flow needs a live Stripe subscription in a status Stripe can cancel.
-  // The server checks this again against the user's own row and supplies the subscription id.
+  // The server checks the subscription and its status again on the user's own row and supplies
+  // the subscription id. That Stripe's cancellation flow accepts every status offered here
+  // (`incomplete`, `unpaid` and `paused` at Stripe all read `paused`) is not verified.
   const canCancel =
-    managesBilling && isCancellableSubscriptionStatus(billing?.status) && Boolean(currentPeriodEnd);
+    managesBilling &&
+    Boolean(billing?.hasStripeSubscription) &&
+    isCancellableSubscriptionStatus(billing?.status) &&
+    Boolean(currentPeriodEnd);
   const checkingAccount = loading || (Boolean(userId) && planState === "loading");
 
   function redirectToLogin() {

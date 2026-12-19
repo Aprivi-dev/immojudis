@@ -154,6 +154,14 @@ import { EMAIL_TEMPLATES } from "./registry";
  * sans la dernière phrase, hors de propos après l'audience) « Ces informations viennent des annonces
  * collectées et peuvent évoluer. Seul un avocat peut vous conseiller. » Rendus comparés variante par
  * variante avant et après : aucune autre ligne ne diffère (vérifié).
+ *
+ * Mise à jour explicite du 19/12/2026 (résiliation pendant une suspension, validée par le propriétaire) :
+ * l'empreinte de cancellation a changé, et SEULEMENT celle-là. Aucun rendu existant ne change : l'aperçu
+ * reçoit trois variantes de plus, pour que chaque phrase d'effet soit visible (`scheduled`, programmée
+ * simple ; `scheduled-dispute`, pendant une contestation bancaire ; `scheduled-payment-pending`, accès
+ * suspendu tant que le paiement en attente n'est pas réglé). Les variantes `scheduled-trial` et
+ * `immediate` rendent les mêmes octets : leurs deux empreintes, combinées seules dans leur ordre, redonnent
+ * l'empreinte d'avant (608cf3a4…, vérifié).
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
@@ -165,7 +173,7 @@ const BASELINE: Record<string, string> = {
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",
   payment_failed: "7f9dd590191bf1347f4370fb659008857810cdad6629d628ba54e3daef6e5e53",
   trial_ending: "29a7398e1ee2ff6e92918ed84a727d676148dc75065a5460797a7ba93046fcd3",
-  cancellation: "608cf3a4489cb9fa036b4c416a50559a6d321e5ecdec65ba6846d445dd63136c",
+  cancellation: "e6b10254b319449407345c3c1057f050eb28a6f2c19051260d78ba1d3c246cd7",
   lawyer_referral: "13e2a2e884e8138a6afb70af09f463d85401002d5e4028961adbff98c21a6e89",
   operations_incident: "1e060cf4fa5ff9c44ea4d501b95f3962eea981cd5aadb410f39d6e446f3dd5cc",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",

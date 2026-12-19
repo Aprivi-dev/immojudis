@@ -193,6 +193,11 @@ export type PlanBilling = {
   status: PlanStatus | null;
   /** True once a Stripe customer exists (created when the payment page opens, even if abandoned). */
   hasStripeCustomer: boolean;
+  /**
+   * True when the row carries a Stripe subscription (`stripe_subscription_id`), the only thing the
+   * cancellation flow can end. The id itself never reaches the browser.
+   */
+  hasStripeSubscription: boolean;
   /** End of the grace period when the last renewal failed. */
   graceEndsAt: string | null;
 };
@@ -255,7 +260,11 @@ export type PlanEntitlements = {
   };
 };
 
-/** Statuses that mean Stripe holds a live subscription the customer can still manage. */
+/**
+ * Statuses that mean Stripe holds a live subscription the customer can still manage. The list also
+ * sets the statuses for which cancellation is offered (`isCancellableSubscriptionStatus`, button
+ * and server): changing it changes both.
+ */
 const STRIPE_SUBSCRIPTION_STATUSES: readonly string[] = [
   "past_due",
   "paused",
@@ -285,8 +294,7 @@ export function hasLiveStripeSubscription(
 ): boolean {
   return Boolean(
     billing?.hasStripeCustomer &&
-    billing.status &&
-    STRIPE_SUBSCRIPTION_STATUSES.includes(billing.status) &&
+    isCancellableSubscriptionStatus(billing.status) &&
     currentPeriodEnd,
   );
 }

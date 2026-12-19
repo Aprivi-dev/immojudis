@@ -75,14 +75,21 @@ describe("createPlanCheckoutSession customer reservation", () => {
   let previousAnalysisPrice: string | undefined;
   /** Lignes `disputed` de `stripe_payment_lifecycle` pour le compte : un litige ouvert. */
   let disputedPayments: Array<{ payment_intent_id: string }> = [];
+  /** Filtres `.eq(colonne, valeur)` de la lecture du litige. */
+  let disputeFilters: Array<[string, unknown]> = [];
 
   beforeEach(() => {
     vi.clearAllMocks();
     disputedPayments = [];
+    disputeFilters = [];
     mocks.from.mockImplementation((table: string) => {
       if (table !== "stripe_payment_lifecycle") throw new Error(`Unexpected table ${table}`);
       const query: Record<string, unknown> = {};
-      for (const method of ["select", "eq"]) query[method] = () => query;
+      query.select = () => query;
+      query.eq = (column: string, value: unknown) => {
+        disputeFilters.push([column, value]);
+        return query;
+      };
       query.limit = async () => ({ data: disputedPayments, error: null });
       return query;
     });
@@ -269,6 +276,10 @@ describe("createPlanCheckoutSession customer reservation", () => {
         "Un paiement de votre compte est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la contestation.",
     });
     expect(mocks.from).toHaveBeenCalledWith("stripe_payment_lifecycle");
+    expect(disputeFilters).toEqual([
+      ["user_id", USER_ID],
+      ["state", "disputed"],
+    ]);
     expect(mocks.adminRpc).not.toHaveBeenCalled();
     expect(mocks.pricesRetrieve).not.toHaveBeenCalled();
     expect(mocks.customersSearch).not.toHaveBeenCalled();

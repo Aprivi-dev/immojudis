@@ -38,6 +38,35 @@ describe("buildCancellationConfirmationMessage", () => {
     expect(message.text).toContain("a pris fin le 20 novembre 2026");
     expect(message.text).not.toContain("reste ouvert");
   });
+
+  it.each(["dispute", "payment_pending"] as const)(
+    "keeps the immediate wording whatever the suspension (%s)",
+    (accessSuspension) => {
+      const message = buildCancellationConfirmationMessage({
+        ...base,
+        kind: "immediate",
+        accessSuspension,
+      });
+      expect(message.text).toContain(
+        "Votre contrat a pris fin le 20 novembre 2026 : votre accès Analyse est terminé et l’abonnement n’est pas renouvelé.",
+      );
+      expect(message.text).not.toContain("suspendu");
+    },
+  );
+
+  it("says access stays suspended until the pending payment is settled", () => {
+    const message = buildCancellationConfirmationMessage({
+      ...base,
+      kind: "scheduled",
+      accessSuspension: "payment_pending",
+    });
+    const effect =
+      "Votre contrat prend fin le 20 novembre 2026, à la fin de la période en cours, et l’abonnement n’est pas renouvelé. Votre accès Analyse reste suspendu tant que le paiement en attente n’est pas réglé.";
+    expect(message.text).toContain(effect);
+    expect(message.html).toContain(effect);
+    expect(message.text).not.toContain("reste ouvert");
+    expect(message.text).not.toContain("contestation");
+  });
 });
 
 describe("buildPaymentFailedMessage", () => {

@@ -78,8 +78,9 @@ notification (requête de l'étape 1). Deux limites :
    - `sample` : les 10 premiers écarts non attendus, avec leur type (`kind`), l'abonnement Stripe (`subscription`, `sub_…`) ou
      la session d'achat (`session`, `cs_…`), et l'identifiant du compte (`user`). C'est la clé réservée aux
      identifiants : elle se lit ici **tant que l'alerte est ouverte** et disparaît à sa fermeture (« Incident
-     résolu »), avec l'ensemble des écarts notifiés. 90 jours après la fermeture, tout le détail est vidé ; la
-     ligne de l'alerte reste ;
+     résolu »), avec l'ensemble des écarts notifiés. Elle est aussi effacée 90 jours après le dernier passage
+     du contrôle quand celui-ci ne tourne plus, même si l'alerte est encore ouverte. 90 jours après la
+     fermeture, tout le détail est vidé ; la ligne de l'alerte reste ;
    - `truncated` : vrai si la liste Stripe dépassait la limite de lecture (plus de 5 000 abonnements ou sessions) ;
    - `truncated_details` : vrai si le détail était trop gros pour être gardé ; seul le nombre reste.
 
