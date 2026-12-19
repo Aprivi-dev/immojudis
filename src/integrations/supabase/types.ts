@@ -18428,7 +18428,7 @@ export type Database = {
         Returns: string;
       };
       sync_billing_reconciliation_alert: {
-        Args: { p_active: boolean; p_details?: Json };
+        Args: { p_active: boolean; p_details?: Json; p_members?: string[] };
         Returns: undefined;
       };
       sync_fact_registry_alerts: { Args: never; Returns: Json };

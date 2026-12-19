@@ -58,7 +58,7 @@ reste silencieuse.
 | Risque d'inondation des ventes (filet quotidien)                                                                    | Vercel Cron        | 05:35, sans effet si la passe a réussi dans les 2 h                          | `/api/cron/sale-flood-risk`             | oui (même tâche, même seuil)                         | 5 h                           |
 | Pépites des ventes (règle `pepite-v1.2` ou `pepite-v2.1`)                                                           | Supabase `pg_cron` | toutes les heures à :35                                                      | `/api/cron/sale-pepites`                | oui                                                  | 3 h                           |
 | Pépites des ventes (filet quotidien)                                                                                | Vercel Cron        | 05:42, sans effet si `pg_cron` a réussi dans les 2 h                         | `/api/cron/sale-pepites`                | oui (même tâche, même seuil)                         | 3 h                           |
-| Rapprochement Stripe / droits (lecture seule)                                                                       | Vercel Cron        | 05:20, sans effet si Stripe n'est pas configuré                              | `/api/cron/billing-reconciliation`      | journal d'exécution, alerte dédiée à chaque écart    | pas encore                    |
+| Rapprochement Stripe / droits (lecture seule)                                                                       | Vercel Cron        | 05:20, sans effet si Stripe n'est pas configuré                              | `/api/cron/billing-reconciliation`      | oui, et alerte dédiée à chaque écart                 | 27 h                          |
 | Contrôle du registre des pièces (alertes `fact_registry.*` ; relance planifiée de la projection, fermée par défaut) | Vercel Cron        | 05:28, sans effet tant que la migration `20261117100500` n'est pas appliquée | `/api/cron/fact-registry-check`         | oui                                                  | 27 h                          |
 | Résumé quotidien des réponses à relire                                                                              | Vercel Cron        | 07:05, sans rattrapage                                                       | `/api/cron/replies-review-digest`       | journal d'exécution seulement                        | pas encore                    |
 | Santé opérationnelle                                                                                                | Supabase `pg_cron` | tick toutes les 15 min, passage toutes les 30 min                            | `/api/cron/operational-health`          | oui                                                  | 65 min                        |
@@ -190,7 +190,7 @@ nécessaire quand les secrets Vault sont configurés ; sans secret, l'appel ne f
 première passe horaire, à :35, prend le relais. `cron.stale` signale la tâche tant qu'elle n'a jamais réussi (voir
 « Ajouter une tâche supervisée » ci-dessous). Toute redéfinition de `app_private.evaluate_operational_health` doit
 garder `('sale-pepites', interval '3 hours')` **et** `('sale-flood-risk', interval '5 hours')` dans sa liste de tâches
-attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte treize tâches depuis `20261110120200` : voir « Ajouter une tâche supervisée ».
+attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte quinze tâches depuis `20261229100000` (`billing-reconciliation`) : voir « Ajouter une tâche supervisée ».
 
 ## Règle `pepite-v1.2` : marché local, coût énergétique, taille et copropriété (validée le 29/10/2026)
 
@@ -495,9 +495,12 @@ migration) ouvre aussitôt une alerte **critique** : la tâche n'a encore aucun 
 `sale-reminders` (liste modifiée par `20261028130200`, première exécution le 20/10/2026) a laissé l'alerte
 ouverte jusqu'au premier passage de Vercel ; `sale-results` et `weekly-digest` (`20261110120200`) suivent la même
 procédure : appeler `/api/cron/sale-results` puis `/api/cron/weekly-digest` avec `CRON_SECRET` juste après la
-migration. Une redéfinition de la liste se fait par redéfinition complète gardée par le md5 de `prosrc` (la
-migration refuse de s'appliquer si le corps en place n'est pas celui attendu ; voir `20261216100000`), sans jamais
-retirer une entrée existante. Procédure :
+migration. `billing-reconciliation` (`20261229100000`) passait déjà chaque jour avant d'entrer dans la liste :
+l'alerte ne s'ouvre que si son dernier succès a plus de 27 heures, et se referme au passage suivant (05:20 UTC) ou
+après un appel de la route ; sans clé Stripe, son passage sans effet compte comme un succès. Une redéfinition de la
+liste se fait par redéfinition complète gardée par le md5 de `prosrc` (la migration refuse de s'appliquer si le
+corps en place n'est pas celui attendu ; voir `20261216100000`), sans jamais retirer une entrée existante.
+Procédure :
 
 1. Déployer le code qui porte la route **avant** (ou en même temps que) la migration, jamais après.
 2. Juste après la migration, appeler la route une fois avec `Authorization: Bearer $CRON_SECRET` : le succès
@@ -509,7 +512,7 @@ retirer une entrée existante. Procédure :
    retard alors que l'alerte est déjà ouverte, et qui n'a pas encore été notifiée (`notification_members` :
    toutes les tâches notifiées depuis la réouverture, le dernier rappel de 24 h ou le dernier changement de
    gravité), envoie « Incident aggravé » (`escalated`, `20261216100000`). Une tâche déjà notifiée qui revient en
-   retard, ou deux tâches qui alternent, ne renotifient pas : au plus 13 « Incident aggravé » entre deux
+   retard, ou deux tâches qui alternent, ne renotifient pas : au plus 14 « Incident aggravé » entre deux
    remplacements de cet ensemble (réouverture, rappel de 24 h, changement de gravité).
 4. Le test pgTAP 599 vérifie cette fermeture spontanée pour `sale-reminders`.
 

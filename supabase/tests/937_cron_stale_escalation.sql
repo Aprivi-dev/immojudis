@@ -13,8 +13,8 @@ select plan(44);
 delete from public.operational_alerts;
 delete from public.operational_job_runs;
 
--- Les tâches attendues de cron.stale (20261117100600) : toutes réussies une minute avant p_at, sauf `stale`, sans
--- aucun succès enregistré ; puis une évaluation à p_at.
+-- Les tâches attendues de cron.stale (20261117100600, et billing-reconciliation depuis 20261229100000) : toutes
+-- réussies une minute avant p_at, sauf `stale`, sans aucun succès enregistré ; puis une évaluation à p_at.
 create function pg_temp.evaluate_with_stale(p_at timestamptz, stale text[]) returns void
 language sql as $$
   delete from public.operational_job_runs;
@@ -24,7 +24,7 @@ language sql as $$
     'operational-health', 'smart-alerts', 'alert-notifications', 'sale-change-monitor',
     'data-retention', 'sale-retention', 'information-agent-inbound', 'listing-completeness',
     'sale-pepites', 'sale-flood-risk', 'sale-reminders', 'sale-results', 'weekly-digest',
-    'fact-registry-check'
+    'fact-registry-check', 'billing-reconciliation'
   ]) as job_name
   where not (job_name = any (stale));
   select public.evaluate_operational_health(p_at);

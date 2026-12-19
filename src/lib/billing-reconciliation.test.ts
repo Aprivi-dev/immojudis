@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ vi.mock("stripe", () => ({ default: class FakeStripe {} }));
 
 import { manualSubscriptionPayload } from "@/lib/admin-subscriptions";
 import {
+  billingReconciliationAlertMembers,
   classifyPaymentReversals,
   compareSaleUnlockPurchases,
   compareStripeWithDatabase,
@@ -18,6 +20,7 @@ import {
   type StripeSubscriptionView,
   type SubscriptionRow,
 } from "@/lib/billing-reconciliation";
+import type { BillingDiscrepancy } from "@/lib/billing-discrepancy";
 import type Stripe from "stripe";
 
 const NOW = new Date("2026-11-10T12:00:00.000Z");
@@ -578,5 +581,72 @@ describe("rapprochement des achats à l'unité", () => {
     ]);
     expect(discrepancies[2]?.detail).toMatch(/contesté/);
     expect(discrepancies[0]).toMatchObject({ userId: "user-1", stripeSubscriptionId: null });
+  });
+});
+
+describe("membres de l'alerte", () => {
+  const fingerprint = (identifier: string) =>
+    createHash("sha256").update(identifier).digest("hex").slice(0, 12);
+  const discrepancy = (overrides: Partial<BillingDiscrepancy>): BillingDiscrepancy => ({
+    kind: "stripe_access_database_closed",
+    stripeSubscriptionId: "sub_1",
+    userId: "user-1",
+    detail: "Écart.",
+    ...overrides,
+  });
+
+  it("un membre par écart, `<type>:<empreinte>` de l'objet Stripe, sinon du compte", () => {
+    expect(
+      billingReconciliationAlertMembers([
+        discrepancy({ kind: "unknown_price" }),
+        discrepancy({
+          kind: "sale_unlock_paid_without_purchase",
+          stripeSubscriptionId: null,
+          stripeCheckoutSessionId: "cs_1",
+        }),
+        discrepancy({ kind: "user_mismatch", stripeSubscriptionId: null, userId: "user-2" }),
+      ]),
+    ).toEqual([
+      `sale_unlock_paid_without_purchase:${fingerprint("cs_1")}`,
+      `unknown_price:${fingerprint("sub_1")}`,
+      `user_mismatch:${fingerprint("user-2")}`,
+    ]);
+  });
+
+  it("n'emporte aucun identifiant en clair", () => {
+    const members = billingReconciliationAlertMembers([
+      discrepancy({ stripeSubscriptionId: "sub_secret", userId: "user-secret" }),
+      discrepancy({ stripeSubscriptionId: null, stripeCheckoutSessionId: "cs_secret" }),
+      discrepancy({ stripeSubscriptionId: null, userId: "user-only" }),
+    ]);
+    expect(members).toHaveLength(3);
+    for (const member of members) {
+      expect(member).toMatch(/^[a-z_]+:[0-9a-f]{12}$/);
+      expect(member).not.toMatch(/secret|only|sub_|cs_|user/);
+    }
+  });
+
+  it("trie, retire les doublons et garde les 500 premiers", () => {
+    const many = Array.from({ length: 600 }, (_, index) =>
+      discrepancy({ stripeSubscriptionId: `sub_${index}` }),
+    );
+    const members = billingReconciliationAlertMembers([...many, ...many]);
+
+    expect(members).toHaveLength(500);
+    expect(members).toEqual([...members].sort());
+    const all = [
+      ...new Set(many.map((item) => `${item.kind}:${fingerprint(item.stripeSubscriptionId!)}`)),
+    ];
+    expect(members).toEqual(all.sort().slice(0, 500));
+  });
+
+  it("deux types d'écart sur le même abonnement font deux membres", () => {
+    expect(
+      billingReconciliationAlertMembers([
+        discrepancy({ kind: "unknown_price" }),
+        discrepancy({ kind: "user_mismatch" }),
+        discrepancy({ kind: "unknown_price" }),
+      ]),
+    ).toEqual([`unknown_price:${fingerprint("sub_1")}`, `user_mismatch:${fingerprint("sub_1")}`]);
   });
 });

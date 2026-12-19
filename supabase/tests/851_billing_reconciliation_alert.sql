@@ -1,16 +1,17 @@
 -- Alerte opérationnelle du rapprochement Stripe (20261110140100) : un écart ouvre l'alerte, un rapprochement
 -- calme la marque inactive (la résolution attend deux heures calmes), la fonction est réservée au serveur.
+-- Depuis 20261229100100, la fonction prend un troisième argument, p_members (testé dans 949).
 begin;
 
 select plan(9);
 
 select ok(
-  not has_function_privilege('anon', 'public.sync_billing_reconciliation_alert(boolean, jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'public.sync_billing_reconciliation_alert(boolean, jsonb)', 'execute'),
+  not has_function_privilege('anon', 'public.sync_billing_reconciliation_alert(boolean, jsonb, text[])', 'execute')
+  and not has_function_privilege('authenticated', 'public.sync_billing_reconciliation_alert(boolean, jsonb, text[])', 'execute'),
   'the browser roles cannot raise the reconciliation alert'
 );
 select ok(
-  has_function_privilege('service_role', 'public.sync_billing_reconciliation_alert(boolean, jsonb)', 'execute'),
+  has_function_privilege('service_role', 'public.sync_billing_reconciliation_alert(boolean, jsonb, text[])', 'execute'),
   'service_role raises the reconciliation alert'
 );
 

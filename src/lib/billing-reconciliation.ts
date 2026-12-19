@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import type Stripe from "stripe";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -679,6 +680,32 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
 const ALERT_SAMPLE_SIZE = 10;
 
 /**
+ * Membres envoyés au plus. La base applique la même borne (`sync_billing_reconciliation_alert`, migration
+ * `20261229100100`) : une ligne d'alerte ne grossit pas sans limite.
+ */
+const ALERT_MEMBER_LIMIT = 500;
+
+/**
+ * Membres de l'alerte : un par écart, `<type>:<empreinte>`, triés, sans doublon, 500 au plus. Un membre
+ * nouveau sur une alerte ouverte et déjà notifiée envoie « Incident aggravé ». L'empreinte (12 premiers
+ * caractères hexadécimaux du SHA-256) remplace l'identifiant qui distingue l'écart, objet Stripe (session,
+ * sinon abonnement) ou à défaut compte : `operational_alerts` n'est jamais purgée.
+ */
+export function billingReconciliationAlertMembers(discrepancies: BillingDiscrepancy[]): string[] {
+  const members = discrepancies.map((discrepancy) => {
+    // Sans aucun identifiant, l'écart compte encore : un membre par type.
+    const identifier =
+      discrepancy.stripeCheckoutSessionId ??
+      discrepancy.stripeSubscriptionId ??
+      discrepancy.userId ??
+      "";
+    const fingerprint = createHash("sha256").update(identifier).digest("hex").slice(0, 12);
+    return `${discrepancy.kind}:${fingerprint}`;
+  });
+  return [...new Set(members)].sort().slice(0, ALERT_MEMBER_LIMIT);
+}
+
+/**
  * Le rapprochement tourne-t-il : clé secrète Stripe posée. Sans Price de l'offre, chaque abonnement
  * vivant sort en `unknown_price` au lieu de faire taire le contrôle.
  */
@@ -700,7 +727,8 @@ function countByKind(discrepancies: BillingDiscrepancy[]): Record<string, number
  * Rapprochement quotidien (n° 48), lancé par `/api/cron/billing-reconciliation` sous
  * `runMonitoredCron`. Lecture seule côté Stripe et côté abonnements : il ne corrige rien. Un écart
  * non attendu ouvre (ou maintient) une alerte opérationnelle, livrée par le canal d'alerte existant
- * à la prochaine passe de `operational-health` ; les écarts attendus sont seulement comptés dans le
+ * à la prochaine passe de `operational-health` ; un nouvel écart non attendu sur l'alerte ouverte la
+ * renotifie (membres de l'alerte). Les écarts attendus sont seulement comptés dans le
  * résumé. La base ne referme l'alerte qu'au deuxième rapprochement sans écart, au moins deux heures
  * après le premier : la tâche étant quotidienne, environ un jour après la correction. Sans clé
  * Stripe, la tâche ne fait rien et n'alerte pas.
@@ -714,6 +742,7 @@ export async function runBillingReconciliationJob(): Promise<Record<string, unkn
   const active = unexpected.length > 0;
   const { error } = await supabaseAdmin.rpc("sync_billing_reconciliation_alert", {
     p_active: active,
+    p_members: billingReconciliationAlertMembers(unexpected),
     p_details: {
       checked_at: report.checkedAt,
       discrepancy_count: unexpected.length,
