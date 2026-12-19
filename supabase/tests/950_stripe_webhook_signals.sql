@@ -67,7 +67,6 @@ language sql as $$
   select details from public.operational_alerts where alert_key = p_key;
 $$;
 
--- Membres notifiés, triés.
 create function pg_temp.members(p_key text) returns text[]
 language sql as $$
   select array_agg(member order by member)

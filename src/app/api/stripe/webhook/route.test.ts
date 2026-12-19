@@ -33,7 +33,6 @@ function post(headers: Record<string, string> = { "stripe-signature": "t=1,v1=ab
   );
 }
 
-/** Lance les tâches remises à `after()` depuis le dernier appel. */
 async function runAfterTasks() {
   await Promise.all(mocks.tasks.splice(0).map((task) => task()));
 }
