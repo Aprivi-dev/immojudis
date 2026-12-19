@@ -1,10 +1,10 @@
 -- 20261229100100 : public.sync_billing_reconciliation_alert passe un ensemble de membres (un par écart non attendu)
 -- à app_private.sync_operational_alert. Un nouvel écart sur une alerte ouverte et déjà notifiée envoie « Incident
 -- aggravé » ; le même ensemble ne renotifie pas ; l'appel à deux arguments nommés de l'ancien code reste accepté ;
--- 500 membres au plus ; serveur seul.
+-- 500 membres au plus par appel, dans l'ordre binaire ; serveur seul.
 begin;
 
-select plan(16);
+select plan(20);
 
 delete from public.operational_alerts where alert_key = 'billing.reconciliation.mismatch';
 
@@ -30,6 +30,16 @@ language sql as $$
 $$;
 
 -- Signature, droits, réglages ------------------------------------------------------------------------------------
+
+select is(
+  (
+    select md5(prosrc)
+    from pg_proc
+    where oid = 'public.sync_billing_reconciliation_alert(boolean,jsonb,text[])'::regprocedure
+  ),
+  '60dda9c134fd0bbfe0148b64821b8226',
+  'le corps est celui que la garde de la migration reconnaît à une seconde application'
+);
 
 select ok(
   to_regprocedure('public.sync_billing_reconciliation_alert(boolean,jsonb,text[])') is not null
@@ -163,6 +173,49 @@ select is(
     array(select 'user_mismatch:' || lpad(n::text, 12, '0') from generate_series(1, 499) as n)
   ),
   'ce sont les 500 premiers dans l''ordre binaire, sans NULL ni doublon'
+);
+
+delete from public.operational_alerts where alert_key = 'billing.reconciliation.mismatch';
+select public.sync_billing_reconciliation_alert(
+  true,
+  '{"discrepancy_count": 2}'::jsonb,
+  array['unknown_price:bbbbbbbbbbbb', null, 'unknown_price:aaaaaaaaaaaa', 'unknown_price:aaaaaaaaaaaa']
+);
+select is(
+  pg_temp.members(),
+  array['unknown_price:aaaaaaaaaaaa', 'unknown_price:bbbbbbbbbbbb'],
+  'sous la borne, le NULL et le doublon sont retirés : deux membres exactement'
+);
+
+delete from public.operational_alerts where alert_key = 'billing.reconciliation.mismatch';
+select public.sync_billing_reconciliation_alert(
+  true,
+  '{"discrepancy_count": 500}'::jsonb,
+  array_append(
+    array(select 'user_mismatch:' || lpad(n::text, 12, '0') from generate_series(1, 500) as n),
+    null
+  )
+);
+select is(
+  cardinality(pg_temp.members()),
+  500,
+  'un NULL ne prend aucune des 500 places'
+);
+
+-- Ordre binaire, quelle que soit la collation de la base : « Z » passe avant « m » (l'ordre linguistique les
+-- inverse et garderait le 500e « m » à la place de « Z »).
+delete from public.operational_alerts where alert_key = 'billing.reconciliation.mismatch';
+select public.sync_billing_reconciliation_alert(
+  true,
+  '{"discrepancy_count": 501}'::jsonb,
+  array_append(
+    array(select 'm:' || lpad(n::text, 12, '0') from generate_series(1, 500) as n),
+    'Z:000000000000'
+  )
+);
+select ok(
+  'Z:000000000000' = any (pg_temp.members()) and not ('m:000000000500' = any (pg_temp.members())),
+  'les 500 premiers le sont dans l''ordre binaire, pas dans l''ordre linguistique'
 );
 
 -- Inchangé : troncature du détail, état obligatoire -------------------------------------------------------------

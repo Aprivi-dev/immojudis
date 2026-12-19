@@ -15,7 +15,9 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
 ## Ce que fait le contrôle
 
 - Tâche `billing-reconciliation` (`/api/cron/billing-reconciliation`), une fois par jour entre 05:00 et 06:00 UTC
-  (Vercel Cron ne tient pas la minute). Il n'y a pas de passage de rattrapage.
+  (Vercel Cron ne tient pas la minute). Un passage de rattrapage, entre 07:00 et 08:00 UTC, ne refait le contrôle
+  que si le premier a échoué : après un premier passage réussi, il ne lit rien, n'écrit rien et ne compte pas
+  comme un contrôle.
 - Lecture seule : il lit les abonnements Stripe et les droits en base (`user_subscriptions`), les sessions
   d'achat à l'unité payées il y a 2 heures à 35 jours, et les achats déduits d'un premier mois puis remboursés
   ou contestés depuis moins de 8 jours. Pour un client prélevé sans accès, il lit aussi l'état de ses paiements
@@ -39,20 +41,26 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
 L'alerte est toujours « critique ». La gravité réelle dépend du type d'écart : voir « Que faire, type par type ».
 Si plusieurs types sont présents, traiter d'abord le plus urgent.
 
-Notifications de l'alerte (migration `20261229100100`) :
+Notifications de l'alerte (migration `20261229100100`), au plus une par passage du contrôle :
 
 - « Incident ouvert » au premier écart non attendu ;
-- « Incident aggravé » quand un contrôle trouve un écart qui n'a pas encore été notifié depuis l'ouverture, le
-  dernier rappel ou le dernier changement de gravité. Un écart est reconnu à son type et à son objet Stripe (ou
-  à son compte), par une empreinte : l'alerte ne garde aucun identifiant en clair dans cette liste. Un écart déjà
-  notifié qui disparaît puis revient ne renotifie pas ;
+- « Incident aggravé » quand un contrôle trouve un écart qui n'a pas encore été notifié depuis l'ouverture ou le
+  dernier rappel. Un écart est reconnu à son type et à son objet Stripe (ou à son compte), par une empreinte :
+  l'alerte ne garde aucun identifiant en clair dans cette liste. Un écart déjà notifié qui disparaît puis revient
+  ne renotifie pas avant le rappel de 24 heures suivant ;
 - « Incident toujours ouvert », rappel au plus une fois toutes les 24 heures tant que l'alerte reste ouverte,
   souvent un jour sur deux (le contrôle passe une fois par jour) ;
 - « Incident résolu » après deux contrôles sans écart, à au moins 2 heures d'intervalle (« Fin de l'incident »).
 
 Un écart qui dure (`sale_unlock_deducted_then_refunded`, jusqu'à 8 jours) garde l'alerte ouverte, mais un écart
 apparu ensuite envoie « Incident aggravé ». Tant qu'elle est ouverte, relire `kinds` et `sample` à chaque
-notification (requête de l'étape 1).
+notification (requête de l'étape 1). Deux limites :
+
+- au-delà de 500 écarts dans un contrôle, seuls les 500 premiers (rangés dans l'ordre binaire, donc par type
+  d'écart) sont suivis : un nouvel écart peut ne pas renotifier, et un ancien peut renotifier quand d'autres
+  disparaissent ;
+- au-delà de 10 écarts, `sample` ne montre pas forcément le nouvel écart : demander le compte rendu complet de la
+  tâche au développeur (étape 3).
 
 ## Lire les écarts (propriétaire, lecture seule)
 

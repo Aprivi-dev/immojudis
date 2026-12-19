@@ -15,9 +15,9 @@ delete from public.auction_runs;
 create temporary table pgtap_599_context (p_now timestamptz not null) on commit drop;
 insert into pgtap_599_context values ('2026-10-20T10:00:00Z');
 
--- Une exécution réussie de chaque tâche attendue, terminée une minute avant l'instant de l'évaluation.
--- `skipped` désigne les tâches qu'on n'enregistre pas (fact-registry-check : tâche ajoutée à la liste par
--- 20261117100600, testée dans 889 ; billing-reconciliation : 20261229100000, testée dans 948).
+-- Une exécution réussie de chaque tâche attendue (fact-registry-check : ajoutée à la liste par 20261117100600,
+-- testée dans 889 ; billing-reconciliation : ajoutée par 20261229100000, testée dans 948), terminée une minute
+-- avant l'instant de l'évaluation. `skipped` désigne les tâches qu'on n'enregistre pas.
 create function pg_temp.fresh_runs(p_at timestamptz, skipped text[] default '{}') returns void
 language sql as $$
   insert into public.operational_job_runs (job_name, status, started_at, finished_at)

@@ -92,6 +92,10 @@
       "schedule": "20 5 * * *"
     },
     {
+      "path": "/api/cron/billing-reconciliation",
+      "schedule": "20 7 * * *"
+    },
+    {
       "path": "/api/cron/replies-review-digest",
       "schedule": "5 7 * * *"
     },

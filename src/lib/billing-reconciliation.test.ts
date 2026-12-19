@@ -626,18 +626,14 @@ describe("membres de l'alerte", () => {
     }
   });
 
-  it("trie, retire les doublons et garde les 500 premiers", () => {
+  it("trie et retire les doublons, sans borne : la base garde les 500 premiers", () => {
     const many = Array.from({ length: 600 }, (_, index) =>
       discrepancy({ stripeSubscriptionId: `sub_${index}` }),
     );
     const members = billingReconciliationAlertMembers([...many, ...many]);
 
-    expect(members).toHaveLength(500);
+    expect(members).toHaveLength(600);
     expect(members).toEqual([...members].sort());
-    const all = [
-      ...new Set(many.map((item) => `${item.kind}:${fingerprint(item.stripeSubscriptionId!)}`)),
-    ];
-    expect(members).toEqual(all.sort().slice(0, 500));
   });
 
   it("deux types d'écart sur le même abonnement font deux membres", () => {

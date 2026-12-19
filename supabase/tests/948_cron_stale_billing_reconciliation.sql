@@ -5,7 +5,7 @@
 --   * un passage frais la retire ; aucune des quatorze tâches précédentes n'a quitté la liste.
 begin;
 
-select plan(9);
+select plan(10);
 
 delete from public.operational_alerts;
 delete from public.operational_job_runs;
@@ -42,6 +42,16 @@ language sql as $$
 $$;
 
 -- La liste -----------------------------------------------------------------------------------------------------
+
+select is(
+  (
+    select md5(prosrc)
+    from pg_proc
+    where oid = 'app_private.evaluate_operational_health(timestamptz)'::regprocedure
+  ),
+  '8ffa8f70215c31010ac70302da87c77b',
+  'le corps est celui que la garde de la migration reconnaît à une seconde application'
+);
 
 select is(
   (

@@ -680,15 +680,10 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
 const ALERT_SAMPLE_SIZE = 10;
 
 /**
- * Même borne que la base (`sync_billing_reconciliation_alert`, migration `20261229100100`) : une ligne
- * d'alerte ne grossit pas sans limite.
- */
-const ALERT_MEMBER_LIMIT = 500;
-
-/**
  * Membres de l'alerte, un par écart : un membre nouveau sur une alerte ouverte et déjà notifiée envoie
  * « Incident aggravé ». Une empreinte remplace l'identifiant de l'écart : `operational_alerts` n'est
- * jamais purgée.
+ * jamais purgée. Le nombre de membres d'un appel est borné par la base
+ * (`sync_billing_reconciliation_alert`).
  */
 export function billingReconciliationAlertMembers(discrepancies: BillingDiscrepancy[]): string[] {
   const members = discrepancies.map((discrepancy) => {
@@ -701,7 +696,7 @@ export function billingReconciliationAlertMembers(discrepancies: BillingDiscrepa
     const fingerprint = createHash("sha256").update(identifier).digest("hex").slice(0, 12);
     return `${discrepancy.kind}:${fingerprint}`;
   });
-  return [...new Set(members)].sort().slice(0, ALERT_MEMBER_LIMIT);
+  return [...new Set(members)].sort();
 }
 
 /**

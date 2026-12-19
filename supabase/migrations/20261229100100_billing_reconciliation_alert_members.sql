@@ -20,10 +20,17 @@ set local statement_timeout = '60s';
 --    Une alerte ouverte avant cette migration reçoit son ensemble au premier passage qui en porte un, sans notifier.
 -- 2. Les membres sont écrits par l'application (src/lib/billing-reconciliation.ts) : un par écart non attendu, de
 --    la forme <type d'écart>:<12 premiers caractères hexadécimaux du SHA-256 de l'identifiant de l'écart>. Aucun
---    identifiant en clair : operational_alerts n'est jamais purgée. Borne côté base : les NULL et les doublons sont
---    retirés et seuls les 500 premiers membres (tri binaire, collation "C") sont passés, pour qu'une ligne d'alerte
---    ne grossisse pas sans limite. Sans p_members (NULL), rien ne change : l'ensemble notifié reste tel quel.
--- 3. L'ancienne signature à deux arguments est supprimée dans la même transaction : gardée à côté, un appel à
+--    identifiant en clair : operational_alerts n'est jamais purgée. Sans p_members (NULL), rien ne change :
+--    l'ensemble notifié reste tel quel.
+-- 3. Borne côté base, par appel (elle protège tout appelant) : les doublons sont retirés et seuls les 500 premiers
+--    membres dans l'ordre binaire (collation "C", le même sur toute base) sont passés. Un NULL, trié en dernier, ne
+--    prend la place d'aucun membre, et app_private.sync_operational_alert le retire. Un appel porte donc au plus
+--    500 membres, et la même liste donne toujours le même ensemble. La borne ne vaut que pour un appel : l'ensemble
+--    notifié (notification_members) est l'union de ce qui a été notifié depuis son dernier remplacement, et peut
+--    dépasser 500 sur une alerte ouverte longtemps qui voit de nouveaux écarts chaque jour. Au-delà de 500 écarts
+--    dans un passage, seuls les 500 premiers (donc rangés par type d'écart) sont suivis : un nouvel écart hors de
+--    ces 500 ne renotifie pas, et un ancien peut renotifier quand d'autres disparaissent.
+-- 4. L'ancienne signature à deux arguments est supprimée dans la même transaction : gardée à côté, un appel à
 --    deux arguments nommés serait ambigu. Un tel appel (p_active, p_details), la forme qu'emploie le code actuel
 --    par PostgREST, atteint la nouvelle fonction grâce à la valeur par défaut de p_members.
 -- Mêmes droits (service_role seul), même search_path vide, même troncature du détail au-delà de 16 Ko.
@@ -58,7 +65,7 @@ begin
         and md5(procedure_row.prosrc) = 'f00c5bcebc6ffe13dda5cb4c914a4e2c'
       ) or (
         procedure_row.oid = to_regprocedure('public.sync_billing_reconciliation_alert(boolean,jsonb,text[])')
-        and md5(procedure_row.prosrc) = '31c9484a901b6c6565708a168646a9e5'
+        and md5(procedure_row.prosrc) = '60dda9c134fd0bbfe0148b64821b8226'
       )
     )::integer
     into function_count, function_expected
@@ -96,15 +103,14 @@ begin
   if p_active is null then
     raise exception using errcode = '22023', message = 'The reconciliation alert state is required.';
   end if;
-  -- 500 membres au plus, les premiers dans l'ordre binaire : la ligne d'alerte ne grossit pas sans limite, et la
-  -- même liste donne toujours le même ensemble.
+  -- Par appel, les 500 premiers membres dans l'ordre binaire (le même sur toute base) : la même liste donne toujours
+  -- le même ensemble. Un NULL, trié en dernier, ne prend la place d'aucun membre ; sync_operational_alert le retire.
   if p_members is not null then
     select coalesce(array_agg(first_members.member order by first_members.member), '{}'::text[])
       into bounded_members
       from (
         select distinct member collate "C" as member
           from unnest(p_members) as member
-         where member is not null
          order by 1
          limit 500
       ) first_members;
@@ -135,7 +141,7 @@ grant execute on function public.sync_billing_reconciliation_alert(boolean, json
   to service_role;
 
 comment on function public.sync_billing_reconciliation_alert(boolean, jsonb, text[]) is
-  'Ouvre ou referme l''alerte opérationnelle billing.reconciliation.mismatch (écart entre Stripe et les droits en base). p_members : un membre par écart non attendu, empreinte sans identifiant en clair, 500 au plus ; un nouveau membre sur une alerte ouverte et notifiée envoie « Incident aggravé ». Serveur seul (service_role).';
+  'Ouvre ou referme l''alerte opérationnelle billing.reconciliation.mismatch (écart entre Stripe et les droits en base). p_members : un membre par écart non attendu, empreinte sans identifiant en clair, 500 au plus par appel ; un nouveau membre sur une alerte ouverte et notifiée envoie « Incident aggravé ». Serveur seul (service_role).';
 
 notify pgrst, 'reload schema';
 

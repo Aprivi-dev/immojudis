@@ -83,8 +83,9 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # `escalated` : un incident ouvert s'aggrave (nouvelle tâche en retard dans cron.stale) ; il échoue comme
-      # une ouverture, pour que le signal ne passe pas pour un rappel.
+      # `escalated` : un incident ouvert s'aggrave (nouveau membre d'une alerte à ensemble : tâche en retard de
+      # cron.stale, nouvel écart de rapprochement) ; il échoue comme une ouverture, pour que le signal ne passe
+      # pas pour un rappel.
       - name: Raise external incident signal
         if: inputs.event_type == 'opened' || inputs.event_type == 'escalated'
         run: |

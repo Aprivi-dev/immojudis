@@ -6,7 +6,7 @@ set local statement_timeout = '60s';
 -- 20261229100000 : le rapprochement Stripe quotidien (billing-reconciliation) entre dans la liste attendue de
 -- cron.stale.
 --
--- POURQUOI. La tâche /api/cron/billing-reconciliation (Vercel Cron, 05:20 UTC, sans rattrapage) n'était pas dans la
+-- POURQUOI. La tâche /api/cron/billing-reconciliation (Vercel Cron, 05:20 UTC) n'était pas dans la
 -- liste attendue d'app_private.evaluate_operational_health. L'alerte billing.reconciliation.mismatch ne s'ouvre que
 -- sur un écart trouvé par un passage qui réussit : une tâche que Vercel ne lance plus, ou qui échoue chaque jour
 -- (Stripe injoignable, alerte impossible à écrire), restait silencieuse, et « aucune alerte de rapprochement » ne
@@ -15,8 +15,10 @@ set local statement_timeout = '60s';
 -- CE QUI CHANGE. app_private.evaluate_operational_health : redéfinition complète, le corps de 20261216100000
 -- recopié tel quel, avec une seule ligne ajoutée à la liste attendue : ('billing-reconciliation', interval
 -- '27 hours'), le seuil des tâches quotidiennes de Vercel (24 h, jusqu'à 59 min de décalage du plan Hobby, et une
--- marge). Sans rattrapage, un jour manqué est vu environ 3 heures après l'heure attendue du lendemain. La liste
--- compte quinze tâches ; aucune entrée existante n'est retirée, aucun seuil ne change. Pas de remplacement de
+-- marge). Le code de la même PR lui ajoute, comme aux autres tâches quotidiennes surveillées, un passage de
+-- rattrapage à 07:20 UTC (src/lib/scheduled-jobs.ts), sans effet si le passage de 05:20 a réussi : un échec
+-- passager n'ouvre pas l'alerte ; si les deux passages d'un jour échouent, elle s'ouvre 27 heures après le dernier
+-- succès, dans la matinée. La liste compte quinze tâches ; aucune entrée existante n'est retirée, aucun seuil ne change. Pas de remplacement de
 -- fragment par pg_get_functiondef : une migration n'exécute pas de SQL dynamique
 -- (scripts/check-security-invariants-fact-registry.mjs).
 --
@@ -37,7 +39,9 @@ set local statement_timeout = '60s';
 -- s'applique avant la mise en ligne du code de la même PR, qui fonctionne avec elle comme sans elle. Dès
 -- l'application, cron.stale lit le dernier succès de billing-reconciliation : s'il a plus de 27 heures (ou s'il
 -- n'y en a aucun), l'alerte cron.stale s'ouvre en CRITIQUE au passage suivant d'operational-health (30 min au
--- plus) et le reste jusqu'au prochain passage réussi de la tâche (05:20 UTC), puis se ferme deux heures plus tard.
+-- plus) et le reste jusqu'au prochain passage réussi de la tâche (05:20 UTC, ou 07:20 une fois le code de la PR en
+-- ligne). La détection s'arrête au passage d'operational-health qui suit ce succès, et l'alerte se ferme deux
+-- heures plus tard si aucune autre tâche n'est en retard.
 -- Avant d'appliquer, lire ce dernier succès :
 --   select max(finished_at) from public.operational_job_runs
 --    where job_name = 'billing-reconciliation' and status = 'success';
