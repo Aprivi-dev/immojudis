@@ -192,11 +192,14 @@ export async function recordAutopilotAutoStop(
   if (error) throw error;
 }
 
-/** Ouvre ou referme l'avertissement `information_agent.autopilot.warning.<code>` ; `details` va dans son e-mail. */
+/**
+ * Ouvre ou referme l'avertissement `information_agent.autopilot.warning.<code>` ; `details` va dans son e-mail, sauf
+ * la clé réservée aux identifiants (`OPERATIONAL_ALERT_IDENTIFIERS_KEY`), jamais notifiée.
+ */
 export async function syncAutopilotWarning(
   code: string,
   active: boolean,
-  details?: Record<string, string | number | null>,
+  details?: Record<string, string | number | null | Record<string, string | null>>,
 ): Promise<void> {
   const { error } = await supabaseAdmin.rpc("sync_information_agent_autopilot_warning", {
     p_code: code,

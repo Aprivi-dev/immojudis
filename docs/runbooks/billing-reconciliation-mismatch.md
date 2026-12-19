@@ -59,8 +59,8 @@ notification (requête de l'étape 1). Deux limites :
 - au-delà de 500 écarts dans un contrôle, seuls les 500 premiers (rangés dans l'ordre binaire, donc par type
   d'écart) sont suivis : un nouvel écart peut ne pas renotifier, et un ancien peut renotifier quand d'autres
   disparaissent ;
-- au-delà de 10 écarts, `sample` ne montre pas forcément le nouvel écart : demander le compte rendu complet de la
-  tâche au développeur (étape 3).
+- au-delà de 10 écarts, `sample` ne montre pas forcément le nouvel écart : demander la liste complète au
+  développeur (étape 3).
 
 ## Lire les écarts (propriétaire, lecture seule)
 
@@ -76,16 +76,21 @@ notification (requête de l'étape 1). Deux limites :
    - `discrepancy_count` : nombre d'écarts non attendus ;
    - `kinds` : nombre d'écarts non attendus par type ;
    - `sample` : les 10 premiers écarts non attendus, avec leur type (`kind`), l'abonnement Stripe (`subscription`, `sub_…`) ou
-     la session d'achat (`session`, `cs_…`), et l'identifiant du compte (`user`) ;
+     la session d'achat (`session`, `cs_…`), et l'identifiant du compte (`user`). C'est la clé réservée aux
+     identifiants : elle se lit ici **tant que l'alerte est ouverte** et disparaît à sa fermeture (« Incident
+     résolu »), avec l'ensemble des écarts notifiés. 90 jours après la fermeture, tout le détail est vidé ; la
+     ligne de l'alerte reste ;
    - `truncated` : vrai si la liste Stripe dépassait la limite de lecture (plus de 5 000 abonnements ou sessions) ;
    - `truncated_details` : vrai si le détail était trop gros pour être gardé ; seul le nombre reste.
 
    Ces identifiants restent dans Supabase et Stripe : ne pas les recopier ailleurs.
 
-2. Le même détail figure dans l'email d'alerte, quand le canal email d'exploitation est configuré. Il y est coupé
-   à 4 000 caractères : en cas de doute, relire la requête de l'étape 1.
-3. Plus de 10 écarts, ou `truncated_details` vrai : demander la liste complète au développeur (aucun écran ne
-   l'affiche).
+2. L'email d'alerte (quand le canal email d'exploitation est configuré) et le webhook d'alerte portent le détail
+   **sans `sample`** : nombres et types d'écarts, jamais d'identifiant. L'email le coupe à 4 000 caractères. Les
+   écarts eux-mêmes se lisent par la requête de l'étape 1.
+3. Plus de 10 écarts, ou `truncated_details` vrai : demander la liste complète au développeur, qui la relit par le
+   rapprochement en lecture seule de l'administration (`/api/admin/billing-reconciliation`) ; aucun écran ne
+   l'affiche, et le journal de la tâche ne porte que des nombres.
 4. Derniers passages du contrôle (le résumé ne porte que des nombres ; `expectedKinds` compte les écarts
    attendus) :
 
@@ -326,5 +331,5 @@ Deux lancements sans écart, à plus de 2 heures d'intervalle, ferment l'alerte.
   du site, doit apparaître en `stripe_access_without_row`. Les tâches
   planifiées de Vercel ne tournent qu'en production : sur le Preview, lancer le contrôle à la main (commande
   ci-dessus, avec l'adresse du Preview et son propre `CRON_SECRET`, à poser en cible Preview s'il manque).
-- Vérifier que le canal email d'exploitation est configuré en production : c'est le moyen le plus simple de lire
-  les écarts sans ouvrir Supabase.
+- Vérifier que le canal email d'exploitation est configuré en production : il annonce chaque notification avec le
+  nombre d'écarts par type, sans identifiant ; les écarts eux-mêmes se lisent dans Supabase (étape 1).

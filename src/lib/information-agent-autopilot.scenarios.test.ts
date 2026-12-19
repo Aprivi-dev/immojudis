@@ -2373,7 +2373,7 @@ describe("échéance de l'aller-retour : avertissement d'exploitation dès 25 jo
           age_days: 27,
           expires_at: "2026-11-06T09:00:00.000Z",
           proof_source: "attestation",
-          proof_case_id: null,
+          sample: { proof_case_id: null },
           runbook: "docs/runbooks/information-agent.md, « Attestation de l’aller-retour »",
         },
       ],

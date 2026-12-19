@@ -10,6 +10,7 @@ import {
   emailPreformatted,
 } from "@/lib/email-layout";
 import { escapeHtml } from "@/lib/guards";
+import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
 
 export type OperationalAlertNotification = {
   alert_key: string;
@@ -22,6 +23,14 @@ export type OperationalAlertNotification = {
   last_seen_at: string;
   resolved_at: string | null;
 };
+
+/** L'alerte telle qu'elle part vers les canaux : son détail sans la clé réservée aux identifiants. */
+function withoutIdentifiers(alert: OperationalAlertNotification): OperationalAlertNotification {
+  const details = Object.entries(alert.details).filter(
+    ([key]) => key !== OPERATIONAL_ALERT_IDENTIFIERS_KEY,
+  );
+  return { ...alert, details: Object.fromEntries(details) };
+}
 
 type OperationalAlertRpcClient = {
   rpc(
@@ -105,7 +114,7 @@ export async function deliverOperationalAlertNotifications({
   });
   if (error) throw new Error(error.message || "Unable to claim operational alerts.");
 
-  const alerts = data ?? [];
+  const alerts = (data ?? []).map(withoutIdentifiers);
   let emailSent = 0;
   let emailFailed = 0;
   const outcomes = await Promise.all(
@@ -210,7 +219,10 @@ const EVENT_LABELS: Record<OperationalAlertNotification["event_type"], string> =
   resolved: "Incident résolu",
 };
 
-/** The incident email: the same bounded facts as the GitHub payload (no secret, no user data). */
+/**
+ * L'email d'incident : les faits de l'alerte et son détail, sans secret. Le détail arrive déjà sans la clé réservée
+ * aux identifiants (`deliverOperationalAlertNotifications`).
+ */
 export function buildOperationalAlertEmail(
   alert: OperationalAlertNotification,
   environment: string,
