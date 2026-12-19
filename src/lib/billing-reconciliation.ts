@@ -348,7 +348,7 @@ export function classifyPaymentReversals({
     const row = rowsByUser.get(userId);
     const subscriptionEventCreated = row?.stripe_event_created ?? 0;
     const payments = lifecycle.filter((payment) => payment.user_id === userId);
-    const reclassified = (kind: BillingDiscrepancyKind, cause: string): BillingDiscrepancy => ({
+    const explained = (kind: BillingDiscrepancyKind, cause: string): BillingDiscrepancy => ({
       ...discrepancy,
       kind,
       detail: `${discrepancy.detail} ${cause}`,
@@ -360,7 +360,7 @@ export function classifyPaymentReversals({
           payment.last_event_created >= subscriptionEventCreated,
       )
     ) {
-      return reclassified(
+      return explained(
         "stripe_active_after_payment_reversal",
         "Paiement remboursé ou perdu en litige après le dernier état d'abonnement : résilier chez Stripe, ne pas rouvrir l'accès.",
       );
@@ -368,18 +368,18 @@ export function classifyPaymentReversals({
     const disputes = payments.filter((payment) => payment.state === OPEN_DISPUTE_STATE);
     if (disputes.length === 0) return discrepancy;
     if (row?.status !== "paused") {
-      return {
-        ...discrepancy,
-        detail: `${discrepancy.detail} Litige ouvert, mais la ligne n'est pas en pause : fermée pour une autre raison.`,
-      };
+      return explained(
+        discrepancy.kind,
+        "Litige ouvert, mais la ligne n'est pas en pause : fermée pour une autre raison.",
+      );
     }
     if (!disputes.some((payment) => payment.last_event_created > recentDisputeSince)) {
-      return {
-        ...discrepancy,
-        detail: `${discrepancy.detail} Litige ouvert depuis plus de ${OPEN_DISPUTE_EXPECTED_DAYS} jours : vérifier sa clôture dans Stripe.`,
-      };
+      return explained(
+        discrepancy.kind,
+        `Litige ouvert depuis plus de ${OPEN_DISPUTE_EXPECTED_DAYS} jours : vérifier sa clôture dans Stripe.`,
+      );
     }
-    return reclassified(
+    return explained(
       "stripe_active_payment_disputed",
       "Litige ouvert sur un paiement : accès suspendu jusqu'à sa clôture.",
     );

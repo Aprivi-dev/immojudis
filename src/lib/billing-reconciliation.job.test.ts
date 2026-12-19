@@ -317,18 +317,8 @@ describe("rapprochement Stripe quotidien", () => {
       ended_at: secondsAgo(5 * 86_400),
     });
 
-  it("compte une attribution manuelle attendue sans ouvrir l'alerte", async () => {
-    mocks.subscriptionsList.mockResolvedValue({ data: [cancelledBeforeGrant()], has_more: false });
-    mocks.rows.mockResolvedValue({ data: [manualGrantRow()], error: null });
-
-    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
-      discrepancyCount: 0,
-      expectedKinds: { manual_grant_override: 1 },
-      alert: "clear",
-    });
-  });
-
-  it("ne transmet à l'alerte que l'écart non attendu quand les deux sont présents", async () => {
+  // Deux comptes : user-1 attribué à la main (attendu), user-2 prélevé sans accès (non attendu).
+  function mockGrantedAndChargedWithoutAccess() {
     mocks.subscriptionsList.mockResolvedValue({
       data: [
         cancelledBeforeGrant(),
@@ -348,6 +338,21 @@ describe("rapprochement Stripe quotidien", () => {
       ],
       error: null,
     });
+  }
+
+  it("compte une attribution manuelle attendue sans ouvrir l'alerte", async () => {
+    mocks.subscriptionsList.mockResolvedValue({ data: [cancelledBeforeGrant()], has_more: false });
+    mocks.rows.mockResolvedValue({ data: [manualGrantRow()], error: null });
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      discrepancyCount: 0,
+      expectedKinds: { manual_grant_override: 1 },
+      alert: "clear",
+    });
+  });
+
+  it("ne transmet à l'alerte que l'écart non attendu quand les deux sont présents", async () => {
+    mockGrantedAndChargedWithoutAccess();
 
     const result = await runBillingReconciliationJob();
 
@@ -368,25 +373,7 @@ describe("rapprochement Stripe quotidien", () => {
 
   it("marque chaque écart du rapport d'administration attendu ou non", async () => {
     mocks.assertAdminAuth.mockResolvedValue(undefined);
-    mocks.subscriptionsList.mockResolvedValue({
-      data: [
-        cancelledBeforeGrant(),
-        stripeSubscription({ id: "sub_2", customer: "cus_2", metadata: { user_id: "user-2" } }),
-      ],
-      has_more: false,
-    });
-    mocks.rows.mockResolvedValue({
-      data: [
-        manualGrantRow(),
-        row({
-          user_id: "user-2",
-          status: "paused",
-          stripe_customer_id: "cus_2",
-          stripe_subscription_id: "sub_2",
-        }),
-      ],
-      error: null,
-    });
+    mockGrantedAndChargedWithoutAccess();
 
     const report = await reconcileBillingReadOnly("token");
 
