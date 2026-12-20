@@ -44,8 +44,11 @@ const COLLECTING_STATUSES: ReadonlySet<Stripe.Subscription.Status> = new Set([
  * vu parmi les factures ouvertes.
  */
 const HOLDABLE_INVOICE_STATUSES = ["draft", "open"] as const;
-/** Factures relâchées à la reprise : un mois déjà impayé avant le litige, jamais un brouillon. */
-const RELEASABLE_INVOICE_STATUSES = ["open"] as const;
+/**
+ * Factures relâchées à la reprise : un mois déjà impayé avant le litige, jamais un brouillon. Le
+ * rapprochement liste les mêmes pour repérer une facture restée retenue.
+ */
+export const RELEASABLE_INVOICE_STATUSES = ["open"] as const;
 
 /**
  * Identifiant du litige pour lequel l'encaissement est suspendu, `null` si l'encaissement n'est pas

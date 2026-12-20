@@ -231,7 +231,7 @@ describe("rapprochement Stripe quotidien", () => {
     });
   });
 
-  it("lit le cycle de vie des paiements des seuls comptes prélevés sans accès", async () => {
+  it("lit le cycle de vie des paiements des seuls comptes dont l'écart en dépend", async () => {
     mocks.subscriptionsList.mockResolvedValue({
       data: [
         stripeSubscription(),

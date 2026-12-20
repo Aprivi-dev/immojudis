@@ -16,6 +16,7 @@ import {
 import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-discrepancy";
 import {
   disputePauseIdOf,
+  RELEASABLE_INVOICE_STATUSES,
   releasableDisputeHold,
   subscriptionEnding,
 } from "@/lib/billing-dispute-collection";
@@ -209,7 +210,7 @@ export function stripeSubscriptionView(subscription: Stripe.Subscription): Strip
 /**
  * Encaissement suspendu chez Stripe sur un abonnement qui n'est pas terminé. Jamais attendu à ce
  * stade : une suspension posée pour un litige ne le devient qu'une fois le litige confirmé ouvert
- * (`classifyPaymentReversals`). Une date de reprise ferait reprendre les prélèvements à cette date,
+ * (`classifyByPaymentLifecycle`). Une date de reprise ferait reprendre les prélèvements à cette date,
  * même en pleine contestation : la suspension d'un litige qui en porte une a son propre type, jamais
  * attendu ; une suspension posée à la main alerte déjà, son détail donne la date.
  */
@@ -408,8 +409,6 @@ function paymentLifecycleUserIds(discrepancies: BillingDiscrepancy[]): string[] 
  */
 export type StripeDisputeReading = { open: ReadonlySet<string>; closed: ReadonlySet<string> };
 
-const NO_DISPUTE_READ: StripeDisputeReading = { open: new Set(), closed: new Set() };
-
 /**
  * Paiements à relire chez Stripe : ceux en litige ouvert en base des comptes dont les prélèvements
  * sont suspendus pour un litige. Le compte prélevé sans accès n'en a pas besoin : il alerte quel que
@@ -446,16 +445,16 @@ function disputedPaymentIntentsToRead(
  * - Client prélevé sans accès pendant un litige ouvert, ligne en pause : les prélèvements n'ont pas
  *   été suspendus (pose en échec, suspension levée à la main) ; alerte.
  */
-export function classifyPaymentReversals({
+export function classifyByPaymentLifecycle({
   discrepancies,
   rows,
   lifecycle,
-  disputes = NO_DISPUTE_READ,
+  disputes,
 }: {
   discrepancies: BillingDiscrepancy[];
   rows: Pick<SubscriptionRow, "user_id" | "status" | "stripe_event_created">[];
   lifecycle: PaymentLifecycleRow[];
-  disputes?: StripeDisputeReading;
+  disputes: StripeDisputeReading;
 }): BillingDiscrepancy[] {
   const rowsByUser = new Map(rows.map((row) => [row.user_id, row]));
   return discrepancies.map((discrepancy) => {
@@ -534,7 +533,7 @@ const MAX_DISPUTE_READS = 50;
 /**
  * Relit chez Stripe les litiges de ces paiements. Un paiement non relu (plafond atteint, erreur de
  * lecture) n'entre dans aucun ensemble : sa suspension alerte au lieu de passer pour attendue, et le
- * reste du rapprochement continue. L'erreur est journalisée avec le seul identifiant du paiement.
+ * reste du rapprochement continue.
  */
 async function readStripeDisputes(
   paymentIntentIds: string[],
@@ -620,9 +619,9 @@ export function compareHeldDisputeInvoices({
 }
 
 /**
- * Factures ouvertes retenues pour un litige, sur tout le compte Stripe. Seules les factures ouvertes
- * sont relâchées à la reprise (`releasableDisputeHold`) : un brouillon retenu le reste. Au-delà de
- * `MAX_STRIPE_PAGES` pages, le rapport le signale (`truncated`).
+ * Factures retenues pour un litige que la reprise aurait relâchées, sur tout le compte Stripe : celles
+ * des statuts relâchés (`RELEASABLE_INVOICE_STATUSES`), un brouillon retenu le restant. Au-delà de
+ * `MAX_STRIPE_PAGES` pages par statut, le rapport le signale (`truncated`).
  */
 async function listHeldDisputeInvoices(): Promise<{
   invoices: HeldDisputeInvoice[];
@@ -630,24 +629,29 @@ async function listHeldDisputeInvoices(): Promise<{
 }> {
   const stripe = getStripe();
   const invoices: HeldDisputeInvoice[] = [];
-  let startingAfter: string | undefined;
-  for (let page = 0; page < MAX_STRIPE_PAGES; page += 1) {
-    const result = await stripe.invoices.list({
-      status: "open",
-      limit: 100,
-      ...(startingAfter ? { starting_after: startingAfter } : {}),
-    });
-    for (const invoice of result.data) {
-      if (!releasableDisputeHold(invoice)) continue;
-      invoices.push({
-        id: invoice.id,
-        subscriptionId: stripeObjectId(invoice.parent?.subscription_details?.subscription),
+  let truncated = false;
+  for (const status of RELEASABLE_INVOICE_STATUSES) {
+    let startingAfter: string | undefined;
+    let complete = false;
+    for (let page = 0; page < MAX_STRIPE_PAGES && !complete; page += 1) {
+      const result = await stripe.invoices.list({
+        status,
+        limit: 100,
+        ...(startingAfter ? { starting_after: startingAfter } : {}),
       });
+      for (const invoice of result.data) {
+        if (!releasableDisputeHold(invoice)) continue;
+        invoices.push({
+          id: invoice.id,
+          subscriptionId: stripeObjectId(invoice.parent?.subscription_details?.subscription),
+        });
+      }
+      startingAfter = result.data.at(-1)?.id;
+      complete = !result.has_more || !startingAfter;
     }
-    startingAfter = result.data.at(-1)?.id;
-    if (!result.has_more || !startingAfter) return { invoices, truncated: false };
+    truncated ||= !complete;
   }
-  return { invoices, truncated: true };
+  return { invoices, truncated };
 }
 
 /** Session Checkout d'achat à l'unité payée chez Stripe. */
@@ -869,7 +873,7 @@ async function listStripeSubscriptions(): Promise<{
 /**
  * Écarts comptés dans le résumé de la tâche, sans ouvrir l'alerte. Une attribution depuis
  * l'administration ouvre l'accès sans Stripe. Des prélèvements suspendus pour un litige confirmé
- * ouvert chez Stripe sont l'état voulu pendant la contestation (`classifyPaymentReversals`). Un
+ * ouvert chez Stripe sont l'état voulu pendant la contestation (`classifyByPaymentLifecycle`). Un
  * litige ouvert alors que Stripe prélève encore (`stripe_active_payment_disputed`) alerte.
  */
 export const EXPECTED_BILLING_DISCREPANCY_KINDS: ReadonlySet<BillingDiscrepancyKind> = new Set([
@@ -942,7 +946,7 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
       heldInvoices.truncated ||
       disputes.truncated,
     discrepancies: [
-      ...classifyPaymentReversals({
+      ...classifyByPaymentLifecycle({
         discrepancies: subscriptionDiscrepancies,
         rows,
         lifecycle,

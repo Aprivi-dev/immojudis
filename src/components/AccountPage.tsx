@@ -206,7 +206,6 @@ export function AccountPage() {
           </p>
         ) : null}
         {plan?.billing?.suspendedByDispute ? (
-          // Remplace l'avertissement d'impayé : jamais les deux ensemble.
           <Notice
             role="status"
             tone="warning"

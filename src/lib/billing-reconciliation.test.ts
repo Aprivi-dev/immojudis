@@ -9,7 +9,7 @@ vi.mock("stripe", () => ({ default: class FakeStripe {} }));
 import { manualSubscriptionPayload } from "@/lib/admin-subscriptions";
 import {
   billingReconciliationAlertMembers,
-  classifyPaymentReversals,
+  classifyByPaymentLifecycle,
   compareHeldDisputeInvoices,
   compareSaleUnlockPurchases,
   compareStripeWithDatabase,
@@ -260,10 +260,11 @@ describe("impayé (past_due) : délai de grâce de 7 jours", () => {
 describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
   const classify = (rowOverrides: Partial<SubscriptionRow>, lifecycle: PaymentLifecycleRow[]) => {
     const rows = [row({ stripe_event_created: 1_000, ...rowOverrides })];
-    return classifyPaymentReversals({
+    return classifyByPaymentLifecycle({
       discrepancies: compare([stripeSub()], rows),
       rows,
       lifecycle,
+      disputes: { open: new Set(), closed: new Set() },
     });
   };
   const reclassify = (rowOverrides: Partial<SubscriptionRow>, lifecycle: PaymentLifecycleRow[]) =>
@@ -335,7 +336,7 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
         "function public.apply_stripe_subscription_state(",
       ),
     );
-    // Une nouvelle définition de la fonction impose de relire `classifyPaymentReversals`.
+    // Une nouvelle définition de la fonction impose de relire `classifyByPaymentLifecycle`.
     expect(definitions.at(-1)).toBe("20261021100000_stripe_superseded_subscription.sql");
     const sql = readFileSync(resolve("supabase/migrations", definitions.at(-1)!), "utf8");
     const sqlStates = /lifecycle\.state in \(([^)]*)\)/
@@ -605,7 +606,7 @@ describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", 
       }),
     ]);
     // Jamais attendu, même avec un litige confirmé ouvert chez Stripe.
-    const classified = classifyPaymentReversals({
+    const classified = classifyByPaymentLifecycle({
       discrepancies: marked,
       rows: [row({ status: "paused" })],
       lifecycle: [disputed()],
@@ -648,7 +649,7 @@ describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", 
     closed?: string[];
   } = {}) => {
     const rows = [row({ status, stripe_event_created: 1_000 })];
-    return classifyPaymentReversals({
+    return classifyByPaymentLifecycle({
       discrepancies: compare([pausedForDispute()], rows),
       rows,
       lifecycle,
