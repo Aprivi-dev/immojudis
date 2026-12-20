@@ -401,7 +401,8 @@ export const REVERSED_PAYMENT_STATES: ReadonlySet<string> = new Set(["refunded",
 /**
  * Litige ouvert : au moins un paiement du compte dans cet état. Même règle que
  * `userHasOpenPaymentDispute` (`billing-dispute-collection.ts`), qui garde la ligne en pause ; un
- * test les compare. Un litige relu chez Stripe est ouvert si le webhook l'écrirait dans cet état
+ * test les compare. Un litige relu chez Stripe est ouvert sur un statut ouvert connu
+ * (`KNOWN_OPEN_DISPUTE_STATUSES`), clos sur un statut que le webhook n'écrit pas dans cet état
  * (`stripeDisputeStatusToPaymentState`).
  */
 export const OPEN_DISPUTE_STATE = "disputed";
@@ -556,7 +557,10 @@ export function classifyByPaymentLifecycle({
 
 /** Relectures de litiges chez Stripe au plus par passage : au-delà, le rapport le signale (`truncated`). */
 const MAX_DISPUTE_READS = 50;
-/** Durée maximale d'une relecture de litige : au-delà, le paiement n'est pas relu. */
+/**
+ * Durée maximale d'une relecture de litige, sans nouvel essai (`maxNetworkRetries: 0`) : au-delà, le
+ * paiement n'est pas relu et l'écart de sa suspension alerte.
+ */
 const DISPUTE_READ_TIMEOUT_MS = 10_000;
 
 /**
@@ -592,7 +596,7 @@ async function readStripeDisputes(paymentIntentIds: string[]): Promise<{
     try {
       const page = await getStripe().disputes.list(
         { payment_intent: paymentIntent, limit: 10 },
-        { timeout: DISPUTE_READ_TIMEOUT_MS },
+        { timeout: DISPUTE_READ_TIMEOUT_MS, maxNetworkRetries: 0 },
       );
       const statuses = page.data
         .filter((dispute) => stripeObjectId(dispute.payment_intent) === paymentIntent)

@@ -78,7 +78,7 @@ prélèvements chez Stripe (encaissement suspendu, « annuler les factures », s
 `immojudis_dispute_pause`) et retient les relances des factures ouvertes et des brouillons (collecte automatique
 désactivée, métadonnée `immojudis_dispute_hold`). Litige gagné : suspension levée, relances des factures ouvertes
 reprises (sauf résiliation programmée), accès rouvert. Litige perdu : abonnement résilié. Les événements
-`customer.subscription.updated` que ces changements provoquent sont déjà cochés : rien à ajouter.
+`customer.subscription.updated` que ces changements provoquent (supposé, S6) sont déjà cochés : rien à ajouter.
 
 ## 2. Réglages du tableau de bord Stripe (test, puis à refaire en production)
 
@@ -202,9 +202,34 @@ Compléments du scénario 8 (remboursements, rétractation et litige) :
 ### Scénario 9 : litige, suspension des prélèvements
 
 Mode test, sur le Preview, avec une horloge de test Stripe. Attendu commun : chaque événement `charge.dispute.*`
-finit « processed » (Stripe → Développeurs → Webhooks). Le rapprochement se lance à la main
-(`docs/runbooks/billing-reconciliation-mismatch.md`, « Fin de l'incident ») ; son résumé se lit dans la réponse de
-la commande, ou par la requête de l'étape 4 de ce runbook-là.
+finit « processed » (Stripe → Développeurs → Webhooks). Les étapes se jouent dans l'ordre où elles sont écrites ;
+leurs lettres ne sont que des repères.
+
+- **Rapprochement** : il se lance à la main (`docs/runbooks/billing-reconciliation-mismatch.md`, « Fin de
+  l'incident »). Son résumé se lit dans la réponse de la commande, ou par la requête de l'étape 4 de ce runbook-là.
+  Il compare les dates de l'horloge de test à l'heure réelle : après plusieurs mois d'avance, un abonnement
+  `past_due` reste « dans le délai de grâce » pour lui. Un litige ouvert sur un impayé au-delà du délai de grâce ne
+  peut donc pas s'observer ici.
+- **Isolement** : chaque sous-scénario a son propre client et sa propre horloge. À la fin de chacun, résilier
+  l'abonnement de test (ou lever la suspension fictive). Le rapprochement lit tous les abonnements du compte de
+  test, et son alerte est unique : vérifier le **type** d'écart dans `kinds` (ou `expectedKinds`) du résumé du
+  passage, et le détail du rapport d'administration pour l'abonnement (`/api/admin/billing-reconciliation`, relu par
+  le développeur), jamais l'état global de l'alerte. La résolution de l'alerte se joue en tout dernier (9n).
+- **Contestation construite** (supposé, à vérifier en mode test : faisabilité du paiement ponctuel dans le tableau
+  de bord) : la carte `4000 0000 0000 0259` conteste le paiement au moment où il est fait, et un abonnement contesté
+  dès son premier paiement n'a pas de facture ouverte à retenir. Pour obtenir une facture ouverte retenue avec un
+  vrai litige :
+  1. souscrire avec `4242 4242 4242 4242` ;
+  2. remplacer le moyen de paiement par défaut du client par `4000 0000 0000 0341` ;
+  3. avancer l'horloge jusqu'à l'échéance : facture ouverte, abonnement `past_due` ;
+  4. créer dans le tableau de bord un paiement ponctuel pour ce client avec `4000 0000 0000 0259`. Le litige
+     s'ouvre sur ce paiement, que le code traite comme un paiement de l'abonnement (toute charge du client qui n'est
+     pas un achat à l'unité) : suspension posée, facture ouverte retenue.
+
+  9e, 9m, 9f, 9g et 9k se jouent chacun sur un abonnement ainsi construit. Le repli à repère fictif (`dp_test`) ne
+  sert plus qu'au brouillon (9l) et à la suspension d'un abonnement `unpaid` (9e).
+
+Étapes :
 
 - **9a Ouverture** : souscrire avec `4000 0000 0000 0259`.
   - Chez Stripe : abonnement toujours `active`, encaissement suspendu, comportement « annuler les factures », sans
@@ -213,91 +238,115 @@ la commande, ou par la requête de l'étape 4 de ce runbook-là.
   - Mon compte : avertissement « Abonnement suspendu », qui commence par « Votre banque nous a informés de la
     contestation d’un paiement de votre abonnement », bouton « Résilier mon abonnement » présent, pas de
     « prochaine échéance », pas d'avertissement de paiement échoué, pas de texte de fin d'essai.
-- **9j Rapprochement pendant le litige** (juste après 9a) : lancer le rapprochement à la main. Résumé du passage :
-  `alert: "clear"`, `expectedKinds.stripe_collection_paused_dispute_open = 1`, aucun autre écart. Puis ajouter une
-  date de reprise à la suspension : le contrôle suivant sort `stripe_dispute_pause_misconfigured` (alerte
-  ouverte). Retirer la date : noter si le tableau de bord le permet sans lever la suspension (S16). Même essai avec
-  le comportement « garder en brouillon » au lieu de « annuler les factures », puis le remettre.
-- **9b Demande d'information** : carte de test qui ouvre une demande d'information (point S14). Même attendu qu'en
-  9a. Puis clôture sans contestation (`warning_closed`) : suspension levée, accès rouvert. Noter si le passage en
-  contestation garde le même litige ou en ouvre un nouveau (S8).
-- **9c Échéance pendant la suspension** : horloge +1 mois.
+  - **Si la suspension manque** (le litige a pu être traité avant que la ligne du compte porte l'abonnement) :
+    noter l'ordre des événements, renvoyer `charge.dispute.created` (geste de la section
+    `stripe_active_payment_disputed` du runbook de rapprochement) et prévenir le développeur. Si le renvoi pose la
+    suspension, poursuivre la recette.
+- **9j Rapprochement pendant le litige** (même abonnement) : lancer le rapprochement à la main. Résumé du premier
+  passage : `alert: "clear"`, `expectedKinds.stripe_collection_paused_dispute_open = 1`, aucun autre écart pour cet
+  abonnement. Puis :
+  - ajouter une date de reprise à la suspension : le contrôle suivant sort `stripe_dispute_pause_misconfigured`
+    dans `kinds`. Retirer la date, et noter si le tableau de bord le permet sans lever la suspension (S16). Si S16
+    est faux (la suspension est levée), la reposer aussitôt par la procédure « Poser la suspension à la main », avec
+    l'identifiant du litige de 9a ;
+  - même essai avec le comportement « garder en brouillon » au lieu de « annuler les factures », puis remettre
+    « annuler les factures ». Le contrôle suivant redonne `stripe_collection_paused_dispute_open` attendu.
+- **9i Rejeu** (même abonnement) : renvoyer depuis Stripe le `charge.dispute.created` de 9a : « duplicate », aucun
+  nouvel appel.
+- **9c Échéance pendant la suspension** (même abonnement) : horloge +1 mois.
   - Facture du mois annulée (ou absente), **aucun prélèvement**, accès toujours suspendu.
   - Noter si la facture annulée porte un numéro (S13, question comptable).
-- **9d Litige gagné** : preuve de test gagnante.
-  - Suspension levée, métadonnée effacée, accès rouvert le jour même par `customer.subscription.updated` (S6),
+- **9d Litige gagné** (même abonnement) : preuve de test gagnante.
+  - Suspension levée, métadonnée effacée, accès rouvert le jour même (le code synchronise l'abonnement lui-même),
     **rien prélevé ce jour-là**.
-  - Horloge jusqu'à la date habituelle : un seul prélèvement de 59 €, à cette date, sans rattrapage du mois
-    suspendu (S1).
-  - Lancer le rapprochement : aucun écart (`discrepancyCount: 0`, `expectedKinds` sans
-    `stripe_collection_paused_dispute_open`).
-- **9e Impayé puis litige** : abonnement `past_due` (carte `4000 0000 0000 0341`, horloge +1 mois), puis litige
-  sur un paiement antérieur.
+  - Lancer le rapprochement **tout de suite**, avant d'avancer l'horloge : aucun écart pour cet abonnement, et
+    `expectedKinds` sans `stripe_collection_paused_dispute_open`.
+  - Remplacer le moyen de paiement par `4242 4242 4242 4242` (la carte `…0259` contesterait chaque paiement :
+    supposé). Puis horloge jusqu'à la date habituelle : un seul prélèvement, du prix mensuel (59 €), à cette date,
+    sans rattrapage du mois suspendu (S1). Résilier l'abonnement.
+- **9b Demande d'information** (nouvel abonnement) : carte de test qui ouvre une demande d'information (point
+  S14). Même attendu qu'en 9a. Puis clôture sans contestation (`warning_closed`) : suspension levée, accès rouvert.
+  Noter si le passage en contestation garde le même litige ou en ouvre un nouveau (S8). Résilier l'abonnement.
+- **9e Impayé puis litige** (contestation construite).
   - La facture ouverte passe à « collecte automatique désactivée », métadonnée `immojudis_dispute_hold`. Horloge
-    au-delà du calendrier des relances : aucune tentative, l'abonnement reste `past_due` (S2, S3, S4).
-  - **Repli**, si le mode test ne permet pas de contester un paiement d'un abonnement déjà impayé : sur un
-    abonnement `past_due` sans litige, poser à la main la suspension et la retenue comme le ferait le code
-    (`billing-reconciliation-mismatch.md`, procédure « Poser la suspension à la main », avec un identifiant de
-    litige fictif `dp_test`). Avancer l'horloge au-delà du calendrier des relances, et jusqu'au passage en
-    `unpaid` si le réglage des relances le prévoit : aucune tentative sur la facture retenue, aucune résiliation
-    pour impayé (S2, S3, S4). Puis lever à la main (procédure « Lever la suspension à la main ») et noter le moment
-    de la première tentative (S5).
+    au-delà du calendrier des relances : aucune tentative sur cette facture, aucune résiliation pour impayé,
+    l'abonnement reste `past_due` (S2, S3, S4).
   - Puis litige gagné : les relances de cette facture reprennent ; noter le moment de la première tentative (S5).
-- **9l Brouillon retenu** : pendant une suspension, un brouillon de facture déjà créé (horloge avancée jusqu'à la
-  création du brouillon de l'échéance, avant sa finalisation) passe à « collecte automatique désactivée », avec
-  `immojudis_dispute_hold`. Horloge au-delà de sa date de finalisation : il n'est ni finalisé ni prélevé (S3). Après
-  le litige gagné, il reste retenu et n'est jamais prélevé.
-- **9m Facture relancée pendant la suspension** : pendant un litige ouvert avec une facture retenue (9e), réactiver
-  à la main la collecte automatique de cette facture. Le rapprochement sort
-  `stripe_invoice_collecting_during_dispute` (alerte ouverte). Remettre la retenue (procédure « Poser », étape 3) :
-  l'écart disparaît au contrôle suivant.
-- **9f Résiliation pendant la suspension** : « Résilier mon abonnement ».
-  - Résiliation programmée ; l'email de confirmation dit qu'aucun prélèvement n'aura lieu d'ici là et que l'accès
-    reste suspendu pendant la contestation.
+    Résilier l'abonnement.
+  - **Suspension d'un abonnement `unpaid`** (S2, nouvel abonnement) : carte `4000 0000 0000 0341`, horloge au-delà
+    du calendrier des relances, sans aucune retenue, jusqu'au passage en `unpaid` (si le réglage des relances le
+    prévoit). Puis poser à la main la suspension (procédure « Poser », `dp_test`) : noter si Stripe l'accepte. Lever
+    à la main, puis résilier l'abonnement.
+- **9l Brouillon retenu** (nouvel abonnement, repli `dp_test`) : avancer l'horloge jusqu'à l'échéance (brouillon
+  créé, pas encore finalisé : environ une heure, supposé). Poser alors à la main la suspension et la retenue du
+  brouillon (procédure « Poser », `dp_test`). Avancer de deux jours : toujours brouillon, aucun prélèvement (S3).
+  Lever à la main (procédure « Lever ») : brouillon intact, toujours retenu. Résilier l'abonnement.
+- **9m Facture relancée pendant la suspension** (contestation construite) : réactiver à la main la collecte
+  automatique de la facture retenue. Noter si Stripe tente un prélèvement (S3). Le rapprochement sort
+  `stripe_invoice_collecting_during_dispute` dans `kinds`, et le rapport d'administration le donne pour cet
+  abonnement. Remettre la retenue (procédure « Poser », étape 3) : l'écart disparaît au contrôle suivant. Résilier
+  l'abonnement.
+- **9f Résiliation pendant la suspension** (contestation construite) : « Résilier mon abonnement ».
+  - Résiliation programmée (S7) ; l'email de confirmation dit qu'aucun prélèvement n'aura lieu d'ici là et que
+    l'accès reste suspendu pendant la contestation.
   - Puis litige gagné : accès rouvert jusqu'à la date de fin ; facture retenue **toujours retenue** ; aucun
     prélèvement.
   - Puis annuler la résiliation (portail Stripe, ou tableau de bord) : le rapprochement suivant sort
-    `stripe_invoice_held_without_suspension` pour la facture retenue.
-- **9g Litige perdu pendant la suspension** : preuve de test perdante.
+    `stripe_invoice_held_without_suspension` dans `kinds` pour cet abonnement. Résilier l'abonnement
+    immédiatement.
+- **9g Litige perdu pendant la suspension** (contestation construite) : preuve de test perdante.
   - Abonnement résilié avec le commentaire `immojudis:revocation:dispute_lost`, aucun email de résiliation.
-  - Facture retenue jamais prélevée (S12).
+  - Horloge au-delà du calendrier des relances : facture retenue jamais prélevée (S12).
   - Lancer le rapprochement : aucun écart pour ce compte.
-- **9k Levée manuelle pendant un litige** : litige ouvert, avec une facture retenue (9e). Lever la suspension à la
-  main dans le tableau de bord. Le rapprochement sort `stripe_active_payment_disputed` et
-  `stripe_invoice_held_without_suspension`, alerte ouverte. Reposer la suspension (procédure « Poser ») : l'écart
-  redevient attendu (`stripe_collection_paused_dispute_open`). Deux passages sans écart non attendu, à plus de
-  2 heures d'intervalle : alerte résolue.
-- **9h Suspension manuelle** : dans le tableau de bord, suspendre l'encaissement d'un abonnement de test sans
-  litige.
+- **9k Levée manuelle pendant un litige** (contestation construite) : lever la suspension à la main dans le tableau
+  de bord. Le rapprochement sort `stripe_active_payment_disputed` et `stripe_invoice_held_without_suspension` dans
+  `kinds` pour cet abonnement. Reposer la suspension (procédure « Poser ») : au contrôle suivant, l'abonnement
+  redevient `stripe_collection_paused_dispute_open` dans `expectedKinds`, sans écart non attendu. Résilier
+  l'abonnement.
+- **9h Suspension manuelle** (nouvel abonnement, sans litige) : dans le tableau de bord, suspendre l'encaissement.
   - Accès suspendu, **pas** d'avertissement de contestation dans Mon compte.
-  - Rapprochement : `stripe_collection_paused_manually`. Levée manuelle : accès rouvert.
-- **9i Rejeu** : renvoyer depuis Stripe le `charge.dispute.created` de 9a : « duplicate », aucun nouvel appel.
+  - Rapprochement : `stripe_collection_paused_manually` dans `kinds`.
+  - Levée manuelle : accès rouvert par `customer.subscription.updated` (S6, levée). Résilier l'abonnement.
+- **9n Résolution de l'alerte** (en tout dernier) : tous les abonnements de test résiliés, aucune suspension
+  fictive restante. Deux passages du rapprochement sans écart non attendu (`discrepancyCount: 0`), à plus de
+  2 heures d'intervalle : alerte résolue.
 
-**Critère d'arrêt** : en 9c, 9e, 9f, 9g ou 9l, un prélèvement pendant la suspension ou d'une facture retenue ; en
-9d, un prélèvement le jour de la reprise (sauf la relance d'un mois déjà impayé avant le litige, 9e) ; en 9j, un
-écart non attendu pendant le litige ; en 9k, une alerte qui ne s'ouvre pas ou ne se résout pas ; un écart restant
-après 9d ou 9g. Dans ces cas, ne pas ouvrir les paiements.
+**Critère d'arrêt** : dans ces cas, ne pas ouvrir les paiements.
 
-**Comportements de Stripe supposés, à confirmer par ce scénario** (le code repose dessus) :
+- En 9c, 9e, 9f, 9g ou 9l : un prélèvement pendant la suspension ou d'une facture retenue, un brouillon retenu
+  finalisé, ou une résiliation pour impayé d'une facture retenue.
+- En 9d : un prélèvement le jour de la reprise, ou, à l'échéance suivante, un montant autre que le prix mensuel
+  (rattrapage).
+- En 9a : une suspension qui manque encore après le renvoi de `charge.dispute.created`.
+- Au premier passage de 9j : un écart non attendu pour l'abonnement.
+- En 9e : Stripe refuse la suspension (événement `failed`), sur l'abonnement `past_due` ou `unpaid`.
+- En 9f, 9k ou 9m : un type d'écart annoncé qui ne sort pas ; en 9k, un écart qui ne redevient pas attendu après la
+  repose ; en 9h, un accès qui ne revient pas après la levée.
+- En 9f : le portail refuse de résilier un abonnement dont l'encaissement est suspendu.
+- Un écart restant pour l'abonnement après 9d (avant l'avance de l'horloge) ou après 9g ; en 9n, une alerte qui
+  ne se résout pas.
 
-| N°  | Supposition                                                                                                                                                                                                                                           | Où                       |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| S1  | Avec « annuler les factures », les échéances de la suspension sont créées puis annulées : aucune dette, cycle inchangé. Après la levée, la facture suivante tombe à la date habituelle                                                                | 9c, 9d                   |
-| S2  | Stripe accepte une suspension sur un abonnement `past_due` ou `unpaid`                                                                                                                                                                                | 9e                       |
-| S3  | La suspension n'arrête ni les relances d'une facture ouverte déjà émise, ni la finalisation d'un brouillon déjà créé (raison de la retenue)                                                                                                           | 9e, 9l, 9m               |
-| S4  | Une facture ouverte à « collecte automatique désactivée » n'est plus relancée et ne fait pas résilier l'abonnement pour impayé                                                                                                                        | 9e                       |
-| S5  | Réactiver la collecte automatique d'une facture ouverte relance-t-il tout de suite, au prochain créneau, ou déclare-t-il les relances épuisées ?                                                                                                      | 9e                       |
-| S6  | La pose et la levée de la suspension émettent `customer.subscription.updated`                                                                                                                                                                         | 9a, 9d                   |
-| S7  | Le portail résilie un abonnement dont l'encaissement est suspendu                                                                                                                                                                                     | 9f                       |
-| S8  | Une demande d'information émet `charge.dispute.created` ; son passage en contestation garde le même litige ou en ouvre un nouveau                                                                                                                     | 9b                       |
-| S9  | Un retrait de la contestation par le porteur de la carte clôt le litige en `won`                                                                                                                                                                      | non testable, surveiller |
-| S10 | Un réglage du tableau de bord résilie l'abonnement ou marque la facture irrécouvrable sur litige (§ 2, point 6)                                                                                                                                       | réglages                 |
-| S11 | Les filtres `subscription` et `status` de la liste des factures, et `payment_intent` de la liste des litiges, se comportent comme le SDK le décrit                                                                                                    | 9e, 9j                   |
-| S12 | Une facture retenue d'un abonnement résilié n'est jamais prélevée                                                                                                                                                                                     | 9g                       |
-| S13 | Les factures annulées pendant la suspension portent un numéro (point comptable)                                                                                                                                                                       | 9c                       |
-| S14 | Cartes et preuves de test : `4000 0000 0000 0259` (litige), une carte « demande d'information », les preuves gagnante et perdante                                                                                                                     | documentation Stripe     |
-| S15 | Un essai Stripe qui se terminerait pendant une suspension verrait sa première facture annulée : l'accès reviendrait à la reprise sans premier paiement. Sans objet tant que le checkout n'ajoute pas d'essai Stripe (`STRIPE_CHECKOUT_TRIAL_OFFERED`) | non testé                |
-| S16 | Le tableau de bord permet de retirer la seule date de reprise d'une suspension, sans lever la suspension                                                                                                                                              | 9j                       |
+**Comportements de Stripe supposés, à confirmer par ce scénario** (le code repose dessus). Une observation sans
+critère d'arrêt se note et va au développeur :
+
+| N°  | Supposition                                                                                                                                                                                                                                           | Où                       | Arrêt si                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------- |
+| S1  | Avec « annuler les factures », les échéances de la suspension sont créées puis annulées : aucune dette, cycle inchangé. Après la levée, la facture suivante tombe à la date habituelle                                                                | 9c, 9d                   | prélèvement en 9c ; le jour de la reprise ou rattrapage en 9d   |
+| S2  | Stripe accepte une suspension sur un abonnement `past_due` ou `unpaid`                                                                                                                                                                                | 9e                       | suspension refusée                                              |
+| S3  | La suspension n'arrête ni les relances d'une facture ouverte déjà émise, ni la finalisation d'un brouillon déjà créé (raison de la retenue)                                                                                                           | 9e, 9l, 9m               | prélèvement d'une facture retenue, brouillon retenu finalisé    |
+| S4  | Une facture ouverte à « collecte automatique désactivée » n'est plus relancée et ne fait pas résilier l'abonnement pour impayé                                                                                                                        | 9e                       | tentative ou résiliation pour impayé                            |
+| S5  | Réactiver la collecte automatique d'une facture ouverte relance-t-il tout de suite, au prochain créneau, ou déclare-t-il les relances épuisées ?                                                                                                      | 9e                       | aucun (observation)                                             |
+| S6  | La pose et la levée de la suspension émettent `customer.subscription.updated`                                                                                                                                                                         | 9a (pose), 9h (levée)    | suspension absente après renvoi (9a) ; accès non rouvert (9h)   |
+| S7  | Le portail résilie un abonnement dont l'encaissement est suspendu                                                                                                                                                                                     | 9f                       | résiliation refusée                                             |
+| S8  | Une demande d'information émet `charge.dispute.created` ; son passage en contestation garde le même litige ou en ouvre un nouveau                                                                                                                     | 9b                       | aucun (observation)                                             |
+| S9  | Un retrait de la contestation par le porteur de la carte clôt le litige en `won`                                                                                                                                                                      | non testable, surveiller | aucun                                                           |
+| S10 | Un réglage du tableau de bord résilie l'abonnement ou marque la facture irrécouvrable sur litige (§ 2, point 6)                                                                                                                                       | réglages                 | réglage impossible à laisser sur « aucune action »              |
+| S11 | Les filtres `subscription` et `status` de la liste des factures, et `payment_intent` de la liste des litiges, se comportent comme le SDK le décrit                                                                                                    | 9e, 9j, 9m               | écart non attendu au premier passage de 9j ; type absent en 9m  |
+| S12 | Une facture retenue d'un abonnement résilié n'est jamais prélevée                                                                                                                                                                                     | 9g                       | prélèvement de la facture retenue                               |
+| S13 | Les factures annulées pendant la suspension portent un numéro (point comptable)                                                                                                                                                                       | 9c                       | aucun (observation)                                             |
+| S14 | Cartes et preuves de test : `4000 0000 0000 0259` (litige), une carte « demande d'information », les preuves gagnante et perdante                                                                                                                     | documentation Stripe     | aucun                                                           |
+| S15 | Un essai Stripe qui se terminerait pendant une suspension verrait sa première facture annulée : l'accès reviendrait à la reprise sans premier paiement. Sans objet tant que le checkout n'ajoute pas d'essai Stripe (`STRIPE_CHECKOUT_TRIAL_OFFERED`) | non testé                | aucun (sans objet)                                              |
+| S16 | Le tableau de bord permet de retirer la seule date de reprise d'une suspension, sans lever la suspension                                                                                                                                              | 9j                       | aucun : sinon reposer par « Poser », et prévenir le développeur |
 
 **Consignes aux opérateurs** (contestation) :
 

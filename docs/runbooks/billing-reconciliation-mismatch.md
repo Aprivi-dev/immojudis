@@ -261,11 +261,12 @@ litige : elle a été posée dans le tableau de bord Stripe. Le code ne la lève
 gagné, et ne relâche alors aucune facture retenue. Si elle a une date de reprise, le détail la donne.
 
 1. Vérifier qu'aucun litige n'est ouvert sur le compte (requête plus haut, et Stripe → Paiements).
-2. **Aucun litige** : décider avec le propriétaire. Lever la suspension (l'accès revient par le webhook) ou résilier
-   l'abonnement. Ne jamais la laisser sans décision.
+2. **Aucun litige** : décider avec le propriétaire. Lever la suspension (l'accès revient par le webhook ; supposé,
+   S6) ou résilier l'abonnement. Ne jamais la laisser sans décision.
 3. **Litige ouvert** : la faire entrer dans le circuit du code, par la procédure « Poser la suspension à la main »
    ci-dessous : repère `immojudis_dispute_pause` = identifiant du litige (`dp_…`), comportement « annuler les
-   factures », aucune date de reprise, factures ouvertes et brouillons retenus. L'écart devient alors attendu
+   factures », aucune date de reprise, factures ouvertes et brouillons à collecte automatique active retenus. L'écart
+   devient alors attendu
    (`stripe_collection_paused_dispute_open`) ; le code lèvera la suspension à la clôture gagnée et résiliera
    l'abonnement à la perte.
 
@@ -331,17 +332,21 @@ vérifier lors de la recette.
    reprise**. Une suspension déjà posée à la main est gardée : lui donner ce comportement et retirer sa date de
    reprise.
 2. Métadonnée de l'abonnement : `immojudis_dispute_pause` = identifiant du litige (`dp_…`).
-3. Sur chaque facture **ouverte ou brouillon** de l'abonnement : désactiver la collecte automatique et ajouter la
-   métadonnée `immojudis_dispute_hold` = identifiant du litige. Une facture ouverte oubliée sort en
-   `stripe_invoice_collecting_during_dispute` au contrôle suivant.
+3. Sur chaque facture **ouverte ou brouillon** de l'abonnement **dont la collecte automatique est active** :
+   désactiver la collecte automatique et ajouter la métadonnée `immojudis_dispute_hold` = identifiant du litige.
+   Une facture déjà sans collecte automatique reste telle quelle, sans repère : la reprise la relâcherait sinon,
+   alors que personne ne la relançait. Une facture ouverte oubliée sort en `stripe_invoice_collecting_during_dispute`
+   au contrôle suivant.
 
 **Lever la suspension à la main** (litige clos et gagné, aucun autre litige ouvert sur le compte) :
 
 1. Lever la suspension de l'encaissement et supprimer la métadonnée `immojudis_dispute_pause`.
-2. Sauf si le client a résilié (résiliation programmée) : sur chaque facture **ouverte** qui porte
-   `immojudis_dispute_hold`, réactiver la collecte automatique et supprimer la métadonnée. Ne pas toucher aux
-   brouillons retenus.
-3. Le webhook `customer.subscription.updated` rouvre l'accès (supposé, S6 ; à confirmer par la recette 9d).
+2. Sur chaque facture **ouverte** qui porte `immojudis_dispute_hold`, réactiver la collecte automatique et
+   supprimer la métadonnée, seulement si les trois conditions de la section
+   `stripe_invoice_held_without_suspension` (étape 2) sont vraies : litige gagné, facture finalisée avant
+   l'ouverture du litige, aucune résiliation programmée. Sinon, laisser la facture retenue : au développeur. Ne pas
+   toucher aux brouillons retenus.
+3. Le webhook `customer.subscription.updated` rouvre l'accès (supposé, S6 ; à confirmer par la recette 9h).
    Vérifier la ligne du compte le lendemain (contrôle).
 
 ### `stripe_access_without_row` : abonnement Stripe actif, aucune ligne en base pour lui

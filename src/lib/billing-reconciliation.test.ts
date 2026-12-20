@@ -417,6 +417,44 @@ describe("attribution manuelle sur une ligne Stripe", () => {
     ]);
   });
 
+  it("seul un abonnement vivant suspendu perd sa fin d'accès connue", () => {
+    const paused = { collectionPaused: true, collectionPauseBehavior: "void" as const };
+    // Terminé avant l'attribution, suspension restée en place : sa fin reste connue, l'attribution couvre.
+    expect(
+      compare(
+        [
+          {
+            ...cancelled,
+            ...paused,
+            collectionPausedForDispute: true,
+            disputeHoldsReleasable: false,
+          },
+        ],
+        [granted()],
+      ),
+    ).toEqual([expect.objectContaining({ kind: "manual_grant_override" })]);
+    // Impayé dont la grâce a fini le 27/10, avant l'attribution du 5/11.
+    const pastDue = stripeSub({
+      stripeStatus: "past_due",
+      planStatus: "past_due",
+      currentPeriodEnd: "2026-10-20T08:00:00.000Z",
+    });
+    expect(compare([pastDue], [granted()])).toEqual([
+      expect.objectContaining({ kind: "manual_grant_override" }),
+    ]);
+    // Le même impayé suspendu, même à la main (sans repère) : fin inconnue, l'attribution ne couvre pas.
+    const pausedByHand = {
+      ...pastDue,
+      ...paused,
+      planStatus: "paused",
+      disputeHoldsReleasable: false,
+    };
+    expect(compare([pausedByHand], [granted()])).toEqual([
+      expect.objectContaining({ kind: "stripe_collection_paused_manually" }),
+      expect.objectContaining({ kind: "database_access_stripe_closed" }),
+    ]);
+  });
+
   it("moment où Stripe a cessé d'ouvrir l'accès inconnu : écart ordinaire", () => {
     expect(
       compare([stripeSub({ stripeStatus: "unpaid", planStatus: "paused" })], [granted()]),

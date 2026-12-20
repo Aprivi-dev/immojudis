@@ -321,7 +321,8 @@ describe("rapprochement Stripe quotidien", () => {
     expect(mocks.disputesList).toHaveBeenCalledTimes(1);
     expect(mocks.disputesList).toHaveBeenCalledWith(
       { payment_intent: "pi_1", limit: 10 },
-      { timeout: 10_000 },
+      // 10 s au plus par relecture : le client Stripe ne rejoue pas la requête.
+      { timeout: 10_000, maxNetworkRetries: 0 },
     );
     expect(result).toMatchObject({
       discrepancyCount: 0,
