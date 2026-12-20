@@ -16,6 +16,7 @@ import {
   cancelSubscriptionForRevocation,
   chargePaysLatestInvoice,
   isRevocationCancellation,
+  KNOWN_OPEN_DISPUTE_STATUSES,
   REVOCATION_CANCELLATION_COMMENTS,
   stripeDisputeIsCleared,
   stripeDisputeStatusToPaymentState,
@@ -60,6 +61,27 @@ describe("statut d'un litige Stripe", () => {
     expect(stripeDisputeStatusToPaymentState("under_review")).toBe("disputed");
     expect(stripeDisputeStatusToPaymentState("lost")).toBe("dispute_lost");
     expect(stripeDisputeStatusToPaymentState("won")).toBe("cleared");
+  });
+
+  it("ne connaît comme ouverts que les statuts que le webhook écrit en litige ouvert", () => {
+    // Exhaustif : un statut ajouté au SDK casse la compilation tant qu'il n'est pas classé ici.
+    const openByStatus: Record<Stripe.Dispute.Status, boolean> = {
+      needs_response: true,
+      under_review: true,
+      warning_needs_response: true,
+      warning_under_review: true,
+      warning_closed: false,
+      won: false,
+      lost: false,
+      prevented: false,
+    };
+    for (const [status, open] of Object.entries(openByStatus)) {
+      expect(KNOWN_OPEN_DISPUTE_STATUSES.has(status), status).toBe(open);
+      expect(stripeDisputeStatusToPaymentState(status) === "disputed", status).toBe(open);
+    }
+    // Statut inconnu : litige pour le webhook (accès coupé), jamais confirmé ouvert.
+    expect(stripeDisputeStatusToPaymentState("invented_status")).toBe("disputed");
+    expect(KNOWN_OPEN_DISPUTE_STATUSES.has("invented_status")).toBe(false);
   });
 });
 

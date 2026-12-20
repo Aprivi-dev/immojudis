@@ -14,8 +14,39 @@ export type BillingDiscrepancyKind =
    * jamais rouvrir l'accès.
    */
   | "stripe_active_after_payment_reversal"
-  /** Stripe facture un abonnement qui ouvre l'accès, la base le suspend pendant un litige ouvert. */
+  /**
+   * Litige ouvert en base, ligne en pause, mais Stripe prélève encore : les prélèvements n'ont pas
+   * été suspendus (pose en échec, ou suspension levée à la main).
+   */
   | "stripe_active_payment_disputed"
+  /**
+   * Prélèvements suspendus pour un litige (suspension qui porte notre repère), litige du compte
+   * confirmé ouvert chez Stripe, ligne en pause : l'état voulu pendant une contestation (attendu).
+   */
+  | "stripe_collection_paused_dispute_open"
+  /**
+   * Prélèvements suspendus pour un litige sans que ce soit confirmé attendu : aucun litige ouvert en
+   * base (litige perdu compris), litige clos chez Stripe ou non relu, ou ligne qui n'est pas en pause.
+   */
+  | "stripe_dispute_pause_unconfirmed"
+  /**
+   * Suspension posée pour un litige puis modifiée : date de reprise (Stripe reprendrait les
+   * prélèvements à cette date, même en pleine contestation) ou comportement autre que « annuler les
+   * factures » (`void`).
+   */
+  | "stripe_dispute_pause_misconfigured"
+  /** Prélèvements suspendus à la main dans Stripe (sans repère de litige) : accès coupé. */
+  | "stripe_collection_paused_manually"
+  /**
+   * Facture ouverte retenue pour un litige (relances arrêtées), abonnement vivant ni suspendu ni en
+   * résiliation programmée : ses relances auraient dû reprendre.
+   */
+  | "stripe_invoice_held_without_suspension"
+  /**
+   * Facture ouverte aux relances automatiques actives sur un abonnement suspendu pour un litige :
+   * Stripe la relance pendant la contestation (retenue en échec, ou collecte remise à la main).
+   */
+  | "stripe_invoice_collecting_during_dispute"
   /** La base ouvre l'accès, l'abonnement Stripe n'en ouvre plus ou n'existe plus. */
   | "database_access_stripe_closed"
   | "database_access_stripe_missing"

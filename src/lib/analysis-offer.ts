@@ -17,7 +17,10 @@ export const ANALYSIS_TRIAL_DAYS = 7 as const;
 /**
  * Le checkout Stripe n'ajoute plus d'essai : l'essai de 7 jours est accordé à l'inscription
  * (décision du 25/10/2026). Le code de l'essai Stripe (une fois par carte et par client) reste en
- * place, inactif ; le remettre à `true` rouvrirait un second essai, avec carte, au paiement.
+ * place, inactif ; le remettre à `true` rouvrirait un second essai, avec carte, au paiement. Avant
+ * de le rouvrir : un essai qui se terminerait pendant une suspension des prélèvements pour litige
+ * verrait sa première facture annulée (comportement de Stripe supposé), et l'accès reviendrait à la
+ * reprise sans premier paiement (`docs/runbooks/ouverture-paiements.md`, scénario 9).
  */
 export const STRIPE_CHECKOUT_TRIAL_OFFERED = false as boolean;
 /** Approved local commercial contract: 59 EUR TTC billed every month. */

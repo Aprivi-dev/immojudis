@@ -37,6 +37,7 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 import type Stripe from "stripe";
 import { handleStripeWebhook } from "@/lib/billing";
 import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
+import { SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY } from "@/lib/plans";
 
 /** `from()` of the journal and of the payment lifecycle: chainable and awaitable. */
 function tableAnswer(result: { data: unknown; error: unknown }) {
@@ -386,7 +387,7 @@ describe("robustesse du webhook et de la synchronisation", () => {
       p_status: "paused",
       p_stripe_subscription_id: "sub_new",
       // Sans notre repère, la suspension n'est pas rattachée à un litige.
-      p_metadata: expect.objectContaining({ stripe_pause_dispute_id: null }),
+      p_metadata: expect.objectContaining({ [SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]: null }),
     });
   });
 

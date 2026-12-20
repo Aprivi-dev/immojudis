@@ -196,7 +196,8 @@ export function AccountPage() {
           >
             {trialStatus ?? LAUNCH_OFFER_ACCOUNT_TEXT}
           </p>
-        ) : trialStatus ? (
+        ) : trialStatus && !plan?.billing?.suspendedByDispute ? (
+          // Abonné suspendu pendant une contestation : la fin de son essai ne le concerne plus.
           <p
             role="status"
             data-testid="account-trial-ended"
@@ -205,7 +206,20 @@ export function AccountPage() {
             {trialStatus}
           </p>
         ) : null}
-        {pastDue ? (
+        {plan?.billing?.suspendedByDispute ? (
+          <Notice
+            role="status"
+            tone="warning"
+            className="mt-3"
+            data-testid="account-dispute-suspension"
+          >
+            <strong className="block">Abonnement suspendu</strong> Votre banque nous a informés de
+            la contestation d’un paiement de votre abonnement. Votre accès Analyse est suspendu
+            jusqu’à la fin de la contestation, et aucun prélèvement n’est effectué pendant cette
+            suspension. Vous pouvez résilier à tout moment avec le bouton « Résilier mon abonnement
+            » ci-dessous ; votre compte Découverte et vos données restent accessibles.
+          </Notice>
+        ) : pastDue ? (
           <Notice role="status" tone="warning" className="mt-3">
             Votre dernier paiement a échoué. Mettez à jour votre moyen de paiement
             {graceEnd ? <> avant le {graceEnd}</> : null} pour conserver l’accès aux outils Analyse.
@@ -236,7 +250,8 @@ export function AccountPage() {
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             « Gérer mon abonnement » ouvre le portail sécurisé Stripe : vous y changez de carte et
             téléchargez vos factures. « Résilier mon abonnement » ouvre directement le formulaire de
-            résiliation, à tout moment. La résiliation prend effet à la fin de la période payée.
+            résiliation, à tout moment. La résiliation prend effet à la fin de la période mensuelle
+            en cours.
           </p>
         ) : null}
       </Card>

@@ -84,7 +84,12 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
 - **Base de données momentanément injoignable ou en erreur** : le site répond 500 et Stripe renvoie l'événement
   plus tard.
 - **Appel à Stripe en échec pendant le traitement** (relecture de l'abonnement, ou de la dernière facture pour un
-  remboursement) : l'événement passe en `failed`.
+  remboursement) : l'événement passe en `failed`. Un `charge.dispute.*` appelle aussi Stripe pour suspendre ou
+  lever les prélèvements, et pour retenir ou relâcher les relances des factures : un échec de l'un de ces appels le
+  fait passer en `failed`. L'accès reste alors coupé. Le rejeu est sans danger : ces écritures fixent un état, et
+  ce qui est déjà en place n'est pas refait. Tant qu'un `charge.dispute.created` reste en échec, les prélèvements
+  ne sont peut-être pas suspendus : le renvoyer sans attendre (voir aussi `stripe_active_payment_disputed` dans
+  `billing-reconciliation-mismatch.md`).
 - **Erreur de code** sur un type d'événement, en général juste après un déploiement.
 - **Traitement coupé en route** (délai de la fonction Vercel dépassé, redéploiement) : l'événement reste en
   `processing`. Il sera traité à nouveau à la prochaine livraison de Stripe, au-delà de 15 minutes.
@@ -103,7 +108,9 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
    « duplicate » et ne refait rien. Dans ce cas, passer au geste 3.
 
 3. **Accès d'un client resté faux** (événement jamais reçu, ou déjà enregistré). Qui : le développeur corrige ;
-   en attendant, le propriétaire peut rétablir l'accès Analyse à la main :
+   en attendant, le propriétaire peut rétablir l'accès Analyse à la main. **Jamais si un paiement du compte est en
+   litige ouvert** (`disputed`, requête de l'état des paiements dans `billing-reconciliation-mismatch.md`,
+   « Contestation d'un paiement de l'abonnement ») : l'accès reste coupé pendant la contestation ; au développeur.
    1. Administration → Comptes → onglet « Clients & abonnements » → bloc « Attribution manuelle des plans ».
    2. « Email ou UUID utilisateur » : l'identifiant du compte (UUID).
    3. « Plan » : Analyse. « Statut » : Actif.

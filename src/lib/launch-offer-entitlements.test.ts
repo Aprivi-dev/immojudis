@@ -37,7 +37,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-import { hasStandingAnalysisAccess, PLAN_LIMITS } from "@/lib/plans";
+import {
+  hasStandingAnalysisAccess,
+  PLAN_LIMITS,
+  SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY,
+} from "@/lib/plans";
 import { assertFeatureEntitlement, resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { shareOwnerKeepsSavedReports } from "@/lib/property-reports";
 
@@ -237,6 +241,41 @@ describe("plan effectif pendant l'offre de lancement", () => {
     expect(plan.currentPeriodEnd).toBe(ended);
   });
 
+  describe("abonnement suspendu pendant la contestation d'un paiement", () => {
+    const periodEnd = new Date(Date.now() + 20 * 86_400_000).toISOString();
+    const subscriptionRow = (overrides: Partial<NonNullable<Subscription>> = {}): Subscription => ({
+      plan_code: "analyse",
+      status: "paused",
+      current_period_end: periodEnd,
+      stripe_customer_id: "cus_1",
+      stripe_subscription_id: "sub_1",
+      metadata: { [SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]: "dp_1" },
+      ...overrides,
+    });
+    const resolve = async (subscription: Subscription) =>
+      (await resolvePlanEntitlements(account({ subscription }))).billing;
+
+    it("le dit au navigateur par un booléen seul, sans l'identifiant du litige", async () => {
+      const plan = await resolvePlanEntitlements(account({ subscription: subscriptionRow() }));
+      expect(plan.billing?.suspendedByDispute).toBe(true);
+      // Tout ce que le navigateur reçoit des droits, pas seulement `billing`.
+      expect(JSON.stringify(plan)).not.toContain("dp_1");
+    });
+
+    it("ne dit rien d'une suspension sans repère de litige (posée à la main, impayé)", async () => {
+      for (const value of [undefined, null, ""]) {
+        const metadata = { [SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]: value };
+        expect((await resolve(subscriptionRow({ metadata })))?.suspendedByDispute).toBe(false);
+      }
+    });
+
+    it("ne dit rien d'un abonnement qui n'est plus en pause, même si le repère reste", async () => {
+      for (const status of ["cancelled", "active", "past_due"]) {
+        expect((await resolve(subscriptionRow({ status })))?.suspendedByDispute).toBe(false);
+      }
+    });
+  });
+
   it("ouvre les droits réservés à Analyse tant que l'offre dure, et les referme ensuite", async () => {
     mocks.launchOffer.mockResolvedValue(true);
     await expect(
@@ -279,6 +318,7 @@ describe("plan effectif pendant l'offre de lancement", () => {
           hasStripeCustomer: false,
           hasStripeSubscription: false,
           graceEndsAt: null,
+          suspendedByDispute: false,
         },
       });
       expect(plan.limits).toEqual(PLAN_LIMITS.analyse);
