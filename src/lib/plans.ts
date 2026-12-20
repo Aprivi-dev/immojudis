@@ -200,6 +200,11 @@ export type PlanBilling = {
   hasStripeSubscription: boolean;
   /** End of the grace period when the last renewal failed. */
   graceEndsAt: string | null;
+  /**
+   * Suspended because the bank reported a dispute on a subscription payment, and Stripe collection
+   * is paused for it. Display only: access never reads it. The dispute id never reaches the browser.
+   */
+  suspendedByDispute: boolean;
 };
 
 /**

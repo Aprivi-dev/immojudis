@@ -10,6 +10,7 @@ import { manualSubscriptionPayload } from "@/lib/admin-subscriptions";
 import {
   billingReconciliationAlertMembers,
   classifyPaymentReversals,
+  compareHeldDisputeInvoices,
   compareSaleUnlockPurchases,
   compareStripeWithDatabase,
   EXPECTED_BILLING_DISCREPANCY_KINDS,
@@ -36,6 +37,9 @@ const stripeSub = (overrides: Partial<StripeSubscriptionView> = {}): StripeSubsc
   stripeStatus: "active",
   planStatus: "active",
   collectionPaused: false,
+  collectionPausedForDispute: false,
+  collectionResumesAt: null,
+  cancellationScheduled: false,
   currentPeriodEnd: FUTURE,
   priceId: "price_a",
   ...overrides,
@@ -67,10 +71,10 @@ const compare = (
   });
 
 describe("écarts attendus", () => {
-  it("se limitent à l'attribution manuelle et au litige récent : tout le reste alerte", () => {
+  it("se limitent à l'attribution manuelle et à la suspension d'un litige confirmé ouvert : tout le reste alerte", () => {
     expect([...EXPECTED_BILLING_DISCREPANCY_KINDS].sort()).toEqual([
       "manual_grant_override",
-      "stripe_active_payment_disputed",
+      "stripe_collection_paused_dispute_open",
     ]);
   });
 });
@@ -260,15 +264,13 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
       discrepancies: compare([stripeSub()], rows),
       rows,
       lifecycle,
-      now: NOW,
     });
   };
   const reclassify = (rowOverrides: Partial<SubscriptionRow>, lifecycle: PaymentLifecycleRow[]) =>
     classify(rowOverrides, lifecycle).map((discrepancy) => discrepancy.kind);
-  const NOW_SECONDS = NOW.getTime() / 1000;
-  const disputedSince = (seconds: number) => payment("disputed", NOW_SECONDS - seconds);
   const payment = (state: string, lastEventCreated: number): PaymentLifecycleRow => ({
     user_id: "user-1",
+    payment_intent_id: "pi_1",
     state,
     last_event_created: lastEventCreated,
   });
@@ -292,35 +294,22 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
     ]);
   });
 
-  it("litige ouvert depuis 10 jours, ligne en pause : accès suspendu exprès", () => {
-    expect(reclassify({ status: "paused" }, [disputedSince(10 * 86_400)])).toEqual([
-      "stripe_active_payment_disputed",
-    ]);
-  });
-
-  it("litige ouvert depuis 100 jours : alerte, clôture peut-être perdue", () => {
-    const [discrepancy] = classify({ status: "paused" }, [disputedSince(100 * 86_400)]);
+  it("litige ouvert, ligne en pause, Stripe prélève encore : prélèvements non suspendus, alerte", () => {
+    const [discrepancy] = classify({ status: "paused" }, [payment("disputed", 2_000)]);
     expect(discrepancy).toMatchObject({
-      kind: "stripe_access_database_closed",
-      detail: expect.stringContaining("plus de 90 jours"),
+      kind: "stripe_active_payment_disputed",
+      detail: expect.stringContaining("les prélèvements ne sont pas suspendus"),
     });
+    expect(discrepancy?.detail).not.toContain("accès suspendu jusqu'à sa clôture");
+    expect(EXPECTED_BILLING_DISCREPANCY_KINDS.has("stripe_active_payment_disputed")).toBe(false);
   });
 
-  it("litige récent mais ligne fermée pour une autre raison : alerte", () => {
-    const [discrepancy] = classify({ status: "cancelled" }, [disputedSince(86_400)]);
+  it("litige ouvert mais ligne fermée pour une autre raison : alerte", () => {
+    const [discrepancy] = classify({ status: "cancelled" }, [payment("disputed", 2_000)]);
     expect(discrepancy).toMatchObject({
       kind: "stripe_access_database_closed",
       detail: expect.stringContaining("pas en pause"),
     });
-  });
-
-  it("litige attendu jusqu'à 90 jours exclus", () => {
-    expect(reclassify({ status: "paused" }, [disputedSince(90 * 86_400)])).toEqual([
-      "stripe_access_database_closed",
-    ]);
-    expect(reclassify({ status: "paused" }, [disputedSince(90 * 86_400 - 1)])).toEqual([
-      "stripe_active_payment_disputed",
-    ]);
   });
 
   it("reprend la règle du webhook sur le litige ouvert (`userHasOpenPaymentDispute`)", () => {
@@ -522,28 +511,53 @@ describe("stripeSubscriptionView", () => {
 });
 
 describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", () => {
-  const pausedForDispute = () =>
-    stripeSubscriptionView({
+  const stripeObject = (overrides: Record<string, unknown> = {}) =>
+    ({
       id: "sub_1",
       status: "active",
       customer: "cus_1",
       metadata: { user_id: "user-1", immojudis_dispute_pause: "dp_1" },
       pause_collection: { behavior: "void", resumes_at: null },
+      cancel_at_period_end: false,
+      cancel_at: null,
       items: { data: [{ current_period_end: 1_900_000_000, price: { id: "price_a" } }] },
       ended_at: null,
       canceled_at: null,
-    } as unknown as Stripe.Subscription);
+      ...overrides,
+    }) as unknown as Stripe.Subscription;
+  const pausedForDispute = (overrides: Record<string, unknown> = {}) =>
+    stripeSubscriptionView(stripeObject(overrides));
+  const pausedManually = () => pausedForDispute({ metadata: { user_id: "user-1" } });
+  const kinds = (discrepancies: BillingDiscrepancy[]) => discrepancies.map((item) => item.kind);
 
-  it("convertit un abonnement actif suspendu en pause", () => {
+  it("convertit un abonnement actif suspendu en pause, avec le repère du litige", () => {
     expect(pausedForDispute()).toMatchObject({
       stripeStatus: "active",
       planStatus: "paused",
       collectionPaused: true,
+      collectionPausedForDispute: true,
+      collectionResumesAt: null,
+      cancellationScheduled: false,
     });
+    expect(pausedManually()).toMatchObject({
+      collectionPaused: true,
+      collectionPausedForDispute: false,
+    });
+    // Le repère sans suspension ne compte pas : la suspension a été levée.
+    expect(pausedForDispute({ pause_collection: null })).toMatchObject({
+      collectionPaused: false,
+      collectionPausedForDispute: false,
+    });
+    expect(
+      pausedForDispute({ pause_collection: { behavior: "void", resumes_at: 1_900_000_000 } }),
+    ).toMatchObject({ collectionResumesAt: new Date(1_900_000_000_000).toISOString() });
+    expect(pausedForDispute({ cancel_at_period_end: true }).cancellationScheduled).toBe(true);
+    expect(pausedForDispute({ cancel_at: 1_900_000_000 }).cancellationScheduled).toBe(true);
   });
 
   it("signale une base qui ouvre l'accès d'un abonnement suspendu", () => {
     expect(compare([pausedForDispute()], [row({ status: "active" })])).toEqual([
+      expect.objectContaining({ kind: "stripe_collection_paused_for_dispute" }),
       expect.objectContaining({
         kind: "database_access_stripe_closed",
         detail: expect.stringContaining("encaissement suspendu"),
@@ -551,8 +565,249 @@ describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", 
     ]);
   });
 
-  it("ne compte pas comme prélevé sans accès un abonnement suspendu dont la ligne est en pause", () => {
-    expect(compare([pausedForDispute()], [row({ status: "paused" })])).toEqual([]);
+  it("suspension d'un litige, ligne en pause : jamais prélevé sans accès, alerte tant que le litige n'est pas confirmé", () => {
+    expect(compare([pausedForDispute()], [row({ status: "paused" })])).toEqual([
+      expect.objectContaining({
+        kind: "stripe_collection_paused_for_dispute",
+        stripeSubscriptionId: "sub_1",
+        userId: "user-1",
+        detail: expect.stringContaining("sans date de reprise"),
+      }),
+    ]);
+  });
+
+  it("suspension posée à la main, sans repère : alerte à part", () => {
+    expect(compare([pausedManually()], [row({ status: "paused" })])).toEqual([
+      expect.objectContaining({
+        kind: "stripe_collection_paused_manually",
+        detail: expect.stringContaining("posée à la main"),
+      }),
+    ]);
+  });
+
+  it("suspension avec une date de reprise : alerte, que la suspension porte le repère ou non", () => {
+    const resumes = { pause_collection: { behavior: "void", resumes_at: 1_900_000_000 } };
+    const marked = compare([pausedForDispute(resumes)], [row({ status: "paused" })]);
+    expect(marked).toEqual([
+      expect.objectContaining({
+        kind: "stripe_dispute_pause_resume_scheduled",
+        detail: expect.stringContaining("reprise prévue le"),
+      }),
+    ]);
+    const manual = compare(
+      [pausedForDispute({ ...resumes, metadata: { user_id: "user-1" } })],
+      [row({ status: "paused" })],
+    );
+    expect(manual).toEqual([
+      expect.objectContaining({
+        kind: "stripe_collection_paused_manually",
+        detail: expect.stringContaining("reprise prévue le"),
+      }),
+    ]);
+    // Jamais attendu, même avec un litige confirmé ouvert chez Stripe.
+    const classified = classifyPaymentReversals({
+      discrepancies: marked,
+      rows: [row({ status: "paused" })],
+      lifecycle: [disputed()],
+      disputes: { open: new Set(["pi_1"]), closed: new Set() },
+    });
+    expect(kinds(classified)).toEqual(["stripe_dispute_pause_resume_scheduled"]);
+    expect(EXPECTED_BILLING_DISCREPANCY_KINDS.has("stripe_dispute_pause_resume_scheduled")).toBe(
+      false,
+    );
+  });
+
+  it("contrôle aussi la suspension d'un abonnement impayé (unpaid), pas celle d'un abonnement terminé", () => {
+    expect(
+      kinds(compare([pausedForDispute({ status: "unpaid" })], [row({ status: "paused" })])),
+    ).toEqual(["stripe_collection_paused_for_dispute"]);
+    expect(
+      compare([pausedForDispute({ status: "canceled" })], [row({ status: "cancelled" })]),
+    ).toEqual([]);
+    expect(
+      compare([pausedForDispute({ status: "incomplete_expired" })], [row({ status: "expired" })]),
+    ).toEqual([]);
+  });
+
+  const disputed = (overrides: Partial<PaymentLifecycleRow> = {}): PaymentLifecycleRow => ({
+    user_id: "user-1",
+    payment_intent_id: "pi_1",
+    state: "disputed",
+    last_event_created: 2_000,
+    ...overrides,
+  });
+  const classifyPause = ({
+    status = "paused",
+    lifecycle = [disputed()],
+    open = [] as string[],
+    closed = [] as string[],
+  }: {
+    status?: string;
+    lifecycle?: PaymentLifecycleRow[];
+    open?: string[];
+    closed?: string[];
+  } = {}) => {
+    const rows = [row({ status, stripe_event_created: 1_000 })];
+    return classifyPaymentReversals({
+      discrepancies: compare([pausedForDispute()], rows),
+      rows,
+      lifecycle,
+      disputes: { open: new Set(open), closed: new Set(closed) },
+    });
+  };
+
+  it("litige confirmé ouvert chez Stripe, ligne en pause : écart attendu", () => {
+    const [discrepancy] = classifyPause({ open: ["pi_1"] });
+    expect(discrepancy?.kind).toBe("stripe_collection_paused_dispute_open");
+    expect(EXPECTED_BILLING_DISCREPANCY_KINDS.has("stripe_collection_paused_dispute_open")).toBe(
+      true,
+    );
+  });
+
+  it("un seul litige du compte confirmé ouvert suffit, même si le repère porte un litige clos", () => {
+    const lifecycle = [disputed(), disputed({ payment_intent_id: "pi_2" })];
+    expect(kinds(classifyPause({ lifecycle, open: ["pi_2"], closed: ["pi_1"] }))).toEqual([
+      "stripe_collection_paused_dispute_open",
+    ]);
+  });
+
+  it("litige ouvert en base mais clos chez Stripe : alerte, clôture non reçue", () => {
+    expect(classifyPause({ closed: ["pi_1"] })).toEqual([
+      expect.objectContaining({
+        kind: "stripe_collection_paused_for_dispute",
+        detail: expect.stringContaining("clôture non reçue"),
+      }),
+    ]);
+  });
+
+  it("litige non relu chez Stripe (erreur, plafond) : alerte, jamais attendu", () => {
+    expect(classifyPause()).toEqual([
+      expect.objectContaining({
+        kind: "stripe_collection_paused_for_dispute",
+        detail: expect.stringContaining("non confirmé chez Stripe"),
+      }),
+    ]);
+    // Un litige clos et un autre non relu : le doute l'emporte.
+    const lifecycle = [disputed(), disputed({ payment_intent_id: "pi_2" })];
+    expect(classifyPause({ lifecycle, closed: ["pi_1"] })[0]?.detail).toContain(
+      "non confirmé chez Stripe",
+    );
+  });
+
+  it("aucun litige ouvert en base : alerte, la reprise n'a pas été faite", () => {
+    expect(classifyPause({ lifecycle: [disputed({ state: "cleared" })] })).toEqual([
+      expect.objectContaining({
+        kind: "stripe_collection_paused_for_dispute",
+        detail: expect.stringContaining("aurait dû être levée"),
+      }),
+    ]);
+    // Le litige d'un autre compte ne compte pas.
+    expect(
+      kinds(classifyPause({ lifecycle: [disputed({ user_id: "user-2" })], open: ["pi_1"] })),
+    ).toEqual(["stripe_collection_paused_for_dispute"]);
+  });
+
+  it("litige confirmé ouvert mais ligne qui n'est pas en pause : alerte", () => {
+    expect(classifyPause({ status: "active", open: ["pi_1"] })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "stripe_collection_paused_for_dispute",
+          detail: expect.stringContaining("pas en pause"),
+        }),
+      ]),
+    );
+  });
+
+  it("litige perdu plus récent que le dernier état d'abonnement : résilier, même suspendu", () => {
+    expect(
+      kinds(
+        classifyPause({
+          status: "cancelled",
+          lifecycle: [disputed({ state: "dispute_lost" })],
+          open: ["pi_1"],
+        }),
+      ),
+    ).toEqual(["stripe_active_after_payment_reversal"]);
+  });
+
+  it("impayé suspendu pour un litige, attribution manuelle après la suspension : ne la couvre pas", () => {
+    // `past_due` suspendu : converti en pause. Stripe a cessé d'ouvrir l'accès à la suspension ou à
+    // la fin de la grâce, moment que l'abonnement ne donne pas (la période avance pendant la
+    // suspension) : l'attribution ne couvre jamais l'écart, qui alerte.
+    const pastDue = pausedForDispute({
+      status: "past_due",
+      items: {
+        data: [
+          {
+            current_period_start: Math.floor(NOW.getTime() / 1000) - 20 * 86_400,
+            current_period_end: Math.floor(NOW.getTime() / 1000) + 10 * 86_400,
+            price: { id: "price_a" },
+          },
+        ],
+      },
+    });
+    expect(pastDue).toMatchObject({ stripeStatus: "past_due", planStatus: "paused" });
+    const granted = row({
+      synced_at: "2026-11-01T08:00:00.000Z",
+      manual_grant: {
+        source: "admin",
+        granted_at: "2026-11-05T08:00:00.000Z",
+        plan_code: "analyse",
+        status: "active",
+        current_period_end: FUTURE,
+      },
+    });
+    expect(kinds(compare([pastDue], [granted]))).toEqual([
+      "stripe_collection_paused_for_dispute",
+      "database_access_stripe_closed",
+    ]);
+  });
+});
+
+describe("factures retenues pour un litige", () => {
+  const held = (subscriptionId: string | null = "sub_1") => ({ id: "in_1", subscriptionId });
+  const compareHeld = (
+    stripeSubscriptions: StripeSubscriptionView[],
+    invoices = [held()],
+    listComplete = true,
+  ) => compareHeldDisputeInvoices({ invoices, stripeSubscriptions, listComplete });
+
+  it("abonnement vivant, ni suspendu ni en résiliation programmée : alerte", () => {
+    expect(compareHeld([stripeSub()])).toEqual([
+      expect.objectContaining({
+        kind: "stripe_invoice_held_without_suspension",
+        stripeSubscriptionId: "sub_1",
+        userId: "user-1",
+        detail: expect.stringContaining("in_1"),
+      }),
+    ]);
+    expect(compareHeld([stripeSub({ stripeStatus: "past_due", planStatus: "past_due" })])).toEqual([
+      expect.objectContaining({ kind: "stripe_invoice_held_without_suspension" }),
+    ]);
+  });
+
+  it("abonnement suspendu, en résiliation programmée ou terminé : rien à signaler", () => {
+    expect(compareHeld([stripeSub({ collectionPaused: true, planStatus: "paused" })])).toEqual([]);
+    expect(compareHeld([stripeSub({ cancellationScheduled: true })])).toEqual([]);
+    expect(compareHeld([stripeSub({ stripeStatus: "canceled", planStatus: "cancelled" })])).toEqual(
+      [],
+    );
+    expect(
+      compareHeld([stripeSub({ stripeStatus: "incomplete_expired", planStatus: "expired" })]),
+    ).toEqual([]);
+  });
+
+  it("abonnement introuvable : alerte, sauf si la liste des abonnements est tronquée", () => {
+    expect(compareHeld([])).toEqual([
+      expect.objectContaining({
+        kind: "stripe_invoice_held_without_suspension",
+        detail: expect.stringContaining("introuvable"),
+      }),
+    ]);
+    expect(compareHeld([], [held()], false)).toEqual([]);
+    expect(compareHeld([], [held(null)], false)).toEqual([
+      expect.objectContaining({ kind: "stripe_invoice_held_without_suspension" }),
+    ]);
   });
 });
 

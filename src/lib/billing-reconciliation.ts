@@ -14,7 +14,14 @@ import {
   stripeSubscriptionPlanStatus,
 } from "@/lib/billing";
 import type { BillingDiscrepancy, BillingDiscrepancyKind } from "@/lib/billing-discrepancy";
+import {
+  disputePauseIdOf,
+  releasableDisputeHold,
+  subscriptionEnding,
+} from "@/lib/billing-dispute-collection";
+import { stripeDisputeStatusToPaymentState } from "@/lib/billing-revocation";
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
+import { stripeObjectId, stripeSubscriptionTerminated } from "@/lib/billing-stripe";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull } from "@/lib/guards";
 import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
@@ -34,6 +41,11 @@ import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
  * Achats à l'unité : une session `sale_unlock` payée chez Stripe sans achat payé en base, et un
  * achat déduit d'un premier mois d'abonnement puis remboursé, contesté ou perdu en litige : le
  * client aurait la déduction et le remboursement.
+ *
+ * Contestation d'un paiement de l'abonnement (`billing-dispute-collection.ts`) : une suspension des
+ * prélèvements n'est attendue que si elle porte notre repère, qu'un litige du compte est ouvert en
+ * base et confirmé ouvert chez Stripe, et que la ligne est en pause. Toute autre suspension, un
+ * litige ouvert sans suspension, et une facture retenue qui aurait dû être relâchée alertent.
  */
 export type SubscriptionRow = Pick<
   Database["public"]["Tables"]["user_subscriptions"]["Row"],
@@ -59,11 +71,21 @@ export type StripeSubscriptionView = {
   id: string;
   customerId: string | null;
   userId: string | null;
-  stripeStatus: string;
+  stripeStatus: Stripe.Subscription.Status;
   /** État converti comme le webhook le fait (`stripeSubscriptionPlanStatus`). */
   planStatus: string;
   /** Encaissement suspendu chez Stripe (`pause_collection`), déjà compté dans `planStatus`. */
   collectionPaused: boolean;
+  /**
+   * La suspension porte le repère d'un litige (`disputePauseIdOf`) : posée par le webhook, pas à la
+   * main. Le litige du repère peut être clos (suspension reposée pour un autre litige du compte) :
+   * seul compte qu'il y ait un repère.
+   */
+  collectionPausedForDispute: boolean;
+  /** Date de reprise de la suspension (`pause_collection.resumes_at`), ISO ; `null` sans date. */
+  collectionResumesAt: string | null;
+  /** Résiliation programmée (`subscriptionEnding`) : les factures retenues restent retenues. */
+  cancellationScheduled: boolean;
   currentPeriodEnd: string | null;
   priceId: string | null;
   /** Montant unitaire du Price en centimes (`null` : inconnu ou tarification à paliers). */
@@ -166,6 +188,7 @@ export function stripeSubscriptionView(subscription: Stripe.Subscription): Strip
   const planStatus = stripeSubscriptionPlanStatus(subscription);
   const customer = subscription.customer;
   const endedUnix = subscription.ended_at ?? subscription.canceled_at;
+  const resumesUnix = subscription.pause_collection?.resumes_at;
   return {
     id: subscription.id,
     customerId: typeof customer === "string" ? customer : (customer?.id ?? null),
@@ -173,11 +196,50 @@ export function stripeSubscriptionView(subscription: Stripe.Subscription): Strip
     stripeStatus: subscription.status,
     planStatus,
     collectionPaused: subscription.pause_collection != null,
+    collectionPausedForDispute: disputePauseIdOf(subscription) !== null,
+    collectionResumesAt: resumesUnix ? new Date(resumesUnix * 1000).toISOString() : null,
+    cancellationScheduled: subscriptionEnding(subscription),
     currentPeriodEnd: stripeAccessPeriodEndIso(subscription, planStatus),
     priceId: subscription.items.data[0]?.price?.id ?? null,
     priceAmountCents: subscription.items.data[0]?.price?.unit_amount ?? null,
     endedAt: endedUnix ? new Date(endedUnix * 1000).toISOString() : null,
   };
+}
+
+/**
+ * Encaissement suspendu chez Stripe sur un abonnement qui n'est pas terminé. Jamais attendu à ce
+ * stade : une suspension posée pour un litige ne le devient qu'une fois le litige confirmé ouvert
+ * (`classifyPaymentReversals`). Une date de reprise ferait reprendre les prélèvements à cette date,
+ * même en pleine contestation : la suspension d'un litige qui en porte une a son propre type, jamais
+ * attendu ; une suspension posée à la main alerte déjà, son détail donne la date.
+ */
+function collectionPauseDiscrepancy(
+  subscription: StripeSubscriptionView,
+  row: SubscriptionRow | undefined,
+): BillingDiscrepancy {
+  const resumes = subscription.collectionResumesAt
+    ? `reprise prévue le ${subscription.collectionResumesAt}`
+    : "sans date de reprise";
+  const state = `Prélèvements suspendus chez Stripe (statut ${subscription.stripeStatus}, ${resumes}). Base : ${row ? `${row.plan_code} / ${row.status}` : "aucune ligne"}.`;
+  const base = {
+    stripeSubscriptionId: subscription.id,
+    userId: row?.user_id ?? subscription.userId,
+  };
+  if (!subscription.collectionPausedForDispute) {
+    return {
+      ...base,
+      kind: "stripe_collection_paused_manually",
+      detail: `${state} Suspension posée à la main, sans repère de litige : l'accès reste coupé tant qu'elle dure. La lever ou résilier l'abonnement, après avoir vérifié qu'aucun litige n'est ouvert.`,
+    };
+  }
+  if (subscription.collectionResumesAt) {
+    return {
+      ...base,
+      kind: "stripe_dispute_pause_resume_scheduled",
+      detail: `${state} Suspension posée pour un litige, avec une date de reprise : Stripe reprendra les prélèvements à cette date, même si la contestation est encore en cours. Retirer la date de reprise.`,
+    };
+  }
+  return { ...base, kind: "stripe_collection_paused_for_dispute", detail: state };
 }
 
 /** Pur : compare les deux côtés, sans accès réseau ni écriture. */
@@ -210,8 +272,11 @@ export function compareStripeWithDatabase({
   const stripeById = new Map(stripeSubscriptions.map((item) => [item.id, item]));
 
   for (const subscription of stripeSubscriptions) {
-    if (!ACCESS_STRIPE_STATUSES.has(subscription.stripeStatus)) continue;
     const row = rowsBySubscription.get(subscription.id);
+    if (subscription.collectionPaused && !stripeSubscriptionTerminated(subscription.stripeStatus)) {
+      discrepancies.push(collectionPauseDiscrepancy(subscription, row));
+    }
+    if (!ACCESS_STRIPE_STATUSES.has(subscription.stripeStatus)) continue;
     // Fermé par défaut (n° 47), comme `isAnalysisSubscriptionPrice` : sans Price configuré ou sans
     // Price sur l'abonnement, rien n'est reconnu et l'écart est signalé.
     const priceKnown =
@@ -293,7 +358,12 @@ export function compareStripeWithDatabase({
 }
 
 /** Ligne de `stripe_payment_lifecycle` lue par le rapprochement. */
-export type PaymentLifecycleRow = { user_id: string; state: string; last_event_created: number };
+export type PaymentLifecycleRow = {
+  user_id: string;
+  payment_intent_id: string;
+  state: string;
+  last_event_created: number;
+};
 
 /**
  * États d'un paiement inversé qui interdisent de rouvrir l'accès. Règle reprise de
@@ -307,54 +377,89 @@ export const REVERSED_PAYMENT_STATES: ReadonlySet<string> = new Set(["refunded",
 /**
  * Litige ouvert : au moins un paiement du compte dans cet état. Même règle que
  * `userHasOpenPaymentDispute` (`billing-dispute-collection.ts`), qui garde la ligne en pause ; un
- * test les compare.
+ * test les compare. Un litige relu chez Stripe est ouvert si le webhook l'écrirait dans cet état
+ * (`stripeDisputeStatusToPaymentState`).
  */
 export const OPEN_DISPUTE_STATE = "disputed";
 
 /**
- * Un litige ouvert n'est un écart attendu que si son dernier événement a moins de 90 jours. La durée
- * réelle d'un litige chez Stripe n'est pas vérifiée ici : la borne est une précaution. Au-delà, un
- * événement de clôture perdu laisserait le client prélevé sans accès ; mieux vaut une alerte de trop.
+ * Écarts que le cycle de vie des paiements du compte explique peut-être : client prélevé sans accès
+ * (remboursement, litige), prélèvements suspendus pour un litige.
  */
-const OPEN_DISPUTE_EXPECTED_DAYS = 90;
+const LIFECYCLE_EXPLAINED_KINDS: ReadonlySet<BillingDiscrepancyKind> = new Set([
+  "stripe_access_database_closed",
+  "stripe_collection_paused_for_dispute",
+]);
 
-/** Client prélevé sans accès : le cycle de vie de ses paiements explique peut-être l'écart. */
-function chargedWithoutAccessUserId(discrepancy: BillingDiscrepancy): string | null {
-  return discrepancy.kind === "stripe_access_database_closed" ? discrepancy.userId : null;
+function lifecycleExplainedUserId(discrepancy: BillingDiscrepancy): string | null {
+  return LIFECYCLE_EXPLAINED_KINDS.has(discrepancy.kind) ? discrepancy.userId : null;
 }
 
 function paymentLifecycleUserIds(discrepancies: BillingDiscrepancy[]): string[] {
   return [
+    ...new Set(discrepancies.flatMap((discrepancy) => lifecycleExplainedUserId(discrepancy) ?? [])),
+  ];
+}
+
+/**
+ * État des litiges relus chez Stripe, par paiement (`pi_…`). Un paiement absent des deux ensembles
+ * n'a pas été relu (lecture en échec, plafond atteint, aucun litige rendu) : sa suspension n'est pas
+ * attendue.
+ */
+export type StripeDisputeReading = { open: ReadonlySet<string>; closed: ReadonlySet<string> };
+
+const NO_DISPUTE_READ: StripeDisputeReading = { open: new Set(), closed: new Set() };
+
+/**
+ * Paiements à relire chez Stripe : ceux en litige ouvert en base des comptes dont les prélèvements
+ * sont suspendus pour un litige. Le compte prélevé sans accès n'en a pas besoin : il alerte quel que
+ * soit l'état du litige.
+ */
+function disputedPaymentIntentsToRead(
+  discrepancies: BillingDiscrepancy[],
+  lifecycle: PaymentLifecycleRow[],
+): string[] {
+  const users = new Set(
+    discrepancies.flatMap((discrepancy) =>
+      discrepancy.kind === "stripe_collection_paused_for_dispute" && discrepancy.userId
+        ? [discrepancy.userId]
+        : [],
+    ),
+  );
+  return [
     ...new Set(
-      discrepancies.flatMap((discrepancy) => chargedWithoutAccessUserId(discrepancy) ?? []),
+      lifecycle
+        .filter((payment) => users.has(payment.user_id) && payment.state === OPEN_DISPUTE_STATE)
+        .map((payment) => payment.payment_intent_id),
     ),
   ];
 }
 
 /**
- * Pur : précise les écarts « prélevé sans accès » que la base a voulus. Après un remboursement ou un
- * litige perdu plus récent que le dernier état d'abonnement appliqué, la base a coupé l'accès et
- * refuse de le rouvrir : il faut résilier chez Stripe, pas rétablir l'accès. Pendant un litige
- * ouvert, l'encaissement est suspendu chez Stripe, et un abonnement suspendu ne compte pas comme
- * prélevé sans accès : un litige ouvert récent qui ressort ici est une suspension manquée (pose
- * échouée, ligne sans abonnement Stripe à l'ouverture, suspension levée à la main), où Stripe
- * prélève encore. Il reste classé attendu pour l'instant ; un lot suivant en fera une alerte.
+ * Pur : précise les écarts que le cycle de vie des paiements explique.
+ *
+ * - Remboursement ou litige perdu plus récent que le dernier état d'abonnement appliqué : la base a
+ *   coupé l'accès et refuse de le rouvrir ; il faut résilier chez Stripe, pas rétablir l'accès.
+ * - Prélèvements suspendus pour un litige : attendus seulement si un litige du compte est ouvert en
+ *   base, confirmé ouvert chez Stripe (`disputes`), et si la ligne est en pause. Sinon l'écart reste
+ *   une alerte et son détail dit pourquoi.
+ * - Client prélevé sans accès pendant un litige ouvert, ligne en pause : les prélèvements n'ont pas
+ *   été suspendus (pose en échec, suspension levée à la main) ; alerte.
  */
 export function classifyPaymentReversals({
   discrepancies,
   rows,
   lifecycle,
-  now = new Date(),
+  disputes = NO_DISPUTE_READ,
 }: {
   discrepancies: BillingDiscrepancy[];
   rows: Pick<SubscriptionRow, "user_id" | "status" | "stripe_event_created">[];
   lifecycle: PaymentLifecycleRow[];
-  now?: Date;
+  disputes?: StripeDisputeReading;
 }): BillingDiscrepancy[] {
   const rowsByUser = new Map(rows.map((row) => [row.user_id, row]));
-  const recentDisputeSince = (now.getTime() - OPEN_DISPUTE_EXPECTED_DAYS * 86_400_000) / 1000;
   return discrepancies.map((discrepancy) => {
-    const userId = chargedWithoutAccessUserId(discrepancy);
+    const userId = lifecycleExplainedUserId(discrepancy);
     if (!userId) return discrepancy;
     const row = rowsByUser.get(userId);
     const subscriptionEventCreated = row?.stripe_event_created ?? 0;
@@ -376,25 +481,173 @@ export function classifyPaymentReversals({
         "Paiement remboursé ou perdu en litige après le dernier état d'abonnement : résilier chez Stripe, ne pas rouvrir l'accès.",
       );
     }
-    const disputes = payments.filter((payment) => payment.state === OPEN_DISPUTE_STATE);
-    if (disputes.length === 0) return discrepancy;
+    const disputed = payments
+      .filter((payment) => payment.state === OPEN_DISPUTE_STATE)
+      .map((payment) => payment.payment_intent_id);
+    if (discrepancy.kind === "stripe_collection_paused_for_dispute") {
+      if (disputed.length === 0) {
+        return explained(
+          discrepancy.kind,
+          "Aucun litige ouvert en base : la suspension aurait dû être levée à la clôture du litige (événement de clôture en échec ou jamais reçu).",
+        );
+      }
+      if (row?.status !== "paused") {
+        return explained(
+          discrepancy.kind,
+          "Litige ouvert en base, mais la ligne n'est pas en pause : vérifier l'abonnement avec le développeur.",
+        );
+      }
+      if (disputed.some((paymentIntent) => disputes.open.has(paymentIntent))) {
+        return explained(
+          "stripe_collection_paused_dispute_open",
+          "Litige ouvert, confirmé chez Stripe : prélèvements suspendus jusqu'à sa clôture, rien à faire.",
+        );
+      }
+      if (disputed.every((paymentIntent) => disputes.closed.has(paymentIntent))) {
+        return explained(
+          discrepancy.kind,
+          "Litige clos chez Stripe, clôture non reçue : renvoyer l'événement charge.dispute.closed.",
+        );
+      }
+      return explained(
+        discrepancy.kind,
+        "Litige non confirmé chez Stripe (lecture en échec, plafond de lecture atteint ou litige introuvable) : vérifier son état dans Stripe.",
+      );
+    }
+    if (disputed.length === 0) return discrepancy;
     if (row?.status !== "paused") {
       return explained(
         discrepancy.kind,
         "Litige ouvert, mais la ligne n'est pas en pause : fermée pour une autre raison.",
       );
     }
-    if (!disputes.some((payment) => payment.last_event_created > recentDisputeSince)) {
-      return explained(
-        discrepancy.kind,
-        `Litige ouvert depuis plus de ${OPEN_DISPUTE_EXPECTED_DAYS} jours : vérifier sa clôture dans Stripe.`,
-      );
-    }
     return explained(
       "stripe_active_payment_disputed",
-      "Litige ouvert sur un paiement : accès suspendu jusqu'à sa clôture.",
+      "Litige ouvert en base, mais Stripe prélève encore : les prélèvements ne sont pas suspendus. Renvoyer l'événement charge.dispute.created s'il est en échec, sinon poser la suspension à la main ; si le litige est clos chez Stripe, renvoyer l'événement de clôture.",
     );
   });
+}
+
+/** Relectures de litiges chez Stripe au plus par passage : au-delà, le rapport le signale (`truncated`). */
+const MAX_DISPUTE_READS = 50;
+
+/**
+ * Relit chez Stripe les litiges de ces paiements. Un paiement non relu (plafond atteint, erreur de
+ * lecture) n'entre dans aucun ensemble : sa suspension alerte au lieu de passer pour attendue, et le
+ * reste du rapprochement continue. L'erreur est journalisée avec le seul identifiant du paiement.
+ */
+async function readStripeDisputes(
+  paymentIntentIds: string[],
+): Promise<{ reading: StripeDisputeReading; truncated: boolean }> {
+  const open = new Set<string>();
+  const closed = new Set<string>();
+  for (const paymentIntent of paymentIntentIds.slice(0, MAX_DISPUTE_READS)) {
+    try {
+      const page = await getStripe().disputes.list({ payment_intent: paymentIntent, limit: 10 });
+      if (
+        page.data.some(
+          (dispute) => stripeDisputeStatusToPaymentState(dispute.status) === OPEN_DISPUTE_STATE,
+        )
+      ) {
+        open.add(paymentIntent);
+      } else if (page.data.length > 0 && !page.has_more) {
+        closed.add(paymentIntent);
+      }
+    } catch (error) {
+      console.warn("[billing] reconciliation: Stripe dispute read failed", {
+        paymentIntent,
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+  }
+  return {
+    reading: { open, closed },
+    truncated: paymentIntentIds.length > MAX_DISPUTE_READS,
+  };
+}
+
+/** Facture retenue pour un litige que la reprise aurait relâchée (`releasableDisputeHold`). */
+export type HeldDisputeInvoice = { id: string; subscriptionId: string | null };
+
+/**
+ * Pur : une facture retenue pour un litige dont l'abonnement vit sans suspension ni résiliation
+ * programmée aurait dû être relâchée à la clôture du litige (ou la suspension a été levée à la main
+ * pendant le litige). Un abonnement terminé, suspendu ou en résiliation programmée garde ses factures
+ * retenues : rien à signaler.
+ */
+export function compareHeldDisputeInvoices({
+  invoices,
+  stripeSubscriptions,
+  listComplete = true,
+}: {
+  invoices: HeldDisputeInvoice[];
+  stripeSubscriptions: StripeSubscriptionView[];
+  /** Faux quand la liste des abonnements est tronquée : un abonnement absent n'est pas « introuvable ». */
+  listComplete?: boolean;
+}): BillingDiscrepancy[] {
+  const stripeById = new Map(stripeSubscriptions.map((item) => [item.id, item]));
+  return invoices.flatMap((invoice): BillingDiscrepancy[] => {
+    const subscription = invoice.subscriptionId
+      ? stripeById.get(invoice.subscriptionId)
+      : undefined;
+    if (subscription) {
+      if (
+        stripeSubscriptionTerminated(subscription.stripeStatus) ||
+        subscription.collectionPaused ||
+        subscription.cancellationScheduled
+      ) {
+        return [];
+      }
+      return [
+        {
+          kind: "stripe_invoice_held_without_suspension",
+          stripeSubscriptionId: subscription.id,
+          userId: subscription.userId,
+          detail: `Facture ${invoice.id} retenue pour un litige (relances arrêtées), abonnement ${subscription.stripeStatus} sans suspension ni résiliation programmée : ses relances auraient dû reprendre à la clôture du litige, ou la suspension a été levée à la main pendant le litige.`,
+        },
+      ];
+    }
+    if (invoice.subscriptionId && !listComplete) return [];
+    return [
+      {
+        kind: "stripe_invoice_held_without_suspension",
+        stripeSubscriptionId: invoice.subscriptionId,
+        userId: null,
+        detail: `Facture ${invoice.id} retenue pour un litige, abonnement ${invoice.subscriptionId ?? "(aucun)"} introuvable chez Stripe.`,
+      },
+    ];
+  });
+}
+
+/**
+ * Factures ouvertes retenues pour un litige, sur tout le compte Stripe. Seules les factures ouvertes
+ * sont relâchées à la reprise (`releasableDisputeHold`) : un brouillon retenu le reste. Au-delà de
+ * `MAX_STRIPE_PAGES` pages, le rapport le signale (`truncated`).
+ */
+async function listHeldDisputeInvoices(): Promise<{
+  invoices: HeldDisputeInvoice[];
+  truncated: boolean;
+}> {
+  const stripe = getStripe();
+  const invoices: HeldDisputeInvoice[] = [];
+  let startingAfter: string | undefined;
+  for (let page = 0; page < MAX_STRIPE_PAGES; page += 1) {
+    const result = await stripe.invoices.list({
+      status: "open",
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    for (const invoice of result.data) {
+      if (!releasableDisputeHold(invoice)) continue;
+      invoices.push({
+        id: invoice.id,
+        subscriptionId: stripeObjectId(invoice.parent?.subscription_details?.subscription),
+      });
+    }
+    startingAfter = result.data.at(-1)?.id;
+    if (!result.has_more || !startingAfter) return { invoices, truncated: false };
+  }
+  return { invoices, truncated: true };
 }
 
 /** Session Checkout d'achat à l'unité payée chez Stripe. */
@@ -615,13 +868,13 @@ async function listStripeSubscriptions(): Promise<{
 
 /**
  * Écarts comptés dans le résumé de la tâche, sans ouvrir l'alerte. Une attribution depuis
- * l'administration ouvre l'accès sans Stripe. Un litige récent alors que Stripe prélève encore est une
- * suspension des prélèvements manquée (`classifyPaymentReversals`) : encore attendu ici, un lot
- * suivant en fera une alerte.
+ * l'administration ouvre l'accès sans Stripe. Des prélèvements suspendus pour un litige confirmé
+ * ouvert chez Stripe sont l'état voulu pendant la contestation (`classifyPaymentReversals`). Un
+ * litige ouvert alors que Stripe prélève encore (`stripe_active_payment_disputed`) alerte.
  */
 export const EXPECTED_BILLING_DISCREPANCY_KINDS: ReadonlySet<BillingDiscrepancyKind> = new Set([
   "manual_grant_override",
-  "stripe_active_payment_disputed",
+  "stripe_collection_paused_dispute_open",
 ]);
 
 /** Écart du rapport, marqué attendu ou non par `EXPECTED_BILLING_DISCREPANCY_KINDS`. */
@@ -631,7 +884,10 @@ export type BillingReconciliationReport = {
   checkedAt: string;
   stripeSubscriptionCount: number;
   databaseRowCount: number;
-  /** Faux : la liste Stripe a été lue en entier. */
+  /**
+   * Faux : les listes Stripe ont été lues en entier (abonnements, sessions d'achat, factures
+   * retenues) et chaque litige à vérifier a été relu (plafond non atteint).
+   */
   truncated: boolean;
   discrepancies: ReconciledDiscrepancy[];
 };
@@ -648,20 +904,21 @@ function readPaymentLifecycle(userIds: string[]): Promise<PaymentLifecycleRow[]>
   return readInChunks<PaymentLifecycleRow>(userIds, "Stripe payment lifecycle", (chunk) =>
     supabaseAdmin
       .from("stripe_payment_lifecycle")
-      .select("user_id,state,last_event_created")
+      .select("user_id,payment_intent_id,state,last_event_created")
       .in("user_id", chunk),
   );
 }
 
 /** Le rapprochement sans contrôle d'accès : réservé à la tâche planifiée et à `reconcileBillingReadOnly`. */
 async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
-  const [stripeResult, rowsRead, saleUnlocks] = await Promise.all([
+  const [stripeResult, rowsRead, saleUnlocks, heldInvoices] = await Promise.all([
     listStripeSubscriptions(),
     supabaseAdmin
       .from("user_subscriptions")
       .select(SUBSCRIPTION_ROW_COLUMNS)
       .not("stripe_subscription_id", "is", null),
     reconcileSaleUnlockPurchases(),
+    listHeldDisputeInvoices(),
   ]);
   const rows = rowsOrThrow<SubscriptionRow>(rowsRead, "Billing subscriptions");
   const subscriptionDiscrepancies = compareStripeWithDatabase({
@@ -672,13 +929,30 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
     listComplete: !stripeResult.truncated,
   });
   const lifecycle = await readPaymentLifecycle(paymentLifecycleUserIds(subscriptionDiscrepancies));
+  const disputes = await readStripeDisputes(
+    disputedPaymentIntentsToRead(subscriptionDiscrepancies, lifecycle),
+  );
   return {
     checkedAt: new Date().toISOString(),
     stripeSubscriptionCount: stripeResult.subscriptions.length,
     databaseRowCount: rows.length,
-    truncated: stripeResult.truncated || saleUnlocks.truncated,
+    truncated:
+      stripeResult.truncated ||
+      saleUnlocks.truncated ||
+      heldInvoices.truncated ||
+      disputes.truncated,
     discrepancies: [
-      ...classifyPaymentReversals({ discrepancies: subscriptionDiscrepancies, rows, lifecycle }),
+      ...classifyPaymentReversals({
+        discrepancies: subscriptionDiscrepancies,
+        rows,
+        lifecycle,
+        disputes: disputes.reading,
+      }),
+      ...compareHeldDisputeInvoices({
+        invoices: heldInvoices.invoices,
+        stripeSubscriptions: stripeResult.subscriptions,
+        listComplete: !stripeResult.truncated,
+      }),
       ...saleUnlocks.discrepancies,
     ].map((discrepancy) => ({
       ...discrepancy,

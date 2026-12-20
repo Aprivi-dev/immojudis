@@ -237,6 +237,45 @@ describe("plan effectif pendant l'offre de lancement", () => {
     expect(plan.currentPeriodEnd).toBe(ended);
   });
 
+  describe("abonnement suspendu pendant la contestation d'un paiement", () => {
+    const periodEnd = new Date(Date.now() + 20 * 86_400_000).toISOString();
+    const subscriptionRow = (overrides: Partial<NonNullable<Subscription>> = {}): Subscription => ({
+      plan_code: "analyse",
+      status: "paused",
+      current_period_end: periodEnd,
+      stripe_customer_id: "cus_1",
+      stripe_subscription_id: "sub_1",
+      metadata: { stripe_pause_dispute_id: "dp_1" },
+      ...overrides,
+    });
+    const resolve = async (subscription: Subscription) =>
+      (await resolvePlanEntitlements(account({ subscription }))).billing;
+
+    it("le dit au navigateur par un booléen seul, sans l'identifiant du litige", async () => {
+      const billing = await resolve(subscriptionRow());
+      expect(billing?.suspendedByDispute).toBe(true);
+      expect(JSON.stringify(billing)).not.toContain("dp_1");
+    });
+
+    it("ne dit rien d'une suspension sans repère de litige (posée à la main, impayé)", async () => {
+      expect((await resolve(subscriptionRow({ metadata: {} })))?.suspendedByDispute).toBe(false);
+      expect(
+        (await resolve(subscriptionRow({ metadata: { stripe_pause_dispute_id: null } })))
+          ?.suspendedByDispute,
+      ).toBe(false);
+      expect(
+        (await resolve(subscriptionRow({ metadata: { stripe_pause_dispute_id: "" } })))
+          ?.suspendedByDispute,
+      ).toBe(false);
+    });
+
+    it("ne dit rien d'un abonnement qui n'est plus en pause, même si le repère reste", async () => {
+      for (const status of ["cancelled", "active", "past_due"]) {
+        expect((await resolve(subscriptionRow({ status })))?.suspendedByDispute).toBe(false);
+      }
+    });
+  });
+
   it("ouvre les droits réservés à Analyse tant que l'offre dure, et les referme ensuite", async () => {
     mocks.launchOffer.mockResolvedValue(true);
     await expect(
@@ -279,6 +318,7 @@ describe("plan effectif pendant l'offre de lancement", () => {
           hasStripeCustomer: false,
           hasStripeSubscription: false,
           graceEndsAt: null,
+          suspendedByDispute: false,
         },
       });
       expect(plan.limits).toEqual(PLAN_LIMITS.analyse);

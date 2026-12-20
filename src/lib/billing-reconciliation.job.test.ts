@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   rows: vi.fn(),
   subscriptionsList: vi.fn(),
   sessionsList: vi.fn(),
+  invoicesList: vi.fn(),
+  disputesList: vi.fn(),
   purchasesBySession: vi.fn(),
   deductedRefunded: vi.fn(),
   lifecycle: vi.fn(),
@@ -57,6 +59,8 @@ vi.mock("stripe", () => ({
   default: class FakeStripe {
     subscriptions = { list: mocks.subscriptionsList };
     checkout = { sessions: { list: mocks.sessionsList } };
+    invoices = { list: mocks.invoicesList };
+    disputes = { list: mocks.disputesList };
   },
 }));
 
@@ -107,6 +111,8 @@ describe("rapprochement Stripe quotidien", () => {
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.rpc.mockResolvedValue({ data: null, error: null });
     mocks.sessionsList.mockResolvedValue({ data: [], has_more: false });
+    mocks.invoicesList.mockResolvedValue({ data: [], has_more: false });
+    mocks.disputesList.mockResolvedValue({ data: [], has_more: false });
     mocks.purchasesBySession.mockResolvedValue({ data: [], error: null });
     mocks.deductedRefunded.mockResolvedValue({ data: [], error: null });
     mocks.lifecycle.mockResolvedValue({ data: [], error: null });
@@ -260,27 +266,178 @@ describe("rapprochement Stripe quotidien", () => {
     expect(mocks.lifecycle).not.toHaveBeenCalled();
   });
 
-  it("compte un écart attendu sans ouvrir l'alerte ni le transmettre", async () => {
-    // Litige ouvert : la base suspend l'accès, Stripe facture encore.
-    mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
+  // Litige ouvert : Stripe a suspendu les prélèvements avec notre repère, la base suspend l'accès.
+  const pausedForDispute = (overrides: Record<string, unknown> = {}) =>
+    stripeSubscription({
+      metadata: { user_id: "user-1", immojudis_dispute_pause: "dp_1" },
+      pause_collection: { behavior: "void", resumes_at: null },
+      ...overrides,
+    });
+  const disputedPayment = (paymentIntent = "pi_1") => ({
+    user_id: "user-1",
+    payment_intent_id: paymentIntent,
+    state: "disputed",
+    last_event_created: secondsAgo(86_400),
+  });
+  function mockDisputePause(lifecycle = [disputedPayment()]) {
+    mocks.subscriptionsList.mockResolvedValue({ data: [pausedForDispute()], has_more: false });
     mocks.rows.mockResolvedValue({ data: [row({ status: "paused" })], error: null });
-    mocks.lifecycle.mockResolvedValue({
-      data: [{ user_id: "user-1", state: "disputed", last_event_created: secondsAgo(86_400) }],
-      error: null,
+    mocks.lifecycle.mockResolvedValue({ data: lifecycle, error: null });
+  }
+
+  it("compte une suspension de litige confirmé ouvert sans ouvrir l'alerte ni la transmettre", async () => {
+    mockDisputePause();
+    mocks.disputesList.mockResolvedValue({
+      data: [{ id: "dp_1", status: "under_review" }],
+      has_more: false,
     });
 
     const result = await runBillingReconciliationJob();
 
+    expect(mocks.disputesList).toHaveBeenCalledWith({ payment_intent: "pi_1", limit: 10 });
     expect(result).toMatchObject({
       discrepancyCount: 0,
       kinds: {},
-      expectedKinds: { stripe_active_payment_disputed: 1 },
+      expectedKinds: { stripe_collection_paused_dispute_open: 1 },
+      truncated: false,
       alert: "clear",
     });
     expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
       p_active: false,
       p_details: { discrepancy_count: 0, kinds: {}, sample: [] },
       p_members: [],
+    });
+  });
+
+  it("alerte sur une suspension dont le litige est clos chez Stripe", async () => {
+    mockDisputePause();
+    mocks.disputesList.mockResolvedValue({
+      data: [{ id: "dp_1", status: "won" }],
+      has_more: false,
+    });
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      alert: "open",
+      kinds: { stripe_collection_paused_for_dispute: 1 },
+      expectedKinds: {},
+    });
+    expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
+      p_details: {
+        sample: [
+          { kind: "stripe_collection_paused_for_dispute", subscription: "sub_1", user: "user-1" },
+        ],
+      },
+    });
+  });
+
+  it("une lecture de litige en échec fait alerter sans arrêter le rapprochement", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockDisputePause();
+    mocks.disputesList.mockRejectedValue(new Error("Stripe indisponible"));
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      alert: "open",
+      kinds: { stripe_collection_paused_for_dispute: 1 },
+      expectedKinds: {},
+    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    // Journal : l'identifiant du paiement seul, ni message d'erreur ni compte.
+    expect(warn).toHaveBeenCalledWith("[billing] reconciliation: Stripe dispute read failed", {
+      paymentIntent: "pi_1",
+      error: "Error",
+    });
+    warn.mockRestore();
+  });
+
+  it("plafonne les relectures de litiges et le signale (`truncated`)", async () => {
+    mockDisputePause(Array.from({ length: 51 }, (_, index) => disputedPayment(`pi_${index}`)));
+    mocks.disputesList.mockResolvedValue({
+      data: [{ id: "dp_1", status: "won" }],
+      has_more: false,
+    });
+
+    const result = await runBillingReconciliationJob();
+
+    expect(mocks.disputesList).toHaveBeenCalledTimes(50);
+    expect(result).toMatchObject({
+      truncated: true,
+      alert: "open",
+      kinds: { stripe_collection_paused_for_dispute: 1 },
+    });
+  });
+
+  it("ne relit aucun litige chez Stripe sans suspension posée pour un litige", async () => {
+    // Litige ouvert, Stripe prélève encore : alerte, sans relecture.
+    mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
+    mocks.rows.mockResolvedValue({ data: [row({ status: "paused" })], error: null });
+    mocks.lifecycle.mockResolvedValue({ data: [disputedPayment()], error: null });
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      alert: "open",
+      kinds: { stripe_active_payment_disputed: 1 },
+      expectedKinds: {},
+    });
+    expect(mocks.disputesList).not.toHaveBeenCalled();
+  });
+
+  describe("factures retenues pour un litige", () => {
+    const heldInvoice = (overrides: Record<string, unknown> = {}) => ({
+      id: "in_1",
+      status: "open",
+      auto_advance: false,
+      metadata: { immojudis_dispute_hold: "dp_1" },
+      parent: { subscription_details: { subscription: "sub_1" } },
+      ...overrides,
+    });
+
+    it("alerte sur une facture ouverte retenue d'un abonnement qui prélève sans suspension", async () => {
+      mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
+      mocks.rows.mockResolvedValue({ data: [row()], error: null });
+      mocks.invoicesList.mockResolvedValue({
+        data: [
+          heldInvoice(),
+          // Retenue à la main (sans notre repère), relances actives, ou brouillon retenu (il reste
+          // retenu à la reprise) : hors de ce contrôle.
+          heldInvoice({ id: "in_manual", metadata: {} }),
+          heldInvoice({ id: "in_active", auto_advance: true }),
+          heldInvoice({ id: "in_draft", status: "draft" }),
+        ],
+        has_more: false,
+      });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        alert: "open",
+        discrepancyCount: 1,
+        kinds: { stripe_invoice_held_without_suspension: 1 },
+      });
+      expect(mocks.invoicesList).toHaveBeenCalledWith({ status: "open", limit: 100 });
+    });
+
+    it("ne signale pas la facture retenue d'un abonnement suspendu", async () => {
+      mockDisputePause();
+      mocks.disputesList.mockResolvedValue({
+        data: [{ id: "dp_1", status: "needs_response" }],
+        has_more: false,
+      });
+      mocks.invoicesList.mockResolvedValue({ data: [heldInvoice()], has_more: false });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        alert: "clear",
+        expectedKinds: { stripe_collection_paused_dispute_open: 1 },
+      });
+    });
+
+    it("lit les factures page par page et signale une liste tronquée", async () => {
+      mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
+      mocks.rows.mockResolvedValue({ data: [], error: null });
+      mocks.invoicesList.mockResolvedValue({
+        data: [heldInvoice({ id: "in_page", status: "open", auto_advance: true })],
+        has_more: true,
+      });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({ truncated: true });
+      expect(mocks.invoicesList).toHaveBeenCalledTimes(50);
+      expect(mocks.invoicesList.mock.calls[1]![0]).toMatchObject({ starting_after: "in_page" });
     });
   });
 

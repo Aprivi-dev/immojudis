@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
+import { asRecordOrNull, stringValue } from "@/lib/guards";
 import {
   featureIncluded,
   isPlanPeriodActive,
@@ -89,6 +90,7 @@ export async function resolvePlanEntitlements(
         hasStripeCustomer: false,
         hasStripeSubscription: false,
         graceEndsAt: null,
+        suspendedByDispute: false,
       },
       { launchOffer: true, trialEndsAt: data.current_period_end, trialExtension: true },
     );
@@ -99,6 +101,11 @@ export async function resolvePlanEntitlements(
     hasStripeCustomer: Boolean(data?.stripe_customer_id),
     hasStripeSubscription: Boolean(data?.stripe_subscription_id),
     graceEndsAt: data?.status === "past_due" ? pastDueGraceEnd(data.current_period_end) : null,
+    // Repère écrit par la synchronisation seulement si Stripe a suspendu les prélèvements pour un
+    // litige (`billing-dispute-collection.ts`) : une suspension posée à la main n'en a pas.
+    suspendedByDispute:
+      data?.status === "paused" &&
+      stringValue(asRecordOrNull(data.metadata)?.stripe_pause_dispute_id) !== null,
   };
   // Essai gratuit de 7 jours à l'inscription : pendant son essai, un compte gratuit qui a un
   // profil reçoit l’offre Analyse, avec ses quotas (rapports, PDF, actualisations). L'état vient de

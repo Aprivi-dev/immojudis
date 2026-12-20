@@ -50,7 +50,7 @@ const RELEASABLE_INVOICE_STATUSES = ["open"] as const;
 /**
  * Identifiant du litige pour lequel l'encaissement est suspendu, `null` si l'encaissement n'est pas
  * suspendu ou si la suspension ne porte pas notre repère (posée à la main dans le tableau de bord).
- * Seule lecture du repère : synchronisation, suspension, reprise.
+ * Seule lecture du repère : synchronisation, suspension, reprise, rapprochement.
  */
 export function disputePauseIdOf(
   subscription: Pick<Stripe.Subscription, "pause_collection" | "metadata">,
@@ -199,22 +199,34 @@ export async function resumeCollectionAfterDispute(
 
 /**
  * Résiliation programmée, en fin de période (`cancel_at_period_end`) ou à une date (`cancel_at`) : le
- * client a résilié, les relances de ses factures retenues ne reprennent pas.
+ * client a résilié, les relances de ses factures retenues ne reprennent pas. Le rapprochement lit la
+ * même règle pour dire si une facture retenue aurait dû être relâchée.
  */
-function subscriptionEnding(
+export function subscriptionEnding(
   subscription: Pick<Stripe.Subscription, "cancel_at_period_end" | "cancel_at">,
 ): boolean {
   return subscription.cancel_at_period_end || subscription.cancel_at != null;
 }
 
 /**
- * Relances reprises sur les factures ouvertes retenues pour un litige : `auto_advance` remis et
- * repère retiré. Une facture retenue à la main (sans notre repère) n'est jamais touchée, un brouillon
- * retenu non plus.
+ * Facture que la reprise relâche : ouverte (un mois impayé avant le litige), relances arrêtées et
+ * notre repère posé. Un brouillon retenu reste retenu ; une facture retenue à la main (sans notre
+ * repère) n'est jamais touchée. Seule lecture du repère d'une facture : reprise et rapprochement.
  */
+export function releasableDisputeHold(
+  invoice: Pick<Stripe.Invoice, "status" | "auto_advance" | "metadata">,
+): boolean {
+  return (
+    RELEASABLE_INVOICE_STATUSES.some((status) => status === invoice.status) &&
+    invoice.auto_advance === false &&
+    Boolean(invoice.metadata?.[DISPUTE_HOLD_METADATA_KEY])
+  );
+}
+
+/** Relances reprises sur les factures retenues pour un litige : `auto_advance` remis et repère retiré. */
 async function releaseDisputeHolds(subscriptionId: string): Promise<void> {
   for (const invoice of await listInvoices(subscriptionId, RELEASABLE_INVOICE_STATUSES)) {
-    if (invoice.auto_advance !== false || !invoice.metadata?.[DISPUTE_HOLD_METADATA_KEY]) continue;
+    if (!releasableDisputeHold(invoice)) continue;
     await getStripe().invoices.update(invoice.id, {
       auto_advance: true,
       metadata: { [DISPUTE_HOLD_METADATA_KEY]: "" },

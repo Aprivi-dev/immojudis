@@ -205,7 +205,21 @@ export function AccountPage() {
             {trialStatus}
           </p>
         ) : null}
-        {pastDue ? (
+        {plan?.billing?.suspendedByDispute ? (
+          // Remplace l'avertissement d'impayé : jamais les deux ensemble.
+          <Notice
+            role="status"
+            tone="warning"
+            className="mt-3"
+            data-testid="account-dispute-suspension"
+          >
+            <strong>Abonnement suspendu</strong> Votre banque nous a informés de la contestation
+            d'un paiement de votre abonnement. Votre accès Analyse est suspendu jusqu'à la fin de la
+            contestation, et aucun prélèvement n'est effectué pendant cette suspension. Vous pouvez
+            résilier à tout moment avec le bouton « Résilier mon abonnement » ci-dessous ; votre
+            compte Découverte et vos données restent accessibles.
+          </Notice>
+        ) : pastDue ? (
           <Notice role="status" tone="warning" className="mt-3">
             Votre dernier paiement a échoué. Mettez à jour votre moyen de paiement
             {graceEnd ? <> avant le {graceEnd}</> : null} pour conserver l’accès aux outils Analyse.

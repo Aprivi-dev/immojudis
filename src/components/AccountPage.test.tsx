@@ -400,6 +400,59 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     expect(container.innerHTML).not.toMatch(/\b(?:text|bg|border)-(?:red|amber|emerald)-\d/);
   });
 
+  const pausedPlan = (suspendedByDispute: boolean) => ({
+    plan: {
+      plan: "decouverte",
+      label: "Découverte",
+      hasAnalysisAccess: false,
+      currentPeriodEnd: "2026-12-20T12:00:00.000Z",
+      billing: {
+        status: "paused",
+        hasStripeCustomer: true,
+        hasStripeSubscription: true,
+        graceEndsAt: null,
+        suspendedByDispute,
+      },
+    },
+  });
+
+  it("dit la suspension pendant une contestation en jeton « warning », à la place de l'impayé", async () => {
+    mocks.plan.mockResolvedValue(pausedPlan(true));
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    const notice = await screen.findByTestId("account-dispute-suspension");
+    expect(notice.textContent).toBe(
+      "Abonnement suspendu Votre banque nous a informés de la contestation d'un paiement de votre abonnement. Votre accès Analyse est suspendu jusqu'à la fin de la contestation, et aucun prélèvement n'est effectué pendant cette suspension. Vous pouvez résilier à tout moment avec le bouton « Résilier mon abonnement » ci-dessous ; votre compte Découverte et vos données restent accessibles.",
+    );
+    expect(notice.querySelector("strong")?.textContent).toBe("Abonnement suspendu");
+    expect(notice.className).toContain("bg-warning-tint");
+    expect(screen.queryByText(/Votre dernier paiement a échoué/)).toBeNull();
+    expect(screen.queryByText(/prochaine échéance/)).toBeNull();
+  });
+
+  it("n'affiche jamais les deux avertissements ensemble", async () => {
+    const plan = pausedPlan(true);
+    mocks.plan.mockResolvedValue({
+      plan: { ...plan.plan, billing: { ...plan.plan.billing, status: "past_due" } },
+    });
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    await screen.findByTestId("account-dispute-suspension");
+    expect(screen.queryByText(/Votre dernier paiement a échoué/)).toBeNull();
+  });
+
+  it("ne parle pas de contestation pour une suspension sans litige", async () => {
+    mocks.plan.mockResolvedValue(pausedPlan(false));
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    await screen.findByText("Découverte");
+    expect(screen.queryByTestId("account-dispute-suspension")).toBeNull();
+    expect(screen.queryByText(/contestation/)).toBeNull();
+  });
+
   it("renvoie à la politique de confidentialité depuis « Mes données » et le profil d’investisseur", async () => {
     mocks.plan.mockResolvedValue({
       plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
