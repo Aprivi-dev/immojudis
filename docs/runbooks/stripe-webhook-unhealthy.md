@@ -108,7 +108,9 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
    « duplicate » et ne refait rien. Dans ce cas, passer au geste 3.
 
 3. **Accès d'un client resté faux** (événement jamais reçu, ou déjà enregistré). Qui : le développeur corrige ;
-   en attendant, le propriétaire peut rétablir l'accès Analyse à la main :
+   en attendant, le propriétaire peut rétablir l'accès Analyse à la main. **Jamais si un paiement du compte est en
+   litige ouvert** (`disputed`, requête de l'état des paiements dans `billing-reconciliation-mismatch.md`,
+   « Contestation d'un paiement de l'abonnement ») : l'accès reste coupé pendant la contestation ; au développeur.
    1. Administration → Comptes → onglet « Clients & abonnements » → bloc « Attribution manuelle des plans ».
    2. « Email ou UUID utilisateur » : l'identifiant du compte (UUID).
    3. « Plan » : Analyse. « Statut » : Actif.

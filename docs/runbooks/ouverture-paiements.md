@@ -24,6 +24,19 @@ rien de manquant ni de fermé :
 - l'interrupteur de vente `STRIPE_ANALYSIS_SALES_OPEN`, fermé par défaut depuis le 16/11/2026 : seule la valeur
   `true` ouvre la vente ; absent ou posé à toute autre valeur, il ferme le checkout (voir le § 5).
 
+Clé restreinte (`rk_…`) : elle doit porter tous les droits des appels du code, sinon l'appel concerné échoue.
+Libellés des droits à vérifier dans le tableau de bord (Développeurs → Clés API → clé restreinte).
+
+- **Écriture** (comprend la lecture) : clients (création, recherche, suppression d'un client à l'effacement d'un
+  compte), sessions Checkout (création, expiration, liste), sessions du portail client, abonnements (mise à jour,
+  suspension et levée des prélèvements, résiliation), factures (retenue et reprise des relances), remboursements
+  (rétractation), coupons (déduction d'un achat à l'unité).
+- **Lecture** : Prices, moyens de paiement, charges, PaymentIntents, litiges.
+
+Un droit de lecture des litiges manquant fait échouer chaque relecture du rapprochement : chaque suspension de litige
+sort alors en `stripe_dispute_pause_unconfirmed` (« non confirmé »), et le résumé du contrôle compte les échecs
+(`disputeReadFailures`). La signature des événements du webhook se vérifie sans appel à Stripe.
+
 Deux autres contrôles du mode, hors de cette garde :
 
 - le build Production est refusé avec une clé qui n'est pas du mode réel, de test ou de forme inconnue
@@ -81,7 +94,8 @@ prélèvement SEPA pourrait rendre un abonnement actif avant d'être rejeté, pl
    N'offrir au client **aucune suspension** de son abonnement : seule une contestation suspend les prélèvements.
 3. **Relances (Smart Retries)** : garder les relances automatiques, sans autre changement. Le délai de grâce
    affiché aux clients est `PAST_DUE_GRACE_DAYS` (7 jours, § 4 des CGV) ; la fin des relances ne doit pas tomber
-   avant. Une facture retenue pendant un litige (collecte automatique désactivée) n'est pas relancée.
+   avant. Une facture retenue pendant un litige (collecte automatique désactivée) n'est pas relancée (supposé, S4 ;
+   à confirmer par la recette 9e).
 4. **Emails envoyés par Stripe** : le site envoie déjà ses propres emails (paiement échoué, confirmation 3-D Secure,
    résiliation). Désactiver les emails Stripe équivalents (« Envoyer un lien pour confirmer les paiements », emails
    d'échec de paiement) pour éviter les doublons. Garder les reçus de paiement Stripe (factures).
@@ -92,6 +106,9 @@ prélèvement SEPA pourrait rendre un abonnement actif avant d'être rejeté, pl
    paiement est contesté, le laisser sur **« aucune action »**. Le code décide lui-même : suspension pendant le
    litige, reprise s'il est gagné, résiliation s'il est perdu. Une résiliation par Stripe rendrait la reprise
    impossible.
+7. **Notifications de litige** (Paramètres → notifications par email ; libellé à vérifier) : vérifier que les
+   emails de Stripe sur les litiges partent vers le propriétaire. Le code suspend les prélèvements mais ne répond
+   pas au litige : sans réponse dans Stripe avant son échéance, il est perdu.
 
 ## 3. Recette en mode test sur un déploiement Preview Vercel
 
@@ -185,14 +202,22 @@ Compléments du scénario 8 (remboursements, rétractation et litige) :
 ### Scénario 9 : litige, suspension des prélèvements
 
 Mode test, sur le Preview, avec une horloge de test Stripe. Attendu commun : chaque événement `charge.dispute.*`
-finit « processed » (Stripe → Développeurs → Webhooks).
+finit « processed » (Stripe → Développeurs → Webhooks). Le rapprochement se lance à la main
+(`docs/runbooks/billing-reconciliation-mismatch.md`, « Fin de l'incident ») ; son résumé se lit dans la réponse de
+la commande, ou par la requête de l'étape 4 de ce runbook-là.
 
 - **9a Ouverture** : souscrire avec `4000 0000 0000 0259`.
   - Chez Stripe : abonnement toujours `active`, encaissement suspendu, comportement « annuler les factures », sans
-    date de reprise, métadonnée `immojudis_dispute_pause = dp_…`.
+    date de reprise, métadonnée `immojudis_dispute_pause = dp_…` (S6 : la pose émet
+    `customer.subscription.updated`).
   - Mon compte : avertissement « Abonnement suspendu », qui commence par « Votre banque nous a informés de la
-    contestation d'un paiement de votre abonnement », bouton « Résilier mon abonnement » présent, pas de
-    « prochaine échéance », pas d'avertissement de paiement échoué.
+    contestation d’un paiement de votre abonnement », bouton « Résilier mon abonnement » présent, pas de
+    « prochaine échéance », pas d'avertissement de paiement échoué, pas de texte de fin d'essai.
+- **9j Rapprochement pendant le litige** (juste après 9a) : lancer le rapprochement à la main. Résumé du passage :
+  `alert: "clear"`, `expectedKinds.stripe_collection_paused_dispute_open = 1`, aucun autre écart. Puis ajouter une
+  date de reprise à la suspension : le contrôle suivant sort `stripe_dispute_pause_misconfigured` (alerte
+  ouverte). Retirer la date : noter si le tableau de bord le permet sans lever la suspension (S16). Même essai avec
+  le comportement « garder en brouillon » au lieu de « annuler les factures », puis le remettre.
 - **9b Demande d'information** : carte de test qui ouvre une demande d'information (point S14). Même attendu qu'en
   9a. Puis clôture sans contestation (`warning_closed`) : suspension levée, accès rouvert. Noter si le passage en
   contestation garde le même litige ou en ouvre un nouveau (S8).
@@ -200,37 +225,58 @@ finit « processed » (Stripe → Développeurs → Webhooks).
   - Facture du mois annulée (ou absente), **aucun prélèvement**, accès toujours suspendu.
   - Noter si la facture annulée porte un numéro (S13, question comptable).
 - **9d Litige gagné** : preuve de test gagnante.
-  - Suspension levée, métadonnée effacée, accès rouvert le jour même, **rien prélevé ce jour-là**.
+  - Suspension levée, métadonnée effacée, accès rouvert le jour même par `customer.subscription.updated` (S6),
+    **rien prélevé ce jour-là**.
   - Horloge jusqu'à la date habituelle : un seul prélèvement de 59 €, à cette date, sans rattrapage du mois
     suspendu (S1).
+  - Lancer le rapprochement : aucun écart (`discrepancyCount: 0`, `expectedKinds` sans
+    `stripe_collection_paused_dispute_open`).
 - **9e Impayé puis litige** : abonnement `past_due` (carte `4000 0000 0000 0341`, horloge +1 mois), puis litige
   sur un paiement antérieur.
   - La facture ouverte passe à « collecte automatique désactivée », métadonnée `immojudis_dispute_hold`. Horloge
     au-delà du calendrier des relances : aucune tentative, l'abonnement reste `past_due` (S2, S3, S4).
-  - Si le mode test ne permet pas de contester un paiement d'un abonnement déjà impayé, vérifier séparément ces
-    deux points sur une facture ouverte retenue par le code.
+  - **Repli**, si le mode test ne permet pas de contester un paiement d'un abonnement déjà impayé : sur un
+    abonnement `past_due` sans litige, poser à la main la suspension et la retenue comme le ferait le code
+    (`billing-reconciliation-mismatch.md`, procédure « Poser la suspension à la main », avec un identifiant de
+    litige fictif `dp_test`). Avancer l'horloge au-delà du calendrier des relances, et jusqu'au passage en
+    `unpaid` si le réglage des relances le prévoit : aucune tentative sur la facture retenue, aucune résiliation
+    pour impayé (S2, S3, S4). Puis lever à la main (procédure « Lever la suspension à la main ») et noter le moment
+    de la première tentative (S5).
   - Puis litige gagné : les relances de cette facture reprennent ; noter le moment de la première tentative (S5).
-    Un brouillon retenu, lui, reste retenu.
+- **9l Brouillon retenu** : pendant une suspension, un brouillon de facture déjà créé (horloge avancée jusqu'à la
+  création du brouillon de l'échéance, avant sa finalisation) passe à « collecte automatique désactivée », avec
+  `immojudis_dispute_hold`. Horloge au-delà de sa date de finalisation : il n'est ni finalisé ni prélevé (S3). Après
+  le litige gagné, il reste retenu et n'est jamais prélevé.
+- **9m Facture relancée pendant la suspension** : pendant un litige ouvert avec une facture retenue (9e), réactiver
+  à la main la collecte automatique de cette facture. Le rapprochement sort
+  `stripe_invoice_collecting_during_dispute` (alerte ouverte). Remettre la retenue (procédure « Poser », étape 3) :
+  l'écart disparaît au contrôle suivant.
 - **9f Résiliation pendant la suspension** : « Résilier mon abonnement ».
   - Résiliation programmée ; l'email de confirmation dit qu'aucun prélèvement n'aura lieu d'ici là et que l'accès
     reste suspendu pendant la contestation.
   - Puis litige gagné : accès rouvert jusqu'à la date de fin ; facture retenue **toujours retenue** ; aucun
     prélèvement.
+  - Puis annuler la résiliation (portail Stripe, ou tableau de bord) : le rapprochement suivant sort
+    `stripe_invoice_held_without_suspension` pour la facture retenue.
 - **9g Litige perdu pendant la suspension** : preuve de test perdante.
   - Abonnement résilié avec le commentaire `immojudis:revocation:dispute_lost`, aucun email de résiliation.
   - Facture retenue jamais prélevée (S12).
+  - Lancer le rapprochement : aucun écart pour ce compte.
+- **9k Levée manuelle pendant un litige** : litige ouvert, avec une facture retenue (9e). Lever la suspension à la
+  main dans le tableau de bord. Le rapprochement sort `stripe_active_payment_disputed` et
+  `stripe_invoice_held_without_suspension`, alerte ouverte. Reposer la suspension (procédure « Poser ») : l'écart
+  redevient attendu (`stripe_collection_paused_dispute_open`). Deux passages sans écart non attendu, à plus de
+  2 heures d'intervalle : alerte résolue.
 - **9h Suspension manuelle** : dans le tableau de bord, suspendre l'encaissement d'un abonnement de test sans
   litige.
   - Accès suspendu, **pas** d'avertissement de contestation dans Mon compte.
   - Rapprochement : `stripe_collection_paused_manually`. Levée manuelle : accès rouvert.
 - **9i Rejeu** : renvoyer depuis Stripe le `charge.dispute.created` de 9a : « duplicate », aucun nouvel appel.
-- **9j Rapprochement** : pendant 9a, lancer le rapprochement à la main
-  (`docs/runbooks/billing-reconciliation-mismatch.md`, « Fin de l'incident ») :
-  `stripe_collection_paused_dispute_open` compté dans `expectedKinds`, alerte fermée. Ajouter une date de reprise
-  à la suspension : le contrôle suivant sort `stripe_dispute_pause_resume_scheduled`.
 
-**Critère d'arrêt** : en 9c ou 9e, un prélèvement pendant la suspension ; en 9d, un prélèvement le jour de la
-reprise (sauf la relance d'un mois déjà impayé avant le litige, 9e). Dans ces cas, ne pas ouvrir les paiements.
+**Critère d'arrêt** : en 9c, 9e, 9f, 9g ou 9l, un prélèvement pendant la suspension ou d'une facture retenue ; en
+9d, un prélèvement le jour de la reprise (sauf la relance d'un mois déjà impayé avant le litige, 9e) ; en 9j, un
+écart non attendu pendant le litige ; en 9k, une alerte qui ne s'ouvre pas ou ne se résout pas ; un écart restant
+après 9d ou 9g. Dans ces cas, ne pas ouvrir les paiements.
 
 **Comportements de Stripe supposés, à confirmer par ce scénario** (le code repose dessus) :
 
@@ -238,7 +284,7 @@ reprise (sauf la relance d'un mois déjà impayé avant le litige, 9e). Dans ces
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | S1  | Avec « annuler les factures », les échéances de la suspension sont créées puis annulées : aucune dette, cycle inchangé. Après la levée, la facture suivante tombe à la date habituelle                                                                | 9c, 9d                   |
 | S2  | Stripe accepte une suspension sur un abonnement `past_due` ou `unpaid`                                                                                                                                                                                | 9e                       |
-| S3  | La suspension n'arrête ni les relances d'une facture ouverte déjà émise, ni la finalisation d'un brouillon déjà créé (raison de la retenue)                                                                                                           | 9e                       |
+| S3  | La suspension n'arrête ni les relances d'une facture ouverte déjà émise, ni la finalisation d'un brouillon déjà créé (raison de la retenue)                                                                                                           | 9e, 9l, 9m               |
 | S4  | Une facture ouverte à « collecte automatique désactivée » n'est plus relancée et ne fait pas résilier l'abonnement pour impayé                                                                                                                        | 9e                       |
 | S5  | Réactiver la collecte automatique d'une facture ouverte relance-t-il tout de suite, au prochain créneau, ou déclare-t-il les relances épuisées ?                                                                                                      | 9e                       |
 | S6  | La pose et la levée de la suspension émettent `customer.subscription.updated`                                                                                                                                                                         | 9a, 9d                   |
@@ -251,15 +297,21 @@ reprise (sauf la relance d'un mois déjà impayé avant le litige, 9e). Dans ces
 | S13 | Les factures annulées pendant la suspension portent un numéro (point comptable)                                                                                                                                                                       | 9c                       |
 | S14 | Cartes et preuves de test : `4000 0000 0000 0259` (litige), une carte « demande d'information », les preuves gagnante et perdante                                                                                                                     | documentation Stripe     |
 | S15 | Un essai Stripe qui se terminerait pendant une suspension verrait sa première facture annulée : l'accès reviendrait à la reprise sans premier paiement. Sans objet tant que le checkout n'ajoute pas d'essai Stripe (`STRIPE_CHECKOUT_TRIAL_OFFERED`) | non testé                |
+| S16 | Le tableau de bord permet de retirer la seule date de reprise d'une suspension, sans lever la suspension                                                                                                                                              | 9j                       |
 
 **Consignes aux opérateurs** (contestation) :
 
 - Ne jamais lever à la main une suspension qui porte `immojudis_dispute_pause` tant qu'un litige du compte est
   ouvert.
-- Ne jamais donner de date de reprise à la suspension d'un abonnement en contestation : Stripe reprendrait les
-  prélèvements à cette date, même pendant le litige.
+- Ne jamais donner de date de reprise à la suspension d'un abonnement en contestation, ni lui retirer le
+  comportement « annuler les factures » : Stripe reprendrait les prélèvements à cette date, même pendant le
+  litige.
 - Ne jamais réactiver à la main la collecte automatique d'une facture qui porte `immojudis_dispute_hold`, hors des
   procédures de `docs/runbooks/billing-reconciliation-mismatch.md` (« Procédures manuelles (contestation) »).
+- Ne jamais finaliser à la main un brouillon retenu pour un litige : la reprise le relâcherait comme une facture
+  ouverte, et il serait prélevé.
+- Ne jamais rouvrir l'accès à la main pendant un litige ouvert (`docs/runbooks/stripe-webhook-unhealthy.md`,
+  « Remise en état », geste 3).
 - Une suspension posée à la main (sans repère) coupe l'accès du client et n'est jamais levée par le code : la
   lever ou résilier, ne jamais la laisser sans décision.
 

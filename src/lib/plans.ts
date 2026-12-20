@@ -202,10 +202,17 @@ export type PlanBilling = {
   graceEndsAt: string | null;
   /**
    * Suspended because the bank reported a dispute on a subscription payment, and Stripe collection
-   * is paused for it. Display only: access never reads it. The dispute id never reaches the browser.
+   * is paused for it (`SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY`). Display only: access never reads
+   * it. The app never sends the dispute id to the browser.
    */
   suspendedByDispute: boolean;
 };
+
+/**
+ * Key of `user_subscriptions.metadata` holding the dispute for which Stripe collection is paused,
+ * `null` otherwise. Written by the subscription sync (`billing.ts`), read by `PlanBilling`.
+ */
+export const SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY = "stripe_pause_dispute_id";
 
 /**
  * Droits d'un compte tels que le serveur les résout (`resolvePlanEntitlements`) et que l'interface

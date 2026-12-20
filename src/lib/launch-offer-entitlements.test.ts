@@ -37,7 +37,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-import { hasStandingAnalysisAccess, PLAN_LIMITS } from "@/lib/plans";
+import {
+  hasStandingAnalysisAccess,
+  PLAN_LIMITS,
+  SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY,
+} from "@/lib/plans";
 import { assertFeatureEntitlement, resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { shareOwnerKeepsSavedReports } from "@/lib/property-reports";
 
@@ -245,28 +249,24 @@ describe("plan effectif pendant l'offre de lancement", () => {
       current_period_end: periodEnd,
       stripe_customer_id: "cus_1",
       stripe_subscription_id: "sub_1",
-      metadata: { stripe_pause_dispute_id: "dp_1" },
+      metadata: { [SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]: "dp_1" },
       ...overrides,
     });
     const resolve = async (subscription: Subscription) =>
       (await resolvePlanEntitlements(account({ subscription }))).billing;
 
     it("le dit au navigateur par un booléen seul, sans l'identifiant du litige", async () => {
-      const billing = await resolve(subscriptionRow());
-      expect(billing?.suspendedByDispute).toBe(true);
-      expect(JSON.stringify(billing)).not.toContain("dp_1");
+      const plan = await resolvePlanEntitlements(account({ subscription: subscriptionRow() }));
+      expect(plan.billing?.suspendedByDispute).toBe(true);
+      // Tout ce que le navigateur reçoit des droits, pas seulement `billing`.
+      expect(JSON.stringify(plan)).not.toContain("dp_1");
     });
 
     it("ne dit rien d'une suspension sans repère de litige (posée à la main, impayé)", async () => {
-      expect((await resolve(subscriptionRow({ metadata: {} })))?.suspendedByDispute).toBe(false);
-      expect(
-        (await resolve(subscriptionRow({ metadata: { stripe_pause_dispute_id: null } })))
-          ?.suspendedByDispute,
-      ).toBe(false);
-      expect(
-        (await resolve(subscriptionRow({ metadata: { stripe_pause_dispute_id: "" } })))
-          ?.suspendedByDispute,
-      ).toBe(false);
+      for (const value of [undefined, null, ""]) {
+        const metadata = { [SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]: value };
+        expect((await resolve(subscriptionRow({ metadata })))?.suspendedByDispute).toBe(false);
+      }
     });
 
     it("ne dit rien d'un abonnement qui n'est plus en pause, même si le repère reste", async () => {

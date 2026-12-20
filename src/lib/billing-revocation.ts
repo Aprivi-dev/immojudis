@@ -67,6 +67,18 @@ export function stripeDisputeStatusToPlanStatus(
   return "paused";
 }
 
+/**
+ * Statuts connus d'un litige ouvert ou en examen. `stripeDisputeStatusToPaymentState` tient aussi un
+ * statut inconnu pour un litige ouvert (le webhook coupe l'accès dans le doute) ; le rapprochement ne
+ * confirme un litige ouvert que sur un statut connu. Un test relie les deux.
+ */
+export const KNOWN_OPEN_DISPUTE_STATUSES: ReadonlySet<string> = new Set<Stripe.Dispute.Status>([
+  "needs_response",
+  "under_review",
+  "warning_needs_response",
+  "warning_under_review",
+]);
+
 export function stripeDisputeStatusToPaymentState(
   status: Stripe.Dispute.Status | string,
 ): Exclude<StripePaymentLifecycleState, "refunded"> {

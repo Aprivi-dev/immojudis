@@ -8,6 +8,7 @@ import {
   normalizePlanCode,
   type PlanCode,
   type PlanStatus,
+  SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY,
 } from "@/lib/plans";
 import { nullableRpcArg } from "@/lib/rpc-args";
 import {
@@ -1113,7 +1114,7 @@ async function syncStripeSubscription(
       canceled_at: unixToIso(current.canceled_at),
       // Réécrit à chaque synchronisation, `null` compris : litige pour lequel l'encaissement est
       // suspendu chez Stripe, absent pour une suspension posée à la main.
-      stripe_pause_dispute_id: disputePauseIdOf(current),
+      [SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]: disputePauseIdOf(current),
       synced_at: new Date().toISOString(),
     }),
     p_plan_code: plan,

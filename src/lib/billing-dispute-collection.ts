@@ -44,11 +44,8 @@ const COLLECTING_STATUSES: ReadonlySet<Stripe.Subscription.Status> = new Set([
  * vu parmi les factures ouvertes.
  */
 const HOLDABLE_INVOICE_STATUSES = ["draft", "open"] as const;
-/**
- * Factures relâchées à la reprise : un mois déjà impayé avant le litige, jamais un brouillon. Le
- * rapprochement liste les mêmes pour repérer une facture restée retenue.
- */
-export const RELEASABLE_INVOICE_STATUSES = ["open"] as const;
+/** Factures relâchées à la reprise : un mois déjà impayé avant le litige, jamais un brouillon. */
+const RELEASABLE_INVOICE_STATUSES = ["open"] as const;
 
 /**
  * Identifiant du litige pour lequel l'encaissement est suspendu, `null` si l'encaissement n'est pas
@@ -190,7 +187,7 @@ export async function resumeCollectionAfterDispute(
   if (subscription.pause_collection) {
     return { outcome: "paused_by_operator", subscription };
   }
-  if (!subscriptionEnding(subscription)) {
+  if (disputeHoldsReleasable(subscription)) {
     await releaseDisputeHolds(subscription.id);
   }
   if (await userHasOpenPaymentDispute(userId)) {
@@ -201,14 +198,25 @@ export async function resumeCollectionAfterDispute(
 }
 
 /**
- * Résiliation programmée, en fin de période (`cancel_at_period_end`) ou à une date (`cancel_at`) : le
- * client a résilié, les relances de ses factures retenues ne reprennent pas. Le rapprochement lit la
- * même règle pour dire si une facture retenue aurait dû être relâchée.
+ * La reprise relâcherait-elle les factures retenues de cet abonnement ? Seulement s'il n'est pas
+ * terminé, que ses prélèvements ne sont plus suspendus (une suspension restée en place, posée à la
+ * main, garderait l'accès coupé pendant le prélèvement), et sans résiliation programmée, en fin de
+ * période (`cancel_at_period_end`) ou à une date (`cancel_at`) : la confirmation de résiliation a
+ * promis qu'aucun prélèvement n'aurait lieu d'ici la fin. Le rapprochement lit la même règle pour
+ * dire si une facture retenue aurait dû être relâchée.
  */
-export function subscriptionEnding(
-  subscription: Pick<Stripe.Subscription, "cancel_at_period_end" | "cancel_at">,
+export function disputeHoldsReleasable(
+  subscription: Pick<
+    Stripe.Subscription,
+    "status" | "pause_collection" | "cancel_at_period_end" | "cancel_at"
+  >,
 ): boolean {
-  return subscription.cancel_at_period_end || subscription.cancel_at != null;
+  return (
+    !stripeSubscriptionTerminated(subscription.status) &&
+    !subscription.pause_collection &&
+    !subscription.cancel_at_period_end &&
+    subscription.cancel_at == null
+  );
 }
 
 /**

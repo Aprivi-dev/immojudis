@@ -10,6 +10,7 @@ import {
   normalizePlanCode,
   pastDueGraceEnd,
   PLAN_LIMITS,
+  SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY,
   type FeatureKey,
   type PlanBilling,
   type PlanEntitlements,
@@ -105,7 +106,8 @@ export async function resolvePlanEntitlements(
     // litige (`billing-dispute-collection.ts`) : une suspension posée à la main n'en a pas.
     suspendedByDispute:
       data?.status === "paused" &&
-      stringValue(asRecordOrNull(data.metadata)?.stripe_pause_dispute_id) !== null,
+      stringValue(asRecordOrNull(data.metadata)?.[SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]) !==
+        null,
   };
   // Essai gratuit de 7 jours à l'inscription : pendant son essai, un compte gratuit qui a un
   // profil reçoit l’offre Analyse, avec ses quotas (rapports, PDF, actualisations). L'état vient de
