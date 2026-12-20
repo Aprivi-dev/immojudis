@@ -528,10 +528,10 @@ const stripeObject = (overrides: Record<string, unknown> = {}) =>
     canceled_at: null,
     ...overrides,
   }) as unknown as Stripe.Subscription;
+const pausedForDispute = (overrides: Record<string, unknown> = {}) =>
+  stripeSubscriptionView(stripeObject(overrides));
 
 describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", () => {
-  const pausedForDispute = (overrides: Record<string, unknown> = {}) =>
-    stripeSubscriptionView(stripeObject(overrides));
   const pausedManually = () => pausedForDispute({ metadata: { user_id: "user-1" } });
   const kinds = (discrepancies: BillingDiscrepancy[]) => discrepancies.map((item) => item.kind);
 
@@ -884,10 +884,8 @@ describe("factures ouvertes pendant un litige", () => {
     ...overrides,
   });
   const collecting = () => invoice({ heldForDispute: false, collecting: true });
-  const view = (overrides: Record<string, unknown> = {}) =>
-    stripeSubscriptionView(stripeObject(overrides));
   const lifted = (overrides: Record<string, unknown> = {}) =>
-    view({ pause_collection: null, metadata: { user_id: "user-1" }, ...overrides });
+    pausedForDispute({ pause_collection: null, metadata: { user_id: "user-1" }, ...overrides });
   const compareInvoices = (
     stripeSubscriptions: StripeSubscriptionView[],
     invoices = [invoice()],
@@ -908,8 +906,8 @@ describe("factures ouvertes pendant un litige", () => {
   });
 
   it("facture retenue, abonnement suspendu, en résiliation programmée ou terminé : rien à signaler", () => {
-    expect(compareInvoices([view()])).toEqual([]);
-    expect(compareInvoices([view({ metadata: { user_id: "user-1" } })])).toEqual([]);
+    expect(compareInvoices([pausedForDispute()])).toEqual([]);
+    expect(compareInvoices([pausedForDispute({ metadata: { user_id: "user-1" } })])).toEqual([]);
     expect(compareInvoices([lifted({ cancel_at_period_end: true })])).toEqual([]);
     expect(compareInvoices([lifted({ cancel_at: 1_900_000_000 })])).toEqual([]);
     expect(compareInvoices([lifted({ status: "canceled" })])).toEqual([]);
@@ -931,10 +929,10 @@ describe("factures ouvertes pendant un litige", () => {
 
   it("facture relancée pendant une suspension de litige : alerte, résiliation programmée comprise", () => {
     for (const subscription of [
-      view(),
-      view({ status: "past_due" }),
-      view({ cancel_at_period_end: true }),
-      view({ pause_collection: { behavior: "void", resumes_at: 1_900_000_000 } }),
+      pausedForDispute(),
+      pausedForDispute({ status: "past_due" }),
+      pausedForDispute({ cancel_at_period_end: true }),
+      pausedForDispute({ pause_collection: { behavior: "void", resumes_at: 1_900_000_000 } }),
     ]) {
       expect(compareInvoices([subscription], [collecting()])).toEqual([
         expect.objectContaining({
@@ -953,14 +951,17 @@ describe("factures ouvertes pendant un litige", () => {
   it("facture relancée hors suspension de litige : rien à signaler", () => {
     // Abonnement non suspendu (impayé ordinaire), suspendu à la main, terminé, ou introuvable.
     expect(compareInvoices([lifted({ status: "past_due" })], [collecting()])).toEqual([]);
-    expect(compareInvoices([view({ metadata: { user_id: "user-1" } })], [collecting()])).toEqual(
-      [],
-    );
-    expect(compareInvoices([view({ status: "canceled" })], [collecting()])).toEqual([]);
+    expect(
+      compareInvoices([pausedForDispute({ metadata: { user_id: "user-1" } })], [collecting()]),
+    ).toEqual([]);
+    expect(compareInvoices([pausedForDispute({ status: "canceled" })], [collecting()])).toEqual([]);
     expect(compareInvoices([], [collecting()])).toEqual([]);
     // Facture retenue à la main, sans notre repère : ni retenue pour un litige, ni relancée.
     expect(
-      compareInvoices([view()], [invoice({ heldForDispute: false, collecting: false })]),
+      compareInvoices(
+        [pausedForDispute()],
+        [invoice({ heldForDispute: false, collecting: false })],
+      ),
     ).toEqual([]);
   });
 });
