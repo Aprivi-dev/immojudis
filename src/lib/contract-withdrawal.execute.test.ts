@@ -37,7 +37,7 @@ const periodEnd = Date.UTC(2026, 9, 31) / 1000;
 
 function chain(result: { data: unknown; error: unknown }, table = "") {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq"]) query[method] = () => query;
+  for (const method of ["select", "eq", "in"]) query[method] = () => query;
   query.update = (value: unknown) => {
     mocks.updates.push({ table, value });
     return query;
@@ -392,6 +392,7 @@ describe("executeContractWithdrawal : M4 et F3", () => {
       user_id: USER_ID,
       identity_status: "verified",
       operator_notes: "Pièce reçue le 03/10.",
+      submitted_at: "2026-11-10T08:00:00.000Z",
       metadata,
     };
   }
@@ -418,6 +419,75 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     });
     expect(mocks.updates.filter((entry) => entry.table === "user_subscriptions")).toEqual([]);
     expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+  });
+
+  it("abonnement : la fin légale prudente vient de la souscription figée dans la demande", async () => {
+    tables({
+      data_subject_requests: requestRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: {
+          kind: "subscription",
+          subscribed_at: "2026-12-11T09:00:00.000Z",
+          price_label: null,
+        },
+      }),
+      user_subscriptions: { stripe_subscription_id: "sub_1" },
+    });
+    expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toEqual({
+      target: "subscription",
+      hasStripeSubscription: true,
+      // Envoyée le 10 novembre, avant même la souscription figée : dans le délai.
+      withdrawalPeriod: {
+        lastDay: "2026-12-28",
+        submittedAt: "2026-11-10T08:00:00.000Z",
+        timing: "in_time",
+      },
+    });
+    // Demande antérieure à la page : aucune date de souscription, aucune fin calculée.
+    tables({ data_subject_requests: requestRow(), user_subscriptions: null });
+    expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toEqual({
+      target: "subscription",
+      hasStripeSubscription: false,
+      withdrawalPeriod: null,
+    });
+  });
+
+  it("abonnement envoyé après le dernier jour : refusé sans la confirmation de plus, avant tout appel à Stripe", async () => {
+    tables({
+      data_subject_requests: {
+        ...requestRow({
+          source: "contract_withdrawal_page",
+          withdrawal_target: {
+            kind: "subscription",
+            subscribed_at: "2026-10-01T09:00:00.000Z",
+            price_label: null,
+          },
+        }),
+        submitted_at: "2026-10-20T09:00:00.000Z",
+      },
+      user_subscriptions: { stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1" },
+    });
+    await expect(run("full", "2026-10-21T00:00:00.000Z")).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("envoyée après le dernier jour du délai"),
+    });
+    expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
+    expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+
+    mocks.subscriptionsRetrieve.mockResolvedValue(subscription(null));
+    mocks.chargesList.mockResolvedValue({ data: [], has_more: false });
+    await executeContractWithdrawal({
+      auth,
+      input: {
+        requestId: REQUEST_ID,
+        refundMode: "full",
+        confirm: true,
+        confirmLateWithdrawal: true,
+      },
+      now: new Date("2026-10-21T00:00:00.000Z"),
+    });
+    expect(mocks.updatePrivacyRequest).toHaveBeenCalledTimes(1);
   });
 
   it("F3 : ajoute la note au journal opérateur et ne rétrograde pas l'identité vérifiée", async () => {
@@ -556,6 +626,105 @@ describe("executeContractWithdrawal : M4 et F3", () => {
       expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
         purchase: { deducted: false },
       });
+    });
+
+    it("le contexte compare la date d'envoi de la rétractation au délai, jamais la date de consultation", async () => {
+      // Payé le samedi 12 décembre 2026 à 0 h 10 (heure de Paris) : dernier jour le lundi 28, fin légale
+      // le 29 à 0 h 00 (23 h 00 UTC), marge de 24 heures jusqu'au 30 à 0 h 00.
+      const paidAt = "2026-12-11T23:10:00.000Z";
+      const timingWhenSent = async (submittedAt: string) => {
+        purchaseTables({ commercial_acceptance_id: null, paid_at: paidAt });
+        const rows = mocks.from.getMockImplementation()!;
+        mocks.from.mockImplementation((table: string) =>
+          table === "data_subject_requests"
+            ? chain({
+                data: {
+                  ...requestRow({
+                    withdrawal_target: { kind: "sale_unlock_purchase", purchase_id: PURCHASE_ID },
+                  }),
+                  submitted_at: submittedAt,
+                },
+                error: null,
+              })
+            : rows(table),
+        );
+        const context = await getContractWithdrawalContext({ auth, requestId: REQUEST_ID });
+        return context.target === "sale_unlock_purchase"
+          ? context.purchase?.withdrawalPeriod
+          : null;
+      };
+      // Envoyée à temps, examinée six mois plus tard : toujours « dans le délai ».
+      vi.useFakeTimers({ now: new Date("2027-06-01T12:00:00.000Z"), toFake: ["Date"] });
+      try {
+        expect(await timingWhenSent("2026-12-28T22:59:00.000Z")).toEqual({
+          lastDay: "2026-12-28",
+          submittedAt: "2026-12-28T22:59:00.000Z",
+          timing: "in_time",
+        });
+        expect((await timingWhenSent("2026-12-28T23:00:00.000Z"))?.timing).toBe("within_margin");
+        expect((await timingWhenSent("2026-12-29T22:59:00.000Z"))?.timing).toBe("within_margin");
+        expect((await timingWhenSent("2026-12-29T23:00:00.000Z"))?.timing).toBe("late");
+      } finally {
+        vi.useRealTimers();
+      }
+      purchaseTables({ commercial_acceptance_id: null, paid_at: null });
+      expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
+        purchase: { withdrawalPeriod: null },
+      });
+    });
+
+    it.each([
+      ["dans les 24 heures qui suivent le dernier jour", "2026-12-29T08:00:00.000Z"],
+      ["après le dernier jour", "2027-01-05T08:00:00.000Z"],
+    ])(
+      "achat : rétractation envoyée %s, refusée sans la confirmation de plus, exécutée avec",
+      async (_, submittedAt) => {
+        purchaseTables({ paid_at: "2026-12-11T23:10:00.000Z" });
+        const rows = mocks.from.getMockImplementation()!;
+        mocks.from.mockImplementation((table: string) =>
+          table === "data_subject_requests"
+            ? chain({
+                data: {
+                  ...requestRow({
+                    withdrawal_target: { kind: "sale_unlock_purchase", purchase_id: PURCHASE_ID },
+                  }),
+                  submitted_at: submittedAt,
+                },
+                error: null,
+              })
+            : rows(table),
+        );
+        await expect(run("full", "2027-01-06T00:00:00.000Z")).rejects.toMatchObject({
+          status: 409,
+          message: expect.stringContaining("envoyée après le dernier jour du délai"),
+        });
+        expect(mocks.refundsList).not.toHaveBeenCalled();
+        expect(mocks.refundsCreate).not.toHaveBeenCalled();
+        expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+
+        const result = await executeContractWithdrawal({
+          auth,
+          input: {
+            requestId: REQUEST_ID,
+            refundMode: "full",
+            confirm: true,
+            confirmLateWithdrawal: true,
+          },
+          now: new Date("2027-01-06T00:00:00.000Z"),
+        });
+        expect(result.refundedCents).toBe(1_900);
+      },
+    );
+
+    it("achat : envoyée dans le délai, ou payé à une date inconnue, aucune confirmation de plus", async () => {
+      purchaseTables({ paid_at: "2026-11-09T10:00:00.000Z" });
+      expect((await run("full", "2027-01-06T00:00:00.000Z")).refundedCents).toBe(1_900);
+      vi.clearAllMocks();
+      mocks.refundsList.mockResolvedValue({ data: [] });
+      mocks.refundsCreate.mockResolvedValue({ id: "re_unit", amount: 1_900 });
+      mocks.updatePrivacyRequest.mockImplementation(async ({ input }) => input);
+      purchaseTables({ paid_at: null });
+      expect((await run("full", "2027-01-06T00:00:00.000Z")).refundedCents).toBe(1_900);
     });
 
     it("rembourse un achat dont la réservation a expiré (31 minutes)", async () => {

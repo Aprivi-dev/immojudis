@@ -264,6 +264,8 @@ describe("sitemap.xml (static pages)", () => {
     expect(byUrl.get("https://immojudis.com/classement-des-annonces")).toBe("2026-10-26");
     expect(byUrl.get("https://immojudis.com/a-propos")).toBe("2026-10-26");
     expect(byUrl.get("https://immojudis.com/legal")).toBe("2026-10-26");
+    // La fonction de rétractation en ligne, trouvable par les moteurs comme les autres pages légales.
+    expect(byUrl.get("https://immojudis.com/renoncer-au-contrat")).toBe("2026-12-21");
     expect(byUrl.get("https://immojudis.com/conditions-generales")).toBe("2026-10-26");
   });
 

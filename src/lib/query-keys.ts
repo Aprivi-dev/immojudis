@@ -38,6 +38,8 @@ export const alertNotifications = (userId: string) => ["alert-notifications", us
 export const notificationPreferences = (userId: string) =>
   ["notification-preferences", userId] as const;
 export const privacyRequests = () => ["privacy-requests"] as const;
+/** Contrats proposés sur « Renoncer au contrat » : propres au compte, d'où le compte dans la clé. */
+export const withdrawableContracts = (userKey: Id) => ["withdrawable-contracts", userKey] as const;
 /** Offre Analyse publique ; l'essai proposé dépend du compte, d'où le compte dans la clé. */
 export const billingOffer = (userKey: Id) => ["billing-offer", userKey] as const;
 

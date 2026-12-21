@@ -6,17 +6,23 @@ import {
   emailLayout,
   emailLink,
   emailParagraph,
+  emailPanel,
   emailPreheaderFrom,
 } from "@/lib/email-layout";
 import { formatDate, formatDateTime } from "@/lib/format/dates";
 import { lowerFirst } from "@/lib/format/text";
 import { escapeHtml } from "@/lib/guards";
-import { privacyResponseDelayLabel } from "@/lib/privacy-deadline";
+import {
+  CONTRACT_WITHDRAWAL_RESPONSE_DAYS,
+  privacyResponseDelayLabel,
+} from "@/lib/privacy-deadline";
 import {
   privacyRequestTypeLabel,
+  WITHDRAWAL_RECEIPT_LABELS,
   WITHDRAWAL_TARGET_NAMES,
   withdrawalTargetDescription,
-  withdrawalTargetLabel,
+  withdrawalSentAt,
+  withdrawalTargetSummary,
   type PrivacyRequestType,
   type WithdrawalTarget,
 } from "@/lib/privacy-request-types";
@@ -59,18 +65,25 @@ export type PrivacyRequestSubjectKind = "account" | "information_agent_professio
 type Envelope = { from: string; to: string; appUrl: string };
 
 /**
- * Faits d'une demande, communs aux trois emails. Une rétractation porte toujours son contrat visé et le
- * message de la personne (nul s'il n'y en a pas) ; les autres types n'en ont pas.
+ * Faits d'une demande, communs aux trois emails. Une rétractation porte toujours son contrat concerné, le
+ * prénom et le nom déclarés et le message de la personne (nuls s'ils manquent) ; les autres types n'en ont
+ * pas.
  */
 export type PrivacyRequestFacts = {
   submittedAt: string;
   dueAt: string;
   subjectKind: PrivacyRequestSubjectKind;
 } & (
-  | { requestType: "contract_withdrawal"; withdrawal: WithdrawalTarget; message: string | null }
+  | {
+      requestType: "contract_withdrawal";
+      withdrawal: WithdrawalTarget;
+      declarant: string | null;
+      message: string | null;
+    }
   | {
       requestType: Exclude<PrivacyRequestType, "contract_withdrawal">;
       withdrawal?: never;
+      declarant?: never;
       message?: never;
     }
 );
@@ -156,30 +169,37 @@ function requestAcknowledgement(facts: PrivacyRequestFacts): AcknowledgementCont
 }
 
 /**
- * Rétractation : le contrat visé (écrit comme dans le formulaire Mes droits), l'heure du dépôt
- * (`submittedAt`, heure de Paris) et le message de la personne, sans rien dire de l'issue (ni montant ni
- * délai de remboursement, ni appréciation du droit).
+ * Rétractation : la déclaration telle que la page « Renoncer au contrat » l'a reçue (contrat concerné,
+ * prénom et nom, heure d'envoi `submittedAt` à Paris, message de la personne), avec les intitulés de son
+ * écran de confirmation, sans rien dire de l'issue (ni montant ni délai de remboursement, ni appréciation
+ * du droit). Une demande ancienne sans prénom ni nom n'a pas cette ligne.
  */
 function withdrawalAcknowledgement(
   facts: PrivacyRequestFacts & { requestType: "contract_withdrawal" },
 ): AcknowledgementContent {
   const { withdrawal } = facts;
   const submittedAt = formatDateTime(facts.submittedAt);
+  const sentAt = withdrawalSentAt(facts.submittedAt);
   return {
     subject: `Votre rétractation est enregistrée : ${lowerFirst(WITHDRAWAL_TARGET_NAMES[withdrawal.kind])}`,
-    preheader: `Rétractation enregistrée le ${submittedAt}, heure de Paris.`,
-    intro: `Nous avons enregistré votre rétractation le ${submittedAt} (heure de Paris). Elle porte sur votre ${lowerFirst(withdrawalTargetDescription(withdrawal))}. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.`,
+    preheader: `Rétractation envoyée le ${submittedAt}, heure de Paris.`,
+    intro: `Nous avons enregistré votre rétractation le ${sentAt}. Elle porte sur votre ${lowerFirst(withdrawalTargetDescription(withdrawal))}. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.`,
     rows: [
       ["Nature de la demande", privacyRequestTypeLabel(facts.requestType)],
-      ["Contrat visé", withdrawalTargetLabel(withdrawal)],
-      ["Enregistrée le", `${submittedAt} (heure de Paris)`],
-      ["Échéance de réponse", responseDueValue(facts)],
+      [WITHDRAWAL_RECEIPT_LABELS.contract, withdrawalTargetSummary(withdrawal)],
+      ...(facts.declarant ? [[WITHDRAWAL_RECEIPT_LABELS.declarant, facts.declarant] as const] : []),
+      [WITHDRAWAL_RECEIPT_LABELS.sentAt, sentAt],
+      // « 14 jours après l'envoi » : ne se confond pas avec le délai de rétractation.
+      [
+        "Échéance de réponse",
+        `${formatDate(facts.dueAt)} (${CONTRACT_WITHDRAWAL_RESPONSE_DAYS} jours après l’envoi)`,
+      ],
     ],
     message: facts.message?.trim() ? facts.message : null,
   };
 }
 
-const MESSAGE_HEADING = "Vos précisions :";
+const MESSAGE_HEADING = `${WITHDRAWAL_RECEIPT_LABELS.message} :`;
 
 /** Accusé de réception au demandeur : celui d'une rétractation, ou l'accusé commun des autres demandes. */
 export function buildPrivacyRequestAcknowledgementMessage(
@@ -215,10 +235,11 @@ export function buildPrivacyRequestAcknowledgementMessage(
       emailParagraph("Bonjour,"),
       emailParagraph(escapeHtml(intro)),
       emailKeyValueRows(rows),
+      // Les précisions, citées dans un encadré : un texte saisi ne se confond pas avec l'email.
       ...(message
         ? [
             emailParagraph(MESSAGE_HEADING, { marginBottom: 8, weight: 700 }),
-            emailParagraph(escapeHtml(message).replace(/\r?\n/g, "<br />")),
+            emailPanel(emailParagraph(escapeHtml(message).replace(/\r\n?|\n/g, "<br />"))),
           ]
         : []),
       emailParagraph(escapeHtml(follow)),

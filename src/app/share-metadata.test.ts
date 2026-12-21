@@ -51,6 +51,7 @@ const PAGES: Array<
   ["/legal", "legal", () => import("./legal/page")],
   ["/privacy", "privacy", () => import("./privacy/page")],
   ["/conditions-generales", "conditions-generales", () => import("./conditions-generales/page")],
+  ["/renoncer-au-contrat", "renoncer-au-contrat", () => import("./renoncer-au-contrat/page")],
   [
     "/sales",
     "sales",
@@ -87,5 +88,10 @@ describe("share metadata of the public pages", () => {
     expect(example.robots).toEqual({ index: true, follow: true });
     const courts = await (await import("./tribunaux/page")).generateMetadata();
     expect(courts.robots).toEqual({ index: true, follow: true });
+  });
+
+  it("laisse /renoncer-au-contrat indexable : on doit la trouver en cherchant la rétractation", async () => {
+    const { metadata } = await import("./renoncer-au-contrat/page");
+    expect(metadata.robots).toBeUndefined();
   });
 });

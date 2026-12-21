@@ -106,6 +106,7 @@ describe("DeferredGoogleAnalytics : pages exclues de la mesure", () => {
       "/contribuer",
       "/login",
       "/mes-droits",
+      "/renoncer-au-contrat",
     ]);
   });
 

@@ -334,6 +334,9 @@ describe("SiteHeader", () => {
     expect(menu.getByRole("link", { name: "Conditions générales" })).toBeTruthy();
     expect(menu.getByRole("link", { name: "Confidentialité" })).toBeTruthy();
     expect(menu.getByRole("link", { name: "Mes droits" })).toBeTruthy();
+    expect(menu.getByRole("link", { name: "Renoncer au contrat ici" }).getAttribute("href")).toBe(
+      "/renoncer-au-contrat",
+    );
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("link", { name: "Connexion" }).getAttribute("href")).toBe("/login");
   });

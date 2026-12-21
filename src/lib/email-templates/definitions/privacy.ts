@@ -18,6 +18,7 @@ const withdrawalFacts = {
   ...facts,
   requestType: "contract_withdrawal",
   dueAt: "2026-11-29T09:00:00Z",
+  declarant: "Camille Martin",
   message: null,
 } as const;
 
@@ -49,7 +50,7 @@ const acknowledgement: EmailTemplateDefinition = {
   key: "privacy_request_acknowledgement",
   label: "Accusé de réception d’une demande de droits",
   description:
-    "Envoyé au demandeur au dépôt : nature, date, échéance et suivi ; pour une rétractation, le contrat visé, l’heure du dépôt et les précisions de la personne.",
+    "Envoyé au demandeur au dépôt : nature, date, échéance et suivi ; pour une rétractation, le contrat concerné, le prénom et le nom déclarés, l’heure d’envoi et les précisions de la personne.",
   category: "privacy",
   sender: "TRANSACTIONAL_EMAIL_FROM",
   level: "readonly",
@@ -70,7 +71,11 @@ const acknowledgement: EmailTemplateDefinition = {
         buildPrivacyRequestAcknowledgementMessage(
           {
             ...withdrawalFacts,
-            withdrawal: { kind: "subscription" },
+            withdrawal: {
+              kind: "subscription",
+              subscribedAt: "2026-11-14T10:20:00Z",
+              priceLabel: "59 € TTC / mois",
+            },
             message: "Je me rétracte de l’abonnement souscrit le 14 novembre.\nMerci.",
           },
           envelope,
@@ -85,6 +90,7 @@ const acknowledgement: EmailTemplateDefinition = {
             withdrawal: {
               kind: "sale_unlock_purchase" as const,
               purchase: { paidAt: "2026-11-10T08:00:00Z", amountCents: SALE_UNLOCK_PRICE_CENTS },
+              saleLine: "Appartement, Marseille 8e · audience du 15 janvier 2027",
             },
           },
           envelope,
@@ -92,11 +98,12 @@ const acknowledgement: EmailTemplateDefinition = {
       ),
       variantFromMessage(
         "withdrawal-purchase-unknown",
-        "Rétractation d’un achat à l’unité, date et prix inconnus (demande ancienne)",
+        "Rétractation d’un achat à l’unité, date, prix et nom inconnus (demande ancienne)",
         buildPrivacyRequestAcknowledgementMessage(
           {
             ...withdrawalFacts,
-            withdrawal: { kind: "sale_unlock_purchase" as const, purchase: null },
+            declarant: null,
+            withdrawal: { kind: "sale_unlock_purchase" as const, purchase: null, saleLine: null },
           },
           envelope,
         ),

@@ -61,7 +61,7 @@ import {
   withPendingClosure,
   type NotifiableRequest,
 } from "./privacy-request-notifications";
-import { withdrawalTargetMetadata } from "./privacy-request-types";
+import { withdrawalMetadata } from "./privacy-request-types";
 
 const ENV = {
   RESEND_API_KEY: "re_test",
@@ -183,10 +183,23 @@ describe("notifyPrivacyRequestReceived (E1, E2)", () => {
 });
 
 describe("accusé de réception d'une rétractation", () => {
-  const purchase = {
-    id: "33333333-3333-4333-8333-333333333333",
-    paidAt: "2026-12-12T10:00:00Z",
-    amountCents: 1234,
+  const PURCHASE_ID = "33333333-3333-4333-8333-333333333333";
+  const declarant = { firstName: "Camille", lastName: "Martin" };
+  const paidPurchase = {
+    target: {
+      kind: "sale_unlock_purchase" as const,
+      purchase: { paidAt: "2026-12-12T10:00:00Z", amountCents: 1234 },
+      saleLine: "Appartement, Marseille 8e · audience du 15 janvier 2027",
+    },
+    purchaseId: PURCHASE_ID,
+  };
+  const subscription = {
+    target: {
+      kind: "subscription" as const,
+      subscribedAt: "2026-12-09T09:15:00Z",
+      priceLabel: "59 € TTC / mois",
+    },
+    purchaseId: null,
   };
 
   function withdrawalRow(metadata: Json, message: string | null = null): NotifiableRequest {
@@ -205,39 +218,63 @@ describe("accusé de réception d'une rétractation", () => {
     const ack = state.send.mock.calls.find(
       ([input]) => input.templateKey === "privacy_request_acknowledgement",
     )?.[0];
-    // Une seule fois par demande : la clé d'idempotence ne dépend pas du contrat visé.
+    // Une seule fois par demande : la clé d'idempotence ne dépend pas du contrat concerné.
     expect(ack.idempotencyKey).toBe(`privacy-request-ack-${REQUEST_ID}`);
     return ack.message as { subject: string; text: string; html: string };
   }
 
-  it("abonnement Analyse : contrat visé, heure du dépôt à l'heure de Paris et message de la personne", async () => {
+  it("abonnement Analyse : contrat, prénom et nom, heure d'envoi à Paris et message de la personne", async () => {
     const message = await acknowledgementSent(
-      withdrawalRow({ source: "authenticated_rights_portal" }, "Souscrit par erreur."),
+      withdrawalRow(
+        { source: "contract_withdrawal_page", ...withdrawalMetadata(subscription, declarant) },
+        "Souscrit par erreur.",
+      ),
     );
     expect(message.subject).toBe("Votre rétractation est enregistrée : abonnement Analyse");
-    expect(message.text).toContain("Contrat visé : Abonnement Analyse\n");
-    expect(message.text).toContain("Enregistrée le : 19 décembre 2026 à 14 h 30 (heure de Paris)");
+    expect(message.text).toContain(
+      "Contrat concerné : Abonnement Analyse — Souscrit le 9 décembre 2026 · 59 € TTC / mois\n",
+    );
+    expect(message.text).toContain("Prénom et nom : Camille Martin\n");
+    expect(message.text).toContain("Envoyée le : 19 décembre 2026 à 14 h 30 (heure de Paris)");
     expect(message.text).toContain("\nVos précisions :\nSouscrit par erreur.\n");
-    // L'exploitation ne reçoit toujours pas le message.
+    // L'exploitation ne reçoit ni le message, ni le prénom, ni le nom.
     const operator = state.send.mock.calls.find(
       ([input]) => input.templateKey === "privacy_request_operator",
     )?.[0];
-    expect(JSON.stringify(operator.message)).not.toContain("Souscrit par erreur");
+    expect(JSON.stringify(operator.message)).not.toMatch(/Souscrit par erreur|Camille|Martin/);
   });
 
-  it("achat : date et prix inscrits au dépôt, sans autre lecture en base", async () => {
+  it("achat : date, prix et vente figés au dépôt, sans autre lecture en base", async () => {
     const message = await acknowledgementSent(
       withdrawalRow({
-        source: "authenticated_rights_portal",
-        ...withdrawalTargetMetadata(purchase),
+        source: "contract_withdrawal_page",
+        ...withdrawalMetadata(paidPurchase, declarant),
       }),
     );
     expect(message.text).toContain(
-      "Contrat visé : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€)",
+      "Contrat concerné : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€) — Appartement, Marseille 8e · audience du 15 janvier 2027\n",
     );
     expect(message.text).not.toContain("Vos précisions");
     // Le contenu ne dépend que de la ligne de la demande : identique à chaque tentative.
     expect(new Set(state.tables)).toEqual(new Set(["data_subject_requests"]));
+  });
+
+  it("reprise par le suivi : l'accusé renvoyé garde les précisions, le nom et le contrat", async () => {
+    state.openRows = [
+      withdrawalRow(
+        { source: "contract_withdrawal_page", ...withdrawalMetadata(paidPurchase, declarant) },
+        "Première ligne\nDeuxième ligne",
+      ),
+    ];
+    const summary = await followUpPrivacyRequests(new Date("2026-12-19T14:00:00Z"), { env: ENV });
+    expect(summary.acknowledgement).toMatchObject({ sent: 1 });
+    const ack = state.send.mock.calls.find(
+      ([input]) => input.templateKey === "privacy_request_acknowledgement",
+    )?.[0];
+    expect(ack.message.text).toContain("\nVos précisions :\nPremière ligne\nDeuxième ligne\n");
+    expect(ack.message.html).toContain("Première ligne<br />Deuxième ligne");
+    expect(ack.message.text).toContain("Prénom et nom : Camille Martin\n");
+    expect(ack.message.text).toContain("Appartement, Marseille 8e · audience du 15 janvier 2027");
   });
 
   it("hors rétractation, le message de la personne n'est repris dans aucun email", async () => {
@@ -249,65 +286,116 @@ describe("accusé de réception d'une rétractation", () => {
     expect(JSON.stringify(state.send.mock.calls)).not.toContain("Mon message personnel");
   });
 
-  it.each([
-    [
-      "demande antérieure (seulement l'identifiant de l'achat)",
-      { kind: "sale_unlock_purchase", purchase_id: purchase.id },
-    ],
-    [
-      "date illisible",
-      {
-        kind: "sale_unlock_purchase",
-        purchase_id: purchase.id,
-        paid_at: "le 12 décembre",
-        amount_cents: 1234,
-      },
-    ],
-    [
-      "date lisible par Date.parse mais pas ISO",
-      {
-        kind: "sale_unlock_purchase",
-        purchase_id: purchase.id,
-        paid_at: "12/12/2026",
-        amount_cents: 1234,
-      },
-    ],
-    [
-      "montant non entier",
-      {
-        kind: "sale_unlock_purchase",
-        purchase_id: purchase.id,
-        paid_at: purchase.paidAt,
-        amount_cents: 12.34,
-      },
-    ],
-    [
-      "montant nul",
-      {
-        kind: "sale_unlock_purchase",
-        purchase_id: purchase.id,
-        paid_at: purchase.paidAt,
-        amount_cents: 0,
-      },
-    ],
-    [
-      "montant en texte",
-      {
-        kind: "sale_unlock_purchase",
-        purchase_id: purchase.id,
-        paid_at: purchase.paidAt,
-        amount_cents: "1234",
-      },
-    ],
-  ])("%s : l'achat est désigné sans date ni prix", async (_, target) => {
+  it("demande antérieure à la page : ni prénom ni nom, abonnement désigné sans date ni prix", async () => {
     const message = await acknowledgementSent(
-      withdrawalRow({ source: "authenticated_rights_portal", withdrawal_target: target }),
+      withdrawalRow({ source: "authenticated_rights_portal" }),
+    );
+    expect(message.text).toContain("\nContrat concerné : Abonnement Analyse\n");
+    expect(message.text).not.toContain("Prénom et nom");
+    expect(message.text).not.toContain("Souscrit le");
+  });
+
+  const frozenPurchase = {
+    kind: "sale_unlock_purchase",
+    purchase_id: PURCHASE_ID,
+    paid_at: "2026-12-12T10:00:00Z",
+    amount_cents: 1234,
+  };
+
+  it.each([
+    ["demande antérieure (seulement l'identifiant de l'achat)", { purchase_id: PURCHASE_ID }],
+    ["date illisible", { paid_at: "le 12 décembre" }],
+    ["date lisible par Date.parse mais pas ISO", { paid_at: "12/12/2026" }],
+    ["30 février", { paid_at: "2027-02-30T10:00:00Z" }],
+    ["mois 13", { paid_at: "2026-13-12T10:00:00Z" }],
+    ["heure 25", { paid_at: "2026-12-12T25:00:00Z" }],
+    ["montant non entier", { amount_cents: 12.34 }],
+    ["montant nul", { amount_cents: 0 }],
+    ["montant en texte", { amount_cents: "1234" }],
+    ["montant au-delà d'un entier de la base", { amount_cents: 2_147_483_648 }],
+  ])("%s : l'achat est désigné sans date ni prix", async (_, change) => {
+    const target = { ...frozenPurchase, ...change };
+    if (!("paid_at" in change) && !("amount_cents" in change)) {
+      delete (target as Partial<typeof frozenPurchase>).paid_at;
+      delete (target as Partial<typeof frozenPurchase>).amount_cents;
+    }
+    const message = await acknowledgementSent(
+      withdrawalRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: { ...target, kind: "sale_unlock_purchase" },
+      }),
     );
     expect(message.subject).toBe(
       "Votre rétractation est enregistrée : achat d’une vente à l’unité",
     );
-    expect(message.text).toContain("\nContrat visé : Achat d’une vente à l’unité\n");
+    expect(message.text).toContain("\nContrat concerné : Achat d’une vente à l’unité\n");
     expect(message.text).not.toContain("payé le");
+  });
+
+  it("montant maximal d'un entier de la base : encore lisible", async () => {
+    const message = await acknowledgementSent(
+      withdrawalRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: { ...frozenPurchase, amount_cents: 2_147_483_647 },
+      }),
+    );
+    expect(message.text).toContain("payé le 12 décembre 2026 (21\u202f474\u202f836,47\u00a0€)");
+  });
+
+  it.each([
+    ["date de souscription au 30 février", { subscribed_at: "2027-02-30T10:00:00Z" }, false],
+    ["libellé de prix sur deux lignes", { price_label: "59 €\nTTC" }, true],
+    ["libellé de prix vide", { price_label: "  " }, true],
+  ])("abonnement, %s : la donnée illisible est omise", async (_, change, dateShown) => {
+    const message = await acknowledgementSent(
+      withdrawalRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: {
+          kind: "subscription",
+          subscribed_at: "2026-12-09T09:15:00Z",
+          price_label: "59 € TTC / mois",
+          ...change,
+        },
+      }),
+    );
+    const line = message.text.match(/Contrat concerné : (.+)/)?.[1];
+    expect(line).toBe(
+      dateShown
+        ? "Abonnement Analyse — Souscrit le 9 décembre 2026"
+        : "Abonnement Analyse — 59 € TTC / mois",
+    );
+  });
+
+  it.each([
+    ["ligne de vente sur deux lignes", { sale_line: "Appartement\nMarseille" }],
+    ["ligne de vente avec un caractère de contrôle", { sale_line: "Appartement\u202e, Marseille" }],
+    ["ligne de vente trop longue", { sale_line: "a".repeat(201) }],
+  ])("%s : omise, l'achat reste désigné par sa date et son prix", async (_, change) => {
+    const message = await acknowledgementSent(
+      withdrawalRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: { ...frozenPurchase, ...change },
+      }),
+    );
+    expect(message.text).toContain(
+      "\nContrat concerné : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€)\n",
+    );
+  });
+
+  it.each([
+    ["nom manquant", { first_name: "Camille" }],
+    ["prénom vide", { first_name: " ", last_name: "Martin" }],
+    ["nom sur deux lignes", { first_name: "Camille", last_name: "Mar\ntin" }],
+    ["nom en nombre", { first_name: "Camille", last_name: 42 }],
+  ])("%s : la ligne « Prénom et nom » est omise", async (_, declared) => {
+    const message = await acknowledgementSent(
+      withdrawalRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: frozenPurchase,
+        withdrawal_declarant: declared,
+      }),
+    );
+    expect(message.text).not.toContain("Prénom et nom");
   });
 });
 

@@ -58,6 +58,8 @@ export type SaleUnlockConsent = z.infer<typeof saleUnlockConsentSchema>;
 
 /** Objet de l'acceptation de l'achat à l'unité (colonne `purpose`). */
 export const SALE_UNLOCK_ACCEPTANCE_PURPOSE = "sale_unlock_purchase";
+/** Objet de l'acceptation de l'abonnement Analyse (colonne `purpose`). */
+export const ANALYSIS_ACCEPTANCE_PURPOSE = "analyse_checkout";
 
 /** Ce que la confirmation dit de l'achat à l'unité : vente débloquée, ou crédit. */
 export type SaleUnlockConfirmationOutcome = "unlocked" | "credit";
@@ -121,7 +123,7 @@ export async function recordCommercialAcceptance({
   const { error } = await supabaseAdmin.from("commercial_acceptances").insert({
     id: acceptanceId,
     user_id: auth.userId,
-    purpose: "analyse_checkout",
+    purpose: ANALYSIS_ACCEPTANCE_PURPOSE,
     terms_version: consent.termsVersion,
     terms_sha256: LEGAL_DOCUMENTS.terms.sha256,
     privacy_version: consent.privacyVersion,
@@ -223,6 +225,14 @@ export async function recordSaleUnlockAcceptance({
     },
   });
   if (error) throw error;
+}
+
+/**
+ * La renonciation expresse au droit de rétractation a-t-elle été cochée avant le paiement de l'achat ?
+ * Lu dans la preuve d'acceptation écrite par `recordSaleUnlockAcceptance`.
+ */
+export function withdrawalWaiverAcknowledged(evidence: unknown): boolean {
+  return jsonRecord(evidence).withdrawal_waiver_acknowledged === true;
 }
 
 const SALE_UNLOCK_OFFER_LABEL = "Déblocage d’une vente à l’unité";

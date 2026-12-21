@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -770,6 +770,32 @@ describe("login page", () => {
     expect(screen.getByTestId("login-reason").textContent).toBe(
       "Connectez-vous pour consulter cette vente.",
     );
+  });
+
+  it("explique le détour depuis « Renoncer au contrat » : contrats après connexion, recours par email", () => {
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "contact@immojudis.example");
+    mocks.search = { reason: "renoncer" };
+    const { unmount } = render(<LoginPage />);
+    const reason = screen.getByTestId("login-reason");
+    expect(reason.textContent).toBe(
+      "Connectez-vous pour renoncer au contrat : vos contrats s’affichent ensuite, avec vos informations déjà remplies. Vous ne pouvez pas vous connecter ? Envoyez votre rétractation par email à contact@immojudis.example, avant la fin du délai de 14 jours.",
+    );
+    expect(
+      within(reason).getByRole("link", { name: "contact@immojudis.example" }).getAttribute("href"),
+    ).toBe("mailto:contact@immojudis.example");
+    unmount();
+
+    // Sans adresse de contact publiée : aucune adresse inventée, lien vers la page Contact.
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "");
+    render(<LoginPage />);
+    const fallback = screen.getByTestId("login-reason");
+    expect(fallback.textContent).toBe(
+      "Connectez-vous pour renoncer au contrat : vos contrats s’affichent ensuite, avec vos informations déjà remplies. Vous ne pouvez pas vous connecter ? Envoyez votre rétractation depuis la page Contact, avant la fin du délai de 14 jours.",
+    );
+    expect(within(fallback).getByRole("link", { name: "page Contact" }).getAttribute("href")).toBe(
+      "/contact",
+    );
+    vi.unstubAllEnvs();
   });
 
   it("répète la promesse du compte gratuit là où la colonne d'explication est masquée (mobile)", () => {

@@ -46,6 +46,7 @@ const WITHDRAWAL: PrivacyRequestAdminSummary = {
   operatorNotes: null,
   deadline: { daysRemaining: 26, overdue: false, dueSoon: false },
   withdrawalPurchaseId: null,
+  withdrawalDeclarant: null,
   notifications: { operator: "sent", acknowledgement: "sent", closure: null },
   closureResponse: null,
 };
@@ -88,6 +89,11 @@ beforeEach(() => {
   mocks.withdrawalContext.mockResolvedValue({
     target: "subscription",
     hasStripeSubscription: true,
+    withdrawalPeriod: {
+      lastDay: "2026-12-28",
+      submittedAt: "2026-12-20T17:04:00.000Z",
+      timing: "in_time",
+    },
   });
   mocks.guard.mockResolvedValue({ reasons: [], requiresConfirmation: false });
   mocks.erase.mockResolvedValue({});
@@ -108,6 +114,13 @@ describe("AdminPrivacyRequestsPanel : rétractation", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Résilier et rembourser" }));
+    expect(
+      await screen.findByText(
+        /Délai de rétractation : dernier jour le 28 décembre 2026 \(calcul prudent, heure de Paris, indicatif\)\. Rétractation envoyée le 20 décembre 2026 à 18 h 04 : dans le délai\./,
+      ),
+    ).toBeTruthy();
+    // Dans le délai : aucune confirmation de plus.
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(mocks.withdraw).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Confirmer : résilier et rembourser" }));
 
@@ -168,7 +181,11 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
         paidAt: "2026-11-12T08:00:00.000Z",
         amountCents: 1900,
         currency: "eur",
-        withinWithdrawalPeriod: true,
+        withdrawalPeriod: {
+          lastDay: "2026-11-26",
+          submittedAt: "2026-11-20T09:30:00.000Z",
+          timing: "in_time",
+        },
         accessProvided: true,
         deducted: false,
         waiverAcknowledged: true,
@@ -179,6 +196,11 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
 
     expect(
       await screen.findByText(/Accès fourni \(vente ouverte avec cet achat\) : oui/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Délai de rétractation : dernier jour le 26 novembre 2026 (calcul prudent, heure de Paris, indicatif). Rétractation envoyée le 20 novembre 2026 à 10 h 30 : dans le délai.",
+      ),
     ).toBeTruthy();
     expect(screen.queryByLabelText("Mode de remboursement")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Rembourser l’achat" }));
@@ -202,7 +224,11 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
         paidAt: "2026-11-12T08:00:00.000Z",
         amountCents: 1900,
         currency: "eur",
-        withinWithdrawalPeriod: true,
+        withdrawalPeriod: {
+          lastDay: "2026-11-26",
+          submittedAt: "2026-11-30T09:30:00.000Z",
+          timing: "late",
+        },
         accessProvided: false,
         deducted: true,
         waiverAcknowledged: true,
@@ -216,6 +242,115 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
         /Déduit du premier mois d’un abonnement : oui\. Plus remboursable seul/,
       ),
     ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Rétractation envoyée le 30 novembre 2026 à 10 h 30 : après ce dernier jour, à vérifier\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "within_margin",
+      "dans les 24 heures qui suivent ce dernier jour, à vérifier (fuseau horaire du client).",
+    ],
+    ["late", "après ce dernier jour, à vérifier."],
+  ])(
+    "envoyée après le dernier jour (%s) : le remboursement exige la case de confirmation, envoyée au serveur",
+    async (timing, label) => {
+      mocks.fetchRequests.mockResolvedValue(
+        list([{ ...WITHDRAWAL, withdrawalPurchaseId: "76000000-0000-4000-8000-000000000201" }]),
+      );
+      mocks.withdrawalContext.mockResolvedValue({
+        target: "sale_unlock_purchase",
+        purchase: {
+          id: "76000000-0000-4000-8000-000000000201",
+          state: "paid",
+          paidAt: "2026-11-12T08:00:00.000Z",
+          amountCents: 1900,
+          currency: "eur",
+          withdrawalPeriod: {
+            lastDay: "2026-11-26",
+            submittedAt: "2026-11-26T23:30:00.000Z",
+            timing,
+          },
+          accessProvided: false,
+          deducted: false,
+          waiverAcknowledged: true,
+          confirmationSent: true,
+        },
+      });
+      renderPanel();
+
+      expect(await screen.findByText(`à 0 h 30 : ${label}`, { exact: false })).toBeTruthy();
+      const arm = screen.getByRole("button", { name: "Rembourser l’achat" }) as HTMLButtonElement;
+      expect(arm.disabled).toBe(true);
+      fireEvent.click(
+        screen.getByLabelText(
+          "Je confirme le remboursement d’une rétractation envoyée après le dernier jour du délai.",
+        ),
+      );
+      expect(arm.disabled).toBe(false);
+      fireEvent.click(arm);
+      fireEvent.click(screen.getByRole("button", { name: "Confirmer : rembourser l’achat" }));
+      await waitFor(() => expect(mocks.withdraw).toHaveBeenCalledTimes(1));
+      expect(mocks.withdraw.mock.calls[0][0]).toEqual({
+        requestId: REQUEST_ID,
+        refundMode: "full",
+        confirm: true,
+        confirmLateWithdrawal: true,
+      });
+    },
+  );
+
+  it("abonnement envoyé après le dernier jour : même case ; conclusion inconnue : rien de plus", async () => {
+    mocks.withdrawalContext.mockResolvedValue({
+      target: "subscription",
+      hasStripeSubscription: true,
+      withdrawalPeriod: {
+        lastDay: "2026-12-28",
+        submittedAt: "2027-01-05T09:00:00.000Z",
+        timing: "late",
+      },
+    });
+    renderPanel();
+    expect(await screen.findByRole("checkbox")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Résilier et rembourser" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    cleanup();
+
+    mocks.withdrawalContext.mockResolvedValue({
+      target: "subscription",
+      hasStripeSubscription: true,
+      withdrawalPeriod: null,
+    });
+    renderPanel();
+    expect(
+      await screen.findByText(/Délai de rétractation : date de conclusion inconnue\./),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Résilier et rembourser" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+});
+
+describe("AdminPrivacyRequestsPanel : prénom et nom déclarés", () => {
+  it("les montre pour une rétractation qui en porte, rien sinon", async () => {
+    mocks.fetchRequests.mockResolvedValue(
+      list([{ ...WITHDRAWAL, withdrawalDeclarant: "Camille Martin" }]),
+    );
+    renderPanel();
+    expect(await screen.findByText("Prénom et nom déclarés : Camille Martin")).toBeTruthy();
+    cleanup();
+
+    mocks.fetchRequests.mockResolvedValue(list([WITHDRAWAL]));
+    renderPanel();
+    await screen.findByRole("heading", { name: "Rétractation d’un contrat" });
+    expect(screen.queryByText(/Prénom et nom déclarés/)).toBeNull();
   });
 });
 

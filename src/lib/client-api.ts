@@ -60,6 +60,8 @@ export {
 export {
   fetchPrivacyRequests,
   createPrivacyRequestClient,
+  fetchWithdrawableContracts,
+  fileContractWithdrawalClient,
   fetchAdminPrivacyRequests,
   updateAdminPrivacyRequest,
   executeAdminContractWithdrawal,

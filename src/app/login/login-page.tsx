@@ -16,6 +16,7 @@ import Mail from "lucide-react/dist/esm/icons/mail.js";
 import Scale from "lucide-react/dist/esm/icons/scale.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { Badge, buttonClasses, Card, Notice, PageTitle } from "@/components/ui/primitives";
+import { ByEmail } from "@/components/WithdrawalByEmail";
 import { toast } from "@/lib/toast";
 import { LAWYER_CONTACT_HREF, SPONSORED_LABEL } from "@/lib/lawyer-placement-label";
 import { useAuth } from "@/hooks/use-auth";
@@ -36,7 +37,7 @@ import {
   type LoginPageMode,
   type LoginReason,
 } from "@/lib/navigation";
-import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import { ANALYSIS_TRIAL_DAYS, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
 import {
@@ -106,7 +107,7 @@ function reasonCopy(
   reason: LoginReason,
   launchOffer: boolean,
   checkoutOpen: boolean | null,
-): { signup: string; login: string } {
+): { signup: ReactNode; login: ReactNode } {
   switch (reason) {
     case "alerte":
       return {
@@ -186,6 +187,17 @@ function reasonCopy(
           : "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
         login: "Connectez-vous pour appliquer ce calcul de frais à une vente réelle.",
       };
+    case "renoncer": {
+      const copy = (
+        <>
+          Connectez-vous pour renoncer au contrat : vos contrats s’affichent ensuite, avec vos
+          informations déjà remplies. Vous ne pouvez pas vous connecter ? Envoyez votre rétractation{" "}
+          <ByEmail email={publicLegalPublisher().contactEmail} />, avant la fin du délai de 14
+          jours.
+        </>
+      );
+      return { signup: copy, login: copy };
+    }
   }
 }
 

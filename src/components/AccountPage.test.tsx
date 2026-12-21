@@ -488,6 +488,88 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     expect(screen.getByText(/seul notre hébergeur, Supabase, la stocke/)).toBeTruthy();
   });
 
+  it.each(["active", "trialing", "past_due", "paused"])(
+    "propose de renoncer au contrat depuis la carte Abonnement d'un abonnement Analyse (%s)",
+    async (billingStatus) => {
+      mocks.plan.mockResolvedValue({
+        plan: {
+          plan: "analyse",
+          label: "Analyse",
+          hasAnalysisAccess: true,
+          currentPeriodEnd: "2027-01-09T09:00:00.000Z",
+          billing: {
+            status: billingStatus,
+            hasStripeCustomer: true,
+            hasStripeSubscription: true,
+            graceEndsAt: null,
+          },
+        },
+      });
+      mocks.overview.mockResolvedValue(status());
+      renderPage();
+
+      const block = within(await screen.findByTestId("account-withdrawal"));
+      expect(
+        (await screen.findByRole("heading", { name: "Abonnement" }))
+          .closest("section")
+          ?.contains(screen.getByTestId("account-withdrawal")),
+      ).toBe(true);
+      expect(
+        block.getByRole("heading", { name: "Arrêter l’abonnement ou y renoncer" }),
+      ).toBeTruthy();
+      expect(screen.getByTestId("account-withdrawal").textContent).toContain(
+        "Résilier : vous arrêtez les prochains prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.",
+      );
+      expect(screen.getByTestId("account-withdrawal").textContent).toContain(
+        "Renoncer au contrat : vous exercez votre droit de rétractation, dans le délai de 14 jours prévu à l’article 6 des conditions générales.",
+      );
+      expect(
+        block.getByRole("link", { name: "Renoncer au contrat ici" }).getAttribute("href"),
+      ).toBe("/renoncer-au-contrat");
+      // La carte Mes données ne parle plus de rétractation.
+      const data = (await screen.findByRole("heading", { name: "Mes données" })).closest(
+        "section",
+      )!;
+      expect(data.textContent).toContain(
+        "Demandez l’accès, la rectification ou l’effacement de vos données.",
+      );
+      expect(data.textContent).not.toMatch(/rétractation/);
+    },
+  );
+
+  it("sans abonnement Analyse (compte Découverte, essai prolongé), pas de bloc « Arrêter l’abonnement ou y renoncer »", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
+    });
+    mocks.overview.mockResolvedValue(status());
+    const { unmount } = renderPage();
+    await screen.findByRole("heading", { name: "Abonnement" });
+    expect(screen.queryByTestId("account-withdrawal")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Renoncer au contrat ici" })).toBeNull();
+    unmount();
+
+    mocks.plan.mockResolvedValue({
+      plan: {
+        plan: "analyse",
+        label: "Analyse",
+        hasAnalysisAccess: true,
+        launchOffer: true,
+        trialExtension: true,
+        trialEndsAt: "2026-12-01T13:05:00.000Z",
+        currentPeriodEnd: "2026-12-01T13:05:00.000Z",
+        billing: {
+          status: "trialing",
+          hasStripeCustomer: false,
+          hasStripeSubscription: false,
+          graceEndsAt: null,
+        },
+      },
+    });
+    renderPage();
+    await screen.findByTestId("account-launch-offer");
+    expect(screen.queryByTestId("account-withdrawal")).toBeNull();
+  });
+
   it("place « Mes points à écarter » juste après le profil d’investisseur, grisé sans l’offre Analyse", async () => {
     mocks.plan.mockResolvedValue({
       plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },

@@ -89,6 +89,15 @@ it("gives every public page access to the legal documents", () => {
   expect(legal.getByRole("link", { name: "Mes droits" }).getAttribute("href")).toBe("/mes-droits");
 });
 
+it("met la fonction de rétractation en tête de la ligne légale, soulignée", () => {
+  renderFooter();
+  const legal = within(screen.getByRole("navigation", { name: "Informations légales" }));
+  const links = legal.getAllByRole("link");
+  expect(links[0].textContent).toBe("Renoncer au contrat ici");
+  expect(links[0].getAttribute("href")).toBe("/renoncer-au-contrat");
+  expect(links[0].className).toContain("underline");
+});
+
 it("renvoie, depuis toutes les pages, vers la déclaration d'accessibilité (état non évalué)", () => {
   renderFooter();
   const legal = within(screen.getByRole("navigation", { name: "Informations légales" }));

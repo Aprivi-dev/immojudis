@@ -8,15 +8,28 @@ import { ANALYSIS_CHECKOUT_EXPIRY_MINUTES } from "@/lib/analysis-offer";
 import { PublicApiError } from "@/lib/api-errors";
 import { getStripe } from "@/lib/billing";
 import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
+import { withdrawalWaiverAcknowledged } from "@/lib/commercial-acceptance";
 import { formatPriceWithCents } from "@/lib/format/numbers";
-import { withinWithdrawalPeriod } from "@/lib/privacy-deadline";
-import { withdrawalPurchaseIdOf } from "@/lib/privacy-request-types";
 import {
-  hasLiveDeductionReservation,
-  isDeductedPurchase,
+  withdrawalConclusionOf,
+  withdrawalPurchaseIdOf,
+  withdrawalTargetOf,
+} from "@/lib/privacy-request-types";
+import {
   updatePrivacyRequestForAdmin,
   type PrivacyRequestAdminSummary,
 } from "@/lib/privacy-requests";
+import {
+  hasLiveDeductionReservation,
+  isDeductedPurchase,
+  purchasesWithAccessProvided,
+} from "@/lib/withdrawable-contracts";
+import {
+  sentAfterLastDay,
+  withdrawalLastDay,
+  withdrawalTiming,
+  type WithdrawalTiming,
+} from "@/lib/withdrawal-period";
 
 /*
  * Règle métier de la rétractation (CGU, version 2026-12-04.1, articles 2 bis et 6) :
@@ -48,6 +61,11 @@ export const contractWithdrawalInputSchema = z.object({
    * refund issued at once (same principle as `confirmEmail` for an erasure).
    */
   confirm: z.literal(true),
+  /**
+   * Rétractation envoyée après le dernier jour du délai (`sentAfterLastDay`) : l'opérateur a coché la
+   * confirmation de plus. Exigée par `executeContractWithdrawal` dans ce cas seulement.
+   */
+  confirmLateWithdrawal: z.literal(true).optional(),
 });
 
 export type ContractWithdrawalInput = z.infer<typeof contractWithdrawalInputSchema>;
@@ -183,7 +201,7 @@ export async function executeContractWithdrawal({
 
   const { data: request, error: requestError } = await supabaseAdmin
     .from("data_subject_requests")
-    .select("id,request_type,status,user_id,identity_status,operator_notes,metadata")
+    .select("id,request_type,status,user_id,identity_status,operator_notes,metadata,submitted_at")
     .eq("id", input.requestId)
     .single();
   if (requestError) throw requestError;
@@ -200,9 +218,9 @@ export async function executeContractWithdrawal({
   const purchaseId = withdrawalPurchaseIdOf(request.metadata);
   if (purchaseId) {
     const refund = await refundSaleUnlockPurchase({
-      requestId: request.id,
-      userId: request.user_id,
+      request: { id: request.id, userId: request.user_id, submittedAt: request.submitted_at },
       purchaseId,
+      lateConfirmed: input.confirmLateWithdrawal === true,
       now,
     });
     const updated = await closeWithdrawal({
@@ -217,6 +235,11 @@ export async function executeContractWithdrawal({
     return { request: updated, subscriptionCancelled: false, refundedCents: refund.refundedCents };
   }
 
+  assertLateWithdrawalConfirmed(
+    withdrawalConclusionOf(withdrawalTargetOf(request.metadata)),
+    request.submitted_at,
+    input.confirmLateWithdrawal === true,
+  );
   const { data: subscription, error: subscriptionError } = await supabaseAdmin
     .from("user_subscriptions")
     .select("stripe_customer_id,stripe_subscription_id,current_period_end")
@@ -376,27 +399,28 @@ function saleUnlockWithdrawalIdempotencyKey(purchaseId: string): string {
  * `user_subscriptions` (`handleChargeRefunded`, `billing-revocation.ts`).
  */
 async function refundSaleUnlockPurchase({
-  requestId,
-  userId,
+  request,
   purchaseId,
+  lateConfirmed,
   now,
 }: {
-  requestId: string;
-  userId: string;
+  request: { id: string; userId: string; submittedAt: string };
   purchaseId: string;
+  lateConfirmed: boolean;
   now: Date;
 }): Promise<{ refundedCents: number; note: string }> {
   const { data: purchase, error } = await supabaseAdmin
     .from("sale_unlock_purchases")
     .select(
-      "id,user_id,state,payment_intent_id,amount_cents,deducted_checkout_session_id,deduction_reserved_token,deduction_reserved_at",
+      "id,user_id,state,paid_at,payment_intent_id,amount_cents,deducted_checkout_session_id,deduction_reserved_token,deduction_reserved_at",
     )
     .eq("id", purchaseId)
     .maybeSingle();
   if (error) throw error;
-  if (!purchase || purchase.user_id !== userId) {
+  if (!purchase || purchase.user_id !== request.userId) {
     throw new PublicApiError("Achat à l'unité introuvable pour ce compte.", 409);
   }
+  assertLateWithdrawalConfirmed(purchase.paid_at, request.submittedAt, lateConfirmed);
   if (purchase.state === "refunded") {
     return { refundedCents: 0, note: "Achat déjà remboursé : aucun nouveau remboursement." };
   }
@@ -441,7 +465,7 @@ async function refundSaleUnlockPurchase({
       payment_intent: purchase.payment_intent_id,
       metadata: {
         reason: "contract_withdrawal",
-        [WITHDRAWAL_REQUEST_METADATA_KEY]: requestId,
+        [WITHDRAWAL_REQUEST_METADATA_KEY]: request.id,
         purchase_id: purchase.id,
       },
     },
@@ -453,8 +477,50 @@ async function refundSaleUnlockPurchase({
   };
 }
 
+/**
+ * Délai de rétractation (`withdrawal-period.ts`), indicatif : dernier jour du délai, et moment où la
+ * rétractation a été envoyée par rapport à lui (jamais le moment où l'opérateur la consulte). `null` :
+ * conclusion du contrat inconnue.
+ */
+export type WithdrawalPeriodFacts = {
+  lastDay: string;
+  submittedAt: string;
+  timing: WithdrawalTiming;
+} | null;
+
+function withdrawalPeriodFacts(
+  concludedAt: string | null,
+  submittedAt: string,
+): WithdrawalPeriodFacts {
+  const lastDay = withdrawalLastDay(concludedAt);
+  const timing = withdrawalTiming(concludedAt, new Date(submittedAt));
+  return lastDay && timing ? { lastDay, submittedAt, timing } : null;
+}
+
+/**
+ * Une rétractation envoyée après le dernier jour du délai n'est exécutée qu'avec la confirmation de
+ * l'opérateur (`confirmLateWithdrawal`), vérifiée avant toute action chez Stripe. Dans le délai, ou sans
+ * date de conclusion connue, rien n'est exigé de plus.
+ */
+function assertLateWithdrawalConfirmed(
+  concludedAt: string | null,
+  submittedAt: string,
+  confirmed: boolean,
+): void {
+  if (confirmed || !sentAfterLastDay(withdrawalTiming(concludedAt, new Date(submittedAt)))) return;
+  throw new PublicApiError(
+    "Rétractation envoyée après le dernier jour du délai : cochez la confirmation de plus pour exécuter le remboursement. Rien n'a été modifié.",
+    409,
+  );
+}
+
 export type ContractWithdrawalContext =
-  | { target: "subscription"; hasStripeSubscription: boolean }
+  | {
+      target: "subscription";
+      hasStripeSubscription: boolean;
+      /** Calculée depuis la date de souscription figée dans la demande. */
+      withdrawalPeriod: WithdrawalPeriodFacts;
+    }
   | {
       target: "sale_unlock_purchase";
       purchase: {
@@ -463,8 +529,8 @@ export type ContractWithdrawalContext =
         paidAt: string | null;
         amountCents: number;
         currency: string;
-        /** Payé depuis moins de 14 jours (délai de rétractation, à compter du paiement). */
-        withinWithdrawalPeriod: boolean;
+        /** Calculée depuis le paiement de l'achat. */
+        withdrawalPeriod: WithdrawalPeriodFacts;
         /** Une vente a été ouverte avec cet achat (vente achetée, ou crédit utilisé). */
         accessProvided: boolean;
         /** Déduit du premier mois d'un abonnement : plus remboursable seul (l'exécution est refusée). */
@@ -490,7 +556,7 @@ export async function getContractWithdrawalContext({
   assertAdmin(auth);
   const { data: request, error } = await supabaseAdmin
     .from("data_subject_requests")
-    .select("id,request_type,user_id,metadata")
+    .select("id,request_type,user_id,metadata,submitted_at")
     .eq("id", requestId)
     .single();
   if (error) throw error;
@@ -499,7 +565,13 @@ export async function getContractWithdrawalContext({
   }
   const purchaseId = withdrawalPurchaseIdOf(request.metadata);
   if (!purchaseId) {
-    if (!request.user_id) return { target: "subscription", hasStripeSubscription: false };
+    const withdrawalPeriod = withdrawalPeriodFacts(
+      withdrawalConclusionOf(withdrawalTargetOf(request.metadata)),
+      request.submitted_at,
+    );
+    if (!request.user_id) {
+      return { target: "subscription", hasStripeSubscription: false, withdrawalPeriod };
+    }
     const { data: subscription, error: subscriptionError } = await supabaseAdmin
       .from("user_subscriptions")
       .select("stripe_subscription_id")
@@ -509,6 +581,7 @@ export async function getContractWithdrawalContext({
     return {
       target: "subscription",
       hasStripeSubscription: Boolean(subscription?.stripe_subscription_id),
+      withdrawalPeriod,
     };
   }
   const { data: purchase, error: purchaseError } = await supabaseAdmin
@@ -523,11 +596,8 @@ export async function getContractWithdrawalContext({
     return { target: "sale_unlock_purchase", purchase: null };
   }
   const acceptanceId = purchase.commercial_acceptance_id;
-  const [unlocks, acceptance, confirmation] = await Promise.all([
-    supabaseAdmin
-      .from("user_sale_unlocks")
-      .select("id", { count: "exact", head: true })
-      .eq("purchase_id", purchase.id),
+  const [accessProvided, acceptance, confirmation] = await Promise.all([
+    purchasesWithAccessProvided([purchase.id]),
     acceptanceId
       ? supabaseAdmin
           .from("commercial_acceptances")
@@ -543,10 +613,8 @@ export async function getContractWithdrawalContext({
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
-  if (unlocks.error) throw unlocks.error;
   if (acceptance.error) throw acceptance.error;
   if (confirmation.error) throw confirmation.error;
-  const evidence = acceptance.data?.evidence as Record<string, unknown> | null | undefined;
   return {
     target: "sale_unlock_purchase",
     purchase: {
@@ -555,10 +623,12 @@ export async function getContractWithdrawalContext({
       paidAt: purchase.paid_at,
       amountCents: purchase.amount_cents,
       currency: purchase.currency,
-      withinWithdrawalPeriod: withinWithdrawalPeriod(purchase.paid_at),
-      accessProvided: (unlocks.count ?? 0) > 0,
+      withdrawalPeriod: withdrawalPeriodFacts(purchase.paid_at, request.submitted_at),
+      accessProvided: accessProvided.has(purchase.id),
       deducted: isDeductedPurchase(purchase),
-      waiverAcknowledged: evidence ? evidence.withdrawal_waiver_acknowledged === true : null,
+      waiverAcknowledged: acceptance.data
+        ? withdrawalWaiverAcknowledged(acceptance.data.evidence)
+        : null,
       confirmationSent: confirmation.data ? confirmation.data.status === "sent" : null,
     },
   };

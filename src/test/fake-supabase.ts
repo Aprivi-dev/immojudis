@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
  * aux lignes des tables, sans politique RLS : une ligne d'un autre compte n'est écartée que si le
  * code filtre lui-même par propriétaire. Un test qui retire ce filtre du code voit donc la ligne
  * d'autrui lue, modifiée ou supprimée. `single()` sans ligne rend l'erreur PGRST116 de PostgREST (objet simple,
- * pas une `Error`), comme le vrai client.
+ * pas une `Error`), comme le vrai client ; `insert` d'un `id` déjà présent rend l'erreur 23505.
  */
 
 export type FakeRow = Record<string, unknown>;
@@ -48,6 +48,14 @@ const NO_ROWS_ERROR = {
   details: "The result contains 0 rows",
   hint: null,
   message: "Cannot coerce the result to a single JSON object",
+};
+
+/** Insertion d'un `id` déjà présent : la clé primaire refuse la ligne, comme PostgreSQL. */
+const DUPLICATE_KEY_ERROR = {
+  code: "23505",
+  details: "Key (id) already exists.",
+  hint: null,
+  message: "duplicate key value violates unique constraint",
 };
 
 export function createFakeSupabase(
@@ -246,6 +254,12 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
 
     if (action === "insert" || action === "upsert") {
       const incoming = Array.isArray(this.payload) ? this.payload : [this.payload as FakeRow];
+      if (
+        action === "insert" &&
+        incoming.some((row) => row.id != null && this.rows.some((other) => other.id === row.id))
+      ) {
+        return { data: null, error: DUPLICATE_KEY_ERROR, count: null };
+      }
       result = incoming.map((row) => {
         const existing =
           action === "upsert"

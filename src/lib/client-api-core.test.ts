@@ -15,6 +15,7 @@ import {
   authHeaders,
   readJson,
   responseError,
+  SessionRequiredError,
 } from "./client-api-core";
 import { exportPropertyReportPdf } from "./client-api/property-reports";
 import { exportSalesCsv } from "./client-api/sale-analysis";
@@ -29,6 +30,8 @@ describe("authHeaders", () => {
     lazy.hasSupabaseAuthHint.mockReturnValue(false);
 
     await expect(authHeaders()).rejects.toThrow("Connexion requise.");
+    // Erreur typée : une page la reconnaît sans lire son message.
+    await expect(authHeaders()).rejects.toBeInstanceOf(SessionRequiredError);
     expect(lazy.getSupabase).not.toHaveBeenCalled();
   });
 
@@ -47,7 +50,7 @@ describe("authHeaders", () => {
       auth: { getSession: async () => ({ data: { session: null } }) },
     });
 
-    await expect(authHeaders()).rejects.toThrow("Connexion requise.");
+    await expect(authHeaders()).rejects.toBeInstanceOf(SessionRequiredError);
   });
 });
 

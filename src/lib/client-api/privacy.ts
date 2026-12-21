@@ -1,5 +1,10 @@
 import { apiRequest } from "@/lib/client-api-core";
 import type { ContractWithdrawalContext } from "@/lib/contract-withdrawal";
+import type {
+  WithdrawalFilingInput,
+  WithdrawalFilingResult,
+  WithdrawalPageData,
+} from "@/lib/contract-withdrawal-requests";
 import type { ProfessionalDataExport } from "@/lib/information-agent-professional-rights";
 import type { AccountDataExport } from "@/lib/privacy-account-export";
 import type {
@@ -22,6 +27,21 @@ export function createPrivacyRequestClient(
   data: PrivacyRequestInput,
 ): Promise<PrivacyRequestSummary> {
   return apiRequest<PrivacyRequestSummary>("/api/privacy/requests", { method: "POST", body: data });
+}
+
+/** Page « Renoncer au contrat » : les contrats du compte connecté et ses informations. */
+export function fetchWithdrawableContracts(): Promise<WithdrawalPageData> {
+  return apiRequest<WithdrawalPageData>("/api/privacy/withdrawal");
+}
+
+/** Dépose la rétractation ; une rétractation déjà ouverte pour ce contrat est renvoyée telle quelle. */
+export function fileContractWithdrawalClient(
+  data: WithdrawalFilingInput,
+): Promise<WithdrawalFilingResult> {
+  return apiRequest<WithdrawalFilingResult>("/api/privacy/withdrawal", {
+    method: "POST",
+    body: data,
+  });
 }
 
 export function fetchAdminPrivacyRequests(
@@ -50,6 +70,8 @@ export function executeAdminContractWithdrawal(data: {
   requestId: string;
   refundMode: "prorata" | "full";
   confirm: true;
+  /** Rétractation envoyée après le dernier jour du délai : confirmation de plus de l'opérateur. */
+  confirmLateWithdrawal?: true;
 }): Promise<{ refundedCents: number; subscriptionCancelled: boolean }> {
   return apiRequest<{ refundedCents: number; subscriptionCancelled: boolean }>(
     "/api/admin/privacy-requests/withdrawal",

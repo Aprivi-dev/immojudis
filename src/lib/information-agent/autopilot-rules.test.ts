@@ -15,10 +15,8 @@ import {
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
-import {
-  frenchPublicHolidays,
-  isWithinAutopilotSendWindow,
-} from "@/lib/information-agent/paris-time";
+import { frenchPublicHolidays } from "@/lib/french-public-holidays";
+import { isWithinAutopilotSendWindow } from "@/lib/information-agent/paris-time";
 
 const NOW = new Date("2026-11-03T09:30:00Z"); // mardi 10 h 30 à Paris
 
