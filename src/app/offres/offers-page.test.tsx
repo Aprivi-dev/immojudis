@@ -379,6 +379,23 @@ describe("page Offres", () => {
     );
   });
 
+  it("la résiliation prend effet à la fin de la période mensuelle en cours", async () => {
+    const { container } = render(<OffersPage />);
+    expect(
+      await screen.findByText(
+        /Sans engagement : résiliez quand vous voulez, même dès le premier jour ; vous gardez l’accès jusqu’à la fin de la période mensuelle en cours\./,
+      ),
+    ).toBeTruthy();
+    const answer = faqAnswer(container, "Comment résilier ?");
+    expect(answer).toContain(
+      "vous pouvez résilier dès le premier jour et garder l’accès jusqu’à la fin de la période mensuelle en cours. Depuis la page « Mon compte »",
+    );
+    expect(answer).toContain(
+      "La résiliation prend effet à la fin de la période mensuelle en cours. Le bouton « Gérer mon abonnement »",
+    );
+    expect(container.textContent).not.toMatch(/mois payé|période payée/);
+  });
+
   it("« Puis-je être remboursé ? » dit comment exercer la rétractation, avec un lien vers la page", () => {
     const { container } = render(<OffersPage />);
     expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(

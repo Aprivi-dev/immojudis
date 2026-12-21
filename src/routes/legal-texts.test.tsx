@@ -633,6 +633,14 @@ describe("mentions légales : rétractation depuis « Renoncer au contrat ici »
     );
     expect(link?.getAttribute("href")).toBe("/renoncer-au-contrat");
   });
+
+  it("laissent le libre choix de votre avocat lors d'une mise en relation", () => {
+    const text = pageText(<LegalPage />);
+    expect(text).toContain(
+      "La mise en relation ne remplace pas le libre choix de votre avocat, ne crée pas de mandat et ne constitue pas une validation juridique du dossier.",
+    );
+    expect(text).not.toContain("libre choix du conseil");
+  });
 });
 
 describe("mentions légales : API pour des tiers retirée du site", () => {

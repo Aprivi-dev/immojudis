@@ -175,6 +175,30 @@ describe("sendCommercialConfirmation", () => {
     expect(html).toMatch(/mes-droits"[^>]*>Mes droits<\/a>/);
     expect(html).not.toContain("Mes droits et rétractation");
   });
+
+  it("échappe le libellé du lien de rétractation dans le HTML", async () => {
+    wire({ offer_code: "analyse_subscription_recurring", evidence: {} });
+    vi.resetModules();
+    vi.doMock("@/lib/navigation", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/navigation")>()),
+      WITHDRAWAL_PAGE_LINK: { href: "/renoncer-au-contrat", label: "Renoncer <ici> & là" },
+    }));
+    try {
+      const acceptance = await import("@/lib/commercial-acceptance");
+      await acceptance.sendCommercialConfirmation({
+        acceptanceId: ACCEPTANCE_ID,
+        checkoutSessionId: "cs_escaped",
+        userId: "11111111-1111-4111-8111-111111111111",
+        paidAt: "2026-12-21T10:00:00.000Z",
+      });
+    } finally {
+      vi.doUnmock("@/lib/navigation");
+      vi.resetModules();
+    }
+
+    const { html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    expect(html).toContain(">Renoncer &lt;ici&gt; &amp; là</a>");
+  });
 });
 
 describe("achat d'une vente à l'unité : acceptation et confirmation", () => {

@@ -459,7 +459,7 @@ function confirmationLinks(appUrl: string): {
       `Exercer un droit sur vos données : ${rightsUrl}`,
     ],
     html: emailParagraph(
-      `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)} · ${emailLink(rightsUrl, "Mes droits")}`,
+      `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, escapeHtml(WITHDRAWAL_PAGE_LINK.label))} · ${emailLink(rightsUrl, "Mes droits")}`,
     ),
   };
 }

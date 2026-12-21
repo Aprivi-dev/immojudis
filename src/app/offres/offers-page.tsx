@@ -38,10 +38,7 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { salePurchaseOfferLine, salePurchaseOffersNote } from "@/lib/sale-unlock-offer-texts";
 import Link from "next/link";
 import { pathWithSearch, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
-import {
-  OFFERS_SALE_PURCHASE_WITHDRAWAL_TEXT,
-  OFFERS_WITHDRAWAL_TEXT,
-} from "@/lib/withdrawal-mentions";
+import { OFFERS_WITHDRAWAL_TEXT } from "@/lib/withdrawal-mentions";
 import { trackProductEvent } from "@/lib/product-events";
 import type { OffersFixedContent } from "./offers-fixed-content";
 
@@ -92,12 +89,7 @@ const NOT_OPEN_PREFIX = "Quand l’abonnement sera ouvert, les règles prévues 
 
 /** Décision du propriétaire du 10/11/2026 : dire que l'abonnement est sans engagement. */
 const NO_COMMITMENT_TEXT =
-  "Sans engagement : résiliez quand vous voulez, même dès le premier jour ; vous gardez l’accès jusqu’à la fin du mois payé.";
-
-/** Le renvoi vers la page de rétractation, coupé autour du libellé affiché comme un lien. */
-const [BEFORE_WITHDRAWAL_LINK, AFTER_WITHDRAWAL_LINK] = OFFERS_WITHDRAWAL_TEXT.split(
-  WITHDRAWAL_PAGE_LINK.label,
-);
+  "Sans engagement : résiliez quand vous voulez, même dès le premier jour ; vous gardez l’accès jusqu’à la fin de la période mensuelle en cours.";
 
 const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = [
   {
@@ -106,12 +98,12 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
       <>
         {subscriptionOpen ? null : NOT_OPEN_PREFIX}L’abonnement Analyse est prélevé automatiquement
         chaque mois, à la même date, tant que vous ne l’avez pas résilié. Il est sans engagement :
-        vous pouvez résilier dès le premier jour et garder l’accès jusqu’à la fin du mois payé.
-        Depuis la page « Mon compte », le bouton « Résilier mon abonnement » ouvre directement le
-        formulaire de résiliation du portail de paiement : vous résiliez à tout moment, la date de
-        fin d’accès est affichée avant confirmation. La résiliation prend effet à la fin de la
-        période payée. Le bouton « Gérer mon abonnement » donne accès à vos factures et à votre
-        moyen de paiement.
+        vous pouvez résilier dès le premier jour et garder l’accès jusqu’à la fin de la période
+        mensuelle en cours. Depuis la page « Mon compte », le bouton « Résilier mon abonnement »
+        ouvre directement le formulaire de résiliation du portail de paiement : vous résiliez à tout
+        moment, la date de fin d’accès est affichée avant confirmation. La résiliation prend effet à
+        la fin de la période mensuelle en cours. Le bouton « Gérer mon abonnement » donne accès à
+        vos factures et à votre moyen de paiement.
       </>
     ),
   },
@@ -171,11 +163,12 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
     answer: ({ subscriptionOpen, salePurchase }) => (
       <>
         {subscriptionOpen ? null : NOT_OPEN_PREFIX}Vous disposez d’un délai de rétractation de 14
-        jours. {BEFORE_WITHDRAWAL_LINK}
+        jours. {OFFERS_WITHDRAWAL_TEXT.beforeLink}
         <Link href={WITHDRAWAL_PAGE_LINK.href} className="font-semibold text-gold-text underline">
           {WITHDRAWAL_PAGE_LINK.label}
         </Link>
-        {AFTER_WITHDRAWAL_LINK} {salePurchase ? `${OFFERS_SALE_PURCHASE_WITHDRAWAL_TEXT} ` : null}
+        {OFFERS_WITHDRAWAL_TEXT.afterLink}{" "}
+        {salePurchase ? `${OFFERS_WITHDRAWAL_TEXT.salePurchase} ` : null}
         Si vous demandez l’exécution immédiate du service, un montant proportionnel au service déjà
         fourni peut rester dû. Les règles complètes figurent dans les{" "}
         <Link href="/conditions-generales" className="font-semibold text-gold-text underline">

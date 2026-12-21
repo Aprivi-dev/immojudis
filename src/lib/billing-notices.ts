@@ -336,7 +336,7 @@ export function buildTrialEndingMessage({
         ),
         emailParagraph(`${escapeHtml(cancel)} ${emailLink(accountUrl, "Mon compte")}`),
         emailParagraph(
-          `${escapeHtml(withdrawal)} ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)}`,
+          `${escapeHtml(withdrawal)} ${emailLink(withdrawalUrl, escapeHtml(WITHDRAWAL_PAGE_LINK.label))}`,
         ),
         SIGNATURE,
       ],

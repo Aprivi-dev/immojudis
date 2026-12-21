@@ -4,7 +4,7 @@ import { RightsPage } from "./rights-page";
 
 export const metadata: Metadata = {
   title: "Mes droits",
-  description: "Exercer un droit sur ses données personnelles ou demander une rétractation.",
+  description: "Exercer un droit sur ses données personnelles et suivre ses demandes.",
   robots: { index: false, follow: false },
 };
 

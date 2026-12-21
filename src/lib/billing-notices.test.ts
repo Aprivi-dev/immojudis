@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildCancellationConfirmationMessage,
   buildPaymentActionRequiredMessage,
@@ -151,6 +151,22 @@ describe("buildTrialEndingMessage", () => {
     );
     expect(message.text).not.toContain("mes-droits");
     expect(message.html).not.toContain("mes-droits");
+  });
+
+  it("échappe le libellé du lien de rétractation dans le HTML", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/navigation", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/navigation")>()),
+      WITHDRAWAL_PAGE_LINK: { href: "/renoncer-au-contrat", label: "Renoncer <ici> & là" },
+    }));
+    try {
+      const notices = await import("./billing-notices");
+      const message = notices.buildTrialEndingMessage({ ...base, trialEnd });
+      expect(message.html).toContain(">Renoncer &lt;ici&gt; &amp; là</a>");
+    } finally {
+      vi.doUnmock("@/lib/navigation");
+      vi.resetModules();
+    }
   });
 
   it("échappe aussi l'apostrophe d'une valeur insérée dans le HTML (échappement commun)", () => {

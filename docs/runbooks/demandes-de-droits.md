@@ -138,7 +138,22 @@ identifiant Stripe ou Resend brut. Le fichier se remet à l'adresse du demandeur
 
 Le site renvoie vers ce recours quand la personne ne peut pas se connecter ou que son contrat n'apparaît pas sur
 la page « Renoncer au contrat » (page elle-même, page de connexion, page Contact, emails de confirmation). Le
-formulaire Contact arrive lui aussi par email, à l'adresse de contact.
+formulaire Contact arrive lui aussi par email : à l'adresse définie par `CONTACT_EMAIL_TO`, à défaut à l'adresse
+de contact publiée (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`) ; l'adresse saisie par la personne devient l'adresse de
+réponse du message (`src/app/contact/actions.ts`).
+
+**Boîtes à relever** : une rétractation peut arriver par chacune de ces voies, à relever toutes.
+
+- La boîte de contact, et celle de `CONTACT_EMAIL_TO` si elle est différente.
+- Les réponses aux emails du site qui citent la rétractation :
+  - confirmations d'abonnement et d'achat : elles partent avec l'adresse de réponse du site
+    (`EMAIL_REPLY_TO`, à défaut l'adresse de contact publiée) ; sans adresse valide, une réponse va à
+    l'expéditeur (`TRANSACTIONAL_EMAIL_FROM`, à défaut `ALERT_EMAIL_FROM`) ;
+  - email de fin d'essai : aucune adresse de réponse (message « ne pas répondre ») ; une réponse va à
+    l'expéditeur (`NOREPLY_EMAIL_FROM`, à défaut `TRANSACTIONAL_EMAIL_FROM`, puis `ALERT_EMAIL_FROM`) ;
+  - accusé d'une rétractation déposée sur la page : aucune adresse de réponse non plus ; une réponse va à
+    l'expéditeur (`TRANSACTIONAL_EMAIL_FROM`, à défaut `ALERT_EMAIL_FROM`).
+- Le formulaire Contact, **sous n'importe quel sujet** : il n'a pas de sujet dédié à la rétractation.
 
 **Le panneau Conformité ne permet pas d'enregistrer une rétractation au nom d'un compte** : il liste les demandes
 déposées, les fait avancer et exécute une rétractation déposée depuis la page, mais n'en crée aucune. Une
@@ -146,22 +161,50 @@ rétractation reçue par email se traite donc à la main, hors du panneau, et le
 pas.
 
 1. **Qui, quand** : la personne qui relève la boîte de contact la prend en charge le jour de sa réception.
-2. **Date retenue** : la date de réception de l'email (heure de Paris), même si une confirmation est demandée
-   ensuite. Le délai de 14 jours se vérifie à cette date (calcul de « Rétractation » ci-dessus : dernier jour et
-   reports) ; le remboursement est dû au plus tard 14 jours après elle.
+   **Échéance** : noter dès la réception l'échéance de réponse (date de réception + 14 jours) et la suivre
+   jusqu'à la clôture, puisque les alertes du panneau ne suivent pas ces demandes.
+2. **Date retenue** : la date d'**envoi** du message (en-tête Date de l'email, ou date de dépôt du formulaire
+   Contact ; heure de Paris) ; à défaut, ou si elle est douteuse, la date de réception. En cas de doute, retenir
+   la plus favorable au client. C'est la règle de la page, qui calcule sur la date d'envoi. Le délai de
+   rétractation se vérifie à cette date (calcul de « Rétractation » ci-dessus : dernier jour et reports), même si
+   une confirmation est demandée ensuite. Le délai de réponse et de remboursement (14 jours) court, lui, à compter
+   de la réception.
 3. **Titulaire** : comparer l'adresse de l'expéditeur à l'adresse du compte (Administration › Comptes, onglet
-   « Inscriptions », recherche par email), puis retrouver le contrat cité (abonnement ou achat, avec sa date).
-4. **Doute** (adresse différente de celle du compte, contrat introuvable ou ambigu) : demander une confirmation
-   envoyée depuis l'adresse du compte. Cette demande ne retarde pas la date retenue, qui reste celle de la
-   première réception.
+   « Inscriptions », recherche par email), puis retrouver le contrat cité (abonnement ou achat, avec sa date). Un
+   message du formulaire Contact se traite toujours comme un cas de doute (étape 4) : l'adresse saisie dans le
+   formulaire n'est pas vérifiée.
+4. **Doute** (message du formulaire Contact, adresse différente de celle du compte, contrat introuvable ou
+   ambigu) : demander une confirmation envoyée depuis l'adresse du compte. À défaut de confirmation possible depuis
+   cette adresse (la personne n'y a plus accès), rapprocher d'éléments du paiement visibles dans Stripe (date,
+   montant, quatre derniers chiffres de la carte). Ne jamais demander de pièce d'identité, de motif, ni le
+   formulaire type : toute déclaration sans ambiguïté suffit. Cette vérification ne retarde pas la date retenue.
+   **Message ambigu** (« annuler », « résilier » dans les 14 jours) : demander s'il s'agit d'une résiliation ou
+   d'une rétractation ; la date du premier message reste acquise.
 5. **Réponse le jour même**, par email : reprendre la déclaration (prénom et nom, contrat concerné, précisions
-   éventuelles) avec sa date et son heure de réception (heure de Paris), et dire la suite (confirmation demandée
-   s'il y a un doute ; réponse ou remboursement au plus tard 14 jours après la réception).
+   éventuelles) avec ses dates et heures d'envoi et de réception (heure de Paris), et dire la suite
+   (confirmation demandée s'il y a un doute ; réponse ou remboursement au plus tard 14 jours après la
+   réception). Modèle à copier :
+
+   ```text
+   Bonjour,
+
+   Nous avons bien reçu votre rétractation du contrat {contrat, date}.
+   Votre message a été envoyé le {date} à {heure} et reçu le {date} à {heure} (heure de Paris).
+   Votre déclaration : « {reprise du message} ».
+   Nous vous répondrons par email au plus tard le {date de réception + 14 jours}.
+   ```
+
+   En cas de doute sur le titulaire, ajouter à la réponse :
+
+   ```text
+   Merci de nous confirmer cette rétractation depuis l’adresse email de votre compte. Cette confirmation ne change pas la date de votre rétractation.
+   ```
+
 6. **Exécution**, dans le tableau de bord Stripe, avec les mêmes règles que le bouton du panneau (voir
    « Rétractation ») : abonnement résilié et remboursé au prorata ou intégralement ; achat à l'unité remboursé en
    entier si l'opérateur retient la rétractation (le webhook `charge.refunded` passe l'achat à `refunded` et retire
-   le déblocage). Reçue après le dernier jour du délai : ne rembourser qu'après la décision explicite que la case
-   de confirmation du panneau exige dans ce cas.
+   le déblocage). Envoyée après le dernier jour du délai : ne rembourser qu'après la décision explicite que la
+   case de confirmation du panneau exige dans ce cas.
 7. **Trace** : garder l'email reçu, la confirmation éventuelle, la réponse envoyée et la référence du
    remboursement Stripe. Le panneau n'en garde aucune.
 
