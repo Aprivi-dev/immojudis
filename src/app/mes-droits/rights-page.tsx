@@ -6,7 +6,6 @@ import Clock from "lucide-react/dist/esm/icons/clock.js";
 import Send from "lucide-react/dist/esm/icons/send.js";
 import { useState } from "react";
 import { formatDate } from "@/lib/format/dates";
-import { formatPriceWithCents } from "@/lib/format/numbers";
 import { WITHDRAWAL_PERIOD_DAYS } from "@/lib/privacy-deadline";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
@@ -15,7 +14,7 @@ import { createPrivacyRequestClient, fetchPrivacyRequests } from "@/lib/client-a
 import {
   PRIVACY_REQUEST_TYPE_OPTIONS as requestOptions,
   privacyRequestTypeLabel as requestTypeLabel,
-  WITHDRAWAL_TARGET_LABELS,
+  withdrawalTargetLabel,
   type PrivacyRequestType,
 } from "@/lib/privacy-request-types";
 import { userMessage } from "@/lib/user-messages";
@@ -95,11 +94,10 @@ export function RightsPage() {
                 aria-describedby="rights-withdrawal-detail"
                 className="form-input font-normal"
               >
-                <option value="">{WITHDRAWAL_TARGET_LABELS.subscription}</option>
+                <option value="">{withdrawalTargetLabel({ kind: "subscription" })}</option>
                 {purchases.map((purchase) => (
                   <option key={purchase.id} value={purchase.id}>
-                    {WITHDRAWAL_TARGET_LABELS.sale_unlock_purchase} du {formatDate(purchase.paidAt)}{" "}
-                    ({formatPriceWithCents(purchase.amountCents / 100)})
+                    {withdrawalTargetLabel({ kind: "sale_unlock_purchase", purchase })}
                   </option>
                 ))}
               </select>

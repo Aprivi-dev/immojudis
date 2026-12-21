@@ -283,14 +283,18 @@ export async function createPrivacyRequest({
     );
   }
 
-  if (input.purchaseId) {
-    const purchases = await listWithdrawablePurchases(auth.userId);
-    if (!purchases.some((purchase) => purchase.id === input.purchaseId)) {
-      throw new PublicApiError(
-        `Cet achat n’est pas rétractable depuis cet espace : il doit avoir été payé il y a moins de ${WITHDRAWAL_PERIOD_DAYS} jours et ne pas avoir été déduit d’un abonnement.`,
-        400,
-      );
-    }
+  // L'achat visé, parmi ceux du compte : sa date de paiement et son prix sont inscrits avec la demande,
+  // tels que la personne les a vus en le choisissant (repris par l'accusé de réception).
+  const withdrawnPurchase = input.purchaseId
+    ? (await listWithdrawablePurchases(auth.userId)).find(
+        (purchase) => purchase.id === input.purchaseId,
+      )
+    : undefined;
+  if (input.purchaseId && !withdrawnPurchase) {
+    throw new PublicApiError(
+      `Cet achat n’est pas rétractable depuis cet espace : il doit avoir été payé il y a moins de ${WITHDRAWAL_PERIOD_DAYS} jours et ne pas avoir été déduit d’un abonnement.`,
+      400,
+    );
   }
 
   const { data, error } = await supabaseAdmin
@@ -302,7 +306,7 @@ export async function createPrivacyRequest({
       message: input.message || null,
       metadata: {
         source: "authenticated_rights_portal",
-        ...(input.purchaseId ? withdrawalTargetMetadata(input.purchaseId) : {}),
+        ...(withdrawnPurchase ? withdrawalTargetMetadata(withdrawnPurchase) : {}),
       },
     })
     .select(`${USER_COLUMNS},requester_email,user_id,metadata`)

@@ -9,10 +9,13 @@ import {
   buildPrivacyRequestClosureMessage,
   buildPrivacyRequestOperatorMessage,
   type PrivacyRequestClosure,
-  type WithdrawalTarget,
-  type WithdrawnPurchase,
+  type PrivacyRequestFacts,
 } from "@/lib/privacy-request-emails";
-import { privacyRequestSubjectKind, withdrawalPurchaseIdOf } from "@/lib/privacy-request-types";
+import {
+  privacyRequestSubjectKind,
+  withdrawalTargetOf,
+  type PrivacyRequestType,
+} from "@/lib/privacy-request-types";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveSiteOrigin } from "@/lib/site-url";
 
@@ -54,10 +57,11 @@ export type NotifiableRequest = Pick<
   | "due_at"
   | "status"
   | "metadata"
+  | "message"
 >;
 
-const NOTIFIABLE_COLUMNS =
-  "id,request_type,requester_email,user_id,submitted_at,due_at,status,metadata";
+export const NOTIFIABLE_COLUMNS =
+  "id,request_type,requester_email,user_id,submitted_at,due_at,status,metadata,message";
 
 type DeliveryState = {
   status: "pending" | "sent" | "failed";
@@ -155,55 +159,26 @@ function logFailure(requestId: string, kind: NotificationKind | "alert", error: 
 }
 
 /**
- * Contrat visé par une rétractation, pour l'accusé de réception ; `null` pour toute autre demande.
+ * Faits des emails, tirés de la seule ligne de la demande : le contenu d'un email est le même à chaque
+ * tentative. `request_type` est contraint par la base (CHECK) aux `PRIVACY_REQUEST_TYPES`.
  */
-async function withdrawalTargetOf(row: NotifiableRequest): Promise<WithdrawalTarget | null> {
-  if (row.request_type !== "contract_withdrawal") return null;
-  const purchaseId = withdrawalPurchaseIdOf(row.metadata);
-  if (!purchaseId) return { kind: "subscription" };
-  return { kind: "sale_unlock_purchase", purchase: await readWithdrawnPurchase(row, purchaseId) };
-}
-
-/**
- * L'achat visé, relu par son identifiant ET le compte du demandeur. Illisible (erreur de lecture, achat
- * disparu, achat d'un autre compte, compte effacé) : `null`, l'accusé part sans date ni prix, et l'échec
- * est journalisé avec le seul identifiant de la demande.
- */
-async function readWithdrawnPurchase(
-  row: NotifiableRequest,
-  purchaseId: string,
-): Promise<WithdrawnPurchase | null> {
-  try {
-    if (!row.user_id) throw new Error("Demande sans compte");
-    const { data, error } = await supabaseAdmin
-      .from("sale_unlock_purchases")
-      .select("paid_at,amount_cents")
-      .eq("id", purchaseId)
-      .eq("user_id", row.user_id)
-      .maybeSingle();
-    if (error) throw error;
-    if (!data?.paid_at) throw new Error("Achat introuvable pour ce compte");
-    return { paidAt: data.paid_at, amountCents: data.amount_cents };
-  } catch (error) {
-    console.warn(
-      JSON.stringify({
-        scope: "privacy-request-notifications",
-        event: "withdrawal_purchase_unreadable",
-        requestId: row.id,
-        error: errorDetailForLog(error),
-      }),
-    );
-    return null;
-  }
-}
-
-function facts(row: NotifiableRequest) {
-  return {
-    requestType: row.request_type,
+function facts(row: NotifiableRequest): PrivacyRequestFacts {
+  const common = {
     submittedAt: row.submitted_at,
     dueAt: row.due_at,
     subjectKind: privacyRequestSubjectKind(row),
   };
+  return row.request_type === "contract_withdrawal"
+    ? {
+        ...common,
+        requestType: "contract_withdrawal",
+        withdrawal: withdrawalTargetOf(row.metadata),
+        message: row.message,
+      }
+    : {
+        ...common,
+        requestType: row.request_type as Exclude<PrivacyRequestType, "contract_withdrawal">,
+      };
 }
 
 /** Un envoi suivi : état écrit après l'envoi, échec compté. Ne lève jamais. */
@@ -302,11 +277,11 @@ async function sendAcknowledgement(
         apiKey: config.apiKey,
         idempotencyKey: `privacy-request-ack-${row.id}`,
         fetchImpl,
-        message: buildPrivacyRequestAcknowledgementMessage(
-          facts(row),
-          await withdrawalTargetOf(row),
-          { from: config.from, to: row.requester_email, appUrl: config.appUrl },
-        ),
+        message: buildPrivacyRequestAcknowledgementMessage(facts(row), {
+          from: config.from,
+          to: row.requester_email,
+          appUrl: config.appUrl,
+        }),
         category: "privacy",
         templateKey: "privacy_request_acknowledgement",
         userId: row.user_id,
