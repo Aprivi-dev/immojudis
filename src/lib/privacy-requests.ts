@@ -31,6 +31,8 @@ import {
   ERASURE_EXECUTED_CODES,
   PRIVACY_REQUEST_TYPES,
   privacyRequestSubjectKind,
+  withdrawalPurchaseIdOf,
+  withdrawalTargetMetadata,
 } from "@/lib/privacy-request-types";
 import { PublicApiError } from "@/lib/api-errors";
 import { normalizeEmail } from "@/lib/account";
@@ -184,19 +186,8 @@ const ADMIN_COLUMNS = `${USER_COLUMNS},requester_email,user_id,operator_notes,me
 const OPEN_STATUSES = ["received", "identity_verification", "in_review"] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Clé de `metadata` qui désigne l'objet d'une rétractation (absente : l'abonnement Analyse). */
-const WITHDRAWAL_TARGET_KEY = "withdrawal_target";
-
 function metadataRecord(value: Json | null | undefined): Record<string, Json | undefined> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
-}
-
-/** L'achat à l'unité visé par une rétractation, ou `null` pour l'abonnement. */
-export function withdrawalPurchaseIdOf(metadata: Json | null | undefined): string | null {
-  const target = metadataRecord(metadataRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
-  return target.kind === "sale_unlock_purchase" && typeof target.purchase_id === "string"
-    ? target.purchase_id
-    : null;
 }
 
 /**
@@ -311,14 +302,7 @@ export async function createPrivacyRequest({
       message: input.message || null,
       metadata: {
         source: "authenticated_rights_portal",
-        ...(input.purchaseId
-          ? {
-              [WITHDRAWAL_TARGET_KEY]: {
-                kind: "sale_unlock_purchase",
-                purchase_id: input.purchaseId,
-              },
-            }
-          : {}),
+        ...(input.purchaseId ? withdrawalTargetMetadata(input.purchaseId) : {}),
       },
     })
     .select(`${USER_COLUMNS},requester_email,user_id,metadata`)

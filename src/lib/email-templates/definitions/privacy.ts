@@ -14,6 +14,12 @@ const facts = {
   subjectKind: "account",
 } as const;
 
+const withdrawalFacts = {
+  ...facts,
+  requestType: "contract_withdrawal",
+  dueAt: "2026-11-29T09:00:00Z",
+} as const;
+
 const operator: EmailTemplateDefinition = {
   key: "privacy_request_operator",
   label: "Nouvelle demande de droits (exploitation)",
@@ -41,25 +47,49 @@ const operator: EmailTemplateDefinition = {
 const acknowledgement: EmailTemplateDefinition = {
   key: "privacy_request_acknowledgement",
   label: "Accusé de réception d’une demande de droits",
-  description: "Envoyé au demandeur au dépôt : nature, date, échéance et suivi.",
+  description:
+    "Envoyé au demandeur au dépôt : nature, date, échéance et suivi ; pour une rétractation, le contrat visé et l’heure du dépôt.",
   category: "privacy",
   sender: "TRANSACTIONAL_EMAIL_FROM",
   level: "readonly",
   async sample() {
     const { buildPrivacyRequestAcknowledgementMessage } =
       await import("@/lib/privacy-request-emails");
+    const { SALE_UNLOCK_PRICE_CENTS } = await import("@/lib/analysis-offer");
     const envelope = { from: SAMPLE_FROM, to: SAMPLE_RECIPIENT, appUrl: SAMPLE_APP_URL };
     return [
       variantFromMessage(
         "account",
         "Titulaire d’un compte",
-        buildPrivacyRequestAcknowledgementMessage(facts, envelope),
+        buildPrivacyRequestAcknowledgementMessage(facts, null, envelope),
       ),
       variantFromMessage(
         "withdrawal",
-        "Rétractation (14 jours)",
+        "Rétractation de l’abonnement Analyse",
         buildPrivacyRequestAcknowledgementMessage(
-          { ...facts, requestType: "contract_withdrawal", dueAt: "2026-11-29T09:00:00Z" },
+          withdrawalFacts,
+          { kind: "subscription" },
+          envelope,
+        ),
+      ),
+      variantFromMessage(
+        "withdrawal-purchase",
+        "Rétractation d’un achat à l’unité",
+        buildPrivacyRequestAcknowledgementMessage(
+          withdrawalFacts,
+          {
+            kind: "sale_unlock_purchase",
+            purchase: { paidAt: "2026-11-10T08:00:00Z", amountCents: SALE_UNLOCK_PRICE_CENTS },
+          },
+          envelope,
+        ),
+      ),
+      variantFromMessage(
+        "withdrawal-purchase-unreadable",
+        "Rétractation d’un achat à l’unité, achat illisible",
+        buildPrivacyRequestAcknowledgementMessage(
+          withdrawalFacts,
+          { kind: "sale_unlock_purchase", purchase: null },
           envelope,
         ),
       ),
@@ -68,6 +98,7 @@ const acknowledgement: EmailTemplateDefinition = {
         "Professionnel sans compte",
         buildPrivacyRequestAcknowledgementMessage(
           { ...facts, subjectKind: "information_agent_professional" },
+          null,
           envelope,
         ),
       ),

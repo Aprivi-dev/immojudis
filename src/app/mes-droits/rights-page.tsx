@@ -15,6 +15,7 @@ import { createPrivacyRequestClient, fetchPrivacyRequests } from "@/lib/client-a
 import {
   PRIVACY_REQUEST_TYPE_OPTIONS as requestOptions,
   privacyRequestTypeLabel as requestTypeLabel,
+  WITHDRAWAL_TARGET_LABELS,
   type PrivacyRequestType,
 } from "@/lib/privacy-request-types";
 import { userMessage } from "@/lib/user-messages";
@@ -94,11 +95,11 @@ export function RightsPage() {
                 aria-describedby="rights-withdrawal-detail"
                 className="form-input font-normal"
               >
-                <option value="">Abonnement Analyse</option>
+                <option value="">{WITHDRAWAL_TARGET_LABELS.subscription}</option>
                 {purchases.map((purchase) => (
                   <option key={purchase.id} value={purchase.id}>
-                    Achat d’une vente à l’unité du {formatDate(purchase.paidAt)} (
-                    {formatPriceWithCents(purchase.amountCents / 100)})
+                    {WITHDRAWAL_TARGET_LABELS.sale_unlock_purchase} du {formatDate(purchase.paidAt)}{" "}
+                    ({formatPriceWithCents(purchase.amountCents / 100)})
                   </option>
                 ))}
               </select>

@@ -10,16 +10,16 @@ import { getStripe } from "@/lib/billing";
 import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { withinWithdrawalPeriod } from "@/lib/privacy-deadline";
+import { withdrawalPurchaseIdOf } from "@/lib/privacy-request-types";
 import {
   hasLiveDeductionReservation,
   isDeductedPurchase,
   updatePrivacyRequestForAdmin,
-  withdrawalPurchaseIdOf,
   type PrivacyRequestAdminSummary,
 } from "@/lib/privacy-requests";
 
 /*
- * Règle métier de la rétractation (CGU, version 2026-11-15.3, articles 2 bis et 6) :
+ * Règle métier de la rétractation (CGU, version 2026-12-04.1, articles 2 bis et 6) :
  * - le consommateur dispose de 14 jours à compter de la conclusion du contrat (pour un achat à l'unité :
  *   du paiement) pour se rétracter (art. L. 221-18) ; le remboursement est dû au plus tard 14 jours après
  *   la notification (art. L. 221-24 : échéance `due_at` de la demande) ;

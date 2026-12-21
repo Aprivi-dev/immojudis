@@ -8,10 +8,12 @@ import {
   emailParagraph,
   emailPreheaderFrom,
 } from "@/lib/email-layout";
-import { formatDate } from "@/lib/format/dates";
+import { formatDate, formatDateTime } from "@/lib/format/dates";
+import { formatPriceWithCents } from "@/lib/format/numbers";
+import { lowerFirst } from "@/lib/format/text";
 import { escapeHtml } from "@/lib/guards";
 import { privacyResponseDelayLabel } from "@/lib/privacy-deadline";
-import { privacyRequestTypeLabel } from "@/lib/privacy-request-types";
+import { privacyRequestTypeLabel, WITHDRAWAL_TARGET_LABELS } from "@/lib/privacy-request-types";
 
 /**
  * Emails de suivi d'une demande de droits (module pur : aucune lecture de la base ni de
@@ -107,22 +109,83 @@ export function buildPrivacyRequestOperatorMessage(
   return { from, to, replyTo: null, subject, html, text };
 }
 
-/** Accusé de réception au demandeur. */
+/** Achat à l'unité visé par une rétractation : date de paiement et prix payé. */
+export type WithdrawnPurchase = { paidAt: string; amountCents: number };
+
+/**
+ * Contrat visé par une rétractation. `purchase` nul : l'achat n'a pas pu être relu, l'accusé le désigne
+ * sans date ni prix.
+ */
+export type WithdrawalTarget =
+  | { kind: "subscription" }
+  | { kind: "sale_unlock_purchase"; purchase: WithdrawnPurchase | null };
+
+type AcknowledgementContent = {
+  subject: string;
+  preheader: string;
+  intro: string;
+  rows: ReadonlyArray<readonly [label: string, value: string]>;
+};
+
+function responseDueValue(facts: RequestFacts): string {
+  return `${formatDate(facts.dueAt)} (${privacyResponseDelayLabel(facts.requestType)})`;
+}
+
+function requestAcknowledgement(facts: RequestFacts): AcknowledgementContent {
+  const label = privacyRequestTypeLabel(facts.requestType);
+  return {
+    subject: `Nous avons bien reçu votre demande : ${label}`,
+    preheader: `Demande enregistrée le ${formatDate(facts.submittedAt)}, réponse au plus tard le ${formatDate(facts.dueAt)}.`,
+    intro:
+      "Nous avons bien reçu votre demande. Elle est enregistrée et sera traitée au plus tard à l’échéance indiquée.",
+    rows: [
+      ["Nature de la demande", label],
+      ["Déposée le", formatDate(facts.submittedAt)],
+      ["Échéance de réponse", responseDueValue(facts)],
+    ],
+  };
+}
+
+/**
+ * Rétractation : le contrat visé (nommé comme dans le formulaire Mes droits) et l'heure du dépôt
+ * (`submittedAt`, heure de Paris), sans rien dire de l'issue (ni montant ni délai de remboursement, ni
+ * appréciation du droit) : l'équipe en décide à l'examen. Le prix affiché est celui payé pour l'achat.
+ */
+function withdrawalAcknowledgement(
+  facts: RequestFacts,
+  target: WithdrawalTarget,
+): AcknowledgementContent {
+  const contract = WITHDRAWAL_TARGET_LABELS[target.kind];
+  const purchase = target.kind === "sale_unlock_purchase" ? target.purchase : null;
+  const paidOn = purchase ? ` payé le ${formatDate(purchase.paidAt)}` : "";
+  const price = purchase ? ` (${formatPriceWithCents(purchase.amountCents / 100)})` : "";
+  const submittedAt = formatDateTime(facts.submittedAt);
+  return {
+    subject: `Votre rétractation est enregistrée : ${lowerFirst(contract)}`,
+    preheader: `Rétractation enregistrée le ${submittedAt}, heure de Paris.`,
+    intro: `Nous avons enregistré votre rétractation le ${submittedAt} (heure de Paris). Elle porte sur votre ${lowerFirst(contract)}${paidOn}. Votre demande sera examinée et vous recevrez une réponse par email au plus tard à l’échéance indiquée ci-dessous.`,
+    rows: [
+      ["Nature de la demande", privacyRequestTypeLabel(facts.requestType)],
+      ["Contrat visé", `${contract}${paidOn}${price}`],
+      ["Enregistrée le", `${submittedAt} (heure de Paris)`],
+      ["Échéance de réponse", responseDueValue(facts)],
+    ],
+  };
+}
+
+/**
+ * Accusé de réception au demandeur. `withdrawal` : le contrat visé par une rétractation (`null` pour toute
+ * autre demande, qui reçoit l'accusé commun).
+ */
 export function buildPrivacyRequestAcknowledgementMessage(
   facts: RequestFacts,
+  withdrawal: WithdrawalTarget | null,
   { from, to, appUrl }: Envelope,
 ): ResendEmailMessage {
-  const label = privacyRequestTypeLabel(facts.requestType);
-  const subject = `Nous avons bien reçu votre demande : ${label}`;
+  const { subject, preheader, intro, rows } = withdrawal
+    ? withdrawalAcknowledgement(facts, withdrawal)
+    : requestAcknowledgement(facts);
   const rightsUrl = `${appUrl}/mes-droits`;
-  const rows = [
-    ["Nature de la demande", label],
-    ["Déposée le", formatDate(facts.submittedAt)],
-    [
-      "Échéance de réponse",
-      `${formatDate(facts.dueAt)} (${privacyResponseDelayLabel(facts.requestType)})`,
-    ],
-  ] as const;
   const follow =
     facts.subjectKind === "account"
       ? "Vous pouvez suivre son avancement depuis l’espace Mes droits de votre compte."
@@ -130,7 +193,7 @@ export function buildPrivacyRequestAcknowledgementMessage(
   const text = [
     "Bonjour,",
     "",
-    "Nous avons bien reçu votre demande. Elle est enregistrée et sera traitée au plus tard à l’échéance indiquée.",
+    intro,
     "",
     ...rows.map(([key, value]) => `${key} : ${value}`),
     "",
@@ -141,14 +204,10 @@ export function buildPrivacyRequestAcknowledgementMessage(
   ].join("\n");
   const html = emailLayout({
     title: subject,
-    preheader: emailPreheaderFrom(
-      `Demande enregistrée le ${formatDate(facts.submittedAt)}, réponse au plus tard le ${formatDate(facts.dueAt)}.`,
-    ),
+    preheader: emailPreheaderFrom(preheader),
     content: [
       emailParagraph("Bonjour,"),
-      emailParagraph(
-        "Nous avons bien reçu votre demande. Elle est enregistrée et sera traitée au plus tard à l’échéance indiquée.",
-      ),
+      emailParagraph(escapeHtml(intro)),
       emailKeyValueRows(rows),
       emailParagraph(escapeHtml(follow)),
       ...(facts.subjectKind === "account" ? [emailButton(rightsUrl, "Suivre ma demande")] : []),

@@ -9,8 +9,10 @@ import {
   buildPrivacyRequestClosureMessage,
   buildPrivacyRequestOperatorMessage,
   type PrivacyRequestClosure,
+  type WithdrawalTarget,
+  type WithdrawnPurchase,
 } from "@/lib/privacy-request-emails";
-import { privacyRequestSubjectKind } from "@/lib/privacy-request-types";
+import { privacyRequestSubjectKind, withdrawalPurchaseIdOf } from "@/lib/privacy-request-types";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveSiteOrigin } from "@/lib/site-url";
 
@@ -152,6 +154,49 @@ function logFailure(requestId: string, kind: NotificationKind | "alert", error: 
   );
 }
 
+/**
+ * Contrat visé par une rétractation, pour l'accusé de réception ; `null` pour toute autre demande.
+ */
+async function withdrawalTargetOf(row: NotifiableRequest): Promise<WithdrawalTarget | null> {
+  if (row.request_type !== "contract_withdrawal") return null;
+  const purchaseId = withdrawalPurchaseIdOf(row.metadata);
+  if (!purchaseId) return { kind: "subscription" };
+  return { kind: "sale_unlock_purchase", purchase: await readWithdrawnPurchase(row, purchaseId) };
+}
+
+/**
+ * L'achat visé, relu par son identifiant ET le compte du demandeur. Illisible (erreur de lecture, achat
+ * disparu, achat d'un autre compte, compte effacé) : `null`, l'accusé part sans date ni prix, et l'échec
+ * est journalisé avec le seul identifiant de la demande.
+ */
+async function readWithdrawnPurchase(
+  row: NotifiableRequest,
+  purchaseId: string,
+): Promise<WithdrawnPurchase | null> {
+  try {
+    if (!row.user_id) throw new Error("Demande sans compte");
+    const { data, error } = await supabaseAdmin
+      .from("sale_unlock_purchases")
+      .select("paid_at,amount_cents")
+      .eq("id", purchaseId)
+      .eq("user_id", row.user_id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.paid_at) throw new Error("Achat introuvable pour ce compte");
+    return { paidAt: data.paid_at, amountCents: data.amount_cents };
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        scope: "privacy-request-notifications",
+        event: "withdrawal_purchase_unreadable",
+        requestId: row.id,
+        error: errorDetailForLog(error),
+      }),
+    );
+    return null;
+  }
+}
+
 function facts(row: NotifiableRequest) {
   return {
     requestType: row.request_type,
@@ -257,11 +302,11 @@ async function sendAcknowledgement(
         apiKey: config.apiKey,
         idempotencyKey: `privacy-request-ack-${row.id}`,
         fetchImpl,
-        message: buildPrivacyRequestAcknowledgementMessage(facts(row), {
-          from: config.from,
-          to: row.requester_email,
-          appUrl: config.appUrl,
-        }),
+        message: buildPrivacyRequestAcknowledgementMessage(
+          facts(row),
+          await withdrawalTargetOf(row),
+          { from: config.from, to: row.requester_email, appUrl: config.appUrl },
+        ),
         category: "privacy",
         templateKey: "privacy_request_acknowledgement",
         userId: row.user_id,

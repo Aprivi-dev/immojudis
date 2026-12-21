@@ -67,6 +67,37 @@ export function privacyRequestTypeLabel(value: string): string {
   return PRIVACY_REQUEST_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 
+/**
+ * Contrat visé par une rétractation, nommé de même dans le formulaire « Mes droits » et dans l'accusé de
+ * réception : la personne y retrouve le contrat qu'elle a choisi.
+ */
+export const WITHDRAWAL_TARGET_LABELS = {
+  subscription: "Abonnement Analyse",
+  sale_unlock_purchase: "Achat d’une vente à l’unité",
+} as const;
+
+/** Clé de `metadata` qui désigne l'objet d'une rétractation (absente : l'abonnement Analyse). */
+const WITHDRAWAL_TARGET_KEY = "withdrawal_target";
+
+/** `metadata` d'une rétractation qui vise un achat à l'unité (lue par `withdrawalPurchaseIdOf`). */
+export function withdrawalTargetMetadata(purchaseId: string) {
+  return { [WITHDRAWAL_TARGET_KEY]: { kind: "sale_unlock_purchase", purchase_id: purchaseId } };
+}
+
+function objectRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** L'achat à l'unité visé par une rétractation, ou `null` pour l'abonnement. */
+export function withdrawalPurchaseIdOf(metadata: unknown): string | null {
+  const target = objectRecord(objectRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
+  return target.kind === "sale_unlock_purchase" && typeof target.purchase_id === "string"
+    ? target.purchase_id
+    : null;
+}
+
 /** `metadata.source` d'une demande déposée par un professionnel sans compte (lien signé de l'agent). */
 export const PROFESSIONAL_PRIVACY_SOURCE = "information_agent_professional_link";
 
