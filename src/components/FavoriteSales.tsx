@@ -52,6 +52,8 @@ export function FavoriteSales() {
     staleTime: 60_000,
     retry: false,
   });
+  const freeUnlockAvailable =
+    unlocksQuery.isSuccess && (unlocksQuery.data.status.remaining ?? 0) > 0;
   const reviewedSaleIds = useMemo(() => {
     if (isAnalysis) return favoriteSaleIds;
     const unlocked = new Set((unlocksQuery.data?.sales ?? []).map(({ id }) => id));
@@ -232,6 +234,7 @@ export function FavoriteSales() {
                   returnTo="/favoris"
                   locked={false}
                   analysisLocked={!isAnalysis}
+                  freeUnlockAvailable={freeUnlockAvailable}
                   active={false}
                   onHover={NOOP}
                   onSelect={NOOP}

@@ -164,8 +164,8 @@ export function SearchResultsList({
   });
   const favoriteIds = useMemo(() => new Set(favoriteQuery.data ?? []), [favoriteQuery.data]);
   // « déblocage du compte gratuit » : un compte Découverte voit lesquelles de ces ventes il a
-  // débloquées. Sans réponse (erreur, base sans le déblocage), aucune pastille : la carte reste
-  // celle d'avant.
+  // débloquées, et sa ligne d'accès dit si son déblocage reste disponible. Sans réponse (erreur, base
+  // sans le déblocage) : ni pastille, ni promesse.
   const unlocksQuery = useQuery({
     queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
     queryFn: fetchSaleUnlocksOverview,
@@ -177,6 +177,8 @@ export function SearchResultsList({
     () => new Set((unlocksQuery.data?.sales ?? []).map(({ id }) => id)),
     [unlocksQuery.data],
   );
+  const freeUnlockAvailable =
+    unlocksQuery.isSuccess && (unlocksQuery.data.status.remaining ?? 0) > 0;
   const favoriteScope = user?.id ?? null;
   // Compte reconnu sur la liste publique conservée pendant la vérification de ses droits : les
   // cartes ne lui promettent pas un « compte gratuit » qu'il a déjà.
@@ -219,6 +221,7 @@ export function SearchResultsList({
           onHover={onHover}
           onSelect={onSelect}
           unlockedIds={unlockedIds}
+          freeUnlockAvailable={freeUnlockAvailable}
           pepiteSaleIds={pepiteSaleIds}
           pepiteExposedSaleIds={pepiteExposedSaleIds}
           aiReviewBySaleId={aiReviewBySaleId}
@@ -266,6 +269,7 @@ export function SearchResultsList({
                   favoriteScope={favoriteScope}
                   initialFavorite={favoriteIds.has(sale.id)}
                   unlocked={unlockedIds.has(sale.id)}
+                  freeUnlockAvailable={freeUnlockAvailable}
                   {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
                   // Retirée des favoris depuis la carte, elle n'a plus de dossier.

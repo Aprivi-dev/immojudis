@@ -618,11 +618,11 @@ describe("the free unlock on the sale page", () => {
     used: unlocked ? 1 : 0,
     remaining: unlocked ? 0 : 1,
   });
-  const renderPage = () =>
+  const renderPage = (
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  ) =>
     render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <SaleDetailPage id="sale" />
       </QueryClientProvider>,
     );
@@ -788,12 +788,18 @@ describe("the free unlock on the sale page", () => {
     mocks.unlockStatus.mockResolvedValue(status(false));
     mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
 
-    renderPage();
+    // Lue par la recherche avant d'ouvrir la fiche : elle promettrait encore un déblocage au retour.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const overviewKey = queryKeys.saleUnlocksOverview("test");
+    client.setQueryData(overviewKey, { status: status(false), sales: [] });
+    renderPage(client);
     await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Simuler le déblocage" }));
 
     await screen.findByText("Vente débloquée");
     expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: false, unlocked: true });
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
   });
 
   describe("retour du paiement d'une vente à l'unité", () => {

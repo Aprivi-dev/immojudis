@@ -233,6 +233,8 @@ function SaleDetailContent({
   const handleSaleUnlocked = (result: SaleUnlockResult) => {
     setJustUnlocked(true);
     queryClient.setQueryData(queryKeys.saleUnlock(id, sessionKey), result);
+    // La liste ne doit plus promettre ce déblocage au retour : son ancienne lecture est oubliée.
+    void queryClient.resetQueries({ queryKey: queryKeys.saleUnlocksOverview(sessionKey) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.saleDetailForSale(id) });
   };
   // Déblocage confirmé par le serveur hors d'un clic de cette page (paiement d'une vente à l'unité,

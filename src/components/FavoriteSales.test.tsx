@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { FavoriteSalesResponse } from "@/lib/favorites";
+import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { FavoriteSales } from "./FavoriteSales";
 
@@ -1011,6 +1012,30 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(screen.queryByText("Vérification des dates en cours…")).toBeNull();
     expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledTimes(free ? 0 : 1);
   });
+
+  it.each([
+    ["disponible", { remaining: 1 }, true],
+    ["utilisé", { remaining: 0 }, false],
+    ["utilisé, avec un crédit payé en réserve", { remaining: 0, credits: 1 }, false],
+  ])(
+    "déblocage du compte %s : la carte d'un favori fermé le promet ou se tait",
+    async (_case, status, promised) => {
+      mocks.checkoutOpen.mockReturnValue(true);
+      serveFree();
+      mocks.fetchSaleUnlocksOverview.mockResolvedValue({ status, sales: [{ id: "ouverte" }] });
+      mocks.fetchSalesAiReviewProjections.mockResolvedValue({
+        projections: [heldOn("ouverte", "sale.starting_price_eur")],
+      });
+      renderPage();
+
+      // Le favori débloqué, retenu par la relecture, prouve que la réponse est affichée.
+      await screen.findAllByText("À confirmer");
+      const closed = screen
+        .getByRole("heading", { name: "Appartement de 45 m² à Cenon" })
+        .closest("li")!;
+      expect(closed.textContent?.includes(ACCOUNT_ACCESS_LINE)).toBe(promised);
+    },
+  );
 
   it("applique la relecture à la carte d'un favori débloqué dans « Mes favoris »", async () => {
     mocks.checkoutOpen.mockReturnValue(true);
