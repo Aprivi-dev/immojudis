@@ -9,8 +9,13 @@ import {
   buildPrivacyRequestClosureMessage,
   buildPrivacyRequestOperatorMessage,
   type PrivacyRequestClosure,
+  type PrivacyRequestFacts,
 } from "@/lib/privacy-request-emails";
-import { privacyRequestSubjectKind } from "@/lib/privacy-request-types";
+import {
+  privacyRequestSubjectKind,
+  withdrawalTargetOf,
+  type PrivacyRequestType,
+} from "@/lib/privacy-request-types";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveSiteOrigin } from "@/lib/site-url";
 
@@ -52,10 +57,11 @@ export type NotifiableRequest = Pick<
   | "due_at"
   | "status"
   | "metadata"
+  | "message"
 >;
 
-const NOTIFIABLE_COLUMNS =
-  "id,request_type,requester_email,user_id,submitted_at,due_at,status,metadata";
+export const NOTIFIABLE_COLUMNS =
+  "id,request_type,requester_email,user_id,submitted_at,due_at,status,metadata,message";
 
 type DeliveryState = {
   status: "pending" | "sent" | "failed";
@@ -152,13 +158,27 @@ function logFailure(requestId: string, kind: NotificationKind | "alert", error: 
   );
 }
 
-function facts(row: NotifiableRequest) {
-  return {
-    requestType: row.request_type,
+/**
+ * Faits des emails, tirés de la seule ligne de la demande : le contenu d'un email est le même à chaque
+ * tentative. `request_type` est contraint par la base (CHECK) aux `PRIVACY_REQUEST_TYPES`.
+ */
+function facts(row: NotifiableRequest): PrivacyRequestFacts {
+  const common = {
     submittedAt: row.submitted_at,
     dueAt: row.due_at,
     subjectKind: privacyRequestSubjectKind(row),
   };
+  return row.request_type === "contract_withdrawal"
+    ? {
+        ...common,
+        requestType: "contract_withdrawal",
+        withdrawal: withdrawalTargetOf(row.metadata),
+        message: row.message,
+      }
+    : {
+        ...common,
+        requestType: row.request_type as Exclude<PrivacyRequestType, "contract_withdrawal">,
+      };
 }
 
 /** Un envoi suivi : état écrit après l'envoi, échec compté. Ne lève jamais. */

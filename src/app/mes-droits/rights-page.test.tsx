@@ -101,7 +101,7 @@ describe("/mes-droits : rétractation d'un achat à l'unité (M4)", () => {
     mocks.fetchPrivacyRequests.mockResolvedValue({
       requests: [],
       withdrawablePurchases: [
-        { id: PURCHASE_ID, paidAt: "2026-11-12T10:00:00.000Z", amountCents: 1900, currency: "eur" },
+        { id: PURCHASE_ID, paidAt: "2026-11-12T10:00:00.000Z", amountCents: 1234, currency: "eur" },
       ],
     });
     renderPage();
@@ -110,7 +110,11 @@ describe("/mes-droits : rétractation d'un achat à l'unité (M4)", () => {
       target: { value: "contract_withdrawal" },
     });
     const order = screen.getByRole("combobox", { name: "Commande concernée" });
-    await screen.findByRole("option", { name: /Achat d’une vente à l’unité du 12 novembre 2026/ });
+    // Même libellé que la ligne « Contrat visé » de l'accusé de réception.
+    await screen.findByRole("option", {
+      name: "Achat d’une vente à l’unité payé le 12 novembre 2026 (12,34\u00a0€)",
+    });
+    expect(screen.getByRole("option", { name: "Abonnement Analyse" })).toBeTruthy();
     fireEvent.change(order, { target: { value: PURCHASE_ID } });
     expect(document.body.textContent).toContain(
       "reconnaît avant le paiement perdre son droit de rétractation une fois l’accès fourni",

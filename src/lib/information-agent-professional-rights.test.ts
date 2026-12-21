@@ -10,7 +10,8 @@ const state = vi.hoisted(() => ({
   notify: vi.fn(),
 }));
 
-vi.mock("@/lib/privacy-request-notifications", () => ({
+vi.mock("@/lib/privacy-request-notifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/privacy-request-notifications")>()),
   notifyPrivacyRequestReceived: state.notify,
 }));
 

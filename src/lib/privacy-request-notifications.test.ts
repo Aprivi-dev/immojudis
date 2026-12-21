@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   updates: [] as Array<Record<string, unknown>>,
   openRows: [] as Array<Record<string, unknown>>,
   closingRows: [] as Array<Record<string, unknown>>,
+  /** Tables lues ou écrites, dans l'ordre. */
+  tables: [] as string[],
   rpc: vi.fn(),
   send: vi.fn(),
 }));
@@ -17,7 +19,8 @@ vi.mock("@/lib/send-tracked-email", () => ({ sendTrackedEmail: state.send }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     rpc: state.rpc,
-    from() {
+    from(table: string) {
+      state.tables.push(table);
       let mode: "select" | "update" = "select";
       let payload: Record<string, unknown> = {};
       let closing = false;
@@ -56,7 +59,9 @@ import {
   notifyPrivacyRequestClosed,
   notifyPrivacyRequestReceived,
   withPendingClosure,
+  type NotifiableRequest,
 } from "./privacy-request-notifications";
+import { withdrawalTargetMetadata } from "./privacy-request-types";
 
 const ENV = {
   RESEND_API_KEY: "re_test",
@@ -76,6 +81,7 @@ function row(metadata: Json = { source: "authenticated_rights_portal" }) {
     due_at: "2026-12-15T09:00:00Z",
     status: "received",
     metadata,
+    message: null as string | null,
   };
 }
 
@@ -85,6 +91,7 @@ beforeEach(() => {
   state.updates = [];
   state.openRows = [];
   state.closingRows = [];
+  state.tables = [];
   state.send.mockResolvedValue({ id: "re_email" });
   state.rpc.mockResolvedValue({ data: { due_soon: 0, overdue: 1 }, error: null });
 });
@@ -113,7 +120,12 @@ describe("notifyPrivacyRequestReceived (E1, E2)", () => {
       category: "privacy",
       userId: USER_ID,
       idempotencyKey: `privacy-request-ack-${REQUEST_ID}`,
-      message: { to: "client@example.test", from: "Immojudis <compte@immojudis.test>" },
+      message: {
+        to: "client@example.test",
+        from: "Immojudis <compte@immojudis.test>",
+        // Hors rétractation : l'accusé commun, sans contrat visé.
+        subject: "Nous avons bien reçu votre demande : Effacement / compte",
+      },
     });
     const ackUpdate = state.updates.find((update) => "acknowledged_at" in update);
     expect(ackUpdate?.acknowledged_at).toEqual(expect.any(String));
@@ -167,6 +179,135 @@ describe("notifyPrivacyRequestReceived (E1, E2)", () => {
     });
     expect(state.send).not.toHaveBeenCalled();
     expect(state.updates).toEqual([]);
+  });
+});
+
+describe("accusé de réception d'une rétractation", () => {
+  const purchase = {
+    id: "33333333-3333-4333-8333-333333333333",
+    paidAt: "2026-12-12T10:00:00Z",
+    amountCents: 1234,
+  };
+
+  function withdrawalRow(metadata: Json, message: string | null = null): NotifiableRequest {
+    return {
+      ...row(metadata),
+      request_type: "contract_withdrawal",
+      submitted_at: "2026-12-19T13:30:00Z",
+      due_at: "2027-01-02T13:30:00Z",
+      message,
+    };
+  }
+
+  async function acknowledgementSent(request: NotifiableRequest) {
+    const outcome = await notifyPrivacyRequestReceived(request, { env: ENV });
+    expect(outcome.acknowledgement).toBe("sent");
+    const ack = state.send.mock.calls.find(
+      ([input]) => input.templateKey === "privacy_request_acknowledgement",
+    )?.[0];
+    // Une seule fois par demande : la clé d'idempotence ne dépend pas du contrat visé.
+    expect(ack.idempotencyKey).toBe(`privacy-request-ack-${REQUEST_ID}`);
+    return ack.message as { subject: string; text: string; html: string };
+  }
+
+  it("abonnement Analyse : contrat visé, heure du dépôt à l'heure de Paris et message de la personne", async () => {
+    const message = await acknowledgementSent(
+      withdrawalRow({ source: "authenticated_rights_portal" }, "Souscrit par erreur."),
+    );
+    expect(message.subject).toBe("Votre rétractation est enregistrée : abonnement Analyse");
+    expect(message.text).toContain("Contrat visé : Abonnement Analyse\n");
+    expect(message.text).toContain("Enregistrée le : 19 décembre 2026 à 14 h 30 (heure de Paris)");
+    expect(message.text).toContain("\nVos précisions :\nSouscrit par erreur.\n");
+    // L'exploitation ne reçoit toujours pas le message.
+    const operator = state.send.mock.calls.find(
+      ([input]) => input.templateKey === "privacy_request_operator",
+    )?.[0];
+    expect(JSON.stringify(operator.message)).not.toContain("Souscrit par erreur");
+  });
+
+  it("achat : date et prix inscrits au dépôt, sans autre lecture en base", async () => {
+    const message = await acknowledgementSent(
+      withdrawalRow({
+        source: "authenticated_rights_portal",
+        ...withdrawalTargetMetadata(purchase),
+      }),
+    );
+    expect(message.text).toContain(
+      "Contrat visé : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€)",
+    );
+    expect(message.text).not.toContain("Vos précisions");
+    // Le contenu ne dépend que de la ligne de la demande : identique à chaque tentative.
+    expect(new Set(state.tables)).toEqual(new Set(["data_subject_requests"]));
+  });
+
+  it("hors rétractation, le message de la personne n'est repris dans aucun email", async () => {
+    await notifyPrivacyRequestReceived(
+      { ...row(), message: "Mon message personnel" },
+      { env: ENV },
+    );
+    expect(state.send).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(state.send.mock.calls)).not.toContain("Mon message personnel");
+  });
+
+  it.each([
+    [
+      "demande antérieure (seulement l'identifiant de l'achat)",
+      { kind: "sale_unlock_purchase", purchase_id: purchase.id },
+    ],
+    [
+      "date illisible",
+      {
+        kind: "sale_unlock_purchase",
+        purchase_id: purchase.id,
+        paid_at: "le 12 décembre",
+        amount_cents: 1234,
+      },
+    ],
+    [
+      "date lisible par Date.parse mais pas ISO",
+      {
+        kind: "sale_unlock_purchase",
+        purchase_id: purchase.id,
+        paid_at: "12/12/2026",
+        amount_cents: 1234,
+      },
+    ],
+    [
+      "montant non entier",
+      {
+        kind: "sale_unlock_purchase",
+        purchase_id: purchase.id,
+        paid_at: purchase.paidAt,
+        amount_cents: 12.34,
+      },
+    ],
+    [
+      "montant nul",
+      {
+        kind: "sale_unlock_purchase",
+        purchase_id: purchase.id,
+        paid_at: purchase.paidAt,
+        amount_cents: 0,
+      },
+    ],
+    [
+      "montant en texte",
+      {
+        kind: "sale_unlock_purchase",
+        purchase_id: purchase.id,
+        paid_at: purchase.paidAt,
+        amount_cents: "1234",
+      },
+    ],
+  ])("%s : l'achat est désigné sans date ni prix", async (_, target) => {
+    const message = await acknowledgementSent(
+      withdrawalRow({ source: "authenticated_rights_portal", withdrawal_target: target }),
+    );
+    expect(message.subject).toBe(
+      "Votre rétractation est enregistrée : achat d’une vente à l’unité",
+    );
+    expect(message.text).toContain("\nContrat visé : Achat d’une vente à l’unité\n");
+    expect(message.text).not.toContain("payé le");
   });
 });
 

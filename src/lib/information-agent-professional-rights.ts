@@ -2,7 +2,10 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeSignedLinkEmail } from "@/lib/information-agent-signed-link";
 import { chunks } from "@/lib/chunks";
-import { notifyPrivacyRequestReceived } from "@/lib/privacy-request-notifications";
+import {
+  NOTIFIABLE_COLUMNS,
+  notifyPrivacyRequestReceived,
+} from "@/lib/privacy-request-notifications";
 import { PROFESSIONAL_PRIVACY_SOURCE } from "@/lib/privacy-request-types";
 
 /**
@@ -82,7 +85,7 @@ export async function createProfessionalPrivacyRequest({
       message: null,
       metadata: { source: PROFESSIONAL_PRIVACY_SOURCE, verification: "signed_email_link" },
     })
-    .select("id,request_type,requester_email,user_id,submitted_at,due_at,status,metadata")
+    .select(NOTIFIABLE_COLUMNS)
     .single();
   if (error) throw error;
   // Exploitation prévenue, accusé de réception à l'adresse : jamais une cause d'échec du dépôt.

@@ -189,13 +189,19 @@ describe("/api/privacy/requests", () => {
     expect(mocks.db.rows("data_subject_requests")).toHaveLength(2);
   });
 
-  function purchase(id: string, userId: string, daysAgo: number, state = "paid") {
+  function purchase(
+    id: string,
+    userId: string,
+    daysAgo: number,
+    state = "paid",
+    amountCents = 1900,
+  ) {
     return {
       id,
       user_id: userId,
       state,
       paid_at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
-      amount_cents: 1900,
+      amount_cents: amountCents,
       currency: "eur",
     };
   }
@@ -222,17 +228,21 @@ describe("/api/privacy/requests", () => {
   });
 
   it("M4 : enregistre la rétractation d'un achat rétractable, refuse les autres sans écrire", async () => {
+    const chosen = purchase("33333333-3333-4333-8333-333333333333", "user-1", 2, "paid", 1234);
     mocks.db = createFakeSupabase(
       {
         data_subject_requests: [],
         sale_unlock_purchases: [
-          purchase("33333333-3333-4333-8333-333333333333", "user-1", 2),
+          chosen,
+          // Autre achat rétractable du même compte, plus récent (listé en premier) : ni sa date ni son
+          // prix ne doivent être repris.
+          purchase("77777777-7777-4777-8777-777777777777", "user-1", 1, "paid", 990),
           purchase("55555555-5555-4555-8555-555555555555", "user-1", 20),
         ],
       },
       { defaults: DEFAULTS },
     );
-    const valid = "33333333-3333-4333-8333-333333333333";
+    const valid = chosen.id;
 
     const refused = await POST(
       request("POST", {
@@ -255,7 +265,13 @@ describe("/api/privacy/requests", () => {
       request_type: "contract_withdrawal",
       metadata: {
         source: "authenticated_rights_portal",
-        withdrawal_target: { kind: "sale_unlock_purchase", purchase_id: valid },
+        // Date et prix de l'achat choisi, tels que la personne les a vus : repris par l'accusé.
+        withdrawal_target: {
+          kind: "sale_unlock_purchase",
+          purchase_id: valid,
+          paid_at: chosen.paid_at,
+          amount_cents: 1234,
+        },
       },
     });
   });

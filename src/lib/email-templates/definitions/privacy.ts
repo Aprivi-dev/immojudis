@@ -14,6 +14,13 @@ const facts = {
   subjectKind: "account",
 } as const;
 
+const withdrawalFacts = {
+  ...facts,
+  requestType: "contract_withdrawal",
+  dueAt: "2026-11-29T09:00:00Z",
+  message: null,
+} as const;
+
 const operator: EmailTemplateDefinition = {
   key: "privacy_request_operator",
   label: "Nouvelle demande de droits (exploitation)",
@@ -41,13 +48,15 @@ const operator: EmailTemplateDefinition = {
 const acknowledgement: EmailTemplateDefinition = {
   key: "privacy_request_acknowledgement",
   label: "Accusé de réception d’une demande de droits",
-  description: "Envoyé au demandeur au dépôt : nature, date, échéance et suivi.",
+  description:
+    "Envoyé au demandeur au dépôt : nature, date, échéance et suivi ; pour une rétractation, le contrat visé, l’heure du dépôt et les précisions de la personne.",
   category: "privacy",
   sender: "TRANSACTIONAL_EMAIL_FROM",
   level: "readonly",
   async sample() {
     const { buildPrivacyRequestAcknowledgementMessage } =
       await import("@/lib/privacy-request-emails");
+    const { SALE_UNLOCK_PRICE_CENTS } = await import("@/lib/analysis-offer");
     const envelope = { from: SAMPLE_FROM, to: SAMPLE_RECIPIENT, appUrl: SAMPLE_APP_URL };
     return [
       variantFromMessage(
@@ -57,9 +66,38 @@ const acknowledgement: EmailTemplateDefinition = {
       ),
       variantFromMessage(
         "withdrawal",
-        "Rétractation (14 jours)",
+        "Rétractation de l’abonnement Analyse, avec précisions",
         buildPrivacyRequestAcknowledgementMessage(
-          { ...facts, requestType: "contract_withdrawal", dueAt: "2026-11-29T09:00:00Z" },
+          {
+            ...withdrawalFacts,
+            withdrawal: { kind: "subscription" },
+            message: "Je me rétracte de l’abonnement souscrit le 14 novembre.\nMerci.",
+          },
+          envelope,
+        ),
+      ),
+      variantFromMessage(
+        "withdrawal-purchase",
+        "Rétractation d’un achat à l’unité",
+        buildPrivacyRequestAcknowledgementMessage(
+          {
+            ...withdrawalFacts,
+            withdrawal: {
+              kind: "sale_unlock_purchase" as const,
+              purchase: { paidAt: "2026-11-10T08:00:00Z", amountCents: SALE_UNLOCK_PRICE_CENTS },
+            },
+          },
+          envelope,
+        ),
+      ),
+      variantFromMessage(
+        "withdrawal-purchase-unknown",
+        "Rétractation d’un achat à l’unité, date et prix inconnus (demande ancienne)",
+        buildPrivacyRequestAcknowledgementMessage(
+          {
+            ...withdrawalFacts,
+            withdrawal: { kind: "sale_unlock_purchase" as const, purchase: null },
+          },
           envelope,
         ),
       ),

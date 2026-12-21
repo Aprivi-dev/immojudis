@@ -8,10 +8,18 @@ import {
   emailParagraph,
   emailPreheaderFrom,
 } from "@/lib/email-layout";
-import { formatDate } from "@/lib/format/dates";
+import { formatDate, formatDateTime } from "@/lib/format/dates";
+import { lowerFirst } from "@/lib/format/text";
 import { escapeHtml } from "@/lib/guards";
 import { privacyResponseDelayLabel } from "@/lib/privacy-deadline";
-import { privacyRequestTypeLabel } from "@/lib/privacy-request-types";
+import {
+  privacyRequestTypeLabel,
+  WITHDRAWAL_TARGET_NAMES,
+  withdrawalTargetDescription,
+  withdrawalTargetLabel,
+  type PrivacyRequestType,
+  type WithdrawalTarget,
+} from "@/lib/privacy-request-types";
 
 /**
  * Emails de suivi d'une demande de droits (module pur : aucune lecture de la base ni de
@@ -19,7 +27,8 @@ import { privacyRequestTypeLabel } from "@/lib/privacy-request-types";
  *
  * - À l'exploitation (`OPERATIONS_ALERT_EMAIL_TO`) : nature, dates et lien vers Conformité. JAMAIS
  *   l'adresse ni le message du demandeur.
- * - Au demandeur : accusé de réception au dépôt, puis email de clôture. Pour un effacement, l'email de
+ * - Au demandeur : accusé de réception au dépôt (pour une rétractation, il reprend le message de la
+ *   personne, la seule donnée saisie par elle dans ces emails), puis email de clôture. Pour un effacement, l'email de
  *   clôture reprend mot pour mot la politique de confidentialité publiée (`src/routes/privacy.tsx` ;
  *   `privacy-request-emails.test.ts` vérifie que chaque citation y figure toujours).
  */
@@ -49,12 +58,22 @@ export type PrivacyRequestSubjectKind = "account" | "information_agent_professio
 
 type Envelope = { from: string; to: string; appUrl: string };
 
-type RequestFacts = {
-  requestType: string;
+/**
+ * Faits d'une demande, communs aux trois emails. Une rétractation porte toujours son contrat visé et le
+ * message de la personne (nul s'il n'y en a pas) ; les autres types n'en ont pas.
+ */
+export type PrivacyRequestFacts = {
   submittedAt: string;
   dueAt: string;
   subjectKind: PrivacyRequestSubjectKind;
-};
+} & (
+  | { requestType: "contract_withdrawal"; withdrawal: WithdrawalTarget; message: string | null }
+  | {
+      requestType: Exclude<PrivacyRequestType, "contract_withdrawal">;
+      withdrawal?: never;
+      message?: never;
+    }
+);
 
 const SIGNATURE_TEXT = ["Cordialement,", "L’équipe Immojudis"];
 const SIGNATURE = emailParagraph("Cordialement,<br />L’équipe Immojudis", { marginBottom: 0 });
@@ -65,7 +84,7 @@ function subjectKindLabel(kind: PrivacyRequestSubjectKind): string {
 
 /** Email interne à l'exploitation : une demande vient d'être déposée. */
 export function buildPrivacyRequestOperatorMessage(
-  facts: RequestFacts,
+  facts: PrivacyRequestFacts,
   { from, to, appUrl }: Envelope,
 ): ResendEmailMessage {
   const label = privacyRequestTypeLabel(facts.requestType);
@@ -107,22 +126,71 @@ export function buildPrivacyRequestOperatorMessage(
   return { from, to, replyTo: null, subject, html, text };
 }
 
-/** Accusé de réception au demandeur. */
+type AcknowledgementContent = {
+  subject: string;
+  preheader: string;
+  intro: string;
+  rows: ReadonlyArray<readonly [label: string, value: string]>;
+  /** Message de la personne, repris tel quel après le tableau ; jamais dans l'objet ni l'aperçu. */
+  message: string | null;
+};
+
+function responseDueValue(facts: PrivacyRequestFacts): string {
+  return `${formatDate(facts.dueAt)} (${privacyResponseDelayLabel(facts.requestType)})`;
+}
+
+function requestAcknowledgement(facts: PrivacyRequestFacts): AcknowledgementContent {
+  const label = privacyRequestTypeLabel(facts.requestType);
+  return {
+    subject: `Nous avons bien reçu votre demande : ${label}`,
+    preheader: `Demande enregistrée le ${formatDate(facts.submittedAt)}, réponse au plus tard le ${formatDate(facts.dueAt)}.`,
+    intro:
+      "Nous avons bien reçu votre demande. Elle est enregistrée et sera traitée au plus tard à l’échéance indiquée.",
+    rows: [
+      ["Nature de la demande", label],
+      ["Déposée le", formatDate(facts.submittedAt)],
+      ["Échéance de réponse", responseDueValue(facts)],
+    ],
+    message: null,
+  };
+}
+
+/**
+ * Rétractation : le contrat visé (écrit comme dans le formulaire Mes droits), l'heure du dépôt
+ * (`submittedAt`, heure de Paris) et le message de la personne, sans rien dire de l'issue (ni montant ni
+ * délai de remboursement, ni appréciation du droit).
+ */
+function withdrawalAcknowledgement(
+  facts: PrivacyRequestFacts & { requestType: "contract_withdrawal" },
+): AcknowledgementContent {
+  const { withdrawal } = facts;
+  const submittedAt = formatDateTime(facts.submittedAt);
+  return {
+    subject: `Votre rétractation est enregistrée : ${lowerFirst(WITHDRAWAL_TARGET_NAMES[withdrawal.kind])}`,
+    preheader: `Rétractation enregistrée le ${submittedAt}, heure de Paris.`,
+    intro: `Nous avons enregistré votre rétractation le ${submittedAt} (heure de Paris). Elle porte sur votre ${lowerFirst(withdrawalTargetDescription(withdrawal))}. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.`,
+    rows: [
+      ["Nature de la demande", privacyRequestTypeLabel(facts.requestType)],
+      ["Contrat visé", withdrawalTargetLabel(withdrawal)],
+      ["Enregistrée le", `${submittedAt} (heure de Paris)`],
+      ["Échéance de réponse", responseDueValue(facts)],
+    ],
+    message: facts.message?.trim() ? facts.message : null,
+  };
+}
+
+const MESSAGE_HEADING = "Vos précisions :";
+
+/** Accusé de réception au demandeur : celui d'une rétractation, ou l'accusé commun des autres demandes. */
 export function buildPrivacyRequestAcknowledgementMessage(
-  facts: RequestFacts,
+  facts: PrivacyRequestFacts,
   { from, to, appUrl }: Envelope,
 ): ResendEmailMessage {
-  const label = privacyRequestTypeLabel(facts.requestType);
-  const subject = `Nous avons bien reçu votre demande : ${label}`;
+  const { subject, preheader, intro, rows, message } =
+    facts.requestType === "contract_withdrawal"
+      ? withdrawalAcknowledgement(facts)
+      : requestAcknowledgement(facts);
   const rightsUrl = `${appUrl}/mes-droits`;
-  const rows = [
-    ["Nature de la demande", label],
-    ["Déposée le", formatDate(facts.submittedAt)],
-    [
-      "Échéance de réponse",
-      `${formatDate(facts.dueAt)} (${privacyResponseDelayLabel(facts.requestType)})`,
-    ],
-  ] as const;
   const follow =
     facts.subjectKind === "account"
       ? "Vous pouvez suivre son avancement depuis l’espace Mes droits de votre compte."
@@ -130,9 +198,10 @@ export function buildPrivacyRequestAcknowledgementMessage(
   const text = [
     "Bonjour,",
     "",
-    "Nous avons bien reçu votre demande. Elle est enregistrée et sera traitée au plus tard à l’échéance indiquée.",
+    intro,
     "",
     ...rows.map(([key, value]) => `${key} : ${value}`),
+    ...(message ? ["", MESSAGE_HEADING, message] : []),
     "",
     follow,
     ...(facts.subjectKind === "account" ? [rightsUrl] : []),
@@ -141,15 +210,17 @@ export function buildPrivacyRequestAcknowledgementMessage(
   ].join("\n");
   const html = emailLayout({
     title: subject,
-    preheader: emailPreheaderFrom(
-      `Demande enregistrée le ${formatDate(facts.submittedAt)}, réponse au plus tard le ${formatDate(facts.dueAt)}.`,
-    ),
+    preheader: emailPreheaderFrom(preheader),
     content: [
       emailParagraph("Bonjour,"),
-      emailParagraph(
-        "Nous avons bien reçu votre demande. Elle est enregistrée et sera traitée au plus tard à l’échéance indiquée.",
-      ),
+      emailParagraph(escapeHtml(intro)),
       emailKeyValueRows(rows),
+      ...(message
+        ? [
+            emailParagraph(MESSAGE_HEADING, { marginBottom: 8, weight: 700 }),
+            emailParagraph(escapeHtml(message).replace(/\r?\n/g, "<br />")),
+          ]
+        : []),
       emailParagraph(escapeHtml(follow)),
       ...(facts.subjectKind === "account" ? [emailButton(rightsUrl, "Suivre ma demande")] : []),
       SIGNATURE,
@@ -170,7 +241,7 @@ export type PrivacyRequestClosure = {
 
 /** Email de clôture : demande traitée ou refusée. */
 export function buildPrivacyRequestClosureMessage(
-  facts: RequestFacts,
+  facts: PrivacyRequestFacts,
   closure: PrivacyRequestClosure,
   { from, to, appUrl }: Envelope,
 ): ResendEmailMessage {
