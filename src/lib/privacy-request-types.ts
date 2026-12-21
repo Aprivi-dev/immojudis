@@ -165,9 +165,14 @@ export function cleanDeclarationText(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(CONTROL_CHARACTERS, "").trim();
 }
 
-/** Prénom ou nom saisi : caractères de contrôle retirés, espaces réduits à un seul. */
+/** Texte sur une ligne : caractères de contrôle retirés, espaces (retours à la ligne compris) réduits. */
+function singleLine(text: string): string {
+  return text.replace(CONTROL_CHARACTERS, "").replace(/\s+/g, " ").trim();
+}
+
+/** Prénom ou nom saisi : une ligne de texte (la règle d'un nom peut évoluer seule). */
 export function cleanDeclarantName(name: string): string {
-  return name.replace(CONTROL_CHARACTERS, "").replace(/\s+/g, " ").trim();
+  return singleLine(name);
 }
 
 /** Longueur maximale d'une ligne figée dans la demande (ligne de la vente, prix affiché, nom). */
@@ -191,7 +196,7 @@ function frozenText(value: unknown): string | null {
  * relecture : la page et l'accusé de réception affichent la même ligne.
  */
 export function frozenLine(text: string): string | null {
-  const line = cleanDeclarantName(text);
+  const line = singleLine(text);
   if (!line) return null;
   if (line.length <= MAX_FROZEN_TEXT_LENGTH) return line;
   return `${line
@@ -269,6 +274,14 @@ function frozenInstant(value: unknown): string | null {
     !Number.isNaN(Date.parse(value))
     ? value
     : null;
+}
+
+/**
+ * Conclusion du contrat visé, point de départ de son délai de rétractation : la souscription de
+ * l'abonnement, ou le paiement de l'achat ; `null` si inconnue.
+ */
+export function withdrawalConclusionOf(target: WithdrawalTarget): string | null {
+  return target.kind === "subscription" ? target.subscribedAt : (target.purchase?.paidAt ?? null);
 }
 
 /**

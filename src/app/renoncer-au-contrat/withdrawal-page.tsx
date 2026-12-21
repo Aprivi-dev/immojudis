@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { Badge, buttonClasses, Card, Notice, PageShell } from "@/components/ui/primitives";
-import { ByEmail, ByEmailOrContactPage } from "@/components/WithdrawalByEmail";
+import { ByEmail, ByEmailOrContactPage, withdrawalLinkClass } from "@/components/WithdrawalByEmail";
 import { useAuth } from "@/hooks/use-auth";
 import type {
   WithdrawableContract,
@@ -59,8 +59,6 @@ const LOGIN_HREF = loginPathWithRedirect(WITHDRAWAL_PAGE_LINK.href, {
   mode: "login",
   reason: "renoncer",
 });
-
-const linkClass = "font-semibold text-gold-text underline underline-offset-4";
 
 /** Lien secondaire à côté d'un bouton (cible de 44 px). */
 const secondaryLinkClass =
@@ -352,7 +350,7 @@ function NoContract({
       <p className="mt-3 text-sm leading-relaxed text-ink-soft">
         Le compte gratuit Découverte n’est pas un contrat payant : cette page ne le concerne pas.
         Pour fermer votre compte, utilisez{" "}
-        <Link href="/mes-droits" className={linkClass}>
+        <Link href="/mes-droits" className={withdrawalLinkClass}>
           Mes droits
         </Link>
         .
@@ -404,7 +402,7 @@ function AllFiled({
       </ul>
       <p className="mt-4 text-sm leading-relaxed text-foreground">
         {ALL_FILED}{" "}
-        <Link href="/mes-droits" className={linkClass}>
+        <Link href="/mes-droits" className={withdrawalLinkClass}>
           Mes droits
         </Link>
         .
@@ -591,7 +589,7 @@ function WithdrawalForm({
         </dl>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           C’est l’adresse de votre compte. Pour en changer, modifiez-la d’abord dans{" "}
-          <Link href="/compte" className={linkClass}>
+          <Link href="/compte" className={withdrawalLinkClass}>
             Mon compte
           </Link>
           .
@@ -676,18 +674,18 @@ function WithdrawalForm({
         </p>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           Vous voulez seulement arrêter les prochains prélèvements ? Résiliez l’abonnement depuis{" "}
-          <Link href="/compte" className={linkClass}>
+          <Link href="/compte" className={withdrawalLinkClass}>
             Mon compte
           </Link>{" "}
           : la résiliation prend effet à la fin de la période mensuelle en cours.
         </p>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           Règles applicables :{" "}
-          <Link href="/conditions-generales" className={linkClass}>
+          <Link href="/conditions-generales" className={withdrawalLinkClass}>
             article 6 des conditions générales
           </Link>
           . Pour vos autres demandes (données personnelles, fermeture du compte) :{" "}
-          <Link href="/mes-droits" className={linkClass}>
+          <Link href="/mes-droits" className={withdrawalLinkClass}>
             Mes droits
           </Link>
           .

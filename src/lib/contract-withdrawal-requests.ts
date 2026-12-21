@@ -26,6 +26,7 @@ import {
   frozenLine,
   OPEN_PRIVACY_REQUEST_STATUSES,
   WITHDRAWAL_MESSAGE_MAX_LENGTH,
+  withdrawalConclusionOf,
   withdrawalDeclarantOf,
   withdrawalMetadata,
   withdrawalPurchaseIdOf,
@@ -37,7 +38,7 @@ import {
   listRecentPaidPurchases,
   purchasesWithAccessProvided,
   readAnalysisSubscriptionContract,
-} from "@/lib/privacy-requests";
+} from "@/lib/withdrawable-contracts";
 import { UNLOCKED_VIEW, type DETAIL_VIEW } from "@/lib/sale-views";
 import { SIGNUP_NAME_MAX_LENGTH } from "@/lib/signup-name";
 import { withinWithdrawalDisplay } from "@/lib/withdrawal-period";
@@ -238,10 +239,6 @@ function openWithdrawalFor(rows: readonly WithdrawalRow[], contractId: string) {
   return rows.find((row) => isOpen(row) && contractIdOf(row) === contractId) ?? null;
 }
 
-function conclusionOf(target: WithdrawalTarget): string | null {
-  return target.kind === "subscription" ? target.subscribedAt : (target.purchase?.paidAt ?? null);
-}
-
 /**
  * Contrat proposé, avec sa clé : ce qui le désigne dans le temps (l'identifiant de l'achat, ou celui de
  * l'abonnement chez Stripe), pour l'identifiant de ses rétractations.
@@ -307,8 +304,8 @@ async function readContracts(
     // Du plus récent au plus ancien ; un contrat sans date en tête, pour qu'il ne passe pas inaperçu.
     .sort(
       (left, right) =>
-        Date.parse(conclusionOf(right.target) ?? "9999") -
-        Date.parse(conclusionOf(left.target) ?? "9999"),
+        Date.parse(withdrawalConclusionOf(right.target) ?? "9999") -
+        Date.parse(withdrawalConclusionOf(left.target) ?? "9999"),
     );
   return { contracts, withdrawals };
 }

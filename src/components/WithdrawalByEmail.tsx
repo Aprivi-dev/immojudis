@@ -6,11 +6,12 @@ import Link from "next/link";
  * inventée : le recours renvoie à la page Contact.
  */
 
-const linkClass = "font-semibold text-gold-text underline underline-offset-4";
+/** Lien dans le texte des pages de rétractation : le recours par email et les liens qui l'entourent. */
+export const withdrawalLinkClass = "font-semibold text-gold-text underline underline-offset-4";
 
 function ContactPageLink() {
   return (
-    <Link href="/contact" className={linkClass}>
+    <Link href="/contact" className={withdrawalLinkClass}>
       page Contact
     </Link>
   );
@@ -18,7 +19,7 @@ function ContactPageLink() {
 
 function EmailLink({ email }: { email: string }) {
   return (
-    <a href={`mailto:${email}`} className={linkClass}>
+    <a href={`mailto:${email}`} className={withdrawalLinkClass}>
       {email}
     </a>
   );

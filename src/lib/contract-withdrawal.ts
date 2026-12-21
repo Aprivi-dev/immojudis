@@ -10,14 +10,20 @@ import { getStripe } from "@/lib/billing";
 import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { withdrawalWaiverAcknowledged } from "@/lib/commercial-acceptance";
 import { formatPriceWithCents } from "@/lib/format/numbers";
-import { withdrawalPurchaseIdOf, withdrawalTargetOf } from "@/lib/privacy-request-types";
+import {
+  withdrawalConclusionOf,
+  withdrawalPurchaseIdOf,
+  withdrawalTargetOf,
+} from "@/lib/privacy-request-types";
+import {
+  updatePrivacyRequestForAdmin,
+  type PrivacyRequestAdminSummary,
+} from "@/lib/privacy-requests";
 import {
   hasLiveDeductionReservation,
   isDeductedPurchase,
   purchasesWithAccessProvided,
-  updatePrivacyRequestForAdmin,
-  type PrivacyRequestAdminSummary,
-} from "@/lib/privacy-requests";
+} from "@/lib/withdrawable-contracts";
 import {
   sentAfterLastDay,
   withdrawalLastDay,
@@ -230,7 +236,7 @@ export async function executeContractWithdrawal({
   }
 
   assertLateWithdrawalConfirmed(
-    subscribedAtOf(request.metadata),
+    withdrawalConclusionOf(withdrawalTargetOf(request.metadata)),
     request.submitted_at,
     input.confirmLateWithdrawal === true,
   );
@@ -491,12 +497,6 @@ function withdrawalPeriodFacts(
   return lastDay && timing ? { lastDay, submittedAt, timing } : null;
 }
 
-/** Souscription de l'abonnement visé, telle que la rétractation l'a figée (`null` si inconnue). */
-function subscribedAtOf(metadata: unknown): string | null {
-  const target = withdrawalTargetOf(metadata);
-  return target.kind === "subscription" ? target.subscribedAt : null;
-}
-
 /**
  * Une rétractation envoyée après le dernier jour du délai n'est exécutée qu'avec la confirmation de
  * l'opérateur (`confirmLateWithdrawal`), vérifiée avant toute action chez Stripe. Dans le délai, ou sans
@@ -566,7 +566,7 @@ export async function getContractWithdrawalContext({
   const purchaseId = withdrawalPurchaseIdOf(request.metadata);
   if (!purchaseId) {
     const withdrawalPeriod = withdrawalPeriodFacts(
-      subscribedAtOf(request.metadata),
+      withdrawalConclusionOf(withdrawalTargetOf(request.metadata)),
       request.submitted_at,
     );
     if (!request.user_id) {
