@@ -24,6 +24,14 @@ export function getGoogleAnalyticsServerState(): GoogleAnalyticsState {
   return "pending";
 }
 
+/**
+ * Vrai tant que le bandeau doit demander le choix : seule règle de son affichage et de son
+ * chargement.
+ */
+export function needsConsentBanner(state: GoogleAnalyticsState): boolean {
+  return state === "unset";
+}
+
 export function subscribeGoogleAnalyticsState(onChange: () => void): () => void {
   const unsubscribeOptOut = subscribeAudienceOptOut(onChange);
   const unsubscribeConsent = subscribeAnalyticsConsent(onChange);
@@ -36,8 +44,10 @@ export function subscribeGoogleAnalyticsState(onChange: () => void): () => void 
 /**
  * Pages sur lesquelles ni Google Analytics ni son bandeau ne sont montés (ni leurs sous-chemins) :
  * espaces de la personne connectée, administration, dépôt d'informations par lien personnel,
- * exercice des droits (dont la rétractation en ligne) et confirmation d'un lien d'email d'authentification (`/auth/confirmer`, dont
- * l'adresse porte un jeton à usage unique). Le test `DeferredGoogleAnalytics.test.tsx` échoue si l'un d'eux y est monté.
+ * exercice des droits (dont la rétractation en ligne) et confirmation d'un lien d'email
+ * d'authentification (`/auth/confirmer`, dont l'adresse porte un jeton à usage unique). Le test
+ * `DeferredGoogleAnalytics.test.tsx` échoue si l'un d'eux y est monté : visite qui commence sur
+ * chacune de ces pages, ou arrivée sur `/compte` depuis une autre page.
  */
 export const ANALYTICS_EXCLUDED_PATHS = [
   "/admin",

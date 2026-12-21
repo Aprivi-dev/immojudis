@@ -7,6 +7,7 @@ import { type AnalyticsConsentChoice, setAnalyticsConsent } from "@/lib/analytic
 import {
   getGoogleAnalyticsServerState,
   getGoogleAnalyticsState,
+  needsConsentBanner,
   subscribeGoogleAnalyticsState,
 } from "@/lib/google-analytics-state";
 
@@ -20,9 +21,8 @@ const MOBILE_TEXT =
  * navigation : sans réponse, rien n'est chargé. Le choix se modifie à tout moment sur la politique
  * de confidentialité (lien « Gérer les cookies » du pied de page).
  *
- * Chargé dès l'hydratation par `DeferredGoogleAnalytics`, sans attendre l'inactivité du navigateur
- * (le serveur, qui ne connaît pas le choix, n'en rend aucun), en surimpression : il ne décale pas
- * la page.
+ * Chargé et monté par `DeferredGoogleAnalytics`, qui décrit à quel moment. En surimpression, il ne
+ * décale pas la page, sauf sur un écran très peu haut (voir plus bas).
  *
  * Tant qu'il est affiché en bas de l'écran, il ne doit pas masquer l'élément qui a le focus
  * (WCAG 2.4.11), la fin de la page ni les barres fixes du bas : sa hauteur est mesurée et publiée
@@ -42,7 +42,7 @@ export function CookieConsentBanner() {
   const headingId = useId();
   const sectionRef = useRef<HTMLElement>(null);
 
-  const shown = state === "unset";
+  const shown = needsConsentBanner(state);
   useEffect(() => {
     const section = sectionRef.current;
     if (!shown || !section) return;

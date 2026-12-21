@@ -7,6 +7,7 @@ import {
   getGoogleAnalyticsState,
   googleAnalyticsMayBeActive,
   isAnalyticsExcludedPath,
+  needsConsentBanner,
   subscribeGoogleAnalyticsState,
 } from "@/lib/google-analytics-state";
 import { whenIdle } from "@/lib/when-idle";
@@ -25,7 +26,7 @@ const GoogleAnalytics = lazy(() =>
  * - Le bandeau est demandé dès l'hydratation tant qu'aucun choix n'est en cours de validité, sans
  *   attendre l'inactivité du navigateur, et s'affiche dès que son fichier est arrivé. Le serveur,
  *   qui ne connaît pas le choix (état `pending`), n'en rend aucun ; une personne qui a déjà choisi
- *   ne le voit donc jamais passer. En surimpression, il ne décale pas la page.
+ *   ne le voit donc jamais passer.
  * - La balise attend que le navigateur soit inactif (au plus 2 s après l'hydratation), comme Vercel
  *   Analytics, pour ne pas concurrencer l'affichage. Sans accord (`unset`, `denied`), son module
  *   n'est jamais importé, sauf pour effacer ce qu'un accord précédent aurait laissé (balise
@@ -43,16 +44,17 @@ export function DeferredGoogleAnalytics() {
     getGoogleAnalyticsServerState,
   );
   const excluded = isAnalyticsExcludedPath(usePublicPathname());
-  const bannerWanted = state === "unset" && !excluded;
+  const bannerWanted = needsConsentBanner(state) && !excluded;
   useEffect(() => whenIdle(() => setIdle(true)), []);
 
   // Le bandeau garde son propre fichier (budgets de build), mais sans `lazy` : React retarde
   // jusqu'à 300 ms l'affichage d'un composant `lazy` arrivé peu après son remplaçant (`fallback`).
   useEffect(() => {
     if (!bannerWanted) return;
-    void import("./CookieConsentBanner").then((module) =>
-      setCookieConsentBanner(() => module.CookieConsentBanner),
-    );
+    // Réseau coupé : sans bandeau, rien n'est chargé ; nouvel essai au prochain chargement de page.
+    import("./CookieConsentBanner")
+      .then((module) => setCookieConsentBanner(() => module.CookieConsentBanner))
+      .catch(() => {});
   }, [bannerWanted]);
 
   useEffect(() => {
