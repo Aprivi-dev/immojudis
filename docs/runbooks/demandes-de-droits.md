@@ -52,10 +52,12 @@ passage) ; les emails partent déjà.
 ## Effacement d'un compte
 
 Avant d'exécuter, le panneau affiche la garde calculée par le serveur : abonnement Analyse actif ; abonnement
-Analyse souscrit depuis moins de 14 jours (calcul prudent, voir « Rétractation » ; sans date de souscription
-lisible, il compte comme encore dans son délai) ; achat à l'unité encore dans le délai de rétractation (calcul
-prudent) ; rétractation encore ouverte sur le compte ; crédit d'achat non utilisé (crédits « non vérifiables »
-avant la migration). Dans ces cas, l'exécution exige la case « Je confirme l'effacement malgré ces éléments »
+Analyse souscrit depuis moins de 14 jours (calcul prudent, voir « Rétractation ») ; abonnement Analyse à date de
+souscription inconnue (motif à part : sa rétractation peut rester possible, sans délai affirmé) ; achat à
+l'unité encore dans le délai de rétractation (calcul prudent) ; achat à l'unité récent déduit du premier mois
+d'un abonnement ; rétractation encore ouverte sur le compte ; crédit d'achat non utilisé (crédits « non
+vérifiables » avant la migration). Chaque motif lié à un abonnement ou à un achat encore rétractable rappelle
+qu'après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email. Dans ces cas, l'exécution exige la case « Je confirme l'effacement malgré ces éléments »
 (sinon 409 avec la raison).
 
 L'effacement n'éteint pas le droit de rétractation : il retire seulement la voie en ligne (la page « Renoncer au

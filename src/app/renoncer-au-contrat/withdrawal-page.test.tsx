@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionRequiredError } from "@/lib/client-api-core";
 import type {
@@ -353,6 +353,8 @@ describe("/renoncer-au-contrat : formulaire", () => {
     const sending = await screen.findByRole("button", { name: "Envoi en cours…" });
     expect((sending as HTMLButtonElement).disabled).toBe(false);
     expect(sending.getAttribute("aria-disabled")).toBe("true");
+    // Apparence désactivée.
+    expect(sending.className).toContain("aria-disabled:opacity-60");
     expect(screen.getAllByRole("status").map((region) => flat(region.textContent))).toContain(
       "Envoi en cours…",
     );
@@ -366,6 +368,26 @@ describe("/renoncer-au-contrat : formulaire", () => {
     });
     resolve(filed("created", "Souscrit par erreur."));
     await screen.findByRole("heading", { name: "Votre rétractation est enregistrée" });
+  });
+
+  it("un second envoi pendant l'envoi est ignoré : clic sur le bouton ou touche Entrée dans un champ", async () => {
+    let resolve: (value: WithdrawalFilingResult) => void = () => undefined;
+    mocks.file.mockReturnValue(new Promise((done) => (resolve = done)));
+    await renderForm([PURCHASE]);
+    fireEvent.click(confirmButton());
+    const sending = await screen.findByRole("button", { name: "Envoi en cours…" });
+
+    fireEvent.click(sending);
+    // Entrée dans un champ texte : envoi implicite du formulaire (non simulé par jsdom au clavier).
+    fireEvent.submit(screen.getByRole("textbox", { name: "Nom" }).closest("form")!);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(mocks.file).toHaveBeenCalledTimes(1);
+
+    resolve(filed("created"));
+    await screen.findByRole("heading", { name: "Votre rétractation est enregistrée" });
+    expect(mocks.file).toHaveBeenCalledTimes(1);
   });
 
   it("confirmation : récapitulatif, accusé, échéance, titre focalisé et suite possible", async () => {

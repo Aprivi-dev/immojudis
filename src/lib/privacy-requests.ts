@@ -41,7 +41,11 @@ import {
   withdrawalWaiverAcknowledged,
 } from "@/lib/commercial-acceptance";
 import { asRecord, stringValue } from "@/lib/guards";
-import { WITHDRAWAL_LOOKBACK_DAYS, withinWithdrawalLegalPeriod } from "@/lib/withdrawal-period";
+import {
+  WITHDRAWAL_LOOKBACK_DAYS,
+  withdrawalLastDay,
+  withinWithdrawalLegalPeriod,
+} from "@/lib/withdrawal-period";
 
 const privacyRequestTypeSchema = z.enum(PRIVACY_REQUEST_TYPES);
 
@@ -684,10 +688,13 @@ async function computeErasureGuard(userId: string, now: Date = new Date()): Prom
       `Abonnement Analyse actif (période payée jusqu'au ${formatDate(period.current_period_end)}) : il sera résilié sans remboursement.`,
     );
   }
-  // Sans date de souscription lisible, l'abonnement compte comme encore dans son délai (par prudence).
-  if (contract && withinWithdrawalLegalPeriod(contract.subscribedAt, now)) {
+  if (contract && !withdrawalLastDay(contract.subscribedAt)) {
     reasons.push(
-      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible.",
+      "Abonnement Analyse à date de souscription inconnue : sa rétractation peut rester possible. Après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
+    );
+  } else if (contract && withinWithdrawalLegalPeriod(contract.subscribedAt, now)) {
+    reasons.push(
+      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible. Après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
     );
   }
   if (withdrawable) {
@@ -703,7 +710,7 @@ async function computeErasureGuard(userId: string, now: Date = new Date()): Prom
   }
   if (deducted) {
     reasons.push(
-      `${deducted} achat(s) à l'unité récent(s) déduit(s) du premier mois d'un abonnement : non remboursable(s) seul(s), mais la rétractation de cet abonnement reste possible et sera perdue.`,
+      `${deducted} achat(s) à l'unité récent(s) déduit(s) du premier mois d'un abonnement : non remboursable(s) seul(s), mais la rétractation de cet abonnement reste possible : après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.`,
     );
   }
   if (credits.error) {

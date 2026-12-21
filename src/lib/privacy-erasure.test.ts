@@ -453,7 +453,8 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
       "achat(s) à l'unité",
     );
     // Achat déduit du premier mois d'un abonnement : pas remboursable seul, mais la confirmation
-    // reste exigée (rétractation de l'abonnement perdue), avec son propre motif.
+    // reste exigée (rétractation de l'abonnement encore possible, plus depuis le compte), avec son
+    // propre motif.
     state.recentPurchases = [
       {
         id: "p2",
@@ -464,8 +465,10 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
       },
     ];
     const deducted = executePrivacyErasure({ auth: admin, input });
-    await expect(deducted).rejects.toThrow("déduit(s) du premier mois d'un abonnement");
-    await expect(deducted).rejects.not.toThrow("une rétractation reste possible");
+    await expect(deducted).rejects.toThrow(
+      "1 achat(s) à l'unité récent(s) déduit(s) du premier mois d'un abonnement : non remboursable(s) seul(s), mais la rétractation de cet abonnement reste possible : après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
+    );
+    await expect(deducted).rejects.not.toThrow("sera perdue");
     state.recentPurchases = [];
     state.credits = { data: 2, error: null };
     await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
@@ -501,12 +504,34 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
       metadata: { stripe_subscription_created_at: subscribedAt(3) },
     };
     await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
-      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible.",
+      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible. Après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
     );
     state.subscription.metadata = { stripe_subscription_created_at: subscribedAt(25) };
     await executePrivacyErasure({ auth: admin, input });
     expect(state.deleteUser).toHaveBeenCalledWith(USER_ID);
   });
+
+  it.each([
+    ["absente", {}],
+    ["illisible", { stripe_subscription_created_at: "pas une date" }],
+  ])(
+    "un abonnement Analyse à date de souscription %s : la confirmation est exigée, sans affirmer de délai",
+    async (_, metadata) => {
+      state.subscription = {
+        stripe_customer_id: "cus_sub",
+        stripe_subscription_id: "sub_1",
+        status: "canceled",
+        current_period_end: "2020-01-01T00:00:00.000Z",
+        metadata,
+      };
+      const refused = executePrivacyErasure({ auth: admin, input });
+      await expect(refused).rejects.toThrow(
+        "Abonnement Analyse à date de souscription inconnue : sa rétractation peut rester possible. Après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
+      );
+      await expect(refused).rejects.not.toThrow("souscrit depuis moins de 14 jours");
+      expect(state.deleteUser).not.toHaveBeenCalled();
+    },
+  );
 
   it("une rétractation en cours exige la confirmation, au singulier comme au pluriel", async () => {
     state.openWithdrawals = [{ id: "w1" }];

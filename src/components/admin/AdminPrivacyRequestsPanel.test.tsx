@@ -282,9 +282,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
       });
       renderPanel();
 
-      expect(
-        await screen.findByText(new RegExp(`à 0 h 30 : ${label.replace(/[().]/g, "\\$&")}`)),
-      ).toBeTruthy();
+      expect(await screen.findByText(`à 0 h 30 : ${label}`, { exact: false })).toBeTruthy();
       const arm = screen.getByRole("button", { name: "Rembourser l’achat" }) as HTMLButtonElement;
       expect(arm.disabled).toBe(true);
       fireEvent.click(

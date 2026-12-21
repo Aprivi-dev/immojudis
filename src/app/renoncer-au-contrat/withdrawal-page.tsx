@@ -660,7 +660,8 @@ function WithdrawalForm({
           className={buttonClasses({
             variant: "primary",
             size: "lg",
-            className: "w-full sm:w-auto",
+            // Apparence désactivée pendant l'envoi, sans `disabled` : le bouton garde le focus.
+            className: "w-full sm:w-auto aria-disabled:cursor-wait aria-disabled:opacity-60",
           })}
         >
           {mutation.isPending ? SENDING : "Confirmer la rétractation"}

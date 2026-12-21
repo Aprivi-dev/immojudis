@@ -42,6 +42,14 @@ describe("POST /api/admin/privacy-requests/withdrawal", () => {
       "avec une confirmation en texte",
       { requestId: REQUEST_ID, refundMode: "full", confirm: "oui" },
     ],
+    [
+      "hors délai avec une confirmation de plus en texte",
+      { requestId: REQUEST_ID, refundMode: "full", confirm: true, confirmLateWithdrawal: "true" },
+    ],
+    [
+      "hors délai avec une confirmation de plus fausse",
+      { requestId: REQUEST_ID, refundMode: "full", confirm: true, confirmLateWithdrawal: false },
+    ],
   ])("refuse en 400 une rétractation %s, sans rien exécuter", async (_case, body) => {
     expect((await post(body)).status).toBe(400);
     expect(mocks.execute).not.toHaveBeenCalled();
@@ -57,5 +65,15 @@ describe("POST /api/admin/privacy-requests/withdrawal", () => {
       auth: expect.objectContaining({ userId: "admin-1", isAdmin: true }),
       input: { requestId: REQUEST_ID, refundMode: "prorata", confirm: true },
     });
+  });
+
+  it("transmet la confirmation d'une rétractation envoyée après le dernier jour du délai", async () => {
+    mocks.execute.mockResolvedValue({ refundedCents: 1900, subscriptionCancelled: false });
+    const body = { requestId: REQUEST_ID, refundMode: "full", confirm: true };
+
+    expect((await post({ ...body, confirmLateWithdrawal: true })).status).toBe(200);
+    expect(mocks.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ input: { ...body, confirmLateWithdrawal: true } }),
+    );
   });
 });
