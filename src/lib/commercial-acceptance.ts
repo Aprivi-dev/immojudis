@@ -227,6 +227,14 @@ export async function recordSaleUnlockAcceptance({
   if (error) throw error;
 }
 
+/**
+ * La renonciation expresse au droit de rétractation a-t-elle été cochée avant le paiement de l'achat ?
+ * Lu dans la preuve d'acceptation écrite par `recordSaleUnlockAcceptance`.
+ */
+export function withdrawalWaiverAcknowledged(evidence: unknown): boolean {
+  return jsonRecord(evidence).withdrawal_waiver_acknowledged === true;
+}
+
 const SALE_UNLOCK_OFFER_LABEL = "Déblocage d’une vente à l’unité";
 
 export async function sendCommercialConfirmation({

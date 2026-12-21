@@ -1,11 +1,22 @@
 import { getSupabase, hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
 import { NETWORK_ERROR_MESSAGE, TIMEOUT_ERROR_MESSAGE } from "@/lib/fetch-error-messages";
 
+/**
+ * Plus de session dans le navigateur : levée par `authHeaders` avant tout appel, sans statut HTTP. Une
+ * page la reconnaît par `instanceof`, jamais par son message.
+ */
+export class SessionRequiredError extends Error {
+  constructor() {
+    super("Connexion requise.");
+    this.name = "SessionRequiredError";
+  }
+}
+
 export async function authHeaders(): Promise<Record<string, string>> {
   // Sans session stockée (visiteur anonyme), la réponse est connue d'avance : on ne charge pas
   // supabase-js pour la lire (même erreur qu'une session absente).
   if (!hasSupabaseAuthHint()) {
-    throw new Error("Connexion requise.");
+    throw new SessionRequiredError();
   }
 
   const {
@@ -13,7 +24,7 @@ export async function authHeaders(): Promise<Record<string, string>> {
   } = await (await getSupabase()).auth.getSession();
 
   if (!session?.access_token) {
-    throw new Error("Connexion requise.");
+    throw new SessionRequiredError();
   }
 
   return {

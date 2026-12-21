@@ -1,7 +1,8 @@
 /**
  * Délai de rétractation (14 jours à compter de la conclusion du contrat), compté de façon prudente, à
  * l'heure de Paris. Module pur. Seule règle du délai : la page « Renoncer au contrat » (liste et contrôle
- * au dépôt), la garde de l'effacement d'un compte et l'écran de l'opérateur (Conformité) la lisent ici.
+ * au dépôt), la garde de l'effacement d'un compte, l'écran de l'opérateur (Conformité) et l'exécution
+ * d'une rétractation la lisent ici.
  *
  * Fin légale prudente : le jour de la conclusion (J0) n'est pas compté ; le dernier jour est J0 + 14 jours
  * civils, reporté au jour suivant tant qu'il tombe un samedi, un dimanche ou un jour férié de la liste
@@ -76,6 +77,31 @@ export function withinWithdrawalDisplay(concludedAt: string | null, now: Date): 
 export function withinWithdrawalLegalPeriod(concludedAt: string | null, now: Date): boolean {
   const end = withdrawalLegalEnd(concludedAt);
   return end === null || now.getTime() < end.getTime();
+}
+
+/**
+ * Moment où une rétractation a été envoyée, par rapport au délai de son contrat : avant la fin légale
+ * prudente (`in_time`), dans les 24 heures qui la suivent (`within_margin`, la marge d'affichage : un
+ * consommateur d'un autre fuseau horaire peut encore être dans son dernier jour), ou après (`late`).
+ * `null` : conclusion du contrat (ou date d'envoi) inconnue.
+ */
+export type WithdrawalTiming = "in_time" | "within_margin" | "late";
+
+export function withdrawalTiming(
+  concludedAt: string | null,
+  sentAt: Date,
+): WithdrawalTiming | null {
+  if (!withdrawalLastDay(concludedAt) || Number.isNaN(sentAt.getTime())) return null;
+  if (withinWithdrawalLegalPeriod(concludedAt, sentAt)) return "in_time";
+  return withinWithdrawalDisplay(concludedAt, sentAt) ? "within_margin" : "late";
+}
+
+/**
+ * Rétractation envoyée après le dernier jour du délai (marge de 24 heures comprise) : son exécution
+ * demande à l'opérateur une confirmation de plus, dans le panneau et à la route d'exécution.
+ */
+export function sentAfterLastDay(timing: WithdrawalTiming | null): boolean {
+  return timing === "within_margin" || timing === "late";
 }
 
 /**

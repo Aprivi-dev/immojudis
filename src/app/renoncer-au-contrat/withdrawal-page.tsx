@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { Badge, buttonClasses, Card, Notice, PageShell } from "@/components/ui/primitives";
+import { ByEmail, ByEmailOrContactPage } from "@/components/WithdrawalByEmail";
 import { useAuth } from "@/hooks/use-auth";
 import type {
   WithdrawableContract,
@@ -13,6 +14,7 @@ import type {
   WithdrawalReceipt,
 } from "@/lib/contract-withdrawal-requests";
 import { fetchWithdrawableContracts, fileContractWithdrawalClient } from "@/lib/client-api";
+import { SessionRequiredError } from "@/lib/client-api-core";
 import { formatDate } from "@/lib/format/dates";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 import { loginPathWithRedirect, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
@@ -23,7 +25,7 @@ import {
   withdrawalTargetLabel,
 } from "@/lib/privacy-request-types";
 import * as queryKeys from "@/lib/query-keys";
-import { userMessage } from "@/lib/user-messages";
+import { SIGNUP_NAME_MAX_LENGTH } from "@/lib/signup-name";
 
 /**
  * Page « Renoncer au contrat » : la fonction de rétractation en ligne. Sans connexion, elle explique
@@ -31,7 +33,7 @@ import { userMessage } from "@/lib/user-messages";
  * serveur propose (`/api/privacy/withdrawal`) et dépose la rétractation.
  *
  * Sans adresse de contact publiée (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`), aucune adresse n'est inventée :
- * chaque recours par email renvoie à la page Contact.
+ * chaque recours par email renvoie à la page Contact (`WithdrawalByEmail.tsx`).
  */
 
 const INTRO_FIRST =
@@ -41,57 +43,23 @@ const INTRO_STEPS =
   "Vérifiez vos informations, choisissez le contrat, puis confirmez. Un accusé de réception vous est envoyé par email.";
 const SESSION_EXPIRED =
   "Votre session a expiré. Reconnectez-vous : votre rétractation n’est pas encore envoyée.";
+const DETAILS_TO_GIVE =
+  "Indiquez vos prénom et nom, l’adresse de votre compte et le contrat concerné, avec sa date.";
+const BEFORE_DEADLINE = "Envoyez-la avant la fin du délai de 14 jours.";
+const REQUIRED_FIELDS = "Tous les champs sont obligatoires, sauf mention « facultatif ».";
+const SENDING = "Envoi en cours…";
+const LIST_UNAVAILABLE =
+  "Vos contrats ne peuvent pas être affichés pour le moment. Rechargez la page dans quelques minutes. Si le problème continue, envoyez votre rétractation";
+const ALL_FILED =
+  "Vous avez déjà envoyé une rétractation pour chaque contrat de cette liste. Inutile de l’envoyer de nouveau : vous pouvez les suivre dans";
+const INPUT_REFUSED =
+  "Votre rétractation n’a pas pu être enregistrée avec ces informations. Vérifiez votre prénom et votre nom, puis cliquez de nouveau sur « Confirmer la rétractation ».";
 const LOGIN_HREF = loginPathWithRedirect(WITHDRAWAL_PAGE_LINK.href, {
   mode: "login",
   reason: "renoncer",
 });
 
 const linkClass = "font-semibold text-gold-text underline underline-offset-4";
-
-function ContactPageLink({ children = "page Contact" }: { children?: ReactNode }) {
-  return (
-    <Link href="/contact" className={linkClass}>
-      {children}
-    </Link>
-  );
-}
-
-function EmailLink({ email }: { email: string }) {
-  return (
-    <a href={`mailto:${email}`} className={linkClass}>
-      {email}
-    </a>
-  );
-}
-
-/** « par email à {adresse} » ; sans adresse publiée, « depuis la page Contact ». */
-function ByEmail({ email }: { email: string | null }) {
-  return email ? (
-    <>
-      par email à <EmailLink email={email} />
-    </>
-  ) : (
-    <>
-      depuis la <ContactPageLink />
-    </>
-  );
-}
-
-/** « par email à {adresse}, ou depuis la page Contact » ; sans adresse publiée, « depuis la page Contact ». */
-function ByEmailOrContactPage({ email }: { email: string | null }) {
-  return email ? (
-    <>
-      par email à <EmailLink email={email} />, ou depuis la <ContactPageLink />
-    </>
-  ) : (
-    <>
-      depuis la <ContactPageLink />
-    </>
-  );
-}
-
-const DETAILS_TO_GIVE =
-  "Indiquez vos prénom et nom, l’adresse de votre compte et le contrat concerné, avec sa date.";
 
 /** Lien secondaire à côté d'un bouton (cible de 44 px). */
 const secondaryLinkClass =
@@ -111,14 +79,68 @@ function Shell({ description, children }: { description?: ReactNode; children: R
 }
 
 /**
- * Erreur d'une requête : session expirée. Statut 401 de l'API, ou plus de session dans le navigateur :
- * `authHeaders` (`client-api-core.ts`) lève alors « Connexion requise. », sans statut (même lecture que
- * `userMessage`).
+ * Titre de l'onglet préfixé (« Erreur : … ») tant que `prefix` est posé, rétabli ensuite : l'état de la
+ * page s'entend dès le changement d'onglet.
  */
+function useTitlePrefix(prefix: string | null) {
+  useEffect(() => {
+    if (!prefix) return;
+    const base = document.title;
+    document.title = `${prefix} : ${base}`;
+    return () => {
+      document.title = base;
+    };
+  }, [prefix]);
+}
+
+/** Encart qui prend le focus à son apparition (sans `role="alert"` : il est lu au focus). */
+function FocusedNotice({
+  tone,
+  className,
+  children,
+}: {
+  tone: "warning" | "danger";
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <Notice ref={ref} tone={tone} tabIndex={-1} className={className}>
+      {children}
+    </Notice>
+  );
+}
+
+function ExpiredNotice() {
+  return (
+    <FocusedNotice tone="warning" className="mb-6">
+      <p>{SESSION_EXPIRED}</p>
+      <Link
+        href={LOGIN_HREF}
+        prefetch={false}
+        className={buttonClasses({ variant: "secondary", className: "mt-3" })}
+      >
+        Me connecter
+      </Link>
+    </FocusedNotice>
+  );
+}
+
+function ConflictMessage({ contactEmail }: { contactEmail: string | null }) {
+  return (
+    <>
+      Ce contrat ne peut plus être choisi sur cette page. Envoyez votre rétractation{" "}
+      <ByEmail email={contactEmail} />, en indiquant le contrat et sa date.
+    </>
+  );
+}
+
+/** Session expirée : statut 401 de l'API, ou plus de session dans le navigateur avant l'appel. */
 function isSessionError(error: unknown): boolean {
-  const { status, message } = (error ?? {}) as { status?: unknown; message?: unknown };
-  if (status === 401) return true;
-  return status === undefined && typeof message === "string" && /connexion requise/i.test(message);
+  return error instanceof SessionRequiredError || statusOf(error) === 401;
 }
 
 function statusOf(error: unknown): unknown {
@@ -130,9 +152,18 @@ export function WithdrawalPage() {
   const queryClient = useQueryClient();
   const contactEmail = publicLegalPublisher().contactEmail;
   const [expired, setExpired] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [returning, setReturning] = useState(false);
   const [result, setResult] = useState<WithdrawalFilingResult | null>(null);
+  // La session disparaît du navigateur (jeton non renouvelé) : la page le dit dans la vue non connectée.
+  const userId = user?.id ?? null;
+  const [seenUserId, setSeenUserId] = useState(userId);
+  if (userId !== seenUserId) {
+    setSeenUserId(userId);
+    setExpired(!userId && Boolean(seenUserId));
+  }
   const contracts = useQuery({
-    queryKey: queryKeys.withdrawableContracts(user?.id ?? null),
+    queryKey: queryKeys.withdrawableContracts(userId),
     queryFn: fetchWithdrawableContracts,
     enabled: Boolean(user),
     retry: false,
@@ -142,18 +173,7 @@ export function WithdrawalPage() {
     if (contractsError && isSessionError(contractsError)) setExpired(true);
   }, [contractsError]);
 
-  const expiredNotice = expired ? (
-    <Notice tone="warning" role="alert" className="mb-6">
-      <p>{SESSION_EXPIRED}</p>
-      <Link
-        href={LOGIN_HREF}
-        prefetch={false}
-        className={buttonClasses({ variant: "secondary", className: "mt-3" })}
-      >
-        Me connecter
-      </Link>
-    </Notice>
-  ) : null;
+  const expiredNotice = expired ? <ExpiredNotice /> : null;
 
   if (result) {
     return (
@@ -165,7 +185,10 @@ export function WithdrawalPage() {
               (contract) => !contract.openWithdrawal && contract.id !== result.receipt.contractId,
             ) ?? false
           }
-          onAnother={() => setResult(null)}
+          onAnother={() => {
+            setResult(null);
+            setReturning(true);
+          }}
         />
       </Shell>
     );
@@ -196,9 +219,9 @@ export function WithdrawalPage() {
       <Shell description={<p>{INTRO}</p>}>
         {expiredNotice ?? (
           <Notice tone="danger" role="alert">
-            <p>{userMessage(contractsError, "Vos contrats sont indisponibles pour le moment.")}</p>
-            <p className="mt-2">
-              <MissingContract contactEmail={contactEmail} />
+            <p>
+              {LIST_UNAVAILABLE} <ByEmailOrContactPage email={contactEmail} />. {DETAILS_TO_GIVE}{" "}
+              {BEFORE_DEADLINE}
             </p>
           </Notice>
         )}
@@ -210,7 +233,21 @@ export function WithdrawalPage() {
   if (!listed.length) {
     return (
       <Shell description={<p>{INTRO}</p>}>
+        {conflict ? (
+          <FocusedNotice tone="danger" className="mb-6">
+            <ConflictMessage contactEmail={contactEmail} />
+          </FocusedNotice>
+        ) : null}
         <NoContract accountEmail={account.email} contactEmail={contactEmail} />
+      </Shell>
+    );
+  }
+
+  if (listed.every((contract) => contract.openWithdrawal)) {
+    return (
+      <Shell description={<p>{INTRO}</p>}>
+        {expiredNotice}
+        <AllFiled contracts={listed} contactEmail={contactEmail} />
       </Shell>
     );
   }
@@ -228,8 +265,12 @@ export function WithdrawalPage() {
       <WithdrawalForm
         data={contracts.data}
         contactEmail={contactEmail}
+        focusFirstField={returning}
         onExpired={() => setExpired(true)}
-        onUnavailable={() => void contracts.refetch()}
+        onUnavailable={() => {
+          setConflict(true);
+          void contracts.refetch();
+        }}
         onFiled={(filed) => {
           setResult(filed);
           void queryClient.invalidateQueries({
@@ -283,8 +324,7 @@ function SignedOut({ contactEmail }: { contactEmail: string | null }) {
           {contactEmail ? ", de préférence depuis l’adresse de votre compte" : ""}. Indiquez vos
           prénom et nom, l’adresse de votre compte et le contrat concerné (abonnement Analyse ou
           achat d’une vente à l’unité), avec sa date. Vous pouvez utiliser le formulaire type de
-          rétractation (article 6 des conditions générales). Envoyez-la avant la fin du délai de 14
-          jours.
+          rétractation (article 6 des conditions générales). {BEFORE_DEADLINE}
         </p>
       </Card>
     </div>
@@ -338,6 +378,43 @@ function NoContract({
   );
 }
 
+/** Tous les contrats listés ont déjà une rétractation : la liste, sans formulaire. */
+function AllFiled({
+  contracts,
+  contactEmail,
+}: {
+  contracts: WithdrawableContract[];
+  contactEmail: string | null;
+}) {
+  return (
+    <Card as="section" aria-labelledby="withdrawal-all-filed-title" className="sm:p-6">
+      <h2 id="withdrawal-all-filed-title" className="text-lg font-semibold text-brand-navy">
+        Contrat concerné
+      </h2>
+      <ul className="mt-4 grid gap-3">
+        {contracts.map((contract) => (
+          <li
+            key={contract.id}
+            className="rounded-lg border border-line bg-surface-tint p-4 text-sm text-ink-soft"
+          >
+            <ContractText contract={contract} idPrefix={`withdrawal-filed-${contract.id}`} />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-sm leading-relaxed text-foreground">
+        {ALL_FILED}{" "}
+        <Link href="/mes-droits" className={linkClass}>
+          Mes droits
+        </Link>
+        .
+      </p>
+      <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+        <MissingContract contactEmail={contactEmail} />
+      </p>
+    </Card>
+  );
+}
+
 type Field = "firstName" | "lastName" | "contract";
 type FieldErrors = Partial<Record<Field, string>>;
 
@@ -347,15 +424,20 @@ const FIELD_MESSAGES: Record<Field, string> = {
   contract: "Choisissez le contrat auquel vous renoncez.",
 };
 
+const CONTRACT_ERROR_ID = "withdrawal-contract-error";
+
 function WithdrawalForm({
   data,
   contactEmail,
+  focusFirstField,
   onExpired,
   onUnavailable,
   onFiled,
 }: {
   data: WithdrawalPageData;
   contactEmail: string | null;
+  /** Retour depuis la confirmation (« Renoncer à un autre contrat ») : le focus va au premier champ. */
+  focusFirstField: boolean;
   onExpired: () => void;
   onUnavailable: () => void;
   onFiled: (result: WithdrawalFilingResult) => void;
@@ -372,6 +454,9 @@ function WithdrawalForm({
   useEffect(() => {
     if (alertKey) alertRef.current?.focus();
   }, [alertKey]);
+  useEffect(() => {
+    if (focusFirstField) document.getElementById("withdrawal-first-name")?.focus();
+  }, [focusFirstField]);
 
   const mutation = useMutation({
     mutationFn: () => fileContractWithdrawalClient({ contractId, firstName, lastName, message }),
@@ -391,10 +476,9 @@ function WithdrawalForm({
             rétractation <ByEmail email={contactEmail} />.
           </>
         ) : status === 409 ? (
-          <>
-            Ce contrat ne peut plus être choisi sur cette page. Envoyez votre rétractation{" "}
-            <ByEmail email={contactEmail} />, en indiquant le contrat et sa date.
-          </>
+          <ConflictMessage contactEmail={contactEmail} />
+        ) : status === 400 ? (
+          INPUT_REFUSED
         ) : (
           <>
             Votre rétractation n’a pas pu être envoyée. Vérifiez votre connexion, puis cliquez de
@@ -428,22 +512,25 @@ function WithdrawalForm({
   }
 
   const errorList = (Object.keys(FIELD_MESSAGES) as Field[]).filter((field) => errors[field]);
-  const firstContractInput = `withdrawal-contract-${(selectable[0] ?? data.contracts[0]).id}`;
+  useTitlePrefix(errorList.length || failure ? "Erreur" : null);
   const fieldTarget: Record<Field, string> = {
     firstName: "withdrawal-first-name",
     lastName: "withdrawal-last-name",
-    contract: errors.contract ? firstContractInput : "",
+    contract: `withdrawal-contract-${selectable[0].id}`,
   };
+  const alertClass =
+    "rounded-lg border border-danger/30 bg-danger-tint px-4 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger";
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-4">
+      {/* Résumé et échec prennent le focus à leur apparition : ils sont lus à ce moment-là. */}
       {errorList.length ? (
         <div
           ref={alertRef}
           tabIndex={-1}
-          role="alert"
+          role="group"
           aria-labelledby="withdrawal-error-title"
-          className="rounded-lg border border-danger/30 bg-danger-tint px-4 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
+          className={alertClass}
         >
           <p id="withdrawal-error-title" className="font-semibold">
             Votre rétractation n’est pas encore envoyée.{" "}
@@ -463,15 +550,12 @@ function WithdrawalForm({
           </ul>
         </div>
       ) : failure ? (
-        <div
-          ref={alertRef}
-          tabIndex={-1}
-          role="alert"
-          className="rounded-lg border border-danger/30 bg-danger-tint px-4 py-3 text-sm leading-relaxed text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
-        >
+        <div ref={alertRef} tabIndex={-1} className={`${alertClass} leading-relaxed`}>
           {failure}
         </div>
       ) : null}
+
+      <p className="text-sm text-ink-soft">{REQUIRED_FIELDS}</p>
 
       <Card as="fieldset" className="sm:p-6">
         {/* Légende flottante : elle se place comme un titre, pas sur la bordure du cadre. */}
@@ -496,21 +580,16 @@ function WithdrawalForm({
             error={errors.lastName}
           />
         </div>
-        <label
-          htmlFor="withdrawal-email"
-          className="mt-4 block text-sm font-semibold text-brand-navy"
-        >
-          Adresse email pour l’accusé de réception
-        </label>
-        <input
-          id="withdrawal-email"
-          type="email"
-          readOnly
-          value={data.account.email}
-          aria-describedby="withdrawal-email-help"
-          className="form-input mt-2 w-full bg-surface-tint font-normal text-ink-soft"
-        />
-        <p id="withdrawal-email-help" className="mt-2 text-sm leading-relaxed text-ink-soft">
+        {/* Texte, pas un champ : une adresse longue reste lisible en entier sur un petit écran. */}
+        <dl className="mt-4">
+          <dt className="text-sm font-semibold text-brand-navy">
+            Adresse email pour l’accusé de réception
+          </dt>
+          <dd className="mt-2 break-words rounded-lg border border-line bg-surface-tint px-3 py-2 text-ink-soft">
+            {data.account.email}
+          </dd>
+        </dl>
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           C’est l’adresse de votre compte. Pour en changer, modifiez-la d’abord dans{" "}
           <Link href="/compte" className={linkClass}>
             Mon compte
@@ -522,7 +601,7 @@ function WithdrawalForm({
       <Card
         as="fieldset"
         className="sm:p-6"
-        aria-describedby={`withdrawal-contract-help${errors.contract ? " withdrawal-contract-error" : ""}`}
+        aria-describedby={`withdrawal-contract-help${errors.contract ? ` ${CONTRACT_ERROR_ID}` : ""}`}
       >
         <legend className="float-left w-full text-lg font-semibold text-brand-navy">
           Contrat concerné
@@ -534,7 +613,7 @@ function WithdrawalForm({
           Vos abonnements et achats récents, du plus récent au plus ancien.
         </p>
         {errors.contract ? (
-          <p id="withdrawal-contract-error" className="mt-3 text-sm font-semibold text-danger">
+          <p id={CONTRACT_ERROR_ID} className="mt-3 text-sm font-semibold text-danger">
             {errors.contract}
           </p>
         ) : null}
@@ -574,17 +653,21 @@ function WithdrawalForm({
       </Card>
 
       <div className="mt-2">
+        {/* Focalisable pendant l'envoi : `submit` ignore un second clic. */}
         <button
           type="submit"
-          disabled={mutation.isPending}
+          aria-disabled={mutation.isPending || undefined}
           className={buttonClasses({
             variant: "primary",
             size: "lg",
             className: "w-full sm:w-auto",
           })}
         >
-          {mutation.isPending ? "Envoi en cours…" : "Confirmer la rétractation"}
+          {mutation.isPending ? SENDING : "Confirmer la rétractation"}
         </button>
+        <p role="status" className="sr-only">
+          {mutation.isPending ? SENDING : ""}
+        </p>
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">
           En cliquant sur « Confirmer la rétractation », vous nous notifiez votre décision de vous
           rétracter du contrat choisi. Un accusé de réception est envoyé à l’adresse de votre
@@ -644,7 +727,8 @@ function TextField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoComplete={autoComplete}
-        maxLength={80}
+        required
+        maxLength={SIGNUP_NAME_MAX_LENGTH}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         className="form-input mt-2 w-full font-normal"
@@ -653,8 +737,44 @@ function TextField({
   );
 }
 
-const ACCESS_PROVIDED_REMINDER =
+const WAIVER_REMINDER =
   "Avant le paiement, vous avez demandé l’accès immédiat à l’analyse de cette vente et reconnu perdre votre droit de rétractation une fois l’accès fourni (article 2 bis des conditions générales). L’analyse de cette vente a été ouverte. Vous pouvez envoyer votre rétractation ; nous vous répondrons par email.";
+
+/**
+ * Le contrat tel que la liste le montre : sa première ligne (`${idPrefix}-label`), puis sa seconde
+ * ligne, le rappel de la renonciation et la rétractation déjà envoyée, chacun avec son identifiant.
+ */
+function ContractText({
+  contract,
+  idPrefix,
+}: {
+  contract: WithdrawableContract;
+  idPrefix: string;
+}) {
+  const detail = withdrawalTargetDetail(contract.target);
+  return (
+    <span className="min-w-0">
+      <span id={`${idPrefix}-label`} className="block font-semibold text-foreground">
+        {withdrawalTargetLabel(contract.target)}
+      </span>
+      {detail ? (
+        <span id={`${idPrefix}-detail`} className="mt-1 block text-ink-soft">
+          {detail}
+        </span>
+      ) : null}
+      {contract.waiverReminder ? (
+        <span id={`${idPrefix}-reminder`} className="mt-2 block leading-relaxed text-foreground">
+          {WAIVER_REMINDER}
+        </span>
+      ) : null}
+      {contract.openWithdrawal ? (
+        <Badge id={`${idPrefix}-badge`} tone="success" className="mt-2">
+          Rétractation déjà envoyée le {withdrawalSentAt(contract.openWithdrawal.submittedAt)}
+        </Badge>
+      ) : null}
+    </span>
+  );
+}
 
 function ContractChoice({
   contract,
@@ -668,8 +788,15 @@ function ContractChoice({
   onChoose: () => void;
 }) {
   const id = `withdrawal-contract-${contract.id}`;
-  const detail = withdrawalTargetDetail(contract.target);
   const disabled = Boolean(contract.openWithdrawal);
+  const flagged = invalid && !disabled;
+  // Nom court (la première ligne), le reste en description : chaque flèche ne relit pas toute la carte.
+  const describedBy = [
+    withdrawalTargetDetail(contract.target) ? `${id}-detail` : null,
+    contract.waiverReminder ? `${id}-reminder` : null,
+    contract.openWithdrawal ? `${id}-badge` : null,
+    flagged ? CONTRACT_ERROR_ID : null,
+  ].filter(Boolean);
   return (
     <label
       htmlFor={id}
@@ -678,7 +805,7 @@ function ContractChoice({
         disabled
           ? "cursor-not-allowed border-line bg-surface-tint text-ink-soft"
           : "cursor-pointer has-[:checked]:border-brand-navy has-[:checked]:ring-1 has-[:checked]:ring-brand-navy",
-        invalid && !disabled ? "border-danger" : "border-line",
+        flagged ? "border-danger" : "border-line",
       ].join(" ")}
     >
       <input
@@ -688,26 +815,14 @@ function ContractChoice({
         value={contract.id}
         checked={checked}
         disabled={disabled}
+        required={!disabled}
         onChange={onChoose}
-        aria-invalid={invalid && !disabled ? true : undefined}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={describedBy.length ? describedBy.join(" ") : undefined}
+        aria-invalid={flagged ? true : undefined}
         className="mt-0.5 size-5 shrink-0 accent-brand-navy"
       />
-      <span className="min-w-0">
-        <span className="block font-semibold text-foreground">
-          {withdrawalTargetLabel(contract.target)}
-        </span>
-        {detail ? <span className="mt-1 block text-ink-soft">{detail}</span> : null}
-        {contract.accessProvided ? (
-          <span className="mt-2 block leading-relaxed text-foreground">
-            {ACCESS_PROVIDED_REMINDER}
-          </span>
-        ) : null}
-        {contract.openWithdrawal ? (
-          <Badge tone="success" className="mt-2">
-            Rétractation déjà envoyée le {withdrawalSentAt(contract.openWithdrawal.submittedAt)}
-          </Badge>
-        ) : null}
-      </span>
+      <ContractText contract={contract} idPrefix={id} />
     </label>
   );
 }
@@ -727,6 +842,7 @@ function FiledScreen({
     titleRef.current?.focus();
   }, [result]);
   const created = result.outcome === "created";
+  useTitlePrefix(created ? "Rétractation enregistrée" : "Rétractation déjà enregistrée");
   return (
     <Card as="section" aria-labelledby="withdrawal-filed-title" className="sm:p-6">
       <h2
@@ -796,7 +912,7 @@ function ReceiptSummary({ receipt }: { receipt: WithdrawalReceipt }) {
     ["Adresse de l’accusé de réception", receipt.acknowledgementEmail],
     [WITHDRAWAL_RECEIPT_LABELS.sentAt, withdrawalSentAt(receipt.submittedAt)],
     [
-      "Vos précisions",
+      WITHDRAWAL_RECEIPT_LABELS.message,
       receipt.message ? (
         <span className="whitespace-pre-line font-normal">{receipt.message}</span>
       ) : (

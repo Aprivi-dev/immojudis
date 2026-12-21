@@ -70,6 +70,8 @@ export function executeAdminContractWithdrawal(data: {
   requestId: string;
   refundMode: "prorata" | "full";
   confirm: true;
+  /** Rétractation envoyée après le dernier jour du délai : confirmation de plus de l'opérateur. */
+  confirmLateWithdrawal?: true;
 }): Promise<{ refundedCents: number; subscriptionCancelled: boolean }> {
   return apiRequest<{ refundedCents: number; subscriptionCancelled: boolean }>(
     "/api/admin/privacy-requests/withdrawal",

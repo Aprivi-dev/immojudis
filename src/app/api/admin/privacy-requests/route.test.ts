@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthRequiredError } from "@/lib/api-errors";
+import { withdrawalMetadata } from "@/lib/privacy-request-types";
+import { createFakeSupabase } from "@/test/fake-supabase";
 
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
@@ -168,6 +170,47 @@ describe("routes admin de confidentialité", () => {
     );
     expect((await call(withdrawal, { method: "POST", body: { requestId: 1 } })).status).toBe(400);
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("GET liste : prénom et nom déclarés d'une rétractation, jamais pour une autre demande", async () => {
+    const row = (id: string, request_type: string, metadata: Record<string, unknown>) => ({
+      id,
+      request_type,
+      status: "received",
+      identity_status: "authenticated",
+      requester_email: "camille@exemple.test",
+      user_id: "user-1",
+      message: null,
+      submitted_at: "2026-12-20T10:00:00.000Z",
+      acknowledged_at: null,
+      due_at: "2027-01-03T10:00:00.000Z",
+      completed_at: null,
+      resolution_code: null,
+      operator_notes: null,
+      metadata,
+    });
+    const declared = withdrawalMetadata(
+      { target: { kind: "subscription", subscribedAt: null, priceLabel: null }, purchaseId: null },
+      { firstName: "Camille", lastName: "Martin" },
+    );
+    const db = createFakeSupabase({
+      data_subject_requests: [
+        row("req-withdrawal", "contract_withdrawal", declared),
+        row("req-legacy", "contract_withdrawal", {}),
+        row("req-access", "access", declared),
+      ],
+    });
+    mocks.from.mockImplementation((table: string) => db.client.from(table));
+
+    const response = await call(GET, { method: "GET" });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      requests: Array<{ id: string; withdrawalDeclarant: string | null }>;
+    };
+    expect(
+      Object.fromEntries(body.requests.map((item) => [item.id, item.withdrawalDeclarant])),
+    ).toEqual({ "req-withdrawal": "Camille Martin", "req-legacy": null, "req-access": null });
   });
 
   it("GET liste : 400 pour une pagination invalide", async () => {

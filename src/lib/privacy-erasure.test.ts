@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   credits: { data: 0, error: null } as { data: number | null; error: { code?: string } | null },
   blockingCounts: {} as Record<string, number>,
   recentPurchases: [] as Array<Record<string, unknown>>,
+  /** Rétractations ouvertes du compte (garde avant effacement). */
+  openWithdrawals: [] as Array<{ id: string }>,
   invitations: [] as Array<{ id: string; invited_email: string }>,
   invitationPatterns: [] as string[],
   deletes: [] as Array<{ table: string; column: string; value: string }>,
@@ -94,7 +96,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             data: table === "sale_workspace_collaborators" ? state.invitations : [],
             error: null,
           }),
-        in: (column: string, values: string[]) => recordDelete(column, values.join(",")),
+        // Lecture des rétractations ouvertes (garde avant effacement) ; sinon, une suppression.
+        in: (column: string, values: string[]) =>
+          mode === "select" && table === "data_subject_requests"
+            ? Promise.resolve({ data: state.openWithdrawals, error: null })
+            : recordDelete(column, values.join(",")),
         gt: () => builder,
         // Achats payés récents (garde avant effacement) : la lecture se termine par le tri.
         order: () =>
@@ -163,6 +169,7 @@ describe("erasure execution (P4-10)", () => {
     state.credits = { data: 0, error: null };
     state.blockingCounts = {};
     state.recentPurchases = [];
+    state.openWithdrawals = [];
     state.invitations = [{ id: "inv-1", invited_email: "Client@Example.test" }];
     state.invitationPatterns = [];
     state.deletes = [];
@@ -389,6 +396,7 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
     state.credits = { data: 0, error: null };
     state.blockingCounts = {};
     state.recentPurchases = [];
+    state.openWithdrawals = [];
     state.invitations = [{ id: "inv-1", invited_email: "Client@Example.test" }];
     state.invitationPatterns = [];
     state.deletes = [];
@@ -462,6 +470,52 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
     state.credits = { data: 2, error: null };
     await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
       "2 crédit(s) d'achat à l'unité",
+    );
+    expect(state.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("un achat rétractable rappelle que la rétractation reste possible par email, sans la dire perdue", async () => {
+    const paidAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    state.recentPurchases = [{ id: "p1", paid_at: paidAt, amount_cents: 1900, currency: "eur" }];
+    const refused = executePrivacyErasure({ auth: admin, input });
+    await expect(refused).rejects.toThrow(
+      "1 achat(s) à l'unité encore dans le délai de rétractation (calcul prudent) : après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email. Vérifiez avec lui avant d'effacer.",
+    );
+    await expect(refused).rejects.not.toThrow("sera perdue");
+  });
+
+  it("un achat payé il y a 25 jours, hors délai, ne donne aucun motif", async () => {
+    const paidAt = new Date(Date.now() - 25 * 86_400_000).toISOString();
+    state.recentPurchases = [{ id: "p1", paid_at: paidAt, amount_cents: 1900, currency: "eur" }];
+    await executePrivacyErasure({ auth: admin, input });
+    expect(state.deleteUser).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("un abonnement Analyse souscrit depuis moins de 14 jours exige la confirmation, pas au-delà", async () => {
+    const subscribedAt = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    state.subscription = {
+      stripe_customer_id: "cus_sub",
+      stripe_subscription_id: "sub_1",
+      status: "canceled",
+      current_period_end: "2020-01-01T00:00:00.000Z",
+      metadata: { stripe_subscription_created_at: subscribedAt(3) },
+    };
+    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
+      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible.",
+    );
+    state.subscription.metadata = { stripe_subscription_created_at: subscribedAt(25) };
+    await executePrivacyErasure({ auth: admin, input });
+    expect(state.deleteUser).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("une rétractation en cours exige la confirmation, au singulier comme au pluriel", async () => {
+    state.openWithdrawals = [{ id: "w1" }];
+    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
+      "1 rétractation(s) en cours : traitez-la avant d'effacer.",
+    );
+    state.openWithdrawals = [{ id: "w1" }, { id: "w2" }];
+    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
+      "2 rétractation(s) en cours : traitez-les avant d'effacer.",
     );
     expect(state.deleteUser).not.toHaveBeenCalled();
   });

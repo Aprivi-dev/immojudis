@@ -60,8 +60,10 @@ export function AccountPage() {
   // Plan Analyse grâce à l'essai à l'inscription : pas d'abonnement, donc ni portail ni période payée.
   const launchOffer = plan?.launchOffer === true;
   const trialStatus = plan ? signupTrialStatusText(plan) : null;
-  const manageableSubscription =
-    !launchOffer || hasLiveStripeSubscription(plan?.billing, plan?.currentPeriodEnd);
+  // Abonnement Analyse encore tenu chez Stripe (actif, résiliation programmée, essai, paiement en
+  // retard, suspendu) : condition du bloc « Arrêter l'abonnement ou y renoncer ».
+  const liveSubscription = hasLiveStripeSubscription(plan?.billing, plan?.currentPeriodEnd);
+  const manageableSubscription = !launchOffer || liveSubscription;
 
   return (
     <PageShell
@@ -254,27 +256,28 @@ export function AccountPage() {
             en cours.
           </p>
         ) : null}
-        {/* Affiché à tout compte : la page dit elle-même quels contrats peuvent être choisis. */}
-        <div className="mt-5 border-t border-border pt-4" data-testid="account-withdrawal">
-          <h3 className="text-base font-semibold text-foreground">
-            Arrêter l’abonnement ou y renoncer
-          </h3>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            <strong className="text-foreground">Résilier</strong> : vous arrêtez les prochains
-            prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            <strong className="text-foreground">Renoncer au contrat</strong> : vous exercez votre
-            droit de rétractation, dans le délai de 14 jours prévu à l’article 6 des conditions
-            générales.
-          </p>
-          <Link
-            href={WITHDRAWAL_PAGE_LINK.href}
-            className={buttonClasses({ variant: "secondary", className: "mt-3" })}
-          >
-            {WITHDRAWAL_PAGE_LINK.label}
-          </Link>
-        </div>
+        {liveSubscription ? (
+          <div className="mt-5 border-t border-border pt-4" data-testid="account-withdrawal">
+            <h3 className="text-base font-semibold text-foreground">
+              Arrêter l’abonnement ou y renoncer
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              <strong className="text-foreground">Résilier</strong> : vous arrêtez les prochains
+              prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              <strong className="text-foreground">Renoncer au contrat</strong> : vous exercez votre
+              droit de rétractation, dans le délai de 14 jours prévu à l’article 6 des conditions
+              générales.
+            </p>
+            <Link
+              href={WITHDRAWAL_PAGE_LINK.href}
+              className={buttonClasses({ variant: "secondary", className: "mt-3" })}
+            >
+              {WITHDRAWAL_PAGE_LINK.label}
+            </Link>
+          </div>
+        ) : null}
       </Card>
 
       {launchOffer && !manageableSubscription ? (

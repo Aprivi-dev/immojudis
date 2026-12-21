@@ -51,9 +51,17 @@ passage) ; les emails partent déjà.
 
 ## Effacement d'un compte
 
-Avant d'exécuter, le panneau affiche la garde calculée par le serveur : abonnement Analyse actif, achat à l'unité
-encore dans le délai de rétractation (fin légale prudente, voir « Rétractation »), crédit d'achat non utilisé (crédits « non vérifiables » avant la migration). Dans
-ces cas, l'exécution exige la case « Je confirme l'effacement malgré ces éléments » (sinon 409 avec la raison).
+Avant d'exécuter, le panneau affiche la garde calculée par le serveur : abonnement Analyse actif ; abonnement
+Analyse souscrit depuis moins de 14 jours (calcul prudent, voir « Rétractation » ; sans date de souscription
+lisible, il compte comme encore dans son délai) ; achat à l'unité encore dans le délai de rétractation (calcul
+prudent) ; rétractation encore ouverte sur le compte ; crédit d'achat non utilisé (crédits « non vérifiables »
+avant la migration). Dans ces cas, l'exécution exige la case « Je confirme l'effacement malgré ces éléments »
+(sinon 409 avec la raison).
+
+L'effacement n'éteint pas le droit de rétractation : il retire seulement la voie en ligne (la page « Renoncer au
+contrat » exige un compte). Pendant le délai, vérifier avec le titulaire avant d'effacer ; après l'effacement, il
+ne peut plus se rétracter que par email. Une rétractation ouverte se traite avant l'effacement (l'exécution
+lit les paiements du client Stripe, que l'effacement supprime).
 
 Refus avant toute suppression (409) quand le compte est l'auteur de lignes qui empêchent sa suppression
 (`on delete restrict`) : dossiers de l'agent d'information (`information_agent_cases.created_by`), relectures
@@ -89,19 +97,37 @@ identifiant Stripe ou Resend brut. Le fichier se remet à l'adresse du demandeur
   l'abonnement, le plus tardif des horodatages connus : création chez Stripe, paiement confirmé de la
   souscription) ; dernier jour = J0 + 14, reporté tant qu'il tombe un samedi, un dimanche ou un jour férié de la
   liste élargie (fériés nationaux, Vendredi saint, 26 décembre, fériés d'outre-mer) ; **fin légale prudente** = minuit
-  à la fin de ce dernier jour ; **fin d'affichage** = fin légale prudente + 24 heures. Le panneau montre la fin
-  légale prudente, à titre indicatif ; la garde avant effacement l'utilise aussi.
+  à la fin de ce dernier jour ; **fin d'affichage** = fin légale prudente + 24 heures. La garde avant effacement
+  utilise la fin légale prudente.
+- Panneau : « Délai de rétractation : dernier jour le … (calcul prudent, heure de Paris, indicatif). Rétractation
+  envoyée le … à … : » suivi de l'un des trois états, calculés sur la **date d'envoi** de la demande
+  (`submitted_at`), jamais sur la date à laquelle on la consulte : « dans le délai » ; « dans les 24 heures qui
+  suivent ce dernier jour, à vérifier (fuseau horaire du client) » ; « après ce dernier jour, à vérifier ». Sans
+  date de conclusion connue : « date de conclusion inconnue ». Le panneau montre aussi le prénom et le nom
+  déclarés (« Prénom et nom déclarés ») ; ils ne vont ni dans les journaux, ni dans les alertes, ni dans l'email
+  à l'exploitation.
+- Rétractation envoyée après le dernier jour (les deux derniers états) : l'exécution exige la case « Je confirme
+  le remboursement d'une rétractation envoyée après le dernier jour du délai. ». La route d'exécution refuse
+  sans elle (409, rien n'est modifié, aucun appel à Stripe). Dans le délai, ou sans date de conclusion connue,
+  rien de plus n'est demandé.
 - Au dépôt sont figés dans la demande : le contrat tel qu'affiché (date de souscription et prix mensuel, ou date,
   prix et ligne de la vente de l'achat), le prénom et le nom confirmés (le profil n'est pas modifié), la source
   `contract_withdrawal_page`. L'accusé part à l'adresse du compte. Une seule rétractation ouverte par contrat : un
   nouvel envoi renvoie l'existante sans nouvel accusé ; après sa clôture, une nouvelle est possible. Le plafond de
-  cinq demandes ouvertes de Mes droits ne s'applique pas ; la limite de débit des formulaires s'applique.
+  cinq demandes ouvertes de Mes droits ne s'applique pas, et une rétractation ouverte ne compte pas dans ce
+  plafond ; la limite de débit des formulaires s'applique au dépôt, celle des lectures du compte à la liste.
+- Identifiant de la demande : déterminé par le compte, le contrat (identifiant de l'achat, ou de l'abonnement chez
+  Stripe) et le nombre de rétractations closes de ce contrat, pour que deux envois simultanés n'en créent qu'une.
+  Si cet identifiant est déjà pris par une ancienne demande close (purge de cinq ans entre-temps), le dépôt
+  essaie les rangs suivants (trois essais au plus) avant d'échouer.
 - Abonnement : inchangé (résiliation et remboursement au prorata ou intégral). Sans abonnement Stripe sur le
   compte : 409, rien n'est modifié, la demande reste ouverte ; la clôturer avec ses motifs.
-- Achat d'une vente à l'unité : le panneau montre la date du paiement, la fin légale prudente du délai, si une vente
+- Achat d'une vente à l'unité : le panneau montre la date du paiement, le délai (voir plus haut), si une vente
   a été ouverte avec l'achat, la renonciation cochée avant le paiement et l'envoi de la confirmation de commande.
+  La page « Renoncer au contrat » ne rappelle la renonciation que si la vente a été ouverte et que la renonciation
+  figure dans la preuve d'acceptation de l'achat (`commercial_acceptances.evidence`).
   Les CGU (art. 2 bis et 6) prévoient la perte du droit de rétractation une fois l'accès fourni : **aucun refus
-  n'est automatique**, l'opérateur décide. L'exécution ne vérifie pas le délai. « Rembourser l'achat » rembourse
+  n'est automatique**, l'opérateur décide. « Rembourser l'achat » rembourse
   tout le paiement (clé d'idempotence propre à l'achat) ; le webhook `charge.refunded` passe l'achat à `refunded`
   et retire le déblocage, sans toucher l'abonnement.
 - La note d'exécution s'ajoute au journal opérateur ; l'identité vérifiée n'est pas modifiée.

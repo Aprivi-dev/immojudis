@@ -14,8 +14,15 @@ import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 
 export const GET = apiRoute(
   { scope: "api.privacy.withdrawal.list", fallbackMessage: "Contrats indisponibles." },
-  async (request) => {
+  async (request, { api }) => {
     const auth = await requireSupabaseAuthContext(bearerTokenFromRequest(request));
+    // Lecture de plusieurs tables par la clé de service : la politique des lectures du compte.
+    await enforceUserRateLimit({
+      userId: auth.userId,
+      bucketKey: "contract-withdrawal.list",
+      ...RATE_LIMIT_POLICIES.compute,
+      context: api,
+    });
     return listWithdrawableContracts(auth);
   },
 );

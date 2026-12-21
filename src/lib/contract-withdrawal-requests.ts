@@ -11,7 +11,6 @@ import {
   resolveAnalysisOfferLabel,
 } from "@/lib/analysis-offer";
 import { PublicApiError } from "@/lib/api-errors";
-import { ANALYSIS_ACCEPTANCE_PURPOSE } from "@/lib/commercial-acceptance";
 import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { formatDate } from "@/lib/format/dates";
 import { propertyTypeLabel } from "@/lib/format/property-labels";
@@ -24,6 +23,7 @@ import {
 import {
   cleanDeclarantName,
   cleanDeclarationText,
+  frozenLine,
   OPEN_PRIVACY_REQUEST_STATUSES,
   withdrawalDeclarantOf,
   withdrawalMetadata,
@@ -31,7 +31,12 @@ import {
   withdrawalTargetOf,
   type WithdrawalTarget,
 } from "@/lib/privacy-request-types";
-import { listRecentPaidPurchases, purchasesWithAccessProvided } from "@/lib/privacy-requests";
+import {
+  acceptancesWithWaiverAcknowledged,
+  listRecentPaidPurchases,
+  purchasesWithAccessProvided,
+  readAnalysisSubscriptionContract,
+} from "@/lib/privacy-requests";
 import { UNLOCKED_VIEW, type DETAIL_VIEW } from "@/lib/sale-views";
 import { SIGNUP_NAME_MAX_LENGTH } from "@/lib/signup-name";
 import { withinWithdrawalDisplay } from "@/lib/withdrawal-period";
@@ -47,6 +52,8 @@ import { withinWithdrawalDisplay } from "@/lib/withdrawal-period";
  * - Une seule rétractation ouverte par contrat : un nouvel envoi renvoie celle qui existe, sans accusé. Deux
  *   envois simultanés reçoivent le même identifiant de demande (`withdrawalRequestId`) : la clé primaire
  *   refuse le second, qui renvoie alors la première.
+ * - Le serveur seul connaît la clé de chaque contrat (`ContractCandidate.key`) : elle n'est pas envoyée à
+ *   la page.
  * - Le plafond de cinq demandes ouvertes du formulaire Mes droits ne s'applique pas ici ; la limite de débit
  *   est posée par la route.
  * - Prénom, nom et précisions ne vont dans aucun journal : seules des clés techniques y sont écrites.
@@ -56,8 +63,11 @@ import { withinWithdrawalDisplay } from "@/lib/withdrawal-period";
 export type WithdrawableContract = {
   id: string;
   target: WithdrawalTarget;
-  /** Achat dont une vente a été ouverte (rappel de la renonciation cochée avant le paiement). */
-  accessProvided: boolean;
+  /**
+   * Achat dont une vente a été ouverte et dont la renonciation expresse a été cochée avant le paiement :
+   * la page rappelle cette renonciation. Faux pour l'abonnement, et pour un achat sans l'un des deux.
+   */
+  waiverReminder: boolean;
   /** Rétractation ouverte pour ce contrat : il reste affiché, mais ne peut plus être choisi. */
   openWithdrawal: { requestId: string; submittedAt: string } | null;
 };
@@ -124,81 +134,50 @@ function accountOf(auth: SupabaseAuthContext): WithdrawalPageData["account"] {
   };
 }
 
-/** Le plus tardif des horodatages lisibles, ou `null`. */
-function latestInstant(values: readonly unknown[]): string | null {
-  let latest: { value: string; time: number } | null = null;
-  for (const value of values) {
-    const text = stringValue(value);
-    const time = text ? Date.parse(text) : Number.NaN;
-    if (text && !Number.isNaN(time) && (!latest || time > latest.time))
-      latest = { value: text, time };
-  }
-  return latest?.value ?? null;
-}
-
 /**
- * L'abonnement Analyse du compte, s'il en a un chez Stripe : sa conclusion est le plus tardif des
- * horodatages disponibles (création de l'abonnement chez Stripe, paiement confirmé d'une souscription), et
- * son prix mensuel le libellé public du site quand il correspond au prix réellement facturé (sinon aucun
+ * L'abonnement Analyse du compte, s'il en a un chez Stripe (`readAnalysisSubscriptionContract`), avec son
+ * prix mensuel : le libellé public du site quand il correspond au prix réellement facturé (sinon aucun
  * prix n'est affiché).
  */
-async function readSubscriptionTarget(
-  userId: string,
-): Promise<Extract<WithdrawalTarget, { kind: "subscription" }> | null> {
-  const [subscription, acceptances] = await Promise.all([
-    supabaseAdmin
-      .from("user_subscriptions")
-      .select("stripe_subscription_id,metadata")
-      .eq("user_id", userId)
-      .maybeSingle(),
-    supabaseAdmin
-      .from("commercial_acceptances")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("purpose", ANALYSIS_ACCEPTANCE_PURPOSE),
-  ]);
-  if (subscription.error) throw subscription.error;
-  if (acceptances.error) throw acceptances.error;
-  if (!subscription.data?.stripe_subscription_id) return null;
-  const acceptanceIds = (acceptances.data ?? []).map((row) => row.id);
-  const deliveries = acceptanceIds.length
-    ? await supabaseAdmin
-        .from("commercial_confirmation_deliveries")
-        .select("paid_at")
-        .in("acceptance_id", acceptanceIds)
-    : { data: [], error: null };
-  if (deliveries.error) throw deliveries.error;
-  const metadata = asRecord(subscription.data.metadata);
+async function readSubscriptionCandidate(userId: string): Promise<{
+  stripeSubscriptionId: string;
+  target: Extract<WithdrawalTarget, { kind: "subscription" }>;
+} | null> {
+  const contract = await readAnalysisSubscriptionContract(userId);
+  if (!contract) return null;
+  const { metadata } = contract;
   const label = resolveAnalysisOfferLabel();
   const amountCents = numberValue(metadata.stripe_price_amount_cents);
   const monthly =
     metadata.stripe_price_interval === ANALYSIS_RECURRING_INTERVAL &&
     metadata.stripe_price_interval_count === ANALYSIS_RECURRING_INTERVAL_COUNT;
   return {
-    kind: "subscription",
-    subscribedAt: latestInstant([
-      metadata.stripe_subscription_created_at,
-      ...(deliveries.data ?? []).map((row) => row.paid_at),
-    ]),
-    priceLabel:
-      monthly && amountCents !== null && analysisOfferLabelMatchesPrice(label, amountCents)
-        ? label
-        : null,
+    stripeSubscriptionId: contract.stripeSubscriptionId,
+    target: {
+      kind: "subscription",
+      subscribedAt: contract.subscribedAt,
+      priceLabel:
+        monthly && amountCents !== null && analysisOfferLabelMatchesPrice(label, amountCents)
+          ? label
+          : null,
+    },
   };
 }
 
-/** « Appartement, Marseille 8e · audience du 15 janvier 2027 » : ce qui est connu de la vente. */
+/**
+ * « Appartement, Marseille 8e · audience du 15 janvier 2027 » : ce qui est connu de la vente, mis en forme
+ * de ligne figée (`frozenLine`) pour que la page et l'accusé de réception affichent la même chose.
+ */
 function saleLineOf(sale: {
   property_type: string | null;
   city: string | null;
   sale_date: string | null;
 }): string | null {
-  const city = sale.city?.replace(/\s+/g, " ").trim();
-  const place = [sale.property_type ? propertyTypeLabel(sale.property_type) : null, city || null]
+  const place = [sale.property_type ? propertyTypeLabel(sale.property_type) : null, sale.city]
     .filter(Boolean)
     .join(", ");
   const hearing = sale.sale_date ? `audience du ${formatDate(sale.sale_date)}` : null;
-  return [place || null, hearing].filter(Boolean).join(" · ") || null;
+  return frozenLine([place, hearing].filter(Boolean).join(" · "));
 }
 
 /**
@@ -262,12 +241,18 @@ function conclusionOf(target: WithdrawalTarget): string | null {
   return target.kind === "subscription" ? target.subscribedAt : (target.purchase?.paidAt ?? null);
 }
 
+/**
+ * Contrat proposé, avec sa clé : ce qui le désigne dans le temps (l'identifiant de l'achat, ou celui de
+ * l'abonnement chez Stripe), pour l'identifiant de ses rétractations.
+ */
+type ContractCandidate = WithdrawableContract & { key: string };
+
 async function readContracts(
   auth: SupabaseAuthContext,
   now: Date,
-): Promise<{ contracts: WithdrawableContract[]; withdrawals: WithdrawalRow[] }> {
+): Promise<{ contracts: ContractCandidate[]; withdrawals: WithdrawalRow[] }> {
   const [subscription, purchases, withdrawals] = await Promise.all([
-    readSubscriptionTarget(auth.userId),
+    readSubscriptionCandidate(auth.userId),
     listRecentPaidPurchases(auth.userId, now),
     readWithdrawals(auth.userId),
   ]);
@@ -276,25 +261,38 @@ async function readContracts(
   const listed = purchases.filter(
     (purchase) => !purchase.deducted && withinWithdrawalDisplay(purchase.paidAt, now),
   );
-  const [accessProvided, saleLines] = await Promise.all([
+  const [accessProvided, waivers, saleLines] = await Promise.all([
     purchasesWithAccessProvided(listed.map((purchase) => purchase.id)),
+    acceptancesWithWaiverAcknowledged(
+      listed.flatMap((purchase) => (purchase.acceptanceId ? [purchase.acceptanceId] : [])),
+    ),
     readSaleLines(
       auth,
       listed.flatMap((purchase) => (purchase.saleId ? [purchase.saleId] : [])),
     ),
   ]);
-  const candidates: Array<Omit<WithdrawableContract, "openWithdrawal">> = [
-    ...(subscription && withinWithdrawalDisplay(subscription.subscribedAt, now)
-      ? [{ id: SUBSCRIPTION_CONTRACT_ID, target: subscription, accessProvided: false }]
+  const candidates: Array<Omit<ContractCandidate, "openWithdrawal">> = [
+    ...(subscription && withinWithdrawalDisplay(subscription.target.subscribedAt, now)
+      ? [
+          {
+            id: SUBSCRIPTION_CONTRACT_ID,
+            key: `${SUBSCRIPTION_CONTRACT_ID}:${subscription.stripeSubscriptionId}`,
+            target: subscription.target,
+            waiverReminder: false,
+          },
+        ]
       : []),
     ...listed.map((purchase) => ({
       id: purchase.id,
+      key: purchase.id,
       target: {
         kind: "sale_unlock_purchase" as const,
         purchase: { paidAt: purchase.paidAt, amountCents: purchase.amountCents },
         saleLine: (purchase.saleId && saleLines.get(purchase.saleId)) || null,
       },
-      accessProvided: accessProvided.has(purchase.id),
+      waiverReminder:
+        accessProvided.has(purchase.id) &&
+        Boolean(purchase.acceptanceId && waivers.has(purchase.acceptanceId)),
     })),
   ];
   const contracts = candidates
@@ -321,7 +319,7 @@ export async function listWithdrawableContracts(
 ): Promise<WithdrawalPageData> {
   const account = accountOf(auth);
   const { contracts } = await readContracts(auth, now);
-  return { account, contracts };
+  return { account, contracts: contracts.map(({ key: _key, ...contract }) => contract) };
 }
 
 function receiptOf(row: WithdrawalRow): WithdrawalReceipt {
@@ -339,21 +337,29 @@ function receiptOf(row: WithdrawalRow): WithdrawalReceipt {
 
 /**
  * Identifiant de la demande, le même pour deux envois simultanés de la même rétractation : il dépend du
- * compte, du contrat et du nombre de rétractations déjà closes pour ce contrat (une nouvelle rétractation
- * reste possible après une clôture, avec un autre identifiant). Forme d'un UUID (version 8).
+ * compte, de la clé du contrat (achat, ou abonnement chez Stripe : deux abonnements successifs n'ont
+ * jamais le même) et d'un rang, le nombre de rétractations déjà closes pour ce contrat (une nouvelle
+ * rétractation reste possible après une clôture, avec un autre identifiant). Forme d'un UUID (version 8).
  */
-function withdrawalRequestId(userId: string, contractId: string, closedCount: number): string {
+function withdrawalRequestId(userId: string, contractKey: string, rank: number): string {
   const hash = createHash("sha256")
-    .update(`contract-withdrawal:${userId}:${contractId}:${closedCount}`)
+    .update(`contract-withdrawal:${userId}:${contractKey}:${rank}`)
     .digest("hex");
   const variant = ((Number.parseInt(hash[16], 16) & 0x3) | 0x8).toString(16);
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-${variant}${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
 
-/** Violation de la clé primaire : un envoi simultané a déjà créé cette rétractation. */
+/** Violation de la clé primaire : l'identifiant existe déjà (envoi simultané, ou rang déjà pris). */
 function isDuplicateKey(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === "23505";
 }
+
+/**
+ * Rangs essayés pour l'identifiant d'une nouvelle rétractation. Le rang de départ (rétractations closes
+ * encore présentes) peut retomber sur un identifiant déjà pris quand la purge de cinq ans a supprimé une
+ * ancienne demande close du même contrat : on essaie alors les rangs suivants, en nombre borné.
+ */
+const WITHDRAWAL_ID_ATTEMPTS = 3;
 
 /**
  * Dépose la rétractation du contrat choisi, pour le compte connecté. Le contrat doit appartenir au compte
@@ -382,34 +388,39 @@ export async function fileContractWithdrawal({
   const closedCount = withdrawals.filter(
     (row) => !isOpen(row) && contractIdOf(row) === contract.id,
   ).length;
-  const { data, error } = await supabaseAdmin
-    .from("data_subject_requests")
-    .insert({
-      id: withdrawalRequestId(auth.userId, contract.id, closedCount),
-      user_id: auth.userId,
-      requester_email: requesterEmail,
-      request_type: "contract_withdrawal",
-      message: input.message || null,
-      metadata: {
-        source: "contract_withdrawal_page",
-        ...withdrawalMetadata(
-          {
-            target: contract.target,
-            purchaseId: contract.target.kind === "subscription" ? null : contract.id,
-          },
-          { firstName: input.firstName, lastName: input.lastName },
-        ),
-      },
-    })
-    .select(NOTIFIABLE_COLUMNS)
-    .single();
-  if (error) {
+  const row = {
+    user_id: auth.userId,
+    requester_email: requesterEmail,
+    request_type: "contract_withdrawal" as const,
+    message: input.message || null,
+    metadata: {
+      source: "contract_withdrawal_page",
+      ...withdrawalMetadata(
+        {
+          target: contract.target,
+          purchaseId: contract.target.kind === "subscription" ? null : contract.id,
+        },
+        { firstName: input.firstName, lastName: input.lastName },
+      ),
+    },
+  };
+  let duplicate: unknown = null;
+  for (let attempt = 0; attempt < WITHDRAWAL_ID_ATTEMPTS; attempt += 1) {
+    const { data, error } = await supabaseAdmin
+      .from("data_subject_requests")
+      .insert({ ...row, id: withdrawalRequestId(auth.userId, contract.key, closedCount + attempt) })
+      .select(NOTIFIABLE_COLUMNS)
+      .single();
+    if (!error) {
+      // Exploitation prévenue, accusé à l'adresse du compte : jamais une cause d'échec du dépôt.
+      await notifyPrivacyRequestReceived(data);
+      return { outcome: "created", receipt: receiptOf(data) };
+    }
     if (!isDuplicateKey(error)) throw error;
+    // Un envoi simultané a créé cette rétractation : c'est elle qui est renvoyée.
     const concurrent = openWithdrawalFor(await readWithdrawals(auth.userId), contract.id);
-    if (!concurrent) throw error;
-    return { outcome: "already_filed", receipt: receiptOf(concurrent) };
+    if (concurrent) return { outcome: "already_filed", receipt: receiptOf(concurrent) };
+    duplicate = error;
   }
-  // Exploitation prévenue, accusé de réception à l'adresse du compte : jamais une cause d'échec du dépôt.
-  await notifyPrivacyRequestReceived(data);
-  return { outcome: "created", receipt: receiptOf(data) };
+  throw duplicate;
 }

@@ -28,6 +28,7 @@ import {
   OPEN_PRIVACY_REQUEST_STATUSES,
   PRIVACY_REQUEST_TYPES,
   privacyRequestSubjectKind,
+  withdrawalDeclarantOf,
   withdrawalPurchaseIdOf,
 } from "@/lib/privacy-request-types";
 import { PublicApiError } from "@/lib/api-errors";
@@ -35,6 +36,11 @@ import { normalizeEmail } from "@/lib/account";
 import { formatDate } from "@/lib/format/dates";
 import { isPlanPeriodActive } from "@/lib/plans";
 import { ANALYSIS_CHECKOUT_EXPIRY_MINUTES } from "@/lib/analysis-offer";
+import {
+  ANALYSIS_ACCEPTANCE_PURPOSE,
+  withdrawalWaiverAcknowledged,
+} from "@/lib/commercial-acceptance";
+import { asRecord, stringValue } from "@/lib/guards";
 import { WITHDRAWAL_LOOKBACK_DAYS, withinWithdrawalLegalPeriod } from "@/lib/withdrawal-period";
 
 const privacyRequestTypeSchema = z.enum(PRIVACY_REQUEST_TYPES);
@@ -112,6 +118,11 @@ export type PrivacyRequestAdminSummary = PrivacyRequestSummary & {
   deadline: PrivacyDeadlineStatus;
   /** Rétractation d'un achat à l'unité : l'achat visé ; nul pour l'abonnement. */
   withdrawalPurchaseId: string | null;
+  /**
+   * Rétractation : prénom et nom déclarés sur la page, montrés à l'opérateur seulement (jamais dans un
+   * journal, une alerte ni l'email à l'exploitation) ; nul pour une demande qui n'en porte pas.
+   */
+  withdrawalDeclarant: string | null;
   /** Emails de suivi : état de chaque envoi (`null` : jamais tenté). */
   notifications: {
     operator: NotificationStatus;
@@ -198,6 +209,8 @@ type RecentPaidPurchase = {
   amountCents: number;
   currency: string;
   saleId: string | null;
+  /** Acceptation commerciale de l'achat (preuve de la renonciation cochée avant le paiement). */
+  acceptanceId: string | null;
   /** Déduit du premier mois d'un abonnement (`isDeductedPurchase`). */
   deducted: boolean;
 };
@@ -214,7 +227,9 @@ export async function listRecentPaidPurchases(
   const since = new Date(now.getTime() - WITHDRAWAL_LOOKBACK_DAYS * DAY_MS).toISOString();
   const { data, error } = await supabaseAdmin
     .from("sale_unlock_purchases")
-    .select("id,paid_at,amount_cents,currency,sale_id,deducted_checkout_session_id")
+    .select(
+      "id,paid_at,amount_cents,currency,sale_id,commercial_acceptance_id,deducted_checkout_session_id",
+    )
     .eq("user_id", userId)
     .eq("state", "paid")
     .gt("paid_at", since)
@@ -230,6 +245,7 @@ export async function listRecentPaidPurchases(
             amountCents: row.amount_cents,
             currency: row.currency,
             saleId: row.sale_id,
+            acceptanceId: row.commercial_acceptance_id,
             deducted: isDeductedPurchase(row),
           },
         ]
@@ -253,6 +269,85 @@ export async function purchasesWithAccessProvided(
   return new Set((data ?? []).flatMap((row) => (row.purchase_id ? [row.purchase_id] : [])));
 }
 
+/**
+ * Acceptations commerciales dont la renonciation expresse au droit de rétractation a été cochée avant le
+ * paiement (`withdrawalWaiverAcknowledged`). Une acceptation absente ou sans cette renonciation n'y est pas.
+ */
+export async function acceptancesWithWaiverAcknowledged(
+  acceptanceIds: readonly string[],
+): Promise<Set<string>> {
+  if (!acceptanceIds.length) return new Set();
+  const { data, error } = await supabaseAdmin
+    .from("commercial_acceptances")
+    .select("id,evidence")
+    .in("id", [...acceptanceIds]);
+  if (error) throw error;
+  return new Set(
+    (data ?? []).flatMap((row) => (withdrawalWaiverAcknowledged(row.evidence) ? [row.id] : [])),
+  );
+}
+
+/** Le plus tardif des horodatages lisibles, ou `null`. */
+function latestInstant(values: readonly unknown[]): string | null {
+  let latest: { value: string; time: number } | null = null;
+  for (const value of values) {
+    const text = stringValue(value);
+    const time = text ? Date.parse(text) : Number.NaN;
+    if (text && !Number.isNaN(time) && (!latest || time > latest.time))
+      latest = { value: text, time };
+  }
+  return latest?.value ?? null;
+}
+
+/** L'abonnement Analyse d'un compte chez Stripe, candidat à une rétractation. */
+export type AnalysisSubscriptionContract = {
+  stripeSubscriptionId: string;
+  /**
+   * Conclusion : le plus tardif des horodatages disponibles (création de l'abonnement chez Stripe,
+   * paiement confirmé d'une souscription) ; `null` si aucun n'est lisible.
+   */
+  subscribedAt: string | null;
+  metadata: Record<string, unknown>;
+};
+
+/** L'abonnement Analyse du compte, s'il en a un chez Stripe ; `null` sinon. */
+export async function readAnalysisSubscriptionContract(
+  userId: string,
+): Promise<AnalysisSubscriptionContract | null> {
+  const [subscription, acceptances] = await Promise.all([
+    supabaseAdmin
+      .from("user_subscriptions")
+      .select("stripe_subscription_id,metadata")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("commercial_acceptances")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("purpose", ANALYSIS_ACCEPTANCE_PURPOSE),
+  ]);
+  if (subscription.error) throw subscription.error;
+  if (acceptances.error) throw acceptances.error;
+  if (!subscription.data?.stripe_subscription_id) return null;
+  const acceptanceIds = (acceptances.data ?? []).map((row) => row.id);
+  const deliveries = acceptanceIds.length
+    ? await supabaseAdmin
+        .from("commercial_confirmation_deliveries")
+        .select("paid_at")
+        .in("acceptance_id", acceptanceIds)
+    : { data: [], error: null };
+  if (deliveries.error) throw deliveries.error;
+  const metadata = asRecord(subscription.data.metadata);
+  return {
+    stripeSubscriptionId: subscription.data.stripe_subscription_id,
+    subscribedAt: latestInstant([
+      metadata.stripe_subscription_created_at,
+      ...(deliveries.data ?? []).map((row) => row.paid_at),
+    ]),
+    metadata,
+  };
+}
+
 export async function createPrivacyRequest({
   auth,
   input,
@@ -263,10 +358,12 @@ export async function createPrivacyRequest({
   const requesterEmail = typeof auth.claims.email === "string" ? auth.claims.email.trim() : "";
   if (!requesterEmail) throw new PublicApiError("Une adresse email vérifiée est requise.", 400);
 
+  // Plafond des demandes de ce formulaire : une rétractation ouverte n'y compte pas (elle a sa page).
   const { count, error: countError } = await supabaseAdmin
     .from("data_subject_requests")
     .select("id", { count: "exact", head: true })
     .eq("user_id", auth.userId)
+    .neq("request_type", "contract_withdrawal")
     .in("status", OPEN_PRIVACY_REQUEST_STATUSES);
   if (countError) throw countError;
   if ((count ?? 0) >= 5) {
@@ -548,22 +645,31 @@ export type ErasureGuard = {
 };
 
 /**
- * Garde avant effacement (M2) : abonnement Analyse actif, achat à l'unité encore rétractable, crédit
- * non utilisé. Le crédit se lit par la base (`account_sale_unlock_credits`, migration 20261202100000) ;
- * sans elle, il est « non vérifiable » et la confirmation est exigée quand même. Un achat récent déduit
- * d'un abonnement n'est pas un achat remboursable, mais il signale un abonnement conclu depuis peu, dont
- * la rétractation serait perdue : il exige aussi la confirmation, avec son propre motif.
+ * Garde avant effacement (M2) : abonnement Analyse actif ou encore dans son délai de rétractation, achat
+ * à l'unité encore rétractable, rétractation en cours, crédit non utilisé. Le crédit se lit par la base
+ * (`account_sale_unlock_credits`, migration 20261202100000) ; sans elle, il est « non vérifiable » et la
+ * confirmation est exigée quand même. Un achat récent déduit d'un abonnement n'est pas un achat
+ * remboursable, mais il signale un abonnement conclu depuis peu : il exige aussi la confirmation, avec son
+ * propre motif. L'effacement n'éteint pas le droit de rétractation : il retire seulement la voie en ligne.
  */
 async function computeErasureGuard(userId: string, now: Date = new Date()): Promise<ErasureGuard> {
-  const [subscription, purchases, credits] = await Promise.all([
+  const [subscription, contract, purchases, openWithdrawals, credits] = await Promise.all([
     supabaseAdmin
       .from("user_subscriptions")
       .select("status,current_period_end")
       .eq("user_id", userId)
       .maybeSingle(),
+    readAnalysisSubscriptionContract(userId),
     listRecentPaidPurchases(userId, now),
+    supabaseAdmin
+      .from("data_subject_requests")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("request_type", "contract_withdrawal")
+      .in("status", OPEN_PRIVACY_REQUEST_STATUSES),
     supabaseAdmin.rpc("account_sale_unlock_credits", { p_user_id: userId }),
   ]);
+  if (openWithdrawals.error) throw openWithdrawals.error;
   // Délai de l'opérateur : la fin légale prudente, sans la marge d'affichage de la page.
   const inPeriod = purchases.filter((purchase) =>
     withinWithdrawalLegalPeriod(purchase.paidAt, now),
@@ -578,9 +684,21 @@ async function computeErasureGuard(userId: string, now: Date = new Date()): Prom
       `Abonnement Analyse actif (période payée jusqu'au ${formatDate(period.current_period_end)}) : il sera résilié sans remboursement.`,
     );
   }
+  // Sans date de souscription lisible, l'abonnement compte comme encore dans son délai (par prudence).
+  if (contract && withinWithdrawalLegalPeriod(contract.subscribedAt, now)) {
+    reasons.push(
+      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible.",
+    );
+  }
   if (withdrawable) {
     reasons.push(
-      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (fin légale prudente) : une rétractation reste possible et sera perdue.`,
+      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (calcul prudent) : après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email. Vérifiez avec lui avant d'effacer.`,
+    );
+  }
+  const pendingWithdrawals = openWithdrawals.data?.length ?? 0;
+  if (pendingWithdrawals) {
+    reasons.push(
+      `${pendingWithdrawals} rétractation(s) en cours : ${pendingWithdrawals > 1 ? "traitez-les" : "traitez-la"} avant d'effacer.`,
     );
   }
   if (deducted) {
@@ -1017,6 +1135,8 @@ function toAdminSummary(row: Pick<PrivacyRequestRow, AdminColumn>): PrivacyReque
     operatorNotes: row.operator_notes,
     deadline: privacyDeadlineStatus(row.due_at, row.status),
     withdrawalPurchaseId: withdrawalPurchaseIdOf(row.metadata),
+    withdrawalDeclarant:
+      row.request_type === "contract_withdrawal" ? withdrawalDeclarantOf(row.metadata) : null,
     notifications: {
       operator: notificationStatus(notifications.operator),
       acknowledgement: notificationStatus(notifications.acknowledgement),

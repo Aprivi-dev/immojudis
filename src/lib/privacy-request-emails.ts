@@ -12,7 +12,10 @@ import {
 import { formatDate, formatDateTime } from "@/lib/format/dates";
 import { lowerFirst } from "@/lib/format/text";
 import { escapeHtml } from "@/lib/guards";
-import { privacyResponseDelayLabel } from "@/lib/privacy-deadline";
+import {
+  CONTRACT_WITHDRAWAL_RESPONSE_DAYS,
+  privacyResponseDelayLabel,
+} from "@/lib/privacy-deadline";
 import {
   privacyRequestTypeLabel,
   WITHDRAWAL_RECEIPT_LABELS,
@@ -186,13 +189,17 @@ function withdrawalAcknowledgement(
       [WITHDRAWAL_RECEIPT_LABELS.contract, withdrawalTargetSummary(withdrawal)],
       ...(facts.declarant ? [[WITHDRAWAL_RECEIPT_LABELS.declarant, facts.declarant] as const] : []),
       [WITHDRAWAL_RECEIPT_LABELS.sentAt, sentAt],
-      ["Échéance de réponse", responseDueValue(facts)],
+      // « 14 jours après l'envoi » : ne se confond pas avec le délai de rétractation.
+      [
+        "Échéance de réponse",
+        `${formatDate(facts.dueAt)} (${CONTRACT_WITHDRAWAL_RESPONSE_DAYS} jours après l’envoi)`,
+      ],
     ],
     message: facts.message?.trim() ? facts.message : null,
   };
 }
 
-const MESSAGE_HEADING = "Vos précisions :";
+const MESSAGE_HEADING = `${WITHDRAWAL_RECEIPT_LABELS.message} :`;
 
 /** Accusé de réception au demandeur : celui d'une rétractation, ou l'accusé commun des autres demandes. */
 export function buildPrivacyRequestAcknowledgementMessage(

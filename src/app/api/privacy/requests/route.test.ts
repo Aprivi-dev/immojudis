@@ -175,6 +175,23 @@ describe("/api/privacy/requests", () => {
     expect(mocks.db.rows("data_subject_requests", { user_id: "user-1" })).toHaveLength(1);
   });
 
+  it("ne compte pas les rétractations ouvertes dans le plafond de cinq demandes", async () => {
+    const open = (request_type: string) =>
+      ["a", "b", "c", "d", "e"].map((id) => ({ ...demand("user-1", id), request_type }));
+    mocks.db = createFakeSupabase(
+      { data_subject_requests: open("contract_withdrawal") },
+      { defaults: DEFAULTS },
+    );
+    expect((await POST(request("POST", { requestType: "access" }))).status).toBe(201);
+
+    mocks.db = createFakeSupabase(
+      { data_subject_requests: open("access") },
+      { defaults: DEFAULTS },
+    );
+    expect((await POST(request("POST", { requestType: "access" }))).status).toBe(429);
+    expect(mocks.db.rows("data_subject_requests")).toHaveLength(5);
+  });
+
   it("answers 500 with the generic message when the request cannot be filed for an unknown reason", async () => {
     mocks.enforceUser.mockRejectedValue(new Error("rate limit store unreachable"));
 

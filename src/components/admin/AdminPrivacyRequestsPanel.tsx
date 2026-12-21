@@ -6,7 +6,7 @@ import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { useState } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminPill } from "@/components/admin/admin-pill";
-import { formatDate, formatShortDate } from "@/lib/format/dates";
+import { formatDate, formatDateTime, formatShortDate } from "@/lib/format/dates";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
 import {
@@ -30,6 +30,7 @@ import {
   privacyRequestTypeLabel,
 } from "@/lib/privacy-request-types";
 import type { WithdrawalPeriodFacts } from "@/lib/contract-withdrawal";
+import { sentAfterLastDay, type WithdrawalTiming } from "@/lib/withdrawal-period";
 import type {
   PrivacyErasureExecuteInput,
   PrivacyRequestAdminSummary,
@@ -181,9 +182,14 @@ export function AdminPrivacyRequestsPanel() {
               accountExport.isPending
             }
             onSave={(input) => mutation.mutate(input)}
-            onWithdraw={(refundMode) =>
+            onWithdraw={(refundMode, lateConfirmed) =>
               // Appelé par le bouton de confirmation seulement.
-              withdrawal.mutate({ requestId: request.id, refundMode, confirm: true })
+              withdrawal.mutate({
+                requestId: request.id,
+                refundMode,
+                confirm: true,
+                ...(lateConfirmed ? { confirmLateWithdrawal: true } : {}),
+              })
             }
             onErase={(input) => erasure.mutate(input)}
             onExportProfessional={(requestId) => professionalExport.mutate(requestId)}
@@ -230,7 +236,7 @@ function PrivacyRequestEditor({
   request: PrivacyRequestAdminSummary;
   busy: boolean;
   onSave: (input: PrivacyRequestAdminUpdate) => void;
-  onWithdraw: (refundMode: "prorata" | "full") => void;
+  onWithdraw: (refundMode: "prorata" | "full", lateConfirmed: boolean) => void;
   onErase: (input: PrivacyErasureExecuteInput) => void;
   onExportProfessional: (requestId: string) => void;
   onExportAccount: (requestId: string) => void;
@@ -256,6 +262,11 @@ function PrivacyRequestEditor({
         </h3>
         <span className="text-xs text-muted-foreground">{request.requesterEmail}</span>
       </div>
+      {request.withdrawalDeclarant ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Prénom et nom déclarés : {request.withdrawalDeclarant}
+        </p>
+      ) : null}
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
         {request.message || "Aucune précision fournie."}
       </p>
@@ -419,10 +430,20 @@ function PrivacyRequestEditor({
   );
 }
 
-/** Fin légale prudente du délai, indicative : l'opérateur tranche à l'examen. */
+const WITHDRAWAL_TIMING_LABELS: Record<WithdrawalTiming, string> = {
+  in_time: "dans le délai.",
+  within_margin:
+    "dans les 24 heures qui suivent ce dernier jour, à vérifier (fuseau horaire du client).",
+  late: "après ce dernier jour, à vérifier.",
+};
+
+/**
+ * Délai de rétractation, indicatif : son dernier jour, et la date d'envoi de la rétractation comparée à
+ * lui (pas la date à laquelle l'opérateur la consulte). L'opérateur tranche à l'examen.
+ */
 function withdrawalPeriodLabel(period: WithdrawalPeriodFacts): string {
-  if (!period) return "délai de rétractation : date de conclusion inconnue.";
-  return `délai de rétractation : fin légale prudente le ${formatDate(period.lastDay)} inclus (indicatif), ${period.ended ? "dépassé" : "en cours"}.`;
+  if (!period) return "Délai de rétractation : date de conclusion inconnue.";
+  return `Délai de rétractation : dernier jour le ${formatDate(period.lastDay)} (calcul prudent, heure de Paris, indicatif). Rétractation envoyée le ${formatDateTime(period.submittedAt)} : ${WITHDRAWAL_TIMING_LABELS[period.timing]}`;
 }
 
 /**
@@ -438,10 +459,11 @@ function WithdrawalSection({
 }: {
   request: PrivacyRequestAdminSummary;
   busy: boolean;
-  onWithdraw: (refundMode: "prorata" | "full") => void;
+  onWithdraw: (refundMode: "prorata" | "full", lateConfirmed: boolean) => void;
 }) {
   const [withdrawalMode, setWithdrawalMode] = useState<"prorata" | "full">("prorata");
   const [armed, setArmed] = useState(false);
+  const [lateConfirmed, setLateConfirmed] = useState(false);
   const purchase = Boolean(request.withdrawalPurchaseId);
   const context = useQuery({
     queryKey: [...PRIVACY_REQUESTS_QUERY_KEY, "withdrawal", request.id],
@@ -449,6 +471,13 @@ function WithdrawalSection({
     staleTime: 30_000,
   });
   const facts = context.data?.target === "sale_unlock_purchase" ? context.data.purchase : null;
+  const period =
+    context.data?.target === "subscription"
+      ? context.data.withdrawalPeriod
+      : (facts?.withdrawalPeriod ?? null);
+  // Envoyée après le dernier jour du délai : la route d'exécution exige la même confirmation.
+  const late = sentAfterLastDay(period?.timing ?? null);
+  const blocked = busy || (late && !lateConfirmed);
   const yesNo = (value: boolean | null | undefined) =>
     value == null ? "inconnu" : value ? "oui" : "non";
   return (
@@ -464,9 +493,9 @@ function WithdrawalSection({
             <ul className="mt-2 space-y-1 text-muted-foreground">
               <li>
                 Payé le {formatShortDate(facts.paidAt)} :{" "}
-                {formatPriceWithCents(facts.amountCents / 100)} ({facts.state}) ;{" "}
-                {withdrawalPeriodLabel(facts.withdrawalPeriod)}
+                {formatPriceWithCents(facts.amountCents / 100)} ({facts.state}).
               </li>
+              <li>{withdrawalPeriodLabel(facts.withdrawalPeriod)}</li>
               <li>Accès fourni (vente ouverte avec cet achat) : {yesNo(facts.accessProvided)}.</li>
               <li className={facts.deducted ? "text-danger" : undefined}>
                 Déduit du premier mois d’un abonnement : {yesNo(facts.deducted)}.
@@ -496,10 +525,21 @@ function WithdrawalSection({
             ? " Aucun abonnement Stripe sur ce compte : l’exécution sera refusée, clôturez la demande avec vos motifs."
             : ""}
           {context.data?.target === "subscription"
-            ? ` Souscription, ${withdrawalPeriodLabel(context.data.withdrawalPeriod)}`
+            ? ` ${withdrawalPeriodLabel(context.data.withdrawalPeriod)}`
             : ""}
         </p>
       )}
+      {late ? (
+        <label className="mt-3 flex items-center gap-2 font-semibold text-foreground">
+          <input
+            type="checkbox"
+            checked={lateConfirmed}
+            disabled={busy}
+            onChange={(event) => setLateConfirmed(event.target.checked)}
+          />
+          Je confirme le remboursement d’une rétractation envoyée après le dernier jour du délai.
+        </label>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {purchase ? null : (
           <select
@@ -520,10 +560,10 @@ function WithdrawalSection({
           <>
             <button
               type="button"
-              disabled={busy}
+              disabled={blocked}
               onClick={() => {
                 setArmed(false);
-                onWithdraw(purchase ? "full" : withdrawalMode);
+                onWithdraw(purchase ? "full" : withdrawalMode, late && lateConfirmed);
               }}
               className="rounded-lg bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
             >
@@ -540,7 +580,7 @@ function WithdrawalSection({
         ) : (
           <button
             type="button"
-            disabled={busy}
+            disabled={blocked}
             onClick={() => setArmed(true)}
             className="rounded-lg border border-red-400/40 px-4 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
           >

@@ -96,6 +96,7 @@ export const WITHDRAWAL_RECEIPT_LABELS = {
   contract: "Contrat concerné",
   declarant: "Prénom et nom",
   sentAt: "Envoyée le",
+  message: "Vos précisions",
 } as const;
 
 /** « 21 décembre 2026 à 14 h 32 (heure de Paris) » : l'heure d'envoi d'une rétractation. */
@@ -179,6 +180,21 @@ function frozenText(value: unknown): string | null {
     value.replace(CONTROL_CHARACTERS, "") === value
     ? value
     : null;
+}
+
+/**
+ * Ligne à figer dans une demande (ligne de la vente) : caractères de contrôle retirés, espaces réduits,
+ * longueur bornée (coupée par « … ») ; `null` si rien ne reste. Elle passe donc toujours `frozenText` à la
+ * relecture : la page et l'accusé de réception affichent la même ligne.
+ */
+export function frozenLine(text: string): string | null {
+  const line = cleanDeclarantName(text);
+  if (!line) return null;
+  if (line.length <= MAX_FROZEN_TEXT_LENGTH) return line;
+  return `${line
+    .slice(0, MAX_FROZEN_TEXT_LENGTH - 1)
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trimEnd()}…`;
 }
 
 /**

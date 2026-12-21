@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  sentAfterLastDay,
   WITHDRAWAL_LOOKBACK_DAYS,
   withdrawalDisplayEnd,
   withdrawalLastDay,
   withdrawalLegalEnd,
+  withdrawalTiming,
   withinWithdrawalDisplay,
   withinWithdrawalLegalPeriod,
 } from "@/lib/withdrawal-period";
@@ -51,6 +53,17 @@ describe("délai de rétractation, calcul prudent", () => {
     expect(withdrawalLastDay("2027-12-06T09:00:00Z")).toBe("2027-12-21");
   });
 
+  it("26 décembre et chaque jour d'outre-mer, tombés en semaine, reportent la fin d'un jour", () => {
+    // Le jour férié est le dernier jour (J0 + 14), un jour de semaine : seul lui reporte la fin.
+    expect(withdrawalLastDay("2028-12-12T10:00:00Z")).toBe("2028-12-27"); // mardi 26/12/2028
+    expect(withdrawalLastDay("2027-04-13T10:00:00Z")).toBe("2027-04-28"); // mardi 27/04 (Mayotte)
+    // Vendredi 22/05/2026 (Martinique), puis samedi, dimanche, lundi de Pentecôte : mardi 26/05.
+    expect(withdrawalLastDay("2026-05-08T10:00:00Z")).toBe("2026-05-26");
+    expect(withdrawalLastDay("2027-05-27T10:00:00Z")).toBe("2027-06-11"); // jeudi 10/06 (Guyane)
+    // Vendredi 09/10/2026 (Saint-Barthélemy), puis samedi et dimanche : lundi 12/10.
+    expect(withdrawalLastDay("2026-09-25T10:00:00Z")).toBe("2026-10-12");
+  });
+
   it("31 décembre : le délai passe l'année", () => {
     expect(withdrawalLastDay("2026-12-31T15:00:00Z")).toBe("2027-01-14");
     expect(iso(withdrawalLegalEnd("2026-12-31T15:00:00Z"))).toBe("2027-01-14T23:00:00.000Z");
@@ -70,6 +83,28 @@ describe("délai de rétractation, calcul prudent", () => {
     expect(withinWithdrawalDisplay(paidAt, between)).toBe(true);
     expect(withinWithdrawalDisplay(paidAt, new Date("2026-11-17T23:00:00Z"))).toBe(false);
     expect(withinWithdrawalLegalPeriod(paidAt, new Date("2026-11-16T22:59:59Z"))).toBe(true);
+  });
+
+  it("les deux fins sont exclues : à l'instant même de la fin, le délai est passé", () => {
+    const paidAt = "2026-11-02T10:00:00Z"; // fin légale le 17/11 à 0 h 00 (Paris), 23 h 00 UTC le 16
+    expect(withinWithdrawalLegalPeriod(paidAt, new Date("2026-11-16T23:00:00Z"))).toBe(false);
+    expect(withinWithdrawalDisplay(paidAt, new Date("2026-11-17T22:59:59.999Z"))).toBe(true);
+    expect(withinWithdrawalDisplay(paidAt, new Date("2026-11-17T23:00:00Z"))).toBe(false);
+  });
+
+  it("rétractation envoyée dans le délai, dans les 24 heures qui suivent, ou après", () => {
+    const paidAt = "2026-11-02T10:00:00Z"; // dernier jour lundi 16/11, fin le 17/11 à 0 h 00 (Paris)
+    const at = (iso: string) => withdrawalTiming(paidAt, new Date(iso));
+    expect(at("2026-11-16T22:59:59Z")).toBe("in_time");
+    expect(at("2026-11-16T23:00:00Z")).toBe("within_margin");
+    expect(at("2026-11-17T22:59:59Z")).toBe("within_margin");
+    expect(at("2026-11-17T23:00:00Z")).toBe("late");
+    expect(withdrawalTiming(null, new Date("2026-11-17T23:00:00Z"))).toBeNull();
+    expect(withdrawalTiming(paidAt, new Date("pas une date"))).toBeNull();
+    // Seuls les deux derniers états demandent une confirmation de plus à l'exécution.
+    expect(
+      ["in_time", "within_margin", "late", null].map((timing) => sentAfterLastDay(timing as never)),
+    ).toEqual([false, true, true, false]);
   });
 
   it("sans date lisible, le contrat reste affiché et compté dans le délai", () => {

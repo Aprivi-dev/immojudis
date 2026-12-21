@@ -199,7 +199,7 @@ describe("emails de suivi d'une demande de droits", () => {
           "Contrat concerné : Abonnement Analyse — Souscrit le 9 décembre 2026 · 59 € TTC / mois",
           "Prénom et nom : Camille Martin",
           "Envoyée le : 19 décembre 2026 à 14 h 30 (heure de Paris)",
-          "Échéance de réponse : 2 janvier 2027 (délai de 14 jours)",
+          "Échéance de réponse : 2 janvier 2027 (14 jours après l’envoi)",
           "",
           "Vos précisions :",
           "Souscrit par erreur.",
@@ -220,6 +220,9 @@ describe("emails de suivi d'une demande de droits", () => {
       expect(message.html).toContain(">Camille Martin</td>");
       expect(message.html).toContain(">Envoyée le</td>");
       expect(message.html).toContain(">19 décembre 2026 à 14 h 30 (heure de Paris)</td>");
+      // L'échéance de réponse ne se confond pas avec le délai de rétractation.
+      expect(message.html).toContain(">2 janvier 2027 (14 jours après l’envoi)</td>");
+      expect(message.text).not.toContain("délai de 14 jours");
       // Ordre des lignes, puis les précisions après le tableau.
       const order = [
         ">Nature de la demande</td>",
@@ -257,7 +260,7 @@ describe("emails de suivi d'une demande de droits", () => {
           "Contrat concerné : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€) — Appartement, Marseille 8e · audience du 15 janvier 2027",
           "Prénom et nom : Camille Martin",
           "Envoyée le : 19 décembre 2026 à 14 h 30 (heure de Paris)",
-          "Échéance de réponse : 2 janvier 2027 (délai de 14 jours)",
+          "Échéance de réponse : 2 janvier 2027 (14 jours après l’envoi)",
           ...followAndSignature,
         ].join("\n"),
       );
