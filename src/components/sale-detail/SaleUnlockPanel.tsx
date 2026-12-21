@@ -116,8 +116,11 @@ export function SaleUnlockPanel({
    * prix et, déblocage utilisé, les voies qu'elle ouvre (`saleUnlockOpening`).
    */
   offer: SaleUnlockPurchaseOfferState;
-  /** A purchase was refused (409): the account state changed elsewhere and is read again. */
-  onStatusStale?: () => void;
+  /**
+   * A refusal (409): the account state changed elsewhere. The refused unlock comes with the new state
+   * (`status`); a refused purchase does not, and the state is read again.
+   */
+  onStatusStale?: (status?: SaleUnlockStatus) => void;
   onUnlocked: (result: SaleUnlockResult) => void;
 }) {
   const items = unlockedItemsText(opens);
@@ -362,6 +365,7 @@ export function SaleUnlockPanel({
       setStep("idle");
       if (failure instanceof SaleUnlockQuotaReachedError) {
         setRefused({ base, status: failure.status });
+        onStatusStale?.(failure.status);
         // The subscription is not read here: the sentence without it is true in every case.
         setLive(`${UNLOCK_QUOTA_REACHED_TITLE}. ${unlockQuotaReachedText()}`);
         return;

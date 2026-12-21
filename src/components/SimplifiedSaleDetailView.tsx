@@ -178,8 +178,8 @@ type SaleDetailProps = {
   /** The sale was unlocked on this page a moment ago: the result takes the focus. */
   justUnlocked?: boolean;
   onSaleUnlocked?: (result: SaleUnlockResult) => void;
-  /** The account state changed elsewhere (refused purchase): read it again. */
-  onUnlockStatusStale?: () => void;
+  /** The account state changed elsewhere: `status` is the new one; without it, read it again. */
+  onUnlockStatusStale?: (status?: SaleUnlockStatus) => void;
   /** Back from the payment of this sale: what the server has confirmed so far. */
   purchaseReturn?: SalePurchaseReturnPhase;
 };

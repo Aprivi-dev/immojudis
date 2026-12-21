@@ -1,3 +1,4 @@
+import { isFreeUnlockAvailable } from "@/lib/free-unlock-available";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 
 /**
@@ -51,6 +52,6 @@ export function saleAutoUnlockDue({
   termsVersion: unknown;
 }): boolean {
   if (!status || status.analysisAccess || status.unlocked || !status.unlockable) return false;
-  if (status.used !== 0 || (status.remaining ?? 0) <= 0) return false;
+  if (status.used !== 0 || !isFreeUnlockAvailable(status)) return false;
   return accountHasAutoUnlockTerms(termsVersion);
 }

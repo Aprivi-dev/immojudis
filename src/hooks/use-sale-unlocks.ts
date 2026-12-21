@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchSaleUnlocksOverview } from "@/lib/client-api";
+import { isFreeUnlockAvailable } from "@/lib/free-unlock-available";
 import * as queryKeys from "@/lib/query-keys";
 
 /**
@@ -10,8 +11,9 @@ import * as queryKeys from "@/lib/query-keys";
  * débloquées, et si son déblocage gratuit reste disponible. `enabled` : seulement pour un compte
  * Découverte dont les droits sont connus.
  *
- * Tant que la réponse n'est pas là, ou si la dernière lecture a échoué, `freeUnlockAvailable` est
- * faux : une liste ne promet que ce qui est su. Un crédit de déblocage ne compte pas (il vient d'un achat).
+ * `freeUnlockAvailable` est faux tant qu'aucune réponse n'est arrivée et quand la dernière lecture a
+ * échoué. Une réponse ancienne vaut jusqu'à l'arrivée de la suivante, pour que la ligne ne clignote
+ * pas à chaque relecture : elle peut donc promettre un déblocage utilisé entre-temps ailleurs.
  */
 export function useSaleUnlocks(userId: string | null | undefined, enabled: boolean) {
   const query = useQuery({
@@ -25,6 +27,6 @@ export function useSaleUnlocks(userId: string | null | undefined, enabled: boole
     () => new Set((query.data?.sales ?? []).map(({ id }) => id)),
     [query.data],
   );
-  const freeUnlockAvailable = query.isSuccess && (query.data.status.remaining ?? 0) > 0;
+  const freeUnlockAvailable = query.isSuccess && isFreeUnlockAvailable(query.data.status);
   return { query, unlockedIds, freeUnlockAvailable };
 }

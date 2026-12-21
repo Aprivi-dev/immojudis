@@ -315,11 +315,17 @@ describe("SaleUnlockPanel", () => {
   });
 
   it("switches to the exhausted message when the quota was spent elsewhere in the meantime", async () => {
-    mocks.unlock.mockRejectedValue(
-      new mocks.SaleUnlockQuotaReachedError(status({ used: 1, remaining: 0 })),
-    );
+    const spentElsewhere = status({ used: 1, remaining: 0 });
+    mocks.unlock.mockRejectedValue(new mocks.SaleUnlockQuotaReachedError(spentElsewhere));
+    const onStatusStale = vi.fn();
     render(
-      <SaleUnlockPanel saleId={saleId} status={status()} unlocked={false} onUnlocked={vi.fn()} />,
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={status()}
+        unlocked={false}
+        onStatusStale={onStatusStale}
+        onUnlocked={vi.fn()}
+      />,
     );
 
     fireEvent.click(
@@ -343,6 +349,8 @@ describe("SaleUnlockPanel", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Votre compte gratuit a déjà débloqué une vente. Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
     );
+    // The page gets the state the refusal came with: nothing has to be read again.
+    expect(onStatusStale.mock.calls).toEqual([[spentElsewhere]]);
   });
 
   it("forgets a refusal when the account status is read again", async () => {

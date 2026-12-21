@@ -27,7 +27,12 @@ const ACCOUNT_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
 
 describe("listingAccessLine", () => {
   it("promet un compte gratuit au visiteur sans compte", () => {
-    const access = { locked: true, analysisLocked: false, unlocked: false };
+    const access = {
+      locked: true,
+      analysisLocked: false,
+      unlocked: false,
+      freeUnlockAvailable: false,
+    };
     expect(listingAccessLine(tribunal, access)).toBe(FREE_LINE);
     // Le déblocage ouvre le plafond des ventes notariales (bougie ou interactive) comme celui du tribunal.
     expect(listingAccessLine(notary, access)).toBe(FREE_LINE);
@@ -50,7 +55,12 @@ describe("listingAccessLine", () => {
 
   it("ne promet pas de déblocage d'une vente notariale quand l'interrupteur ferme ses régimes", () => {
     const tribunalOnly = ["tribunal"] as const;
-    const visitor = { locked: true, analysisLocked: false, unlocked: false };
+    const visitor = {
+      locked: true,
+      analysisLocked: false,
+      unlocked: false,
+      freeUnlockAvailable: false,
+    };
     const freeAccount = {
       locked: false,
       analysisLocked: true,
@@ -73,14 +83,20 @@ describe("listingAccessLine", () => {
   });
 
   it("reste neutre pour un compte reconnu dont les droits sont en cours de vérification", () => {
-    const access = { locked: true, analysisLocked: false, unlocked: false, verifying: true };
+    const access = {
+      locked: true,
+      analysisLocked: false,
+      unlocked: false,
+      freeUnlockAvailable: false,
+      verifying: true,
+    };
     expect(listingAccessLine(tribunal, access)).toBe(LISTING_DETAIL_LINE);
     expect(listingAccessLine(notary, access)).toBe(LISTING_DETAIL_LINE);
   });
 
   it("reste neutre tant que l'état de l'offre de lancement est inconnu (rendu serveur compris)", () => {
     for (const access of [
-      { locked: true, analysisLocked: true, unlocked: false },
+      { locked: true, analysisLocked: true, unlocked: false, freeUnlockAvailable: false },
       { locked: false, analysisLocked: true, unlocked: false, freeUnlockAvailable: true },
     ]) {
       expect(listingAccessLine(tribunal, { ...access, launchPending: true })).toBe(
@@ -93,7 +109,13 @@ describe("listingAccessLine", () => {
   });
 
   it("essai gratuit : le visiteur lit la ligne courte de l'essai, pour toutes les ventes", () => {
-    const visitor = { locked: true, analysisLocked: true, unlocked: false, launchOffer: true };
+    const visitor = {
+      locked: true,
+      analysisLocked: true,
+      unlocked: false,
+      freeUnlockAvailable: false,
+      launchOffer: true,
+    };
     expect(LISTING_LAUNCH_OFFER_LINE).toBe("Inscription gratuite : 7 jours d’offre Analyse");
     for (const sale of [tribunal, notary]) {
       expect(listingAccessLine(sale, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
@@ -119,19 +141,14 @@ describe("listingAccessLine", () => {
   });
 
   it("reste neutre pour un compte gratuit dont le déblocage n'est pas connu disponible", () => {
-    const freeAccount = { locked: false, analysisLocked: true, unlocked: false };
-    for (const sale of [tribunal, notary]) {
-      // Utilisé (crédit en réserve compris) ou illisible, puis pas encore lu.
-      expect(listingAccessLine(sale, { ...freeAccount, freeUnlockAvailable: false })).toBe(
-        LISTING_DETAIL_LINE,
-      );
-      expect(listingAccessLine(sale, freeAccount)).toBe(LISTING_DETAIL_LINE);
-    }
-  });
-
-  it("ne change rien pour un visiteur : son compte n'existe pas encore", () => {
-    const visitor = { locked: true, analysisLocked: true, unlocked: false };
-    expect(listingAccessLine(tribunal, { ...visitor, freeUnlockAvailable: false })).toBe(FREE_LINE);
+    const access = {
+      locked: false,
+      analysisLocked: true,
+      unlocked: false,
+      freeUnlockAvailable: false,
+    };
+    expect(listingAccessLine(tribunal, access)).toBe(LISTING_DETAIL_LINE);
+    expect(listingAccessLine(notary, access)).toBe(LISTING_DETAIL_LINE);
   });
 });
 

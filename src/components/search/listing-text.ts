@@ -119,7 +119,7 @@ export function listingAccessLine(
      * Le déblocage gratuit du compte est lu et n'a pas servi. Utilisé, pas encore lu ou illisible :
      * faux. Un crédit de déblocage ne compte pas : il vient d'un achat, « Gratuit » serait faux.
      */
-    freeUnlockAvailable?: boolean;
+    freeUnlockAvailable: boolean;
     launchOffer?: boolean;
     /** L'état de l'offre de lancement n'est pas encore lu (`useLaunchOffer().pending`). */
     launchPending?: boolean;
