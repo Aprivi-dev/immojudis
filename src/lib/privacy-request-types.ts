@@ -3,6 +3,8 @@
  * de conformité et les emails de suivi. Module pur, importable côté navigateur.
  */
 
+import { asRecord } from "@/lib/guards";
+
 export const PRIVACY_REQUEST_TYPES = [
   "access",
   "portability",
@@ -84,15 +86,9 @@ export function withdrawalTargetMetadata(purchaseId: string) {
   return { [WITHDRAWAL_TARGET_KEY]: { kind: "sale_unlock_purchase", purchase_id: purchaseId } };
 }
 
-function objectRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
 /** L'achat à l'unité visé par une rétractation, ou `null` pour l'abonnement. */
 export function withdrawalPurchaseIdOf(metadata: unknown): string | null {
-  const target = objectRecord(objectRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
+  const target = asRecord(asRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
   return target.kind === "sale_unlock_purchase" && typeof target.purchase_id === "string"
     ? target.purchase_id
     : null;
@@ -109,11 +105,7 @@ export function privacyRequestSubjectKind(row: {
   user_id: string | null;
   metadata: unknown;
 }): "account" | "information_agent_professional" {
-  const metadata =
-    row.metadata && typeof row.metadata === "object"
-      ? (row.metadata as Record<string, unknown>)
-      : null;
-  return !row.user_id && metadata?.source === PROFESSIONAL_PRIVACY_SOURCE
+  return !row.user_id && asRecord(row.metadata).source === PROFESSIONAL_PRIVACY_SOURCE
     ? "information_agent_professional"
     : "account";
 }
