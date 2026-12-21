@@ -12,7 +12,6 @@ import type { SearchSortKey } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCard } from "./SearchResults";
 import { SearchResultsList } from "./SearchResultsList";
-import { LISTING_LAUNCH_OFFER_LINE, listingAccessLine } from "./listing-text";
 
 const testState = vi.hoisted(() => {
   const favoriteQuery = { select: vi.fn(), eq: vi.fn(), in: vi.fn() };
@@ -418,53 +417,6 @@ describe("vue « tableau » des résultats", () => {
     const text = screen.getByRole("table").textContent ?? "";
     expect(text).not.toMatch(/occup/i);
     expect(text).not.toContain("78");
-  });
-
-  it("choisit la ligne d'accès par un seul helper, partagé avec la carte", () => {
-    const tribunal = makeSale("sale-t");
-    const notary = makeSale("sale-n", { sale_venue_type: "state" });
-    const notarial = makeSale("sale-b", { sale_venue_type: "notary" });
-    const open = {
-      locked: false,
-      analysisLocked: false,
-      unlocked: false,
-      freeUnlockAvailable: true,
-    };
-    expect(listingAccessLine(tribunal, open)).toBe("Voir le détail");
-    expect(listingAccessLine(notarial, { ...open, analysisLocked: true })).toBe(
-      ACCOUNT_ACCESS_LINE,
-    );
-    expect(listingAccessLine(tribunal, { ...open, analysisLocked: true })).toBe(
-      ACCOUNT_ACCESS_LINE,
-    );
-    expect(listingAccessLine(tribunal, { ...open, analysisLocked: true, unlocked: true })).toBe(
-      "Voir le détail",
-    );
-    expect(listingAccessLine(notary, { ...open, analysisLocked: true })).toBe("Voir le détail");
-    expect(listingAccessLine(notary, { ...open, locked: true })).toBe(
-      "Fiche complète avec un compte gratuit",
-    );
-  });
-
-  it("essai gratuit : le visiteur lit la ligne courte de l'essai, pour toutes les ventes", () => {
-    const tribunal = makeSale("sale-t");
-    const notary = makeSale("sale-n", { sale_venue_type: "notary" });
-    const visitor = { locked: true, analysisLocked: true, unlocked: false, launchOffer: true };
-    expect(listingAccessLine(tribunal, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
-    expect(listingAccessLine(notary, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
-    expect(LISTING_LAUNCH_OFFER_LINE).toBe("Inscription gratuite : 7 jours d’offre Analyse");
-    // Le texte complet n'est pas répété sur chaque carte : il vit dans la bannière de la liste.
-    expect(LISTING_LAUNCH_OFFER_LINE.length).toBeLessThan(70);
-    // Hors offre, ou pour un compte connecté, la ligne habituelle ne change pas.
-    expect(listingAccessLine(tribunal, { ...visitor, launchOffer: false })).toBe(FREE_ACCESS_LINE);
-    expect(
-      listingAccessLine(tribunal, {
-        locked: false,
-        analysisLocked: false,
-        unlocked: false,
-        launchOffer: true,
-      }),
-    ).toBe("Voir le détail");
   });
 
   it("marque les ventes débloquées d'un compte Découverte", async () => {

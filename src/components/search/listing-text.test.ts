@@ -90,14 +90,19 @@ describe("listingAccessLine", () => {
         LISTING_DETAIL_LINE,
       );
     }
-    expect(
-      listingAccessLine(tribunal, {
-        locked: true,
-        analysisLocked: true,
-        unlocked: false,
-        launchOffer: true,
-      }),
-    ).toBe(LISTING_LAUNCH_OFFER_LINE);
+  });
+
+  it("essai gratuit : le visiteur lit la ligne courte de l'essai, pour toutes les ventes", () => {
+    const visitor = { locked: true, analysisLocked: true, unlocked: false, launchOffer: true };
+    expect(LISTING_LAUNCH_OFFER_LINE).toBe("Inscription gratuite : 7 jours d’offre Analyse");
+    for (const sale of [tribunal, notary]) {
+      expect(listingAccessLine(sale, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
+    }
+    // Hors offre, ou pour un compte connecté, la ligne habituelle ne change pas.
+    expect(listingAccessLine(tribunal, { ...visitor, launchOffer: false })).toBe(FREE_LINE);
+    expect(listingAccessLine(tribunal, { ...visitor, locked: false, analysisLocked: false })).toBe(
+      LISTING_DETAIL_LINE,
+    );
   });
 
   it("garde les lignes d'un compte dont les droits sont connus", () => {

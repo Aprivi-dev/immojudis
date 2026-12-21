@@ -6,11 +6,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Heart from "lucide-react/dist/esm/icons/heart.js";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  fetchFavoriteSales,
-  fetchSaleUnlocksOverview,
-  fetchSalesAiReviewProjections,
-} from "@/lib/client-api";
+import { useSaleUnlocks } from "@/hooks/use-sale-unlocks";
+import { fetchFavoriteSales, fetchSalesAiReviewProjections } from "@/lib/client-api";
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
 import { aiReviewProjectionsBySaleId, type AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { userMessage } from "@/lib/user-messages";
@@ -45,20 +42,19 @@ export function FavoriteSales() {
   // La relecture IA vaut là où le compte lit la vente entière, comme sur la fiche : toutes ses ventes
   // en offre Analyse, celles qu'il a débloquées en offre Découverte. Les autres viennent de la vue
   // publique : la route de relecture, qui ne les lit pas, les rendrait toutes « à confirmer ».
-  const unlocksQuery = useQuery({
-    queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
-    queryFn: fetchSaleUnlocksOverview,
-    enabled: Boolean(user && !loading && data && !isAnalysis && favoriteSaleIds.length),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const freeUnlockAvailable =
-    unlocksQuery.isSuccess && (unlocksQuery.data.status.remaining ?? 0) > 0;
-  const reviewedSaleIds = useMemo(() => {
-    if (isAnalysis) return favoriteSaleIds;
-    const unlocked = new Set((unlocksQuery.data?.sales ?? []).map(({ id }) => id));
-    return favoriteSaleIds.filter((saleId) => unlocked.has(saleId));
-  }, [favoriteSaleIds, isAnalysis, unlocksQuery.data]);
+  const {
+    query: unlocksQuery,
+    unlockedIds,
+    freeUnlockAvailable,
+  } = useSaleUnlocks(
+    user?.id,
+    Boolean(user && !loading && data && !isAnalysis && favoriteSaleIds.length),
+  );
+  const reviewedSaleIds = useMemo(
+    () =>
+      isAnalysis ? favoriteSaleIds : favoriteSaleIds.filter((saleId) => unlockedIds.has(saleId)),
+    [favoriteSaleIds, isAnalysis, unlockedIds],
+  );
   const aiReviewQuery = useQuery({
     queryKey: queryKeys.favoritesAiReview(user?.id, reviewedSaleIds),
     queryFn: () => fetchSalesAiReviewProjections(reviewedSaleIds),
