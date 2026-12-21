@@ -42,13 +42,18 @@ function OffersPage({
   return <OffersPageView {...props} content={offersFixedContent(openFeeRegimes)} />;
 }
 
-/** Le texte de la question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
-function faqAnswer(container: HTMLElement, question: string): string {
+/** La question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
+function faqItem(container: HTMLElement, question: string): HTMLElement {
   const item = Array.from(container.querySelectorAll("details")).find((node) =>
     node.querySelector("summary")?.textContent?.includes(question),
   );
   if (!item) throw new Error(`Question absente de la FAQ : ${question}`);
-  return item.textContent ?? "";
+  return item;
+}
+
+/** Le texte de la question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
+function faqAnswer(container: HTMLElement, question: string): string {
+  return faqItem(container, question).textContent ?? "";
 }
 
 beforeEach(() => {
@@ -371,6 +376,48 @@ describe("page Offres", () => {
     );
     expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
       "Quand l’abonnement sera ouvert, ",
+    );
+  });
+
+  it("la résiliation prend effet à la fin de la période mensuelle en cours", async () => {
+    const { container } = render(<OffersPage />);
+    expect(
+      await screen.findByText(
+        /Sans engagement : résiliez quand vous voulez, même dès le premier jour ; vous gardez l’accès jusqu’à la fin de la période mensuelle en cours\./,
+      ),
+    ).toBeTruthy();
+    const answer = faqAnswer(container, "Comment résilier ?");
+    expect(answer).toContain(
+      "vous pouvez résilier dès le premier jour et garder l’accès jusqu’à la fin de la période mensuelle en cours. Depuis la page « Mon compte »",
+    );
+    expect(answer).toContain(
+      "La résiliation prend effet à la fin de la période mensuelle en cours. Le bouton « Gérer mon abonnement »",
+    );
+    expect(container.textContent).not.toMatch(/mois payé|période payée/);
+  });
+
+  it("« Puis-je être remboursé ? » dit comment exercer la rétractation, avec un lien vers la page", () => {
+    const { container } = render(<OffersPage />);
+    expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
+      "Vous disposez d’un délai de rétractation de 14 jours. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page. Si vous demandez l’exécution immédiate du service",
+    );
+    const link = within(faqItem(container, "Puis-je être remboursé ?")).getByRole("link", {
+      name: "Renoncer au contrat ici",
+    });
+    expect(link.getAttribute("href")).toBe("/renoncer-au-contrat");
+  });
+
+  it("achat à l'unité ouvert : la réponse renvoie aussi à l'article 6 pour l'achat", async () => {
+    mocks.offer.mockResolvedValue({
+      configured: true,
+      trialAvailable: true,
+      label: "59 € TTC / mois",
+      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+    });
+    const { container } = render(<OffersPage />);
+    await screen.findByTestId("offers-sale-purchase-line");
+    expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
+      "Vous disposez d’un délai de rétractation de 14 jours. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page. Pour un achat à l’unité, l’article 6 des conditions générales précise quand ce droit ne s’applique plus. Si vous demandez l’exécution immédiate du service",
     );
   });
 

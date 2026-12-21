@@ -20,7 +20,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatShortDate } from "@/lib/format/dates";
 import { launchOfferText } from "@/lib/launch-offer";
-import { loginPathWithRedirect } from "@/lib/navigation";
+import { loginPathWithRedirect, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import {
   openBillingPortal,
   openSubscriptionCancellation,
@@ -32,7 +32,7 @@ import {
   pastDueGraceEnd,
   type PlanBilling,
 } from "@/lib/plans";
-import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import {
   ANALYSIS_RECURRING_LABEL,
   ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
@@ -93,6 +93,7 @@ export function BillingActions({
   const trialAvailable =
     offer.status === "ready" ? offer.trialAvailable : STRIPE_CHECKOUT_TRIAL_OFFERED;
   const offerLabel = (offer.status === "ready" ? offer.label : null) ?? resolveAnalysisOfferLabel();
+  const contactEmail = publicLegalPublisher().contactEmail;
 
   // Back from a successful Stripe payment: the subscription is activated by a webhook,
   // so the plan may still read "Découverte" for a few seconds.
@@ -389,8 +390,16 @@ export function BillingActions({
                 ? "Premier prélèvement à la fin de l’essai, puis chaque mois à la même date. "
                 : "Premier prélèvement à la souscription, puis chaque mois à la même date. "}
               Résiliable à tout moment depuis Mon compte : la résiliation empêche le prélèvement
-              suivant et l’accès reste ouvert jusqu’à la fin de la période payée. Stripe affiche le
+              suivant et prend effet à la fin de la période mensuelle en cours. Stripe affiche le
               montant et la périodicité avant confirmation.
+            </p>
+            <p data-testid="checkout-withdrawal" className="mt-2 text-xs text-muted-foreground">
+              Droit de rétractation : 14 jours à compter de la souscription. Pour l’exercer,
+              utilisez le lien « {WITHDRAWAL_PAGE_LINK.label} », en bas de chaque page du site et
+              dans Mon compte, après connexion.{" "}
+              {contactEmail
+                ? `Vous pouvez aussi écrire à ${contactEmail}.`
+                : "Vous pouvez aussi nous écrire depuis la page Contact."}
             </p>
           </div>
 

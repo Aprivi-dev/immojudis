@@ -9,6 +9,7 @@ import {
   publicLegalPublisher,
   VERCEL_HOSTING_PROVIDER,
 } from "@/lib/legal-documents";
+import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 
 export const Route = createFileRoute("/legal")({
   head: () => ({
@@ -164,11 +165,11 @@ export function LegalPage() {
 
           <LegalSection title="Mise en relation avec un avocat">
             <p>
-              La mise en relation ne remplace pas le libre choix du conseil, ne crée pas de mandat
-              et ne constitue pas une validation juridique du dossier. Les conditions d’intervention
-              et honoraires relèvent exclusivement de l’accord conclu avec l’avocat choisi. La mise
-              en relation ne dépend pas du repère « Pépite » : elle n’en est ni une condition ni une
-              conséquence.
+              La mise en relation ne remplace pas le libre choix de votre avocat, ne crée pas de
+              mandat et ne constitue pas une validation juridique du dossier. Les conditions
+              d’intervention et honoraires relèvent exclusivement de l’accord conclu avec l’avocat
+              choisi. La mise en relation ne dépend pas du repère « Pépite » : elle n’en est ni une
+              condition ni une conséquence.
             </p>
           </LegalSection>
 
@@ -192,12 +193,16 @@ export function LegalPage() {
               <Link to="/privacy" className="text-gold underline">
                 politique de confidentialité
               </Link>
-              . Les demandes relatives aux données personnelles et à la rétractation peuvent être
-              déposées depuis l’espace{" "}
+              . Les demandes relatives aux données personnelles peuvent être déposées depuis
+              l’espace{" "}
               <Link to="/mes-droits" className="text-gold underline">
                 Mes droits
               </Link>
-              .
+              . Pour vous rétracter d’un contrat, utilisez «{" "}
+              <Link to={WITHDRAWAL_PAGE_LINK.href} className="text-gold underline">
+                {WITHDRAWAL_PAGE_LINK.label}
+              </Link>{" "}
+              ».
             </p>
           </LegalSection>
         </div>

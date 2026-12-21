@@ -16,6 +16,7 @@ import {
   emailNoReplyText,
   emailParagraph,
 } from "@/lib/email-layout";
+import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { PAST_DUE_GRACE_DAYS } from "@/lib/plans";
 
 /** Jour de Paris d'un horodatage Stripe (secondes Unix). */
@@ -295,9 +296,9 @@ export function buildTrialEndingMessage({
   const firstPayment = `Sans action de votre part, l’abonnement se poursuit et le premier paiement est prélevé le ${endDate} : ${priceLabel}. Il est ensuite renouvelé chaque mois à la même date.`;
   const cancel =
     "Pour résilier avant cette date, rendez-vous sur la page « Mon compte », bouton « Résilier mon abonnement » :";
-  const rightsUrl = `${appUrl}/mes-droits`;
+  const withdrawalUrl = `${appUrl}${WITHDRAWAL_PAGE_LINK.href}`;
   const withdrawal =
-    "Vous disposez en principe d’un droit de rétractation de 14 jours à compter de votre souscription (voir « Mes droits »).";
+    "Vous disposez en principe d’un droit de rétractation de 14 jours à compter de votre souscription :";
   const subject = `Votre essai Immojudis Analyse se termine le ${endDate}`;
   const lines = [
     "Bonjour,",
@@ -308,7 +309,8 @@ export function buildTrialEndingMessage({
     cancel,
     accountUrl,
     "",
-    `${withdrawal} ${rightsUrl}`,
+    `${withdrawal} ${WITHDRAWAL_PAGE_LINK.label}`,
+    withdrawalUrl,
     "",
     "Cordialement,",
     "L’équipe Immojudis",
@@ -333,7 +335,9 @@ export function buildTrialEndingMessage({
           `Votre essai gratuit d'Immojudis Analyse se termine le ${escapeHtml(endDate)}. ${escapeHtml(firstPayment)}`,
         ),
         emailParagraph(`${escapeHtml(cancel)} ${emailLink(accountUrl, "Mon compte")}`),
-        emailParagraph(`${escapeHtml(withdrawal)} ${emailLink(rightsUrl, "Mes droits")}`),
+        emailParagraph(
+          `${escapeHtml(withdrawal)} ${emailLink(withdrawalUrl, escapeHtml(WITHDRAWAL_PAGE_LINK.label))}`,
+        ),
         SIGNATURE,
       ],
     }),

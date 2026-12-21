@@ -594,17 +594,18 @@ describe("mentions légales : données publiques réutilisées", () => {
   });
 });
 
-describe("mentions légales : API pour des tiers retirée du site", () => {
-  it("portent la version 2026-12-13.1, en vigueur le 13 décembre 2026 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+describe("mentions légales : rétractation depuis « Renoncer au contrat ici »", () => {
+  it("portent la version 2026-12-21.1, en vigueur le 21 décembre 2026 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
     const text = pageText(<LegalPage />);
-    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-12-13.1");
-    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("13 décembre 2026");
+    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-12-21.1");
+    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("21 décembre 2026");
     expect(text).toContain(
       `Version ${LEGAL_DOCUMENTS.legal.version}, en vigueur le ${LEGAL_DOCUMENTS.legal.effectiveDate}.`,
     );
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.legal;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-13.1",
       "2026-10-26.2",
       "2026-10-26.1",
       "2026-07-29.1",
@@ -620,6 +621,29 @@ describe("mentions légales : API pour des tiers retirée du site", () => {
     });
   });
 
+  it("réservent Mes droits aux données personnelles et renvoient la rétractation vers la page, par un lien", () => {
+    const { container } = render(<LegalPage />);
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain(
+      "Les demandes relatives aux données personnelles peuvent être déposées depuis l’espace Mes droits. Pour vous rétracter d’un contrat, utilisez « Renoncer au contrat ici ».",
+    );
+    expect(text).not.toContain("et à la rétractation");
+    const link = Array.from(container.querySelectorAll("a")).find(
+      (anchor) => anchor.textContent === "Renoncer au contrat ici",
+    );
+    expect(link?.getAttribute("href")).toBe("/renoncer-au-contrat");
+  });
+
+  it("laissent le libre choix de votre avocat lors d'une mise en relation", () => {
+    const text = pageText(<LegalPage />);
+    expect(text).toContain(
+      "La mise en relation ne remplace pas le libre choix de votre avocat, ne crée pas de mandat et ne constitue pas une validation juridique du dossier.",
+    );
+    expect(text).not.toContain("libre choix du conseil");
+  });
+});
+
+describe("mentions légales : API pour des tiers retirée du site", () => {
   it("ne citent plus l'API parmi ce qui ne peut être extrait, redistribué ou présenté de façon trompeuse", () => {
     const text = pageText(<LegalPage />);
     expect(text).toContain(

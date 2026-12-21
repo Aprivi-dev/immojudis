@@ -400,7 +400,7 @@ describe("/renoncer-au-contrat : formulaire", () => {
       name: "Votre rétractation est enregistrée",
     });
     await waitFor(() => expect(document.activeElement).toBe(title));
-    expect(document.title).toBe(`Rétractation enregistrée : ${TITLE}`);
+    await waitFor(() => expect(document.title).toBe(`Rétractation enregistrée : ${TITLE}`));
     expectText(
       "Envoyée le 21 décembre 2026 à 14 h 32 (heure de Paris).",
       "Un accusé de réception qui reprend ces informations est envoyé à camille@exemple.test. Nous vous répondrons par email au plus tard le 4 janvier 2027.",
@@ -436,7 +436,7 @@ describe("/renoncer-au-contrat : formulaire", () => {
     fireEvent.click(screen.getByRole("button", { name: "Renoncer à un autre contrat" }));
     await screen.findByRole("button", { name: "Confirmer la rétractation" });
     await waitFor(() => expect(document.activeElement?.id).toBe("withdrawal-first-name"));
-    expect(document.title).toBe(TITLE);
+    await waitFor(() => expect(document.title).toBe(TITLE));
   });
 
   it("confirmation sans autre contrat à choisir : pas de « Renoncer à un autre contrat »", async () => {
@@ -453,7 +453,7 @@ describe("/renoncer-au-contrat : formulaire", () => {
     await renderForm([PURCHASE]);
     fireEvent.click(confirmButton());
     await screen.findByRole("heading", { name: "Cette rétractation est déjà enregistrée" });
-    expect(document.title).toBe(`Rétractation déjà enregistrée : ${TITLE}`);
+    await waitFor(() => expect(document.title).toBe(`Rétractation déjà enregistrée : ${TITLE}`));
     expectText(
       "Votre rétractation pour le contrat « Achat d’une vente à l’unité payé le 12 décembre 2026 (19,00 €) » a été envoyée le 21 décembre 2026 à 14 h 32 (heure de Paris). Inutile de l’envoyer de nouveau.",
       "L’accusé de réception est envoyé à camille@exemple.test. Nous vous répondrons par email au plus tard le 4 janvier 2027. Vous pouvez suivre cette rétractation dans Mes droits.",
@@ -496,7 +496,7 @@ describe("/renoncer-au-contrat : formulaire", () => {
     const failure = await focusedContaining(expected);
     expect(flat(failure.textContent)).toContain(flat(expected));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(document.title).toBe(`Erreur : ${TITLE}`);
+    await waitFor(() => expect(document.title).toBe(`Erreur : ${TITLE}`));
     expect(
       (screen.getByRole("textbox", { name: "Précisions (facultatif)" }) as HTMLTextAreaElement)
         .value,

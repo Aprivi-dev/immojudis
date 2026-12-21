@@ -127,6 +127,78 @@ describe("sendCommercialConfirmation", () => {
       expect(columns).toContain(column);
     }
   });
+
+  it("abonnement : renvoie la rétractation vers la page « Renoncer au contrat ici », les données vers Mes droits", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "contact@immojudis.example");
+    try {
+      wire({
+        offer_code: "analyse_subscription_recurring",
+        amount_cents: 5900,
+        currency: "eur",
+        evidence: {},
+        terms_version: LEGAL_DOCUMENTS.terms.version,
+        terms_sha256: LEGAL_DOCUMENTS.terms.sha256,
+        privacy_version: LEGAL_DOCUMENTS.privacy.version,
+        privacy_sha256: LEGAL_DOCUMENTS.privacy.sha256,
+      });
+      await sendCommercialConfirmation({
+        acceptanceId: ACCEPTANCE_ID,
+        checkoutSessionId: "cs_subscription",
+        userId: "11111111-1111-4111-8111-111111111111",
+        paidAt: "2026-12-21T10:00:00.000Z",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    const lines = String(text).split("\n");
+    expect(lines).toContain(
+      "Renoncer au contrat ici (droit de rétractation) : https://immojudis.example/renoncer-au-contrat",
+    );
+    expect(lines).toContain(
+      "Exercer un droit sur vos données : https://immojudis.example/mes-droits",
+    );
+    expect(lines).toContain(
+      "Pour vous rétracter, utilisez la fonction « Renoncer au contrat ici » : https://immojudis.example/renoncer-au-contrat. Le lien figure aussi en bas de chaque page du site et dans Mon compte, après connexion. Vous pouvez aussi renvoyer le formulaire ci-dessous par email à contact@immojudis.example.",
+    );
+    expect(text).toContain(
+      "Vous pouvez le résilier à tout moment depuis la page « Mon compte » : la résiliation prend effet à la fin de la période mensuelle en cours.",
+    );
+    expect(text).not.toContain("notifier une rétractation");
+    expect(text).not.toContain("formulaire en ligne");
+    expect(text).not.toContain("période payée");
+    expect(html).toContain(
+      '<a href="https://immojudis.example/renoncer-au-contrat" class="ej-link" style="color:',
+    );
+    expect(html).toMatch(/renoncer-au-contrat"[^>]*>Renoncer au contrat ici<\/a>/);
+    expect(html).toMatch(/mes-droits"[^>]*>Mes droits<\/a>/);
+    expect(html).not.toContain("Mes droits et rétractation");
+  });
+
+  it("échappe le libellé du lien de rétractation dans le HTML", async () => {
+    wire({ offer_code: "analyse_subscription_recurring", evidence: {} });
+    vi.resetModules();
+    vi.doMock("@/lib/navigation", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/navigation")>()),
+      WITHDRAWAL_PAGE_LINK: { href: "/renoncer-au-contrat", label: "Renoncer <ici> & là" },
+    }));
+    try {
+      const acceptance = await import("@/lib/commercial-acceptance");
+      await acceptance.sendCommercialConfirmation({
+        acceptanceId: ACCEPTANCE_ID,
+        checkoutSessionId: "cs_escaped",
+        userId: "11111111-1111-4111-8111-111111111111",
+        paidAt: "2026-12-21T10:00:00.000Z",
+      });
+    } finally {
+      vi.doUnmock("@/lib/navigation");
+      vi.resetModules();
+    }
+
+    const { html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    expect(html).toContain(">Renoncer &lt;ici&gt; &amp; là</a>");
+  });
 });
 
 describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
@@ -267,6 +339,28 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
     const { text } = mocks.sendResendEmail.mock.calls[0]![0].message;
     expect(text).toContain("Résultat : la vente est débloquée sur votre compte.");
     expect(text).not.toMatch(/crédit/);
+  });
+
+  it("confirmation d'un achat : un lien vers « Renoncer au contrat ici », un autre vers Mes droits", async () => {
+    await sendCommercialConfirmation({
+      acceptanceId: ACCEPTANCE_ID,
+      checkoutSessionId: "cs_unit",
+      userId: "11111111-1111-4111-8111-111111111111",
+      paidAt: "2026-11-15T10:00:00.000Z",
+      saleUnlockOutcome: "unlocked",
+    });
+
+    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    const lines = String(text).split("\n");
+    expect(lines).toContain(
+      "Renoncer au contrat ici (droit de rétractation) : https://immojudis.example/renoncer-au-contrat",
+    );
+    expect(lines).toContain(
+      "Exercer un droit sur vos données : https://immojudis.example/mes-droits",
+    );
+    expect(lines).not.toContain("Exercer un droit : https://immojudis.example/mes-droits");
+    expect(html).toMatch(/renoncer-au-contrat"[^>]*>Renoncer au contrat ici<\/a>/);
+    expect(html).toMatch(/mes-droits"[^>]*>Mes droits<\/a>/);
   });
 
   it("n'envoie pas une seconde fois une confirmation déjà envoyée (webhook rejoué)", async () => {
