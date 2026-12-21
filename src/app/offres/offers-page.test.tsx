@@ -374,6 +374,32 @@ describe("page Offres", () => {
     );
   });
 
+  it("« Puis-je être remboursé ? » dit comment exercer la rétractation, avec un lien vers la page", () => {
+    const { container } = render(<OffersPage />);
+    expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
+      "Vous disposez d’un délai de rétractation de 14 jours. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page. Si vous demandez l’exécution immédiate du service",
+    );
+    const item = Array.from(container.querySelectorAll("details")).find((node) =>
+      node.querySelector("summary")?.textContent?.includes("Puis-je être remboursé ?"),
+    );
+    const link = within(item as HTMLElement).getByRole("link", { name: "Renoncer au contrat ici" });
+    expect(link.getAttribute("href")).toBe("/renoncer-au-contrat");
+  });
+
+  it("achat à l'unité ouvert : la réponse renvoie aussi à l'article 6 pour l'achat", async () => {
+    mocks.offer.mockResolvedValue({
+      configured: true,
+      trialAvailable: true,
+      label: "59 € TTC / mois",
+      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+    });
+    const { container } = render(<OffersPage />);
+    await screen.findByTestId("offers-sale-purchase-line");
+    expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
+      "Vous disposez d’un délai de rétractation de 14 jours. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page. Pour un achat à l’unité, l’article 6 des conditions générales précise quand ce droit ne s’applique plus. Si vous demandez l’exécution immédiate du service",
+    );
+  });
+
   it("souscription ouverte : ni note de tarif prévu ni préfixe dans la FAQ", async () => {
     const { container } = render(<OffersPage />);
     await screen.findByText(

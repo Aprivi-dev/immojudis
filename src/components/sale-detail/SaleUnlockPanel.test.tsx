@@ -1072,6 +1072,10 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
       expect(group.textContent).toContain(
         "Si la vente est retirée avant d’avoir lieu, votre achat devient un crédit pour débloquer une autre vente. Il n’est pas remboursé.",
       );
+      // Pas de « dans Mon compte » : le bloc de rétractation n'y paraît qu'avec un abonnement.
+      expect(group.textContent).toContain(
+        "Pour exercer votre droit de rétractation tant qu’il s’applique, utilisez le lien « Renoncer au contrat ici », en bas de chaque page du site, après connexion.",
+      );
       expect(screen.getByRole("link", { name: "conditions générales" }).getAttribute("href")).toBe(
         "/conditions-generales",
       );

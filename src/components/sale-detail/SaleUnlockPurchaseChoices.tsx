@@ -17,6 +17,7 @@ import {
   SALE_UNLOCK_CHECKOUT_CONFLICT_TEXTS,
   saleUnlockPurchaseChoiceTexts,
 } from "@/lib/sale-unlock-purchase-texts";
+import { SALE_PURCHASE_WITHDRAWAL_TEXT } from "@/lib/withdrawal-mentions";
 import { trackProductEvent } from "@/lib/product-events";
 import { userMessage } from "@/lib/user-messages";
 
@@ -200,6 +201,9 @@ export function SaleUnlockPurchaseChoices({
           </label>
           <p className="mt-3 text-sm font-medium leading-relaxed text-brand-navy">
             {SALE_PURCHASE_CREDIT_REMINDER}
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-brand-navy">
+            {SALE_PURCHASE_WITHDRAWAL_TEXT}
           </p>
           <p className="mt-2 text-xs leading-relaxed text-ink-soft">
             L’achat est enregistré sur votre compte (vente, date, versions acceptées).{" "}

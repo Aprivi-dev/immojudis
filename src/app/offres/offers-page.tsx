@@ -37,7 +37,11 @@ import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { salePurchaseOfferLine, salePurchaseOffersNote } from "@/lib/sale-unlock-offer-texts";
 import Link from "next/link";
-import { pathWithSearch } from "@/lib/navigation";
+import { pathWithSearch, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
+import {
+  OFFERS_SALE_PURCHASE_WITHDRAWAL_TEXT,
+  OFFERS_WITHDRAWAL_TEXT,
+} from "@/lib/withdrawal-mentions";
 import { trackProductEvent } from "@/lib/product-events";
 import type { OffersFixedContent } from "./offers-fixed-content";
 
@@ -89,6 +93,11 @@ const NOT_OPEN_PREFIX = "Quand l’abonnement sera ouvert, les règles prévues 
 /** Décision du propriétaire du 10/11/2026 : dire que l'abonnement est sans engagement. */
 const NO_COMMITMENT_TEXT =
   "Sans engagement : résiliez quand vous voulez, même dès le premier jour ; vous gardez l’accès jusqu’à la fin du mois payé.";
+
+/** Le renvoi vers la page de rétractation, coupé autour du libellé affiché comme un lien. */
+const [BEFORE_WITHDRAWAL_LINK, AFTER_WITHDRAWAL_LINK] = OFFERS_WITHDRAWAL_TEXT.split(
+  WITHDRAWAL_PAGE_LINK.label,
+);
 
 const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = [
   {
@@ -159,11 +168,16 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
   },
   {
     question: "Puis-je être remboursé ?",
-    answer: ({ subscriptionOpen }) => (
+    answer: ({ subscriptionOpen, salePurchase }) => (
       <>
         {subscriptionOpen ? null : NOT_OPEN_PREFIX}Vous disposez d’un délai de rétractation de 14
-        jours. Si vous demandez l’exécution immédiate du service, un montant proportionnel au
-        service déjà fourni peut rester dû. Les règles complètes figurent dans les{" "}
+        jours. {BEFORE_WITHDRAWAL_LINK}
+        <Link href={WITHDRAWAL_PAGE_LINK.href} className="font-semibold text-gold-text underline">
+          {WITHDRAWAL_PAGE_LINK.label}
+        </Link>
+        {AFTER_WITHDRAWAL_LINK} {salePurchase ? `${OFFERS_SALE_PURCHASE_WITHDRAWAL_TEXT} ` : null}
+        Si vous demandez l’exécution immédiate du service, un montant proportionnel au service déjà
+        fourni peut rester dû. Les règles complètes figurent dans les{" "}
         <Link href="/conditions-generales" className="font-semibold text-gold-text underline">
           conditions générales
         </Link>

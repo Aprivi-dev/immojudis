@@ -169,6 +169,13 @@ import { EMAIL_TEMPLATES } from "./registry";
  * pendant une suspension des prélèvements posée à la main dans le tableau de bord Stripe : « … Aucun
  * prélèvement n’aura lieu d’ici là. Votre accès Analyse est actuellement suspendu. »). Les cinq autres
  * variantes, combinées seules dans leur ordre, redonnent l'empreinte d'avant (e6b10254…, vérifié).
+ *
+ * Mise à jour explicite du 21/12/2026 (rétractation en ligne, renvoi validé par le propriétaire) : l'empreinte
+ * de trial_ending a changé, et SEULEMENT celle-là. Rendus comparés avant et après : seule la phrase de la
+ * rétractation diffère. « … à compter de votre souscription (voir « Mes droits »). » suivi du lien Mes droits
+ * devient « … à compter de votre souscription : » suivi du lien « Renoncer au contrat ici » vers
+ * /renoncer-au-contrat (en texte : le libellé, puis l'adresse de la page sur la ligne suivante). Avec l'ancien
+ * code, le rendu redonne l'empreinte d'avant (29a7398e…, vérifié).
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
@@ -179,7 +186,7 @@ const BASELINE: Record<string, string> = {
   onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",
   payment_failed: "7f9dd590191bf1347f4370fb659008857810cdad6629d628ba54e3daef6e5e53",
-  trial_ending: "29a7398e1ee2ff6e92918ed84a727d676148dc75065a5460797a7ba93046fcd3",
+  trial_ending: "8a7f16127b10fe754f6b2c7a0bdeb708fd44f31864b3c7fd3f2084ab0d144da7",
   cancellation: "8c3437ee211d29b48cea7b7f11fea0d25f8626e597d25b2f911e4fc14ba69b0d",
   lawyer_referral: "13e2a2e884e8138a6afb70af09f463d85401002d5e4028961adbff98c21a6e89",
   operations_incident: "1e060cf4fa5ff9c44ea4d501b95f3962eea981cd5aadb410f39d6e446f3dd5cc",

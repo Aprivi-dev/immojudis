@@ -91,7 +91,7 @@ identifiant Stripe ou Resend brut. Le fichier se remet à l'adresse du demandeur
   de la ligne légale du pied de page, dans le menu mobile, Mon compte et Mes droits. Le formulaire Mes droits ne
   propose plus la rétractation (refus 400 côté serveur) ; une rétractation déposée reste suivie dans Mes droits.
   Sans connexion possible, la personne écrit à l'adresse de contact : cette rétractation arrive par email, pas
-  dans ce panneau.
+  dans ce panneau (voir « Rétractation reçue par email ou par le formulaire Contact »).
 - Contrats proposés : l'abonnement Analyse (s'il existe chez Stripe) et les achats à l'unité payés, non déduits
   d'un abonnement, tant que leur **fin d'affichage** n'est pas passée. Un achat dont l'analyse a été ouverte reste
   proposé, avec un rappel de la renonciation. La liste ne décide pas du droit : l'opérateur tranche.
@@ -133,6 +133,37 @@ identifiant Stripe ou Resend brut. Le fichier se remet à l'adresse du demandeur
   tout le paiement (clé d'idempotence propre à l'achat) ; le webhook `charge.refunded` passe l'achat à `refunded`
   et retire le déblocage, sans toucher l'abonnement.
 - La note d'exécution s'ajoute au journal opérateur ; l'identité vérifiée n'est pas modifiée.
+
+## Rétractation reçue par email ou par le formulaire Contact
+
+Le site renvoie vers ce recours quand la personne ne peut pas se connecter ou que son contrat n'apparaît pas sur
+la page « Renoncer au contrat » (page elle-même, page de connexion, page Contact, emails de confirmation). Le
+formulaire Contact arrive lui aussi par email, à l'adresse de contact.
+
+**Le panneau Conformité ne permet pas d'enregistrer une rétractation au nom d'un compte** : il liste les demandes
+déposées, les fait avancer et exécute une rétractation déposée depuis la page, mais n'en crée aucune. Une
+rétractation reçue par email se traite donc à la main, hors du panneau, et les alertes d'échéance ne la suivent
+pas.
+
+1. **Qui, quand** : la personne qui relève la boîte de contact la prend en charge le jour de sa réception.
+2. **Date retenue** : la date de réception de l'email (heure de Paris), même si une confirmation est demandée
+   ensuite. Le délai de 14 jours se vérifie à cette date (calcul de « Rétractation » ci-dessus : dernier jour et
+   reports) ; le remboursement est dû au plus tard 14 jours après elle.
+3. **Titulaire** : comparer l'adresse de l'expéditeur à l'adresse du compte (Administration › Comptes, onglet
+   « Inscriptions », recherche par email), puis retrouver le contrat cité (abonnement ou achat, avec sa date).
+4. **Doute** (adresse différente de celle du compte, contrat introuvable ou ambigu) : demander une confirmation
+   envoyée depuis l'adresse du compte. Cette demande ne retarde pas la date retenue, qui reste celle de la
+   première réception.
+5. **Réponse le jour même**, par email : reprendre la déclaration (prénom et nom, contrat concerné, précisions
+   éventuelles) avec sa date et son heure de réception (heure de Paris), et dire la suite (confirmation demandée
+   s'il y a un doute ; réponse ou remboursement au plus tard 14 jours après la réception).
+6. **Exécution**, dans le tableau de bord Stripe, avec les mêmes règles que le bouton du panneau (voir
+   « Rétractation ») : abonnement résilié et remboursé au prorata ou intégralement ; achat à l'unité remboursé en
+   entier si l'opérateur retient la rétractation (le webhook `charge.refunded` passe l'achat à `refunded` et retire
+   le déblocage). Reçue après le dernier jour du délai : ne rembourser qu'après la décision explicite que la case
+   de confirmation du panneau exige dans ce cas.
+7. **Trace** : garder l'email reçu, la confirmation éventuelle, la réponse envoyée et la référence du
+   remboursement Stripe. Le panneau n'en garde aucune.
 
 ## Variables d'environnement
 

@@ -135,8 +135,22 @@ describe("buildTrialEndingMessage", () => {
     expect(message.text).toContain("https://immojudis.com/compte");
     expect(message.text).toContain("L’équipe Immojudis");
     expect(message.text).toContain("droit de rétractation de 14 jours");
-    expect(message.text).toContain("https://immojudis.com/mes-droits");
     expect(message.html).toContain('href="https://immojudis.com/compte"');
+  });
+
+  it("renvoie la rétractation vers la page « Renoncer au contrat ici », plus vers Mes droits", () => {
+    const message = buildTrialEndingMessage({ ...base, trialEnd });
+    const lines = message.text.split("\n");
+    const at = lines.indexOf(
+      "Vous disposez en principe d’un droit de rétractation de 14 jours à compter de votre souscription : Renoncer au contrat ici",
+    );
+    expect(at).toBeGreaterThan(-1);
+    expect(lines[at + 1]).toBe("https://immojudis.com/renoncer-au-contrat");
+    expect(message.html).toMatch(
+      /à compter de votre souscription : <a href="https:\/\/immojudis\.com\/renoncer-au-contrat"[^>]*>Renoncer au contrat ici<\/a>/,
+    );
+    expect(message.text).not.toContain("mes-droits");
+    expect(message.html).not.toContain("mes-droits");
   });
 
   it("échappe aussi l'apostrophe d'une valeur insérée dans le HTML (échappement commun)", () => {

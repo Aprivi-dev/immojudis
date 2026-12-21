@@ -646,11 +646,27 @@ export const PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE = "17 décembre 2026";
  */
 export const PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE = "17 décembre 2026";
 
+/**
+ * Mentions légales 2026-12-21.1 : la rétractation se fait depuis la fonction « Renoncer au contrat ici »
+ * (texte validé mot pour mot par le propriétaire le 21/12/2026).
+ *
+ * - Section « Documents contractuels et données personnelles » : « Les demandes relatives aux données
+ *   personnelles et à la rétractation peuvent être déposées depuis l’espace Mes droits. » devient « Les
+ *   demandes relatives aux données personnelles peuvent être déposées depuis l’espace Mes droits. Pour vous
+ *   rétracter d’un contrat, utilisez « Renoncer au contrat ici ». », ce libellé étant un lien vers la page
+ *   (`WITHDRAWAL_PAGE_LINK`). Aucun autre mot ne change.
+ *
+ * La version 2026-12-13.1 est archivée. Aucun consentement n'est redemandé : les mentions légales ne sont pas
+ * acceptées à l'inscription ni à l'achat. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à
+ * décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE = "21 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
-    version: "2026-12-13.1",
-    sha256: "3df3827f21641705a25721e0398cf8510a7b72c7283b5fdef77077cbbd7f0793",
-    effectiveDate: LEGAL_API_REMOVAL_EFFECTIVE_DATE,
+    version: "2026-12-21.1",
+    sha256: "4ad97465dc442dccbabf9523ce683132c757e5d5dcbbca7c7c534a73efcaa48f",
+    effectiveDate: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
     path: "/legal",
   },
   terms: {

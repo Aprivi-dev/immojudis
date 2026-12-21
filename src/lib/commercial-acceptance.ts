@@ -5,6 +5,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import { withdrawalInformationLines } from "@/lib/withdrawal-form";
+import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
@@ -350,7 +351,7 @@ export async function sendCommercialConfirmation({
           ? `${ANALYSIS_TRIAL_LABEL}, puis ${ANALYSIS_RECURRING_LABEL.toLocaleLowerCase("fr-FR")}.`
           : `${ANALYSIS_SUBSCRIPTION_ONLY_LABEL}.`,
         recurringPrice,
-        "L’abonnement est conclu sans durée limitée et prélevé automatiquement chaque mois, à la même date, jusqu’à sa résiliation. Vous pouvez le résilier à tout moment depuis la page « Mon compte » : la résiliation prend effet à la fin de la période payée.",
+        "L’abonnement est conclu sans durée limitée et prélevé automatiquement chaque mois, à la même date, jusqu’à sa résiliation. Vous pouvez le résilier à tout moment depuis la page « Mon compte » : la résiliation prend effet à la fin de la période mensuelle en cours.",
         trialEnd ? `Fin de l’essai prévue le : ${formatDateTime(trialEnd, trialEnd)}` : null,
         firstInvoiceAt
           ? `Premier prélèvement prévu le : ${formatDateTime(firstInvoiceAt, firstInvoiceAt)}`
@@ -381,9 +382,10 @@ export async function sendCommercialConfirmation({
       const termsUrl = `${appUrl}${LEGAL_DOCUMENTS.terms.path}`;
       const privacyUrl = `${appUrl}${LEGAL_DOCUMENTS.privacy.path}`;
       const rightsUrl = `${appUrl}/mes-droits`;
+      const withdrawalUrl = `${appUrl}${WITHDRAWAL_PAGE_LINK.href}`;
       const withdrawalLines = withdrawalInformationLines({
         publisher: publicLegalPublisher(),
-        rightsUrl,
+        withdrawalUrl,
         orderedOn: paidAt,
       });
       const subject = isRecurringOffer
@@ -402,7 +404,8 @@ export async function sendCommercialConfirmation({
         "",
         `Conditions générales : ${termsUrl}`,
         `Confidentialité : ${privacyUrl}`,
-        `Exercer un droit ou notifier une rétractation : ${rightsUrl}`,
+        `${WITHDRAWAL_PAGE_LINK.label} (droit de rétractation) : ${withdrawalUrl}`,
+        `Exercer un droit sur vos données : ${rightsUrl}`,
         "",
         ...withdrawalLines,
         "",
@@ -426,7 +429,7 @@ export async function sendCommercialConfirmation({
             `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
           ),
           emailParagraph(
-            `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(rightsUrl, "Mes droits et rétractation")}`,
+            `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)} · ${emailLink(rightsUrl, "Mes droits")}`,
           ),
           emailParagraph(escapeHtml(withdrawalLines.join("\n")).replace(/\n/g, "<br>")),
           emailParagraph(
@@ -546,6 +549,7 @@ function saleUnlockConfirmationContent({
   const termsUrl = `${appUrl}${LEGAL_DOCUMENTS.terms.path}`;
   const privacyUrl = `${appUrl}${LEGAL_DOCUMENTS.privacy.path}`;
   const rightsUrl = `${appUrl}/mes-droits`;
+  const withdrawalUrl = `${appUrl}${WITHDRAWAL_PAGE_LINK.href}`;
   const subject = "Confirmation de votre achat Immojudis : déblocage d’une vente";
   const amount =
     amountCents != null
@@ -575,7 +579,8 @@ function saleUnlockConfirmationContent({
     "",
     `Conditions générales : ${termsUrl}`,
     `Confidentialité : ${privacyUrl}`,
-    `Exercer un droit : ${rightsUrl}`,
+    `${WITHDRAWAL_PAGE_LINK.label} (droit de rétractation) : ${withdrawalUrl}`,
+    `Exercer un droit sur vos données : ${rightsUrl}`,
     "",
     `Empreinte SHA-256 des conditions acceptées : ${accepted.termsSha256}`,
   ].filter((line): line is string => line !== null);
@@ -603,7 +608,7 @@ function saleUnlockConfirmationContent({
       ),
       emailParagraph(escapeHtml(waiver)),
       emailParagraph(
-        `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(rightsUrl, "Mes droits")}`,
+        `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)} · ${emailLink(rightsUrl, "Mes droits")}`,
       ),
       emailParagraph(
         `Empreinte SHA-256 des conditions acceptées : ${emailBreakable(accepted.termsSha256)}`,

@@ -396,6 +396,33 @@ describe("BillingActions", () => {
     expect(mocks.track).not.toHaveBeenCalled();
   });
 
+  it("dit dans le récapitulatif quand la résiliation prend effet et comment exercer la rétractation", async () => {
+    mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
+    renderActions();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain(
+      "Résiliable à tout moment depuis Mon compte : la résiliation empêche le prélèvement suivant et prend effet à la fin de la période mensuelle en cours.",
+    );
+    expect(dialog.textContent).not.toContain("période payée");
+    expect(screen.getByTestId("checkout-withdrawal").textContent).toBe(
+      "Droit de rétractation : 14 jours à compter de la souscription. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page du site et dans Mon compte, après connexion. Vous pouvez aussi écrire à contact@editeur-test.example.",
+    );
+  });
+
+  it("sans adresse de contact publiée, le récapitulatif renvoie à la page Contact", async () => {
+    mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
+    mocks.publisher = { entityName: null, contactEmail: null };
+    renderActions();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    await screen.findByRole("dialog");
+    expect(screen.getByTestId("checkout-withdrawal").textContent).toBe(
+      "Droit de rétractation : 14 jours à compter de la souscription. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page du site et dans Mon compte, après connexion. Vous pouvez aussi nous écrire depuis la page Contact.",
+    );
+  });
+
   it("measures the start of a checkout once the payment address is returned", async () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     // Une ancre du document : jsdom l'accepte sans quitter la page.

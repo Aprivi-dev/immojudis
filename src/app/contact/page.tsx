@@ -9,6 +9,7 @@ import { CONTACT_RESPONSE_DELAY } from "@/lib/contact-message";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { pageMetadata } from "@/lib/page-metadata";
+import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 
 export const metadata: Metadata = pageMetadata({
   path: "/contact",
@@ -85,9 +86,36 @@ function PageContent() {
             <h2 id="contact-rights" className="font-display text-xl font-semibold">
               Exercer vos droits
             </h2>
-            <p className="mt-2 text-sm text-ink-soft">
-              Pour une demande sur vos données personnelles ou une rétractation, utilisez l’espace
-              connecté : vous obtenez un numéro de suivi et une échéance.
+            <p data-testid="contact-withdrawal" className="mt-2 text-sm text-ink-soft">
+              Pour vous rétracter d’un abonnement ou d’un achat, utilisez «{" "}
+              <Link
+                href={WITHDRAWAL_PAGE_LINK.href}
+                className="font-semibold text-gold-text underline"
+              >
+                {WITHDRAWAL_PAGE_LINK.label}
+              </Link>{" "}
+              », après connexion. Vous ne pouvez pas vous connecter, ou votre contrat n’apparaît pas
+              ?{" "}
+              {publisher.contactEmail ? (
+                <>
+                  Envoyez votre rétractation par email à{" "}
+                  <a
+                    className="font-semibold text-gold-text underline"
+                    href={`mailto:${publisher.contactEmail}`}
+                  >
+                    {publisher.contactEmail}
+                  </a>
+                  ,
+                </>
+              ) : (
+                "Envoyez votre rétractation par le formulaire de cette page,"
+              )}{" "}
+              en indiquant vos prénom et nom, l’adresse de votre compte et le contrat concerné, avec
+              sa date. Pour une demande sur vos données personnelles, utilisez{" "}
+              <Link href="/mes-droits" className="font-semibold text-gold-text underline">
+                Mes droits
+              </Link>
+              .
             </p>
             <Link
               href="/mes-droits"
