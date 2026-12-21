@@ -111,11 +111,10 @@ describe("GoogleAnalytics", () => {
 });
 
 describe("DeferredGoogleAnalytics", () => {
-  it("ne charge la balise ni le bandeau avant l'inactivité du navigateur", async () => {
+  it("affiche le bandeau sans attendre, puis charge la balise après l'inactivité et l'accord", async () => {
     render(<DeferredGoogleAnalytics />);
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-    await becomeIdle();
     expect(await screen.findByTestId("cookie-consent-banner")).toBeTruthy();
+    await becomeIdle();
     expect(screen.queryByTestId("gtag-script")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Accepter" }));

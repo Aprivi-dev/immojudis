@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -39,6 +41,13 @@ import { DeferredGoogleAnalytics } from "./DeferredGoogleAnalytics";
 
 async function becomeIdle() {
   await act(async () => mocks.idle.splice(0).forEach((callback) => callback()));
+}
+
+/** Laisse aboutir les imports à la demande déjà lancés, sans rendre le navigateur inactif. */
+async function settle() {
+  await act(async () => {
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 function pageViews(): unknown[][] {
@@ -95,6 +104,69 @@ describe("DeferredGoogleAnalytics : module de la balise", () => {
   });
 });
 
+describe("DeferredGoogleAnalytics : bandeau sans attendre, balise après l'inactivité", () => {
+  it("affiche le bandeau sans attendre l'inactivité du navigateur", async () => {
+    render(<DeferredGoogleAnalytics />);
+    expect(await screen.findByTestId("cookie-consent-banner")).toBeTruthy();
+    expect(mocks.idle).toHaveLength(1);
+  });
+
+  it("ne charge la balise ni avant l'accord ni avant l'inactivité du navigateur", async () => {
+    render(<DeferredGoogleAnalytics />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accepter" }));
+    await settle();
+    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
+    expect(screen.queryByTestId("gtag-script")).toBeNull();
+
+    await becomeIdle();
+    expect(await screen.findByTestId("gtag-script")).toBeTruthy();
+  });
+
+  it("attend l'inactivité pour la balise même quand l'accord est déjà donné", async () => {
+    setAnalyticsConsent("granted");
+    render(<DeferredGoogleAnalytics />);
+    await settle();
+    expect(screen.queryByTestId("gtag-script")).toBeNull();
+
+    await becomeIdle();
+    expect(await screen.findByTestId("gtag-script")).toBeTruthy();
+  });
+
+  it("ne rend aucun bandeau côté serveur, puis l'affiche à l'hydratation sans erreur", async () => {
+    const html = renderToString(<DeferredGoogleAnalytics />);
+    expect(html).toBe("");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    container.innerHTML = html;
+    const recoverable: unknown[] = [];
+    const root = await act(async () =>
+      hydrateRoot(container, <DeferredGoogleAnalytics />, {
+        onRecoverableError: (error) => recoverable.push(error),
+      }),
+    );
+
+    expect(await within(container).findByTestId("cookie-consent-banner")).toBeTruthy();
+    expect(mocks.idle).toHaveLength(1);
+    expect(recoverable).toEqual([]);
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("ne fait jamais apparaître le bandeau pour une personne qui a déjà choisi", async () => {
+    setAnalyticsConsent("denied");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(<DeferredGoogleAnalytics />);
+    const root = await act(async () => hydrateRoot(container, <DeferredGoogleAnalytics />));
+    await settle();
+    await becomeIdle();
+
+    expect(within(container).queryByTestId("cookie-consent-banner")).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+  });
+});
+
 describe("DeferredGoogleAnalytics : pages exclues de la mesure", () => {
   const sensitivePaths = ANALYTICS_EXCLUDED_PATHS.flatMap((path) => [path, `${path}/abc-123`]);
 
@@ -121,9 +193,11 @@ describe("DeferredGoogleAnalytics : pages exclues de la mesure", () => {
     expect(pageViews()).toHaveLength(0);
     granted.unmount();
 
-    // Aucun choix : pas de bandeau.
+    // Aucun choix : pas de bandeau, ni avant ni après l'inactivité du navigateur.
     window.localStorage.clear();
     render(<DeferredGoogleAnalytics />);
+    await settle();
+    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
     await becomeIdle();
     expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
   });

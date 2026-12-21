@@ -20,8 +20,9 @@ const MOBILE_TEXT =
  * navigation : sans réponse, rien n'est chargé. Le choix se modifie à tout moment sur la politique
  * de confidentialité (lien « Gérer les cookies » du pied de page).
  *
- * Rendu une fois le navigateur inactif (`DeferredGoogleAnalytics`), en surimpression : il ne
- * décale pas la page et ne concurrence pas l'affichage du contenu.
+ * Chargé dès l'hydratation par `DeferredGoogleAnalytics`, sans attendre l'inactivité du navigateur
+ * (le serveur, qui ne connaît pas le choix, n'en rend aucun), en surimpression : il ne décale pas
+ * la page.
  *
  * Tant qu'il est affiché en bas de l'écran, il ne doit pas masquer l'élément qui a le focus
  * (WCAG 2.4.11), la fin de la page ni les barres fixes du bas : sa hauteur est mesurée et publiée
