@@ -14,7 +14,7 @@ import { addDays } from "@/lib/calendar-day";
 import { easterOffsetDay, frenchPublicHolidays } from "@/lib/french-public-holidays";
 import { parisDateKeyOrNull, parisMidnightUtc } from "@/lib/paris-time";
 
-export const WITHDRAWAL_PERIOD_DAYS = 14;
+const WITHDRAWAL_PERIOD_DAYS = 14;
 const DISPLAY_MARGIN_MS = 24 * 60 * 60 * 1_000;
 
 /**

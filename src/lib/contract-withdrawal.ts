@@ -9,11 +9,11 @@ import { PublicApiError } from "@/lib/api-errors";
 import { getStripe } from "@/lib/billing";
 import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { formatPriceWithCents } from "@/lib/format/numbers";
-import { purchasesWithAccessProvided } from "@/lib/contract-withdrawal-requests";
 import { withdrawalPurchaseIdOf, withdrawalTargetOf } from "@/lib/privacy-request-types";
 import {
   hasLiveDeductionReservation,
   isDeductedPurchase,
+  purchasesWithAccessProvided,
   updatePrivacyRequestForAdmin,
   type PrivacyRequestAdminSummary,
 } from "@/lib/privacy-requests";

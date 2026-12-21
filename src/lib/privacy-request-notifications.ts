@@ -12,6 +12,7 @@ import {
   type PrivacyRequestFacts,
 } from "@/lib/privacy-request-emails";
 import {
+  OPEN_PRIVACY_REQUEST_STATUSES,
   privacyRequestSubjectKind,
   withdrawalDeclarantOf,
   withdrawalTargetOf,
@@ -44,7 +45,6 @@ import { resolveSiteOrigin } from "@/lib/site-url";
 type Env = Pick<NodeJS.ProcessEnv, string>;
 
 const MAX_ATTEMPTS = 5;
-const OPEN_STATUSES = ["received", "identity_verification", "in_review"];
 const FOLLOW_UP_LIMIT = 200;
 const DEFAULT_ORIGIN = "https://immojudis.com";
 
@@ -389,7 +389,7 @@ export async function followUpPrivacyRequests(
     supabaseAdmin
       .from("data_subject_requests")
       .select(NOTIFIABLE_COLUMNS)
-      .in("status", OPEN_STATUSES)
+      .in("status", OPEN_PRIVACY_REQUEST_STATUSES)
       .order("submitted_at", { ascending: true })
       .limit(FOLLOW_UP_LIMIT),
     supabaseAdmin

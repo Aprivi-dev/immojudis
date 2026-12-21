@@ -5,7 +5,7 @@
  */
 
 /** Dimanche de Pâques (algorithme de Meeus/Jones/Butcher), en jour civil. */
-export function easterSunday(year: number): { month: number; day: number } {
+function easterSunday(year: number): { month: number; day: number } {
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;

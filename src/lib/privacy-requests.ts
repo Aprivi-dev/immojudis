@@ -25,6 +25,7 @@ import {
 import {
   ERASURE_CLOSED_WITHOUT_EXECUTION_CODES,
   ERASURE_EXECUTED_CODES,
+  OPEN_PRIVACY_REQUEST_STATUSES,
   PRIVACY_REQUEST_TYPES,
   privacyRequestSubjectKind,
   withdrawalPurchaseIdOf,
@@ -159,7 +160,6 @@ type PrivacyRequestRow = Tables<"data_subject_requests">;
 const USER_COLUMNS =
   "id,request_type,status,identity_status,message,submitted_at,acknowledged_at,due_at,completed_at,resolution_code";
 const ADMIN_COLUMNS = `${USER_COLUMNS},requester_email,user_id,operator_notes,metadata`;
-export const OPEN_STATUSES = ["received", "identity_verification", "in_review"] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function metadataRecord(value: Json | null | undefined): Record<string, Json | undefined> {
@@ -192,7 +192,7 @@ export function hasLiveDeductionReservation(
 }
 
 /** Achat à l'unité payé, candidat à une rétractation (son délai se lit dans `withdrawal-period.ts`). */
-export type RecentPaidPurchase = {
+type RecentPaidPurchase = {
   id: string;
   paidAt: string;
   amountCents: number;
@@ -237,6 +237,22 @@ export async function listRecentPaidPurchases(
   );
 }
 
+/**
+ * Achats dont une vente a été ouverte : une ligne de `user_sale_unlocks` les désigne (vente achetée, ou
+ * crédit utilisé). Même définition pour la page et pour l'écran de l'opérateur.
+ */
+export async function purchasesWithAccessProvided(
+  purchaseIds: readonly string[],
+): Promise<Set<string>> {
+  if (!purchaseIds.length) return new Set();
+  const { data, error } = await supabaseAdmin
+    .from("user_sale_unlocks")
+    .select("purchase_id")
+    .in("purchase_id", [...purchaseIds]);
+  if (error) throw error;
+  return new Set((data ?? []).flatMap((row) => (row.purchase_id ? [row.purchase_id] : [])));
+}
+
 export async function createPrivacyRequest({
   auth,
   input,
@@ -251,7 +267,7 @@ export async function createPrivacyRequest({
     .from("data_subject_requests")
     .select("id", { count: "exact", head: true })
     .eq("user_id", auth.userId)
-    .in("status", OPEN_STATUSES);
+    .in("status", OPEN_PRIVACY_REQUEST_STATUSES);
   if (countError) throw countError;
   if ((count ?? 0) >= 5) {
     throw new PublicApiError(
@@ -315,11 +331,11 @@ export async function listPrivacyRequestsForAdmin(
     supabaseAdmin
       .from("data_subject_requests")
       .select("id", { count: "exact", head: true })
-      .in("status", OPEN_STATUSES),
+      .in("status", OPEN_PRIVACY_REQUEST_STATUSES),
     supabaseAdmin
       .from("data_subject_requests")
       .select("id", { count: "exact", head: true })
-      .in("status", OPEN_STATUSES)
+      .in("status", OPEN_PRIVACY_REQUEST_STATUSES)
       .lt("due_at", now),
   ]);
   if (error) throw error;

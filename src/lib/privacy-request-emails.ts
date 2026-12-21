@@ -18,6 +18,7 @@ import {
   WITHDRAWAL_RECEIPT_LABELS,
   WITHDRAWAL_TARGET_NAMES,
   withdrawalTargetDescription,
+  withdrawalSentAt,
   withdrawalTargetSummary,
   type PrivacyRequestType,
   type WithdrawalTarget,
@@ -175,15 +176,16 @@ function withdrawalAcknowledgement(
 ): AcknowledgementContent {
   const { withdrawal } = facts;
   const submittedAt = formatDateTime(facts.submittedAt);
+  const sentAt = withdrawalSentAt(facts.submittedAt);
   return {
     subject: `Votre rétractation est enregistrée : ${lowerFirst(WITHDRAWAL_TARGET_NAMES[withdrawal.kind])}`,
     preheader: `Rétractation envoyée le ${submittedAt}, heure de Paris.`,
-    intro: `Nous avons enregistré votre rétractation le ${submittedAt} (heure de Paris). Elle porte sur votre ${lowerFirst(withdrawalTargetDescription(withdrawal))}. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.`,
+    intro: `Nous avons enregistré votre rétractation le ${sentAt}. Elle porte sur votre ${lowerFirst(withdrawalTargetDescription(withdrawal))}. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.`,
     rows: [
       ["Nature de la demande", privacyRequestTypeLabel(facts.requestType)],
       [WITHDRAWAL_RECEIPT_LABELS.contract, withdrawalTargetSummary(withdrawal)],
       ...(facts.declarant ? [[WITHDRAWAL_RECEIPT_LABELS.declarant, facts.declarant] as const] : []),
-      [WITHDRAWAL_RECEIPT_LABELS.sentAt, `${submittedAt} (heure de Paris)`],
+      [WITHDRAWAL_RECEIPT_LABELS.sentAt, sentAt],
       ["Échéance de réponse", responseDueValue(facts)],
     ],
     message: facts.message?.trim() ? facts.message : null,

@@ -5,7 +5,7 @@
  */
 
 import { isCalendarDay } from "@/lib/calendar-day";
-import { formatDate } from "@/lib/format/dates";
+import { formatDate, formatDateTime } from "@/lib/format/dates";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { asRecord } from "@/lib/guards";
 
@@ -22,60 +22,53 @@ export const PRIVACY_REQUEST_TYPES = [
 
 export type PrivacyRequestType = (typeof PRIVACY_REQUEST_TYPES)[number];
 
+/** Statuts d'une demande encore ouverte (ni traitée, ni rejetée). */
+export const OPEN_PRIVACY_REQUEST_STATUSES = [
+  "received",
+  "identity_verification",
+  "in_review",
+] as const;
+
+/** Libellé de chaque type, dans le suivi, les emails et Conformité. */
+const PRIVACY_REQUEST_TYPE_LABELS: Record<PrivacyRequestType, string> = {
+  access: "Accéder à mes données",
+  portability: "Portabilité",
+  rectification: "Rectification",
+  erasure: "Effacement / compte",
+  restriction: "Limitation",
+  objection: "Opposition",
+  consent_withdrawal: "Retirer un consentement",
+  contract_withdrawal: "Rétractation d’un contrat",
+};
+
 /** Types déposés par le formulaire Mes droits ; une rétractation se dépose sur la page « Renoncer au contrat ». */
 export type RightsFormRequestType = Exclude<PrivacyRequestType, "contract_withdrawal">;
 
+const RIGHTS_FORM_DETAILS: Record<RightsFormRequestType, string> = {
+  access: "Obtenir une copie et les informations associées.",
+  portability: "Recevoir les données fournies dans un format exploitable.",
+  rectification: "Corriger une information inexacte ou incomplète.",
+  erasure: "Demander la suppression du compte et des données effaçables.",
+  restriction: "Demander le gel temporaire d’un traitement contesté.",
+  objection: "Contester un traitement fondé sur l’intérêt légitime.",
+  consent_withdrawal: "Retirer un accord facultatif, notamment pour les alertes email.",
+};
+
+/** Choix du formulaire Mes droits. */
 export const PRIVACY_REQUEST_TYPE_OPTIONS: ReadonlyArray<{
   value: RightsFormRequestType;
   label: string;
   detail: string;
-}> = [
-  {
-    value: "access",
-    label: "Accéder à mes données",
-    detail: "Obtenir une copie et les informations associées.",
-  },
-  {
-    value: "portability",
-    label: "Portabilité",
-    detail: "Recevoir les données fournies dans un format exploitable.",
-  },
-  {
-    value: "rectification",
-    label: "Rectification",
-    detail: "Corriger une information inexacte ou incomplète.",
-  },
-  {
-    value: "erasure",
-    label: "Effacement / compte",
-    detail: "Demander la suppression du compte et des données effaçables.",
-  },
-  {
-    value: "restriction",
-    label: "Limitation",
-    detail: "Demander le gel temporaire d’un traitement contesté.",
-  },
-  {
-    value: "objection",
-    label: "Opposition",
-    detail: "Contester un traitement fondé sur l’intérêt légitime.",
-  },
-  {
-    value: "consent_withdrawal",
-    label: "Retirer un consentement",
-    detail: "Retirer un accord facultatif, notamment pour les alertes email.",
-  },
-];
-
-/**
- * Libellé d'une rétractation : elle n'est plus une option du formulaire Mes droits, mais le suivi, les
- * emails et Conformité la nomment toujours.
- */
-const CONTRACT_WITHDRAWAL_LABEL = "Rétractation d’un contrat";
+}> = (Object.keys(RIGHTS_FORM_DETAILS) as RightsFormRequestType[]).map((value) => ({
+  value,
+  label: PRIVACY_REQUEST_TYPE_LABELS[value],
+  detail: RIGHTS_FORM_DETAILS[value],
+}));
 
 export function privacyRequestTypeLabel(value: string): string {
-  if (value === "contract_withdrawal") return CONTRACT_WITHDRAWAL_LABEL;
-  return PRIVACY_REQUEST_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value;
+  return Object.hasOwn(PRIVACY_REQUEST_TYPE_LABELS, value)
+    ? PRIVACY_REQUEST_TYPE_LABELS[value as PrivacyRequestType]
+    : value;
 }
 
 /** Achat à l'unité visé par une rétractation : date de paiement et prix payé, tels que choisis au dépôt. */
@@ -104,6 +97,11 @@ export const WITHDRAWAL_RECEIPT_LABELS = {
   declarant: "Prénom et nom",
   sentAt: "Envoyée le",
 } as const;
+
+/** « 21 décembre 2026 à 14 h 32 (heure de Paris) » : l'heure d'envoi d'une rétractation. */
+export function withdrawalSentAt(submittedAt: string): string {
+  return `${formatDateTime(submittedAt)} (heure de Paris)`;
+}
 
 function withdrawnPurchaseOf(target: WithdrawalTarget): WithdrawnPurchase | null {
   return target.kind === "sale_unlock_purchase" ? target.purchase : null;
@@ -148,7 +146,7 @@ export function withdrawalTargetSummary(target: WithdrawalTarget): string {
 }
 
 /** Prénom et nom déclarés sur la page, enregistrés avec la rétractation (le profil n'est pas modifié). */
-export type WithdrawalDeclarant = { firstName: string; lastName: string };
+type WithdrawalDeclarant = { firstName: string; lastName: string };
 
 /**
  * Caractères de contrôle (hors tabulation et retour à la ligne) et de mise en forme bidirectionnelle : ni

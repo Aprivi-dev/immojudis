@@ -24,13 +24,14 @@ import {
 import {
   cleanDeclarantName,
   cleanDeclarationText,
+  OPEN_PRIVACY_REQUEST_STATUSES,
   withdrawalDeclarantOf,
   withdrawalMetadata,
   withdrawalPurchaseIdOf,
   withdrawalTargetOf,
   type WithdrawalTarget,
 } from "@/lib/privacy-request-types";
-import { listRecentPaidPurchases, OPEN_STATUSES } from "@/lib/privacy-requests";
+import { listRecentPaidPurchases, purchasesWithAccessProvided } from "@/lib/privacy-requests";
 import { UNLOCKED_VIEW, type DETAIL_VIEW } from "@/lib/sale-views";
 import { SIGNUP_NAME_MAX_LENGTH } from "@/lib/signup-name";
 import { withinWithdrawalDisplay } from "@/lib/withdrawal-period";
@@ -186,22 +187,6 @@ async function readSubscriptionTarget(
   };
 }
 
-/**
- * Achats dont une vente a été ouverte : une ligne de `user_sale_unlocks` les désigne (vente achetée, ou
- * crédit utilisé). Même définition pour la page et pour l'écran de l'opérateur.
- */
-export async function purchasesWithAccessProvided(
-  purchaseIds: readonly string[],
-): Promise<Set<string>> {
-  if (!purchaseIds.length) return new Set();
-  const { data, error } = await supabaseAdmin
-    .from("user_sale_unlocks")
-    .select("purchase_id")
-    .in("purchase_id", [...purchaseIds]);
-  if (error) throw error;
-  return new Set((data ?? []).flatMap((row) => (row.purchase_id ? [row.purchase_id] : [])));
-}
-
 /** « Appartement, Marseille 8e · audience du 15 janvier 2027 » : ce qui est connu de la vente. */
 function saleLineOf(sale: {
   property_type: string | null;
@@ -266,7 +251,7 @@ function contractIdOf(row: Pick<Tables<"data_subject_requests">, "metadata">): s
 }
 
 function isOpen(row: Pick<Tables<"data_subject_requests">, "status">): boolean {
-  return (OPEN_STATUSES as readonly string[]).includes(row.status);
+  return (OPEN_PRIVACY_REQUEST_STATUSES as readonly string[]).includes(row.status);
 }
 
 function openWithdrawalFor(rows: readonly WithdrawalRow[], contractId: string) {
@@ -410,7 +395,7 @@ export async function fileContractWithdrawal({
         ...withdrawalMetadata(
           {
             target: contract.target,
-            purchaseId: contract.id === SUBSCRIPTION_CONTRACT_ID ? null : contract.id,
+            purchaseId: contract.target.kind === "subscription" ? null : contract.id,
           },
           { firstName: input.firstName, lastName: input.lastName },
         ),

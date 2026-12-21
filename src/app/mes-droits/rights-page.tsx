@@ -5,7 +5,7 @@ import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
 import Clock from "lucide-react/dist/esm/icons/clock.js";
 import Send from "lucide-react/dist/esm/icons/send.js";
 import { useState } from "react";
-import { formatDate, formatDateTime } from "@/lib/format/dates";
+import { formatDate } from "@/lib/format/dates";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import {
   PRIVACY_REQUEST_TYPE_OPTIONS as requestOptions,
   privacyRequestTypeLabel as requestTypeLabel,
   WITHDRAWAL_RECEIPT_LABELS,
+  withdrawalSentAt,
   type RightsFormRequestType,
 } from "@/lib/privacy-request-types";
 import { userMessage } from "@/lib/user-messages";
@@ -152,7 +153,7 @@ export function RightsPage() {
                     </h3>
                     <p className="mt-1 text-sm text-ink-soft">
                       {request.requestType === "contract_withdrawal"
-                        ? `${WITHDRAWAL_RECEIPT_LABELS.sentAt} ${formatDateTime(request.submittedAt)} (heure de Paris)`
+                        ? `${WITHDRAWAL_RECEIPT_LABELS.sentAt} ${withdrawalSentAt(request.submittedAt)}`
                         : `Déposée le ${formatDate(request.submittedAt)}`}
                     </p>
                   </div>
