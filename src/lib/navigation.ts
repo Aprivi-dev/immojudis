@@ -199,8 +199,8 @@ export const SITE_INFO_LINKS: readonly SiteLink[] = [
 ];
 
 /**
- * Fonction de rétractation en ligne : en tête de la ligne légale du pied de page de toutes les pages et
- * des informations légales du menu mobile, et dans Mon compte et Mes droits.
+ * Fonction de rétractation en ligne : adresse et libellé repris par chaque renvoi du site et des emails
+ * (en tête de la ligne légale du pied de page et des informations légales du menu mobile).
  */
 export const WITHDRAWAL_PAGE_LINK: SiteLink = {
   href: "/renoncer-au-contrat",

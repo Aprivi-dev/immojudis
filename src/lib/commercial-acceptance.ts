@@ -379,13 +379,10 @@ export async function sendCommercialConfirmation({
     paidAt,
     userId,
     build: (appUrl) => {
-      const termsUrl = `${appUrl}${LEGAL_DOCUMENTS.terms.path}`;
-      const privacyUrl = `${appUrl}${LEGAL_DOCUMENTS.privacy.path}`;
-      const rightsUrl = `${appUrl}/mes-droits`;
-      const withdrawalUrl = `${appUrl}${WITHDRAWAL_PAGE_LINK.href}`;
+      const links = confirmationLinks(appUrl);
       const withdrawalLines = withdrawalInformationLines({
         publisher: publicLegalPublisher(),
-        withdrawalUrl,
+        withdrawalUrl: links.withdrawalUrl,
         orderedOn: paidAt,
       });
       const subject = isRecurringOffer
@@ -402,10 +399,7 @@ export async function sendCommercialConfirmation({
         `Politique de confidentialité : version ${accepted.privacyVersion}`,
         "Exécution : accès immédiat demandé avant la fin du délai de rétractation.",
         "",
-        `Conditions générales : ${termsUrl}`,
-        `Confidentialité : ${privacyUrl}`,
-        `${WITHDRAWAL_PAGE_LINK.label} (droit de rétractation) : ${withdrawalUrl}`,
-        `Exercer un droit sur vos données : ${rightsUrl}`,
+        ...links.lines,
         "",
         ...withdrawalLines,
         "",
@@ -414,7 +408,6 @@ export async function sendCommercialConfirmation({
       const html = emailLayout({
         title: subject,
         preheader: `Offre : ${offerLabel}`,
-        // Même contenu qu'avant, seulement mis en forme : aucun texte ni aucune date ne change.
         content: [
           emailHeading(
             `${isRecurringOffer ? "Abonnement" : "Commande"} Immojudis Analyse confirmé${isRecurringOffer ? "" : "e"}`,
@@ -428,9 +421,7 @@ export async function sendCommercialConfirmation({
           emailParagraph(
             `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
           ),
-          emailParagraph(
-            `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)} · ${emailLink(rightsUrl, "Mes droits")}`,
-          ),
+          links.html,
           emailParagraph(escapeHtml(withdrawalLines.join("\n")).replace(/\n/g, "<br>")),
           emailParagraph(
             `Empreinte SHA-256 des conditions acceptées : ${emailBreakable(accepted.termsSha256)}`,
@@ -445,6 +436,33 @@ export async function sendCommercialConfirmation({
 }
 
 type ConfirmationContent = { subject: string; text: string; html: string };
+
+/**
+ * Liens des confirmations de commande (abonnement et achat) : conditions générales, confidentialité,
+ * page de rétractation et Mes droits, en lignes de texte et en paragraphe HTML.
+ */
+function confirmationLinks(appUrl: string): {
+  withdrawalUrl: string;
+  lines: string[];
+  html: string;
+} {
+  const termsUrl = `${appUrl}${LEGAL_DOCUMENTS.terms.path}`;
+  const privacyUrl = `${appUrl}${LEGAL_DOCUMENTS.privacy.path}`;
+  const withdrawalUrl = `${appUrl}${WITHDRAWAL_PAGE_LINK.href}`;
+  const rightsUrl = `${appUrl}/mes-droits`;
+  return {
+    withdrawalUrl,
+    lines: [
+      `Conditions générales : ${termsUrl}`,
+      `Confidentialité : ${privacyUrl}`,
+      `${WITHDRAWAL_PAGE_LINK.label} (droit de rétractation) : ${withdrawalUrl}`,
+      `Exercer un droit sur vos données : ${rightsUrl}`,
+    ],
+    html: emailParagraph(
+      `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)} · ${emailLink(rightsUrl, "Mes droits")}`,
+    ),
+  };
+}
 
 /**
  * Envoi suivi d'une confirmation contractuelle et trace de la tentative (relancée par
@@ -546,10 +564,7 @@ function saleUnlockConfirmationContent({
 }): ConfirmationContent {
   const saleId = stringValue(evidence.sale_id);
   const saleUrl = saleId ? `${appUrl}/sales/${encodeURIComponent(saleId)}` : null;
-  const termsUrl = `${appUrl}${LEGAL_DOCUMENTS.terms.path}`;
-  const privacyUrl = `${appUrl}${LEGAL_DOCUMENTS.privacy.path}`;
-  const rightsUrl = `${appUrl}/mes-droits`;
-  const withdrawalUrl = `${appUrl}${WITHDRAWAL_PAGE_LINK.href}`;
+  const links = confirmationLinks(appUrl);
   const subject = "Confirmation de votre achat Immojudis : déblocage d’une vente";
   const amount =
     amountCents != null
@@ -577,10 +592,7 @@ function saleUnlockConfirmationContent({
     `Politique de confidentialité : version ${accepted.privacyVersion}`,
     waiver,
     "",
-    `Conditions générales : ${termsUrl}`,
-    `Confidentialité : ${privacyUrl}`,
-    `${WITHDRAWAL_PAGE_LINK.label} (droit de rétractation) : ${withdrawalUrl}`,
-    `Exercer un droit sur vos données : ${rightsUrl}`,
+    ...links.lines,
     "",
     `Empreinte SHA-256 des conditions acceptées : ${accepted.termsSha256}`,
   ].filter((line): line is string => line !== null);
@@ -607,9 +619,7 @@ function saleUnlockConfirmationContent({
         `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
       ),
       emailParagraph(escapeHtml(waiver)),
-      emailParagraph(
-        `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, WITHDRAWAL_PAGE_LINK.label)} · ${emailLink(rightsUrl, "Mes droits")}`,
-      ),
+      links.html,
       emailParagraph(
         `Empreinte SHA-256 des conditions acceptées : ${emailBreakable(accepted.termsSha256)}`,
         { marginBottom: 0 },

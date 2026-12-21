@@ -42,13 +42,18 @@ function OffersPage({
   return <OffersPageView {...props} content={offersFixedContent(openFeeRegimes)} />;
 }
 
-/** Le texte de la question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
-function faqAnswer(container: HTMLElement, question: string): string {
+/** La question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
+function faqItem(container: HTMLElement, question: string): HTMLElement {
   const item = Array.from(container.querySelectorAll("details")).find((node) =>
     node.querySelector("summary")?.textContent?.includes(question),
   );
   if (!item) throw new Error(`Question absente de la FAQ : ${question}`);
-  return item.textContent ?? "";
+  return item;
+}
+
+/** Le texte de la question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
+function faqAnswer(container: HTMLElement, question: string): string {
+  return faqItem(container, question).textContent ?? "";
 }
 
 beforeEach(() => {
@@ -379,10 +384,9 @@ describe("page Offres", () => {
     expect(faqAnswer(container, "Puis-je être remboursé ?")).toContain(
       "Vous disposez d’un délai de rétractation de 14 jours. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page. Si vous demandez l’exécution immédiate du service",
     );
-    const item = Array.from(container.querySelectorAll("details")).find((node) =>
-      node.querySelector("summary")?.textContent?.includes("Puis-je être remboursé ?"),
-    );
-    const link = within(item as HTMLElement).getByRole("link", { name: "Renoncer au contrat ici" });
+    const link = within(faqItem(container, "Puis-je être remboursé ?")).getByRole("link", {
+      name: "Renoncer au contrat ici",
+    });
     expect(link.getAttribute("href")).toBe("/renoncer-au-contrat");
   });
 
