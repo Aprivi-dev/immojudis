@@ -19,6 +19,7 @@ import { formatDate } from "@/lib/format/dates";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 import { loginPathWithRedirect, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import {
+  WITHDRAWAL_MESSAGE_MAX_LENGTH,
   WITHDRAWAL_RECEIPT_LABELS,
   withdrawalSentAt,
   withdrawalTargetDetail,
@@ -488,7 +489,6 @@ function WithdrawalForm({
           </>
         ),
       );
-      setErrors({});
       setAlertKey((key) => key + 1);
     },
   });
@@ -645,7 +645,7 @@ function WithdrawalForm({
           id="withdrawal-message"
           value={message}
           onChange={(event) => setMessage(event.target.value)}
-          maxLength={4000}
+          maxLength={WITHDRAWAL_MESSAGE_MAX_LENGTH}
           rows={5}
           aria-describedby="withdrawal-message-help"
           className="form-textarea mt-2 w-full font-normal"

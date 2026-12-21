@@ -99,6 +99,9 @@ export const WITHDRAWAL_RECEIPT_LABELS = {
   message: "Vos précisions",
 } as const;
 
+/** Longueur maximale des précisions d'une rétractation : le champ de la page et la validation du dépôt. */
+export const WITHDRAWAL_MESSAGE_MAX_LENGTH = 4000;
+
 /** « 21 décembre 2026 à 14 h 32 (heure de Paris) » : l'heure d'envoi d'une rétractation. */
 export function withdrawalSentAt(submittedAt: string): string {
   return `${formatDateTime(submittedAt)} (heure de Paris)`;

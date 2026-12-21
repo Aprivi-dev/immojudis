@@ -229,9 +229,8 @@ export async function executeContractWithdrawal({
     return { request: updated, subscriptionCancelled: false, refundedCents: refund.refundedCents };
   }
 
-  const target = withdrawalTargetOf(request.metadata);
   assertLateWithdrawalConfirmed(
-    target.kind === "subscription" ? target.subscribedAt : null,
+    subscribedAtOf(request.metadata),
     request.submitted_at,
     input.confirmLateWithdrawal === true,
   );
@@ -404,7 +403,6 @@ async function refundSaleUnlockPurchase({
   lateConfirmed: boolean;
   now: Date;
 }): Promise<{ refundedCents: number; note: string }> {
-  const requestId = request.id;
   const { data: purchase, error } = await supabaseAdmin
     .from("sale_unlock_purchases")
     .select(
@@ -461,7 +459,7 @@ async function refundSaleUnlockPurchase({
       payment_intent: purchase.payment_intent_id,
       metadata: {
         reason: "contract_withdrawal",
-        [WITHDRAWAL_REQUEST_METADATA_KEY]: requestId,
+        [WITHDRAWAL_REQUEST_METADATA_KEY]: request.id,
         purchase_id: purchase.id,
       },
     },
@@ -491,6 +489,12 @@ function withdrawalPeriodFacts(
   const lastDay = withdrawalLastDay(concludedAt);
   const timing = withdrawalTiming(concludedAt, new Date(submittedAt));
   return lastDay && timing ? { lastDay, submittedAt, timing } : null;
+}
+
+/** Souscription de l'abonnement visé, telle que la rétractation l'a figée (`null` si inconnue). */
+function subscribedAtOf(metadata: unknown): string | null {
+  const target = withdrawalTargetOf(metadata);
+  return target.kind === "subscription" ? target.subscribedAt : null;
 }
 
 /**
@@ -561,9 +565,8 @@ export async function getContractWithdrawalContext({
   }
   const purchaseId = withdrawalPurchaseIdOf(request.metadata);
   if (!purchaseId) {
-    const target = withdrawalTargetOf(request.metadata);
     const withdrawalPeriod = withdrawalPeriodFacts(
-      target.kind === "subscription" ? target.subscribedAt : null,
+      subscribedAtOf(request.metadata),
       request.submitted_at,
     );
     if (!request.user_id) {

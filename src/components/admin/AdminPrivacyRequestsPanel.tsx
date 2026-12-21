@@ -495,7 +495,7 @@ function WithdrawalSection({
                 Payé le {formatShortDate(facts.paidAt)} :{" "}
                 {formatPriceWithCents(facts.amountCents / 100)} ({facts.state}).
               </li>
-              <li>{withdrawalPeriodLabel(facts.withdrawalPeriod)}</li>
+              <li>{withdrawalPeriodLabel(period)}</li>
               <li>Accès fourni (vente ouverte avec cet achat) : {yesNo(facts.accessProvided)}.</li>
               <li className={facts.deducted ? "text-danger" : undefined}>
                 Déduit du premier mois d’un abonnement : {yesNo(facts.deducted)}.
@@ -524,9 +524,7 @@ function WithdrawalSection({
           {context.data?.target === "subscription" && !context.data.hasStripeSubscription
             ? " Aucun abonnement Stripe sur ce compte : l’exécution sera refusée, clôturez la demande avec vos motifs."
             : ""}
-          {context.data?.target === "subscription"
-            ? ` ${withdrawalPeriodLabel(context.data.withdrawalPeriod)}`
-            : ""}
+          {context.data?.target === "subscription" ? ` ${withdrawalPeriodLabel(period)}` : ""}
         </p>
       )}
       {late ? (

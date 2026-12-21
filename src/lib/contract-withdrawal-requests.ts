@@ -25,6 +25,7 @@ import {
   cleanDeclarationText,
   frozenLine,
   OPEN_PRIVACY_REQUEST_STATUSES,
+  WITHDRAWAL_MESSAGE_MAX_LENGTH,
   withdrawalDeclarantOf,
   withdrawalMetadata,
   withdrawalPurchaseIdOf,
@@ -110,7 +111,7 @@ export const withdrawalFilingSchema = z.object({
   lastName: declarantNameSchema,
   message: z
     .string()
-    .max(4000)
+    .max(WITHDRAWAL_MESSAGE_MAX_LENGTH)
     .optional()
     .transform((value) => cleanDeclarationText(value ?? "")),
 });

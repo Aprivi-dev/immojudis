@@ -180,7 +180,7 @@ export function AccountPage() {
                 : "Chargement…"}
             </strong>
             {plan?.hasAnalysisAccess && periodEnd && !launchOffer ? (
-              hasLiveStripeSubscription(plan?.billing, plan?.currentPeriodEnd) && !pastDue ? (
+              liveSubscription && !pastDue ? (
                 // Abonnement mensuel : la date est l'échéance (prochain prélèvement, ou fin si
                 // l'abonnement est résilié), pas la fin d'un accès à durée fixe.
                 <> · abonnement mensuel, prochaine échéance le {periodEnd}</>
