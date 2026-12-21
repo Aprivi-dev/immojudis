@@ -7,39 +7,55 @@ import {
   getGoogleAnalyticsState,
   googleAnalyticsMayBeActive,
   isAnalyticsExcludedPath,
+  needsConsentBanner,
   subscribeGoogleAnalyticsState,
 } from "@/lib/google-analytics-state";
 import { whenIdle } from "@/lib/when-idle";
 
-// Chargés après l'affichage : hors du JavaScript commun à toutes les pages (budgets de build).
-// Le module de la balise n'est demandé qu'après un accord ; le bandeau, tant qu'aucun choix n'est
-// en cours de validité.
+type CookieConsentBannerComponent = typeof import("./CookieConsentBanner").CookieConsentBanner;
+
+// Chargé après l'affichage, et seulement après un accord : hors du JavaScript commun à toutes les
+// pages (budgets de build).
 const GoogleAnalytics = lazy(() =>
   import("./GoogleAnalytics").then((module) => ({ default: module.GoogleAnalytics })),
 );
-const CookieConsentBanner = lazy(() =>
-  import("./CookieConsentBanner").then((module) => ({ default: module.CookieConsentBanner })),
-);
 
 /**
- * Google Analytics et son bandeau de consentement, chargés une fois le navigateur inactif (au plus
- * 2 s après l'hydratation), comme Vercel Analytics : ni l'un ni l'autre ne concurrence l'affichage.
- * Le bandeau, en surimpression, ne décale pas la page.
+ * Bandeau de consentement aux cookies et Google Analytics.
  *
- * - Sans accord (`unset`, `denied`), le module de la balise n'est jamais importé, sauf pour effacer
- *   ce qu'un accord précédent aurait laissé (balise chargée, cookies `_ga`) ;
- * - ni la balise ni le bandeau ne sont montés sur les pages de `ANALYTICS_EXCLUDED_PATHS` ; si la
+ * - Le bandeau est demandé dès l'hydratation tant qu'aucun choix n'est en cours de validité, sans
+ *   attendre l'inactivité du navigateur, et s'affiche dès que son fichier est arrivé. Le serveur,
+ *   qui ne connaît pas le choix (état `pending`), n'en rend aucun ; une personne qui a déjà choisi
+ *   ne le voit donc jamais passer.
+ * - La balise attend que le navigateur soit inactif (au plus 2 s après l'hydratation), comme Vercel
+ *   Analytics, pour ne pas concurrencer l'affichage. Sans accord (`unset`, `denied`), son module
+ *   n'est jamais importé, sauf pour effacer ce qu'un accord précédent aurait laissé (balise
+ *   chargée, cookies `_ga`).
+ * - Ni la balise ni le bandeau ne sont montés sur les pages de `ANALYTICS_EXCLUDED_PATHS` ; si la
  *   balise est déjà chargée, ses envois sont suspendus le temps de la visite de ces pages.
  */
 export function DeferredGoogleAnalytics() {
   const [idle, setIdle] = useState(false);
+  const [CookieConsentBanner, setCookieConsentBanner] =
+    useState<CookieConsentBannerComponent | null>(null);
   const state = useSyncExternalStore(
     subscribeGoogleAnalyticsState,
     getGoogleAnalyticsState,
     getGoogleAnalyticsServerState,
   );
   const excluded = isAnalyticsExcludedPath(usePublicPathname());
+  const bannerWanted = needsConsentBanner(state) && !excluded;
   useEffect(() => whenIdle(() => setIdle(true)), []);
+
+  // Le bandeau garde son propre fichier (budgets de build), mais sans `lazy` : React retarde
+  // jusqu'à 300 ms l'affichage d'un composant `lazy` arrivé peu après son remplaçant (`fallback`).
+  useEffect(() => {
+    if (!bannerWanted) return;
+    // Réseau coupé : sans bandeau, rien n'est chargé ; nouvel essai au prochain chargement de page.
+    import("./CookieConsentBanner")
+      .then((module) => setCookieConsentBanner(() => module.CookieConsentBanner))
+      .catch(() => {});
+  }, [bannerWanted]);
 
   useEffect(() => {
     if (!idle || !googleAnalyticsMayBeActive()) return;
@@ -53,11 +69,15 @@ export function DeferredGoogleAnalytics() {
     }
   }, [excluded, idle, state]);
 
-  if (!idle || excluded) return null;
+  if (excluded) return null;
   return (
-    <Suspense fallback={null}>
-      {state === "granted" ? <GoogleAnalytics /> : null}
-      {state === "unset" ? <CookieConsentBanner /> : null}
-    </Suspense>
+    <>
+      {CookieConsentBanner ? <CookieConsentBanner /> : null}
+      {idle && state === "granted" ? (
+        <Suspense fallback={null}>
+          <GoogleAnalytics />
+        </Suspense>
+      ) : null}
+    </>
   );
 }

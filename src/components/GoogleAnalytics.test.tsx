@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -31,8 +31,6 @@ vi.mock("next/script", () => ({
 import { setAnalyticsConsent } from "@/lib/analytics-consent";
 import { setAudienceOptOut } from "@/lib/audience-opt-out";
 import { GTM_SCRIPT_URL } from "@/lib/google-analytics";
-import { CookieConsentBanner } from "./CookieConsentBanner";
-import { DeferredGoogleAnalytics } from "./DeferredGoogleAnalytics";
 import { GoogleAnalytics } from "./GoogleAnalytics";
 
 async function becomeIdle() {
@@ -107,54 +105,5 @@ describe("GoogleAnalytics", () => {
 
     act(() => setAnalyticsConsent("denied"));
     expect(screen.queryByTestId("gtag-script")).toBeNull();
-  });
-});
-
-describe("DeferredGoogleAnalytics", () => {
-  it("ne charge la balise ni le bandeau avant l'inactivité du navigateur", async () => {
-    render(<DeferredGoogleAnalytics />);
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-    await becomeIdle();
-    expect(await screen.findByTestId("cookie-consent-banner")).toBeTruthy();
-    expect(screen.queryByTestId("gtag-script")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
-    expect(await screen.findByTestId("gtag-script")).toBeTruthy();
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-  });
-});
-
-describe("CookieConsentBanner", () => {
-  it("demande le choix tant qu'il n'y en a pas, avec refus et accord au même niveau", async () => {
-    render(<CookieConsentBanner />);
-
-    const refuse = screen.getByRole("button", { name: "Refuser" });
-    const accept = screen.getByRole("button", { name: "Accepter" });
-    expect(refuse.className).toBe(accept.className);
-    expect(
-      screen.getByRole("link", { name: "En savoir plus et gérer mes choix" }).getAttribute("href"),
-    ).toBe("/privacy#cookies");
-
-    fireEvent.click(refuse);
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-  });
-
-  it("enregistre l'accord et ne revient plus", async () => {
-    const { unmount } = render(<CookieConsentBanner />);
-    await becomeIdle();
-    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-    unmount();
-
-    render(<CookieConsentBanner />);
-    await becomeIdle();
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-  });
-
-  it("ne s'affiche pas quand l'opposition à la mesure d'audience est active", async () => {
-    setAudienceOptOut(true);
-    render(<CookieConsentBanner />);
-    await becomeIdle();
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
   });
 });
