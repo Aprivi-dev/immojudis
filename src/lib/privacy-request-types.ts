@@ -117,7 +117,10 @@ export function withdrawalTargetLabel(target: WithdrawalTarget): string {
  */
 const WITHDRAWAL_TARGET_KEY = "withdrawal_target";
 
-/** `metadata` d'une rétractation qui vise un achat à l'unité (lue par les deux fonctions suivantes). */
+/**
+ * `metadata` d'une rétractation qui vise un achat à l'unité, lue par `withdrawalPurchaseIdOf` et
+ * `withdrawalTargetOf`.
+ */
 export function withdrawalTargetMetadata(purchase: {
   id: string;
   paidAt: string;
@@ -133,16 +136,18 @@ export function withdrawalTargetMetadata(purchase: {
   };
 }
 
-function saleUnlockTargetOf(metadata: unknown): Record<string, unknown> | null {
+function saleUnlockTargetOf(
+  metadata: unknown,
+): (Record<string, unknown> & { purchase_id: string }) | null {
   const target = asRecord(asRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
   return target.kind === "sale_unlock_purchase" && typeof target.purchase_id === "string"
-    ? target
+    ? { ...target, purchase_id: target.purchase_id }
     : null;
 }
 
 /** L'achat à l'unité visé par une rétractation, ou `null` pour l'abonnement. */
 export function withdrawalPurchaseIdOf(metadata: unknown): string | null {
-  return (saleUnlockTargetOf(metadata)?.purchase_id as string | undefined) ?? null;
+  return saleUnlockTargetOf(metadata)?.purchase_id ?? null;
 }
 
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
