@@ -122,6 +122,17 @@ describe("DeferredGoogleAnalytics : bandeau sans attendre, balise après l'inact
     expect(await screen.findByTestId("gtag-script")).toBeTruthy();
   });
 
+  it("charge la balise dès l'accord donné une fois le navigateur inactif", async () => {
+    render(<DeferredGoogleAnalytics />);
+    await screen.findByTestId("cookie-consent-banner");
+    await becomeIdle();
+    expect(screen.queryByTestId("gtag-script")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
+    expect(await screen.findByTestId("gtag-script")).toBeTruthy();
+    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
+  });
+
   it("attend l'inactivité pour la balise même quand l'accord est déjà donné", async () => {
     setAnalyticsConsent("granted");
     render(<DeferredGoogleAnalytics />);

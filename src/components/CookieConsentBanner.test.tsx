@@ -137,3 +137,28 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     expect(refuse.className).toBe(accept.className);
   });
 });
+
+describe("CookieConsentBanner : choix", () => {
+  it("renvoie vers la politique de confidentialité pour gérer les choix", () => {
+    render(<CookieConsentBanner />);
+    expect(
+      screen.getByRole("link", { name: "En savoir plus et gérer mes choix" }).getAttribute("href"),
+    ).toBe("/privacy#cookies");
+  });
+
+  it("enregistre l'accord et ne revient plus", () => {
+    const { unmount } = render(<CookieConsentBanner />);
+    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
+    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
+    unmount();
+
+    render(<CookieConsentBanner />);
+    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
+  });
+
+  it("ne s'affiche pas quand l'opposition à la mesure d'audience est active", () => {
+    setAudienceOptOut(true);
+    render(<CookieConsentBanner />);
+    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
+  });
+});

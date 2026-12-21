@@ -79,7 +79,7 @@ export function CookieConsentBanner() {
     main.focus({ preventScroll: true });
   }
 
-  if (state !== "unset") return null;
+  if (!shown) return null;
   return (
     <section
       ref={sectionRef}

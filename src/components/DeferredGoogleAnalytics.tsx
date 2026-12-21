@@ -70,7 +70,7 @@ export function DeferredGoogleAnalytics() {
   if (excluded) return null;
   return (
     <>
-      {bannerWanted && CookieConsentBanner ? <CookieConsentBanner /> : null}
+      {CookieConsentBanner ? <CookieConsentBanner /> : null}
       {idle && state === "granted" ? (
         <Suspense fallback={null}>
           <GoogleAnalytics />
