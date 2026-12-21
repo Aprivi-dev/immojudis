@@ -96,8 +96,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           }),
         in: (column: string, values: string[]) => recordDelete(column, values.join(",")),
         gt: () => builder,
-        order: () => builder,
-        limit: () => Promise.resolve({ data: state.recentPurchases, error: null }),
+        // Achats payés récents (garde avant effacement) : la lecture se termine par le tri.
+        order: () =>
+          table === "sale_unlock_purchases"
+            ? Promise.resolve({ data: state.recentPurchases, error: null })
+            : builder,
         single: async () => {
           if (mode === "update") {
             state.updates.push(payload);
@@ -435,9 +438,9 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
   });
 
   it("M2 : un achat rétractable ou un crédit non utilisé exigent aussi la confirmation", async () => {
-    state.recentPurchases = [
-      { id: "p1", paid_at: "2026-11-15T10:00:00.000Z", amount_cents: 1900, currency: "eur" },
-    ];
+    // Payé il y a deux jours : encore dans le délai de rétractation.
+    const paidAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    state.recentPurchases = [{ id: "p1", paid_at: paidAt, amount_cents: 1900, currency: "eur" }];
     await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
       "achat(s) à l'unité",
     );
@@ -446,7 +449,7 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
     state.recentPurchases = [
       {
         id: "p2",
-        paid_at: "2026-11-15T10:00:00.000Z",
+        paid_at: paidAt,
         amount_cents: 1900,
         currency: "eur",
         deducted_checkout_session_id: "cs_analyse",

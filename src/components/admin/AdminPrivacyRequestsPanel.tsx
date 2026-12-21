@@ -6,7 +6,7 @@ import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { useState } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminPill } from "@/components/admin/admin-pill";
-import { formatShortDate } from "@/lib/format/dates";
+import { formatDate, formatShortDate } from "@/lib/format/dates";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
 import {
@@ -24,12 +24,12 @@ import {
   CONTRACT_WITHDRAWAL_RESPONSE_DAYS,
   privacyDeadlineLabel,
   privacyResponseDelayLabel,
-  WITHDRAWAL_PERIOD_DAYS,
 } from "@/lib/privacy-deadline";
 import {
   ERASURE_CLOSED_WITHOUT_EXECUTION_CODES,
   privacyRequestTypeLabel,
 } from "@/lib/privacy-request-types";
+import type { WithdrawalPeriodFacts } from "@/lib/contract-withdrawal";
 import type {
   PrivacyErasureExecuteInput,
   PrivacyRequestAdminSummary,
@@ -419,6 +419,12 @@ function PrivacyRequestEditor({
   );
 }
 
+/** Fin légale prudente du délai, indicative : l'opérateur tranche à l'examen. */
+function withdrawalPeriodLabel(period: WithdrawalPeriodFacts): string {
+  if (!period) return "délai de rétractation : date de conclusion inconnue.";
+  return `délai de rétractation : fin légale prudente le ${formatDate(period.lastDay)} inclus (indicatif), ${period.ended ? "dépassé" : "en cours"}.`;
+}
+
 /**
  * Rétractation : l'abonnement (résiliation et remboursement au prorata ou intégral) ou un achat à
  * l'unité (remboursement intégral). Pour un achat, les CGU (art. 2 bis et 6) prévoient la perte du
@@ -458,9 +464,8 @@ function WithdrawalSection({
             <ul className="mt-2 space-y-1 text-muted-foreground">
               <li>
                 Payé le {formatShortDate(facts.paidAt)} :{" "}
-                {formatPriceWithCents(facts.amountCents / 100)} ({facts.state}) ; délai de{" "}
-                {WITHDRAWAL_PERIOD_DAYS} jours à compter du paiement :{" "}
-                {facts.withinWithdrawalPeriod ? "en cours" : "dépassé"}.
+                {formatPriceWithCents(facts.amountCents / 100)} ({facts.state}) ;{" "}
+                {withdrawalPeriodLabel(facts.withdrawalPeriod)}
               </li>
               <li>Accès fourni (vente ouverte avec cet achat) : {yesNo(facts.accessProvided)}.</li>
               <li className={facts.deducted ? "text-danger" : undefined}>
@@ -489,6 +494,9 @@ function WithdrawalSection({
           et clôt la demande.
           {context.data?.target === "subscription" && !context.data.hasStripeSubscription
             ? " Aucun abonnement Stripe sur ce compte : l’exécution sera refusée, clôturez la demande avec vos motifs."
+            : ""}
+          {context.data?.target === "subscription"
+            ? ` Souscription, ${withdrawalPeriodLabel(context.data.withdrawalPeriod)}`
             : ""}
         </p>
       )}

@@ -13,6 +13,7 @@ import {
 } from "@/lib/privacy-request-emails";
 import {
   privacyRequestSubjectKind,
+  withdrawalDeclarantOf,
   withdrawalTargetOf,
   type PrivacyRequestType,
 } from "@/lib/privacy-request-types";
@@ -173,6 +174,7 @@ function facts(row: NotifiableRequest): PrivacyRequestFacts {
         ...common,
         requestType: "contract_withdrawal",
         withdrawal: withdrawalTargetOf(row.metadata),
+        declarant: withdrawalDeclarantOf(row.metadata),
         message: row.message,
       }
     : {

@@ -198,7 +198,17 @@ export const SITE_INFO_LINKS: readonly SiteLink[] = [
   { href: "/contact", label: "Contact" },
 ];
 
+/**
+ * Fonction de rétractation en ligne : en tête de la ligne légale du pied de page de toutes les pages et
+ * des informations légales du menu mobile, et dans Mon compte et Mes droits.
+ */
+export const WITHDRAWAL_PAGE_LINK: SiteLink = {
+  href: "/renoncer-au-contrat",
+  label: "Renoncer au contrat ici",
+};
+
 export const SITE_LEGAL_LINKS: readonly SiteLink[] = [
+  WITHDRAWAL_PAGE_LINK,
   { href: "/legal", label: "Mentions légales" },
   { href: "/conditions-generales", label: "Conditions générales" },
   { href: "/privacy", label: "Confidentialité" },
@@ -259,6 +269,7 @@ export const LOGIN_REASONS = [
   "exemple",
   "rapport",
   "simulateur",
+  "renoncer",
 ] as const;
 export type LoginReason = (typeof LOGIN_REASONS)[number];
 

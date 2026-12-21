@@ -18,7 +18,7 @@ import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchSaleUnlocksOverview } from "@/lib/client-api";
 import { formatDate } from "@/lib/format/dates";
-import { accountLinksFor } from "@/lib/navigation";
+import { accountLinksFor, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, signupTrialStatusText } from "@/lib/launch-offer";
 import { hasLiveStripeSubscription } from "@/lib/plans";
 import * as queryKeys from "@/lib/query-keys";
@@ -254,6 +254,27 @@ export function AccountPage() {
             en cours.
           </p>
         ) : null}
+        {/* Affiché à tout compte : la page dit elle-même quels contrats peuvent être choisis. */}
+        <div className="mt-5 border-t border-border pt-4" data-testid="account-withdrawal">
+          <h3 className="text-base font-semibold text-foreground">
+            Arrêter l’abonnement ou y renoncer
+          </h3>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            <strong className="text-foreground">Résilier</strong> : vous arrêtez les prochains
+            prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            <strong className="text-foreground">Renoncer au contrat</strong> : vous exercez votre
+            droit de rétractation, dans le délai de 14 jours prévu à l’article 6 des conditions
+            générales.
+          </p>
+          <Link
+            href={WITHDRAWAL_PAGE_LINK.href}
+            className={buttonClasses({ variant: "secondary", className: "mt-3" })}
+          >
+            {WITHDRAWAL_PAGE_LINK.label}
+          </Link>
+        </div>
       </Card>
 
       {launchOffer && !manageableSubscription ? (
@@ -268,8 +289,7 @@ export function AccountPage() {
           Mes données
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Demandez l’accès, la rectification ou l’effacement de vos données, ou exercez votre droit
-          de rétractation.
+          Demandez l’accès, la rectification ou l’effacement de vos données.
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
           Ce que nous faisons de vos données, dont votre profil d’investisseur, est expliqué dans la{" "}

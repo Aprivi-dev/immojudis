@@ -1,8 +1,10 @@
 /**
- * Types de demandes de droits et leurs libellés, partagés par le formulaire « Mes droits », le panneau
- * de conformité et les emails de suivi. Module pur, importable côté navigateur.
+ * Types de demandes de droits et leurs libellés, partagés par le formulaire « Mes droits », la page
+ * « Renoncer au contrat », le panneau de conformité et les emails de suivi. Module pur, importable côté
+ * navigateur.
  */
 
+import { isCalendarDay } from "@/lib/calendar-day";
 import { formatDate } from "@/lib/format/dates";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { asRecord } from "@/lib/guards";
@@ -20,8 +22,11 @@ export const PRIVACY_REQUEST_TYPES = [
 
 export type PrivacyRequestType = (typeof PRIVACY_REQUEST_TYPES)[number];
 
+/** Types déposés par le formulaire Mes droits ; une rétractation se dépose sur la page « Renoncer au contrat ». */
+export type RightsFormRequestType = Exclude<PrivacyRequestType, "contract_withdrawal">;
+
 export const PRIVACY_REQUEST_TYPE_OPTIONS: ReadonlyArray<{
-  value: PrivacyRequestType;
+  value: RightsFormRequestType;
   label: string;
   detail: string;
 }> = [
@@ -60,32 +65,44 @@ export const PRIVACY_REQUEST_TYPE_OPTIONS: ReadonlyArray<{
     label: "Retirer un consentement",
     detail: "Retirer un accord facultatif, notamment pour les alertes email.",
   },
-  {
-    value: "contract_withdrawal",
-    label: "Rétractation d’une commande",
-    detail: "Notifier une rétractation : abonnement Analyse ou achat d’une vente à l’unité.",
-  },
 ];
 
+/**
+ * Libellé d'une rétractation : elle n'est plus une option du formulaire Mes droits, mais le suivi, les
+ * emails et Conformité la nomment toujours.
+ */
+const CONTRACT_WITHDRAWAL_LABEL = "Rétractation d’un contrat";
+
 export function privacyRequestTypeLabel(value: string): string {
+  if (value === "contract_withdrawal") return CONTRACT_WITHDRAWAL_LABEL;
   return PRIVACY_REQUEST_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 
 /** Achat à l'unité visé par une rétractation : date de paiement et prix payé, tels que choisis au dépôt. */
-export type WithdrawnPurchase = { paidAt: string; amountCents: number };
+type WithdrawnPurchase = { paidAt: string; amountCents: number };
 
 /**
- * Contrat visé par une rétractation. `purchase` nul : date et prix inconnus (demande déposée avant qu'ils
- * soient inscrits, ou valeur illisible), l'achat est désigné sans eux.
+ * Contrat visé par une rétractation, tel que la page « Renoncer au contrat » l'affiche et que l'accusé de
+ * réception le reprend. Chaque donnée est nulle quand elle est inconnue (demande déposée avant qu'elle soit
+ * inscrite, ou valeur illisible) : le contrat est alors désigné sans elle, jamais avec une valeur fausse.
+ * - abonnement : date de souscription et prix mensuel affiché (« 59 € TTC / mois ») ;
+ * - achat : date de paiement et prix payé, et la ligne de la vente (type de bien, ville, audience).
  */
 export type WithdrawalTarget =
-  | { kind: "subscription" }
-  | { kind: "sale_unlock_purchase"; purchase: WithdrawnPurchase | null };
+  | { kind: "subscription"; subscribedAt: string | null; priceLabel: string | null }
+  | { kind: "sale_unlock_purchase"; purchase: WithdrawnPurchase | null; saleLine: string | null };
 
-/** Nom du contrat, commun au formulaire « Mes droits » et à l'accusé de réception. */
+/** Nom du contrat, commun à la page « Renoncer au contrat » et à l'accusé de réception. */
 export const WITHDRAWAL_TARGET_NAMES = {
   subscription: "Abonnement Analyse",
   sale_unlock_purchase: "Achat d’une vente à l’unité",
+} as const;
+
+/** Intitulés communs à l'écran de confirmation et à l'accusé de réception d'une rétractation. */
+export const WITHDRAWAL_RECEIPT_LABELS = {
+  contract: "Contrat concerné",
+  declarant: "Prénom et nom",
+  sentAt: "Envoyée le",
 } as const;
 
 function withdrawnPurchaseOf(target: WithdrawalTarget): WithdrawnPurchase | null {
@@ -101,7 +118,7 @@ export function withdrawalTargetDescription(target: WithdrawalTarget): string {
 
 /**
  * « Achat d’une vente à l’unité payé le 12 décembre 2026 (19,00 €) » : le contrat tel que la personne le
- * choisit dans Mes droits et le retrouve dans l'accusé de réception (ligne « Contrat visé »).
+ * choisit sur la page « Renoncer au contrat » et le retrouve dans l'accusé de réception.
  */
 export function withdrawalTargetLabel(target: WithdrawalTarget): string {
   const purchase = withdrawnPurchaseOf(target);
@@ -112,34 +129,104 @@ export function withdrawalTargetLabel(target: WithdrawalTarget): string {
 }
 
 /**
- * Clé de `metadata` qui désigne l'objet d'une rétractation (absente : l'abonnement Analyse). Pour un achat :
- * son identifiant, et sa date de paiement et son prix tels que la personne les a vus en le choisissant.
+ * Seconde ligne du contrat : « Souscrit le 9 décembre 2026 · 59 € TTC / mois » pour l'abonnement, la ligne
+ * de la vente pour un achat ; `null` quand rien n'est connu.
  */
-const WITHDRAWAL_TARGET_KEY = "withdrawal_target";
+export function withdrawalTargetDetail(target: WithdrawalTarget): string | null {
+  if (target.kind === "sale_unlock_purchase") return target.saleLine;
+  const parts = [
+    target.subscribedAt ? `Souscrit le ${formatDate(target.subscribedAt)}` : null,
+    target.priceLabel,
+  ].filter((part): part is string => Boolean(part));
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** Le contrat sur une ligne (accusé de réception) : son nom, puis sa seconde ligne s'il en a une. */
+export function withdrawalTargetSummary(target: WithdrawalTarget): string {
+  const detail = withdrawalTargetDetail(target);
+  return detail ? `${withdrawalTargetLabel(target)} — ${detail}` : withdrawalTargetLabel(target);
+}
+
+/** Prénom et nom déclarés sur la page, enregistrés avec la rétractation (le profil n'est pas modifié). */
+export type WithdrawalDeclarant = { firstName: string; lastName: string };
 
 /**
- * `metadata` d'une rétractation qui vise un achat à l'unité, lue par `withdrawalPurchaseIdOf` et
- * `withdrawalTargetOf`.
+ * Caractères de contrôle (hors tabulation et retour à la ligne) et de mise en forme bidirectionnelle : ni
+ * un nom, ni une ligne de contrat, ni des précisions n'en gardent.
  */
-export function withdrawalTargetMetadata(purchase: {
-  id: string;
-  paidAt: string;
-  amountCents: number;
-}) {
+const CONTROL_CHARACTERS =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/** Précisions saisies : retours à la ligne normalisés en `\n`, caractères de contrôle retirés. */
+export function cleanDeclarationText(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(CONTROL_CHARACTERS, "").trim();
+}
+
+/** Prénom ou nom saisi : caractères de contrôle retirés, espaces réduits à un seul. */
+export function cleanDeclarantName(name: string): string {
+  return name.replace(CONTROL_CHARACTERS, "").replace(/\s+/g, " ").trim();
+}
+
+/** Longueur maximale d'une ligne figée dans la demande (ligne de la vente, prix affiché, nom). */
+const MAX_FROZEN_TEXT_LENGTH = 200;
+
+/** Texte figé lisible : chaîne non vide, bornée, sans retour à la ligne ni caractère de contrôle. */
+function frozenText(value: unknown): string | null {
+  return typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_FROZEN_TEXT_LENGTH &&
+    value.trim() === value &&
+    !/[\r\n]/.test(value) &&
+    value.replace(CONTROL_CHARACTERS, "") === value
+    ? value
+    : null;
+}
+
+/**
+ * Clé de `metadata` qui désigne l'objet d'une rétractation (absente : l'abonnement Analyse, demande
+ * ancienne). Écrite au dépôt avec ce que la personne a vu en choisissant le contrat.
+ */
+const WITHDRAWAL_TARGET_KEY = "withdrawal_target";
+/** Clé de `metadata` qui garde le prénom et le nom déclarés. */
+const WITHDRAWAL_DECLARANT_KEY = "withdrawal_declarant";
+
+/**
+ * `metadata` d'une rétractation : le contrat (pour un achat, son identifiant), et le prénom et le nom
+ * déclarés. Relu par `withdrawalPurchaseIdOf`, `withdrawalTargetOf` et `withdrawalDeclarantOf`.
+ */
+export function withdrawalMetadata(
+  contract: { target: WithdrawalTarget; purchaseId: string | null },
+  declarant: WithdrawalDeclarant,
+) {
+  const { target, purchaseId } = contract;
   return {
-    [WITHDRAWAL_TARGET_KEY]: {
-      kind: "sale_unlock_purchase",
-      purchase_id: purchase.id,
-      paid_at: purchase.paidAt,
-      amount_cents: purchase.amountCents,
-    },
+    [WITHDRAWAL_TARGET_KEY]:
+      target.kind === "subscription"
+        ? {
+            kind: "subscription",
+            subscribed_at: target.subscribedAt,
+            price_label: target.priceLabel,
+          }
+        : {
+            kind: "sale_unlock_purchase",
+            purchase_id: purchaseId,
+            paid_at: target.purchase?.paidAt ?? null,
+            amount_cents: target.purchase?.amountCents ?? null,
+            sale_line: target.saleLine,
+          },
+    [WITHDRAWAL_DECLARANT_KEY]: { first_name: declarant.firstName, last_name: declarant.lastName },
   };
+}
+
+function targetRecordOf(metadata: unknown): Record<string, unknown> {
+  return asRecord(asRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
 }
 
 function saleUnlockTargetOf(
   metadata: unknown,
 ): (Record<string, unknown> & { purchase_id: string }) | null {
-  const target = asRecord(asRecord(metadata)[WITHDRAWAL_TARGET_KEY]);
+  const target = targetRecordOf(metadata);
   return target.kind === "sale_unlock_purchase" && typeof target.purchase_id === "string"
     ? { ...target, purchase_id: target.purchase_id }
     : null;
@@ -150,27 +237,57 @@ export function withdrawalPurchaseIdOf(metadata: unknown): string | null {
   return saleUnlockTargetOf(metadata)?.purchase_id ?? null;
 }
 
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d/;
+/** Plus grand montant que la colonne `integer` de la base peut tenir. */
+const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 /**
- * Contrat visé par une rétractation, lu dans `metadata` pour l'accusé de réception. Date et prix ne sont
- * repris que s'ils sont lisibles (date ISO, montant entier positif) : sinon l'achat est désigné sans eux,
- * jamais avec une valeur fausse.
+ * Horodatage figé lisible : forme ISO, jour qui existe au calendrier (« 30 février » et « mois 13 » ne
+ * survivent pas à l'aller-retour) et instant que `Date` sait lire.
+ */
+function frozenInstant(value: unknown): string | null {
+  return typeof value === "string" &&
+    ISO_DATE_TIME.test(value) &&
+    isCalendarDay(value.slice(0, 10)) &&
+    !Number.isNaN(Date.parse(value))
+    ? value
+    : null;
+}
+
+/**
+ * Contrat visé par une rétractation, lu dans `metadata` pour l'accusé de réception et le suivi. Chaque
+ * donnée n'est reprise que si elle est lisible (date réelle, montant entier positif tenant dans la base,
+ * texte sans caractère de contrôle) : sinon le contrat est désigné sans elle.
  */
 export function withdrawalTargetOf(metadata: unknown): WithdrawalTarget {
-  const target = saleUnlockTargetOf(metadata);
-  if (!target) return { kind: "subscription" };
-  const { paid_at: paidAt, amount_cents: amountCents } = target;
-  const readable =
-    typeof paidAt === "string" &&
-    ISO_DATE_TIME.test(paidAt) &&
-    !Number.isNaN(Date.parse(paidAt)) &&
+  const purchaseTarget = saleUnlockTargetOf(metadata);
+  if (!purchaseTarget) {
+    const target = targetRecordOf(metadata);
+    return {
+      kind: "subscription",
+      subscribedAt: frozenInstant(target.subscribed_at),
+      priceLabel: frozenText(target.price_label),
+    };
+  }
+  const paidAt = frozenInstant(purchaseTarget.paid_at);
+  const amountCents = purchaseTarget.amount_cents;
+  const readableAmount =
     Number.isSafeInteger(amountCents) &&
-    (amountCents as number) > 0;
+    (amountCents as number) > 0 &&
+    (amountCents as number) <= MAX_AMOUNT_CENTS;
   return {
     kind: "sale_unlock_purchase",
-    purchase: readable ? { paidAt, amountCents: amountCents as number } : null,
+    purchase: paidAt && readableAmount ? { paidAt, amountCents: amountCents as number } : null,
+    saleLine: frozenText(purchaseTarget.sale_line),
   };
+}
+
+/** « Claire Martin » : le prénom et le nom déclarés, ou `null` (demande ancienne, valeur illisible). */
+export function withdrawalDeclarantOf(metadata: unknown): string | null {
+  const declarant = asRecord(asRecord(metadata)[WITHDRAWAL_DECLARANT_KEY]);
+  const firstName = frozenText(declarant.first_name);
+  const lastName = frozenText(declarant.last_name);
+  return firstName && lastName ? `${firstName} ${lastName}` : null;
 }
 
 /** `metadata.source` d'une demande déposée par un professionnel sans compte (lien signé de l'agent). */

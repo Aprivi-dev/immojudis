@@ -73,6 +73,7 @@ const EXEMPTIONS: Record<string, Exemption> = {
   "notification-preferences GET": { why: OWN_ROWS },
   "notification-preferences PATCH": { why: OWN_ROWS },
   "privacy/requests GET": { why: OWN_ROWS },
+  "privacy/withdrawal GET": { why: OWN_ROWS },
   "property-reports GET": { why: OWN_ROWS },
   "property-reports/[id] GET": { why: OWN_ROWS },
   "property-reports/[id] DELETE": { why: OWN_ROWS },

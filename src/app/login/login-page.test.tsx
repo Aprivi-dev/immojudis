@@ -772,6 +772,24 @@ describe("login page", () => {
     );
   });
 
+  it("explique le détour depuis « Renoncer au contrat » : contrats après connexion, recours par email", () => {
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "contact@immojudis.example");
+    mocks.search = { reason: "renoncer" };
+    const { unmount } = render(<LoginPage />);
+    expect(screen.getByTestId("login-reason").textContent).toBe(
+      "Connectez-vous pour renoncer au contrat : vos contrats s’affichent ensuite. Vous ne pouvez pas vous connecter ? Envoyez votre rétractation par email à contact@immojudis.example.",
+    );
+    unmount();
+
+    // Sans adresse de contact publiée : aucune adresse inventée, renvoi vers la page Contact.
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "");
+    render(<LoginPage />);
+    expect(screen.getByTestId("login-reason").textContent).toBe(
+      "Connectez-vous pour renoncer au contrat : vos contrats s’affichent ensuite. Vous ne pouvez pas vous connecter ? Envoyez votre rétractation depuis la page Contact.",
+    );
+    vi.unstubAllEnvs();
+  });
+
   it("répète la promesse du compte gratuit là où la colonne d'explication est masquée (mobile)", () => {
     mocks.search = { mode: "investor" };
     const { unmount } = render(<LoginPage />);

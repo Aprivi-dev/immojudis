@@ -36,7 +36,7 @@ import {
   type LoginPageMode,
   type LoginReason,
 } from "@/lib/navigation";
-import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import { ANALYSIS_TRIAL_DAYS, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
 import {
@@ -186,6 +186,12 @@ function reasonCopy(
           : "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
         login: "Connectez-vous pour appliquer ce calcul de frais à une vente réelle.",
       };
+    case "renoncer": {
+      // Sans adresse de contact publiée, aucune adresse n'est inventée : la page Contact prend le relais.
+      const contactEmail = publicLegalPublisher().contactEmail;
+      const copy = `Connectez-vous pour renoncer au contrat : vos contrats s’affichent ensuite. Vous ne pouvez pas vous connecter ? ${contactEmail ? `Envoyez votre rétractation par email à ${contactEmail}.` : "Envoyez votre rétractation depuis la page Contact."}`;
+      return { signup: copy, login: copy };
+    }
   }
 }
 

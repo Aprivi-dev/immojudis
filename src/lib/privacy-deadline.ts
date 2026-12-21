@@ -8,11 +8,6 @@
 export const PRIVACY_DEADLINE_WARNING_DAYS = 7;
 /** Rétractation : remboursement au plus tard 14 jours après la notification (art. L. 221-24). */
 export const CONTRACT_WITHDRAWAL_RESPONSE_DAYS = 14;
-/**
- * Délai de rétractation : 14 jours à compter de la conclusion du contrat, c'est-à-dire du paiement pour
- * un achat à l'unité (art. L. 221-18). Distinct du délai de réponse ci-dessus, qui court de la demande.
- */
-export const WITHDRAWAL_PERIOD_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
 /** Délai de réponse affiché pour un type de demande. */
@@ -20,13 +15,6 @@ export function privacyResponseDelayLabel(requestType: string): string {
   return requestType === "contract_withdrawal"
     ? `délai de ${CONTRACT_WITHDRAWAL_RESPONSE_DAYS} jours`
     : "délai d’un mois";
-}
-
-/** Le paiement a-t-il eu lieu dans le délai de rétractation ? */
-export function withinWithdrawalPeriod(paidAt: string | null, now: Date = new Date()): boolean {
-  if (!paidAt) return false;
-  const paid = new Date(paidAt).getTime();
-  return Number.isFinite(paid) && now.getTime() - paid < WITHDRAWAL_PERIOD_DAYS * DAY_MS;
 }
 
 export type PrivacyDeadlineStatus = {

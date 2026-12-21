@@ -16,11 +16,7 @@ import {
   type ProfessionalDataExport,
   type ProfessionalErasureReport,
 } from "@/lib/information-agent-professional-rights";
-import {
-  privacyDeadlineStatus,
-  WITHDRAWAL_PERIOD_DAYS,
-  type PrivacyDeadlineStatus,
-} from "@/lib/privacy-deadline";
+import { privacyDeadlineStatus, type PrivacyDeadlineStatus } from "@/lib/privacy-deadline";
 import {
   notifyPrivacyRequestClosed,
   notifyPrivacyRequestReceived,
@@ -32,13 +28,13 @@ import {
   PRIVACY_REQUEST_TYPES,
   privacyRequestSubjectKind,
   withdrawalPurchaseIdOf,
-  withdrawalTargetMetadata,
 } from "@/lib/privacy-request-types";
 import { PublicApiError } from "@/lib/api-errors";
 import { normalizeEmail } from "@/lib/account";
 import { formatDate } from "@/lib/format/dates";
 import { isPlanPeriodActive } from "@/lib/plans";
 import { ANALYSIS_CHECKOUT_EXPIRY_MINUTES } from "@/lib/analysis-offer";
+import { WITHDRAWAL_LOOKBACK_DAYS, withinWithdrawalLegalPeriod } from "@/lib/withdrawal-period";
 
 const privacyRequestTypeSchema = z.enum(PRIVACY_REQUEST_TYPES);
 
@@ -50,22 +46,14 @@ const privacyRequestStatusSchema = z.enum([
   "rejected",
 ]);
 
-export const privacyRequestInputSchema = z
-  .object({
-    requestType: privacyRequestTypeSchema,
-    message: z.string().trim().max(4000).optional(),
-    /** Rétractation d'un achat à l'unité : l'achat visé, parmi ceux du compte (`withdrawablePurchases`). */
-    purchaseId: z.string().guid().optional(),
-  })
-  .superRefine((input, context) => {
-    if (input.purchaseId && input.requestType !== "contract_withdrawal") {
-      context.addIssue({
-        code: "custom",
-        path: ["purchaseId"],
-        message: "Un achat ne se choisit que pour une rétractation.",
-      });
-    }
-  });
+/**
+ * Demande déposée depuis le formulaire Mes droits. Une rétractation n'y passe pas : elle se dépose sur la
+ * page « Renoncer au contrat » (`contract-withdrawal-requests.ts`), seule voie de dépôt.
+ */
+export const privacyRequestInputSchema = z.object({
+  requestType: privacyRequestTypeSchema.exclude(["contract_withdrawal"]),
+  message: z.string().trim().max(4000).optional(),
+});
 
 export const privacyRequestAdminUpdateSchema = z
   .object({
@@ -154,19 +142,7 @@ export type PrivacyErasureReport = {
   authUserDeleted: boolean;
 };
 
-/** Achat à l'unité payé dans le délai de rétractation (14 jours à compter du paiement). */
-export type WithdrawablePurchase = {
-  id: string;
-  paidAt: string;
-  amountCents: number;
-  currency: string;
-};
-
-export type PrivacyRequestListResponse = {
-  requests: PrivacyRequestSummary[];
-  /** Achats à l'unité du compte dont la rétractation peut être demandée. */
-  withdrawablePurchases: WithdrawablePurchase[];
-};
+export type PrivacyRequestListResponse = { requests: PrivacyRequestSummary[] };
 export type PrivacyRequestAdminListResponse = {
   requests: PrivacyRequestAdminSummary[];
   total: number;
@@ -183,7 +159,7 @@ type PrivacyRequestRow = Tables<"data_subject_requests">;
 const USER_COLUMNS =
   "id,request_type,status,identity_status,message,submitted_at,acknowledged_at,due_at,completed_at,resolution_code";
 const ADMIN_COLUMNS = `${USER_COLUMNS},requester_email,user_id,operator_notes,metadata`;
-const OPEN_STATUSES = ["received", "identity_verification", "in_review"] as const;
+export const OPEN_STATUSES = ["received", "identity_verification", "in_review"] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function metadataRecord(value: Json | null | undefined): Record<string, Json | undefined> {
@@ -215,23 +191,36 @@ export function hasLiveDeductionReservation(
   return reservedAt > now.getTime() - ANALYSIS_CHECKOUT_EXPIRY_MINUTES * 60_000;
 }
 
-type RecentPaidPurchase = WithdrawablePurchase & { deducted: boolean };
+/** Achat à l'unité payé, candidat à une rétractation (son délai se lit dans `withdrawal-period.ts`). */
+export type RecentPaidPurchase = {
+  id: string;
+  paidAt: string;
+  amountCents: number;
+  currency: string;
+  saleId: string | null;
+  /** Déduit du premier mois d'un abonnement (`isDeductedPurchase`). */
+  deducted: boolean;
+};
 
-/** Achats à l'unité `paid` du compte payés depuis moins de `WITHDRAWAL_PERIOD_DAYS` jours. */
-async function listRecentPaidPurchases(
+/**
+ * Achats à l'unité `paid` du compte payés depuis `WITHDRAWAL_LOOKBACK_DAYS` jours au plus, du plus récent
+ * au plus ancien, sans limite de nombre. Chaque appelant applique ensuite la règle du délai qui le
+ * concerne (fin d'affichage pour la page, fin légale prudente pour l'opérateur).
+ */
+export async function listRecentPaidPurchases(
   userId: string,
   now: Date = new Date(),
 ): Promise<RecentPaidPurchase[]> {
-  const since = new Date(now.getTime() - WITHDRAWAL_PERIOD_DAYS * DAY_MS).toISOString();
+  const since = new Date(now.getTime() - WITHDRAWAL_LOOKBACK_DAYS * DAY_MS).toISOString();
   const { data, error } = await supabaseAdmin
     .from("sale_unlock_purchases")
-    .select("id,paid_at,amount_cents,currency,deducted_checkout_session_id")
+    .select("id,paid_at,amount_cents,currency,sale_id,deducted_checkout_session_id")
     .eq("user_id", userId)
     .eq("state", "paid")
     .gt("paid_at", since)
-    .order("paid_at", { ascending: false })
-    .limit(20);
+    .order("paid_at", { ascending: false });
   if (error) throw error;
+  // La base impose `paid_at` à un achat payé (contrainte `sale_unlock_purchases_paid_check`).
   return (data ?? []).flatMap((row) =>
     row.paid_at
       ? [
@@ -240,23 +229,11 @@ async function listRecentPaidPurchases(
             paidAt: row.paid_at,
             amountCents: row.amount_cents,
             currency: row.currency,
+            saleId: row.sale_id,
             deducted: isDeductedPurchase(row),
           },
         ]
       : [],
-  );
-}
-
-/**
- * Achats à l'unité du compte payés depuis moins de `WITHDRAWAL_PERIOD_DAYS` jours, pas encore
- * remboursés ni déduits d'un abonnement : ceux dont la rétractation peut être demandée.
- */
-async function listWithdrawablePurchases(
-  userId: string,
-  now: Date = new Date(),
-): Promise<WithdrawablePurchase[]> {
-  return (await listRecentPaidPurchases(userId, now)).flatMap(({ deducted, ...purchase }) =>
-    deducted ? [] : [purchase],
   );
 }
 
@@ -283,20 +260,6 @@ export async function createPrivacyRequest({
     );
   }
 
-  // L'achat visé, parmi ceux du compte : sa date de paiement et son prix sont inscrits avec la demande,
-  // tels que la personne les a vus en le choisissant (repris par l'accusé de réception).
-  const withdrawnPurchase = input.purchaseId
-    ? (await listWithdrawablePurchases(auth.userId)).find(
-        (purchase) => purchase.id === input.purchaseId,
-      )
-    : undefined;
-  if (input.purchaseId && !withdrawnPurchase) {
-    throw new PublicApiError(
-      `Cet achat n’est pas rétractable depuis cet espace : il doit avoir été payé il y a moins de ${WITHDRAWAL_PERIOD_DAYS} jours et ne pas avoir été déduit d’un abonnement.`,
-      400,
-    );
-  }
-
   const { data, error } = await supabaseAdmin
     .from("data_subject_requests")
     .insert({
@@ -304,10 +267,7 @@ export async function createPrivacyRequest({
       requester_email: requesterEmail,
       request_type: input.requestType,
       message: input.message || null,
-      metadata: {
-        source: "authenticated_rights_portal",
-        ...(withdrawnPurchase ? withdrawalTargetMetadata(withdrawnPurchase) : {}),
-      },
+      metadata: { source: "authenticated_rights_portal" },
     })
     .select(`${USER_COLUMNS},requester_email,user_id,metadata`)
     .single();
@@ -320,21 +280,17 @@ export async function createPrivacyRequest({
 export async function listPrivacyRequests(
   auth: SupabaseAuthContext,
 ): Promise<PrivacyRequestListResponse> {
-  const [{ data, error }, withdrawablePurchases] = await Promise.all([
-    supabaseAdmin
-      .from("data_subject_requests")
-      .select(USER_COLUMNS)
-      .eq("user_id", auth.userId)
-      .order("submitted_at", { ascending: false })
-      .limit(50),
-    listWithdrawablePurchases(auth.userId),
-  ]);
+  const { data, error } = await supabaseAdmin
+    .from("data_subject_requests")
+    .select(USER_COLUMNS)
+    .eq("user_id", auth.userId)
+    .order("submitted_at", { ascending: false })
+    .limit(50);
   if (error) throw error;
   return {
     requests: (data ?? []).map((row) =>
       toPrivacyRequestSummary(row as Pick<PrivacyRequestRow, UserColumn>),
     ),
-    withdrawablePurchases,
   };
 }
 
@@ -592,8 +548,12 @@ async function computeErasureGuard(userId: string, now: Date = new Date()): Prom
     listRecentPaidPurchases(userId, now),
     supabaseAdmin.rpc("account_sale_unlock_credits", { p_user_id: userId }),
   ]);
-  const withdrawable = purchases.filter((purchase) => !purchase.deducted).length;
-  const deducted = purchases.length - withdrawable;
+  // Délai de l'opérateur : la fin légale prudente, sans la marge d'affichage de la page.
+  const inPeriod = purchases.filter((purchase) =>
+    withinWithdrawalLegalPeriod(purchase.paidAt, now),
+  );
+  const withdrawable = inPeriod.filter((purchase) => !purchase.deducted).length;
+  const deducted = inPeriod.length - withdrawable;
   if (subscription.error) throw subscription.error;
   const reasons: string[] = [];
   const period = subscription.data;
@@ -604,7 +564,7 @@ async function computeErasureGuard(userId: string, now: Date = new Date()): Prom
   }
   if (withdrawable) {
     reasons.push(
-      `${withdrawable} achat(s) à l'unité payé(s) depuis moins de ${WITHDRAWAL_PERIOD_DAYS} jours : une rétractation reste possible et sera perdue.`,
+      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (fin légale prudente) : une rétractation reste possible et sera perdue.`,
     );
   }
   if (deducted) {

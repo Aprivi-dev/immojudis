@@ -13,6 +13,7 @@ import {
 import {
   PRIVACY_REQUEST_TYPES,
   privacyRequestTypeLabel,
+  withdrawalTargetDetail,
   withdrawalTargetLabel,
   type PrivacyRequestType,
   type WithdrawalTarget,
@@ -51,13 +52,24 @@ const withdrawal = {
   requestType: "contract_withdrawal" as const,
   submittedAt: "2026-12-19T13:30:00Z",
   dueAt: "2027-01-02T13:30:00Z",
-  withdrawal: { kind: "subscription" } as WithdrawalTarget,
+  withdrawal: {
+    kind: "subscription",
+    subscribedAt: "2026-12-09T09:15:00Z",
+    priceLabel: "59 € TTC / mois",
+  } as WithdrawalTarget,
+  declarant: "Camille Martin" as string | null,
   message: null as string | null,
 };
 /** Prix payé volontairement différent du prix catalogue : c'est lui qui doit s'afficher. */
 const paidPurchase: WithdrawalTarget = {
   kind: "sale_unlock_purchase",
   purchase: { paidAt: "2026-12-12T10:00:00Z", amountCents: 1234 },
+  saleLine: "Appartement, Marseille 8e · audience du 15 janvier 2027",
+};
+const unknownPurchase: WithdrawalTarget = {
+  kind: "sale_unlock_purchase",
+  purchase: null,
+  saleLine: null,
 };
 const UNSAFE_MESSAGE = `Commande du 12/12 <script>alert("x")</script> & 'merci'\nDeuxième ligne`;
 
@@ -130,7 +142,8 @@ describe("emails de suivi d'une demande de droits", () => {
       expect(message.html).toContain(">Échéance de réponse</td>");
       expect(message.html).toContain(">15 décembre 2026 (délai d’un mois)</td>");
       expect(message.html).toContain("Suivre ma demande");
-      expect(message.html).not.toContain("Contrat visé");
+      expect(message.html).not.toContain("Contrat concerné");
+      expect(message.html).not.toContain("Prénom et nom");
       expect(message.html).not.toContain("Vos précisions");
     }
     const professional = buildPrivacyRequestAcknowledgementMessage(
@@ -145,7 +158,7 @@ describe("emails de suivi d'une demande de droits", () => {
     // Vérifié par `tsc --noEmit` : chaque affectation marquée doit rester une erreur de type. Les objets
     // sont construits à part, pour que seule la forme des faits (et non l'excédent de propriétés d'un
     // littéral) les refuse.
-    const erasureWithTarget = { ...facts, withdrawal: { kind: "subscription" as const } };
+    const erasureWithTarget = { ...facts, withdrawal: withdrawal.withdrawal };
     const erasureWithMessage = { ...facts, message: "Bonjour" };
     const withdrawalWithoutTarget = { ...facts, requestType: "contract_withdrawal" as const };
     // @ts-expect-error une demande d'effacement n'a pas de contrat visé
@@ -174,7 +187,7 @@ describe("emails de suivi d'une demande de droits", () => {
       );
       expect(message.subject).toBe("Votre rétractation est enregistrée : abonnement Analyse");
       expect(preheaderOf(message.html)).toBe(
-        "Rétractation enregistrée le 19 décembre 2026 à 14 h 30, heure de Paris.",
+        "Rétractation envoyée le 19 décembre 2026 à 14 h 30, heure de Paris.",
       );
       expect(message.text).toBe(
         [
@@ -182,9 +195,10 @@ describe("emails de suivi d'une demande de droits", () => {
           "",
           "Nous avons enregistré votre rétractation le 19 décembre 2026 à 14 h 30 (heure de Paris). Elle porte sur votre abonnement Analyse. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.",
           "",
-          "Nature de la demande : Rétractation d’une commande",
-          "Contrat visé : Abonnement Analyse",
-          "Enregistrée le : 19 décembre 2026 à 14 h 30 (heure de Paris)",
+          "Nature de la demande : Rétractation d’un contrat",
+          "Contrat concerné : Abonnement Analyse — Souscrit le 9 décembre 2026 · 59 € TTC / mois",
+          "Prénom et nom : Camille Martin",
+          "Envoyée le : 19 décembre 2026 à 14 h 30 (heure de Paris)",
           "Échéance de réponse : 2 janvier 2027 (délai de 14 jours)",
           "",
           "Vos précisions :",
@@ -196,11 +210,29 @@ describe("emails de suivi d'une demande de droits", () => {
       expect(message.html).toContain(
         "Nous avons enregistré votre rétractation le 19 décembre 2026 à 14 h 30 (heure de Paris). Elle porte sur votre abonnement Analyse. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.",
       );
-      expect(message.html).toContain(">Contrat visé</td>");
-      expect(message.html).toContain(">Abonnement Analyse</td>");
-      expect(message.html).toMatch(
-        />Vos précisions :<\/p>.*>Souscrit par erreur\.<br \/>Merci\.<\/p>/s,
+      expect(message.html).toContain(">Nature de la demande</td>");
+      expect(message.html).toContain(">Rétractation d’un contrat</td>");
+      expect(message.html).toContain(">Contrat concerné</td>");
+      expect(message.html).toContain(
+        ">Abonnement Analyse — Souscrit le 9 décembre 2026 · 59 € TTC / mois</td>",
       );
+      expect(message.html).toContain(">Prénom et nom</td>");
+      expect(message.html).toContain(">Camille Martin</td>");
+      expect(message.html).toContain(">Envoyée le</td>");
+      expect(message.html).toContain(">19 décembre 2026 à 14 h 30 (heure de Paris)</td>");
+      // Ordre des lignes, puis les précisions après le tableau.
+      const order = [
+        ">Nature de la demande</td>",
+        ">Contrat concerné</td>",
+        ">Prénom et nom</td>",
+        ">Envoyée le</td>",
+        ">Échéance de réponse</td>",
+        ">Vos précisions :</p>",
+        "Souscrit par erreur.<br />Merci.",
+      ].map((part) => message.html.indexOf(part));
+      expect(order.every((index) => index > 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      expect(message.html).not.toMatch(/Enregistrée le|Contrat visé|d’une commande/);
       expect(message.html).toContain("Suivre ma demande");
     });
 
@@ -213,7 +245,7 @@ describe("emails de suivi d'une demande de droits", () => {
         "Votre rétractation est enregistrée : achat d’une vente à l’unité",
       );
       expect(preheaderOf(message.html)).toBe(
-        "Rétractation enregistrée le 19 décembre 2026 à 14 h 30, heure de Paris.",
+        "Rétractation envoyée le 19 décembre 2026 à 14 h 30, heure de Paris.",
       );
       expect(message.text).toBe(
         [
@@ -221,25 +253,28 @@ describe("emails de suivi d'une demande de droits", () => {
           "",
           "Nous avons enregistré votre rétractation le 19 décembre 2026 à 14 h 30 (heure de Paris). Elle porte sur votre achat d’une vente à l’unité payé le 12 décembre 2026. Nous vous répondrons par email au plus tard à l’échéance indiquée ci-dessous.",
           "",
-          "Nature de la demande : Rétractation d’une commande",
-          "Contrat visé : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€)",
-          "Enregistrée le : 19 décembre 2026 à 14 h 30 (heure de Paris)",
+          "Nature de la demande : Rétractation d’un contrat",
+          "Contrat concerné : Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€) — Appartement, Marseille 8e · audience du 15 janvier 2027",
+          "Prénom et nom : Camille Martin",
+          "Envoyée le : 19 décembre 2026 à 14 h 30 (heure de Paris)",
           "Échéance de réponse : 2 janvier 2027 (délai de 14 jours)",
           ...followAndSignature,
         ].join("\n"),
       );
-      // Même libellé que la liste du formulaire Mes droits (une seule définition).
-      expect(message.text).toContain(`Contrat visé : ${withdrawalTargetLabel(paidPurchase)}\n`);
+      // Mêmes libellés que la liste de la page « Renoncer au contrat » (une seule définition).
+      expect(message.text).toContain(
+        `Contrat concerné : ${withdrawalTargetLabel(paidPurchase)} — ${withdrawalTargetDetail(paidPurchase)}\n`,
+      );
       expect(message.html).toContain(
-        ">Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€)</td>",
+        ">Achat d’une vente à l’unité payé le 12 décembre 2026 (12,34\u00a0€) — Appartement, Marseille 8e · audience du 15 janvier 2027</td>",
       );
       expect(message.html).toContain("Suivre ma demande");
       expect(message.html).not.toContain("Vos précisions");
     });
 
-    it("achat sans date ni prix lisibles : désigné sans eux", () => {
+    it("demande ancienne : achat sans date, prix, vente ni nom lisibles, désigné sans eux", () => {
       const message = buildPrivacyRequestAcknowledgementMessage(
-        { ...withdrawal, withdrawal: { kind: "sale_unlock_purchase" as const, purchase: null } },
+        { ...withdrawal, withdrawal: unknownPurchase, declarant: null },
         envelope,
       );
       expect(message.subject).toBe(
@@ -248,9 +283,11 @@ describe("emails de suivi d'une demande de droits", () => {
       expect(message.text).toContain(
         "(heure de Paris). Elle porte sur votre achat d’une vente à l’unité. Nous vous répondrons par email",
       );
-      expect(message.text).toContain("\nContrat visé : Achat d’une vente à l’unité\n");
+      expect(message.text).toContain("\nContrat concerné : Achat d’une vente à l’unité\n");
       expect(message.html).toContain(">Achat d’une vente à l’unité</td>");
       expect(message.text).not.toContain("payé le");
+      expect(message.text).not.toContain("Prénom et nom");
+      expect(message.html).not.toContain("Prénom et nom");
     });
 
     it("message repris tel quel, échappé une seule fois en HTML, jamais dans l'objet ni l'aperçu", () => {
@@ -280,12 +317,34 @@ describe("emails de suivi d'une demande de droits", () => {
       expect(without.text).not.toContain("Vos précisions");
     });
 
+    it("précisions longues et multilignes : reprises entières, citées dans un encadré", () => {
+      const long = `${"Ligne de précisions. ".repeat(190)}Fin du texte.`.slice(-4000);
+      expect(long).toHaveLength(4000);
+      const message = buildPrivacyRequestAcknowledgementMessage(
+        { ...withdrawal, message: long },
+        envelope,
+      );
+      expect(message.text).toContain(`\nVos précisions :\n${long}\n`);
+      expect(message.html).toContain(long);
+      // L'encadré : le panneau à fond coloré de `emailPanel`, qui contient le texte cité.
+      expect(message.html).toMatch(/class="ej-panel"[^>]*>(?:(?!<\/td>).)*Fin du texte\./s);
+    });
+
+    it("retours à la ligne Windows ou isolés : jamais un \\r brut dans le HTML", () => {
+      const message = buildPrivacyRequestAcknowledgementMessage(
+        { ...withdrawal, message: "Première\r\nDeuxième\rTroisième\nQuatrième" },
+        envelope,
+      );
+      expect(message.html).toContain("Première<br />Deuxième<br />Troisième<br />Quatrième");
+      expect(message.html).not.toContain("\r");
+    });
+
     it("heure de Paris de part et d'autre des changements d'heure", () => {
       const recordedAt = (submittedAt: string) =>
         buildPrivacyRequestAcknowledgementMessage(
           { ...withdrawal, submittedAt },
           envelope,
-        ).text.match(/Enregistrée le : (.+)/)?.[1];
+        ).text.match(/Envoyée le : (.+)/)?.[1];
       // Passage à l'heure d'été (29 mars 2026, 1 h UTC) : UTC+1 avant, UTC+2 après.
       expect(recordedAt("2026-03-29T00:30:00Z")).toBe("29 mars 2026 à 1 h 30 (heure de Paris)");
       expect(recordedAt("2026-03-29T01:30:00Z")).toBe("29 mars 2026 à 3 h 30 (heure de Paris)");
@@ -297,11 +356,7 @@ describe("emails de suivi d'une demande de droits", () => {
     });
 
     it("ne dit rien de l'issue : ni examen, ni remboursement, ni appréciation de la rétractation", () => {
-      for (const target of [
-        { kind: "subscription" as const },
-        paidPurchase,
-        { kind: "sale_unlock_purchase" as const, purchase: null },
-      ]) {
+      for (const target of [withdrawal.withdrawal, paidPurchase, unknownPurchase]) {
         const message = buildPrivacyRequestAcknowledgementMessage(
           { ...withdrawal, withdrawal: target },
           envelope,
@@ -356,7 +411,14 @@ describe("emails de suivi d'une demande de droits", () => {
     expect(refused.text).toContain("https://www.cnil.fr/fr/plaintes");
     expect(refused.text).toContain("https://immojudis.test/mes-droits");
 
-    const withdrawalClosure = buildPrivacyRequestClosureMessage(withdrawal, closure, envelope);
+    const withdrawalClosure = buildPrivacyRequestClosureMessage(
+      { ...withdrawal, message: UNSAFE_MESSAGE },
+      closure,
+      envelope,
+    );
     expect(withdrawalClosure.text).not.toContain("CNIL");
+    // Ni les précisions ni le nom déclaré ne sont repris à la clôture.
+    expect(JSON.stringify(withdrawalClosure)).not.toMatch(/Commande du 12\/12|Deuxième ligne/);
+    expect(JSON.stringify(withdrawalClosure)).not.toContain("Camille Martin");
   });
 });

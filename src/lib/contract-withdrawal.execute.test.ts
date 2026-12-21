@@ -37,7 +37,7 @@ const periodEnd = Date.UTC(2026, 9, 31) / 1000;
 
 function chain(result: { data: unknown; error: unknown }, table = "") {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq"]) query[method] = () => query;
+  for (const method of ["select", "eq", "in"]) query[method] = () => query;
   query.update = (value: unknown) => {
     mocks.updates.push({ table, value });
     return query;
@@ -420,6 +420,38 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
   });
 
+  it("abonnement : la fin légale prudente vient de la souscription figée dans la demande", async () => {
+    tables({
+      data_subject_requests: requestRow({
+        source: "contract_withdrawal_page",
+        withdrawal_target: {
+          kind: "subscription",
+          subscribed_at: "2026-12-11T09:00:00.000Z",
+          price_label: null,
+        },
+      }),
+      user_subscriptions: { stripe_subscription_id: "sub_1" },
+    });
+    expect(
+      await getContractWithdrawalContext({
+        auth,
+        requestId: REQUEST_ID,
+        now: new Date("2026-12-20T09:00:00.000Z"),
+      }),
+    ).toEqual({
+      target: "subscription",
+      hasStripeSubscription: true,
+      withdrawalPeriod: { lastDay: "2026-12-28", ended: false },
+    });
+    // Demande antérieure à la page : aucune date de souscription, aucune fin calculée.
+    tables({ data_subject_requests: requestRow(), user_subscriptions: null });
+    expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toEqual({
+      target: "subscription",
+      hasStripeSubscription: false,
+      withdrawalPeriod: null,
+    });
+  });
+
   it("F3 : ajoute la note au journal opérateur et ne rétrograde pas l'identité vérifiée", async () => {
     tables({
       data_subject_requests: requestRow(),
@@ -555,6 +587,31 @@ describe("executeContractWithdrawal : M4 et F3", () => {
       purchaseTables({ commercial_acceptance_id: null });
       expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
         purchase: { deducted: false },
+      });
+    });
+
+    it("le contexte donne à l'opérateur la fin légale prudente du délai, à titre indicatif", async () => {
+      // Payé le samedi 12 décembre 2026 à 0 h 10 (heure de Paris) : dernier jour le lundi 28.
+      purchaseTables({ commercial_acceptance_id: null, paid_at: "2026-12-11T23:10:00.000Z" });
+      const during = await getContractWithdrawalContext({
+        auth,
+        requestId: REQUEST_ID,
+        now: new Date("2026-12-28T22:59:00.000Z"),
+      });
+      expect(during).toMatchObject({
+        purchase: { withdrawalPeriod: { lastDay: "2026-12-28", ended: false } },
+      });
+      const after = await getContractWithdrawalContext({
+        auth,
+        requestId: REQUEST_ID,
+        now: new Date("2026-12-28T23:00:00.000Z"),
+      });
+      expect(after).toMatchObject({
+        purchase: { withdrawalPeriod: { lastDay: "2026-12-28", ended: true } },
+      });
+      purchaseTables({ commercial_acceptance_id: null, paid_at: null });
+      expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
+        purchase: { withdrawalPeriod: null },
       });
     });
 

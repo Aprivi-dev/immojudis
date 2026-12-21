@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { publicLegalPublisher } from "@/lib/legal-documents";
-import { SITE_INFO_LINKS, SITE_SECTIONS } from "@/lib/navigation";
+import { SITE_INFO_LINKS, SITE_SECTIONS, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 
 /**
  * Groupe « Transparence » : qui nous sommes, le contact, la couverture des données et le journal
@@ -18,7 +18,9 @@ const TRANSPARENCY_LINKS = [
   { href: "/nouveautes", label: "Nouveautés" },
 ] as const;
 
-const LEGAL_LINKS = [
+/** `prominent` : la fonction de rétractation, en tête de ligne, soulignée et à l'encre pleine. */
+const LEGAL_LINKS: ReadonlyArray<{ href: string; label: string; prominent?: true }> = [
+  { ...WITHDRAWAL_PAGE_LINK, prominent: true },
   { href: "/legal", label: "Mentions légales" },
   { href: "/conditions-generales", label: "Conditions générales" },
   { href: "/privacy", label: "Confidentialité" },
@@ -26,7 +28,7 @@ const LEGAL_LINKS = [
   { href: "/classement-des-annonces", label: "Classement des annonces" },
   { href: "/mes-droits", label: "Mes droits" },
   { href: "/accessibilite", label: "Accessibilité : non évalué" },
-] as const;
+];
 
 /** Console pages bring their own shell and must not show the public footer. */
 export function showsSiteFooter(pathname: string | null): boolean {
@@ -130,7 +132,11 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
                   <Link
                     href={link.href}
                     prefetch={false}
-                    className="inline-flex min-h-11 items-center hover:text-foreground hover:underline"
+                    className={
+                      link.prominent
+                        ? "inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4"
+                        : "inline-flex min-h-11 items-center hover:text-foreground hover:underline"
+                    }
                   >
                     {link.label}
                   </Link>

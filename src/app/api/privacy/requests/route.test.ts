@@ -189,114 +189,20 @@ describe("/api/privacy/requests", () => {
     expect(mocks.db.rows("data_subject_requests")).toHaveLength(2);
   });
 
-  function purchase(
-    id: string,
-    userId: string,
-    daysAgo: number,
-    state = "paid",
-    amountCents = 1900,
-  ) {
-    return {
-      id,
-      user_id: userId,
-      state,
-      paid_at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
-      amount_cents: amountCents,
-      currency: "eur",
-    };
-  }
-
-  it("M4 : liste les achats à l'unité rétractables du compte, et seulement eux", async () => {
-    mocks.db = createFakeSupabase(
-      {
-        data_subject_requests: [],
-        sale_unlock_purchases: [
-          purchase("p-recent", "user-1", 2),
-          purchase("p-old", "user-1", 20),
-          purchase("p-refunded", "user-1", 1, "refunded"),
-          purchase("p-other", "user-2", 1),
-        ],
-      },
-      { defaults: DEFAULTS },
+  it("n'enregistre plus de rétractation : la page « Renoncer au contrat » est la seule voie (400)", async () => {
+    for (const body of [
+      { requestType: "contract_withdrawal" },
+      { requestType: "contract_withdrawal", purchaseId: "33333333-3333-4333-8333-333333333333" },
+    ]) {
+      const response = await POST(request("POST", body));
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.db.rows("data_subject_requests", { request_type: "contract_withdrawal" })).toEqual(
+      [],
     );
-
-    const body = await (await GET(request("GET"))).json();
-
-    expect(body.withdrawablePurchases).toEqual([
-      expect.objectContaining({ id: "p-recent", amountCents: 1900, currency: "eur" }),
-    ]);
-  });
-
-  it("M4 : enregistre la rétractation d'un achat rétractable, refuse les autres sans écrire", async () => {
-    const chosen = purchase("33333333-3333-4333-8333-333333333333", "user-1", 2, "paid", 1234);
-    mocks.db = createFakeSupabase(
-      {
-        data_subject_requests: [],
-        sale_unlock_purchases: [
-          chosen,
-          // Autre achat rétractable du même compte, plus récent (listé en premier) : ni sa date ni son
-          // prix ne doivent être repris.
-          purchase("77777777-7777-4777-8777-777777777777", "user-1", 1, "paid", 990),
-          purchase("55555555-5555-4555-8555-555555555555", "user-1", 20),
-        ],
-      },
-      { defaults: DEFAULTS },
-    );
-    const valid = chosen.id;
-
-    const refused = await POST(
-      request("POST", {
-        requestType: "contract_withdrawal",
-        // Payé il y a 20 jours : hors du délai de rétractation.
-        purchaseId: "55555555-5555-4555-8555-555555555555",
-      }),
-    );
-    expect(refused.status).toBe(400);
-    expect(mocks.db.rows("data_subject_requests")).toHaveLength(0);
-
-    const wrongType = await POST(request("POST", { requestType: "access", purchaseId: valid }));
-    expect(wrongType.status).toBe(400);
-
-    const response = await POST(
-      request("POST", { requestType: "contract_withdrawal", purchaseId: valid }),
-    );
-    expect(response.status).toBe(201);
-    expect(mocks.db.rows("data_subject_requests")[0]).toMatchObject({
-      request_type: "contract_withdrawal",
-      metadata: {
-        source: "authenticated_rights_portal",
-        // Date et prix de l'achat choisi, tels que la personne les a vus : repris par l'accusé.
-        withdrawal_target: {
-          kind: "sale_unlock_purchase",
-          purchase_id: valid,
-          paid_at: chosen.paid_at,
-          amount_cents: 1234,
-        },
-      },
-    });
-  });
-
-  it("un achat déduit du premier mois d'un abonnement n'est ni listé ni rétractable (400)", async () => {
-    const deducted = "66666666-6666-4666-8666-666666666666";
-    mocks.db = createFakeSupabase(
-      {
-        data_subject_requests: [],
-        sale_unlock_purchases: [
-          purchase("p-recent", "user-1", 2),
-          { ...purchase(deducted, "user-1", 2), deducted_checkout_session_id: "cs_analyse" },
-        ],
-      },
-      { defaults: DEFAULTS },
-    );
-
-    const body = await (await GET(request("GET"))).json();
-    expect(body.withdrawablePurchases.map((item: { id: string }) => item.id)).toEqual(["p-recent"]);
-
-    const refused = await POST(
-      request("POST", { requestType: "contract_withdrawal", purchaseId: deducted }),
-    );
-    expect(refused.status).toBe(400);
-    expect(mocks.db.rows("data_subject_requests")).toHaveLength(0);
+    // La liste ne propose plus d'achats à choisir.
+    const listed = await (await GET(request("GET"))).json();
+    expect(Object.keys(listed)).toEqual(["requests"]);
   });
 
   it("E1 : un échec d'envoi des emails ne fait pas échouer le dépôt", async () => {

@@ -88,6 +88,7 @@ beforeEach(() => {
   mocks.withdrawalContext.mockResolvedValue({
     target: "subscription",
     hasStripeSubscription: true,
+    withdrawalPeriod: { lastDay: "2026-12-28", ended: false },
   });
   mocks.guard.mockResolvedValue({ reasons: [], requiresConfirmation: false });
   mocks.erase.mockResolvedValue({});
@@ -108,6 +109,11 @@ describe("AdminPrivacyRequestsPanel : rétractation", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Résilier et rembourser" }));
+    expect(
+      await screen.findByText(
+        /Souscription, délai de rétractation : fin légale prudente le 28 décembre 2026 inclus \(indicatif\), en cours\./,
+      ),
+    ).toBeTruthy();
     expect(mocks.withdraw).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Confirmer : résilier et rembourser" }));
 
@@ -168,7 +174,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
         paidAt: "2026-11-12T08:00:00.000Z",
         amountCents: 1900,
         currency: "eur",
-        withinWithdrawalPeriod: true,
+        withdrawalPeriod: { lastDay: "2026-11-26", ended: false },
         accessProvided: true,
         deducted: false,
         waiverAcknowledged: true,
@@ -179,6 +185,11 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
 
     expect(
       await screen.findByText(/Accès fourni \(vente ouverte avec cet achat\) : oui/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /délai de rétractation : fin légale prudente le 26 novembre 2026 inclus \(indicatif\), en cours\./,
+      ),
     ).toBeTruthy();
     expect(screen.queryByLabelText("Mode de remboursement")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Rembourser l’achat" }));
@@ -202,7 +213,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
         paidAt: "2026-11-12T08:00:00.000Z",
         amountCents: 1900,
         currency: "eur",
-        withinWithdrawalPeriod: true,
+        withdrawalPeriod: { lastDay: "2026-11-26", ended: true },
         accessProvided: false,
         deducted: true,
         waiverAcknowledged: true,
@@ -216,6 +227,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
         /Déduit du premier mois d’un abonnement : oui\. Plus remboursable seul/,
       ),
     ).toBeTruthy();
+    expect(screen.getByText(/26 novembre 2026 inclus \(indicatif\), dépassé\./)).toBeTruthy();
   });
 });
 

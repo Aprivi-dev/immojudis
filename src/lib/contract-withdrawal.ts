@@ -9,14 +9,15 @@ import { PublicApiError } from "@/lib/api-errors";
 import { getStripe } from "@/lib/billing";
 import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { formatPriceWithCents } from "@/lib/format/numbers";
-import { withinWithdrawalPeriod } from "@/lib/privacy-deadline";
-import { withdrawalPurchaseIdOf } from "@/lib/privacy-request-types";
+import { purchasesWithAccessProvided } from "@/lib/contract-withdrawal-requests";
+import { withdrawalPurchaseIdOf, withdrawalTargetOf } from "@/lib/privacy-request-types";
 import {
   hasLiveDeductionReservation,
   isDeductedPurchase,
   updatePrivacyRequestForAdmin,
   type PrivacyRequestAdminSummary,
 } from "@/lib/privacy-requests";
+import { withdrawalLastDay, withinWithdrawalLegalPeriod } from "@/lib/withdrawal-period";
 
 /*
  * Règle métier de la rétractation (CGU, version 2026-12-04.1, articles 2 bis et 6) :
@@ -453,8 +454,24 @@ async function refundSaleUnlockPurchase({
   };
 }
 
+/**
+ * Fin légale prudente du délai de rétractation (`withdrawal-period.ts`), indicative : dernier jour du
+ * délai, et s'il est passé. `null` : conclusion du contrat inconnue.
+ */
+export type WithdrawalPeriodFacts = { lastDay: string; ended: boolean } | null;
+
+function withdrawalPeriodFacts(concludedAt: string | null, now: Date): WithdrawalPeriodFacts {
+  const lastDay = withdrawalLastDay(concludedAt);
+  return lastDay ? { lastDay, ended: !withinWithdrawalLegalPeriod(concludedAt, now) } : null;
+}
+
 export type ContractWithdrawalContext =
-  | { target: "subscription"; hasStripeSubscription: boolean }
+  | {
+      target: "subscription";
+      hasStripeSubscription: boolean;
+      /** Calculée depuis la date de souscription figée dans la demande. */
+      withdrawalPeriod: WithdrawalPeriodFacts;
+    }
   | {
       target: "sale_unlock_purchase";
       purchase: {
@@ -463,8 +480,8 @@ export type ContractWithdrawalContext =
         paidAt: string | null;
         amountCents: number;
         currency: string;
-        /** Payé depuis moins de 14 jours (délai de rétractation, à compter du paiement). */
-        withinWithdrawalPeriod: boolean;
+        /** Calculée depuis le paiement de l'achat. */
+        withdrawalPeriod: WithdrawalPeriodFacts;
         /** Une vente a été ouverte avec cet achat (vente achetée, ou crédit utilisé). */
         accessProvided: boolean;
         /** Déduit du premier mois d'un abonnement : plus remboursable seul (l'exécution est refusée). */
@@ -483,9 +500,11 @@ export type ContractWithdrawalContext =
 export async function getContractWithdrawalContext({
   auth,
   requestId,
+  now = new Date(),
 }: {
   auth: SupabaseAuthContext;
   requestId: string;
+  now?: Date;
 }): Promise<ContractWithdrawalContext> {
   assertAdmin(auth);
   const { data: request, error } = await supabaseAdmin
@@ -499,7 +518,14 @@ export async function getContractWithdrawalContext({
   }
   const purchaseId = withdrawalPurchaseIdOf(request.metadata);
   if (!purchaseId) {
-    if (!request.user_id) return { target: "subscription", hasStripeSubscription: false };
+    const target = withdrawalTargetOf(request.metadata);
+    const withdrawalPeriod = withdrawalPeriodFacts(
+      target.kind === "subscription" ? target.subscribedAt : null,
+      now,
+    );
+    if (!request.user_id) {
+      return { target: "subscription", hasStripeSubscription: false, withdrawalPeriod };
+    }
     const { data: subscription, error: subscriptionError } = await supabaseAdmin
       .from("user_subscriptions")
       .select("stripe_subscription_id")
@@ -509,6 +535,7 @@ export async function getContractWithdrawalContext({
     return {
       target: "subscription",
       hasStripeSubscription: Boolean(subscription?.stripe_subscription_id),
+      withdrawalPeriod,
     };
   }
   const { data: purchase, error: purchaseError } = await supabaseAdmin
@@ -523,11 +550,8 @@ export async function getContractWithdrawalContext({
     return { target: "sale_unlock_purchase", purchase: null };
   }
   const acceptanceId = purchase.commercial_acceptance_id;
-  const [unlocks, acceptance, confirmation] = await Promise.all([
-    supabaseAdmin
-      .from("user_sale_unlocks")
-      .select("id", { count: "exact", head: true })
-      .eq("purchase_id", purchase.id),
+  const [accessProvided, acceptance, confirmation] = await Promise.all([
+    purchasesWithAccessProvided([purchase.id]),
     acceptanceId
       ? supabaseAdmin
           .from("commercial_acceptances")
@@ -543,7 +567,6 @@ export async function getContractWithdrawalContext({
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
-  if (unlocks.error) throw unlocks.error;
   if (acceptance.error) throw acceptance.error;
   if (confirmation.error) throw confirmation.error;
   const evidence = acceptance.data?.evidence as Record<string, unknown> | null | undefined;
@@ -555,8 +578,8 @@ export async function getContractWithdrawalContext({
       paidAt: purchase.paid_at,
       amountCents: purchase.amount_cents,
       currency: purchase.currency,
-      withinWithdrawalPeriod: withinWithdrawalPeriod(purchase.paid_at),
-      accessProvided: (unlocks.count ?? 0) > 0,
+      withdrawalPeriod: withdrawalPeriodFacts(purchase.paid_at, now),
+      accessProvided: accessProvided.has(purchase.id),
       deducted: isDeductedPurchase(purchase),
       waiverAcknowledged: evidence ? evidence.withdrawal_waiver_acknowledged === true : null,
       confirmationSent: confirmation.data ? confirmation.data.status === "sent" : null,

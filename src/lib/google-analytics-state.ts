@@ -36,7 +36,7 @@ export function subscribeGoogleAnalyticsState(onChange: () => void): () => void 
 /**
  * Pages sur lesquelles ni Google Analytics ni son bandeau ne sont montés (ni leurs sous-chemins) :
  * espaces de la personne connectée, administration, dépôt d'informations par lien personnel,
- * exercice des droits et confirmation d'un lien d'email d'authentification (`/auth/confirmer`, dont
+ * exercice des droits (dont la rétractation en ligne) et confirmation d'un lien d'email d'authentification (`/auth/confirmer`, dont
  * l'adresse porte un jeton à usage unique). Le test `DeferredGoogleAnalytics.test.tsx` échoue si l'un d'eux y est monté.
  */
 export const ANALYTICS_EXCLUDED_PATHS = [
@@ -46,6 +46,7 @@ export const ANALYTICS_EXCLUDED_PATHS = [
   "/contribuer",
   "/login",
   "/mes-droits",
+  "/renoncer-au-contrat",
 ] as const;
 
 export function isAnalyticsExcludedPath(pathname: string): boolean {
