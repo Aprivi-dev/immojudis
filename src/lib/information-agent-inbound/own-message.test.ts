@@ -139,7 +139,7 @@ describe("réponse écrite dans notre message", () => {
       "$1</ul></blockquote><div>Le bien est loué.</div><blockquote><ul>",
     );
     expect(split).not.toBe(DELIVERED_HTML);
-    const html = `<div dir="ltr">Voir ci-dessous.</div><div class="gmail_quote"><div class="gmail_attr">${GMAIL_HEADER.replace("<", "&lt;").replace(">", "&gt;")}</div><blockquote class="gmail_quote">${split}</blockquote></div>`;
+    const html = `<div dir="ltr">Voir ci-dessous.</div><div class="gmail_quote"><div class="gmail_attr">${GMAIL_HEADER.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</div><blockquote class="gmail_quote">${split}</blockquote></div>`;
     expect(values(clean(null, html))).toEqual({ occupancy_status: "rented" });
     const inside = DELIVERED_HTML.replace(
       "libre, occupé ou loué ?",
