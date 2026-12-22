@@ -67,6 +67,27 @@ describe("AdminInformationAgentUnroutedPanel", () => {
     expect(screen.getByText("Bonjour, la vente est reportée.")).toBeTruthy();
   });
 
+  it("dit quand le message n'est plus disponible chez le fournisseur", async () => {
+    mocks.fetchUnrouted.mockResolvedValue({
+      messages: [
+        message({ reason: "no_token", recovery_status: "provider_unavailable" }),
+        message({ id: "66666666-6666-4666-8666-666666666666", recovery_status: "not_attachable" }),
+        message({
+          id: "77777777-6666-4666-8666-666666666666",
+          recovery_status: "attempts_exhausted",
+        }),
+      ],
+      offset: 0,
+      limit: 50,
+      total: 3,
+      hasMore: false,
+    });
+    renderPanel();
+
+    expect(await screen.findAllByText(/n’est plus disponible chez le fournisseur/)).toHaveLength(1);
+    expect(screen.getAllByText(/malgré plusieurs essais/)).toHaveLength(1);
+  });
+
   it("montre le texte d'un message HTML comme du texte, sans l'interpréter", async () => {
     mocks.fetchUnrouted.mockResolvedValue({
       messages: [message({ excerpt: "<img src=x onerror=alert(1)> cliquez ici" })],

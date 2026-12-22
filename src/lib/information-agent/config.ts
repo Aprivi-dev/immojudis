@@ -73,12 +73,19 @@ export function assertInformationAgentNotarySendAllowed(
   }
 }
 
+/** Canari du fournisseur : seule la valeur exacte `false` l'arrête. */
+export function informationAgentCanaryOnly(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return env.INFORMATION_AGENT_OUTBOUND_CANARY_ONLY !== "false";
+}
+
 /** Keep the first provider canary restricted to Resend's own delivery test address. */
 export function assertInformationAgentCanaryRecipient(
   email: string,
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  if (env.INFORMATION_AGENT_OUTBOUND_CANARY_ONLY === "false") return;
+  if (!informationAgentCanaryOnly(env)) return;
   if (email.trim().toLowerCase() !== "delivered@resend.dev") {
     throw new PublicApiError(INFORMATION_AGENT_CANARY_ONLY_MESSAGE, 409);
   }

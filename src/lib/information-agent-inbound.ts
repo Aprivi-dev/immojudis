@@ -2,8 +2,7 @@ import "server-only";
 import { markInformationAgentCaseDelivery } from "@/lib/information-agent-inbound/case-delivery";
 import { Resend, type EmailReceivedEvent } from "resend";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { enforceGlobalRateLimit } from "@/lib/rate-limit";
-import type { Json } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import { z } from "zod";
 import {
   INBOUND_ATTACHMENT_LINK_TTL_MS,
@@ -16,7 +15,6 @@ import {
   mergeJsonObject,
   normalizeEmail,
   replyTextForExtraction,
-  stringArray,
 } from "@/lib/information-agent-inbound/text";
 import {
   ensureInboundJobLease,
@@ -55,6 +53,27 @@ import {
   replayEventForInboundJob,
   settleInformationAgentInboundJob,
 } from "@/lib/information-agent-inbound/job-queue";
+import {
+  InboundEmailReadError,
+  parseReceivedEmailExtras,
+  readInboundEmail,
+  readUnroutedInboundEmail,
+  type ReceivedInboundEmail,
+  replayedInboundEvent,
+} from "@/lib/information-agent-inbound/received-email";
+import {
+  ignoreUnrecognizedRoundtripProbe,
+  isUnrecognizedRoundtripProbe,
+  settleRoundtripProbe,
+} from "@/lib/information-agent-inbound/roundtrip-probe-receipt";
+import {
+  chooseTokenlessReplyCase,
+  citedCaseClues,
+  loadTokenlessReplyCases,
+} from "@/lib/information-agent-inbound/tokenless-reply";
+import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
+import { informationAgentPortalSecret } from "@/lib/information-agent-signed-link";
+import { findRoundtripProbe } from "@/lib/information-agent/roundtrip-probe-token";
 import { processDeliveryEvent } from "@/lib/information-agent-inbound/delivery-events";
 import { captureFailure, recordEmailDeliveryEvent } from "@/lib/email-delivery-log";
 import {
@@ -85,36 +104,7 @@ import {
 import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
 import { isAutomaticReply, replyMentionsLot } from "@/lib/information-agent-inbound/reply-signals";
 
-/**
- * Provider fields the Resend SDK types do not (reliably) expose. Every field is
- * read leniently: a missing or malformed value degrades to an empty one exactly
- * as the previous ad-hoc casts did, and never rejects the whole delivery.
- */
-const receivedEmailExtrasSchema = z.object({
-  to: z
-    .unknown()
-    .optional()
-    .transform((value) => stringArray(value)),
-  received_for: z
-    .unknown()
-    .optional()
-    .transform((value) => stringArray(value)),
-  authentication: z.unknown().optional(),
-  message_id: optionalText,
-  /** En-têtes du message reçu (`Auto-Submitted`, `X-Autoreply`…), pour repérer les réponses automatiques. */
-  headers: z.unknown().optional(),
-});
-
 const providerMessageIdSchema = z.object({ message_id: optionalText });
-
-type ReceivedEmailExtras = z.infer<typeof receivedEmailExtrasSchema>;
-
-function parseReceivedEmailExtras(received: unknown): ReceivedEmailExtras {
-  const parsed = receivedEmailExtrasSchema.safeParse(received);
-  return parsed.success
-    ? parsed.data
-    : { to: [], received_for: [], authentication: undefined, message_id: null, headers: undefined };
-}
 
 function parseProviderMessageId(data: unknown): string | null {
   const parsed = providerMessageIdSchema.safeParse(data);
@@ -188,6 +178,13 @@ export async function processInformationAgentInboundWebhook({
     return { accepted: true, ignored: true };
   }
 
+  const probeSecret = informationAgentPortalSecret(env);
+  const probe = probeSecret
+    ? findRoundtripProbe([...event.data.to, ...event.data.received_for], inboundDomain, probeSecret)
+    : null;
+  if (probe) return settleRoundtripProbe({ probe, event, resend, env });
+  if (isUnrecognizedRoundtripProbe(event, env)) return ignoreUnrecognizedRoundtripProbe();
+
   return ingestReceivedEmail({
     event,
     resend,
@@ -196,17 +193,6 @@ export async function processInformationAgentInboundWebhook({
     deferProcessing,
   });
 }
-
-type ReceivedInboundEmail = NonNullable<
-  Awaited<ReturnType<Resend["emails"]["receiving"]["get"]>>["data"]
->;
-
-/**
- * Plafond des lectures Resend pour des emails sans dossier ouvert : un envoi massif vers le domaine de
- * réponse (spam) ne doit pas épuiser le quota de l'API (429) qui sert aux vraies réponses. Au-delà,
- * la livraison échoue en 500 et le fournisseur la rejoue plus tard.
- */
-const UNROUTED_FETCH_LIMIT = { limit: 30, windowSeconds: 60 } as const;
 
 /**
  * L'expéditeur figure-t-il dans nos données (destinataire d'un dossier, ou fiche du registre) ? Seul un
@@ -280,16 +266,8 @@ async function settleUnroutedInboundEmail({
       return { accepted: true, ignored: true, ignoredReason: reason, oppositionRecorded: false };
     }
     senderKnown = eventSender ? true : null;
-    await enforceGlobalRateLimit({
-      bucketKey: "information-agent.unrouted-inbound-fetch",
-      ...UNROUTED_FETCH_LIMIT,
-    });
-    const { data, error } = await resend.emails.receiving.get(event.data.email_id, {
-      html_format: "cid",
-    });
     // Throwing makes the provider retry the delivery instead of losing a possible opposition.
-    if (error || !data) throw new Error("Inbound email read failed", { cause: error });
-    email = data;
+    email = await readUnroutedInboundEmail(resend, event.data.email_id);
   }
   const senderEmail = normalizeEmail(email.from);
   const authentication = normalizeInboundSenderAuthentication(
@@ -326,6 +304,49 @@ async function settleUnroutedInboundEmail({
   return { accepted: true, ignored: true, ignoredReason: reason, oppositionRecorded };
 }
 
+type TokenlessReply = { caseToken: string | null; received?: ReceivedInboundEmail };
+
+/**
+ * Réponse reçue sans jeton : son dossier, si l'expéditeur est authentifié et que son adresse exacte, avec ce que le
+ * message cite, ne désigne qu'un dossier envoyé et encore ouvert (`chooseTokenlessReplyCase`). Le message n'est lu
+ * chez le fournisseur que si cette adresse a un dossier ouvert ; `received` évite une seconde lecture à l'appelant. Une opposition explicite est enregistrée ici, avant
+ * tout rattachement : elle ne dépend ni de l'état du dossier, ni de la suite du traitement.
+ */
+async function locateTokenlessReply({
+  event,
+  resend,
+  inboundDomain,
+}: {
+  event: EmailReceivedEvent;
+  resend: Resend;
+  inboundDomain: string;
+}): Promise<TokenlessReply> {
+  const senderEmail = normalizeEmail(typeof event.data.from === "string" ? event.data.from : "");
+  if (!senderEmail) return { caseToken: null };
+  const cases = await loadTokenlessReplyCases({
+    providerEmailId: event.data.email_id,
+    senderEmail,
+    receivedAt: event.data.created_at || event.created_at,
+  });
+  if (!cases) return { caseToken: null };
+  const received = await readUnroutedInboundEmail(resend, event.data.email_id);
+  const extras = parseReceivedEmailExtras(received);
+  const authentication = normalizeInboundSenderAuthentication(extras.authentication);
+  const caseToken = chooseTokenlessReplyCase(cases, citedCaseClues(received, inboundDomain));
+  if (
+    !caseToken ||
+    normalizeEmail(received.from) !== senderEmail ||
+    authentication.status !== "pass" ||
+    collectInboundTokens([...extras.to, ...extras.received_for], inboundDomain).length > 0
+  ) {
+    return { caseToken: null, received };
+  }
+  if (detectInformationAgentContactOptOut(cleanInboundBody(received.text, received.html))) {
+    await recordInboundContactOptOut(senderEmail, received.created_at || event.created_at);
+  }
+  return { caseToken, received };
+}
+
 async function ingestReceivedEmail({
   event,
   resend,
@@ -334,6 +355,7 @@ async function ingestReceivedEmail({
   assertJobLease,
   leaseId,
   deferProcessing = false,
+  located,
 }: {
   event: EmailReceivedEvent;
   resend: Resend;
@@ -342,11 +364,19 @@ async function ingestReceivedEmail({
   assertJobLease?: InboundJobLeaseGuard;
   leaseId?: string;
   deferProcessing?: boolean;
+  /** Message sans jeton dont l'appelant a déjà cherché le dossier. */
+  located?: TokenlessReply;
 }): Promise<InformationAgentInboundResult> {
   const unrouted = (reason: UnroutedInboundReason, received?: ReceivedInboundEmail) =>
     settleUnroutedInboundEmail({ event, resend, reason, received });
-  const token = findInboundToken([...event.data.to, ...event.data.received_for], inboundDomain);
-  if (!token) return unrouted("no_token");
+  const addresses = [...event.data.to, ...event.data.received_for];
+  // Aucun jeton (et non plusieurs) : le contact a écrit à l'adresse d'expédition, pas à l'adresse de réponse de son
+  // dossier.
+  const tokenless = collectInboundTokens(addresses, inboundDomain).length
+    ? null
+    : (located ?? (await locateTokenlessReply({ event, resend, inboundDomain })));
+  const token = tokenless ? tokenless.caseToken : findInboundToken(addresses, inboundDomain);
+  if (!token) return unrouted("no_token", tokenless?.received);
 
   const { data: sharedCase, error: caseError } = await supabaseAdmin
     .from("information_agent_cases")
@@ -361,13 +391,7 @@ async function ingestReceivedEmail({
   }
 
   const mission = await loadInitiatorMission(sharedCase);
-  const { data: received, error: receiveError } = await resend.emails.receiving.get(
-    event.data.email_id,
-    { html_format: "cid" },
-  );
-  if (receiveError || !received) {
-    throw new Error("Inbound email read failed", { cause: receiveError });
-  }
+  const received = tokenless?.received ?? (await readInboundEmail(resend, event.data.email_id));
   const receivedExtras = parseReceivedEmailExtras(received);
   const receivedTo = receivedExtras.to;
   const receivedFor = receivedExtras.received_for;
@@ -399,6 +423,7 @@ async function ingestReceivedEmail({
     providerMessageIdHeader:
       receivedExtras.message_id ?? parseProviderMessageId(event.data) ?? undefined,
     receivedFor,
+    channel: tokenless ? TOKENLESS_REPLY_CHANNEL : undefined,
   });
   const messageId = inboundMessage.id;
   const leaseFence = leaseId ? { leaseId, messageId } : undefined;
@@ -490,7 +515,7 @@ async function ingestReceivedEmail({
     autopilotCase && !verifiedSender && detectWrongRecipientSignal(bodyText) === "strong";
   // Trace durable de l'aller-retour (elle survit à la purge de la vente) : la base ne l'écrit que si la réponse remplit
   // les conditions de preuve (public.information_agent_roundtrip_reply_proofs). Réponse automatique : jamais.
-  if (!automaticReply && verifiedSender) await recordRoundtripReplyProof(messageId);
+  if (!automaticReply && verifiedSender && !tokenless) await recordRoundtripReplyProof(messageId);
 
   if (deferProcessing) {
     const initialClosedStatus = await ignoreIfCaseClosed(sharedCase.id, messageId, leaseId);
@@ -1059,6 +1084,125 @@ async function saleHasSeveralLots(saleId: string): Promise<boolean> {
   return Array.isArray(data?.quality_flags) && data.quality_flags.includes("multi_lot_sale");
 }
 
+const RECOVERY_BATCH = 5;
+/** Après une panne passagère du fournisseur ou de la base. */
+const RECOVERY_RETRY_MS = 10 * 60 * 1000;
+/** Quatre heures d'essais au moins : au-delà, le message est laissé à un administrateur. */
+const RECOVERY_MAX_ATTEMPTS = 24;
+
+/**
+ * Reprend les messages reçus sans jeton avant que le rattachement par l'adresse de l'expéditeur n'existe : ceux dont
+ * l'expéditeur authentifié désigne un seul dossier suivent le chemin normal d'une réponse, relus chez le fournisseur
+ * par leur identifiant. Rejouable : un message déjà enregistré retrouve son dossier et n'est pas dupliqué. Message
+ * effacé chez le fournisseur, ou trop d'essais en échec : il reste à traiter à la main, et l'écran le dit.
+ */
+export async function recoverUnroutedInboundMessages({
+  env = process.env,
+  fetchImpl = fetch,
+  now = new Date(),
+}: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; now?: Date } = {}): Promise<{
+  attached: number;
+  notAttachable: number;
+  unavailable: number;
+  exhausted: number;
+  failed: number;
+}> {
+  const { apiKey, inboundDomain } = inboundReplayConfig(env);
+  const { data: rows, error } = await supabaseAdmin
+    .from("information_agent_unrouted_messages")
+    .select("id,provider_email_id,sender_email,received_at,recovery_attempts")
+    .eq("status", "pending")
+    .eq("reason", "no_token")
+    .eq("sender_authentication", "pass")
+    .not("sender_email", "is", null)
+    .is("recovery_status", null)
+    .or(
+      `recovery_checked_at.is.null,recovery_checked_at.lt.${new Date(now.getTime() - RECOVERY_RETRY_MS).toISOString()}`,
+    )
+    .order("received_at", { ascending: true })
+    .limit(RECOVERY_BATCH);
+  if (error) throw error;
+
+  const resend = new Resend(apiKey);
+  const summary = { attached: 0, notAttachable: 0, unavailable: 0, exhausted: 0, failed: 0 };
+  for (const row of rows ?? []) {
+    const settle = async (values: UnroutedRecoveryUpdate) => {
+      const { error: updateError } = await supabaseAdmin
+        .from("information_agent_unrouted_messages")
+        .update({ ...values, recovery_checked_at: now.toISOString() })
+        .eq("id", row.id)
+        .eq("status", "pending");
+      if (updateError) throw updateError;
+    };
+    try {
+      const event = replayedInboundEvent({
+        providerEmailId: row.provider_email_id,
+        receivedAt: row.received_at,
+        from: row.sender_email ?? "",
+        to: [],
+      });
+      const located = await locateTokenlessReply({ event, resend, inboundDomain });
+      const result = located.caseToken
+        ? await ingestReceivedEmail({
+            event,
+            resend,
+            inboundDomain,
+            fetchImpl,
+            deferProcessing: true,
+            located,
+          })
+        : null;
+      if (result?.caseId) {
+        await settle({
+          recovery_status: "attached",
+          recovered_case_id: result.caseId,
+          status: "handled",
+          handled_at: now.toISOString(),
+        });
+        summary.attached += 1;
+      } else {
+        await settle({ recovery_status: "not_attachable" });
+        summary.notAttachable += 1;
+      }
+    } catch (recoveryError) {
+      if (recoveryError instanceof InboundEmailReadError && recoveryError.gone) {
+        await settle({ recovery_status: "provider_unavailable" });
+        summary.unavailable += 1;
+        continue;
+      }
+      console.error(
+        JSON.stringify({
+          scope: "information-agent-inbound",
+          level: "error",
+          event: "unrouted_recovery_failed",
+          messageId: row.id,
+          errorName: recoveryError instanceof Error ? recoveryError.name : "Error",
+        }),
+      );
+      const attempts = row.recovery_attempts + 1;
+      const exhausted = attempts >= RECOVERY_MAX_ATTEMPTS;
+      await settle({
+        recovery_attempts: attempts,
+        ...(exhausted ? { recovery_status: "attempts_exhausted" } : {}),
+      });
+      summary[exhausted ? "exhausted" : "failed"] += 1;
+    }
+  }
+  return summary;
+}
+
+type UnroutedRecoveryUpdate =
+  Database["public"]["Tables"]["information_agent_unrouted_messages"]["Update"];
+
+function inboundReplayConfig(env: NodeJS.ProcessEnv): { apiKey: string; inboundDomain: string } {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const inboundDomain = env.INFORMATION_AGENT_INBOUND_DOMAIN?.trim().toLowerCase();
+  if (!apiKey || !inboundDomain) {
+    throw new ConfigurationError("Configuration de reprise de l’agent incomplète.");
+  }
+  return { apiKey, inboundDomain };
+}
+
 type InformationAgentInboundQueueOptions = {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
@@ -1080,11 +1224,7 @@ export async function runInformationAgentInboundQueue({
   if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
     throw new Error("Inbound queue batch size must be between 1 and 10");
   }
-  const apiKey = env.RESEND_API_KEY?.trim();
-  const inboundDomain = env.INFORMATION_AGENT_INBOUND_DOMAIN?.trim().toLowerCase();
-  if (!apiKey || !inboundDomain) {
-    throw new ConfigurationError("Configuration de reprise de l’agent incomplète.");
-  }
+  const { apiKey, inboundDomain } = inboundReplayConfig(env);
 
   const { data: jobs, error: claimError } = await supabaseAdmin.rpc(
     "claim_information_agent_inbound_jobs",

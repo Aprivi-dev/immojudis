@@ -3,6 +3,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { informationAgentFactSource } from "@/lib/admin-information-agent";
+import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { AdminInformationAgentReviewPanel } from "./AdminInformationAgentReviewPanel";
 
 const mocks = vi.hoisted(() => ({
@@ -347,6 +349,48 @@ describe("AdminInformationAgentReviewPanel", () => {
     );
     expect(provenance.textContent).toContain("secretariat@example.test");
     expect(provenance.textContent).toContain("adresse déclarée différente du contact sollicité");
+    expect(screen.queryByText(/sans référence du dossier/)).toBeNull();
+  });
+
+  it("warns on the fact itself when the reply did not carry the case reference", async () => {
+    mocks.fetchReview.mockResolvedValue({
+      facts: [
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          case_id: "33333333-3333-4333-8333-333333333333",
+          sale_id: "11111111-1111-4111-8111-111111111111",
+          message_id: "55555555-5555-4555-8555-555555555555",
+          fact_key: "surface_m2",
+          display_value: "54 m²",
+          confidence: 0.9,
+          evidence_asset_id: null,
+          evidence_excerpt: "La surface est de 54 m².",
+        },
+      ],
+      cases: [],
+      factSources: [
+        informationAgentFactSource({
+          id: "55555555-5555-4555-8555-555555555555",
+          from_email: "cabinet@example.test",
+          received_at: "2026-12-07T09:30:00.000Z",
+          metadata: { channel: TOKENLESS_REPLY_CHANNEL, sender_matches_recipient: true },
+        }),
+      ],
+      assets: [],
+      extractions: [],
+      messages: [],
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AdminInformationAgentReviewPanel />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText(
+        "Réponse par e-mail sans référence du dossier : vérifiez qu’elle parle de cette vente.",
+      ),
+    ).toBeTruthy();
   });
 
   it("flags unverified senders, failed processing and offers opposition and handling", async () => {
@@ -395,6 +439,14 @@ describe("AdminInformationAgentReviewPanel", () => {
           body_text: "Voici le PV.",
           metadata: { channel: "portal", sender_name: "Cabinet Dupont" },
         },
+        {
+          id: "message-3",
+          case_id: "33333333-3333-4333-8333-333333333333",
+          from_email: "cabinet@example.test",
+          subject: "Sans référence",
+          body_text: "La vente est maintenue.",
+          metadata: { channel: "email_without_token" },
+        },
       ],
     });
     mocks.messageAction.mockResolvedValue({ ok: true, opposedEmails: ["cabinet@example.test"] });
@@ -412,6 +464,7 @@ describe("AdminInformationAgentReviewPanel", () => {
       screen.getByText(/en échec après plusieurs tentatives — Resend indisponible/),
     ).toBeTruthy();
     expect(screen.getByText("Dépôt via le lien privé — identité non vérifiée")).toBeTruthy();
+    expect(screen.getAllByText(/Reçue hors de l’adresse de réponse du dossier/)).toHaveLength(1);
     // A rule-based value is not shown as a probability.
     expect(screen.getByText("Extraction automatique par règles")).toBeTruthy();
     expect(screen.queryByText(/Confiance 86 %/)).toBeNull();

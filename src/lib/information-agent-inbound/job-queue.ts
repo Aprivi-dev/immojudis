@@ -2,6 +2,7 @@ import "server-only";
 import type { EmailReceivedEvent } from "resend";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
+import { replayedInboundEvent } from "@/lib/information-agent-inbound/received-email";
 import { INBOUND_ATTACHMENT_LINK_TTL_MS } from "@/lib/information-agent-inbound/types";
 import { jsonObject, mergeJsonObject } from "@/lib/information-agent-inbound/text";
 import { InformationAgentInboundLeaseLostError } from "@/lib/information-agent-inbound/lease";
@@ -53,23 +54,12 @@ export function replayEventForInboundJob(
   inboundToken: string,
   inboundDomain: string,
 ): EmailReceivedEvent {
-  const address = `enquete+${inboundToken}@${inboundDomain}`;
-  return {
-    type: "email.received",
-    created_at: job.created_at,
-    data: {
-      email_id: job.provider_email_id,
-      created_at: job.created_at,
-      from: "",
-      to: [address],
-      bcc: [],
-      cc: [],
-      received_for: [address],
-      message_id: job.provider_email_id,
-      subject: "",
-      attachments: [],
-    },
-  };
+  return replayedInboundEvent({
+    providerEmailId: job.provider_email_id,
+    receivedAt: job.created_at,
+    from: "",
+    to: [`enquete+${inboundToken}@${inboundDomain}`],
+  });
 }
 
 export async function renewInformationAgentInboundJobLease(

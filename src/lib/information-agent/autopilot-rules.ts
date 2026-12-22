@@ -372,6 +372,17 @@ export const AUTOPILOT_ON_DEMAND_COOLDOWN_MS = 10 * 60_000;
  */
 export const AUTOPILOT_MANUAL_RUN_MARK = { manual: true } as const;
 
+/** Pourquoi le pilote ne travaille pas, quelle que soit l'heure ; nul s'il est en marche. */
+export function autopilotSuspension(
+  settings: AutopilotSettings,
+  now: Date,
+): "disabled" | "auto_stopped" | "paused" | null {
+  if (settings.mode === "off") return "disabled";
+  if (settings.autoStoppedAt) return "auto_stopped";
+  if (settings.pausedUntil && Date.parse(settings.pausedUntil) > now.getTime()) return "paused";
+  return null;
+}
+
 /**
  * Garde de tête de passage : mode, arrêt, pause, plage horaire. Un passage lancé à la main par un administrateur
  * (`onDemand`) n'existe qu'en simulation (`not_simulation` sinon, réel compris) et seule la plage horaire ne
@@ -383,11 +394,8 @@ export function autopilotRunGate(
   { onDemand = false }: { onDemand?: boolean } = {},
 ): AutopilotRunGate {
   if (onDemand && settings.mode !== "simulation") return { ok: false, code: "not_simulation" };
-  if (settings.mode === "off") return { ok: false, code: "disabled" };
-  if (settings.autoStoppedAt) return { ok: false, code: "auto_stopped" };
-  if (settings.pausedUntil && Date.parse(settings.pausedUntil) > now.getTime()) {
-    return { ok: false, code: "paused" };
-  }
+  const suspension = autopilotSuspension(settings, now);
+  if (suspension) return { ok: false, code: suspension };
   if (!onDemand && !isWithinAutopilotSendWindow(now)) return { ok: false, code: "outside_window" };
   return { ok: true };
 }

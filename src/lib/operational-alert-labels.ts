@@ -75,16 +75,30 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Pilote de l’Agent IA muet : aucun passage planifié dans la plage d’envoi",
     "agentPilot",
   ],
+  // Migration 20270101100000. Procédures : `docs/runbooks/information-agent.md`, sections « Mode réel bloqué »,
+  // « Sonde automatique d’aller-retour » et « Réponses en attente de relecture ».
+  "information_agent.autopilot.blocked": [
+    "Pilote de l’Agent IA en mode réel, mais aucun envoi possible depuis plus de 24 heures",
+    "agentPilot",
+  ],
+  "information_agent.roundtrip.missing": [
+    "Réception des réponses de l’Agent IA : le contrôle automatique a échoué (raison dans le détail)",
+    "agentPilot",
+  ],
+  "information_agent.review.waiting": [
+    "Réponses de l’Agent IA en attente de relecture (plus de 48 heures, vente proche ou lecture abandonnée)",
+    "agentReplies",
+  ],
   // Même famille de clés que les avertissements à mi-seuil, mais sans seuil d'arrêt : un passage du pilote a
   // rencontré une erreur (brouillon, annulation, aperçu, marque de simulation). Libellé propre, avant la famille.
   "information_agent.autopilot.warning.run_errors": [
     "Pilote de l’Agent IA : dernier passage en erreur",
     "agentPilot",
   ],
-  // Même famille, sans seuil d'arrêt : attestation d'aller-retour de plus de 25 jours, ou expirée à 30 jours
+  // Même famille, sans seuil d'arrêt : preuve d'aller-retour de plus de 25 jours, ou expirée à 30 jours
   // (le mode réel est alors bloqué). Code `roundtrip_expiry` de `information-agent-autopilot.ts`.
   "information_agent.autopilot.warning.roundtrip_expiry": [
-    "Pilote de l’Agent IA : test d’aller-retour de réception à refaire (échéance de 30 jours)",
+    "Pilote de l’Agent IA : dernière preuve de réception trop ancienne (échéance de 30 jours)",
     "agentPilot",
   ],
   // Migration 20261213100200 : appels au modèle de « Ce que l'annonce ne dit pas » et « Interroger le

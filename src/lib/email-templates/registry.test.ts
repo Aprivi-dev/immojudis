@@ -35,6 +35,7 @@ const READ_ONLY = [
   "contact_message",
   "agent_request",
   "agent_court_registry",
+  "agent_roundtrip_probe",
   "privacy_request_operator",
   "privacy_request_acknowledgement",
   "privacy_request_closure",
@@ -82,7 +83,7 @@ describe("registre des emails", () => {
 
   it("retrouve les gabarits d'un expéditeur", () => {
     const keys = emailTemplatesUsingSender("INFORMATION_AGENT_EMAIL_FROM").map((t) => t.key);
-    expect(keys).toEqual(["agent_request", "agent_court_registry"]);
+    expect(keys).toEqual(["agent_request", "agent_court_registry", "agent_roundtrip_probe"]);
     expect(emailTemplatesUsingSender("CONTACT_EMAIL_FROM").map((t) => t.key)).toEqual([
       "contact_message",
     ]);

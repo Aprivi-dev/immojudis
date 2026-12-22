@@ -1,4 +1,7 @@
-import { runInformationAgentInboundQueue } from "@/lib/information-agent-inbound";
+import {
+  recoverUnroutedInboundMessages,
+  runInformationAgentInboundQueue,
+} from "@/lib/information-agent-inbound";
 import { dispatchPendingInformationAgentEvidence } from "@/lib/information-agent-evidence-dispatch.server";
 import { runAutoPublicationPassForCron } from "@/lib/information-agent/auto-publication-store";
 import { runMonitoredCron } from "@/lib/cron-jobs";
@@ -7,6 +10,11 @@ export const maxDuration = 300;
 
 export async function GET(request: Request) {
   return runMonitoredCron(request, "information-agent-inbound", async () => {
+    // Avant la file : un message repris y entre et peut être traité dès ce passage. Sa panne n'empêche pas la passe
+    // des réponses ; elle fait échouer le cron ci-dessous.
+    const recovery = await recoverUnroutedInboundMessages().catch((error: unknown) => ({
+      error: String((error as { code?: unknown } | null)?.code ?? (error as Error | null)?.name),
+    }));
     const result = await runInformationAgentInboundQueue({ limit: 5 });
     // Lance l'analyse par l'IA sans attendre l'horaire GitHub ; ne lève jamais (voir le module).
     const evidenceDispatch = await dispatchPendingInformationAgentEvidence();
@@ -37,6 +45,10 @@ export async function GET(request: Request) {
         `Auto-publication pass failed: ${autoPublication.publishFailed} publication(s) failed and left for review.`,
       );
     }
-    return { ...result, evidenceDispatch, autoPublication };
+    if ("error" in recovery) throw new Error(`Unrouted recovery failed: ${recovery.error}.`);
+    if (recovery.failed > 0) {
+      throw new Error(`Unrouted recovery failed for ${recovery.failed} message(s), retried later.`);
+    }
+    return { ...result, recovery, evidenceDispatch, autoPublication };
   });
 }

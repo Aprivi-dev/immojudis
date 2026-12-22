@@ -2,6 +2,10 @@
  * Modèle de vue du panneau du pilote automatique : tout est mis en forme côté serveur (libellés français, dates,
  * nombres). Le navigateur n'affiche que des chaînes (budget de JavaScript). Module pur.
  */
+import {
+  ROUNDTRIP_PROBE_OUTLOOK_TEXT,
+  type RoundtripProbeOutlook,
+} from "@/lib/information-agent/roundtrip-probe-outlook";
 import { formatNumericDateTime } from "@/lib/format/dates";
 import {
   AUTOPILOT_ART14_LIVE_MAX_DAYS,
@@ -158,6 +162,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   draft_recipient_mismatch: "brouillon adressé à un autre destinataire",
   template_not_approved: "modèle de message non approuvé pour l’envoi automatique",
   draft_stale: "brouillon caduc (vente changée), annulé",
+  simulated_draft_cancelled: "brouillon simulé annulé au passage en mode réel",
+  roundtrip_probe_error: "envoi de la sonde d’aller-retour impossible",
   draft_rotated:
     "brouillon simulé le plus ancien annulé par le pilote (rotation automatique du jour, plafond atteint)",
   policy_rejected: "rejet de politique à l’aperçu",
@@ -204,7 +210,8 @@ export function countsByCode(record: Record<string, unknown>, prefix: string): s
 
 /**
  * Ce qu'il faut faire pour remplir chaque condition du contrôle de préparation, par clé de
- * `evaluateAutopilotReadiness`. `autopilot-view.test.ts` relit ce fichier et échoue sur une clé sans phrase.
+ * `evaluateAutopilotReadiness` ; celle de `roundtrip` dépend de la sonde (`ROUNDTRIP_PROBE_OUTLOOK_TEXT`).
+ * `autopilot-view.test.ts` relit ce fichier et échoue sur une clé sans phrase.
  */
 const READINESS_ACTIONS: Record<string, string> = {
   outbound_env:
@@ -212,8 +219,6 @@ const READINESS_ACTIONS: Record<string, string> = {
   secrets: "Ajoutez les clés manquantes dans la configuration de l’hébergement (voir le détail).",
   from_domain: "Choisissez une adresse d’expédition sur le domaine de réception (voir le détail).",
   resend_domain: "Faites vérifier le domaine d’envoi chez Resend, pour l’envoi et la réception.",
-  roundtrip:
-    "Vérifiez la réception d’une vraie réponse, puis cliquez sur « J’ai vérifié l’aller-retour réel » plus bas.",
   privacy_version: "Publiez la politique de confidentialité à jour.",
   live_allowed:
     "Rien à faire ici : ce verrou se lève à la mise en ligne des textes juridiques du lot 3.",
@@ -326,6 +331,7 @@ export function buildAutopilotView({
   events,
   lastRunAt,
   prepared,
+  roundtripProbe,
 }: {
   settings: AutopilotSettings;
   stats: AutopilotStats;
@@ -337,7 +343,9 @@ export function buildAutopilotView({
   lastRunAt: string | null;
   /** Brouillons simulés en attente : leur nombre total et les plus récents. */
   prepared: { total: number; items: AutopilotPreparedDraft[] };
+  roundtripProbe: RoundtripProbeOutlook;
 }): AutopilotView {
+  const actions = { ...READINESS_ACTIONS, roundtrip: ROUNDTRIP_PROBE_OUTLOOK_TEXT[roundtripProbe] };
   const caps = autopilotCaps(stats, settings, env, now);
   let notice: AutopilotView["notice"] = null;
   if (settings.autoStoppedAt) {
@@ -395,7 +403,7 @@ export function buildAutopilotView({
         ok,
         detail,
         // Clé sans phrase : aucune action, le détail s'affiche déjà (le test des clés l'interdit en pratique).
-        action: ok ? null : (own(READINESS_ACTIONS, key) ?? null),
+        action: ok ? null : (own(actions, key) ?? null),
       })),
     },
     ready: {

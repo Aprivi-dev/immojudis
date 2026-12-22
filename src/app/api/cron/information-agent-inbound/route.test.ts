@@ -5,6 +5,7 @@ import { GET } from "./route";
 const mocks = vi.hoisted(() => ({
   runMonitoredCron: vi.fn(),
   runInformationAgentInboundQueue: vi.fn(),
+  recoverUnroutedInboundMessages: vi.fn(),
   dispatchPendingInformationAgentEvidence: vi.fn(),
   runAutoPublicationPassForCron: vi.fn(),
 }));
@@ -14,6 +15,7 @@ vi.mock("@/lib/cron-jobs", () => ({
 }));
 vi.mock("@/lib/information-agent-inbound", () => ({
   runInformationAgentInboundQueue: mocks.runInformationAgentInboundQueue,
+  recoverUnroutedInboundMessages: mocks.recoverUnroutedInboundMessages,
 }));
 vi.mock("@/lib/information-agent-evidence-dispatch.server", () => ({
   dispatchPendingInformationAgentEvidence: mocks.dispatchPendingInformationAgentEvidence,
@@ -22,8 +24,17 @@ vi.mock("@/lib/information-agent/auto-publication-store", () => ({
   runAutoPublicationPassForCron: mocks.runAutoPublicationPassForCron,
 }));
 
+const NOTHING_TO_RECOVER = {
+  attached: 0,
+  notAttachable: 0,
+  unavailable: 0,
+  exhausted: 0,
+  failed: 0,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.recoverUnroutedInboundMessages.mockResolvedValue(NOTHING_TO_RECOVER);
   mocks.runAutoPublicationPassForCron.mockResolvedValue({ status: "inactive", mode: "off" });
   mocks.runMonitoredCron.mockImplementation(
     async (_request: Request, jobName: string, handler: () => Promise<unknown>) => {
@@ -62,6 +73,7 @@ describe("information-agent inbound queue cron", () => {
         reviewed: 0,
         ignored: 0,
         failed: 0,
+        recovery: NOTHING_TO_RECOVER,
         evidenceDispatch: {
           status: "dispatched",
           workflow: "information-agent-evidence.yml",
@@ -225,5 +237,28 @@ describe("information-agent inbound queue cron", () => {
 
     expect(response.status).toBe(200);
     expect((await response.json()).result.autoPublication).toEqual({ status: "not_installed" });
+  });
+
+  it("reprise des messages sans dossier : son échec n'arrête pas la file, mais fait échouer le cron", async () => {
+    mocks.runInformationAgentInboundQueue.mockResolvedValue({
+      claimed: 0,
+      completed: 0,
+      reviewed: 0,
+      ignored: 0,
+      failed: 0,
+    });
+    for (const outcome of [
+      () => Promise.reject(Object.assign(new Error("de maitre@example.test"), { code: "XX000" })),
+      () => Promise.resolve({ ...NOTHING_TO_RECOVER, failed: 1 }),
+    ]) {
+      mocks.runInformationAgentInboundQueue.mockClear();
+      mocks.recoverUnroutedInboundMessages.mockImplementation(outcome);
+      const response = await GET(new Request("https://example.test/cron"));
+      expect(mocks.runInformationAgentInboundQueue).toHaveBeenCalledOnce();
+      expect(response.status).toBe(500);
+      const { error } = await response.json();
+      expect(error).toContain("Unrouted recovery failed");
+      expect(error).not.toContain("@");
+    }
   });
 });

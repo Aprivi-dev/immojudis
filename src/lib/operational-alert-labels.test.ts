@@ -91,7 +91,7 @@ describe("describeOperationalAlert", () => {
       describeOperationalAlert("information_agent.autopilot.warning.roundtrip_expiry"),
     ).toEqual({
       label:
-        "Pilote de l’Agent IA : test d’aller-retour de réception à refaire (échéance de 30 jours)",
+        "Pilote de l’Agent IA : dernière preuve de réception trop ancienne (échéance de 30 jours)",
       place: { href: "/admin/agent-ia?onglet=pilote", label: "Agent IA › Pilote" },
     });
     // Pilote muet (évalué par la santé opérationnelle) : on agit sur la page du pilote.
@@ -99,6 +99,16 @@ describe("describeOperationalAlert", () => {
       label: "Pilote de l’Agent IA muet : aucun passage planifié dans la plage d’envoi",
       place: { href: "/admin/agent-ia?onglet=pilote", label: "Agent IA › Pilote" },
     });
+    // Envoi bloqué, réception en panne, relectures en retard : libellé propre, jamais celui de la famille.
+    for (const [key, words, tab] of [
+      ["information_agent.autopilot.blocked", "aucun envoi possible", "pilote"],
+      ["information_agent.roundtrip.missing", "le contrôle automatique a échoué", "pilote"],
+      ["information_agent.review.waiting", "en attente de relecture", "reponses"],
+    ]) {
+      const { label, place } = describeOperationalAlert(key);
+      expect(label).toContain(words);
+      expect(place.href).toBe(`/admin/agent-ia?onglet=${tab}`);
+    }
     // Clé réelle, lue par sa famille : le module ne nomme pas la table privée des loyers.
     expect(describeOperationalAlert("reference.anil_rents.stale")).toEqual({
       label: "Référentiel externe (loyers, zonage) à actualiser",

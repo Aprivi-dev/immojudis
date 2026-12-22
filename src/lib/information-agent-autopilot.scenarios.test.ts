@@ -76,6 +76,7 @@ import {
 import {
   AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION,
   autopilotRoundtripExpiry,
+  autopilotRoundtripProbeDue,
   evaluateAutopilotReadiness,
   informationAgentTemplateFingerprint,
   privacyVersionAtLeast,
@@ -170,6 +171,8 @@ type Calls = {
   records: Array<{ kind: string; details: Record<string, unknown> }>;
   autoStops: Array<{ code: string; pauseHours?: number }>;
   sends: number;
+  /** Sondes d'aller-retour demandées. */
+  probes: number;
   prepares: number;
   cancels: string[];
   released: number;
@@ -184,6 +187,7 @@ function harness(overrides: Partial<AutopilotDeps> = {}, now = MONDAY_10H) {
     records: [],
     autoStops: [],
     sends: 0,
+    probes: 0,
     prepares: 0,
     cancels: [],
     released: 0,
@@ -201,6 +205,10 @@ function harness(overrides: Partial<AutopilotDeps> = {}, now = MONDAY_10H) {
     readiness: async () => ({ ready: true, checks: [] }),
     isAdmin: async () => true,
     loadRoundtripProof: async () => attested("2026-10-25T00:00:00Z"),
+    sendRoundtripProbe: async () => {
+      calls.probes += 1;
+      return "sent";
+    },
     claimLease: async () => {
       calls.leases += 1;
       return { kind: "held", token: "lease" };
@@ -1653,6 +1661,7 @@ describe("cas juridiques du cahier des charges", () => {
       [
         "simulation",
         {
+          settings: settings({ mode: "simulation" }),
           stats: stats({
             manualRealSends: 40,
             cleanSimulationDays: 5,
@@ -1692,6 +1701,22 @@ describe("cas juridiques du cahier des charges", () => {
     expect(manual({ manualRealSends: 15, manualComplaints: 1 })?.ok).toBe(false);
     expect(manual({ manualRealSends: 15, manualPermanentBounces: 1 })?.ok).toBe(false);
     expect(manual({ manualRealSends: 34, manualPermanentBounces: 1 })?.ok).toBe(true);
+    // Anomalies depuis la simulation : exigées nulles à l'activation, plus une fois en mode réel.
+    expect(
+      evaluateAutopilotReadiness(
+        readinessInput({ stats: stats({ cleanSimulationDays: 5, anomaliesSinceSimulation: 9 }) }),
+      ).checks.find((check) => check.key === "simulation")?.ok,
+    ).toBe(true);
+    // Sonde reçue : même valeur que les deux autres preuves, même limite de 30 jours.
+    const byProbe = (provenAt: string) =>
+      evaluateAutopilotReadiness(
+        readinessInput({ roundtripProof: { provenAt, source: "probe", caseId: null } }),
+      ).checks.find((check) => check.key === "roundtrip");
+    expect(byProbe("2026-10-30T09:30:00Z")).toMatchObject({
+      ok: true,
+      detail: "Prouvé il y a 4 jour(s) par la sonde automatique, reçue par le site.",
+    });
+    expect(byProbe("2026-09-30T09:30:00Z")?.ok).toBe(false);
     // Aller-retour : une réponse réelle authentifiée et rattachée de moins de 30 jours suffit, sans attestation ; l'écran
     // dit quelle preuve est retenue (dossier), jamais l'adresse.
     const byReply = evaluateAutopilotReadiness(
@@ -1929,10 +1954,8 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
     );
 
     // Le mode réel ne crée aucun brouillon simulé : le plafond ne le concerne pas.
-    const listPendingSimulatedDrafts = vi.fn(pending(10));
-    const live = harness({ listPendingSimulatedDrafts, findCandidates });
+    const live = harness({ findCandidates });
     await runInformationAgentAutopilot(live.deps);
-    expect(listPendingSimulatedDrafts).not.toHaveBeenCalled();
     expect(findCandidates).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.anything(),
@@ -2055,8 +2078,12 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       expect(calls.sends).toBe(0);
     });
 
-    it("mode réel : aucune relecture, aucune rotation, aucune annulation", async () => {
-      const listPendingSimulatedDrafts = vi.fn(pending(10));
+    it("mode réel : les brouillons simulés de l'administrateur d'exécution sont annulés, puis le passage envoie", async () => {
+      const listPendingSimulatedDrafts = async () => {
+        const { drafts } = await pending(3)();
+        // Un brouillon d'un autre administrateur : `cancelMission` ne peut pas l'annuler, il est laissé.
+        return { total: 3, drafts: drafts.map((d, i) => (i === 2 ? { ...d, ownerId: "x" } : d)) };
+      };
       const findCandidates = vi.fn(async () => ({
         candidates: [candidate()],
         skipped: {},
@@ -2064,9 +2091,8 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       }));
       const { deps, calls } = harness({ listPendingSimulatedDrafts, findCandidates });
       const summary = await runInformationAgentAutopilot(deps);
-      expect(listPendingSimulatedDrafts).not.toHaveBeenCalled();
-      expect(calls.cancels).toEqual([]);
-      expect(summary.skipped).not.toHaveProperty("draft_rotated");
+      expect(calls.cancels).toEqual(["pending-0", "pending-1"]);
+      expect(summary.skipped).toEqual({ simulated_draft_cancelled: 2 });
       expect(summary).toMatchObject({ mode: "live", status: "ran", code: null, sent: 1 });
       expect(findCandidates).toHaveBeenLastCalledWith(
         expect.anything(),
@@ -2074,7 +2100,34 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         3,
         expect.any(Function),
       );
-      expect(calls.records.map((record) => record.kind)).toEqual(["sent", "run"]);
+      expect(calls.records.map((record) => record.kind)).toEqual(["skip", "skip", "sent", "run"]);
+      expect(calls.records[0].details).toEqual({
+        code: "simulated_draft_cancelled",
+        saleId: "s-0",
+        missionId: "pending-0",
+      });
+    });
+
+    it("mode réel bloqué par la préparation : aucun brouillon simulé annulé", async () => {
+      const { deps, calls } = harness({
+        listPendingSimulatedDrafts: pending(3),
+        readiness: async () => ({ ready: false, checks: [] }),
+      });
+      expect(await runInformationAgentAutopilot(deps)).toMatchObject({ code: "not_ready" });
+      expect(calls.cancels).toEqual([]);
+    });
+
+    it("mode réel : une annulation impossible est une erreur du passage, les autres continuent", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const cancelDraft = vi
+        .fn()
+        .mockRejectedValueOnce(new AutopilotDraftCancelError(new Error("base")))
+        .mockResolvedValue(undefined);
+      const { deps, calls } = harness({ listPendingSimulatedDrafts: pending(2), cancelDraft });
+      const summary = await runInformationAgentAutopilot(deps);
+      expect(cancelDraft).toHaveBeenCalledTimes(2);
+      expect(summary.skipped).toEqual({ simulated_draft_cancelled: 1 });
+      expect(calls.records.at(-1)?.details).toMatchObject({ error_cancel_failed: 1 });
     });
 
     it("annulation de rotation impossible : erreur du passage, une seule tentative, aucune recherche", async () => {
@@ -2310,6 +2363,90 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
   });
 });
 
+describe("sonde d'aller-retour : envoyée avant le contrôle de préparation", () => {
+  const daysAgo = (days: number) =>
+    attested(new Date(MONDAY_10H.getTime() - days * 86_400_000).toISOString());
+
+  it("règle pure : preuve absente, illisible ou de plus de 7 jours", () => {
+    expect(autopilotRoundtripProbeDue(null, MONDAY_10H)).toBe(true);
+    expect(autopilotRoundtripProbeDue(attested("pas une date"), MONDAY_10H)).toBe(true);
+    expect(autopilotRoundtripProbeDue(daysAgo(7), MONDAY_10H)).toBe(false);
+    expect(autopilotRoundtripProbeDue(daysAgo(7.01), MONDAY_10H)).toBe(true);
+  });
+
+  it.each(["simulation", "live"] as const)(
+    "mode %s : part, et avant la préparation",
+    async (mode) => {
+      const order: string[] = [];
+      const { deps } = harness({
+        loadSettings: async () => settings({ mode }),
+        loadRoundtripProof: async () => null,
+        sendRoundtripProbe: async () => {
+          order.push("probe");
+          return "sent";
+        },
+        readiness: async () => {
+          order.push("readiness");
+          return { ready: false, checks: [] };
+        },
+      });
+      await runInformationAgentAutopilot(deps);
+      expect(order).toEqual(mode === "live" ? ["probe", "readiness"] : ["probe"]);
+    },
+  );
+
+  it("preuve récente, preuve illisible, pilote éteint ou passage lancé à la main : aucune sonde", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const probesOf = async (overrides: Partial<AutopilotDeps>, onDemand = false) => {
+      const { deps, calls } = harness(overrides);
+      await runAutopilotPass(
+        deps,
+        onDemand
+          ? {
+              adminId: "admin-1",
+              reason: "Vérification",
+              finishBy: new Date(MONDAY_10H.getTime() + 600_000),
+            }
+          : null,
+      );
+      return calls.probes;
+    };
+    const missing = { loadRoundtripProof: async () => null };
+    expect(await probesOf(missing)).toBe(1);
+    expect(await probesOf({ loadRoundtripProof: async () => daysAgo(2) })).toBe(0);
+    expect(
+      await probesOf({
+        loadRoundtripProof: async () => {
+          throw new Error("base");
+        },
+      }),
+    ).toBe(0);
+    expect(
+      await probesOf({ ...missing, loadSettings: async () => settings({ mode: "off" }) }),
+    ).toBe(0);
+    expect(
+      await probesOf(
+        { ...missing, loadSettings: async () => settings({ mode: "simulation" }) },
+        true,
+      ),
+    ).toBe(0);
+  });
+
+  it("échec de la sonde : journalisé sans adresse, le passage continue et n'en fait pas une erreur d'envoi", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { deps, calls } = harness({
+      loadRoundtripProof: async () => daysAgo(8),
+      sendRoundtripProbe: async () => {
+        throw new Error("Resend 500 pour enquete@example.test");
+      },
+    });
+    expect(await runInformationAgentAutopilot(deps)).toMatchObject({ status: "ran", sent: 1 });
+    expect(JSON.stringify(logged.mock.calls)).toContain("roundtrip_probe_error");
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("@");
+    expect(calls.autoStops).toEqual([]);
+  });
+});
+
 describe("échéance de l'aller-retour : avertissement d'exploitation dès 25 jours, maintenu après 30", () => {
   type WarningCall = [string, boolean, Record<string, unknown> | undefined];
   const passWarnings = async (
@@ -2374,7 +2511,7 @@ describe("échéance de l'aller-retour : avertissement d'exploitation dès 25 jo
           expires_at: "2026-11-06T09:00:00.000Z",
           proof_source: "attestation",
           sample: { proof_case_id: null },
-          runbook: "docs/runbooks/information-agent.md, « Attestation de l’aller-retour »",
+          runbook: "docs/runbooks/information-agent.md, « Sonde automatique d’aller-retour »",
         },
       ],
     ]);

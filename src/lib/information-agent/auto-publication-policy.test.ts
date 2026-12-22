@@ -24,6 +24,7 @@ import {
   type AutoPublicationPlanItem,
   type MessageEvidenceAnalysis,
 } from "./auto-publication-policy";
+import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { mentionsDoNotPublish, namesPrivatePerson } from "./auto-publication-text";
 
 const SENT_AT = "2026-11-01T09:00:00.000Z";
@@ -205,6 +206,11 @@ describe("moteur : chaque condition manquante renvoie en relecture avec sa raiso
     ["déjà relu", withCandidate({ reviewedBy: "admin-1" }), "candidate_not_pending"],
     // 1. Expéditeur, authentification, délai, destinataire.
     ["dépôt du portail", withMessageMetadata({ channel: "portal" }), "not_email_reply"],
+    [
+      "réponse sans jeton, rattachée par l'adresse de son expéditeur",
+      withMessageMetadata({ channel: TOKENLESS_REPLY_CHANNEL }),
+      "not_email_reply",
+    ],
     ["import manuel", withMessageMetadata({ imported_manually: true }), "not_email_reply"],
     [
       "sans marque d'import",

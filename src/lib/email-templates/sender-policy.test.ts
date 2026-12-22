@@ -54,6 +54,7 @@ const REPLY_POSSIBLE = [
 const UNCHANGED: Record<string, string> = {
   agent_request: "INFORMATION_AGENT_EMAIL_FROM",
   agent_court_registry: "INFORMATION_AGENT_EMAIL_FROM",
+  agent_roundtrip_probe: "INFORMATION_AGENT_EMAIL_FROM",
   operations_incident: "ALERT_EMAIL_FROM",
   replies_review_digest: "ALERT_EMAIL_FROM",
   privacy_request_operator: "ALERT_EMAIL_FROM",

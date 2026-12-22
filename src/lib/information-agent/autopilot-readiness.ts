@@ -9,7 +9,10 @@ import {
 } from "@/lib/information-agent/autopilot-rules";
 import { informationAgentPortalSecret } from "@/lib/information-agent-signed-link";
 import { assertInformationAgentControllerIdentity } from "@/lib/information-agent/message-guards";
-import { informationAgentOutboundEnabled } from "@/lib/information-agent/config";
+import {
+  informationAgentCanaryOnly,
+  informationAgentOutboundEnabled,
+} from "@/lib/information-agent/config";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
 import type { InformationAgentEmailTemplateContent } from "@/lib/information-agent-email-template";
 import { getPublishedInformationAgentEmailTemplate } from "@/lib/admin-information-agent-email-template";
@@ -50,15 +53,41 @@ const AUTOPILOT_ROUNDTRIP_MAX_AGE_DAYS = 30;
  * d'exploitation (`autopilotRoundtripExpiry`), cinq jours avant que le contrôle `roundtrip` ne bloque le mode réel.
  */
 const AUTOPILOT_ROUNDTRIP_WARNING_AGE_DAYS = 25;
+/** Au-delà de cet âge de la preuve, le pilote envoie une sonde : trois semaines d'essais avant l'échéance. */
+const AUTOPILOT_ROUNDTRIP_PROBE_AGE_DAYS = 7;
 const DAY_MS = 86_400_000;
+
+/** Libellé de chaque contrôle, partagé par l'écran et l'alerte de blocage du mode réel (`autopilot-blockage.ts`). */
+const AUTOPILOT_READINESS_LABELS = {
+  outbound_env: "Envoi activé dans l’environnement, canari coupé",
+  secrets: "Secrets et identité du responsable de traitement",
+  from_domain: "Expéditeur sur le domaine d’envoi et de réception",
+  resend_domain: "Domaine Resend vérifié (envoi et réception)",
+  roundtrip: "Aller-retour de réception prouvé depuis moins de 30 jours",
+  privacy_version: "Politique de confidentialité à la version minimale requise",
+  live_allowed: "Mode réel autorisé par la migration du lot 3",
+  art14_live: `Règle de l’article 14 active, délai de ${AUTOPILOT_ART14_LIVE_MAX_DAYS} jours au plus`,
+  aipd: "AIPD attestée le 23/11/2026 ou après",
+  manual_sends: `Au moins ${AUTOPILOT_MIN_MANUAL_SENDS} envois manuels réels, taux propres`,
+  simulation: "Au moins 7 jours de simulation, dont 5 jours effectifs, sans anomalie",
+  template_approved: "Modèle de message approuvé pour l’envoi automatique",
+  no_blocked_mission: "Aucune mission bloquée ni envoi à vérifier",
+  acting_admin: "Administrateur d’exécution toujours administrateur",
+} as const;
+
+/** Libellé d'une clé du journal ; une clé d'une ancienne version est rendue telle quelle. */
+export function autopilotReadinessLabel(key: string): string {
+  return (AUTOPILOT_READINESS_LABELS as Record<string, string | undefined>)[key] ?? key;
+}
 
 type AutopilotReadinessCheck = { key: string; label: string; ok: boolean; detail: string };
 
 /**
  * Preuve la plus récente de l'aller-retour de réception, calculée par la base à la volée
- * (`public.information_agent_roundtrip_proof`, migration 20261209100300) : l'attestation manuelle (`attestation`) ou
- * une réponse réelle reçue par le webhook, expéditeur authentifié et identique au destinataire, rattachée
- * automatiquement à un dossier envoyé (`reply`, avec ce dossier). Le garde SQL du mode réel lit la même fonction.
+ * (`public.information_agent_roundtrip_proof`, migration 20270101100000) : l'attestation manuelle (`attestation`), la
+ * sonde automatique du pilote reçue par le webhook (`probe`, voir `roundtrip-probe.ts`) ou une réponse réelle reçue
+ * par le webhook, expéditeur authentifié et identique au destinataire, rattachée par son jeton à un dossier envoyé
+ * (`reply`, avec ce dossier). Le garde SQL du mode réel lit la même fonction.
  * Jamais d'adresse.
  */
 /**
@@ -96,9 +125,10 @@ export async function loadPublishedTemplateFingerprint(): Promise<AutopilotPubli
   };
 }
 
+const ROUNDTRIP_PROOF_SOURCES = ["attestation", "reply", "probe"] as const;
 export type AutopilotRoundtripProof = {
   provenAt: string;
-  source: "attestation" | "reply";
+  source: (typeof ROUNDTRIP_PROOF_SOURCES)[number];
   caseId: string | null;
 };
 export type AutopilotReadiness = { ready: boolean; checks: AutopilotReadinessCheck[] };
@@ -140,20 +170,19 @@ function domainOfFrom(from: string | undefined): string | null {
  */
 export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): AutopilotReadiness {
   const { settings, stats, env, now } = input;
-  const check = (key: string, label: string, ok: boolean, detail: string) => ({
+  const check = (key: keyof typeof AUTOPILOT_READINESS_LABELS, ok: boolean, detail: string) => ({
     key,
-    label,
+    label: AUTOPILOT_READINESS_LABELS[key],
     ok,
     detail,
   });
   const checks: AutopilotReadinessCheck[] = [];
 
   const outbound = informationAgentOutboundEnabled(env);
-  const canaryOff = env.INFORMATION_AGENT_OUTBOUND_CANARY_ONLY === "false";
+  const canaryOff = !informationAgentCanaryOnly(env);
   checks.push(
     check(
       "outbound_env",
-      "Envoi activé dans l’environnement, canari coupé",
       outbound && canaryOff,
       outbound && canaryOff
         ? "INFORMATION_AGENT_OUTBOUND_ENABLED=true et canari coupé."
@@ -175,7 +204,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "secrets",
-      "Secrets et identité du responsable de traitement",
       secretsOk,
       secretsOk
         ? "Secret du portail (32 octets), clé Resend, secret du webhook et identité présents."
@@ -191,7 +219,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "from_domain",
-      "Expéditeur sur le domaine d’envoi et de réception",
       fromOk,
       fromOk
         ? "L’expéditeur est sur le domaine de réception."
@@ -205,7 +232,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "resend_domain",
-      "Domaine Resend vérifié (envoi et réception)",
       resendOk,
       input.verifiedResendDomains === null
         ? "Liste des domaines Resend illisible : non vérifiable."
@@ -220,11 +246,10 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "roundtrip",
-      "Aller-retour de réception prouvé depuis moins de 30 jours",
       roundtripAge < AUTOPILOT_ROUNDTRIP_MAX_AGE_DAYS,
       input.roundtripProof && Number.isFinite(roundtripAge)
         ? `Prouvé il y a ${Math.floor(roundtripAge)} jour(s) par ${describeRoundtripProof(input.roundtripProof)}.`
-        : "Jamais prouvé : ni attestation, ni réponse réelle authentifiée rattachée à son dossier.",
+        : "Jamais prouvé : ni sonde automatique reçue, ni attestation, ni réponse réelle authentifiée rattachée à son dossier.",
     ),
   );
 
@@ -235,7 +260,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "privacy_version",
-      "Politique de confidentialité à la version minimale requise",
       privacyOk,
       privacyOk
         ? `Version ${input.privacyVersion}.`
@@ -246,7 +270,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "live_allowed",
-      "Mode réel autorisé par la migration du lot 3",
       settings.liveAllowed,
       settings.liveAllowed
         ? "Verrou levé."
@@ -259,7 +282,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "art14_live",
-      `Règle de l’article 14 active, délai de ${AUTOPILOT_ART14_LIVE_MAX_DAYS} jours au plus`,
       art14Ok,
       art14Ok
         ? `Délai de ${settings.art14MaxAgeDays} jour(s).`
@@ -272,7 +294,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "aipd",
-      "AIPD attestée le 23/11/2026 ou après",
       Boolean(settings.aipdAttestedAt && settings.aipdVersion) && aipdRecent,
       !settings.aipdAttestedAt
         ? "Aucune attestation d’AIPD."
@@ -291,7 +312,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "manual_sends",
-      `Au moins ${AUTOPILOT_MIN_MANUAL_SENDS} envois manuels réels, taux propres`,
       manualOk,
       `${stats.manualRealSends} envoi(s) manuel(s) réel(s), ${stats.manualComplaints} plainte(s), ${stats.manualPermanentBounces} rebond(s) définitif(s).`,
     ),
@@ -302,13 +322,14 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   const simulationOk =
     simulationDays >= AUTOPILOT_MIN_SIMULATION_DAYS &&
     stats.cleanSimulationDays >= AUTOPILOT_MIN_CLEAN_SIMULATION_DAYS &&
-    stats.anomaliesSinceSimulation === 0;
+    // Exigé à l'activation seulement. En mode réel, une anomalie passagère bloquerait l'envoi sans fin (le compte
+    // part du début de la simulation) : ce sont les arrêts de sécurité (`evaluateAutopilotSafety`) qui agissent.
+    (settings.mode === "live" || stats.anomaliesSinceSimulation === 0);
   checks.push(
     check(
       "simulation",
-      "Au moins 7 jours de simulation, dont 5 jours effectifs, sans anomalie",
       simulationOk,
-      `${Math.floor(simulationDays)} jour(s) de simulation, ${stats.cleanSimulationDays} jour(s) effectif(s) (envoi simulé, aucun passage en erreur), ${stats.anomaliesSinceSimulation} anomalie(s).`,
+      `${Math.floor(simulationDays)} jour(s) de simulation, ${stats.cleanSimulationDays} jour(s) effectif(s) (envoi simulé, aucun passage en erreur), ${stats.anomaliesSinceSimulation} anomalie(s)${settings.mode === "live" ? ", comptées à l’activation seulement" : ""}.`,
     ),
   );
 
@@ -316,7 +337,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "template_approved",
-      "Modèle de message approuvé pour l’envoi automatique",
       templateOk,
       templateOk
         ? `Révision ${input.publishedTemplate.revision} approuvée (empreinte ${input.publishedTemplate.fingerprint}).`
@@ -328,7 +348,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "no_blocked_mission",
-      "Aucune mission bloquée ni envoi à vérifier",
       blocked === 0,
       blocked === 0 ? "Aucune." : `${blocked} mission(s) bloquée(s) ou à vérifier.`,
     ),
@@ -337,7 +356,6 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
   checks.push(
     check(
       "acting_admin",
-      "Administrateur d’exécution toujours administrateur",
       Boolean(settings.actingAdminId) && input.actingAdminIsAdmin === true,
       input.actingAdminIsAdmin === null
         ? "Lecture impossible pour le moment (panne passagère) : réessayer."
@@ -352,13 +370,14 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
 
 /** Preuve retenue, pour l'écran et le journal : sa nature et, pour une réponse, la référence du dossier. */
 export function describeRoundtripProof(proof: AutopilotRoundtripProof): string {
+  if (proof.source === "probe") return "la sonde automatique, reçue par le site";
   return proof.source === "reply" && proof.caseId
     ? `une réponse réelle authentifiée, rattachée au dossier ${informationAgentCaseReference(proof.caseId)} (${proof.caseId})`
     : "l’attestation manuelle";
 }
 
 /**
- * Échéance de la preuve d'aller-retour la plus récente (attestation ou réponse réelle) : `expiring` au-delà de
+ * Échéance de la preuve d'aller-retour la plus récente, de quelque nature qu'elle soit : `expiring` au-delà de
  * 25 jours, `expired` à 30 jours (le contrôle `roundtrip` bloque alors le mode réel), `valid` avant, `unverified`
  * sans preuve lisible. Fonction pure.
  */
@@ -385,6 +404,15 @@ export function autopilotRoundtripExpiry(
     ageDays: Math.floor(age),
     expiresAt: new Date(verified + AUTOPILOT_ROUNDTRIP_MAX_AGE_DAYS * DAY_MS).toISOString(),
   };
+}
+
+/** Une sonde d'aller-retour est-elle utile ? Aucune preuve, ou une preuve de plus de 7 jours. Fonction pure. */
+export function autopilotRoundtripProbeDue(
+  proof: AutopilotRoundtripProof | null,
+  now: Date,
+): boolean {
+  const proven = proof ? Date.parse(proof.provenAt) : NaN;
+  return !(now.getTime() - proven <= AUTOPILOT_ROUNDTRIP_PROBE_AGE_DAYS * DAY_MS);
 }
 
 /** Domaines vérifiés chez Resend (`GET /domains`), `null` si la liste est illisible. Aucune écriture. */
@@ -430,8 +458,9 @@ export async function loadRoundtripProof(
   });
   if (error) throw error;
   const row = data?.[0];
-  if (!row?.proven_at || (row.source !== "attestation" && row.source !== "reply")) return null;
-  return { provenAt: row.proven_at, source: row.source, caseId: row.case_id ?? null };
+  const source = ROUNDTRIP_PROOF_SOURCES.find((known) => known === row?.source);
+  if (!row?.proven_at || !source) return null;
+  return { provenAt: row.proven_at, source, caseId: row.case_id ?? null };
 }
 
 /** Réponse de l'API Auth pour un compte qui n'existe pas (et non une panne). */

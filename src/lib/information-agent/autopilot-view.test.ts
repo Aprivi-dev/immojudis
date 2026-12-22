@@ -1,3 +1,4 @@
+import type { RoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe-outlook";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -89,6 +90,7 @@ function view(
     })),
     lastRunAt: null,
     prepared: { total: 0, items: [] },
+    roundtripProbe: "scheduled",
   });
 }
 
@@ -218,7 +220,10 @@ describe("contrôle de préparation dans la vue", () => {
     ).matchAll(/\bcheck\(\s*"([a-z0-9_]+)",/g),
   ].map((match) => match[1]);
 
-  function readinessView(checks: Array<{ key: string; ok: boolean }>) {
+  function readinessView(
+    checks: Array<{ key: string; ok: boolean }>,
+    roundtripProbe: RoundtripProbeOutlook = "scheduled",
+  ) {
     return buildAutopilotView({
       settings: settings(),
       stats: parseAutopilotStats({}),
@@ -236,8 +241,17 @@ describe("contrôle de préparation dans la vue", () => {
       events: [],
       lastRunAt: null,
       prepared: { total: 0, items: [] },
+      roundtripProbe,
     }).readiness;
   }
+
+  it("aller-retour : ne dit « rien à faire » que si une sonde va partir", () => {
+    const action = (outlook: RoundtripProbeOutlook) =>
+      readinessView([{ key: "roundtrip", ok: false }], outlook).checks[0].action;
+    expect(action("scheduled")).toMatch(/^Rien à faire/);
+    expect(action("failed")).toMatch(/dans l’alerte/);
+    expect(action("not_sending")).toMatch(/^Aucun message de contrôle ne part/);
+  });
 
   it("trouve les conditions du contrôle", () => {
     expect(readinessKeys).toEqual(expect.arrayContaining(["aipd", "roundtrip", "acting_admin"]));

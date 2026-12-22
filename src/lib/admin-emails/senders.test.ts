@@ -132,7 +132,8 @@ describe("expéditeurs effectifs", () => {
     );
     // Seuls les messages de l'expéditeur transactionnel portent l'adresse de réponse.
     expect(result.EMAIL_REPLY_TO.usedBy).toEqual(result.TRANSACTIONAL_EMAIL_FROM.usedBy);
-    expect(result.INFORMATION_AGENT_EMAIL_FROM.usedBy).toHaveLength(2);
+    // Demande, demande à un greffe, sonde automatique de la réception.
+    expect(result.INFORMATION_AGENT_EMAIL_FROM.usedBy).toHaveLength(3);
     expect(result.CONTACT_EMAIL_FROM.usedBy).toEqual(["Message du formulaire de contact"]);
   });
 });

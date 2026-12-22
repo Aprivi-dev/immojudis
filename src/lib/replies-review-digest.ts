@@ -109,12 +109,9 @@ function section(rows: DigestRow[] | null, total: number | null): RepliesReviewD
 export async function loadRepliesReviewDigest(): Promise<RepliesReviewDigestContent> {
   const [replies, unrouted] = await Promise.all([
     supabaseAdmin
-      .from("information_agent_messages")
-      .select("from_email,subject", { count: "exact" })
-      .eq("direction", "inbound")
-      .eq("metadata->inbound_processing->>status", "review")
-      // Une réponse marquée comme traitée dans l'écran de l'agent quitte la relecture.
-      .is("metadata->>admin_handled_at", null)
+      // Seule définition d'une réponse en attente de relecture, partagée avec l'alerte des 48 heures.
+      .rpc("information_agent_replies_waiting_review", undefined, { count: "exact" })
+      .select("from_email,subject")
       .order("received_at", { ascending: false, nullsFirst: false })
       .limit(REPLIES_REVIEW_DIGEST_MAX_LISTED),
     supabaseAdmin

@@ -1,3 +1,8 @@
+import {
+  ROUNDTRIP_PROBE_OUTLOOK_TEXT,
+  type RoundtripProbeOutlook,
+} from "@/lib/information-agent/roundtrip-probe-outlook";
+
 /**
  * Modèle de vue des indicateurs d'exploitation de l'agent : tout est mis en forme côté serveur (texte français,
  * pourcentages, durées), le navigateur n'affiche que des chaînes. Chaque taux est donné AVEC son effectif : « 1
@@ -60,6 +65,7 @@ export function roundtripAgeDays(verifiedAt: string | null, now = new Date()): n
 export function buildInformationAgentOperationsView(
   raw: InformationAgentIndicatorsRaw,
   roundtripVerifiedAt: string | null,
+  roundtripProbe: RoundtripProbeOutlook,
   now = new Date(),
 ): InformationAgentOperationsView {
   const sent = raw.sent;
@@ -137,10 +143,10 @@ export function buildInformationAgentOperationsView(
       stale,
       label:
         age == null
-          ? "Jamais vérifié : envoyez-vous un message de test, répondez-y, puis contrôlez qu’il arrive en revue."
+          ? `jamais prouvé. ${ROUNDTRIP_PROBE_OUTLOOK_TEXT[roundtripProbe]}`
           : age === 0
-            ? "Vérifié aujourd’hui."
-            : `Vérifié il y a ${age} jour${age > 1 ? "s" : ""}${stale ? " : à refaire." : "."}`,
+            ? "prouvé aujourd’hui."
+            : `prouvé il y a ${age} jour${age > 1 ? "s" : ""}${stale ? ` : preuve expirée. ${ROUNDTRIP_PROBE_OUTLOOK_TEXT[roundtripProbe]}` : "."}`,
     },
   };
 }
