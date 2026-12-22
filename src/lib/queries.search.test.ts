@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   getSaleMapPoints,
   getSaleRowsByIds,
@@ -433,8 +433,12 @@ describe("Supabase sale search query", () => {
     });
 
     it("affiche la liste sans clôture quand cette lecture échoue", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const client = new QueryClient([page], [null, { code: "57014", message: "timeout" }]);
       expect(await read(client)).toEqual(page);
+      // Le code de l'erreur seulement, jamais son message.
+      expect(warn.mock.calls).toEqual([["[search] calendrier des ventes indisponible:", "57014"]]);
+      warn.mockRestore();
       expect(client.builders).toHaveLength(2);
     });
   });

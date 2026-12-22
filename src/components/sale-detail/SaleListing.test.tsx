@@ -139,7 +139,9 @@ describe("readable listing sections", () => {
       unmount();
       return text;
     };
-    expect(lead({ ...notary(), ...open })).toMatch(/^Date annoncéeClôture le 20 juin 2099$/);
+    expect(lead({ ...notary(), ...open })).toMatch(
+      /^Date annoncéeClôture le 20 juin 2099 à 10 h 00$/,
+    );
     expect(lead({ ...notary(), ...open, sale_venue_type: "state" })).toMatch(
       /^Échéance annoncée20 juin 2099/,
     );
@@ -148,6 +150,42 @@ describe("readable listing sections", () => {
     expect(lead({ ...notary(), ...open }, { aiReviewProjections: [held] })).not.toMatch(
       /Clôture|juin/,
     );
+  });
+
+  it("dates a midnight or hourless closing without any hour, State sales included", () => {
+    const opens_at = "2099-06-14T08:00:00Z";
+    const closing = (closes_at: string, sale_venue_type: "notary" | "state" = "notary") => {
+      const sale_procedure = { sale_window: { opens_at, closes_at } };
+      const sale = { ...notary(), sale_venue_type, sale_date: opens_at, sale_procedure };
+      const lead = render(<ListingOverview sale={sale} />);
+      const text = lead.container.querySelector("dl > div")!.textContent;
+      lead.unmount();
+      const details = render(<ListingPracticalDetails sale={sale} />);
+      const row = details.getByText("Clôture").parentElement!.textContent;
+      details.unmount();
+      return [text, row];
+    };
+    // Minuit à Paris le 21 : la clôture est le 20.
+    expect(closing("2099-06-20T22:00:00Z")).toEqual([
+      "Date annoncéeClôture le 20 juin 2099",
+      "Clôture20 juin 2099",
+    ]);
+    expect(closing("2099-06-20T22:00:00Z", "state")).toEqual([
+      "Échéance annoncée20 juin 2099",
+      "Clôture20 juin 2099",
+    ]);
+    expect(closing("2099-06-20T00:00:00Z")[0]).toBe("Date annoncéeClôture le 20 juin 2099");
+  });
+
+  it("leads with the sale's own date when it is neither the opening nor the closing", () => {
+    const sale_window = { opens_at: "2099-06-14T08:00:00Z", closes_at: "2099-06-20T08:00:00Z" };
+    const sale = {
+      ...notary(),
+      sale_date: "2099-06-17T12:00:00Z",
+      sale_procedure: { sale_window },
+    };
+    const { container } = render(<ListingOverview sale={sale} />);
+    expect(container.querySelector("dl > div")!.textContent).toContain("17 juin 2099 à 14 h 00");
   });
 
   it("shows both boundaries of a multi-day bidding window in Paris time", () => {
@@ -844,7 +882,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
         sale={item({
           sale_date: future,
           sale_procedure: {
-            sale_window: { opens_at: "2099-06-14T08:00:00Z", closes_at: "2099-06-15T08:00:00Z" },
+            sale_window: { opens_at: "2099-06-14T08:00:00Z", closes_at: "2099-06-14T10:00:00Z" },
           },
           lawyer_fact_sources: [manual("sale_date")],
         })}

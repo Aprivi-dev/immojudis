@@ -7,6 +7,7 @@ import { parisDateKey, parisMidnightUtc } from "@/lib/paris-time";
 export type SaleCountdownTarget = {
   target: Date | null;
   kind: "window" | "day" | "instant" | "unknown";
+  /** Jour de Paris de l'échéance quand son heure n'est pas connue. */
   dateOnly?: string;
   deadlineKnown?: boolean;
 };
@@ -32,7 +33,15 @@ export function resolveSaleCountdownTarget(
     procedure?.sale_session,
     rawPayload?.source_sale_schedule,
   ]);
-  if (end) return { target: new Date(end.at), kind: "window" };
+  if (end) {
+    // Un jour seul, ou minuit UTC (heure inconnue, comme dans `saleHearingTime`) : pas d'heure à compter.
+    const endDate = new Date(end.at);
+    return {
+      target: isCalendarDay(end.at) ? nextParisMidnight(end.at) : endDate,
+      kind: "window",
+      dateOnly: endDate.getTime() % 86_400_000 ? undefined : parisDateKey(endDate),
+    };
+  }
 
   if (!sale.sale_date) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(sale.sale_date) && !isCalendarDay(sale.sale_date)) return null;

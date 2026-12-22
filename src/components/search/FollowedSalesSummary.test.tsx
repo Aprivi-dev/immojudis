@@ -66,12 +66,12 @@ describe("FollowedSalesSummary", () => {
   });
 
   it("dit « clôture » le jour où des ventes se clôturent, « ventes suivies » quand une autre a lieu", () => {
-    const closing = (id: string) =>
+    const closing = (id: string, closes_at = "2026-11-06T11:00:00Z") =>
       favorite(id, {
         sale_venue_type: "notary",
         sale_date: "2026-11-01T09:00:00Z",
         sale_procedure: {
-          sale_window: { opens_at: "2026-11-01T09:00:00Z", closes_at: "2026-11-06T11:00:00Z" },
+          sale_window: { opens_at: "2026-11-01T09:00:00Z", closes_at },
         },
       });
     const today = (...todaySales: FavoriteSale[]) => {
@@ -82,6 +82,10 @@ describe("FollowedSalesSummary", () => {
     };
     expect(today(closing("a"))).toBe(
       "1clôture aujourd’hui, 12 h 00clôture aujourd’hui · Lyon, 12 h 00",
+    );
+    // Clôture à minuit pile à Paris : aucune heure.
+    expect(today(closing("a", "2026-11-06T23:00:00Z"))).toBe(
+      "1clôture aujourd’huiclôture aujourd’hui · Lyon",
     );
     expect(today(closing("a"), closing("b"))).toBe("2clôtures aujourd’huiclôtures aujourd’hui");
     expect(today(closing("a"), favorite("b"))).toBe("2aujourd’huiventes suivies aujourd’hui");

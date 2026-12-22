@@ -2572,7 +2572,7 @@ describe("the free unlock on the sale page", () => {
     await waitFor(() => {
       fireEvent.scroll(window);
       expect(screen.getByTestId("mobile-action-bar").textContent).toMatch(
-        /votre plafond · Clôture le 27 décembre 2099/,
+        /votre plafond · clôture le 27 déc. 2099/,
       );
     });
   });

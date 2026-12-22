@@ -107,7 +107,19 @@ describe("échéance : la clôture d'une vente ouverte plusieurs jours, sinon la
     // Minuit à Paris le 22 : la séance du 21 reste sur un jour. Le 28 : la clôture est le 27.
     expect(due({ sale_window: range(SALE_DATE, "2026-12-21T23:00:00Z") }).closing).toBe(false);
     const closing = due({ sale_window: range(SALE_DATE, "2026-12-28T00:00:00+01:00") });
-    expect(closing).toEqual({ date: "2026-12-27T22:59:59.999Z", closing: true });
+    expect(isPastDueDate(closing, new Date("2026-12-27T22:59:00Z"))).toBe(false);
+    expect(isPastDueDate(closing, new Date("2026-12-27T23:00:00Z"))).toBe(true);
+    expect(closing).toEqual({ date: "2026-12-27", closing: true });
+  });
+
+  it("garde la clôture d'une vente dont l'ouverture ou la date tombe à 0 h 00 pile", () => {
+    // Minuit à Paris le 22 : la date de vente est l'ouverture, pas la veille.
+    const opens = "2026-12-21T23:00:00Z";
+    const dated = (sale_date: string, closes: string) =>
+      saleClosesAt({ sale_date, sale_procedure: { sale_window: range(opens, closes) } });
+    expect(dated(opens, several.closes_at)).toBe(several.closes_at);
+    expect(dated(opens, "2026-12-27T23:00:00Z")).toBe("2026-12-27");
+    expect(dated("2026-12-26T23:00:00Z", several.closes_at)).toBe(several.closes_at);
   });
 
   it("garde la date de séance que la source donne hors de l'ouverture et de la clôture", () => {

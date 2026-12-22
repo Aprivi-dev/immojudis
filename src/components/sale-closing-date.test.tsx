@@ -205,12 +205,18 @@ describe("pastille et date d'accord, même quand la fenêtre n'est pas suivie", 
     ["audience au tribunal qui passe minuit", OPENS, "2026-12-21T23:30:00Z", "tribunal", "5h 0m"],
     ["séance propre dans la fenêtre", "2026-12-24T13:00:00Z", AFTER, "notary", "J-3"],
     ["clôture à minuit", OPENS, "2026-12-26T23:00:00Z", "notary", "J-5"],
+    ["clôture sans heure, la veille", OPENS, "2026-12-22T00:00:00Z", "notary", "J-1"],
   ] as const)("%s", (_, sale_date, closes_at, sale_venue_type, chip) => {
     vi.setSystemTime(new Date("2026-12-21T08:00:00Z"));
     const sale = openSale(closes_at, { sale_date, sale_venue_type });
     const card = listed("cards", sale);
     expect(within(card.row as HTMLElement).getByText(chip)).toBeTruthy();
-    const day = { "5h 0m": "vente le 21", "J-3": "vente le 24", "J-5": "clôture le 26" }[chip];
+    const day = {
+      "5h 0m": "vente le 21",
+      "J-3": "vente le 24",
+      "J-5": "clôture le 26",
+      "J-1": "clôture le 22",
+    }[chip];
     expect(card.text).toContain(`${day} déc. 2026`);
   });
 });

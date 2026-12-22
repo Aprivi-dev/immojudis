@@ -181,6 +181,17 @@ describe("buildPlanning", () => {
     expect(closed.dated.map((entry) => entry.saleId)).toEqual(["apres"]);
     expect(closed.undated).toEqual([]);
 
+    // Clôture à minuit pile à Paris : le jour qui s'achève, sans heure.
+    const midnight = { ...range, closes_at: "2026-10-26T23:00:00Z" };
+    const ending = favorite("minuit", {
+      sale_venue_type: "notary",
+      sale_date: range.opens_at,
+      sale_procedure: { sale_window: midnight },
+    });
+    expect(buildPlanning({ now: NOW, sales: sales([ending]) }).dated).toMatchObject([
+      { dayKey: "2026-10-26", daysUntil: 6, time: null },
+    ]);
+
     const held = buildPlanning({ now: NOW, sales: planned, dateBlocked: () => true });
     expect(held.dated).toEqual([]);
   });

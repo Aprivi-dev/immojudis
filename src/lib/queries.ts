@@ -526,7 +526,8 @@ async function withSaleSchedules(
     const schedules = await fetchSaleRowsByIds(db, catalogView, columns, {}, ids);
     const scheduleById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
     return cardRows(sales.map((sale) => ({ ...sale, ...scheduleById.get(sale.id) })));
-  } catch {
+  } catch (error) {
+    console.warn("[search] calendrier des ventes indisponible:", (error as { code?: string }).code);
     return sales;
   }
 }
