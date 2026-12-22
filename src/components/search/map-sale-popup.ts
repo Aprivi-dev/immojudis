@@ -1,8 +1,7 @@
 import type { Map as MapboxMap, Popup } from "mapbox-gl";
 import { dpeColor, extractDpe } from "@/lib/dpe";
 import {
-  formatClosingDate,
-  formatDate,
+  formatDueDate,
   formatPricePerM2,
   formatStartingPrice,
   propertyTypeLabel,
@@ -316,9 +315,8 @@ function stackNodes(view: StackView): HTMLElement[] {
 }
 
 function saleDateText(sale: AuctionSale): string | null {
-  const { date, closing } = saleDueDate(sale);
-  if (!date) return null;
-  return closing ? formatClosingDate(date) : formatDate(date);
+  const due = saleDueDate(sale);
+  return due.date ? formatDueDate(due) : null;
 }
 
 function saleFacts(sale: AuctionSale): string {

@@ -140,7 +140,7 @@ describe("listUnlockedSales", () => {
           },
           status: "upcoming",
           sale_verification_status: "conflict",
-          sale_venue_type: "tribunal",
+          sale_venue_type: "notary",
           raw_payload: { secret: true },
         },
       ],
@@ -168,7 +168,7 @@ describe("listUnlockedSales", () => {
         closesAt: "2026-11-27T17:00:00+00:00",
         status: "upcoming",
         verificationStatus: "conflict",
-        venueType: "tribunal",
+        venueType: "notary",
       },
     ]);
   });

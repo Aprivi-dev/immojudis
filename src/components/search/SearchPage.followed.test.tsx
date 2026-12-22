@@ -177,6 +177,7 @@ describe("/sales : abonné de l'offre Analyse", () => {
         ...rows[0],
         id,
         city: id,
+        sale_venue_type: "notary",
         sale_date: opens_at,
         sale_procedure: { sale_window: { opens_at, closes_at } },
       },
@@ -192,7 +193,7 @@ describe("/sales : abonné de l'offre Analyse", () => {
       });
       renderPage();
       const today = await screen.findByText(/aujourd’hui · /, {}, { timeout: PANEL_TIMEOUT });
-      expect(today.textContent).toBe("vente suivie aujourd’hui · Finale, 11 h 00");
+      expect(today.textContent).toBe("clôture aujourd’hui · Finale, 11 h 00");
     } finally {
       vi.useRealTimers();
     }

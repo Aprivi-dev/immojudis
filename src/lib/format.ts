@@ -13,12 +13,14 @@ export {
 } from "./format/numbers";
 export {
   formatDate,
-  formatClosingDate,
+  formatDueDate,
+  summaryDueDate,
   formatDateTime,
   formatClock,
   formatWeekdayDate,
   formatWeekday,
   formatShortDate,
+  formatNarrowDate,
   formatShortDateTime,
   formatNumericDate,
   formatNumericDateTime,

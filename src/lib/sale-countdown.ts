@@ -1,6 +1,6 @@
 import type { AuctionSale } from "./types";
 import { addDays, calendarDaysBetween, isCalendarDay } from "@/lib/calendar-day";
-import { parseSaleWindow } from "./sale-window";
+import { saleScheduleEnd } from "./sale-window";
 import { asRecordOrNull } from "@/lib/guards";
 import { parisDateKey, parisMidnightUtc } from "@/lib/paris-time";
 
@@ -27,17 +27,12 @@ export function resolveSaleCountdownTarget(
 ): SaleCountdownTarget | null {
   const procedure = asRecordOrNull(sale.sale_procedure);
   const rawPayload = asRecordOrNull(sale.raw_payload);
-  const schedules = [
+  const end = saleScheduleEnd(sale, [
     procedure?.sale_window,
     procedure?.sale_session,
     rawPayload?.source_sale_schedule,
-  ];
-
-  for (const schedule of schedules) {
-    const parsed = parseSaleWindow(schedule);
-    if (!parsed) continue;
-    return { target: new Date(parsed.closes_at), kind: "window" };
-  }
+  ]);
+  if (end) return { target: new Date(end.at), kind: "window" };
 
   if (!sale.sale_date) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(sale.sale_date) && !isCalendarDay(sale.sale_date)) return null;

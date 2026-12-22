@@ -14,6 +14,7 @@ import {
   type ComparedSale,
 } from "@/lib/search/sale-comparison";
 import { asRecord, asRecordOrNull } from "@/lib/guards";
+import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
@@ -99,6 +100,7 @@ export type SaleAnalysisSummary = {
   pricedItemCount: number;
   totalUserMaxBidEur: number | null;
   averageInvestmentScore: number | null;
+  /** La plus proche échéance (`summaryDueDate`) : une date de vente ou une clôture. */
   earliestSaleDate: string | null;
   cities: string[];
 };
@@ -419,7 +421,7 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
     .map((item) => item.sale?.investmentScore)
     .filter((value): value is number => value != null && Number.isFinite(value));
   const saleDates = saleItems
-    .map((item) => item.sale?.saleDate)
+    .map(({ sale }) => sale && summaryDueDate(sale).date)
     .filter((value): value is string => Boolean(value))
     .sort();
   const cities = Array.from(
@@ -518,7 +520,9 @@ async function fetchSaleSummaries(
   if (!includeAnalysis) {
     const { data, error } = await supabaseAdmin
       .from("auction_sales")
-      .select("id,city,department,starting_price_eur,sale_date,sale_procedure,status,raw_payload")
+      .select(
+        "id,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,status,raw_payload",
+      )
       .in("id", saleIds);
     if (error) throw error;
 
@@ -532,7 +536,7 @@ async function fetchSaleSummaries(
           department: sale.department,
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
-          closesAt: closesAtOf(sale.sale_procedure),
+          closesAt: closesAtOf(sale),
           investmentScore: null,
         },
       ]),
@@ -541,7 +545,9 @@ async function fetchSaleSummaries(
 
   const { data, error } = await auth.supabase
     .from("v_auction_sales_app")
-    .select("id,title,city,department,starting_price_eur,sale_date,sale_procedure,investment_score")
+    .select(
+      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,investment_score",
+    )
     .in("id", saleIds);
 
   if (error) throw error;
@@ -563,7 +569,7 @@ async function fetchSaleSummaries(
           department: sale.department,
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
-          closesAt: closesAtOf(sale.sale_procedure),
+          closesAt: closesAtOf(sale),
           investmentScore: sale.investment_score,
         },
       ]),
@@ -790,7 +796,7 @@ export async function buildCanonicalComparisonSnapshot(
       propertyType: sale.property_type,
       venueType: canonicalSaleVenueType(sale.sale_venue_type),
       saleDate: sale.sale_date,
-      closesAt: closesAtOf(sale.sale_procedure),
+      closesAt: closesAtOf(sale),
       startingPriceEur: sale.starting_price_eur,
       surfaceM2: sale.app_surface_m2,
       surfaceKind: sale.app_surface_kind,
@@ -804,8 +810,12 @@ export async function buildCanonicalComparisonSnapshot(
   return buildSaleComparisonSnapshot(comparedSales);
 }
 
-function closesAtOf(procedure: unknown): string | null {
-  return saleClosesAt({ sale_procedure: asRecordOrNull(procedure) });
+function closesAtOf(sale: {
+  sale_date: string | null;
+  sale_procedure: unknown;
+  sale_venue_type: string | null;
+}): string | null {
+  return saleClosesAt({ ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) });
 }
 
 function canonicalSaleVenueType(value: string | null): ComparedSale["venueType"] {

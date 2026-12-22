@@ -104,10 +104,13 @@ describe("pointsToVerify", () => {
 
     it("garde les points d'une vente encore ouverte aux offres", () => {
       const opens_at = "2026-10-12T08:00:00Z";
-      const sale_window = { opens_at, closes_at: "2026-10-22T16:00:00Z" };
-      expect(
-        keys(card({ app_surface_m2: null, sale_date: opens_at, sale_procedure: { sale_window } })),
-      ).toEqual(["surface"]);
+      const sale_procedure = {
+        sale_window: { opens_at, closes_at: "2026-10-22T16:00:00Z" },
+      };
+      const open = { app_surface_m2: null, sale_venue_type: "notary" as const, sale_procedure };
+      expect(keys(card({ ...open, sale_date: opens_at }))).toEqual(["surface"]);
+      // La carte montre la clôture : la date n'est pas « à vérifier ».
+      expect(keys(card({ ...open, sale_date: null }))).toEqual(["surface"]);
     });
 
     it("garde les points d'une audience d'aujourd'hui, avant comme après son heure", () => {

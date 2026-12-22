@@ -12,7 +12,13 @@ import {
   enableSaleComparisonShare,
   fetchSaleAnalysisSets,
 } from "@/lib/client-api";
-import { formatClosingDate, formatDate, formatPrice, formatStartingPrice } from "@/lib/format";
+import {
+  formatDate,
+  formatDueDate,
+  formatPrice,
+  formatStartingPrice,
+  summaryDueDate,
+} from "@/lib/format";
 import { userMessage } from "@/lib/user-messages";
 import type {
   SaleAnalysisItem,
@@ -242,7 +248,7 @@ function ComparisonCard({
             summary.averageInvestmentScore == null ? "—" : `${summary.averageInvestmentScore}/100`
           }
         />
-        <Metric label="Première audience" value={formatDate(summary.earliestSaleDate)} />
+        <Metric label="Première échéance" value={formatDate(summary.earliestSaleDate)} />
       </dl>
 
       {summary.cities.length ? (
@@ -295,6 +301,7 @@ function ComparisonCard({
 
 function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
   const sale = item.sale;
+  const due = sale && summaryDueDate(sale);
   const saleLabel = sale
     ? [sale.title, [sale.city, sale.department].filter(Boolean).join(" · ")]
         .filter(Boolean)
@@ -317,11 +324,9 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
             <p className="font-semibold text-muted-foreground">{saleLabel}</p>
           )}
           <p className="mt-1 text-xs text-muted-foreground">
-            {sale?.closesAt
-              ? formatClosingDate(sale.closesAt)
-              : sale?.saleDate
-                ? `Audience : ${formatDate(sale.saleDate)}`
-                : "Audience à confirmer"}
+            {due?.date
+              ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
+              : "Audience à confirmer"}
             {item.decision_status ? ` · ${DECISION_STATUS_LABELS[item.decision_status]}` : ""}
           </p>
         </div>

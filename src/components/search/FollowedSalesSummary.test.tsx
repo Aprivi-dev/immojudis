@@ -65,6 +65,28 @@ describe("FollowedSalesSummary", () => {
     ]);
   });
 
+  it("dit « clôture » le jour où des ventes se clôturent, « ventes suivies » quand une autre a lieu", () => {
+    const closing = (id: string) =>
+      favorite(id, {
+        sale_venue_type: "notary",
+        sale_date: "2026-11-01T09:00:00Z",
+        sale_procedure: {
+          sale_window: { opens_at: "2026-11-01T09:00:00Z", closes_at: "2026-11-06T11:00:00Z" },
+        },
+      });
+    const today = (...todaySales: FavoriteSale[]) => {
+      const { unmount } = render(<FollowedSalesSummary followed={followed({ todaySales })} />);
+      const [[, text]] = caseTexts();
+      unmount();
+      return text;
+    };
+    expect(today(closing("a"))).toBe(
+      "1clôture aujourd’hui, 12 h 00clôture aujourd’hui · Lyon, 12 h 00",
+    );
+    expect(today(closing("a"), closing("b"))).toBe("2clôtures aujourd’huiclôtures aujourd’hui");
+    expect(today(closing("a"), favorite("b"))).toBe("2aujourd’huiventes suivies aujourd’hui");
+  });
+
   it("n'affiche pas la case du jour sans vente suivie aujourd'hui, et dit « 12+ » au plafond de lecture", () => {
     render(
       <FollowedSalesSummary

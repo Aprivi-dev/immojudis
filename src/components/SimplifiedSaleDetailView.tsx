@@ -93,7 +93,8 @@ import {
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
-import { formatDate } from "@/lib/format";
+import { formatDueDate } from "@/lib/format";
+import { saleDueDate } from "@/lib/sale-window";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { PropertyIdentity } from "@/components/sale-detail/SaleDetailPropertyIdentity";
@@ -842,6 +843,12 @@ function SaleDetailWorkspace({
         ? "Première offre possible"
         : "Mise à prix";
 
+  // Une cession de l'État garde sa date de vente, sans « Clôture le ».
+  const barDue =
+    venueType === "state"
+      ? { date: displaySale.sale_date, closing: false }
+      : saleDueDate(displaySale);
+
   // Les sections de la fiche, rangées dans leurs étapes par `SALE_DETAIL_STEPS`.
   const detailSections: Record<SaleDetailSection, ReactNode> = {
     bien: (
@@ -1202,9 +1209,7 @@ function SaleDetailWorkspace({
             dossierInPanel && workspaceAvailable && heroCeiling != null
               ? {
                   caption: `votre plafond${
-                    !dateBlocked && displaySale.sale_date
-                      ? ` · ${formatDate(displaySale.sale_date)}`
-                      : ""
+                    !dateBlocked && barDue.date ? ` · ${formatDueDate(barDue)}` : ""
                   }`,
                   onOpen: () => setWorkspaceOpen(true),
                 }

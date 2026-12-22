@@ -402,7 +402,7 @@ const ListingRow = memo(function ListingRow({
             </span>
           ) : null}
           <SaleCountdown
-            sale={sale}
+            sale={facts.reviewed}
             precisionUnknown={locked}
             variant="chip"
             omitPast={facts.past}

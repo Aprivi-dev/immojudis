@@ -31,7 +31,7 @@ import { Terme } from "@/components/ceiling/Terme";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { saleSourceLinks } from "@/lib/sale-source-links";
-import { formatPrice } from "@/lib/format";
+import { formatDueDate, formatPrice } from "@/lib/format";
 import { isMunicipalityCenter, isUnverifiedPrecision } from "@/lib/mapbox-sales";
 import { buildStructuredDescription } from "@/lib/sale-description";
 import {
@@ -55,7 +55,7 @@ import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { saleHeadingSubtitle, saleReference } from "@/lib/seo";
 import { stateListingStatus } from "@/lib/property-characteristics";
-import { saleSession, saleWindow } from "@/lib/sale-window";
+import { saleClosesAt, saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import styles from "./SaleListing.module.css";
@@ -217,10 +217,13 @@ export function ListingOverview({
   const state = procedure.venueType === "state";
   const tribunal = procedure.venueType === "tribunal";
   const stateListing = state ? stateListingStatus(sale) : null;
+  // Vente ouverte aux offres plusieurs jours : sa clôture (l'ouverture est dans « Rendez-vous »). Une
+  // cession de l'État montre déjà la sienne sous « Échéance annoncée ».
+  const closesAt = state ? null : saleClosesAt(sale);
   const eventDate = state
     ? (schedule?.closes_at ?? sale.sale_date)
-    : (schedule?.opens_at ?? sale.sale_date);
-  const eventLabel = announcedSaleEventLabel(procedure.venueType);
+    : (closesAt ?? schedule?.opens_at ?? sale.sale_date);
+  const eventLabel = announcedSaleEventLabel(closesAt ? "unknown" : procedure.venueType);
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
     "sale.starting_price_eur",
@@ -392,7 +395,9 @@ export function ListingOverview({
                   sourceName={sale.source_name}
                   sourceUrl={sale.source_url}
                 >
-                  {listingDate(eventDate)}
+                  {closesAt
+                    ? formatDueDate({ date: closesAt, closing: true })
+                    : listingDate(eventDate)}
                 </AiReviewField>
                 {publicDateFact ? <PublicListingFactSource fact={publicDateFact} compact /> : null}
               </span>

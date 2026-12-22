@@ -112,7 +112,8 @@ describe("sale analysis sets", () => {
           city: "Nantes",
           department: "44",
           startingPriceEur: 80_000,
-          saleDate: "2026-07-20T09:00:00.000Z",
+          saleDate: "2026-07-10T09:00:00.000Z",
+          closesAt: "2026-07-20T09:00:00.000Z",
           investmentScore: 70,
         },
       }),
@@ -160,7 +161,7 @@ describe("sale analysis sets", () => {
         city: "Bordeaux",
         department: "33",
         property_type: "apartment",
-        sale_venue_type: "tribunal",
+        sale_venue_type: "notary",
         sale_date: "2026-11-12T09:00:00.000Z",
         sale_procedure: {
           sale_window: {

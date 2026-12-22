@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
-  formatClosingDate,
-  formatDate,
+  formatDueDate,
   formatPricePerM2,
   formatStartingPrice,
   occupancyLabel,
+  summaryDueDate,
 } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import Link from "next/link";
@@ -69,8 +69,7 @@ const ROWS: {
   { label: "Type de vente", value: (sale) => VENUE_LABELS[sale.venueType] },
   {
     label: "Date de vente",
-    value: ({ saleDate, closesAt }) =>
-      closesAt ? formatClosingDate(closesAt) : formatDate(saleDate),
+    value: (sale) => formatDueDate(summaryDueDate(sale)),
   },
   { label: "Occupation", value: (sale) => occupancyLabel(sale.occupancy) },
   { label: "Mise à prix", value: (sale) => formatStartingPrice(sale.startingPriceEur) },

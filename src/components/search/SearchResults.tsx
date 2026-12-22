@@ -163,9 +163,8 @@ export const ListingCard = memo(function ListingCard({
     removed?: RemovedFavoriteDossier | null,
   ) => void;
 }) {
-  const displaySurface = getDisplaySurface(
-    saleForSearchReview(sale, aiReviewProjections, aiReviewStatus),
-  );
+  const reviewed = saleForSearchReview(sale, aiReviewProjections, aiReviewStatus);
+  const displaySurface = getDisplaySurface(reviewed);
   const { isViewed } = useViewedSales();
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const { active: launchOffer, pending: launchPending } = useLaunchOffer();
@@ -357,7 +356,7 @@ export const ListingCard = memo(function ListingCard({
         >
           <Badge tone="neutral">{saleTypeBadgeLabel(sale)}</Badge>
           <SaleCountdown
-            sale={sale}
+            sale={reviewed}
             precisionUnknown={locked}
             variant="chip"
             omitPast={!stateListing && date.past}
@@ -428,7 +427,14 @@ export const ListingCard = memo(function ListingCard({
           <div className="min-w-0 border-l border-line-soft py-2.5 pl-3">
             <dt className="text-xs text-ink-soft">{dateLead}</dt>
             <dd className="mt-0.5 truncate text-sm font-semibold text-brand-navy tabular-nums">
-              {dateFact}
+              {!stateListing && date.narrowDay ? (
+                <AiReviewField fieldKey="sale.sale_date" {...review}>
+                  <span aria-hidden>{date.narrowDay}</span>
+                  <span className="sr-only">{date.text}</span>
+                </AiReviewField>
+              ) : (
+                dateFact
+              )}
             </dd>
           </div>
         </dl>

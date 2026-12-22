@@ -13,7 +13,7 @@ import {
   type SaleBlockedFields,
 } from "@/lib/ai-review-guard";
 import { fetchSalesAiReviewProjections } from "@/lib/client-api";
-import { formatDate, formatStartingPrice } from "@/lib/format";
+import { formatDueDate, formatStartingPrice, summaryDueDate } from "@/lib/format";
 import { UNLOCKED_SALES_PATH, saleDetailPath } from "@/lib/navigation";
 import * as queryKeys from "@/lib/query-keys";
 import { saleHeading } from "@/lib/sale-heading";
@@ -43,7 +43,7 @@ function UnlockedSaleItem({
     : heading.city && sale.department
       ? `${heading.city} (${sale.department})`
       : (heading.city ?? sale.department);
-  const date = blocked.date ? null : (sale.closesAt ?? sale.saleDate);
+  const due = summaryDueDate(sale);
   const price = blocked.price ? null : sale.startingPriceEur;
   return (
     <li className="rounded-xl border border-border bg-card p-4">
@@ -55,7 +55,9 @@ function UnlockedSaleItem({
       </Link>
       <p className="mt-1 text-sm text-muted-foreground">{place || "—"}</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {date ? `${sale.closesAt ? "Clôture" : "Vente"} le ${formatDate(date)} · ` : ""}
+        {!blocked.date && due.date
+          ? `${due.closing ? "" : "Vente le "}${formatDueDate(due)} · `
+          : ""}
         {price != null && price > 0
           ? `Mise à prix ${formatStartingPrice(price)}`
           : "Mise à prix à confirmer"}

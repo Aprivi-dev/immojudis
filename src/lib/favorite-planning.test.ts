@@ -161,7 +161,11 @@ describe("buildPlanning", () => {
     const range = { opens_at: "2026-10-19T08:00:00Z", closes_at };
     const planned = sales(
       [
-        favorite("fenetre", { sale_date: range.opens_at, sale_procedure: { sale_window: range } }),
+        favorite("fenetre", {
+          sale_venue_type: "notary",
+          sale_date: range.opens_at,
+          sale_procedure: { sale_window: range },
+        }),
         favorite("apres", { sale_date: "2026-10-28T09:00:00Z" }),
         favorite("avant", { sale_date: "2026-10-22T09:00:00Z" }),
       ],

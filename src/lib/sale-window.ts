@@ -1,4 +1,10 @@
-import { isPastParisDay, parisDateKey } from "@/lib/paris-time";
+import { summaryDueDate } from "@/lib/format";
+import {
+  isPastParisDay,
+  parisDateKey,
+  parisDateKeyOrNull,
+  startOfParisDay,
+} from "@/lib/paris-time";
 import type { AuctionSale } from "./types";
 
 /** Explicit source timestamps only; a court audience slot is not a bidding window. */
@@ -27,15 +33,51 @@ export function parseSaleWindow(value: unknown): { opens_at: string; closes_at: 
     : null;
 }
 
+type DatedSale = Pick<AuctionSale, "sale_date" | "sale_procedure"> & {
+  sale_venue_type?: string | null;
+};
+
 /**
- * Clôture d'une vente ouverte aux offres sur plusieurs jours (au moins deux jours civils de Paris) ;
- * `null` pour toutes les autres, qui suivent leur date de vente (`sale_date`).
+ * Fin de la vente d'après ses calendriers, du plus sûr au moins sûr : le premier lisible qui s'applique.
+ * Sur un seul jour de Paris, sa fin. Sur plusieurs jours, sa clôture (`closing`), sauf quand ces jours ne
+ * sont pas une période d'offres (audience au tribunal qui passe minuit) ou quand `sale_date` tombe un
+ * troisième jour : la source a alors donné une date de séance propre, que la vente garde.
  */
-export function saleClosesAt(sale: Pick<AuctionSale, "sale_procedure">): string | null {
-  const schedule = saleWindow(sale) ?? saleSession(sale);
-  if (!schedule) return null;
-  const { opens_at, closes_at } = schedule;
-  return parisDateKey(new Date(opens_at)) === parisDateKey(new Date(closes_at)) ? null : closes_at;
+export function saleScheduleEnd(
+  sale: DatedSale,
+  schedules: readonly unknown[],
+): { at: string; closing: boolean } | null {
+  for (const value of schedules) {
+    const schedule = parseSaleWindow(value);
+    if (!schedule) continue;
+    const opening = parisDateKey(new Date(schedule.opens_at));
+    const at = beforeMidnight(schedule.closes_at);
+    const closingDay = parisDateKey(new Date(at));
+    if (opening === closingDay) return { at, closing: false };
+    if (sale.sale_venue_type === "tribunal") continue;
+    const saleDay = parisDateKeyOrNull(sale.sale_date && beforeMidnight(sale.sale_date));
+    if (saleDay && saleDay !== opening && saleDay !== closingDay) continue;
+    return { at, closing: true };
+  }
+  return null;
+}
+
+/** Une fin à 0 h 00 pile (Paris) appartient au jour qui s'achève : une milliseconde plus tôt. */
+function beforeMidnight(value: string): string {
+  const instant = new Date(value);
+  return instant.getTime() === startOfParisDay(instant).getTime()
+    ? new Date(instant.getTime() - 1).toISOString()
+    : value;
+}
+
+/**
+ * Clôture d'une vente ouverte aux offres sur plusieurs jours de Paris ; `null` pour toutes les autres,
+ * qui suivent leur date de vente (`sale_date`).
+ */
+export function saleClosesAt(sale: DatedSale): string | null {
+  const { sale_window, sale_session } = sale.sale_procedure ?? {};
+  const end = saleScheduleEnd(sale, [sale_window, sale_session]);
+  return end?.closing ? end.at : null;
 }
 
 /** La date qu'une vente affiche et qui la classe à venir ou passée. */
@@ -45,9 +87,8 @@ export type SaleDueDate = {
   closing: boolean;
 };
 
-export function saleDueDate(sale: Pick<AuctionSale, "sale_date" | "sale_procedure">): SaleDueDate {
-  const closesAt = saleClosesAt(sale);
-  return { date: closesAt ?? sale.sale_date, closing: closesAt != null };
+export function saleDueDate(sale: DatedSale): SaleDueDate {
+  return summaryDueDate({ saleDate: sale.sale_date, closesAt: saleClosesAt(sale) });
 }
 
 /** Une clôture est passée à son heure ; un jour de vente, au minuit de Paris qui le suit. */

@@ -58,6 +58,8 @@ export type ListingRowFacts = {
   /** Voir `ListingDate` ; faux quand la relecture retient la date. */
   closing: boolean;
   procedure: SaleProcedurePresentation;
+  /** La vente sans ce que la relecture retient : pour la pastille d'échéance. */
+  reviewed: AuctionSale;
   /** Champs que la relecture IA bloque : chacun s'affiche par `AiReviewField`. */
   blocked: SaleBlockedFields;
   /** Propriétés communes des `AiReviewField` de la ligne. */
@@ -81,9 +83,8 @@ export function listingRowFacts(
   const department = listingDepartmentLine(sale, options);
   const place = shownCity ?? department ?? "Localisation à préciser";
   const code = departmentCode(sale.department);
-  const displaySurface = getDisplaySurface(
-    saleForSearchReview(sale, aiReviewProjections, aiReviewStatus),
-  );
+  const reviewed = saleForSearchReview(sale, aiReviewProjections, aiReviewStatus);
+  const displaySurface = getDisplaySurface(reviewed);
   const procedure = getSaleProcedure(sale);
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);
@@ -110,6 +111,7 @@ export function listingRowFacts(
     past: date.past,
     closing: date.closing && !blocked.date,
     procedure,
+    reviewed,
     blocked,
     review: {
       projections: aiReviewProjections,

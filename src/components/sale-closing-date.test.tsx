@@ -147,7 +147,7 @@ describe("vente ouverte aux offres plusieurs jours", () => {
     expect(within(card.row as HTMLElement).getByText("J-5")).toBeTruthy();
     expect(screen.getByTestId("card-facts-line").textContent).toContain("clôture le 27 déc. 2026");
     expect([...card.row.querySelectorAll("dl > div")].map(text)).toContain(
-      "Clôture le27 déc. 2026",
+      "Clôture le27 déc. 2627 décembre 2026",
     );
     expect(card.text).not.toMatch(/vente (le|passée)/i);
     cleanup();
@@ -193,19 +193,33 @@ describe("vente ouverte aux offres plusieurs jours", () => {
   it("ne dit ni la date ni la clôture d'une date retenue par la relecture", () => {
     for (const view of ["cards", "dense", "table"] as const) {
       const held = listed(view, openSale(AFTER, { starting_price_eur: null }), [HELD_DATE]);
-      expect(`${held.text} ${held.label}`, view).not.toMatch(/clôture|27 déc/i);
+      expect(`${held.text} ${held.label}`, view).not.toMatch(/clôture|27 déc|J-\d/i);
       cleanup();
     }
     expect(popup(severalDays, [HELD_DATE])).not.toMatch(/Clôture|décembre/);
   });
 });
 
+describe("pastille et date d'accord, même quand la fenêtre n'est pas suivie", () => {
+  it.each([
+    ["audience au tribunal qui passe minuit", OPENS, "2026-12-21T23:30:00Z", "tribunal", "5h 0m"],
+    ["séance propre dans la fenêtre", "2026-12-24T13:00:00Z", AFTER, "notary", "J-3"],
+    ["clôture à minuit", OPENS, "2026-12-26T23:00:00Z", "notary", "J-5"],
+  ] as const)("%s", (_, sale_date, closes_at, sale_venue_type, chip) => {
+    vi.setSystemTime(new Date("2026-12-21T08:00:00Z"));
+    const sale = openSale(closes_at, { sale_date, sale_venue_type });
+    const card = listed("cards", sale);
+    expect(within(card.row as HTMLElement).getByText(chip)).toBeTruthy();
+    const day = { "5h 0m": "vente le 21", "J-3": "vente le 24", "J-5": "clôture le 26" }[chip];
+    expect(card.text).toContain(`${day} déc. 2026`);
+  });
+});
+
 describe("vente ouverte et close le même jour de Paris", () => {
-  it("garde la date de vente et la pastille d'aujourd'hui", () => {
+  it("garde la date de vente, sans clôture", () => {
     vi.setSystemTime(new Date("2026-12-21T14:00:00Z"));
     const sameDay = openSale("2026-12-21T17:00:00Z");
     const card = listed("cards", sameDay);
-    expect(card.text).toContain("3h 0m");
     expect(card.text).toContain("vente le 21 déc. 2026");
     expect(card.text).not.toMatch(/clôture/i);
     cleanup();

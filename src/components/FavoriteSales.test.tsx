@@ -755,7 +755,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     // Chaque audience au tribunal a son bouton agenda.
     expect(screen.getAllByRole("button", { name: "Ajouter à mon agenda" })).toHaveLength(2);
     // La vente reportée n'est pas datée : mise à part, jamais « à confirmer ».
-    const undated = screen.getByRole("heading", { name: "Sans audience datée" }).parentElement!;
+    const undated = screen.getByRole("heading", { name: "Sans date" }).parentElement!;
     expect(undated.textContent).toContain("Appartement de 68 m² à Reportee");
     expect(screen.queryByText(/à confirmer/i)).toBeNull();
     // Les changements récents et les ventes passées sont dans la vue.
@@ -867,7 +867,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     unmount();
     window.history.replaceState(null, "", "/favoris#planning");
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Sans audience datée" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sans date" })).toBeTruthy();
     expect(selectedTab()).toBe("Mon planning");
   });
 
@@ -953,10 +953,8 @@ describe("FavoriteSales : « Mon planning »", () => {
     serve([favorite("sansdate", { sale_date: null })]);
     await client.invalidateQueries({ queryKey: ["favorites", "user-1"] });
 
-    expect(await screen.findByText("Aucune audience à venir")).toBeTruthy();
-    expect(
-      screen.getByText("Vos ventes dont l’audience est datée apparaissent ici, par ordre de date."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Aucune vente à venir")).toBeTruthy();
+    expect(screen.getByText("Vos ventes datées apparaissent ici, par ordre de date.")).toBeTruthy();
     expect(selectedTab()).toBe("Mon planning");
   });
 
@@ -1055,13 +1053,13 @@ describe("FavoriteSales : « Mon planning »", () => {
     });
     renderPage();
     await openPlanning();
-    await screen.findByRole("heading", { name: "Sans audience datée" });
+    await screen.findByRole("heading", { name: "Sans date" });
 
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(plannedWords()).not.toMatch(value);
   });
 
-  it("range une vente dont la date est retenue parmi les ventes sans audience datée", async () => {
+  it("range une vente dont la date est retenue parmi les ventes sans date", async () => {
     mocks.checkoutOpen.mockReturnValue(true);
     serve([favorite("retenue", { ...heldApartment, sale_date: inDays(3) })]);
     mocks.fetchSalesAiReviewProjections.mockResolvedValue({
@@ -1070,8 +1068,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
     await openPlanning();
 
-    const undated = (await screen.findByRole("heading", { name: "Sans audience datée" }))
-      .parentElement!;
+    const undated = (await screen.findByRole("heading", { name: "Sans date" })).parentElement!;
     expect(undated.textContent).toContain("Appartement de 45 m² à Lormont");
     expect(screen.queryAllByRole("article")).toHaveLength(0);
   });
@@ -1135,7 +1132,7 @@ describe("FavoriteSales : « Mon planning »", () => {
 
     expect(screen.getByRole("status").textContent).toBe("Vérification des dates en cours…");
     expect(screen.queryAllByRole("article")).toHaveLength(0);
-    expect(screen.queryByRole("heading", { name: "Sans audience datée" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sans date" })).toBeNull();
     expect(mocks.fetchSalesAiReviewProjections).not.toHaveBeenCalled();
   });
 
@@ -1310,8 +1307,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     });
     renderPage();
 
-    const undated = (await screen.findByRole("heading", { name: "Sans audience datée" }))
-      .parentElement!;
+    const undated = (await screen.findByRole("heading", { name: "Sans date" })).parentElement!;
     expect(undated.textContent).toContain("Maison à Toulouse");
     expect(undated.textContent).toContain("Débloquée, pas dans vos favoris");
     expect(screen.queryAllByRole("article")).toHaveLength(0);
@@ -1380,7 +1376,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     await openPlanning();
 
     expect(screen.getByText("Archivées (1)")).toBeTruthy();
-    expect(screen.queryByText("Aucune audience à venir")).toBeNull();
+    expect(screen.queryByText("Aucune vente à venir")).toBeNull();
     expect(screen.queryByRole("button", { name: /Exporter mes/ })).toBeNull();
   });
 

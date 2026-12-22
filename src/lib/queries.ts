@@ -18,6 +18,7 @@ import { assertCloudConfigured } from "./query-configuration";
 import { sanitizeAuctionSaleForDisplay } from "./listing-data-cleanup";
 import { fetchPublicSaleSummary } from "./public-sale-summary";
 import { saleRows } from "./sale-rows";
+import { saleClosesAt } from "./sale-window";
 import { readPagedRows } from "./paged-read";
 import {
   PHOTO_MIRROR_BROWSER_TIMEOUT_MS,
@@ -60,9 +61,6 @@ const SALE_CARD_COLUMN_NAMES = [
   "property_type",
   "starting_price_eur",
   "sale_date",
-  // Le seul calendrier de la procédure (`cardRows`) : le reste est lourd et se lit sur la fiche.
-  "sale_window:sale_procedure->sale_window",
-  "sale_session:sale_procedure->sale_session",
   "latitude",
   "longitude",
   "occupancy_status",
@@ -81,18 +79,25 @@ const SALE_CARD_COLUMN_NAMES = [
   "completeness_tier",
 ] as const;
 
-const SALE_CARD_COLUMNS = SALE_CARD_COLUMN_NAMES.join(",");
+/** Le seul calendrier de la procédure (`cardRows`) : le reste est lourd et se lit sur la fiche. */
+const SALE_SCHEDULE_COLUMNS =
+  "sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session";
+/** Sans calendrier : la seule liste à demander dans une requête triée de la vue Découverte. */
+const SALE_CARD_BASE_COLUMNS = SALE_CARD_COLUMN_NAMES.join(",");
+const SALE_CARD_COLUMNS = `${SALE_CARD_BASE_COLUMNS},${SALE_SCHEDULE_COLUMNS}`;
 
-/** Lignes de `SALE_CARD_COLUMNS`, leur calendrier remis à sa place dans `sale_procedure`. */
+/**
+ * Lignes de `SALE_CARD_COLUMNS`. Le calendrier ne reste, dans `sale_procedure`, que s'il donne une
+ * clôture (`saleClosesAt`) : une vente d'un seul jour garde la carte et la pastille de sa date.
+ */
 function cardRows(data: unknown): AuctionSale[] {
   return saleRows(data).map((row) => {
     const { sale_window, sale_session, ...sale } = row as AuctionSale & {
       sale_window?: unknown;
       sale_session?: unknown;
     };
-    return sale_window || sale_session
-      ? { ...sale, sale_procedure: { sale_window, sale_session } }
-      : sale;
+    const dated = { ...sale, sale_procedure: { sale_window, sale_session } };
+    return saleClosesAt(dated) ? dated : sale;
   });
 }
 
@@ -474,7 +479,7 @@ export async function getSalesForSearch(
 
   // The discovery view is a security barrier. EXPLAIN shows that selecting
   // IDs and then re-reading the barrier doubles its materialization cost, so
-  // keep its existing single request. The app search view is invoker-safe and
+  // keep its single sorted request. The app search view is invoker-safe and
   // can prune the heavy lateral projections when the first request selects
   // only IDs.
   if (!options.discovery) {
@@ -492,7 +497,7 @@ export async function getSalesForSearch(
     return orderSalesByIds(cardRows(rows), ids);
   }
 
-  let q = applySearchOrder(db.from(catalogView).select(SALE_CARD_COLUMNS), sort).range(
+  let q = applySearchOrder(db.from(catalogView).select(SALE_CARD_BASE_COLUMNS), sort).range(
     offset,
     offset + limit - 1,
   );
@@ -501,7 +506,29 @@ export async function getSalesForSearch(
 
   const { data, error } = await q;
   if (error) throw error;
-  return cardRows(data);
+  return withSaleSchedules(db, catalogView, saleRows(data));
+}
+
+/**
+ * Ajoute leur clôture aux cartes d'une page Découverte. Lue à part, par identifiants : dans la requête
+ * triée, la vue calculerait `sale_procedure` pour tout le catalogue filtré avant de couper la page
+ * (mesuré : plus de 2 s au lieu de 2 ms). Une audience au tribunal n'a pas de clôture : elle n'est pas
+ * relue. Si cette lecture échoue, la liste s'affiche avec les dates de vente.
+ */
+async function withSaleSchedules(
+  db: SupabaseReader,
+  catalogView: typeof DETAIL_VIEW,
+  sales: AuctionSale[],
+): Promise<AuctionSale[]> {
+  const ids = sales.filter((sale) => sale.sale_venue_type !== "tribunal").map(({ id }) => id);
+  try {
+    const columns = `id,${SALE_SCHEDULE_COLUMNS}`;
+    const schedules = await fetchSaleRowsByIds(db, catalogView, columns, {}, ids);
+    const scheduleById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
+    return cardRows(sales.map((sale) => ({ ...sale, ...scheduleById.get(sale.id) })));
+  } catch {
+    return sales;
+  }
 }
 
 export async function getSalesCount(

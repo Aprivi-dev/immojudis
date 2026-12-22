@@ -4,6 +4,7 @@ import { departmentCode } from "@/lib/department-code";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import {
   formatDate,
+  formatNarrowDate,
   formatShortDate,
   formatStartingPrice,
   isQualifiedPropertyType,
@@ -162,6 +163,8 @@ export type ListingDate = {
   text: string;
   /** Le jour à venir en court (« 6 nov. 2026 ») ; `null` quand il n'y en a pas à montrer. */
   shortDay: string | null;
+  /** Le même jour, année sur deux chiffres (« 6 nov. 26 »), pour la case étroite de la carte. */
+  narrowDay: string | null;
   past: boolean;
   /** Le jour montré est une clôture : la vue le dit (« Clôture le »), ce n'est pas le jour de la vente. */
   closing: boolean;
@@ -170,11 +173,12 @@ export type ListingDate = {
 export function listingDate(sale: AuctionSale, now: Date = new Date()): ListingDate {
   const due = saleDueDate(sale);
   if (isPastDueDate(due, now)) {
-    return { text: "Vente passée", shortDay: null, past: true, closing: false };
+    return { text: "Vente passée", shortDay: null, narrowDay: null, past: true, closing: false };
   }
   return {
     text: formatDate(due.date),
     shortDay: formatShortDate(due.date, null),
+    narrowDay: formatNarrowDate(due.date),
     past: false,
     closing: due.closing,
   };

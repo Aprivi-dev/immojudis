@@ -1,5 +1,6 @@
 import type { FavoriteSale } from "@/lib/favorites";
 import { calendarDaysBetween } from "@/lib/calendar-day";
+import { summaryDueDate } from "@/lib/format";
 import { parisDateKey } from "@/lib/paris-time";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
 import type { UnlockedSaleSummary } from "@/lib/sale-unlocks";
@@ -47,7 +48,7 @@ export type Planning = {
   dated: PlanningEntry[];
   /** Audiences à venir des favoris marqués « Archivé », dans le même ordre ; jamais exportées. */
   archived: PlanningEntry[];
-  /** Ventes sans audience datée à retenir (sans date, reportée, contredite, écartée). */
+  /** Ventes sans date à retenir (sans date, reportée, contredite, écartée). */
   undated: PlannedSale[];
 };
 
@@ -93,10 +94,7 @@ export function plannedSales({
           status: summary.status,
           verificationStatus: summary.verificationStatus,
         },
-        due: {
-          date: summary.closesAt ?? summary.saleDate,
-          closing: Boolean(summary.closesAt),
-        },
+        due: summaryDueDate(summary),
         tribunal: summary.venueType === "tribunal",
         favorite: null,
       })),

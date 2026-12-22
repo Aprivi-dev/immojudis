@@ -89,11 +89,38 @@ describe("échéance : la clôture d'une vente ouverte plusieurs jours, sinon la
     ["2026-07-10T21:30:00Z", "2026-07-10T22:30:00Z", true],
     // Le jour du passage à l'heure d'hiver dure 25 heures, celui de l'heure d'été 23.
     ["2026-10-24T22:00:00Z", "2026-10-25T22:59:00Z", false],
-    ["2026-03-28T23:00:00Z", "2026-03-29T22:00:00Z", true],
+    ["2026-03-28T23:00:00Z", "2026-03-29T22:01:00Z", true],
   ])("compte les jours de Paris : %s → %s", (opens, closes, isClosing) => {
-    expect(saleClosesAt({ sale_procedure: { sale_window: range(opens, closes) } })).toBe(
-      isClosing ? closes : null,
-    );
+    expect(
+      saleClosesAt({ sale_date: null, sale_procedure: { sale_window: range(opens, closes) } }),
+    ).toBe(isClosing ? closes : null);
+  });
+
+  it("ne donne jamais de clôture à une audience au tribunal qui passe minuit", () => {
+    const sale_session = range(SALE_DATE, "2026-12-21T23:30:00Z");
+    const sale = { sale_date: SALE_DATE, sale_procedure: { sale_session } };
+    expect(saleClosesAt({ ...sale, sale_venue_type: "tribunal" })).toBeNull();
+    expect(saleClosesAt({ ...sale, sale_venue_type: "notary" })).toBe(sale_session.closes_at);
+  });
+
+  it("rattache une fin à 0 h 00 pile au jour qui s'achève", () => {
+    // Minuit à Paris le 22 : la séance du 21 reste sur un jour. Le 28 : la clôture est le 27.
+    expect(due({ sale_window: range(SALE_DATE, "2026-12-21T23:00:00Z") }).closing).toBe(false);
+    const closing = due({ sale_window: range(SALE_DATE, "2026-12-28T00:00:00+01:00") });
+    expect(closing).toEqual({ date: "2026-12-27T22:59:59.999Z", closing: true });
+  });
+
+  it("garde la date de séance que la source donne hors de l'ouverture et de la clôture", () => {
+    const dated = (sale_date: string | null, sale_window = several) =>
+      saleDueDate({ sale_date, sale_procedure: { sale_window } });
+    const session = "2026-12-24T13:00:00Z";
+    expect(dated(session)).toEqual({ date: session, closing: false });
+    for (const sale_date of [several.opens_at, several.closes_at, null]) {
+      expect(dated(sale_date)).toEqual({ date: several.closes_at, closing: true });
+    }
+    // Une date de vente égale à une clôture de minuit reste la clôture.
+    const midnight = "2026-12-27T23:00:00Z";
+    expect(dated(midnight, range(SALE_DATE, midnight)).closing).toBe(true);
   });
 
   it("passe une clôture à son heure, un jour de vente au minuit de Paris qui le suit", () => {

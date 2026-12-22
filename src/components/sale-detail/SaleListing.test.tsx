@@ -127,6 +127,29 @@ describe("readable listing sections", () => {
     });
   });
 
+  it("leads with the closing date of a multi-day offer period, except for a State sale", () => {
+    const opens_at = "2099-06-14T08:00:00Z";
+    const open = {
+      sale_date: opens_at,
+      sale_procedure: { sale_window: { opens_at, closes_at: "2099-06-20T08:00:00Z" } },
+    };
+    const lead = (sale: AuctionSale, props = {}) => {
+      const { container, unmount } = render(<ListingOverview sale={sale} {...props} />);
+      const text = container.querySelector("dl > div")!.textContent;
+      unmount();
+      return text;
+    };
+    expect(lead({ ...notary(), ...open })).toMatch(/^Date annoncéeClôture le 20 juin 2099$/);
+    expect(lead({ ...notary(), ...open, sale_venue_type: "state" })).toMatch(
+      /^Échéance annoncée20 juin 2099/,
+    );
+    expect(lead(item(open))).toMatch(/^Audience annoncée14 juin 2099/);
+    const held = { field_key: "sale.sale_date", review_state: "unresolved", is_publishable: false };
+    expect(lead({ ...notary(), ...open }, { aiReviewProjections: [held] })).not.toMatch(
+      /Clôture|juin/,
+    );
+  });
+
   it("shows both boundaries of a multi-day bidding window in Paris time", () => {
     render(
       <ListingPracticalDetails

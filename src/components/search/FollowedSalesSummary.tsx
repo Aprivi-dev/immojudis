@@ -72,7 +72,7 @@ type Case = {
  * déjà connue du compte, chacune un lien vers l'endroit où la voir en entier.
  *
  * - ventes suivies (« Mes favoris ») ;
- * - ventes suivies qui ont lieu aujourd'hui, seulement s'il y en a (une seule : lien vers sa fiche) ;
+ * - ventes suivies qui ont lieu ou se clôturent aujourd'hui, seulement s'il y en a (une seule : lien vers sa fiche) ;
  * - changements récents des ventes suivies (30 jours, « Changements récents » de « Mes favoris ») ;
  * - nouvelles ventes des alertes : notifications non lues de la cloche (« Mes alertes »).
  *
@@ -94,6 +94,7 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
   }
 
   if (todaySales.length > 0) {
+    const closings = todaySales.every(({ sale }) => saleDueDate(sale).closing);
     const only = todaySales.length === 1 ? todaySales[0] : null;
     const time = only ? saleHearingTime(saleDueDate(only.sale).date) : null;
     const place = only?.sale.city?.trim() || null;
@@ -102,8 +103,8 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
       key: "today",
       href: only ? saleDetailPath(only.saleId) : "/favoris",
       value: todaySales.length.toLocaleString("fr-FR"),
-      label: `${plural(todaySales.length, "vente suivie", "ventes suivies")} aujourd’hui${detail ? ` · ${detail}` : ""}`,
-      shortLabel: time ? `aujourd’hui, ${time}` : "aujourd’hui",
+      label: `${closings ? plural(todaySales.length, "clôture") : plural(todaySales.length, "vente suivie", "ventes suivies")} aujourd’hui${detail ? ` · ${detail}` : ""}`,
+      shortLabel: `${closings ? `${plural(todaySales.length, "clôture")} ` : ""}aujourd’hui${time ? `, ${time}` : ""}`,
       urgent: true,
     });
   }
