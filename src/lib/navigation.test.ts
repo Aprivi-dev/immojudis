@@ -187,7 +187,7 @@ describe("saleDetailPath", () => {
 
 describe("salesReturnLabel", () => {
   it("nomme la page d'origine", () => {
-    expect(salesReturnLabel("/favoris")).toBe("Retour à mes favoris");
+    expect(salesReturnLabel("/favoris")).toBe("Retour à mes ventes");
     expect(salesReturnLabel("/alertes")).toBe("Retour à mes alertes");
     expect(salesReturnLabel("/comparaisons")).toBe("Retour à mes comparaisons");
     expect(salesReturnLabel("/tribunaux/justice-tj-1-93")).toBe("Retour au tribunal");
@@ -287,13 +287,13 @@ describe("accountLinksFor", () => {
 
   it("ajoute « Mes ventes débloquées » aux seuls comptes sans l'offre Analyse", () => {
     expect(labels(false)).toEqual([
-      "Mes favoris",
+      "Mes ventes",
       "Mes alertes",
       "Mes ventes débloquées",
       "Mes comparaisons",
       "Mon compte",
     ]);
-    expect(labels(true)).toEqual(["Mes favoris", "Mes alertes", "Mes comparaisons", "Mon compte"]);
+    expect(labels(true)).toEqual(["Mes ventes", "Mes alertes", "Mes comparaisons", "Mon compte"]);
   });
 
   it("n'affiche rien de propre à l'une ou l'autre offre tant que l'offre est inconnue", () => {

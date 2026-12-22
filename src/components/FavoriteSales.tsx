@@ -143,7 +143,7 @@ export function FavoriteSales() {
   );
 
   const checkingDates = aiReviewStatus === "loading";
-  // `null` tant que ni la personne, ni l'adresse (`#planning`), ni les dates lues n'ont choisi l'onglet.
+  // `null` tant que ni la personne, ni l'adresse (`#planning`, `#favoris`), ni les dates lues n'ont choisi l'onglet.
   // Choisi une fois : une vente ajoutée ou retirée ensuite ne change pas d'onglet sous les yeux.
   const [view, setView] = useState<View | null>(null);
   const defaultView: View | null =
@@ -154,11 +154,14 @@ export function FavoriteSales() {
         : "favoris";
   useEffect(() => {
     if (view) return;
-    if (window.location.hash === "#planning") setView("planning");
+    const asked = TABS.find(({ id }) => window.location.hash === `#${id}`);
+    if (asked) setView(asked.id);
     else if (defaultView) setView(defaultView);
   }, [view, defaultView]);
   // Les rubriques arrivent après les données : le navigateur n'a pas pu défiler seul jusqu'à celle
   // que vise l'adresse (`#favorite-changes-title`).
+  /** L'onglet dont le panneau est affiché : aucun pendant la vérification des dates du planning. */
+  const shownPanel = view === "planning" && checkingDates ? null : view;
   const viewChosen = view !== null;
   useEffect(() => {
     const target = window.location.hash.slice(1);
@@ -166,10 +169,11 @@ export function FavoriteSales() {
   }, [viewChosen]);
   const chooseView = (next: View) => {
     setView(next);
+    // L'onglet reste dans l'adresse : le retour arrière depuis une fiche le rouvre.
     window.history.replaceState(
       null,
       "",
-      `${window.location.pathname}${window.location.search}${next === "planning" ? "#planning" : ""}`,
+      `${window.location.pathname}${window.location.search}#${next}`,
     );
   };
   const handleFavoriteChange = useCallback(
@@ -185,13 +189,17 @@ export function FavoriteSales() {
           label: "Annuler",
           onClick: () => {
             restoreRemovedFavorite(saleId, removed)
-              // La clé de « Mon dossier » est sous le préfixe `favorites` : rafraîchie avec la liste.
-              .then(() =>
-                queryClient.invalidateQueries({ queryKey: queryKeys.favorites(user?.id) }),
-              )
               .catch((error: unknown) =>
                 toast.error(userMessage(error, "Impossible de rétablir ce favori.")),
-              );
+              )
+              // Même après un échec : le favori peut être revenu sans tout son dossier.
+              .finally(() => {
+                // La clé de « Mon dossier » est sous le préfixe `favorites` : rafraîchie avec la liste.
+                void queryClient.invalidateQueries({ queryKey: queryKeys.favorites(user?.id) });
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.favoriteStatus(user?.id, saleId),
+                });
+              });
           },
         },
       });
@@ -204,6 +212,15 @@ export function FavoriteSales() {
   const unlocksFailed = unlocksSales && unlocksQuery.isLoadingError;
   const waiting = query.isPending || loading || (sales.length === 0 && unlocksPending);
   const empty = Boolean(data) && sales.length === 0 && !unlocksPending && !unlocksFailed;
+  const quota =
+    data && limit != null ? (
+      <>
+        {" "}
+        <Badge tone="gold">
+          {data.favorites.length + (data.unavailableSaleIds?.length ?? 0)} sur {limit}
+        </Badge>
+      </>
+    ) : null;
   const seeAlso = accountLinksFor(data ? isAnalysis : undefined).filter(
     ({ href }) => href !== MY_SALES_TAB.href && MY_SALES_TAB.paths.includes(href),
   );
@@ -212,7 +229,7 @@ export function FavoriteSales() {
     <PageShell
       eyebrow="Mon espace"
       title={MY_SALES_TAB.label}
-      description={`Vos ventes suivies${unlocksSales ? " et débloquées" : ""}, de la prochaine audience à la plus lointaine.`}
+      description={unlocksSales ? "Vos ventes suivies et débloquées." : "Vos ventes suivies."}
       actions={<SearchMoreLink className="hidden sm:inline-flex" />}
     >
       {waiting ? (
@@ -257,7 +274,7 @@ export function FavoriteSales() {
                 role="tab"
                 id={tabId}
                 aria-selected={view === id}
-                aria-controls={panelId}
+                aria-controls={shownPanel === id ? panelId : undefined}
                 tabIndex={view === null || view === id ? 0 : -1}
                 onClick={() => chooseView(id)}
                 onKeyDown={(event) => {
@@ -278,29 +295,22 @@ export function FavoriteSales() {
               </button>
             ))}
           </div>
-          {view === null || (view === "planning" && checkingDates) ? (
+          {shownPanel === null ? (
             <p role="status" className="text-ink-soft">
               Vérification des dates en cours…
             </p>
           ) : null}
-          {view === "planning" && !checkingDates ? (
+          {shownPanel === "planning" ? (
             <FavoritePlanning planning={planning} reviewOf={reviewOf} />
           ) : null}
-          {view === "favoris" ? (
+          {shownPanel === "favoris" ? (
             <div id="favorites-panel" role="tabpanel" aria-labelledby="favorites-tab">
               <h2 className="sr-only">Mes favoris</h2>
               <p className="max-w-2xl text-ink-soft">
                 Retrouvez ici les ventes que vous avez ajoutées aux favoris, sur tous vos appareils.
                 L’offre Découverte permet {PLAN_LIMITS.decouverte.favoriteSales} favoris ; l’offre
                 Analyse n’a pas de limite.
-                {limit != null ? (
-                  <>
-                    {" "}
-                    <Badge tone="gold">
-                      {data.favorites.length + (data.unavailableSaleIds?.length ?? 0)} sur {limit}
-                    </Badge>
-                  </>
-                ) : null}
+                {quota}
               </p>
               {data.favorites.length === 0 ? (
                 <div className="mt-4">
@@ -359,13 +369,14 @@ export function FavoriteSales() {
           <h2 className="font-display text-2xl font-semibold">Annonces retirées du catalogue</h2>
           <p className="mt-1 text-sm text-ink-soft">
             Ces ventes ne sont plus publiées. Retirez-les pour libérer une place de favori.
+            {quota}
           </p>
           <ul className="mt-4 grid gap-3">
             {data.unavailableSaleIds.map((saleId) => (
               <li key={saleId}>
                 <Card className="flex items-center justify-between gap-3 !py-3">
                   <span>{WITHDRAWN_FROM_CATALOGUE_LABEL}</span>
-                  <FavoriteButton saleId={saleId} />
+                  <FavoriteButton saleId={saleId} listed />
                 </Card>
               </li>
             ))}
@@ -392,7 +403,7 @@ export function FavoriteSales() {
         </nav>
       )}
       <p className="mt-10 text-sm text-ink-soft">
-        Les favoris n’envoient pas d’email. Pour être prévenu de nouvelles ventes, créez une{" "}
+        Pour être prévenu de nouvelles ventes, créez une{" "}
         <Link href="/alertes" className="font-semibold text-gold-text underline">
           alerte
         </Link>

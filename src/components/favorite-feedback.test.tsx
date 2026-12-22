@@ -25,13 +25,13 @@ function renderedDescription() {
 }
 
 describe("announceFavoriteAdded", () => {
-  it("propose « Voir mes favoris » après l'ajout, puis l'alerte (repasse n° 27)", async () => {
+  it("propose « Voir mes ventes » après l'ajout, puis l'alerte (repasse n° 27)", async () => {
     await announceFavoriteAdded(new QueryClient(), "user-1", null);
     expect(mocks.success).toHaveBeenCalledWith("Vente ajoutée aux favoris.", expect.anything());
     renderedDescription();
     const links = screen.getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Voir mes favoris", "/favoris"],
+      ["Voir mes ventes", "/favoris"],
       ["Être prévenu des nouvelles ventes : créer une alerte", "/alertes"],
     ]);
   });
@@ -41,6 +41,6 @@ describe("announceFavoriteAdded", () => {
     await announceFavoriteAdded(new QueryClient(), "user-1", 10);
     expect(mocks.success.mock.calls[0][0]).toBe("Vente ajoutée aux favoris : 3 favoris sur 10.");
     renderedDescription();
-    expect(screen.getByRole("link", { name: "Voir mes favoris" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Voir mes ventes" })).toBeTruthy();
   });
 });

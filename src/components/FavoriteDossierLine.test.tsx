@@ -36,7 +36,7 @@ describe("FavoriteDossierLine", () => {
     expect(container.textContent).toContain("aucun enregistré");
   });
 
-  it("renvoie vers la fiche avec « Retour à mes favoris » dès que le lien est approché", () => {
+  it("renvoie vers la fiche avec « Retour à mes ventes » dès que le lien est approché", () => {
     render(
       <FavoriteDossierLine
         favorite={{ saleId: "sale-1", personalStatus: null, bidCeilingEur: null }}

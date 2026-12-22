@@ -171,10 +171,9 @@ describe("FavoriteSales", () => {
     mocks.removeFavoriteSale.mockResolvedValue({ ok: true, removed: true, dossier: null });
     mocks.addFavoriteSale.mockResolvedValue({ favorite: null, created: true });
 
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <FavoriteSales />
       </QueryClientProvider>,
     );
@@ -191,6 +190,9 @@ describe("FavoriteSales", () => {
     await waitFor(() =>
       expect(mocks.addFavoriteSale).toHaveBeenCalledWith({ data: { saleId: "sale-1" } }),
     );
+    // Le cœur de la fiche relira l'état du favori revenu, au lieu de garder celui du retrait.
+    const heart = ["favorite-status", "user-1", "sale-1"];
+    await waitFor(() => expect(client.getQueryState(heart)?.isInvalidated).toBe(true));
   });
 
   function renderFavorites() {
@@ -801,7 +803,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
     await openPlanning();
 
-    fireEvent.click(screen.getByRole("button", { name: /Exporter toutes mes audiences/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Exporter mes audiences/ }));
 
     // Seules les audiences au tribunal partent à l'export, la plus proche d'abord.
     await waitFor(() =>
@@ -825,7 +827,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
     await openPlanning();
 
-    fireEvent.click(screen.getByRole("button", { name: /Exporter toutes mes audiences/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Exporter mes audiences/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("Nous n’ajoutons aucune");
   });
 
@@ -869,6 +871,52 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(selectedTab()).toBe("Mon planning");
   });
 
+  it("rouvre l'onglet choisi au retour sur la page", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([favorite("proche", { sale_date: inDays(3) })]);
+    const { unmount } = renderPage();
+    await screen.findByRole("article");
+    await openFavorites();
+    expect(window.location.hash).toBe("#favoris");
+
+    unmount();
+    renderPage();
+    expect(await screen.findByText("mise à prix")).toBeTruthy();
+    expect(selectedTab()).toBe("Mes favoris");
+  });
+
+  it("ne relie un onglet à son panneau que quand celui-ci est affiché", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serve([favorite("proche", { sale_date: inDays(3) })]);
+    mocks.fetchSalesAiReviewProjections.mockReturnValue(new Promise(() => undefined));
+    renderPage();
+    const controlled = () =>
+      screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-controls"));
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Mon planning" }));
+    expect(controlled()).toEqual([null, null]);
+    await openFavorites();
+    expect(controlled()).toEqual([null, "favorites-panel"]);
+    expect(screen.getByRole("tabpanel").id).toBe("favorites-panel");
+  });
+
+  it("garde le compteur de favoris quand tous sont retirés du catalogue", async () => {
+    mocks.checkoutOpen.mockReturnValue(true);
+    serveFree();
+    mocks.fetchFavoriteSales.mockResolvedValue({
+      ...favoritesResponse(),
+      favorites: [],
+      unavailableSaleIds: ["gone-1", "gone-2"],
+      plan: { code: "decouverte", label: "Découverte", feature: "limited", limit: 10 },
+    });
+    renderPage();
+
+    const removed = (
+      await screen.findByRole("heading", { name: "Annonces retirées du catalogue" })
+    ).closest("section")!;
+    expect(within(removed).getByText("2 sur 10")).toBeTruthy();
+  });
+
   it("attend la relecture des dates pour choisir l'onglet, sans annuler le choix de la personne", async () => {
     mocks.checkoutOpen.mockReturnValue(true);
     serve([favorite("proche", { sale_date: inDays(3) })]);
@@ -905,7 +953,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     serve([favorite("sansdate", { sale_date: null })]);
     await client.invalidateQueries({ queryKey: ["favorites", "user-1"] });
 
-    expect(await screen.findByText("Aucune audience à venir dans vos favoris")).toBeTruthy();
+    expect(await screen.findByText("Aucune audience à venir")).toBeTruthy();
     expect(selectedTab()).toBe("Mon planning");
   });
 
@@ -1202,7 +1250,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(within(row).getByText("Débloquée, pas dans vos favoris")).toBeTruthy();
     expect(
       within(row).getByText(
-        "Ajoutez-la à vos favoris pour noter votre statut et votre enchère plafond.",
+        "Ajoutez-la à vos favoris pour noter votre statut et, si la vente s’y prête, votre enchère plafond.",
       ),
     ).toBeTruthy();
     expect(row.textContent).not.toContain("Mon statut");
@@ -1211,13 +1259,9 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(
       screen.getByText(/Les ventes débloquées qui ne sont pas dans vos favoris n’y figurent pas\./),
     ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Vos ventes suivies et débloquées, de la prochaine audience à la plus lointaine.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Vos ventes suivies et débloquées.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Exporter toutes mes audiences/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Exporter mes audiences/ }));
     await waitFor(() =>
       expect(mocks.downloadCalendar).toHaveBeenCalledWith({ saleIds: ["ouverte", "publique"] }),
     );
@@ -1246,7 +1290,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(await screen.findByRole("link", { name: "Maison à Toulouse" })).toBeTruthy();
     expect(selectedTab()).toBe("Mon planning");
     expect(screen.queryByText("Aucune vente suivie pour le moment")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Exporter toutes/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Exporter mes/ })).toBeNull();
     await openFavorites();
     expect(screen.getByText("Aucun favori pour le moment")).toBeTruthy();
   });
@@ -1298,9 +1342,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
 
     await screen.findByRole("article");
-    expect(
-      screen.getByText("Vos ventes suivies, de la prochaine audience à la plus lointaine."),
-    ).toBeTruthy();
+    expect(screen.getByText("Vos ventes suivies.")).toBeTruthy();
     expect(mocks.fetchSaleUnlocksOverview).not.toHaveBeenCalled();
   });
 
@@ -1317,7 +1359,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     const section = title.closest("details")!;
     expect(section.open).toBe(false);
     expect(within(section).getByText("Appartement de 68 m² à Rangee")).toBeTruthy();
-    const exportButton = screen.getByRole("button", { name: /Exporter toutes mes audiences/ });
+    const exportButton = screen.getByRole("button", { name: /Exporter mes audiences/ });
     expect(
       exportButton.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -1335,8 +1377,8 @@ describe("FavoriteSales : « Mon planning »", () => {
     await openPlanning();
 
     expect(screen.getByText("Archivées (1)")).toBeTruthy();
-    expect(screen.queryByText("Aucune audience à venir dans vos favoris")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Exporter toutes/ })).toBeNull();
+    expect(screen.queryByText("Aucune audience à venir")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Exporter mes/ })).toBeNull();
   });
 
   it("applique la relecture à la carte d'un favori débloqué dans « Mes favoris »", async () => {

@@ -207,7 +207,7 @@ describe("AccountPage unlocks", () => {
     await screen.findByText("Déblocage du compte gratuit : utilisé");
     const hrefs = space.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(hrefs).toEqual(["/favoris", "/alertes", "/compte/ventes-debloquees", "/comparaisons"]);
-    expect(space.getByRole("link", { name: "Mes favoris" })).toBeTruthy();
+    expect(space.getByRole("link", { name: "Mes ventes" })).toBeTruthy();
     expect(space.getByRole("link", { name: "Mes ventes débloquées" })).toBeTruthy();
   });
 

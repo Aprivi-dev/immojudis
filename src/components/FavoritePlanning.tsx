@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import { Badge, Button, Card } from "@/components/ui/primitives";
@@ -52,7 +52,7 @@ export function FavoritePlanning({
         <PlanningRows entries={planning.dated} reviewOf={reviewOf} />
       ) : planning.archived.length === 0 ? (
         <Card className="mt-3">
-          <p className="font-semibold">Aucune audience à venir dans vos favoris</p>
+          <p className="font-semibold">Aucune audience à venir</p>
           <p className="mt-1 text-sm text-ink-soft">
             Les ventes suivies dont l’audience est datée apparaissent ici, par ordre de date.
           </p>
@@ -133,14 +133,30 @@ function PlanningRows({
 
 /** Sous la vente : « Mon dossier » d'un favori, ou de quoi mettre en favori une vente débloquée. */
 function PlannedSaleNote({ planned: { saleId, favorite } }: { planned: PlannedSale }) {
-  if (favorite) return <FavoriteDossierLine favorite={favorite} />;
+  const note = useRef<HTMLDivElement>(null);
+  const wasFavorite = useRef(favorite !== null);
+  // Le cœur touché disparaît quand la vente devient un favori : le focus reste sur sa ligne.
+  useEffect(() => {
+    const added = favorite !== null && !wasFavorite.current;
+    wasFavorite.current = favorite !== null;
+    if (added && document.activeElement === document.body) {
+      note.current?.focus({ preventScroll: true });
+    }
+  }, [favorite]);
   return (
-    <div className="mt-2 text-xs text-ink-soft">
-      <p className="font-semibold text-brand-navy">Débloquée, pas dans vos favoris</p>
-      <p className="mt-1">
-        Ajoutez-la à vos favoris pour noter votre statut et votre enchère plafond.
-      </p>
-      <FavoriteButton saleId={saleId} className="mt-2" />
+    <div ref={note} tabIndex={-1}>
+      {favorite ? (
+        <FavoriteDossierLine favorite={favorite} />
+      ) : (
+        <div className="mt-2 text-xs text-ink-soft">
+          <p className="font-semibold text-brand-navy">Débloquée, pas dans vos favoris</p>
+          <p className="mt-1">
+            Ajoutez-la à vos favoris pour noter votre statut et, si la vente s’y prête, votre
+            enchère plafond.
+          </p>
+          <FavoriteButton saleId={saleId} listed={false} className="mt-2" />
+        </div>
+      )}
     </div>
   );
 }
@@ -248,7 +264,7 @@ function FollowedCalendarExport({
         aria-busy={pending}
       >
         <CalendarPlus className="size-4" aria-hidden />
-        {pending ? "Préparation…" : "Exporter toutes mes audiences (.ics)"}
+        {pending ? "Préparation…" : "Exporter mes audiences (.ics)"}
       </Button>
       <p className="mt-1 text-xs text-ink-soft">
         Un seul fichier pour votre agenda, avec les créneaux de visite datés de l’annonce. Dates

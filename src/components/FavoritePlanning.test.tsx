@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   favorites: vi.fn(),
   unlocks: vi.fn(),
   add: vi.fn(),
+  remove: vi.fn(),
+  read: vi.fn(async () => ({ data: null, error: null })),
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
@@ -23,6 +25,8 @@ vi.mock("@/lib/client-api", () => ({
   fetchSalesAiReviewProjections: vi.fn(async () => ({ projections: [] })),
   fetchFollowedSaleSnapshots: vi.fn(async () => ({ snapshots: [] })),
   addFavoriteSale: mocks.add,
+  removeFavoriteSale: mocks.remove,
+  fetchFavoriteDossier: vi.fn(async () => ({ dossier: null })),
 }));
 vi.mock("@/hooks/use-analysis-checkout-open", () => ({ useAnalysisCheckoutOpen: () => true }));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
@@ -33,12 +37,21 @@ vi.mock("@/integrations/supabase/client", () => {
   const query = {
     select: () => query,
     eq: () => query,
-    maybeSingle: async () => ({ data: null, error: null }),
+    maybeSingle: mocks.read,
   };
   return { supabase: { from: () => query } };
 });
 
 const SALE_DATE = "2026-10-20T09:00:00.000Z";
+const FAVORITE = {
+  id: "favorite-1",
+  saleId: "sale-1",
+  favoritedAt: "2026-10-15T10:00:00.000Z",
+  sale: { ...EXAMPLE_SALE, id: "sale-1", sale_date: SALE_DATE, status: "upcoming" },
+  personalStatus: null,
+  bidCeilingEur: null,
+  bidCeilingSavedAt: null,
+};
 const list = (favorites: unknown[]) => ({
   favorites,
   unavailableSaleIds: [],
@@ -72,39 +85,37 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function touchHeart() {
+function serveAdd() {
+  mocks.add.mockImplementation(async () => {
+    mocks.favorites.mockResolvedValue(list([FAVORITE]));
+    return { favorite: null, created: true, plan: { limit: 10 } };
+  });
+}
+
+function renderPage() {
   render(
     <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      // La durée de fraîcheur du site (`app/providers.tsx`) : un état périmé y resterait affiché.
+      client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })}
     >
       <FavoriteSales />
     </QueryClientProvider>,
   );
+}
+
+async function touchHeart() {
+  renderPage();
   const heart = await screen.findByRole<HTMLButtonElement>("button", {
     name: "Ajouter aux favoris",
   });
   await waitFor(() => expect(heart.disabled).toBe(false));
+  heart.focus();
   fireEvent.click(heart);
 }
 
 describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
   it("la garde à sa place, une seule fois, avec « Mon dossier »", async () => {
-    mocks.add.mockImplementation(async () => {
-      mocks.favorites.mockResolvedValue(
-        list([
-          {
-            id: "favorite-1",
-            saleId: "sale-1",
-            favoritedAt: "2026-10-15T10:00:00.000Z",
-            sale: { ...EXAMPLE_SALE, id: "sale-1", sale_date: SALE_DATE, status: "upcoming" },
-            personalStatus: null,
-            bidCeilingEur: null,
-            bidCeilingSavedAt: null,
-          },
-        ]),
-      );
-      return { favorite: null, created: true, plan: { limit: 10 } };
-    });
+    serveAdd();
     await touchHeart();
 
     expect(await screen.findByText("Mon statut :")).toBeTruthy();
@@ -112,6 +123,48 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.queryByText("Débloquée, pas dans vos favoris")).toBeNull();
     expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Mon planning");
+  });
+
+  it("garde le focus sur la ligne quand le cœur disparaît", async () => {
+    serveAdd();
+    await touchHeart();
+
+    const status = await screen.findByText("Mon statut :");
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.contains(status)).toBe(true);
+    expect(screen.getByRole("article").contains(document.activeElement)).toBe(true);
+  });
+
+  it("propose toujours l'ajout après un retrait depuis « Mes favoris »", async () => {
+    serveAdd();
+    mocks.remove.mockImplementation(async () => {
+      mocks.favorites.mockResolvedValue(list([]));
+      return { ok: true, removed: true, dossier: null };
+    });
+    await touchHeart();
+    await screen.findByText("Mon statut :");
+    fireEvent.click(screen.getByRole("tab", { name: "Mes favoris" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retirer des favoris" }));
+    await screen.findByText("Aucun favori pour le moment");
+    fireEvent.click(screen.getByRole("tab", { name: "Mon planning" }));
+
+    expect(await screen.findByText("Débloquée, pas dans vos favoris")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ajouter aux favoris" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retirer des favoris" })).toBeNull();
+  });
+
+  it("ne lit pas l'état de chaque ligne : la liste des favoris l'a déjà dit", async () => {
+    const { status, sales } = await mocks.unlocks();
+    mocks.unlocks.mockClear();
+    mocks.unlocks.mockResolvedValue({
+      status,
+      sales: Array.from({ length: 12 }, (_, index) => ({ ...sales[0], id: `sale-${index}` })),
+    });
+    renderPage();
+
+    expect(await screen.findAllByRole("button", { name: "Ajouter aux favoris" })).toHaveLength(12);
+    expect(mocks.read).not.toHaveBeenCalled();
+    expect(mocks.unlocks).toHaveBeenCalledTimes(1);
   });
 
   it("dit la limite de favoris atteinte et laisse la vente telle quelle", async () => {

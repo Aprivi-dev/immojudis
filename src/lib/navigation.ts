@@ -221,7 +221,7 @@ export type AccountLink = SiteLink & { readonly hideForAnalysis?: boolean };
 
 /** Pages de l'espace personnel qui suivent des ventes : « Mes ventes » les couvre toutes. */
 const MY_SALES_LINKS: readonly [AccountLink, ...AccountLink[]] = [
-  { href: "/favoris", label: "Mes favoris" },
+  { href: "/favoris", label: "Mes ventes" },
   { href: "/alertes", label: "Mes alertes" },
   { href: UNLOCKED_SALES_PATH, label: "Mes ventes débloquées", hideForAnalysis: true },
   { href: "/comparaisons", label: "Mes comparaisons" },
@@ -391,7 +391,7 @@ export function salesReturnLabel(returnTo: string | null | undefined): string {
   const safe = returnTo ? safeSalesReturnTo(returnTo) : undefined;
   if (!safe) return "Retour aux ventes";
   const url = new URL(safe, RETURN_BASE);
-  if (url.pathname === "/favoris") return "Retour à mes favoris";
+  if (url.pathname === "/favoris") return "Retour à mes ventes";
   if (url.pathname === "/alertes") return "Retour à mes alertes";
   if (url.pathname === "/comparaisons") return "Retour à mes comparaisons";
   if (url.pathname === "/audiences-a-venir") return "Retour aux audiences";
