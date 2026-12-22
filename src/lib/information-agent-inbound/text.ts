@@ -6,6 +6,7 @@ import {
   MAX_RECEIVED_TEXT_CHARS,
 } from "@/lib/information-agent-inbound/html-text";
 import { removeOwnMessage } from "@/lib/information-agent-inbound/own-message";
+import { QUOTED_HISTORY_START_PATTERNS } from "@/lib/information-agent-inbound/quote-header";
 
 export function jsonObject(value: Json | undefined): Record<string, Json | undefined> {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -19,24 +20,6 @@ export function boundedInboundError(error: unknown): string {
   const value = error instanceof Error ? error.message : "Traitement entrant impossible.";
   return value.replace(/[\r\n]+/g, " ").slice(0, 500);
 }
-
-/**
- * Début de l'historique cité : séparateurs des clients de messagerie, « Le … a écrit : » (sur une
- * ou deux lignes), « On … wrote: », et l'en-tête d'un message transféré ou cité, avec ou sans
- * adresse (« De : Jean Dupont », « From: Jean Dupont », suivi de « Envoyé / Sent / Date / Objet /
- * Subject / À / To »). Le texte qui suit n'est pas du professionnel : il porte nos propres valeurs.
- */
-const QUOTED_HISTORY_START_PATTERNS: RegExp[] = [
-  /^(?:-{2,}\s*(?:message d.origine|original message|forwarded message|message transféré)\s*-{2,}|le .+ a écrit\s*:|on .+ wrote\s*:|de\s*:\s*.+@.+)$/imu,
-  // « Le jeu. 15 oct. 2026 à 10:32, Jean <\nj@x.fr> a écrit : » : la ligne est coupée.
-  /^le [^\n]{3,200}\n(?!(?:le|on) )[^\n]{0,120}a écrit\s*:\s*$/imu,
-  // En-tête Outlook ou Gmail sur plusieurs lignes, sans adresse sur la ligne « De : ».
-  /^[ \t]*(?:de|from)\s*:[ \t]*\S[^\n]*\n(?:(?![ \t]*(?:de|from)\s*:)[^\n]*\n){0,4}?[ \t]*(?:envoy[ée]|sent|date|objet|subject|à|to)\s*:/imu,
-  // En-tête aplati sur une seule ligne par la conversion du HTML.
-  /^[ \t]*(?:de|from)\s*:[^\n]{0,200}?\b(?:envoy[ée]|sent)\s*:/imu,
-  // Ligne « Envoyé : … » ou « Sent: … » qui ouvre l'en-tête d'un message cité.
-  /^[ \t]*(?:envoy[ée]|sent)\s*:[^\n]{0,160}\n(?:[^\n]*\n){0,3}?[ \t]*(?:à|to|objet|subject|cc)\s*:/imu,
-];
 
 function firstIndexOf(patterns: RegExp[], bodyText: string): number {
   return Math.min(
