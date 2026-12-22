@@ -132,6 +132,8 @@ describe("listUnlockedSales", () => {
           starting_price_eur: 90000,
           sale_date: "2026-11-20T09:00:00+00:00",
           status: "upcoming",
+          sale_verification_status: "conflict",
+          sale_venue_type: "tribunal",
           raw_payload: { secret: true },
         },
       ],
@@ -142,7 +144,7 @@ describe("listUnlockedSales", () => {
 
     expect(from).toHaveBeenCalledWith("v_auction_sales_unlocked");
     expect(builder.select).toHaveBeenCalledWith(
-      "id,city,department,property_type,starting_price_eur,sale_date,status",
+      "id,city,department,property_type,starting_price_eur,sale_date,status,sale_verification_status,sale_venue_type",
     );
     expect(builder.order).toHaveBeenNthCalledWith(1, "sale_date", {
       ascending: true,
@@ -157,6 +159,8 @@ describe("listUnlockedSales", () => {
         startingPriceEur: 90000,
         saleDate: "2026-11-20T09:00:00+00:00",
         status: "upcoming",
+        verificationStatus: "conflict",
+        venueType: "tribunal",
       },
     ]);
   });

@@ -2,10 +2,12 @@ import type { FavoriteSale } from "@/lib/favorites";
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import { parisDateKey } from "@/lib/paris-time";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
+import type { UnlockedSaleSummary } from "@/lib/sale-unlocks";
 import { saleHearingTime } from "@/lib/seo";
+import type { AuctionSale } from "@/lib/types";
 
 /**
- * « Mon planning » (`/favoris`) : les ventes suivies rangées par prochaine audience.
+ * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées, rangées par prochaine audience.
  *
  * Seules les dates sourcées y figurent : une vente reportée, en conflit de sources, dont la date a été
  * écartée par la relecture ou qui n'en a pas est mise à part, sans date ni « à confirmer » inventé.
@@ -16,8 +18,19 @@ import { saleHearingTime } from "@/lib/seo";
 /** Ventes envoyées à l'export : le plafond du fichier, aussi celui de la mesure quotidienne d'un compte. */
 export const PLANNING_CALENDAR_MAX_SALES = 50;
 
-export type PlanningEntry = {
-  favorite: FavoriteSale;
+/** Une vente du compte : un favori, ou une vente débloquée qui n'en est pas un (`favorite` absent). */
+export type PlannedSale = {
+  saleId: string;
+  sale: Pick<
+    AuctionSale,
+    "property_type" | "city" | "department" | "app_surface_m2" | "starting_price_eur" | "sale_date"
+  > & { status: string | null; verificationStatus: string | null };
+  /** Audience au tribunal : la seule que le site exporte vers un agenda. */
+  tribunal: boolean;
+  favorite: FavoriteSale | null;
+};
+
+export type PlanningEntry = PlannedSale & {
   /** Jour de l'audience (Europe/Paris), `AAAA-MM-JJ`. */
   dayKey: string;
   /** Jours restants : 0 le jour même. */
@@ -29,53 +42,105 @@ export type PlanningEntry = {
 export type Planning = {
   /** Audiences à venir, de la plus proche à la plus lointaine. */
   dated: PlanningEntry[];
-  /** Ventes suivies sans audience datée à retenir (sans date, reportée, contredite, écartée). */
-  undated: FavoriteSale[];
+  /** Audiences à venir des favoris marqués « Archivé », dans le même ordre ; jamais exportées. */
+  archived: PlanningEntry[];
+  /** Ventes sans audience datée à retenir (sans date, reportée, contredite, écartée). */
+  undated: PlannedSale[];
 };
 
 /** Statuts dont la date d'audience compte : `postponed`, `withdrawn`… gardent une date périmée. */
 const DATED_STATUSES: ReadonlySet<string> = new Set(["upcoming", "unknown"]);
 
-export function buildPlanning({
+/**
+ * Les ventes du compte, chacune une seule fois : les favoris, puis les ventes débloquées qui n'en sont
+ * pas. Le résumé d'une vente débloquée ne porte pas la surface : le titre court s'en passe.
+ */
+export function plannedSales({
   favorites,
+  unavailableSaleIds,
+  unlocked,
+}: {
+  favorites: readonly FavoriteSale[];
+  /** Favoris que le catalogue ne publie plus : toujours des favoris, listés à part sur la page. */
+  unavailableSaleIds: readonly string[];
+  unlocked: readonly UnlockedSaleSummary[];
+}): PlannedSale[] {
+  const favoriteIds = new Set([...favorites.map(({ saleId }) => saleId), ...unavailableSaleIds]);
+  return [
+    ...favorites.map((favorite) => ({
+      saleId: favorite.saleId,
+      sale: {
+        ...favorite.sale,
+        verificationStatus: favorite.sale.sale_verification_status ?? null,
+      },
+      tribunal: saleIsTribunalVenue(favorite.sale),
+      favorite,
+    })),
+    ...unlocked
+      .filter(({ id }) => !favoriteIds.has(id))
+      .map((summary) => ({
+        saleId: summary.id,
+        sale: {
+          property_type: summary.propertyType,
+          city: summary.city,
+          department: summary.department,
+          app_surface_m2: null,
+          starting_price_eur: summary.startingPriceEur,
+          sale_date: summary.saleDate,
+          status: summary.status,
+          verificationStatus: summary.verificationStatus,
+        },
+        tribunal: summary.venueType === "tribunal",
+        favorite: null,
+      })),
+  ];
+}
+
+export function buildPlanning({
+  sales,
   now,
   dateBlocked = () => false,
 }: {
-  favorites: readonly FavoriteSale[];
+  sales: readonly PlannedSale[];
   now: Date;
   /** Vrai quand la relecture de la fiche écarte la date de cette vente. */
   dateBlocked?: (saleId: string) => boolean;
 }): Planning {
   const today = parisDateKey(now);
-  const dated: PlanningEntry[] = [];
-  const undated: FavoriteSale[] = [];
+  const upcoming: PlanningEntry[] = [];
+  const undated: PlannedSale[] = [];
 
-  for (const favorite of favorites) {
-    const { sale } = favorite;
+  for (const planned of sales) {
+    const { sale } = planned;
     const date = sale.sale_date ? new Date(sale.sale_date) : null;
     const reliable =
       date != null &&
       Number.isFinite(date.getTime()) &&
       DATED_STATUSES.has(sale.status ?? "unknown") &&
-      sale.sale_verification_status !== "conflict" &&
-      !dateBlocked(favorite.saleId);
+      sale.verificationStatus !== "conflict" &&
+      !dateBlocked(planned.saleId);
     if (!reliable) {
-      undated.push(favorite);
+      undated.push(planned);
       continue;
     }
     const dayKey = parisDateKey(date);
     const daysUntil = calendarDaysBetween(today, dayKey);
     // Une audience passée n'est pas « sans date » : les ventes passées ont leur propre section.
     if (daysUntil == null || daysUntil < 0) continue;
-    dated.push({ favorite, dayKey, daysUntil, time: saleHearingTime(sale.sale_date) });
+    upcoming.push({ ...planned, dayKey, daysUntil, time: saleHearingTime(sale.sale_date) });
   }
 
-  dated.sort(
+  upcoming.sort(
     (a, b) =>
-      Date.parse(a.favorite.sale.sale_date ?? "") - Date.parse(b.favorite.sale.sale_date ?? "") ||
-      a.favorite.saleId.localeCompare(b.favorite.saleId),
+      Date.parse(a.sale.sale_date ?? "") - Date.parse(b.sale.sale_date ?? "") ||
+      a.saleId.localeCompare(b.saleId),
   );
-  return { dated, undated };
+  const isArchived = ({ favorite }: PlanningEntry) => favorite?.personalStatus === "archived";
+  return {
+    dated: upcoming.filter((entry) => !isArchived(entry)),
+    archived: upcoming.filter(isArchived),
+    undated,
+  };
 }
 
 /** « J-3 », ou « Aujourd'hui » le jour même. */
@@ -84,16 +149,16 @@ export function planningDaysLabel(daysUntil: number): string {
 }
 
 /**
- * Ventes à envoyer à l'export `.ics` : les audiences au tribunal (les seules que le serveur exporte)
- * les plus proches, au plus `PLANNING_CALENDAR_MAX_SALES`.
+ * Ventes à envoyer à l'export `.ics` : les audiences au tribunal des favoris (les seules que le
+ * serveur exporte) les plus proches, au plus `PLANNING_CALENDAR_MAX_SALES`.
  */
 export function planningCalendarSaleIds(dated: readonly PlanningEntry[]): {
   saleIds: string[];
   truncated: boolean;
 } {
-  const tribunal = dated.filter((entry) => saleIsTribunalVenue(entry.favorite.sale));
+  const exportable = dated.filter((entry) => entry.tribunal && entry.favorite);
   return {
-    saleIds: tribunal.slice(0, PLANNING_CALENDAR_MAX_SALES).map((entry) => entry.favorite.saleId),
-    truncated: tribunal.length > PLANNING_CALENDAR_MAX_SALES,
+    saleIds: exportable.slice(0, PLANNING_CALENDAR_MAX_SALES).map((entry) => entry.saleId),
+    truncated: exportable.length > PLANNING_CALENDAR_MAX_SALES,
   };
 }

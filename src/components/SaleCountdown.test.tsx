@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SaleCountdown } from "./SaleCountdown";
 import { saleDeadline } from "./SalePublicDeadline";
-import { buildPlanning, planningDaysLabel } from "@/lib/favorite-planning";
+import { buildPlanning, plannedSales, planningDaysLabel } from "@/lib/favorite-planning";
 import type { FavoriteSale } from "@/lib/favorites";
 import { nextParisMidnight, resolveSaleCountdownTarget } from "@/lib/sale-countdown";
 import type { AuctionSale } from "@/lib/types";
@@ -173,7 +173,11 @@ describe("pastille « J-x » d'une vente à heure connue", () => {
     const now = "2026-12-21T22:00:00Z";
     const hearing = sale({ sale_date: "2026-12-24T09:00:00Z", status: "upcoming" });
     const { dated } = buildPlanning({
-      favorites: [{ saleId: hearing.id, sale: hearing } as FavoriteSale],
+      sales: plannedSales({
+        favorites: [{ saleId: hearing.id, sale: hearing } as FavoriteSale],
+        unavailableSaleIds: [],
+        unlocked: [],
+      }),
       now: new Date(now),
     });
     expect(planningDaysLabel(dated[0]!.daysUntil)).toBe("J-3");

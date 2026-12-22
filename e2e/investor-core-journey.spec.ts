@@ -178,12 +178,16 @@ test("inscription → recherche → paiement", async ({ page }) => {
   await page.route("**/api/favorites", (route) =>
     route.fulfill({ status: 200, json: { favorites: [], plan: {} } }),
   );
+  // La page n'est vide qu'une fois lues les ventes débloquées du compte gratuit.
+  await page.route("**/api/sale-unlocks", (route) =>
+    route.fulfill({ status: 200, json: { status: { remaining: 1 }, sales: [] } }),
+  );
   await page.route("**/api/watched-zones**", (route) =>
     route.fulfill({ status: 200, json: { zones: [], plan: {} } }),
   );
   await page.goto("/favoris");
-  await expect(page.getByRole("heading", { name: "Mes favoris" })).toBeVisible();
-  await expect(page.getByText("Aucun favori pour le moment")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mes ventes", exact: true })).toBeVisible();
+  await expect(page.getByText("Aucune vente suivie pour le moment")).toBeVisible();
   await page.goto("/alertes");
   await expect(page.getByRole("heading", { name: "Mes alertes", exact: true })).toBeVisible();
   await expect(page.getByText("Aucune alerte enregistrée.")).toBeVisible();

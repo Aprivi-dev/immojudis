@@ -106,10 +106,12 @@ const unlockedSaleRowSchema = z.object({
   starting_price_eur: z.number().nullable(),
   sale_date: z.string().nullable(),
   status: z.string().nullable(),
+  sale_verification_status: z.string().nullable(),
+  sale_venue_type: z.string().nullable(),
 });
 
 const UNLOCKED_SALE_COLUMNS =
-  "id,city,department,property_type,starting_price_eur,sale_date,status";
+  "id,city,department,property_type,starting_price_eur,sale_date,status,sale_verification_status,sale_venue_type";
 /**
  * Une vente pour le compte gratuit ; la marge couvre les ventes débloquées quand le quota était
  * mensuel (3 par mois, 24 mois de validité : 72 au plus) et un compte Analyse passé.
@@ -140,6 +142,8 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
       startingPriceEur: row.starting_price_eur,
       saleDate: row.sale_date,
       status: row.status,
+      verificationStatus: row.sale_verification_status,
+      venueType: row.sale_venue_type,
     }));
 }
 
