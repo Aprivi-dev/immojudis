@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_HYPOTHESES } from "@/components/fees-simulator/hypotheses";
 import { toAmount } from "@/components/fees-simulator/fields";
 import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
+import { getExampleSaleRecords } from "@/lib/example-sale";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
@@ -10,16 +11,19 @@ vi.mock("@/hooks/use-launch-offer", () => ({
   useLaunchOffer: () => ({ active: false, pending: false }),
 }));
 
-import { HomeHero, catalogueSummaryLine } from "./HomeHero";
-import { HomeAnswers, HomeClosing } from "./HomeScenes";
+import { homeExample } from "./home-example";
+import { HomeClosing } from "./HomeClosing";
+import { HomeHero, catalogueSummaryLine, exampleReadings } from "./HomeHero";
+import { HomeRetable } from "./HomeRetable";
 import {
   HomeFaq,
   HomeGuides,
-  HomeStats,
   HOME_FEES_EXAMPLE_PCT,
   HOME_FEES_EXAMPLE_PRICE,
   homeFaqItems,
 } from "./HomeSections";
+
+const example = homeExample();
 
 // Text outside the tags, read character by character (no tag-stripping regex).
 function visibleText(markup: string): string {
@@ -33,94 +37,111 @@ function visibleText(markup: string): string {
   return text.replace(/\s+/g, " ").replace(/&nbsp;| /g, " ");
 }
 
-describe("home hero", () => {
-  it("keeps the promise, the catalogue action, the sign-up link and the real figures", () => {
+/** Les pièces que `/annonce-exemple` affiche en face de chaque information. */
+type ExampleSources = {
+  source_property_features: Array<{
+    field: string;
+    evidence: Array<{ document_label: string; page: number }>;
+  }>;
+};
+
+describe("premier écran", () => {
+  it("pose la question, mène au catalogue et à l'inscription, et donne les vrais chiffres", () => {
     const markup = renderToStaticMarkup(
       <HomeHero
+        example={example}
         summary={{ count: 1753, verifiedAt: "2026-10-15T07:30:00.000Z" }}
         departments={88}
       />,
     );
     const text = visibleText(markup);
 
-    expect(text).toContain("Le prix se décide avant l’audience.");
+    expect(text).toMatch(/^Jusqu’où ?enchérir ?\?/);
     expect(text).toMatch(
-      /1.753 ventes à venir · 88 départements · données collectées le 15\/10\/2026/,
+      /1.753 ventes à venir dans 88 départements\. Données collectées le 15\/10\/2026\./,
     );
     expect(text).not.toContain("mises à jour le");
-    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>.*1.753/);
-    // Rendu serveur : celui du visiteur, l'essai pas encore lu (ligne du compte gratuit).
-    expect(markup).toMatch(/<a[^>]*href="\/login\?mode=investor"[^>]*>Créer mon compte gratuit/);
-    expect(text).toContain("Gratuit, sans carte bancaire");
-    // L'action principale du premier écran : le catalogue, sans compte.
-    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Voir les ventes/);
-    // Pas d'italique : l'accent du titre est une couleur.
+    // Rendu serveur : celui du visiteur. L'action principale est le catalogue, sans compte.
+    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Explorer les ventes/);
+    expect(markup).toMatch(/<a[^>]*href="\/login\?mode=investor"[^>]*>Créer mon compte/);
+    expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Voir l’exemple complet/);
     expect(markup).not.toContain("<em");
   });
 
-  it("says nothing about the catalogue without figures, but keeps the sign-up action", () => {
-    for (const markup of [
-      renderToStaticMarkup(<HomeHero />),
-      renderToStaticMarkup(<HomeHero summary={null} />),
-    ]) {
-      expect(markup).not.toContain("ventes à venir");
-      expect(markup).not.toContain("vérifiées");
-      expect(markup).toContain("Créer mon compte gratuit");
-    }
+  it("ne dit rien du catalogue sans chiffres, mais garde l'inscription", () => {
+    const markup = renderToStaticMarkup(<HomeHero example={example} summary={null} />);
+    expect(markup).not.toContain("ventes à venir");
+    expect(markup).not.toContain("Données collectées");
+    expect(markup).toContain("Créer mon compte");
   });
 
-  it("keeps the total alone, singular for one sale, when the date is unknown", () => {
-    expect(catalogueSummaryLine({ count: 1, verifiedAt: null })).toBe("1 vente à venir");
-    expect(catalogueSummaryLine({ count: 12, verifiedAt: "pas une date" })).toBe(
-      "12 ventes à venir",
+  it("accorde la ligne du catalogue, et tait une date ou un nombre de départements inconnus", () => {
+    expect(catalogueSummaryLine({ count: 1, verifiedAt: null }, null)).toBe("1 vente à venir.");
+    expect(catalogueSummaryLine({ count: 12, verifiedAt: "pas une date" }, 1)).toBe(
+      "12 ventes à venir dans 1 département.",
     );
   });
 
-  it("shows the painting of the first screen, described for screen readers, and no fictitious listing", () => {
-    const markup = renderToStaticMarkup(<HomeHero />);
-    expect(markup).toContain("01-hero.webp");
-    expect(markup).toMatch(/alt="Peinture : la Justice[^"]*ordinateur portable/);
-    // La boucle vidéo n'a pas d'adresse au rendu : le script la charge à l'approche de l'écran.
-    expect(markup).toMatch(/<video[^>]*data-src="\/media\/landing\/accueil\/01-hero\.mp4"/);
-    expect(markup).not.toMatch(/<video[^>]*\ssrc=/);
-    expect(visibleText(markup)).not.toContain("Exemple fictif");
+  it("décrit la peinture aux lecteurs d'écran", () => {
+    const markup = renderToStaticMarkup(<HomeHero example={example} />);
+    expect(markup).toContain("justice.webp");
+    expect(markup).toMatch(/alt="Peinture\s: la Justice[^"]*ordinateur portable/);
   });
-});
 
-describe("home texts", () => {
-  it("annonce d'abord le bénéfice, pour le tribunal et le notaire, sans promettre l'État", () => {
-    const text = visibleText(renderToStaticMarkup(<HomeHero />));
+  it("raconte l'exemple en points : la valeur, ce qui en part, et l'enchère où il s'arrête", () => {
+    const text = visibleText(renderToStaticMarkup(<HomeHero example={example} />));
+    expect(text).toMatch(/Un point vaut 1.000.€\. Le bien en vaut 230\./);
+    expect(text).toContain("Travaux, charges, frais et marge en retirent 94.");
+    expect(text).toMatch(/l’enchère s’arrête à ?136.000.€/);
+    expect(text).toContain("Exemple fictif à Bordeaux.");
+  });
+
+  it("cite pour chaque information de l'exemple la pièce et la page de /annonce-exemple", () => {
+    const { source_property_features: features } = getExampleSaleRecords().bordeaux.sale
+      .source_blocks?.listing_completeness as ExampleSources;
+    const source = (field: string) => {
+      const evidence = features.find((feature) => feature.field === field)?.evidence[0];
+      const document = evidence?.document_label.startsWith("PV") ? "Procès-verbal" : "Cahier";
+      return `${document}, p. ${evidence?.page}`;
+    };
+    expect(
+      exampleReadings(example).map(({ label, value }) =>
+        [label, value].map((text) => text.replace(/\s/g, " ")),
+      ),
+    ).toEqual([
+      ["Mise à prix 95 000 €", source("starting_price_eur")],
+      ["68 m² Carrez", source("surface_carrez_m2")],
+      ["Bien occupé", source("occupancy_status")],
+    ]);
+  });
+
+  it("nomme les vendeurs et les plafonds ouverts, sans jamais promettre de plafond pour l'État", () => {
+    const text = visibleText(renderToStaticMarkup(<HomeHero example={example} />));
     expect(text).toContain(
-      "Pour chaque vente au tribunal et chez le notaire : ce que disent les pièces quand elles sont publiées, la valeur du quartier et l’enchère à ne pas dépasser selon votre projet. Les ventes des tribunaux, des notaires et de l’État sur une carte.",
+      "Immojudis réunit les ventes immobilières des tribunaux, des notaires et de l’État, lit les pièces publiées et calcule, au tribunal comme chez le notaire, l’enchère à ne pas dépasser.",
     );
-    // Régimes notariaux fermés : le tribunal seul.
     const tribunalOnly = visibleText(
-      renderToStaticMarkup(<HomeHero openFeeRegimes={["tribunal"]} />),
+      renderToStaticMarkup(<HomeHero example={example} openFeeRegimes={["tribunal"]} />),
     );
-    expect(tribunalOnly).toContain(
-      "Pour chaque vente au tribunal : ce que disent les pièces quand elles sont publiées",
-    );
-    expect(tribunalOnly).not.toContain("chez le notaire");
-  });
+    expect(tribunalOnly).toContain("calcule, au tribunal, l’enchère à ne pas dépasser.");
 
-  it("ne cite que les tribunaux sur la carte quand les ventes des notaires et de l'État sont masquées", () => {
     vi.stubEnv("NEXT_PUBLIC_NOTARY_STATE_PILOTS_ENABLED", "false");
     try {
-      const text = visibleText(renderToStaticMarkup(<HomeHero openFeeRegimes={["tribunal"]} />));
-      expect(text).toContain(
-        "Pour chaque vente au tribunal : ce que disent les pièces quand elles sont publiées, la valeur du quartier et l’enchère à ne pas dépasser selon votre projet. Les ventes des tribunaux sur une carte.",
+      const masked = visibleText(
+        renderToStaticMarkup(<HomeHero example={example} openFeeRegimes={["tribunal"]} />),
       );
-      expect(text).not.toContain("l’État");
+      expect(masked).toContain("Immojudis réunit les ventes immobilières des tribunaux, lit");
+      expect(masked).toContain(
+        "Les ventes des tribunaux judiciaires, réunies sur une seule carte.",
+      );
+      expect(masked).not.toMatch(/l’État|notaire/);
     } finally {
       vi.unstubAllEnvs();
     }
   });
+});
 
-  it("mène à l'analyse exemple depuis le premier écran", () => {
-    const markup = renderToStaticMarkup(<HomeHero />);
-    expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Une analyse exemple/);
-  });
-
+describe("textes de l'accueil", () => {
   it("renvoie vers les pages piliers et vers le repère Pépite, sans chiffre", () => {
     const markup = renderToStaticMarkup(<HomeGuides />);
     for (const href of [
@@ -146,7 +167,7 @@ describe("home texts", () => {
     const find = (items: ReturnType<typeof homeFaqItems>, start: string) =>
       items.find((item) => item.question.startsWith(start));
     const all = find(homeFaqItems(), "Comment est calculée");
-    expect(all?.question).toBe("Comment est calculée l’enchère plafond ou l’offre plafond ?");
+    expect(all?.question).toBe("Comment est calculée l’enchère plafond ou l’offre plafond\u00a0?");
     expect(all?.answer).toContain(
       "Elle est proposée pour les ventes au tribunal et les ventes notariales ; pour une vente notariale par offres, on parle d’offre plafond.",
     );
@@ -156,7 +177,7 @@ describe("home texts", () => {
     );
     expect(bougieOnly?.answer).toContain("tribunal et les ventes notariales.");
     const tribunal = find(homeFaqItems({ openFeeRegimes: ["tribunal"] }), "Comment est calculée");
-    expect(tribunal?.question).toBe("Comment est calculée l’enchère plafond ?");
+    expect(tribunal?.question).toBe("Comment est calculée l’enchère plafond\u00a0?");
     expect(tribunal?.answer).toContain("Elle est proposée pour les ventes au tribunal.");
     expect(tribunal?.answer).not.toContain("notarial");
     expect(find(homeFaqItems(), "Qu’est-ce que la mise à prix")?.answer).toContain(
@@ -165,44 +186,14 @@ describe("home texts", () => {
   });
 
   it("suit les nouvelles ventes sans promesse d’exhaustivité", () => {
-    const text = visibleText(renderToStaticMarkup(<HomeAnswers />));
-    expect(text).toContain("les nouvelles ventes que nous collectons");
+    const text = visibleText(renderToStaticMarkup(<HomeRetable example={example} />));
+    expect(text).toContain("les ventes que nous collectons");
     expect(text).not.toContain("Ne ratez plus");
     expect(text).not.toMatch(/toutes les (nouvelles )?ventes/i);
   });
-
-  it("promet 7 jours d'accès à l'offre Analyse, sans « complet »", async () => {
-    const { HOME_TRIAL_NOTE } = await import("@/lib/launch-offer");
-    expect(HOME_TRIAL_NOTE).toBe(
-      "7 jours d’offre Analyse, sans carte bancaire : toutes les ventes ouvertes, puis retour au compte gratuit.",
-    );
-  });
 });
 
-describe("home figures band", () => {
-  it("shows the real figures it knows, and nothing without them", () => {
-    expect(renderToStaticMarkup(<HomeStats summary={null} departments={null} />)).toBe("");
-    const markup = renderToStaticMarkup(
-      <HomeStats summary={{ count: 1548, verifiedAt: null }} departments={94} />,
-    );
-    // Libellé (dt) puis valeur (dd) ; la valeur s'affiche au-dessus en CSS.
-    expect(markup).toMatch(
-      /<dt>ventes à venir en France<\/dt><dd[^>]*data-count-to="1548"[^>]*>1.548<\/dd>/,
-    );
-    // Le nombre de départements mène à la page des ventes par département.
-    expect(markup).toMatch(
-      /<dt><a[^>]*href="\/ventes-encheres-immobilieres"[^>]*>départements où une vente est annoncée<\/a><\/dt><dd[^>]*data-count-to="94"[^>]*>94<\/dd>/,
-    );
-    expect(markup).toMatch(
-      /<dt>lieux de vente réunis : tribunal, notaire, État<\/dt><dd[^>]*>3<\/dd>/,
-    );
-    // Le poids des frais à 150 000 €, avec le lien vers le simulateur ; plus de case « déblocages ».
-    expect(markup).toMatch(
-      /<dt><a[^>]*href="\/simulateur-frais-encheres"[^>]*>de frais en plus du prix, pour un bien adjugé 150.000.€ au tribunal \(hypothèses du simulateur\)<\/a><\/dt><dd[^>]*>≈.13.%<\/dd>/,
-    );
-    expect(markup).not.toContain("déblocages par mois");
-  });
-
+describe("ordre de grandeur des frais", () => {
   it("calcule le poids des frais avec le moteur et les hypothèses par défaut du simulateur", () => {
     const simulator = computeAcquisitionCosts({
       price: HOME_FEES_EXAMPLE_PRICE,
@@ -212,36 +203,19 @@ describe("home figures band", () => {
       department: DEFAULT_HYPOTHESES.department || null,
     });
     expect(HOME_FEES_EXAMPLE_PCT).toBe(Math.round(simulator.acquisitionFeesPct));
-    // La FAQ publie le même chiffre que le bandeau.
+    // La FAQ publie ce chiffre.
     const fees = homeFaqItems().find((item) => item.question.startsWith("Les frais s’ajoutent"));
     expect(fees?.answer.replace(/\s/g, " ")).toContain(
       `environ ${HOME_FEES_EXAMPLE_PCT} % du prix pour un bien adjugé 150 000 €.`,
     );
   });
-
-  it("leaves out the departments when that figure is unknown", () => {
-    const markup = renderToStaticMarkup(
-      <HomeStats summary={{ count: 10, verifiedAt: null }} departments={null} />,
-    );
-    expect(markup).not.toContain("départements");
-    expect(markup).toContain("ventes à venir en France");
-  });
 });
 
 describe("home closing and questions", () => {
-  it("repeats the top action and the real figures only", () => {
-    const withFigures = visibleText(
-      renderToStaticMarkup(
-        <HomeClosing summary={{ count: 1512, verifiedAt: null }} departments={88} />,
-      ),
-    );
-    expect(withFigures).toMatch(/1.512 ventes à venir dans 88 départements, sur une seule carte/);
-    expect(withFigures).toContain("Créer mon compte gratuit");
-    expect(withFigures).toContain("Ou explorez les ventes sans compte");
-    const without = visibleText(
-      renderToStaticMarkup(<HomeClosing summary={null} departments={null} />),
-    );
-    expect(without).not.toContain("ventes à venir");
+  it("finit sur le catalogue, sans chiffre", () => {
+    const markup = renderToStaticMarkup(<HomeClosing />);
+    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Commencer par la carte/);
+    expect(visibleText(markup)).not.toMatch(/\d/);
   });
 
   it("answers the trial questions without a price, and never with a hyphenated phrase", () => {

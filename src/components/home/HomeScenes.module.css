@@ -1,1039 +1,980 @@
 /*
- * Sections peintes de l'accueil (refonte du 24/11/2026) : premier écran, scène du dossier, quatre
- * réponses, chemin jusqu'à l'audience, règles du tribunal, dernier écran, frise. La palette et la
- * typographie viennent de `HomePage.module.css` (jetons `--home-*`).
+ * Les scènes peintes de l'accueil, dans l'ordre de la page. Palette,
+ * typographie et marge (`--home-gutter`) : `HomePage.module.css`.
  *
- * Chaque section est d'abord écrite fixe et entièrement lisible. Les scènes épinglées et les états de
- * départ des entrées ne valent que sous `html[data-home-scenes]`, posé par `HomeScrollScenes` quand
- * le script tourne et que le visiteur n'a pas demandé de réduire les animations.
+ * Chaque scène est lisible sans script. Le script ne fait que placer les points, ouvrir le retable et
+ * choisir la vue d'une planche (`use-scene.ts`) ; quand la mise en page n'est pas épinglée
+ * (animations réduites, sans script, fenêtre basse), les textes sont posés les uns sous les autres.
  */
 
-/* Peinture : l'image fixe, et sa boucle vidéo qui n'apparaît qu'une fois en lecture. */
+.hero,
+.retable,
+.closing {
+  /* Place de l'en-tête flottant : 24 px, 58 px de pilule et 14 px de marge. */
+  --home-header: 96px;
+}
 
-.painting {
-  position: relative;
+/* Hauteur d'un écran. */
+.retable {
+  --home-screen: max(560px, 100svh);
+}
+
+/* Ces deux peintures touchent le bas de l'écran : à la hauteur de la fenêtre sans la barre d'adresse
+   du téléphone, aucune bande ne s'ouvre sous elles quand la barre se replie. */
+.hero,
+.closing {
+  --home-screen: max(560px, 100lvh);
+}
+
+.stage,
+.retableStage,
+.closingStage {
+  position: sticky;
+  top: 0;
+  height: var(--home-screen);
   overflow: hidden;
 }
 
-.painting img {
-  object-fit: cover;
+.balance,
+.rules,
+.closing {
+  --home-focus: var(--surface);
 }
 
-.painting video {
+/* Une planche de vues, dans un cadre au format d'une seule (`HomeSheet`). */
+.sheet {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity 400ms linear;
+  top: 0;
+  left: 0;
+  max-width: none;
+  height: auto;
 }
 
-.painting video[data-playing] {
-  opacity: 1;
+/* Un liseré de la vue voisine déborde quand le cadre tombe entre deux pixels : on le rogne. */
+.balancePainting,
+.courtroomFrame,
+.key {
+  clip-path: inset(2px);
 }
 
-/* Ouverture ------------------------------------------------------------------------------------ */
+/* Premier écran : la question, puis quatre temps ------------------------------------------------- */
 
-.intro {
-  display: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .intro {
-    position: fixed;
-    inset: 0;
-    /* Au-dessus de l'en-tête du site (z-50). */
-    z-index: 100;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    background: var(--background);
-    color: var(--foreground);
-    pointer-events: none;
-    --intro-window-w: min(190px, 34vw);
-    --intro-window-h: min(140px, 25vw);
-    --intro-window-gap: 22px;
-    /* Les deux temps de l'ouverture : la fenêtre s'ouvre ; puis la dernière vue se pose pendant que
-       les mots s'écartent. */
-    --intro-open-timing: 500ms var(--home-ease) 500ms;
-    --intro-land-timing: 700ms var(--home-ease) 1600ms;
-    /* Les replis de la vue qui se pose se rapportent à la taille du voile (`cqw`, `cqh`). */
-    container-type: size;
-    animation: intro-out 400ms linear 2300ms forwards;
-  }
-
-  /* Tout le mouvement de l'ouverture passe par `transform` et `opacity` : chaque élément est posé à
-     sa place d'arrivée, et part d'un déplacement ou d'une échelle (aucun décalage de mise en page,
-     audit du 07/12, n° 36). */
-
-  .introRow {
-    display: grid;
-    /* Deux colonnes égales autour de la fenêtre : elle reste au centre de l'écran. */
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    width: max-content;
-    font-family: var(--home-display);
-    font-size: clamp(28px, 3vw, 40px);
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
-    animation:
-      intro-in 400ms linear both,
-      intro-hide 300ms linear 1700ms forwards;
-  }
-
-  /* « immo » et « judis », posés de part et d'autre de la fenêtre ouverte : collés l'un à l'autre
-     tant qu'elle est fermée, ils s'écartent quand elle s'ouvre (le mot), puis jusqu'aux bords de
-     l'écran (son bloc). */
-  .introSide {
-    animation: intro-part var(--intro-land-timing) forwards;
-  }
-
-  .introSide:first-child {
-    justify-self: end;
-    --intro-side: -1;
-  }
-
-  .introSide:last-child {
-    --intro-side: 1;
-  }
-
-  .introSide > span {
-    display: block;
-    animation: intro-side-open var(--intro-open-timing) both;
-  }
-
-  /* La fenêtre grandit depuis son centre ; ses vues gardent leur cadrage (même format à toute
-     taille). Vidée, elle ne bouge plus : seuls les mots s'écartent. */
-  .introWindow {
-    position: relative;
-    width: var(--intro-window-w);
-    height: var(--intro-window-h);
-    margin-inline: var(--intro-window-gap);
-    overflow: hidden;
-    animation: intro-open var(--intro-open-timing) both;
-  }
-
-  /* Les deux premières vues ; elles s'effacent dès que la dernière les recouvre. */
-  .introWindow span {
-    position: absolute;
-    inset: 0;
-    background-position: 60% 70%;
-    background-size: cover;
-    animation: intro-hide 1ms linear 1350ms forwards;
-  }
-
-  .introWindow span + span {
-    opacity: 0;
-    animation:
-      intro-show 1ms linear 1000ms forwards,
-      intro-hide 1ms linear 1350ms forwards;
-  }
-
-  /* La dernière vue est la peinture du premier écran. Posée sur la fenêtre, elle va ensuite se
-     ranger exactement sur la vraie peinture, dont `HomeIntro` mesure la place (`--intro-landing-*`) :
-     quand le voile s'efface, rien ne bouge. Elle est posée à cette place d'arrivée ; son cadre part
-     de la fenêtre en deux découpes qui se déplacent (bords haut et gauche, puis bas et droit), et
-     l'image, cadrée comme `object-fit: cover`, part de sa taille dans la fenêtre. Sans mesure (sans
-     script, ou avant qu'il arrive), la peinture se pose sur tout l'écran. Elle est invisible plutôt
-     que transparente jusqu'à son entrée : le navigateur ne la peint pas, et l'image qu'elle partage
-     avec la peinture du premier écran n'est pas peinte deux fois quand elle arrive (LCP). Elle
-     reprend ensuite la visibilité du voile, et disparaît avec lui. */
-  .introLanding {
-    position: absolute;
-    top: var(--intro-landing-y, 0px);
-    left: var(--intro-landing-x, 0px);
-    width: var(--intro-landing-w, 100%);
-    height: var(--intro-landing-h, 100%);
-    overflow: hidden;
-    animation:
-      intro-conceal 1ms linear 1300ms backwards,
-      intro-land var(--intro-land-timing) both;
-  }
-
-  .introLanding > span {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    animation: intro-land-cut var(--intro-land-timing) both;
-  }
-
-  /* Sans mesure, l'image a le format de la fenêtre, agrandi juste assez pour couvrir l'écran
-     (`--intro-cover` fois) et calé en bas à droite, comme la peinture qu'il contient : au départ,
-     réduite à la taille de la fenêtre, elle y montre toute la peinture. `tan(atan2(a, b))` vaut
-     a / b : le rapport de deux longueurs, que `calc()` ne sait pas encore diviser dans tous les
-     navigateurs. */
-  .introLanding > span > span {
-    --intro-cover: max(
-      tan(atan2(100cqw, var(--intro-window-w))),
-      tan(atan2(100cqh, var(--intro-window-h)))
-    );
-    position: absolute;
-    top: var(--intro-image-y, calc(100% - var(--intro-window-h) * var(--intro-cover)));
-    left: var(--intro-image-x, calc(100% - var(--intro-window-w) * var(--intro-cover)));
-    width: var(--intro-image-w, calc(var(--intro-window-w) * var(--intro-cover)));
-    height: var(--intro-image-h, calc(var(--intro-window-h) * var(--intro-cover)));
-    transform-origin: 0 0;
-    animation: intro-land-image var(--intro-land-timing) both;
-  }
-
-  .introLanding img {
-    object-fit: cover;
-    object-position: var(--intro-landing-position, right bottom);
-  }
-
-  /* Le texte du premier écran monte quand le voile se lève. Sans opacité : le navigateur doit
-     retenir le titre comme plus grand élément affiché dès le départ (LCP). */
-  .rise {
-    animation: scenes-rise 800ms var(--home-ease) 2300ms backwards;
-  }
-
-  .rise:nth-child(2) {
-    animation-delay: 2400ms;
-  }
-
-  .rise:nth-child(3) {
-    animation-delay: 2500ms;
-  }
-
-  .rise:nth-child(4) {
-    animation-delay: 2600ms;
-  }
-
-  /* Ouverture déjà vue dans cette session : rien ne se rejoue. */
-  :global(html[data-home-intro="seen"]) .rise {
-    animation: none;
-  }
-}
-
-@keyframes intro-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes intro-open {
-  from {
-    transform: scale(0);
-  }
-}
-
-/* Fenêtre fermée : chaque mot touche le centre. */
-@keyframes intro-side-open {
-  from {
-    transform: translateX(
-      calc(var(--intro-side) * (var(--intro-window-w) / -2 - var(--intro-window-gap)))
-    );
-  }
-}
-
-/* « immo » et « judis » s'écartent jusqu'aux bords de l'écran, de part et d'autre de la fenêtre
-   vidée, et s'effacent. */
-@keyframes intro-part {
-  to {
-    transform: translateX(calc(var(--intro-side) * (100vw - var(--intro-window-w)) / 2));
-  }
-}
-
-/* `HomeIntro` écrit les points de départ de la vue qui se pose, calculés par `landingVariables`
-   (`intro-landing.ts`). Les replis qui suivent (et ceux de `.introLanding` et de ses vues) font le
-   même calcul en CSS pour une arrivée sur tout l'écran : les changer ensemble. */
-@keyframes intro-land {
-  from {
-    transform: translate(
-      var(--intro-landing-from-x, calc(50% - var(--intro-window-w) / 2)),
-      var(--intro-landing-from-y, calc(50% - var(--intro-window-h) / 2))
-    );
-  }
-}
-
-/* La découpe des bords bas et droit, rapportée au cadre : au départ, son coin est celui de la
-   fenêtre. */
-@keyframes intro-land-cut {
-  from {
-    transform: translate(
-      var(--intro-landing-cut-x, calc(var(--intro-window-w) - 100%)),
-      var(--intro-landing-cut-y, calc(var(--intro-window-h) - 100%))
-    );
-  }
-}
-
-/* L'image, rapportée à la découpe : au départ, à sa place et à sa taille dans la fenêtre. */
-@keyframes intro-land-image {
-  from {
-    transform: translate(
-        var(--intro-image-from-x, calc(100% - var(--intro-window-w))),
-        var(--intro-image-from-y, calc(100% - var(--intro-window-h)))
-      )
-      scale(var(--intro-image-from-scale, calc(1 / var(--intro-cover))));
-  }
-}
-
-@keyframes intro-show {
-  to {
-    opacity: 1;
-  }
-}
-
-/* Pas de `visibility: visible` à la fin : une visibilité déclarée l'emporterait sur celle du voile
-   quand il se cache. */
-@keyframes intro-conceal {
-  from,
-  to {
-    visibility: hidden;
-  }
-}
-
-@keyframes intro-hide {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes intro-out {
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
-@keyframes scenes-rise {
-  from {
-    transform: translateY(60px);
-  }
-}
-
-/* Premier écran -------------------------------------------------------------------------------- */
-
-/* Comme sur le site de référence : le premier écran fait la hauteur de la fenêtre, et la peinture
-   est coupée par ses bords. Il remonte sous l'en-tête flottant (les 6 rem que `main` lui réserve,
-   voir `[data-site-pill-spacer]` dans `src/styles.css`) : la peinture passe derrière la pilule, sans
-   ligne de coupe sous elle. */
 .hero {
-  position: relative;
-  box-sizing: border-box;
-  height: calc(100svh + 6rem);
-  min-height: calc(620px + 6rem);
+  /* Où se dessinent les figures : à côté du texte, ou sous lui (lu par `hero-scene.ts`). */
+  --figures: beside;
+  /* Remonte sous l'en-tête flottant, dans les 6 rem que `main` lui réserve
+     (`[data-site-pill-spacer]`, `src/styles.css`). */
   margin-top: -6rem;
-  padding-top: 6rem;
-  overflow: hidden;
+  height: calc(var(--home-screen) * 4.7);
 }
 
-.heroPainting {
+.opening {
   position: absolute;
-  /* Cadrage réglé par le propriétaire le 25/11/2026 : largeur 97,4 vw, gauche −4,1 vw, haut
-     −9,6 vw, mesurés depuis le bas de la réserve de l'en-tête. La hauteur plancher garde la
-     peinture jusqu'au bas du premier écran sur les fenêtres hautes. */
-  top: calc(6rem - 9.6vw);
-  left: -4.1vw;
-  height: max(73.05vw, calc(100% - 6rem + 9.6vw));
-  aspect-ratio: 4 / 3;
-}
-
-.heroCopy {
-  position: relative;
   z-index: 1;
-  display: grid;
-  justify-items: start;
-  gap: 20px;
-  padding-top: clamp(64px, 8.4vw, 150px);
-  padding-bottom: 72px;
-  will-change: transform;
+  top: calc(var(--home-header) + (var(--home-screen) - var(--home-header)) * 0.02);
+  left: var(--home-gutter);
 }
 
-.heroCopy > * {
-  max-width: 540px;
-}
-
-.heroCopy h1 {
-  font-size: clamp(40px, 4.6vw, 64px);
-  line-height: 1;
-}
-
-/* Scène du dossier ----------------------------------------------------------------------------- */
-
-.dossier {
-  padding-block: 96px;
-  background: var(--home-surface);
-}
-
-.dossierPin {
-  display: grid;
-  gap: 40px;
-  padding-inline: max(16px, env(safe-area-inset-left, 0px))
-    max(16px, env(safe-area-inset-right, 0px));
-}
-
-.dossierTitle {
-  font-size: clamp(30px, 3.2vw, 44px);
-  line-height: 1.04;
-  text-align: center;
-}
-
-.dossierTitle span {
-  display: block;
-}
-
-.cloud ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  max-width: 880px;
-  margin-inline: auto;
-}
-
-.cloud li {
-  padding: 7px 13px;
-  border: 1px solid var(--home-line-strong);
-  border-radius: 9999px;
-  background: var(--background);
-  font-size: 13px;
-  line-height: 18px;
+.title {
+  margin-left: -0.03em;
+  font-size: min(14.2cqw, calc(var(--home-screen) * 0.235));
+  letter-spacing: -0.03em;
+  line-height: 0.9;
   white-space: nowrap;
 }
 
-.crop {
-  display: none;
-  background-repeat: no-repeat;
+.titleSecond {
+  margin-left: 0.36em;
 }
 
-:global(html[data-home-scenes]) .dossier {
-  height: calc(100svh + var(--home-dossier-scroll));
-  padding-block: 0;
+/* Le signe est dessiné par les points (`hero-scene.ts`) : son texte garde la place. */
+.mark {
+  display: inline-block;
+  margin-left: -0.02em;
+  color: transparent;
+  font-size: 1.72em;
+  font-weight: 600;
+  line-height: 0;
 }
 
-:global(html[data-home-scenes]) .dossierPin {
-  position: sticky;
-  top: 0;
-  display: block;
-  height: 100svh;
-  padding-inline: 0;
-  overflow: hidden;
-  perspective: 1200px;
+.lead {
+  width: min(33cqw, 480px);
+  margin-top: calc(var(--home-screen) * 0.05);
+  font-size: clamp(16px, 1.28cqw, 20px);
+  line-height: 1.5;
 }
 
-:global(html[data-home-scenes]) .dossierTitle {
+.painting {
   position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  padding-inline: 16px;
+  z-index: 2;
+  right: -2%;
+  bottom: 0;
+  width: min(69cqw, calc(var(--home-screen) * 1.252));
+  aspect-ratio: 2000 / 1501;
   pointer-events: none;
 }
 
-:global(html[data-home-scenes]) .dossierTitle span {
-  grid-area: 1 / 1;
-  max-width: 11.5em;
-  /* Halo de la couleur du fond : la phrase reste lisible quand un élément passe derrière. */
-  text-shadow:
-    0 0 10px var(--home-surface),
-    0 0 18px var(--home-surface),
-    0 0 26px var(--home-surface);
-  will-change: transform, opacity;
+/* Les deux images animées, à leur place mesurée sur la peinture. */
+.hands,
+.eyes {
+  position: absolute;
 }
 
-:global(html[data-home-scenes]) .dossierTitle span + span {
+.hands {
+  top: 63.29%;
+  left: 45.625%;
+  width: 22.5%;
+  height: 19.99%;
+}
+
+.eyes {
+  top: 19.57%;
+  left: 59.69%;
+  width: 8.44%;
+  height: 7.91%;
+}
+
+.dots {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.beat {
+  position: absolute;
+  z-index: 4;
+  top: calc(50% + 24px);
+  left: var(--home-gutter);
+  width: min(29cqw, 440px);
+  /* Le script fait paraître chaque temps à son tour. */
   opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
 }
 
-:global(html[data-home-scenes]) .cloud {
+.beat h2 {
+  margin-bottom: 0.32em;
+  font-size: clamp(44px, 6.2cqw, 98px);
+  line-height: 0.92;
+}
+
+.beat p {
+  max-width: 40ch;
+}
+
+.dotList {
+  margin-top: 22px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.dotList li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--home-line);
+}
+
+.dotList i {
+  width: 12px;
+  height: 12px;
+}
+
+.dotList span:last-child {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bigAmount {
+  display: block;
+  margin: 0.04em 0 0.2em;
+  font-size: clamp(64px, 8.2cqw, 128px);
+  line-height: 0.86;
+  white-space: nowrap;
+}
+
+/* Le retable ------------------------------------------------------------------------------------- */
+
+.retable {
+  height: calc(var(--home-screen) * 2.5);
+  background: var(--brand-navy-soft);
+  color: var(--surface);
+}
+
+.retableStage {
+  --panel-height: min(calc(var(--home-screen) - 392px), 32cqw);
+  --panel-width: calc(var(--panel-height) * 1.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--home-header) + var(--home-screen) * 0.03) var(--home-gutter) 24px;
+}
+
+.retable h2 {
+  text-align: center;
+}
+
+.panels {
+  position: relative;
+  flex: none;
+  width: var(--panel-width);
+  height: var(--panel-height);
+  margin-top: calc(var(--home-screen) * 0.05);
+  perspective: 3600px;
+}
+
+.panels img {
+  object-fit: cover;
+}
+
+/* Un cadre doré : une moulure, et un filet clair à l'intérieur. */
+.centrePanel,
+.door > div {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  border: 7px solid var(--home-gilt);
+  background: var(--brand-navy-soft);
+}
+
+.centrePanel::after,
+.door > div::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--home-gilt-light);
+  content: "";
+}
+
+.centrePanel {
+  border-radius: 50% 50% 0 0 / 26% 26% 0 0;
+}
+
+/* Une porte s'ouvre d'un peu moins d'un demi-tour : `--open` va de 0 à 1. */
+.door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform: rotateY(calc(var(--open, 1) * var(--swing)));
   transform-style: preserve-3d;
 }
 
-:global(html[data-home-scenes]) .cloud ul {
-  display: contents;
+.leftDoor {
+  --swing: -171deg;
+  left: 0;
+  transform-origin: 0 50%;
 }
 
-:global(html[data-home-scenes]) .cloud li,
-:global(html[data-home-scenes]) .crop {
-  position: absolute;
-  top: var(--y);
-  left: var(--x);
+.rightDoor {
+  --swing: 171deg;
+  right: 0;
+  transform-origin: 100% 50%;
+}
+
+.door > div {
+  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-  will-change: transform;
 }
 
-:global(html[data-home-scenes]) .cloud li {
-  z-index: 2;
-}
-
-:global(html[data-home-scenes]) .crop {
-  z-index: 1;
-  display: block;
-  /* `--w` : largeur en px sur un écran de 1 440 px, proportionnelle en dessous. */
-  width: clamp(calc(var(--w) * 0.55px), calc(var(--w) * 0.0694vw), calc(var(--w) * 1px + 60px));
-}
-
-/* Quatre réponses ------------------------------------------------------------------------------ */
-
-.answers {
-  padding-block: 104px 120px;
-  background: var(--home-surface-2);
-}
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.card {
-  position: relative;
+.door > .doorFront {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 24px;
-  aspect-ratio: 5 / 4;
-  padding: clamp(18px, 2.6vw, 34px);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--home-band);
-  color: var(--home-band-fg);
-  will-change: transform;
+  align-items: center;
+  background: var(--ink-black) radial-gradient(circle, var(--surface) 1.25px, transparent 1.7px) 0
+    0 / 11px 11px;
 }
 
-.cardPainting {
-  position: absolute;
-  inset: 0;
+.doorFront p {
+  padding: 14px 18px;
+  background: var(--ink-black);
+  font-size: clamp(20px, 2.1cqw, 34px);
+  line-height: 1.12;
 }
 
-/* Voile bordeaux dans le coin du texte, par-dessus la peinture. */
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(
-    to top right,
-    rgb(86 37 30 / 94%) 0%,
-    rgb(86 37 30 / 70%) 34%,
-    rgb(86 37 30 / 0%) 64%
-  );
-  pointer-events: none;
+.door > .doorBack {
+  transform: rotateY(180deg);
 }
 
-.cardEyebrow,
-.cardBody {
-  position: relative;
-  z-index: 3;
+.leftDoor > .doorFront {
+  justify-content: flex-end;
+  border-right-width: 3px;
+  border-radius: 100% 0 0 0 / 26% 0 0 0;
+  text-align: right;
 }
 
-.cardEyebrow {
-  font-size: 13px;
+.rightDoor > .doorFront {
+  border-left-width: 3px;
+  border-radius: 0 100% 0 0 / 0 26% 0 0;
+}
+
+.leftDoor > .doorBack {
+  border-radius: 0 100% 0 0 / 0 26% 0 0;
+}
+
+.rightDoor > .doorBack {
+  border-radius: 100% 0 0 0 / 26% 0 0 0;
+}
+
+.captions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 4cqw, 64px);
+  width: min(100%, 1180px);
+  margin-top: auto;
+  padding-top: 20px;
+  opacity: var(--captions, 1);
+}
+
+.captions h3 {
+  margin-bottom: 6px;
+  font-size: clamp(25px, 2.1cqw, 32px);
   font-weight: 600;
-  line-height: 18px;
-}
-
-.cardBody h3 {
-  max-width: 9em;
-  font-size: clamp(26px, 2.6vw, 36px);
-  line-height: 1.02;
-}
-
-.cardMore {
-  display: grid;
-  grid-template-rows: 1fr;
-}
-
-.cardMore > div {
-  overflow: hidden;
-}
-
-.cardMore p {
-  max-width: 34ch;
-  margin-top: 10px;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-/* Au survol (ou au clavier), l'aplat sable prend la place de la peinture et le texte se déplie. */
-@media (hover: hover) {
-  .card::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    background: var(--home-surface-2);
-    opacity: 0;
-    transition: opacity 450ms var(--home-ease);
-  }
-
-  .card {
-    transition: color 450ms var(--home-ease);
-  }
-
-  .cardMore {
-    grid-template-rows: 0fr;
-    opacity: 0;
-    transition:
-      grid-template-rows 450ms var(--home-ease),
-      opacity 350ms var(--home-ease);
-  }
-
-  .card:hover,
-  .card:focus-within {
-    color: var(--home-ink);
-  }
-
-  .card:hover::after,
-  .card:focus-within::after {
-    opacity: 1;
-  }
-
-  .card:hover .cardMore,
-  .card:focus-within .cardMore {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-}
-
-/* De l'annonce à l'audience -------------------------------------------------------------------- */
-
-.path {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(4, 196px);
-  background: var(--home-olive);
-}
-
-.pathPainting {
-  position: absolute;
-  inset: 0;
-}
-
-/* Le quadrillage par-dessus la peinture. */
-.path::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background-image:
-    linear-gradient(to right, var(--home-surface) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--home-surface) 1px, transparent 1px);
-  background-size:
-    20% 100%,
-    100% 25%;
-  pointer-events: none;
-}
-
-.pathSteps {
-  display: contents;
-}
-
-.tile {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-width: 0;
-  padding: 22px clamp(14px, 1.7vw, 24px);
-  background: var(--home-surface);
-}
-
-.tile h3 {
-  font-size: clamp(22px, 1.8vw, 26px);
   line-height: 1.05;
 }
 
-.tile p {
-  color: var(--home-soft);
+.captions p {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* Chaque texte sous son panneau, une fois les portes ouvertes. */
+@container (min-width: 1360px) {
+  .captions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+    gap: 24px;
+    width: calc(var(--panel-width) * 2);
+    text-align: center;
+  }
+
+  .captions h3 {
+    font-size: clamp(24px, 1.8cqw, 32px);
+  }
+
+  .captions > :nth-child(2) p {
+    max-width: 44ch;
+    margin-inline: auto;
+  }
+}
+
+/* La balance ------------------------------------------------------------------------------------- */
+
+.balance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  align-items: end;
+  min-height: max(780px, 60cqw);
+  overflow: hidden;
+  /* Le fond de la peinture. */
+  background: var(--brand-navy-soft);
+  color: var(--surface);
+}
+
+.balanceText {
+  align-self: center;
+  width: 100%;
+  max-width: calc(640px + var(--home-gutter));
+  padding: 110px 0 110px var(--home-gutter);
+}
+
+.balancePainting {
+  position: relative;
+  /* Le bord rogné tombe hors de la section. */
+  right: -2px;
+  bottom: -2px;
+  justify-self: end;
+  width: min(100%, 900px);
+  aspect-ratio: 592 / 674;
+  overflow: hidden;
+  /* En haut et à gauche, la peinture se fond dans la section. */
+  -webkit-mask:
+    linear-gradient(transparent, black 9%), linear-gradient(90deg, transparent 2%, black 16%);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, black 9%), linear-gradient(90deg, transparent 2%, black 16%);
+  mask-composite: intersect;
+}
+
+.bidLabel {
+  display: block;
+  margin-top: 44px;
+  font-weight: 600;
+}
+
+.bid {
+  display: block;
+  font-size: clamp(72px, 8.6cqw, 136px);
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.slider {
+  --thumb-width: 52px;
+  --thumb: var(--ink-black) radial-gradient(circle, var(--surface) 1.2px, transparent 1.6px) 1px 0 /
+    8px 8px;
+  position: relative;
+  margin-top: 14px;
+  padding-bottom: 30px;
   font-size: 14px;
-  line-height: 20px;
 }
 
-.tileLead {
-  grid-area: 1 / 1 / 2 / 3;
-  align-content: center;
-  gap: 12px;
-  padding-left: max(var(--home-gutter), env(safe-area-inset-left, 0px));
+.slider input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  background: transparent;
+  cursor: grab;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.tileA {
-  grid-area: 1 / 4;
+.slider input:active {
+  cursor: grabbing;
 }
 
-.tileB {
-  grid-area: 2 / 3;
+.slider input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--surface);
 }
 
-.tileC {
-  grid-area: 3 / 1;
-  padding-left: max(var(--home-gutter), env(safe-area-inset-left, 0px));
+.slider input::-moz-range-track {
+  height: 2px;
+  background: var(--surface);
 }
 
-.tileD {
-  grid-area: 4 / 2;
+.slider input::-webkit-slider-thumb {
+  width: var(--thumb-width);
+  height: 36px;
+  margin-top: -17px;
+  border: 1px solid var(--surface);
+  border-radius: 5px;
+  background: var(--thumb);
+  -webkit-appearance: none;
 }
 
-/* Les règles du tribunal ----------------------------------------------------------------------- */
+.slider input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb-width);
+  height: 36px;
+  border: 1px solid var(--surface);
+  border-radius: 5px;
+  background: var(--thumb);
+}
+
+.slider input:focus-visible {
+  outline: none;
+}
+
+.slider input:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--home-focus);
+  outline-offset: 3px;
+}
+
+.slider input:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--home-focus);
+  outline-offset: 3px;
+}
+
+.ceilingMark {
+  position: absolute;
+  top: 44px;
+  /* `--at` : place du plafond sur la course du curseur, de 0 à 1. */
+  left: calc(var(--thumb-width) / 2 + (100% - var(--thumb-width)) * var(--at));
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.ceilingMark::before {
+  position: absolute;
+  top: -29px;
+  left: 50%;
+  height: 18px;
+  border-left: 2px solid var(--gold);
+  content: "";
+}
+
+.verdict {
+  /* Deux lignes au moins : la phrase change sans faire bouger la page. */
+  min-height: 3em;
+  max-width: 34ch;
+  margin-top: 18px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.costs {
+  margin-top: 22px;
+  font-size: 16px;
+}
+
+.costs > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 0;
+  border-top: 1px solid rgb(245 241 230 / 30%);
+}
+
+.costs dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Les trois bougies ------------------------------------------------------------------------------ */
+
+.saleKindsHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px clamp(28px, 5cqw, 88px);
+  padding: 120px var(--home-gutter) 56px;
+}
+
+.saleKindsHead p {
+  max-width: 46ch;
+  font-size: 19px;
+}
+
+.candles {
+  position: relative;
+  width: 100%;
+  max-height: 860px;
+  aspect-ratio: 2000 / 900;
+  overflow: hidden;
+  /* Le fond de la peinture. */
+  background: var(--olive);
+}
+
+.candlesPainting {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 2000 / 1125;
+}
+
+/* La troisième flamme, posée sur la mèche éteinte. */
+.flame {
+  position: absolute;
+  top: 49.4%;
+  left: 65.4%;
+  width: 4%;
+  height: 12%;
+  transform-origin: 50% 80%;
+  transition:
+    opacity 500ms,
+    transform 1s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+[data-candle="out"] .flame {
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.flame img {
+  transform-origin: 48% 78%;
+  animation: flicker 2.6s ease-in-out infinite;
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  22% {
+    transform: scale(0.95, 1.05) skewX(1.6deg);
+  }
+
+  47% {
+    transform: scale(1.04, 0.96) skewX(-1.4deg);
+  }
+
+  71% {
+    transform: scale(0.97, 1.03) skewX(0.8deg);
+  }
+}
+
+.saleKindsList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 40px clamp(28px, 5cqw, 88px);
+  padding: 52px var(--home-gutter) 130px;
+}
+
+.saleKindsList h3 {
+  margin-bottom: 14px;
+  font-size: clamp(32px, 3cqw, 46px);
+  line-height: 1;
+}
+
+.saleKindsList a {
+  margin-top: 6px;
+}
+
+/* Les règles, face à la salle d'audience --------------------------------------------------------- */
 
 .rules {
-  padding-block: 120px;
-}
-
-/* Deux colonnes, écart et marges (`--home-gutter`) recopiés dans le `sizes` de la peinture des
-   règles (`HomeRules`) : les changer ensemble. */
-.rulesTop {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 32px;
-  margin-bottom: 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--ink-black);
+  color: var(--surface);
 }
 
-.giant {
-  font-size: clamp(44px, 6.4vw, 92px);
-  line-height: 0.96;
-  letter-spacing: -0.035em;
-}
-
-/* Chaque ligne monte de derrière son cache. */
-.giant > span {
-  display: block;
-  /* La marge rattrape l'espace laissé aux jambages sous la ligne. */
-  margin-bottom: -0.14em;
-  padding-bottom: 0.14em;
-  overflow: hidden;
-}
-
-.giant > span > span {
-  display: block;
-  will-change: transform;
-}
-
-.rulesPainting {
-  aspect-ratio: 1;
-  background: var(--home-band);
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.fact {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
-  aspect-ratio: 1;
-  min-width: 0;
-  padding: clamp(14px, 1.6vw, 22px);
-  border-radius: 4px;
-  background: var(--home-surface-2);
-}
-
-.fact:nth-child(1) {
-  grid-area: 1 / 1;
-}
-
-.fact:nth-child(2) {
-  grid-area: 1 / 4;
-}
-
-.fact:nth-child(3) {
-  grid-area: 2 / 2;
-}
-
-.fact:nth-child(4) {
-  grid-area: 3 / 1;
-}
-
-.fact:nth-child(5) {
-  grid-area: 3 / 3;
-}
-
-.fact:nth-child(6) {
-  grid-area: 3 / 4;
-}
-
-.fact dt {
-  order: 2;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.fact dt small {
-  display: block;
-  margin-top: 4px;
-  color: var(--home-soft);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.fact dd {
-  order: 1;
-  font-family: var(--home-display);
-  font-size: clamp(32px, 3.6vw, 50px);
-  font-size-adjust: var(--font-display-adjust);
-  font-variant-numeric: lining-nums tabular-nums;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.03em;
-}
-
-.factGuide {
-  background: var(--home-band);
-  color: var(--home-band-fg);
-}
-
-.factGuide dt {
-  order: 1;
-  font-family: var(--home-display);
-  font-size: clamp(20px, 1.7vw, 24px);
-  font-size-adjust: var(--font-display-adjust);
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.factGuide dd {
-  order: 2;
-  font-family: var(--font-sans);
-  font-size: 15px;
-  font-size-adjust: none;
-  font-weight: 400;
-  line-height: 22px;
-  letter-spacing: 0;
-}
-
-/* Dernier écran -------------------------------------------------------------------------------- */
-
-.closing {
-  background: var(--home-band);
-  color: var(--home-band-fg);
-}
-
-.grow {
-  position: relative;
-  overflow: hidden;
-  background: var(--home-band);
-  text-align: center;
-  /* Sur le bordeaux : bouton clair, note et liens dans les teintes du bandeau. */
-  --home-button: var(--surface);
-  --home-button-fg: var(--foreground);
-  --home-soft: var(--band-dark-soft);
-  --home-accent: var(--gold-light);
-  --home-line-strong: rgb(255 255 255 / 34%);
-}
-
-.growPainting {
-  position: absolute;
-  inset: 0;
-}
-
-.growPainting img,
-.growPainting video {
-  object-position: 50% 100%;
-}
-
-.growText {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  justify-items: center;
-  gap: 24px;
-  padding: 120px max(16px, env(safe-area-inset-right, 0px)) clamp(170px, 24vw, 340px)
-    max(16px, env(safe-area-inset-left, 0px));
-}
-
-.growText h2 {
-  max-width: 14em;
-  font-size: clamp(32px, 3.6vw, 50px);
-  line-height: 1.02;
-}
-
-.growAction {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-}
-
-.growAction > div {
-  justify-items: center;
-}
-
-.growLead {
-  font-family: var(--home-display);
-  font-size: clamp(28px, 3vw, 42px);
-  font-size-adjust: var(--font-display-adjust);
-  font-weight: 600;
-  line-height: 1.02;
-  letter-spacing: -0.022em;
-}
-
-:global(html[data-home-scenes]) .closing {
-  height: calc(100svh + var(--home-closing-scroll));
-  background: var(--background);
-}
-
-:global(html[data-home-scenes]) .closingPin {
+.courtroom {
   position: sticky;
   top: 0;
-  height: 100svh;
+  align-self: start;
+  height: max(560px, 100svh);
   overflow: hidden;
 }
 
-:global(html[data-home-scenes]) .grow {
+/* Un carré, le format d'une vue, assez grand pour couvrir la colonne. */
+.courtroomFrame {
   position: absolute;
-  inset: 0;
-  transform-origin: 50% 50%;
-  will-change: transform;
+  top: -2px;
+  left: 50%;
+  width: calc(max(100%, 560px, 100svh) + 4px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  transform: translateX(-50%);
 }
 
-:global(html[data-home-scenes]) .growText {
+.rulesText {
+  padding: 120px var(--home-gutter) 110px clamp(28px, 6cqw, 110px);
+}
+
+.rulesList {
+  margin-top: 44px;
+}
+
+.rulesList > div {
+  display: grid;
+  grid-template-columns: clamp(170px, 14cqw, 260px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 24px;
+  padding: 20px 0;
+  border-top: 1px solid rgb(245 241 230 / 26%);
+  transition: border-color 300ms;
+}
+
+.rulesList > div:hover {
+  border-color: var(--gold);
+}
+
+.rulesList dt {
+  font-size: clamp(44px, 4.4cqw, 68px);
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.rulesLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 32px;
+  margin-top: 30px;
+}
+
+/* La clé ----------------------------------------------------------------------------------------- */
+
+.closing {
+  height: calc(var(--home-screen) * 2);
+  margin-top: 130px;
+  /* Le fond de la peinture. */
+  background: var(--brand-navy-soft);
+  color: var(--surface);
+}
+
+.table {
   position: absolute;
-  inset: 0 0 34%;
-  place-items: center;
-  padding-block: 72px 0;
+  bottom: 0;
+  left: 50%;
+  width: max(100cqw, calc(var(--home-screen) * 1.75));
+  aspect-ratio: 2000 / 858;
+  transform: translateX(-50%);
+  -webkit-mask: linear-gradient(transparent, black 16%);
+  mask: linear-gradient(transparent, black 16%);
 }
 
-:global(html[data-home-scenes]) .growText > * {
-  grid-area: 1 / 1;
-  will-change: transform, opacity;
+/* La moitié droite de la peinture, où la main avance (planche `cle`). */
+.key {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 85.16%;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(90deg, transparent, black 4%);
+  mask: linear-gradient(90deg, transparent, black 4%);
 }
 
-:global(html[data-home-scenes]) .growAction {
-  opacity: 0;
+.closingText {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--home-header) + var(--home-screen) * 0.05) var(--home-gutter) 0;
+  text-align: center;
 }
 
-/* Largeurs ------------------------------------------------------------------------------------- */
+.closingText h2 {
+  max-width: 15ch;
+}
 
-@media (max-width: 960px) {
-  /* Écran étroit : le texte d'abord, puis la peinture, deux fois plus large que l'écran. */
+/* Écran étroit ----------------------------------------------------------------------------------- */
+
+@container (max-width: 860px) {
   .hero {
-    display: flex;
-    flex-direction: column;
+    --figures: below;
+    --title-size: min(20.5cqw, calc(var(--home-screen) * 0.122));
+  }
+
+  /* Devant la peinture : sur un petit téléphone, les boutons arrivent à la hauteur de la coiffe. */
+  .opening {
+    z-index: 4;
+    top: 100px;
+    right: var(--home-gutter);
+  }
+
+  .title {
+    font-size: var(--title-size);
+    line-height: 0.88;
+  }
+
+  .mark {
+    font-size: 1.36em;
+  }
+
+  .lead {
+    width: auto;
+    max-width: 520px;
+    margin-top: 18px;
+    font-size: 16px;
+  }
+
+  .opening a {
+    flex: 1 1 auto;
+    max-width: 200px;
+    padding: 0 10px;
+    font-size: 15px;
+  }
+
+  .painting {
+    right: 0;
+    /* Toute la place sous le texte : 100 px d'en-tête, deux lignes de titre, puis la présentation
+       et les boutons. */
+    width: max(86cqw, calc((var(--home-screen) - 278px - var(--title-size) * 1.76) * 1.42));
+  }
+
+  .beat {
+    top: 104px;
+    right: var(--home-gutter);
+    width: auto;
+    max-width: 620px;
+    transform: none;
+  }
+
+  .beat h2 {
+    font-size: clamp(46px, 13.5cqw, 76px);
+  }
+
+  .beat p {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .dotList {
+    margin-top: 12px;
+    font-size: 15px;
+  }
+
+  .dotList li {
+    padding: 5px 0;
+  }
+
+  .bigAmount {
+    font-size: clamp(66px, 20cqw, 120px);
+  }
+
+  .retable {
     height: auto;
-    min-height: 0;
-    margin-top: 0;
-    padding-top: 0;
   }
 
-  .heroCopy {
-    padding-bottom: 0;
-  }
-
-  .heroPainting {
+  .retableStage {
+    --panel-height: 88cqw;
+    --panel-width: 64cqw;
     position: relative;
-    top: auto;
-    left: auto;
-    order: 2;
-    width: 100%;
     height: auto;
-    aspect-ratio: 2 / 3;
-    margin-top: 8px;
+    padding: 100px var(--home-gutter);
   }
 
-  .heroPainting img,
-  .heroPainting video {
-    object-position: 74% 0%;
+  .panels {
+    margin-top: 44px;
   }
 
-  .rulesTop {
+  .doorFront p {
+    padding: 10px;
+    font-size: 17px;
+    white-space: nowrap;
+  }
+
+  .captions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+    margin-top: 44px;
+  }
+
+  .balance {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .path {
-    display: block;
-    background: var(--home-surface);
+  .balanceText {
+    max-width: none;
+    padding: 80px var(--home-gutter) 0;
   }
 
-  .path::after {
-    display: none;
+  .balancePainting {
+    width: 100%;
   }
 
-  .pathPainting {
+  .saleKindsHead {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 90px var(--home-gutter) 40px;
+  }
+
+  .candles {
+    aspect-ratio: 1.05;
+  }
+
+  .candlesPainting {
+    right: -14%;
+    left: auto;
+    width: auto;
+    height: 100%;
+  }
+
+  .saleKindsList {
+    padding-bottom: 90px;
+  }
+
+  .rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .courtroom {
     position: relative;
-    aspect-ratio: 16 / 10;
+    height: 100cqw;
   }
 
-  .tile,
-  .tileLead,
-  .tileC {
-    padding: 22px max(var(--home-gutter), env(safe-area-inset-right, 0px)) 22px
-      max(var(--home-gutter), env(safe-area-inset-left, 0px));
-    border-top: 1px solid var(--home-line);
+  .courtroomFrame {
+    width: calc(100% + 4px);
   }
 
-  .tileLead {
-    padding-block: 36px 28px;
-    border-top: 0;
+  .rulesText {
+    padding: 64px var(--home-gutter) 80px;
   }
 
-  .facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .rulesList > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
-  .fact:nth-child(n) {
-    grid-area: auto;
-    aspect-ratio: auto;
-    min-height: 160px;
+  .closing {
+    height: calc(var(--home-screen) * 1.7);
+    margin-top: 90px;
   }
 
-  /* Écran étroit : la peinture, très large, ne montrerait que le mur. Elle se range en bandeau au
-     bas de l'écran, cadrée sur la main qui tend la clé ; le texte garde le haut. */
-  .growPainting {
-    inset: auto 0 0;
-    height: 44%;
-  }
-
-  .growPainting img,
-  .growPainting video {
-    object-position: 96% 100%;
-  }
-
-  .growText {
-    padding-bottom: 62vw;
-  }
-
-  :global(html[data-home-scenes]) .growText {
-    inset: 0 0 44%;
-  }
-
-  /* Scène du dossier : éléments accrochés au bord le plus proche (`--mx` ou `--mr`, `--my`), étiquettes plus petites, recadrages
-     tenus à l'écart de la phrase centrale. */
-  :global(html[data-home-scenes]) .cloud li,
-  :global(html[data-home-scenes]) .crop {
-    top: var(--my);
-    right: var(--mr, auto);
-    left: var(--mx, auto);
-  }
-
-  :global(html[data-home-scenes]) .cloud li {
-    padding: 4px 9px;
-    font-size: 12px;
-  }
-
-  :global(html[data-home-scenes]) .crop {
-    width: calc(var(--w) * 0.42px);
+  .table {
+    right: calc(var(--home-screen) * -0.41);
+    left: auto;
+    width: auto;
+    height: calc(var(--home-screen) * 0.54);
+    transform: none;
   }
 }
 
-@media (max-width: 620px) {
-  .cards {
-    grid-template-columns: minmax(0, 1fr);
+/* Sans épinglage --------------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce), (scripting: none), (max-height: 559px) {
+  .hero,
+  .retable,
+  .closing {
+    --home-screen: clamp(560px, 100svh, 820px);
+    height: auto;
   }
 
-  /* Le texte reste déplié sur écran tactile : la carte prend la hauteur qu'il lui faut. */
-  .card {
-    aspect-ratio: auto;
-    min-height: 320px;
+  .stage,
+  .retableStage,
+  .closingStage {
+    position: relative;
   }
 
-  .card::before {
-    background: linear-gradient(
-      to top,
-      rgb(86 37 30 / 96%) 0%,
-      rgb(86 37 30 / 82%) 46%,
-      rgb(86 37 30 / 0%) 82%
-    );
+  /* Le premier écran, puis les quatre temps. */
+  .stage {
+    display: grid;
+    /* Deux colonnes au plus. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(270px, 40%)), 1fr));
+    gap: 64px clamp(28px, 8cqw, 140px);
+    height: auto;
+    padding: calc(var(--home-screen) + 70px) var(--home-gutter) 110px;
+    overflow: visible;
+  }
+
+  .stage .painting {
+    bottom: calc(100% - var(--home-screen));
+  }
+
+  .stage .dots {
+    height: var(--home-screen);
+  }
+
+  .stage .mark {
+    color: inherit;
+  }
+
+  .stage .beat {
+    position: static;
+    width: auto;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .stage .beat h2 {
+    font-size: clamp(40px, 4.2cqw, 64px);
+  }
+
+  .stage .bigAmount {
+    font-size: clamp(52px, 5cqw, 76px);
+  }
+
+  .retable {
+    --open: 1 !important;
+    --captions: 1 !important;
+  }
+
+  .retableStage {
+    height: auto;
+    padding-bottom: 90px;
+  }
+
+  .captions {
+    margin-top: 0;
+    padding-top: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flame,
+  .flame img {
+    transition: none;
+    animation: none;
   }
 }
