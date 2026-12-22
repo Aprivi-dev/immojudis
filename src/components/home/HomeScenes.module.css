@@ -1,5 +1,5 @@
 /*
- * Les scènes peintes de l'accueil (refonte du 22/12/2026), dans l'ordre de la page. Palette,
+ * Les scènes peintes de l'accueil, dans l'ordre de la page. Palette,
  * typographie et marge (`--home-gutter`) : `HomePage.module.css`.
  *
  * Chaque scène est lisible sans script. Le script ne fait que placer les points, ouvrir le retable et
@@ -10,10 +10,13 @@
 .hero,
 .retable,
 .closing {
-  /* Hauteur d'un écran. */
-  --home-screen: max(560px, 100svh);
   /* Place de l'en-tête flottant : 24 px, 58 px de pilule et 14 px de marge. */
   --home-header: 96px;
+}
+
+/* Hauteur d'un écran. */
+.retable {
+  --home-screen: max(560px, 100svh);
 }
 
 /* Ces deux peintures touchent le bas de l'écran : à la hauteur de la fenêtre sans la barre d'adresse
@@ -57,6 +60,8 @@
 /* Premier écran : la question, puis quatre temps ------------------------------------------------- */
 
 .hero {
+  /* Où se dessinent les figures : à côté du texte, ou sous lui (lu par `hero-scene.ts`). */
+  --figures: beside;
   /* Remonte sous l'en-tête flottant, dans les 6 rem que `main` lui réserve
      (`[data-site-pill-spacer]`, `src/styles.css`). */
   margin-top: -6rem;
@@ -189,12 +194,7 @@
 .bigAmount {
   display: block;
   margin: 0.04em 0 0.2em;
-  font-family: var(--font-display);
   font-size: clamp(64px, 8.2cqw, 128px);
-  font-size-adjust: 0.386;
-  font-variant-numeric: lining-nums;
-  font-weight: 500;
-  letter-spacing: -0.012em;
   line-height: 0.86;
   white-space: nowrap;
 }
@@ -293,11 +293,7 @@
 .doorFront p {
   padding: 14px 18px;
   background: var(--ink-black);
-  font-family: var(--font-display);
   font-size: clamp(20px, 2.1cqw, 34px);
-  font-size-adjust: 0.386;
-  font-variant-numeric: lining-nums;
-  font-weight: 500;
   line-height: 1.12;
 }
 
@@ -411,17 +407,13 @@
 
 .bid {
   display: block;
-  font-family: var(--font-display);
   font-size: clamp(72px, 8.6cqw, 136px);
-  font-size-adjust: 0.386;
-  font-variant-numeric: lining-nums;
-  font-weight: 500;
-  letter-spacing: -0.012em;
   line-height: 0.95;
   white-space: nowrap;
 }
 
 .slider {
+  --thumb-width: 52px;
   --thumb: var(--ink-black) radial-gradient(circle, var(--surface) 1.2px, transparent 1.6px) 1px 0 /
     8px 8px;
   position: relative;
@@ -456,7 +448,7 @@
 }
 
 .slider input::-webkit-slider-thumb {
-  width: 52px;
+  width: var(--thumb-width);
   height: 36px;
   margin-top: -17px;
   border: 1px solid var(--surface);
@@ -467,7 +459,7 @@
 
 .slider input::-moz-range-thumb {
   box-sizing: border-box;
-  width: 52px;
+  width: var(--thumb-width);
   height: 36px;
   border: 1px solid var(--surface);
   border-radius: 5px;
@@ -491,6 +483,8 @@
 .ceilingMark {
   position: absolute;
   top: 44px;
+  /* `--at` : place du plafond sur la course du curseur, de 0 à 1. */
+  left: calc(var(--thumb-width) / 2 + (100% - var(--thumb-width)) * var(--at));
   transform: translateX(-50%);
   white-space: nowrap;
 }
@@ -675,12 +669,7 @@
 }
 
 .rulesList dt {
-  font-family: var(--font-display);
   font-size: clamp(44px, 4.4cqw, 68px);
-  font-size-adjust: 0.386;
-  font-variant-numeric: lining-nums;
-  font-weight: 500;
-  letter-spacing: -0.012em;
   line-height: 0.9;
   white-space: nowrap;
 }
@@ -743,6 +732,7 @@
 
 @container (max-width: 860px) {
   .hero {
+    --figures: below;
     --title-size: min(20.5cqw, calc(var(--home-screen) * 0.122));
   }
 

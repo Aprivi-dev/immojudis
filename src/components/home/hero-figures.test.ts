@@ -11,10 +11,10 @@ import {
   type Zone,
 } from "./hero-figures";
 import { BORDEAUX } from "./hero-outlines";
-import { BID_NOTCH, homeExample } from "./home-example";
+import { homeExample } from "./home-example";
 
 const example = homeExample();
-const tones = valueTones(example, BID_NOTCH);
+const tones = valueTones(example);
 const count = (tone: string) => tones.filter((entry) => entry === tone).length;
 
 const ZONES: Array<[string, Zone]> = [
@@ -32,9 +32,9 @@ function places(figure: Figure): Dot[] {
 
 describe("un point vaut 1 000 €", () => {
   it("la valeur du bien fait 230 points : 136 pour enchérir, 94 pour le reste", () => {
-    expect(tones).toHaveLength(example.marketValue / BID_NOTCH);
+    expect(tones).toHaveLength(example.marketValue / example.notch);
     expect(tones).toHaveLength(230);
-    expect(count("ink")).toBe(example.ceiling / BID_NOTCH);
+    expect(count("ink")).toBe(example.ceiling / example.notch);
     expect(count("ink")).toBe(136);
   });
 
@@ -45,7 +45,7 @@ describe("un point vaut 1 000 €", () => {
       ["fees", example.fees],
       ["margin", example.safetyMargin],
     ] as const)
-      expect(Math.abs(count(tone) - amount / BID_NOTCH), tone).toBeLessThanOrEqual(1);
+      expect(Math.abs(count(tone) - amount / example.notch), tone).toBeLessThanOrEqual(1);
   });
 });
 

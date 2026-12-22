@@ -5,7 +5,7 @@ import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
 import { organizationStructuredData } from "@/lib/seo";
 import { siteOrigin } from "@/lib/site-url";
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
-import { BID_NOTCH, homeExample } from "@/components/home/home-example";
+import { homeExample } from "@/components/home/home-example";
 import { HomeBalance } from "@/components/home/HomeBalance";
 import { HomeClosing } from "@/components/home/HomeClosing";
 import { HomeFriezeLoop } from "@/components/home/HomeFriezeLoop";
@@ -53,7 +53,7 @@ export default async function Page() {
     loadHomeDepartmentCount(),
     readLaunchOfferState(),
   ]);
-  // L'état de l'essai à l'inscription, lu dans la base avec la page (rafraîchie toutes les 5 minutes) :
+  // L'état de l'essai à l'inscription, lu dans la base avec la page (`revalidate`) :
   // le HTML serveur, la FAQ et ses données structurées disent la même chose que l'écran. Une lecture en
   // erreur (`degraded`) n'est pas un « essai fermé » : état non lu, textes vrais dans les deux cas.
   const trialOpen = launchOffer.degraded ? undefined : launchOffer.active;
@@ -87,13 +87,14 @@ export default async function Page() {
       />
       <LaunchOfferProvider initialActive={trialOpen}>
         <main id="contenu" className={homeStyles.page}>
-          <HomeHero summary={summary} departments={departments} openFeeRegimes={openFeeRegimes} />
-          <HomeRetable
-            city={example.city}
-            surfaceM2={example.surfaceM2}
-            startingPrice={example.startingPrice}
+          <HomeHero
+            example={example}
+            summary={summary}
+            departments={departments}
+            openFeeRegimes={openFeeRegimes}
           />
-          <HomeBalance example={example} notch={BID_NOTCH} />
+          <HomeRetable example={example} />
+          <HomeBalance example={example} />
           {notaryAndStatePilotsEnabled() ? <HomeSaleKinds /> : null}
           <HomeRules />
           <HomeOffers

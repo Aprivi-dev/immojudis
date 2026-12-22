@@ -23,6 +23,8 @@ import {
   homeFaqItems,
 } from "./HomeSections";
 
+const example = homeExample();
+
 // Text outside the tags, read character by character (no tag-stripping regex).
 function visibleText(markup: string): string {
   let text = "";
@@ -47,6 +49,7 @@ describe("premier écran", () => {
   it("pose la question, mène au catalogue et à l'inscription, et donne les vrais chiffres", () => {
     const markup = renderToStaticMarkup(
       <HomeHero
+        example={example}
         summary={{ count: 1753, verifiedAt: "2026-10-15T07:30:00.000Z" }}
         departments={88}
       />,
@@ -66,7 +69,7 @@ describe("premier écran", () => {
   });
 
   it("ne dit rien du catalogue sans chiffres, mais garde l'inscription", () => {
-    const markup = renderToStaticMarkup(<HomeHero summary={null} />);
+    const markup = renderToStaticMarkup(<HomeHero example={example} summary={null} />);
     expect(markup).not.toContain("ventes à venir");
     expect(markup).not.toContain("Données collectées");
     expect(markup).toContain("Créer mon compte");
@@ -80,13 +83,13 @@ describe("premier écran", () => {
   });
 
   it("décrit la peinture aux lecteurs d'écran", () => {
-    const markup = renderToStaticMarkup(<HomeHero />);
+    const markup = renderToStaticMarkup(<HomeHero example={example} />);
     expect(markup).toContain("justice.webp");
     expect(markup).toMatch(/alt="Peinture\s: la Justice[^"]*ordinateur portable/);
   });
 
   it("raconte l'exemple en points : la valeur, ce qui en part, et l'enchère où il s'arrête", () => {
-    const text = visibleText(renderToStaticMarkup(<HomeHero />));
+    const text = visibleText(renderToStaticMarkup(<HomeHero example={example} />));
     expect(text).toMatch(/Un point vaut 1.000.€\. Le bien en vaut 230\./);
     expect(text).toContain("Travaux, charges, frais et marge en retirent 94.");
     expect(text).toMatch(/l’enchère s’arrête à ?136.000.€/);
@@ -102,7 +105,7 @@ describe("premier écran", () => {
       return `${document}, p. ${evidence?.page}`;
     };
     expect(
-      exampleReadings(homeExample()).map(({ label, value }) =>
+      exampleReadings(example).map(({ label, value }) =>
         [label, value].map((text) => text.replace(/\s/g, " ")),
       ),
     ).toEqual([
@@ -113,18 +116,20 @@ describe("premier écran", () => {
   });
 
   it("nomme les vendeurs et les plafonds ouverts, sans jamais promettre de plafond pour l'État", () => {
-    const text = visibleText(renderToStaticMarkup(<HomeHero />));
+    const text = visibleText(renderToStaticMarkup(<HomeHero example={example} />));
     expect(text).toContain(
       "Immojudis réunit les ventes immobilières des tribunaux, des notaires et de l’État, lit les pièces publiées et calcule, au tribunal comme chez le notaire, l’enchère à ne pas dépasser.",
     );
     const tribunalOnly = visibleText(
-      renderToStaticMarkup(<HomeHero openFeeRegimes={["tribunal"]} />),
+      renderToStaticMarkup(<HomeHero example={example} openFeeRegimes={["tribunal"]} />),
     );
     expect(tribunalOnly).toContain("calcule, au tribunal, l’enchère à ne pas dépasser.");
 
     vi.stubEnv("NEXT_PUBLIC_NOTARY_STATE_PILOTS_ENABLED", "false");
     try {
-      const masked = visibleText(renderToStaticMarkup(<HomeHero openFeeRegimes={["tribunal"]} />));
+      const masked = visibleText(
+        renderToStaticMarkup(<HomeHero example={example} openFeeRegimes={["tribunal"]} />),
+      );
       expect(masked).toContain("Immojudis réunit les ventes immobilières des tribunaux, lit");
       expect(masked).toContain(
         "Les ventes des tribunaux judiciaires, réunies sur une seule carte.",
@@ -181,19 +186,10 @@ describe("textes de l'accueil", () => {
   });
 
   it("suit les nouvelles ventes sans promesse d’exhaustivité", () => {
-    const text = visibleText(
-      renderToStaticMarkup(<HomeRetable city="Bordeaux" surfaceM2={68} startingPrice={95_000} />),
-    );
+    const text = visibleText(renderToStaticMarkup(<HomeRetable example={example} />));
     expect(text).toContain("les ventes que nous collectons");
     expect(text).not.toContain("Ne ratez plus");
     expect(text).not.toMatch(/toutes les (nouvelles )?ventes/i);
-  });
-
-  it("promet 7 jours d'accès à l'offre Analyse, sans « complet »", async () => {
-    const { HOME_TRIAL_NOTE } = await import("@/lib/launch-offer");
-    expect(HOME_TRIAL_NOTE).toBe(
-      "7 jours d’offre Analyse, sans carte bancaire : toutes les ventes ouvertes, puis retour au compte gratuit.",
-    );
   });
 });
 

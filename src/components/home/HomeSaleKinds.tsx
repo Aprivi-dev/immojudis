@@ -43,7 +43,7 @@ export function HomeSaleKinds() {
     },
   }));
   return (
-    <section ref={root} className={scenes.saleKinds} aria-labelledby="sale-kinds-title">
+    <section ref={root} aria-labelledby="sale-kinds-title">
       <div className={scenes.saleKindsHead}>
         <h2 id="sale-kinds-title">
           Tribunal, notaire, État&nbsp;:{" "}

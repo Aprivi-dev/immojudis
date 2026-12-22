@@ -1,5 +1,5 @@
 /*
- * Accueil « Les tableaux répondent » (refonte du 22/12/2026) : palette, typographie, boutons et
+ * Accueil « Les tableaux répondent » : palette, typographie, boutons et
  * sections de texte (offres, questions, guides). Les scènes peintes sont dans
  * `HomeScenes.module.css`.
  *
@@ -36,7 +36,8 @@
   list-style: none;
 }
 
-.page :where(h1, h2, h3) {
+/* `.display` : les grands nombres, écrits comme les titres. */
+.page :where(h1, h2, h3, .display) {
   font-family: var(--font-display);
   /* La proportion propre de Cormorant : elle garde sa taille, et la police de secours affichée
      pendant son chargement prend la même. */

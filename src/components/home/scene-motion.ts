@@ -4,6 +4,12 @@ export const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.m
 
 export const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 
+/**
+ * La feuille de style décide si une scène s'arrête pendant que la page défile (elle ne le fait ni avec
+ * les animations réduites, ni sans script, ni dans une fenêtre basse).
+ */
+export const isPinned = (stage: HTMLElement) => getComputedStyle(stage).position === "sticky";
+
 /** Départ et arrivée en douceur, entre 0 et 1. */
 export const smooth = (share: number) => share * share * (3 - 2 * share);
 

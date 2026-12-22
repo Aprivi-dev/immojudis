@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { Ref } from "react";
 import { homePaintingUrl, type HomePaintingName } from "./home-paintings";
 import scenes from "./HomeScenes.module.css";
+import { approach } from "./scene-motion";
 
 /**
  * Les peintures qui bougent image par image : une planche où les vues sont rangées en lignes, dont le
@@ -31,6 +32,20 @@ function viewTransform(name: HomeSheetName, view: number): string {
 export function showView(sheet: HTMLElement, name: HomeSheetName, view: number): void {
   const transform = viewTransform(name, view);
   if (sheet.style.transform !== transform) sheet.style.transform = transform;
+}
+
+/**
+ * Fait passer la planche d'une vue à l'autre, en `time` ms environ (0 : d'un coup). La fonction rendue
+ * dessine une image vers la vue `target`, et rend `true` tant qu'elle n'y est pas.
+ */
+export function sheetPlayer(name: HomeSheetName, time: number) {
+  let view = 0;
+  return (sheet: HTMLElement | null, target: number, elapsed: number): boolean => {
+    if (!sheet) return false;
+    view = time ? approach(view, target, elapsed, time, 0.02) : target;
+    showView(sheet, name, view);
+    return view !== target;
+  };
 }
 
 /** La planche, à poser dans un cadre au format d'une vue. Sans script, elle reste sur `view`. */

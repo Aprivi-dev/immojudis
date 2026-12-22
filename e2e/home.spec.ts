@@ -54,11 +54,35 @@ test.describe("premier écran", () => {
   });
 });
 
+test("le premier écran garde ses textes quand la hauteur de la fenêtre change", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await page.goto("/");
+  await scrollToBeat(page, 1);
+  await expect(beatOf(page, "Elle cherche.")).toHaveCSS("opacity", "1");
+  // Fenêtre basse : la scène n'est plus épinglée, les quatre temps se lisent d'un coup.
+  await page.setViewportSize({ width: 1200, height: 540 });
+  for (const title of ["Elle cherche.", "Elle lit.", "Elle calcule.", "Vous décidez."])
+    await expect(beatOf(page, title)).toHaveCSS("opacity", "1");
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await scrollToBeat(page, 2);
+  await expect(beatOf(page, "Elle lit.")).toHaveCSS("opacity", "1");
+  await expect(beatOf(page, "Elle cherche.")).toHaveCSS("opacity", "0");
+});
+
 test("le retable s'ouvre quand la page défile", async ({ page }) => {
   await page.goto("/");
   const retable = page.getByRole("region", { name: "Derrière l’annonce, tout un tableau." });
   const opening = () =>
-    retable.evaluate((element) => Number(getComputedStyle(element).getPropertyValue("--open")));
+    retable.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue("--open")));
+  // La section juste sous l'écran : ses portes sont posées fermées.
+  await retable.evaluate((element) =>
+    window.scrollTo(
+      0,
+      element.getBoundingClientRect().top + window.scrollY - window.innerHeight * 1.1,
+    ),
+  );
   await expect.poll(opening).toBe(0);
   // Le bas de la section au bas de l'écran : la page a parcouru toute la scène.
   await retable.evaluate((element) => element.scrollIntoView({ block: "end" }));

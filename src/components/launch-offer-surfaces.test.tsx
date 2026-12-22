@@ -59,6 +59,7 @@ vi.mock("@/hooks/use-create-alert", () => ({
 vi.mock("@/components/BillingActions", () => ({ BillingActions: () => <div>Actions</div> }));
 
 import { AccountPage } from "./AccountPage";
+import { homeExample } from "./home/home-example";
 import { HomeHero } from "./home/HomeHero";
 import { HomeOffers } from "./home/HomeOffers";
 import { InvestorOnboarding } from "./InvestorOnboarding";
@@ -75,7 +76,7 @@ afterEach(cleanup);
 
 describe("accueil", () => {
   it("propose l'inscription sans parler d'essai, quand il est coupé", () => {
-    render(<HomeHero />);
+    render(<HomeHero example={homeExample()} />);
     expect(screen.queryByText(HOME_TRIAL_NOTE)).toBeNull();
     expect(screen.getByRole("link", { name: "Créer mon compte" }).getAttribute("href")).toBe(
       "/login?mode=investor",
@@ -84,7 +85,7 @@ describe("accueil", () => {
 
   it("annonce l'essai sous l'inscription quand il est ouvert, sans en répéter les règles", () => {
     mocks.launch = { active: true, pending: false };
-    render(<HomeHero />);
+    render(<HomeHero example={homeExample()} />);
     expect(screen.getByText(HOME_TRIAL_NOTE)).toBeTruthy();
     // Les règles complètes ne sont pas répétées dans le premier écran.
     expect(document.body.textContent).not.toContain(LAUNCH_OFFER_DURATION_TEXT);
@@ -93,7 +94,7 @@ describe("accueil", () => {
   it("n'invite pas à s'inscrire un compte déjà connecté : il explore les ventes", () => {
     mocks.launch = { active: true, pending: false };
     mocks.user = { id: "u1" };
-    render(<HomeHero />);
+    render(<HomeHero example={homeExample()} />);
     expect(screen.queryByText(HOME_TRIAL_NOTE)).toBeNull();
     expect(screen.queryByRole("link", { name: "Créer mon compte" })).toBeNull();
     expect(screen.getByRole("link", { name: "Explorer les ventes" }).getAttribute("href")).toBe(
@@ -108,7 +109,7 @@ describe("accueil", () => {
         mocks.launch = { active, pending: false };
         render(
           <>
-            <HomeHero />
+            <HomeHero example={homeExample()} />
             <HomeOffers />
           </>,
         );

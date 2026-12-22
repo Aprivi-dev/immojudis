@@ -4,8 +4,9 @@ import { useRef } from "react";
 import { formatPrice } from "@/lib/format";
 import type { HomeExample } from "./home-example";
 import { HomePainting } from "./HomePainting";
+import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
-import { approach, clamp, smooth } from "./scene-motion";
+import { approach, clamp, isPinned, smooth } from "./scene-motion";
 import { useScene, type Scene } from "./use-scene";
 
 const PANELS = [
@@ -26,24 +27,18 @@ const PANELS = [
 /**
  * Les portes suivent le défilement : la page s'arrête pendant qu'elles s'ouvrent (écran large), ou
  * elles s'ouvrent en montant vers le milieu de l'écran (écran étroit). `--open` (0 fermé, 1 ouvert)
- * et `--captions` sont lus par la feuille de style, qui les tient ouvertes sans script.
+ * et `--captions` sont lus par la feuille de style, qui les tient ouvertes sans script
+ * et avec les animations réduites.
  */
-function createRetableScene(root: HTMLElement, reducedMotion: boolean): Scene {
+function createRetableScene(root: HTMLElement): Scene {
   const stage = root.querySelector<HTMLElement>("[data-retable-stage]");
   const panels = root.querySelector<HTMLElement>("[data-retable]");
-  const show = (open: number, captions: number) => {
-    root.style.setProperty("--open", open.toFixed(4));
-    root.style.setProperty("--captions", captions.toFixed(3));
-  };
-  if (!stage || !panels || reducedMotion) {
-    show(1, 1);
-    return { draw: () => false };
-  }
+  if (!stage || !panels) return { draw: () => false };
   let pinned = false;
   let open = 0;
   return {
     measure: () => {
-      pinned = getComputedStyle(stage).position === "sticky";
+      pinned = isPinned(stage);
     },
     draw: (_now, elapsed) => {
       const rect = root.getBoundingClientRect();
@@ -54,7 +49,9 @@ function createRetableScene(root: HTMLElement, reducedMotion: boolean): Scene {
         : clamp((view * 0.76 - middle) / (view * 0.42));
       open = approach(open, target, elapsed, 84);
       const eased = smooth(open);
-      show(eased, pinned ? clamp((eased - 0.41) / 0.47) : 1);
+      const captions = pinned ? clamp((eased - 0.41) / 0.47) : 1;
+      root.style.setProperty("--open", eased.toFixed(4));
+      root.style.setProperty("--captions", captions.toFixed(3));
       return open !== target;
     },
   };
@@ -64,11 +61,8 @@ function createRetableScene(root: HTMLElement, reducedMotion: boolean): Scene {
  * Le retable : l'annonce, écrite en points sur deux portes fermées, s'ouvre sur les trois peintures
  * de ce qu'elle ne dit pas.
  */
-export function HomeRetable({
-  city,
-  surfaceM2,
-  startingPrice,
-}: Pick<HomeExample, "city" | "surfaceM2" | "startingPrice">) {
+export function HomeRetable({ example }: { example: HomeExample }) {
+  const { city, surfaceM2, startingPrice } = example;
   const root = useRef<HTMLElement>(null);
   useScene(root, createRetableScene);
   return (
@@ -85,7 +79,7 @@ export function HomeRetable({
           </div>
           <div className={`${scenes.door} ${scenes.leftDoor}`}>
             <div className={scenes.doorFront}>
-              <p>
+              <p className={styles.display}>
                 Appartement
                 <br />
                 {surfaceM2}&nbsp;m²
@@ -103,7 +97,7 @@ export function HomeRetable({
           </div>
           <div className={`${scenes.door} ${scenes.rightDoor}`}>
             <div className={scenes.doorFront}>
-              <p>
+              <p className={styles.display}>
                 Mise à prix
                 <br />
                 {formatPrice(startingPrice)}

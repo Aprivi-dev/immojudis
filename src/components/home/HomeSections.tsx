@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { ceilingTermWithArticleText } from "@/lib/fee-regime-labels";
-import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
+import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
 import { OBSERVATORY_PATH, OBSERVATORY_PDF_PATH } from "@/lib/observatory";
@@ -146,12 +146,9 @@ export function homeFaqItems({
 }> {
   // Où le plafond existe : le tribunal toujours, les ventes notariales selon l'interrupteur par
   // régime (même source que les cartes d'offres). Les ventes domaniales n'en ont pas.
-  const notaryOpen =
-    isFeeRegimeOpen("notary_auction", openFeeRegimes) ||
-    isFeeRegimeOpen("notary_online", openFeeRegimes);
-  const onlineOpen = isFeeRegimeOpen("notary_online", openFeeRegimes);
-  const ceilingScope = notaryOpen
-    ? `Elle est proposée pour les ventes au tribunal et les ventes notariales${onlineOpen ? " ; pour une vente notariale par offres, on parle d’offre plafond" : ""}.`
+  const notaryRegimes = feeRegimeKeysForVenue("notary", openFeeRegimes);
+  const ceilingScope = notaryRegimes.length
+    ? `Elle est proposée pour les ventes au tribunal et les ventes notariales${notaryRegimes.includes("notary_online") ? " ; pour une vente notariale par offres, on parle d’offre plafond" : ""}.`
     : "Elle est proposée pour les ventes au tribunal.";
   return [
     {
@@ -163,8 +160,8 @@ export function homeFaqItems({
     {
       question: "D’où viennent les ventes ?",
       answer: notaryAndStatePilotsEnabled()
-        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière vérification des données est affichée en haut de cette page."
-        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière vérification des données est affichée en haut de cette page.",
+        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière collecte est affichée sur cette page, sous « Elle cherche »."
+        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière collecte est affichée sur cette page, sous « Elle cherche ».",
     },
     {
       question: `Comment est calculée ${ceilingTermWithArticleText(openFeeRegimes)}\u00a0?`,

@@ -5,8 +5,8 @@ import { HomeBrowseLink } from "./HomeActions";
 import { HomePainting } from "./HomePainting";
 import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
-import { HOME_SHEETS, HomeSheet, showView } from "./HomeSheet";
-import { approach, clamp } from "./scene-motion";
+import { HOME_SHEETS, HomeSheet, sheetPlayer } from "./HomeSheet";
+import { clamp } from "./scene-motion";
 import { useScene } from "./use-scene";
 
 const LAST_VIEW = HOME_SHEETS.cle.views - 1;
@@ -16,18 +16,15 @@ export function HomeClosing() {
   const root = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLImageElement>(null);
   useScene(root, (section, reducedMotion) => {
-    let view: number = reducedMotion ? LAST_VIEW : 0;
+    const reach = sheetPlayer("cle", reducedMotion ? 0 : 111);
     return {
       draw: (_now, elapsed) => {
-        if (!sheet.current) return false;
         const { top, height } = section.getBoundingClientRect();
         const screen = window.innerHeight;
         const target = reducedMotion
           ? LAST_VIEW
           : clamp((screen * 0.25 - top) / (height - screen * 0.85)) * LAST_VIEW;
-        view = approach(view, target, elapsed, 111, 0.02);
-        showView(sheet.current, "cle", view);
-        return view !== target;
+        return reach(sheet.current, target, elapsed);
       },
     };
   });

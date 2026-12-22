@@ -24,10 +24,6 @@ const LAYOUT_FREE = new Set(["transform", "opacity"]);
 describe("accueil : les @keyframes des scènes n'animent rien de la mise en page (audit n° 36)", () => {
   const keyframes = animatedProperties();
 
-  it("la feuille déclare la flamme des bougies", () => {
-    expect(keyframes.map(([name]) => name)).toEqual(["flicker"]);
-  });
-
   it.each(keyframes)("@keyframes %s ne déclare que transform ou opacity", (_name, properties) => {
     expect(properties.length).toBeGreaterThan(0);
     expect(properties.filter((property) => !LAYOUT_FREE.has(property))).toEqual([]);

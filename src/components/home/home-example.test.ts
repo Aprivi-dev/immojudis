@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleHeadlineFigures } from "@/lib/example-sale";
-import { BID_NOTCH, homeExample } from "./home-example";
+import { homeExample } from "./home-example";
 
 const example = homeExample();
 
@@ -12,12 +12,12 @@ describe("l'exemple raconté par l'accueil", () => {
     // Le détail des dépenses fait leur total, à l'arrondi de l'enchère près.
     expect(example.maxTotalCost - example.ceiling).toBe(feesAndWorks);
     const { works, holding, fees } = example;
-    expect(Math.abs(works + holding + fees - feesAndWorks)).toBeLessThan(BID_NOTCH);
+    expect(Math.abs(works + holding + fees - feesAndWorks)).toBeLessThan(example.notch);
   });
 
   it("la balance passe par le plafond : son coût total est celui à ne pas dépasser", () => {
     const { startingPrice, ceiling, maxTotalCost, totalCosts } = example;
-    const at = (ceiling - startingPrice) / BID_NOTCH;
+    const at = (ceiling - startingPrice) / example.notch;
     expect(Number.isInteger(at)).toBe(true);
     // Le plafond est arrondi à l'enchère ronde du dessous : un cran de plus dépasserait.
     expect(totalCosts[at]).toBeLessThanOrEqual(maxTotalCost);

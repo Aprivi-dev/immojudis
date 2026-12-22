@@ -10,15 +10,14 @@ import {
   type Dot,
   type DotTone,
   type Figure,
-  type HeroAmounts,
+  type HeroFigureName,
   type Zone,
 } from "./hero-figures";
 import { BORDEAUX, PAINTING_SIZE, SCREEN_DOTS } from "./hero-outlines";
-import { approach, clamp, mix, smooth } from "./scene-motion";
+import type { HomeExample } from "./home-example";
+import { approach, clamp, isPinned, mix, smooth } from "./scene-motion";
 import type { Scene } from "./use-scene";
 
-/** Même seuil que les requêtes de conteneur de `HomeScenes.module.css`. */
-const NARROW_MAX_PX = 860;
 /** Durée du vol des points de l'écran jusqu'au point d'interrogation du titre. */
 const BIRTH_MS = 1_900;
 /** Entre deux gestes, les points scintillent à 30 images par seconde : moins de travail, même effet. */
@@ -26,6 +25,10 @@ const IDLE_FRAME_MS = 30;
 /** Au-delà de cette durée moyenne par image, l'appareil peine : la scène s'allège. */
 const SLOW_FRAME_MS = 40;
 const POINTER_REACH_PX = 84;
+/** Sur écran étroit, la figure tient entre le texte et la tête de la Justice : écarts et hauteur (px). */
+const BELOW_TEXT = 18;
+const ABOVE_HEAD = 10;
+const LEAST_FIGURE = 90;
 
 /** Un hasard fixe par point : la nuée vole de la même façon à chaque visite. */
 const SCATTER = Array.from({ length: DOT_COUNT }, (_, index) => {
@@ -36,17 +39,19 @@ const SCATTER = Array.from({ length: DOT_COUNT }, (_, index) => {
 /** Tous les points à leur place sur l'écran de l'ordinateur. */
 const ON_SCREEN: Figure = Array.from({ length: DOT_COUNT }, () => null);
 
+/** Entre deux temps (0 à 1) : les points et la peinture partent et arrivent ensemble. */
+const passage = (share: number) => smooth(clamp((share - 0.2) / 0.62));
+
 const screenDot = (index: number) => SCREEN_DOTS[index % SCREEN_DOTS.length] ?? [0, 0];
 
 /**
  * Le premier écran et ses quatre temps : les points de l'écran de la Justice forment le point
- * d'interrogation du titre, puis, au fil du défilement, chaque figure de `hero-figures.ts`. Les
- * éléments viennent du rendu serveur (`HomeHero`, attributs `data-hero`).
+ * d'interrogation du titre, puis, au fil du défilement, la figure que chaque temps demande. Les
+ * éléments viennent du rendu serveur (`HomeHero`, attributs `data-hero` et `data-figure`).
  *
- * La mise en page décide seule si la scène est animée : épinglée (`position: sticky`), elle l'est ;
- * sinon (animations réduites, fenêtre trop basse) le texte est posé et les points restent à l'écran.
+ * Si la scène n'est pas épinglée (`isPinned`), le texte est posé et les points restent à l'écran.
  */
-export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: number): Scene {
+export function createHeroScene(root: HTMLElement, example: HomeExample): Scene {
   const find = (name: string) => root.querySelector<HTMLElement>(`[data-hero="${name}"]`);
   const stage = find("stage");
   const opening = find("opening");
@@ -57,16 +62,16 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
   const context = canvas?.getContext("2d");
   if (!stage || !opening || !mark || !painting || !canvas || !context) return { draw: () => false };
 
-  const tones = valueTones(amounts, notch);
-  const pageColor = (variable: string) => getComputedStyle(root).getPropertyValue(variable).trim();
-  const paper = pageColor("--background");
-  const ink = pageColor(DOT_COLORS.ink);
-  const accent = pageColor(DOT_COLORS.works);
+  const tones = valueTones(example);
+  const cssValue = (variable: string) => getComputedStyle(root).getPropertyValue(variable).trim();
+  const paper = cssValue("--background");
+  const ink = cssValue(DOT_COLORS.ink);
+  const accent = cssValue(DOT_COLORS.works);
   /** Rouge, vert et bleu de chaque sorte de point, pour passer d'une couleur à l'autre en vol. */
   const rgb = Object.fromEntries(
     Object.entries(DOT_COLORS).map(([tone, variable]) => {
       // La toile rend toute couleur opaque sous la forme « #rrggbb ».
-      context.fillStyle = pageColor(variable);
+      context.fillStyle = cssValue(variable);
       const hex = String(context.fillStyle);
       return [tone, [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))];
     }),
@@ -80,7 +85,8 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
   let frame = { left: 0, top: 0, scale: 1 };
   let shift = { x: 0, y: 0 };
   let figures: Figure[] = [];
-  let city = { x: 0, y: 0 };
+  /** La ville de l'exemple sur la carte, et le temps où la carte paraît. */
+  let city = { x: 0, y: 0, step: 0 };
   let font = "";
   let progress = 0;
   let lettersReady = false;
@@ -94,9 +100,9 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
       return {
         left: beat.offsetLeft,
         right: width - beat.offsetLeft,
-        top: beat.offsetTop + beat.offsetHeight + 18,
+        top: beat.offsetTop + beat.offsetHeight + BELOW_TEXT,
         // La peinture descend de `shift.y` : la figure s'arrête au-dessus de la tête de la Justice.
-        bottom: frame.top + shift.y - 10,
+        bottom: frame.top + shift.y - ABOVE_HEAD,
         narrow,
       };
     }
@@ -107,6 +113,17 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
       bottom: height - 46,
       narrow,
     };
+  };
+
+  const figureOf: Record<HeroFigureName, (beat: HTMLElement, step: number) => Figure> = {
+    france: (beat, step) => {
+      const france = franceFigure(zoneOf(beat, 0.29));
+      city = { ...france.city, step };
+      return france.figure;
+    },
+    page: (beat) => pageFigure(zoneOf(beat, 0.262)),
+    value: (beat) => valueFigure(zoneOf(beat, 0.262), tones),
+    ceiling: (beat) => ceilingFigure(zoneOf(beat, 0.262), tones),
   };
 
   /** Le point d'interrogation du titre, à sa place et à sa taille réelles, rempli de points. */
@@ -143,20 +160,16 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
             });
       if (dots.length > SCREEN_DOTS.length) continue;
       // La première moitié des points reste sur l'écran, l'autre dessine le signe.
-      return spread(dots).map((_, index) =>
-        index < SCREEN_DOTS.length
-          ? null
-          : (dots[Math.floor(((index - SCREEN_DOTS.length) * dots.length) / SCREEN_DOTS.length)] ??
-            null),
-      );
+      return [...SCREEN_DOTS.map(() => null), ...spread(dots, SCREEN_DOTS.length)];
     }
   };
 
-  const measure = () => {
-    animated = getComputedStyle(stage).position === "sticky";
+  const measure = (fontsReady: boolean) => {
+    lettersReady = fontsReady;
+    animated = isPinned(stage);
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    narrow = width <= NARROW_MAX_PX;
+    narrow = cssValue("--figures") === "below";
     font = getComputedStyle(root).fontFamily;
     const density = light ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * density);
@@ -167,11 +180,16 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
       top: painting.offsetTop,
       scale: painting.offsetWidth / PAINTING_SIZE.width,
     };
-    // Sur écran étroit, la peinture descend de moitié, et assez pour laisser au moins 90 px à la
-    // figure sous le texte le plus long.
+    // Sur écran étroit, la peinture descend de moitié, et assez pour la figure du texte le plus long.
     const lowestText = Math.max(...beats.map((beat) => beat.offsetTop + beat.offsetHeight));
     shift = narrow
-      ? { x: 0, y: Math.max(painting.offsetHeight * 0.52, lowestText + 118 - frame.top) }
+      ? {
+          x: 0,
+          y: Math.max(
+            painting.offsetHeight * 0.52,
+            lowestText + BELOW_TEXT + LEAST_FIGURE + ABOVE_HEAD - frame.top,
+          ),
+        }
       : { x: painting.offsetWidth * 0.25, y: 0 };
     painted = 0;
     if (!animated) {
@@ -186,22 +204,17 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
     }
     // Le titre se mesure à sa place de départ.
     opening.style.transform = "";
-    const [search, read, count, decide] = beats;
-    if (!search || !read || !count || !decide) return;
-    const france = franceFigure(zoneOf(search, 0.29));
-    city = france.city;
     figures = [
       lettersReady ? markFigure() : ON_SCREEN,
-      france.figure,
-      pageFigure(zoneOf(read, 0.262)),
-      valueFigure(zoneOf(count, 0.262), tones),
-      ceilingFigure(zoneOf(decide, 0.262), tones),
+      ...beats.map((beat, index) =>
+        figureOf[beat.dataset.figure as HeroFigureName](beat, index + 1),
+      ),
     ];
   };
 
-  /** Le texte et la peinture suivent le défilement ; `step` : 0 pour le titre, 1 à 4 ensuite. */
+  /** Le texte et la peinture suivent le défilement ; `step` : 0 pour le titre, 1 pour le premier temps… */
   const placeTexts = (step: number) => {
-    const share = smooth(clamp((step - 0.2) / 0.62));
+    const share = passage(step);
     const offset = { x: shift.x * share, y: shift.y * share };
     painting.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
     const title = clamp(1 - (step - 0.16) / 0.3);
@@ -221,7 +234,7 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
   const drawDots = (step: number, birth: number, seconds: number, offset: typeof shift) => {
     context.clearRect(0, 0, width, height);
     const from = Math.min(Math.max(figures.length - 2, 0), Math.floor(step));
-    const flight = smooth(clamp((step - from - 0.2) / 0.62));
+    const flight = passage(step - from);
     const start = figures[from] ?? ON_SCREEN;
     const end = figures[from + 1];
     const still = !animated || light;
@@ -312,7 +325,6 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
     }
   };
 
-  /** Bordeaux sur la carte de France, avec son nom et une onde. */
   const drawCity = (alpha: number, seconds: number) => {
     const { x, y } = city;
     const circle = (radius: number) => {
@@ -359,21 +371,18 @@ export function createHeroScene(root: HTMLElement, amounts: HeroAmounts, notch: 
     frameAverage = mix(frameAverage, elapsed, 0.06);
     if (!light && frameAverage > SLOW_FRAME_MS) {
       light = true;
-      measure();
+      measure(lettersReady);
     }
     const busy = moving || birth < 1;
     if (!busy && pointer.x < 0 && now - painted < IDLE_FRAME_MS) return true;
     painted = now;
     const seconds = now / 1000;
     drawDots(progress, birth, seconds, placeTexts(progress));
-    const overCity = clamp(1 - (Math.abs(progress - 1) - 0.1) / 0.16);
+    const overCity = clamp(1 - (Math.abs(progress - city.step) - 0.1) / 0.16);
     if (overCity > 0) drawCity(overCity, seconds);
     return !light || busy;
   };
 
-  void document.fonts?.ready.then(() => {
-    lettersReady = true;
-  });
   root.addEventListener(
     "pointermove",
     (event) => {

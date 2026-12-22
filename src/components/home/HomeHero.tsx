@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { isFeeRegimeOpen, type FeeRegimeKey } from "@/lib/fee-regime-open";
+import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatNumber, formatNumericDate, formatPrice } from "@/lib/format";
 import type { HomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
-import { DOT_COLORS, valueTones, type DotTone } from "./hero-figures";
-import { BID_NOTCH, homeExample } from "./home-example";
+import { DOT_COLORS, valueTones, type DotTone, type HeroFigureName } from "./hero-figures";
+import type { HomeExample } from "./home-example";
 import { HomeHeroActions } from "./HomeActions";
 import { HomeHeroStage } from "./HomeHeroStage";
 import { HomePainting } from "./HomePainting";
@@ -30,10 +30,18 @@ export function catalogueSummaryLine(
   return `${sales}${places}.${date ? ` Données collectées le ${date}.` : ""}`;
 }
 
-/** Un temps du premier écran : le titre s'efface, un nouveau texte prend sa place. */
-function Beat({ title, children }: { title: string; children: ReactNode }) {
+/** Un temps du premier écran : le titre s'efface, un nouveau texte prend sa place, à côté d'une figure. */
+function Beat({
+  title,
+  figure,
+  children,
+}: {
+  title: string;
+  figure: HeroFigureName;
+  children: ReactNode;
+}) {
   return (
-    <div className={scenes.beat} data-hero="beat">
+    <div className={scenes.beat} data-hero="beat" data-figure={figure}>
       <h2>{title}</h2>
       {children}
     </div>
@@ -67,31 +75,30 @@ function DotList({
 }
 
 /**
- * Premier écran (refonte du 22/12/2026) : « Jusqu'où enchérir ? ». La Justice travaille sur son
+ * Premier écran : « Jusqu'où enchérir ? ». La Justice travaille sur son
  * ordinateur ; les points de son écran forment la question, puis la réponse, en quatre temps : elle
  * cherche, elle lit, elle calcule, vous décidez. L'exemple est celui de `/annonce-exemple`.
  */
 export function HomeHero({
+  example,
   summary = null,
   departments = null,
   openFeeRegimes,
 }: {
+  example: HomeExample;
   summary?: HomeCatalogueSummary | null;
   departments?: number | null;
   /** Régimes dont le plafond est ouvert (`CEILING_FEE_REGIMES_OPEN`) ; absent : ceux par défaut. */
   openFeeRegimes?: readonly FeeRegimeKey[];
 }) {
-  const example = homeExample();
-  const { marketValue, ceiling, works, holding, fees, safetyMargin } = example;
-  const points = valueTones(example, BID_NOTCH);
+  const { ceiling, works, holding, fees, safetyMargin, notch } = example;
+  const points = valueTones(example);
   const allSellers = notaryAndStatePilotsEnabled();
   // Le plafond existe pour le tribunal et, quand son régime est ouvert, pour la vente notariale ;
   // jamais pour les ventes de l'État.
-  const notaryCeiling =
-    isFeeRegimeOpen("notary_auction", openFeeRegimes) ||
-    isFeeRegimeOpen("notary_online", openFeeRegimes);
+  const notaryCeiling = feeRegimeKeysForVenue("notary", openFeeRegimes).length > 0;
   return (
-    <HomeHeroStage amounts={{ marketValue, ceiling, works, holding, fees }} notch={BID_NOTCH}>
+    <HomeHeroStage example={example}>
       <div className={scenes.opening} data-hero="opening">
         <h1 id="home-title" className={scenes.title}>
           Jusqu’où
@@ -117,7 +124,7 @@ export function HomeHero({
         />
         <JusticeAtWork />
       </div>
-      <Beat title="Elle cherche.">
+      <Beat title="Elle cherche." figure="france">
         <p>
           {allSellers
             ? "Les ventes des tribunaux judiciaires, des notaires et de l’État, réunies sur une seule carte."
@@ -127,7 +134,7 @@ export function HomeHero({
           <p className={styles.note}>{catalogueSummaryLine(summary, departments)}</p>
         ) : null}
       </Beat>
-      <Beat title="Elle lit.">
+      <Beat title="Elle lit." figure="page">
         <p>
           Cahier des conditions de vente, procès-verbal, diagnostics&nbsp;: chaque information garde
           sa pièce et sa page.
@@ -135,9 +142,9 @@ export function HomeHero({
         <DotList items={exampleReadings(example)} />
         <p className={styles.note}>Exemple fictif à {example.city}.</p>
       </Beat>
-      <Beat title="Elle calcule.">
+      <Beat title="Elle calcule." figure="value">
         <p>
-          Un point vaut {formatPrice(BID_NOTCH)}. Le bien en vaut {points.length}. Travaux, charges,
+          Un point vaut {formatPrice(notch)}. Le bien en vaut {points.length}. Travaux, charges,
           frais et marge en retirent {points.filter((tone) => tone !== "ink").length}.
         </p>
         <DotList
@@ -149,12 +156,12 @@ export function HomeHero({
           ]}
         />
         <p className={styles.note}>
-          Exemple fictif, montants arrondis au point. Chaque hypothèse se modifie.
+          Exemple fictif, points arrondis au millier d’euros. Chaque hypothèse se modifie.
         </p>
       </Beat>
-      <Beat title="Vous décidez.">
+      <Beat title="Vous décidez." figure="ceiling">
         <p>Dans cet exemple, l’enchère s’arrête à</p>
-        <strong className={scenes.bigAmount}>{formatPrice(ceiling)}</strong>
+        <strong className={`${styles.display} ${scenes.bigAmount}`}>{formatPrice(ceiling)}</strong>
         <p>
           Immojudis n’est ni un tribunal ni un avocat. Le calcul vous éclaire, la décision reste la
           vôtre.
@@ -173,10 +180,7 @@ export function HomeHero({
  * Trois informations de l'exemple avec leur pièce et leur page, telles que `/annonce-exemple` les
  * source (`HomeHero.test.tsx` le vérifie).
  */
-export function exampleReadings({
-  startingPrice,
-  surfaceM2,
-}: Pick<ReturnType<typeof homeExample>, "startingPrice" | "surfaceM2">) {
+export function exampleReadings({ startingPrice, surfaceM2 }: HomeExample) {
   return [
     { tone: "holding", label: `Mise à prix ${formatPrice(startingPrice)}`, value: "Cahier, p. 1" },
     { tone: "holding", label: `${surfaceM2}\u00a0m² Carrez`, value: "Procès-verbal, p. 3" },

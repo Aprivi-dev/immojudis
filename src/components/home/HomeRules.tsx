@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRef } from "react";
 import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
-import { HOME_SHEETS, HomeSheet, showView } from "./HomeSheet";
-import { approach } from "./scene-motion";
+import { HOME_SHEETS, HomeSheet, sheetPlayer } from "./HomeSheet";
 import { useScene } from "./use-scene";
 
 /** Les règles d'une vente au tribunal, telles que la FAQ de la page les détaille (mêmes articles). */
@@ -41,17 +40,15 @@ export function HomeRules() {
   const sheet = useRef<HTMLImageElement>(null);
   const rules = useRef<HTMLDListElement>(null);
   const wake = useScene(root, (section, reducedMotion) => {
-    let view = 0;
+    const look = sheetPlayer("audience", 230);
     return {
       draw: (_now, elapsed) => {
-        if (reducedMotion || !sheet.current) return false;
+        if (reducedMotion) return false;
         const { top, bottom } = section.getBoundingClientRect();
         const onStage = top < window.innerHeight * 0.25 && bottom > window.innerHeight * 0.6;
         const target =
           onStage || rules.current?.matches(":hover") ? HOME_SHEETS.audience.views - 1 : 0;
-        view = approach(view, target, elapsed, 230, 0.02);
-        showView(sheet.current, "audience", view);
-        return view !== target;
+        return look(sheet.current, target, elapsed);
       },
     };
   });
@@ -71,7 +68,7 @@ export function HomeRules() {
         <dl ref={rules} className={scenes.rulesList} onPointerEnter={wake} onPointerLeave={wake}>
           {RULES.map(({ value, text }) => (
             <div key={value}>
-              <dt>{value}</dt>
+              <dt className={styles.display}>{value}</dt>
               <dd>{text}</dd>
             </div>
           ))}

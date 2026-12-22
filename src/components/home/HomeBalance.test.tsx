@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BID_NOTCH, homeExample } from "./home-example";
+import { homeExample } from "./home-example";
 import { bidVerdict, HomeBalance } from "./HomeBalance";
 
 vi.mock("@/hooks/use-media-query", () => ({ usePrefersReducedMotion: () => true }));
@@ -12,7 +12,11 @@ const example = homeExample();
 const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
 const verdict = (bid: number) =>
   plain(
-    bidVerdict(bid, example.totalCosts[(bid - example.startingPrice) / BID_NOTCH] ?? 0, example),
+    bidVerdict(
+      bid,
+      example.totalCosts[(bid - example.startingPrice) / example.notch] ?? 0,
+      example,
+    ),
   );
 
 describe("ce que la balance dit d'une enchère", () => {
@@ -34,7 +38,7 @@ describe("ce que la balance dit d'une enchère", () => {
 
 describe("le curseur", () => {
   it("part de la mise à prix, et tout suit l'enchère choisie", () => {
-    render(<HomeBalance example={example} notch={BID_NOTCH} />);
+    render(<HomeBalance example={example} />);
     const slider = screen.getByRole("slider", { name: "Votre enchère" });
     expect(plain(slider.getAttribute("aria-valuetext"))).toBe("95 000 €");
 

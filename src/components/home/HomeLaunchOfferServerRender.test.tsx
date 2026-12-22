@@ -7,6 +7,7 @@ vi.mock("@/hooks/use-analysis-checkout-open", () => ({ useAnalysisCheckoutOpen: 
 vi.mock("@/lib/client-billing", () => ({ fetchLaunchOffer: vi.fn() }));
 
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
+import { HOME_TRIAL_NOTE } from "@/lib/launch-offer";
 import { HomeHeroActions } from "./HomeActions";
 import { HomeOffers } from "./HomeOffers";
 import { HomeFaq, homeFaqItems } from "./HomeSections";
@@ -47,7 +48,7 @@ describe("accueil : l'essai au rendu serveur", () => {
 
   it("essai fermé, lu : ni l'écran, ni les offres, ni la FAQ n'annoncent d'essai", () => {
     const text = renderHome(false);
-    expect(text).not.toContain("jours d’accès complet");
+    expect(text).not.toContain(HOME_TRIAL_NOTE);
     expect(text).toContain("Gratuit pour chercher, sur abonnement pour chiffrer.");
     expect(text).not.toMatch(/jours d’essai|Quand commence l’essai|Et après l’essai/);
     expect(text).toContain("Combien coûte l’inscription ?");
@@ -57,7 +58,7 @@ describe("accueil : l'essai au rendu serveur", () => {
     const text = renderHome(undefined);
     expect(text).toContain("Et après l’essai gratuit ?");
     expect(text).toContain("Quand l’essai est ouvert à l’inscription, il commence");
-    expect(text).not.toContain("jours d’accès complet");
+    expect(text).not.toContain(HOME_TRIAL_NOTE);
   });
 });
 

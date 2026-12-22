@@ -23,6 +23,9 @@ export type Dot = { x: number; y: number; size: number; tone: DotTone };
 /** La place de chaque point, dans l'ordre ; `null` : il reste sur l'écran de l'ordinateur. */
 export type Figure = ReadonlyArray<Dot | null>;
 
+/** Les figures que les temps du premier écran demandent, chacun la sienne (`HomeHero`). */
+export type HeroFigureName = "france" | "page" | "value" | "ceiling";
+
 /** Chaque point de l'écran est doublé : l'un peut partir pendant que l'autre reste. */
 export const DOT_COUNT = SCREEN_DOTS.length * 2;
 
@@ -36,11 +39,11 @@ function place(zone: Zone, width: number, height: number): { left: number; top: 
     : { left: zone.right - width, top: (zone.top + zone.bottom - height) / 2 };
 }
 
-/** Tous les points, répartis dans l'ordre sur `dots` (moins nombreux : plusieurs se superposent). */
-export function spread(dots: readonly Dot[]): Figure {
+/** `count` points répartis dans l'ordre sur `dots` (moins nombreux : plusieurs se superposent). */
+export function spread(dots: readonly Dot[], count = DOT_COUNT): Figure {
   return Array.from(
-    { length: DOT_COUNT },
-    (_, index) => dots[Math.floor((index * dots.length) / DOT_COUNT)] ?? null,
+    { length: count },
+    (_, index) => dots[Math.floor((index * dots.length) / count)] ?? null,
   );
 }
 
@@ -58,7 +61,6 @@ function insideFrance(x: number, y: number): boolean {
   });
 }
 
-/** La carte de France, et la place de Bordeaux sur elle. */
 export function franceFigure(zone: Zone): { figure: Figure; city: { x: number; y: number } } {
   const scale = Math.min(
     (zone.right - zone.left) / FRANCE_SIZE.width,
@@ -134,19 +136,13 @@ export function pageFigure(zone: Zone): Figure {
   return spread(dots.sort((a, b) => a.y - b.y));
 }
 
-/** Les montants de l'exemple en points : un point pour `BID_NOTCH` euros. */
-export type HeroAmounts = Pick<
-  HomeExample,
-  "marketValue" | "ceiling" | "works" | "holding" | "fees"
->;
-
 /**
- * La couleur de chaque point de la valeur, dans l'ordre : ce qui reste pour enchérir, puis les
+ * L'exemple en points, un par cran (`notch`). La couleur de chaque point de la valeur, dans l'ordre : ce qui reste pour enchérir, puis les
  * travaux, la libération et les charges, les frais, et la marge pour finir. Les limites sont
  * arrondies sur le cumul : le total fait toujours la valeur.
  */
-export function valueTones(amounts: HeroAmounts, notch: number): DotTone[] {
-  const { ceiling, works, holding, fees, marketValue } = amounts;
+export function valueTones(example: HomeExample): DotTone[] {
+  const { ceiling, works, holding, fees, marketValue, notch } = example;
   const upTo = (euros: number) => Math.round(euros / notch);
   const limits: Array<[tone: DotTone, end: number]> = [
     ["ink", upTo(ceiling)],

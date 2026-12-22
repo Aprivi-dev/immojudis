@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { formatPrice } from "@/lib/format";
 import type { HomeExample } from "./home-example";
 import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
-import { HOME_SHEETS, HomeSheet, showView } from "./HomeSheet";
-import { approach, clamp, mix, smooth } from "./scene-motion";
+import { HOME_SHEETS, HomeSheet, sheetPlayer } from "./HomeSheet";
+import { clamp, mix, smooth } from "./scene-motion";
 import { useScene } from "./use-scene";
 
 /** La vue de la planche où la balance est à l'équilibre : l'enchère vaut le plafond. */
@@ -37,8 +37,9 @@ export function bidVerdict(
  * La balance peinte suit l'enchère du visiteur. Les montants sont ceux de l'exemple, calculés sur le
  * serveur à chaque cran (`home-example.ts`).
  */
-export function HomeBalance({ example, notch }: { example: HomeExample; notch: number }) {
-  const { startingPrice, ceiling, maxTotalCost, marketValue, safetyMargin, totalCosts } = example;
+export function HomeBalance({ example }: { example: HomeExample }) {
+  const { startingPrice, ceiling, maxTotalCost, marketValue, safetyMargin, notch, totalCosts } =
+    example;
   const lastNotch = totalCosts.length - 1;
   const ceilingNotch = (ceiling - startingPrice) / notch;
   const [position, setPosition] = useState(0);
@@ -48,14 +49,14 @@ export function HomeBalance({ example, notch }: { example: HomeExample; notch: n
   const slider = useRef<HTMLInputElement>(null);
 
   const wake = useScene(root, (section, reducedMotion) => {
-    let view = 0;
+    const tilt = sheetPlayer("balance", reducedMotion ? 0 : 111);
     // `undefined` : la démonstration attend que la balance soit à l'écran.
     let demoStart: number | undefined;
     let demoDone = reducedMotion;
     return {
       draw: (now, elapsed) => {
         const input = slider.current;
-        if (!input || !sheet.current) return false;
+        if (!input) return false;
         if (input.dataset.touched) demoDone = true;
         if (!demoDone && section.getBoundingClientRect().top < window.innerHeight * 0.45) {
           demoStart ??= now;
@@ -72,9 +73,8 @@ export function HomeBalance({ example, notch }: { example: HomeExample; notch: n
                 HOME_SHEETS.balance.views - 1,
                 (at - ceilingNotch) / (lastNotch - ceilingNotch),
               );
-        view = reducedMotion ? target : approach(view, target, elapsed, 111, 0.02);
-        showView(sheet.current, "balance", view);
-        return view !== target || (demoStart !== undefined && !demoDone);
+        const tilting = tilt(sheet.current, target, elapsed);
+        return tilting || (demoStart !== undefined && !demoDone);
       },
     };
   });
@@ -90,7 +90,12 @@ export function HomeBalance({ example, notch }: { example: HomeExample; notch: n
         <label className={scenes.bidLabel} htmlFor="home-bid">
           Votre enchère
         </label>
-        <output className={scenes.bid} htmlFor="home-bid">
+        <output
+          className={`${styles.display} ${scenes.bid}`}
+          htmlFor="home-bid"
+          // Le curseur annonce déjà le montant (`aria-valuetext`).
+          aria-live="off"
+        >
           {formatPrice(bid)}
         </output>
         <div className={scenes.slider}>
@@ -111,7 +116,7 @@ export function HomeBalance({ example, notch }: { example: HomeExample; notch: n
           />
           <span
             className={scenes.ceilingMark}
-            style={{ left: `calc(26px + (100% - 52px) * ${ceilingNotch / lastNotch})` }}
+            style={{ "--at": ceilingNotch / lastNotch } as CSSProperties}
           >
             Plafond {formatPrice(ceiling)}
           </span>
