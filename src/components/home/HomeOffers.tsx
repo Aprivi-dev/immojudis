@@ -72,11 +72,9 @@ export function HomeOffers({
   return (
     <section id="offres" className={styles.section} aria-labelledby="offers-title">
       <h2 id="offers-title">
-        {trialOpen ? "Explorez gratuitement." : "Gratuit pour chercher,"}{" "}
+        {trialOpen ? "Explorez gratuitement." : "Une vente débloquée gratuitement,"}{" "}
         <span className={styles.ownLine}>
-          {trialOpen
-            ? `Analysez ${ANALYSIS_TRIAL_DAYS} jours sans payer.`
-            : "sur abonnement pour chiffrer."}
+          {trialOpen ? `Analysez ${ANALYSIS_TRIAL_DAYS} jours sans payer.` : "toutes avec Analyse."}
         </span>
       </h2>
       <div className={styles.offers}>

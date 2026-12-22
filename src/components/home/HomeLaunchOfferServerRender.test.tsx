@@ -49,7 +49,7 @@ describe("accueil : l'essai au rendu serveur", () => {
   it("essai fermé, lu : ni l'écran, ni les offres, ni la FAQ n'annoncent d'essai", () => {
     const text = renderHome(false);
     expect(text).not.toContain(HOME_TRIAL_NOTE);
-    expect(text).toContain("Gratuit pour chercher, sur abonnement pour chiffrer.");
+    expect(text).toContain("Une vente débloquée gratuitement, toutes avec Analyse.");
     expect(text).not.toMatch(/jours d’essai|Quand commence l’essai|Et après l’essai/);
     expect(text).toContain("Combien coûte l’inscription ?");
   });
