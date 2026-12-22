@@ -5,7 +5,7 @@ import { FeeRegimesProvider } from "@/components/FeeRegimesProvider";
 import { feeRegimesSettingsFromEnv } from "@/lib/fee-regime.server";
 
 export const metadata: Metadata = {
-  title: "Mes favoris",
+  title: "Mes ventes",
   robots: { index: false, follow: false },
 };
 

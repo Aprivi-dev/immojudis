@@ -819,7 +819,7 @@ describe("integrated listing", () => {
     );
     mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
     const { rerender } = render(view("/favoris"));
-    expect(screen.getByRole("link", { name: /Retour à mes favoris/ }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /Retour à mes ventes/ }).getAttribute("href")).toBe(
       "/favoris",
     );
     rerender(view("/sales?city=Lyon&map=true"));

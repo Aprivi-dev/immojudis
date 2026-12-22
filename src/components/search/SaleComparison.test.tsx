@@ -155,6 +155,12 @@ describe("SaleComparisonBar", () => {
       />,
     );
 
+  it("mène un compte connecté à « Mes ventes »", () => {
+    renderBar({ userId: "user-1" });
+    const link = screen.getByRole("link", { name: "Mes ventes", hidden: true });
+    expect(link.getAttribute("href")).toBe("/favoris");
+  });
+
   it("sticks under the search header from lg, and is hidden below (the bottom bar pill replaces it)", () => {
     renderBar();
     const bar = screen.getByRole("region", { name: "Sélection à comparer", hidden: true });

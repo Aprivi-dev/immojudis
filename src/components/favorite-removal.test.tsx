@@ -296,6 +296,7 @@ describe("restoreRemovedFavorite", () => {
 });
 
 describe("toggleFavoriteSale", () => {
+  const statusKey = ["favorite-status", "user-1", "s2"];
   const searchKey = ["search-favorite-status", "user-1"];
   const run = (queryClient: QueryClient, favorite: boolean, confirm = true) => {
     const onToggled = vi.fn();
@@ -313,6 +314,7 @@ describe("toggleFavoriteSale", () => {
   it("ajoute la vente, l'annonce et la met dans la liste des favoris de la recherche", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData([...searchKey, "ids"], ["s1"]);
+    queryClient.setQueryData(statusKey, false);
     mocks.add.mockResolvedValue({ plan: { limit: null } });
     const { done, onToggled } = run(queryClient, false);
     await done;
@@ -320,6 +322,7 @@ describe("toggleFavoriteSale", () => {
     expect(onToggled).toHaveBeenCalledWith(true, null);
     expect(mocks.announce).toHaveBeenCalledWith(queryClient, "user-1", null);
     expect(queryClient.getQueryData([...searchKey, "ids"])).toEqual(["s1", "s2"]);
+    expect(queryClient.getQueryData(statusKey)).toBe(true);
   });
 
   it("retire la vente et rend le dossier emporté ; un retrait refusé ne change rien", async () => {
@@ -329,6 +332,7 @@ describe("toggleFavoriteSale", () => {
     const removal = run(queryClient, true);
     await removal.done;
     expect(removal.onToggled).toHaveBeenCalledWith(false, dossier);
+    expect(queryClient.getQueryData(statusKey)).toBe(false);
 
     mocks.remove.mockClear();
     const refused = run(queryClient, true, false);

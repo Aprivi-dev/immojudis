@@ -155,7 +155,7 @@ describe("email de l'alerte de résultat", () => {
     );
   });
 
-  it("met la mention de surenchère dans le texte et le HTML d'un instantané, vers Mes favoris", () => {
+  it("met la mention de surenchère dans le texte et le HTML d'un instantané, vers Mes ventes", () => {
     const message = build([
       item("result_known", {
         link: "favorites",
@@ -168,8 +168,11 @@ describe("email de l'alerte de résultat", () => {
     );
     expect(message.text).toContain("Surenchère, date indicative : le 13 novembre 2026");
     expect(message.html).toContain("le choix vous appartient");
-    expect(message.text).toContain("Voir mes favoris : https://immojudis.com/favoris");
-    expect(message.html).toContain(">Voir mes favoris</a>");
+    expect(message.text).toContain("Voir mes ventes : https://immojudis.com/favoris");
+    expect(message.html).toContain(">Voir mes ventes</a>");
+    expect(message.text).toContain(
+      "Retrouvez cette vente dans « Mes ventes », rubrique « Ventes passées ».",
+    );
     expect(message.text).toContain("Seul un avocat peut vous conseiller.");
   });
 

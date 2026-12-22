@@ -298,7 +298,9 @@ describe("SiteHeader", () => {
     });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.click(trigger);
-    const link = await screen.findByRole("link", { name: "Mes favoris" });
+    // Le raccourci de l'en-tête porte le même nom : on lit celui du menu.
+    const menu = within(await screen.findByRole("dialog"));
+    const link = await menu.findByRole("link", { name: "Mes ventes" });
     expect(link.getAttribute("href")).toBe("/favoris");
 
     fireEvent.click(screen.getByRole("button", { name: "Déconnexion" }));
@@ -346,7 +348,7 @@ describe("SiteHeader", () => {
     render(<SiteHeader />);
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
     const menu = within(await screen.findByRole("navigation", { name: "Navigation mobile" }));
-    for (const label of ["Mes favoris", "Mes alertes", "Mes comparaisons", "Mon compte"]) {
+    for (const label of ["Mes ventes", "Mes alertes", "Mes comparaisons", "Mon compte"]) {
       expect(menu.getByRole("link", { name: label })).toBeTruthy();
     }
     // L'offre n'est pas encore connue : aucune entrée propre à un compte sans Analyse.

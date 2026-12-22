@@ -52,6 +52,8 @@ describe("UnlockedSalesPage", () => {
       startingPriceEur: null,
       saleDate: null,
       status: null,
+      verificationStatus: null,
+      venueType: null,
     };
     const data = overview([
       { ...sale, id: "11111111-1111-4111-8111-111111111111", source: "free" },
@@ -92,6 +94,8 @@ describe("UnlockedSalesPage", () => {
           startingPriceEur: 90000,
           saleDate: "2026-11-20T09:00:00.000Z",
           status: "upcoming",
+          verificationStatus: "verified",
+          venueType: "tribunal",
         },
         {
           id: "22222222-2222-4222-8222-222222222222",
@@ -101,6 +105,8 @@ describe("UnlockedSalesPage", () => {
           startingPriceEur: null,
           saleDate: null,
           status: null,
+          verificationStatus: null,
+          venueType: null,
         },
       ]),
     );
@@ -128,6 +134,8 @@ describe("UnlockedSalesPage", () => {
     startingPriceEur: 90000,
     saleDate: "2026-11-20T09:00:00.000Z",
     status: "upcoming",
+    verificationStatus: "verified",
+    venueType: "tribunal",
   };
 
   it.each([

@@ -86,6 +86,9 @@ export type UnlockedSaleSummary = {
   startingPriceEur: number | null;
   saleDate: string | null;
   status: string | null;
+  /** Vérification de la vente (`conflict` : des sources se contredisent). */
+  verificationStatus: string | null;
+  venueType: string | null;
   /** Comment la vente a été débloquée, quand le serveur le sait. */
   source?: SaleUnlockSource | null;
 };

@@ -1,158 +1,168 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
+import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import { Badge, Button, Card } from "@/components/ui/primitives";
+import { FavoriteButton } from "@/components/FavoriteButton";
 import { FavoriteDossierLine } from "@/components/FavoriteDossierLine";
-import { FavoriteSaleChanges } from "@/components/FavoriteSaleChanges";
-import { PastFollowedSales } from "@/components/PastFollowedSales";
 import { SaleCalendarButton } from "@/components/SaleCalendarButton";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
-import {
-  saleBlockedFields,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-  type SaleReview,
-} from "@/lib/ai-review-guard";
+import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
 import { downloadFollowedCalendar } from "@/lib/client-api";
 import {
-  buildPlanning,
   planningCalendarSaleIds,
   planningDaysLabel,
   PLANNING_CALENDAR_MAX_SALES,
+  type PlannedSale,
+  type Planning,
   type PlanningEntry,
 } from "@/lib/favorite-planning";
-import type { FavoriteSale } from "@/lib/favorites";
 import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
 import { saleHeading } from "@/lib/sale-heading";
-import { saleIsTribunalVenue } from "@/lib/sale-procedure";
 import { userMessage } from "@/lib/user-messages";
 
 /**
- * « Mon planning » (`/favoris`) : les ventes suivies par prochaine audience, avec « J-x », le statut
- * et le plafond de « Mon dossier », les changements récents et le bouton agenda ; les ventes passées
- * en bas avec leur instantané. Un seul fichier `.ics` réunit toutes les audiences suivies.
+ * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées par prochaine audience, avec
+ * « J-x », le statut et le plafond de « Mon dossier » pour un favori, et le bouton agenda. Un seul
+ * fichier `.ics` réunit les audiences des favoris ; ceux marqués « Archivé » sont à part, en bas.
  */
 export function FavoritePlanning({
-  userId,
-  favorites,
-  isAnalysis,
-  aiReviewBySaleId,
-  aiReviewStatus,
+  planning,
+  reviewOf,
 }: {
-  userId: string | null | undefined;
-  favorites: readonly FavoriteSale[];
-  isAnalysis: boolean;
-  aiReviewBySaleId: Record<string, AiReviewProjectionReadModel[]>;
-  aiReviewStatus: AiReviewRequestStatus;
+  planning: Planning;
+  reviewOf: (saleId: string) => SaleReview;
 }) {
-  const [now] = useState(() => new Date());
-  const reviewPending = aiReviewStatus === "loading";
-  const reviewOf = useCallback(
-    (saleId: string): SaleReview => ({
-      aiReviewProjections: aiReviewBySaleId[saleId],
-      aiReviewStatus,
-    }),
-    [aiReviewBySaleId, aiReviewStatus],
-  );
-  const planning = useMemo(
-    () =>
-      buildPlanning({
-        favorites,
-        now,
-        // La relecture de la fiche peut écarter la date : elle n'est alors pas une date sourcée.
-        dateBlocked: (saleId) => saleBlockedFields(reviewOf(saleId)).date,
-      }),
-    [favorites, now, reviewOf],
-  );
   const calendar = useMemo(() => planningCalendarSaleIds(planning.dated), [planning.dated]);
+  const unlockedOutsideFavorites = [...planning.dated, ...planning.undated].some(
+    ({ favorite }) => !favorite,
+  );
 
   return (
     <div id="planning-panel" role="tabpanel" aria-labelledby="planning-tab">
-      <section aria-labelledby="planning-title">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="planning-title" className="font-display text-2xl font-semibold">
-              Mon planning
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-              Vos ventes suivies, de la prochaine audience à la plus lointaine. Les dates viennent
-              des annonces : à vérifier auprès de l’avocat poursuivant.
-            </p>
-          </div>
-          {calendar.saleIds.length > 0 ? (
-            <FollowedCalendarExport saleIds={calendar.saleIds} truncated={calendar.truncated} />
-          ) : null}
-        </div>
+      <h2 className="sr-only">Mon planning</h2>
+      <p className="text-sm text-ink-soft">
+        Les dates viennent des annonces : à vérifier auprès de l’avocat poursuivant.
+      </p>
 
-        {reviewPending ? (
-          <p role="status" className="mt-4 text-ink-soft">
-            Vérification des dates en cours…
+      {planning.dated.length > 0 ? (
+        <PlanningRows entries={planning.dated} reviewOf={reviewOf} />
+      ) : planning.archived.length === 0 ? (
+        <Card className="mt-3">
+          <p className="font-semibold">Aucune audience à venir</p>
+          <p className="mt-1 text-sm text-ink-soft">
+            Vos ventes dont l’audience est datée apparaissent ici, par ordre de date.
           </p>
-        ) : planning.dated.length === 0 ? (
-          <Card className="mt-4">
-            <p className="font-semibold">Aucune audience à venir dans vos favoris</p>
-            <p className="mt-1 text-sm text-ink-soft">
-              Les ventes suivies dont l’audience est datée apparaissent ici, par ordre de date.
-            </p>
-          </Card>
-        ) : (
-          <ol className="mt-4 grid gap-3">
-            {planning.dated.map((entry) => (
-              <li key={entry.favorite.saleId}>
-                <PlanningRow entry={entry} review={reviewOf(entry.favorite.saleId)} />
+        </Card>
+      ) : null}
+
+      {planning.undated.length > 0 ? (
+        <div className="mt-6">
+          <h3 className="font-display text-xl font-semibold">Sans audience datée</h3>
+          <p className="mt-1 text-sm text-ink-soft">
+            Ces ventes n’ont pas de date d’audience annoncée, ou leur date est reportée ou écartée :
+            elles ne figurent ni dans le planning ni dans le fichier d’agenda.
+          </p>
+          <ul className="mt-3 grid gap-3">
+            {planning.undated.map((planned) => (
+              <li key={planned.saleId}>
+                <Card className="!py-3">
+                  <SaleDetailLink
+                    saleId={planned.saleId}
+                    returnTo="/favoris"
+                    className="font-semibold text-brand-navy underline-offset-4 hover:underline"
+                  >
+                    {saleHeading(planned.sale, saleBlockedFields(reviewOf(planned.saleId))).text}
+                  </SaleDetailLink>
+                  <PlannedSaleNote planned={planned} />
+                </Card>
               </li>
             ))}
-          </ol>
-        )}
+          </ul>
+        </div>
+      ) : null}
 
-        {!reviewPending && planning.undated.length > 0 ? (
-          <div className="mt-6">
-            <h3 className="font-display text-xl font-semibold">Sans audience datée</h3>
-            <p className="mt-1 text-sm text-ink-soft">
-              Ces ventes n’ont pas de date d’audience annoncée, ou leur date est reportée ou écartée
-              : elles ne figurent ni dans le planning ni dans le fichier d’agenda.
-            </p>
-            <ul className="mt-3 grid gap-3">
-              {planning.undated.map((favorite) => (
-                <li key={favorite.saleId}>
-                  <Card className="!py-3">
-                    <SaleDetailLink
-                      saleId={favorite.saleId}
-                      returnTo="/favoris"
-                      className="font-semibold text-brand-navy underline-offset-4 hover:underline"
-                    >
-                      {
-                        saleHeading(favorite.sale, saleBlockedFields(reviewOf(favorite.saleId)))
-                          .text
-                      }
-                    </SaleDetailLink>
-                    <FavoriteDossierLine favorite={favorite} />
-                  </Card>
-                </li>
-              ))}
-            </ul>
+      {calendar.saleIds.length > 0 ? (
+        <FollowedCalendarExport
+          saleIds={calendar.saleIds}
+          truncated={calendar.truncated}
+          unlockedOutsideFavorites={unlockedOutsideFavorites}
+        />
+      ) : null}
+
+      {planning.archived.length > 0 ? (
+        <details className="group mt-6 border-y border-line">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft [&::-webkit-details-marker]:hidden">
+            <h2 className="font-display text-xl font-semibold">
+              Archivées ({planning.archived.length})
+            </h2>
+            <ChevronDown
+              aria-hidden
+              className="size-5 shrink-0 text-ink-soft transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <div className="pb-4">
+            <PlanningRows entries={planning.archived} reviewOf={reviewOf} />
           </div>
-        ) : null}
-      </section>
+        </details>
+      ) : null}
+    </div>
+  );
+}
 
-      <FavoriteSaleChanges
-        userId={userId}
-        favorites={[...favorites]}
-        isAnalysis={isAnalysis}
-        aiReviewBySaleId={aiReviewBySaleId}
-        aiReviewStatus={aiReviewStatus}
-      />
-      <PastFollowedSales />
+function PlanningRows({
+  entries,
+  reviewOf,
+}: {
+  entries: readonly PlanningEntry[];
+  reviewOf: (saleId: string) => SaleReview;
+}) {
+  return (
+    <ol className="mt-3 grid gap-3">
+      {entries.map((entry) => (
+        <li key={entry.saleId}>
+          <PlanningRow entry={entry} review={reviewOf(entry.saleId)} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Sous la vente : « Mon dossier » d'un favori, ou de quoi mettre en favori une vente débloquée. */
+function PlannedSaleNote({ planned: { saleId, favorite } }: { planned: PlannedSale }) {
+  const note = useRef<HTMLDivElement>(null);
+  const wasFavorite = useRef(favorite !== null);
+  // Le cœur touché disparaît quand la vente devient un favori : le focus reste sur sa ligne.
+  useEffect(() => {
+    const added = favorite !== null && !wasFavorite.current;
+    wasFavorite.current = favorite !== null;
+    if (added && document.activeElement === document.body) {
+      note.current?.focus({ preventScroll: true });
+    }
+  }, [favorite]);
+  return (
+    <div ref={note} tabIndex={-1}>
+      {favorite ? (
+        <FavoriteDossierLine favorite={favorite} />
+      ) : (
+        <div className="mt-2 text-xs text-ink-soft">
+          <p className="font-semibold text-brand-navy">Débloquée, pas dans vos favoris</p>
+          <p className="mt-1">
+            Ajoutez-la à vos favoris pour noter votre statut et, si la vente s’y prête, votre
+            enchère plafond.
+          </p>
+          <FavoriteButton saleId={saleId} listed={false} className="mt-2" />
+        </div>
+      )}
     </div>
   );
 }
 
 function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleReview }) {
-  const { favorite } = entry;
-  const { sale } = favorite;
+  const { saleId, sale, favorite } = entry;
   // Un champ retenu par la relecture n'entre ni dans le titre ni dans la ligne ; une commune retenue
   // n'y laisse pas non plus son département (comme sur les cartes).
   const blocked = saleBlockedFields(review);
@@ -161,7 +171,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
     ? null
     : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
   const date = formatDate(sale.sale_date, null);
-  const visits = listingVisits(sale);
+  const visits = favorite ? listingVisits(favorite.sale) : [];
   return (
     <Card as="article" className="!py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -177,7 +187,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
           </p>
           <h3 className="mt-1 font-semibold">
             <SaleDetailLink
-              saleId={favorite.saleId}
+              saleId={saleId}
               returnTo="/favoris"
               className="text-brand-navy underline-offset-4 hover:underline"
             >
@@ -201,9 +211,9 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
               {visits.join(" ; ")}
             </p>
           ) : null}
-          <FavoriteDossierLine favorite={favorite} />
+          <PlannedSaleNote planned={entry} />
         </div>
-        {saleIsTribunalVenue(sale) ? <SaleCalendarButton saleId={favorite.saleId} /> : null}
+        {entry.tribunal ? <SaleCalendarButton saleId={saleId} /> : null}
       </div>
     </Card>
   );
@@ -212,9 +222,11 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
 function FollowedCalendarExport({
   saleIds,
   truncated,
+  unlockedOutsideFavorites,
 }: {
   saleIds: readonly string[];
   truncated: boolean;
+  unlockedOutsideFavorites: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
@@ -244,7 +256,7 @@ function FollowedCalendarExport({
   }
 
   return (
-    <div className="max-w-sm">
+    <div className="mt-6 max-w-sm">
       <Button
         variant="secondary"
         onClick={() => void download()}
@@ -252,13 +264,16 @@ function FollowedCalendarExport({
         aria-busy={pending}
       >
         <CalendarPlus className="size-4" aria-hidden />
-        {pending ? "Préparation…" : "Exporter toutes mes audiences (.ics)"}
+        {pending ? "Préparation…" : "Exporter mes audiences (.ics)"}
       </Button>
       <p className="mt-1 text-xs text-ink-soft">
         Un seul fichier pour votre agenda, avec les créneaux de visite datés de l’annonce. Dates
         issues de l’annonce, à vérifier ; le fichier ne se met pas à jour si une date change.
         {truncated
           ? ` Seules les ${PLANNING_CALENDAR_MAX_SALES} prochaines audiences sont exportées.`
+          : ""}
+        {unlockedOutsideFavorites
+          ? " Les ventes débloquées qui ne sont pas dans vos favoris n’y figurent pas."
           : ""}
       </p>
       {message ? (

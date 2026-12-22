@@ -148,7 +148,7 @@ describe("page Offres", () => {
     render(<OffersPage />);
     expect(
       screen.getByText(
-        "Suivi des changements de vos favoris (date, mise à prix, statut, documents), consultable dans Mes favoris",
+        "Suivi des changements de vos favoris (date, mise à prix, statut, documents), consultable dans Mes ventes",
       ),
     ).toBeTruthy();
   });

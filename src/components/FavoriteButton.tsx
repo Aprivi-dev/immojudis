@@ -13,12 +13,19 @@ import {
   FAVORITE_REMOVE_LABEL,
 } from "./favorite-feedback";
 
+/**
+ * Le cœur d'une vente hors des cartes (fiche, « Mes ventes »). Sans `listed`, il lit lui-même si la
+ * vente est en favori.
+ */
 export function FavoriteButton({
   saleId,
+  listed,
   className = "",
   compact = false,
 }: {
   saleId: string;
+  /** Ce que dit la liste des favoris déjà lue, seule source de l'état affiché : aucune lecture. */
+  listed?: boolean;
   className?: string;
   compact?: boolean;
 }) {
@@ -28,10 +35,9 @@ export function FavoriteButton({
   const [busy, setBusy] = useState(false);
   const { confirmRemoval, dialog: removalDialog } = useFavoriteRemovalConfirmation();
 
-  const favoriteKey = queryKeys.favoriteStatus(user?.id ?? null, saleId);
   const favorite = useQuery({
-    queryKey: favoriteKey,
-    enabled: Boolean(user) && !loading,
+    queryKey: queryKeys.favoriteStatus(user?.id ?? null, saleId),
+    enabled: Boolean(user) && !loading && listed === undefined,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("user_favorites")
@@ -43,7 +49,7 @@ export function FavoriteButton({
       return Boolean(data);
     },
   });
-  const isFav = Boolean(user) && !loading && favorite.data === true;
+  const isFav = Boolean(user) && !loading && (listed ?? favorite.data === true);
 
   async function toggle() {
     if (loading || busy) return;
@@ -55,7 +61,7 @@ export function FavoriteButton({
       router.push(loginPathWithRedirect(redirect, { reason: "favori" }));
       return;
     }
-    if (favorite.isPending || favorite.isError) {
+    if (listed === undefined && (favorite.isPending || favorite.isError)) {
       void favorite.refetch();
       return;
     }
@@ -67,7 +73,6 @@ export function FavoriteButton({
         saleId,
         favorite: isFav,
         confirmRemoval,
-        onToggled: (next) => qc.setQueryData(favoriteKey, next),
       });
     } finally {
       setBusy(false);
@@ -87,7 +92,7 @@ export function FavoriteButton({
           event.stopPropagation();
           void toggle();
         }}
-        disabled={busy || loading || (Boolean(user) && favorite.isPending)}
+        disabled={busy || loading || (Boolean(user) && listed === undefined && favorite.isPending)}
         aria-pressed={isFav}
         aria-label={label}
         title={title}

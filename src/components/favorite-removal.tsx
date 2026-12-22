@@ -278,9 +278,10 @@ export function useFavoriteRemovalConfirmation(): {
 /**
  * Ajoute ou retire une vente des favoris, pour les deux cœurs (cartes de résultats, fiche) :
  * confirmation du retrait quand « Mon dossier » n'est pas vide, mesure et annonce de l'ajout, mise à
- * jour de la liste des favoris de la recherche, puis relecture. `onToggled` reçoit le nouvel état
- * dès que le serveur l'a confirmé ; une personne qui renonce au retrait ne change rien. Un échec est
- * dit dans un message, et la liste de la recherche est relue.
+ * jour de l'état du cœur de la fiche et de la liste des favoris de la recherche, puis relecture.
+ * `onToggled` reçoit le nouvel état et le dossier emporté dès que le serveur a confirmé ; une personne
+ * qui renonce au retrait ne change rien. Un échec est dit dans un message, et la liste de la recherche
+ * est relue.
  */
 export async function toggleFavoriteSale({
   queryClient,
@@ -296,7 +297,7 @@ export async function toggleFavoriteSale({
   /** État affiché au moment du clic. */
   favorite: boolean;
   confirmRemoval: (saleId: string) => Promise<boolean>;
-  onToggled: (favorite: boolean, removed: RemovedFavoriteDossier | null) => void;
+  onToggled?: (favorite: boolean, removed: RemovedFavoriteDossier | null) => void;
 }): Promise<void> {
   const searchFavoriteQueryKey = queryKeys.searchFavoriteStatusForUser(userId);
   try {
@@ -311,7 +312,8 @@ export async function toggleFavoriteSale({
       trackProductEvent("favorite_added");
       void announceFavoriteAdded(queryClient, userId, added?.plan?.limit ?? null);
     }
-    onToggled(!favorite, removed);
+    onToggled?.(!favorite, removed);
+    queryClient.setQueryData(queryKeys.favoriteStatus(userId, saleId), !favorite);
     queryClient.setQueriesData<string[] | undefined>(
       { queryKey: searchFavoriteQueryKey },
       (favoriteSaleIds) => {
@@ -321,8 +323,12 @@ export async function toggleFavoriteSale({
         return [...nextFavoriteSaleIds];
       },
     );
-    void queryClient.invalidateQueries({ queryKey: queryKeys.favorites(userId) });
-    await queryClient.invalidateQueries({ queryKey: searchFavoriteQueryKey });
+    // L'appelant garde son bouton désactivé jusqu'ici : le cœur du planning tient son état de la liste
+    // relue. `invalidateQueries` ne rejette pas quand une relecture échoue : la bascule reste acquise.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.favorites(userId) }),
+      queryClient.invalidateQueries({ queryKey: searchFavoriteQueryKey }),
+    ]);
   } catch (error) {
     void queryClient.invalidateQueries({ queryKey: searchFavoriteQueryKey });
     toast.error(userMessage(error));

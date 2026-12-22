@@ -207,8 +207,33 @@ describe("AccountPage unlocks", () => {
     await screen.findByText("Déblocage du compte gratuit : utilisé");
     const hrefs = space.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(hrefs).toEqual(["/favoris", "/alertes", "/compte/ventes-debloquees", "/comparaisons"]);
-    expect(space.getByRole("link", { name: "Mes favoris" })).toBeTruthy();
+    expect(space.getByRole("link", { name: "Mes ventes" })).toBeTruthy();
     expect(space.getByRole("link", { name: "Mes ventes débloquées" })).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "decouverte",
+      false,
+      "Vos ventes suivies et débloquées, sur tous vos appareils.",
+      "Déblocage du compte gratuit : utilisé",
+    ],
+    ["analyse", true, "Les ventes que vous suivez, sur tous vos appareils.", "Analyse"],
+  ])("décrit « Mes ventes » selon l'offre : %s", async (plan, hasAnalysisAccess, text, loaded) => {
+    let answer!: (value: unknown) => void;
+    mocks.plan.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mocks.overview.mockResolvedValue({ status: status(), sales: [] });
+    renderPage();
+    const description = () => {
+      const link = screen.getByRole("link", { name: "Mes ventes" });
+      return document.getElementById(link.getAttribute("aria-describedby")!)?.textContent;
+    };
+    // Tant que l'offre n'est pas connue.
+    expect(description()).toBe("Les ventes que vous suivez, sur tous vos appareils.");
+
+    answer({ plan: { plan, label: "Analyse", hasAnalysisAccess } });
+    await screen.findByText(loaded);
+    expect(description()).toBe(text);
   });
 
   it("n'y met pas « Mes ventes débloquées » pour un compte Analyse", async () => {
