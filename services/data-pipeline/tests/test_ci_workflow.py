@@ -7,6 +7,13 @@ import re
 from test_workflow_security import WORKFLOWS, job_blocks
 
 CI = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+PIPELINE = WORKFLOWS.parents[1] / "services" / "data-pipeline"
+
+
+def pinned_version(lockfile: str, package: str) -> str:
+    pinned = re.search(rf"(?m)^{package}==(\S+)", (PIPELINE / lockfile).read_text(encoding="utf-8"))
+    assert pinned is not None, f"{package} is not pinned in {lockfile}"
+    return pinned.group(1)
 
 
 def test_every_ci_job_has_a_timeout() -> None:
@@ -20,17 +27,47 @@ def test_a_newer_push_never_cancels_the_run_of_main() -> None:
     assert "cancel-in-progress: true" not in CI
 
 
-def test_the_docling_stack_is_audited_without_exception() -> None:
+def test_the_docling_stack_is_audited_without_exception_of_its_own() -> None:
     audit = CI.split("# Optional Docling extractor", 1)[1].split("\n\n", 1)[0]
     assert "audit -r requirements-docling.txt" in audit
-    assert "--ignore-vuln" not in CI
+    assert "--ignore-vuln" not in audit
 
 
-def test_the_hashed_lockfiles_are_audited_without_exception() -> None:
+def test_the_runtime_and_ci_lockfiles_are_audited_without_exception_of_their_own() -> None:
     audit = CI.split("for lockfile in ", 1)[1].split("done", 1)[0]
-    for lockfile in ("requirements.lock", "requirements-dev.lock", "requirements-valuation.lock"):
+    for lockfile in ("requirements.lock", "requirements-dev.lock"):
         assert lockfile in audit.splitlines()[0]
     assert "--ignore-vuln" not in audit
+
+
+def test_the_only_audit_exceptions_are_pillow_everywhere_and_lightgbm_on_the_training_lockfile() -> None:
+    exceptions = [line.strip() for line in CI.splitlines() if "--ignore-vuln" in line]
+    assert exceptions == [
+        "shared_exception=(--ignore-vuln GHSA-rr9w-vmjp-9cg9)",
+        "audit -r requirements-valuation.lock --no-deps --disable-pip --ignore-vuln GHSA-fhjh-xqqj-cjf5",
+    ]
+    # Both advisory sources (PyPI, then OSV when PyPI is down) get the shared exception.
+    assert CI.count("python -m pip_audit ") == CI.count('python -m pip_audit "${shared_exception[@]}" "$@"') == 2
+
+
+def test_the_pillow_exception_is_dropped_when_pillow_is_updated() -> None:
+    lockfiles = (
+        "requirements.lock",
+        "requirements-dev.lock",
+        "requirements-valuation.lock",
+        "requirements-docling.lock",
+    )
+    versions = {lockfile: pinned_version(lockfile, "pillow") for lockfile in lockfiles}
+    assert set(versions.values()) == {"13.0.0"} or "GHSA-rr9w-vmjp-9cg9" not in CI, (
+        f"pillow changed {versions}: remove the GHSA-rr9w-vmjp-9cg9 exception from ci.yml if this version fixes it"
+    )
+
+
+def test_the_lightgbm_exception_is_dropped_when_lightgbm_is_updated() -> None:
+    version = pinned_version("requirements-valuation.lock", "lightgbm")
+    assert version == "4.7.0" or "GHSA-fhjh-xqqj-cjf5" not in CI, (
+        "lightgbm changed: remove the GHSA-fhjh-xqqj-cjf5 exception from ci.yml if this version fixes it"
+    )
 
 
 def test_the_migration_guard_requires_exactly_the_ci_jobs_that_run_on_a_push() -> None:
