@@ -1,3 +1,4 @@
+import { renderCurrentRequest } from "@/lib/information-agent/evaluation/dataset";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   INFORMATION_AGENT_WEBHOOK_EVENTS,
@@ -1834,6 +1835,159 @@ describe("information-agent offline inbound scenarios", () => {
         inbound_processing: { status: "review", reason: "possible_opposition" },
       });
       expect(mocks.list).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["menace de plainte", "Je vais porter plainte. La surface est de 84 m²."],
+      [
+        "menace de réclamation sans le mot CNIL",
+        "Je déposerai une réclamation auprès de l'autorité de contrôle. La surface est de 84 m².",
+      ],
+      [
+        "menace de poursuites",
+        "Je me réserve le droit d'engager des poursuites à votre encontre. Surface : 84 m².",
+      ],
+      [
+        "plainte après la formule de politesse",
+        "La surface est de 84 m².\n\nCordialement,\nMaître Fictel\n\nVos messages sont du harcèlement.",
+      ],
+      [
+        "plainte sous le séparateur de signature",
+        "La surface est de 84 m².\n\n-- \nMaître Fictel\nJe vais porter plainte.",
+      ],
+      [
+        "pied de message non reconnu",
+        "La surface est de 84 m².\n\nCordialement,\nMaître Fictel\n\nRGPD : opposition par courrier.",
+      ],
+    ])("ne lit rien, pièces comprises : %s", async (_label, text) => {
+      const state = fixture();
+      receivedEmail({ text });
+      const fetchImpl = vi.fn();
+
+      expect(await webhook(fetchImpl)).toMatchObject({ factCount: 0, processingStatus: "review" });
+      expect(state.contacts).toHaveLength(0);
+      expect(state.facts).toHaveLength(0);
+      expect(state.bodyAssets).toHaveLength(0);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { status: "review", reason: "possible_opposition" },
+      });
+      expect(mocks.list).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it("ne lit rien d'une plainte écrite dans notre message cité", async () => {
+      const state = fixture();
+      const sent = renderCurrentRequest();
+      state.cases[0]!.body_text = sent;
+      const question = sent.split("\n").find((line) => line.includes("surface Carrez"))!;
+      const quoted = sent
+        .replace(question, `${question}\nC'est du spam, je vais porter plainte.`)
+        .replace(/^/gmu, "> ");
+      receivedEmail({
+        text: `La surface est de 84 m².\n\nLe lun. 5 oct. 2026 à 10:00, Immojudis <a@reponses.example> a écrit :\n${quoted}`,
+      });
+
+      expect(await webhook()).toMatchObject({ factCount: 0, processingStatus: "review" });
+      expect(state.facts).toHaveLength(0);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { reason: "possible_opposition" },
+      });
+      expect(mocks.list).not.toHaveBeenCalled();
+    });
+
+    it("« cessez de m'écrire » suivi d'une information : opposition enregistrée, rien n'est lu", async () => {
+      const state = fixture();
+      receivedEmail({ text: "Cessez de m'écrire. La surface est de 84 m²." });
+      const fetchImpl = vi.fn();
+
+      expect(await webhook(fetchImpl)).toMatchObject({ factCount: 0 });
+      expect(state.contacts[0]).toMatchObject({ opposition_status: "opposed" });
+      expect(state.facts).toHaveLength(0);
+      expect(state.bodyAssets).toHaveLength(0);
+      expect(mocks.list).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      "Conformément au RGPD, vous disposez d'un droit d'accès, de rectification et d'opposition. Vous pouvez introduire une réclamation auprès de la CNIL.",
+      "Vos données personnelles sont traitées par le cabinet pour la gestion des dossiers.",
+      "Ce message est confidentiel. Toute diffusion non autorisée est interdite.",
+    ])("lit une réponse suivie d'une mention type : %s", async (notice) => {
+      for (const signature of ["Cordialement,\nMaître Fictel", "-- \nMaître Fictel"]) {
+        const state = fixture();
+        receivedEmail({ text: `La surface est de 84 m².\n\n${signature}\n\n${notice}` });
+
+        expect(await webhook()).toMatchObject({ factCount: 1 });
+        expect(state.messages[0]?.metadata).toMatchObject({
+          inbound_processing: { reason: "publication_wording" },
+        });
+      }
+    });
+
+    it("lit une réponse écrite dans notre message cité, sans garder notre message", async () => {
+      const state = fixture();
+      const sent = renderCurrentRequest();
+      state.cases[0]!.body_text = sent;
+      const question = sent.split("\n").find((line) => line.includes("surface Carrez"))!;
+      const quoted = sent
+        .replace(question, `${question}\nLa surface habitable est de 84 m².`)
+        .replace(/^/gmu, "> ");
+      receivedEmail({
+        text: `Bonjour,\nVoir ci-dessous.\n\nLe lun. 5 oct. 2026 à 10:00, Immojudis <a@reponses.example> a écrit :\n${quoted}`,
+      });
+
+      await webhook();
+
+      expect(state.facts).toMatchObject([
+        { fact_key: "surface_m2", display_value: "surface habitable : 84 m²" },
+      ]);
+      const body = String(state.messages[0]?.body_text);
+      expect(body).toContain("La surface habitable est de 84 m².");
+      expect(body).not.toContain("Ne communiquez que");
+    });
+
+    it("relit le corps déjà gardé quand le traitement d'un message est repris", async () => {
+      const state = fixture();
+      receivedEmail({ text: "La surface habitable est de 84 m²." });
+      await webhook();
+      const [message] = state.messages;
+      message!.metadata = {
+        ...(message!.metadata as Row),
+        inbound_processing: { status: "failed", version: "test" },
+      };
+
+      // Le même message, nettoyé autrement par une version plus récente du code.
+      receivedEmail({ text: "La surface habitable est de 84 m².\n\nBien à vous" });
+      expect(await webhook()).toMatchObject({ factCount: 1 });
+      expect(message!.body_text).toBe("La surface habitable est de 84 m².");
+      expect(state.bodyAssets).toHaveLength(1);
+    });
+
+    it.each([
+      ["Re: Vente A", "La vente est reportée au 18 mars 2027. La surface est de 84 m²."],
+      ["Vente annulée", "La surface est de 84 m²."],
+    ])("signale un report ou une annulation, objet compris : %s", async (subject, text) => {
+      const state = fixture();
+      receivedEmail({ subject, text });
+
+      await webhook();
+
+      expect(state.cases[0]?.status).toBe("review");
+      expect(state.facts.some((fact) => fact.fact_key === "surface_m2")).toBe(true);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { status: "review", reason: "sale_status_change" },
+      });
+    });
+
+    it("un refus de répondre part en relecture, jamais classé comme un accord", async () => {
+      const state = fixture();
+      receivedEmail({ text: "Je ne communique aucune information sur ce dossier." });
+
+      await webhook();
+
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { status: "review", reason: "ambiguous_reply_review" },
+      });
     });
 
     it("envoie en relecture, sans aucune lecture, une réponse qui donne des consignes à un modèle", async () => {

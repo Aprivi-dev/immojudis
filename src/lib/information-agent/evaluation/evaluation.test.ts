@@ -59,7 +59,7 @@ function serialize(value: unknown): string {
 }
 
 describe("jeu d'évaluation : schéma", () => {
-  it("compte 215 cas : 8 familles de 25 et 15 compléments, identifiants uniques", () => {
+  it("compte 240 cas : 9 familles de 25 et 15 compléments, identifiants uniques", () => {
     expect(cases).toHaveLength(EVALUATION_CASE_COUNT);
     for (const { number } of EVALUATION_FAMILIES) {
       expect(
@@ -155,14 +155,21 @@ describe("jeu d'évaluation : schéma", () => {
   });
 });
 
+// 240 réponses passent par toute la réception : le délai par défaut (5 s) est trop court sur une machine chargée.
+const RULES_STAGE_TIMEOUT_MS = 30_000;
+
 describe("étape 1 : réception et règles TypeScript", () => {
-  it("écrit l'étape des règles à jour (stages/rules_stage.json)", async () => {
-    const stage: Record<string, RulesStageEntry> = {};
-    for (const item of cases) stage[item.id] = await runRulesStage(item);
-    await expect(serialize({ format: RULES_STAGE_FORMAT, cas: stage })).toMatchFileSnapshot(
-      fixturePath(RULES_STAGE),
-    );
-  });
+  it(
+    "écrit l'étape des règles à jour (stages/rules_stage.json)",
+    async () => {
+      const stage: Record<string, RulesStageEntry> = {};
+      for (const item of cases) stage[item.id] = await runRulesStage(item);
+      await expect(serialize({ format: RULES_STAGE_FORMAT, cas: stage })).toMatchFileSnapshot(
+        fixturePath(RULES_STAGE),
+      );
+    },
+    RULES_STAGE_TIMEOUT_MS,
+  );
 });
 
 type WorkerStage = {

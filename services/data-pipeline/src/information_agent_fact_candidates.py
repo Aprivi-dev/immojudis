@@ -233,6 +233,8 @@ def conflicts_with_sale(fact: EvidenceFact, sale: dict[str, Any]) -> bool:
         existing = sale.get(fact.fact_key)
     if existing is None or fact.fact_key in {"visit_information", "energy_diagnostics"}:
         return False
+    if fact.fact_key in {"occupancy_status", "property_type"} and str(existing).strip().casefold() == "unknown":
+        return _unknown_from_contradiction(fact.fact_key, sale.get("quality_flags"))
     if isinstance(existing, (int, float)) and isinstance(fact.value, (int, float)):
         tolerance = 0.5 if fact.fact_key in {"surface_m2", "land_surface_m2"} else 0.01
         return abs(float(existing) - float(fact.value)) > tolerance
@@ -243,6 +245,18 @@ def conflicts_with_sale(fact: EvidenceFact, sale: dict[str, Any]) -> bool:
     if fact.fact_key == "address":
         return _normalize_comparable_text(existing) != _normalize_comparable_text(fact.value)
     return str(existing).strip().lower() != str(fact.value).strip().lower()
+
+
+# Signaux posés par la collecte quand les sources se contredisent sur l'occupation (mêmes codes que
+# ``CONTRADICTION_FLAGS`` de ``src/lib/information-agent-inbound/fact-extraction.ts``, test de concordance).
+OCCUPANCY_CONTRADICTION_FLAGS = ("occupancy_conflict", "occupation_conflict")
+
+
+def _unknown_from_contradiction(fact_key: str, quality_flags: object) -> bool:
+    """« unknown » est une case vide, sauf quand il vient de sources qui se contredisent : la réponse tranche alors un
+    désaccord, et une personne relit."""
+    flags = quality_flags if isinstance(quality_flags, list) else []
+    return fact_key == "occupancy_status" and any(flag in flags for flag in OCCUPANCY_CONTRADICTION_FLAGS)
 
 
 def _normalize_comparable_text(value: object) -> str:

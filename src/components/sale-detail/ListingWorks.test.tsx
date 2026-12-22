@@ -32,6 +32,28 @@ describe("ListingWorks", () => {
     expect(result.violations.map(({ id, help }) => ({ id, help }))).toEqual([]);
   });
 
+  it("shows the energy class received by e-mail and accepted by a person", () => {
+    const energy = "DPE F. Source : avocat poursuivant, message du 13/09/2026.";
+    const { rerender } = render(
+      <ListingWorks
+        sale={{ ...EXAMPLE_SALE, source_blocks: null, accepted_reply_facts: { energy } }}
+        estimatedBudget={null}
+      />,
+    );
+    expect(screen.getByText(energy)).toBeTruthy();
+    expect(screen.queryByText("Classe DPE non identifiée")).toBeNull();
+
+    // La classe de l'annonce reste affichée à côté.
+    rerender(
+      <ListingWorks
+        sale={{ ...EXAMPLE_SALE, accepted_reply_facts: { energy } }}
+        estimatedBudget={null}
+      />,
+    );
+    expect(screen.getByText(energy)).toBeTruthy();
+    expect(screen.getByText("DPE D")).toBeTruthy();
+  });
+
   it("does not invent a budget when the analysis has no estimate", () => {
     render(<ListingWorks sale={EXAMPLE_SALE} estimatedBudget={null} />);
 

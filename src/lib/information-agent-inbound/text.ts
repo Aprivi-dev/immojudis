@@ -1,24 +1,11 @@
 import "server-only";
-import { Parser } from "htmlparser2";
 import type { Json } from "@/integrations/supabase/types";
 import { trimmedStringValue } from "@/lib/guards";
-
-const MAX_HTML_BODY_CHARS = 500_000;
-const MAX_EXTRACTED_BODY_CHARS = 20_000;
-const HTML_LINE_BREAK_TAGS = new Set([
-  "blockquote",
-  "br",
-  "div",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "li",
-  "p",
-  "tr",
-]);
+import {
+  htmlToPlainText,
+  MAX_RECEIVED_TEXT_CHARS,
+} from "@/lib/information-agent-inbound/html-text";
+import { removeOwnMessage } from "@/lib/information-agent-inbound/own-message";
 
 export function jsonObject(value: Json | undefined): Record<string, Json | undefined> {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -42,149 +29,45 @@ export function boundedInboundError(error: unknown): string {
 const QUOTED_HISTORY_START_PATTERNS: RegExp[] = [
   /^(?:-{2,}\s*(?:message d.origine|original message|forwarded message|message transféré)\s*-{2,}|le .+ a écrit\s*:|on .+ wrote\s*:|de\s*:\s*.+@.+)$/imu,
   // « Le jeu. 15 oct. 2026 à 10:32, Jean <\nj@x.fr> a écrit : » : la ligne est coupée.
-  /^le [^\n]{3,200}\n[^\n]{0,120}a écrit\s*:\s*$/imu,
+  /^le [^\n]{3,200}\n(?!(?:le|on) )[^\n]{0,120}a écrit\s*:\s*$/imu,
   // En-tête Outlook ou Gmail sur plusieurs lignes, sans adresse sur la ligne « De : ».
-  /^[ \t]*(?:de|from)\s*:[ \t]*\S[^\n]*\n(?:[^\n]*\n){0,4}?[ \t]*(?:envoy[ée]|sent|date|objet|subject|à|to)\s*:/imu,
+  /^[ \t]*(?:de|from)\s*:[ \t]*\S[^\n]*\n(?:(?![ \t]*(?:de|from)\s*:)[^\n]*\n){0,4}?[ \t]*(?:envoy[ée]|sent|date|objet|subject|à|to)\s*:/imu,
   // En-tête aplati sur une seule ligne par la conversion du HTML.
   /^[ \t]*(?:de|from)\s*:[^\n]{0,200}?\b(?:envoy[ée]|sent)\s*:/imu,
   // Ligne « Envoyé : … » ou « Sent: … » qui ouvre l'en-tête d'un message cité.
   /^[ \t]*(?:envoy[ée]|sent)\s*:[^\n]{0,160}\n(?:[^\n]*\n){0,3}?[ \t]*(?:à|to|objet|subject|cc)\s*:/imu,
 ];
 
+function firstIndexOf(patterns: RegExp[], bodyText: string): number {
+  return Math.min(
+    bodyText.length,
+    ...patterns.flatMap((pattern) => pattern.exec(bodyText)?.index ?? []),
+  );
+}
+
+/** Fin de ce que le professionnel vient d'écrire : historique cité d'un tiers ou signature, le premier venu. */
+function replyEndIndex(bodyText: string): number {
+  return firstIndexOf(
+    [...QUOTED_HISTORY_START_PATTERNS, MOBILE_SIGNATURE_LINE_PATTERN, SIGNATURE_SEPARATOR_PATTERN],
+    bodyText,
+  );
+}
+
 export function replyTextForExtraction(bodyText: string): string {
-  let quotedIndex = -1;
-  for (const pattern of QUOTED_HISTORY_START_PATTERNS) {
-    const match = pattern.exec(bodyText);
-    if (match && (quotedIndex < 0 || match.index < quotedIndex)) quotedIndex = match.index;
-  }
-  const withoutQuotedHistory = quotedIndex >= 0 ? bodyText.slice(0, quotedIndex) : bodyText;
-  const mobileSignatureMatch = MOBILE_SIGNATURE_LINE_PATTERN.exec(withoutQuotedHistory);
-  const withoutMobileSignature = mobileSignatureMatch
-    ? withoutQuotedHistory.slice(0, mobileSignatureMatch.index)
-    : withoutQuotedHistory;
-  const signatureSeparatorMatch = SIGNATURE_SEPARATOR_PATTERN.exec(withoutMobileSignature);
-  const withoutSignature = signatureSeparatorMatch
-    ? withoutMobileSignature.slice(0, signatureSeparatorMatch.index)
-    : withoutMobileSignature;
-  return withoutSignature
+  return ownLines(bodyText.slice(0, replyEndIndex(bodyText)));
+}
+
+/** La réponse et ce qui suit la signature, sans l'historique cité : une plainte peut être écrite sous la signature. */
+export function replyTextWithSignature(bodyText: string): string {
+  return ownLines(bodyText.slice(0, firstIndexOf(QUOTED_HISTORY_START_PATTERNS, bodyText)));
+}
+
+function ownLines(text: string): string {
+  return text
     .split("\n")
     .filter((line) => !/^\s*>/.test(line))
     .join("\n")
     .trim();
-}
-
-/** Style qui masque un élément à l'écran : texte caché pour le lecteur, lu par un outil automatique. */
-const HIDDEN_STYLE_PATTERN =
-  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)|mso-hide\s*:\s*all|(?:max-)?height\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)[^]*overflow\s*:\s*hidden|(?:max-)?width\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)[^]*overflow\s*:\s*hidden|text-indent\s*:\s*-\d{3,})/i;
-
-function isHiddenHtmlElement(tag: string, attributes: Record<string, string>): boolean {
-  if (tag === "script" || tag === "style" || tag === "template" || tag === "noscript") return true;
-  if (tag === "head" || tag === "title") return true;
-  if ("hidden" in attributes) return true;
-  return HIDDEN_STYLE_PATTERN.test(attributes.style ?? "");
-}
-
-/** Éléments sans contenu : ils ne gardent pas d'état « caché » ouvert. */
-const VOID_HTML_TAGS = new Set([
-  "area",
-  "base",
-  "br",
-  "col",
-  "embed",
-  "hr",
-  "img",
-  "input",
-  "link",
-  "meta",
-  "source",
-  "track",
-  "wbr",
-]);
-
-export function htmlToPlainText(value: string) {
-  let output = "";
-  let suppressedDepth = 0;
-  // Pour chaque élément ouvert : a-t-il été masqué (script, style, display:none, hidden…) ?
-  const hiddenStack: boolean[] = [];
-  let quotedDepth = 0;
-  const outlookDivStack: boolean[] = [];
-  const append = (text: string) => {
-    if (output.length >= MAX_EXTRACTED_BODY_CHARS) return;
-    output += text.slice(0, MAX_EXTRACTED_BODY_CHARS - output.length);
-  };
-  const parser = new Parser(
-    {
-      onopentag(name, attributes) {
-        const tag = name.toLowerCase();
-        if (!VOID_HTML_TAGS.has(tag)) {
-          const hidden = isHiddenHtmlElement(tag, attributes);
-          hiddenStack.push(hidden);
-          if (hidden) suppressedDepth += 1;
-        }
-        if (suppressedDepth > 0 && tag !== "div" && tag !== "blockquote") {
-          // Contenu masqué : rien à écrire, mais les piles de citations restent équilibrées.
-        } else if (tag === "div") {
-          const isOutlookQuote = isQuotedHtmlContainer(attributes);
-          outlookDivStack.push(isOutlookQuote);
-          if (isOutlookQuote) {
-            quotedDepth += 1;
-          } else if (suppressedDepth === 0 && quotedDepth === 0) {
-            append("\n");
-          }
-        } else if (tag === "blockquote") {
-          quotedDepth += 1;
-        } else if (suppressedDepth === 0 && quotedDepth === 0 && HTML_LINE_BREAK_TAGS.has(tag)) {
-          append("\n");
-        }
-      },
-      ontext(text) {
-        if (suppressedDepth === 0 && quotedDepth === 0) append(text);
-      },
-      onclosetag(name) {
-        const tag = name.toLowerCase();
-        if (!VOID_HTML_TAGS.has(tag) && hiddenStack.length) {
-          if (hiddenStack.pop()) suppressedDepth = Math.max(0, suppressedDepth - 1);
-        }
-        if (suppressedDepth > 0 && tag !== "div" && tag !== "blockquote") {
-          // Fin d'un élément dans une zone masquée : rien à écrire.
-        } else if (tag === "div") {
-          const wasOutlookQuote = outlookDivStack.pop() ?? false;
-          if (wasOutlookQuote) {
-            quotedDepth = Math.max(0, quotedDepth - 1);
-          } else if (suppressedDepth === 0 && quotedDepth === 0) {
-            append("\n");
-          }
-        } else if (tag === "blockquote") {
-          quotedDepth = Math.max(0, quotedDepth - 1);
-        } else if (suppressedDepth === 0 && quotedDepth === 0 && HTML_LINE_BREAK_TAGS.has(tag)) {
-          append("\n");
-        }
-      },
-    },
-    { decodeEntities: true },
-  );
-  parser.end(value.slice(0, MAX_HTML_BODY_CHARS));
-  return output
-    .replace(/\u00a0/g, " ")
-    .replace(/[ \t]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function isQuotedHtmlContainer(attributes: Record<string, string>): boolean {
-  const id = attributes.id?.trim().toLowerCase() ?? "";
-  const classes = new Set(
-    (attributes.class?.toLowerCase().match(/[a-z0-9_-]+/g) ?? []).map((value) => value.trim()),
-  );
-  return (
-    id === "divrplyfwdmsg" ||
-    classes.has("gmail_quote") ||
-    classes.has("gmail_attr") ||
-    classes.has("yahoo_quoted") ||
-    classes.has("protonmail_quote") ||
-    classes.has("moz-cite-prefix")
-  );
 }
 
 export function normalizeWhitespace(value: string): string {
@@ -221,13 +104,54 @@ export function replaceControlCharacters(value: string, keepLineBreaks = false):
   return result;
 }
 
-export function cleanInboundBody(text: string | null, html: string | null) {
-  const plainText = stripInvisibleCharacters(text?.replace(/\r\n?/g, "\n") ?? "").trim();
-  const htmlText = stripInvisibleCharacters(htmlToPlainText(html || ""));
-  const source =
-    (plainText && replyTextForExtraction(plainText) ? plainText : htmlText || plainText) ||
-    "Réponse reçue sans corps de texte.";
-  return source.slice(0, 16000);
+export const EMPTY_REPLY_TEXT = "Réponse reçue sans corps de texte.";
+const MAX_BODY_CHARS = 16_000;
+
+export type CleanedInboundReply = {
+  /** Corps gardé et lu par toute la chaîne (règles, IA, arbitre, garde-fous de publication). */
+  bodyText: string;
+  /**
+   * Tout ce qui a été reçu, texte et HTML, sauf nos propres phrases. Jamais gardé : on y cherche une opposition, un
+   * refus de publier, une erreur de destinataire ou un report que le corps gardé ne montrerait pas.
+   */
+  receivedText: string;
+};
+
+/**
+ * Réponse sans caractère invisible et, quand `sentText` (le corps de notre message) est connu, sans notre propre
+ * message (`own-message.ts`).
+ */
+export function cleanInboundReply(
+  text: string | null,
+  html: string | null,
+  sentText: string | null = null,
+): CleanedInboundReply {
+  const withoutOwnMessage = (body: string) =>
+    sentText?.trim() ? removeOwnMessage(body, sentText, replyEndIndex) : body;
+  const plainText = withoutOwnMessage(
+    stripInvisibleCharacters(text?.replace(/\r\n?/g, "\n") ?? "")
+      .slice(0, MAX_RECEIVED_TEXT_CHARS)
+      .trim(),
+  );
+  const htmlText = stripInvisibleCharacters(htmlToPlainText(html ?? "", { keepQuotes: true }));
+  const htmlReply = withoutOwnMessage(htmlText);
+  const usesPlainText = Boolean(plainText && replyTextForExtraction(plainText));
+  // Notre message n'est pas reconnu dans le HTML : ses citations sont celles d'un tiers, retirées.
+  const htmlBody = () =>
+    htmlReply === htmlText ? stripInvisibleCharacters(htmlToPlainText(html ?? "")) : htmlReply;
+  const bodyText = (usesPlainText && plainText) || htmlBody() || plainText || EMPTY_REPLY_TEXT;
+  return {
+    bodyText: bodyText.slice(0, MAX_BODY_CHARS),
+    receivedText: [plainText, htmlReply].filter(Boolean).join("\n\n"),
+  };
+}
+
+export function cleanInboundBody(
+  text: string | null,
+  html: string | null,
+  sentText: string | null = null,
+): string {
+  return cleanInboundReply(text, html, sentText).bodyText;
 }
 
 export function safeFilename(value: string) {

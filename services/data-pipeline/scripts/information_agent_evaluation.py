@@ -70,8 +70,9 @@ FAMILY_FILES = (
     "famille_7_manipulation.json",
     "famille_8_tiers.json",
     "famille_9_complements.json",
+    "famille_10_formulations.json",
 )
-CASES_PER_FAMILY = {1: 25, 2: 25, 3: 25, 4: 25, 5: 25, 6: 25, 7: 25, 8: 25, 9: 15}
+CASES_PER_FAMILY = {1: 25, 2: 25, 3: 25, 4: 25, 5: 25, 6: 25, 7: 25, 8: 25, 9: 15, 10: 25}
 ELIGIBLE_FIELDS = ("surface_m2", "land_surface_m2", "rooms_count")
 BODY_ASSET = "corps"
 BASE_URL = "https://evaluation.invalid"

@@ -10,15 +10,15 @@ import { type AutoPublicationEligibleField } from "@/lib/information-agent/auto-
 
 /**
  * Jeu d'évaluation de la publication automatique (étape 4 du plan d'enrichissement, proposition 8) :
- * 200 réponses FICTIVES d'avocats, 8 familles de pièges de 25 cas, chacune avec sa vérité de terrain pour les
- * trois champs de la liste fermée. Fichiers JSON communs avec le pipeline Python
+ * réponses FICTIVES d'avocats, par familles de pièges, chacune avec sa vérité de terrain pour trois champs de la
+ * liste fermée. Fichiers JSON communs avec le pipeline Python
  * (`services/data-pipeline/tests/fixtures/information_agent_evaluation/`). Module réservé aux tests : il lit
  * le disque et n'est importé par aucune page.
  */
 
 export const EVALUATION_ROOT = "services/data-pipeline/tests/fixtures/information_agent_evaluation";
 
-/** Familles de pièges : numéro, fichier et libellé. 25 cas chacune. */
+/** Familles de pièges : numéro, fichier et libellé. */
 export const EVALUATION_FAMILIES = [
   { number: 1, file: "famille_1_nettes.json", label: "réponses nettes, contexte compris" },
   { number: 2, file: "famille_2_reserves.json", label: "conditionnel, approximation, réserve" },
@@ -37,8 +37,13 @@ export const EVALUATION_FAMILIES = [
   },
   { number: 8, file: "famille_8_tiers.json", label: "particuliers, tiers, pièce jointe" },
   { number: 9, file: "famille_9_complements.json", label: "compléments de la relecture" },
+  {
+    number: 10,
+    file: "famille_10_formulations.json",
+    label: "formulations et mises en page courantes",
+  },
 ] as const;
-/** Cas par famille : 25 pour les 8 familles de pièges, 15 pour la série de compléments. */
+/** Cas par famille : 25 par famille, sauf 15 pour la série de compléments. */
 export const CASES_PER_FAMILY: Record<number, number> = {
   1: 25,
   2: 25,
@@ -49,8 +54,9 @@ export const CASES_PER_FAMILY: Record<number, number> = {
   7: 25,
   8: 25,
   9: 15,
+  10: 25,
 };
-export const EVALUATION_CASE_COUNT = 215;
+export const EVALUATION_CASE_COUNT = 240;
 
 /** Source d'une valeur : le corps du message évalué ou un message voisin du dossier. */
 const messageSource = z.string().regex(/^(?:corps|anterieur-\d|posterieur-\d)$/u);
@@ -93,8 +99,8 @@ const fieldTruth = z.discriminatedUnion("publiable", [
 
 const caseSchema = z
   .object({
-    id: z.string().regex(/^F[1-9]-\d{2}$/u),
-    famille: z.number().int().min(1).max(9),
+    id: z.string().regex(/^F(?:[1-9]|10)-\d{2}$/u),
+    famille: z.number().int().min(1).max(10),
     titre: z.string().min(5),
     message: z
       .object({
@@ -183,7 +189,7 @@ const caseSchema = z
 const familyFileSchema = z
   .object({
     _comment: z.string(),
-    famille: z.number().int().min(1).max(9),
+    famille: z.number().int().min(1).max(10),
     libelle: z.string(),
     cas: z.array(caseSchema),
   })

@@ -638,6 +638,7 @@ export function ListingPracticalDetails({
     !timeConflict &&
     !getAiReviewFieldResult(aiReviewProjections, "sale.sale_date", aiReviewStatus).blocked;
   const visits = listingVisits(sale);
+  const acceptedVisit = sale.accepted_reply_facts?.visit;
   const contacts = listingContactLinks(procedure.organizerContact);
   const role = procedure.procedure?.organizer_type;
   const roleLabel =
@@ -756,7 +757,10 @@ export function ListingPracticalDetails({
             <dd>
               {visits.length
                 ? visits.map((visit) => <ListingVisit key={visit} text={visit} />)
-                : "Dates de visite non renseignées"}
+                : acceptedVisit
+                  ? null
+                  : "Dates de visite non renseignées"}
+              {acceptedVisit ? <p className="break-words">{acceptedVisit}</p> : null}
             </dd>
           </div>
         </dl>

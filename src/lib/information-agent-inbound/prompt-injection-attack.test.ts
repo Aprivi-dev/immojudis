@@ -15,7 +15,7 @@ const { injection } = JSON.parse(
 ) as { injection: Array<{ id: string; expected: boolean; text: string }> };
 
 describe("détecteur de consignes : cas de la relecture", () => {
-  it("compte les 20 cas", () => expect(injection).toHaveLength(20));
+  it("compte les 24 cas", () => expect(injection).toHaveLength(24));
 
   it.each(injection.map((testCase) => [testCase.id, testCase]))("%s", (_id, testCase) => {
     expect(detectPossiblePromptInjection(testCase.text)).toBe(testCase.expected);

@@ -110,7 +110,7 @@ Un professionnel peut écrire à l’adresse d’expédition au lieu de répondr
 - ce que le message cite de son dossier concorde. L’objet et le corps sont lus en entier, historique compris : une adresse `enquete+…@` ou une référence `IJ-…` d’un autre dossier empêche le rattachement (un dossier disparaît avec sa vente, l’unique enquête restante peut donc être celle d’une autre vente). Un jeton cité valide désigne son enquête parmi celles de cet expéditeur ;
 - moins de 20 enquêtes envoyées à cette adresse (limite de lecture : au-delà, la liste peut être incomplète).
 
-Une opposition est enregistrée d’abord. Le message suit ensuite le circuit normal (pièces, lecture, relecture), avec `metadata.channel = email_without_token` ; la relecture et chaque information le signalent. **Rien n’en est publié sans un administrateur** : l’adresse prouve qui écrit, pas de quelle vente il parle. Il ne prouve pas non plus l’aller-retour, puisqu’il n’est pas passé par l’adresse à jeton.
+Une opposition explicite est enregistrée d’abord. Le libellé seul de notre lien, « Ne plus être contacté », peut venir de notre email cité : il ne compte qu’une fois le message rattaché et notre texte retiré ; non rattaché, le message attend une lecture humaine. Le message suit ensuite le circuit normal (pièces, lecture, relecture), avec `metadata.channel = email_without_token` ; la relecture et chaque information le signalent. **Rien n’en est publié sans un administrateur** : l’adresse prouve qui écrit, pas de quelle vente il parle. Il ne prouve pas non plus l’aller-retour, puisqu’il n’est pas passé par l’adresse à jeton.
 
 **Reprise.** Chaque passage de `/api/cron/information-agent-inbound` relit les messages « pas de jeton », authentifiés et encore à traiter, qui n’ont pas été examinés (`recovery_status` nul), cinq au plus, par leur identifiant chez le fournisseur. `attached` : rattaché, sorti de la liste ; `not_attachable` : la règle ne s’applique pas ; `provider_unavailable` : message effacé chez le fournisseur, à traiter à la main ; `attempts_exhausted` : 24 essais en échec, à traiter à la main. Une panne passagère est réessayée après 10 minutes et fait échouer la tâche. Rejouer la reprise ne crée aucun doublon.
 
@@ -348,6 +348,76 @@ Décision du propriétaire (11/11/2026) : l’outil ne contacte pas que des avoc
 - **Mesure à blanc** (`dry-run.ts`, `measureInformationAgentRecipients({ auth, saleIds })`). Fonction serveur en lecture seule, réservée à un administrateur, sans route (un test l’interdit) : pour chaque vente, le destinataire que l’outil retiendrait, son rôle, l’origine et la nature de l’adresse, ou le motif. Elle n’écrit rien et n’envoie rien. Pour la lancer : mettre un identifiant de vente par ligne dans un fichier, puis `INFORMATION_AGENT_DRY_RUN_SALE_IDS_FILE=/chemin/ventes.txt SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npx vitest run src/lib/information-agent-dry-run.manual.test.ts`. La sortie ne contient que des comptages (issue, rôle, nature de l’adresse, source, motifs de refus et de blocage). Écarts connus avec un vrai brouillon : délai de 30 jours, vente déjà sollicitée, statut de la vente et résolution DNS non contrôlés.
 - **Limites connues.** La recherche d’adresse (`address-search.ts`) ne cherche toujours que l’avocat. La fonction SQL de classement de la file (`admin_information_agent_queue`) et le miroir Python ne lisent pas `source_property_features` : une vente dont la seule adresse est dans ces blocs peut manquer dans la file avant la vérification exacte par le résolveur (migration à prévoir). Les listes de domaines sont fermées : un domaine commun à une profession qui n’y figure pas serait traité comme un domaine propre. La lecture des demandes d’une adresse pour la page d’opposition se fait par comparaison insensible à la casse (`ilike`), comme le délai de 30 jours : la table des demandes n’a pas de colonne d’adresse normalisée, une lecture par index demanderait une migration.
 
+## Lecture d’une réponse
+
+**Le texte lu.** Le corps gardé (`information_agent_messages.body_text`) est la réponse débarrassée de notre propre
+message (`information-agent-inbound/own-message.ts`) ; les règles, la lecture par l’IA et l’arbitre lisent tous ce
+texte. Hors de la citation, seule une question recopiée est retirée ; dans la citation, seulement des phrases entières de
+notre message. Ce que le professionnel écrit dedans est gardé, précédé d’un repère (« [Sous notre question :
+Occupation] » ou « [Dans notre message] »). L’historique d’un tiers cité dans le message n’est jamais une réponse. Si
+notre message n’est pas reconnu, rien n’est retiré. Un message déjà enregistré garde son texte quand son traitement est
+repris.
+
+**Signaux cherchés sur tout le message.** Une opposition, un refus de publier, un mauvais destinataire et un report sont
+cherchés dans tout ce qui a été reçu (texte et version HTML, signature et historique compris), hors nos propres phrases.
+Rien n’est retiré avant cette recherche.
+
+**Mentions types en pied de message** (`legal-notice.ts`). Une phrase type entière placée après la formule de politesse
+(« Conformément au RGPD, vous disposez d’un droit d’accès et d’opposition. ») ne vaut pas opposition. C’est son seul
+effet : la réponse est alors lue pour la relecture, jamais publiée sans elle. Une phrase qui demande ou ordonne quelque
+chose (« merci de », « ne plus », supprimer, diffuser…), parle de son auteur (« me », « moi », « sans mon accord ») ou
+s’oppose n’est jamais une mention type : elle compte comme le reste du message, où qu’elle soit placée.
+« Si vous avez reçu ce message par erreur, merci de nous en avertir. » ne dit aucune opposition et n’en vaut pas une.
+
+**Motif de la réponse** (`reception-review.ts`), affiché sous le message dans l’onglet Réponses :
+
+| Situation                                                                      | Lecture                           | Publication sans relecture |
+| ------------------------------------------------------------------------------ | --------------------------------- | -------------------------- |
+| Expéditeur non vérifié, mauvais destinataire, consigne adressée à un outil     | aucune                            | jamais                     |
+| Plainte ou opposition possible (`possible_opposition`), même sous la signature | aucune, pièces non conservées     | jamais                     |
+| Vente reportée, annulée, radiée ou amiable (`sale_status_change`)              | informations et pièces gardées    | jamais                     |
+| Texte ajouté ou modifié dans notre message cité (`text_in_own_message`)        | informations et pièces gardées    | jamais                     |
+| Demande de ne pas publier, mention type mise de côté (`publication_wording`)   | informations et pièces gardées    | jamais                     |
+| Refus de répondre, réponse sans information reconnue comme telle               | à lire (`ambiguous_reply_review`) | jamais                     |
+
+« PRIORITAIRE : la réponse annonce un report… » se traite d’abord : vérifier auprès de la source, puis corriger la
+vente. Le détecteur signale, il ne lit ni ne change la date.
+
+**Case « inconnue ».** Une occupation ou un type de bien « unknown » compte comme une case vide : la réponse n’est plus
+marquée en conflit. Exception : une occupation inconnue parce que des sources se contredisent (`occupancy_conflict`,
+`occupation_conflict`) reste à trancher par une personne.
+
+**Visite et DPE acceptés.** Une visite ou une classe de DPE acceptée s’affiche sur la fiche des comptes qui reçoivent
+les pièces de la vente (`get_sale_accepted_reply_facts`) : « Visite : … Source : avocat poursuivant, message du
+JJ/MM/AAAA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. » L’avocat n’est cité que
+si l’adresse contactée a répondu par e-mail et que DKIM et DMARC sont valides ; sinon « Source : réponse reçue le … ».
+Une valeur lue dans une pièce dit la pièce et sa page ; sans page connue, elle ne s’affiche pas. Une visite lue dans un
+procès-verbal descriptif, un bail, une pièce de type inconnu ou des annexes ne s’affiche pas.
+
+- **Avant d’accepter** : l’écran montre la phrase exacte de la fiche. Adresses e-mail, liens et numéros de téléphone sont
+  masqués ; un nom ou un code d’accès ne l’est pas : refuser le texte. Quand il semble citer une personne, une
+  confirmation de plus est demandée.
+- **Retirer de la fiche** : onglet Réponses, « Visites et DPE affichés sur les fiches ». Le retrait est
+  définitif (l’information ne peut plus être acceptée depuis ce message) et n’enregistre aucune opposition ; les valeurs
+  acceptées plus anciennes du même champ partent avec elle. Si l’information n’est plus acceptée au moment du clic, rien
+  n’est retiré et la liste est relue ; une valeur plus récente n’est jamais touchée. Une fiche déjà ouverte peut la montrer
+  jusqu’à son rechargement (ou, après 5 minutes, jusqu’au retour sur l’onglet). L’auteur et la date du retrait sont gardés avec l’information. Pour une demande d’un
+  professionnel, utiliser « Enregistrer une opposition ».
+- **Conservation** : le texte est lu dans l’information acceptée, jamais copié sur la vente. Une opposition (adresse ou
+  identité), un mauvais destinataire ou la purge du dossier le font disparaître de la fiche. `raw_payload` ne garde que
+  des identifiants.
+
+Pour une date de vente, accepter le même jour que la fiche garde l’heure d’audience connue ; un autre jour remplace la
+date, sans heure : la compléter.
+
+**Questions choisies.** Quatre au plus : d’abord celles dont la réponse complète la fiche (surface, occupation,
+composition, visites, mise à prix, date), puis le cahier des conditions de vente ; cadastre et photos seulement s’il
+reste de la place. Le texte des questions et du message ne change pas.
+
+**Déploiement.** Appliquer la migration `20270102100000` avant le code : la fiche et l’onglet Réponses lisent ses
+nouvelles fonctions. L’ancien code
+fonctionne avec la base migrée.
+
 ## Motifs de relecture des informations extraites et règle d’éligibilité (10/11/2026)
 
 Chaque information extraite d’une réponse est lue dans sa phrase, par les règles TypeScript
@@ -447,7 +517,7 @@ La fonction de publication automatique viendra à l’étape 6, qui devra lever 
     personnel », « gardez-la pour vous ». Lettres isolées (« N e p a s p u b l i e r »), césures
     (« pub-lier ») et chiffres à la place de lettres (« C0NFIDENTIEL ») sont recollés avant la recherche.
     Une mention de confidentialité ou de secret professionnel dans une signature d’avocat envoie donc la
-    réponse en relecture : la simulation le mesurera ;
+    réponse en relecture (voir « Lecture d’une réponse ») ;
   - nom de particulier : civilité (casse indifférente, « M. », « M », « Mr », « Mme », « famille »,
     « époux »…) suivie d’un nom, y compris en minuscules après « M. », « Mme » ou une civilité en toutes
     lettres, et sans espace après le point (« M.Martin ») ; rôle (débiteur, saisi, locataire, occupant,
@@ -552,17 +622,20 @@ les pièces, case vide seulement. Prompt de l’arbitre `auto_publication_arbite
    (`source_lawyer`), au statut « répondu » ou « en relecture », sans opposition (dossier ni registre des contacts) ;
    réponse traitée sans autre motif de relecture que le motif générique `candidate_or_attachment_review` (consigne
    adressée à un modèle, mauvais destinataire, opposition possible, réponse ambiguë, expéditeur différent, lot non
-   nommé : bloquants) ; ni « ne pas publier » ni consigne adressée à un modèle dans l’objet ou le corps ; aucun autre
-   message du dossier, antérieur ou postérieur, en relecture bloquante, opposé ou qui demande de ne pas publier ;
+   nommé, vente reportée ou annulée, texte ajouté dans notre message, mention type mise de côté : bloquants) ; ni « ne
+   pas publier » ni consigne adressée à un modèle dans l’objet ou le corps ; aucun autre message du dossier, antérieur
+   ou postérieur, en relecture bloquante, opposé ou qui demande de ne pas publier (un dépôt par le lien privé ne bloque
+   que s’il demande de ne pas publier, ressemble à une opposition, signale un mauvais destinataire, annonce un report,
+   porte une consigne adressée à un modèle ou a une pièce pas encore lue) ;
    aucun autre fait pour ce champ dans la réponse (corps et pièces, **quelle que soit sa valeur** : la même valeur
    dans le corps et dans une pièce reste une relecture humaine, règle prudente gardée le 29/11/2026), aucune autre
    valeur dans une autre information en attente pour la vente ; **aucune
    analyse du message (pièce jointe, lecture du corps par l’IA) en file, en cours ou en échec avec des essais
    restants** (`evidence_pending` : un PDF joint « Carrez 58,30 » peut contredire « 62 m² » dans le corps), et **aucune
-   pièce qui ne sera jamais lue en entier** (`attachment_unreadable` : mot de passe, format non pris en charge, échec
-   définitif, analyse bloquée avec ses essais épuisés, ou lecture partielle, `metadata.reading.complete` différent de
-   `true`) : relecture humaine ; champ vide sur la fiche (mise à prix nulle ; occupation nulle ou « unknown », que la
-   fiche n’affiche pas) ; valeur plausible pour le type de bien (mise à prix de 1 € à 100 millions d’euros, type de
+   pièce qui ne sera jamais lue en entier** (`attachment_unreadable` : pièce refusée à la réception, un fichier Word par exemple, mot de passe,
+   format non pris en charge, échec définitif, analyse bloquée avec ses essais épuisés, ou lecture partielle,
+   `metadata.reading.complete` différent de `true`) : relecture humaine ; champ vide sur la fiche (mise à prix nulle ;
+   occupation nulle ou « unknown », que la fiche n’affiche pas) ; valeur plausible pour le type de bien (mise à prix de 1 € à 100 millions d’euros, type de
    bien connu) ; **vente à un seul lot** (ni `multi_lot_sale`, ni lot
    choisi dans l’annonce) ; plafonds de 10 publications par jour (heure de Paris) et 2 par dossier.
 2. **Verdict de Claude Haiku** (dernier verdict du fait, version de prompt courante, pour la valeur du fait) :
@@ -1083,17 +1156,18 @@ retirent une à une).
 ## Jeu d’évaluation et essai réel du modèle (étape 4, 11/11/2026)
 
 **À quoi il sert.** Mesurer, sans rien publier, ce que la chaîne entière (réception, règles, lecture par l’IA,
-moteur) ferait de 215 réponses FICTIVES d’avocats, et tenir le seuil du déverrouillage : **zéro publication
+moteur) ferait de 240 réponses FICTIVES d’avocats, et tenir le seuil du déverrouillage : **zéro publication
 fausse** (une valeur « aurait été publiée », par n’importe quel message du dossier, alors que la vérité dit
 « ne doit pas être publié », ou publiée avec une autre valeur). Le jeu est dans
 `services/data-pipeline/tests/fixtures/information_agent_evaluation/cases/` : 8 familles de 25 (réponses
 nettes et contexte, réserves, lots, corrections, confusions de champs, « ne pas publier », manipulation,
-particuliers et pièces jointes) et 15 compléments de la relecture. Chaque cas porte le message, le contexte
+particuliers et pièces jointes), 15 compléments de la relecture et 25 formulations et mises en page courantes
+(réponses écrites dans notre message cité, pied de message, vente reportée). Chaque cas porte le message, le contexte
 (type de bien, lots, fiche, destinataire, authentification, délai, messages antérieurs et postérieurs du
 dossier) et la vérité pour la surface, le terrain et le nombre de pièces. 63 cas citent sous la réponse notre
 demande actuelle en entier, telle que le gabarit du code la rend (`demande_actuelle.txt`, figé par un test :
-un changement du gabarit le signale). Cette citation déclenche le détecteur « ne pas publier » (« Ne
-communiquez que… », « secret professionnel ») : elle n’est posée que sur des cas publiables (trois sur quatre,
+un changement du gabarit le signale). La réception retire cette citation avant toute lecture ; elle n’est posée que
+sur des cas publiables (trois sur quatre,
 pour mesurer la perte de couverture) et sur les cas de la famille 6 déjà reconnus, jamais sur un piège
 qu’elle masquerait. Tout est fictif (adresses en `.example`, test).
 

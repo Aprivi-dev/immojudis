@@ -90,6 +90,11 @@ const CONFLICT_FLAGS: Record<KeyFact, string[]> = {
   occupancy_status: ["occupancy_conflict", "occupation_conflict"],
 };
 
+/** Signaux de contradiction entre sources pour un fait clé. */
+export function factConflictFlags(fact: KeyFact): readonly string[] {
+  return CONFLICT_FLAGS[fact];
+}
+
 const CONFIRMATION_FLAGS: Record<KeyFact, string[]> = {
   sale_date: [],
   starting_price_eur: [],

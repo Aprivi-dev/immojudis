@@ -71,7 +71,8 @@ def fetch_sale(client: httpx.Client, base_url: str, key: str, sale_id: str) -> d
         f"{base_url}/rest/v1/auction_sales",
         headers=rest_headers(key),
         params={
-            "select": "surface_m2,app_surface_m2,land_surface_m2,rooms_count,occupancy_status,sale_date,starting_price_eur,property_type,address",
+            "select": "surface_m2,app_surface_m2,land_surface_m2,rooms_count,occupancy_status,sale_date,"
+            "starting_price_eur,property_type,address,quality_flags",
             "id": f"eq.{sale_id}",
             "limit": "1",
         },

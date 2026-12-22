@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
+import {
+  detectOptOutAnywhere,
+  detectPossibleInformationAgentContactOptOut,
+  detectWrongRecipientSignal,
+} from "@/lib/information-agent-inbound/reply-intent";
+import { detectSaleStatusChange } from "@/lib/information-agent-inbound/sale-status-change";
 import { REGISTRY_OCCUPANCY_VALUES } from "@/lib/information-agent-registry-acceptance";
 import {
   mentionsDoNotPublish,
@@ -156,7 +162,8 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
   field_not_eligible:
     "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation)",
   candidate_not_pending: "information en conflit avec la fiche ou déjà traitée",
-  not_email_reply: "information arrivée par le portail ou consignée à la main, pas par e-mail",
+  not_email_reply:
+    "information arrivée par le portail, consignée à la main ou reçue sans référence de dossier",
   sender_not_contacted_address: "l’expéditeur n’est pas l’adresse contactée",
   sender_not_authenticated: "authentification DKIM et DMARC incomplète",
   reply_outside_window: "réponse reçue hors du délai de 30 jours après l’envoi",
@@ -237,11 +244,12 @@ const EVIDENCE_STALE_LOCK_MS = 45 * 60 * 1000;
  * État de la lecture d'un message, à partir de ses analyses (même règle que la base) : « pending » si une analyse est
  * en file ou en échec avec des essais restants, ou en cours et encore reprenable ; sinon « unreadable » si une
  * analyse ne lira jamais tout (mot de passe, format non pris en charge, échec définitif, bloquée avec ses essais
- * épuisés, ou terminée sans lecture complète) ; sinon « complete ».
+ * épuisés, ou terminée sans lecture complète), ou si une pièce a été refusée à la réception ; sinon « complete ».
  */
 export function messageEvidenceState(
   analyses: readonly MessageEvidenceAnalysis[],
   now: Date,
+  attachmentRefused = false,
 ): MessageEvidenceState {
   const pending = analyses.some((analysis) => {
     if (analysis.status === "queued" || analysis.status === "failed") {
@@ -258,7 +266,17 @@ export function messageEvidenceState(
   const unreadable = analyses.some(
     (analysis) => analysis.status !== "completed" || analysis.complete !== true,
   );
-  return unreadable ? "unreadable" : "complete";
+  return unreadable || attachmentRefused ? "unreadable" : "complete";
+}
+
+/** Une pièce du message a été refusée à la réception (format non pris en charge, trop lourde) : jamais lue. */
+export function hasRefusedAttachment(metadata: unknown): boolean {
+  return String(record(metadata)?.rejected_attachment_count ?? 0) !== "0";
+}
+
+/** Dépôt sur le lien du dossier (`/contribuer`), et non une réponse par e-mail. */
+export function isPortalDeposit(metadata: unknown): boolean {
+  return record(metadata)?.channel === "portal";
 }
 
 /** Un autre message entrant du même dossier ; `after` : reçu après celui du fait. */
@@ -550,7 +568,11 @@ function fieldIsEmpty(
  */
 function processedForPublication(metadata: unknown, ownMessage: boolean): boolean {
   const processing = record(record(metadata)?.inbound_processing);
-  if (!processing) return false;
+  if (!processing) {
+    // Un dépôt sur le lien du dossier n'a pas de traitement de réception : il n'arrête pas la réponse par e-mail (ses
+    // valeurs contraires, sa demande de ne pas publier et ses pièces non lues, si). Même règle que la base.
+    return !ownMessage && isPortalDeposit(metadata);
+  }
   if (processing.status === "completed") return processing.reason == null;
   if (processing.status === "review") {
     return (
@@ -581,6 +603,24 @@ function caseOpenForPublication(status: string | null, metadata: unknown): boole
 
 function textOf(parts: Array<string | null>): string {
   return parts.filter((part): part is string => typeof part === "string").join("\n");
+}
+
+/** Demande de ne pas publier, dans l'objet ou le corps entier, mention de pied de message comprise. */
+function asksNotToPublish(message: { subject: string | null; bodyText: string | null }): boolean {
+  return mentionsDoNotPublish(textOf([message.subject, message.bodyText]));
+}
+
+/** Un dépôt n'est pas passé par les contrôles de la réception : son texte est contrôlé ici. */
+function depositNeedsReview({ bodyText, metadata }: AutoPublicationOtherMessage): boolean {
+  return (
+    isPortalDeposit(metadata) &&
+    bodyText !== null &&
+    (detectPossiblePromptInjection(bodyText) ||
+      detectSaleStatusChange(bodyText) ||
+      detectWrongRecipientSignal(bodyText) !== null ||
+      detectOptOutAnywhere(bodyText) ||
+      detectPossibleInformationAgentContactOptOut(bodyText))
+  );
 }
 
 /**
@@ -629,7 +669,7 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
         reasons.add("input_unreadable");
       } else {
         if (detectPossiblePromptInjection(text)) reasons.add("possible_manipulation");
-        if (mentionsDoNotPublish(text)) reasons.add("do_not_publish_requested");
+        if (asksNotToPublish(message)) reasons.add("do_not_publish_requested");
       }
     }
   }
@@ -668,7 +708,8 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
         !processedForPublication(other.metadata, false) ||
         action === "record_opposition" ||
         action === "wrong_recipient" ||
-        mentionsDoNotPublish(textOf([other.subject, other.bodyText]))
+        asksNotToPublish(other) ||
+        depositNeedsReview(other)
       ) {
         reasons.add(other.after ? "later_message_in_case" : "other_message_in_case");
       }

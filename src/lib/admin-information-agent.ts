@@ -20,6 +20,11 @@ import {
   listInformationAgentPendingRegistryDecisions,
   listInformationAgentWithdrawalTasks,
 } from "@/lib/admin-information-agent-withdrawals";
+import {
+  assertNamedPersonConfirmed,
+  listDisplayedReplyFacts,
+  previewReplyFacts,
+} from "@/lib/admin-information-agent-displayed-facts";
 import { asRecord as recordOrEmpty } from "@/lib/guards";
 import { reviewReasonLabels } from "@/lib/information-agent-review-reasons";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
@@ -44,6 +49,8 @@ export const adminInformationAgentReviewSchema = z.object({
   /** "Caviardage vérifié": required to accept a document or a photo for publication. */
   redactionConfirmed: z.boolean().optional(),
   redactionVerifiedBy: z.string().trim().min(3).max(120).optional(),
+  /** Visite dont le texte semble citer une personne : confirmation demandée pour l'accepter. */
+  namedPersonConfirmed: z.boolean().optional(),
   /**
    * Rattachement au lot de la décision du registre des pièces : exigé pour accepter un fait qui devient une
    * observation du registre (`informationAgentFactRegistryField`).
@@ -171,23 +178,35 @@ export async function listAdminInformationAgentReview(
   // Tâches du registre (lot C) : valeurs d'un avocat opposé à retirer dans le mois, réponses acceptées sans
   // décision au registre. Une lecture en échec ne fait pas tomber l'écran : la liste dit qu'elle est indisponible.
   // Publications automatiques récentes (étape 6) : à retirer au besoin par le chemin existant.
-  const [withdrawalTasks, pendingRegistryDecisions, autoPublished] = await Promise.all([
+  // Visites et DPE affichés tels quels sur les fiches : à retirer au besoin.
+  const [
+    withdrawalTasks,
+    pendingRegistryDecisions,
+    autoPublished,
+    displayedReplyFacts,
+    replyFactPreviews,
+  ] = await Promise.all([
     registryTaskList("withdrawal_tasks", () => listInformationAgentWithdrawalTasks()),
     registryTaskList("pending_registry_decisions", () =>
       listInformationAgentPendingRegistryDecisions(),
     ),
     registryTaskList("auto_published", () => listRecentAutoPublications()),
+    registryTaskList("displayed_reply_facts", () => listDisplayedReplyFacts()),
+    previewReplyFacts(facts),
   ]);
 
   return {
     withdrawalTasks,
     pendingRegistryDecisions,
     autoPublished,
+    displayedReplyFacts,
     cases: cases ?? [],
     // Libellés des motifs de relecture calculés ici : la liste des motifs reste hors du JavaScript du navigateur.
     facts: facts.map((fact) => ({
       ...fact,
       review_reason_labels: reviewReasonLabels(fact.metadata),
+      // Visite ou DPE : ce que la fiche affichera (nul si la lecture a échoué) ; absent pour un autre fait.
+      reply_preview: replyFactPreviews.get(fact.id),
     })),
     assets: assets ?? [],
     extractions: extractions ?? [],
@@ -481,6 +500,7 @@ export async function reviewAdminInformationAgentFact({
       }
     }
   }
+  if (input.decision === "accepted") await assertNamedPersonConfirmed(input);
   const registryAcceptance =
     input.decision === "accepted" ? await registryAcceptanceOf(input) : null;
   const { data, error } = await supabaseAdmin.rpc("review_information_agent_fact_candidate", {

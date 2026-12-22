@@ -70,7 +70,7 @@ const NEGATIONS = new Set([
 
 /** Racines de publication ou de communication (un mot). */
 const COMMUNICATION_ROOT_RE =
-  /^(?:publi|diffus|divulg|communiquer$|communiquez$|partager$|partagez$|reprendre$|reprenez$|reprodui|relay|afficher$|affichez$|figurer$|utiliser$|utilisez$|share|disclos|post$|posted$|posting$|autoris)/u;
+  /^(?:publi|diffus|divulg|communiquer$|communiquez$|partager$|partagez$|reprendre$|reprenez$|reprodui|relay|afficher$|affichez$|figurer$|utiliser$|utilisez$|share|disclos|post$|posted$|posting$|autoris|appara[iî])/u;
 /** Racines de communication de deux mots (« en ligne », « rendre public », « faire état »). */
 const COMMUNICATION_PAIRS: Array<[string, RegExp]> = [
   ["en", /^ligne$/u],
@@ -102,10 +102,17 @@ const PHRASE_RES = [
   /\bpour votre information uniquement\b/u,
   /\bpour votre seule information\b/u,
   /\b(?:a|à) votre (?:seul )?usage\b/u,
+  /\busage exclusif\b/u,
+  /\bne (?:l |le |la |les )?(?:dis|dites|répétez) pas\b|\bne pas (?:le |la |les )?(?:dire|répéter)\b/u,
   /\bstrictement personnel(?:le)?s?\b/u,
   /\bpour vous seule?s?\b/u,
   /\b(?:garder|gardez|conserver|conservez|garde|garderez)\b(?: \S+){0,5} pour vous\b/u,
   /\bsous le sceau\b/u,
+  // « Ne pas le mettre sur votre site », « ne figure pas sur votre site », « ne le mettez pas sur internet ».
+  /(?:^| )(?:ne|n|pas|rien|jamais)(?: \S+){0,4} (?:mett\S*|mis|mises?|figur\S*|voir|insér\S*|reprendr\S*|repren\S*)(?: \S+){0,6} (?:sites?|internet|fiches?|annonces?|plateforme)(?: |$)/u,
+  /(?:^| )(?:reste|restent|rester|gardons|garder|gardez)(?: \S+){0,3} entre nous(?: |$)/u,
+  // « Attendez ma confirmation avant toute publication ».
+  /(?:^| )(?:attend\S*|confirm\S*|valid\S*|accord|relire|relecture|vérifi\S*)(?: \S+){0,5} avant (?:toute |la |une |de )?(?:publi\S*|diffus\S*|mise en ligne|mettre en ligne)(?: |$)/u,
 ];
 /** Distance maximale (en mots) entre une négation ou un refus et une racine de communication. */
 const WINDOW = 6;

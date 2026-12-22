@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runAdminInformationAgentAction } from "@/lib/information-agent";
+import {
+  DELIVERED,
+  DELIVERED_HTML,
+  GMAIL_HEADER,
+  OUTLOOK_HEADER,
+  quoted,
+  SENT,
+} from "@/lib/information-agent-inbound/delivered-message.fixture";
+import { htmlToPlainText } from "@/lib/information-agent-inbound/html-text";
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
@@ -387,5 +396,57 @@ describe("manual information agent replies", () => {
     ).rejects.toThrow("dossier de cette enquête est déjà fermé");
     expect(state.messages).toHaveLength(0);
     expect(mocks.persistFactCandidates).not.toHaveBeenCalled();
+  });
+});
+
+describe("réponse collée avec notre message", () => {
+  const FROM_HTML = htmlToPlainText(DELIVERED_HTML);
+  const PASTED: Array<[string, string]> = [
+    ["texte, sans en-tête", DELIVERED],
+    ["texte recoupé, sans en-tête", quoted(DELIVERED, "")],
+    ["texte tiré du HTML, sans en-tête", FROM_HTML],
+    ["Gmail", `${GMAIL_HEADER}\n${quoted(DELIVERED)}`],
+    ["Outlook", `${OUTLOOK_HEADER}\n\n${DELIVERED}`],
+    ["Outlook, texte tiré du HTML", `${OUTLOOK_HEADER}\n\n${FROM_HTML}`],
+  ];
+  const record = async (bodyText: string) => {
+    const state = fixture();
+    state.sharedCase.body_text = SENT;
+    const run = () =>
+      runAdminInformationAgentAction({
+        auth: { isAdmin: true, userId: ADMIN_ID } as never,
+        input: { action: "record_reply", missionId: MISSION_ID, bodyText },
+      });
+    await run();
+    // Consignée deux fois : même message, gardé tel qu'il a été collé.
+    await run();
+    expect(state.messages.map((message) => message.body_text)).toEqual([bodyText.trim()]);
+    const { facts } = mocks.persistFactCandidates.mock.lastCall![0] as {
+      facts: Array<{ factKey: string; proposedValue: { value: unknown } }>;
+    };
+    return {
+      opposed: state.contacts.some((contact) => contact.opposition_status === "opposed"),
+      facts: facts.map(({ factKey, proposedValue }) => [factKey, proposedValue.value]),
+    };
+  };
+
+  it.each(PASTED)("%s : aucune opposition, seule la réponse est lue", async (_label, ours) => {
+    const answer = "La surface habitable de la maison est de 84 m².";
+    expect(await record(`${answer}\n\n${ours}`)).toEqual({
+      opposed: false,
+      facts: [["surface_m2", 84]],
+    });
+    expect(await record(ours)).toEqual({ opposed: false, facts: [] });
+  });
+
+  it.each(PASTED)("%s : la demande du professionnel reste une opposition", async (_label, ours) => {
+    for (const request of [
+      "Ne plus être contacté",
+      "STOP",
+      "Nous ne souhaitons plus être contactés.",
+    ]) {
+      expect((await record(`${request}\n\n${ours}`)).opposed, request).toBe(true);
+      expect((await record(request)).opposed, request).toBe(true);
+    }
   });
 });

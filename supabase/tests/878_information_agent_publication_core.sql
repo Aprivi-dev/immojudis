@@ -437,14 +437,14 @@ select ok(
   (select previous_values = '{}'::jsonb and new_values = '{}'::jsonb
      from public.information_agent_fact_publications
      where fact_id = '87800000-5000-4000-8000-000000000008')
-  and (select raw_payload->'information_agent_verified_facts'->'visit_information'->>'display_value'
-         = 'Visite le 20 à 10 h'
-       from public.auction_sales where id = '87800000-1000-4000-8000-000000000001')
+  and (select trace ? 'fact_id' and not trace ? 'value' and not trace ? 'display_value'
+       from (select raw_payload->'information_agent_verified_facts'->'visit_information' as trace
+             from public.auction_sales where id = '87800000-1000-4000-8000-000000000001') sale)
   and not exists (
     select 1 from public.auction_fact_claims
     where evidence_locator->>'information_agent_fact_id' = '87800000-5000-4000-8000-000000000008'
   ),
-  'free text stays in raw_payload only: no journal value, no fact claim'
+  'free text stays in the accepted fact only: identifiers in raw_payload, no journal value, no fact claim'
 );
 
 -- Une seconde surface : la provenance précédente vient de l'agent, l'extrait du message n'est pas recopié ------

@@ -62,6 +62,11 @@ export type AuctionSale = {
    * compte qui reçoit les pièces de la vente seulement. Absent sinon.
    */
   lawyer_pieces?: LawyerPiece[];
+  /**
+   * Visite et DPE reçus par e-mail et acceptés par une personne (`get_sale_accepted_reply_facts`), pour un compte
+   * qui reçoit les pièces de la vente seulement. Absent sinon.
+   */
+  accepted_reply_facts?: AcceptedReplyFacts;
   source_checks?: Record<string, { checked_at?: string }> | null;
   source_conflicts?: Array<{
     field?: string;
@@ -485,6 +490,9 @@ export type DocumentFactSource = {
    */
   transmittedPiece?: string;
 };
+
+/** Phrases à afficher : « Visite : le 06/10/2026 à 14 h. Source : avocat poursuivant, message du… ». */
+export type AcceptedReplyFacts = { visit?: string; energy?: string };
 
 /**
  * Pièce transmise par l'avocat poursuivant, mentionnée sans fichier (`get_sale_lawyer_pieces`) : son type (code

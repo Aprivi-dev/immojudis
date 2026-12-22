@@ -122,7 +122,14 @@ function frenchDay(receivedOn: string): string {
  * mode automatique ajoute « lu automatiquement ». Ni nom d'avocat, ni extrait du message.
  */
 export function lawyerFactMentionText(day: string, automatic = false): string {
-  return `Source : avocat poursuivant, message du ${day}${automatic ? ", lu automatiquement" : ""}. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.`;
+  return replySourceText(
+    `avocat poursuivant, message du ${day}${automatic ? ", lu automatiquement" : ""}`,
+  );
+}
+
+/** Même phrase pour toute valeur reçue par l'agent d'information, quelle que soit sa source. */
+export function replySourceText(source: string): string {
+  return `Source : ${source}. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.`;
 }
 
 /** Mention affichée sous une seule valeur. */
