@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef } from "react";
 import { AccountLaunchOfferEnd } from "@/components/AccountLaunchOfferEnd";
@@ -16,12 +15,11 @@ import { WeeklyDigestToggle } from "@/components/WeeklyDigestToggle";
 import { Card, Notice, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
-import { fetchSaleUnlocksOverview } from "@/lib/client-api";
+import { useSaleUnlocksOverview } from "@/hooks/use-sale-unlocks";
 import { formatDate } from "@/lib/format/dates";
 import { accountLinksFor, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, signupTrialStatusText } from "@/lib/launch-offer";
 import { hasLiveStripeSubscription } from "@/lib/plans";
-import * as queryKeys from "@/lib/query-keys";
 import { unlockCreditsLine, unlockUsageLine } from "@/lib/sale-unlocks";
 
 const TOGGLE_CLASS =
@@ -42,13 +40,10 @@ export function AccountPage() {
   const planQuery = useAccessPlanQuery(user?.id);
   const plan = planQuery.data?.plan;
   // Le déblocage du compte gratuit : seul un compte qui n'a pas déjà toutes les ventes le consomme.
-  const unlocksQuery = useQuery({
-    queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
-    queryFn: fetchSaleUnlocksOverview,
-    enabled: Boolean(user) && plan != null && !plan.hasAnalysisAccess,
-    staleTime: 60_000,
-    retry: false,
-  });
+  const unlocksQuery = useSaleUnlocksOverview(
+    user?.id,
+    Boolean(user) && plan != null && !plan.hasAnalysisAccess,
+  );
   const unlockStatus = unlocksQuery.data?.status;
   // « Mon espace » : les mêmes entrées que le menu « Mon compte », sans cette page elle-même.
   const spaceLinks = accountLinksFor(plan?.hasAnalysisAccess).filter(
