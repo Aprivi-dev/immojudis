@@ -2,6 +2,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SaleCountdown } from "./SaleCountdown";
+import { saleDeadline } from "./SalePublicDeadline";
+import { buildPlanning, planningDaysLabel } from "@/lib/favorite-planning";
+import type { FavoriteSale } from "@/lib/favorites";
 import { nextParisMidnight, resolveSaleCountdownTarget } from "@/lib/sale-countdown";
 import type { AuctionSale } from "@/lib/types";
 
@@ -152,5 +155,61 @@ describe("sale countdown deadline", () => {
     );
     expect(screen.getByText("Temps avant la clôture")).toBeTruthy();
     expect(screen.queryByText("Vente passée")).toBeNull();
+  });
+});
+
+describe("pastille « J-x » d'une vente à heure connue", () => {
+  const chipAt = (now: string, saleDate: string) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(now));
+    const { container, unmount } = render(<SaleCountdown sale={sale({ sale_date: saleDate })} />);
+    const text = container.textContent?.trim();
+    unmount();
+    return text;
+  };
+
+  it("compte comme la fiche et le planning des favoris, même tard le soir", () => {
+    // Le 21 à 23 h pour une audience du 24 à 10 h : 59 heures, trois jours civils.
+    const now = "2026-12-21T22:00:00Z";
+    const hearing = sale({ sale_date: "2026-12-24T09:00:00Z", status: "upcoming" });
+    const { dated } = buildPlanning({
+      favorites: [{ saleId: hearing.id, sale: hearing } as FavoriteSale],
+      now: new Date(now),
+    });
+    expect(planningDaysLabel(dated[0]!.daysUntil)).toBe("J-3");
+    expect(saleDeadline(hearing, new Date(now))?.label).toBe("Dans 3 jours");
+    expect(chipAt(now, hearing.sale_date!)).toBe("J-3");
+  });
+
+  it.each([
+    ["23 h, audience le surlendemain matin", "2026-12-21T22:00:00Z", "2026-12-23T09:00:00Z", "J-2"],
+    ["24 h pile", "2026-12-21T09:00:00Z", "2026-12-22T09:00:00Z", "J-1"],
+    ["passage à l'heure d'été (71 h)", "2026-03-27T09:00:00Z", "2026-03-30T08:00:00Z", "J-3"],
+    ["passage à l'heure d'hiver (25 h)", "2026-10-24T08:00:00Z", "2026-10-25T09:00:00Z", "J-1"],
+    ["veille au soir de l'heure d'hiver", "2026-10-24T21:30:00Z", "2026-10-26T08:00:00Z", "J-2"],
+  ])("écrit les jours civils de Paris : %s", (_, now, saleDate, expected) => {
+    expect(chipAt(now, saleDate)).toBe(expected);
+  });
+
+  it.each([
+    ["23 h la veille", "2026-12-21T22:00:00Z", "2026-12-22T09:00:00Z", "11h 0m"],
+    ["veille, à une minute des 24 h", "2026-12-21T09:01:00Z", "2026-12-22T09:00:00Z", "23h 59m"],
+    ["veille de l'heure d'été (23 h)", "2026-03-28T09:00:00Z", "2026-03-29T08:00:00Z", "23h 0m"],
+    ["jour même", "2026-12-21T08:00:00Z", "2026-12-21T13:30:00Z", "5h 30m"],
+    ["dernière heure", "2026-12-21T13:00:00Z", "2026-12-21T13:30:00Z", "30 min"],
+    // Ce jour-là dure 25 heures : jamais « J-0 ».
+    ["jour même, heure d'hiver", "2026-10-24T22:00:00Z", "2026-10-25T22:30:00Z", "24h 30m"],
+    ["vente passée", "2026-12-21T14:00:00Z", "2026-12-21T13:30:00Z", "Vente passée"],
+  ])("garde les heures et minutes, sans « J-x » : %s", (_, now, saleDate, expected) => {
+    expect(chipAt(now, saleDate)).toBe(expected);
+  });
+
+  it("laisse le format bloc en durée exacte", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T22:00:00Z"));
+    const { container } = render(
+      <SaleCountdown variant="block" sale={sale({ sale_date: "2026-12-24T09:00:00Z" })} />,
+    );
+    expect(container.textContent).toContain("2jours11h0min");
   });
 });

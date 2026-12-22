@@ -130,11 +130,14 @@ export function SaleCountdown({
   }
 
   if (variant === "chip") {
+    // Le jour du passage à l'heure d'hiver dure 25 heures : à plus de 24 h, une vente peut encore être
+    // le jour même. Elle garde ses heures, jamais « J-0 ».
+    const hours = parts.days * 24 + parts.hours;
     const compact =
-      parts.days > 0
-        ? `J-${parts.days}`
-        : parts.hours > 0
-          ? `${parts.hours}h ${parts.minutes}m`
+      parts.days > 0 && calendarDays
+        ? `J-${calendarDays}`
+        : hours > 0
+          ? `${hours}h ${parts.minutes}m`
           : `${parts.minutes} min`;
     return (
       <span
