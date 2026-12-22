@@ -45,6 +45,11 @@ const nextConfig: NextConfig = {
   },
   turbopack: {
     root: process.cwd(),
+    resolveAlias: {
+      // Le site n'ouvre aucun canal temps réel : le navigateur ne télécharge pas cette partie de
+      // supabase-js. Le serveur garde le vrai module.
+      "@supabase/realtime-js": { browser: "./src/integrations/supabase/no-realtime.ts" },
+    },
   },
   env: {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.VITE_SUPABASE_URL,
