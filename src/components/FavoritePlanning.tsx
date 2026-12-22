@@ -31,15 +31,15 @@ import { userMessage } from "@/lib/user-messages";
  */
 export function FavoritePlanning({
   planning,
-  unlockedOutsideFavorites,
   reviewOf,
 }: {
   planning: Planning;
-  /** Au moins une vente débloquée n'est pas en favori : l'export le dit, il ne la contient pas. */
-  unlockedOutsideFavorites: boolean;
   reviewOf: (saleId: string) => SaleReview;
 }) {
   const calendar = useMemo(() => planningCalendarSaleIds(planning.dated), [planning.dated]);
+  const unlockedOutsideFavorites = [...planning.dated, ...planning.undated].some(
+    ({ favorite }) => !favorite,
+  );
 
   return (
     <div id="planning-panel" role="tabpanel" aria-labelledby="planning-tab">
@@ -48,16 +48,16 @@ export function FavoritePlanning({
         Les dates viennent des annonces : à vérifier auprès de l’avocat poursuivant.
       </p>
 
-      {planning.dated.length === 0 && planning.archived.length === 0 ? (
+      {planning.dated.length > 0 ? (
+        <PlanningRows entries={planning.dated} reviewOf={reviewOf} />
+      ) : planning.archived.length === 0 ? (
         <Card className="mt-3">
           <p className="font-semibold">Aucune audience à venir dans vos favoris</p>
           <p className="mt-1 text-sm text-ink-soft">
             Les ventes suivies dont l’audience est datée apparaissent ici, par ordre de date.
           </p>
         </Card>
-      ) : (
-        <PlanningRows entries={planning.dated} reviewOf={reviewOf} />
-      )}
+      ) : null}
 
       {planning.undated.length > 0 ? (
         <div className="mt-6">

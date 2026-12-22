@@ -16,7 +16,7 @@ import {
   type SaleReview,
 } from "@/lib/ai-review-guard";
 import { buildPlanning, plannedSales } from "@/lib/favorite-planning";
-import { accountLinksFor } from "@/lib/navigation";
+import { accountLinksFor, personalTab } from "@/lib/navigation";
 import { userMessage } from "@/lib/user-messages";
 import { Badge, Button, Card, Notice, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { ListingCard } from "@/components/search/SearchResults";
@@ -32,6 +32,9 @@ import { PLAN_LIMITS } from "@/lib/plan-limits";
 import * as queryKeys from "@/lib/query-keys";
 
 const NOOP = () => undefined;
+
+/** L'onglet « Mes ventes » : cette page, et les autres pages de l'espace qui suivent des ventes. */
+const MY_SALES_TAB = personalTab("investor");
 
 function NothingYet({ title }: { title: string }) {
   return (
@@ -71,6 +74,8 @@ export function FavoriteSales() {
   });
   const data = user && !loading ? query.data : undefined;
   const isAnalysis = data?.plan.code === "analyse";
+  // Seul un compte gratuit débloque ses ventes une à une ; faux tant que l'offre n'est pas connue.
+  const unlocksSales = Boolean(data) && !isAnalysis;
   // La relecture IA vaut là où le compte lit la vente entière, comme sur la fiche : toutes ses ventes
   // en offre Analyse, celles qu'il a débloquées en offre Découverte. Les autres viennent de la vue
   // publique : la route de relecture, qui ne les lit pas, les rendrait toutes « à confirmer ».
@@ -78,8 +83,8 @@ export function FavoriteSales() {
     query: unlocksQuery,
     unlockedIds,
     freeUnlockAvailable,
-  } = useSaleUnlocks(user?.id, Boolean(data && !isAnalysis));
-  const unlockedSales = isAnalysis ? undefined : unlocksQuery.data?.sales;
+  } = useSaleUnlocks(user?.id, unlocksSales);
+  const unlockedSales = unlocksSales ? unlocksQuery.data?.sales : undefined;
   const reviewedSaleIds = useMemo(
     () => (isAnalysis ? (data?.favorites ?? []).map(({ saleId }) => saleId) : [...unlockedIds]),
     [data?.favorites, isAnalysis, unlockedIds],
@@ -97,9 +102,9 @@ export function FavoriteSales() {
   );
   const aiReviewStatus: AiReviewRequestStatus = !data
     ? "disabled"
-    : !isAnalysis && unlocksQuery.isError
+    : unlocksSales && unlocksQuery.isError
       ? "error"
-      : !isAnalysis && !unlocksQuery.data
+      : unlocksSales && !unlocksQuery.data
         ? "loading"
         : reviewedSaleIds.length === 0
           ? "disabled"
@@ -195,19 +200,19 @@ export function FavoriteSales() {
   );
   const limit = data?.plan.limit ?? null;
   // Sans favori, seule la réponse sur les déblocages dit si la page est vide.
-  const unlocksPending = Boolean(data) && !isAnalysis && unlocksQuery.isPending;
-  const unlocksFailed = Boolean(data) && !isAnalysis && unlocksQuery.isLoadingError;
+  const unlocksPending = unlocksSales && unlocksQuery.isPending;
+  const unlocksFailed = unlocksSales && unlocksQuery.isLoadingError;
   const waiting = query.isPending || loading || (sales.length === 0 && unlocksPending);
   const empty = Boolean(data) && sales.length === 0 && !unlocksPending && !unlocksFailed;
   const seeAlso = accountLinksFor(data ? isAnalysis : undefined).filter(
-    ({ href }) => href !== "/favoris" && href !== "/compte",
+    ({ href }) => href !== MY_SALES_TAB.href && MY_SALES_TAB.paths.includes(href),
   );
 
   return (
     <PageShell
       eyebrow="Mon espace"
-      title="Mes ventes"
-      description={`Vos ventes suivies${data && !isAnalysis ? " et débloquées" : ""}, de la prochaine audience à la plus lointaine.`}
+      title={MY_SALES_TAB.label}
+      description={`Vos ventes suivies${unlocksSales ? " et débloquées" : ""}, de la prochaine audience à la plus lointaine.`}
       actions={<SearchMoreLink className="hidden sm:inline-flex" />}
     >
       {waiting ? (
@@ -279,11 +284,7 @@ export function FavoriteSales() {
             </p>
           ) : null}
           {view === "planning" && !checkingDates ? (
-            <FavoritePlanning
-              planning={planning}
-              unlockedOutsideFavorites={sales.some(({ favorite }) => !favorite)}
-              reviewOf={reviewOf}
-            />
+            <FavoritePlanning planning={planning} reviewOf={reviewOf} />
           ) : null}
           {view === "favoris" ? (
             <div id="favorites-panel" role="tabpanel" aria-labelledby="favorites-tab">

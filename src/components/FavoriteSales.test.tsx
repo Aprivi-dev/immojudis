@@ -1045,18 +1045,7 @@ describe("FavoriteSales : « Mon planning »", () => {
 
   it("applique la relecture aux ventes débloquées d'un compte gratuit, et à elles seules", async () => {
     mocks.checkoutOpen.mockReturnValue(true);
-    serve([
-      favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
-      favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
-    ]);
-    mocks.fetchFavoriteSales.mockResolvedValue({
-      ...favoritesResponse(),
-      favorites: [
-        favorite("ouverte", { ...heldApartment, sale_date: inDays(3) }),
-        favorite("publique", { ...heldApartment, city: "Cenon", sale_date: inDays(5) }),
-      ],
-      plan: { code: "decouverte", label: "Découverte", feature: "limited", limit: 3 },
-    });
+    serveFree();
     mocks.fetchSaleUnlocksOverview.mockResolvedValue({ status: {}, sales: [{ id: "ouverte" }] });
     mocks.fetchSalesAiReviewProjections.mockResolvedValue({
       projections: [heldOn("ouverte", "property.city")],
