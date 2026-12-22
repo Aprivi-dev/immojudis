@@ -45,7 +45,12 @@ from src.sources.notaires_inventory import (
     record_validated_results,
 )
 from src.sources.notaires_price_nature import starting_price_nature
-from src.sources.notaires_text_terms import notaires_price_fields, text_offer_schedule, text_sale_date
+from src.sources.notaires_text_terms import (
+    notaires_price_fields,
+    text_offer_schedule,
+    text_sale_date,
+    with_text_end_time,
+)
 from src.sources.source_features import extract_parking_count
 from src.text_folding import to_ascii
 
@@ -651,6 +656,7 @@ def parse_notaires_detail_json(
         office=extra_features.get("office"),
         notary=_notary_from_text(description_text),
     )
+    dated_transaction = with_text_end_time(transaction, description_text)
     return {
         "source_conflicts": conflicts,
         "department": clean_text(property_block.get("inseeDepartement")),
@@ -701,8 +707,10 @@ def parse_notaires_detail_json(
             _yes_no(property_block.get("climatisation")), description_features.get("has_air_conditioning")
         ),
         **notaires_price_fields(transaction, description_text),
-        "sale_date": _sale_date(transaction, transaction_type) or text_sale_date(description_text),
-        "source_sale_schedule": text_offer_schedule(_sale_schedule(transaction, transaction_type), description_text),
+        "sale_date": _sale_date(dated_transaction, transaction_type) or text_sale_date(description_text),
+        "source_sale_schedule": text_offer_schedule(
+            _sale_schedule(dated_transaction, transaction_type), description_text
+        ),
         "visit_dates": visit_dates,
         "lawyer_name": lawyer_name,
         "lawyer_contact": lawyer_contact,
@@ -936,7 +944,7 @@ def _sale_schedule(transaction: dict, transaction_type: str | None) -> dict | No
     if transaction_type != 'VNI' and not transaction.get('dateDebutEncheres') and not transaction.get('dateFinEncheres'):
         return None
     start = parse_french_datetime(transaction.get('dateDebutEncheres'))
-    end = parse_french_datetime(transaction.get('dateFinEncheres'))
+    end = parse_french_datetime(transaction.get('dateFinEncheres'), end_of_day=True)
     # Keep incomplete intervals explicit: retention must not use the opening date.
     return {'opens_at': start.isoformat() if start else None,
             'closes_at': end.isoformat() if end else None,
