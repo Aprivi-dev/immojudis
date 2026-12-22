@@ -30,6 +30,8 @@ export type CompactResultsProps = {
   onSelect: (saleId: string | null) => void;
   /** Ventes que le compte Découverte a débloquées. */
   unlockedIds: ReadonlySet<string>;
+  /** Le déblocage gratuit du compte est lu et n'a pas servi (ligne d'accès du tableau). */
+  freeUnlockAvailable: boolean;
   /** Pépites publiables : une icône « Pépite », avec son texte pour lecteur d'écran. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */

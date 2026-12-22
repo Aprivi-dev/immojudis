@@ -59,7 +59,7 @@ export function fetchValuePreview(saleId: string): Promise<ValuePreviewResponse>
   return apiRequest<ValuePreviewResponse>(`/api/sales/${encodeURIComponent(saleId)}/value-preview`);
 }
 
-/** Where the account stands this month and whether this sale is unlocked. Consumes nothing. */
+/** Whether the account still has its free unlock and whether this sale is unlocked. Consumes nothing. */
 export async function fetchSaleUnlockStatus(saleId: string): Promise<SaleUnlockStatus> {
   return (
     await apiRequest<{ status: SaleUnlockStatus }>(
@@ -68,7 +68,7 @@ export async function fetchSaleUnlockStatus(saleId: string): Promise<SaleUnlockS
   ).status;
 }
 
-/** The month so far (used, reset date) and the sales this account unlocked. Consumes nothing. */
+/** The account's free unlock (used or not) and the sales it unlocked. Consumes nothing. */
 export function fetchSaleUnlocksOverview(): Promise<SaleUnlocksOverview> {
   return apiRequest<SaleUnlocksOverview>("/api/sale-unlocks");
 }

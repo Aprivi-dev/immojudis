@@ -110,7 +110,7 @@ export const salePepite = (saleId: string, view: "criteria" | "detail", userKey:
   ["sale-pepite", saleId, view, userKey] as const;
 export const saleUnlock = (saleId: string, userKey: Id) =>
   ["sale-unlock", saleId, userKey] as const;
-/** Compteur du mois et ventes débloquées du compte (Mon compte, résultats de recherche). */
+/** Déblocage du compte gratuit et ventes débloquées (Mon compte, ventes débloquées, listes de ventes). */
 export const saleUnlocksOverview = (userKey: Id) => ["sale-unlocks-overview", userKey] as const;
 export const documentReading = (saleId: string, access: SaleAccessMode, userKey?: Id) =>
   ["document-reading", saleId, access, userKey ?? "anonymous"] as const;

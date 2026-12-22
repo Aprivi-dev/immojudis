@@ -119,6 +119,7 @@ export const ListingCard = memo(function ListingCard({
   favoriteScope = null,
   initialFavorite = false,
   unlocked = false,
+  freeUnlockAvailable = false,
   pepite = false,
   pepiteFloodExposed = false,
   dossier = null,
@@ -151,6 +152,8 @@ export const ListingCard = memo(function ListingCard({
   initialFavorite?: boolean;
   /** Le compte a débloqué cette vente (déblocage du compte gratuit) : pastille « Débloquée ». */
   unlocked?: boolean;
+  /** Le déblocage gratuit du compte est lu et n'a pas servi : la ligne d'accès peut le promettre. */
+  freeUnlockAvailable?: boolean;
   /** La vente est une pépite publiable : pastille « Pépite » sur la photo, mot ajouté au nom du lien. */
   pepite?: boolean;
   /** Pépite dont le bien est dans le périmètre d'un PPRi : mention courte, sans montant. */
@@ -271,6 +274,7 @@ export const ListingCard = memo(function ListingCard({
     locked,
     analysisLocked,
     unlocked,
+    freeUnlockAvailable,
     verifying,
     launchOffer,
     launchPending,

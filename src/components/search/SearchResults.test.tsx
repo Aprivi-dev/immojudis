@@ -1116,11 +1116,13 @@ describe("result cards off screen", () => {
 });
 
 describe("the free unlock on the cards of a Découverte account", () => {
-  const renderForDiscoveryAccount = (sales: AuctionSale[]) =>
+  const ACCOUNT_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
+  const renderForDiscoveryAccount = (
+    sales: AuctionSale[],
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  ) =>
     render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <SearchResultsList
           sort="relevance"
           onSortChange={vi.fn()}
@@ -1144,7 +1146,10 @@ describe("the free unlock on the cards of a Découverte account", () => {
   it("marks the sales the account unlocked and sells the unlocks on the others", async () => {
     setAuthenticatedUser("user-a");
     testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
-    testState.unlocksOverview.mockResolvedValue({ status: {}, sales: [{ id: "sale-b" }] });
+    testState.unlocksOverview.mockResolvedValue({
+      status: { remaining: 1 },
+      sales: [{ id: "sale-b" }],
+    });
 
     renderForDiscoveryAccount([tribunalSale("sale-a"), tribunalSale("sale-b")]);
 
@@ -1154,14 +1159,14 @@ describe("the free unlock on the cards of a Découverte account", () => {
     // La carte entière mène à la fiche : « Voir le détail » ne s'écrit plus en bas de carte.
     expect(cards[1].textContent).not.toContain("Voir le détail");
     expect(cards[0].textContent).not.toContain("Débloquée");
-    expect(cards[0].textContent).toContain("Gratuit, sans carte bancaire · une vente à débloquer");
+    expect(cards[0].textContent).toContain(ACCOUNT_LINE);
     expect(document.body.textContent).not.toContain("Analyse détaillée avec l’offre Analyse");
   });
 
   it("sells the unlocks on the sales that have a fee regime (court, notary), not on a domanial sale", async () => {
     setAuthenticatedUser("user-a");
     testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
-    testState.unlocksOverview.mockResolvedValue({ status: {}, sales: [] });
+    testState.unlocksOverview.mockResolvedValue({ status: { remaining: 1 }, sales: [] });
 
     renderForDiscoveryAccount([
       tribunalSale("sale-a"),
@@ -1169,10 +1174,10 @@ describe("the free unlock on the cards of a Découverte account", () => {
       { ...sale("sale-c"), sale_venue_type: "state" } as unknown as AuctionSale,
     ]);
 
-    await waitFor(() => expect(testState.unlocksOverview).toHaveBeenCalled());
+    expect(await screen.findAllByText(ACCOUNT_LINE)).toHaveLength(2);
     const cards = screen.getAllByRole("article");
-    expect(cards[0].textContent).toContain("Gratuit, sans carte bancaire · une vente à débloquer");
-    expect(cards[1].textContent).toContain("Gratuit, sans carte bancaire · une vente à débloquer");
+    expect(cards[0].textContent).toContain(ACCOUNT_LINE);
+    expect(cards[1].textContent).toContain(ACCOUNT_LINE);
     expect(cards[2].textContent).not.toContain("une vente à débloquer");
   });
 
@@ -1186,18 +1191,54 @@ describe("the free unlock on the cards of a Découverte account", () => {
     expect(screen.queryByText("Débloquée")).toBeNull();
   });
 
-  it("keeps the cards as they were when the unlocks cannot be read", async () => {
+  it.each([
+    ["used", { remaining: 0 }],
+    ["used, with a paid credit left", { remaining: 0, credits: 1 }],
+  ])("promises nothing on the other sales once the free unlock is %s", async (_case, status) => {
     setAuthenticatedUser("user-a");
     testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
-    testState.unlocksOverview.mockRejectedValue(new Error("indisponible"));
+    testState.unlocksOverview.mockResolvedValue({ status, sales: [{ id: "sale-b" }] });
+
+    renderForDiscoveryAccount([tribunalSale("sale-a"), tribunalSale("sale-b")]);
+
+    // La pastille prouve que la réponse est affichée.
+    await screen.findByText("Débloquée");
+    expect(document.body.textContent).not.toMatch(/Gratuit|à débloquer|Voir le détail/);
+  });
+
+  it("promises nothing until the unlocks are read, then only what they say", async () => {
+    setAuthenticatedUser("user-a");
+    testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
+    let answer: (overview: object) => void = () => undefined;
+    testState.unlocksOverview.mockReturnValue(new Promise((resolve) => (answer = resolve)));
 
     renderForDiscoveryAccount([tribunalSale("sale-a")]);
 
     await waitFor(() => expect(testState.unlocksOverview).toHaveBeenCalled());
+    expect(screen.getByRole("article").textContent).not.toContain("Gratuit");
+    answer({ status: { remaining: 1 }, sales: [] });
+    expect(await screen.findByText(ACCOUNT_LINE)).toBeTruthy();
+  });
+
+  it("promises nothing when the unlocks cannot be read, even after an earlier answer", async () => {
+    setAuthenticatedUser("user-a");
+    testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
+    testState.unlocksOverview.mockRejectedValue(new Error("indisponible"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const overviewKey = queryKeys.saleUnlocksOverview("user-a");
+
+    renderForDiscoveryAccount([tribunalSale("sale-a")], client);
+
+    await waitFor(() => expect(client.getQueryState(overviewKey)?.status).toBe("error"));
     expect(screen.queryByText("Débloquée")).toBeNull();
-    expect(screen.getByRole("article").textContent).toContain(
-      "Gratuit, sans carte bancaire · une vente à débloquer",
-    );
+    expect(screen.queryByText(ACCOUNT_LINE)).toBeNull();
+
+    testState.unlocksOverview.mockResolvedValue({ status: { remaining: 1 }, sales: [] });
+    await client.refetchQueries({ queryKey: overviewKey });
+    expect(await screen.findByText(ACCOUNT_LINE)).toBeTruthy();
+    testState.unlocksOverview.mockRejectedValue(new Error("indisponible"));
+    await client.refetchQueries({ queryKey: overviewKey });
+    await waitFor(() => expect(screen.queryByText(ACCOUNT_LINE)).toBeNull());
   });
 });
 

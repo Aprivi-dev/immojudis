@@ -5,13 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Button, Card, Notice, PageShell } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
+import { useSaleUnlocksOverview } from "@/hooks/use-sale-unlocks";
 import {
   aiReviewProjectionsBySaleId,
   saleBlockedFields,
   type AiReviewRequestStatus,
   type SaleBlockedFields,
 } from "@/lib/ai-review-guard";
-import { fetchSaleUnlocksOverview, fetchSalesAiReviewProjections } from "@/lib/client-api";
+import { fetchSalesAiReviewProjections } from "@/lib/client-api";
 import { formatDate, formatStartingPrice } from "@/lib/format";
 import { UNLOCKED_SALES_PATH, saleDetailPath } from "@/lib/navigation";
 import * as queryKeys from "@/lib/query-keys";
@@ -73,13 +74,7 @@ function UnlockedSaleItem({
  */
 export function UnlockedSalesPage() {
   const { user } = useAuth();
-  const overview = useQuery({
-    queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
-    queryFn: fetchSaleUnlocksOverview,
-    enabled: Boolean(user),
-    staleTime: 60_000,
-    retry: false,
-  });
+  const overview = useSaleUnlocksOverview(user?.id, Boolean(user));
   const status = overview.data?.status;
   const sales = useMemo(() => overview.data?.sales ?? [], [overview.data]);
   const saleIds = useMemo(() => sales.map(({ id }) => id), [sales]);

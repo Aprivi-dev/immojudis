@@ -68,6 +68,7 @@ export function SearchResultsTable({
   onHover,
   onSelect,
   unlockedIds,
+  freeUnlockAvailable,
   pepiteSaleIds,
   pepiteExposedSaleIds,
   favoriteIds,
@@ -161,6 +162,7 @@ export function SearchResultsTable({
                   onHover={onHover}
                   onSelect={onSelect}
                   unlocked={unlockedIds.has(sale.id)}
+                  freeUnlockAvailable={freeUnlockAvailable}
                   {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   aiReviewProjections={aiReviewBySaleId?.[sale.id]}
                   aiReviewStatus={aiReviewStatus}
@@ -229,6 +231,7 @@ const ListingRow = memo(function ListingRow({
   onHover,
   onSelect,
   unlocked,
+  freeUnlockAvailable,
   pepite = false,
   pepiteFloodExposed = false,
   aiReviewProjections,
@@ -252,6 +255,7 @@ const ListingRow = memo(function ListingRow({
   onHover: (saleId: string | null) => void;
   onSelect: (saleId: string | null) => void;
   unlocked: boolean;
+  freeUnlockAvailable: boolean;
   pepite?: boolean;
   pepiteFloodExposed?: boolean;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
@@ -281,6 +285,7 @@ const ListingRow = memo(function ListingRow({
     locked,
     analysisLocked,
     unlocked,
+    freeUnlockAvailable,
     verifying,
     launchOffer,
     launchPending,

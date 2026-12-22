@@ -248,9 +248,15 @@ jobs:
           set -euo pipefail
           audit_log="$(mktemp)"
           trap 'rm -f "$audit_log"' EXIT
+          # The only exception shared by every file below, production runtime included:
+          # CVE-2026-137940 in pillow 13.0.0, which has no fixed version yet. A crafted image can
+          # crash an ImageMath division or modulo by -1; the code of this repository does not use
+          # ImageMath (not checked for the third-party packages of the Docling stack).
+          # Remove it with the first fixed pillow version.
+          shared_exception=(--ignore-vuln GHSA-rr9w-vmjp-9cg9)
           audit() {
             for attempt in 1 2 3; do
-              if python -m pip_audit "$@" >"$audit_log" 2>&1; then
+              if python -m pip_audit "${shared_exception[@]}" "$@" >"$audit_log" 2>&1; then
                 cat "$audit_log"
                 return 0
               fi
@@ -264,23 +270,29 @@ jobs:
                 # OSV is a supported independent advisory source. Keep the
                 # security gate active if PyPI's JSON vulnerability API is down.
                 echo "::warning::PyPI returned 503 three times; auditing with OSV instead."
-                python -m pip_audit "$@" --vulnerability-service osv
+                python -m pip_audit "${shared_exception[@]}" "$@" --vulnerability-service osv
                 return 0
               fi
               sleep "$((attempt * 10))"
             done
           }
-          # Production runtime (what data-pipeline.yml installs): no exception.
+          # Production runtime (what data-pipeline.yml installs): no other exception.
           audit -r requirements.txt
           # What is really installed: the hashed lockfiles (data-pipeline.yml installs
           # requirements.lock; CI and model training install the other two). They pin every
-          # transitive dependency, so no resolution is needed (--no-deps). No exception.
-          for lockfile in requirements.lock requirements-dev.lock requirements-valuation.lock; do
+          # transitive dependency, so no resolution is needed (--no-deps).
+          # Runtime and CI lockfiles: no other exception.
+          for lockfile in requirements.lock requirements-dev.lock; do
             audit -r "$lockfile" --no-deps --disable-pip
           done
+          # Model training: one more exception, CVE-2026-92786 in lightgbm 4.7.0, which has no
+          # fixed version yet. It needs a crafted model file and a SHAP prediction; the training code
+          # loads no LightGBM model file and never computes SHAP values.
+          # Remove it with the first fixed lightgbm version.
+          audit -r requirements-valuation.lock --no-deps --disable-pip --ignore-vuln GHSA-fhjh-xqqj-cjf5
           # Optional Docling extractor, never installed by the production workflows. Since
           # docling 2.142.1 (docling-core 2.104.0) the stack accepts pillow 13, so it is audited
-          # like the rest: no exception.
+          # like the rest: no other exception.
           audit -r requirements-docling.txt
 
   database:

@@ -98,12 +98,13 @@ chefs de département » et phase 1 bis de `.claude/skills/equipe/SKILL.md`.
 
 ## Modèles des agents
 
-Depuis le 07/12/2026, sur décision du propriétaire, tous les agents déclarent `model: opus` et
-`effort: high` dans leur en-tête. L'effort de l'en-tête prime sur celui de la session :
-l'orchestrateur peut donc tourner sur un autre modèle et avec un autre effort sans changer ceux
-des agents.
+Sur décision du propriétaire, tous les agents déclarent `model: opus` (07/12/2026) et `effort: medium`
+(22/12/2026) dans leur en-tête. Cinq agents aux sujets sensibles gardent `effort: high` :
+`code-reviewer`, `securite-applicative`, `expert-postgres`, `paiements-stripe` et `juridique-rgpd`.
+L'effort de l'en-tête prime sur celui de la session : l'orchestrateur peut donc tourner sur un autre
+modèle et avec un autre effort sans changer ceux des agents.
 
-Un nouvel agent reprend ces deux lignes.
+Un nouvel agent reprend `model: opus` et `effort: medium`.
 
 L'ancienne répartition (`opus` pour les agents de jugement, `sonnet`, moins cher, pour ceux qui
 appliquent une liste de contrôles) reste dans l'historique git, si le coût impose d'y revenir.

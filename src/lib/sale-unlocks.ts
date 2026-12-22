@@ -1,5 +1,6 @@
 import { ceilingTermText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
+import { isFreeUnlockAvailable } from "@/lib/free-unlock-available";
 import { launchOfferText } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
@@ -192,7 +193,7 @@ export function saleUnlockPanelChoice(
   if (!status || status.analysisAccess || status.unlocked || !status.unlockable || paymentReturn) {
     return null;
   }
-  if ((status.remaining ?? 0) > 0) return "free";
+  if (isFreeUnlockAvailable(status)) return "free";
   if ((status.credits ?? 0) > 0) return "credit";
   return "offer";
 }
@@ -227,7 +228,7 @@ export function saleUnlockOpening({
 
 /** « Déblocage du compte gratuit : utilisé » ou « disponible » (Mon compte, ventes débloquées). */
 export function unlockUsageLine(status: Pick<SaleUnlockStatus, "remaining">): string {
-  return `Déblocage du compte gratuit : ${(status.remaining ?? 0) > 0 ? "disponible" : "utilisé"}`;
+  return `Déblocage du compte gratuit : ${isFreeUnlockAvailable(status) ? "disponible" : "utilisé"}`;
 }
 
 /** « 1 crédit de déblocage disponible », « 2 crédits… » ; `null` sans crédit (Mon compte). */

@@ -5,13 +5,13 @@ import { FeeRegimesProvider } from "@/components/FeeRegimesProvider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { formatStartingPrice } from "@/lib/format";
+import * as queryKeys from "@/lib/query-keys";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import type { SearchSortKey } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCard } from "./SearchResults";
 import { SearchResultsList } from "./SearchResultsList";
-import { LISTING_LAUNCH_OFFER_LINE, listingAccessLine } from "./listing-text";
 
 const testState = vi.hoisted(() => {
   const favoriteQuery = { select: vi.fn(), eq: vi.fn(), in: vi.fn() };
@@ -419,52 +419,13 @@ describe("vue « tableau » des résultats", () => {
     expect(text).not.toContain("78");
   });
 
-  it("choisit la ligne d'accès par un seul helper, partagé avec la carte", () => {
-    const tribunal = makeSale("sale-t");
-    const notary = makeSale("sale-n", { sale_venue_type: "state" });
-    const notarial = makeSale("sale-b", { sale_venue_type: "notary" });
-    const open = { locked: false, analysisLocked: false, unlocked: false };
-    expect(listingAccessLine(tribunal, open)).toBe("Voir le détail");
-    expect(listingAccessLine(notarial, { ...open, analysisLocked: true })).toBe(
-      ACCOUNT_ACCESS_LINE,
-    );
-    expect(listingAccessLine(tribunal, { ...open, analysisLocked: true })).toBe(
-      ACCOUNT_ACCESS_LINE,
-    );
-    expect(listingAccessLine(tribunal, { ...open, analysisLocked: true, unlocked: true })).toBe(
-      "Voir le détail",
-    );
-    expect(listingAccessLine(notary, { ...open, analysisLocked: true })).toBe("Voir le détail");
-    expect(listingAccessLine(notary, { ...open, locked: true })).toBe(
-      "Fiche complète avec un compte gratuit",
-    );
-  });
-
-  it("essai gratuit : le visiteur lit la ligne courte de l'essai, pour toutes les ventes", () => {
-    const tribunal = makeSale("sale-t");
-    const notary = makeSale("sale-n", { sale_venue_type: "notary" });
-    const visitor = { locked: true, analysisLocked: true, unlocked: false, launchOffer: true };
-    expect(listingAccessLine(tribunal, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
-    expect(listingAccessLine(notary, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
-    expect(LISTING_LAUNCH_OFFER_LINE).toBe("Inscription gratuite : 7 jours d’offre Analyse");
-    // Le texte complet n'est pas répété sur chaque carte : il vit dans la bannière de la liste.
-    expect(LISTING_LAUNCH_OFFER_LINE.length).toBeLessThan(70);
-    // Hors offre, ou pour un compte connecté, la ligne habituelle ne change pas.
-    expect(listingAccessLine(tribunal, { ...visitor, launchOffer: false })).toBe(FREE_ACCESS_LINE);
-    expect(
-      listingAccessLine(tribunal, {
-        locked: false,
-        analysisLocked: false,
-        unlocked: false,
-        launchOffer: true,
-      }),
-    ).toBe("Voir le détail");
-  });
-
   it("marque les ventes débloquées d'un compte Découverte", async () => {
     testState.auth.current = { user: { id: "user-a" }, loading: false };
     testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
-    testState.unlocksOverview.mockResolvedValue({ status: {}, sales: [{ id: "sale-b" }] });
+    testState.unlocksOverview.mockResolvedValue({
+      status: { remaining: 1 },
+      sales: [{ id: "sale-b" }],
+    });
 
     renderTable([makeSale("sale-a"), makeSale("sale-b")], { analysisLocked: true });
 
@@ -473,6 +434,39 @@ describe("vue « tableau » des résultats", () => {
     expect(rowB.textContent).toContain("Débloquée");
     expect(rowB.textContent).not.toContain(ACCOUNT_ACCESS_LINE);
     expect(rowA.textContent).toContain(ACCOUNT_ACCESS_LINE);
+  });
+
+  it.each([
+    ["utilisé", { remaining: 0 }],
+    ["utilisé, avec un crédit payé en réserve", { remaining: 0, credits: 1 }],
+  ])("ne promet plus rien quand le déblocage du compte est %s", async (_case, status) => {
+    testState.auth.current = { user: { id: "user-a" }, loading: false };
+    testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
+    testState.unlocksOverview.mockResolvedValue({ status, sales: [{ id: "sale-b" }] });
+
+    renderTable([makeSale("sale-a"), makeSale("sale-b")], { analysisLocked: true });
+
+    // La pastille prouve que la réponse est affichée.
+    await screen.findByText("Débloquée");
+    expect(screen.getByRole("table").textContent).not.toMatch(/Gratuit|à débloquer|Voir le détail/);
+  });
+
+  it("ne promet rien tant que le déblocage du compte n'est pas lu, ni si sa lecture échoue", async () => {
+    testState.auth.current = { user: { id: "user-a" }, loading: false };
+    testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
+    let fail: (error: Error) => void = () => undefined;
+    testState.unlocksOverview.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(tableList([makeSale("sale-a")], { analysisLocked: true }, client));
+
+    await waitFor(() => expect(testState.unlocksOverview).toHaveBeenCalled());
+    expect(screen.queryByText(ACCOUNT_ACCESS_LINE)).toBeNull();
+    fail(new Error("indisponible"));
+    await waitFor(() =>
+      expect(client.getQueryState(queryKeys.saleUnlocksOverview("user-a"))?.status).toBe("error"),
+    );
+    expect(screen.queryByText(ACCOUNT_ACCESS_LINE)).toBeNull();
   });
 
   it("garde les favoris des cartes : une seule lecture, état par ligne, bascule", async () => {

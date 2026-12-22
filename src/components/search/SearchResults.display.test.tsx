@@ -114,6 +114,7 @@ describe("tableau de /sales", () => {
           onHover={vi.fn()}
           onSelect={vi.fn()}
           unlockedIds={new Set()}
+          freeUnlockAvailable={false}
           favoriteIds={new Set()}
           favoriteScope={null}
           FavoriteButton={() => null}

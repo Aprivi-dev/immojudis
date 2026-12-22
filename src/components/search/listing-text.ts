@@ -107,6 +107,7 @@ function ceilingOpenFor(sale: AuctionSale, open?: readonly FeeRegimeKey[]): bool
  * courte de l'offre (`LISTING_LAUNCH_OFFER_LINE`) à la place de la ligne du compte gratuit,
  * pour toutes les ventes. Tant que l'état de l'offre est inconnu (`launchPending`, rendu serveur
  * compris), la ligne reste neutre : aucune promesse de quota qui serait remplacée à l'hydratation.
+ * De même pour le déblocage d'un compte gratuit : promis seulement quand il est connu disponible.
  */
 export function listingAccessLine(
   sale: AuctionSale,
@@ -114,6 +115,11 @@ export function listingAccessLine(
     locked: boolean;
     analysisLocked: boolean;
     unlocked: boolean;
+    /**
+     * Le déblocage gratuit du compte est lu et n'a pas servi. Utilisé, pas encore lu ou illisible :
+     * faux. Un crédit de déblocage ne compte pas : il vient d'un achat, « Gratuit » serait faux.
+     */
+    freeUnlockAvailable: boolean;
     launchOffer?: boolean;
     /** L'état de l'offre de lancement n'est pas encore lu (`useLaunchOffer().pending`). */
     launchPending?: boolean;
@@ -136,7 +142,12 @@ export function listingAccessLine(
   }
   // Le déblocage n'est proposé que pour les ventes dont le plafond est ouvert (régime de frais).
   // Compte déjà créé : sa formule (`ACCOUNT_ACCESS_LINE`), pas celle d'un visiteur.
-  if (access.analysisLocked && !access.unlocked && ceilingOpenFor(sale, access.openFeeRegimes)) {
+  if (
+    access.analysisLocked &&
+    !access.unlocked &&
+    access.freeUnlockAvailable &&
+    ceilingOpenFor(sale, access.openFeeRegimes)
+  ) {
     return ACCOUNT_ACCESS_LINE;
   }
   return LISTING_DETAIL_LINE;

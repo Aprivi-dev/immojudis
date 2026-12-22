@@ -7,14 +7,35 @@ import {
 } from "@/lib/sale-countdown";
 import type { AuctionSale } from "@/lib/types";
 
-function diffParts(target: number, now: number) {
+type TimeLeft = { days: number; hours: number; minutes: number };
+
+/** Durée exacte jusqu'à l'échéance, en tranches de 24 heures ; `null` une fois passée. */
+function diffParts(target: number, now: number): TimeLeft | null {
   const ms = target - now;
   if (ms <= 0) return null;
   const totalMinutes = Math.floor(ms / 60000);
-  const days = Math.floor(totalMinutes / (60 * 24));
-  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
-  const minutes = totalMinutes % 60;
-  return { days, hours, minutes, ms };
+  return {
+    days: Math.floor(totalMinutes / (60 * 24)),
+    hours: Math.floor((totalMinutes % (60 * 24)) / 60),
+    minutes: totalMinutes % 60,
+  };
+}
+
+/**
+ * Pastille d'une vente à heure connue : « J-x » en jours civils de Paris, comme la fiche et le planning
+ * des favoris, puis les heures et minutes à moins de 24 heures. Le jour du passage à l'heure d'hiver
+ * dure 25 heures : une vente du jour même y garde ses heures, jamais « J-0 ».
+ */
+function timedLabel({ days, hours, minutes }: TimeLeft, calendarDays: number): string {
+  if (days > 0 && calendarDays > 0) return `J-${calendarDays}`;
+  const totalHours = days * 24 + hours;
+  return totalHours > 0 ? `${totalHours}h ${minutes}m` : `${minutes} min`;
+}
+
+function dayOnlyLabel(calendarDays: number): string {
+  return calendarDays === 0
+    ? "Aujourd'hui · heure à confirmer"
+    : `${calendarDays} jour${calendarDays === 1 ? "" : "s"} · heure à confirmer`;
 }
 
 /**
@@ -22,17 +43,10 @@ function diffParts(target: number, now: number) {
  * les jetons de la charte (docs/design/fondations.md) et ceux de `Badge` pour le neutre.
  */
 const TONE_CLASSES = {
-  danger: { bg: "bg-danger-tint", text: "text-danger", ring: "ring-danger/25" },
-  warning: { bg: "bg-warning-tint", text: "text-warning", ring: "ring-warning/25" },
-  neutral: { bg: "bg-white", text: "text-brand-navy", ring: "ring-line" },
+  danger: "bg-danger-tint text-danger ring-danger/25",
+  warning: "bg-warning-tint text-warning ring-warning/25",
+  neutral: "bg-white text-brand-navy ring-line",
 } as const;
-
-function tone(days: number | null): { bg: string; text: string; ring: string } {
-  if (days == null || days < 0) {
-    return { bg: "bg-muted", text: "text-muted-foreground", ring: "ring-border" };
-  }
-  return TONE_CLASSES[saleDeadlineTone(days)];
-}
 
 export function SaleCountdown({
   sale,
@@ -61,20 +75,7 @@ export function SaleCountdown({
     return () => clearInterval(i);
   }, [targetMs, valid]);
 
-  if (!valid) {
-    if (variant === "chip") {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-          <Clock className="h-4 w-4" /> Échéance à confirmer
-        </span>
-      );
-    }
-    return (
-      <div className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-        Échéance à confirmer
-      </div>
-    );
-  }
+  if (!resolved || !valid) return <Confirmation variant={variant} />;
 
   if (now == null) {
     return variant === "chip" ? null : (
@@ -85,77 +86,45 @@ export function SaleCountdown({
   }
 
   const parts = diffParts(targetMs, now);
-  const calendarDays = resolved ? saleDeadlineCalendarDays(resolved, new Date(now)) : null;
-  const dayRemaining = resolved?.kind === "day" && resolved.dateOnly ? calendarDays : null;
-
-  if (resolved?.kind === "day" && dayRemaining != null) {
-    if (dayRemaining < 0 || !parts) {
-      return resolved.deadlineKnown === false ? (
-        <Confirmation variant={variant} />
-      ) : omitPast && variant === "chip" ? null : (
-        <PastSale variant={variant} />
-      );
-    }
-
-    const t = tone(dayRemaining);
-    const label =
-      dayRemaining === 0
-        ? "Aujourd'hui · heure à confirmer"
-        : `${dayRemaining} jour${dayRemaining === 1 ? "" : "s"} · heure à confirmer`;
-
-    if (variant === "chip") {
-      return (
-        <span
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${t.bg} ${t.text} ${t.ring}`}
-        >
-          <Clock className="h-4 w-4" /> {label}
-        </span>
-      );
-    }
-
-    return (
-      <div className={`rounded-lg p-3 ring-1 ${t.bg} ${t.text} ${t.ring}`}>
-        <div className="flex items-center gap-2 text-xs font-medium opacity-80">
-          <Clock className="h-4 w-4" /> Date de vente
-        </div>
-        <div className="mt-1 text-sm font-semibold">{label}</div>
-      </div>
-    );
-  }
-
-  const t = tone(parts ? calendarDays : null);
-
-  if (!parts) {
+  const calendarDays = saleDeadlineCalendarDays(resolved, new Date(now));
+  if (!parts || calendarDays == null) {
+    if (resolved.deadlineKnown === false) return <Confirmation variant={variant} />;
     return omitPast && variant === "chip" ? null : <PastSale variant={variant} />;
   }
 
+  const dayOnly = resolved.kind === "day";
+  const tone = TONE_CLASSES[saleDeadlineTone(calendarDays)];
+
   if (variant === "chip") {
-    const compact =
-      parts.days > 0
-        ? `J-${parts.days}`
-        : parts.hours > 0
-          ? `${parts.hours}h ${parts.minutes}m`
-          : `${parts.minutes} min`;
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${t.bg} ${t.text} ${t.ring}`}
+        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${tone}`}
       >
-        <Clock className="h-4 w-4" /> {compact}
+        <Clock className="h-4 w-4" />{" "}
+        {dayOnly ? dayOnlyLabel(calendarDays) : timedLabel(parts, calendarDays)}
       </span>
     );
   }
 
   return (
-    <div className={`rounded-lg p-3 ring-1 ${t.bg} ${t.text} ${t.ring}`}>
+    <div className={`rounded-lg p-3 ring-1 ${tone}`}>
       <div className="flex items-center gap-2 text-xs font-medium opacity-80">
         <Clock className="h-4 w-4" />
-        {resolved?.kind === "window" ? "Temps avant la clôture" : "Temps avant la vente"}
+        {dayOnly
+          ? "Date de vente"
+          : resolved.kind === "window"
+            ? "Temps avant la clôture"
+            : "Temps avant la vente"}
       </div>
-      <div className="mt-1 flex items-baseline gap-3 tabular-nums">
-        <Stat n={parts.days} label="jours" />
-        <Stat n={parts.hours} label="h" />
-        <Stat n={parts.minutes} label="min" />
-      </div>
+      {dayOnly ? (
+        <div className="mt-1 text-sm font-semibold">{dayOnlyLabel(calendarDays)}</div>
+      ) : (
+        <div className="mt-1 flex items-baseline gap-3 tabular-nums">
+          <Stat n={parts.days} label="jours" />
+          <Stat n={parts.hours} label="h" />
+          <Stat n={parts.minutes} label="min" />
+        </div>
+      )}
     </div>
   );
 }

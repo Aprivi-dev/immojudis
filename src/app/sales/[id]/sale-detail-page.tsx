@@ -35,6 +35,7 @@ import {
   safeSalesReturnTo,
   saleDetailPath,
 } from "@/lib/navigation";
+import { isFreeUnlockAvailable } from "@/lib/free-unlock-available";
 import { saleAutoUnlockDue } from "@/lib/sale-auto-unlock";
 import { trackProductEvent } from "@/lib/product-events";
 import { rememberSaleForSignup } from "@/lib/signup-return-sale";
@@ -47,7 +48,7 @@ import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
 import type { PublicRentalYield } from "@/lib/public-rental-yield";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
-import type { SaleUnlockResult } from "@/lib/sale-unlocks";
+import type { SaleUnlockResult, SaleUnlocksOverview, SaleUnlockStatus } from "@/lib/sale-unlocks";
 
 const loadSaleViews = () => import("@/components/SimplifiedSaleDetailView");
 
@@ -211,6 +212,17 @@ function SaleDetailContent({
     retry: 1,
     retryDelay: 800,
   });
+  // La fiche sait que le déblocage a servi (autre onglet, réponse perdue, refus) et la liste de ventes
+  // garde une réponse qui le promet encore : elle est oubliée, la liste la relira à son affichage.
+  const unlockStatus = unlockQuery.data;
+  useEffect(() => {
+    if (!unlockStatus || isFreeUnlockAvailable(unlockStatus)) return;
+    const queryKey = queryKeys.saleUnlocksOverview(sessionKey);
+    const overview = queryClient.getQueryData<SaleUnlocksOverview>(queryKey);
+    if (overview && isFreeUnlockAvailable(overview.status)) {
+      void queryClient.resetQueries({ queryKey });
+    }
+  }, [unlockStatus, queryClient, sessionKey]);
   // Compte inscrit sous les conditions qui le prévoient, déblocage jamais utilisé : il s'applique de
   // lui-même à cette fiche (`sale-auto-unlock.ts`). Tant que la réponse n'est pas là, la fiche gratuite
   // et son bouton « Débloquer » ne sont pas affichés ; un échec y ramène, rien n'est perdu.
@@ -233,17 +245,27 @@ function SaleDetailContent({
   const handleSaleUnlocked = (result: SaleUnlockResult) => {
     setJustUnlocked(true);
     queryClient.setQueryData(queryKeys.saleUnlock(id, sessionKey), result);
+    // Oubliée ici aussi, sans attendre l'effet ci-dessus : la réponse peut arriver une fois la fiche
+    // quittée, et la liste doit apprendre quelle vente est débloquée.
+    void queryClient.resetQueries({ queryKey: queryKeys.saleUnlocksOverview(sessionKey) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.saleDetailForSale(id) });
   };
   // Déblocage confirmé par le serveur hors d'un clic de cette page (paiement d'une vente à l'unité,
   // vente déjà débloquée ailleurs) : même bascule que juste après « Confirmer le déblocage ».
   const handleUnlockConfirmedByServer = () => {
     setJustUnlocked(true);
+    // Même quand la liste sait déjà que le déblocage gratuit a servi : cette vente y manque encore.
+    void queryClient.resetQueries({ queryKey: queryKeys.saleUnlocksOverview(sessionKey) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.saleDetailForSale(id) });
   };
-  // Un refus de l'achat à l'unité (409) : la situation du compte a changé, on la relit, droits compris
-  // (un compte devenu abonné n'a plus rien à acheter).
-  const refreshUnlockStatus = async () => {
+  // Un refus (409) : la situation du compte a changé. Le refus du déblocage la donne (`known`) ; après
+  // celui de l'achat à l'unité, on la relit, droits compris (un compte devenu abonné n'a plus rien à
+  // acheter).
+  const refreshUnlockStatus = async (known?: SaleUnlockStatus) => {
+    if (known) {
+      queryClient.setQueryData(queryKeys.saleUnlock(id, sessionKey), known);
+      return;
+    }
     void queryClient.invalidateQueries({
       queryKey: queryKeys.featureEntitlementsPlan(session?.user.id ?? "anonymous"),
     });

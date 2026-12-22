@@ -3,8 +3,8 @@ import { type ComponentProps, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
+import { useSaleUnlocks } from "@/hooks/use-sale-unlocks";
 import { getSupabase } from "@/integrations/supabase/lazy";
-import { fetchSaleUnlocksOverview } from "@/lib/client-api";
 import { propertyImages } from "@/lib/sale-media";
 import type { AuctionSale } from "@/lib/types";
 import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
@@ -163,19 +163,10 @@ export function SearchResultsList({
     retry: false,
   });
   const favoriteIds = useMemo(() => new Set(favoriteQuery.data ?? []), [favoriteQuery.data]);
-  // « déblocage du compte gratuit » : un compte Découverte voit lesquelles de ces ventes il a
-  // débloquées. Sans réponse (erreur, base sans le déblocage), aucune pastille : la carte reste
-  // celle d'avant.
-  const unlocksQuery = useQuery({
-    queryKey: queryKeys.saleUnlocksOverview(user?.id ?? null),
-    queryFn: fetchSaleUnlocksOverview,
-    enabled: Boolean(user && !authLoading && !isLoading && !locked && analysisLocked),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const unlockedIds = useMemo(
-    () => new Set((unlocksQuery.data?.sales ?? []).map(({ id }) => id)),
-    [unlocksQuery.data],
+  // Compte Découverte : la pastille « Débloquée » et, sur les autres ventes, la ligne d'accès.
+  const { unlockedIds, freeUnlockAvailable } = useSaleUnlocks(
+    user?.id,
+    Boolean(user && !authLoading && !isLoading && !locked && analysisLocked),
   );
   const favoriteScope = user?.id ?? null;
   // Compte reconnu sur la liste publique conservée pendant la vérification de ses droits : les
@@ -219,6 +210,7 @@ export function SearchResultsList({
           onHover={onHover}
           onSelect={onSelect}
           unlockedIds={unlockedIds}
+          freeUnlockAvailable={freeUnlockAvailable}
           pepiteSaleIds={pepiteSaleIds}
           pepiteExposedSaleIds={pepiteExposedSaleIds}
           aiReviewBySaleId={aiReviewBySaleId}
@@ -266,6 +258,7 @@ export function SearchResultsList({
                   favoriteScope={favoriteScope}
                   initialFavorite={favoriteIds.has(sale.id)}
                   unlocked={unlockedIds.has(sale.id)}
+                  freeUnlockAvailable={freeUnlockAvailable}
                   {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
                   // Retirée des favoris depuis la carte, elle n'a plus de dossier.

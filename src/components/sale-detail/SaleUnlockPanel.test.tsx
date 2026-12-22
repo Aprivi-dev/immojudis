@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SaleUnlockResult, SaleUnlockStatus } from "@/lib/sale-unlocks";
 
@@ -62,8 +63,15 @@ function currentOffer(): SaleUnlockPurchaseOfferState {
   };
 }
 
-function SaleUnlockPanel(props: Omit<Parameters<typeof SaleUnlockPanelWithOffer>[0], "offer">) {
-  return <SaleUnlockPanelWithOffer {...props} offer={currentOffer()} />;
+type PanelProps = Parameters<typeof SaleUnlockPanelWithOffer>[0];
+
+function SaleUnlockPanel({
+  onStatusStale = () => {},
+  ...props
+}: Omit<PanelProps, "offer" | "onStatusStale"> & Partial<Pick<PanelProps, "onStatusStale">>) {
+  return (
+    <SaleUnlockPanelWithOffer {...props} onStatusStale={onStatusStale} offer={currentOffer()} />
+  );
 }
 
 const saleId = "11111111-1111-4111-8111-111111111111";
@@ -315,12 +323,27 @@ describe("SaleUnlockPanel", () => {
   });
 
   it("switches to the exhausted message when the quota was spent elsewhere in the meantime", async () => {
-    mocks.unlock.mockRejectedValue(
-      new mocks.SaleUnlockQuotaReachedError(status({ used: 1, remaining: 0 })),
-    );
-    render(
-      <SaleUnlockPanel saleId={saleId} status={status()} unlocked={false} onUnlocked={vi.fn()} />,
-    );
+    const spentElsewhere = status({ used: 1, remaining: 0 });
+    mocks.unlock.mockRejectedValue(new mocks.SaleUnlockQuotaReachedError(spentElsewhere));
+    const onStatusStale = vi.fn();
+    // Like the page: the state the refusal comes with becomes the `status` of the card.
+    function Page() {
+      const [known, setKnown] = useState(status());
+      return (
+        <SaleUnlockPanel
+          saleId={saleId}
+          status={known}
+          unlocked={false}
+          onStatusStale={(next) => {
+            onStatusStale(next);
+            if (next) setKnown(next);
+          }}
+          onUnlocked={vi.fn()}
+        />
+      );
+    }
+    render(<Page />);
+    const liveRegion = screen.getByRole("status");
 
     fireEvent.click(
       screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
@@ -343,32 +366,9 @@ describe("SaleUnlockPanel", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Votre compte gratuit a déjà débloqué une vente. Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
     );
-  });
-
-  it("forgets a refusal when the account status is read again", async () => {
-    mocks.unlock.mockRejectedValue(
-      new mocks.SaleUnlockQuotaReachedError(status({ used: 1, remaining: 0 })),
-    );
-    const first = status();
-    const { rerender } = render(
-      <SaleUnlockPanel saleId={saleId} status={first} unlocked={false} onUnlocked={vi.fn()} />,
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Confirmer le déblocage" }));
-    await screen.findByRole("heading", { name: /: fermée pour cette vente$/ });
-
-    // The status is read again (the unlock was given back): the panel follows it.
-    rerender(
-      <SaleUnlockPanel
-        saleId={saleId}
-        status={{ ...first }}
-        unlocked={false}
-        onUnlocked={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("heading", { name: "Débloquer cette vente" })).toBeTruthy();
+    expect(screen.getByRole("status")).toBe(liveRegion);
+    // The page gets the state the refusal came with: nothing has to be read again.
+    expect(onStatusStale.mock.calls).toEqual([[spentElsewhere]]);
   });
 
   it("points an account without unlock left to the offers page, with the price, when the subscription is open", () => {

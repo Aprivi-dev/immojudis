@@ -92,7 +92,7 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
   }: {
     unlockStatus?: { remaining: number | null } | null;
     onSaleUnlocked?: (result: unknown) => void;
-    onUnlockStatusStale?: () => void;
+    onUnlockStatusStale?: (status?: unknown) => void;
     purchaseReturn?: string | null;
   }) => (
     <div>
@@ -101,6 +101,12 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
       <span data-testid="purchase-return">{purchaseReturn ?? "aucun"}</span>
       <button type="button" onClick={() => onUnlockStatusStale?.()}>
         Relire l’état
+      </button>
+      <button
+        type="button"
+        onClick={() => onUnlockStatusStale?.({ ...unlockStatus, used: 1, remaining: 0 })}
+      >
+        Simuler le refus
       </button>
       <button
         type="button"
@@ -618,11 +624,11 @@ describe("the free unlock on the sale page", () => {
     used: unlocked ? 1 : 0,
     remaining: unlocked ? 0 : 1,
   });
-  const renderPage = () =>
+  const renderPage = (
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  ) =>
     render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <SaleDetailPage id="sale" />
       </QueryClientProvider>,
     );
@@ -788,12 +794,18 @@ describe("the free unlock on the sale page", () => {
     mocks.unlockStatus.mockResolvedValue(status(false));
     mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
 
-    renderPage();
+    // Lue par la recherche avant d'ouvrir la fiche : elle promettrait encore un déblocage au retour.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const overviewKey = queryKeys.saleUnlocksOverview("test");
+    client.setQueryData(overviewKey, { status: status(false), sales: [] });
+    renderPage(client);
     await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Simuler le déblocage" }));
 
     await screen.findByText("Vente débloquée");
     expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: false, unlocked: true });
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
   });
 
   describe("retour du paiement d'une vente à l'unité", () => {
@@ -932,6 +944,95 @@ describe("the free unlock on the sale page", () => {
       );
       await screen.findByText("Erreur affichée");
     });
+  });
+});
+
+describe("la réponse gardée par la liste de ventes, quand la fiche sait que le déblocage a servi", () => {
+  const available = {
+    saleId: "sale",
+    unlocked: false,
+    unlockable: true,
+    analysisAccess: false,
+    limit: 1,
+    used: 0,
+    remaining: 1,
+  };
+  const spent = { ...available, used: 1, remaining: 0 };
+  const overviewKey = queryKeys.saleUnlocksOverview("test");
+  const renderAfterList = (overviewStatus: object) => {
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(overviewKey, { status: overviewStatus, sales: [] });
+    render(
+      <QueryClientProvider client={client}>
+        <SaleDetailPage id="sale" />
+      </QueryClientProvider>,
+    );
+    return client;
+  };
+
+  it("est oubliée quand le déblocage a servi dans un autre onglet", async () => {
+    mocks.unlockStatus.mockResolvedValue(spent);
+    const client = renderAfterList(available);
+    await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
+    expect(mocks.unlockStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("est oubliée quand le déblocage automatique a servi mais que sa réponse s'est perdue", async () => {
+    mocks.termsVersion = "2026-12-04.1";
+    mocks.unlock.mockRejectedValue(new Error("réseau"));
+    mocks.unlockStatus
+      .mockResolvedValueOnce(available)
+      .mockResolvedValue({ ...spent, unlocked: true });
+    const client = renderAfterList(available);
+    await screen.findByText("Vente débloquée");
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
+    expect(mocks.unlockStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("est oubliée après un refus du déblocage (409), sans relire l'état que le refus donne", async () => {
+    mocks.unlockStatus.mockResolvedValue(available);
+    const client = renderAfterList(available);
+    await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Simuler le refus" }));
+    await waitFor(() => expect(client.getQueryData(overviewKey)).toBeUndefined());
+    expect(screen.getByTestId("remaining").textContent).toBe("0");
+    expect(mocks.unlockStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("est oubliée quand le serveur confirme un déblocage fait ailleurs", async () => {
+    mocks.unlockStatus
+      .mockResolvedValueOnce(available)
+      .mockResolvedValue({ ...spent, unlocked: true });
+    const client = renderAfterList(available);
+    await screen.findByText("Offre Découverte");
+    fireEvent.click(screen.getByRole("button", { name: "Relire l’état" }));
+    await screen.findByText("Vente débloquée");
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
+  });
+
+  it("est oubliée quand la vente a été achetée ailleurs, même si elle dit déjà que le déblocage a servi", async () => {
+    mocks.unlockStatus.mockResolvedValueOnce(spent).mockResolvedValue({ ...spent, unlocked: true });
+    const client = renderAfterList(spent);
+    const readList = vi.fn().mockResolvedValue({ status: spent, sales: [] });
+    client.setQueryDefaults(overviewKey, { queryFn: readList });
+    await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Relire l’état" }));
+    await screen.findByText("Vente débloquée");
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
+    // Liste non affichée : elle est oubliée, pas relue.
+    expect(readList).not.toHaveBeenCalled();
+  });
+
+  it("est gardée quand elle dit déjà que le déblocage a servi", async () => {
+    mocks.unlockStatus.mockResolvedValue(spent);
+    const client = renderAfterList(spent);
+    await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeDefined();
   });
 });
 

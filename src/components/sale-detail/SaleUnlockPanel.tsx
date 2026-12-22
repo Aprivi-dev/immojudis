@@ -116,8 +116,12 @@ export function SaleUnlockPanel({
    * prix et, déblocage utilisé, les voies qu'elle ouvre (`saleUnlockOpening`).
    */
   offer: SaleUnlockPurchaseOfferState;
-  /** A purchase was refused (409): the account state changed elsewhere and is read again. */
-  onStatusStale?: () => void;
+  /**
+   * A refusal (409): the account state changed elsewhere. The refused unlock comes with the new state
+   * (`status`), which the caller hands back as `status`; a refused purchase does not, and the state
+   * is read again.
+   */
+  onStatusStale: (status?: SaleUnlockStatus) => void;
   onUnlocked: (result: SaleUnlockResult) => void;
 }) {
   const items = unlockedItemsText(opens);
@@ -130,11 +134,6 @@ export function SaleUnlockPanel({
       : "Le plafond";
   const [step, setStep] = useState<"idle" | "confirm" | "pending">("idle");
   const [error, setError] = useState<string | null>(null);
-  // A refusal (quota spent elsewhere in the meantime) only holds for the status it was given for.
-  const [refused, setRefused] = useState<{
-    base: SaleUnlockStatus;
-    status: SaleUnlockStatus;
-  } | null>(null);
   const [live, setLive] = useState("");
   // Why a purchase was refused (409), kept while the card switches to the state read again.
   const [notice, setNotice] = useState<string | null>(null);
@@ -153,8 +152,6 @@ export function SaleUnlockPanel({
   }, [purchaseReturn]);
 
   if (!status || status.analysisAccess) return null;
-  const base = status;
-  const current = refused && refused.base === base ? refused.status : base;
   // Kept mounted across the three states, so what happens (pending, spent quota) is announced.
   const liveRegion = (
     <p role="status" aria-live="polite" className="sr-only">
@@ -315,7 +312,7 @@ export function SaleUnlockPanel({
 
   // The free sheet is online but the database would refuse the unlock (« Vente introuvable »):
   // say so instead of offering a button that ends on an error.
-  if (!current.unlockable) {
+  if (!status.unlockable) {
     return (
       <>
         {liveRegion}
@@ -335,7 +332,7 @@ export function SaleUnlockPanel({
   // What the card offers to open the sale: the free unlock, a credit (a purchased sale that did not
   // take place, through the same route and the same two-step confirmation), or what the offer opens.
   const opening = saleUnlockOpening({
-    status: current,
+    status,
     paymentReturn: Boolean(purchaseReturn),
     offer,
   });
@@ -344,7 +341,7 @@ export function SaleUnlockPanel({
   function refusePurchase(text: string) {
     setNotice(text);
     setLive(text);
-    onStatusStale?.();
+    onStatusStale();
   }
 
   async function confirmUnlock() {
@@ -361,7 +358,7 @@ export function SaleUnlockPanel({
     } catch (failure) {
       setStep("idle");
       if (failure instanceof SaleUnlockQuotaReachedError) {
-        setRefused({ base, status: failure.status });
+        onStatusStale(failure.status);
         // The subscription is not read here: the sentence without it is true in every case.
         setLive(`${UNLOCK_QUOTA_REACHED_TITLE}. ${unlockQuotaReachedText()}`);
         return;
@@ -403,7 +400,7 @@ export function SaleUnlockPanel({
             saleId={saleId}
             opening={opening}
             offer={offer}
-            credits={current.credits ?? 0}
+            credits={status.credits ?? 0}
             items={items}
             gapWarning={gap ? <CeilingGapWarning subject={gapSubject} gap={gap} /> : null}
             onConflict={refusePurchase}
