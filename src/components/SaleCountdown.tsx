@@ -32,10 +32,10 @@ function timedLabel({ days, hours, minutes }: TimeLeft, calendarDays: number): s
   return totalHours > 0 ? `${totalHours}h ${minutes}m` : `${minutes} min`;
 }
 
-function dayOnlyLabel(calendarDays: number): string {
-  return calendarDays === 0
-    ? "Aujourd'hui · heure à confirmer"
-    : `${calendarDays} jour${calendarDays === 1 ? "" : "s"} · heure à confirmer`;
+/** Échéance sans heure connue : le jour, jamais des heures inventées. */
+function dayOnlyLabel(calendarDays: number, closing: boolean): string {
+  if (closing) return calendarDays > 0 ? `J-${calendarDays}` : "Aujourd'hui";
+  return `${calendarDays === 0 ? "Aujourd'hui" : `${calendarDays} jour${calendarDays === 1 ? "" : "s"}`} · heure à confirmer`;
 }
 
 /**
@@ -59,7 +59,7 @@ export function SaleCountdown({
   variant?: "chip" | "block";
   /**
    * Pastille seule : ne rien dire d'une vente passée. Quand la date affichée à côté dit déjà
-   * « Vente passée » (`listingDateLabel`), la répéter serait du bruit.
+   * « Vente passée » (`listingDate`), la répéter serait du bruit.
    */
   omitPast?: boolean;
 }) {
@@ -92,7 +92,8 @@ export function SaleCountdown({
     return omitPast && variant === "chip" ? null : <PastSale variant={variant} />;
   }
 
-  const dayOnly = resolved.kind === "day";
+  const closing = resolved.kind === "window";
+  const dayLabel = resolved.dateOnly && dayOnlyLabel(calendarDays, closing);
   const tone = TONE_CLASSES[saleDeadlineTone(calendarDays)];
 
   if (variant === "chip") {
@@ -100,8 +101,7 @@ export function SaleCountdown({
       <span
         className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${tone}`}
       >
-        <Clock className="h-4 w-4" />{" "}
-        {dayOnly ? dayOnlyLabel(calendarDays) : timedLabel(parts, calendarDays)}
+        <Clock className="h-4 w-4" /> {dayLabel ?? timedLabel(parts, calendarDays)}
       </span>
     );
   }
@@ -110,14 +110,10 @@ export function SaleCountdown({
     <div className={`rounded-lg p-3 ring-1 ${tone}`}>
       <div className="flex items-center gap-2 text-xs font-medium opacity-80">
         <Clock className="h-4 w-4" />
-        {dayOnly
-          ? "Date de vente"
-          : resolved.kind === "window"
-            ? "Temps avant la clôture"
-            : "Temps avant la vente"}
+        {closing ? "Temps avant la clôture" : dayLabel ? "Date de vente" : "Temps avant la vente"}
       </div>
-      {dayOnly ? (
-        <div className="mt-1 text-sm font-semibold">{dayOnlyLabel(calendarDays)}</div>
+      {dayLabel ? (
+        <div className="mt-1 text-sm font-semibold">{dayLabel}</div>
       ) : (
         <div className="mt-1 flex items-baseline gap-3 tabular-nums">
           <Stat n={parts.days} label="jours" />

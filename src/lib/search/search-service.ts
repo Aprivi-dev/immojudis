@@ -264,7 +264,11 @@ async function withCardColumns(rows: AuctionSale[], discovery: boolean): Promise
     "card",
     { discovery },
   );
-  return mergeRows(rows, cards);
+  // La procédure du balayage est complète ; celle d'une carte n'en garde que le calendrier.
+  return mergeRows(
+    rows,
+    cards.map(({ sale_procedure: _calendar, ...card }) => card),
+  );
 }
 
 function mergeRows(rows: AuctionSale[], extra: AuctionSale[]): AuctionSale[] {

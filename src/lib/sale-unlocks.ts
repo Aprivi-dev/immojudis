@@ -85,6 +85,8 @@ export type UnlockedSaleSummary = {
   propertyType: string | null;
   startingPriceEur: number | null;
   saleDate: string | null;
+  /** Clôture d'une vente ouverte aux offres sur plusieurs jours (`saleClosesAt`), sinon `null`. */
+  closesAt?: string | null;
   status: string | null;
   /** Vérification de la vente (`conflict` : des sources se contredisent). */
   verificationStatus: string | null;

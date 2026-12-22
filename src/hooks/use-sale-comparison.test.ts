@@ -101,6 +101,7 @@ describe("temporary catalogue comparison", () => {
       propertyType: "apartment",
       venueType: "unknown",
       saleDate: null,
+      closesAt: null,
       startingPriceEur: 0,
       surfaceM2: null,
       surfaceKind: "habitable",

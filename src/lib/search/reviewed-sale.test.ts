@@ -6,6 +6,7 @@ import {
   type AiReviewProjectionReadModel,
 } from "@/lib/ai-review-guard";
 import { extractDpe } from "@/lib/dpe";
+import { saleDueDate } from "@/lib/sale-window";
 import { getDisplaySurface, getSaleSurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import { saleForSearchReview } from "./reviewed-sale";
@@ -23,6 +24,9 @@ const sale = {
   latitude: 45.75,
   longitude: 4.85,
   sale_date: "2026-12-10T14:00:00Z",
+  sale_procedure: {
+    sale_window: { opens_at: "2026-12-10T14:00:00Z", closes_at: "2026-12-17T14:00:00Z" },
+  },
   starting_price_eur: 80000,
   app_surface_m2: 20,
   habitable_surface_m2: 20,
@@ -54,7 +58,7 @@ function popupFields(copy: AuctionSale) {
     tribunalCity: copy.tribunal_city,
     tribunalName: copy.tribunal_name,
     price: copy.starting_price_eur,
-    date: copy.sale_date,
+    date: saleDueDate(copy).date,
     surface: getSaleSurface(copy).value,
     dpe: extractDpe(copy).class,
     title: copy.title,

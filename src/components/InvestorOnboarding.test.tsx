@@ -287,6 +287,16 @@ describe("investor welcome flow", () => {
       expect(alerts.create).not.toHaveBeenCalled();
     });
 
+    it("dit la clôture d'une vente ouverte aux offres plusieurs jours", async () => {
+      const opens_at = sale.sale_date;
+      const sale_window = { opens_at, closes_at: "2027-01-20T13:00:00.000Z" };
+      alerts.search.mockResolvedValue([{ ...sale, sale_procedure: { sale_window } }]);
+      render(<InvestorOnboarding />);
+      goToLastStep("33", { maxPrice: "150000" });
+      const block = await screen.findByTestId("onboarding-suggested-sale");
+      expect(block.textContent).toMatch(/ · Clôture le 20 janvier 2027$/);
+    });
+
     it("ne dit jamais « 0 € » pour une mise à prix absente ou nulle", async () => {
       alerts.search.mockResolvedValue([{ ...sale, starting_price_eur: 0 }]);
       render(<InvestorOnboarding />);

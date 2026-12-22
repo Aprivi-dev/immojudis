@@ -29,6 +29,8 @@ export type ComparedSale = {
   propertyType: string | null;
   venueType: SaleVenueType;
   saleDate: string | null;
+  /** Clôture (`saleClosesAt`) ; optionnel : absente des comparaisons enregistrées avant cet ajout. */
+  closesAt?: string | null;
   startingPriceEur: number | null;
   surfaceM2: number | null;
   surfaceKind: string | null;
@@ -45,7 +47,7 @@ export type SaleComparisonSnapshot = {
   items: ComparedSale[];
 };
 
-function toComparedSale(sale: AuctionSale): ComparedSale {
+function toComparedSale(sale: AuctionSale, closesAt: string | null): ComparedSale {
   const surface = nonNegativeNumber(sale.app_surface_m2);
   return {
     id: sale.id,
@@ -55,7 +57,8 @@ function toComparedSale(sale: AuctionSale): ComparedSale {
     venueType: ["tribunal", "notary", "state", "online"].includes(sale.sale_venue_type ?? "")
       ? sale.sale_venue_type!
       : "unknown",
-    saleDate: sale.sale_date && Number.isFinite(Date.parse(sale.sale_date)) ? sale.sale_date : null,
+    saleDate: dateOrNull(sale.sale_date),
+    closesAt,
     startingPriceEur: nonNegativeNumber(sale.starting_price_eur),
     // Do not infer a studio's area or substitute private surface fields.
     surfaceM2: surface != null && surface > 0 ? surface : null,
@@ -80,12 +83,20 @@ export function comparedSaleTitle(sale: ComparedSale): string {
   return `${propertyTypeLabel(sale.propertyType)}${sale.city ? ` à ${sale.city}` : ""}`;
 }
 
-export function toggleComparedSale(items: ComparedSale[], sale: AuctionSale): ComparedSale[] {
+/**
+ * `closesAt` : la clôture de la vente (`saleClosesAt`), calculée par l'appelant. L'importer ici ferait
+ * recopier des modules partagés dans d'autres pages (mesuré : 28 Ko de JavaScript au total).
+ */
+export function toggleComparedSale(
+  items: ComparedSale[],
+  sale: AuctionSale,
+  closesAt: string | null,
+): ComparedSale[] {
   if (items.some((item) => item.id === sale.id)) {
     return items.filter((item) => item.id !== sale.id);
   }
   if (items.length >= MAX_COMPARED_SALES) return items;
-  return [...items, toComparedSale(sale)];
+  return [...items, toComparedSale(sale, closesAt)];
 }
 
 export function buildSaleComparisonSnapshot(
@@ -130,6 +141,10 @@ function nonNegativeNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+function dateOrNull(value: unknown): string | null {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
 function countOrNull(value: unknown): number | null {
   const number = nonNegativeNumber(value);
   return number != null && Number.isInteger(number) ? number : null;
@@ -147,10 +162,8 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
     department: boundedText(raw.department, 80),
     propertyType: boundedText(raw.propertyType, 80),
     venueType: isSaleVenueType(raw.venueType) ? raw.venueType : "unknown",
-    saleDate:
-      typeof raw.saleDate === "string" && Number.isFinite(Date.parse(raw.saleDate))
-        ? raw.saleDate
-        : null,
+    saleDate: dateOrNull(raw.saleDate),
+    closesAt: dateOrNull(raw.closesAt),
     startingPriceEur: boundedNumber(raw.startingPriceEur, 1_000_000_000),
     surfaceM2: boundedNumber(raw.surfaceM2, 10_000_000, false),
     surfaceKind: boundedText(raw.surfaceKind, 40),

@@ -131,9 +131,16 @@ describe("listUnlockedSales", () => {
           property_type: "apartment",
           starting_price_eur: 90000,
           sale_date: "2026-11-20T09:00:00+00:00",
+          sale_procedure: {
+            organizer_name: "Étude fictive",
+            sale_window: {
+              opens_at: "2026-11-20T09:00:00+00:00",
+              closes_at: "2026-11-27T17:00:00+00:00",
+            },
+          },
           status: "upcoming",
           sale_verification_status: "conflict",
-          sale_venue_type: "tribunal",
+          sale_venue_type: "notary",
           raw_payload: { secret: true },
         },
       ],
@@ -144,7 +151,7 @@ describe("listUnlockedSales", () => {
 
     expect(from).toHaveBeenCalledWith("v_auction_sales_unlocked");
     expect(builder.select).toHaveBeenCalledWith(
-      "id,city,department,property_type,starting_price_eur,sale_date,status,sale_verification_status,sale_venue_type",
+      "id,city,department,property_type,starting_price_eur,sale_date,sale_procedure,status,sale_verification_status,sale_venue_type",
     );
     expect(builder.order).toHaveBeenNthCalledWith(1, "sale_date", {
       ascending: true,
@@ -158,9 +165,10 @@ describe("listUnlockedSales", () => {
         propertyType: "apartment",
         startingPriceEur: 90000,
         saleDate: "2026-11-20T09:00:00+00:00",
+        closesAt: "2026-11-27T17:00:00+00:00",
         status: "upcoming",
         verificationStatus: "conflict",
-        venueType: "tribunal",
+        venueType: "notary",
       },
     ]);
   });
