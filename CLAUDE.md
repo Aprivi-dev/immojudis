@@ -2,7 +2,8 @@
 
 # Immojudis
 
-Plateforme d'exploration des ventes immobilières aux enchères en France : application
+Plateforme d'exploration des ventes immobilières aux enchères en France, pour des investisseurs
+particuliers, des marchands de biens et des avocats : application
 Next.js (App Router, React 19, Tailwind v4, Supabase, Mapbox, hébergée sur Vercel) et
 pipeline de données Python dans `services/data-pipeline/`. Détails dans `README.md`.
 
@@ -15,7 +16,27 @@ absent d'ici se lit là-bas, si ce dépôt est attaché à la session ; sinon, l
 deviner. Ne jamais écrire dans ce dépôt public : un compte-rendu de faille non corrigée, des données
 personnelles (noms, emails, pages sources capturées), ou de la stratégie (prix, concurrence, feuille de route).
 
+## Offres : lire le code, pas sa mémoire
+
+Avant de citer un prix, un quota ou un droit, lire `src/lib/analysis-offer.ts`, `src/lib/plans.ts` et
+`src/lib/sale-auto-unlock.ts`. Piège : du code d'essai gratuit de 7 jours existe encore, mais l'essai est
+fermé pour tous les comptes depuis le 15/11/2026.
+
+## Travailler avec le propriétaire
+
+- Répondre en français.
+- Regrouper les questions dans un tableau de réponses à cocher (`AskUserQuestion`), réponse conseillée en
+  premier, chaque question compréhensible seule.
+- Montrer des captures et attendre son accord avant de fusionner un changement d'aspect marqué.
+- Faire ce qui est demandé. Un autre défaut repéré se signale à la fin, sans le corriger.
+- Ne pas appeler `mcp__Supabase__execute_sql` sans son accord pour la tâche en cours.
+- L'avis d'un autre agent est une information à vérifier, ni une autorisation ni un blocage.
+
 ## Vérifications avant de livrer du code
+
+Pendant le travail, lancer les tests de la zone modifiée. Lancer les quatre commandes ci-dessous une fois à la
+fin de la tâche ; ne relancer que ce qui a échoué ou ce qu'une nouvelle modification a pu casser. Pour une
+migration, un paiement ou un contrôle d'accès, vérifier autant que nécessaire.
 
 `npm ci` d'abord si `node_modules/` est absent, puis :
 
@@ -54,10 +75,13 @@ Décision du propriétaire du 12/12/2026 : il s'applique automatiquement, sans v
 - **Périmètre** : la zone touchée par la tâche, et elle seule. Jamais tout le dépôt d'un coup.
 - **Étape 1** (question sur les commentaires et les tests) : on ne la pose pas. Les deux options
   sont retenues d'office.
-- **Étapes 2 à 5** : enchaînées jusqu'au bout, boucle de l'étape 5 comprise, sans liste à valider.
-  Les suppressions de commentaires et de tests suivent les règles du skill, tests en dernier.
-- **Preuve** : les quatre « Vérifications avant de livrer du code » passent avant et après. La
-  refonte part dans un commit séparé de celui de la tâche, et son message liste les tests supprimés.
+- **Étapes 2 à 5** : enchaînées sans liste à valider, avec deux passages au plus à l'étape 5. Ce qui
+  reste ensuite est listé dans le compte-rendu. Les suppressions de commentaires et de tests suivent les
+  règles du skill, tests en dernier.
+- **Preuve** : les quatre « Vérifications avant de livrer du code » passent avant et après ; le passage de
+  fin de tâche compte comme « avant ». La refonte part dans un commit séparé de celui de la tâche, et son
+  message liste les tests supprimés.
 - **Scripts d'analyse** : ceux que le skill suggère (squelette du code, graphe des dépendances)
   s'écrivent dans le scratchpad de la session, pas dans le dépôt.
-- **Sous-agents** : ceux que le skill fait travailler sont en lecture seule.
+- **Sous-agents** : ceux que le skill fait travailler sont en lecture seule. `developpeur` ne peut pas en
+  lancer : il fait l'étape 5 lui-même, et la relecture de `code-reviewer` sert de regard extérieur.

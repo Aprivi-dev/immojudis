@@ -59,27 +59,7 @@ selon leur effet sur la souscription de l'offre Analyse, avec les leviers psycho
 honnêtement ; il couvre aussi les canaux d'acquisition et l'offre de lancement, et complète
 `analyste-prix` (prix) et `gardien-marque` (ton).
 
-### Allègement du 08/11/2026
-
-L'équipe est passée de 58 à 33 agents. Les comptes-rendus montraient qu'une trentaine d'agents
-n'étaient sollicités que lors des sessions où toute l'équipe était lancée, et que plusieurs se
-recoupaient.
-
-- **Fusionnés** (leurs contrôles utiles ont été repris par l'agent indiqué) : `audit-code-ia` et
-  `protection-donnees-code` → `securite-applicative` ; `api-publique` → `testeur-api` ;
-  `gestion-incidents` → `fiabilite-sre` ; `cartographe` → `carte-web` ; `qa-geographique` →
-  `donnees-geographiques` ; `analyste-spatial` et `visualisation-donnees` → `statisticien` ;
-  `chef-de-produit` et `strategie-entreprise` → `product-explorer` ; `croissance` et
-  `offres-acquisition` → `directeur-marketing` ; `aeo-fondations` et `visibilite-ia` →
-  `seo-expert` ; `suivi-experiences` → `analyste-indicateurs` ; `parcours-persona` et
-  `recherche-utilisateurs` → `ux-designer` ; `rapports-pdf` → `code-reviewer` et `testeur-qa`.
-- **Retirés** (canal ou activité pas encore ouverts) : `linkedin`, `relations-presse`,
-  `publicite-search`, `prospection-avocats`, `support-client`, `synthese-retours`,
-  `redacteur-technique` (la documentation périmée revient à `archeologue-code`).
-
-Un agent retiré se restaure depuis l'historique git quand son sujet redevient actif, par exemple :
-`git checkout <commit de retrait>^ -- .claude/agents/linkedin.md`
-(`git log --diff-filter=D --oneline -- .claude/agents/linkedin.md` donne le commit).
+Historique des agents fusionnés ou retirés, et façon d'en restaurer un : `docs/equipe/README.md`.
 
 ## Départements et chefs de département
 
