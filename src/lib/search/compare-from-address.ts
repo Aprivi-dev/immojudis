@@ -4,8 +4,8 @@ import {
   MAX_COMPARED_SALES,
   compareSaleIdFromParam,
   type ComparedSale,
+  type SaleToCompare,
 } from "@/lib/search/sale-comparison";
-import type { AuctionSale } from "@/lib/types";
 
 /**
  * Suite de `useCompareFromAddress` (`/sales?comparer=<id>`), chargée à la demande : seule une adresse
@@ -25,7 +25,7 @@ export async function addSaleFromAddress(
     signedIn: boolean;
     discovery: boolean;
     items: () => ComparedSale[];
-    toggle: (sale: AuctionSale) => void;
+    toggle: (sale: SaleToCompare) => void;
     isCancelled: () => boolean;
   },
 ): Promise<void> {
@@ -34,7 +34,7 @@ export async function addSaleFromAddress(
   };
   const id = compareSaleIdFromParam(rawId);
   if (!id) return;
-  let sale: AuctionSale | null;
+  let sale: SaleToCompare | null;
   try {
     sale = await fetchComparedSale(id, { signedIn, discovery });
   } catch {

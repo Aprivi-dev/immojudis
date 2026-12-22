@@ -21,7 +21,9 @@ import type {
 import {
   buildSaleComparisonSnapshot,
   readSaleComparisonSnapshot,
+  restoreSaleComparison,
   type ComparedSale,
+  type SelectedSale,
 } from "@/lib/search/sale-comparison";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
@@ -35,7 +37,7 @@ export function SavedSaleComparisons({
   items: ComparedSale[];
   returnTo: string;
   userId: string | null;
-  onRestore: (items: ComparedSale[]) => void;
+  onRestore: (items: SelectedSale[]) => void;
 }) {
   if (!userId) {
     return (
@@ -71,7 +73,7 @@ function AuthenticatedSavedSaleComparisons({
 }: {
   items: ComparedSale[];
   userId: string;
-  onRestore: (items: ComparedSale[]) => void;
+  onRestore: (items: SelectedSale[]) => void;
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("Ma comparaison");
@@ -218,7 +220,7 @@ function AuthenticatedSavedSaleComparisons({
                 deleteMutation.isPending || shareMutation.isPending || unshareMutation.isPending
               }
               onRestore={() => {
-                const restored = readSaleComparisonSnapshot(set.summary_snapshot);
+                const restored = restoreSaleComparison(set.summary_snapshot);
                 if (restored.length > 3) {
                   toast.error(
                     "Cette analyse dépasse les trois biens du comparateur rapide. Son lien partagé affiche tous les biens.",

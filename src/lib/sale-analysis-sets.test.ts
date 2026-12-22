@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   select: vi.fn(),
+  review: vi.fn(async (): Promise<unknown[]> => []),
   rows: [] as unknown[],
 }));
 
@@ -17,6 +18,8 @@ vi.mock("@/integrations/supabase/client.server", () => {
   };
   return { supabaseAdmin: { from: () => query } };
 });
+
+vi.mock("@/lib/ai-review-projections.server", () => ({ readAiReviewProjections: mocks.review }));
 
 import {
   buildCanonicalComparisonSnapshot,
@@ -191,5 +194,55 @@ describe("sale analysis sets", () => {
       occupancy: "occupé",
       closesAt: "2026-11-19T17:00:00.000Z",
     });
+  });
+
+  it("ne rend pas à la sauvegarde ni au lien une valeur que la relecture retient", async () => {
+    const saleId = "7d335032-e935-4550-9347-ed22b0f63449";
+    const held = (field_key: string) => ({
+      auction_sale_id: saleId,
+      field_key,
+      review_state: "unresolved",
+      citation_status: "not_required",
+      is_publishable: false,
+      source_name: null,
+      source_url: null,
+    });
+    mocks.rows = [
+      {
+        id: saleId,
+        city: "Bordeaux",
+        department: "33",
+        property_type: "apartment",
+        sale_venue_type: "tribunal",
+        sale_date: "2026-11-12T09:00:00.000Z",
+        sale_procedure: null,
+        starting_price_eur: 60_000,
+        app_surface_m2: 40,
+        app_surface_kind: "habitable",
+        occupancy_status: "vacant",
+        rooms_count: 2,
+        bedrooms_count: 1,
+        bathrooms_count: 1,
+        status: "postponed",
+        raw_payload: {},
+      },
+    ];
+    mocks.review.mockResolvedValueOnce([held("sale.starting_price_eur"), held("sale.sale_date")]);
+
+    const snapshot = await buildCanonicalComparisonSnapshot([
+      { saleId, decisionStatus: "watching" },
+    ]);
+
+    expect(snapshot.items[0]).toMatchObject({
+      startingPriceEur: null,
+      saleDate: null,
+      surfaceM2: 40,
+      postponed: true,
+      withheld: ["price", "date"],
+    });
+    // Sans ces colonnes, la relecture croirait les surfaces relues périmées et les retiendrait.
+    expect(String(mocks.select.mock.calls.at(-1)?.[0]).split(",")).toEqual(
+      expect.arrayContaining(["habitable_surface_m2", "carrez_surface_m2", "land_surface_m2"]),
+    );
   });
 });

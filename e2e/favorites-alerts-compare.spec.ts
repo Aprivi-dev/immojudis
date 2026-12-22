@@ -136,10 +136,18 @@ test.describe("visiteur sans compte", () => {
     await expect(page.getByTestId("login-reason")).toContainText("enregistrer cette alerte");
   });
 
-  test("le comparateur affiche prix au m², occupation et département", async ({
+  test("le comparateur met le prix avant la date et ne garde que les différences", async ({
     page,
   }, testInfo) => {
     await mockPublicCatalogue(page);
+    const band = (id: string) => (id === SALE_A ? "under" : "occupied");
+    await page.route("https://ci.supabase.co/rest/v1/rpc/get_public_sale_*", (route) => {
+      const { p_sale_id: id } = route.request().postDataJSON() as { p_sale_id: string };
+      const details = [{ id, has_visit_dates: true, document_count: 4 }];
+      return route.fulfill({
+        json: route.request().url().endsWith("_details") ? details : band(id),
+      });
+    });
     await page.goto("/sales?city=Lyon");
 
     // Le premier clic peut précéder l'hydratation : on le rejoue jusqu'à ce qu'il soit pris.
@@ -166,20 +174,60 @@ test.describe("visiteur sans compte", () => {
     }
     const dialog = page.getByRole("dialog", { name: "Comparer les biens" });
     await expect(dialog).toBeVisible();
-    for (const label of ["Département", "Occupation", "Mise à prix / m²"]) {
-      await expect(dialog.getByRole("rowheader", { name: label })).toBeVisible();
-    }
+    // Les lectures faites à l'ouverture sont arrivées.
+    await expect(
+      dialog.getByRole("cell", { name: "Sous la fourchette des ventes comparables" }),
+    ).toBeVisible();
+    expect(await dialog.getByRole("rowheader").allTextContents()).toEqual([
+      "Prix",
+      "Mise à prix",
+      "Mise à prix / m²",
+      "Repère du marché",
+      "Calendrier",
+      "Date de vente",
+      "Visite",
+      "À vérifier",
+      "Occupation",
+      "Points à vérifier",
+      "Documents publiés",
+      "Caractéristiques",
+    ]);
     await expect(dialog.getByRole("cell", { name: /1\s?500\s€\/m²/ })).toBeVisible();
+    await expect(
+      dialog.getByRole("cell", { name: "Avec un compte gratuit", exact: true }),
+    ).toHaveCount(2);
+    await expect(dialog.getByRole("table").getByText(/plafond/)).toHaveCount(0);
+    await expect(dialog.getByText(/n’est ni le prix final/)).toBeVisible();
 
-    const footerToggle = dialog.getByRole("button", { name: /Comparaisons enregistrées/ });
-    if (testInfo.project.name.startsWith("mobile-")) {
-      await expect(footerToggle).toHaveAttribute("aria-expanded", "false");
-      await expect(dialog.getByText(/n’est ni le prix final/)).toBeHidden();
-      await footerToggle.click();
-      await expect(dialog.getByText(/n’est ni le prix final/)).toBeVisible();
-    } else {
-      await expect(dialog.getByText(/n’est ni le prix final/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Caractéristiques" }).click();
+    await expect(dialog.getByRole("rowheader", { name: "Département" })).toBeVisible();
+
+    // Le tableau défile dans la fenêtre, il ne la dépasse pas.
+    const region = await dialog.getByRole("region").boundingBox();
+    const frame = await dialog.boundingBox();
+    expect(region!.width).toBeLessThanOrEqual(frame!.width);
+
+    // Au clavier : la case se coche avec la barre d'espace.
+    await dialog.getByRole("checkbox", { name: "Seulement les différences" }).press("Space");
+    await expect(dialog.getByRole("status")).toHaveText(/^\d+ lignes identiques masquées$/);
+    await expect(dialog.getByRole("rowheader", { name: "Département" })).toHaveCount(0);
+    // Masquée au visiteur : on ne sait pas si elle diffère, elle reste affichée.
+    await expect(dialog.getByRole("rowheader", { name: "Occupation" })).toBeVisible();
+    await expect(dialog.getByRole("rowheader", { name: "Surface" })).toBeVisible();
+
+    const footerToggle = dialog.getByRole("button", { name: "Enregistrer, partager et mentions" });
+    await expect(footerToggle).toHaveAttribute("aria-expanded", "false");
+    await footerToggle.click();
+    await expect(dialog.getByText("Retrouver cette comparaison plus tard")).toBeVisible();
+
+    // Cibles de 44 px, et retour du focus au bouton qui a ouvert la fenêtre.
+    for (const name of ["Fermer", "Retirer le bien 1 de la comparaison"]) {
+      const box = await dialog.getByRole("button", { name }).boundingBox();
+      expect(Math.min(box?.width ?? 0, box?.height ?? 0), name).toBeGreaterThanOrEqual(43.5);
     }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: "Comparer (2)" })).toBeFocused();
   });
 });
 

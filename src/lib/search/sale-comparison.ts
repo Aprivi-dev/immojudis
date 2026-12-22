@@ -1,4 +1,6 @@
 import { propertyTypeLabel } from "@/lib/format";
+import type { PointToVerify } from "@/lib/search/points-to-verify";
+import type { SearchBlockedFields } from "@/lib/search/reviewed-sale";
 import type { SaleSurface } from "@/lib/surface";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { isUuid } from "@/lib/uuid";
@@ -20,8 +22,23 @@ export function compareSaleIdFromParam(value: string | null | undefined): string
   return isUuid(id) ? id : null;
 }
 
-// Only catalogue facts belong in this temporary comparison, even when the
-// selected record comes from an account with access to the full analysis.
+/** Champs d'une vente comparée que la relecture peut retenir (`SearchBlockedFields`). */
+const WITHHELD_FIELDS = [
+  "type",
+  "city",
+  "surface",
+  "price",
+  "date",
+  "occupancy",
+  "rooms",
+] as const satisfies readonly (keyof SearchBlockedFields)[];
+export type WithheldField = (typeof WITHHELD_FIELDS)[number];
+
+/**
+ * Une vente comparée telle qu'elle est enregistrée et partagée : seulement des faits du catalogue, même
+ * pour un compte qui lit toute l'analyse. L'enchère plafond et les visites (leur texte peut contenir
+ * l'adresse) n'y entrent jamais : elles se lisent à l'affichage (`comparison-facts.ts`).
+ */
 export type ComparedSale = {
   id: string;
   city: string | null;
@@ -39,6 +56,18 @@ export type ComparedSale = {
   rooms: number | null;
   bedrooms: number | null;
   bathrooms: number | null;
+  /** Vente reportée : la date connue n'est plus la sienne. */
+  postponed?: boolean;
+  /** Champs que la relecture retient, déjà vides ici : affichés « À confirmer ». */
+  withheld?: WithheldField[];
+};
+
+/** Une vente de la sélection en cours. Ce qui s'ajoute à `ComparedSale` ne s'enregistre pas. */
+export type SelectedSale = ComparedSale & {
+  /** Points à vérifier de l'annonce ; absents s'ils n'ont pas été évalués, et d'une comparaison restaurée ou partagée. */
+  pointsToVerify?: readonly PointToVerify["key"][];
+  /** Vente restaurée : jour où ses faits ont été enregistrés, `null` s'il n'est pas connu. */
+  savedAt?: string | null;
 };
 
 export type SaleComparisonSnapshot = {
@@ -47,8 +76,16 @@ export type SaleComparisonSnapshot = {
   items: ComparedSale[];
 };
 
-function toComparedSale(sale: AuctionSale, closesAt: string | null): ComparedSale {
+/** Vente lue au catalogue et, quand elle est passée par la relecture, les champs retenus. */
+export type SaleToCompare = AuctionSale & { blocked?: SearchBlockedFields };
+
+/**
+ * `closesAt` : la clôture de la vente (`saleClosesAt`), calculée par l'appelant. L'importer ici ferait
+ * recopier des modules partagés dans d'autres pages (mesuré : 28 Ko de JavaScript au total).
+ */
+export function toComparedSale(sale: SaleToCompare, closesAt: string | null): ComparedSale {
   const surface = nonNegativeNumber(sale.app_surface_m2);
+  const withheld = WITHHELD_FIELDS.filter((field) => sale.blocked?.[field]);
   return {
     id: sale.id,
     city: textOrNull(sale.city),
@@ -67,6 +104,8 @@ function toComparedSale(sale: AuctionSale, closesAt: string | null): ComparedSal
     rooms: countOrNull(sale.rooms_count),
     bedrooms: countOrNull(sale.bedrooms_count),
     bathrooms: countOrNull(sale.bathrooms_count),
+    ...(sale.status === "postponed" ? { postponed: true } : {}),
+    ...(withheld.length ? { withheld } : {}),
   };
 }
 
@@ -83,20 +122,12 @@ export function comparedSaleTitle(sale: ComparedSale): string {
   return `${propertyTypeLabel(sale.propertyType)}${sale.city ? ` à ${sale.city}` : ""}`;
 }
 
-/**
- * `closesAt` : la clôture de la vente (`saleClosesAt`), calculée par l'appelant. L'importer ici ferait
- * recopier des modules partagés dans d'autres pages (mesuré : 28 Ko de JavaScript au total).
- */
-export function toggleComparedSale(
-  items: ComparedSale[],
-  sale: AuctionSale,
-  closesAt: string | null,
-): ComparedSale[] {
-  if (items.some((item) => item.id === sale.id)) {
-    return items.filter((item) => item.id !== sale.id);
+/** `selected` : la vente à ajouter, préparée par l'appelant (`toComparedSale`). */
+export function toggleComparedSale(items: SelectedSale[], selected: SelectedSale): SelectedSale[] {
+  if (items.some((item) => item.id === selected.id)) {
+    return items.filter((item) => item.id !== selected.id);
   }
-  if (items.length >= MAX_COMPARED_SALES) return items;
-  return [...items, toComparedSale(sale, closesAt)];
+  return items.length >= MAX_COMPARED_SALES ? items : [...items, selected];
 }
 
 export function buildSaleComparisonSnapshot(
@@ -124,17 +155,23 @@ export function readSaleComparisonSnapshot(value: unknown): ComparedSale[] {
   return items;
 }
 
-export function comparisonSurfaceKind(sale: ComparedSale): string {
-  if (sale.surfaceM2 == null) return "Non renseignée";
+/** Les ventes d'une sauvegarde, remises dans la sélection avec la date de leurs faits. */
+export function restoreSaleComparison(value: unknown): SelectedSale[] {
+  const savedAt = isRecord(value) ? dateOrNull(value.capturedAt) : null;
+  return readSaleComparisonSnapshot(value).map((sale) => ({ ...sale, savedAt }));
+}
+
+/** Nature de la surface d'une vente comparée, écrite après elle : « 48 m² (habitable) ». */
+export function comparedSurfaceKind(sale: ComparedSale): string {
   const labels: Record<string, string> = {
-    habitable: "Habitable",
+    habitable: "habitable",
     carrez: "Carrez",
-    land: "Terrain",
-    built: "Bâtie",
-    useful: "Utile",
+    land: "terrain",
+    built: "bâtie",
+    useful: "utile",
   };
   const kind = sale.surfaceKind ?? "";
-  return Object.hasOwn(labels, kind) ? labels[kind] : "À préciser";
+  return Object.hasOwn(labels, kind) ? labels[kind] : "nature à préciser";
 }
 
 function nonNegativeNumber(value: unknown): number | null {
@@ -156,6 +193,8 @@ function textOrNull(value: string | null | undefined): string | null {
 
 function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): ComparedSale {
   const raw = value as Record<string, unknown>;
+  const kept: unknown[] = Array.isArray(raw.withheld) ? raw.withheld : [];
+  const withheld = WITHHELD_FIELDS.filter((field) => kept.includes(field));
   return {
     id: typeof raw.id === "string" ? raw.id : "",
     city: boundedText(raw.city, 120),
@@ -172,6 +211,8 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
     rooms: boundedCount(raw.rooms),
     bedrooms: boundedCount(raw.bedrooms),
     bathrooms: boundedCount(raw.bathrooms),
+    ...(raw.postponed === true ? { postponed: true } : {}),
+    ...(withheld.length ? { withheld } : {}),
   };
 }
 

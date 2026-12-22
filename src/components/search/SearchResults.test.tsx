@@ -182,7 +182,7 @@ describe("useful public discovery", () => {
     const selected = screen.getByRole("button", { name: "Comparer Appartement à a" });
     expect(selected.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(selected);
-    expect(onToggleComparison).toHaveBeenCalledWith(sales[0]);
+    expect(onToggleComparison).toHaveBeenCalledWith(expect.objectContaining(sales[0]));
     expect(onSelect).not.toHaveBeenCalled();
     expect(
       (screen.getByRole("button", { name: "Comparer Appartement à d" }) as HTMLButtonElement)

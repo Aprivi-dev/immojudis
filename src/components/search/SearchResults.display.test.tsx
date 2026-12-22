@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCard } from "./SearchResults";
@@ -38,7 +39,11 @@ const aixSale = {
   media: [],
 } as unknown as AuctionSale;
 
-function renderCard(onToggleComparison = vi.fn(), sale: AuctionSale = aixSale) {
+function renderCard(
+  onToggleComparison = vi.fn(),
+  sale: AuctionSale = aixSale,
+  review: Partial<ComponentProps<typeof ListingCard>> = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -51,6 +56,7 @@ function renderCard(onToggleComparison = vi.fn(), sale: AuctionSale = aixSale) {
         onHover={vi.fn()}
         onSelect={vi.fn()}
         onToggleComparison={onToggleComparison}
+        {...review}
       />
     </QueryClientProvider>,
   );
@@ -77,7 +83,28 @@ describe("carte de /sales : titre", () => {
     const onToggleComparison = vi.fn();
     renderCard(onToggleComparison);
     fireEvent.click(screen.getByRole("button", { name: /^Comparer / }));
-    expect(onToggleComparison).toHaveBeenCalledWith(aixSale);
+    expect(onToggleComparison).toHaveBeenCalledWith(expect.objectContaining(aixSale));
+  });
+
+  it("ne transmet pas à la comparaison une valeur que la relecture retient", () => {
+    const onToggleComparison = vi.fn();
+    renderCard(onToggleComparison, aixSale, {
+      aiReviewStatus: "ready",
+      aiReviewProjections: [
+        {
+          auction_sale_id: "sale-aix",
+          field_key: "sale.starting_price_eur",
+          review_state: "unresolved",
+          citation_status: "not_required",
+          is_publishable: false,
+          source_name: null,
+          source_url: null,
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Comparer / }));
+    const [sent] = onToggleComparison.mock.calls[0];
+    expect(sent).toMatchObject({ starting_price_eur: null, blocked: { price: true } });
   });
 });
 

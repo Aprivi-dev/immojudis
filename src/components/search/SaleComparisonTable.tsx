@@ -1,211 +1,229 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import {
-  formatDueDate,
-  formatPricePerM2,
-  formatStartingPrice,
-  occupancyLabel,
-  summaryDueDate,
-} from "@/lib/format";
-import { pricePerM2 } from "@/lib/geo";
+import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
+import X from "lucide-react/dist/esm/icons/x.js";
 import Link from "next/link";
+import { useComparisonFacts } from "@/hooks/use-comparison-facts";
 import { saleDetailPath } from "@/lib/navigation";
-import { fetchUnderRangeSaleIds } from "@/lib/search/market-range-filter";
-import { fetchPepiteSaleIds } from "@/lib/search/pepite-filter";
 import {
-  comparedSaleSurface,
-  comparedSaleTitle,
-  comparisonSurfaceKind,
-  type ComparedSale,
-} from "@/lib/search/sale-comparison";
-
-const VENUE_LABELS = {
-  tribunal: "Au tribunal",
-  notary: "Chez le notaire",
-  state: "Domaniale",
-  online: "À préciser (en ligne)",
-  unknown: "À préciser",
-};
-
-/**
- * Repères publics lus dans les listes du catalogue (jamais un appel par bien) : `null` tant qu'une
- * liste n'est pas lue, ou quand sa lecture a échoué (la ligne dit alors « Non disponible »).
- */
-type PublicSignals = {
-  pepiteIds: ReadonlySet<string> | null;
-  underRangeIds: ReadonlySet<string> | null;
-};
+  comparisonGroups,
+  onlyDifferences,
+  type ComparisonCell,
+  type ComparisonFacts,
+  type ComparisonGroup,
+  type ComparisonViewer,
+} from "@/lib/search/comparison-rows";
+import { comparedSaleTitle, type SelectedSale } from "@/lib/search/sale-comparison";
 
 /**
  * Largeurs du tableau : colonne des critères de 80 px (140 px dès `sm`), colonnes de biens de 140 px
  * (180 px dès `sm`). À 360 px, deux biens tiennent à côté des critères.
  */
-function usePublicSignals(): PublicSignals {
-  const [signals, setSignals] = useState<PublicSignals>({ pepiteIds: null, underRangeIds: null });
-  useEffect(() => {
-    let active = true;
-    fetchPepiteSaleIds().then(
-      (pepiteIds) => active && setSignals((current) => ({ ...current, pepiteIds })),
-      () => undefined,
-    );
-    fetchUnderRangeSaleIds().then(
-      (underRangeIds) => active && setSignals((current) => ({ ...current, underRangeIds })),
-      () => undefined,
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
-  return signals;
-}
-
-const ROWS: {
-  label: string;
-  value: (sale: ComparedSale, signals: PublicSignals) => string;
-}[] = [
-  { label: "Commune", value: (sale) => sale.city || "À préciser" },
-  { label: "Département", value: (sale) => sale.department || "Non renseigné" },
-  { label: "Type de vente", value: (sale) => VENUE_LABELS[sale.venueType] },
-  {
-    label: "Date de vente",
-    value: (sale) => formatDueDate(summaryDueDate(sale)),
-  },
-  { label: "Occupation", value: (sale) => occupancyLabel(sale.occupancy) },
-  { label: "Mise à prix", value: (sale) => formatStartingPrice(sale.startingPriceEur) },
-  {
-    label: "Écart avec le marché",
-    value: (sale, { underRangeIds }) =>
-      underRangeIds == null
-        ? "Non disponible"
-        : underRangeIds.has(sale.id.toLowerCase())
-          ? "Mise à prix sous le marché"
-          : "Non signalé (voir la fiche)",
-  },
-  {
-    label: "Pépite",
-    value: (sale, { pepiteIds }) =>
-      pepiteIds == null
-        ? "Non disponible"
-        : pepiteIds.has(sale.id.toLowerCase())
-          ? "Pépite"
-          : "Pas de repère",
-  },
-  {
-    label: "Mise à prix / m²",
-    value: (sale) => {
-      const surface = comparedSaleSurface(sale);
-      const perM2 = pricePerM2(sale.startingPriceEur, surface.value, surface.kind);
-      return perM2 == null ? "Non calculable" : formatPricePerM2(perM2);
-    },
-  },
-  {
-    label: "Surface publiée",
-    value: (sale) =>
-      sale.surfaceM2 == null
-        ? "Non renseignée"
-        : `${sale.surfaceM2.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} m²`,
-  },
-  { label: "Nature de surface", value: comparisonSurfaceKind },
-  { label: "Pièces", value: (sale) => formatCount(sale.rooms) },
-  { label: "Chambres", value: (sale) => formatCount(sale.bedrooms) },
-  { label: "Salles de bains", value: (sale) => formatCount(sale.bathrooms) },
-];
-
 export function SaleComparisonTable({
   items,
   returnTo,
+  viewer,
   onRemove,
 }: {
-  items: ComparedSale[];
+  items: SelectedSale[];
   returnTo: string;
+  viewer: ComparisonViewer;
   onRemove?: (saleId: string) => void;
 }) {
+  const [differencesOnly, setDifferencesOnly] = useState(false);
   const tableRegionRef = useRef<HTMLDivElement>(null);
-  const signals = usePublicSignals();
+  const overflows = useOverflowsSideways(tableRegionRef, items.length);
+  const facts = useComparisonFacts(items, viewer);
+
+  const all = comparisonGroups(items, facts, viewer);
+  const filtered = differencesOnly && items.length > 1 ? onlyDifferences(all) : null;
+  const groups = filtered?.groups ?? all;
 
   return (
-    <div
-      ref={tableRegionRef}
-      role="region"
-      aria-label="Tableau comparatif, défilement horizontal et vertical"
-      tabIndex={0}
-      className="overflow-auto outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-gold-soft"
-    >
-      <table
-        className="w-full min-w-[calc(80px+var(--compared-count)*140px)] table-fixed border-collapse text-left text-sm sm:min-w-[calc(140px+var(--compared-count)*180px)]"
-        style={{ "--compared-count": items.length } as CSSProperties}
+    <div className="flex min-h-0 min-w-0 flex-col">
+      {items.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-x-4 border-b border-line-soft px-4 sm:px-6">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={differencesOnly}
+              onChange={(event) => setDifferencesOnly(event.target.checked)}
+              className="h-5 w-5 shrink-0 accent-[var(--gold)]"
+            />
+            Seulement les différences
+          </label>
+          <p role="status" className="text-xs text-ink-soft not-empty:pb-2 sm:not-empty:pb-0">
+            {filtered ? differencesText(filtered, facts.pepiteIds) : null}
+          </p>
+        </div>
+      ) : null}
+      <div
+        ref={tableRegionRef}
+        role="region"
+        aria-label="Tableau comparatif, défilement horizontal et vertical"
+        tabIndex={0}
+        className="min-h-0 overflow-auto outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-gold-soft"
       >
-        <caption className="sr-only">Comparaison des {items.length} biens sélectionnés</caption>
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              className="sticky left-0 top-0 z-20 w-[80px] border-b border-r border-line-soft bg-surface-tint p-2 align-bottom text-xs font-semibold text-ink-soft sm:w-[140px] sm:p-3"
-            >
-              Critères
-            </th>
-            {items.map((sale, index) => (
+        <table
+          className="w-full min-w-[calc(80px+var(--compared-count)*140px)] table-fixed border-separate border-spacing-0 text-left text-sm sm:min-w-[calc(140px+var(--compared-count)*180px)]"
+          style={{ "--compared-count": items.length } as CSSProperties}
+        >
+          <caption className="sr-only">Comparaison des {items.length} biens sélectionnés</caption>
+          <thead>
+            <tr>
               <th
-                key={sale.id}
                 scope="col"
-                className="sticky top-0 z-10 w-[140px] border-b border-r border-line-soft bg-white p-3 align-top sm:w-[180px] sm:p-4"
+                className="sticky left-0 top-0 z-20 w-[80px] border-b border-r border-line-soft bg-surface-tint p-1.5 align-bottom text-xs font-semibold text-ink-soft sm:w-[140px] sm:p-3"
               >
-                <p className="text-xs font-semibold text-brand-navy">Bien {index + 1}</p>
-                <p className="mt-1 break-words font-semibold">{comparedSaleTitle(sale)}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3">
-                  <Link
-                    href={saleDetailPath(sale.id, returnTo)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center text-xs font-semibold text-brand-navy underline underline-offset-2"
-                    aria-label={`Voir la fiche du bien ${index + 1} (nouvel onglet)`}
-                  >
-                    Voir la fiche ↗
-                  </Link>
-                  {onRemove ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        tableRegionRef.current?.focus({ preventScroll: true });
-                        onRemove(sale.id);
-                      }}
-                      aria-label={`Retirer le bien ${index + 1} de la comparaison`}
-                      className="min-h-11 rounded-md px-1 text-xs font-semibold text-ink-soft hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-gold-soft"
-                    >
-                      Retirer
-                    </button>
-                  ) : null}
-                </div>
+                Critères
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {ROWS.map((row) => (
-            <tr key={row.label}>
-              <th
-                scope="row"
-                className="sticky left-0 z-10 border-b border-r border-line-soft bg-surface-tint p-2 text-xs font-semibold sm:p-3"
-              >
-                {row.label}
-              </th>
-              {items.map((sale) => (
-                <td
+              {items.map((sale, index) => (
+                <th
                   key={sale.id}
-                  className="break-words border-b border-r border-line-soft px-3 py-3 tabular-nums sm:px-4"
+                  scope="col"
+                  className="sticky top-0 z-10 w-[140px] border-b border-r border-line-soft bg-white px-3 pt-2 align-top sm:w-[180px] sm:px-4"
                 >
-                  {row.value(sale, signals)}
-                </td>
+                  <p className="break-words font-semibold leading-tight">
+                    {index + 1}. {comparedSaleTitle(sale)}
+                  </p>
+                  {facts.details[index].data === null ? (
+                    <p className="mt-1 text-xs font-normal text-ink-soft">
+                      Vente passée ou retirée du catalogue
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-between">
+                    <Link
+                      href={saleDetailPath(sale.id, returnTo)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center whitespace-nowrap text-xs font-semibold text-brand-navy underline underline-offset-2"
+                      aria-label={`Voir la fiche du bien ${index + 1} (nouvel onglet)`}
+                    >
+                      Voir la fiche ↗
+                    </Link>
+                    {onRemove ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          tableRegionRef.current?.focus({ preventScroll: true });
+                          onRemove(sale.id);
+                        }}
+                        aria-label={`Retirer le bien ${index + 1} de la comparaison`}
+                        className="-mr-3 grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-ink-soft hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-gold-soft"
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                </th>
               ))}
             </tr>
+          </thead>
+          {groups.map((group) => (
+            <GroupRows key={group.title} group={group} columns={items.length + 1} />
           ))}
-        </tbody>
-      </table>
+        </table>
+      </div>
+      <div className="border-t border-line-soft px-4 py-2 text-xs text-ink-soft sm:px-6">
+        {overflows ? (
+          <p>Faites défiler le tableau horizontalement pour voir tous les biens.</p>
+        ) : null}
+        <p>La mise à prix n’est ni le prix final ni le coût total.</p>
+      </div>
     </div>
   );
 }
 
-function formatCount(value: number | null): string {
-  return value == null ? "Non renseigné" : value.toLocaleString("fr-FR");
+function GroupRows({ group, columns }: { group: ComparisonGroup; columns: number }) {
+  const [open, setOpen] = useState(!group.folded);
+  return (
+    <tbody>
+      <tr>
+        <th
+          scope="rowgroup"
+          colSpan={columns}
+          className="border-b border-line-soft bg-white px-1.5 text-xs font-semibold text-gold-text sm:px-3"
+        >
+          {/* Collé à gauche : le titre du groupe reste lisible pendant le défilement horizontal. */}
+          {group.folded ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+              className="sticky left-1.5 inline-flex min-h-11 cursor-pointer items-center gap-2 focus-visible:outline-2 focus-visible:outline-gold-soft sm:left-3"
+            >
+              {group.title}
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
+              />
+            </button>
+          ) : (
+            <span className="sticky left-1.5 inline-block py-1.5 sm:left-3">{group.title}</span>
+          )}
+        </th>
+      </tr>
+      {open
+        ? group.rows.map((row) => (
+            <tr key={row.label}>
+              <th
+                scope="row"
+                className="sticky left-0 z-[5] border-b border-r border-line-soft bg-surface-tint p-1.5 text-xs font-semibold sm:p-3"
+              >
+                {row.label}
+              </th>
+              {row.cells.map((cell, index) => (
+                <Cell key={index} cell={cell} />
+              ))}
+            </tr>
+          ))
+        : null}
+    </tbody>
+  );
+}
+
+function Cell({ cell }: { cell: ComparisonCell }) {
+  return (
+    <td className="whitespace-pre-line break-words border-b border-r border-line-soft px-3 py-2.5 align-top tabular-nums sm:px-4">
+      {cell.text}
+      {[cell.detail, cell.crossReference].map((line) =>
+        line ? (
+          <span key={line} className="mt-0.5 block text-xs text-ink-soft">
+            {line}
+          </span>
+        ) : null,
+      )}
+    </td>
+  );
+}
+
+function differencesText(
+  { groups, hiddenRows: count }: ReturnType<typeof onlyDifferences>,
+  pepites: ComparisonFacts["pepiteIds"],
+): string | null {
+  // La ligne « Pépite » n'existe pas tant que sa liste est en attente : elle peut encore différer.
+  if (!groups.length && !pepites.data && !pepites.isError) return "Chargement…";
+  if (!groups.length) return "Aucune différence dans les informations publiées.";
+  if (!count) return null;
+  return count > 1 ? `${count} lignes identiques masquées` : "1 ligne identique masquée";
+}
+
+/** Le tableau est plus large que sa zone : une partie des biens est hors de l'écran. */
+function useOverflowsSideways(
+  ref: React.RefObject<HTMLElement | null>,
+  columnCount: number,
+): boolean {
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const region = ref.current;
+    if (!region) return;
+    const measure = () => setOverflows(region.scrollWidth > region.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, [ref, columnCount]);
+  return overflows;
 }

@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { MAX_COMPARED_SALES, type ComparedSale } from "@/lib/search/sale-comparison";
+import { useComparisonAccount } from "@/hooks/use-comparison-account";
+import { MAX_COMPARED_SALES, type SelectedSale } from "@/lib/search/sale-comparison";
 
 const SaleComparisonDialog = dynamic(() => import("./SaleComparisonDialog"), {
   loading: () => (
@@ -32,12 +33,12 @@ export function SaleComparisonBar({
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  items: ComparedSale[];
+  items: SelectedSale[];
   returnTo: string;
   userId: string | null;
   onRemove: (saleId: string) => void;
   onClear: () => void;
-  onRestore: (items: ComparedSale[]) => void;
+  onRestore: (items: SelectedSale[]) => void;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlledOpen ?? ownOpen;
@@ -45,6 +46,7 @@ export function SaleComparisonBar({
   const [hasOpened, setHasOpened] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const barRef = useRef<HTMLElement>(null);
+  const { viewer, unlockOffered } = useComparisonAccount(items, userId);
 
   if (hideWhenEmpty && items.length === 0 && !open) return null;
 
@@ -103,6 +105,8 @@ export function SaleComparisonBar({
           items={items}
           returnTo={returnTo}
           userId={userId}
+          viewer={viewer}
+          unlockOffered={unlockOffered}
           onOpenChange={setOpen}
           onRemove={(saleId) => {
             onRemove(saleId);

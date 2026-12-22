@@ -10,8 +10,11 @@ import {
 } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 
+/** Champs retenus d'une vente de la recherche : ceux d'un titre, plus l'occupation et les pièces. */
+export type SearchBlockedFields = SaleBlockedFields & { occupancy: boolean; rooms: boolean };
+
 /** Vente de la recherche et les champs que la relecture IA en retient. */
-export type SearchReviewedSale = AuctionSale & { blocked: SaleBlockedFields };
+export type SearchReviewedSale = AuctionSale & { blocked: SearchBlockedFields };
 
 /**
  * Vente de la recherche (cartes et lignes de la liste, bulle de la carte) vidée de ce que la relecture
@@ -32,18 +35,20 @@ export function saleForSearchReview(
   // Sans relecture (aperçu public, offre Découverte), rien n'est vidé. Pour un compte, même règle que la
   // fiche : un champ n'est vidé que si la relecture renvoie sa ligne ; relecture en attente ou en
   // échec, rien n'est vidé (la vente retenue est mise en quarantaine côté serveur).
-  if (requestStatus === "disabled") return { ...sale, blocked: NOTHING_BLOCKED };
+  if (requestStatus === "disabled") {
+    return { ...sale, blocked: { ...NOTHING_BLOCKED, occupancy: false, rooms: false } };
+  }
 
-  const blocked = saleBlockedFields({
-    aiReviewProjections: projections,
-    aiReviewStatus: requestStatus,
-  });
   const review = (fieldKey: AiReviewFieldKey) =>
     getAiReviewFieldResult(projections, fieldKey, requestStatus).blocked;
+  const blocked: SearchBlockedFields = {
+    ...saleBlockedFields({ aiReviewProjections: projections, aiReviewStatus: requestStatus }),
+    occupancy: review("property.occupancy_status"),
+    rooms: review("property.rooms_count"),
+  };
   const { type: typeBlocked, city: cityBlocked, date: dateBlocked, price: priceBlocked } = blocked;
   const surfaceBlocked = blocked.surface != null;
-  const occupancyBlocked = review("property.occupancy_status");
-  const roomsBlocked = review("property.rooms_count");
+  const { occupancy: occupancyBlocked, rooms: roomsBlocked } = blocked;
   const parkingBlocked = review("property.parking_count");
   const energyBlocked = AI_REVIEW_ENERGY_FIELD_KEYS.some(review);
 
