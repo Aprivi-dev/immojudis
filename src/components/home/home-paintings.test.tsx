@@ -1,87 +1,73 @@
 // @vitest-environment jsdom
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { imageConfigDefault } from "next/dist/shared/lib/image-config";
-import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import nextConfig from "../../../next.config";
-
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
-vi.mock("@/hooks/use-launch-offer", () => ({
-  useLaunchOffer: () => ({ active: false, pending: false }),
-}));
-
 import { SiteFooterFrieze } from "../SiteFooterFrieze";
-import { HOME_PAINTING_QUALITY } from "./home-paintings";
-import { HomeHero } from "./HomeHero";
-import { HomeIntro } from "./HomeIntro";
-import { HomeDossier } from "./HomeScenes";
+import { HOME_PAINTING_QUALITY, homePaintingUrl, type HomePaintingName } from "./home-paintings";
+import { HOME_SHEETS, HomeSheet, showView, type HomeSheetName } from "./HomeSheet";
 
-const PAINTINGS = "public/media/landing/accueil";
-
-/** Largeur du fichier d'origine le plus large (WebP avec perte, chunk « VP8 »). */
-const widestPainting = Math.max(
-  ...readdirSync(PAINTINGS)
-    .filter((file) => file.endsWith(".webp"))
-    .map((file) => {
-      const bytes = readFileSync(join(PAINTINGS, file));
-      if (bytes.toString("ascii", 12, 16) !== "VP8 ") throw new Error(`${file} : format inattendu`);
-      return bytes.readUInt16LE(26) & 0x3fff;
-    }),
-);
-
-function parse(element: ReactElement): DocumentFragment {
-  const template = document.createElement("template");
-  template.innerHTML = renderToStaticMarkup(element);
-  return template.content;
+/** Largeur et hauteur d'un fichier WebP, avec perte (« VP8 ») ou étendu (« VP8X »). */
+function webpSize(name: HomePaintingName): { width: number; height: number } {
+  const bytes = readFileSync(join("public", homePaintingUrl(name)));
+  const format = bytes.toString("ascii", 12, 16);
+  if (format === "VP8 ")
+    return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+  if (format === "VP8X")
+    return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+  throw new Error(`${name} : format inattendu (${format})`);
 }
 
-function backgrounds(root: DocumentFragment): Array<{ painting: string; url: string }> {
-  return [...root.querySelectorAll("[style*='background-image']")].map((element) => {
-    const url = /url\("([^"]+)"\)/.exec(element.getAttribute("style") ?? "")?.[1] ?? "";
-    const painting = /\/accueil\/([\w-]+)\.webp/.exec(decodeURIComponent(url))?.[1] ?? "";
-    return { painting, url };
-  });
-}
-
-describe("home paintings", () => {
-  it("gives the opening's landing view the src, srcset, sizes, loading and fetch priority of the first-screen painting", () => {
-    const hero = parse(<HomeHero />).querySelector("img[alt^='Peinture : la Justice']");
-    const landing = parse(<HomeIntro />).querySelector("img");
-    expect(hero).not.toBeNull();
-    expect(landing).not.toBeNull();
-    for (const attribute of ["src", "srcset", "sizes", "loading", "fetchpriority"]) {
-      expect(landing?.getAttribute(attribute), attribute).toBe(hero?.getAttribute(attribute));
-    }
+describe("peintures de l'accueil", () => {
+  it("sert la frise du pied de page par l'optimiseur, à sa taille d'origine", () => {
+    const template = document.createElement("template");
+    template.innerHTML = renderToStaticMarkup(<SiteFooterFrieze />);
+    const url = template.content.querySelector("img")?.getAttribute("src") ?? "";
+    expect(url).toMatch(/^\/_next\/image\?/);
+    // Configuration d'images par défaut de Next (Vitest ne lit pas `next.config.ts`) : la
+    // configuration réelle est gardée par le test suivant.
+    expect(Number(new URL(url, "https://x.test").searchParams.get("w"))).toBeGreaterThanOrEqual(
+      webpSize("09-frise").width,
+    );
   });
 
-  it("serves every painting laid without sizes through the optimizer, at full size, one address each", () => {
-    const crops = backgrounds(parse(<HomeDossier />));
-    const opening = backgrounds(parse(<HomeIntro />));
-    const frieze =
-      parse(<SiteFooterFrieze />)
-        .querySelector("img")
-        ?.getAttribute("src") ?? "";
-    expect(crops).toHaveLength(9);
-    expect(opening.map(({ painting }) => painting)).toEqual(["06-bougies", "07-audience"]);
-
-    for (const { url } of [...crops, ...opening, { url: frieze }]) {
-      expect(url).toMatch(/^\/_next\/image\?/);
-      // Configuration d'images par défaut de Next (Vitest ne lit pas `next.config.ts`) : la
-      // configuration réelle est gardée par le test suivant.
-      expect(Number(new URL(url, "https://x.test").searchParams.get("w"))).toBeGreaterThanOrEqual(
-        widestPainting,
-      );
-    }
-    const cropUrl = (painting: string) => crops.find((crop) => crop.painting === painting)?.url;
-    for (const { painting, url } of opening) expect(url).toBe(cropUrl(painting));
-    expect(frieze).toBe(cropUrl("09-frise"));
-  });
-
-  it("lets the optimizer of next.config.ts serve the paintings at their quality and full width", () => {
+  it("l'optimiseur de next.config.ts sert les peintures à leur qualité et à leur pleine largeur", () => {
     const { deviceSizes = imageConfigDefault.deviceSizes, qualities } = nextConfig.images ?? {};
     expect(qualities).toContain(HOME_PAINTING_QUALITY);
-    expect(Math.max(...deviceSizes)).toBeGreaterThanOrEqual(widestPainting);
+    for (const name of ["09-frise", "justice", "06-bougies", "08-cle"] as const)
+      expect(Math.max(...deviceSizes), name).toBeGreaterThanOrEqual(webpSize(name).width);
+  });
+});
+
+describe("planches de vues", () => {
+  const names = Object.keys(HOME_SHEETS) as HomeSheetName[];
+
+  it.each(names)("%s : la taille et les vues déclarées sont celles du fichier", (name) => {
+    const { columns, views, width, height } = HOME_SHEETS[name];
+    expect(webpSize(name)).toEqual({ width, height });
+    expect(width % columns).toBe(0);
+    expect(height % Math.ceil(views / columns)).toBe(0);
+  });
+
+  it("montre la vue demandée, et s'arrête à la première et à la dernière", () => {
+    const sheet = document.createElement("img");
+    const shown = (view: number) => {
+      showView(sheet, "balance", view);
+      return sheet.style.transform;
+    };
+    expect(shown(0)).toBe("translate(0%, 0%)");
+    // Cinq vues par ligne, quatre lignes : la vue 7 est la troisième de la deuxième ligne.
+    expect(shown(7.4)).toBe("translate(-40%, -25%)");
+    expect(shown(19)).toBe("translate(-80%, -75%)");
+    expect(shown(40)).toBe(shown(19));
+    expect(shown(-3)).toBe(shown(0));
+  });
+
+  it("sans script, la planche est rendue sur la vue choisie", () => {
+    const markup = renderToStaticMarkup(<HomeSheet name="cle" view={13} />);
+    expect(markup).toContain("width:400%");
+    expect(markup).toContain("translate(-25%, -75%)");
   });
 });

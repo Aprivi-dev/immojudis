@@ -14,38 +14,37 @@ const MEDIA = "/media/landing/accueil";
 export const HOME_PAINTING_QUALITY = 85;
 
 export type HomePaintingName =
-  | "01-hero"
-  | "02-pieces"
-  | "03-quartier"
-  | "04-plafond"
-  | "05-alertes"
+  | "justice"
+  | "justice-mains"
+  | "justice-yeux"
+  | "retable-pieces"
+  | "retable-quartier"
+  | "retable-alertes"
+  | "balance"
   | "06-bougies"
-  | "07-audience"
+  | "flamme"
+  | "audience"
   | "08-cle"
+  | "cle"
   | "09-frise";
 
-/** Fichier d'origine de l'image fixe d'une peinture. */
+/** Fichier d'origine d'une peinture. */
 export function homePaintingUrl(name: HomePaintingName): string {
   return `${MEDIA}/${name}.webp`;
 }
 
-/** Boucle vidéo muette d'une peinture. */
-export function homePaintingLoopUrl(name: HomePaintingName): string {
-  return `${MEDIA}/${name}.mp4`;
-}
+/** Boucle vidéo muette de la frise du pied de page. */
+export const FRIEZE_LOOP_URL = `${MEDIA}/09-frise.mp4`;
 
 /**
- * Une peinture posée sans `sizes` (fonds des recadrages et de l'ouverture, frise du pied de page) :
- * servie par l'optimiseur d'images comme les `<img>` de l'accueil, au format que le navigateur
- * accepte (AVIF, WebP), à sa taille d'origine : sans `sizes`, l'adresse demande la plus grande des
- * `images.deviceSizes` de `next.config.ts` (3 840 px par défaut), que l'optimiseur n'agrandit pas.
- * Si cette largeur passait sous celle des fichiers, il les réduirait (`home-paintings.test.tsx` le
- * vérifie). Les recadrages grossissent en traversant l'écran : une variante réduite s'y verrait
- * floue. Une seule adresse par peinture : ses emplois se partagent le même téléchargement.
+ * La frise du pied de page, posée sans `sizes` : servie par l'optimiseur d'images au format que le
+ * navigateur accepte (AVIF, WebP), à sa taille d'origine. Sans `sizes`, l'adresse demande la plus
+ * grande des `images.deviceSizes` de `next.config.ts` (3 840 px par défaut), que l'optimiseur
+ * n'agrandit pas ; sous la largeur du fichier, il le réduirait (`home-paintings.test.tsx`).
  */
-export function homePaintingFullSizeUrl(name: HomePaintingName): string {
+export function friezeImageUrl(): string {
   return getImageProps({
-    src: homePaintingUrl(name),
+    src: homePaintingUrl("09-frise"),
     alt: "",
     fill: true,
     quality: HOME_PAINTING_QUALITY,

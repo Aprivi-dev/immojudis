@@ -11,7 +11,7 @@ import { DEFAULT_HOME_CEILING_FEATURE, HomeOffers } from "./HomeOffers";
 afterEach(cleanup);
 
 describe("HomeOffers free offer card", () => {
-  it("announces the single unlock of the free account, with one sign-up link under the cards", () => {
+  it("announces the single unlock of the free account, with its sign-up link in the same card", () => {
     render(<HomeOffers />);
 
     const card = screen.getByRole("heading", { name: "Découverte" }).closest("article")!;
@@ -22,7 +22,7 @@ describe("HomeOffers free offer card", () => {
     ).toBeTruthy();
     const cta = screen.getByRole("link", { name: /Créer mon compte gratuit/ });
     expect(cta.getAttribute("href")).toBe("/login?mode=investor");
-    expect(cta.closest("article")).toBeNull();
+    expect(card.contains(cta)).toBe(true);
   });
 
   it("says what the server read of the fee regime switch: tribunal only, no « offre plafond »", () => {
@@ -56,6 +56,6 @@ describe("HomeOffers free offer card", () => {
     const card = screen.getByRole("heading", { name: "Découverte" }).closest("article")!;
     expect(card.textContent).toContain("Accès aux annonces");
     expect(card.textContent).toContain("Jusqu’à 10 favoris");
-    expect(card.textContent).toContain("Gratuit, sans limite de durée.");
+    expect(card.textContent).toContain("0\u00a0€, sans limite de durée.");
   });
 });

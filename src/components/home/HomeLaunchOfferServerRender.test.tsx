@@ -7,8 +7,9 @@ vi.mock("@/hooks/use-analysis-checkout-open", () => ({ useAnalysisCheckoutOpen: 
 vi.mock("@/lib/client-billing", () => ({ fetchLaunchOffer: vi.fn() }));
 
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
+import { HOME_TRIAL_NOTE } from "@/lib/launch-offer";
+import { HomeHeroActions } from "./HomeActions";
 import { HomeOffers } from "./HomeOffers";
-import { HomePrimaryAction } from "./HomePrimaryAction";
 import { HomeFaq, homeFaqItems } from "./HomeSections";
 
 function textOf(markup: string): string {
@@ -17,7 +18,7 @@ function textOf(markup: string): string {
   for (const char of markup) {
     if (char === "<") inTag = true;
     else if (char === ">") inTag = false;
-    else if (!inTag) text += char;
+    else if (!inTag) text += /\s/.test(char) ? " " : char;
   }
   return text.replaceAll("&#x27;", "’").replaceAll("&#39;", "’").replace(/\s+/g, " ");
 }
@@ -26,7 +27,7 @@ function renderHome(trialOpen: boolean | undefined) {
   return textOf(
     renderToString(
       <LaunchOfferProvider initialActive={trialOpen}>
-        <HomePrimaryAction />
+        <HomeHeroActions />
         <HomeOffers />
         <HomeFaq trialOpen={trialOpen} />
       </LaunchOfferProvider>,
@@ -47,8 +48,8 @@ describe("accueil : l'essai au rendu serveur", () => {
 
   it("essai fermé, lu : ni l'écran, ni les offres, ni la FAQ n'annoncent d'essai", () => {
     const text = renderHome(false);
-    expect(text).not.toContain("jours d’accès complet");
-    expect(text).toContain("Explorez gratuitement. Analysez en profondeur.");
+    expect(text).not.toContain(HOME_TRIAL_NOTE);
+    expect(text).toContain("Gratuit pour chercher, sur abonnement pour chiffrer.");
     expect(text).not.toMatch(/jours d’essai|Quand commence l’essai|Et après l’essai/);
     expect(text).toContain("Combien coûte l’inscription ?");
   });
@@ -57,7 +58,7 @@ describe("accueil : l'essai au rendu serveur", () => {
     const text = renderHome(undefined);
     expect(text).toContain("Et après l’essai gratuit ?");
     expect(text).toContain("Quand l’essai est ouvert à l’inscription, il commence");
-    expect(text).not.toContain("jours d’accès complet");
+    expect(text).not.toContain(HOME_TRIAL_NOTE);
   });
 });
 
@@ -66,14 +67,14 @@ describe("accueil : questions et données structurées (FAQPage) suivent l'état
     homeFaqItems({ trialOpen }).map((item) => item.question);
 
   it("retire les deux questions sur l'essai quand il est fermé", () => {
-    expect(questions(false)).not.toContain("Quand commence l’essai ?");
+    expect(questions(false)).not.toContain("Quand commence l’essai\u00a0?");
     expect(questions(false).some((question) => question.includes("essai"))).toBe(false);
   });
 
   it("les garde quand il est ouvert, et en version neutre quand l'état n'est pas lu", () => {
-    expect(questions(true)).toContain("Quand commence l’essai ?");
-    expect(questions(undefined)).toContain("Quand commence l’essai gratuit ?");
-    expect(questions(undefined)).not.toContain("Quand commence l’essai ?");
+    expect(questions(true)).toContain("Quand commence l’essai\u00a0?");
+    expect(questions(undefined)).toContain("Quand commence l’essai gratuit\u00a0?");
+    expect(questions(undefined)).not.toContain("Quand commence l’essai\u00a0?");
     expect(questions(true)).toHaveLength(questions(undefined).length);
     expect(questions(false)).toHaveLength(questions(true).length - 2);
   });

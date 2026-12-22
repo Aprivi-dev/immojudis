@@ -12,7 +12,7 @@ function block(selector: string): string {
 }
 
 describe("accueil : cibles tactiles (repasse design n° 20)", () => {
-  it.each([".textLink", ".proof a"])("%s mesure au moins 44 px de haut", (selector) => {
-    expect(block(selector)).toMatch(/min-height:\s*44px;/);
+  it("un lien hors d'une phrase (`.textLink`) mesure au moins 44 px de haut", () => {
+    expect(block(".textLink")).toMatch(/min-height:\s*44px;/);
   });
 });
