@@ -4,6 +4,7 @@ import {
   toggleComparedSale,
   type ComparedSale,
 } from "@/lib/search/sale-comparison";
+import { saleClosesAt } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 
 const EMPTY_SELECTION: ComparedSale[] = [];
@@ -26,7 +27,11 @@ export function useSaleComparison(scope: string | null) {
       if (scope == null) return;
       setSelection((current) => ({
         scope,
-        items: toggleComparedSale(current.scope === scope ? current.items : [], sale),
+        items: toggleComparedSale(
+          current.scope === scope ? current.items : [],
+          sale,
+          saleClosesAt(sale),
+        ),
       }));
     },
     [scope],

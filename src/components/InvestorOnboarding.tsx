@@ -27,7 +27,8 @@ import { firstSearchToUrl, SALE_CEILING_ANCHOR, type FirstSearch } from "@/lib/o
 import * as queryKeys from "@/lib/query-keys";
 import { HOME_TYPE_OPTIONS, countActiveSearchFilters } from "@/lib/search/search-filters";
 import { validateSalesSearch } from "@/lib/search/search-url-state";
-import { formatDate, formatPrice, formatStartingPrice } from "@/lib/format";
+import { formatDueDate, formatPrice, formatStartingPrice } from "@/lib/format";
+import { saleDueDate } from "@/lib/sale-window";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import type { AuctionSale } from "@/lib/types";
 import type { PlanEntitlements } from "@/lib/plans";
@@ -203,6 +204,8 @@ export function InvestorOnboarding({
       ? pathWithSearch(ONBOARDING_PREVIEW_PATH, criteria)
       : null,
   );
+
+  const suggestedDue = suggestedSale ? saleDueDate(suggestedSale) : null;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -505,7 +508,7 @@ export function InvestorOnboarding({
                   </label>
                 ) : null}
               </div>
-              {suggestedSale ? (
+              {suggestedSale && suggestedDue ? (
                 <div
                   data-testid="onboarding-suggested-sale"
                   className="rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-foreground"
@@ -518,7 +521,7 @@ export function InvestorOnboarding({
                     {[
                       suggestedSale.city,
                       `Mise à prix : ${formatStartingPrice(suggestedSale.starting_price_eur)}`,
-                      `Vente : ${formatDate(suggestedSale.sale_date)}`,
+                      `${suggestedDue.closing ? "" : "Vente : "}${formatDueDate(suggestedDue)}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

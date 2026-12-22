@@ -118,9 +118,10 @@ const DenseRow = memo(function DenseRow({
     pepiteFloodExposed,
   });
   // Le pavé ne montre qu'un jour à venir, lisible et non bloqué ; sinon la date se dit en toutes
-  // lettres après la commune (« Vente passée », « Date à confirmer »…).
+  // lettres après la commune (« Vente passée », « Date à confirmer »…). Une clôture s'y dit aussi : le
+  // pavé seul la ferait prendre pour le jour de la vente.
   const dayParts = facts.blocked.date ? null : (facts.shortDate?.split(/\s+/u) ?? null);
-  const dateInText = !dayParts;
+  const dateInText = !dayParts || facts.closing;
   const place = facts.blocked.city ? (
     <AiReviewField fieldKey="property.city" fallback="Localisation à préciser" {...facts.review}>
       {facts.city}
@@ -218,7 +219,7 @@ const DenseRow = memo(function DenseRow({
                 fallback="Date à confirmer"
                 {...facts.review}
               >
-                {facts.dateText}
+                {facts.closing ? `Clôture le ${facts.shortDate}` : facts.dateText}
               </AiReviewField>
             </>
           ) : null}

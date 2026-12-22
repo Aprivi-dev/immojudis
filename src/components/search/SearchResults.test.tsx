@@ -291,7 +291,7 @@ describe("useful public discovery", () => {
     expect([...facts.querySelectorAll("dd")].map((value) => value.textContent)).toEqual([
       "60 m²",
       "3",
-      "1 oct. 2099",
+      "1 oct. 991er octobre 2099",
     ]);
     expect(screen.getByRole("button", { name: "Définition : mise à prix" })).toBeTruthy();
     expect(screen.getByText("mise à prix").className).not.toContain("text-xs");
@@ -468,7 +468,7 @@ describe("useful public discovery", () => {
       expect(facts(view.container)).toEqual({
         Surface: "50 m²",
         Pièces: "4",
-        "Vente le": "20 janv. 2099",
+        "Vente le": "20 janv. 9920 janvier 2099",
       });
       cleanup();
       view = renderCard({ rooms_count: 4 }, { locked: false, analysisLocked: true });
@@ -478,11 +478,31 @@ describe("useful public discovery", () => {
       expect(facts(view.container)).toEqual({
         Surface: "50 m²",
         Occupation: "Libre",
-        "Vente le": "20 janv. 2099",
+        "Vente le": "20 janv. 9920 janvier 2099",
       });
       const occupancy = [...view.container.querySelectorAll("dd")][1];
       expect(occupancy.className).toContain("text-success");
     });
+
+    it.each([
+      ["2027-01-27T09:00:00Z", "27 janv. 27", "27 janvier 2027"],
+      ["2026-09-30T09:00:00Z", "30 sept. 26", "30 septembre 2026"],
+    ])(
+      "écrit l'année sur deux chiffres dans la case, en entier pour les aides vocales : %s",
+      (sale_date, shown, read) => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-01T09:00:00Z") });
+        try {
+          const { container } = renderCard({ sale_date });
+          const cell = [...container.querySelectorAll("dl dd")].at(-1)!;
+          const visible = cell.querySelector("[aria-hidden]")!;
+          const spoken = cell.querySelector(".sr-only")!;
+          expect(visible.textContent).toBe(shown);
+          expect(spoken.textContent).toBe(read);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
 
     it("ramène les faits sur une ligne pour le mobile", () => {
       const { container } = renderCard(

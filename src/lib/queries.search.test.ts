@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   getSaleMapPoints,
   getSaleRowsByIds,
@@ -131,6 +131,36 @@ describe("Supabase sale search query", () => {
     for (const column of present) expect(columns).toContain(column);
     for (const column of absent) expect(columns).not.toContain(column);
     expect(client.builders[0].calls).toContainEqual(["in", "id", ["a"]]);
+  });
+
+  it("ne garde le calendrier d'une carte que pour une clôture, sans lire le reste de la procédure", async () => {
+    const sale_window = { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" };
+    const rows = [
+      { id: "a", sale_window, sale_session: null },
+      { id: "b", sale_window: null, sale_session: null },
+      // Séance d'un seul jour : la pastille de la carte compte jusqu'à la vente, comme sans calendrier.
+      {
+        id: "c",
+        sale_window: null,
+        sale_session: { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-21T16:00:00Z" },
+      },
+    ];
+    const expected = [
+      { id: "a", sale_procedure: { sale_window, sale_session: null } },
+      { id: "b" },
+      { id: "c" },
+    ];
+    const analysis = new QueryClient([rows.map(({ id }) => ({ id })), rows]);
+    expect(await getSalesForSearch({}, 24, "date_asc", 0, { client: analysis as never })).toEqual(
+      expected,
+    );
+    const cards = new QueryClient([rows]);
+    expect(await getSaleRowsByIds(["a", "b", "c"], "card", { client: cards as never })).toEqual(
+      expected,
+    );
+    const columns = String(cards.builders[0].calls.find((call) => call[0] === "select")?.[1]);
+    expect(columns.split(",")).toContain("sale_window:sale_procedure->sale_window");
+    expect(columns.split(",")).not.toContain("sale_procedure");
   });
 
   it("la seconde lecture d'une recherche Analyse ne renvoie pas la liste d'identifiants", async () => {
@@ -362,8 +392,8 @@ describe("Supabase sale search query", () => {
     });
   });
 
-  it("keeps discovery on one request because its security barrier makes two phases slower", async () => {
-    const client = new QueryClient([[{ id: "discovery" }]]);
+  it("keeps discovery on one sorted request because its security barrier makes two phases slower", async () => {
+    const client = new QueryClient([[{ id: "discovery", sale_venue_type: "tribunal" }]]);
 
     await getSalesForSearch({}, 1, "date_asc", 0, {
       discovery: true,
@@ -373,6 +403,44 @@ describe("Supabase sale search query", () => {
     expect(client.builders).toHaveLength(1);
     expect(client.builders[0].calls.some((call) => call[0] === "range")).toBe(true);
     expect(client.builders[0].calls.find((call) => call[0] === "select")?.[1]).not.toBe("id");
+  });
+
+  describe("calendrier d'une page Découverte : lu à part, par identifiants", () => {
+    const sale_window = { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" };
+    const page = [
+      { id: "notaire", sale_venue_type: "notary" },
+      { id: "tribunal", sale_venue_type: "tribunal" },
+    ];
+    const read = (client: QueryClient) =>
+      getSalesForSearch({}, 24, "date_asc", 0, { discovery: true, client: client as never });
+
+    it("ne demande jamais `sale_procedure` dans la requête triée, ni le calendrier d'un tribunal", async () => {
+      const client = new QueryClient([page, [{ id: "notaire", sale_window, sale_session: null }]]);
+      expect(await read(client)).toEqual([
+        { ...page[0], sale_procedure: { sale_window, sale_session: null } },
+        page[1],
+      ]);
+      const [sorted, schedules] = client.builders.map(({ calls }) => calls);
+      expect(sorted.some(([method]) => method === "order")).toBe(true);
+      expect(JSON.stringify(sorted)).not.toContain("sale_procedure");
+      expect(schedules).toEqual([
+        [
+          "select",
+          "id,sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session",
+        ],
+        ["in", "id", ["notaire"]],
+      ]);
+    });
+
+    it("affiche la liste sans clôture quand cette lecture échoue", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const client = new QueryClient([page], [null, { code: "57014", message: "timeout" }]);
+      expect(await read(client)).toEqual(page);
+      // Le code de l'erreur seulement, jamais son message.
+      expect(warn.mock.calls).toEqual([["[search] calendrier des ventes indisponible:", "57014"]]);
+      warn.mockRestore();
+      expect(client.builders).toHaveLength(2);
+    });
   });
 });
 

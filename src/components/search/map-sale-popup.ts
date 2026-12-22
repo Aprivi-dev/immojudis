@@ -1,6 +1,11 @@
 import type { Map as MapboxMap, Popup } from "mapbox-gl";
 import { dpeColor, extractDpe } from "@/lib/dpe";
-import { formatDate, formatPricePerM2, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import {
+  formatDueDate,
+  formatPricePerM2,
+  formatStartingPrice,
+  propertyTypeLabel,
+} from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import { escapeHtml } from "@/lib/guards";
 import { mapboxSatelliteImageUrl } from "@/lib/mapbox";
@@ -15,6 +20,7 @@ import { PEPITE_LABEL } from "@/lib/pepite-copy";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
 import { saleHeading } from "@/lib/sale-heading";
 import { firstPropertyImage } from "@/lib/sale-media";
+import { saleDueDate } from "@/lib/sale-window";
 import { saleCityName } from "@/lib/search/city-name";
 import type { SearchReviewedSale } from "@/lib/search/reviewed-sale";
 import { getDisplaySurface, getSaleSurface } from "@/lib/surface";
@@ -115,6 +121,7 @@ function buildPopupHtml(sale: MappedSale, access: PopupAccess) {
         width: 420,
         height: 250,
       }) || firstPropertyImage(sale.media);
+  const dateText = saleDateText(sale);
   const detailUrl = popupDetailUrl(sale.id);
   const positionNote = isMunicipalityCenter(sale)
     ? "Centre de la commune, position approximative"
@@ -162,7 +169,7 @@ function buildPopupHtml(sale: MappedSale, access: PopupAccess) {
         </div>
         <div class="immo-mapbox-popup-tags">
           <span>${escapeHtml(propertyTypeLabel(sale.property_type))}</span>
-          ${sale.sale_date ? `<span>${escapeHtml(formatDate(sale.sale_date))}</span>` : ""}
+          ${dateText ? `<span>${escapeHtml(dateText)}</span>` : ""}
           ${
             !access.analysisLocked && dpe.class
               ? `<span style="background:${escapeHtml(
@@ -307,13 +314,18 @@ function stackNodes(view: StackView): HTMLElement[] {
   return [title, ...note, list];
 }
 
+function saleDateText(sale: AuctionSale): string | null {
+  const due = saleDueDate(sale);
+  return due.date ? formatDueDate(due) : null;
+}
+
 function saleFacts(sale: AuctionSale): string {
   const surface = getDisplaySurface(sale);
   return [
     sale.pepite ? PEPITE_LABEL : null,
     propertyTypeLabel(sale.property_type),
     surface.value == null ? null : surface.label,
-    sale.sale_date ? formatDate(sale.sale_date) : null,
+    saleDateText(sale),
   ]
     .filter(Boolean)
     .join(" · ");

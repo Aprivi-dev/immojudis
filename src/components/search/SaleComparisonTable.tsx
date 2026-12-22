@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { formatDate, formatPricePerM2, formatStartingPrice, occupancyLabel } from "@/lib/format";
+import {
+  formatDueDate,
+  formatPricePerM2,
+  formatStartingPrice,
+  occupancyLabel,
+  summaryDueDate,
+} from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import Link from "next/link";
 import { saleDetailPath } from "@/lib/navigation";
@@ -61,7 +67,10 @@ const ROWS: {
   { label: "Commune", value: (sale) => sale.city || "À préciser" },
   { label: "Département", value: (sale) => sale.department || "Non renseigné" },
   { label: "Type de vente", value: (sale) => VENUE_LABELS[sale.venueType] },
-  { label: "Date de vente", value: (sale) => formatDate(sale.saleDate) },
+  {
+    label: "Date de vente",
+    value: (sale) => formatDueDate(summaryDueDate(sale)),
+  },
   { label: "Occupation", value: (sale) => occupancyLabel(sale.occupancy) },
   { label: "Mise à prix", value: (sale) => formatStartingPrice(sale.startingPriceEur) },
   {

@@ -1,12 +1,13 @@
 import type { AuctionSale } from "./types";
 import { addDays, calendarDaysBetween, isCalendarDay } from "@/lib/calendar-day";
-import { parseSaleWindow } from "./sale-window";
+import { saleScheduleEnd } from "./sale-window";
 import { asRecordOrNull } from "@/lib/guards";
 import { parisDateKey, parisMidnightUtc } from "@/lib/paris-time";
 
 export type SaleCountdownTarget = {
   target: Date | null;
   kind: "window" | "day" | "instant" | "unknown";
+  /** Jour de Paris de l'échéance quand son heure n'est pas connue. */
   dateOnly?: string;
   deadlineKnown?: boolean;
 };
@@ -27,16 +28,19 @@ export function resolveSaleCountdownTarget(
 ): SaleCountdownTarget | null {
   const procedure = asRecordOrNull(sale.sale_procedure);
   const rawPayload = asRecordOrNull(sale.raw_payload);
-  const schedules = [
+  const end = saleScheduleEnd(sale, [
     procedure?.sale_window,
     procedure?.sale_session,
     rawPayload?.source_sale_schedule,
-  ];
-
-  for (const schedule of schedules) {
-    const parsed = parseSaleWindow(schedule);
-    if (!parsed) continue;
-    return { target: new Date(parsed.closes_at), kind: "window" };
+  ]);
+  if (end) {
+    // Un jour seul, ou minuit UTC (heure inconnue, comme dans `saleHearingTime`) : pas d'heure à compter.
+    const endDate = new Date(end.at);
+    return {
+      target: isCalendarDay(end.at) ? nextParisMidnight(end.at) : endDate,
+      kind: "window",
+      dateOnly: endDate.getTime() % 86_400_000 ? undefined : parisDateKey(endDate),
+    };
   }
 
   if (!sale.sale_date) return null;

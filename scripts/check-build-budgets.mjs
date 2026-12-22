@@ -180,7 +180,9 @@ const MAX_CLIENT_CHUNK_BYTES = 335_000;
 // la garantie pour enchérir (total mesuré 6 969 761 sur main, 239 octets sous l'ancien plafond).
 // 17/12/2026 : 7 100 000, relevé de 100 000 sur décision du propriétaire, « Mes points à écarter » dans la
 // recherche (total mesuré 6 998 634, 1 366 octets sous l'ancien plafond).
-const MAX_TOTAL_CLIENT_JS_BYTES = 7_100_000;
+// 22/12/2026 : 7 150 000, relevé de 50 000 sur décision du propriétaire, « Clôture le » (7 094 339 mesurés sur sa
+// branche) et le nouvel accueil (7 098 695 sur la sienne) : environ 7 110 500 une fois réunis.
+const MAX_TOTAL_CLIENT_JS_BYTES = 7_150_000;
 const MAX_LANDING_IMAGE_BYTES = 350_000;
 // Homepage editorial photography (heavier than the default landing image budget).
 // Refonte de l'accueil du 24/11/2026 : neuf peintures et leurs boucles vidéo (3,7 Mo, chargées à

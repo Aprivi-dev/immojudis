@@ -2540,6 +2540,43 @@ describe("the free unlock on the sale page", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("dit la clôture d'une vente ouverte plusieurs jours dans la barre mobile", async () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    const { sale, marketEstimate } = EXAMPLE_SALE_RECORDS.bordeaux;
+    const opens_at = "2099-12-21T13:00:00Z";
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AnalysisSaleDetailView
+          sale={
+            {
+              ...sale,
+              sale_venue_type: "notary",
+              sale_legal_framework: "voluntary_notarial",
+              source_blocks: null,
+              sale_date: opens_at,
+              sale_procedure: { sale_window: { opens_at, closes_at: "2099-12-27T17:00:00Z" } },
+              sale_conditions: { procedure: "notarial_auction", deposit_eur: 12_000 },
+            } as AuctionSale
+          }
+          marketEstimateOverride={marketEstimate}
+          adjudicationStatisticsEnabled={false}
+          openFeeRegimes={["tribunal", "notary_auction", "notary_online"]}
+        />
+      </QueryClientProvider>,
+    );
+    const hero = document.querySelector<HTMLElement>("[data-hero-actions]")!;
+    hero.getBoundingClientRect = () => ({ bottom: -40 }) as DOMRect;
+    await waitFor(() => {
+      fireEvent.scroll(window);
+      expect(screen.getByTestId("mobile-action-bar").textContent).toMatch(
+        /votre plafond · clôture le 27 déc. 2099/,
+      );
+    });
+  });
+
   it("offers « Mon dossier » (free storage) to a signed-in account, with the ceiling of the calculator", async () => {
     renderUnlocked();
 

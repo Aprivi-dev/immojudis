@@ -4,9 +4,8 @@ import type { AuctionSale } from "@/lib/types";
 import {
   LISTING_DETAIL_LINE,
   LISTING_LAUNCH_OFFER_LINE,
-  PAST_SALE_LABEL,
   listingAccessLine,
-  listingDateLabel,
+  listingDate,
   listingDepartmentLine,
   listingLinkLabel,
   listingPricePerM2,
@@ -152,28 +151,27 @@ describe("listingAccessLine", () => {
   });
 });
 
-describe("listingDateLabel", () => {
+describe("listingDate", () => {
   const now = new Date("2026-10-19T10:00:00Z");
   const on = (sale_date: string | null) => ({ sale_date }) as unknown as AuctionSale;
 
   it("remplace une date passée par « Vente passée »", () => {
-    expect(listingDateLabel(on("2020-03-12T09:00:00Z"), now)).toBe(PAST_SALE_LABEL);
-    expect(listingDateLabel(on("2026-10-18T10:00:00Z"), now)).toBe(PAST_SALE_LABEL);
-    expect(PAST_SALE_LABEL).toBe("Vente passée");
+    expect(listingDate(on("2020-03-12T09:00:00Z"), now).text).toBe("Vente passée");
+    expect(listingDate(on("2026-10-18T10:00:00Z"), now).text).toBe("Vente passée");
   });
 
   it("garde la date d'aujourd'hui jusqu'à minuit (heure de Paris), même une fois l'heure passée", () => {
-    expect(listingDateLabel(on("2026-10-19T08:00:00Z"), now)).toContain("19 octobre 2026");
-    expect(listingDateLabel(on("2026-10-19"), now)).toContain("19 octobre 2026");
+    expect(listingDate(on("2026-10-19T08:00:00Z"), now).text).toContain("19 octobre 2026");
+    expect(listingDate(on("2026-10-19"), now).text).toContain("19 octobre 2026");
   });
 
   it("garde la date d'une vente à venir", () => {
-    expect(listingDateLabel(on("2026-11-20T14:00:00Z"), now)).toContain("20 novembre 2026");
+    expect(listingDate(on("2026-11-20T14:00:00Z"), now).text).toContain("20 novembre 2026");
   });
 
   it("garde « Date à confirmer » quand la date manque ou est illisible", () => {
-    expect(listingDateLabel(on(null), now)).toBe("Date à confirmer");
-    expect(listingDateLabel(on("pas une date"), now)).toBe("Date à confirmer");
+    expect(listingDate(on(null), now).text).toBe("Date à confirmer");
+    expect(listingDate(on("pas une date"), now).text).toBe("Date à confirmer");
   });
 });
 

@@ -13,11 +13,12 @@ import {
   readSaleComparisonSnapshot,
   type ComparedSale,
 } from "@/lib/search/sale-comparison";
-import { asRecord } from "@/lib/guards";
-import { asRecord as normalizeJsonObject } from "@/lib/guards";
+import { asRecord, asRecordOrNull } from "@/lib/guards";
+import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
+import { saleClosesAt } from "@/lib/sale-window";
 
 type AnalysisSetRow = Database["public"]["Tables"]["user_sale_analysis_sets"]["Row"];
 type AnalysisSetInsert = Database["public"]["Tables"]["user_sale_analysis_sets"]["Insert"];
@@ -80,6 +81,8 @@ type SaleAnalysisSaleSummary = {
   department: string | null;
   startingPriceEur: number | null;
   saleDate: string | null;
+  /** Clôture d'une vente ouverte aux offres sur plusieurs jours (`saleClosesAt`), sinon `null`. */
+  closesAt?: string | null;
   investmentScore: number | null;
 };
 
@@ -97,6 +100,7 @@ export type SaleAnalysisSummary = {
   pricedItemCount: number;
   totalUserMaxBidEur: number | null;
   averageInvestmentScore: number | null;
+  /** La plus proche échéance (`summaryDueDate`) : une date de vente ou une clôture. */
   earliestSaleDate: string | null;
   cities: string[];
 };
@@ -417,7 +421,7 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
     .map((item) => item.sale?.investmentScore)
     .filter((value): value is number => value != null && Number.isFinite(value));
   const saleDates = saleItems
-    .map((item) => item.sale?.saleDate)
+    .map(({ sale }) => sale && summaryDueDate(sale).date)
     .filter((value): value is string => Boolean(value))
     .sort();
   const cities = Array.from(
@@ -476,8 +480,8 @@ function normalizeAnalysisSet(set: AnalysisSetRow, items: SaleAnalysisItem[]): S
   return {
     ...safeSet,
     analysis_kind: normalizeAnalysisKind(set.analysis_kind),
-    assumptions: normalizeJsonObject(set.assumptions),
-    summary_snapshot: normalizeJsonObject(set.summary_snapshot),
+    assumptions: asRecord(set.assumptions),
+    summary_snapshot: asRecord(set.summary_snapshot),
     items,
     summary: buildSaleAnalysisSummary(items),
     sharing: {
@@ -516,7 +520,9 @@ async function fetchSaleSummaries(
   if (!includeAnalysis) {
     const { data, error } = await supabaseAdmin
       .from("auction_sales")
-      .select("id,city,department,starting_price_eur,sale_date,status,raw_payload")
+      .select(
+        "id,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,status,raw_payload",
+      )
       .in("id", saleIds);
     if (error) throw error;
 
@@ -530,6 +536,7 @@ async function fetchSaleSummaries(
           department: sale.department,
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
+          closesAt: closesAtOf(sale),
           investmentScore: null,
         },
       ]),
@@ -538,7 +545,9 @@ async function fetchSaleSummaries(
 
   const { data, error } = await auth.supabase
     .from("v_auction_sales_app")
-    .select("id,title,city,department,starting_price_eur,sale_date,investment_score")
+    .select(
+      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,investment_score",
+    )
     .in("id", saleIds);
 
   if (error) throw error;
@@ -560,6 +569,7 @@ async function fetchSaleSummaries(
           department: sale.department,
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
+          closesAt: closesAtOf(sale),
           investmentScore: sale.investment_score,
         },
       ]),
@@ -635,8 +645,8 @@ async function requireAnalysisSet(
     name: data.name,
     analysisKind: normalizeAnalysisKind(data.analysis_kind),
     notes: data.notes,
-    assumptions: normalizeJsonObject(data.assumptions),
-    summarySnapshot: normalizeJsonObject(data.summary_snapshot),
+    assumptions: asRecord(data.assumptions),
+    summarySnapshot: asRecord(data.summary_snapshot),
     isArchived: data.is_archived,
     is_archived: data.is_archived,
   };
@@ -766,7 +776,7 @@ export async function buildCanonicalComparisonSnapshot(
   const { data, error } = await supabaseAdmin
     .from("auction_sales")
     .select(
-      "id,city,department,property_type,sale_venue_type,sale_date,starting_price_eur,app_surface_m2,app_surface_kind,occupancy_status,rooms_count,bedrooms_count,bathrooms_count,status,raw_payload",
+      "id,city,department,property_type,sale_venue_type,sale_date,sale_procedure,starting_price_eur,app_surface_m2,app_surface_kind,occupancy_status,rooms_count,bedrooms_count,bathrooms_count,status,raw_payload",
     )
     .in("id", saleIds)
     .in("status", OPEN_SALE_STATUSES);
@@ -786,6 +796,7 @@ export async function buildCanonicalComparisonSnapshot(
       propertyType: sale.property_type,
       venueType: canonicalSaleVenueType(sale.sale_venue_type),
       saleDate: sale.sale_date,
+      closesAt: closesAtOf(sale),
       startingPriceEur: sale.starting_price_eur,
       surfaceM2: sale.app_surface_m2,
       surfaceKind: sale.app_surface_kind,
@@ -797,6 +808,14 @@ export async function buildCanonicalComparisonSnapshot(
   });
 
   return buildSaleComparisonSnapshot(comparedSales);
+}
+
+function closesAtOf(sale: {
+  sale_date: string | null;
+  sale_procedure: unknown;
+  sale_venue_type: string | null;
+}): string | null {
+  return saleClosesAt({ ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) });
 }
 
 function canonicalSaleVenueType(value: string | null): ComparedSale["venueType"] {

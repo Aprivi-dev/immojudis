@@ -112,7 +112,8 @@ describe("sale analysis sets", () => {
           city: "Nantes",
           department: "44",
           startingPriceEur: 80_000,
-          saleDate: "2026-07-20T09:00:00.000Z",
+          saleDate: "2026-07-10T09:00:00.000Z",
+          closesAt: "2026-07-20T09:00:00.000Z",
           investmentScore: 70,
         },
       }),
@@ -152,7 +153,7 @@ describe("sale analysis sets", () => {
     expect(none.totalStartingPriceEur).toBeNull();
   });
 
-  it("keeps the occupation in the canonical comparison snapshot", async () => {
+  it("keeps the occupation and the closing date in the canonical comparison snapshot", async () => {
     const saleId = "7d335032-e935-4550-9347-ed22b0f63449";
     mocks.rows = [
       {
@@ -160,8 +161,14 @@ describe("sale analysis sets", () => {
         city: "Bordeaux",
         department: "33",
         property_type: "apartment",
-        sale_venue_type: "tribunal",
+        sale_venue_type: "notary",
         sale_date: "2026-11-12T09:00:00.000Z",
+        sale_procedure: {
+          sale_window: {
+            opens_at: "2026-11-12T09:00:00.000Z",
+            closes_at: "2026-11-19T17:00:00.000Z",
+          },
+        },
         starting_price_eur: 60_000,
         app_surface_m2: 40,
         app_surface_kind: "habitable",
@@ -179,6 +186,10 @@ describe("sale analysis sets", () => {
     ]);
 
     expect(String(mocks.select.mock.calls.at(-1)?.[0]).split(",")).toContain("occupancy_status");
-    expect(snapshot.items[0]).toMatchObject({ id: saleId, occupancy: "occupé" });
+    expect(snapshot.items[0]).toMatchObject({
+      id: saleId,
+      occupancy: "occupé",
+      closesAt: "2026-11-19T17:00:00.000Z",
+    });
   });
 });

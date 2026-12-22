@@ -61,6 +61,10 @@ export function saleForSearchReview(
     latitude: cityBlocked ? null : sale.latitude,
     longitude: cityBlocked ? null : sale.longitude,
     sale_date: dateBlocked ? null : sale.sale_date,
+    // La clôture (`saleClosesAt`) est une date de la vente : retenue avec elle.
+    ...(dateBlocked && sale.sale_procedure
+      ? { sale_procedure: { ...sale.sale_procedure, sale_window: null, sale_session: null } }
+      : {}),
     starting_price_eur: priceBlocked ? null : sale.starting_price_eur,
     occupancy_status: occupancyBlocked ? null : sale.occupancy_status,
     rooms_count: roomsBlocked ? null : sale.rooms_count,

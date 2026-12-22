@@ -52,6 +52,30 @@ export function formatDate<F extends string | null = string>(
   return formatParisDate(value, { day: "numeric", month: "long", year: "numeric" }, fallback);
 }
 
+/**
+ * Échéance d'une vente (`SaleDueDate`) dont la clôture est déjà calculée (`saleClosesAt`) : la clôture,
+ * sinon la date de vente. Ici plutôt que dans `sale-window.ts` : les pages qui ne lisent qu'un résumé
+ * chargeraient ce module (mesuré : 16 Ko de JavaScript de plus au total).
+ */
+export function summaryDueDate({
+  saleDate,
+  closesAt,
+}: {
+  saleDate: string | null;
+  closesAt?: string | null;
+}): { date: string | null; closing: boolean } {
+  return { date: closesAt ?? saleDate, closing: closesAt != null };
+}
+
+/** Échéance d'une vente (`SaleDueDate`) : « 27 décembre 2026 », ou « Clôture le 27 décembre 2026 ». */
+export function formatDueDate<F extends string | null = string>(
+  { date, closing }: { date: string | null; closing: boolean },
+  fallback: F = "Date à confirmer" as F,
+): string | F {
+  const day = formatDate(date, fallback);
+  return closing ? `Clôture le ${day}` : day;
+}
+
 /** « 5 novembre », sans l'année. */
 export function formatDayLongMonth<F extends string | null = string>(
   value: string | null | undefined,
@@ -98,6 +122,11 @@ export function formatShortDate<F extends string | null = string>(
   fallback: F = "—" as F,
 ): string | F {
   return formatParisDate(value, { dateStyle: "medium" }, fallback);
+}
+
+/** « 5 nov. 26 » : pour une case étroite, à doubler d'une date complète pour les aides vocales. */
+export function formatNarrowDate(value: string | null | undefined): string | null {
+  return formatParisDate(value, { day: "numeric", month: "short", year: "2-digit" }, null);
 }
 
 /** « 5 nov. 2026, 14:30 ». */

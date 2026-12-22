@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { AuthRequiredError, PublicApiError } from "@/lib/api-errors";
 import { DETAIL_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
+import { saleClosesAt } from "@/lib/sale-window";
 import type {
   SaleUnlockResult,
   SaleUnlockSource,
@@ -105,13 +106,15 @@ const unlockedSaleRowSchema = z.object({
   property_type: z.string().nullable(),
   starting_price_eur: z.number().nullable(),
   sale_date: z.string().nullable(),
+  // Lue ici pour la seule clôture : la procédure n'est pas envoyée au navigateur.
+  sale_procedure: z.record(z.string(), z.unknown()).nullable(),
   status: z.string().nullable(),
   sale_verification_status: z.string().nullable(),
   sale_venue_type: z.string().nullable(),
 });
 
 const UNLOCKED_SALE_COLUMNS =
-  "id,city,department,property_type,starting_price_eur,sale_date,status,sale_verification_status,sale_venue_type";
+  "id,city,department,property_type,starting_price_eur,sale_date,sale_procedure,status,sale_verification_status,sale_venue_type";
 /**
  * Une vente pour le compte gratuit ; la marge couvre les ventes débloquées quand le quota était
  * mensuel (3 par mois, 24 mois de validité : 72 au plus) et un compte Analyse passé.
@@ -141,6 +144,7 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
       propertyType: row.property_type,
       startingPriceEur: row.starting_price_eur,
       saleDate: row.sale_date,
+      closesAt: saleClosesAt(row),
       status: row.status,
       verificationStatus: row.sale_verification_status,
       venueType: row.sale_venue_type,

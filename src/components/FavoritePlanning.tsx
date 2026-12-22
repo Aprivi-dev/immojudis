@@ -18,14 +18,14 @@ import {
   type Planning,
   type PlanningEntry,
 } from "@/lib/favorite-planning";
-import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import { formatDueDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
 import { saleHeading } from "@/lib/sale-heading";
 import { userMessage } from "@/lib/user-messages";
 
 /**
- * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées par prochaine audience, avec
+ * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées par prochaine échéance, avec
  * « J-x », le statut et le plafond de « Mon dossier » pour un favori, et le bouton agenda. Un seul
  * fichier `.ics` réunit les audiences des favoris ; ceux marqués « Archivé » sont à part, en bas.
  */
@@ -52,19 +52,19 @@ export function FavoritePlanning({
         <PlanningRows entries={planning.dated} reviewOf={reviewOf} />
       ) : planning.archived.length === 0 ? (
         <Card className="mt-3">
-          <p className="font-semibold">Aucune audience à venir</p>
+          <p className="font-semibold">Aucune vente à venir</p>
           <p className="mt-1 text-sm text-ink-soft">
-            Vos ventes dont l’audience est datée apparaissent ici, par ordre de date.
+            Vos ventes datées apparaissent ici, par ordre de date.
           </p>
         </Card>
       ) : null}
 
       {planning.undated.length > 0 ? (
         <div className="mt-6">
-          <h3 className="font-display text-xl font-semibold">Sans audience datée</h3>
+          <h3 className="font-display text-xl font-semibold">Sans date</h3>
           <p className="mt-1 text-sm text-ink-soft">
-            Ces ventes n’ont pas de date d’audience annoncée, ou leur date est reportée ou écartée :
-            elles ne figurent ni dans le planning ni dans le fichier d’agenda.
+            Ces ventes n’ont pas de date annoncée, ou leur date est reportée ou écartée : elles ne
+            figurent ni dans le planning ni dans le fichier d’agenda.
           </p>
           <ul className="mt-3 grid gap-3">
             {planning.undated.map((planned) => (
@@ -162,7 +162,7 @@ function PlannedSaleNote({ planned: { saleId, favorite } }: { planned: PlannedSa
 }
 
 function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleReview }) {
-  const { saleId, sale, favorite } = entry;
+  const { saleId, sale, due, favorite } = entry;
   // Un champ retenu par la relecture n'entre ni dans le titre ni dans la ligne ; une commune retenue
   // n'y laisse pas non plus son département (comme sur les cartes).
   const blocked = saleBlockedFields(review);
@@ -170,7 +170,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
   const place = blocked.city
     ? null
     : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
-  const date = formatDate(sale.sale_date, null);
+  const date = formatDueDate(due, null);
   const visits = favorite ? listingVisits(favorite.sale) : [];
   return (
     <Card as="article" className="!py-3">
@@ -213,7 +213,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
           ) : null}
           <PlannedSaleNote planned={entry} />
         </div>
-        {entry.tribunal ? <SaleCalendarButton saleId={saleId} /> : null}
+        {entry.tribunal && !due.closing ? <SaleCalendarButton saleId={saleId} /> : null}
       </div>
     </Card>
   );

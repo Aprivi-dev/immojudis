@@ -5,6 +5,7 @@ import {
 } from "@/lib/ai-review-guard";
 import { formatWeekdayDate } from "@/lib/format";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 
 /** Un groupe de l'agenda : un jour de vente (à Paris), les ventes passées, ou celles sans date. */
@@ -33,7 +34,7 @@ export type SalesAgenda = {
  *   `listingRowFacts`) ; la vente va dans « Date à confirmer », que la ligne affiche.
  * - Jour passé par rapport à `today` (jour de Paris de la page, le même au rendu serveur et à
  *   l'hydratation) : groupe « Date de vente passée », en tête ; la ligne dit « Vente passée » sans
- *   donner la date, le titre ne la donne pas non plus.
+ *   donner la date, le titre ne la donne pas non plus. Une clôture est passée dès son heure.
  * - `paged` : la page n'est pas la première, le total dépasse une page, ou le total n'est pas encore
  *   connu et la page est pleine.
  */
@@ -60,9 +61,10 @@ export function salesAgenda(
       aiReviewProjections: review.aiReviewBySaleId?.[sale.id],
       aiReviewStatus: review.aiReviewStatus,
     }).date;
-    const day = dateBlocked ? null : parisDateKeyOrNull(sale.sale_date);
+    const due = saleDueDate(sale);
+    const day = dateBlocked ? null : parisDateKeyOrNull(due.date);
     if (day == null) undated.push(sale);
-    else if (day < page.today) past.push(sale);
+    else if (day < page.today || (due.closing && isPastDueDate(due))) past.push(sale);
     else days.set(day, [...(days.get(day) ?? []), sale]);
   }
   return {

@@ -22,12 +22,7 @@ import {
   type TableSortColumn,
 } from "@/lib/search/table-sort";
 import type { AuctionSale } from "@/lib/types";
-import {
-  LISTING_DETAIL_LINE,
-  PAST_SALE_LABEL,
-  listingAccessLine,
-  pepiteFlags,
-} from "./listing-text";
+import { LISTING_DETAIL_LINE, listingAccessLine, pepiteFlags } from "./listing-text";
 import { listingRowFacts } from "./listing-row-facts";
 import { useSaleDetailLink } from "./use-sale-detail-link";
 import type { CompactResultsProps } from "./CompactResults";
@@ -384,8 +379,10 @@ const ListingRow = memo(function ListingRow({
         </td>
       ) : null}
       <td className="px-3 py-3">
-        {facts.procedure.venueType === "tribunal" ? (
-          <span className="block text-xs text-ink-soft">Audience</span>
+        {facts.closing || facts.procedure.venueType === "tribunal" ? (
+          <span className="block text-xs text-ink-soft">
+            {facts.closing ? "Clôture le" : "Audience"}
+          </span>
         ) : null}
         <AiReviewField fieldKey="sale.sale_date" {...review}>
           {facts.dateText}
@@ -405,10 +402,10 @@ const ListingRow = memo(function ListingRow({
             </span>
           ) : null}
           <SaleCountdown
-            sale={sale}
+            sale={facts.reviewed}
             precisionUnknown={locked}
             variant="chip"
-            omitPast={facts.dateText === PAST_SALE_LABEL}
+            omitPast={facts.past}
           />
           <SaleProcedureBadge procedure={facts.procedure} />
           {/* Pas la place d'un libellé en tableau : une icône, au nom accessible « N points à vérifier ». */}

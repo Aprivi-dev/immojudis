@@ -663,6 +663,19 @@ describe("balayage : colonnes légères, colonnes lourdes relues pour peu de ven
     );
   });
 
+  it("garde la procédure complète du balayage, pas le seul calendrier de la carte", async () => {
+    const sale_window = { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" };
+    const sale_procedure = { sale_window, organizer_name: "Étude fictive" };
+    getSales.mockResolvedValue([row("sale-1", { sale_procedure })]);
+    getSalesCount.mockResolvedValue(1);
+    getSaleRowsByIds.mockResolvedValue([
+      { id: "sale-1", media: [], sale_procedure: { sale_window, sale_session: null } },
+    ]);
+    const [sale] = await fetchSearchResults({ search: { maxPricePerM2: 1000 }, preview: false });
+    expect(sale).toMatchObject({ media: [] });
+    expect(sale.sale_procedure).toEqual(sale_procedure);
+  });
+
   it("DPE : les blocs des sources ne sont relus que pour les ventes retenues par les autres critères", async () => {
     getSales.mockResolvedValue([
       row("cher", { starting_price_eur: 900_000 }),
