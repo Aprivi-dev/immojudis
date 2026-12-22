@@ -116,7 +116,7 @@ Une opposition est enregistrée d’abord. Le message suit ensuite le circuit no
 
 ### Réponses en attente de relecture
 
-`information_agent.review.waiting` (avertissement ; Agent IA › Réponses) : une réponse ou une information attend une décision depuis plus de 48 heures, ou sa vente a lieu dans moins de 5 jours, ou une lecture a été abandonnée après 10 essais. Le détail ne donne que des nombres : `replies`, `facts`, `waiting_over_48h`, `sale_within_5_days`, `abandoned_readings`, et `oldest_at`. Une réponse dont toutes les informations sont décidées, sans pièce refusée ni autre motif de relecture, ne compte plus (`information_agent_replies_waiting_review`, seule définition, lue aussi par le résumé quotidien).
+`information_agent.review.waiting` (avertissement ; Agent IA › Réponses) : une réponse ou une information attend une décision depuis plus de 48 heures, ou sa vente a lieu dans moins de 5 jours, ou une lecture a été abandonnée après 10 essais. Le détail ne donne que des nombres : `replies`, `facts`, `waiting_over_48h`, `sale_within_5_days`, `abandoned_readings`, et `oldest_at`. Une réponse dont toutes les informations ont été décidées par un administrateur, sans pièce refusée ni autre motif de relecture, ne compte plus (`information_agent_replies_waiting_review`, seule définition, lue aussi par le résumé quotidien).
 
 1. Ouvrir Agent IA › Réponses et traiter d’abord les ventes les plus proches.
 2. Lecture abandonnée : lire le message, saisir l’information à la main, puis « Marquer comme traité ».

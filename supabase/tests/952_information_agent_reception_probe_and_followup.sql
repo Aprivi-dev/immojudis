@@ -4,7 +4,7 @@
 -- des nombres, des dates et des codes.
 begin;
 
-select plan(51);
+select plan(53);
 
 -- Droits -----------------------------------------------------------------------------------------------------------
 select ok(
@@ -298,9 +298,24 @@ insert into public.information_agent_fact_candidates (
   'surface_m2', '50', '50 m²', 0.9, 'pending'
 );
 select is(pg_temp.waiting(), '1/1/0/2/0', 'a recent reply and its fact are counted when the sale is within 5 days');
-update public.information_agent_fact_candidates set status = 'rejected', reviewed_at = now()
+-- La clôture du dossier rejette ses informations sans relecteur.
+update public.information_agent_cases set status = 'completed' where id = '95200000-3000-4000-8000-0000000000c1';
+select is(pg_temp.waiting(), '1/0/0/1/0', 'a reply whose fact was rejected automatically still waits');
+-- Dossier rouvert : une information décidée par un administrateur, l'autre publiée automatiquement.
+update public.information_agent_cases set status = 'review' where id = '95200000-3000-4000-8000-0000000000c1';
+update public.information_agent_fact_candidates
+set reviewed_by = '95200000-0000-4000-8000-0000000000a1', reviewed_at = now()
 where case_id = '95200000-3000-4000-8000-0000000000c1';
-select is(pg_temp.waiting(), '0/0/0/0/0', 'a reply whose facts are all decided no longer waits');
+insert into public.information_agent_fact_candidates (
+  case_id, message_id, sale_id, fact_key, proposed_value, display_value, confidence, status, reviewed_at
+) values (
+  '95200000-3000-4000-8000-0000000000c1', '95200000-4000-4000-8000-000000000001', '95200000-1000-4000-8000-000000000001',
+  'surface_m2', '51', '51 m²', 0.9, 'accepted', now()
+);
+select is(pg_temp.waiting(), '1/0/0/1/0', 'so does a reply with one fact published automatically');
+update public.information_agent_fact_candidates set reviewed_by = '95200000-0000-4000-8000-0000000000a1'
+where case_id = '95200000-3000-4000-8000-0000000000c1';
+select is(pg_temp.waiting(), '0/0/0/0/0', 'a reply whose facts were all decided by an administrator no longer waits');
 update public.information_agent_messages set metadata = metadata || '{"rejected_attachment_count": 1}'
 where id = '95200000-4000-4000-8000-000000000001';
 select is(pg_temp.waiting(), '1/0/0/1/0', 'unless one of its attachments was refused');

@@ -424,7 +424,7 @@ describe("réponse sans jeton", () => {
       [
         "un autre jeton, dans le HTML cité seulement",
         {
-          html: `<blockquote class="gmail_quote"><a href="mailto:${token(two()).replace("+", "%2B").replace("@", "%40")}">x</a></blockquote>`,
+          html: `<blockquote class="gmail_quote"><a href="mailto:${encodeURIComponent(token(two()))}">x</a></blockquote>`,
         },
       ],
       ["deux références", { text: "> IJ-AAAA1111\n> IJ-BBBB2222" }],

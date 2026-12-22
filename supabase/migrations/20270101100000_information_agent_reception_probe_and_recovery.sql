@@ -361,8 +361,9 @@ as $function$
   where message.direction = 'inbound'
     and message.metadata -> 'inbound_processing' ->> 'status' = 'review'
     and message.metadata ->> 'admin_handled_at' is null
-    -- Plus rien à relire : le seul motif était de décider des informations, elles le sont toutes, et aucune pièce n'a
-    -- été refusée. Une réponse sans aucune information reste à lire.
+    -- Plus rien à relire : le seul motif était de décider des informations, un administrateur les a toutes décidées, et
+    -- aucune pièce n'a été refusée. Une décision automatique (reviewed_by nul : publication, clôture du dossier) ne
+    -- vaut pas lecture de la réponse. Une réponse sans aucune information reste à lire.
     and not (
       message.metadata -> 'inbound_processing' ->> 'reason' is not distinct from 'candidate_or_attachment_review'
       and not (message.metadata ? 'rejected_attachment_count')
@@ -371,7 +372,8 @@ as $function$
       )
       and not exists (
         select 1 from public.information_agent_fact_candidates fact
-        where fact.message_id = message.id and fact.status in ('pending', 'conflict')
+        where fact.message_id = message.id
+          and (fact.status in ('pending', 'conflict') or fact.reviewed_by is null)
       )
     );
 $function$;
@@ -380,7 +382,7 @@ revoke all on function public.information_agent_replies_waiting_review() from pu
 grant execute on function public.information_agent_replies_waiting_review() to service_role;
 
 comment on function public.information_agent_replies_waiting_review() is
-  'Réponses de l''agent d''information en attente de relecture : ni marquées comme traitées, ni closes de fait parce que toutes leurs informations sont décidées sans autre motif de relecture ni pièce refusée. Seule définition (alerte information_agent.review.waiting et résumé quotidien). Serveur seul (service_role).';
+  'Réponses de l''agent d''information en attente de relecture : ni marquées comme traitées, ni closes de fait parce que toutes leurs informations ont été décidées par un administrateur, sans autre motif de relecture ni pièce refusée. Seule définition (alerte information_agent.review.waiting et résumé quotidien). Serveur seul (service_role).';
 
 create function public.evaluate_information_agent_followup_health(
   p_now timestamptz default statement_timestamp()
