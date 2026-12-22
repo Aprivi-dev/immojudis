@@ -78,6 +78,24 @@ describe("saleKeyFacts", () => {
     expect(saleKeyFacts(withoutVenue, NOW).venueName).toBeNull();
   });
 
+  it("dates a State sale by the day its window closes, or by its published hour", () => {
+    const eventDate = (closes_at: string) =>
+      saleKeyFacts(
+        sale({
+          sale_venue_type: "state",
+          source_blocks: {},
+          sale_procedure: {
+            venue_type: "state",
+            sale_window: { opens_at: "2026-12-20T08:00:00Z", closes_at },
+          },
+        } as Partial<AuctionSale>),
+        NOW,
+      ).eventDate;
+
+    expect(eventDate("2026-12-24T23:00:00Z")).toBe("2026-12-24");
+    expect(eventDate("2026-12-24T16:00:00Z")).toBe("2026-12-24T16:00:00Z");
+  });
+
   it("uses the vocabulary of the procedure for a notarial sale", () => {
     const facts = saleKeyFacts(
       sale({

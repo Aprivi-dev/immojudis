@@ -8,7 +8,7 @@ import {
 import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { announcedSaleEventLabel } from "@/lib/sale-procedure-labels";
-import { saleSession, saleWindow } from "@/lib/sale-window";
+import { saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -21,7 +21,7 @@ export type SaleKeyFacts = {
   /** `null` when the price is absent or zero (a sale at 0 € is never announced). */
   price: number | null;
   eventLabel: string;
-  /** Raw date of the hearing, session or deadline, `null` when none is published. */
+  /** Date of the hearing, session or deadline, `null` when none is published. */
   eventDate: string | null;
   /** « Vente reportée », « Date de vente passée »… : replaces the date when set. */
   status: string | null;
@@ -64,9 +64,8 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
   const state = procedure.venueType === "state";
   const schedule = saleWindow(sale) ?? saleSession(sale);
   const status = listingSaleStatus(sale, now);
-  const eventDate =
-    (state ? (schedule?.closes_at ?? sale.sale_date) : (schedule?.opens_at ?? sale.sale_date)) ??
-    null;
+  const scheduledDate = schedule && (state ? saleEndDate(schedule.closes_at) : schedule.opens_at);
+  const eventDate = scheduledDate ?? sale.sale_date ?? null;
   const venueName = (state ? (procedure.organizerName ?? procedure.venueName) : procedure.venueName)
     ?.toString()
     .trim();

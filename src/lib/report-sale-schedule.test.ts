@@ -23,6 +23,12 @@ describe("report schedule shared by PDF and web", () => {
     expect(rows[1].value).toContain("17 septembre 2026");
     expect(rows.every((row) => row.value.includes("15 h 00"))).toBe(true);
   });
+  it("writes an end at Paris midnight as the day it closes, without an hour", () => {
+    const bounds = { opens_at: "2026-12-20T08:00:00Z", closes_at: "2026-12-24T23:00:00Z" };
+    for (const schedule of [{ saleWindow: bounds }, { saleSession: bounds }]) {
+      expect(reportSaleSchedule(schedule)[1].value).toBe("24 décembre 2026");
+    }
+  });
   it("does not invent an hour for an older date-only snapshot", () => {
     expect(reportSaleSchedule({ saleDate: "2026-09-16" })).toEqual([
       { label: "Date de vente", value: "16 septembre 2026" },

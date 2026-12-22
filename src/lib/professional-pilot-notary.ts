@@ -11,7 +11,7 @@ import {
   saleLegalFrameworkLabel,
   saleVerificationLabel,
 } from "@/lib/sale-procedure-labels";
-import { saleSession, saleWindow } from "@/lib/sale-window";
+import { saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 import type {
   PilotCheck,
@@ -158,7 +158,7 @@ export function buildNotaryPilot(sale: AuctionSale): PilotDefinition {
           ? "Séance notariale publiée"
           : "Date de la vente notariale",
       date: schedule
-        ? `${listingDate(schedule.opens_at)} → ${listingDate(schedule.closes_at)}`
+        ? `${listingDate(schedule.opens_at)} → ${listingDate(saleEndDate(schedule.closes_at))}`
         : validDateValue(sale.sale_date)
           ? listingDate(sale.sale_date)
           : null,

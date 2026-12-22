@@ -58,6 +58,21 @@ describe("structured sale description", () => {
 });
 
 describe("structured sale status", () => {
+  it.each([
+    ["sale_window", "clôturent le"],
+    ["sale_session", "au"],
+  ])("writes the end of a %s at Paris midnight as the day it closes", (kind, before) => {
+    const text = (closes_at: string) =>
+      buildStructuredDescription(
+        sale({
+          sale_date: "2026-12-24T00:00:00Z",
+          sale_procedure: { [kind]: { opens_at: "2026-12-20T08:00:00Z", closes_at } },
+        }),
+        new Date("2026-12-10T10:00:00Z"),
+      );
+    expect(text("2026-12-24T23:00:00Z")).toContain(`${before} 24 décembre 2026.`);
+    expect(text("2026-12-24T16:00:00Z")).toMatch(new RegExp(`${before} 24 décembre 2026.+17 h 00`));
+  });
   it.each(["cancelled", "canceled", "postponed"])(
     "does not confirm a stored appointment for %s",
     (status) => {
