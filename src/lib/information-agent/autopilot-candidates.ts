@@ -350,7 +350,8 @@ async function queuePageRefusals(
   const survivorSaleIds = survivors.map((survivor) => survivor.saleId);
   const [humanDrafts, simulated, firstRecorded] = await Promise.all([
     loadHumanDraftSaleIds(survivorSaleIds),
-    salesWithPendingSimulatedDraft(survivorSaleIds),
+    // Mode réel : un brouillon de simulation n'attend plus personne, il ne retient pas la vente.
+    settings.mode === "live" ? new Set<string>() : salesWithPendingSimulatedDraft(survivorSaleIds),
     loadAutopilotFirstRecordedAt(survivors.map((survivor) => survivor.email)),
   ]);
   // Envois précédents lus pour les seules adresses que l'article 14 refuserait à une personne jamais informée.

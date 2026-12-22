@@ -5,6 +5,9 @@ import {
   type InformationAgentIndicatorsRaw,
   type InformationAgentOperationsView,
 } from "@/lib/information-agent/operations-view";
+import { loadRoundtripProof } from "@/lib/information-agent/autopilot-readiness";
+import { loadAutopilotSettings } from "@/lib/information-agent/autopilot-settings";
+import { loadRoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 
 export async function getAdminInformationAgentOperations(
@@ -13,22 +16,20 @@ export async function getAdminInformationAgentOperations(
 ): Promise<InformationAgentOperationsView> {
   await assertAdminAuth(authToken);
   const since = new Date(now.getTime() - 30 * 86_400_000).toISOString();
-  const [indicators, operations] = await Promise.all([
+  const [indicators, proof, settings] = await Promise.all([
     supabaseAdmin.rpc("information_agent_indicators", {
       p_since: since,
       p_now: now.toISOString(),
     }),
-    supabaseAdmin
-      .from("information_agent_operations")
-      .select("inbound_roundtrip_verified_at")
-      .eq("singleton", true)
-      .maybeSingle(),
+    loadRoundtripProof(now),
+    loadAutopilotSettings(),
   ]);
   if (indicators.error) throw indicators.error;
-  if (operations.error) throw operations.error;
+  const provenAt = proof?.provenAt ?? null;
   return buildInformationAgentOperationsView(
     indicators.data as unknown as InformationAgentIndicatorsRaw,
-    operations.data?.inbound_roundtrip_verified_at ?? null,
+    provenAt,
+    await loadRoundtripProbeOutlook({ settings, provenAt, env: process.env, now }),
     now,
   );
 }

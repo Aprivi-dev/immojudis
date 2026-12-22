@@ -149,7 +149,8 @@ beforeEach(() => {
   mocks.reads = [];
 });
 
-const search = () => findAutopilotCandidates({ settings, now: NOW, limit: 3, env: {} });
+const search = (overrides: Partial<typeof settings> = {}) =>
+  findAutopilotCandidates({ settings: { ...settings, ...overrides }, now: NOW, limit: 3, env: {} });
 
 describe("sélection du pilote : identité du professionnel et clé de structure", () => {
   it("adresse générique d'un cabinet sans nom de personne : identité incomplète, écartée par la file", async () => {
@@ -592,6 +593,21 @@ describe("T1 (14/11/2026) : aucun brouillon caduc ne part en aperçu", () => {
     expect(mocks.pending).toHaveBeenCalledWith(
       expect.objectContaining({ saleIds: [id(2), id(3), id(4), id(5)] }),
     );
+  });
+
+  it("mode réel : un brouillon simulé en attente ne retient plus la vente", async () => {
+    queue([saleOf(2, "dupont")]);
+    mocks.pending.mockResolvedValue({
+      rows: [{ id: "draft-2", sale_id: id(2), created_at: "2026-11-16T08:30:00Z" }],
+      total: 1,
+    });
+    expect((await search()).skipped).toEqual({ simulated_draft_pending: 1 });
+    mocks.pending.mockClear();
+
+    const live = await search({ mode: "live" });
+    expect(live.candidates.map((candidate) => candidate.saleId)).toEqual([id(2)]);
+    expect(live.skipped).toEqual({});
+    expect(mocks.pending).not.toHaveBeenCalled();
   });
 
   it("délai de 30 jours : vérifié avec l'adresse et toutes les clés d'identité, comme à la création du brouillon", async () => {

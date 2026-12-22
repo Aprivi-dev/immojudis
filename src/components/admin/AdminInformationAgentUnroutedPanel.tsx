@@ -105,6 +105,18 @@ export function AdminInformationAgentUnroutedPanel() {
                         ? ` · ${message.attachment_count} pièce(s) jointe(s) non conservée(s)`
                         : ""}
                     </p>
+                    {message.recovery_status === "provider_unavailable" ? (
+                      <p className="mt-1 text-xs font-medium text-warning">
+                        Rattachement automatique impossible : le dossier a été retrouvé, mais le
+                        message n’est plus disponible chez le fournisseur. À traiter à la main.
+                      </p>
+                    ) : null}
+                    {message.recovery_status === "attempts_exhausted" ? (
+                      <p className="mt-1 text-xs font-medium text-warning">
+                        Rattachement automatique abandonné : le message n’a pas pu être relu chez le
+                        fournisseur malgré plusieurs essais. À traiter à la main.
+                      </p>
+                    ) : null}
                     {message.opposition_recorded ? (
                       <p className="mt-1 text-xs font-medium text-brand-navy/80">
                         Demande de ne plus être contacté : opposition enregistrée automatiquement.

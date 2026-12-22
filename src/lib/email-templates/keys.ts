@@ -21,6 +21,7 @@ export const SENT_TEMPLATE_KEYS = [
   "replies_review_digest",
   "agent_request",
   "agent_court_registry",
+  "agent_roundtrip_probe",
   "privacy_request_operator",
   "privacy_request_acknowledgement",
   "privacy_request_closure",

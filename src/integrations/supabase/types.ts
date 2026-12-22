@@ -8606,6 +8606,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      information_agent_roundtrip_probes: {
+        Row: {
+          expires_at: string;
+          id: number;
+          proven_at: string | null;
+          proven_email_id: string | null;
+          refusal_code: string | null;
+          sent_at: string;
+        };
+        Insert: {
+          expires_at: string;
+          id?: never;
+          proven_at?: string | null;
+          proven_email_id?: string | null;
+          refusal_code?: string | null;
+          sent_at: string;
+        };
+        Update: {
+          expires_at?: string;
+          id?: never;
+          proven_at?: string | null;
+          proven_email_id?: string | null;
+          refusal_code?: string | null;
+          sent_at?: string;
+        };
+        Relationships: [];
+      };
       information_agent_unrouted_messages: {
         Row: {
           attachment_count: number;
@@ -8618,6 +8645,10 @@ export type Database = {
           provider_email_id: string;
           reason: string;
           received_at: string;
+          recovered_case_id: string | null;
+          recovery_attempts: number;
+          recovery_checked_at: string | null;
+          recovery_status: string | null;
           sender: string;
           sender_authentication: string | null;
           sender_email: string | null;
@@ -8636,6 +8667,10 @@ export type Database = {
           provider_email_id: string;
           reason: string;
           received_at: string;
+          recovered_case_id?: string | null;
+          recovery_attempts?: number;
+          recovery_checked_at?: string | null;
+          recovery_status?: string | null;
           sender?: string;
           sender_authentication?: string | null;
           sender_email?: string | null;
@@ -8654,6 +8689,10 @@ export type Database = {
           provider_email_id?: string;
           reason?: string;
           received_at?: string;
+          recovered_case_id?: string | null;
+          recovery_attempts?: number;
+          recovery_checked_at?: string | null;
+          recovery_status?: string | null;
           sender?: string;
           sender_authentication?: string | null;
           sender_email?: string | null;
@@ -16266,6 +16305,13 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      claim_information_agent_roundtrip_probe: {
+        Args: { p_now?: string };
+        Returns: {
+          expires_at: string;
+          probe_id: number;
+        }[];
+      };
       claim_launch_offer_end_notice: {
         Args: { p_ends_on: string; p_now?: string; p_user_id: string };
         Returns: boolean;
@@ -16512,6 +16558,10 @@ export type Database = {
       };
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean };
       evaluate_dossier_ai_health: { Args: { p_now?: string }; Returns: Json };
+      evaluate_information_agent_followup_health: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
       evaluate_information_agent_health: {
         Args: { p_now?: string };
         Returns: Json;
@@ -16953,6 +17003,16 @@ export type Database = {
         Args: { p_now?: string; p_since?: string };
         Returns: Json;
       };
+      information_agent_replies_waiting_review: {
+        Args: never;
+        Returns: Database["public"]["Tables"]["information_agent_messages"]["Row"][];
+        SetofOptions: {
+          from: "*";
+          to: "information_agent_messages";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       information_agent_roundtrip_proof: {
         Args: { p_now?: string };
         Returns: {
@@ -17063,6 +17123,14 @@ export type Database = {
       };
       postgis_version: { Args: never; Returns: string };
       postgis_wagyu_version: { Args: never; Returns: string };
+      prove_information_agent_roundtrip_probe: {
+        Args: {
+          p_now?: string;
+          p_probe_id: number;
+          p_provider_email_id: string;
+        };
+        Returns: boolean;
+      };
       publish_information_agent_email_template: {
         Args: { p_admin_id: string; p_template_id: string };
         Returns: {
@@ -17317,6 +17385,10 @@ export type Database = {
           p_window_started_at: string;
         };
         Returns: boolean;
+      };
+      refuse_information_agent_roundtrip_probe: {
+        Args: { p_probe_id: number; p_refusal_code: string };
+        Returns: undefined;
       };
       reject_auction_fact_claim: {
         Args: { p_claim_id: string; p_reason_code: string };
@@ -18440,6 +18512,10 @@ export type Database = {
         Returns: undefined;
       };
       sync_fact_registry_alerts: { Args: never; Returns: Json };
+      sync_information_agent_autopilot_blocked_alert: {
+        Args: { p_active: boolean; p_details?: Json };
+        Returns: undefined;
+      };
       sync_information_agent_autopilot_silent_alert: {
         Args: { p_active: boolean; p_details?: Json };
         Returns: undefined;

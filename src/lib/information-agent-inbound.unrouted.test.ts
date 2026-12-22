@@ -53,6 +53,7 @@ function fixture({ failUnroutedWrite = false }: { failUnroutedWrite?: boolean } 
     information_agent_missions: [{ id: MISSION_A, case_id: CASE_A, status: "sent" }],
     information_agent_contacts: contacts,
     information_agent_unrouted_messages: unrouted,
+    information_agent_messages: [],
   };
 
   class Query implements PromiseLike<{ data: Row[]; error: null }> {
@@ -63,6 +64,13 @@ function fixture({ failUnroutedWrite = false }: { failUnroutedWrite?: boolean } 
     }
     eq(key: string, value: unknown) {
       this.conditions.push((row) => row[key] === value);
+      return this;
+    }
+    not(key: string) {
+      this.conditions.push((row) => (row[key] ?? null) !== null);
+      return this;
+    }
+    order() {
       return this;
     }
     limit() {
@@ -203,6 +211,7 @@ describe("messages reçus sans dossier ouvert", () => {
         sender_authentication: "pass",
         attachment_count: 2,
         opposition_recorded: false,
+        recovery_status: "not_attachable",
       },
     ]);
   });

@@ -8,6 +8,7 @@ import Inbox from "lucide-react/dist/esm/icons/inbox.js";
 import XCircle from "lucide-react/dist/esm/icons/x-circle.js";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { formatNumericDate, formatShortDateTime } from "@/lib/format/dates";
+import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { formatShareAsPercent } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
 import { AdminPagination } from "@/components/admin/AdminPagination";
@@ -424,6 +425,13 @@ export function AdminInformationAgentReviewPanel() {
                   <p className="mt-1 text-xs text-amber-900/80">
                     Le nom et l’adresse ont été saisis par la personne qui a utilisé le lien : ils
                     ne prouvent pas son identité, même s’ils correspondent au contact sollicité.
+                  </p>
+                ) : null}
+                {metadataObject?.channel === TOKENLESS_REPLY_CHANNEL ? (
+                  <p className="mt-1 text-xs text-ink-soft">
+                    Reçue hors de l’adresse de réponse du dossier, et rattachée grâce à l’adresse de
+                    son expéditeur. Vérifiez qu’elle parle bien de cette vente ; rien n’est publié
+                    sans vous.
                   </p>
                 ) : null}
                 {authenticationStatus && authenticationStatus !== "pass" ? (
@@ -1080,6 +1088,11 @@ function FactProvenance({ source }: { source: InformationAgentFactSource | undef
           ? " · adresse déclarée différente du contact sollicité"
           : " · expéditeur différent du contact sollicité"
         : ""}
+      {source.channel === TOKENLESS_REPLY_CHANNEL ? (
+        <span className="mt-1 block font-medium text-warning">
+          Réponse par e-mail sans référence du dossier : vérifiez qu’elle parle de cette vente.
+        </span>
+      ) : null}
     </p>
   );
 }

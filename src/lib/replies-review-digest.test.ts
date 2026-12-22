@@ -31,7 +31,15 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return Promise.resolve(mocks.results[this.table]).then(onFulfilled);
     }
   }
-  return { supabaseAdmin: { from: (table: string) => new Query(table) } };
+  return {
+    supabaseAdmin: {
+      from: (table: string) => new Query(table),
+      rpc: (name: string, ...args: unknown[]) => {
+        mocks.calls.push({ table: name, method: "rpc", args });
+        return new Query(name);
+      },
+    },
+  };
 });
 
 import {
@@ -279,7 +287,7 @@ describe("contenu de l'email", () => {
 describe("loadRepliesReviewDigest", () => {
   it("ne sélectionne que l'expéditeur et l'objet, jamais le corps, et nettoie les valeurs", async () => {
     mocks.results = {
-      information_agent_messages: {
+      information_agent_replies_waiting_review: {
         data: [
           {
             from_email: "Maître\u0000 Dupont <maitre@cabinet.test>",
@@ -310,22 +318,30 @@ describe("loadRepliesReviewDigest", () => {
     ]);
     const selects = mocks.calls.filter((call) => call.method === "select");
     expect(selects.map((call) => [call.table, call.args[0]])).toEqual([
-      ["information_agent_messages", "from_email,subject"],
+      ["information_agent_replies_waiting_review", "from_email,subject"],
       ["information_agent_unrouted_messages", "sender,subject"],
     ]);
     const filters = mocks.calls.filter((call) => call.method === "eq" || call.method === "is");
     expect(filters.map((call) => call.args)).toEqual(
-      expect.arrayContaining([
-        ["metadata->inbound_processing->>status", "review"],
-        ["metadata->>admin_handled_at", null],
-        ["status", "pending"],
-      ]),
+      expect.arrayContaining([["status", "pending"]]),
     );
+    // Les réponses à relire viennent de la définition de la base, avec leur nombre exact.
+    expect(mocks.calls.filter((call) => call.method === "rpc")).toEqual([
+      {
+        table: "information_agent_replies_waiting_review",
+        method: "rpc",
+        args: [undefined, { count: "exact" }],
+      },
+    ]);
   });
 
   it("propage une erreur de lecture, pour que la supervision la voie", async () => {
     mocks.results = {
-      information_agent_messages: { data: [], count: 0, error: new Error("lecture impossible") },
+      information_agent_replies_waiting_review: {
+        data: [],
+        count: 0,
+        error: new Error("lecture impossible"),
+      },
       information_agent_unrouted_messages: { data: [], count: 0, error: null },
     };
 

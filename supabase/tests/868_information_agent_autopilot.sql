@@ -147,7 +147,7 @@ insert into public.information_agent_messages (
   id, mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, body_text, received_at, provider_message_id, metadata
 ) values (
   '86800000-3000-4000-8000-0000000000c3', '86800000-3000-4000-8000-0000000000c2', '86800000-3000-4000-8000-0000000000c1', '86800000-0000-4000-8000-0000000000a1', 'inbound', 'reply', 'received', 'Re: Message de test', 'Réponse de test.', now() - interval '1 hour',
-  'roundtrip-provider-868', '{"imported_manually": false, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": true}'::jsonb
+  'roundtrip-provider-868', '{"imported_manually": false, "inbound_processing": {"status": "review"}, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": true}'::jsonb
 );
 
 do $$

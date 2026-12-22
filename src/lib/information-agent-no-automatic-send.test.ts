@@ -16,7 +16,9 @@ import { describe, expect, it } from "vitest";
  *       (`information-agent-autopilot.scenarios.test.ts`) ;
  *   T5  la tâche pg_cron `immojudis-information-agent-autopilot`, qui n'appelle l'application que si le mode
  *       n'est pas « off ».
- * T1 (un seul appel au fournisseur, dans `approveAndSendMission`), T4 (aucune relance), T6 (ni Vercel Cron, ni
+ *   T8 (22/12/2026) `src/lib/information-agent/roundtrip-probe.ts` envoie la sonde d'aller-retour à une adresse de
+ *       notre propre domaine de réception, construite dans ce fichier ; seul le pilote planifié la déclenche.
+ * T1 (un seul appel au fournisseur vers un professionnel, dans `approveAndSendMission`), T4 (aucune relance), T6 (ni Vercel Cron, ni
  * workflow, ni Python) et T7 (canari) sont inchangés.
  *
  * Ce test lit le dépôt : il échoue si un cron, un webhook, un workflow, une migration SQL, le
@@ -50,6 +52,7 @@ function walk(relative: string, extensions: readonly string[]): string[] {
 /** Découpage de `information-agent.ts` (lot 0) : l'envoi vit dans `send.ts`, le routeur dans la façade. */
 const FACADE = path.join("src", "lib", "information-agent.ts");
 const SEND_MODULE = path.join("src", "lib", "information-agent", "send.ts");
+const PROBE_MODULE = path.join("src", "lib", "information-agent", "roundtrip-probe.ts");
 const SCHEMAS_MODULE = path.join("src", "lib", "information-agent", "schemas.ts");
 
 const AUTOPILOT_ROUTE = path.join(
@@ -75,10 +78,11 @@ function functionBody(source: string, declaration: string): string {
 }
 
 describe("agent d'information : aucun envoi automatique", () => {
-  it("n'appelle le fournisseur d'e-mails qu'à un seul endroit : l'envoi validé par un admin", () => {
+  it("n'appelle le fournisseur d'e-mails qu'à deux endroits : l'envoi validé par un admin et la sonde d'aller-retour", () => {
     const agentFiles = sourceFiles.filter((file) => /information-agent/.test(file));
     const callers = agentFiles.filter((file) => /\bsendTrackedEmail\s*\(/.test(read(file)));
-    expect(callers).toEqual([SEND_MODULE]);
+    // Seconde exception (T8) : la sonde d'aller-retour, qui n'écrit qu'à notre domaine de réception.
+    expect(callers.sort()).toEqual([PROBE_MODULE, SEND_MODULE].sort());
 
     const agent = read(SEND_MODULE);
     expect(agent.match(/\bsendTrackedEmail\s*\(/g)).toHaveLength(1);
@@ -92,6 +96,22 @@ describe("agent d'information : aucun envoi automatique", () => {
     expect(sendPath.lastIndexOf("assertInformationAgentContactAllowed")).toBeLessThan(
       sendPath.indexOf("sendTrackedEmail("),
     );
+  });
+
+  it("la sonde d'aller-retour n'écrit qu'à notre domaine, et seul le pilote la déclenche", () => {
+    const probe = read(PROBE_MODULE);
+    expect(probe.match(/\bsendTrackedEmail\s*\(/g)).toHaveLength(1);
+    // Destinataire construit sur place avec le domaine de réception ; aucun paramètre ne le fournit.
+    expect(probe).toMatch(/const to = roundtripProbeAddress\(\s*\{[^}]*\},\s*inboundDomain,/);
+    expect(probe).toContain("message: buildRoundtripProbeMessage(from, to)");
+    const declaration = probe.slice(probe.indexOf("export async function sendRoundtripProbe("));
+    expect(declaration.slice(0, declaration.indexOf("): Promise<"))).not.toMatch(
+      /\b(?:to|email|recipient)\b/,
+    );
+    const callers = sourceFiles.filter(
+      (file) => file !== PROBE_MODULE && /\bsendRoundtripProbe\b/.test(read(file)),
+    );
+    expect(callers).toEqual([AUTOPILOT_EXECUTOR]);
   });
 
   it("ne déclenche l'envoi que depuis l'action admin « approve_and_send »", () => {

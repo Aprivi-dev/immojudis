@@ -79,6 +79,13 @@ beforeEach(() => {
 });
 
 describe("deliveryActionOf", () => {
+  it("ignore le rebond ou la plainte d'une sonde d'aller-retour : aucun contact créé", () => {
+    const to = [`enquete+sonde-7.t8f3k0.${"a".repeat(32)}@reponses.immojudis.com`];
+    const sender = informationAgentSenderAddress(ENV);
+    expect(deliveryActionOf(bounced("Permanent", { to }), sender)).toBeNull();
+    expect(deliveryActionOf(complained({ to }), sender)).toBeNull();
+  });
+
   const agent = informationAgentSenderAddress(ENV);
 
   it("lit l'adresse d'expéditeur de l'agent, sans le nom affiché", () => {

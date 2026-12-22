@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   deliverOperationalAlertNotifications: vi.fn(),
   evaluateAutopilotSilence: vi.fn(),
+  evaluateAutopilotBlockage: vi.fn(),
   followUpPrivacyRequests: vi.fn(),
   rpc: vi.fn(),
 }));
@@ -18,6 +19,11 @@ vi.mock("@/lib/information-agent/autopilot-settings", () => ({
   evaluateAutopilotSilence: mocks.evaluateAutopilotSilence,
 }));
 
+// Mode réel bloqué : testé dans `autopilot-blockage.test.ts`.
+vi.mock("@/lib/information-agent/autopilot-blockage", () => ({
+  evaluateAutopilotBlockage: mocks.evaluateAutopilotBlockage,
+}));
+
 // Suivi des demandes de droits : testé dans `privacy-request-notifications.test.ts`.
 vi.mock("@/lib/privacy-request-notifications", () => ({
   followUpPrivacyRequests: mocks.followUpPrivacyRequests,
@@ -31,6 +37,7 @@ import { evaluateOperationalHealth } from "@/lib/operational-health-job";
 describe("operational cron errors", () => {
   beforeEach(() => {
     mocks.evaluateAutopilotSilence.mockResolvedValue({ state: "active", lastScheduledRunAt: null });
+    mocks.evaluateAutopilotBlockage.mockResolvedValue({ blocked: false });
     mocks.followUpPrivacyRequests.mockResolvedValue({ evaluation: { overdue: 0 } });
   });
 
@@ -38,6 +45,7 @@ describe("operational cron errors", () => {
     vi.restoreAllMocks();
     mocks.deliverOperationalAlertNotifications.mockReset();
     mocks.evaluateAutopilotSilence.mockReset();
+    mocks.evaluateAutopilotBlockage.mockReset();
     mocks.followUpPrivacyRequests.mockReset();
     mocks.rpc.mockReset();
     delete process.env.CRON_SECRET;
@@ -105,6 +113,8 @@ describe("operational cron errors", () => {
       pipeline: { ok: true },
       informationAgent: { ok: true },
       informationAgentAutopilot: { state: "active", lastScheduledRunAt: null },
+      informationAgentBlockage: { blocked: false },
+      informationAgentFollowup: { ok: true },
       privacyRequests: { evaluation: { overdue: 0 } },
       dossierAi: { ok: true },
       stripeWebhook: { ok: true },
@@ -116,7 +126,7 @@ describe("operational cron errors", () => {
         failed: 0,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(6);
+    expect(mocks.rpc).toHaveBeenCalledTimes(7);
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_health", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
@@ -126,6 +136,12 @@ describe("operational cron errors", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_stripe_webhook_signals", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
+    expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_followup_health", {
+      p_now: "2026-10-09T10:00:00.000Z",
+    });
+    expect(mocks.evaluateAutopilotBlockage).toHaveBeenCalledWith(
+      new Date("2026-10-09T10:00:00.000Z"),
+    );
     expect(mocks.evaluateAutopilotSilence).toHaveBeenCalledWith(
       new Date("2026-10-09T10:00:00.000Z"),
     );

@@ -237,16 +237,58 @@ describe("lectures groupées du tri de la file : même définition que les lectu
     }
   });
 
+  it("silences : un envoi compte une fois, qu'il soit lu par son dossier, par sa mission ou par les deux", async () => {
+    const KEY = "lawyer|bordeaux|dupont jean";
+    const envoi = (n: number, over: Record<string, unknown> = {}, mission = {}) => {
+      const sent = { sent_at: `2026-10-0${n}T08:00:00Z`, replied_at: null, ...over };
+      db.cases.push({ id: `case-${n}`, normalized_recipient_email: EMAIL, ...sent });
+      db.missions.push({
+        id: `mission-${n}`,
+        case_id: `case-${n}`,
+        recipient_identity_keys: [KEY],
+        ...sent,
+        ...mission,
+      });
+    };
+    const silences = async () =>
+      (await loadAutopilotHistoryFacts(EMAIL, [KEY], NOW)).silentSendsInSixMonths;
+    db.cases = [];
+    db.missions = [];
+
+    envoi(1);
+    expect(await silences()).toBe(1);
+    // Deux envois distincts restent deux silences : la règle ne change pas.
+    envoi(2);
+    expect(await silences()).toBe(2);
+    // Réponse portée par le dossier seul : la ligne de la mission n'est plus un silence.
+    envoi(3, { replied_at: "2026-10-05T08:00:00Z" }, { replied_at: null });
+    expect(await silences()).toBe(2);
+    // Mission sans dossier : un envoi à elle seule.
+    db.missions.push({
+      id: "mission-4",
+      case_id: null,
+      recipient_identity_keys: [KEY],
+      sent_at: "2026-10-04T08:00:00Z",
+      replied_at: null,
+    });
+    expect(await silences()).toBe(3);
+    // Plus de six mois : hors du compte.
+    envoi(5, { sent_at: "2026-01-05T08:00:00Z" });
+    expect(await silences()).toBe(3);
+  });
+
   it("déjà informé : un envoi en rebond n'informe personne, une plainte suppose un message remis", async () => {
     // `delivery_status` : alias de `metadata->delivery->>status` dans la lecture (base simulée : colonne directe).
     db.cases = [
       {
+        id: "case-1",
         normalized_recipient_email: EMAIL,
         sent_at: "2026-10-01T08:00:00Z",
         replied_at: null,
         delivery_status: "bounced",
       },
       {
+        id: "case-2",
         normalized_recipient_email: OTHER,
         sent_at: "2026-10-01T08:00:00Z",
         replied_at: null,
@@ -255,6 +297,8 @@ describe("lectures groupées du tri de la file : même définition que les lectu
     ];
     db.missions = [
       {
+        id: "mission-3",
+        case_id: "case-3",
         recipient_identity_keys: ["lawyer|bordeaux|dupont jean"],
         sent_at: "2026-09-01T08:00:00Z",
         replied_at: null,

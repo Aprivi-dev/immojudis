@@ -199,6 +199,22 @@ export async function loadAutopilotAlreadyInformed(
 }
 
 /**
+ * Dossiers envoyés depuis `since` et restés sans réponse. Un même envoi figure deux fois dans les lignes, par son
+ * dossier et par sa mission : il compte une fois, et une réponse portée par l'une des deux suffit.
+ */
+function silentCaseCount(
+  rows: ReadonlyArray<{ caseId: string; sent_at: string | null; replied_at: string | null }>,
+  since: number,
+): number {
+  const answered = new Set(rows.filter((row) => row.replied_at).map((row) => row.caseId));
+  return new Set(
+    rows
+      .filter((row) => !answered.has(row.caseId) && Date.parse(row.sent_at ?? "") >= since)
+      .map((row) => row.caseId),
+  ).size;
+}
+
+/**
  * Envois et réponses précédents à cette adresse ou à cette identité (dossiers et missions). RÈGLE LIÉE :
  * `alreadyInformed` est lu pour plusieurs destinataires à la fois par le tri de la file
  * (`loadAutopilotAlreadyInformed`).
@@ -217,14 +233,16 @@ export async function loadAutopilotHistoryFacts(
     identityKeys.length ? loadNonProfessionalDomains() : Promise.resolve(new Set<string>()),
     supabaseAdmin
       .from("information_agent_cases")
-      .select("sent_at,replied_at,delivery_status:metadata->delivery->>status")
+      .select("id,sent_at,replied_at,delivery_status:metadata->delivery->>status")
       .eq("normalized_recipient_email", email)
       .not("sent_at", "is", null)
       .limit(50),
     identityKeys.length
       ? supabaseAdmin
           .from("information_agent_missions")
-          .select("sent_at,replied_at,recipient_email,delivery_status:metadata->delivery->>status")
+          .select(
+            "id,case_id,sent_at,replied_at,recipient_email,delivery_status:metadata->delivery->>status",
+          )
           .overlaps("recipient_identity_keys", [...identityKeys])
           .not("sent_at", "is", null)
           .limit(50)
@@ -245,9 +263,14 @@ export async function loadAutopilotHistoryFacts(
       caseRows.some((row) => sendInformedRecipient(row.delivery_status)) ||
       missionRows.some((row) => missionInformedRecipient(row, nonProfessional)),
     lastReplyAt: replies.length ? iso(Math.max(...replies)) : null,
-    silentSendsInSixMonths: rows.filter(
-      (row) => !row.replied_at && Date.parse(row.sent_at ?? "") >= sixMonthsAgo,
-    ).length,
+    silentSendsInSixMonths: silentCaseCount(
+      [
+        ...caseRows.map((row) => ({ ...row, caseId: row.id })),
+        // Une mission sans dossier est un envoi à elle seule.
+        ...missionRows.map((row) => ({ ...row, caseId: row.case_id ?? row.id })),
+      ],
+      sixMonthsAgo,
+    ),
     lastSendAt: sentAt.length ? iso(Math.max(...sentAt)) : null,
   };
 }

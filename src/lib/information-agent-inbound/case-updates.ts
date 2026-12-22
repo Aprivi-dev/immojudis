@@ -18,6 +18,7 @@ import {
   type InboundJobLeaseGuard,
   type InboundLeaseFence,
 } from "@/lib/information-agent-inbound/lease";
+import type { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import type { InboundSenderAuthentication } from "@/lib/information-agent-inbound/sender-authentication";
 import {
   addInboundLeaseFence,
@@ -247,6 +248,7 @@ export async function insertOrLoadInboundMessage({
   senderAuthentication,
   providerMessageIdHeader,
   receivedFor,
+  channel,
 }: {
   sharedCase: SharedCase;
   mission: Mission;
@@ -260,12 +262,15 @@ export async function insertOrLoadInboundMessage({
   senderAuthentication: InboundSenderAuthentication;
   providerMessageIdHeader?: string;
   receivedFor: string[];
+  /** Absent : reçu à l'adresse à jeton du dossier. */
+  channel?: typeof TOKENLESS_REPLY_CHANNEL;
 }): Promise<InboundMessageRef> {
   const id = randomUUID();
   const queuedAt = new Date().toISOString();
   const metadata: Json = {
     imported_manually: false,
     content_trust: "untrusted",
+    ...(channel ? { channel } : {}),
     sender_matches_recipient: senderMatches,
     sender_authentication: senderAuthentication,
     ...(providerMessageIdHeader ? { rfc_message_id: providerMessageIdHeader } : {}),

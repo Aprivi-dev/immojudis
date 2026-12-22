@@ -87,6 +87,8 @@ export async function storeUnroutedInboundMessage(input: UnroutedInboundMessageI
         UNROUTED_ATTACHMENT_COUNT_MAX,
       ),
       opposition_recorded: input.oppositionRecorded,
+      // Le rattachement par l'adresse de l'expéditeur vient d'être examiné : la reprise n'y revient pas.
+      recovery_status: "not_attachable",
     },
     { onConflict: "provider_email_id", ignoreDuplicates: true },
   );

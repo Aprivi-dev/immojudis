@@ -3,15 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
-  from: vi.fn(),
   auth: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { rpc: mocks.rpc, from: mocks.from },
+  supabaseAdmin: { rpc: mocks.rpc },
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
   requireSupabaseAuthContext: mocks.auth,
+}));
+
+vi.mock("@/lib/information-agent/autopilot-settings", () => ({
+  loadAutopilotSettings: async () => ({ mode: "off", autoStoppedAt: null, pausedUntil: null }),
 }));
 
 import {
@@ -41,19 +44,17 @@ beforeEach(() => {
   mocks.rpc.mockImplementation(async (name: string) =>
     name === "information_agent_indicators"
       ? { data: rawIndicators, error: null }
-      : { data: "2026-11-02T12:00:00Z", error: null },
+      : name === "information_agent_roundtrip_proof"
+        ? {
+            data: [{ proven_at: "2026-10-30T12:00:00Z", source: "probe", case_id: null }],
+            error: null,
+          }
+        : { data: "2026-11-02T12:00:00Z", error: null },
   );
-  const query: Record<string, unknown> = {};
-  for (const name of ["select", "eq"]) query[name] = () => query;
-  query.maybeSingle = async () => ({
-    data: { inbound_roundtrip_verified_at: "2026-10-30T12:00:00Z" },
-    error: null,
-  });
-  mocks.from.mockReturnValue(query);
 });
 
 describe("indicateurs d'exploitation de l'agent (serveur)", () => {
-  it("lit les indicateurs des 30 derniers jours et la date de l'aller-retour", async () => {
+  it("lit les indicateurs des 30 derniers jours et la preuve d'aller-retour, sonde comprise", async () => {
     const view = await getAdminInformationAgentOperations(
       "token",
       new Date("2026-11-02T12:00:00Z"),

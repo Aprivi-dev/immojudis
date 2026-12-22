@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { evaluateAutopilotBlockage } from "@/lib/information-agent/autopilot-blockage";
 import { evaluateAutopilotSilence } from "@/lib/information-agent/autopilot-settings";
 import { operationalErrorMessage } from "@/lib/monitored-job.server";
 import { deliverOperationalAlertNotifications } from "@/lib/operational-alerts";
@@ -23,6 +24,13 @@ export async function evaluateOperationalHealth(
       data,
       error: null,
     })),
+    // Mode réel refusé par le contrôle de préparation depuis plus de 24 heures : même partage.
+    informationAgentBlockage: evaluateAutopilotBlockage(now).then((data) => ({
+      data,
+      error: null,
+    })),
+    // Sonde d'aller-retour non revenue, réponses et informations en attente de relecture (20270101100000).
+    informationAgentFollowup: supabaseAdmin.rpc("evaluate_information_agent_followup_health", args),
     // Demandes de droits : alertes d'échéance (`compliance.privacy_requests.*`) et reprise des emails de
     // suivi en attente. Avant la migration 20261202100000, l'évaluation est sautée sans erreur.
     privacyRequests: followUpPrivacyRequests(now).then((data) => ({ data, error: null })),

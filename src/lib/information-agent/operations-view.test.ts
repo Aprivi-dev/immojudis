@@ -31,7 +31,7 @@ function raw(
 
 describe("indicateurs d'exploitation de l'agent", () => {
   it("donne chaque taux avec son effectif, jamais un pourcentage seul", () => {
-    const view = buildInformationAgentOperationsView(raw(), null, NOW);
+    const view = buildInformationAgentOperationsView(raw(), null, "scheduled", NOW);
     const value = (key: string) => view.rows.find((row) => row.key === key)?.value;
 
     expect(value("sent")).toBe("12");
@@ -49,6 +49,7 @@ describe("indicateurs d'exploitation de l'agent", () => {
     const view = buildInformationAgentOperationsView(
       raw({ sent: 0, delivered: 0, replies: 0 }),
       null,
+      "scheduled",
       NOW,
     );
     expect(view.rows.map((row) => row.key)).toEqual(["sent", "none"]);
@@ -59,6 +60,7 @@ describe("indicateurs d'exploitation de l'agent", () => {
     const view = buildInformationAgentOperationsView(
       raw({ complained: 1, unrouted_pending: 2 }),
       null,
+      "scheduled",
       NOW,
     );
     const tone = (key: string) => view.rows.find((row) => row.key === key)?.tone;
@@ -75,16 +77,41 @@ describe("indicateurs d'exploitation de l'agent", () => {
     expect(formatResponseDelay(3 * 86_400 + 5 * 3600)).toBe("3 j 5 h");
   });
 
-  it("l'aller-retour est périmé après 30 jours ou s'il n'a jamais été vérifié", () => {
-    const fresh = buildInformationAgentOperationsView(raw(), "2026-10-20T12:00:00Z", NOW);
-    expect(fresh.roundtrip).toMatchObject({ stale: false, label: "Vérifié il y a 13 jours." });
-    const today = buildInformationAgentOperationsView(raw(), "2026-11-02T08:00:00Z", NOW);
-    expect(today.roundtrip.label).toBe("Vérifié aujourd’hui.");
-    const old = buildInformationAgentOperationsView(raw(), "2026-09-30T12:00:00Z", NOW);
+  it("l'aller-retour est périmé après 30 jours ou s'il n'a jamais été prouvé", () => {
+    const fresh = buildInformationAgentOperationsView(
+      raw(),
+      "2026-10-20T12:00:00Z",
+      "scheduled",
+      NOW,
+    );
+    expect(fresh.roundtrip).toMatchObject({ stale: false, label: "prouvé il y a 13 jours." });
+    const today = buildInformationAgentOperationsView(
+      raw(),
+      "2026-11-02T08:00:00Z",
+      "scheduled",
+      NOW,
+    );
+    expect(today.roundtrip.label).toBe("prouvé aujourd’hui.");
+    const old = buildInformationAgentOperationsView(
+      raw(),
+      "2026-09-30T12:00:00Z",
+      "scheduled",
+      NOW,
+    );
     expect(old.roundtrip).toMatchObject({ stale: true });
-    expect(old.roundtrip.label).toContain("à refaire");
-    const never = buildInformationAgentOperationsView(raw(), null, NOW);
+    expect(old.roundtrip.label).toContain("preuve expirée");
+    const never = buildInformationAgentOperationsView(raw(), null, "scheduled", NOW);
     expect(never.roundtrip.stale).toBe(true);
+    // Aucun geste demandé : le pilote envoie lui-même la sonde.
+    expect(never.roundtrip.label).toContain("le pilote envoie lui-même");
+    // Sonde en échec, ou aucune sonde possible : l'écran ne la promet plus.
+    expect(
+      buildInformationAgentOperationsView(raw(), null, "failed", NOW).roundtrip.label,
+    ).toContain("dans l’alerte");
+    expect(
+      buildInformationAgentOperationsView(raw(), "2026-09-30T12:00:00Z", "not_sending", NOW)
+        .roundtrip.label,
+    ).toContain("Aucun message de contrôle ne part");
     expect(roundtripAgeDays(null, NOW)).toBeNull();
   });
 });

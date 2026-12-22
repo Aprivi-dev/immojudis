@@ -1,4 +1,5 @@
 import "server-only";
+import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { nullableRpcArg } from "@/lib/rpc-args";
@@ -231,21 +232,23 @@ type FactSourceMessage = {
 
 export type InformationAgentFactSource = {
   messageId: string;
-  channel: "email" | "portal" | "admin_manual_reply";
+  channel: "email" | "portal" | "admin_manual_reply" | typeof TOKENLESS_REPLY_CHANNEL;
   fromEmail: string | null;
   receivedAt: string | null;
   /** L'expéditeur correspond au contact sollicité (e-mail) ou l'a déclaré (portail). */
   senderMatchesRecipient: boolean | null;
 };
 
-function informationAgentFactSource(message: FactSourceMessage): InformationAgentFactSource {
+export function informationAgentFactSource(message: FactSourceMessage): InformationAgentFactSource {
   const metadata = recordOrEmpty(message.metadata);
   const channel =
     metadata.channel === "portal"
       ? "portal"
       : metadata.channel === "admin_manual_reply" || metadata.imported_manually === true
         ? "admin_manual_reply"
-        : "email";
+        : metadata.channel === TOKENLESS_REPLY_CHANNEL
+          ? TOKENLESS_REPLY_CHANNEL
+          : "email";
   return {
     messageId: message.id,
     channel,
@@ -380,7 +383,7 @@ export async function listAdminInformationAgentUnrouted(
   const { data, count, error } = await supabaseAdmin
     .from("information_agent_unrouted_messages")
     .select(
-      "id,provider_email_id,sender,sender_email,subject,received_at,excerpt,reason,sender_known,sender_authentication,attachment_count,opposition_recorded,created_at",
+      "id,provider_email_id,sender,sender_email,subject,received_at,excerpt,reason,sender_known,sender_authentication,attachment_count,opposition_recorded,created_at,recovery_status",
       { count: "exact" },
     )
     .eq("status", "pending")

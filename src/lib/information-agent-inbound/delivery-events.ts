@@ -9,6 +9,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { recordInboundContactOptOut } from "@/lib/information-agent-inbound/case-updates";
 import { normalizeEmail } from "@/lib/information-agent-inbound/text";
+import { isRoundtripProbeAddress } from "@/lib/information-agent/roundtrip-probe-token";
 import type { InformationAgentInboundResult } from "@/lib/information-agent-inbound/types";
 
 /**
@@ -57,7 +58,7 @@ export function bounceStatusOf(bounceType: unknown): "permanent" | "temporary" {
 
 /**
  * Ce que l'évènement demande de faire, ou `null` : autre expéditeur que l'agent, aucun destinataire
- * lisible. Pur, testé sans base.
+ * lisible, ou une sonde d'aller-retour. Pur, testé sans base.
  */
 export function deliveryActionOf(
   event: DeliveryEvent,
@@ -65,7 +66,13 @@ export function deliveryActionOf(
 ): DeliveryAction | null {
   if (!agentSender || normalizeEmail(event.data.from ?? "") !== agentSender) return null;
   const emails = [
-    ...new Set((event.data.to ?? []).map((recipient) => normalizeEmail(recipient)).filter(Boolean)),
+    ...new Set(
+      (event.data.to ?? [])
+        // Une sonde d'aller-retour part vers notre domaine : aucun contact à marquer.
+        .filter((recipient) => !isRoundtripProbeAddress(recipient))
+        .map((recipient) => normalizeEmail(recipient))
+        .filter(Boolean),
+    ),
   ];
   if (emails.length === 0) return null;
   const at = Number.isFinite(Date.parse(event.created_at))

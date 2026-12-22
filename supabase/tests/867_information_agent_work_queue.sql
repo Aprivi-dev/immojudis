@@ -149,7 +149,7 @@ insert into public.information_agent_messages (
   id, mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, body_text, received_at, provider_message_id, metadata
 ) values (
   '86700000-2000-4000-8000-0000000000c3', '86700000-2000-4000-8000-0000000000c2', '86700000-2000-4000-8000-0000000000c1', '86700000-0000-4000-8000-0000000000a1', 'inbound', 'reply', 'received', 'Re: Message de test', 'Réponse de test.', now() - interval '1 hour',
-  'roundtrip-provider-867', '{"imported_manually": false, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": true}'::jsonb
+  'roundtrip-provider-867', '{"imported_manually": false, "inbound_processing": {"status": "review"}, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": true}'::jsonb
 );
 
 -- Les preuves falsifiables sont refusées : une seule condition défaillante suffit.
@@ -158,17 +158,17 @@ select throws_ok(
   $$select public.attest_information_agent_roundtrip('86700000-0000-4000-8000-0000000000a1')$$,
   '55000', null, 'a reply imported by hand is not a proof'
 );
-update public.information_agent_messages set metadata = '{"imported_manually": false, "sender_authentication": {"status": "fail"}, "sender_matches_recipient": true}' where id = '86700000-2000-4000-8000-0000000000c3';
+update public.information_agent_messages set metadata = '{"imported_manually": false, "inbound_processing": {"status": "review"}, "sender_authentication": {"status": "fail"}, "sender_matches_recipient": true}' where id = '86700000-2000-4000-8000-0000000000c3';
 select throws_ok(
   $$select public.attest_information_agent_roundtrip('86700000-0000-4000-8000-0000000000a1')$$,
   '55000', null, 'a reply whose sender authentication did not pass is not a proof'
 );
-update public.information_agent_messages set metadata = '{"imported_manually": false, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": false}' where id = '86700000-2000-4000-8000-0000000000c3';
+update public.information_agent_messages set metadata = '{"imported_manually": false, "inbound_processing": {"status": "review"}, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": false}' where id = '86700000-2000-4000-8000-0000000000c3';
 select throws_ok(
   $$select public.attest_information_agent_roundtrip('86700000-0000-4000-8000-0000000000a1')$$,
   '55000', null, 'a reply whose sender differs from the recipient is not a proof'
 );
-update public.information_agent_messages set metadata = '{"imported_manually": false, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": true}', provider_message_id = null where id = '86700000-2000-4000-8000-0000000000c3';
+update public.information_agent_messages set metadata = '{"imported_manually": false, "inbound_processing": {"status": "review"}, "sender_authentication": {"status": "pass"}, "sender_matches_recipient": true}', provider_message_id = null where id = '86700000-2000-4000-8000-0000000000c3';
 select throws_ok(
   $$select public.attest_information_agent_roundtrip('86700000-0000-4000-8000-0000000000a1')$$,
   '55000', null, 'a reply without a provider message id is not a proof'

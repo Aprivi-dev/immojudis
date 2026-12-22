@@ -146,7 +146,26 @@ const agentCourtRegistry: EmailTemplateDefinition = {
   },
 };
 
+const agentRoundtripProbe: EmailTemplateDefinition = {
+  key: "agent_roundtrip_probe",
+  label: "Sonde automatique de la réception",
+  description:
+    "Message que le pilote envoie à notre propre adresse de réception pour vérifier que les réponses arrivent. Jamais envoyé à un professionnel.",
+  category: "agent",
+  sender: "INFORMATION_AGENT_EMAIL_FROM",
+  level: "readonly",
+  async sample() {
+    const { buildRoundtripProbeMessage } = await import("@/lib/information-agent/roundtrip-probe");
+    const { subject, html, text } = buildRoundtripProbeMessage(
+      "Immojudis <enquete@reponses.immojudis.test>",
+      "enquete+sonde@reponses.immojudis.test",
+    );
+    return [{ key: "probe", label: "Sonde", subject, html, text }];
+  },
+};
+
 export const AGENT_EMAIL_TEMPLATES: readonly EmailTemplateDefinition[] = [
   agentRequest,
   agentCourtRegistry,
+  agentRoundtripProbe,
 ];

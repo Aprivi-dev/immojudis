@@ -17,6 +17,7 @@ import {
 } from "@/lib/information-agent/autopilot-candidates";
 import {
   autopilotRoundtripExpiry,
+  autopilotRoundtripProbeDue,
   currentPrivacyVersion,
   evaluateAutopilotReadiness,
   isActiveAdmin,
@@ -55,6 +56,10 @@ import {
   INFORMATION_AGENT_CANARY_ONLY_MESSAGE,
   INFORMATION_AGENT_OUTBOUND_DISABLED_MESSAGE,
 } from "@/lib/information-agent/config";
+import {
+  sendRoundtripProbe,
+  type RoundtripProbeOutcome,
+} from "@/lib/information-agent/roundtrip-probe";
 import { asObject, cancelMission } from "@/lib/information-agent/mission-store";
 import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
 import { MAIL_DOMAIN_CHECK_BUDGET_MS } from "@/lib/information-agent/address-deliverability";
@@ -147,8 +152,10 @@ export type AutopilotDeps = {
     now: Date,
   ) => Promise<AutopilotReadiness>;
   isAdmin: (userId: string | null) => Promise<boolean>;
-  /** Preuve d'aller-retour la plus récente (attestation ou réponse réelle), ou null. */
+  /** Preuve d'aller-retour la plus récente (attestation, réponse réelle ou sonde reçue), ou null. */
   loadRoundtripProof: (now: Date) => Promise<AutopilotRoundtripProof | null>;
+  /** Envoie une sonde d'aller-retour à notre propre domaine de réception, au plus une par 24 heures. */
+  sendRoundtripProbe: (now: Date) => Promise<RoundtripProbeOutcome>;
   claimLease: () => Promise<CronLease>;
   releaseLease: (token: string) => Promise<void>;
   /** Heure du dernier passage lancé à la main journalisé depuis `since`, ou null. */
@@ -200,9 +207,9 @@ const KNOWN_WARNINGS = [
 ] as const;
 /**
  * Avertissement d'échéance de l'aller-retour (`information_agent.autopilot.warning.roundtrip_expiry`), ouvert dès
- * 25 jours et maintenu après l'expiration à 30 jours, jusqu'à une nouvelle preuve (attestation ou réponse réelle). Une alerte ouverte n'est
- * renotifiée qu'une fois par 24 heures (`app_private.sync_operational_alert`) : au plus un e-mail par jour, et le
- * premier après l'échéance porte l'état `expired`. RÈGLE LIÉE : libellé dans `operational-alert-labels.ts`.
+ * 25 jours et maintenu après l'expiration à 30 jours, jusqu'à une nouvelle preuve : les sondes n'aboutissent plus.
+ * Une alerte ouverte n'est renotifiée qu'une fois par 24 heures (`app_private.sync_operational_alert`) : au plus un
+ * e-mail par jour, et le premier après l'échéance porte l'état `expired`. RÈGLE LIÉE : libellé dans `operational-alert-labels.ts`.
  */
 const ROUNDTRIP_EXPIRY_WARNING = "roundtrip_expiry";
 const SIMULATION_PER_RUN = 5;
@@ -332,6 +339,7 @@ export function defaultAutopilotDeps(
       }),
     isAdmin: isActiveAdmin,
     loadRoundtripProof,
+    sendRoundtripProbe: (now) => sendRoundtripProbe({ env, now, fetchImpl }),
     claimLease: () => claimCronLease("information-agent-autopilot", AUTOPILOT_LEASE_SECONDS),
     releaseLease: (token) => releaseCronLease("information-agent-autopilot", token),
     lastOnDemandRunAt: lastOnDemandAutopilotRunAt,
@@ -617,6 +625,35 @@ async function pendingAfterRotation(
   return pending;
 }
 
+/**
+ * Passage en mode réel : les brouillons simulés encore en attente sont annulés. Ils n'ont servi qu'à la simulation ; le
+ * pilote reprend leurs ventes avec un brouillon neuf. Seuls ceux de l'administrateur d'exécution (`cancelMission`
+ * n'annule que les siens). Chaque annulation est journalisée ; une annulation impossible est une erreur du passage.
+ */
+async function cancelSimulatedDrafts(
+  deps: AutopilotDeps,
+  settings: AutopilotSettings,
+  runId: string,
+  skip: (code: string) => void,
+  runError: (code: string, error: unknown, saleId: string | null) => void,
+): Promise<void> {
+  const { drafts } = await deps.listPendingSimulatedDrafts();
+  for (const draft of drafts.filter(({ ownerId }) => ownerId === settings.actingAdminId)) {
+    try {
+      await deps.cancelDraft(draft.missionId, settings);
+    } catch (error) {
+      runError("cancel_failed", error, draft.saleId);
+      continue;
+    }
+    skip("simulated_draft_cancelled");
+    await deps.record("skip", runId, {
+      code: "simulated_draft_cancelled",
+      saleId: draft.saleId,
+      missionId: draft.missionId,
+    });
+  }
+}
+
 /** Passage de la tâche planifiée (`pg_cron`), dans la plage horaire seulement. */
 export async function runInformationAgentAutopilot(
   overrides: Partial<AutopilotDeps> = {},
@@ -692,9 +729,9 @@ export async function runAutopilotPass(
     const safety = evaluateAutopilotSafety(stats);
     summary.warnings = safety.warnings;
     for (const code of KNOWN_WARNINGS) await deps.warning(code, safety.warnings.includes(code));
-    // Échéance de la preuve d'aller-retour la plus récente (attestation ou réponse réelle) : sans cet avertissement,
-    // le mode réel resterait figé en `not_ready` sans que personne le voie. Aucune preuve : rien à rappeler (la RPC
-    // refuse alors le mode réel, l'écran le dit).
+    // Échéance de la preuve d'aller-retour la plus récente : sans cet avertissement, le mode réel resterait figé
+    // en `not_ready` sans que personne le voie. Aucune preuve : rien à rappeler (la RPC refuse alors le mode réel,
+    // l'écran le dit).
     // Preuve illisible (panne de la base) : en simulation, le passage continue sans toucher à l'avertissement (il
     // n'envoie rien, et l'échéance sera relue au passage suivant) ; en réel, il s'arrête là, sans rien envoyer.
     const proofRead = await deps.loadRoundtripProof(now).then(
@@ -729,7 +766,7 @@ export async function runAutopilotPass(
           // réservée de l'alerte : lu en base, jamais notifié.
           proof_source: proof?.source ?? null,
           [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: { proof_case_id: proof?.caseId ?? null },
-          runbook: "docs/runbooks/information-agent.md, « Attestation de l’aller-retour »",
+          runbook: "docs/runbooks/information-agent.md, « Sonde automatique d’aller-retour »",
         },
       );
     }
@@ -748,6 +785,37 @@ export async function runAutopilotPass(
     if (!(await deps.isAdmin(settings.actingAdminId))) {
       await deps.autoStop("acting_admin_invalid", {});
       return finish("stopped", "acting_admin_invalid");
+    }
+
+    // Sonde d'aller-retour, avant le contrôle de préparation : elle repart même quand son absence bloque le mode
+    // réel. Elle n'est une preuve qu'une fois reçue par le webhook, donc au plus tôt pour le passage suivant. Son
+    // échec n'arrête pas le passage : la base en garde la raison, et l'alerte `information_agent.roundtrip.missing`
+    // s'ouvre à l'échéance.
+    if (!onDemand && proofRead.ok && autopilotRoundtripProbeDue(proofRead.proof, now)) {
+      try {
+        const outcome = await deps.sendRoundtripProbe(now);
+        // Une seule sonde par 24 heures : « déjà partie » est l'état ordinaire de chaque passage, sans trace.
+        if (outcome !== "already_claimed") {
+          console.info(
+            JSON.stringify({
+              scope: "information_agent.autopilot",
+              level: "info",
+              runId,
+              code: `roundtrip_probe_${outcome}`,
+            }),
+          );
+        }
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            scope: "information_agent.autopilot",
+            level: "error",
+            runId,
+            code: "roundtrip_probe_error",
+            error: errorKind(error),
+          }),
+        );
+      }
     }
 
     // 4. Mode réel : contrôle de préparation à CHAQUE passage. La simulation s'en passe.
@@ -798,7 +866,9 @@ export async function runAutopilotPass(
       return summary.stoppedByTimeBudget;
     };
     let wanted = LIVE_PER_RUN;
-    if (!live) {
+    if (live) {
+      await cancelSimulatedDrafts(deps, settings, runId, skip, runError);
+    } else {
       const review = await pendingAfterStaleReview(deps, settings, skip, runError, timeUp);
       const pending = await pendingAfterRotation(
         deps,

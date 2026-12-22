@@ -146,6 +146,11 @@ chaque midi et chaque soir. Elle ne se referme qu'après un passage planifié, o
 automatiquement ou en pause, et deux heures plus tard seulement (comme toute alerte d'exploitation). Conduite à
 tenir : `docs/runbooks/information-agent.md`, « Si aucun passage n'a lieu ».
 
+La même tâche évalue trois autres alertes de l'agent (migration `20270101100000`) :
+`information_agent.autopilot.blocked` (mode réel refusé par le contrôle de préparation depuis plus de 24 heures),
+`information_agent.roundtrip.missing` (sonde d'aller-retour non revenue) et `information_agent.review.waiting`
+(réponses en attente de relecture). Conduite à tenir : même runbook.
+
 Les demandes de droits ne sont pas une tâche à part : `operational-health` évalue aussi, à chacun de ses passages,
 les alertes `compliance.privacy_requests.*` (`public.evaluate_privacy_request_health`, migration `20261202100000` :
 échéance proche, dépassée, demande reçue à prendre en charge, ouverte aussi dès le dépôt) et reprend les emails de
@@ -409,7 +414,7 @@ politique de confidentialité et du registre des traitements.
 - **Résumé quotidien « N réponses à relire »** (`REPLIES_REVIEW_DIGEST_MODE`, `/api/cron/replies-review-digest`,
   07:05, sans rattrapage) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,
   même canal Resend que les incidents) qui compte les réponses de l'agent en relecture (traitement à l'état
-  `review`, non marquées comme traitées) et les messages non rattachés à traiter (reçus à l'adresse de réponse
+  `review`, non marquées comme traitées, et encore à décider : `information_agent_replies_waiting_review`) et les messages non rattachés à traiter (reçus à l'adresse de réponse
   sans dossier ouvert, table `information_agent_unrouted_messages`). Il liste au plus dix expéditeurs et objets
   par catégorie, jamais le corps d'un message, et renvoie vers `/admin/agent-ia`. Rien à relire, pas d'email.
   Valeurs : `off` (défaut, rien n'est lu ni envoyé), `preview` (les nombres sont lus et rendus dans le compte

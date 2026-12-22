@@ -29,6 +29,7 @@ import {
   type AutopilotPreparedDraft,
   type AutopilotView,
 } from "@/lib/information-agent/autopilot-view";
+import { loadRoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { adminInformationAgentRpcFailure } from "@/lib/admin-information-agent-rpc-failure";
 import { ADMIN_ROUTE_TIMEOUT_MS } from "@/lib/admin-route-deadline";
@@ -193,18 +194,19 @@ async function actingAdminState(userId: string | null): Promise<boolean | null> 
 
 async function readiness(now: Date, env: Readonly<Record<string, string | undefined>>) {
   const [settings, stats] = await Promise.all([loadAutopilotSettings(), loadAutopilotStats(now)]);
+  const roundtripProof = await loadRoundtripProof(now);
   const report = evaluateAutopilotReadiness({
     settings,
     stats,
     env,
     now,
-    roundtripProof: await loadRoundtripProof(now),
+    roundtripProof,
     actingAdminIsAdmin: await actingAdminState(settings.actingAdminId),
     privacyVersion: currentPrivacyVersion(),
     verifiedResendDomains: await loadVerifiedResendDomains(env.RESEND_API_KEY?.trim()),
     publishedTemplate: await loadPublishedTemplateFingerprint(),
   });
-  return { settings, stats, report };
+  return { settings, stats, report, roundtripProof };
 }
 
 /**
@@ -243,12 +245,13 @@ export async function getAdminAutopilotView(
   }: { env?: Readonly<Record<string, string | undefined>>; now?: Date } = {},
 ): Promise<AutopilotView> {
   await assertAdminAuth(authToken);
-  const [{ settings, stats, report }, events, lastRunAt, prepared] = await Promise.all([
-    readiness(now, env),
-    loadRecentAutopilotEvents(20),
-    loadLastAutopilotRunAt(),
-    loadPreparedDrafts(),
-  ]);
+  const [{ settings, stats, report, roundtripProof }, events, lastRunAt, prepared] =
+    await Promise.all([
+      readiness(now, env),
+      loadRecentAutopilotEvents(20),
+      loadLastAutopilotRunAt(),
+      loadPreparedDrafts(),
+    ]);
   return buildAutopilotView({
     settings,
     stats,
@@ -258,6 +261,12 @@ export async function getAdminAutopilotView(
     events,
     lastRunAt,
     prepared,
+    roundtripProbe: await loadRoundtripProbeOutlook({
+      settings,
+      provenAt: roundtripProof?.provenAt ?? null,
+      env,
+      now,
+    }),
   });
 }
 
