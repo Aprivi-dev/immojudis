@@ -939,7 +939,10 @@ def _extract_sale_schedule(text: str) -> dict[str, str] | None:
     if not opening or not closing:
         return None
     window = sale_window(
-        {"opens_at": parse_french_datetime(opening.group(1)), "closes_at": parse_french_datetime(closing.group(1))}
+        {
+            "opens_at": parse_french_datetime(opening.group(1)),
+            "closes_at": parse_french_datetime(closing.group(1), end_of_day=True),
+        }
     )
     if window is None:
         return None

@@ -1082,7 +1082,8 @@ $$;`;
     expect(guardResult.stderr).toContain("require 'auto' before any write and before the core");
   });
 
-  it("garde les conditions d'un fait d'une pièce jointe, lues avant le noyau et avant l'appel de Haiku", () => {
+  // Une mutation par test : les cinq dans un seul dépassaient le délai de 20 s sur une machine de CI lente.
+  describe("garde les conditions d'un fait d'une pièce jointe, lues avant le noyau et avant l'appel de Haiku", () => {
     const attachments = migration(
       "20261212100200_information_agent_attachment_auto_publication.sql",
     );
@@ -1094,7 +1095,7 @@ $$;`;
       attachments,
       "app_private.information_agent_auto_publication_source_blocks",
     );
-    const cases = [
+    it.each([
       [
         "sans liste fermée des types de pièce",
         source.replace("v_extraction.document_kind is null\n          or not", "false and not"),
@@ -1126,14 +1127,13 @@ $$;`;
         ),
         "must require app_private.information_agent_auto_publication_source_blocks to be empty",
       ],
-    ];
-    for (const [label, sql, message] of cases) {
-      expect(sql.length, label).toBeGreaterThan(90);
-      expect(attachments.includes(sql), label).toBe(false);
+    ])("%s", (_label, sql, message) => {
+      expect(sql.length).toBeGreaterThan(90);
+      expect(attachments.includes(sql)).toBe(false);
       const result = runInvariants({ "99990101000000_attachment_conditions.sql": sql });
-      expect(result.status, label).toBe(1);
-      expect(result.stderr, label).toContain(message);
-    }
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+    });
   });
 
   // Page exclue d'une pièce : une mutation par test (chaque lancement du script d'invariants prend 2,5 à 5,5 s ; les

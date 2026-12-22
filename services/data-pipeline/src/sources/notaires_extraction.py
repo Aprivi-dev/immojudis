@@ -885,7 +885,10 @@ def build_display(
     elif conditions.get("closes_at"):
         procedure["deadline"] = {"at": conditions["closes_at"], "kind": "sale_window_close"}
         # Le créneau de la procédure (``src.sources.notaires._sale_schedule``) : bornes du JSON à l'heure de Paris.
-        bounds = {key: parse_french_datetime(conditions.get(key)) for key in ("opens_at", "closes_at")}
+        bounds = {
+            "opens_at": parse_french_datetime(conditions.get("opens_at")),
+            "closes_at": parse_french_datetime(conditions["closes_at"], end_of_day=True),
+        }
         if sale_window(bounds) is not None:
             procedure["window"] = {"opens_at": conditions["opens_at"], "closes_at": conditions["closes_at"]}
     terms = [
