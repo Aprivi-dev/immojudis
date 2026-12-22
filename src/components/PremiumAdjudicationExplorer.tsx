@@ -1,15 +1,21 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import BadgeEuro from "lucide-react/dist/esm/icons/badge-euro.js";
 import { BillingActions } from "@/components/BillingActions";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useHasHydrated } from "@/hooks/use-has-hydrated";
-import { fetchAdjudicationPriceStatisticsDirectory } from "@/lib/adjudication-price-statistics-client";
-import { AdjudicationBarometer } from "@/components/AdjudicationBarometer";
 import { CourtAuctionSummaryTable } from "@/components/CourtAuctionSummaryTable";
 import * as queryKeys from "@/lib/query-keys";
+
+const loadBarometer = () => import("@/components/AdjudicationBarometer");
+
+const AdjudicationBarometer = dynamic(
+  () => loadBarometer().then((module) => module.AdjudicationBarometer),
+  { ssr: false, loading: StatisticsLoading },
+);
 
 export function PremiumAdjudicationExplorer({
   selectedCourtCode = null,
@@ -22,7 +28,15 @@ export function PremiumAdjudicationExplorer({
   const hasAccess = planQuery.data?.plan.hasAnalysisAccess === true;
   const statisticsQuery = useQuery({
     queryKey: queryKeys.adjudicationPriceStatisticsDirectory(session?.user.id),
-    queryFn: fetchAdjudicationPriceStatisticsDirectory,
+    // Le baromètre et la lecture des prix (zod, schémas) arrivent avec la requête : un visiteur sans
+    // accès ne les télécharge pas, et un fichier qui ne se charge pas est une erreur de la requête.
+    queryFn: async () => {
+      const [{ fetchAdjudicationPriceStatisticsDirectory }] = await Promise.all([
+        import("@/lib/adjudication-price-statistics-client"),
+        loadBarometer(),
+      ]);
+      return fetchAdjudicationPriceStatisticsDirectory();
+    },
     enabled: Boolean(session) && hasAccess,
     retry: false,
     staleTime: 5 * 60_000,
@@ -84,9 +98,7 @@ export function PremiumAdjudicationExplorer({
           <BillingActions className="mt-5" hideHelper />
         </div>
       ) : statisticsQuery.isLoading ? (
-        <p className="mt-6 text-sm text-ink-soft" role="status">
-          Chargement des résultats d’adjudication…
-        </p>
+        <StatisticsLoading />
       ) : statisticsQuery.isError || !data ? (
         <div
           className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm"
@@ -110,5 +122,13 @@ export function PremiumAdjudicationExplorer({
       )}
       {hasAccess ? <CourtAuctionSummaryTable /> : null}
     </section>
+  );
+}
+
+function StatisticsLoading() {
+  return (
+    <p className="mt-6 text-sm text-ink-soft" role="status">
+      Chargement des résultats d’adjudication…
+    </p>
   );
 }

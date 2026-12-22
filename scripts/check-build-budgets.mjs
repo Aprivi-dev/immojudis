@@ -182,7 +182,9 @@ const MAX_CLIENT_CHUNK_BYTES = 335_000;
 // recherche (total mesuré 6 998 634, 1 366 octets sous l'ancien plafond).
 // 22/12/2026 : 7 150 000, relevé de 50 000 sur décision du propriétaire, « Clôture le » (7 094 339 mesurés sur sa
 // branche) et le nouvel accueil (7 098 695 sur la sienne) : environ 7 110 500 une fois réunis.
-const MAX_TOTAL_CLIENT_JS_BYTES = 7_150_000;
+// 22/12/2026 : 7 100 000, abaissé de 50 000 : le temps réel de Supabase, que le site n'utilise pas, quitte le
+// navigateur (total mesuré 7 060 747 pour 7 110 896 sur main).
+const MAX_TOTAL_CLIENT_JS_BYTES = 7_100_000;
 const MAX_LANDING_IMAGE_BYTES = 350_000;
 // Homepage editorial photography (heavier than the default landing image budget).
 // Refonte de l'accueil du 24/11/2026 : neuf peintures et leurs boucles vidéo (3,7 Mo, chargées à
@@ -311,7 +313,9 @@ const routeBudgets = [
     routeKey: "/tribunaux/page",
     entryKey: "[project]/src/app/tribunaux/page",
     // zod 4 puis zod/mini : 350 611 octets (24/10/2026), plafond d'origine rétabli.
-    maxBytes: 385_000,
+    // 22/12/2026 : 263 920 octets, la partie Analyse n'étant chargée que pour qui y a droit ; plafond abaissé
+    // de 385 000 à la mesure + 10 %.
+    maxBytes: 290_000,
   },
   // Pages ajoutées par la session du 18/10 : budget à la mesure du 20/10/2026 + 10 %
   // (171 731 et 164 138 octets).

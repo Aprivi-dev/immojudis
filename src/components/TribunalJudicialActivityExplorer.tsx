@@ -17,12 +17,12 @@ import { PremiumAdjudicationExplorer } from "@/components/PremiumAdjudicationExp
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useHasHydrated } from "@/hooks/use-has-hydrated";
-import { fetchTribunalJudicialActivityDirectory } from "@/lib/tribunal-judicial-activity-directory-client";
 import type {
   TribunalJudicialActivityHistoryMonths,
   TribunalJudicialActivityRangeMetric,
   TribunalJudicialActivityResponse,
 } from "@/lib/tribunal-judicial-activity";
+import type { TribunalJudicialActivityDirectoryResponse } from "@/lib/tribunal-judicial-activity-directory";
 import * as queryKeys from "@/lib/query-keys";
 import {
   TRIBUNAL_STATISTICS_MEDIAN_MIN_SAMPLE,
@@ -57,7 +57,12 @@ export function TribunalJudicialActivityExplorer({
   const hasAccess = planQuery.data?.plan.hasAnalysisAccess === true;
   const query = useQuery({
     queryKey: queryKeys.tribunalJudicialActivityDirectory(historyMonths),
-    queryFn: () => fetchTribunalJudicialActivityDirectory(historyMonths),
+    // Chargé avec la requête : un visiteur sans accès ne télécharge ni zod ni les schémas.
+    queryFn: async () => {
+      const { fetchTribunalJudicialActivityDirectory } =
+        await import("@/lib/tribunal-judicial-activity-directory-client");
+      return fetchTribunalJudicialActivityDirectory(historyMonths);
+    },
     enabled: Boolean(session) && hasAccess,
     retry: false,
     staleTime: 5 * 60_000,
@@ -222,7 +227,7 @@ export function TribunalJudicialActivityExplorer({
   );
 }
 
-function NationalOverview({ data }: { data: TribunalJudicialActivityDirectoryData }) {
+function NationalOverview({ data }: { data: TribunalJudicialActivityDirectoryResponse }) {
   const national = data.national;
   return (
     <section aria-labelledby="national-overview-title" className="mb-10">
@@ -337,16 +342,12 @@ function NationalOverview({ data }: { data: TribunalJudicialActivityDirectoryDat
   );
 }
 
-type TribunalJudicialActivityDirectoryData = Awaited<
-  ReturnType<typeof fetchTribunalJudicialActivityDirectory>
->;
-
 function RegionalCoverage({
   data,
   selectedRegion,
   onRegionChange,
 }: {
-  data: TribunalJudicialActivityDirectoryData;
+  data: TribunalJudicialActivityDirectoryResponse;
   selectedRegion: string;
   onRegionChange: (region: string) => void;
 }) {
