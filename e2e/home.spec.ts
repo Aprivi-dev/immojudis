@@ -124,7 +124,9 @@ test.describe("mouvement réduit", () => {
 });
 
 test.describe("sans script", () => {
-  test.use({ javaScriptEnabled: false });
+  // Playwright dépose la réponse au bandeau cookies par un script, que Firefox attendrait sans fin ;
+  // le bandeau, lui, ne s'affiche pas sans script.
+  test.use({ javaScriptEnabled: false, storageState: { cookies: [], origins: [] } });
 
   test("tout se lit", async ({ page }) => {
     await page.goto("/");
