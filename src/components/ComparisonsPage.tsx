@@ -12,7 +12,7 @@ import {
   enableSaleComparisonShare,
   fetchSaleAnalysisSets,
 } from "@/lib/client-api";
-import { formatDate, formatPrice, formatStartingPrice } from "@/lib/format";
+import { formatClosingDate, formatDate, formatPrice, formatStartingPrice } from "@/lib/format";
 import { userMessage } from "@/lib/user-messages";
 import type {
   SaleAnalysisItem,
@@ -318,7 +318,7 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
           )}
           <p className="mt-1 text-xs text-muted-foreground">
             {sale?.closesAt
-              ? `Clôture le ${formatDate(sale.closesAt)}`
+              ? formatClosingDate(sale.closesAt)
               : sale?.saleDate
                 ? `Audience : ${formatDate(sale.saleDate)}`
                 : "Audience à confirmer"}

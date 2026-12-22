@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { formatDate, formatPricePerM2, formatStartingPrice, occupancyLabel } from "@/lib/format";
+import {
+  formatClosingDate,
+  formatDate,
+  formatPricePerM2,
+  formatStartingPrice,
+  occupancyLabel,
+} from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import Link from "next/link";
 import { saleDetailPath } from "@/lib/navigation";
@@ -64,7 +70,7 @@ const ROWS: {
   {
     label: "Date de vente",
     value: ({ saleDate, closesAt }) =>
-      closesAt ? `Clôture le ${formatDate(closesAt)}` : formatDate(saleDate),
+      closesAt ? formatClosingDate(closesAt) : formatDate(saleDate),
   },
   { label: "Occupation", value: (sale) => occupancyLabel(sale.occupancy) },
   { label: "Mise à prix", value: (sale) => formatStartingPrice(sale.startingPriceEur) },

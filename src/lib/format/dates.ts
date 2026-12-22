@@ -52,6 +52,11 @@ export function formatDate<F extends string | null = string>(
   return formatParisDate(value, { day: "numeric", month: "long", year: "numeric" }, fallback);
 }
 
+/** « Clôture le 27 décembre 2026 » : fin d'une vente ouverte aux offres plusieurs jours. */
+export function formatClosingDate(closesAt: string): string {
+  return `Clôture le ${formatDate(closesAt)}`;
+}
+
 /** « 5 novembre », sans l'année. */
 export function formatDayLongMonth<F extends string | null = string>(
   value: string | null | undefined,

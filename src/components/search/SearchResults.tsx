@@ -41,14 +41,11 @@ import {
   LISTING_DETAIL_LINE,
   LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
-  listingDateLabel,
-  listingDateLead,
+  listingDate,
   listingDepartmentLine,
   listingLinkLabel,
   listingPricePerM2,
   listingPriceText,
-  listingShortDateLabel,
-  PAST_SALE_LABEL,
   saleTypeBadgeLabel,
   stateSaleWithoutPrice,
 } from "./listing-text";
@@ -264,12 +261,13 @@ export const ListingCard = memo(function ListingCard({
   ) : (
     "n.c."
   );
+  const date = listingDate(sale);
   const dateFact = (
     <AiReviewField fieldKey="sale.sale_date" {...review}>
-      {stateListing ? stateListing.label : listingShortDateLabel(sale)}
+      {stateListing ? stateListing.label : (date.shortDay ?? date.text)}
     </AiReviewField>
   );
-  const dateLead = listingDateLead(sale, blocked.date);
+  const dateLead = !stateListing && date.closing && !blocked.date ? "Clôture le" : "Vente le";
   // La ligne d'accès n'apparaît que lorsqu'elle dit quelque chose de propre à la vente : l'offre de
   // lancement est dite une fois au-dessus de la liste, et « Voir la fiche » répète le lien.
   const accessLine = listingAccessLine(sale, {
@@ -362,7 +360,7 @@ export const ListingCard = memo(function ListingCard({
             sale={sale}
             precisionUnknown={locked}
             variant="chip"
-            omitPast={!stateListing && listingDateLabel(sale) === PAST_SALE_LABEL}
+            omitPast={!stateListing && date.past}
           />
         </div>
         <h3 className="font-sans text-lg font-semibold leading-snug text-brand-navy">{heading}</h3>

@@ -10,19 +10,15 @@ import { stateListingStatus } from "@/lib/property-characteristics";
 import { saleCityName } from "@/lib/search/city-name";
 import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
-import { saleDueDate } from "@/lib/sale-window";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import {
-  PAST_SALE_LABEL,
   cardTypeLabel,
-  listingDateLabel,
-  listingDateLead,
+  listingDate,
   listingDepartmentLine,
   listingLinkLabel,
   listingPricePerM2,
   listingPriceText,
-  listingShortDateLabel,
   stateSaleWithoutPrice,
 } from "./listing-text";
 
@@ -57,7 +53,9 @@ export type ListingRowFacts = {
   dateText: string;
   /** La même date, courte (« 20 oct. 2099 ») ; `null` quand il n'y a pas de jour à montrer. */
   shortDate: string | null;
-  /** La date montrée est une clôture : la vue le dit (« Clôture le »), ce n'est pas le jour de la vente. */
+  /** `dateText` dit « Vente passée ». */
+  past: boolean;
+  /** Voir `ListingDate` ; faux quand la relecture retient la date. */
   closing: boolean;
   procedure: SaleProcedurePresentation;
   /** Champs que la relecture IA bloque : chacun s'affiche par `AiReviewField`. */
@@ -89,10 +87,9 @@ export function listingRowFacts(
   const procedure = getSaleProcedure(sale);
   // Cession de l'État en ligne sans échéance publiée : « Procédure à venir » plutôt que « Date à confirmer ».
   const stateListing = stateListingStatus(sale);
-  const dateText = stateListing ? stateListing.label : listingDateLabel(sale);
-  const dueDate = saleDueDate(sale).date;
-  const saleTime = dueDate ? new Date(dueDate).getTime() : Number.NaN;
-  const hasDay = !stateListing && dateText !== PAST_SALE_LABEL && Number.isFinite(saleTime);
+  const date = stateListing
+    ? { text: stateListing.label, shortDay: null, past: false, closing: false }
+    : listingDate(sale);
   return {
     linkLabel: listingLinkLabel(sale, options),
     typeLabel: cardTypeLabel(sale.property_type),
@@ -108,9 +105,10 @@ export function listingRowFacts(
         ? "Mise à prix"
         : "Prix publié",
     pricePerM2: listingPricePerM2(sale, options),
-    dateText,
-    shortDate: hasDay ? listingShortDateLabel(sale) : null,
-    closing: hasDay && listingDateLead(sale, blocked.date) === "Clôture le",
+    dateText: date.text,
+    shortDate: date.shortDay,
+    past: date.past,
+    closing: date.closing && !blocked.date,
     procedure,
     blocked,
     review: {

@@ -14,7 +14,6 @@ import {
   type ComparedSale,
 } from "@/lib/search/sale-comparison";
 import { asRecord, asRecordOrNull } from "@/lib/guards";
-import { asRecord as normalizeJsonObject } from "@/lib/guards";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
@@ -479,8 +478,8 @@ function normalizeAnalysisSet(set: AnalysisSetRow, items: SaleAnalysisItem[]): S
   return {
     ...safeSet,
     analysis_kind: normalizeAnalysisKind(set.analysis_kind),
-    assumptions: normalizeJsonObject(set.assumptions),
-    summary_snapshot: normalizeJsonObject(set.summary_snapshot),
+    assumptions: asRecord(set.assumptions),
+    summary_snapshot: asRecord(set.summary_snapshot),
     items,
     summary: buildSaleAnalysisSummary(items),
     sharing: {
@@ -640,8 +639,8 @@ async function requireAnalysisSet(
     name: data.name,
     analysisKind: normalizeAnalysisKind(data.analysis_kind),
     notes: data.notes,
-    assumptions: normalizeJsonObject(data.assumptions),
-    summarySnapshot: normalizeJsonObject(data.summary_snapshot),
+    assumptions: asRecord(data.assumptions),
+    summarySnapshot: asRecord(data.summary_snapshot),
     isArchived: data.is_archived,
     is_archived: data.is_archived,
   };

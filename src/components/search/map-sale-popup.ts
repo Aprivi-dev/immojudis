@@ -1,6 +1,12 @@
 import type { Map as MapboxMap, Popup } from "mapbox-gl";
 import { dpeColor, extractDpe } from "@/lib/dpe";
-import { formatDate, formatPricePerM2, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import {
+  formatClosingDate,
+  formatDate,
+  formatPricePerM2,
+  formatStartingPrice,
+  propertyTypeLabel,
+} from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import { escapeHtml } from "@/lib/guards";
 import { mapboxSatelliteImageUrl } from "@/lib/mapbox";
@@ -312,7 +318,7 @@ function stackNodes(view: StackView): HTMLElement[] {
 function saleDateText(sale: AuctionSale): string | null {
   const { date, closing } = saleDueDate(sale);
   if (!date) return null;
-  return closing ? `Clôture le ${formatDate(date)}` : formatDate(date);
+  return closing ? formatClosingDate(date) : formatDate(date);
 }
 
 function saleFacts(sale: AuctionSale): string {

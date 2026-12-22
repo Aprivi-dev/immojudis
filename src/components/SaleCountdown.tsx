@@ -59,7 +59,7 @@ export function SaleCountdown({
   variant?: "chip" | "block";
   /**
    * Pastille seule : ne rien dire d'une vente passée. Quand la date affichée à côté dit déjà
-   * « Vente passée » (`listingDateLabel`), la répéter serait du bruit.
+   * « Vente passée » (`listingDate`), la répéter serait du bruit.
    */
   omitPast?: boolean;
 }) {

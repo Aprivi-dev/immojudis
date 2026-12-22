@@ -153,41 +153,31 @@ export function listingAccessLine(
   return LISTING_DETAIL_LINE;
 }
 
-/** Libellé d'une vente dont le jour est passé (heure de Paris) : jamais une date de 2020 en clair. */
-export const PAST_SALE_LABEL = "Vente passée";
-
 /**
- * Date affichée sur une carte : la date de la vente (sa clôture quand elle reste ouverte plusieurs
- * jours, `saleDueDate`), ou « Vente passée » quand elle est derrière nous. Un jour de vente se compare
- * au jour près (Paris) : une vente d'aujourd'hui garde sa date jusqu'à minuit. `now` est injectable
- * pour les tests.
+ * Date d'une vente dans les résultats : le jour de la vente, ou sa clôture quand elle reste ouverte aux
+ * offres plusieurs jours (`saleDueDate`). `now` est injectable pour les tests.
  */
-export function listingDateLabel(sale: AuctionSale, now: Date = new Date()): string {
+export type ListingDate = {
+  /** « 6 novembre 2026 », « Date à confirmer », ou « Vente passée » : jamais une date de 2020 en clair. */
+  text: string;
+  /** Le jour à venir en court (« 6 nov. 2026 ») ; `null` quand il n'y en a pas à montrer. */
+  shortDay: string | null;
+  past: boolean;
+  /** Le jour montré est une clôture : la vue le dit (« Clôture le »), ce n'est pas le jour de la vente. */
+  closing: boolean;
+};
+
+export function listingDate(sale: AuctionSale, now: Date = new Date()): ListingDate {
   const due = saleDueDate(sale);
-  return isPastDueDate(due, now) ? PAST_SALE_LABEL : formatDate(due.date);
-}
-
-/**
- * Ce qui introduit la date : « Clôture le » pour une vente encore ouverte aux offres pendant plusieurs
- * jours, sinon « Vente le ». Une date retenue par la relecture ne dit pas non plus qu'elle est une
- * clôture.
- */
-export function listingDateLead(
-  sale: AuctionSale,
-  dateBlocked: boolean,
-): "Vente le" | "Clôture le" {
-  const due = saleDueDate(sale);
-  return due.closing && !dateBlocked && !isPastDueDate(due) ? "Clôture le" : "Vente le";
-}
-
-/**
- * Date courte de la case « Vente le » d'une carte : « 6 nov. 2026 » ; « Vente passée » et « Date à
- * confirmer » comme `listingDateLabel`.
- */
-export function listingShortDateLabel(sale: AuctionSale): string {
-  const long = listingDateLabel(sale);
-  if (long === PAST_SALE_LABEL) return long;
-  return formatShortDate(saleDueDate(sale).date, long);
+  if (isPastDueDate(due, now)) {
+    return { text: "Vente passée", shortDay: null, past: true, closing: false };
+  }
+  return {
+    text: formatDate(due.date),
+    shortDay: formatShortDate(due.date, null),
+    past: false,
+    closing: due.closing,
+  };
 }
 
 /**
@@ -249,8 +239,8 @@ function baseListingLinkLabel(
     return `Voir ${title}, ${formatStartingPrice(sale.starting_price_eur)}`;
   }
   if (!blocked.date && saleDueDate(sale).date) {
-    const date = listingDateLabel(sale);
-    return `Voir ${title}, ${date === PAST_SALE_LABEL ? "vente passée" : `${listingDateLead(sale, false).toLowerCase()} ${date}`}`;
+    const { text, past, closing } = listingDate(sale);
+    return `Voir ${title}, ${past ? "vente passée" : `${closing ? "clôture" : "vente"} le ${text}`}`;
   }
   return `Voir ${title}`;
 }
