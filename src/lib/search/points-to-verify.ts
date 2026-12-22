@@ -36,14 +36,19 @@ function occupancyUnknown(status: string | null | undefined): boolean {
   return value === "" || value === "unknown" || value === "inconnu";
 }
 
+/** Vente encore à venir : passée, retirée ou annulée, ses points ne sont pas évalués. */
+export function hasPointsEvaluated(sale: AuctionSale, now = new Date()): boolean {
+  return !isClosedSaleStatus(sale.status) && !isPastDueDate(saleDueDate(sale), now);
+}
+
 export function pointsToVerify(
   sale: AuctionSale,
   options: { occupancyVisible: boolean; now?: Date },
 ): PointToVerify[] {
   const now = options.now ?? new Date();
-  const due = saleDueDate(sale);
-  if (isClosedSaleStatus(sale.status) || isPastDueDate(due, now)) return [];
+  if (!hasPointsEvaluated(sale, now)) return [];
 
+  const due = saleDueDate(sale);
   const points: PointToVerify[] = [];
   if (sale.app_surface_m2 !== undefined && getDisplaySurface(sale).value == null) {
     points.push({ key: "surface", label: "Surface non communiquée dans l’annonce" });

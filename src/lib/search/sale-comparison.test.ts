@@ -7,8 +7,10 @@ import {
   compareSaleIdFromParam,
   comparedSaleSurface,
   readSaleComparisonSnapshot,
-  toggleComparedSale,
+  restoreSaleComparison,
+  toComparedSale,
   type ComparedSale,
+  type SelectedSale,
 } from "./sale-comparison";
 
 const sale: ComparedSale = {
@@ -79,6 +81,41 @@ describe("saved sale comparison snapshot", () => {
     expect(parsed[1].startingPriceEur).toBeNull();
   });
 
+  it("garde le report et les champs retenus, sans rien d'inconnu", () => {
+    const [kept] = readSaleComparisonSnapshot({
+      version: 1,
+      items: [{ ...sale, postponed: true, withheld: ["price", "bidCeiling", 3] }],
+    });
+    expect(kept).toMatchObject({ postponed: true, withheld: ["price"] });
+  });
+
+  it("n'enregistre ni enchère plafond, ni visite, ni point à vérifier", () => {
+    const [saved] = buildSaleComparisonSnapshot([
+      {
+        ...sale,
+        pointsToVerify: ["surface"],
+        bidCeilingEur: 125_000,
+        visits: ["2 janvier 2027"],
+      } as SelectedSale,
+    ]).items;
+    expect(Object.keys(saved).sort()).toEqual([
+      "bathrooms",
+      "bedrooms",
+      "city",
+      "closesAt",
+      "department",
+      "id",
+      "occupancy",
+      "propertyType",
+      "rooms",
+      "saleDate",
+      "startingPriceEur",
+      "surfaceKind",
+      "surfaceM2",
+      "venueType",
+    ]);
+  });
+
   it("rejects unversioned and oversized payload structures", () => {
     expect(readSaleComparisonSnapshot({ items: [sale] })).toEqual([]);
     expect(readSaleComparisonSnapshot({ version: 2, items: [sale] })).toEqual([]);
@@ -88,7 +125,7 @@ describe("saved sale comparison snapshot", () => {
 
 describe("surface comparée et sa nature, pour le prix au m²", () => {
   const compare = (overrides: Partial<AuctionSale>) =>
-    toggleComparedSale([], { ...EXAMPLE_SALE, ...overrides } as AuctionSale, null)[0];
+    toComparedSale({ ...EXAMPLE_SALE, ...overrides } as AuctionSale, null);
 
   it("la surface publiée est une mesure", () => {
     expect(comparedSaleSurface(compare({ app_surface_m2: 42 }))).toEqual({
@@ -111,5 +148,16 @@ describe("surface comparée et sa nature, pour le prix au m²", () => {
   it("une comparaison enregistrée garde la même règle", () => {
     const [saved] = readSaleComparisonSnapshot(buildSaleComparisonSnapshot([sale]));
     expect(comparedSaleSurface(saved)).toEqual({ value: 42, kind: "recorded" });
+  });
+
+  it("restaure une sauvegarde avec sa date, sans jamais la réenregistrer", () => {
+    const saved = buildSaleComparisonSnapshot(
+      [toComparedSale({ id: "7d335032-e935-4550-9347-ed22b0f63449" } as AuctionSale, null)],
+      "2026-12-01T10:00:00.000Z",
+    );
+    const restored = restoreSaleComparison(saved);
+    expect(restored[0].savedAt).toBe("2026-12-01T10:00:00.000Z");
+    expect(restoreSaleComparison({ ...saved, capturedAt: "?" })[0].savedAt).toBeNull();
+    expect(buildSaleComparisonSnapshot(restored).items[0]).not.toHaveProperty("savedAt");
   });
 });

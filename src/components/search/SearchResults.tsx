@@ -512,7 +512,7 @@ export const ListingCard = memo(function ListingCard({
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
-                  onToggleComparison(sale);
+                  onToggleComparison(reviewed);
                 }}
                 className={`relative z-20 min-h-11 cursor-pointer rounded-md border px-4 text-sm font-semibold hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-gold-soft disabled:opacity-50 ${comparisonSelected ? "border-gold-soft bg-gold/10 text-brand-navy" : "border-brand-navy/55 text-brand-navy"}`}
               >

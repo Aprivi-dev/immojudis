@@ -169,7 +169,13 @@ describe("vente ouverte aux offres plusieurs jours", () => {
     expect(popup(severalDays)).toContain("Clôture le 27 décembre 2026");
     const comparison = renderHook(() => useSaleComparison("catalogue"));
     act(() => comparison.result.current.toggle(severalDays));
-    render(<SaleComparisonTable returnTo="/sales" items={comparison.result.current.items} />);
+    render(
+      <SaleComparisonTable
+        returnTo="/sales"
+        items={comparison.result.current.items}
+        viewer={{ kind: "visitor" }}
+      />,
+    );
     expect(screen.getByText("Clôture le 27 décembre 2026")).toBeTruthy();
   });
 

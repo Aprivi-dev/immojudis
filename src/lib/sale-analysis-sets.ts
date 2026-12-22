@@ -11,8 +11,13 @@ import { getPublicationVisibleSaleIds, publicationVisibleRows } from "@/lib/sale
 import {
   buildSaleComparisonSnapshot,
   readSaleComparisonSnapshot,
+  toComparedSale,
   type ComparedSale,
 } from "@/lib/search/sale-comparison";
+import { saleForSearchReview } from "@/lib/search/reviewed-sale";
+import { aiReviewProjectionsBySaleId } from "@/lib/ai-review-guard";
+import { readAiReviewProjections } from "@/lib/ai-review-projections.server";
+import type { AuctionSale } from "@/lib/types";
 import { asRecord, asRecordOrNull } from "@/lib/guards";
 import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
@@ -775,8 +780,9 @@ export async function buildCanonicalComparisonSnapshot(
   const saleIds = items.map((item) => item.saleId);
   const { data, error } = await supabaseAdmin
     .from("auction_sales")
+    // Surfaces habitable, Carrez et terrain : non affichées, la relecture les compare aux valeurs relues.
     .select(
-      "id,city,department,property_type,sale_venue_type,sale_date,sale_procedure,starting_price_eur,app_surface_m2,app_surface_kind,occupancy_status,rooms_count,bedrooms_count,bathrooms_count,status,raw_payload",
+      "id,city,department,property_type,sale_venue_type,sale_date,sale_procedure,starting_price_eur,app_surface_m2,app_surface_kind,habitable_surface_m2,carrez_surface_m2,land_surface_m2,occupancy_status,rooms_count,bedrooms_count,bathrooms_count,status,raw_payload",
     )
     .in("id", saleIds)
     .in("status", OPEN_SALE_STATUSES);
@@ -787,27 +793,20 @@ export async function buildCanonicalComparisonSnapshot(
   if (missing.length)
     throw new NotFoundError("Certains biens à comparer sont introuvables ou expirés.");
 
-  const comparedSales: ComparedSale[] = saleIds.map((saleId) => {
-    const sale = byId.get(saleId)!;
-    return {
-      id: sale.id,
-      city: sale.city,
-      department: sale.department,
-      propertyType: sale.property_type,
-      venueType: canonicalSaleVenueType(sale.sale_venue_type),
-      saleDate: sale.sale_date,
-      closesAt: closesAtOf(sale),
-      startingPriceEur: sale.starting_price_eur,
-      surfaceM2: sale.app_surface_m2,
-      surfaceKind: sale.app_surface_kind,
-      occupancy: sale.occupancy_status,
-      rooms: sale.rooms_count,
-      bedrooms: sale.bedrooms_count,
-      bathrooms: sale.bathrooms_count,
-    };
-  });
-
-  return buildSaleComparisonSnapshot(comparedSales);
+  // Même relecture que le catalogue : une valeur retenue ne revient ni dans la sauvegarde ni dans le lien.
+  const reviewBySaleId = aiReviewProjectionsBySaleId(
+    await readAiReviewProjections([...byId.values()]),
+  );
+  return buildSaleComparisonSnapshot(
+    saleIds.map((saleId) => {
+      const sale = saleForSearchReview(
+        byId.get(saleId) as unknown as AuctionSale,
+        reviewBySaleId[saleId],
+        "ready",
+      );
+      return toComparedSale(sale, saleClosesAt(sale));
+    }),
+  );
 }
 
 function closesAtOf(sale: {
@@ -816,11 +815,4 @@ function closesAtOf(sale: {
   sale_venue_type: string | null;
 }): string | null {
   return saleClosesAt({ ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) });
-}
-
-function canonicalSaleVenueType(value: string | null): ComparedSale["venueType"] {
-  if (value === "tribunal" || value === "notary" || value === "state" || value === "online") {
-    return value;
-  }
-  return "unknown";
 }

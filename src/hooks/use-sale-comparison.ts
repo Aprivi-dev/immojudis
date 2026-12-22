@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   MAX_COMPARED_SALES,
+  toComparedSale,
   toggleComparedSale,
-  type ComparedSale,
+  type SaleToCompare,
+  type SelectedSale,
 } from "@/lib/search/sale-comparison";
+import { hasPointsEvaluated, pointsToVerify } from "@/lib/search/points-to-verify";
 import { saleClosesAt } from "@/lib/sale-window";
-import type { AuctionSale } from "@/lib/types";
 
-const EMPTY_SELECTION: ComparedSale[] = [];
+const EMPTY_SELECTION: SelectedSale[] = [];
 
 export function useSaleComparison(scope: string | null) {
-  const [selection, setSelection] = useState<{ scope: string | null; items: ComparedSale[] }>({
+  const [selection, setSelection] = useState<{ scope: string | null; items: SelectedSale[] }>({
     scope,
     items: [],
   });
@@ -23,15 +25,18 @@ export function useSaleComparison(scope: string | null) {
   }, [scope]);
 
   const toggle = useCallback(
-    (sale: AuctionSale) => {
+    (sale: SaleToCompare) => {
       if (scope == null) return;
+      const selected: SelectedSale = {
+        ...toComparedSale(sale, saleClosesAt(sale)),
+        // L'aperçu d'un visiteur ne porte pas l'occupation : elle n'est alors pas comptée.
+        pointsToVerify: hasPointsEvaluated(sale)
+          ? pointsToVerify(sale, { occupancyVisible: true }).map(({ key }) => key)
+          : undefined,
+      };
       setSelection((current) => ({
         scope,
-        items: toggleComparedSale(
-          current.scope === scope ? current.items : [],
-          sale,
-          saleClosesAt(sale),
-        ),
+        items: toggleComparedSale(current.scope === scope ? current.items : [], selected),
       }));
     },
     [scope],
@@ -47,7 +52,7 @@ export function useSaleComparison(scope: string | null) {
   );
   const clear = useCallback(() => setSelection({ scope, items: [] }), [scope]);
   const replace = useCallback(
-    (items: ComparedSale[]) =>
+    (items: SelectedSale[]) =>
       setSelection({
         scope,
         items: items.slice(0, MAX_COMPARED_SALES),

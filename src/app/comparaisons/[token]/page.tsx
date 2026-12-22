@@ -48,7 +48,11 @@ export default async function SharedSaleComparisonPage({
         ) : null}
 
         {/* « Retour à la comparaison » sur la fiche : `saleDetailPath` ne garde qu'un jeton valide. */}
-        <SaleComparisonTable items={comparison.items} returnTo={`/comparaisons/${token}`} />
+        <SaleComparisonTable
+          items={comparison.items}
+          returnTo={`/comparaisons/${token}`}
+          viewer={{ kind: "shared" }}
+        />
 
         <footer className="space-y-2 border-t border-line-soft bg-white px-4 py-4 text-xs leading-relaxed text-ink-soft sm:px-6">
           <p>
@@ -56,9 +60,11 @@ export default async function SharedSaleComparisonPage({
             ni score d’investissement, ni adresse détaillée, ni donnée personnelle.
           </p>
           <p>
-            La mise à prix n’est ni le prix final ni le coût total. Vérifiez les pièces officielles
-            et la disponibilité des biens avant toute décision.
+            Mise à prix, date de vente, occupation et caractéristiques viennent de l’instantané ;
+            repère du marché, pépites, visites annoncées et documents publiés sont lus à
+            l’ouverture.
           </p>
+          <p>Vérifiez les pièces officielles et la disponibilité des biens avant toute décision.</p>
           <a
             href="/sales"
             className="inline-flex min-h-11 items-center font-semibold text-brand-navy underline underline-offset-2"

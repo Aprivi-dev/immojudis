@@ -129,7 +129,15 @@ describe("saleForSearchReview : surface présumée", () => {
     const rows = [blockingRow("property.property_type")];
     expect(saleForSearchReview(studio, rows, "disabled")).toEqual({
       ...studio,
-      blocked: { type: false, city: false, surface: null, price: false, date: false },
+      blocked: {
+        type: false,
+        city: false,
+        surface: null,
+        price: false,
+        date: false,
+        occupancy: false,
+        rooms: false,
+      },
     });
   });
 });

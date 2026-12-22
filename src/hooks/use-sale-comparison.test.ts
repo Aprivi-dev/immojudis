@@ -1,10 +1,24 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
+import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import type { AuctionSale } from "@/lib/types";
 import { useSaleComparison } from "./use-sale-comparison";
 
 afterEach(cleanup);
+
+function heldRow(field_key: string): AiReviewProjectionReadModel {
+  return {
+    auction_sale_id: "a",
+    field_key,
+    review_state: "unresolved",
+    citation_status: "not_required",
+    is_publishable: false,
+    source_name: null,
+    source_url: null,
+  };
+}
 
 function sale(id: string, overrides: Partial<AuctionSale> = {}): AuctionSale {
   return { id, city: "Bordeaux", property_type: "apartment", ...overrides } as AuctionSale;
@@ -109,7 +123,36 @@ describe("temporary catalogue comparison", () => {
       rooms: 1,
       bedrooms: null,
       bathrooms: 0,
+      pointsToVerify: [],
     });
+  });
+
+  it("garde le report, les champs retenus par la relecture et les points à vérifier", () => {
+    const { result } = renderHook(() => useSaleComparison("alice:analysis"));
+    const reviewed = saleForSearchReview(
+      sale("a", {
+        status: "postponed",
+        starting_price_eur: 90_000,
+        occupancy_status: "vacant",
+        app_surface_m2: null,
+      }),
+      [heldRow("sale.starting_price_eur"), heldRow("property.occupancy_status")],
+      "ready",
+    );
+    act(() => result.current.toggle(reviewed));
+    expect(result.current.items[0]).toMatchObject({
+      startingPriceEur: null,
+      occupancy: null,
+      postponed: true,
+      withheld: ["price", "occupancy"],
+      pointsToVerify: ["surface", "occupancy"],
+    });
+  });
+
+  it("ne donne pas de points à une vente passée : ils n'ont pas été évalués", () => {
+    const { result } = renderHook(() => useSaleComparison("anonymous:preview"));
+    act(() => result.current.toggle(sale("a", { sale_date: "2020-03-04T09:00:00.000Z" })));
+    expect(result.current.items[0].pointsToVerify).toBeUndefined();
   });
 
   it("discards invalid numeric and date values", () => {

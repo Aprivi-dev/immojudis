@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
-import { COMPARE_SALE_PARAM, type ComparedSale } from "@/lib/search/sale-comparison";
-import type { AuctionSale } from "@/lib/types";
+import {
+  COMPARE_SALE_PARAM,
+  type ComparedSale,
+  type SaleToCompare,
+} from "@/lib/search/sale-comparison";
 
 /**
  * « Comparer » d'une fiche : `/sales?comparer=<id>`. Le paramètre est lu une fois, à l'arrivée sur le
@@ -23,7 +26,7 @@ export function useCompareFromAddress({
   signedIn: boolean;
   discovery: boolean;
   items: ComparedSale[];
-  toggle: (sale: AuctionSale) => void;
+  toggle: (sale: SaleToCompare) => void;
 }) {
   const [saleToCompare, setSaleToCompare] = useState<string | null>(null);
   useEffect(() => {
