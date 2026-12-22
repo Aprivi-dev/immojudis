@@ -1014,6 +1014,20 @@ describe("la réponse gardée par la liste de ventes, quand la fiche sait que le
     expect(client.getQueryData(overviewKey)).toBeUndefined();
   });
 
+  it("est oubliée quand la vente a été achetée ailleurs, même si elle dit déjà que le déblocage a servi", async () => {
+    mocks.unlockStatus.mockResolvedValueOnce(spent).mockResolvedValue({ ...spent, unlocked: true });
+    const client = renderAfterList(spent);
+    const readList = vi.fn().mockResolvedValue({ status: spent, sales: [] });
+    client.setQueryDefaults(overviewKey, { queryFn: readList });
+    await screen.findByText("Offre Découverte");
+    expect(client.getQueryData(overviewKey)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Relire l’état" }));
+    await screen.findByText("Vente débloquée");
+    expect(client.getQueryData(overviewKey)).toBeUndefined();
+    // Liste non affichée : elle est oubliée, pas relue.
+    expect(readList).not.toHaveBeenCalled();
+  });
+
   it("est gardée quand elle dit déjà que le déblocage a servi", async () => {
     mocks.unlockStatus.mockResolvedValue(spent);
     const client = renderAfterList(spent);

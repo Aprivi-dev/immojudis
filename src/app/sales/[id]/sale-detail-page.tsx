@@ -254,6 +254,8 @@ function SaleDetailContent({
   // vente déjà débloquée ailleurs) : même bascule que juste après « Confirmer le déblocage ».
   const handleUnlockConfirmedByServer = () => {
     setJustUnlocked(true);
+    // Même quand la liste sait déjà que le déblocage gratuit a servi : cette vente y manque encore.
+    void queryClient.resetQueries({ queryKey: queryKeys.saleUnlocksOverview(sessionKey) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.saleDetailForSale(id) });
   };
   // Un refus (409) : la situation du compte a changé. Le refus du déblocage la donne (`known`) ; après
