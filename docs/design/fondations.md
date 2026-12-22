@@ -21,7 +21,7 @@ Depuis le 24/11/2026, tout le site suit la direction de la nouvelle page d'accue
   `--font-display-adjust` ramène la hauteur d'œil de Cormorant à 0,47 em pour que les tailles en
   pixels ci-dessous gardent leur présence.
 - **Logo** : le fronton plein sur tuile bordeaux (`BrandMark`, favicon, icônes, emails).
-- **Peintures et boucles vidéo** : propres à l'accueil (`src/components/home/`).
+- **Peintures et scènes animées** : propres à l'accueil (`src/components/home/`), refait le 22/12/2026.
 
 Les règles de rôle ci-dessous (qui porte quelle couleur, échelle de texte, arrondis) ne changent pas.
 
@@ -59,8 +59,9 @@ ne peut que baisser, et chaque page migrée l'abaisse.
 Rien sous **12 px**. Manrope partout, sans italique : l'accent d'un titre se marque par la
 couleur. Les titres des pages autres que l'accueil gardent les tailles ci-dessous, réglées pour
 Cormorant : `--font-display-adjust` (`src/styles.css`) ramène la hauteur des capitales de Manrope
-à celle de Cormorant, pour que leurs mises en page ne bougent pas. Titre de l'accueil : 60 px
-(48 sous 1 100 px, 36 sur mobile), Manrope 800.
+à celle de Cormorant, pour que leurs mises en page ne bougent pas. L'accueil a sa propre échelle,
+proportionnelle à la largeur de l'écran : Cormorant Garamond 500 à sa proportion d'origine
+(`src/components/home/HomePage.module.css`).
 
 | Rôle                  | Police                                        | Taille                   |
 | --------------------- | --------------------------------------------- | ------------------------ |

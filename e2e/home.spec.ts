@@ -1,48 +1,110 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Accueil : premier écran peint, mouvement réduit et largeur de 320 px. Aucun appel à la base.
+ * Accueil « Les tableaux répondent » : premier écran, scènes liées au défilement, curseur de la
+ * balance, mouvement réduit, absence de script et largeur de 320 px. Aucun appel à la base.
  */
 
-test.describe("premier écran : la peinture et ses actions", () => {
-  test("mène au catalogue et à l'analyse exemple, et propose l'inscription", async ({ page }) => {
+/** Le premier écran et ses quatre temps, épinglés pendant 3,7 hauteurs d'écran. */
+const heroOf = (page: Page) => page.getByRole("region", { name: /^Jusqu’où/ });
+
+/** Fait défiler le premier écran jusqu'à l'un de ses quatre temps. */
+async function scrollToBeat(page: Page, beat: number) {
+  await heroOf(page).evaluate((hero, step) => {
+    const stage = hero.querySelector<HTMLElement>('[data-hero="stage"]')!;
+    const travel = (hero as HTMLElement).offsetHeight - stage.offsetHeight;
+    window.scrollTo(0, hero.getBoundingClientRect().top + window.scrollY + (travel * step) / 4);
+  }, beat);
+}
+
+const beatOf = (page: Page, title: string) =>
+  heroOf(page)
+    .locator('[data-hero="beat"]')
+    .filter({ has: page.getByRole("heading", { name: title }) });
+
+test.describe("premier écran", () => {
+  test("pose la question, mène au catalogue et propose l'inscription", async ({ page }) => {
     await page.goto("/");
-    const hero = page.locator("section", { has: page.locator("#home-title") });
-    await expect(hero.getByRole("link", { name: "Voir les ventes" })).toHaveAttribute(
+    const hero = heroOf(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Jusqu’où\s*enchérir\s*\?/);
+    await expect(hero.getByRole("img", { name: /^Peinture\s: la Justice/ })).toBeVisible();
+    await expect(hero.getByRole("link", { name: "Explorer les ventes" })).toHaveAttribute(
       "href",
       "/sales",
     );
-    await expect(hero.getByRole("link", { name: "Une analyse exemple" })).toHaveAttribute(
-      "href",
-      "/annonce-exemple",
-    );
-    await expect(hero.getByRole("link", { name: "Créer mon compte gratuit" })).toBeVisible();
+    await expect(hero.getByRole("link", { name: "Créer mon compte" })).toBeVisible();
   });
 
-  test("la boucle vidéo de la peinture n'est chargée que par le script, sur l'image fixe", async ({
-    page,
-  }) => {
+  test("répond en quatre temps, au fil du défilement", async ({ page }) => {
     await page.goto("/");
-    const hero = page.locator("section", { has: page.locator("#home-title") });
-    await expect(hero.getByRole("img", { name: /^Peinture : la Justice/ })).toBeVisible();
-    const loop = hero.locator("video[data-home-loop]");
-    // Le rendu serveur ne donne pas d'adresse à la vidéo : le script la pose à l'approche de l'écran.
-    await expect(loop).toHaveAttribute("src", /\/media\/landing\/accueil\/01-hero\.mp4$/);
-    await expect(page.locator("html")).toHaveAttribute("data-home-scenes", "");
+    for (const [index, title] of [
+      "Elle cherche.",
+      "Elle lit.",
+      "Elle calcule.",
+      "Vous décidez.",
+    ].entries()) {
+      await scrollToBeat(page, index + 1);
+      await expect(beatOf(page, title)).toHaveCSS("opacity", "1");
+      await expect(heroOf(page).locator('[data-hero="opening"]')).toHaveCSS("opacity", "0");
+    }
+    await expect(beatOf(page, "Vous décidez.")).toContainText(/136\s000\s€/);
+    await expect(
+      heroOf(page).getByRole("link", { name: "Voir l’exemple complet" }),
+    ).toHaveAttribute("href", "/annonce-exemple");
   });
 });
+
+test("le retable s'ouvre quand la page défile", async ({ page }) => {
+  await page.goto("/");
+  const retable = page.getByRole("region", { name: "Derrière l’annonce, tout un tableau." });
+  const opening = () =>
+    retable.evaluate((element) => Number(getComputedStyle(element).getPropertyValue("--open")));
+  await expect.poll(opening).toBe(0);
+  // Le bas de la section au bas de l'écran : la page a parcouru toute la scène.
+  await retable.evaluate((element) => element.scrollIntoView({ block: "end" }));
+  await expect.poll(opening).toBe(1);
+});
+
+test("la balance suit l'enchère choisie au clavier", async ({ page }) => {
+  await page.goto("/");
+  const balance = page.getByRole("region", { name: /^Et si vous montiez/ });
+  const slider = balance.getByRole("slider", { name: "Votre enchère" });
+  // Avant l'hydratation, la touche ne change rien : on réessaie.
+  await expect(async () => {
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuetext", /180\s000\s€/, { timeout: 500 });
+  }).toPass();
+  await expect(balance).toContainText("Votre marge de sécurité a disparu.");
+  await page.keyboard.press("Home");
+  await expect(balance).toContainText("Vous restez sous votre plafond.");
+});
+
+/** Sans animation, chaque texte des scènes est posé dans la page, et la page n'est pas allongée. */
+async function expectStillScenes(page: Page) {
+  const hero = heroOf(page);
+  await expect(hero.locator('[data-hero="stage"]')).toHaveCSS("position", "relative");
+  for (const title of ["Elle cherche.", "Elle lit.", "Elle calcule.", "Vous décidez."])
+    await expect(beatOf(page, title)).toHaveCSS("opacity", "1");
+  await expect(page.getByText("Ce que dit le dossier")).toBeVisible();
+}
 
 test.describe("mouvement réduit", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("rien ne s'anime : ni les scènes, ni les boucles vidéo", async ({ page }) => {
+  test("rien ne s'anime, et tout se lit", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#etapes").scrollIntoViewIfNeeded();
-    // Les scènes épinglées ne sont pas activées, et aucune boucle vidéo n'a reçu d'adresse.
-    await expect(page.locator("html")).not.toHaveAttribute("data-home-scenes", "");
+    await expectStillScenes(page);
+    await page.locator("footer").scrollIntoViewIfNeeded();
     await expect(page.locator("video[data-home-loop][src]")).toHaveCount(0);
-    // Tout ce que la scène du dossier réunit reste lisible, posé dans la page.
-    await expect(page.getByText("Cahier des conditions de vente", { exact: true })).toBeVisible();
+  });
+});
+
+test.describe("sans script", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("tout se lit", async ({ page }) => {
+    await page.goto("/");
+    await expectStillScenes(page);
   });
 });
 
@@ -51,7 +113,7 @@ test.describe("largeur de 320 px", () => {
 
   test("l'accueil ne déborde pas à l'horizontale", async ({ page }) => {
     await page.goto("/");
-    // Fait défiler la page pour que chaque section se révèle avant la mesure.
+    // Fait défiler la page pour que chaque scène soit passée avant la mesure.
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let y = 0; y < height; y += 500) {
       await page.evaluate((top) => window.scrollTo(0, top), y);

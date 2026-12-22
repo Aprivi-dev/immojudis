@@ -5,19 +5,16 @@ import { notaryAndStatePilotsEnabled } from "@/lib/sale-types";
 import { organizationStructuredData } from "@/lib/seo";
 import { siteOrigin } from "@/lib/site-url";
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
+import { BID_NOTCH, homeExample } from "@/components/home/home-example";
+import { HomeBalance } from "@/components/home/HomeBalance";
+import { HomeClosing } from "@/components/home/HomeClosing";
+import { HomeFriezeLoop } from "@/components/home/HomeFriezeLoop";
 import { HomeHero } from "@/components/home/HomeHero";
-import { HomeIntro } from "@/components/home/HomeIntro";
-import { HomeMotion } from "@/components/home/HomeMotion";
 import { HomeOffers } from "@/components/home/HomeOffers";
-import {
-  HomeAnswers,
-  HomeClosing,
-  HomeDossier,
-  HomePath,
-  HomeRules,
-} from "@/components/home/HomeScenes";
-import { HomeScrollScenes } from "@/components/home/HomeScrollScenes";
-import { HomeFaq, homeFaqItems, HomeGuides, HomeStats } from "@/components/home/HomeSections";
+import { HomeRetable } from "@/components/home/HomeRetable";
+import { HomeRules } from "@/components/home/HomeRules";
+import { HomeSaleKinds } from "@/components/home/HomeSaleKinds";
+import { HomeFaq, homeFaqItems, HomeGuides } from "@/components/home/HomeSections";
 import homeStyles from "@/components/home/HomePage.module.css";
 import { loadHomeCatalogueSummary } from "@/lib/home-catalogue-summary.server";
 import { loadHomeDepartmentCount } from "@/lib/home-departments.server";
@@ -62,6 +59,7 @@ export default async function Page() {
   const trialOpen = launchOffer.degraded ? undefined : launchOffer.active;
   // Le terme du plafond des cartes d'offres suit l'interrupteur par régime (CEILING_FEE_REGIMES_OPEN).
   const openFeeRegimes = openFeeRegimesFromEnv();
+  const example = homeExample();
   const origin = siteOrigin();
   const structuredData = organizationStructuredData(origin);
   const faqStructuredData = {
@@ -89,22 +87,23 @@ export default async function Page() {
       />
       <LaunchOfferProvider initialActive={trialOpen}>
         <main id="contenu" className={homeStyles.page}>
-          <HomeIntro />
           <HomeHero summary={summary} departments={departments} openFeeRegimes={openFeeRegimes} />
-          <HomeStats summary={summary} departments={departments} />
-          <HomeDossier />
-          <HomeAnswers />
-          <HomePath />
+          <HomeRetable
+            city={example.city}
+            surfaceM2={example.surfaceM2}
+            startingPrice={example.startingPrice}
+          />
+          <HomeBalance example={example} notch={BID_NOTCH} />
+          {notaryAndStatePilotsEnabled() ? <HomeSaleKinds /> : null}
           <HomeRules />
-          <HomeGuides />
           <HomeOffers
             unlockHighlights={unlockHighlightsText(openFeeRegimes)}
             ceilingFeature={analysisOfferDescription(openFeeRegimes)}
           />
           <HomeFaq trialOpen={trialOpen} openFeeRegimes={openFeeRegimes} />
-          <HomeClosing summary={summary} departments={departments} />
-          <HomeMotion />
-          <HomeScrollScenes />
+          <HomeGuides />
+          <HomeClosing />
+          <HomeFriezeLoop />
         </main>
       </LaunchOfferProvider>
     </>

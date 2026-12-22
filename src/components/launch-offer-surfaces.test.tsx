@@ -11,7 +11,6 @@ import {
 } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plans";
 import * as queryKeys from "@/lib/query-keys";
-import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 
 /**
  * Les surfaces qui présentent le surclassement (accueil, onboarding, /compte, mention des pages
@@ -75,20 +74,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("accueil", () => {
-  it("garde la ligne du compte gratuit sous l'inscription, quand l'essai est coupé", () => {
+  it("propose l'inscription sans parler d'essai, quand il est coupé", () => {
     render(<HomeHero />);
-    expect(screen.getByText(FREE_ACCESS_LINE)).toBeTruthy();
     expect(screen.queryByText(HOME_TRIAL_NOTE)).toBeNull();
-    expect(
-      screen.getByRole("link", { name: /Créer mon compte gratuit/ }).getAttribute("href"),
-    ).toBe("/login?mode=investor");
+    expect(screen.getByRole("link", { name: "Créer mon compte" }).getAttribute("href")).toBe(
+      "/login?mode=investor",
+    );
   });
 
   it("annonce l'essai sous l'inscription quand il est ouvert, sans en répéter les règles", () => {
     mocks.launch = { active: true, pending: false };
     render(<HomeHero />);
     expect(screen.getByText(HOME_TRIAL_NOTE)).toBeTruthy();
-    expect(screen.queryByText(FREE_ACCESS_LINE)).toBeNull();
     // Les règles complètes ne sont pas répétées dans le premier écran.
     expect(document.body.textContent).not.toContain(LAUNCH_OFFER_DURATION_TEXT);
   });
@@ -98,8 +95,8 @@ describe("accueil", () => {
     mocks.user = { id: "u1" };
     render(<HomeHero />);
     expect(screen.queryByText(HOME_TRIAL_NOTE)).toBeNull();
-    expect(screen.queryByRole("link", { name: /Créer mon compte gratuit/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /Voir les ventes/ }).getAttribute("href")).toBe(
+    expect(screen.queryByRole("link", { name: "Créer mon compte" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Explorer les ventes" }).getAttribute("href")).toBe(
       "/sales",
     );
   });
@@ -138,19 +135,20 @@ describe("carte Analyse de l'accueil", () => {
     ).toBeTruthy();
     expect(card.textContent).toContain("Sur abonnement");
     expect(card.textContent).toContain("Abonnement bientôt disponible.");
-    expect(card.textContent).not.toContain("Découvrir Analyse");
+    expect(card.textContent).not.toContain("Voir le tarif et les conditions");
   });
 
-  it("souscription ouverte : le lien « Découvrir Analyse », sans essai avec carte", () => {
+  it("souscription ouverte : le lien « Voir le tarif et les conditions », sans essai avec carte", () => {
     render(<HomeOffers />);
-    expect(analysisCard().textContent).toContain("Découvrir Analyse");
+    expect(analysisCard().textContent).toContain("Voir le tarif et les conditions");
     expect(analysisCard().textContent).toContain(
-      "Abonnement mensuel prélevé automatiquement chaque mois jusqu’à sa résiliation, résiliable depuis votre compte.",
+      "Abonnement mensuel prélevé automatiquement chaque mois jusqu’à sa résiliation.",
     );
+    expect(analysisCard().textContent).toContain("résiliable depuis votre compte");
     expect(analysisCard().textContent).not.toMatch(/carte bancaire/);
   });
 
-  it("essai ouvert : 7 jours offerts et ses règles sur la carte Analyse, une seule inscription dessous", () => {
+  it("essai ouvert : 7 jours offerts et ses règles sur la carte Analyse, une seule inscription sous Découverte", () => {
     mocks.launch = { active: true, pending: false };
     mocks.checkoutOpen = false;
     render(<HomeOffers />);
@@ -160,7 +158,7 @@ describe("carte Analyse de l'accueil", () => {
     expect(card.querySelector("button, a")).toBeNull();
     const signups = screen.getAllByRole("link", { name: /Créer mon compte gratuit/ });
     expect(signups).toHaveLength(1);
-    expect(signups[0].closest("article")).toBeNull();
+    expect(card.contains(signups[0])).toBe(false);
     expect(signups[0].getAttribute("href")).toBe("/login?mode=investor");
     expect(document.body.textContent).toContain("Rien n’est prélevé à la fin de l’essai.");
   });
@@ -171,7 +169,9 @@ describe("carte Analyse de l'accueil", () => {
     render(<HomeOffers />);
     expect(screen.getByTestId("home-launch-offer").textContent).toBe(LAUNCH_OFFER_ACCOUNT_TEXT);
     expect(screen.queryByRole("link", { name: /Créer mon compte gratuit/ })).toBeNull();
-    expect(within(analysisCard()).getByRole("link", { name: /Découvrir Analyse/ })).toBeTruthy();
+    expect(
+      within(analysisCard()).getByRole("link", { name: /Voir le tarif et les conditions/ }),
+    ).toBeTruthy();
   });
 
   it("annonce 10 favoris pour le compte gratuit", () => {

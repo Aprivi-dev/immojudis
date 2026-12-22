@@ -1,0 +1,84 @@
+/*
+ * Relevés du premier écran de l'accueil, faits une fois pour toutes sur la peinture et sur la carte.
+ * Lus par `hero-figures.ts`.
+ */
+
+/** Taille de la peinture de la Justice (`justice.webp`), dans laquelle les points sont relevés. */
+export const PAINTING_SIZE = { width: 2000, height: 1501 } as const;
+
+/**
+ * Les points blancs peints sur l'écran de l'ordinateur, effacés de la peinture et redessinés par le
+ * script : quatre caractères par point, x puis y en base 36, comptés depuis (540, 815).
+ */
+const PACKED_SCREEN_DOTS =
+  "0w0m1c0m1r0m0h0m260m2l0m300m3f0m0h110w111c111r1126112l1130123f113u114a114p1254125j125y12" +
+  "6d120w1h261h2l1h4a1h5j1h5y1h6d1h6s1h781h7n1h811h1c1h1r1h301h3f1h3u1h4p1h541h0w1w1c1w1r1w" +
+  "261w2l1w301w3f1w3v1w4a1w4p1w541w5j1w5y1w6d1w6s1w781w7n1w821w0w2b1c2c1r2b262b2l2b302c3g2b" +
+  "3u2b4a2b4p2c542b5j2b5y2b6d2c6t2b782b7n2c822b8h2c2l2r5y2r0y2q1c2r1r2r262r302r3f2r3u2r4a2r" +
+  "4p2r542r5j2r6d2r6s2r782r7n2r822r8h2r1c361r3626362l3630363f363u364a364p3654365j365y366d36" +
+  "6t3678367n3682368h361c3m1r3m2l3m3u3m4a3m4p3m543m5j3m6d3m6s3l783m7n3m823l8h3m263m303m3f3m" +
+  "5y3m8w3m1q4126412l4130413f413u414a414p4154415j415y416d416s4178417n4182418h418w411q4h264h" +
+  "2l4h304h3u4h4a4h4p4h544h5j4h5y4h6d4h6s4h784h7n4h824h8h4h8w4h3f4h1r4w264w2l4w304w3g4w3u4w" +
+  "4a4w4p4w544w5j4w5y4w6e4w6t4w784w7n4w824w8h4w8w4w9b4w265b2l5b305b3g5b3u5b4a5b4p5b545b5j5b" +
+  "5y5b6d5b6s5b785b7n5b825b8h5b8w5b9c5b265r2l5r305r3g5r3u5r4a5r4p5q545r5j5r5y5r6e5r6s5r785r" +
+  "7n5r825r8h5r8w5r9c5r4p665j666d66826626662l6630663f663u664a6654665y666s6678667n668h668w66" +
+  "9c669q662l6l306l3f6l3u6l4a6l4p6l546l5j6l5y6l6d6l6s6l786l7n6l826l8h6l8w6l9b6l9q6l2l713071" +
+  "3g713u714a714p7154715j715y716d716s7178717n7182718h718w719c719q715r798o792l7g307g3g7g3u7h" +
+  "4a7g4p7g547g5j7g5y7g6d7g6s7g787g7n7h827g8h7g8w7g9c7g9r7g8a7o947p307w3g7v3u7v4a7w5j7w5y7w" +
+  "6d7w6s7v787v7n7w827w8h7w8w7v9b7v9q7v4p7w547w6z837u838p839j83308b3g8b3u8b4a8b4p8b548b5j8b" +
+  "5y8b6e8b6s8b778b7n8b828b8h8b8w8b9c8b9q8b7f8i948j6k8j898j9y8j318r3f8q3u8r4a8q4p8q548r5j8r" +
+  "5y8q6d8r6s8r788r7n8q828r8h8r8w8r9c8r9r8r708y7u8y8p8y9i8y3u954a964p9654965j965y966s967796" +
+  "7m9682968h958w969q953g966d969b967e9d899d949d9y9d8h9l8w9l3g9l3u9l4a9l4p9l549l5j9l5y9l6d9l" +
+  "6s9l789l7n9l829l9c9l9q9l9j9t6z9t7u9t8o9t3ha03va04aa04pa054a05ja05ya06da16sa078a17na082a0" +
+  "8ha18wa19ca19ra07fa889a894a89ya83uaf4aag4pag54ag5jaf5yag6dag78af82ag8hag8wag9caf9qaf6sag" +
+  "7mag5cao66ao70an7uan8pan9jan9yan82av8wav4aav4oav54av5jav5yav6eav6sav78av7nav8hav9cav9rav" +
+  "4wb35rb366b36lb370b37fb37ub389b38ob394b39jb39yb35kba5ybb6ebb6sbb78bb7nbb82bb8hbb8wbb9cbb" +
+  "9qbb66bi6lbi70bi7fbi7ubi89bi8pbi94bi9jbi9ybi82bq8hbq8wbq6sbq77bq7nbq9bbq9rbq7fbx7ubx8abx" +
+  "8pbx94by9jbx9ybx8hc582c58wc59bc59qc59jcd8ocd94cd9ycd9cck9qcl9ycs";
+
+export const SCREEN_DOTS: ReadonlyArray<readonly [x: number, y: number]> = Array.from(
+  { length: PACKED_SCREEN_DOTS.length / 4 },
+  (_, index) => {
+    const packed = PACKED_SCREEN_DOTS.slice(index * 4, index * 4 + 4);
+    return [540 + parseInt(packed.slice(0, 2), 36), 815 + parseInt(packed.slice(2), 36)] as const;
+  },
+);
+
+/** Le cadre de la carte de France ci-dessous, et la place de Bordeaux (le bien de l'exemple). */
+export const FRANCE_SIZE = { width: 1000, height: 985 } as const;
+export const BORDEAUX = { name: "Bordeaux", x: 293, y: 653 } as const;
+
+/**
+ * Contour simplifié de la France métropolitaine, un tracé par terre (séparés par « | »).
+ * Source : IGN, Admin Express, Licence Ouverte 2.0.
+ */
+const PACKED_FRANCE =
+  "380,861 329,861 311,846 293,853 280,835 267,836 242,821 239,829 232,827 236,807 221,808 " +
+  "208,798 221,789 231,771 245,681 250,670 261,671 252,660 244,673 256,581 277,602 286,629 " +
+  "291,633 277,592 246,568 244,550 236,542 234,532 246,538 249,557 253,557 259,536 247,521 " +
+  "254,507 249,512 206,488 203,477 183,455 182,447 194,433 177,424 181,409 157,408 154,398 " +
+  "161,392 161,385 138,387 129,381 140,380 140,373 116,379 115,389 112,375 103,365 64,355 5" +
+  "6,344 29,355 24,338 4,326 33,323 33,314 22,309 15,317 11,306 15,297 17,302 32,301 22,294" +
+  " 0,300 1,277 55,256 64,266 70,258 83,262 86,246 109,241 123,246 145,279 172,261 181,272 " +
+  "201,259 209,269 232,266 220,245 225,236 221,204 206,189 197,149 220,158 245,152 248,163 " +
+  "243,170 255,189 333,192 350,181 337,174 346,151 417,122 441,96 449,100 440,90 443,24 511" +
+  ",0 517,31 529,41 553,34 561,43 563,62 585,65 592,86 614,81 627,90 622,105 628,112 622,11" +
+  "8 626,124 647,125 673,103 668,124 675,130 673,142 701,152 715,174 736,167 751,179 769,17" +
+  "2 790,182 803,209 817,203 825,214 841,214 852,207 866,221 908,231 880,267 874,299 862,32" +
+  "1 865,336 858,364 862,378 848,393 821,386 814,399 826,402 801,433 783,444 784,459 760,47" +
+  "9 761,513 750,517 763,521 772,513 767,510 772,500 808,499 812,509 808,523 814,525 813,53" +
+  "2 825,545 809,555 808,565 822,573 822,586 835,597 826,617 796,627 804,645 822,652 826,66" +
+  "5 812,684 822,711 846,722 869,717 871,729 856,748 858,756 803,793 793,805 801,805 795,81" +
+  "6 766,821 762,829 746,820 739,827 727,814 705,811 704,798 684,800 677,791 672,800 658,79" +
+  "9 651,796 651,789 610,780 578,806 561,810 549,825 545,866 555,885 533,883 520,888 519,89" +
+  "4 490,885 471,892 467,884 453,880 453,868 433,870 427,859 382,845 380,861|929,895 941,87" +
+  "2 969,856 981,861 984,831 993,832 1000,912 990,930 989,955 976,985 944,964 953,955 938,9" +
+  "50 945,934 933,935 932,929 942,921 930,911 929,903 938,900 929,895";
+
+export const FRANCE_OUTLINE: ReadonlyArray<ReadonlyArray<readonly [x: number, y: number]>> =
+  PACKED_FRANCE.split("|").map((land) =>
+    land.split(" ").map((point) => {
+      const [x = 0, y = 0] = point.split(",").map(Number);
+      return [x, y] as const;
+    }),
+  );
